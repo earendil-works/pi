@@ -683,7 +683,9 @@ describe("the entry points", () => {
 			assert.ok(names.includes(icon), icon);
 		// ERNDL-1274's: Super Admin's icon.
 		assert.ok(names.includes("AccountTreeIcon"));
-		assert.equal(names.filter(isIcon).length, 68);
+		// The Files pane's Download (D974).
+		assert.ok(names.includes("DownloadIcon"));
+		assert.equal(names.filter(isIcon).length, 73);
 	});
 
 	it("`/v1/testing`: plugin tier, test server, worker scripts, harness, browser driver, people, ids", () => {

@@ -1,0 +1,26 @@
+/* A path as crumbs (crumbs.tsx): a wrapping line of compact steps with a › between them, the one here plain.
+   Elanor's tokens only. */
+
+.crumbs {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	min-inline-size: 0;
+}
+
+.crumbStep {
+	display: inline-flex;
+	align-items: center;
+}
+
+.crumbHere {
+	padding-inline: var(--semantic-dimension-space-padding-x-small);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.crumbGap {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-icon-secondary);
+}

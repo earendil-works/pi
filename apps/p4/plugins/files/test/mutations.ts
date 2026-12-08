@@ -2,7 +2,8 @@
 // people only, Pi's data folder refused and left out (in any spelling), a download's address signed in as the caller, a
 // start without a location, a folder's order and pages, what reads as text, a download ended when Use goes, a tool
 // card's path placed in the session's location, and the upload's rules (ended when Use goes, its temp file removed,
-// its name checked, a replace asked first), and the pickers' (ERNDL-1438). Its pane and picker cases need
+// its name checked, a replace asked first), the pickers' (ERNDL-1438), and the pane's tree and uploads (D974: a drop on
+// a folder, More, an expand read, Retry, the bytes through `sendFile`). Its pane and picker cases need
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`. Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/files/test/mutations.ts [--rule=<rule>...]
 
@@ -11,6 +12,7 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 const F = "plugins/files";
 const SERVER = [`${F}/test/server.test.ts`];
 const PANE = [`${F}/test/pane.test.ts`];
+const TREE = [`${F}/test/files-tree.test.ts`];
 const PLACES = [`${F}/test/places.test.ts`];
 const SPOT = [`${F}/test/spot.test.ts`];
 const UPLOAD = [`${F}/test/upload.test.ts`];
@@ -125,11 +127,11 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "an upload asks before it replaces a file of its name",
-		file: `${F}/uploads.tsx`,
+		file: `${F}/uploads.ts`,
 		find: 'else update(id, { kind: "asking" });',
 		replace: "else await send(id, job);",
 		tests: PANE,
-		fails: 'dataset.filesUploadState === "asking"',
+		fails: "[data-files-replace]",
 	},
 	{
 		rule: "a tool card's relative path is placed in the session's location",
@@ -173,7 +175,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a cancelled upload lands nothing",
-		file: `${F}/uploads.tsx`,
+		file: `${F}/uploads.ts`,
 		find: "jobs.current.get(id)?.cancelled.abort();",
 		replace: "",
 		tests: PANE,
@@ -315,6 +317,46 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "onRetry={() => undefined}",
 		tests: PICKER,
 		fails: 'locked"] [data-files-rows]',
+	},
+	{
+		rule: "D974: a file dropped on a folder's row lands in that folder",
+		file: `${F}/files-tree.tsx`,
+		find: "onDrop={onDrop(entry.path)}",
+		replace: "onDrop={undefined}",
+		tests: TREE,
+		fails: "app.ts",
+	},
+	{
+		rule: "D974: More reads a folder's next page",
+		file: `${F}/folders.ts`,
+		find: "read(path, shown.next, shown.entries);",
+		replace: "read(path, undefined, shown.entries);",
+		tests: TREE,
+		fails: "f200.txt",
+	},
+	{
+		rule: "D974: a folder expanded in the tree is read",
+		file: `${F}/files-tree.tsx`,
+		find: "for (const id of next) if (!expanded.includes(id)) open(id);",
+		replace: "void next;",
+		tests: PANE,
+		fails: "app.ts",
+	},
+	{
+		rule: "D974: Retry sends a failed upload again",
+		file: `${F}/uploads.ts`,
+		find: "void check(id, again);",
+		replace: "void again;",
+		tests: TREE,
+		fails: "again.txt",
+	},
+	{
+		rule: "D974: an upload's bytes go through sendFile",
+		file: `${F}/uploads.ts`,
+		find: "await sendFile(",
+		replace: "await Promise.resolve(",
+		tests: PANE,
+		fails: "picked.txt",
 	},
 ];
 
