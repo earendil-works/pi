@@ -35,6 +35,8 @@ export const messages = sessionsPlugin.messages({
 		newFolderEach: "A new folder for each session · This device",
 		folderOn: (folder: string, machine: string) => `${folder} · ${machine}`,
 		use: "Use",
+		newFolderShort: "a new folder each",
+		modelAndWhere: (model: string, where: string) => `${model} · ${where}`,
 		folder: "Folder",
 		folderPlaceholder: "/home/you/project",
 		fullPath: "A full path, starting with /.",

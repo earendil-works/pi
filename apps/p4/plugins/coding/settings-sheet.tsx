@@ -17,6 +17,8 @@ import type { WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ChevronLeftIcon,
 	ChevronRightIcon,
+	ChoiceList,
+	ChoiceRow,
 	CloseIcon,
 	FromLabel,
 	PersonName,
@@ -132,19 +134,22 @@ function PhoneSheet({ model }: { readonly model: SettingsModel }) {
 										<Denied />
 									) : (
 										<Entries
+											list
 											model={model}
 											render={(one) => (
-												<Button
-													className={styles.listRow}
-													data-coding-settings-entry={one.id}
-													hierarchy="tertiary"
+												<ChoiceRow
+													data={{ "data-coding-settings-entry": one.id }}
+													end={
+														<>
+															<SummaryLine summary={one.summary} workspace={model.level} />
+															<ChevronRightIcon />
+														</>
+													}
+													Icon={undefined}
 													key={one.id}
-													onClick={() => model.open(one.id, "push")}
-												>
-													<span className={styles.listTitle}>{text(one.title)}</span>
-													<SummaryLine summary={one.summary} workspace={model.level} />
-													<ChevronRightIcon />
-												</Button>
+													name={text(one.title)}
+													onChoose={() => model.open(one.id, "push")}
+												/>
 											)}
 										/>
 									)}
@@ -221,23 +226,29 @@ function Head({
 function Entries({
 	model,
 	render,
+	list,
 }: {
 	readonly model: SettingsModel;
 	readonly render: (entry: SheetEntry) => ReactNode;
+	/** A phone's: each group one list of rows in the one row look (`ChoiceRow`), every row on one grid. */
+	readonly list?: boolean;
 }) {
 	const { t } = useMessages(messages);
-	const group = (of: SheetEntry["group"]) => model.entries.filter((entry) => entry.group === of).map(render);
+	const group = (of: SheetEntry["group"]) => {
+		const rows = model.entries.filter((entry) => entry.group === of).map(render);
+		return list === true ? <ChoiceList>{rows}</ChoiceList> : <Stack gap="xxSmall">{rows}</Stack>;
+	};
 	return (
-		<Stack gap="small">
-			<Stack gap="xxSmall">{group("sections")}</Stack>
+		<Stack align={list === true ? "stretch" : undefined} gap="small">
+			{group("sections")}
 			<Heading className={styles.group} level={3} size={6}>
 				{t("thisPlace")}
 			</Heading>
-			<Stack gap="xxSmall">{group("place")}</Stack>
+			{group("place")}
 			<Heading className={styles.group} level={3} size={6}>
 				{t("you")}
 			</Heading>
-			<Stack gap="xxSmall">{group("you")}</Stack>
+			{group("you")}
 		</Stack>
 	);
 }

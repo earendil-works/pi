@@ -42,6 +42,10 @@
 	box-sizing: border-box;
 }
 
+.row[data-iconless] {
+	grid-template-columns: minmax(0, 1fr) auto;
+}
+
 .row:hover {
 	background: var(--semantic-color-background-fill-ghost-neutral-hover);
 }
@@ -83,6 +87,10 @@
 
 .end {
 	display: inline-flex;
+	justify-content: flex-end;
+	min-inline-size: 0;
+	max-inline-size: 60vw;
+	overflow: hidden;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	color: var(--semantic-color-text-secondary);
@@ -93,4 +101,12 @@
 .end > svg {
 	inline-size: var(--semantic-dimension-size-icon);
 	block-size: var(--semantic-dimension-size-icon);
+}
+
+/* A summary at the end ellipsizes before it ever pushes the name out. */
+.end > :not(svg) {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
