@@ -1,13 +1,12 @@
 // The phone's sheets (target §21 "The chrome", phone), every row in the one row look (`ChoiceRow`): the account sheet
-// (the account button: the Plugins chip and the connection when there is something to say, the person's own page, an
-// owner's Admin, Sign out), the apps sheet (the corner button's on a whole-page view, its one way in: the switcher's
+// (the account button: the Plugins chip and the connection when there is something to say, the person's own page, Sign
+// out), the apps sheet (the corner button's on a whole-page view, its one way in: the switcher's
 // Home and apps, then the account's rows) and the View sheet ("This tab", what the top view put into `TopBarSlot`). No
 // entry is in two sheets the same bar opens. Each opens through `useSheet`, so Back closes it first; a pick navigates,
 // the new page taking the sheet's entry.
 
 import { SideNavigation, Text } from "@earendil-works/elanor-react";
 import {
-	AccountTreeIcon,
 	type Action,
 	CheckIcon,
 	ChoiceList,
@@ -24,7 +23,6 @@ import {
 	useMessages,
 	useMessageText,
 } from "@earendil-works/p4/v1/web";
-import { useAdminPath } from "./account-menu.tsx";
 import type { ChipState } from "./chip-state.ts";
 import { ConnectionStatus } from "./connection.tsx";
 import { ErrorLine } from "./error-line.tsx";
@@ -78,7 +76,7 @@ function HomeMark() {
 
 /**
  * The account sheet (the phone's account button, an app's own bar's 👤): who is signed in as its title; the Plugins
- * chip and the connection when there is something to say; their own page, Admin for an owner and Sign out; a failure
+ * chip and the connection when there is something to say; their own page and Sign out; a failure
  * under them (the page stays signed in, Sign out offered again).
  */
 export function AccountSheet({ sheet, chip }: { readonly sheet: Sheet; readonly chip: ChipState }) {
@@ -99,17 +97,13 @@ export function AccountSheet({ sheet, chip }: { readonly sheet: Sheet; readonly 
 	);
 }
 
-/** The account's rows: the person's own page, Admin for an owner, and Sign out (only what is about the person). */
+/** The account's rows: the person's own page and Sign out (only what is about the person). */
 function AccountRows({ action }: { readonly action: Action }) {
 	const { t } = useMessages(messages);
-	const admin = useAdminPath();
 	return (
 		<section className={styles.group}>
 			<ChoiceList>
 				<ChoiceRow data={{ "data-account-me": "" }} href="/me" Icon={PersonIcon} name={t("me")} />
-				{admin === undefined ? null : (
-					<ChoiceRow data={{ "data-account-admin": "" }} href={admin} Icon={AccountTreeIcon} name={t("admin")} />
-				)}
 				<ChoiceRow
 					data={{ "data-account-sign-out": "" }}
 					Icon={LogoutIcon}

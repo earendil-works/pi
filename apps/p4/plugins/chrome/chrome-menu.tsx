@@ -1,6 +1,6 @@
 // `ChromeMenu` (the token is `/v1/web`'s, `contract.web.ts`): the account's way in from an app that draws a phone's one
 // bar itself (`appView`'s `phoneBar: "own"`), as the phone's bar has it: the connection while not connected, the
-// owner's Plugins chip, and the account icon opening the account sheet (your page, Admin for an owner, the status
+// owner's Plugins chip, and the account icon opening the account sheet (your page, the status
 // lines, Sign out), one history entry. The frame says whether an app draws its own bar (`OwnBar`, with the Plugins
 // chip's state); where it doesn't (a desktop, an app under the chrome's bar) the menu draws nothing: the chrome's bar
 // has the account.

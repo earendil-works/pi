@@ -2,7 +2,7 @@
 // the chrome's bar, a page no app draws): the app switcher (`AppSwitcher`: π Home and "<App> ▾"); the View button,
 // which opens the View sheet while the page's top view put controls into `TopBarSlot` ("This tab"); the owner's Plugins
 // chip as its icon; the connection only while not connected, with its word; the account button, which opens the
-// account sheet (the person's own page, an owner's Admin, Sign out). The buttons are touch targets of 48 px (Elanor's
+// account sheet (the person's own page, Sign out). The buttons are touch targets of 48 px (Elanor's
 // x-large size). Phone Back is the browser's history: the sheets are entries of it (`useSheet`), nothing is kept
 // besides. A View sheet asked for closes through `useSheet` when the page's view changes in place (an app uninstalled
 // while it drew) or nothing is left to offer in it (no "This tab"), open or still opening, so no empty sheet or

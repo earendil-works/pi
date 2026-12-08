@@ -1,17 +1,16 @@
 // The owner's Plugins chip (target §21 "Super Admin", Plugins): a status in the top bar, its words shown ("1 plugin
 // changed", "Restart needed", "Apply failed"; on a phone, compact, short ones: "1 change", "Restart", "Failed"; the
 // full words always its accessible name), from the owner's `p4.control.plugins`, in the state `chipState` says, inside
-// a link to the Plugins page: in Super Admin its Plugins tab (`/-/plugins?app=p4.admin.app`), anywhere else the coding
-// app's (`/-/~plugins?app=p4.coding.app`, the chrome's `PluginsPage` under the app's header). The chrome can't import
+// a link to the Plugins page, the coding app's (`/-/~plugins?app=p4.coding.app`, the chrome's `PluginsPage` under the
+// app's header), wherever it shows. The chrome can't import
 // another plugin's files, so it builds the addresses from the apps' ids and pieces as data. A person who isn't an
 // owner never holds the object (the frame's page hold asks only for an owner).
 
 import { Chip, Link } from "@earendil-works/elanor-react";
-import { AdminApp, CodingApp, ControlPlugins, type Reference } from "@earendil-works/p4/v1";
+import { CodingApp, ControlPlugins, type Reference } from "@earendil-works/p4/v1";
 import {
 	ErrorIcon,
 	homePath,
-	useDrawingApp,
 	useHeld,
 	useLinkHref,
 	useLive,
@@ -44,9 +43,6 @@ export function usePluginsChip(): ChipState {
 	return chipState(marks, failures);
 }
 
-/** Super Admin's Plugins tab, in the home form (the app's id and the tab's key are Super Admin's, ERNDL-1274). */
-const PLUGINS_TAB = homePath(["plugins"], { kind: "app", app: AdminApp });
-
 /** The coding app's Plugins page, in the home form (the app's id and its piece are the coding app's). */
 export const PLUGINS_PAGE = homePath(["~plugins"], { kind: "app", app: CodingApp });
 
@@ -78,9 +74,8 @@ export function PluginsChip({
 				? t("restartNeeded")
 				: t("pluginsChanged", state.count);
 	const Icon = state.kind === "failed" ? ErrorIcon : WarningIcon;
-	const to = useDrawingApp() === AdminApp ? PLUGINS_TAB : PLUGINS_PAGE;
 	return (
-		<Link data-plugins-link="" href={linkHref(to)}>
+		<Link data-plugins-link="" href={linkHref(PLUGINS_PAGE)}>
 			<Chip.Root
 				aria-label={text}
 				data-plugins-chip={state.kind}
