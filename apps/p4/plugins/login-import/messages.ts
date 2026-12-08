@@ -8,8 +8,8 @@ export const messages = loginImportPlugin.messages({
 		plugin: "Login import",
 		title: "Use the logins on your machines",
 		why:
-			"Pi can look for the API keys in your shell's environment and in pi 1.0, on this device and " +
-			"the machines you added, and keep the ones you pick in its vault.",
+			"Import the API keys used in your existing Pi, whether in your shell's environment or auth.json. " +
+			"Both on this device, and any machines you connected.",
 		look: "Look for logins",
 		looking: "Looking…",
 		nothing: "No logins found.",
