@@ -4,6 +4,9 @@
 # architecture, so every machine packs with the same tools, installed Windows SDK or not.
 # Dot-sourced: . "$PSScriptRoot\sdk.ps1"
 
+# The tools' folder, found at the first SdkTool call (set here so a caller's Set-StrictMode allows reading it).
+$script:sdkBin = $null
+
 # The path of the SDK's tool <Name> (makeappx, makepri, signtool). The package's folder is found once per script run.
 function SdkTool([string]$Name) {
   if (-not $script:sdkBin) { $script:sdkBin = SdkBin }
