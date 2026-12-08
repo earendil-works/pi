@@ -262,21 +262,21 @@ function Choices({
 			{!known ? null : empty ? (
 				<p className={styles.faded}>{t("nothingToAdd")}</p>
 			) : (
-				<Stack data-things-make-choices="" gap="medium">
+				<Stack align="stretch" data-things-make-choices="" gap="medium">
 					{shown.recommended.length === 0 ? null : (
-						<Stack data-things-recommended="" gap="xSmall">
+						<Stack align="stretch" data-things-recommended="" gap="xSmall">
 							<Heading level={4}>{t("recommendedHere")}</Heading>
 							<ChoiceList>{shown.recommended.map(row)}</ChoiceList>
 						</Stack>
 					)}
 					{shown.places.length === 0 ? null : (
-						<Stack data-things-places="" gap="xSmall">
+						<Stack align="stretch" data-things-places="" gap="xSmall">
 							<Heading level={4}>{t("places")}</Heading>
 							<ChoiceList>{shown.places.map(row)}</ChoiceList>
 						</Stack>
 					)}
 					{shown.things.length === 0 ? null : (
-						<Stack data-things-things="" gap="xSmall">
+						<Stack align="stretch" data-things-things="" gap="xSmall">
 							<Heading level={4}>{t("things")}</Heading>
 							<ChoiceList>
 								{shown.things.map((choice) =>
@@ -336,7 +336,7 @@ function GroupStep({
 	const titles = useRegistry(PluginTitles);
 	const icon = useKindIcon();
 	return (
-		<Stack data-things-interface-step={group.name} gap="medium">
+		<Stack align="stretch" data-things-interface-step={group.name} gap="medium">
 			<div>
 				<Button data-things-interface-back="" hierarchy="tertiary" iconStart={<ArrowBackIcon />} onClick={back}>
 					{t("allKinds")}
