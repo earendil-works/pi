@@ -474,21 +474,37 @@ describe("the rail model's + New and ⚙", () => {
 });
 
 describe("the rail model's caches", () => {
-	it("keeps no held level, child or listed thing alive once the frame lets go of them", async () => {
+	it("keeps no held level, child, children list or listed thing alive once the frame lets go of them", async () => {
 		const refs = (() => {
 			const { inputs } = railFixtures.things();
 			const model = railModelOf(inputs);
 			for (const workspace of inputs.levels.keys()) model.level(workspace);
 			const project = inputs.levels.get(RAIL.project)!;
+			// A thing in Rate limit, a session the frame doesn't hold: its link passes it by pi's children's sessions.
+			const inSession: RailRow = {
+				kind: "thing",
+				workspace: RAIL.rateLimit,
+				thing: "th-pinned" as ThingId,
+				thingKind: KINDS.notes,
+				name: "Pinned",
+				from: null,
+				letIn: true,
+				fixed: false,
+				hidden: false,
+				path: [RAIL.pi, RAIL.project, RAIL.rateLimit],
+			};
+			assert.equal(inputs.levels.get(RAIL.rateLimit), undefined);
+			assert.ok(model.hrefOf(inSession)?.endsWith(`?app=${APPS.coding}`));
 			const things = project.things;
 			assert.equal(things?.kind, "ready");
 			return [
 				new WeakRef(project),
+				new WeakRef(project.children!),
 				new WeakRef(project.children![0]!),
 				...(things?.kind === "ready" ? [new WeakRef(things.rows[0]!)] : []),
 			];
 		})();
-		assert.equal(refs.length, 3);
+		assert.equal(refs.length, 4);
 		assert.ok(await collected(refs));
 	});
 });
