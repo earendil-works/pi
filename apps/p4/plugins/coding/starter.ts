@@ -67,8 +67,8 @@ export function serveStarter(host: FacetHost<P4Principal>): void {
 	});
 }
 
-/** The pass (see the file's head). */
-async function starterPass(ctx: Ctx<P4Principal>): Promise<void> {
+/** The pass (see the file's head); the tests run it to its end. */
+export async function starterPass(ctx: Ctx<P4Principal>): Promise<void> {
 	const things = await ctx.get(Things, {});
 	const store = await ctx.get(StarterStore, {});
 	const pi = await things.pi({}, ctx);

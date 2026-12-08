@@ -21,7 +21,7 @@ import { NO_PARENT } from "../../things/tables.ts";
 import toolsServer from "../../tools/server.ts";
 import { serveProject } from "../project.ts";
 import codingServer from "../server.ts";
-import { StarterStore } from "../starter.ts";
+import { StarterStore, starterPass } from "../starter.ts";
 import { opensWithOf, starterOpensWith } from "./starter-coding.ts";
 
 /** The coding plugin's name. */
@@ -80,6 +80,8 @@ describe("Pi opening with the coding app", () => {
 		await eventually(() => decided(server), Boolean);
 		await server.n.things.setOpensWith({ workspace: server.n.pi, opensWith: null }, context);
 		await startCoding(server);
+		// The start's pass runs asynchronous to the test, its end unseen where it changes nothing: one run to its end.
+		await server.n.host.root((ctx) => starterPass(ctx), context);
 		assert.equal(await piOpensWith(server), null);
 	});
 

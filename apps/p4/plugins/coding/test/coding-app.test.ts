@@ -1,10 +1,10 @@
-// The coding app: chosen by the address (Pi opens with it: written in place as `?app=p4.coding.app` at an address
-// with no choice, for a guest below Pi too; a place opening with a view is drawn by that view in the app's main area),
-// the main area by focus (the start at the rail's root, a project's screen, a session's frame, a thing's own view
-// hosted, a thing with no view its own Settings face, an archived session Not available in place and back live after
-// Restore), named by `?app=` at home its rail rooted at Pi, the first-login ask gone live once a model reaches Pi, and
-// a project made from the start opened in the app. The app fills the page's main area below the bar, in a browser and
-// in an app's titlebar area (ERNDL-1186).
+// The coding app: chosen by the address (Pi opens with it: written in place as `?app=p4.coding.app` at an address with
+// no choice, for a guest below Pi too; a place opening with a view is drawn by that view in the app's main area), the
+// main area by focus (the start at the rail's root, a project's screen, a session's frame, a thing's own view hosted, a
+// thing with no view its own Settings face, `~settings` on a thing replaced by its main area, an archived session Not
+// available in place and back live after Restore), named by `?app=` at home its rail rooted at Pi, the first-login ask
+// gone live once a model reaches Pi, and a project made from the start opened in the app. The app fills the page's main
+// area below the bar, in a browser and in an app's titlebar area (ERNDL-1186).
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -155,6 +155,27 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector("[data-coding-thing-settings]") !== null`);
 			await browser.click("[data-coding-thing-settings]");
 			await browser.wait(`location.pathname === ${JSON.stringify(pathTo([w.pi, w.p3], `/t/${defaults}/settings`))}`);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("replaces `~settings` on a thing, which has no settings sheet, with its main area in place (desktop)", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			const defaults = await w.store(
+				async (store, ctx) => (await store.places.here.page({ workspace: w.p3 }, 1, ctx)).items[0]!.thing,
+			);
+			await w.page.open(pathTo([w.pi, w.p3], `/t/${defaults}/-/~settings?app=p4.coding.app`));
+			const main = pathTo([w.pi, w.p3], `/t/${defaults}?app=p4.coding.app`);
+			await browser.wait(`location.pathname + location.search === ${JSON.stringify(main)}`);
+			await browser.wait(
+				`document.querySelector("[data-coding-hosted] [data-coding-hosted-settings] [data-things-settings='thing']") !== null`,
+			);
+			assert.equal(await browser.evaluate(`document.querySelector("[data-coding-settings]") === null`), true);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
