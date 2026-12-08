@@ -897,7 +897,7 @@ every reference it took when it settles. A tool's `ToolExecutionApi` (`api.conve
 ### What the agent can reach: the things plugin's extension
 
 Installed in every conversation, its namespace `p4__things__workspace` ("What you can reach: things here and from
-above, and the workspaces you have a role in."):
+above, and the workspaces you have a role in; renaming and removing them."):
 
 - **`p4__things__workspace__things({ workspace?, kind? })`**: things living at `workspace` (the session by default)
   and coming down to it, nearest last, each `{ thing, name, kind (its agent form: `api(kind)` shows its tools), from:
@@ -912,6 +912,26 @@ above, and the workspaces you have a role in."):
   (`RolePlaces`, section 14), each with that role and its path from Pi, sorted by path (a parent before its children);
   `kind` takes a workspace kind's agent form ("… is no workspace kind here" otherwise). Without `kind` it reads only
   `RolePlaces`.
+- **`p4__things__workspace__rename({ name, workspace?, thing? })`**: renames, as the agents, the session itself
+  (neither given), a place (`workspace`: its `Workspace.setName`) or a thing living at a place (`thing`:
+  `Workspace.renameThing` there; `workspace` defaults to the session), so their role there decides (the Rename tick) and
+  the name rule is the methods' (1 to 200 characters). A place they aren't present at, existing or not, is one refusal
+  ("… is no place you have a role in"); a place where their role gives no Rename is refused as such; a thing not
+  living at the place or not reachable there (a `Locate` from it) is one refusal. Answers `{ name }`, the name stored.
+  Its description says renaming the session updates the `where` line (on some models the next request then reads the
+  whole conversation again): name it once, when its topic is clear. A session named from its first message (section 9)
+  keeps a name the agents gave first: that naming renames only while the name is still its stand-in. Its card is the
+  transcript's normal one: "Renamed to “Release plan”".
+- **`p4__things__workspace__remove({ thing?, workspace? })`**: deletes for good, as the agents (archiving stays a
+  person's choice): a thing living at a place (`thing`; `workspace` where it lives, the session by default) through that
+  place's `Workspace.removeThing`, or a workspace with everything in it (`workspace` alone) through its parent's
+  `Workspace.removeWorkspace`. Their role decides (the Move tick, as a person's Delete), so a thing a person made goes
+  where their role allows it. Never the agents' own session or a place on its path ("you can't remove your own
+  session or a place above it"); a thing not living at the place or not reachable there (one coming down from above
+  included) is one refusal, a workspace they aren't present at another, each naming no place beyond the id given; a
+  place where their role gives no Move is refused as such; a call naming nothing is invalid. Answers
+  `{ removed: true }`; the name, read before the remove, is the call's details (`{ name, removed: "thing" |
+  "workspace" }`). Its card is the transcript's normal one: "Removed a thing" or "Removed a place".
 - **The `where` section:** `You are in session "Fix deploy" (s1), in project "webshop" (w1).` (`right below Pi` at the
   top), from a `Locate` of the session the extension holds for the worker's life: it changes only on a rename or a move,
   and is silent until that `Locate` is live (a worker's first moments).
@@ -2150,8 +2170,8 @@ A name someone chose (the agents' make tool, server code, a person's rename afte
   one space (a name is stored text, which refuses NUL), trimmed, its first 100 characters, never half a surrogate pair
   (`""`: it gives none, and the stand-in stays).
 - **The server** (`OwnAgent.name`) renames S, as the server, if its name is still the stand-in, then clears
-  `standIn` either way (`naming` turns false). A person's rename before the first message differs from the stand-in
-  and stays. Safe to repeat. The read of the name and the rename are two steps: a rename landing between them is
+  `standIn` either way (`naming` turns false). A person's rename before the first message, or the agents' own
+  (`p4__things__workspace__rename`, section 6), differs from the stand-in and stays. Safe to repeat. The read of the name and the rename are two steps: a rename landing between them is
   replaced (accepted; closing it needs a rename that checks the name it replaces).
 - **Sessions from before** have no stand-in (`p4.sessions.agents` version 2 adds `standIn` with `""`) and are never
   renamed.
@@ -4234,7 +4254,7 @@ shows the rail in its place, under the root's gear.
 | base instructions, project rules | Pi, webshop | prompt sections |
 | notes (acting: never held) | anywhere the agents reach | `p4__notes__notes` namespace: `make`, `read`, `add`, `edit`, `remove`, `order` (code mode) |
 | what it may make | each kind's `make` at its rung (Editor of its session) | each kind's `make` tool: `p4__notes__notes__make`, `p4__sessions__session__make`, ... (code mode) |
-| the things layer | always | `p4__things__workspace__things`, `__workspaces`, the `where` section (code mode); `__request` planned (ERNDL-1280) |
+| the things layer | always | `p4__things__workspace__things`, `__workspaces`, `__rename`, `__remove`, the `where` section (code mode); `__request` planned (ERNDL-1280) |
 
 ---
 
