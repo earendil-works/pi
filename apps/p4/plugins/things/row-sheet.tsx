@@ -23,16 +23,16 @@ import { page } from "./page-messages.ts";
 import styles from "./row-sheet.module.css";
 
 /** Test and probe hooks a sheet carries. */
-type Data = Readonly<Record<`data-${string}`, string>>;
+export type Data = Readonly<Record<`data-${string}`, string>>;
 
 /** A frame's title part: Elanor's drawer's or modal's. */
-type FrameTitle = ComponentType<{ readonly className?: string; readonly children: ReactNode }>;
+export type FrameTitle = ComponentType<{ readonly className?: string; readonly children: ReactNode }>;
 
 /**
  * The small frame (see the file's head): `children` get the sheet's close and the frame's title part; `onClose` runs
- * once the sheet ended.
+ * once the sheet ended. A row's pick on a phone (`PickRow`) opens its values in it too.
  */
-function SmallSheet({
+export function SmallSheet({
 	onClose,
 	data,
 	kind,

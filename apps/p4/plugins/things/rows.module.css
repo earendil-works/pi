@@ -262,3 +262,10 @@ a.row:hover {
 .input::placeholder {
 	color: var(--semantic-color-text-secondary);
 }
+
+/* A phone's pick sheet's title: the row's label, at the rows' inset. */
+.pickTitle {
+	margin: 0;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	font: var(--semantic-typography-heading-app-5);
+}
