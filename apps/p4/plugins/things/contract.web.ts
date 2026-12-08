@@ -205,7 +205,7 @@ export const AddThing = thingsWeb.component<{
 	readonly workspace: WorkspaceId;
 	readonly kind?: ListKind;
 	readonly start?: { readonly kind: KindName; readonly overrides?: ThingId };
-	/** Kinds whose pick does what is given (at the sheet's place) instead of their make step (the coding app's Session). */
+	/** Kinds a pick of which does what is given at the sheet's place, no make step (a session: its start screen). */
 	readonly instead?: ReadonlyMap<KindName, (workspace: WorkspaceId) => void>;
 	readonly opens?: boolean;
 	readonly onAdded: (added: Added) => void;
