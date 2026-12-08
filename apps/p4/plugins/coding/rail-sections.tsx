@@ -9,6 +9,7 @@
 import { Button, IconButton, SideNavigation, Text } from "@earendil-works/elanor-react";
 import { SessionWorkspace, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
+	ArchiveIcon,
 	ExpandLessIcon,
 	ExpandMoreIcon,
 	UnarchiveIcon,
@@ -42,16 +43,18 @@ function ArchiveFold({ root }: { readonly root: WorkspaceId }) {
 	const [open, setOpen] = useState(false);
 	return (
 		<div data-coding-archive={open ? "open" : "folded"}>
-			<Button
+			<button
 				aria-expanded={open}
-				className={`${styles.foldButton} ${narrow ? styles.touch : ""}`}
+				className={styles.plainRow}
 				data-coding-archive-fold=""
-				hierarchy="tertiary"
-				iconEnd={open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+				data-narrow={narrow ? "" : undefined}
 				onClick={() => setOpen(!open)}
+				type="button"
 			>
-				{t("archive")}
-			</Button>
+				<ArchiveIcon />
+				<span className={styles.name}>{t("archive")}</span>
+				{open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+			</button>
 			{open ? <ArchivedRows root={root} /> : null}
 		</div>
 	);

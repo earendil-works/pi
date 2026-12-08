@@ -49,7 +49,45 @@
 
 .newSession {
 	flex: 1;
-	justify-content: flex-start;
+}
+
+/* A rail row that is no place or thing ("+ New", Archive): the side navigation link's box (its padding, gap and icon
+ * size), so its icon and name stand in the same columns as every row's. */
+.plainRow {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	min-inline-size: 0;
+	padding-block: var(--semantic-dimension-space-control-padding-block-small);
+	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-ghost-neutral);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-primary);
+	text-align: start;
+	cursor: pointer;
+}
+
+.plainRow:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.plainRow:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+.plainRow[data-narrow] {
+	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+.plainRow > svg {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-icon-secondary);
 }
 
 .name {

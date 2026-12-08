@@ -5,7 +5,7 @@
 // on a desktop's sidebar and in a phone's drawer; on a phone every control is a 48 px target. A plugin wanting another
 // rail replaces this view (`componentOf(RailView, MyRail, { replaces: true })`).
 
-import { Button, Heading, IconButton, Menu } from "@earendil-works/elanor-react";
+import { Heading, IconButton, Menu } from "@earendil-works/elanor-react";
 import {
 	AddIcon,
 	AddThing,
@@ -33,15 +33,16 @@ export function RailViewImpl({ model }: { readonly model: RailModel }) {
 		<nav aria-label={t("rail")} className={styles.rail} data-coding-rail={model.root}>
 			<div className={styles.top}>
 				{model.offersAny(model.root) ? (
-					<Button
-						className={`${styles.newSession} ${touch ?? ""}`}
+					<button
+						className={styles.plainRow}
 						data-coding-new=""
-						hierarchy="tertiary"
-						iconStart={<AddIcon />}
+						data-narrow={narrow ? "" : undefined}
 						onClick={() => setAdding(true)}
+						type="button"
 					>
-						{t("new")}
-					</Button>
+						<AddIcon />
+						<span className={styles.name}>{t("new")}</span>
+					</button>
 				) : (
 					<span className={styles.newSession} />
 				)}

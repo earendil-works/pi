@@ -466,7 +466,8 @@ function PickLevel({
 				ref={focus.trigger}
 			>
 				<Dropdown.Value />
-				{variant === "field" ? <Dropdown.Icon /> : null}
+				{/* A ▾ in a toolbar too, as the model's trigger. */}
+				<Dropdown.Icon />
 			</Dropdown.Trigger>
 			<Dropdown.Portal>
 				<Look.Positioner>

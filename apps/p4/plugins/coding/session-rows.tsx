@@ -1,10 +1,10 @@
 // The coding plugin's look for session rows in the rail (its `CodingRailRows` entry, target §20): the session's status
-// mark as the row's icon (`SessionMark` over the row's presence) and its last activity as the row's line ("2m", "1h",
+// mark as the row's icon (`SessionMark` over the row's presence; an idle one the session's own icon) and its last activity as the row's line ("2m", "1h",
 // "3d", in the reader's language), which a clock shared by every row keeps current once a minute. The mark's
 // implementation is taken once for the rail (`SessionMarks`, provided by the frame), never once per row.
 
 import type { EpochMs } from "@earendil-works/p4/v1";
-import { type SessionMarkProps, useMessages } from "@earendil-works/p4/v1/web";
+import { ChatBubbleIcon, markOf, type SessionMarkProps, useMessages } from "@earendil-works/p4/v1/web";
 import { type ComponentType, createContext, useContext, useSyncExternalStore } from "react";
 import type { RailRow } from "./contract.web.ts";
 import { messages } from "./messages.ts";
@@ -13,10 +13,14 @@ import styles from "./rail.module.css";
 /** `SessionMark`'s implementation, taken once by the app's frame (`useComponent`). */
 export const SessionMarks = createContext<ComponentType<SessionMarkProps> | undefined>(undefined);
 
-/** A session row's icon: its status mark (unread, working, failed, or an idle slot); an inert row has none. */
+/**
+ * A session row's icon: its status mark while it has one (unread, working, failed), else the session's own icon, so
+ * every row's name starts at the same place; an inert row has none.
+ */
 export function SessionMarkIcon({ row }: { readonly row: RailRow }) {
 	const Mark = useContext(SessionMarks);
-	if (Mark === undefined || row.kind !== "workspace" || row.presence.kind !== "present") return null;
+	if (row.kind !== "workspace" || row.presence.kind !== "present") return null;
+	if (Mark === undefined || markOf(row.presence) === "idle") return <ChatBubbleIcon />;
 	return <Mark row={row.presence} />;
 }
 
