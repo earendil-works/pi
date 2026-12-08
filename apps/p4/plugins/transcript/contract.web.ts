@@ -151,6 +151,11 @@ export type ComposerProps = {
 	 * the composer's root again.
 	 */
 	readonly footer?: ReactNode;
+	/**
+	 * Items in the field's own bottom row, at its start, Send at its end (a start composer's pickers as pills). Memoize
+	 * it, as `footer`.
+	 */
+	readonly controls?: ReactNode;
 	/** Receives this composer's own handle (not another composer's of the same draft), to quote into it. */
 	readonly ref?: Ref<ComposerHandle> | undefined;
 };

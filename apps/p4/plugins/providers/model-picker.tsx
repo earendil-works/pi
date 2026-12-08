@@ -172,7 +172,7 @@ function ModelLabel({
 
 /** Elanor's trigger variant and density for the picker's: a form's field, or a toolbar's compact ghost. */
 function triggerLook(variant: ModelPickerVariant) {
-	return variant === "ghost"
+	return variant === "ghost" || variant === "pill"
 		? ({ variant: "ghost", density: "compact" } as const)
 		: ({ variant: "default", density: "default" } as const);
 }

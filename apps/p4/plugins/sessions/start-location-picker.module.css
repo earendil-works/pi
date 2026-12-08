@@ -1,9 +1,9 @@
-/* The start location picker (start-location-picker.tsx): its trigger padded as the model picker's ghost trigger, so in
- * a composer's footer both texts sit at the same inset from the frame. Elanor's tokens only. */
+/* The start location picker (start-location-picker.tsx): its trigger a pill as the model picker's (`variant` pill), in
+ * a start composer's bottom row beside them. Elanor's tokens only. */
 
 .trigger {
-	padding-inline: calc(
-		var(--semantic-dimension-space-control-padding-inline-small) -
-		var(--semantic-dimension-border-width-default)
-	);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
 }

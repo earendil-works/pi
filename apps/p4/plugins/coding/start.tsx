@@ -3,6 +3,7 @@
 // chrome's menu; on a desktop the name and the gear), then the start composer at the root (`start-composer.tsx`). The
 // gear opens the root's settings sheet over it.
 
+import { Heading } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import { ChromeMenu, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { RailButton } from "./app-frame.tsx";
@@ -31,7 +32,9 @@ export function PlaceHeader({ workspace }: { readonly workspace: WorkspaceId }) 
 			<RailButton />
 			<ChromeMenu>
 				<span className={styles.titleLine}>
-					<span className={styles.title}>{info?.name ?? ""}</span>
+					<Heading className={styles.title} level={2}>
+						{info?.name ?? ""}
+					</Heading>
 				</span>
 			</ChromeMenu>
 			<span className={styles.fill} />

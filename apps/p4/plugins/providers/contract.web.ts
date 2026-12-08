@@ -22,7 +22,7 @@ import {
 const providersWeb = plugin("p4.providers");
 
 /** The model picker's triggers: Elanor's field triggers for a form, compact ghost ones for a toolbar. */
-export type ModelPickerVariant = "field" | "ghost";
+export type ModelPickerVariant = "field" | "ghost" | "pill";
 
 /**
  * What the picker takes: the model providers' rows (`undefined` while loading), the choice, how to change it, where the
@@ -39,7 +39,10 @@ export type ModelPickerProps = {
 	 * keyboard).
 	 */
 	readonly returnFocus?: () => void;
-	/** `"field"` (the default) in a form, `"ghost"` in a toolbar (the composer's footer). */
+	/**
+	 * `"field"` (the default) in a form, `"ghost"` in a toolbar (the composer's footer), `"pill"` small pills (a start
+	 * composer's bottom row: the model by its name alone).
+	 */
 	readonly variant?: ModelPickerVariant;
 	/**
 	 * Where a list with no models offers "Add a model provider" (the add sheet there, narrowed to model providers);

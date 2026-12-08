@@ -214,23 +214,23 @@
 .startComposer {
 	display: flex;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-medium);
+	gap: var(--semantic-dimension-space-gap-large);
 	inline-size: 100%;
-	max-inline-size: 48rem;
+	max-inline-size: 38.75rem;
+	min-block-size: 100%;
+	justify-content: center;
 	margin-inline: auto;
 	padding: var(--semantic-dimension-space-padding-medium);
 	box-sizing: border-box;
 }
 
-.startField {
-	margin-inline: calc(-1 * var(--semantic-dimension-space-padding-large));
-}
-
-.startFooter {
+/* The mark, the question and the place, centred over the composer. */
+.startHead {
 	display: flex;
-	flex-wrap: wrap;
+	flex-direction: column;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
+	gap: var(--semantic-dimension-space-gap-small);
+	text-align: center;
 }
 
 .quiet {

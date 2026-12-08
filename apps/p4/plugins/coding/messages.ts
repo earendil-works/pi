@@ -14,6 +14,7 @@ export const messages = codingPlugin.messages({
 		noMachine: "There is no machine to work on here: pick one.",
 		pick: "Pick a project or a session",
 		whatToDo: "What do you want to do?",
+		inPlace: (place: string) => `in ${place}`,
 		sessionName: "Session",
 		cantStartHere: "A session can't be started here.",
 		chooseModelFirst: "Choose a model first.",

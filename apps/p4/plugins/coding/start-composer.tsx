@@ -1,14 +1,17 @@
 // The coding app's start at a place (target §20; Mario, 2026-12-08: "p2 shows 'what do you want to do' and lets me type
-// a message which starts a new session"): "What do you want to do?" with the place's name under it, the first-login ask
-// while no model reaches a new session there, and the composer of a session not made yet (its draft the place's own).
-// Under it, what the new session starts with: its model (the picker over the models a new session there gets, prefilled
-// from the nearest Defaults the person reads, else the first model the nearest provider offers) and where it works (the
-// sessions plugin's `StartLocationPicker`, starting from the Defaults' location; a pick is this session's only). Send makes the session at the place as the add sheet makes one (the session kind's make with the model and
+// a message which starts a new session"): one block centred in the main area (at most 620 px wide): the Pi mark, "What
+// do you want to do?" and "in <place>" under it, the first-login ask while no model reaches a new session there, and
+// the composer of a session not made yet (its draft the place's own). In the composer's bottom row, as pills, what the
+// new session starts with: its model and thinking level (the picker over the models a new session there gets,
+// prefilled from the nearest Defaults the person reads, else the first model the nearest provider offers) and, when a
+// folder is set, where it works (the sessions plugin's `StartLocationPicker`, starting from the Defaults' location; a
+// pick is this session's only); Send at its end, nothing under it. Send makes the session at the place as the add sheet
+// makes one (the session kind's make with the model and
 // the privacy the Defaults give, named by the kind's default until sessions are named from their first message), then
 // sends the message as its first input through the new session's conversation, and opens the session in the app (a
 // push: Back returns to the start). A failed make or send gives the message back to the field with its reason.
 
-import { Heading, Stack, Text } from "@earendil-works/elanor-react";
+import { Heading, Text } from "@earendil-works/elanor-react";
 import {
 	AgentConversation,
 	type Context,
@@ -40,6 +43,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
+import { PiMark } from "./pi-mark.tsx";
 
 /** A first message on its way into a session just made: its parts, the context of its send, and its outcome. */
 type FirstMessage = {
@@ -88,29 +92,25 @@ export function StartComposer({ place }: { readonly place: WorkspaceId }) {
 		);
 		if (!outcome.ok) throw outcome.error;
 	};
-	const footer = (
-		<span className={styles.startFooter}>
-			<ModelPicker addProvidersAt={place} models={models} onChange={setModel} value={shownModel} variant="ghost" />
-			{defaults === undefined ? null : (
-				<StartLocationPicker
-					onChange={setLocation}
-					value={location === undefined ? defaults.location : location}
-					workspace={place}
-				/>
+	// No folder set: no pill (the session gets a folder of its own; the machine's home becomes the default, ERNDL-1598).
+	const shownLocation = location === undefined ? defaults?.location : location;
+	const pills = (
+		<>
+			<ModelPicker addProvidersAt={place} models={models} onChange={setModel} value={shownModel} variant="pill" />
+			{shownLocation === undefined || shownLocation === null ? null : (
+				<StartLocationPicker onChange={setLocation} value={shownLocation} workspace={place} />
 			)}
-		</span>
+		</>
 	);
 	return (
 		<div className={styles.startComposer} data-coding-start-composer={place}>
-			<Stack gap="xSmall">
+			<div className={styles.startHead}>
+				<PiMark size={52} />
 				<Heading level={2}>{t("whatToDo")}</Heading>
-				<Text className={styles.quiet}>{info?.name ?? ""}</Text>
-			</Stack>
-			<FirstLogin workspace={place} />
-			{/* The composer's own inset taken back: its field starts where the heading does. */}
-			<div className={styles.startField}>
-				<Composer draft={`start/${place}`} footer={footer} send={send} where={{ workspace: place }} />
+				<Text className={styles.quiet}>{info === undefined ? "" : t("inPlace", info.name)}</Text>
 			</div>
+			<FirstLogin workspace={place} />
+			<Composer controls={pills} draft={`start/${place}`} send={send} where={{ workspace: place }} />
 			{first === undefined ? null : (
 				<FirstSend first={first} key={first.session} onEnd={() => setFirst(undefined)} />
 			)}
