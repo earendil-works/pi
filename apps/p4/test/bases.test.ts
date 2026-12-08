@@ -38,10 +38,12 @@ function ownFiles(inputs: ReadonlyMap<string, string>): string[] {
  * device, ERNDL-1261, whose machine rule, worker registry and picker hook the other bases read), the providers
  * plugin's interface, kinds and model lists (ERNDL-1260), the secrets plugin's vault interface, the sessions plugin's
  * shared names (ERNDL-1250), the backup plugin's kind (ERNDL-1269), the coding tools kind (ERNDL-1268), the instructions
- * kind, and the transcript plugin's contract (ERNDL-1267).
+ * kind, the transcript plugin's contract (ERNDL-1267), and the files plugin's contract (ERNDL-1557).
  */
 const PROMISED = [
 	"plugins/backup/contract.ts",
+	"plugins/files/contract.ts",
+	"plugins/files/plugin.ts",
 	"plugins/backup/messages.ts",
 	"plugins/backup/plugin.ts",
 	"plugins/coding/plugin.ts",
@@ -129,6 +131,7 @@ describe("the bases", () => {
 				"plugins/chrome/contract.web.ts",
 				"plugins/coding/contract.web.ts",
 				"plugins/environments/contract.web.ts",
+				"plugins/files/contract.web.ts",
 				"plugins/layout/contract.web.ts",
 				"plugins/layout/grid-store.ts",
 				"plugins/layout/pane-drag.ts",
@@ -157,6 +160,8 @@ describe("the bases", () => {
 				"plugins/things/hosted-route.ts",
 				"plugins/things/hosted-view-scope.ts",
 				"plugins/things/lists-page.ts",
+				"plugins/things/make-elsewhere.ts",
+				"plugins/things/make-state.ts",
 				"plugins/things/me.ts",
 				"plugins/things/move-drag.ts",
 				"plugins/things/move-drop.ts",
@@ -170,7 +175,9 @@ describe("the bases", () => {
 				"plugins/things/page-view.ts",
 				"plugins/things/path-rows.ts",
 				"plugins/things/people-page.ts",
+				"plugins/things/pi-settings.ts",
 				"plugins/things/recommended.ts",
+				"plugins/things/row-tokens.ts",
 				"plugins/things/share-order.ts",
 				"plugins/things/shown-targets.ts",
 				"plugins/things/texts.ts",
@@ -191,6 +198,7 @@ describe("the bases", () => {
 				"src/api/v1/index.ts",
 				"src/api/v1/link.ts",
 				"src/api/v1/page-history.ts",
+				"src/api/v1/pi-mark.ts",
 				"src/api/v1/plugin.ts",
 				"src/api/v1/popup.ts",
 				"src/api/v1/route.ts",
@@ -252,7 +260,6 @@ describe("the bases", () => {
 				...SHARED,
 				"plugins/environments/contract.server.ts",
 				"plugins/providers/contract.server.ts",
-				"plugins/things/fold.ts",
 				"plugins/providers/list-offers.ts",
 				"plugins/secrets/contract.server.ts",
 				"plugins/sign-in/contract.server.ts",
@@ -276,6 +283,7 @@ describe("the bases", () => {
 				"src/apply-records.ts",
 				"src/applying.ts",
 				"src/base-code.ts",
+				"src/base-code-changes.ts",
 				"src/bin.ts",
 				"src/closing-link.ts",
 				"src/current-workers.ts",

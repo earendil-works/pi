@@ -3,9 +3,11 @@
 // (`view-host.ts`), the hooks a kind's views use (`useThing`, `useWorkspace`; `useAction`, `useErrorText`,
 // `useMessageText`; `useNames`; making a thing, `useMakeIn`; a make form's start from the thing it overrides,
 // `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`, `MakeState`). The page components'
-// tokens (`Settings`, `AppCannotShow`, `AddThing`, `Invite`, `Share`, `ManageDialog`, `FromLabel`, `SheetFrame`, `ConfirmSheet`, `PersonDetails`, `PersonName`, `MoveDialog`, `MovedNotice`), what "+ New" recommends
-// (`Recommended`, `recommended.ts`), moving a workspace's drop rule, drag helper and options (`move-drop.ts`,
-// `move-drag.ts`, `move-options.ts`), the list hooks (`lists-page.ts`), a kind's parts embedded (`thing-part.ts`), the
+// tokens (`Settings`, `AppCannotShow`, `AddThing`, `Invite`, `Share`, `ManageDialog`, `FromLabel`, `SheetFrame`,
+// `RowSheet`, `ConfirmSheet`, `PersonDetails`, `PersonName`, `MoveDialog`, `MovedNotice`, `ErrorLine`, `NotAvailable`,
+// `PickerShell`, `ThingTitle`, `WorkspaceTitle`, `TitleRow`; the settings rows', `row-tokens.ts`), what "+ New"
+// recommends (`Recommended`, `recommended.ts`), moving a workspace's drop rule, drag helper and options
+// (`move-drop.ts`, `move-drag.ts`, `move-options.ts`), the list hooks (`lists-page.ts`), a kind's parts embedded (`thing-part.ts`), the
 // views' order (`use-view-order.ts`), which app draws and where a move goes (`pickApp`, `appOfMove`, `app-order.ts`)
 // and whether a component renders inside a hosted view (`hosted-view-scope.ts`). Tokens, data and hooks only: the base
 // bundle carries this file (`/v1/web` re-exports it); the components behind the tokens are the things plugin's web
@@ -24,7 +26,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { type OnPiece, plugin, type Target, useHost } from "@earendil-works/p4/v1/web";
-import { type ComponentType, type ReactNode, useCallback, useState } from "react";
+import { type ComponentType, type ReactElement, type ReactNode, useCallback, useState } from "react";
 import { type MakeFields, makeThrough } from "./held-make.ts";
 import type { AnyKind, ThingKind } from "./kind.ts";
 import type { ListKind } from "./lists-page.ts";
@@ -45,7 +47,6 @@ export {
 	type RegisteredApps,
 } from "./apps.ts";
 export { useDialog } from "./dialog.ts";
-export { ErrorLine } from "./error-line.tsx";
 export { compareNames, matchesWords } from "./fold.ts";
 export type { MakeProps, MakeState } from "./hooks.ts";
 export { useHostedRoute } from "./hosted-route.ts";
@@ -82,7 +83,6 @@ export {
 export { type MoveDrop, type MoveDropArgs, useMoveDrop } from "./move-drop.ts";
 export { type MoveOffer, type MoveOfferArgs, type MoveOption, MoveOptions, moveOption } from "./move-options.ts";
 export { type Names, useAgentName, useKindIcon, useNames } from "./names.ts";
-export { NotAvailable } from "./not-available.tsx";
 export { type OnePerPlaceState, onePerPlaceStateOf } from "./one-per-place-state.ts";
 export { type OverriddenStart, type ReadOf, useOverriddenStart } from "./overridden-start.ts";
 export { type OverrideState, overrideStateOf } from "./override-state.ts";
@@ -91,7 +91,6 @@ export { type PageContent, PageHostBinding, type PageShown, usePageView } from "
 export { type PathRows, usePathRows } from "./path-rows.ts";
 export { useGroup, useMe, usePerson } from "./people-page.ts";
 export { type PiSetting, PiSettings } from "./pi-settings.ts";
-export { PickerShell } from "./picker-shell.tsx";
 export { Recommended, type RecommendedByPlace, type RecommendedEntry } from "./recommended.ts";
 export {
 	ActionRow,
@@ -108,7 +107,7 @@ export {
 	SwitchRow,
 	TextRow,
 	ValueRow,
-} from "./rows.tsx";
+} from "./row-tokens.ts";
 export { shareOrder } from "./share-order.ts";
 export { messageOf, useErrorText, useMessageText } from "./texts.ts";
 export { type InterfaceHold, useThingAs } from "./thing-as-page.ts";
@@ -143,8 +142,6 @@ export {
 	workspacePage,
 } from "./thing-page.ts";
 export { KindMake, type KindMakeProps, ThingPart, type ThingPartProps } from "./thing-part.ts";
-export { ThingTitle, WorkspaceTitle } from "./thing-title.tsx";
-export { type TitleGear, TitleRow } from "./title-row.tsx";
 export { type Shown, useViewChoices, useViewOrder, type ViewChoice, type ViewPick } from "./use-view-order.ts";
 export { useDrawingApp, useOpenWorkspace, useViewHost, type ViewHost, ViewHostProvider } from "./view-host.ts";
 export {
@@ -383,6 +380,94 @@ export const PersonDetails = thingsWeb.component<{ readonly person: PersonId }>(
 
 /** A person's name with Rename for themself (`PersonDetails`' name part); nothing for anyone else. */
 export const PersonName = thingsWeb.component<{ readonly person: PersonId }>("person-name");
+
+/**
+ * The one failure line of the page, under the control whose act failed: what a refused call says (`text`, as
+ * `useAction` gives it, the server's words in the reader's language) or what a refused list's failure says
+ * (`failure`, rendered with `useErrorText`); its words whole, wrapping where its place is narrow, in the negative
+ * colour, announced as an alert, marked for the tests (`data-error-line`); nothing while there is neither.
+ */
+export const ErrorLine = thingsWeb.component<{ readonly text?: string; readonly failure?: unknown }>("error-line");
+
+/**
+ * "Not available": what a host shows for a target or view this reader may not open, or that is gone (target §21,
+ * "Fewer ticks"): a lock and one neutral line, naming nothing (no name, kind or icon of the target reaches the page).
+ */
+export const NotAvailable = thingsWeb.component<Record<never, never>>("not-available");
+
+/** What a `PickerShell` takes. */
+export type PickerShellProps = {
+	/** The button that opens the choices. */
+	readonly trigger: ReactElement<{ readonly onClick?: () => void }>;
+	readonly title: string;
+	/** The popover's side of the trigger. */
+	readonly align?: "start" | "end";
+	/** Test and probe hooks the popover and the sheet's body carry. */
+	readonly data?: Readonly<Record<`data-${string}`, string>>;
+	/** The choices, given the close, which a pick calls. */
+	readonly children: (close: () => void) => ReactNode;
+};
+
+/**
+ * The one frame of a picker a trigger opens (Where, the folder picker, where a session runs): on a wide viewport a
+ * popover from the trigger (closed when the page traverses), on a phone a sheet titled `title` (its own history
+ * entry: Back closes it first), the same choices in both. The sheet stays a sheet while open when the viewport widens,
+ * so the person never loses their place. Each opening starts the choices afresh.
+ */
+export const PickerShell = thingsWeb.component<PickerShellProps>("picker-shell");
+
+/**
+ * Thing `thing`'s name as seen from `workspace`, for a host's header that titles its Settings face (the coding app's
+ * headers): plain text in the header's type, pressed (where the workspace gives Rename) a text field in place, as the
+ * face's own title (Enter or leaving it saves a changed name, Escape cancels, a refusal shows under it).
+ */
+export const ThingTitle = thingsWeb.component<{ readonly workspace: WorkspaceId; readonly thing: ThingId }>(
+	"thing-title",
+);
+
+/**
+ * Place `workspace`'s name, for a host's header that titles its Settings face (a place's, a session's): plain text in
+ * the header's type, pressed (with the place's Rename) a text field in place.
+ */
+export const WorkspaceTitle = thingsWeb.component<{ readonly workspace: WorkspaceId }>("workspace-title");
+
+/** A `TitleRow`'s gear: its label, whether Settings show, whether they are all there is (pressed, inert), its press. */
+export type TitleGear = {
+	readonly label: string;
+	readonly shown: boolean;
+	readonly only: boolean;
+	readonly onToggle: () => void;
+	readonly data?: Readonly<Record<`data-${string}`, string>>;
+};
+
+/** What a `TitleRow` takes; `level` its heading's level (the page's own, 1; in an app, 2). */
+export type TitleRowProps = {
+	/** First in the row (a phone's ☰). */
+	readonly lead?: ReactNode;
+	/** Before the title (a kind's icon). */
+	readonly mark?: ReactNode;
+	readonly name: string;
+	/** In the name's place (a name renamed in place). */
+	readonly title?: ReactNode;
+	/** Under the title. */
+	readonly line?: ReactNode;
+	/** The screen's own buttons, before the gear. */
+	readonly actions?: ReactNode;
+	readonly gear?: TitleGear;
+	/** Last in the row. */
+	readonly end?: ReactNode;
+	readonly level: 1 | 2;
+	readonly data?: Readonly<Record<`data-${string}`, string>>;
+};
+
+/**
+ * The one title row of a screen (target §18: the coding app's main-area headers, the chrome's row over a page no app
+ * draws): `lead`, the title block (`mark`, the name, "· Settings" muted after it while its Settings show, `line`
+ * under it), `actions`, the gear, `end`. The title gives way first (truncated), every button keeps its size. The gear
+ * opens and closes the shown thing's Settings, pressed while they show; one whose screen is Settings alone is pressed
+ * and inert.
+ */
+export const TitleRow = thingsWeb.component<TitleRowProps>("title-row");
 
 /** A view's calls: whether any of them runs, and the text of the last failure as the person reads it. */
 export type Action = {

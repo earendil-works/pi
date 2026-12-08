@@ -1,4 +1,4 @@
-// `PickerShell` (`/v1/web`): the one frame of a picker a trigger opens (Where, the folder picker, where a session
+// `PickerShell`, behind `/v1/web`'s token: the one frame of a picker a trigger opens (Where, the folder picker, where a session
 // runs): on a wide viewport a popover from the trigger (`usePopup`: closed when the page traverses), on a phone a
 // sheet titled `title` (`useSheet`, its own history entry: Back closes it first), the same choices in both. The sheet
 // stays a sheet while open when the viewport widens, so the person never loses their place. Each opening starts the
@@ -6,30 +6,15 @@
 // press (a step's row) is inside, not outside: the popover stays.
 
 import { Popover } from "@earendil-works/elanor-react";
-import { SheetFrame, useNarrowViewport, usePopup, useSheet } from "@earendil-works/p4/v1/web";
-import { cloneElement, type ReactElement, type ReactNode, useState } from "react";
+import { type PickerShellProps, SheetFrame, useNarrowViewport, usePopup, useSheet } from "@earendil-works/p4/v1/web";
+import { cloneElement, useState } from "react";
 import styles from "./picker-shell.module.css";
-
-/** Test and probe hooks the popover and the sheet's body carry. */
-type Data = Readonly<Record<`data-${string}`, string>>;
 
 /**
  * `trigger` (a button element) opening `children` (given the close, which a pick calls) in a popover or a sheet (see the
  * file's head); `align` the popover's side of the trigger.
  */
-export function PickerShell({
-	trigger,
-	title,
-	align = "start",
-	data,
-	children,
-}: {
-	readonly trigger: ReactElement<{ readonly onClick?: () => void }>;
-	readonly title: string;
-	readonly align?: "start" | "end";
-	readonly data?: Data;
-	readonly children: (close: () => void) => ReactNode;
-}) {
+export function PickerShell({ trigger, title, align = "start", data, children }: PickerShellProps) {
 	const narrow = useNarrowViewport();
 	const sheet = useSheet();
 	const popup = usePopup();

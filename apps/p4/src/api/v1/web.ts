@@ -298,6 +298,7 @@ export {
 	PersonName,
 	type PersonViewProps,
 	PickerShell,
+	type PickerShellProps,
 	type PickOption,
 	PickRow,
 	type PiSetting,
@@ -339,6 +340,7 @@ export {
 	type ThingViewProps,
 	type TitleGear,
 	TitleRow,
+	type TitleRowProps,
 	thingPage,
 	useAction,
 	useAgentName,
@@ -457,7 +459,7 @@ export {
 } from "./held.ts";
 export { LinkBase, useLinkHref } from "./link.ts";
 // The Pi mark, the pixel π: the chrome's way Home and the coding app's start.
-export { PiMark } from "./pi-mark.tsx";
+export { PiMark } from "./pi-mark.ts";
 export { type Popup, usePopup } from "./popup.ts";
 export {
 	type AppChoice,

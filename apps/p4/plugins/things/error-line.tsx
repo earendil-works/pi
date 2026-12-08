@@ -1,4 +1,4 @@
-// `ErrorLine` (`/v1/web`): the one failure line of the page, under the control whose act failed: what a refused call
+// `ErrorLine`, behind `/v1/web`'s token: the one failure line of the page, under the control whose act failed: what a refused call
 // says (`text`, as `useAction` gives it, the server's words in the reader's language) or what a refused list's failure
 // says (`failure`, rendered with `useErrorText`); its words whole, wrapping where its place is narrow, in the negative
 // colour, announced as an alert, marked for the tests (`data-error-line`); nothing while there is neither.

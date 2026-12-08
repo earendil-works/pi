@@ -1,9 +1,8 @@
 // A thing's or a place's name as the title of its Settings face and of a host's header that titles that face
-// (`ThingTitle`, `WorkspaceTitle`, `/v1/web`: the coding app's headers), through the one in-place title
+// (`ThingTitle`, `WorkspaceTitle`, behind `/v1/web`'s tokens: the coding app's headers), through the one in-place title
 // (`TitleInPlace`): plain text, pressed a text field in place where the reader may rename (a thing: the workspace's
 // Rename on a thing living here the reader is let in on; a place: its own Rename); Enter or leaving it saves a changed
-// name, Escape cancels, a refusal shows under it with the text kept. Its own file, apart from the faces: `/v1/web`
-// carries this one in the base bundle, the faces and their Share stay the things plugin's (a live apply changes them).
+// name, Escape cancels, a refusal shows under it with the text kept.
 
 import { type ManagedRow, type ThingId, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import { useLocate, useNames, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
