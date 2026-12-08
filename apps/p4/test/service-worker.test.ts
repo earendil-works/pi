@@ -12,7 +12,7 @@
 // - the page's own stylesheets and fonts (p4 only) come from the network, the last copy kept; that copy offline; a
 //   failed write changes no answer;
 // - install takes over at once and keeps the page and the stylesheets it links, waiting for all of them though one
-//   fails; activate claims the open pages.
+//   fails (a stylesheet, or the page's files); activate claims the open pages.
 
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
@@ -319,6 +319,24 @@ describe("install and activate", () => {
 			false,
 			"install wait was released while another linked stylesheet was still in progress",
 		);
+	});
+
+	it("install still waits for a stylesheet when the page's files fail", async () => {
+		const base = "/_chord/web/base.a.js";
+		sw.answer("/", appPage("a"));
+		sw.answer("/_chord/web/plugins.pa.js", file("plugins"));
+		sw.fail(base);
+		const held = sw.hold("/tokens.css");
+		let done = false;
+		const installed = sw.install().then(() => {
+			done = true;
+		});
+		while (!sw.fetched.includes(base) || !sw.fetched.includes("/tokens.css")) await turn();
+		await turn();
+		const endedBeforeSheet = done;
+		held.release(file("healthy sheet", "text/css")());
+		await installed;
+		assert.equal(endedBeforeSheet, false, "install wait was released before the stylesheet settled");
 	});
 
 	it("install asks to take over at once", async () => {

@@ -568,6 +568,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the page, its base bundle and its tokens kept by the install",
 	},
 	{
+		rule: "ERNDL-1599: install waits for the stylesheets when the page's files fail",
+		file: "src/web/public/sw.js",
+		find: "Promise.allSettled([keepPage(response), keepStyles(response)])",
+		replace: "Promise.all([keepPage(response), keepStyles(response)])",
+		tests: ["test/service-worker.test.ts"],
+		fails: "install wait was released before the stylesheet settled",
+	},
+	{
 		rule: "ERNDL-1599: install waits for every stylesheet when one fails",
 		file: "src/web/public/sw.js",
 		find: "\tawait Promise.allSettled(\n\t\tstyles.map(",
