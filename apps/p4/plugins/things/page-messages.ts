@@ -226,6 +226,13 @@ export const page = thingsPlugin.messages(
 			allLinks: "All invite links",
 			allLinksLine: "Every open invite link in this Pi, by place",
 			noLinksYet: "No open invite links.",
+			// The group page (`group-view.tsx`).
+			removeFromGroup: (group: string) => `Remove from ${group}`,
+			removeMemberNote: (name: string, group: string) =>
+				`Removes ${name} from ${group}; they keep whatever they have elsewhere.`,
+			usedIn: "Used in",
+			roleInPlace: (place: string) => `Role in ${place}`,
+			noRole: "No role",
 			// Make group (`make-group.tsx`).
 			groupName: "Group",
 			groupManagedBy: (place: string) => `Group · managed by ${place}`,
