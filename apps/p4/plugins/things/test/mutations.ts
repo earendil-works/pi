@@ -5203,6 +5203,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/agent-tools.test.ts`],
 	},
 	{
+		rule: "a workspace's Settings groups kinds of one interface with a heading as one row",
+		file: `${T}/workspace-settings.tsx`,
+		find: "const key = heading === undefined ? kind : implemented;",
+		replace: "const key = kind;",
+		tests: [`${T}/test/workspace-settings.test.ts`],
+		fails: "data-things-interface-group",
+	},
+	{
 		rule: "ERNDL-1593: a workspace kind's making gets the make's own name",
 		file: `${T}/make.ts`,
 		find: "name: request.name,\n",
