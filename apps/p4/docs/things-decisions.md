@@ -2769,9 +2769,14 @@ builds it.
        telling a pick by the app's root alone (no root: picked), the build's first take: a move to a place opening
        with the picked app gave it a root, and the next move handed it over though nobody picked another; dropping
        `?app=` for the page to write the pick back (a push and a replace, hrefs not the destination).
-     - **The switcher:** Home, then every app in plugin order, named by its title (at home, not home's own); the
-       trigger names the drawing app by its title. It reads page-wide holds only. `DescendantsList` and its World view
+     - **The switcher:** Home, then every listed app in plugin order, named by its title (at home, not home's own);
+       the trigger names the drawing app by its title. It reads page-wide holds only. `DescendantsList` and its World view
        go with the reach (no unused public API kept).
+     - **Super Admin is no app anyone picks** (Mario, 2026-12-08: "removing super admin app registration? includes the
+       tile on the home screen"): `appView`'s `listed: false` leaves an app out of the switcher, the app tiles and
+       Opens with (and home's first app), its addresses working as before; the owner reaches Super Admin from the
+       account menu's Admin and the Plugins chip (`/?app=p4.admin.app`), a non-owner never sees it. Rejected: a second
+       kind of registration for apps reached otherwise (two registries the page host reads alike).
      - **An app that can't show a place says so** in its own `View` with the base's `AppCannotShow`: "<App> can't
        show <place>.", Open with its default (the target's own view, a replace: without `?app=` the path's Opens with
        may name the same app again, a loop) and the other apps as tiles. Rejected: a `handles` predicate on `appView`

@@ -3527,7 +3527,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | page | `moveOption` (`p4.things.move-options`) | a workspace kind's plugin's line in a move's dialog: an offer, on or off at first, run after the move (section 8) (new) | |
 | page | `interfaceHeading` (`p4.things.interface-headings`), `interfaceViews` (`p4.things.interface-views`) | an interface group's heading in the add dialog (the owner's only); views offered for every thing implementing the interface, one entry per plugin and interface (new) | |
 | page | `workspaceView` | all-workspace views, on every workspace of every workspace kind, or with `kinds` on those workspace kinds only: `{ view, title, View, kinds?, route?, nests?, area? }` (new; Super Admin is one until it becomes a global app, section 21) | |
-| page | `appView` (`p4.things.apps`, `Apps`) | apps: `{ app, title, Icon, View, route? }`, every one global, one per id (a second of an id is reported, the first in plugin order keeps it); which one draws is the address's (section 21) (new) | |
+| page | `appView` (`p4.things.apps`, `Apps`) | apps: `{ app, title, Icon, View, route?, listed? }`, every one global (`listed: false`: no switcher, tile or Opens with offers it), one per id (a second of an id is reported, the first in plugin order keeps it); which one draws is the address's (section 21) (new) | |
 | page | `Recommended` (`p4.things.recommended`) | what "+ New" puts first at a place: `self.contribute(Recommended, [{ place: Project, app?: CodingApp, kinds: [SessionWorkspace, NotesKind] }, …])`, an array per facet, keyed by the place's workspace kind and, optionally, the app drawing the page (no `app`: in every app, and where no app draws); composed by place kind in plugin order (`RecommendedByPlace`); "+ New" reads it with `recommendedAt` (entries in plugin order, each kind once at its first place, filtered by `makes`); anyone contributes, the place's kind, the app and third parties alike. The built-ins: the coding plugin (Pi and plain workspaces in the coding app: Project, Session; a project: Session, Notes), notes and sessions (a plain workspace: Notes; Session), things (Pi and a plain workspace: a plain workspace) (new) | |
 | page | `pluginTitle` | the plugin's heading in the add dialog, keyed by its declared name (`{ plugin: <maker>.name, title, Icon }`) | replaces `PluginTitles` |
 | page | `pageHold` (`p4.things.page-holds`) | a component the chrome's frame renders for the page's life, outside every view, holding through `useHeld` (section 21, "The chrome") (new) | |
@@ -3583,7 +3583,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   session below draw in the coding app (an app Opens with holds below, section 21), unless a place opens with another
   app or the address names a view (`?view=`); a place opening with a view still draws in the coding app, which hosts
   that view in its main area by the view order. Home stays the home app; its tiles, and the switcher's Apps, offer the
-  other apps, Super Admin and Coding: from home Coding opens at `/?pick=p4.coding.app`, from a place it keeps the path.
+  other listed apps (Coding; Super Admin is the owner's account menu's Admin): from home Coding opens at
+  `/?pick=p4.coding.app`, from a place it keeps the path.
   The app shows every place (none is one it can't show, section 21).
 - **The rail's root** is `AppProps.root` (the top of the run of path rows naming the app in Opens with that reaches down
   to the target: Pi, by default), else Pi (the app named by the address where no such run reaches the target: the path's
@@ -3675,23 +3676,23 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   the person's `p4.coding.sidebar` preference with [ERNDL-1283](https://linear.app/earendil/issue/ERNDL-1283)); then the
   sections `CodingRailSections` gives, in order (nothing drawn that isn't in the registry; with the tree hidden and no
   other section, an empty state with "Show places"). Active (no heading while empty): the sessions below the root that
-  are working, failed or unread for the reader, each opening through `useViewHost().openTarget` (a Selection's row
-  names only its parent). Places: per level its things first with things on (living here, then from above greyed with
+  are working, failed or unread for the reader, each opening through `useViewHost().openTarget` (a Selection's row names
+  only its parent). Places: per level its things first with things on (living here, then from above greyed with
   `FromLabel`, each by name; the hidden ones a Hide holder sees folded, "2 hidden"; a fixed one with the lock), then its
-  places by name (a fold, its icon, its name as a link, on hover or focus ⚙ and "+" where its `makes` offers
-  anything), each with its level below while expanded, then its sessions newest first (with things on, a session folds
-  and lists its things). An inert level is text, expanded by itself. Every row opens something: a workspace's link is
-  its full path naming the app (`targetPath`; the base follows it: one push, no `Locate`), a thing let in its view in the app,
-  a thing only managed its Settings face. A row's menu (right click or ⋯ on a desktop, a long press as a sheet on a
+  places by name (a fold, its icon, its name as a link, on hover or focus ⚙ and "+" where its `makes` offers anything),
+  each with its level below while expanded, then its sessions newest first (with things on, a session folds and lists
+  its things). An inert level is text, expanded by itself. Every row opens something: a workspace's link is its full
+  path naming the app (`targetPath`; the base follows it: one push, no `Locate`), a thing let in its view in the app, a
+  thing only managed its Settings face. A row's menu (right click or ⋯ on a desktop, a long press as a sheet on a
   phone): Open, New in W…, Settings, Rename, Copy link, then the row kind's `CodingRailRows` actions and every
   `CodingRailActions` item that applies (by order), then Hide or Show (a thing from above; never Hide on a shown
   override thing), Share…, Move… (never for a thing the reader isn't let in on), Archive, Remove…, each by the roles
-  rules (the row's own Rename and Share, the parent's Move, the level's Hide), read when the menu opens; the root
-  offers only Open, New, Settings, Rename and Copy link; an inert row nothing. The rail never writes a read mark and
-  never holds an agent thing or a transcript, so it never starts a worker. On a desktop (from 48rem of the viewport) it
-  is an 18rem sidebar; on a phone a left drawer behind ☰ (Elanor's `Drawer`) opened through `useSheet`, so Back closes
-  it first and a pick inside it takes its entry; at the app's start on a phone the rail is the main area itself, with
-  no history entry.
+  rules (the row's own Rename and Share, the parent's Move, the level's Hide), read when the menu opens; the root offers
+  only Open, New, Settings, Rename and Copy link; an inert row nothing. The rail never writes a read mark and never
+  holds an agent thing or a transcript, so it never starts a worker. On a desktop (from 48rem of the viewport) it is an
+  18rem sidebar; on a phone a left drawer behind ☰ (Elanor's `Drawer`) opened through `useSheet`, so Back closes it
+  first and a pick inside it takes its entry; at the app's start on a phone the rail is the main area itself, with no
+  history entry.
 - **The rail's links follow the rule of every move inside an app** (section 21, `appOfMove`, from `AppProps.choice`):
   a row's link names the app a move from the coding app goes to there. Picked from the switcher (`?pick=`), every row
   stays in the coding app, `?pick=` kept, its link given at once (no level read). Named by `?app=` (a place's Opens
@@ -3849,8 +3850,8 @@ Pi                      opens with the coding app; coding tools, Defaults (seede
   drawn by its own view, hosted.
 - **Navigating inside the app** is `useViewHost().openTarget(target)`: the page's host writes the target's full path
   from Pi, keeping the coding app (`?pick=` kept where it was picked) unless it came by `?app=` and the target's path
-  picks another app (`appOfMove`), so Back steps through what was opened, a history entry each. A guest of Deploy fix gets the
-  app at `/w/<pi>/<webshop>/<deploy-fix>?app=p4.coding.app` with `root` Pi (inert on her path, its Opens with
+  picks another app (`appOfMove`), so Back steps through what was opened, a history entry each. A guest of Deploy fix
+  gets the app at `/w/<pi>/<webshop>/<deploy-fix>?app=p4.coding.app` with `root` Pi (inert on her path, its Opens with
   carried), Pi and webshop inert path rows (named), and her session the focus; the app shows her only what she is
   present in.
 - **The app's piece** follows a `-` segment
@@ -4194,11 +4195,14 @@ out. `area` is `"main"` (the default, under the top bar) or `"page"` (the whole 
 64).
 
 An **app** draws the whole main area for a path and a focus, its own way: `appView(self, { app, title, Icon, View,
-route? })` (an id made by `<plugin>Plugin.app(name)`; one per id, the first in plugin order keeping it, a second
-reported). Every app is **global**: it draws where the address names it (`?app=`, or `?pick=` for an app picked from
-the switcher), where a place on the path opens
-with it (Opens with, `{ kind: "app", app }`, holding below: the one way a place picks its app; a workspace kind that
-wants its workspaces in an app answers it from its `making`, section 8), and at home; Super Admin (`p4.admin.app`),
+route?, listed? })` (an id made by `<plugin>Plugin.app(name)`; one per id, the first in plugin order keeping it, a
+second reported). **`listed: false`** (default true): the switcher, the app tiles and Opens with leave it out, and it is
+never home's first app; it still draws wherever the address names it or an Opens with already set does (Opens with keeps
+showing such a choice). Super Admin is one (Mario, ERNDL-1550: no app anyone picks): the owner reaches it from the
+account menu's Admin and the Plugins chip, both at its home address (`/?app=p4.admin.app`). Every app is **global**: it
+draws where the address names it (`?app=`, or `?pick=` for an app picked from the switcher), where a place on the path
+opens with it (Opens with, `{ kind: "app", app }`, holding below: the one way a place picks its app; a workspace kind
+that wants its workspaces in an app answers it from its `making`, section 8), and at home; Super Admin (`p4.admin.app`),
 the coding app and the home app are apps. The apps are the page's data; the server never reads them. An app gets
 `AppProps<R>`:
 
@@ -4279,9 +4283,9 @@ app that isn't registered is passed over, as an unregistered `?app=`.
 coding rail's), in two sentences:
 
 - **An app you pick from the switcher stays until you pick another.** The switcher and the app tiles name it with
-  `?pick=<app>`, and every move keeps `?pick=`. Example: Super Admin picked at `/w/<pi>/<family>`
-  (`?pick=p4.admin.app`); the crumb Pi stays in Super Admin, though Pi opens with the coding app, and so does every
-  move after it, through a place that opens with Super Admin itself too.
+  `?pick=<app>`, and every move keeps `?pick=`. Example: Board picked at `/w/<pi>/<family>`
+  (`?pick=acme.board.app`); the crumb Pi stays in Board, though Pi opens with the coding app, and so does every move
+  after it, through a place that opens with Board itself too.
 - **An app a place opens with hands over to the app the next place opens with.** Named by `?app=` (a place's Opens
   with, or a move), a move goes to the app the target's path picks through Opens with, else stays. Example: the coding
   app, which Pi opens with; a click on `blog` (it opens with Board) goes to Board, and from Board at `blog` the crumb
@@ -4310,10 +4314,10 @@ face, another app or view), a cold link to an unreadable target, and an open the
 An unregistered `?app=` is passed over as if absent. The Settings face (`/settings`) is no app's: it carries neither
 `?app=`, `?pick=` nor `?view=`. **Home** (`/`) is drawn by an app with no path and no focus: `?app=` or `?pick=`
 naming a registered app (`root: null`), else the install's default (`DefaultApp`, below) where registered, else the
-first app in plugin order; with none registered, "nothing to show yet", and `/` stays as it is. A Pi's home is the
-home plugin's launcher (`p4.home.app`, "Home" below), the install's default from the plugin's first start; Super
-Admin (`p4.admin.app`) is one of its tiles, drawn at home by `?pick=p4.admin.app` (its tile) or `?app=p4.admin.app`,
-or when an owner makes it everyone's home.
+first listed app in plugin order; with none registered, "nothing to show yet", and `/` stays as it is. A Pi's home is
+the home plugin's launcher (`p4.home.app`, "Home" below), the install's default from the plugin's first start; Super
+Admin (`p4.admin.app`), not listed, has no tile: it draws at home by `?app=p4.admin.app` (the owner's account menu's
+Admin, the Plugins chip).
 
 **The order, when no app draws:**
 - **a workspace:** the address's view (`?view=`, where offered); the remembered choice (the person's `views`
@@ -4466,7 +4470,7 @@ without that app or view (not installed, not let in) falls back by the order.
 | the coding app on Deploy fix, its side pane on Files at `src/app.ts` | `/w/<pi>/<webshop>/<deploy-fix>/-/~side/p4.files.pane/<machine>/home/anna/webshop/src/app.ts?app=p4.coding.app` |
 | Deploy fix's own view, no app | `/w/<pi>/<webshop>/<deploy-fix>?view=p4.transcript.session` |
 | Kim's invite link to Deploy fix, after the page resolved what draws | `/w/<pi>/<webshop>/<deploy-fix>?app=p4.coding.app` |
-| Super Admin picked from the switcher at Deploy fix | `/w/<pi>/<webshop>/<deploy-fix>?pick=p4.admin.app` |
+| Board picked from the switcher at Deploy fix | `/w/<pi>/<webshop>/<deploy-fix>?pick=acme.board.app` |
 | Deploy fix's Settings face | `/w/<pi>/<webshop>/<deploy-fix>/settings` |
 | the OpenAI login's Settings face in Pi | `/w/<pi>/t/<openai>/settings` |
 
@@ -4570,10 +4574,10 @@ address, desktop and phone alike:
 
 `/` is drawn by an app with no path and no focus (`AppProps` `{ root: null, path: [], focus: null }`), with its piece
 after `/-/`: `?app=` or `?pick=` naming a registered app, else the install's default where registered, else the first
-app by plugin name (section 21, "Which app or view draws"); a valid one decides without waiting for the rest. The resolved
-id is written into the address in place, the piece kept (`/` becomes `/?app=p4.home.app`), so a copied
-home link draws the same app for a reader whose own default is another. With no app registered home says there is
-nothing to show yet, and `/` stays as it is.
+listed app by plugin name (section 21, "Which app or view draws"); a valid one decides without waiting for the rest. The
+resolved id is written into the address in place, the piece kept (`/` becomes `/?app=p4.home.app`), so a copied home
+link draws the same app for a reader whose own default is another. With no app registered home says there is nothing to
+show yet, and `/` stays as it is.
 
 **The install's default** is an owner's setting for everyone on this Pi: one row of the things store
 (`p4.things.home`), read through `DefaultApp` (`/v1`), which every person holds: `app`, the id (`null`:
@@ -4586,11 +4590,11 @@ choice is never replaced.
 
 **The home app** (the home plugin, `apps/p4/plugins/home/`, [ERNDL-1493](https://linear.app/earendil/issue/ERNDL-1493))
 is an app, `appView(self, { app: HomeApp, title, Icon, View: HomeAppView })`, and a fresh Pi's home: at its server's
-start the plugin offers it as the install's default (`offerDefaultApp`, above). It draws a launcher: every app as tiles,
-the chrome's `AppTiles { page }` (the app switcher's own entries, so the same apps in the same order, new apps showing
-up by themselves; each tile the app's icon and title, a link to where the switcher's entry goes; at home, home's own app
-has none, nor has the app drawing the page). Above the tiles, while no model provider reaches a new session in Pi
-(`NewSessionModels` at Pi complete and listing none: the card reads that list, never a provider's models, which the
+start the plugin offers it as the install's default (`offerDefaultApp`, above). It draws a launcher: every listed app as
+tiles, the chrome's `AppTiles { page }` (the app switcher's own entries, so the same apps in the same order, new apps
+showing up by themselves; each tile the app's icon and title, a link to where the switcher's entry goes; at home, home's
+own app has none, nor has the app drawing the page). Above the tiles, while no model provider reaches a new session in
+Pi (`NewSessionModels` at Pi complete and listing none: the card reads that list, never a provider's models, which the
 picker's hooks follow), an owner gets "Sign in to a model provider to start" with Sign in, which opens `AddThing` over
 `ModelProviderV1` in Pi; anyone else present in Pi (a reader inert there, a guest below, gets no card) a line that the
 owner signs in; it goes once a provider reaches the reader. Below them a card on why a Pi connects to Radius (static
@@ -4636,9 +4640,9 @@ they are written back and the grid stays in page state.
 ### Super Admin
 
 The full tree on the left, what you open on the right, in a pane grid: an app (`appView`, id
-`p4.admin.app`), home's by its tile on the home app's launcher (`/?pick=p4.admin.app`;
-things-decisions 217 supersedes 175's "no launcher; Super Admin is home") and anywhere's
-(`?app=p4.admin.app` on any path). It is a plugin of its own, `plugins/admin`, built only on `/v1` and
+`p4.admin.app`, not listed: no switcher, tile or Opens with offers it), home's by the owner's account menu's Admin
+and the Plugins chip (`/?app=p4.admin.app`; things-decisions 217 supersedes 175's "no launcher; Super Admin is home")
+and anywhere's (`?app=p4.admin.app` on any path). It is a plugin of its own, `plugins/admin`, built only on `/v1` and
 `/v1/web`, as any third party's app is. It is also the developer's view: make a workspace, open it with a plugin's view,
 change the plugin, apply, and watch the tab reload in place, without leaving it. The tree starts at Pi whatever the
 path: opened on a path (`/w/<pi>/…/<W>?app=p4.admin.app`) it opens the path's nodes and the focus's tab
@@ -4801,15 +4805,15 @@ views above.
   app a place opens with hands over); every
   crumb while no app draws names no choice, so the page host picks what draws there. `openTarget` (section 21, "The
   address") goes by the same rule.
-- **The app switcher** (`WorkspaceSwitcher { page }`) lists Home; then, under "Apps", every registered app in plugin
-  order, named by its title; but, at home, not the app home resolves to (the install's default, else the first app in
+- **The app switcher** (`WorkspaceSwitcher { page }`) lists Home; then, under "Apps", every listed app in plugin order,
+  named by its title; but, at home, not the app home resolves to (the install's default, else the first listed app in
   plugin order): there its entry would open the same address as Home. On a target it stays, opening the target's path
-  with the app, another screen (Super Admin's tree starting there). At the bottom, "Pi settings" for a reader present
-  at Pi (an owner, anyone with a role there), a link to Pi's Settings face (`/w/<pi>/settings`: on a fresh Pi the way
-  to Pi; so named, it doesn't read as a second home), and nothing for a reader present only below; beside it, at home,
-  an owner's "Use as home for everyone" (above). Each entry is a link to where it goes (a plain pick navigates on the
-  page; a Ctrl, Cmd or middle click opens it elsewhere, a plain `href`): the current path with `?pick=`, whatever Opens
-  with says there (the explicit choice of an app, which every move keeps until another pick; with no path, home with
+  with the app, another screen (Super Admin's tree starting there). At the bottom, "Pi settings" for a reader present at
+  Pi (an owner, anyone with a role there), a link to Pi's Settings face (`/w/<pi>/settings`: on a fresh Pi the way to
+  Pi; so named, it doesn't read as a second home), and nothing for a reader present only below; beside it, at home, an
+  owner's "Use as home for everyone" (above). Each entry is a link to where it goes (a plain pick navigates on the page;
+  a Ctrl, Cmd or middle click opens it elsewhere, a plain `href`): the current path with `?pick=`, whatever Opens with
+  says there (the explicit choice of an app, which every move keeps until another pick; with no path, home with
   `?pick=`); the entry of the app the place itself opens with names it with `?app=`, ending a pick, as Home does. It
   reads only page-wide holds (the `Apps` registry, Pi, `DefaultApp`), so opening it fetches and mounts nothing and a
   page's reload costs no wave for it.
@@ -4819,10 +4823,11 @@ views above.
   step; the link takes the status's name). A person who isn't an owner never holds `p4.control.plugins`.
 - **The connection** is a chip in its colour (connected, connecting, offline) with its word, also its accessible name as
   the Plugins chip's is; on a phone it shows only while not connected. The account menu (on a phone the account sheet)
-  names the person, opens `/me` and signs out (section 10). A sign-out that fails or that the server refuses is said in
-  the chrome's words, whole, where Sign out was: under it in the account menu or the corner's menu (which stays open,
-  and shows it again reopened), in the account sheet or the places sheet, on `/me`; the bar shows none. The page stays
-  signed in and Sign out stays offered beside it.
+  names the person, opens `/me`, for an owner opens Super Admin ("Admin", `/?app=p4.admin.app`, while it is registered;
+  the one way to it besides the Plugins chip and its address) and signs out (section 10). A sign-out that fails or that
+  the server refuses is said in the chrome's words, whole, where Sign out was: under it in the account menu or the
+  corner's menu (which stays open, and shows it again reopened), in the account sheet or the places sheet, on `/me`; the
+  bar shows none. The page stays signed in and Sign out stays offered beside it.
 - **The corner button** sits after the view's area, which is a stacking context of its own: nothing a view layers
   (a fixed toolbar, any `z-index`) covers it; it is Elanor's secondary icon button, the surface behind it, so it stays
   visible over any view. On a phone it opens the places sheet; a viewport widening with the sheet open takes the
@@ -5219,7 +5224,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | one generic tool call view | `toolCard`, a parked state, code mode's card |
 | things with no people tick invisible to their managers | the management listing: bare rows for Hide and Move holders |
 | `Views` registered per kind | all-workspace views (`workspaceView`) and each workspace kind's; a View menu, the last choice remembered per person and workspace |
-| the navigator; `/` opening the first topmost workspace | home (`/`) is drawn by an app (`?app=`, the owner's default for everyone, the first app in plugin order): the home app's launcher (`p4.home.app`, a fresh Pi's default), with Super Admin (`p4.admin.app`, a plugin of its own on `/v1*`: the tree from Pi and a nested pane grid) among its tiles, or another; Start in only on a page load at `/` |
+| the navigator; `/` opening the first topmost workspace | home (`/`) is drawn by an app (`?app=`, the owner's default for everyone, the first app in plugin order): the home app's launcher (`p4.home.app`, a fresh Pi's default), with Super Admin (`p4.admin.app`, a plugin of its own on `/v1*`: the tree from Pi and a nested pane grid) the owner's account menu's Admin, or another; Start in only on a page load at `/` |
 | a view reading `useRoute`'s `rest` and calling `navigate` with `targetPath`; one view per target in the address | each view's piece through its host (`ViewRoute`, `RouteShape`, `HostedView`; `navigate` for the base and hosts only); nested views, each address naming its app or view (`?app=`, `?view=`) and its target's full path from Pi; apps chosen by the address (`appView` with a root kind, `AppProps` `{ root, path, focus, route }`), `WorkspaceViewProps` `{ workspace, route }` |
 | groups a workspace manages, used anywhere | given roles only inside that workspace's subtree; its Share holders change the members |
 | the old person page (name, groups, sign-ins), no rename | the things plugin's person and group pages (`p4.things.person`, `p4.things.group`), `Person` for the person themself and the owners, `PersonDetails` on the page and `/me`, a person's own rename (a label patch); a member here through a group opens through it (`Locate`'s `through`) |

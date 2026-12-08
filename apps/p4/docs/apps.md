@@ -41,6 +41,16 @@ commit; the people there may change it in Settings):
 workspaceServer(host, Hub, { making: async () => ({ opensWith: { kind: "app", app: HubApp } }) });
 ```
 
+An app nobody should pick registers with `listed: false`: the switcher, the app tiles and Opens with leave it out (Opens
+with still shows it where it is the choice already), and it is never home's first app; it draws wherever the address
+names it. Super Admin is one: the owner reaches it from the account menu's Admin and the Plugins chip, both at
+`/?app=p4.admin.app` (`chrome/account-menu.tsx`, `useAdminPath`).
+
+```tsx
+// admin/web.tsx
+appView(self, { app: AdminApp, title, Icon: AccountTreeIcon, View: SuperAdmin, route: adminRoute, listed: false });
+```
+
 An app id is made by `<plugin>Plugin.app(name)` (`p4.coding.app`); a
 duplicate id is reported and stays with the first plugin by name (`things/apps.ts`; no registration checks whose
 name an id is: make yours unique with your plugin name), and the address carries it as page.md "The address and
@@ -61,7 +71,7 @@ First match (`pickApp`):
 /w/<pi>/<project>/<deploy-fix>?app=p4.coding.app                        the coding app on Deploy fix
 /w/<pi>/<project>/<deploy-fix>/-/~settings?app=p4.coding.app             the app's piece: Deploy fix's settings sheet
 /w/<pi>/<project>/<deploy-fix>/-/~settings/p4.tools.tools?app=p4.coding.app   one section of it
-/w/<pi>/<project>/<deploy-fix>?pick=p4.admin.app                        Super Admin, picked from the switcher there
+/w/<pi>/<project>/<deploy-fix>?pick=acme.board.app                      Board, picked from the switcher there
 /w/<pi>/<project>/<deploy-fix>?view=p4.transcript.session                the session's own view, no app
 /w/<pi>/<project>/<deploy-fix>/settings                                  the base's Settings face: never an app
 ```
@@ -71,12 +81,12 @@ fix only, gets the coding app rooted at Pi (Pi's Opens with, carried on her iner
 the app drawn last stays mounted, so its frame survives every move inside it.
 
 **Home** (`/`) is drawn by an app with no path and no focus: `?app=` or `?pick=`, else `DefaultApp` where registered,
-else the first app in plugin order (`pickHomeApp`; Chord's plugin order, by `PluginPath`, the folder path). A fresh Pi's default
-is the home plugin's app `p4.home.app`: its server calls `Things.offerDefaultApp({ app })` at start, which sets
-the default only while none is set, so an owner's choice ("Use as home for everyone" in the switcher) is never replaced.
-It draws every app as tiles (`AppTiles`, `/v1/web`: the switcher's entries). At home the switcher leaves out the app
-home resolves to without a choice (`chrome/switcher.ts`, `entriesOf`); the tiles also leave out the app drawing the
-page.
+else the first listed app in plugin order (`pickHomeApp`; Chord's plugin order, by `PluginPath`, the folder path). A
+fresh Pi's default is the home plugin's app `p4.home.app`: its server calls `Things.offerDefaultApp({ app })` at start,
+which sets the default only while none is set, so an owner's choice ("Use as home for everyone" in the switcher) is
+never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web`: the switcher's entries). At home the switcher
+leaves out the app home resolves to without a choice (`chrome/switcher.ts`, `entriesOf`); the tiles also leave out the
+app drawing the page.
 
 ## Rules
 
@@ -114,8 +124,8 @@ page.
 
 Two sentences:
 
-- **An app you pick from the switcher stays until you pick another.** Example: Super Admin picked at
-  `/w/<pi>/<family>`; the crumb Pi stays in Super Admin, though Pi opens with the coding app.
+- **An app you pick from the switcher stays until you pick another.** Example: Board picked at
+  `/w/<pi>/<family>`; the crumb Pi stays in Board, though Pi opens with the coding app.
 - **An app a place opens with hands over to the app the next place opens with.** Example: the coding app, which Pi
   opens with; a click on `blog`, which opens with Board, goes to Board (and from Board, the crumb Pi goes back to the
   coding app).
@@ -130,12 +140,11 @@ goes to the app the target's path picks through Opens with, else stays. A target
 
 ### The switcher
 
-Home, then "Apps": every registered app in plugin order, named by its title (`switcher.ts`); at home not the app home
-resolves to. A pick keeps the current path with `?pick=` (at home, `/?pick=<app>`), whatever Opens with says there:
-the explicit choice of an app, which every move keeps; the entry of the app the place itself opens with names it with
-`?app=`, ending a pick, as Home does. At the bottom, for a reader present at Pi, "Pi settings"
-(`/w/<pi>/settings`) and an owner's "Use as home for everyone". It reads only page-wide holds, so it costs a page no
-wave.
+Home, then "Apps": every listed app in plugin order, named by its title (`switcher.ts`); at home not the app home
+resolves to. A pick keeps the current path with `?pick=` (at home, `/?pick=<app>`), whatever Opens with says there: the
+explicit choice of an app, which every move keeps; the entry of the app the place itself opens with names it with
+`?app=`, ending a pick, as Home does. At the bottom, for a reader present at Pi, "Pi settings" (`/w/<pi>/settings`) and
+an owner's "Use as home for everyone". It reads only page-wide holds, so it costs a page no wave.
 
 Its test hooks: [testing.md "UI tests"](testing.md#ui-tests); the group is `[data-switcher-group="group:apps"]`, an
 entry `[data-switcher-app="<app>"]`.
