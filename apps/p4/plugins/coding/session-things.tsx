@@ -83,7 +83,11 @@ export function SessionThings({ session }: { readonly session: SessionId }) {
 			<Popover.Trigger render={trigger} />
 			<Popover.Portal>
 				<Popover.Positioner align="end" sideOffset={4}>
-					<Popover.Popup aria-label={t("sessionThingsTitle")} className={styles.thingsPopup}>
+					<Popover.Popup
+						aria-label={t("sessionThingsTitle")}
+						className={styles.thingsPopup}
+						data-coding-things-popup=""
+					>
 						{list}
 					</Popover.Popup>
 				</Popover.Positioner>

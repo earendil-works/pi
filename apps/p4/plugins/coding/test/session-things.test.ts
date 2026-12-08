@@ -118,7 +118,7 @@ for (const { name, viewport } of LOOKS) {
 				await browser.click("[data-coding-things]");
 				// Two notebooks: one row "Notebooks 2" as Settings' Here groups them, its sheet listing both.
 				await browser.wait(`document.querySelector("[data-coding-things-list] [data-things-kind-group]") !== null`);
-				await browser.settled("[data-coding-things-list]");
+				await browser.settled("[data-coding-things-popup], [data-coding-things-list]");
 				await browser.screenshot(join(SHOTS, `open-things-${name}.png`));
 				await browser.click("[data-coding-things-list] [data-things-kind-group]");
 				await browser.wait(`document.querySelector("[data-things-kind-item='${plan}']") !== null`);
