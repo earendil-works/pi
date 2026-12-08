@@ -55,6 +55,11 @@ export type AppView<R = undefined> = {
 	 * none; a desktop keeps the chrome's bar.
 	 */
 	readonly phoneBar?: "own";
+	/**
+	 * `"own"`: the app places the chrome's `Account` itself (the coding app at its rail's foot), and while it draws the
+	 * page neither the chrome's bar nor `ChromeMenu` draws the account.
+	 */
+	readonly account?: "own";
 };
 
 /** An app as the page keeps it: its piece's type erased. */
@@ -66,6 +71,7 @@ export type RegisteredApp = {
 	readonly route: RouteShape<unknown> | undefined;
 	readonly listed: boolean;
 	readonly phoneBar: "own" | undefined;
+	readonly account: "own" | undefined;
 };
 
 /**
@@ -93,6 +99,7 @@ export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
 			route: app.route as RouteShape<unknown> | undefined,
 			listed: app.listed ?? true,
 			phoneBar: app.phoneBar,
+			account: app.account,
 		},
 	]);
 }

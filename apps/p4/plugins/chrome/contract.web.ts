@@ -5,6 +5,7 @@
 // app's "can't show" screen (`AppCannotShow`). `TopBarSlot`: where the page's top view puts controls of its own into
 // the top bar (on a phone, the View sheet's "This tab").
 // `ChromeMenu`: the account's way in for an app that draws a phone's one bar itself (`appView`'s `phoneBar: "own"`).
+// `Account`: the person and their account, for an app that places it itself (`appView`'s `account: "own"`).
 // `PluginsPage`: the owner's Plugins page, for an app to host.
 
 import { type PageShown, plugin } from "@earendil-works/p4/v1/web";
@@ -35,11 +36,19 @@ export const AppTiles = chromeWeb.component<{ readonly page: PageShown }>("app-t
 export const TopBarSlot = chromeWeb.component<{ readonly children: ReactNode }>("top-bar-slot");
 
 /**
- * The account's way in from an app's own phone bar (`phoneBar: "own"`): the account icon, the connection beside it
- * while not connected and the owner's Plugins chip, opening the account sheet (a history entry: Back closes it).
- * Nothing where the chrome draws its own bar (a desktop, another app).
+ * The account's way in from an app's own phone bar (`phoneBar: "own"`): the connection while not connected and the
+ * owner's Plugins chip, and the account icon opening the account sheet (a history entry: Back closes it) unless the app
+ * places `Account` itself. Nothing where the chrome draws its own bar (a desktop, another app).
  */
 export const ChromeMenu = chromeWeb.component<Record<string, never>>("chrome-menu");
+
+/**
+ * The person signed in, for an app that places their account itself (`appView`'s `account: "own"`; the coding app at
+ * its rail's foot): their initial in a circle and their name, the whole its button. A press opens the account: on a
+ * desktop its menu (their own page, Sign out), on a phone its sheet (also the connection and the owner's Plugins chip
+ * when there is something to say; a history entry). Nothing while signed out.
+ */
+export const Account = chromeWeb.component<Record<string, never>>("account");
 
 /**
  * The owner's Plugins page (target §21, "Plugins"): its status, Apply, Restart needed, one row per plugin by title

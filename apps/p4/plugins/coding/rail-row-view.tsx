@@ -20,7 +20,7 @@ import {
 	useMessageText,
 	useNarrowViewport,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, memo, useState } from "react";
+import { type ComponentType, memo, useMemo, useState } from "react";
 import type { RailRow } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./rail.module.css";
@@ -91,6 +91,14 @@ const RowLine = memo(function RowLine({
 	const narrow = useNarrowViewport();
 	const [adding, setAdding] = useState(false);
 	const newSession = useNewSession();
+	// The row's icon as a component of its own, for its menu's sheet: one per row and look.
+	const SheetIcon = useMemo(
+		() =>
+			function SheetIcon() {
+				return <RowIcon kindIcon={kindIcon} row={row} rowIcon={rowIcon} />;
+			},
+		[row, kindIcon, rowIcon],
+	);
 	if (row.kind === "workspace" && row.presence.kind === "inert")
 		return (
 			<span className={styles.inert} data-coding-inert={row.workspace}>
@@ -100,7 +108,7 @@ const RowLine = memo(function RowLine({
 	const marker = row.kind === "workspace" ? { "data-coding-row": row.workspace } : { "data-coding-thing": row.thing };
 	return (
 		<>
-			<RowActions name={row.name} narrow={narrow} row={row}>
+			<RowActions Icon={SheetIcon} name={row.name} narrow={narrow} row={row}>
 				<SideNavigation.Link
 					active={selected}
 					className={row.kind === "thing" && row.from !== null ? styles.fromAbove : styles.link}

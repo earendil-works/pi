@@ -128,6 +128,8 @@ function add() {
 - **Arguments are parsed JSON:** one left out is absent, never `undefined`. A make passes its input on by rest-spread
   (`execute: async ({ workspace, name, ...input }) => …`); an Override here merges `{ ...from, ...given }`.
 - **No list tool:** the agent finds things with `p4__things__workspace__things` and places with `__workspaces`.
+- **No rename or remove tool per kind:** the things layer's `p4__things__workspace__rename` and `__remove` rename and
+  delete the session, a place, or a thing living at a place, for every kind (target §6); a kind's tools leave them to it.
 - **Every id parameter says where it comes from**, once in each description (one constant per file keeps the wording):
 
   | Parameter | Source |

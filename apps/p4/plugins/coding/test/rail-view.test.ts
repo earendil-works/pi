@@ -6,7 +6,7 @@
 // live; a click pushes the row's full path with the app kept and Back steps back; "+ New" at a project (one history
 // entry, what it made opening in the app); on a phone ☰ opens the drawer as one entry, Back closes it, a pick navigates
 // leaving no drawer entry; a guest of one session sees the levels above it as text; the row menu on right click and ⋯
-// (desktop) and on a long press as a sheet (phone; Back closes it first), its Rename and Archive; a place opening with
+// (desktop) and from its ⋯ as the row's sheet (phone; Back closes it first), its Rename and Archive; a place opening with
 // another app: its icon labelled, a click on it or on a session below it leaves the coding app for that app in one
 // push, Back returns, and no link while that place's Opens with is on its way; a plugin's section, its rows open and
 // have their menus, the gear's settings sheet opens and Back closes it; a plugin's thing rows and sessions below a
@@ -419,7 +419,7 @@ describe("the rail's row menu", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("opens as a sheet on a long press, Back closing it first (phone)", async () => {
+	it("opens as the row's sheet from its ⋯, Back closing it first (phone)", async () => {
 		const w = await codingWorld(PHONE);
 		try {
 			const { browser } = w.page;
@@ -427,13 +427,10 @@ describe("the rail's row menu", { skip: BROWSER_SKIP }, () => {
 			const line = `[data-coding-row='${w.loose}']`;
 			await browser.wait(shows(line));
 			const before = await browser.evaluate<string>("location.href");
-			const { x, y } = await browser.evaluate<{ x: number; y: number }>(`(() => {
-				const { x, y, width, height } = document.querySelector(${JSON.stringify(line)}).getBoundingClientRect();
-				return { x: x + width / 2, y: y + height / 2 };
-			})()`);
-			await browser.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+			await browser.evaluate(
+				`document.querySelector(${JSON.stringify(line)}).closest("[data-coding-item]").querySelector("[data-coding-more]").click()`,
+			);
 			await browser.wait(shows("[data-coding-menu-sheet] [data-coding-action='p4.coding.open']"));
-			await browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 			assert.equal(await browser.evaluate("location.href"), before);
 			await browser.back();
 			await browser.wait(none("[data-coding-menu-sheet]"));

@@ -16,7 +16,7 @@
 // - Manage: Opens with, Show things from above (with Hide), Move… and Archive (with Move on the parent); Pi a 🔒 line.
 // A reader inert here (only on the path to where they are present) sees nothing.
 
-import { Button, Heading, Input, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
 import {
 	DefaultApp,
 	type KindName,
@@ -42,6 +42,7 @@ import {
 	RowHeading,
 	RowList,
 	RowNote,
+	RowSheet,
 	SheetFrame,
 	SwitchRow,
 	useAction,
@@ -60,18 +61,17 @@ import {
 	ValueRow,
 	VisibilityOffIcon,
 } from "@earendil-works/p4/v1/web";
-import { type KeyboardEvent, useState } from "react";
+import { useState } from "react";
 import { ActionError } from "./action-error.tsx";
 import { type KindView, ThingKindsView } from "./kinds-view.ts";
 import { OpensWithRow } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
 import { AllGroupsRow, AllLinksRow } from "./pi-overviews.tsx";
-import { RowSheet } from "./row-sheet.tsx";
 import { ShareRows } from "./share-rows.tsx";
 import { WorkspacePages } from "./thing-page.ts";
 import { ThingRowSheet } from "./thing-row-sheet.tsx";
 import styles from "./thing-settings.module.css";
-import titles from "./thing-title.module.css";
+import { TitleInPlace } from "./title-in-place.tsx";
 
 /** Workspace `workspace`'s Settings face (see the file's head). */
 export function WorkspaceSettings({
@@ -211,55 +211,11 @@ function WorkspaceName({ workspace }: { readonly workspace: WorkspaceId }) {
 	const ref = held.kind === "ready" ? held.ref : undefined;
 	const info = useWatch(ref?.info);
 	const rename = withTicks(ref, "rename");
-	const action = useAction();
-	// The text being edited; `undefined` while the title shows.
-	const [editing, setEditing] = useState<string | undefined>(undefined);
-	const name = info?.name ?? "";
-	const title = (
-		<Heading className={titles.title} data-things-name="" level={2}>
-			{name}
-		</Heading>
-	);
-	if (rename === undefined) return title;
-	if (editing === undefined)
-		return (
-			<button
-				className={titles.titleButton}
-				data-things-rename-open=""
-				onClick={() => setEditing(name)}
-				type="button"
-			>
-				{title}
-			</button>
-		);
-	const save = () => {
-		const next = editing.trim();
-		if (next === "" || next === name) return setEditing(undefined);
-		action.run(async (ctx) => {
-			await rename.setName({ name: next }, ctx);
-			setEditing(undefined);
-		});
-	};
 	return (
-		<Stack gap="xxSmall">
-			<input
-				aria-label={name}
-				autoComplete="off"
-				// biome-ignore lint/a11y/noAutofocus: the press that asked to rename puts the cursor in the name.
-				autoFocus
-				className={titles.titleInput}
-				data-things-rename=""
-				disabled={action.pending}
-				onBlur={save}
-				onChange={(event) => setEditing(event.currentTarget.value)}
-				onKeyDown={(event: KeyboardEvent) => {
-					if (event.key === "Enter") save();
-					if (event.key === "Escape") setEditing(undefined);
-				}}
-				value={editing}
-			/>
-			<ActionError text={action.error} />
-		</Stack>
+		<TitleInPlace
+			name={info?.name ?? ""}
+			onRename={rename === undefined ? undefined : (name, ctx) => rename.setName({ name }, ctx)}
+		/>
 	);
 }
 

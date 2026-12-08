@@ -2,8 +2,9 @@
 // sidebar beside the main area; on a phone it is a left drawer behind ☰, opened through `useSheet` so Back closes it
 // first, and a pick inside it navigates while it is open, which takes the sheet's history entry; the app's start too
 // (its start composer in the main area). The app draws a phone's one bar itself (`phoneBar: "own"`), so the drawer's
-// top is the chrome's app switcher (`AppSwitcher`: π Home and "Coding ▾"), as the chrome's bar has it elsewhere. A swipe toward the inline end on the main area drags it open too
-// (`rail-swipe.ts`, p2's rules), through the same sheet. Every main-area header starts with `RailButton`, the ☰
+// top is the chrome's app switcher (`AppSwitcher`: π Home and "Coding ▾"), as the chrome's bar has it elsewhere. Under
+// the rail, which scrolls, its foot in both forms (`rail-foot.tsx`: the person, Pi's ⚙). A swipe toward the inline end
+// on the main area drags it open too (`rail-swipe.ts`, p2's rules), through the same sheet. Every main-area header starts with `RailButton`, the ☰
 // (nothing on a desktop). Widening the viewport with the drawer open closes it. The main area keeps its place in the
 // tree across both forms, so what it shows (a session's frame, its side pane) stays mounted when the viewport crosses.
 
@@ -18,7 +19,15 @@ import { useRailSwipe } from "./rail-swipe.ts";
 const RailOpener = createContext<(() => void) | undefined>(undefined);
 
 /** The frame: the rail and the main area by the viewport. */
-export function AppFrame({ rail, children }: { readonly rail: ReactNode; readonly children: ReactNode }) {
+export function AppFrame({
+	rail,
+	foot,
+	children,
+}: {
+	readonly rail: ReactNode;
+	readonly foot: ReactNode;
+	readonly children: ReactNode;
+}) {
 	const narrow = useNarrowViewport();
 	const sheet = useSheet();
 	const { t } = useMessages(messages);
@@ -35,7 +44,8 @@ export function AppFrame({ rail, children }: { readonly rail: ReactNode; readonl
 		<div className={styles.app} data-coding-app={narrow ? "phone" : "desktop"}>
 			{narrow ? null : (
 				<aside aria-label={t("rail")} className={styles.sidebar} data-coding-sidebar="">
-					{rail}
+					<div className={styles.railScroll}>{rail}</div>
+					{foot}
 				</aside>
 			)}
 			<RailOpener.Provider value={narrow ? () => sheet.open("rail") : undefined}>
@@ -60,7 +70,8 @@ export function AppFrame({ rail, children }: { readonly rail: ReactNode; readonl
 								<div className={styles.drawerTop} data-coding-drawer-top="">
 									<AppSwitcher />
 								</div>
-								{rail}
+								<div className={styles.railScroll}>{rail}</div>
+								{foot}
 							</Drawer.Popup>
 						</Drawer.Viewport>
 					</Drawer.Portal>

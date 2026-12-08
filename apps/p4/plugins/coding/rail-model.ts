@@ -499,7 +499,7 @@ function hrefWith(row: RailRow, to: AppChoice): string {
 const SETTINGS_FACE = { kind: "settings" } as const;
 
 /** The coding app's settings piece (`app-route.ts`). */
-const SETTINGS_PIECE = ["~settings"];
+export const SETTINGS_PIECE = ["~settings"];
 
 /**
  * A workspace row's settings in the coding app (`-/~settings`), named as the address names it (`choice`, so a pick

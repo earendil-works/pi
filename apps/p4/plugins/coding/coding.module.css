@@ -12,11 +12,29 @@
 }
 
 .sidebar {
+	display: flex;
 	flex: none;
+	flex-direction: column;
 	inline-size: 18rem;
-	overflow: auto;
 	padding-inline-end: var(--semantic-dimension-space-padding-medium);
 	border-inline-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+/* The rail scrolls between the drawer's top and the foot, which stays at the bottom. */
+.railScroll {
+	flex: 1;
+	min-block-size: 0;
+	overflow: auto;
+}
+
+/* The rail's foot (rail-foot.tsx): the person at the start, Pi's ⚙ at the end, over a thin line. */
+.railFoot {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
 .main {
@@ -144,7 +162,6 @@
 	gap: var(--semantic-dimension-space-gap-medium);
 	inline-size: min(20rem, 85vw);
 	block-size: 100dvh;
-	overflow: auto;
 	border-radius: 0;
 }
 

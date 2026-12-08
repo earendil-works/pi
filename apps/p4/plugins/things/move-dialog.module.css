@@ -1,21 +1,10 @@
-/* The move dialog (move-dialog.tsx): its levels stretch across the sheet, a destination's name takes the row, and on
- * a phone (`data-narrow`) every row and button is a 48 px touch target (Elanor's x-large size), Move too. Elanor's
- * tokens only. */
-
-.level {
-	align-self: stretch;
-}
-
-.destination {
-	flex: 1 1 auto;
-	justify-content: flex-start;
-}
+/* The move dialog (move-dialog.tsx): its rows stretch across the sheet, Move at the start under them, and on a phone
+ * (`data-narrow`) Move is a 48 px touch target (Elanor's x-large size), as the rows are. Elanor's tokens only. */
 
 .confirm {
 	align-self: flex-start;
 }
 
-.move[data-narrow] li,
-.move[data-narrow] button {
+.move[data-narrow] .confirm {
 	min-block-size: var(--semantic-dimension-size-x-large);
 }

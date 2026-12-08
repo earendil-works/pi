@@ -16,6 +16,7 @@ import {
 	MoveDialog,
 	MoveUpIcon,
 	RowList,
+	RowSheet,
 	useAction,
 	useHeld,
 	useKindIcon,
@@ -32,7 +33,7 @@ import { useState } from "react";
 import { ActionError } from "./action-error.tsx";
 import { ThingKindsView } from "./kinds-view.ts";
 import { page } from "./page-messages.ts";
-import { ConfirmSheet, RowSheet } from "./row-sheet.tsx";
+import { ConfirmSheet } from "./row-sheet.tsx";
 import { WorkspacePages } from "./thing-page.ts";
 
 /** `row`'s sheet at `workspace`, `from` the name of the place it comes from (or lives in). */

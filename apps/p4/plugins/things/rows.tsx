@@ -14,10 +14,14 @@
 // - `ActionRow`: an action with its icon, in the link colour (`danger`: the danger colour; `plain`: the text's, for a
 //   row that opens a step of its own, Move…), the whole row its button.
 // - `RowNote`: a muted line between rows: a part's description, a fixed thing's 🔒 line, an inherited part's line.
+// - `ChoiceRow` in a `ChoiceList`: a choice among others (the add sheet's kinds, a picker's places, a sheet's entries):
+//   the whole row its control, its name at the start, a muted end (a plugin, "Override here", ✓); `href` makes it a
+//   link (the base's listener follows a plain click on the page, a modified one is the browser's), `current` marks where
+//   the person is, `depth` indents it a step per level (a path), `disabled` holds a button.
 
 import { Checkbox, Menu, Switch } from "@earendil-works/elanor-react";
-import { CheckIcon, ChevronRightIcon, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
-import { type ComponentType, type ReactNode, useId } from "react";
+import { CheckIcon, ChevronRightIcon, useLinkHref, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
+import { type ComponentType, type CSSProperties, type ReactNode, useId } from "react";
 import styles from "./rows.module.css";
 
 /** Test and probe hooks a row carries. */
@@ -400,5 +404,69 @@ export function ActionRow({
 			<span className={styles.label}>{label}</span>
 			<span />
 		</Item>
+	);
+}
+
+/** A list of `ChoiceRow`s: a `RowList`. */
+export function ChoiceList({ children }: { readonly children: ReactNode }) {
+	return <RowList>{children}</RowList>;
+}
+
+/** A choice (see the file's head), on the rows' one grid; `data` its test and probe hooks. */
+export function ChoiceRow({
+	Icon,
+	name,
+	end,
+	onChoose,
+	href,
+	current,
+	depth,
+	disabled,
+	data,
+}: {
+	readonly Icon: ComponentType | undefined;
+	readonly name: ReactNode;
+	readonly end?: ReactNode;
+	readonly onChoose?: () => void;
+	readonly href?: string;
+	readonly current?: boolean;
+	readonly depth?: number;
+	readonly disabled?: boolean;
+	readonly data?: Data;
+}) {
+	const narrow = useNarrowViewport();
+	const linkHref = useLinkHref();
+	const shared = {
+		className: styles.row,
+		"data-narrow": narrow ? "" : undefined,
+		"data-current": current === true ? "" : undefined,
+		"data-iconless": Icon === undefined ? "" : undefined,
+		"aria-current": current === true ? ("page" as const) : undefined,
+		style: depth === undefined ? undefined : ({ "--row-depth": depth } as CSSProperties),
+		...data,
+	};
+	const content = (
+		<>
+			{Icon === undefined ? null : (
+				<span className={styles.icon}>
+					<Icon />
+				</span>
+			)}
+			<span className={styles.label}>{name}</span>
+			<span className={styles.end}>{end}</span>
+		</>
+	);
+	return (
+		<li className={styles.item}>
+			{href === undefined ? (
+				<button {...shared} disabled={disabled} onClick={onChoose} type="button">
+					{content}
+				</button>
+			) : (
+				<a {...shared} href={linkHref(href)} onClick={onChoose}>
+					{content}
+				</a>
+			)}
+		</li>
 	);
 }
