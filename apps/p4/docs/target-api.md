@@ -3142,9 +3142,9 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   provisional ciphertext and sweeps encrypted rows with no committed Things record. Chord seals any previous Secrets
   attempt before this cleanup.
 - **Gone with the thing:** `p4.things.retire` runs the kind's idempotent `deleted` hook and
-  `Secrets.retire` in one retrying attempt. Cleanup deletes ciphertext before its Things record and needs no key or
-  working custodian. A make refused or abandoned after `put` follows the same retirement path; owner retirement wins
-  over an in-flight pending secret write.
+  `Secrets.retire` in one retrying attempt. Removal deletes the Things record before ciphertext and needs no key or
+  working custodian. Interrupted deletion leaves unbound ciphertext for startup recovery. A make refused or abandoned
+  after `put` follows the same retirement path; owner retirement wins over an in-flight pending secret write.
 - **Stable token:** replacement uses the same token, thing and fixed vault, with a fresh nonce. The calling plugin
   coordinates concurrent replacements.
 - **Providers cross the boundary safely:** a model provider serializes its adopted credential into a temporary byte

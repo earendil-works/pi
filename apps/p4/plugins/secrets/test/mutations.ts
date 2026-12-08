@@ -4,6 +4,15 @@ import { mutate } from "../../../test/mutate.ts";
 
 await mutate([
 	{
+		rule: "removal unbinds before deleting ciphertext",
+		file: "plugins/secrets/server.ts",
+		find: "await things.remove({ token: binding.token, thing: binding.thing }, context);\n\tawait values.remove(binding, context);",
+		replace:
+			"await values.remove(binding, context);\n\tawait things.remove({ token: binding.token, thing: binding.thing }, context);",
+		tests: ["plugins/secrets/test/secrets.test.ts"],
+		fails: "✖ recovers an interrupted removal after its Things commit",
+	},
+	{
 		rule: "pending associations cannot be read by token",
 		file: "plugins/things/store.ts",
 		find: "and(eq(row.token, token), eq(row.thing, thing), eq(row.committed, true))",
