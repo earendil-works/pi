@@ -10,7 +10,8 @@
 // callers still waiting on it are refused at the drop (after a `forget` the machine is gone, so connecting again would
 // be wrong; one rule for every drop). A caller waits as a waiter it removes when its context is cancelled, so a connect
 // that hangs keeps nothing of the callers that gave up on it. A machine's status is the last connect's outcome: a new
-// `MachineKeep` value is published at each change, so `machineStatus` follows it through the registry.
+// `MachineKeep` value is published at each change, so `machineStatus` follows it through the registry. Its `home`
+// answers a machine's home folder through the same reach, for server code that has only a `ctx` (`machineHome`).
 
 import {
 	BACKGROUND_CONTEXT,
@@ -28,6 +29,7 @@ import {
 	type Static,
 	type Writable,
 } from "@earendil-works/p4/v1";
+import { Things } from "@earendil-works/p4/v1/server";
 import {
 	type MachineConnection,
 	MachineConnections,
@@ -36,6 +38,7 @@ import {
 	MachineHosts,
 	type MachineKeep,
 	MachineKeeper,
+	reachMachine,
 } from "./contract.server.ts";
 import type { MachineId, MachineStatus } from "./contract.ts";
 import { environmentsPlugin } from "./plugin.ts";
@@ -62,6 +65,10 @@ export function serveKeeper(host: FacetHost<P4Principal>): void {
 				keeper.drop(machine);
 				return null;
 			},
+			// The things layer held per call: a hold kept for the keeper's life would tie its connections to its reloads.
+			home: async ({ workspace, machine }, ctx) =>
+				(await reachMachine(await ctx.get(Things, {}), keeper.published.value, workspace, machine, ctx))?.home ??
+				null,
 		};
 	});
 	contribute(host, environmentsPlugin.id("keeper-held"), (self) => void self.get(MachineKeeper, {}));

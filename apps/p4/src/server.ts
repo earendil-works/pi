@@ -7,7 +7,7 @@
 // last, after the store's close. The base's facet and the route's admission are exported for the test topology
 // (`test/topology.ts`).
 
-import { mkdir, readdir, readFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, realpath, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir, hostname, userInfo } from "node:os";
 import { dirname, extname, join } from "node:path";
@@ -52,6 +52,7 @@ import {
 	type EpochMs,
 	epochNow,
 	epochOf,
+	type FolderPath,
 	type PluginPath,
 	reportError,
 	Server,
@@ -100,8 +101,8 @@ import { RouteRecovery } from "./route-recovery.ts";
 /** What the server's start takes. */
 export type ServerOptions = {
 	readonly dataDir: string;
-	/** Where sessions work by default (`<workRoot>/<Pi's id>/<session id>`); `~/p4-work` unless given. */
-	readonly workRoot?: string;
+	/** This device's home folder, where a new session works unless it names another: `os.homedir()` unless given. */
+	readonly home?: string;
 	/**
 	 * The plugin roots: p4's built-in one first (`required`: a plugin of it failing fails the start; `installed` in a
 	 * release: listed once, never watched: the app says which roots are installed, Chord infers nothing).
@@ -181,6 +182,7 @@ export const SERVER_MODULE = import.meta.filename;
 /** Starts the server: resolves once its plugins are loaded and it listens; a failure closes what it opened. */
 export async function startServer(options: ServerOptions, context: Context): Promise<RunningServer> {
 	const dataDir = await openDataDir(options.dataDir);
+	const home = await homeFolder(options.home ?? homedir());
 	const answering: Answering = {
 		status: { kind: "starting" },
 		host: undefined,
@@ -380,7 +382,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		let listening: ListenAddress | undefined;
 		const runtime: ServerRuntime = {
 			dataDir,
-			workRoot: options.workRoot ?? join(homedir(), "p4-work"),
+			home,
 			machine: { user: userInfo().username, hostname: hostname() },
 			host,
 			store,
@@ -436,6 +438,17 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		await close(context);
 		throw error;
 	}
+}
+
+/**
+ * This device's home, `path` as a real full path (`ServerRuntime.home`: a home behind a link lists as its target), an
+ * existing folder; anything else refuses the start, once, rather than give every session an unusable folder.
+ */
+async function homeFolder(path: string): Promise<FolderPath> {
+	const real = await realpath(path);
+	if (!(await stat(real)).isDirectory()) throw new Error(`p4: the home ${path} is no folder`);
+	// `realpath` answers a full path.
+	return real as FolderPath;
 }
 
 /** The error of a listen on `address` that failed with `cause`: `EADDRINUSE` names the port. */

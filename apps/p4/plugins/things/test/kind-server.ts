@@ -287,6 +287,13 @@ export async function refused(promise: Promise<unknown>, code = "forbidden", key
 	});
 }
 
+/** A refusal's message key (`forbidden` only), else what failed: for a case naming its rule's assertion. */
+export function refusalKey(error: unknown): string {
+	if (!isChordError(error) || error.code !== "forbidden") return String(error);
+	// The details are the refusal's own: `{ message }` as the plugin built it (a message as data).
+	return String((error.details as { readonly message?: { readonly key?: string } } | undefined)?.message?.key);
+}
+
 /** Runs tool `name` of `part` with `args` under `context`; its output's text. */
 export async function runTool(part: HarnessPart, name: string, args: object, context: Context): Promise<string> {
 	const tool = part.tools?.find((each) => each.name === name);

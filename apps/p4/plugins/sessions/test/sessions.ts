@@ -4,7 +4,7 @@
 // keeps and recording each removal, and the starts the start pass asks (its holds of `SessionStart`, recorded instead
 // of routed: this tier has no session workers).
 
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,6 +13,7 @@ import {
 	type Ctx,
 	contribute,
 	defineFacet,
+	type FolderPath,
 	type Host,
 	type P4Principal,
 	type PluginFacet,
@@ -34,6 +35,7 @@ import {
 	WorkerRunners,
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
 import { usedRunner } from "../../../src/server.ts";
 import { within } from "../../../test/until.ts";
@@ -96,8 +98,9 @@ export type SessionsServer = {
 	newRunner(): Promise<void>;
 	/** The sessions every runner so far removed the data of, in order. */
 	removed(): SessionId[];
-	readonly workRoot: string;
-	/** Makes session `name` below `parent` (Pi by default), as server code with `input`; its id. */
+	/** This device's home (the server option's stand-in), in the test's own folder. */
+	readonly home: FolderPath;
+	/** Makes session `name` below `parent` (Pi by default) as server code with `input`, its `made` run; its id. */
 	session(name: string, input?: object, parent?: WorkspaceId): Promise<SessionId>;
 	/** Session `session`'s agent thing. */
 	agentOf(session: SessionId): Promise<AgentThingId>;
@@ -137,7 +140,10 @@ export async function sessionsServer(
 	beside: readonly PluginFacet<P4Principal>[] = [],
 	telemetry: Recording = "recorded",
 ): Promise<SessionsServer> {
-	const workRoot = await mkdtemp(join(tmpdir(), "p4-sessions-"));
+	// The test's own folder: This device's home and Pi's data directory inside (a real path, as the server's are).
+	const own = await realpath(await mkdtemp(join(tmpdir(), "p4-sessions-")));
+	const home = ids.folder(join(own, "home"));
+	await mkdir(home);
 	const current = new Map<SessionId, string>();
 	const starts: SessionId[] = [];
 	let held: Promise<void> | undefined;
@@ -197,12 +203,13 @@ export async function sessionsServer(
 		name: "p4.server",
 		facet: defineFacet((facet) => {
 			facet.serve(ServerRuntime, {
-				// What the sessions and things plugins read of it: the machine, the work root, the current workers, and the
-				// host the start pass starts workers through (recording them).
+				// What the sessions, things and environments plugins read of it: the machine, This device's home and Pi's
+				// data directory, the current workers, and the host the start pass starts workers through (recording them).
 				compose: () =>
 					({
 						machine: { user: "ann", hostname: "test" },
-						workRoot,
+						home,
+						dataDir: join(own, "data"),
 						currentWorker: (session: SessionId) => current.get(session),
 						runner,
 						host: recording,
@@ -249,20 +256,29 @@ export async function sessionsServer(
 		runners,
 		newRunner: () => n.world.reload("p4.server", context),
 		removed: () => runners.flatMap((runner) => runner.removed),
-		workRoot,
-		session: async (name, input = {}, parent = n.pi) =>
-			sessionOf(
+		home,
+		session: async (name, input = {}, parent = n.pi) => {
+			const session = sessionOf(
 				await n.things.makeWorkspace(
 					{ kind: SessionWorkspace.name, workspace: parent, name, input, by: BY },
 					context,
 				),
-			),
+			);
+			// Its agent thing's `made` run (until then it can't be archived), as a session is once its maker sees it.
+			const agentThing = (await store.agents.ofSession.page({ session }, 1, context)).items[0]?.agentThing;
+			await until(
+				n.things.madePending,
+				(pending) => !pending.some(({ thing }) => thing === agentThing),
+				within(`session ${name}'s made`, context),
+			);
+			return session;
+		},
 		agentOf: async (session) => (await store.agents.ofSession.page({ session }, 1, context)).items[0]!.agentThing,
 		close: async () => {
 			try {
 				await n.close();
 			} finally {
-				await rm(workRoot, { recursive: true, force: true });
+				await rm(own, { recursive: true, force: true });
 			}
 		},
 	};

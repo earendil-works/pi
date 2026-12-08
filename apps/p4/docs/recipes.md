@@ -1921,6 +1921,8 @@ describe("the backup", () => {
 ```
 
 - `setTarget` opens the choice once: a folder that isn't there, or a machine not reachable, is refused with why.
+- On the page the backup's Settings part picks the folder with the folder picker (`LocationPicker`, target §18): a
+  pick is a `setTarget` at once, its refusal shown under the row.
 
 See: `plugins/backup/contract.ts` (`BackupKind`), `plugins/backup/folder.ts`.
 

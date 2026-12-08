@@ -69,7 +69,7 @@ describe("the environments plugin's page side", { skip: BROWSER_SKIP }, () => {
 			await w.shows(`[data-machines^="["]`);
 			const rows = await w.page.browser.evaluate(`document.querySelector("[data-machines]").dataset.machines`);
 			assert.deepEqual(JSON.parse(String(rows)), [
-				{ machine: device, name: "This device", usable: true, agentsWork: true },
+				{ machine: device, name: "This device", usable: true, agentsWork: true, status: "ready" },
 			]);
 			// By name (`compareNames`: folded, the id breaking ties), whatever the ids' order: four boxes around This device.
 			for (const name of ["zulu box", "Alpha box", "Ärger box", "mango box"])

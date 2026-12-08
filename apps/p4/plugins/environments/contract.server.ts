@@ -9,18 +9,21 @@
 // its kind's connector, shared by every caller and closed only by the keeper: on `machineGone` (every machine kind's
 // `deleted` calls it), on `reconnectMachine` (a kind's data changed: an SSH host's new address), when its kind's
 // connector changes, and at the keeper's end. Server code reaches a machine's host through the keeper's registry
-// (`MachineConnections`, `reachMachine`), and a machine kind's `status` is the keeper's (`machineStatus`). A connection
-// never enters the machine interface: a remote reference carries data, not handles.
+// (`MachineConnections`, `reachMachine`), and a machine kind's `status` is the keeper's (`machineStatus`); a machine's
+// home folder (`MachineHost.home`) through it too, or through `machineHome` from code that has only a `ctx`. A
+// connection never enters the machine interface: a remote reference carries data, not handles.
 
 import {
 	type Caller,
 	type Context,
 	type Ctx,
+	FolderPath,
 	forbidden,
 	idOf,
 	type KindName,
 	type MessageData,
 	method,
+	nul,
 	obj,
 	type P4Principal,
 	type Reference,
@@ -28,8 +31,9 @@ import {
 	type Static,
 	str,
 	type ThingId,
+	union,
 	type Watchable,
-	type WorkspaceId,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { ExecutionEnv } from "@earendil-works/p4/v1/server";
 import type { Things } from "../things/contract.server.ts";
@@ -106,6 +110,11 @@ export function checkMachine(machine: ThingId, caller: Caller, answer: MachineAn
  */
 export type MachineHost = {
 	readonly env: ExecutionEnv;
+	/**
+	 * The folder `~` names on the machine, a full path: the home of the account its connection runs as, as its kind's
+	 * connector knows it (This device's: the server option `home`). A new session works there unless it names another.
+	 */
+	readonly home: FolderPath;
 	/** Full paths, resolved: a path at or below one of them is the machine's own, never another plugin's to use. */
 	readonly hidden: readonly string[];
 	/** The machine's operating system, as its commands and paths need it: its kind's connector knows it. */
@@ -135,7 +144,8 @@ export type MachineConnector = {
 /** The machine kinds' connectors, by kind: each machine kind's server facet contributes its own. */
 export const MachineHosts = environmentsPlugin.registry<MachineConnector, ReadonlyMap<KindName, MachineConnector>>(
 	"hosts",
-	{ version: 1 },
+	// 2: a connector's host has `home`.
+	{ version: 2 },
 );
 
 /** The keeper's side for server code: a machine's kept host, and its status as the keeper last saw it. */
@@ -153,7 +163,8 @@ export type MachineKeep = {
 
 /** The keeper's one contribution (`keeper.ts`): a new value at each change of a machine's status. */
 export const MachineConnections = environmentsPlugin.registry<MachineKeep, MachineKeep>("connections", {
-	version: 1,
+	// 2: a reached host has `home`.
+	version: 2,
 });
 
 /**
@@ -193,15 +204,34 @@ export function machineStatus(
  * `reconnectMachine` call.
  */
 export const MachineKeeper = environmentsPlugin.local("keeper", {
-	version: 1,
+	// 2: `home`.
+	version: 2,
 	params: {},
 	members: {
+		/**
+		 * Machine `machine`'s home folder (`MachineHost.home`) as the server reaches it in `workspace`: `null` when it
+		 * isn't there, is no machine, or its kind has no connector; a failed connect rejects.
+		 */
+		home: method(obj({ workspace: WorkspaceId, machine: str<MachineId>() }), union([FolderPath, nul()])),
 		/** Closes machine `machine`'s kept connection and forgets its status (the machine was deleted). */
 		forget: method(obj({ machine: str<MachineId>() })),
 		/** Closes machine `machine`'s kept connection: the next reach connects anew. */
 		reconnect: method(obj({ machine: str<MachineId>() })),
 	},
 });
+
+/**
+ * Machine `machine`'s home folder as the server reaches it in `workspace`, for server code that has only a `ctx` (a
+ * workspace kind's `making`): `null` when it isn't there, is no machine, or its kind has no connector; a failed connect
+ * rejects. Code with a `self` reads `reachMachine(...)`'s `home`.
+ */
+export async function machineHome(
+	workspace: WorkspaceId,
+	machine: MachineId,
+	ctx: Ctx<P4Principal>,
+): Promise<FolderPath | null> {
+	return (await ctx.get(MachineKeeper, {})).home({ workspace, machine }, ctx);
+}
 
 /**
  * What every machine kind's `deleted` calls (an author rule: nothing checks a kind that forgets it): closes the

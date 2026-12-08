@@ -255,6 +255,7 @@ describe("the bases", () => {
 				...SHARED,
 				"plugins/environments/contract.server.ts",
 				"plugins/providers/contract.server.ts",
+				"plugins/things/fold.ts",
 				"plugins/providers/list-offers.ts",
 				"plugins/secrets/contract.server.ts",
 				"plugins/sign-in/contract.server.ts",

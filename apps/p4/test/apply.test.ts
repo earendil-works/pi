@@ -16,7 +16,7 @@ import { after, before, describe, it } from "node:test";
 import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
 import { askServer, type ServerStatus } from "../src/local-socket.ts";
 import { type CopiedApp, copyApp } from "./copied.ts";
-import { type Launched, launch, PROBE } from "./support.ts";
+import { homeEnv, type Launched, launch, PROBE } from "./support.ts";
 
 /**
  * The guard of a case whose work is builds, CPU-bound: each case launches a copied p4 and applies: 4-8 s alone, up to
@@ -45,7 +45,7 @@ async function launched(t: { after(fn: () => Promise<void>): void }): Promise<La
 	const dataDir = join(tmpdir(), `p4-apply-${process.pid}-${++cases}`);
 	await mkdir(join(dataDir, "plugins"), { recursive: true, mode: 0o700 });
 	await cp(PROBE, join(dataDir, "plugins", "probe"), { recursive: true });
-	const server = await launch(copy.command, dataDir);
+	const server = await launch(copy.command, dataDir, await homeEnv(t));
 	t.after(async () => {
 		await server.stop();
 		await rm(dataDir, { recursive: true, force: true });
@@ -213,7 +213,7 @@ describe("an apply after an edit of p4's own code", () => {
 		await edit(t, "src/api/v1/worker.ts");
 		assert.deepEqual((await apply(first)).restartNeeded, [file("src/api/v1/worker.ts")]);
 		await first.stop();
-		const again = await launch(copy.command, first.dataDir);
+		const again = await launch(copy.command, first.dataDir, first.env);
 		t.after(() => again.stop());
 		assert.deepEqual((await apply(again)).restartNeeded, []);
 	});

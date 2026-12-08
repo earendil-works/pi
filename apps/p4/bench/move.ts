@@ -22,9 +22,6 @@
 // Run from apps/p4 with Node 24+, through heavy.sh bench:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/move.ts
 
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { mock } from "node:test";
 import {
 	AgentKind,
@@ -97,9 +94,7 @@ const VIEWS: PluginFacet<P4Principal> = {
 	facet: defineFacet((host) => serveSelections(host, [ByPlace, Newest])),
 };
 
-// The sessions plugin's base parts: a work root of the bench's own, no worker current, no runner (its start pass
-// waits).
-const workRoot = await mkdtemp(join(tmpdir(), "p4-move-bench-"));
+// The sessions plugin's base parts: no worker current, no runner (its start pass waits).
 const BASE: PluginFacet<P4Principal> = {
 	name: "p4.server",
 	facet: defineFacet((facet) => {
@@ -107,7 +102,6 @@ const BASE: PluginFacet<P4Principal> = {
 			compose: () =>
 				({
 					machine: { user: "ann", hostname: "bench" },
-					workRoot,
 					currentWorker: () => undefined,
 				}) as unknown as ServerRuntime,
 		});
@@ -243,7 +237,7 @@ const choice = (agentThing: string, session: SessionId, machine: ThingId, provid
 			agentThing: ids.thing(agentThing, AgentKind),
 			session,
 			model: { provider: ids.thing(provider, ModelProviderV1), model: ids.model("m"), thinking: "off" },
-			location: { kind: "at", location: { machine: ids.thing(machine, MachineV1), folder: ids.folder("/work") } },
+			location: { machine: ids.thing(machine, MachineV1), folder: ids.folder("/work") },
 		},
 		context,
 	);
@@ -515,5 +509,4 @@ results.count("a move with 1,000 Workspace objects held below: the query runs th
 	budget: 0,
 });
 await counted.close(context);
-await rm(workRoot, { recursive: true, force: true });
 await results.write();

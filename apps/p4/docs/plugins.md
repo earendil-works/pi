@@ -116,7 +116,7 @@ export const NotesKind = notesPlugin.thing("notes", {
 | Field | Rule |
 | --- | --- |
 | name | `<name>.<kind>` (`<name>` the plugin name) (its short name the first argument); kinds, workspace kinds and interfaces share one name space; one plugin serves a kind |
-| `ticks` | verbs; `label` a message; `for` `"people"`, `"agents"` or `"all"` (default); `gives` members and ticks. No `gives`: a flag tick, read as `granted.has("work")` (a machine's agents' Work, `environments/contract.ts:34`); its grant is a last state too (§7, "References go away"): an action a flag tick gates runs only while the reference is `live` and grants the tick (`environments/worker.ts:66-73`) |
+| `ticks` | verbs; `label` a message; `for` `"people"`, `"agents"` or `"all"` (default); `gives` members and ticks. No `gives`: a flag tick, read as `granted.has("work")` (a machine's agents' Work, `environments/contract.ts:54`); its grant is a last state too (§7, "References go away"): an action a flag tick gates runs only while the reference is `live` and grants the tick (`environments/worker.ts:66-73`) |
 | `atLeast` (per tick) | the lowest rung that has it: reading Viewer, using and changing content Participant, configuring Editor, none (Admin's) for what only an Admin should do; a plugin role in a list (`[admin, Moderator]`); `{ people: editor, agents: admin }` for a tick that changes what agents may do (their tools, Defaults, instructions), so a session's own agents (Editor of it) don't and a setup agent (Admin) does |
 | `make` | who may make one: `{ atLeast, for? }` (`atLeast` a rung or `{ people, agents }`; `for: "people"` for credentials, money, code); none: only its plugin's server code |
 | `override` | only when not `false`; `override: true`: one per place, the nearest shown applies; one can't be hidden by itself (a quiet place hides it with everything from above; showing one there is allowed) |
@@ -304,13 +304,13 @@ workspaceServer(host, Project, {
 A workspace's own state lives in things it is made with (`things` in `making`'s answer, one commit; `fixed: true`:
 never removed or moved). Any non-leaf place may hold it; `Recommended` says where it is offered first.
 
-**Interfaces** are one contract many kinds implement (`environments/contract.ts:18-43`): the owner declares it
+**Interfaces** are one contract many kinds implement (`environments/contract.ts:37-69`): the owner declares it
 (`<plugin>Plugin.interface`) and registers it (`thingInterface`); a kind declares `implements`; consumers hold through
 it, never naming a kind (`thingAs` on the server, `useThingAs` on the page, `thingHarness(self, Interface, part)`).
 
 Interface names are reserved in the kind; a plain interface member stays plain; a kind adds no members to an
 interface tick. Native code goes through the owner's registries keyed by kind
-(`environments/contract.server.ts:114-118`).
+(`environments/contract.server.ts:123-130`).
 
 ## 5. Messages, refusals, routes
 
@@ -491,8 +491,8 @@ Under `apps/p4/plugins/`.
   per caller with joined names), `server.ts:115-143` (a page read now), `messages.ts:12-37`, `web.tsx:12-29`.
 - **tools**: `contract.ts:16-54` (a switch as state: `disabled`, Read for all, Use for agents, Edit per party, `seed`,
   `override`), `server.ts:16-85` (a store keyed by the thing, `making` and `deleted`).
-- **environments**: `contract.ts:18-43` (an interface, a kind implementing it), `contract.server.ts:43-88` (a
-  cross-plugin rule), `machines.ts:27-76` (constant admissions over `givesTo`), `keeper.ts:117-270` (native connections
+- **environments**: `contract.ts:37-69` (an interface, a kind implementing it), `contract.server.ts:47-92` (a
+  cross-plugin rule), `machines.ts:27-76` (constant admissions over `givesTo`), `keeper.ts:124-282` (native connections
   shared by every caller, kept and dropped by entry identity, callers waiting as removable waiters).
 - **secrets**: `contract.server.ts:26-63` (plaintext zeroed in `finally`), `server.ts:133-246` (pending write and
   startup recovery), `server.ts:255-305` (persisted-value and key-custodian trust boundaries).

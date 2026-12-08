@@ -3,7 +3,7 @@
 // session starts (R41, `start-location.ts`), what must still hold at its commit (the maker's tick on the start machine,
 // a model the new session's agents are offered there), whether it is private, and names the session's agent thing as
 // its fixed thing, made with it in one commit with what was resolved as its input. A session writes no data of its own
-// (its agent thing's `making` does), so it has no `deleted`.
+// (its agent thing's `making` does, and its `made` its maker's recent folder), so it has no `deleted` or `made`.
 
 import type { FacetHost, P4Principal } from "@earendil-works/p4/v1";
 import { workspaceServer } from "@earendil-works/p4/v1/server";

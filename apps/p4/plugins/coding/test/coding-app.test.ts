@@ -3,8 +3,9 @@
 // main area by focus (the start at the rail's root, a project's screen, a session's frame, a thing's own view hosted, a
 // thing with no view its own Settings face, `~settings` on a thing replaced by its main area, an archived session Not
 // available in place and back live after Restore), named by `?app=` at home its rail rooted at Pi, the first-login ask
-// gone live once a model reaches Pi, and a project made from the start opened in the app. The app fills the page's main
-// area below the bar, in a browser and in an app's titlebar area (ERNDL-1186).
+// gone live once a model reaches Pi, and a project made with the rail's + New (its folder picked in the folder picker)
+// opened in the app. The app fills the page's main area below the bar, in a browser and in an app's titlebar area
+// (ERNDL-1186).
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -30,8 +31,9 @@ describe("the coding app", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await browser.evaluate("location.search"), "?app=p4.coding.app");
 				await browser.screenshot(join(SHOTS, `coding-session-${form}.png`));
 				await w.page.open(w.at([w.pi, w.p3]));
+				// The project's start: a new session there starts in the project's folder.
 				await browser.wait(
-					`document.querySelector("[data-coding-project-folder]")?.textContent.includes("/home/anna/p3")`,
+					`document.querySelector("[data-coding-project] [data-sessions-location]")?.textContent === "This device · /home/anna/p3"`,
 				);
 				await browser.screenshot(join(SHOTS, `coding-project-${form}.png`));
 				await w.page.open(w.at([w.pi]));
@@ -198,22 +200,25 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("makes a project from the start and opens it in the app (desktop)", async () => {
+	it("makes a project with the rail's + New, its folder picked, and opens it in the app (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
 			const start = w.at([w.pi]);
 			await w.page.open(start);
-			// In the coding app Pi recommends Project and Session: the menu's Project opens its form.
-			await browser.wait(`document.querySelector("[data-coding-start] [data-things-new]") !== null`);
-			await browser.click("[data-coding-start] [data-things-new]");
-			await browser.click('[data-things-new-pick="p4.coding.project"]');
-			await browser.wait(`document.querySelector("[data-coding-folder]") !== null`);
-			await browser.type("[data-coding-folder]", "/home/anna/pi-mono");
-			await browser.wait(`document.querySelector("[data-coding-project-next]:not([disabled])") !== null`);
-			await browser.click("[data-coding-project-next]");
+			// The rail's + New: Project opens its make step, its folder picked in the folder picker (This device's home).
+			await browser.wait(`document.querySelector("[data-coding-new]") !== null`);
+			await browser.click("[data-coding-new]");
+			await browser.click('[data-things-make="p4.coding.project"]');
+			const folder = "[data-coding-folder] [data-sessions-location]";
+			await browser.wait(`document.querySelector(${JSON.stringify(folder)}) !== null`);
+			await browser.click(folder);
+			await browser.wait(`document.querySelector("[data-sessions-location-home]:not([disabled])") !== null`);
+			await browser.click("[data-sessions-location-home]");
+			await browser.wait(`document.querySelector("[data-things-make-go]:not([disabled])") !== null`);
+			await browser.click("[data-things-make-go]");
 			await browser.wait(
-				`document.querySelector("[data-coding-project-folder]")?.textContent.includes("/home/anna/pi-mono")`,
+				`document.querySelector("[data-coding-project] [data-sessions-location]")?.textContent === "This device · ~"`,
 			);
 			assert.ok((await browser.evaluate<string>("location.search")) === "?app=p4.coding.app");
 			await browser.back();

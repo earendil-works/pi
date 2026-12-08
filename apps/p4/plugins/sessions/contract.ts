@@ -3,8 +3,9 @@
 // its own store), the session workspace kind with its rows' summary and its readers' read mark (`ReadAt`), a
 // conversation's run as the worker reports it, where a session starts, and the objects between a session's worker and
 // the server: `OwnAgent` (what the worker follows and reports), `AgentThings` (what the session's agent party is given)
-// and `SessionStart` (what the start pass holds to start a worker), and `AgentConversation`, one agent conversation on
-// the session's worker (the transcript plugin draws it). Data only; every facet imports it.
+// and `SessionStart` (what the start pass holds to start a worker), `AgentConversation`, one agent conversation on the
+// session's worker (the transcript plugin draws it), and `RecentFolders`, a person's recent folders on a machine (the
+// folder picker's Recent). Data only; every facet imports it.
 
 import {
 	admin,
@@ -15,6 +16,7 @@ import {
 	defineSummary,
 	type EpochMs,
 	editor,
+	FolderPath,
 	type IdOf,
 	int,
 	KindName,
@@ -138,13 +140,11 @@ export const ConversationSetting = obj({
 /** One conversation's own choices (see `ConversationSetting`). */
 export type ConversationSetting = Static<typeof ConversationSetting>;
 
-/** Where a new session starts: a checked location, a folder of its own on a machine, or nowhere. */
-export const StartLocation = union([
-	obj({ kind: lit("at"), location: Location }),
-	// The machine resolved at the make, never looked up again.
-	obj({ kind: lit("ownFolder"), machine: str<MachineId>({ max: 200 }) }),
-	obj({ kind: lit("nowhere") }),
-]);
+/**
+ * Where a new session starts: a checked location (an asked one, the Defaults' preset, or This device's home resolved
+ * at the make), or nowhere (no machine the maker may use).
+ */
+export const StartLocation = union([obj({ kind: lit("at"), location: Location }), obj({ kind: lit("nowhere") })]);
 
 /** Where a new session starts (see `StartLocation`). */
 export type StartLocation = Static<typeof StartLocation>;
@@ -156,10 +156,17 @@ export type StartLocation = Static<typeof StartLocation>;
  * message, a queued follow-up), Stop stops a run, both including Read; Configure chooses models, locations and
  * compaction, without Read (the agents hold it by default, which must not open every session's transcripts to them).
  */
-export const AgentKind = sessionsPlugin.thing("agent", {
+export const AgentKindV1 = sessionsPlugin.thing("agent", {
 	version: 1,
 	/** The session's resolved start values, named in the session's `making`. */
-	input: obj({ model: ModelChoiceOrNull, location: StartLocation }),
+	input: obj({
+		model: ModelChoiceOrNull,
+		location: union([
+			obj({ kind: lit("at"), location: Location }),
+			obj({ kind: lit("ownFolder"), machine: str<MachineId>({ max: 200 }) }),
+			obj({ kind: lit("nowhere") }),
+		]),
+	}),
 	state: {
 		/** The main conversation and the subagents' conversations, newest first, whole: what the worker reported. */
 		conversations: listOf(ConversationInfo),
@@ -194,6 +201,16 @@ export const AgentKind = sessionsPlugin.thing("agent", {
 			atLeast: editor,
 		},
 	},
+});
+
+/**
+ * Version 2: the input's start location is `at` or `nowhere` (a folder of its own per session went: a session starts
+ * in This device's home). The members are version 1's. Version 1 stored no input (it had no `made`), so nothing
+ * migrates; from version 2 on, A's `made` stores its input with each pending make, so a later change to the input
+ * must accept stored ones.
+ */
+export const AgentKind = AgentKindV1.evolve((e) => e, {
+	input: obj({ model: ModelChoiceOrNull, location: StartLocation }),
 });
 
 /** A session's agent thing's id (see `AgentKind`). */
@@ -238,8 +255,8 @@ export const ViewOrNull = union([ViewId, nul()]);
 
 /**
  * A session (target §9): a leaf workspace with its own agents, made by people and by agents with Make; its make input
- * what the form may set (a field left out comes from the nearest session defaults; `location: null`: a folder of its
- * own), its agents may make the content kinds in it, and its rows' summary is `SessionSummary`. Its data is its agent
+ * what the form may set (a field left out comes from the nearest session defaults; `location: null`: This device's
+ * home), its agents may make the content kinds in it, and its rows' summary is `SessionSummary`. Its data is its agent
  * thing's (`AgentKind`), its fixed thing.
  */
 export const SessionWorkspace = sessionsPlugin.workspace("session", {
@@ -256,7 +273,7 @@ export const SessionWorkspace = sessionsPlugin.workspace("session", {
 });
 
 /**
- * What a new session starts with where nothing else is chosen: its model, its location (`null`: a folder of its own),
+ * What a new session starts with where nothing else is chosen: its model, its location (`null`: This device's home),
  * whether it is shared (people from above see it), the view it opens with (`null`: its kind's first).
  */
 export const SessionDefaults = obj({
@@ -421,6 +438,18 @@ export const SessionStart = sessionsPlugin.remote("start", {
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
 	state: {},
+});
+
+/**
+ * The person's recent folders on machine `machine` (the folder picker's Recent: folders of sessions they made or moved
+ * there), newest first, at most five; for a person only, theirs from the admission.
+ */
+export const RecentFolders = sessionsPlugin.remote("recent-folders", {
+	version: 1,
+	params: { machine: str<MachineId>({ min: 1, max: 200 }) },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { folders: arr(FolderPath) },
 });
 
 /** Where an image's bytes are: a part of a committed entry's model message, or of a queued input. */

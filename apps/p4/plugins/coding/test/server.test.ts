@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, SessionWorkspace } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { eventually } from "../../../test/until.ts";
 import promptServer from "../../prompt/server.ts";
 import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "../../sessions/test/sessions.ts";
 import { BY } from "../../things/test/kind-server.ts";
@@ -45,11 +46,15 @@ describe("the coding plugin's server", () => {
 		}
 		const below = s.n.world.rows("workspaces").filter((row) => row.parent === s.n.pi);
 		assert.deepEqual(below.map((row) => row.kind).sort(), [SessionWorkspace.name, Project.name].sort());
-		// Pi's seeded coding tools live in Pi, so every session below gets them from above.
-		const tools = s.n.world
-			.rows("places")
-			.filter((row) => row.workspace === s.n.pi)
-			.map((place) => s.n.world.rows("things").find((row) => row.thing === place.thing)?.kind);
-		assert.ok(tools.includes("p4.tools.coding"));
+		// Pi's seeded coding tools live in Pi, so every session below gets them from above (seeded after the start, by a
+		// job of the things layer: waited for, as no watchable shows the rows read here).
+		await eventually(
+			() =>
+				s.n.world
+					.rows("places")
+					.filter((row) => row.workspace === s.n.pi)
+					.map((place) => s.n.world.rows("things").find((row) => row.thing === place.thing)?.kind),
+			(tools) => tools.includes("p4.tools.coding"),
+		);
 	});
 });

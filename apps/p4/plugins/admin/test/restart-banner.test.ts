@@ -10,7 +10,7 @@ import { after, before, describe, it } from "node:test";
 import { BROWSER_SKIP, Browser, DESKTOP } from "@earendil-works/p4/v1/testing";
 import { askServer } from "../../../src/local-socket.ts";
 import { type CopiedApp, copyApp } from "../../../test/copied.ts";
-import { launch } from "../../../test/support.ts";
+import { homeEnv, launch } from "../../../test/support.ts";
 
 /**
  * The guard of a case whose work is builds, CPU-bound: a copied p4 launched, its page built, its bases scanned (14 + 13
@@ -36,7 +36,7 @@ describe("the Plugins tab's restart banner", { skip: BROWSER_SKIP }, () => {
 	it("names an edited base file to the owner before any apply (desktop)", BUILDS, async (t) => {
 		const dataDir = join(tmpdir(), `p4-restart-banner-${process.pid}`);
 		await mkdir(join(dataDir, "plugins"), { recursive: true, mode: 0o700 });
-		const server = await launch(copy.command, dataDir);
+		const server = await launch(copy.command, dataDir, await homeEnv(t));
 		const browser = await Browser.start();
 		const edited = join(copy.app, "src/worker.ts");
 		const original = await readFile(edited, "utf8");

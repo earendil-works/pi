@@ -12,7 +12,12 @@ import { hiddenIn, joined } from "../places.ts";
 /** A host hiding `hidden`; its environment is never reached here. */
 function hostHiding(hidden: readonly string[]): MachineHost {
 	// `hiddenIn` reads only `hidden`.
-	return { env: undefined as unknown as MachineHost["env"], hidden, platform: "posix" };
+	return {
+		env: undefined as unknown as MachineHost["env"],
+		hidden,
+		platform: "posix",
+		home: "/Users/ann" as MachineHost["home"],
+	};
 }
 
 describe("a hidden folder", () => {

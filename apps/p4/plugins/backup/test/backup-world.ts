@@ -30,6 +30,7 @@ import { ids, testPlugin } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import environmentsServer from "../../environments/server.ts";
 import sessionsServer from "../../sessions/server.ts";
+import { AgentStore } from "../../sessions/store.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import thingsServer from "../../things/server.ts";
 import { BY } from "../../things/test/kind-server.ts";
@@ -152,11 +153,20 @@ export function folderChoice(world: BackupWorld, path = world.folder): TargetCho
 	return { type: "folder", settings: { machine: world.machine, path } };
 }
 
-/** Makes session `name` in Pi as server code does (no `make` rung checked); its id. */
+/** Makes session `name` in Pi as server code does (no `make` rung checked), its agent thing's `made` run; its id. */
 export async function newSession({ t, pi }: BackupWorld, name: string): Promise<SessionId> {
 	const store = await t.host.get(ThingsStore, {}, context);
 	const kind = ids.kind("p4.sessions.session");
-	return sessionOf(await store.makeWorkspace({ kind, workspace: pi, name, input: {}, by: BY }, context));
+	const session = sessionOf(await store.makeWorkspace({ kind, workspace: pi, name, input: {}, by: BY }, context));
+	// Until its agent thing's `made` ran it can't be archived, as a session is once its maker sees it.
+	const agents = await t.host.get(AgentStore, {}, context);
+	const agentThing = (await agents.agents.ofSession.page({ session }, 1, context)).items[0]?.agentThing;
+	await until(
+		store.madePending,
+		(pending) => !pending.some(({ thing }) => thing === agentThing),
+		within(`session ${name}'s made`, context),
+	);
+	return session;
 }
 
 /** The backup thing `thing` (the one of `BackupKind`, read through `OneThing`) as its kind's. */

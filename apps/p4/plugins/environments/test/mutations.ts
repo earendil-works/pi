@@ -1,6 +1,7 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the environments plugin's rules: the machine interface
 // and This device, the machine rule, the machine picker's projection, the worker's environments and part, `Location`'s
-// full path, the keeper of machine connections and This device's modes. Its daemon cases need `P4_PI_ENV_DAEMONS` (a
+// full path, the keeper of machine connections and This device's modes, a machine's home and its folders' listing
+// (`Folders`). Its daemon cases need `P4_PI_ENV_DAEMONS` (a
 // copy has no cargo build).
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/environments/test/mutations.ts
@@ -17,6 +18,8 @@ const KEEPER = [`${E}/test/keeper.test.ts`];
 const LOCAL_MODE = [`${E}/test/local-mode.test.ts`];
 const THIS_DEVICE = [`${E}/test/this-device.test.ts`];
 const LOCATION = ["plugins/harness/test/contract.test.ts"];
+const FOLDERS = [`${E}/test/folders.test.ts`];
+const HOSTS = [`${E}/test/hosts.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -356,6 +359,118 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'str<FolderPath>({ min: 1, max: 4096, pattern: "^/" })',
 		replace: "str<FolderPath>({ min: 1, max: 4096 })",
 		tests: LOCATION,
+	},
+	{
+		rule: "a page lists a link only when it leads to a folder",
+		file: `${E}/folders.ts`,
+		find: 'return info.value.kind === "directory";',
+		replace: "return true;",
+		tests: FOLDERS,
+		fails: "files and the hidden data left out",
+	},
+	{
+		rule: "a page leaves the machine's hidden folders out",
+		file: `${E}/folders.ts`,
+		find: 'if (kind === "directory") return !inside(path, host.hidden);',
+		replace: 'if (kind === "directory") return true;',
+		tests: FOLDERS,
+		fails: "files and the hidden data left out",
+	},
+	{
+		rule: "a hidden folder is refused",
+		file: `${E}/folders.ts`,
+		find: 'if (inside(folder, host.hidden)) return { kind: "failed", path: folder, reason: "hidden" };',
+		replace: "",
+		tests: FOLDERS,
+		fails: "the data hidden",
+	},
+	{
+		rule: "a page is ordered by folded name",
+		file: `${E}/folders.ts`,
+		find: "if (a.folded !== b.folded) return a.folded < b.folded ? -1 : 1;",
+		replace: "",
+		tests: FOLDERS,
+		fails: "the home's folders by folded name",
+	},
+	{
+		rule: "a page goes on after its start",
+		file: `${E}/folders.ts`,
+		find: "if (this.#after !== undefined && compare(entry, this.#after) <= 0) return undefined;",
+		replace: "",
+		tests: FOLDERS,
+		fails: "every folder once, a page at a time",
+	},
+	{
+		rule: "a path resolves against the machine's home",
+		file: `${E}/folders.ts`,
+		find: 'if (path.startsWith("~/")) return posix.join(home, path.slice(2));',
+		replace: "",
+		tests: FOLDERS,
+		fails: "~/b: resolved to the folder",
+	},
+	{
+		rule: "only a caller the machine rule lets use the machine browses it",
+		file: `${E}/folders.ts`,
+		find: "answer?.implements === MachineV1.name && machineAvailable(caller, answer) ? USABLE : NOT_USABLE",
+		replace: "answer?.implements === MachineV1.name ? USABLE : NOT_USABLE",
+		tests: FOLDERS,
+		fails: "a Viewer may not browse the machine",
+	},
+	{
+		rule: "holding a machine's folders reaches the machine",
+		file: `${E}/folders.ts`,
+		find: "void reach(context).catch(() => {});",
+		replace: "void context;",
+		tests: FOLDERS,
+		fails: "eventually: 0 did not pass",
+	},
+	{
+		rule: "a machine's home is its kept host's",
+		file: `${E}/keeper.ts`,
+		find: "?.home ??",
+		replace: "?.home &&",
+		tests: KEEPER,
+		fails: "the box's home",
+	},
+	{
+		rule: "This device's home is the server option's",
+		file: `${E}/this-device.ts`,
+		find: "{ env: envs.at(ROOT), home, hidden: [dataDir], platform: PLATFORM }",
+		replace: "{ env: envs.at(ROOT), home: dataDir, hidden: [dataDir], platform: PLATFORM }",
+		tests: HOSTS,
+		fails: "This device's home: the server option's",
+	},
+	{
+		rule: "a link's target failing other than gone or unreadable fails the page",
+		file: `${E}/folders.ts`,
+		find: "\t\tdefault:\n\t\t\tthrow error;\n\t}\n}\n\n/** Why `path` can't be listed",
+		replace: "\t\tdefault:\n\t\t\treturn false;\n\t}\n}\n\n/** Why `path` can't be listed",
+		tests: FOLDERS,
+		fails: "a failed link read fails the page",
+	},
+	{
+		rule: "a link whose name falls past a full page is never read",
+		file: `${E}/folders.ts`,
+		find: "return last !== undefined && compare(entry, last) >= 0 ? undefined : entry;",
+		replace: "return entry;",
+		tests: FOLDERS,
+		fails: "no link past the page read",
+	},
+	{
+		rule: "the machine kinds' connectors are version 2 (a host has its home)",
+		file: `${E}/contract.server.ts`,
+		find: "// 2: a connector's host has `home`.\n\t{ version: 2 },",
+		replace: "{ version: 1 },",
+		tests: RULE,
+		fails: "no version 1 connector",
+	},
+	{
+		rule: "the keeper's registry is version 2 (a reached host has its home)",
+		file: `${E}/contract.server.ts`,
+		find: "// 2: a reached host has `home`.\n\tversion: 2,",
+		replace: "version: 1,",
+		tests: RULE,
+		fails: "the reader waiting",
 	},
 ];
 

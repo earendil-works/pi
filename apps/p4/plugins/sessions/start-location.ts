@@ -1,9 +1,12 @@
 // Where a new session starts (R41, target §9): an explicit location if the maker may use its machine (else the make is
-// refused); a preset from the defaults (a location, on a machine that still exists and the maker may use); else a
-// folder of its own on this device's machine if the maker may use it; else nowhere. Server code making a session takes
-// the location it gives as it is, else the preset if its machine still exists, else its own folder. "May use" is the
-// machine rule (`checkMachine`, `machineAvailable`: a person needs Use, an agent Work), judged in the parent, and the
-// make's commit checks it again (`requires`): a maker who lost it meanwhile makes nothing.
+// refused); a preset from the defaults (a location, on a machine that still exists and the maker may use); else This
+// device's home if the maker may use This device (an asked or stored `null` included); else nowhere. Server code making
+// a session takes the location it gives as it is, else the preset if its machine still exists, else This device's
+// home. "May use" is the machine rule (`checkMachine`, `machineAvailable`: a person needs Use, an agent Work), judged
+// in the parent, and the make's commit checks it again (`requires`): a maker who lost it meanwhile makes nothing. The
+// home is the machine's own (`machineHome`, through the keeper's connection), resolved here, at the make: a connect
+// that fails refuses the make rather than start a session nowhere; This device's kind with no connector on the server
+// (no home to reach) starts it nowhere, as with no machine.
 
 import {
 	type Caller,
@@ -21,6 +24,7 @@ import {
 	checkMachine,
 	machineAnswer,
 	machineAvailable,
+	machineHome,
 	machineTick,
 	OneThing,
 	type Requirement,
@@ -38,6 +42,9 @@ export type StartAsked = {
 
 /** Where the session starts, and what must still hold at its make's commit (the maker's tick on that machine). */
 export type Started = { readonly location: StartLocation; readonly requires: readonly Requirement[] };
+
+/** Starting nowhere: no machine the maker may use, so nothing to require. */
+const NOWHERE: Started = { location: { kind: "nowhere" }, requires: [] };
 
 /** Resolves where a session made in `parent` by `by` starts (see the file's head), as R41's table says. */
 export async function startLocation(
@@ -62,10 +69,11 @@ export async function startLocation(
 	if (device !== "") {
 		const answer = await answerOn(device);
 		if (answer !== undefined && machineAvailable(caller, answer)) {
-			return { location: { kind: "ownFolder", machine: device }, requires: requirementsOn(parent, device, caller) };
+			const home = await machineHome(parent, device, ctx);
+			if (home !== null) return at({ machine: device, folder: home }, requirementsOn(parent, device, caller));
 		}
 	}
-	return { location: { kind: "nowhere" }, requires: [] };
+	return NOWHERE;
 }
 
 /** Starting at `location`, with `requires`. */

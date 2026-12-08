@@ -50,7 +50,7 @@ import {
 	usedRunner,
 } from "../../server.ts";
 import { WORKER_MODULES, workerCoreFacet, workerRuntime } from "../../worker.ts";
-import type { SessionId } from "./ids.ts";
+import type { FolderPath, SessionId } from "./ids.ts";
 import { testSignIns } from "./test-sign-in.ts";
 
 export type { TestedPlugin } from "@earendil-works/chord/plugins";
@@ -95,11 +95,13 @@ export async function testPlugin(
 	facet: TestedFacet,
 	context: Context,
 ): Promise<TestedPlugin<P4Principal>> {
-	// The test's own folder: its directory and its work root inside, so its close removes only what it made. A real
-	// path, as `ServerRuntime.dataDir` promises (on macOS the temporary folder is behind a link).
+	// The test's own folder: its data directory and This device's home inside, so its close removes only what it made
+	// and nothing works in the real home. A real path, as `ServerRuntime.dataDir` promises (on macOS the temporary
+	// folder is behind a link).
 	const own = await realpath(await mkdtemp(join(tmpdir(), "p4-test-plugin-")));
 	const dir = join(own, "data");
 	await mkdir(dir, { mode: 0o700 });
+	const home = await homeIn(own);
 	let server: Host<P4Principal> | undefined;
 	// A worker's processor, as a real worker has one (nothing of it loads before its first image); a server has none.
 	const worker = facet.kind === "worker" ? { facet, images: await createNodePiImages({ worker: false }) } : undefined;
@@ -121,7 +123,7 @@ export async function testPlugin(
 				platform: KINDS[facet.kind].platform,
 				stubs: facet.stubs ?? [],
 				hostStubs: (tested, store) => {
-					if (worker === undefined) return serverStubs(tested, store, dir, join(own, "work"), context);
+					if (worker === undefined) return serverStubs(tested, store, dir, home, context);
 					if (worker.facet.server !== undefined)
 						server = standInServer(tested, worker.facet.session, worker.facet.server, context);
 					return workerStubs(worker.facet, tested, store, dir, worker.images);
@@ -171,7 +173,7 @@ function standInServer(
 }
 
 /** The base's facet of the server on the test's host, with a runtime whose server does not listen. */
-function serverStubs(host: Host<P4Principal>, store: ChordStore, dataDir: string, workRoot: string, context: Context) {
+function serverStubs(host: Host<P4Principal>, store: ChordStore, dataDir: string, home: FolderPath, context: Context) {
 	const sessions = host.route(
 		Session,
 		{
@@ -185,7 +187,7 @@ function serverStubs(host: Host<P4Principal>, store: ChordStore, dataDir: string
 	const used = usedRunner(host, context);
 	const runtime: ServerRuntime = {
 		dataDir,
-		workRoot,
+		home,
 		machine: { user: userInfo().username, hostname: hostname() },
 		host,
 		store,
@@ -280,6 +282,8 @@ export type TestServerOptions = {
 /** A test's server: p4's real one, on its own data directory. */
 export type TestServer = {
 	readonly dataDir: string;
+	/** This device's home on this server (the server option `home`): a folder in its own temporary root. */
+	readonly home: string;
 	/** Where it listens on `127.0.0.1`. */
 	readonly port: number;
 	/** The server's host: `host.root` runs code as the server; its registries are the base's (`ServerRuntime`, ...). */
@@ -323,12 +327,20 @@ export type TestServer = {
 /**
  * Starts p4's real server in this process on a new temporary data directory (or on `options.dataDir`): the built-in
  * plugins, the plugins under test and the data directory's user root, built as a Pi builds them; its session workers
- * forked as real processes. Its sessions work in a work root inside a temporary root of its own (kept across a
- * restart); its close removes that root and the data directory, nothing beside them. In a checkout its page's base
- * is the one the process's build memo kept (`MEMO`).
+ * forked as real processes. This device's home is a folder in a temporary root of its own (kept across a restart),
+ * so its sessions never work in the real home; its close removes that root and the data directory, nothing beside
+ * them. In a checkout its page's base is the one the process's build memo kept (`MEMO`).
  */
 export function testServer(options: TestServerOptions, context: Context): Promise<TestServer> {
 	return startTestServer(options, undefined, context);
+}
+
+/** This device's home for a test in its temporary root `root`: `<root>/home`, made if it isn't there (a restart's). */
+async function homeIn(root: string): Promise<FolderPath> {
+	// `root` is a real full path (`realpath` of a temporary folder).
+	const home = join(root, "home") as FolderPath;
+	await mkdir(home, { recursive: true });
+	return home;
 }
 
 /**
@@ -363,7 +375,7 @@ async function startTestServer(
 	// A real path, as the server makes its data directory (on macOS the temporary folder is behind a link).
 	const root = owned ?? (await realpath(await mkdtemp(join(tmpdir(), "p4-test-"))));
 	const dataDir = options.dataDir ?? join(root, "data");
-	const workRoot = join(root, "work");
+	const home = await homeIn(root);
 	const tested = await mkdtemp(join(tmpdir(), "p4-tested-"));
 	const builtIn = options.builtIn ?? PLUGINS;
 	// Without left-out plugins the built-in root is used as it is; with some, a root of links to the others.
@@ -381,7 +393,7 @@ async function startTestServer(
 		const server = await startServer(
 			{
 				dataDir,
-				workRoot,
+				home,
 				roots: [
 					// A release's own plugins are installed (D210); a copy a test edits, or a checkout's, is source.
 					options.builtIn === undefined && INSTALLED
@@ -430,6 +442,7 @@ async function startTestServer(
 		};
 		return {
 			dataDir,
+			home,
 			port: server.port,
 			host,
 			userRoot,

@@ -1,6 +1,7 @@
 // The machine kinds' connectors (`hosts.ts`, target §7, §19), reached through the keeper (`reachMachine`): This
-// device's host is the server's own file system with Pi's data folder hidden, reached as the server in Pi by its kind;
-// a thing that is no machine and an id of no thing answer none; the first connector by plugin name keeps a kind.
+// device's host is the server's own file system with Pi's data folder hidden and the server option `home` as its
+// home, reached as the server in Pi by its kind; a thing that is no machine and an id of no thing answer none; the
+// first connector by plugin name keeps a kind.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -61,7 +62,7 @@ async function withHosts(test: (t: Awaited<ReturnType<typeof testPlugin>>, pi: W
 }
 
 describe("a machine's host", () => {
-	it("is the server's own file system for This device, Pi's data folder hidden", async () => {
+	it("is the server's own file system for This device, Pi's data folder hidden, its home the server option's", async () => {
 		await withHosts(async (t, pi) => {
 			const one = await t.host.get(OneThing, { kind: ThisDevice.name }, context);
 			const machine = await until(one.thing, (thing) => thing !== "", within("This device", context));
@@ -69,8 +70,9 @@ describe("a machine's host", () => {
 			const things = await t.host.get(Things, {}, context);
 			const keep = (await t.host.registry(MachineConnections, context)).value;
 			const host = await reachMachine(things, keep, pi, machine, context);
-			const { dataDir } = (await t.host.registry(ServerRuntime, context)).value;
+			const { dataDir, home } = (await t.host.registry(ServerRuntime, context)).value;
 			assert.deepEqual(host?.hidden, [dataDir]);
+			assert.equal(host?.home, home, "This device's home: the server option's");
 			const info = await host!.env.fileInfo(dataDir, context);
 			assert.ok(info.ok && info.value.kind === "directory");
 		});

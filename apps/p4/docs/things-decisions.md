@@ -1624,9 +1624,11 @@ builds it.
        writing another plugin's kind's facts.
      - **Its own store:** the kind's tables, keyed by thing with the session as an indexed column, hold what people and
        agents chose (model, location, per-conversation settings), what the worker reported (run states, conversations,
-       newest message and answer, next wake), the report fence and the session's own folder; SQL only, nothing cached.
-       A's `making` writes its row and makes the folder; the session workspace kind writes nothing and has no
-       `deleted`. `SessionConfig` and the separate sessions store go. Rejected: a sessions store behind `SessionConfig`
+       newest message and answer, next wake), the report fence and each person's recent folders per machine (the
+       folder picker's Recent, ERNDL-1598); SQL only, nothing cached. A's `making` writes its row (a folder of its own
+       per session, once made there, went with ERNDL-1598: a session starts in This device's home unless a folder is
+       asked or preset); the session workspace kind writes nothing of its own (its `made` only records its maker's
+       recent folder) and has no `deleted`. `SessionConfig` and the separate sessions store go. Rejected: a sessions store behind `SessionConfig`
        read by the agent thing (two owners of one session's data, a contract only between them).
      - **Reports through `OwnAgent`** (the name `SessionFacts` goes: facts are the World's rows), fenced in the report's
        transaction: a stale incarnation is refused against the base's record of the session's current worker (Chord's

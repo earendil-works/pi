@@ -9,7 +9,7 @@ server and worker side.
 | --- | --- | --- |
 | server | `session.ts` the workspace kind; `agent-thing.ts` the agent thing over `store.ts`/`tables.ts`; `session-access.ts` (`SessionAccess`); `own-agent.ts` (the worker's object); `facts.ts` (row facts); `start-pass.ts`, `sweep.ts`; `defaults.ts` | – |
 | worker | `holding.ts` (what the agent holds, and the session's objects: its `Workspace` and agent thing, held as its worker; a list published only while both are live), `tools.ts` (the agents' tools: session defaults' make, read and edit, the session make), `settings.ts` (what it follows), `reporter.ts` (what it reports), `start.ts`; `agent-conversation.ts`: `AgentConversation`, one follow per conversation | – |
-| page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `toolCard`, `entryRenderer`, `composerPart` (`ComposerParts`); the view `p4.transcript.session` |
+| page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`); the folder picker `location-picker.tsx` (`LocationPicker`, the start screen's pill `StartLocationPicker`), its choices `location-sheet.tsx`, its words `location-words.tsx`, a machine's listing `folder-listing.ts`; `session-location.tsx` (`SessionLocation`); `defaults-form.tsx` (the session defaults' rows) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `toolCard`, `entryRenderer`, `composerPart` (`ComposerParts`); the view `p4.transcript.session` |
 
 The shared names come through `/v1`: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary`, `AgentConversation`,
 `MAIN_CONVERSATION`, `conversationKey`; server code gets `SessionStart` from `/v1/server`.
@@ -19,16 +19,17 @@ The shared names come through `/v1`: `SessionWorkspace`, `AgentKind`, `ReadAt`, 
 `p4.sessions.session` is a leaf workspace with `agent: true`: the things layer puts the party "this
 session's agent" into it in its make commit, so the agent holds the session's providers, tools and machines from the
 start. Its `making` resolves the input and names the agent thing as its **fixed thing**, made in the same commit
-(`sessions/session.ts:15-34`).
+(`sessions/session.ts:17-41`).
 
 - **A field the form leaves out** comes from the nearest session defaults (`p4.sessions.defaults`),
-  read as the server. An explicit `null` stays `null`: `location: null` means a folder of its own, never "inherit".
+  read as the server. An explicit `null` stays `null`: `location: null` means This device's home, never "inherit".
 - **`requires`** is checked again just before the commit: a model the new session's agents are offered there, and the
   maker's Use (an agent's Work) on the start machine.
 - **Private** (`shared: false`): `making` answers `private`, so the session is Private from its make's one commit: rows
   from above stop at it (an Admin's pass), and its maker (Admin) and its own agents (Editor) are in it from that commit.
 - **Where it starts** (`start-location.ts`): an asked location if the maker may use its machine (else refused); else a
-  usable preset; else a folder of its own on this device's machine; else nowhere.
+  usable preset; else This device's home (`machineHome`, resolved at the make through the keeper: the server option
+  `home`, `os.homedir()` unless given; a connect that fails refuses the make); else nowhere. Nothing is made on disk.
 
 ### The agent thing
 
@@ -56,7 +57,10 @@ sessions: ERNDL-726. Archiving the session needs Move on its parent (`archiveWor
 - **Whole lists:** `conversations` and `settings` are `listOf` members read whole (`self.list` without options),
   followed only while watched: a hold names them (`follow: ["settings"]`).
 - **One store, keyed by thing** (`store.ts`): A's row, each conversation's choices, each reported conversation. A's
-  `making` writes its row and the session's own folder (never deleted); `deleted` stops the worker, then the rows.
+  `making` writes its row; `deleted` stops the worker, then the rows. A person's make (A's `made`, after the commit,
+  from the make's own values: a refused make writes none, a retry nothing new) or move also writes their recent folder
+  there (`p4.sessions.recent`, five per person and machine), which the folder picker's Recent reads through
+  `RecentFolders { machine }` (the person's own only).
 - **Its ids:** A's id is an `AgentThingId` (`IdOf<typeof AgentKind>`, `/v1`), its rows' `agentThing`; the session's
   a `SessionId` (`sessionOf(workspace)` where a session's workspace is known as one); a defaults thing's a
   `SessionDefaultsId`, its row's `sessionDefaults`; times are `lastMessageAt`, `lastActivityAt`, a busy run's
@@ -135,6 +139,16 @@ card with `toolCard(self, name, card)`.
   triggers; target §18). Its `draft` key (`<session>/<conversation>`) keeps the draft per person and device across page
   loads; a stored draft the chips' schema refuses (an older shape) is dropped. `state` (`{ text, live }`) is a warning
   without a × above the field while it is given; `notice` an event with a ×.
+
+**The folder picker** (`LocationPicker`, target §18; its words `LocationWords`): one component wherever a machine and
+folder are chosen, the start screen (`StartLocationPicker`, a pill), a project's make step, the session defaults' rows
+and where backups go (settings rows). It reads the machines through `useMachines` (`Machines`, the rows' `status`
+greying an offline one), the home through a held `Folders { workspace, machine }` (its `home` state; one reference per
+page, so the words and the choices share it), Recent through `RecentFolders { machine }` (held only while the choices
+show), and a listing through `Folders.list` (`folder-listing.ts`: one folder at a time, its later pages appended at
+More, an answer for a path no longer shown dropped). Browsing is state of the choices, not of the history: the page's
+Back closes the sheet. `SessionLocation` reads the session's location as the composer's hold of A gives it and draws it
+in the same words.
 
 `Transcript` and `SessionComposer` hold the feed through `useHeld`: one reference between them. A plugin swaps one for
 every session view with `componentOf(Transcript, Terse, { replaces: true })` (`Components`: the declared replacement
@@ -263,16 +277,16 @@ const agent = useLive(useHeld(AgentKind.contract,
 Paths under `apps/p4/plugins/`.
 
 - Facet files listing one `serveX(host)` per concept: `sessions/server.ts:21-34`, `sessions/worker.ts:14-21`.
-- Kind, workspace, summary and mark: `sessions/contract.ts:155-254`; worker-server objects `:306-403`.
-- A private store and its tables: `sessions/store.ts:104-479`, `sessions/tables.ts:51-145`; the smallest kind with its
+- Kind, workspace, summary and mark: `sessions/contract.ts:152-271`; worker-server objects `:395-439`.
+- A private store and its tables: `sessions/store.ts:107-500`, `sessions/tables.ts:54-163`; the smallest kind with its
   own data: `sessions/defaults.ts:66-152`.
-- The agent thing: `sessions/agent-thing.ts:16-48`; the session's `making`: `sessions/session.ts:15-34`;
-  `sessions/start-location.ts:43-69`; checks beyond a tick: `sessions/choice-checks.ts:25-57`.
-- The report fence: `sessions/store.ts:326-358, 524-534`; live admission from the World: `sessions/own-agent.ts:27-74`.
+- The agent thing: `sessions/agent-thing.ts:17-59`; the session's `making`: `sessions/session.ts:17-41`;
+  `sessions/start-location.ts:50-77`; checks beyond a tick: `sessions/choice-checks.ts:25-57`.
+- The report fence: `sessions/store.ts:338-364, 558-568`; live admission from the World: `sessions/own-agent.ts:27-74`.
 - Publishing a projection after your own commit: `sessions/facts.ts:84-162`; the start pass:
   `sessions/start-pass.ts:51-119`; a paged walk: `sessions/pages.ts:15-22`.
 - `markOf` and its component: `sessions/status.ts:22-29`, `sessions/session-mark.tsx:20-70`.
-- `AgentConversation` and one follow for many readers: `sessions/contract.ts:459-476`,
+- `AgentConversation` and one follow for many readers: `sessions/contract.ts:519-538`,
   `sessions/agent-conversation.ts:31-106`.
 - The page model and rows: `transcript/conversation-model.ts:44-201`, `transcript/live-store.ts:70-150`,
   `transcript/rows.ts:85-159, 256-313`, `transcript/row-cache.ts:7-29`.

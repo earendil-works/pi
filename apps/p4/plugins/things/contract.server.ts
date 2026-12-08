@@ -677,7 +677,7 @@ export const Things = thingsPlugin.local("things", {
 		 * derives at its start, publishing only those that differ (target §14).
 		 */
 		factsOf: method(obj({ rows: arr(ThingOrWorkspaceId) }), arr(WorldFacts)),
-		/** Pi's id: the root workspace, made at the store's first start (where a Pi's sessions get their own folders). */
+		/** Pi's id: the root workspace, made at the store's first start (its id names the Pi). */
 		pi: method(obj({}), WorkspaceId),
 	},
 });

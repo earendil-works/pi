@@ -21,7 +21,7 @@ idle memory), `runner` (20 workers, rollouts), `apply`, `harness` (the worker's 
 (the access index, heap per held thing), `lists`, `archive`, `move`, `sessions`, `session-lists`, `environments`,
 `providers`, `route`, `backup`, `transcript` and `admin` (both in a browser).
 
-On a running Pi the server's and the workers' hosts are made with no telemetry adapter (`src/server.ts:179-185`,
+On a running Pi the server's and the workers' hosts are made with no telemetry adapter (`src/server.ts:211-224`,
 `src/worker.ts:147-154`), so Chord's NOOP adapter records nothing there. Counters are read only where a test or a bench
 installs the in-memory adapter.
 

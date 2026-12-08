@@ -817,6 +817,10 @@ export {
 	ServerBase,
 } from "../../../plugins/control/contract.ts";
 export {
+	FOLDERS_PAGE,
+	FolderPage,
+	FolderQuery,
+	Folders,
 	type MachineId,
 	MachineRow,
 	MachineStatus,

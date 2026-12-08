@@ -125,7 +125,7 @@ function hostWith(failing: Partial<ExecutionEnv>): MachineHost {
 			return typeof value === "function" ? value.bind(target) : value;
 		},
 	});
-	return { env: wrapped, hidden: [], platform: "posix" };
+	return { env: wrapped, hidden: [], platform: "posix", home: "/home/test" as MachineHost["home"] };
 }
 
 /** `text` as a body of one chunk. */

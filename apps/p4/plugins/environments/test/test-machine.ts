@@ -27,6 +27,7 @@ import {
 	machineStatus,
 	thingServer,
 } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { type ExecutionEnv, MachineEnvs } from "@earendil-works/p4/v1/worker";
 
 const testNames = plugin("test");
@@ -70,6 +71,9 @@ export const BOX_ENVS: PluginFacet<P4Principal> = {
 		]);
 	}),
 };
+
+/** Every box's home folder (`MachineHost.home`). */
+export const BOX_HOME = ids.folder("/home/box");
 
 /** One connection a box's connector made: its machine, its host, and how often the keeper closed it. */
 export type BoxConnection = { readonly machine: string; readonly host: MachineHost; closes: number };
@@ -125,7 +129,12 @@ export class BoxConnects {
 		await this.#gate?.promise;
 		if (failing) throw new Error("test: the box can't be reached");
 		// A stand-in: the keeper hands the host on, no member of `ExecutionEnv` is called.
-		const host: MachineHost = { env: { box: machine } as unknown as ExecutionEnv, hidden: [], platform: "posix" };
+		const host: MachineHost = {
+			env: { box: machine } as unknown as ExecutionEnv,
+			home: BOX_HOME,
+			hidden: [],
+			platform: "posix",
+		};
 		const connection: BoxConnection = { machine, host, closes: 0 };
 		this.made.push(connection);
 		return {

@@ -4,7 +4,7 @@
 // Editors) Configure, a private session's outsider nothing; a guest of the session reads as a Viewer, and a row on the
 // agent thing for their group gives Send and Stop; reading it (model, location, choices, the conversations) starts no
 // worker; the conversations list is whole and live (a reported subagent appears, an ended one leaves), newest first;
-// the choices' writes go through Configure.
+// the choices' writes go through Configure; a holder of version 1 binds through `accepts`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -21,7 +21,7 @@ import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { collected, within } from "../../../test/until.ts";
 import { TestBox } from "../../environments/test/test-machine.ts";
 import { refused } from "../../things/test/kind-server.ts";
-import { AgentKind, type ConversationInfo, type Report } from "../contract.ts";
+import { AgentKind, AgentKindV1, type ConversationInfo, type Report } from "../contract.ts";
 import { SESSIONS, type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "./sessions.ts";
 
 let s: SessionsServer;
@@ -91,6 +91,22 @@ describe("the kind", () => {
 		]);
 		const secret = await s.session("Secret", { shared: false });
 		await assert.rejects(s.n.granted(ann, secret, await s.agentOf(secret)));
+	});
+	// Opus and Astra, round 1: version 2 changed only the input; a holder built against version 1 binds through
+	// `accepts` and reads the session's location.
+	it("serves a holder of version 1 through `accepts`: it reads the agent as it is", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const ann = await s.n.person("Ann");
+		const location = await s.n.host.root(
+			async (ctx) => {
+				const held = await ctx.get(AgentKindV1.contract, { workspace: session, thing: agent });
+				return held.location.value;
+			},
+			context,
+			{ principal: ann },
+		);
+		assert.equal(location?.folder, s.home, "the version 1 holder reads the location");
 	});
 });
 
