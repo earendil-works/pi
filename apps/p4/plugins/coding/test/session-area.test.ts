@@ -243,7 +243,9 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 				store.setArchived({ parent: w.p3, workspace: w.deployFix, archived: true }, ctx),
 			);
 			await page.browser.wait(`document.querySelector("[data-coding-empty='not-available']") !== null`);
-			await page.browser.wait(`!${storedArea(w.deployFix)}`);
+			// Drawn for good: the frame's effects, the drop among them, have run.
+			await page.browser.settled("[data-coding-empty='not-available']");
+			assert.equal(await page.browser.evaluate(storedArea(w.deployFix)), false, "the stored area dropped");
 			// Restored, the session starts afresh: the transcript alone.
 			await w.store((store, ctx) =>
 				store.setArchived({ parent: w.p3, workspace: w.deployFix, archived: false }, ctx),

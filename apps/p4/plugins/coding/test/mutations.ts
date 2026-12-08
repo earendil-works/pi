@@ -350,8 +350,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (denied) drop();",
 		replace: "if (false) drop();",
 		tests: AREA,
-		// The wait for the record to go, which never ends.
-		fails: "p4.coding.session",
+		fails: "the stored area dropped",
 	},
 	{
 		rule: "ERNDL-1314: a pane of one view has its bar, no tab strip",
