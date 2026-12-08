@@ -205,7 +205,9 @@ export const AgentKindV1 = sessionsPlugin.thing("agent", {
 
 /**
  * Version 2: the input's start location is `at` or `nowhere` (a folder of its own per session went: a session starts
- * in This device's home). The members are version 1's; no input is stored (the kind has no `made`).
+ * in This device's home). The members are version 1's. Version 1 stored no input (it had no `made`), so nothing
+ * migrates; from version 2 on, A's `made` stores its input with each pending make, so a later change to the input
+ * must accept stored ones.
  */
 export const AgentKind = AgentKindV1.evolve((e) => e, {
 	input: obj({ model: ModelChoiceOrNull, location: StartLocation }),
