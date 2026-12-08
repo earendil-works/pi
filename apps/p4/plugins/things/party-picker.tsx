@@ -1,12 +1,12 @@
-// The picker as the components show it (Share's Add people, a group's Add member): a search field bounded by the
-// query's wire bound (`QUERY_MAX`, so a paste never makes a call the host refuses), then the rows on the rows' grid
+// The picker as the components show it (Share's Add people, a group's Add member): the one search field (`SearchField`,
+// bounded by the query's wire bound, so a paste never makes a call the host refuses), then the rows on the rows' grid
 // (`ChoiceRow`: the party's icon and name, ✓ on the one picked), a failed list's reason. Persons and groups come whole
 // and are filtered on the page as typed (the server's word rule, `matchesWords`), sorted by name: no request per
 // keystroke. The sessions' agents are read a page at a time (`useAgentsPicker`), the query debounced, More while pages
 // follow.
 
-import { Field, Input, Stack } from "@earendil-works/elanor-react";
-import { type PickerRow, QUERY_MAX, type WorkspaceId } from "@earendil-works/p4/v1";
+import { Stack } from "@earendil-works/elanor-react";
+import type { PickerRow, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	CheckIcon,
@@ -15,6 +15,7 @@ import {
 	compareNames,
 	matchesWords,
 	RowNote,
+	SearchField,
 	useAction,
 	useAgentsPicker,
 	useMessages,
@@ -65,15 +66,7 @@ export function PartyPicker({
 	);
 	return (
 		<Stack data-things-picker={purpose} gap="xSmall">
-			<Field.Root>
-				<Field.Label>{label}</Field.Label>
-				<Input
-					data-things-picker-query=""
-					maxLength={QUERY_MAX}
-					onValueChange={(value: string) => setQuery(value)}
-					value={query}
-				/>
-			</Field.Root>
+			<SearchField data={{ "data-things-picker-query": "" }} onChange={setQuery} placeholder={label} value={query} />
 			{purpose === "agents" ? (
 				<AgentRows query={query} render={render} workspace={workspace} />
 			) : (

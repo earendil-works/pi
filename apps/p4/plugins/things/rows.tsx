@@ -15,12 +15,16 @@
 // - `ActionRow`: an action with its icon, in the link colour (`danger`: the danger colour; `plain`: the text's, for a
 //   row that opens a step of its own, Move…), the whole row its button.
 // - `RowNote`: a muted line between rows: a part's description, a fixed thing's 🔒 line, an inherited part's line.
+// - `SearchField`: the one search above a list (the add sheet's, a picker's, a long list's): full width, its
+//   placeholder its name, bounded by the query's wire bound, focused on open where a keyboard is (not on a phone, whose
+//   keyboard would cover the list).
 // - `ChoiceRow` in a `ChoiceList`: a choice among others (the add sheet's kinds, a picker's places, a sheet's entries):
 //   the whole row its control, its name at the start, a muted end (a plugin, "Override here", ✓); `href` makes it a
 //   link (the base's listener follows a plain click on the page, a modified one is the browser's), `current` marks
 //   where the person is, `depth` indents it a step per level (a path), `disabled` holds a button.
 
-import { Checkbox, Menu, Switch } from "@earendil-works/elanor-react";
+import { Checkbox, Input, Menu, Switch } from "@earendil-works/elanor-react";
+import { QUERY_MAX } from "@earendil-works/p4/v1";
 import { CheckIcon, ChevronRightIcon, useLinkHref, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
 import { type ComponentType, type CSSProperties, type ReactNode, useId, useState } from "react";
 import { SmallSheet } from "./row-sheet.tsx";
@@ -528,5 +532,35 @@ export function ChoiceRow({
 				</a>
 			)}
 		</li>
+	);
+}
+
+/** The one search field above a list (see the file's head); `onChange` gets each keystroke's text. */
+export function SearchField({
+	placeholder,
+	value,
+	onChange,
+	data,
+}: {
+	readonly placeholder: string;
+	readonly value: string;
+	readonly onChange: (value: string) => void;
+	readonly data?: Data;
+}) {
+	const narrow = useNarrowViewport();
+	return (
+		// Room for the field's focus ring: a sheet's scrolling body would cut it at the top.
+		<div className={styles.search}>
+			<Input
+				aria-label={placeholder}
+				// A list's search, asked for by opening it; not on a phone, whose keyboard would cover the list.
+				autoFocus={!narrow}
+				maxLength={QUERY_MAX}
+				onValueChange={(next: string) => onChange(next)}
+				placeholder={placeholder}
+				value={value}
+				{...data}
+			/>
+		</div>
 	);
 }

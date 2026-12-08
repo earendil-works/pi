@@ -3,9 +3,16 @@
 // choices a search over their labels first (the server's word rule, `matchesWords`). Its owner opens it with
 // `useSheet` and renders it while that sheet is open, so Back closes it.
 
-import { Input, Stack, Text } from "@earendil-works/elanor-react";
-import { QUERY_MAX } from "@earendil-works/p4/v1";
-import { CheckIcon, ChoiceList, ChoiceRow, matchesWords, SheetFrame, useMessages } from "@earendil-works/p4/v1/web";
+import { Stack, Text } from "@earendil-works/elanor-react";
+import {
+	CheckIcon,
+	ChoiceList,
+	ChoiceRow,
+	matchesWords,
+	SearchField,
+	SheetFrame,
+	useMessages,
+} from "@earendil-works/p4/v1/web";
 import { type ComponentType, useState } from "react";
 import { page } from "./page-messages.ts";
 
@@ -41,11 +48,9 @@ export function PickSheet<K extends string>({
 		<SheetFrame onClose={onClose} title={title}>
 			<Stack data-things-pick-sheet={data} gap="small">
 				{choices.length > SEARCHED ? (
-					<Input
-						aria-label={t("search")}
-						data-things-pick-search=""
-						maxLength={QUERY_MAX}
-						onChange={(event) => setQuery(event.currentTarget.value)}
+					<SearchField
+						data={{ "data-things-pick-search": "" }}
+						onChange={setQuery}
 						placeholder={t("search")}
 						value={query}
 					/>

@@ -7,8 +7,8 @@
 // and why. For a Share holder, Add people, Make group (a workspace's) and Invite link as action rows, a workspace's
 // Private switch, then the open invite links (`LinkRows`), only when there are some.
 
-import { Input, Stack } from "@earendil-works/elanor-react";
-import { QUERY_MAX, type Rung, type ShareRow, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
+import { Stack } from "@earendil-works/elanor-react";
+import type { Rung, ShareRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	AddIcon,
@@ -22,6 +22,7 @@ import {
 	RowList,
 	RowNote,
 	RowSheet,
+	SearchField,
 	SheetFrame,
 	useAction,
 	useLocate,
@@ -225,11 +226,9 @@ function PartyList({
 	const found = rows.filter((row) => matchesWords(label(row.party, row.name), query));
 	return (
 		<Stack gap="small">
-			<Input
-				aria-label={t("searchPeople")}
-				data-things-share-search=""
-				maxLength={QUERY_MAX}
-				onChange={(event) => setQuery(event.currentTarget.value)}
+			<SearchField
+				data={{ "data-things-share-search": "" }}
+				onChange={setQuery}
 				placeholder={t("searchPeople")}
 				value={query}
 			/>

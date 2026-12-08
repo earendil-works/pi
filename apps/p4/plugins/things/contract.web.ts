@@ -101,6 +101,7 @@ export {
 	RowHeading,
 	RowList,
 	RowNote,
+	SearchField,
 	SwitchRow,
 	TextRow,
 	ValueRow,

@@ -76,7 +76,7 @@ export function AddPeople({
 				<PartyPicker
 					disabled={action.pending}
 					key={among}
-					label={t("addPeopleFind")}
+					label={among === "agents" ? t("addAgentsFind") : t("addPeopleFind")}
 					onPick={setPicked}
 					picked={picked?.partyKey}
 					purpose={among}

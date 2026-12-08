@@ -4,7 +4,7 @@
 // each a row with its kind's icon, its name and its path above it, the chosen one ✓; a popover on a desktop, a sheet on
 // a phone (Back closes it first). A pick hands the place on and closes the list.
 
-import { Button, Input, Popover, Stack } from "@earendil-works/elanor-react";
+import { Button, Popover, Stack } from "@earendil-works/elanor-react";
 import { type KindName, SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	CheckIcon,
@@ -12,6 +12,7 @@ import {
 	ChoiceRow,
 	KeyboardArrowDownIcon,
 	matchesWords,
+	SearchField,
 	SheetFrame,
 	useKindIcon,
 	useMessages,
@@ -130,16 +131,12 @@ function PlaceList({
 	const shown = places.filter((place) => matchesWords(`${place.path} ${place.name}`, query));
 	return (
 		<Stack gap="small">
-			<div className={styles.whereSearch}>
-				<Input
-					aria-label={t("findPlace")}
-					autoFocus
-					data-coding-where-query=""
-					onValueChange={(next: string) => setQuery(next)}
-					placeholder={t("findPlace")}
-					value={query}
-				/>
-			</div>
+			<SearchField
+				data={{ "data-coding-where-query": "" }}
+				onChange={setQuery}
+				placeholder={t("findPlace")}
+				value={query}
+			/>
 			<ChoiceList>
 				{shown.map((place) => (
 					<ChoiceRow

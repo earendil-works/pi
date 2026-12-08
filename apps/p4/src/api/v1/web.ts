@@ -316,6 +316,7 @@ export {
 	RowSheet,
 	type RowSheetControls,
 	type RowSheetProps,
+	SearchField,
 	Settings,
 	SettingsButton,
 	type SettingsTarget,

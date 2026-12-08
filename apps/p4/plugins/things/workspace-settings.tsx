@@ -17,15 +17,8 @@
 //   Delete asks first, then the place above it shows); Pi a 🔒 line.
 // A reader inert here (only on the path to where they are present) sees nothing.
 
-import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
-import {
-	DefaultApp,
-	type KindName,
-	type ManagedRow,
-	QUERY_MAX,
-	type WorkspaceId,
-	withTicks,
-} from "@earendil-works/p4/v1";
+import { Button, Stack, Text } from "@earendil-works/elanor-react";
+import { DefaultApp, type KindName, type ManagedRow, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	AddIcon,
@@ -45,6 +38,7 @@ import {
 	RowList,
 	RowNote,
 	RowSheet,
+	SearchField,
 	SheetFrame,
 	SwitchRow,
 	useAction,
@@ -344,11 +338,9 @@ function KindList({
 	return (
 		<SheetFrame onClose={onClose} title={title}>
 			<Stack data-things-kind-list={kind} gap="small">
-				<Input
-					aria-label={t("searchKind", title)}
-					data-things-kind-search=""
-					maxLength={QUERY_MAX}
-					onChange={(event) => setQuery(event.currentTarget.value)}
+				<SearchField
+					data={{ "data-things-kind-search": "" }}
+					onChange={setQuery}
 					placeholder={t("searchKind", title)}
 					value={query}
 				/>

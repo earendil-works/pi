@@ -269,3 +269,12 @@ a.row:hover {
 	padding-inline: var(--semantic-dimension-space-padding-small);
 	font: var(--semantic-typography-heading-app-5);
 }
+
+/* The one search field: full width, with room around it for its focus ring. */
+.search {
+	padding: var(--semantic-dimension-border-width-focus-halo);
+}
+
+.search > * {
+	inline-size: 100%;
+}
