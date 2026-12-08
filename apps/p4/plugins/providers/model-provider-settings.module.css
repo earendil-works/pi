@@ -1,7 +1,4 @@
-/*
- * A model provider's Settings part: its facts, its models' list (scrolling past a screenful), Sign in again. Elanor's
- * tokens only.
- */
+/* A model provider's Settings part and status line. Elanor's tokens only. */
 
 .heading {
 	font: var(--semantic-typography-ui-secondary);
@@ -15,4 +12,18 @@
 
 .error {
 	color: var(--semantic-color-text-negative);
+}
+
+/* The status line's dot: green when signed in, the warning colour when it needs signing in again. */
+.dot {
+	display: inline-block;
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+	margin-inline-end: var(--semantic-dimension-space-gap-x-small);
+	border-radius: 50%;
+	background: var(--semantic-color-icon-warning);
+}
+
+.dot[data-ok] {
+	background: var(--semantic-color-icon-positive);
 }

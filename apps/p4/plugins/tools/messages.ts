@@ -10,6 +10,7 @@ export const messages = toolsPlugin.messages({
 		tickRead: "See which tools are on",
 		tickUse: "Use the tools switched on",
 		tickEdit: "Switch tools on and off",
+		toolsNote: "Which tools the agents here may use.",
 		toolRead: "Read files",
 		toolWrite: "Write files",
 		toolEdit: "Edit files",

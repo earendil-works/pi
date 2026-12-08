@@ -4,11 +4,14 @@
 // short note and the switches, shown to a reader and turned by a caller with Edit, each turn saved at once, unless the
 // host shows the part read-only). One column, desktop and phone alike.
 
-import { Button, SelectionControlAndLabel, Stack, Switch, Text } from "@earendil-works/elanor-react";
+import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import { type ThingId, withTicks } from "@earendil-works/p4/v1";
 import {
 	type MakeProps,
 	type ReadOf,
+	RowList,
+	RowNote,
+	SwitchRow,
 	type ThingSettingsProps,
 	useAction,
 	useMessages,
@@ -82,8 +85,8 @@ export function AgentsFilesSettings({ ref, readOnly }: ThingSettingsProps<typeof
 	if (serverGlobal === undefined || machineGlobal === undefined || workingFolder === undefined) return null;
 	const set = edit?.set;
 	return (
-		<Stack gap="xSmall">
-			<Text data-agents-files-note>{t("agentsFilesNote")}</Text>
+		<Stack gap="xxSmall">
+			<RowNote data={{ "data-agents-files-note": "" }}>{t("agentsFilesNote")}</RowNote>
 			<Switches
 				disabled={action.pending}
 				onTurn={set === undefined ? undefined : (name, on) => action.run((ctx) => set({ [name]: on }, ctx))}
@@ -97,7 +100,7 @@ export function AgentsFilesSettings({ ref, readOnly }: ThingSettingsProps<typeof
 /** The switches, in the order the agent reads their files. */
 const SWITCHES = ["serverGlobal", "machineGlobal", "workingFolder"] as const;
 
-/** The three switches showing `values`; without `onTurn` they can't be turned. */
+/** The three switch rows showing `values`; without `onTurn` they can't be turned. */
 function Switches({
 	values,
 	onTurn,
@@ -108,21 +111,18 @@ function Switches({
 	readonly disabled?: boolean;
 }) {
 	const { t } = useMessages(messages);
-	return SWITCHES.map((name) => (
-		<SelectionControlAndLabel
-			control={
-				<Switch.Root
+	return (
+		<RowList>
+			{SWITCHES.map((name) => (
+				<SwitchRow
 					checked={values[name]}
-					data-agents-files-switch={name}
-					disabled={onTurn === undefined || disabled}
-					onCheckedChange={(on) => onTurn?.(name, on)}
-				>
-					<Switch.Thumb />
-				</Switch.Root>
-			}
-			key={name}
-		>
-			{t(name)}
-		</SelectionControlAndLabel>
-	));
+					data={{ "data-agents-files-switch": name }}
+					disabled={disabled}
+					key={name}
+					label={t(name)}
+					onChange={onTurn === undefined ? undefined : (on) => onTurn(name, on)}
+				/>
+			))}
+		</RowList>
+	);
 }
