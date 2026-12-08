@@ -4227,9 +4227,10 @@ a Recent group ([ERNDL-1448](https://linear.app/earendil/issue/ERNDL-1448)), unr
 ### The view
 
 `CodingAppView` (`AppProps`: `{ choice, root, path, focus, route }`) holds the rail's data in its frame and draws the
-rail beside what `focus` names. With no focus (the app's start) the main area is the start screen: the first-login ask,
-"Pick a project or a session" with "+ New", and the gear, which opens the root's Settings face in the app's piece ("A
-place's Settings", below). A rail row is a link to the row's full path in the app a move goes to ("The rail's links",
+rail beside what `focus` names. With no focus (the app's start) the main area is the start screen: the start composer,
+its Where preset to the root, with no title and no gear (the place is its Where pill; Pi's Settings is the rail foot's
+⚙, a place's its row's ⋯, "A place's Settings", below); on a phone only the ☰ opening the rail stands above it. A rail
+row is a link to the row's full path in the app a move goes to ("The rail's links",
 above: `appOfMove` from `AppProps.choice`; the rail knows every row's path), so Back steps through the sessions clicked
 inside the app. "+ New"'s sheet (`useSheet`) opens what it made while it is open, whose entry takes the entry of the
 open sheets (section 21), so Back from the new session lands where the person was.
@@ -4305,8 +4306,8 @@ export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 
 A place's settings are its Settings face (`Settings { target: { kind: "workspace", workspace } }`, the things layer's,
 section 18), one screen the same on a desktop and a phone, every control applying at once; the coding app's gear (the
-main area's header, a level row's ⚙, its menu's Settings) opens it in the main area at the app's piece `-/~settings`,
-under the place's header, which names it (`titled: "host"`): the rail's root at the app's start, a place below it, a
+main area's header, the rail foot's ⚙ for Pi, a row's ⋯ Settings) opens it in the main area at the app's piece
+`-/~settings`, under the place's header, which names it (`titled: "host"`): the rail's root, a place below it, a
 session. A thing's gear opens the thing's Settings face the same way. One screen, in order:
 1. **Here:** the things living at the place, then + New here (the add sheet at the place). **From <place>:** one group
    per place above, nearest first, the things reaching here from there, read only behind their rows (Override here
@@ -4337,7 +4338,7 @@ self.contribute(PiSettings, { key: "plugins", order: 10, Row: PluginsSettingRow 
 ```
 
 `~settings` on a person's or a group's address is replaced by the app's main area in place. On a phone the app's start
-shows the rail in its place, under the root's gear.
+is the start composer with only the ☰ above it; the rail is in its drawer.
 
 ### What the agent gets in Deploy fix
 

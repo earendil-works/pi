@@ -124,6 +124,12 @@
 	white-space: nowrap;
 }
 
+/* The start screen's row on a phone: only the ☰ opening the rail, where a header's stands. */
+.startBar {
+	display: flex;
+	align-items: center;
+}
+
 .hosted {
 	flex: 1;
 	min-block-size: 0;

@@ -78,6 +78,31 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 
+	for (const viewport of [DESKTOP, PHONE]) {
+		const form = viewport.phone ? "phone" : "desktop";
+		it(`the start screen draws no title and no gear: on a phone only the ☰ above it (${form})`, async () => {
+			const w = await codingWorld(viewport);
+			try {
+				const { browser } = w.page;
+				await w.page.open("/?app=p4.coding.app");
+				await browser.wait(`document.querySelector("[data-coding-start] [data-coding-start-composer]") !== null`);
+				assert.equal(
+					await browser.evaluate<string>(
+						`[...document.querySelectorAll("[data-coding-start] :is(button, h1, h2, [data-coding-place-header])")]
+							.filter((e) => !e.closest("[data-coding-start-composer]"))
+							.map((e) => e.getAttribute("data-coding-rail-open") === null ? e.outerHTML.slice(0, 60) : "☰")
+							.join(",")`,
+					),
+					viewport.phone ? "☰" : "",
+				);
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
+
 	it("named by ?app= at home roots its rail at Pi, and hosts a thing's own view (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {

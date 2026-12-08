@@ -252,9 +252,9 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: SECTION_VIEW,
 	},
 	{
-		rule: "the phone start shows Coding's gear above the rail",
-		file: `${C}/app-frame.tsx`,
-		find: "{startActions}",
+		rule: "the phone's start screen keeps the ☰ opening the rail (its only control above the composer)",
+		file: `${C}/start.tsx`,
+		find: "<RailButton />",
 		replace: "{null}",
 		tests: APP,
 	},
