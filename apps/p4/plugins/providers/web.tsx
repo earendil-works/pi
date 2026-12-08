@@ -1,4 +1,4 @@
-// The providers plugin's web facet (target §5, §7): the "Model providers" heading of the add dialog (the interface's
+// The providers plugin's web facet (target §5, §7): the "Model provider" heading of the add dialog (the interface's
 // owner's), each built-in kind's page entry (its provider's name as its title, its make step the sign-in form, its
 // Settings part), the model picker's component (its token and hooks are `contract.web.ts`'s, `/v1/web`), the coding
 // app's Model providers settings section, and its texts.
@@ -22,7 +22,7 @@ import { providersPlugin } from "./plugin.ts";
 import { signInMake } from "./sign-in-form.tsx";
 
 export default defineFacet((_host, self) => {
-	interfaceHeading(self, ModelProviderV1, { title: messages.message("modelProviders"), Icon: KeyIcon });
+	interfaceHeading(self, ModelProviderV1, { title: messages.message("modelProvider"), Icon: KeyIcon });
 	for (const [at, Kind] of BUILT_IN_MODEL_PROVIDERS.entries()) {
 		// The kinds are declared from `BUILT_IN_PROVIDERS`, in its order.
 		const { name } = BUILT_IN_PROVIDERS[at]!;

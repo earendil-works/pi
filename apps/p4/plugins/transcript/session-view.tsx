@@ -18,7 +18,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { useAction, useHeld, useLive, type WorkspaceViewProps } from "@earendil-works/p4/v1/web";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { type ComposerHandle, SessionComposer, Transcript } from "./contract.web.ts";
+import { SessionComposer, type SessionComposerHandle, Transcript } from "./contract.web.ts";
 import { markRead } from "./mark-read.ts";
 import styles from "./session-view.module.css";
 import { Notice } from "./stand-ins/notice.tsx";
@@ -36,7 +36,7 @@ export function SessionScreen(props: WorkspaceViewProps) {
 function SessionContents({ workspace }: WorkspaceViewProps) {
 	// The view of the session workspace kind: its workspace is a session.
 	const session = sessionOf(workspace);
-	const composer = useRef<ComposerHandle>(null);
+	const composer = useRef<SessionComposerHandle>(null);
 	// The same reference the transcript and the composer hold (`useHeld`): Send gives the composer, so the Quote.
 	const live = useLive(useHeld(AgentConversation, { session, conversation: MAIN_CONVERSATION }));
 	const writes = withTicks(live, "send") !== undefined;
@@ -49,6 +49,7 @@ function SessionContents({ workspace }: WorkspaceViewProps) {
 				conversation={MAIN_CONVERSATION}
 				onShown={onShown}
 				onQuote={writes ? (quote) => composer.current?.quote(quote) : undefined}
+				onPickModel={writes ? () => composer.current?.pickModel() : undefined}
 			/>
 			{/* Whichever composer `Components` has, only for a reader who may write: a swapped one gates nothing itself. */}
 			{writes ? <SessionComposer session={session} conversation={MAIN_CONVERSATION} ref={composer} /> : null}

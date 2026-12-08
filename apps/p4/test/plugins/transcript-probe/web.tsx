@@ -12,11 +12,11 @@ import { Message } from "@earendil-works/elanor-react";
 import { type ConversationKey, defineFacet, type EpochMs, type SessionId, Translations } from "@earendil-works/p4/v1";
 import {
 	Composer,
-	type ComposerHandle,
 	entryRenderer,
 	PageRoot,
 	SenderLine,
 	SessionComposer,
+	type SessionComposerHandle,
 	Transcript,
 	toolCard,
 } from "@earendil-works/p4/v1/web";
@@ -73,7 +73,7 @@ function ProbePage() {
 	const [hidden, setHidden] = useState(false);
 	const conversation = (params.get("conversation") ?? "1") as ConversationKey;
 	const other = (params.get("other") ?? "") as SessionId;
-	const composer = useRef<ComposerHandle>(null);
+	const composer = useRef<SessionComposerHandle>(null);
 	window.transcriptShown ??= [];
 	if (params.has("controlled")) return <ControlledComposer session={session} />;
 	if (params.has("senders")) return <Senders />;

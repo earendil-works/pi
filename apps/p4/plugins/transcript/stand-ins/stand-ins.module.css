@@ -121,6 +121,10 @@
 	color: inherit;
 }
 
+.noticeAction {
+	flex: none;
+}
+
 .noticeDetail {
 	display: block;
 	color: var(--semantic-color-text-secondary);

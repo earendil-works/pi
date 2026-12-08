@@ -45,6 +45,7 @@ export const messages = codingPlugin.messages({
 		moreArchived: "More",
 		restore: (name: string) => `Restore ${name}`,
 		hiddenCount: (count: number) => `${count} hidden`,
+		fromAboveCount: (count: number) => `${count} from above`,
 		loadingThings: "Loading…",
 		thingsFailed: "The things here couldn't be loaded.",
 		fixed: "Fixed: it comes with this place",

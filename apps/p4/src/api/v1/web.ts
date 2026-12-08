@@ -192,6 +192,7 @@ export { sentValue } from "../../../plugins/mentions/sent-value.ts";
 export { type ThingMentionPage, thingMention } from "../../../plugins/mentions/things-web.ts";
 export {
 	ModelPicker,
+	type ModelPickerHandle,
 	type ModelPickerProps,
 	useNewSessionModels,
 	useSessionModels,
@@ -370,6 +371,7 @@ export {
 	SenderLine,
 	type SenderLineProps,
 	SessionComposer,
+	type SessionComposerHandle,
 	type SessionComposerProps,
 	type SessionPart,
 	type SessionPartProps,

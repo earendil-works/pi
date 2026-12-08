@@ -35,6 +35,7 @@ export const messages = transcriptPlugin.messages({
 		stopped: "Stopped",
 		answerFailed: "The answer failed",
 		runFailed: "The run ended without an answer",
+		pickModel: "Pick a model",
 		used: (count: number) => (count === 1 ? "Used a tool" : `Used ${count} tools`),
 		failures: (count: number) => (count === 1 ? "1 failed" : `${count} failed`),
 		/** A summary's parts joined: "Ran 4 commands, edited 2 files". */

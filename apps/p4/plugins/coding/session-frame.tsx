@@ -3,17 +3,18 @@
 // `Transcript` and `SessionComposer` tokens: a plugin swaps either through `Components`; the composer's pickers set the
 // model), the transcript's `onShown` marking the session read, and the side pane with the side entries of
 // `SessionParts` (`side-moves.ts`: right of the conversation on a desktop, resizable; the phone's full-screen sheet),
-// whose opener it provides to what it shows (`useSessionSide`). A reader who may write (Send) gets the composer and
-// quotes an answer into it (`onQuote` to the composer's handle); one who may not gets neither, whichever composer
+// whose opener it provides to what it shows (`useSessionSide`). A reader who may write (Send) gets the composer, quotes
+// an answer into it (`onQuote` to the composer's handle) and opens its model picker from a run that ended for want of
+// a model (`onPickModel`); one who may not gets none of them, whichever composer
 // `Components` has. Archived or gone for the reader, it is "Not available" in place, the address kept, and its side
 // pane gone with its sheet.
 
 import { Skeleton } from "@earendil-works/elanor-react";
 import { AgentConversation, MAIN_CONVERSATION, type SessionId, type Workspace, withTicks } from "@earendil-works/p4/v1";
 import {
-	type ComposerHandle,
 	type Quote,
 	SessionComposer,
+	type SessionComposerHandle,
 	SessionParts,
 	SessionSideProvider,
 	type ThingHold,
@@ -76,12 +77,13 @@ function FrameBody({
 	const body = useRef<HTMLDivElement>(null);
 	const pane = useRef<HTMLElement>(null);
 	const onShown = useMarkRead(session);
-	const composer = useRef<ComposerHandle>(null);
+	const composer = useRef<SessionComposerHandle>(null);
 	// The same reference the transcript and the composer hold (`useHeld`): Send gives the composer, so the Quote.
 	const feed = useLive(useHeld(AgentConversation, { session, conversation: MAIN_CONVERSATION }));
 	const writes = withTicks(feed, "send") !== undefined;
 	// One function while the reader writes: the transcript renders again only for what it shows, not for the pane.
 	const quote = useCallback((quoted: Quote) => composer.current?.quote(quoted), []);
+	const pickModel = useCallback(() => composer.current?.pickModel(), []);
 	const { shown } = moves;
 	const paneProps = { session, entries: parts.side, piece: route.inner, moves };
 	return (
@@ -99,6 +101,7 @@ function FrameBody({
 					<div className={styles.conversation}>
 						<Transcript
 							conversation={MAIN_CONVERSATION}
+							onPickModel={writes ? pickModel : undefined}
 							onQuote={writes ? quote : undefined}
 							onShown={onShown}
 							session={session}

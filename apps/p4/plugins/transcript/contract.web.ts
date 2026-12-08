@@ -49,13 +49,16 @@ const transcriptWeb = plugin("p4.transcript");
  * What a transcript shows and reports: a session's conversation, and `onShown`, called with the newest answer's time
  * (its model message's) whenever a newer answer than the last reported has been on screen with the page visible. With
  * `onQuote`, each answer has a Quote action that hands its Markdown to the host (which quotes it into its composer
- * through `ComposerHandle.quote`, in the press's handler).
+ * through `ComposerHandle.quote`, in the press's handler). With `onPickModel`, a run that ended for want of a model
+ * (its model not available any more, or none chosen) offers Pick a model, which calls it (the host opens its
+ * composer's model picker, `SessionComposerHandle.pickModel`); nothing switches the model by itself.
  */
 export type TranscriptProps = {
 	readonly session: SessionId;
 	readonly conversation: ConversationKey;
 	readonly onShown?: (answeredAt: EpochMs) => void;
 	readonly onQuote?: (quote: Quote) => void;
+	readonly onPickModel?: () => void;
 };
 
 /** A conversation's transcript: the rows only, with tool cards and entry renderers (the transcript plugin's). */
@@ -63,12 +66,18 @@ export const Transcript = transcriptWeb.component<TranscriptProps>("transcript")
 
 /**
  * What the session's composer takes: the conversation it writes to, and `ref`, which receives the composer's handle
- * (to quote into it).
+ * (to quote into it, to open its model picker).
  */
 export type SessionComposerProps = {
 	readonly session: SessionId;
 	readonly conversation: ConversationKey;
-	readonly ref?: Ref<ComposerHandle> | undefined;
+	readonly ref?: Ref<SessionComposerHandle> | undefined;
+};
+
+/** What a placing view can do with the session's composer it placed: the field's handle, and its model picker. */
+export type SessionComposerHandle = ComposerHandle & {
+	/** Opens the footer's model list, as a press of its trigger does; nothing while the reader can't change it. */
+	readonly pickModel: () => void;
 };
 
 /**

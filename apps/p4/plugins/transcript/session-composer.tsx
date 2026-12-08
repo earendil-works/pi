@@ -25,9 +25,23 @@ import {
 	type WithTicks,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { ModelPicker, useHeld, useLive, useSessionModels, useThings, useWatch } from "@earendil-works/p4/v1/web";
-import { useCallback, useMemo, useSyncExternalStore } from "react";
-import { Composer, type ComposerProps, type SessionComposerProps } from "./contract.web.ts";
+import {
+	ModelPicker,
+	type ModelPickerHandle,
+	useHeld,
+	useLive,
+	useSessionModels,
+	useThings,
+	useWatch,
+} from "@earendil-works/p4/v1/web";
+import { type RefObject, useCallback, useImperativeHandle, useMemo, useRef, useSyncExternalStore } from "react";
+import {
+	Composer,
+	type ComposerHandle,
+	type ComposerProps,
+	type SessionComposerHandle,
+	type SessionComposerProps,
+} from "./contract.web.ts";
 import type { ConversationModel, ConversationModels, FeedRef } from "./conversation-model.ts";
 import { type ModelSetter, useModelChoice } from "./model-choice.ts";
 import { useTouch } from "./touch.ts";
@@ -80,12 +94,23 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 	);
 	const models = useSessionModels(session);
 	const choice = useModelChoice(saved, setter, models);
+	const picker = useRef<ModelPickerHandle>(null);
+	const field = useRef<ComposerHandle>(null);
+	useImperativeHandle(
+		props.ref,
+		(): SessionComposerHandle => ({
+			quote: (quote) => field.current?.quote(quote),
+			pickModel: () => picker.current?.open(),
+		}),
+		[],
+	);
 	const footer = useMemo(
 		() => (
 			<FooterPicker
 				// The choice loads with the agent thing: until then, as the models loading.
 				models={saved === undefined ? undefined : models}
 				onChange={setter === undefined ? undefined : choice.choose}
+				picker={picker}
 				session={session}
 				value={choice.chosen ?? null}
 			/>
@@ -114,7 +139,7 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 			stop={busy ? stop : undefined}
 			footer={footer}
 			notice={choice.notice}
-			ref={props.ref}
+			ref={field}
 		/>
 	);
 }
@@ -129,6 +154,8 @@ function FooterPicker(props: {
 	readonly models: readonly ProviderRows[] | undefined;
 	readonly value: ModelChoice | null;
 	readonly onChange: ((choice: ModelChoice) => void) | undefined;
+	/** Receives the picker's handle while it can change the choice (the composer's `pickModel`). */
+	readonly picker: RefObject<ModelPickerHandle | null>;
 }) {
 	const actions = ElanorComposer.useActions();
 	const touch = useTouch();
@@ -138,6 +165,7 @@ function FooterPicker(props: {
 			addProvidersAt={props.session}
 			models={props.models}
 			onChange={props.onChange}
+			ref={props.picker}
 			returnFocus={touch ? undefined : returnFocus}
 			value={props.value}
 			variant="ghost"

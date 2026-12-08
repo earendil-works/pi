@@ -162,6 +162,11 @@ function Conversation(props: TranscriptProps & { readonly parts: TranscriptParts
 	onQuote.current = props.onQuote;
 	const quoting = props.onQuote !== undefined;
 	const quote = useMemo(() => (quoting ? (q: Quote) => onQuote.current?.(q) : undefined), [quoting]);
+	// The host's model pick, read when pressed, as the quote.
+	const onPickModel = useRef(props.onPickModel);
+	onPickModel.current = props.onPickModel;
+	const picking = props.onPickModel !== undefined;
+	const pickModel = useMemo(() => (picking ? () => onPickModel.current?.() : undefined), [picking]);
 	useEffect(() => () => shown.close(), [shown]);
 	const toggle = useCallback(
 		(key: string, opened: boolean) => {
@@ -173,8 +178,8 @@ function Conversation(props: TranscriptProps & { readonly parts: TranscriptParts
 		[open, setOpen],
 	);
 	const shared = useMemo<TranscriptShared>(
-		() => ({ model, session, conversation, toggle, shown, quote }),
-		[model, session, conversation, toggle, shown, quote],
+		() => ({ model, session, conversation, toggle, shown, quote, pickModel }),
+		[model, session, conversation, toggle, shown, quote, pickModel],
 	);
 	const senders = useSenders(session);
 	const heights = useMemo(

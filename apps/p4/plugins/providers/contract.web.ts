@@ -8,7 +8,7 @@
 import type { Context, ModelChoice, Reference, Watchable } from "@earendil-works/p4/v1";
 import { BACKGROUND_CONTEXT, type SessionId, type WorkspaceId, withCancel } from "@earendil-works/p4/v1";
 import { plugin, useHeld, useHeldAll, useWatch } from "@earendil-works/p4/v1/web";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type Ref as ReactRef, useEffect, useMemo, useRef, useState } from "react";
 import {
 	type ModelInfo,
 	ModelProviderModels,
@@ -46,6 +46,14 @@ export type ModelPickerProps = {
 	 * without it that list only says there are none.
 	 */
 	readonly addProvidersAt?: WorkspaceId;
+	/** Receives the picker's handle while it can change the choice (to open its list from elsewhere). */
+	readonly ref?: ReactRef<ModelPickerHandle> | undefined;
+};
+
+/** What a placing view can do with a picker that can change the choice. */
+export type ModelPickerHandle = {
+	/** Opens the model's list, as a press of its trigger does (a popover, on a phone its sheet). */
+	readonly open: () => void;
 };
 
 /**

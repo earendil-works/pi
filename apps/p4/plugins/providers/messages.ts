@@ -8,6 +8,7 @@ import { providersPlugin } from "./plugin.ts";
 export const messages = providersPlugin.messages({
 	en: {
 		modelProviders: "Model providers",
+		modelProvider: "Model provider",
 		tickRead: "See",
 		tickUse: "Use",
 		tickManage: "Manage",

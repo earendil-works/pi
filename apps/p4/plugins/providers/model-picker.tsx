@@ -20,9 +20,9 @@ import {
 	useSheet,
 	WarningIcon,
 } from "@earendil-works/p4/v1/web";
-import { memo, type ReactNode, useMemo, useState } from "react";
+import { memo, type ReactNode, type Ref, useImperativeHandle, useMemo, useState } from "react";
 import type { ModelInfo, ProviderRows } from "./contract.ts";
-import type { ModelPickerProps, ModelPickerVariant } from "./contract.web.ts";
+import type { ModelPickerHandle, ModelPickerProps, ModelPickerVariant } from "./contract.web.ts";
 import * as Look from "./dropdown.tsx";
 import { messages } from "./messages.ts";
 import {
@@ -56,6 +56,7 @@ export function ModelPickerView({
 	returnFocus,
 	variant = "field",
 	addProvidersAt,
+	ref,
 }: ModelPickerProps) {
 	const { t } = useMessages(messages);
 	if (models === undefined) {
@@ -87,6 +88,7 @@ export function ModelPickerView({
 			<PickModel
 				addProvidersAt={addProvidersAt}
 				chosen={chosen}
+				handle={ref}
 				models={models}
 				onChange={onChange}
 				returnFocus={returnFocus}
@@ -191,8 +193,10 @@ function PickModel({
 	returnFocus,
 	variant,
 	addProvidersAt,
+	handle,
 }: {
 	readonly addProvidersAt: WorkspaceId | undefined;
+	readonly handle: Ref<ModelPickerHandle> | undefined;
 	readonly models: readonly ProviderRows[];
 	readonly value: ModelChoice | null;
 	readonly chosen: Chosen | undefined;
@@ -218,6 +222,18 @@ function PickModel({
 	});
 	// An open sheet stays a sheet across a rotation: its entry is in the history, so Back must find it shown.
 	const inSheet = narrow || sheetOpen;
+	// Opened from elsewhere, as its trigger's press opens it.
+	useImperativeHandle(
+		handle,
+		() => ({
+			open: () => {
+				opened();
+				if (inSheet) sheet.open(MODELS_SHEET);
+				else popup.onOpenChange(true);
+			},
+		}),
+		[opened, inSheet, sheet, popup],
+	);
 	// The add sheet for a model provider, asked from an empty list: the list closes first (its sheet's entry goes back).
 	const [adding, setAdding] = useState(false);
 	const offered = models.some((row) => row.models.length !== 0);

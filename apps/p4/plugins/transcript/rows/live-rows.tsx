@@ -1,6 +1,6 @@
 // The live tail's rows besides the streaming answer: a queued input (a pending message, its note below) and a run that
-// ended without an answer (a notice with its reason), the thinking of a step in an opened activity, and an answer that
-// failed.
+// ended without an answer (a notice with its reason; for want of a model, Pick a model when the host opens its
+// composer's picker), the thinking of a step in an opened activity, and an answer that failed.
 
 import { Text } from "@earendil-works/elanor-react";
 import { inputAuthor } from "@earendil-works/p4/v1";
@@ -12,7 +12,7 @@ import { useMessageLabels } from "../message-labels.ts";
 import { messages } from "../messages.ts";
 import { SendersContext, SOMEONE, sameAuthor, senderOf } from "../senders.ts";
 import { Notice } from "../stand-ins/notice.tsx";
-import { useLiveSlice } from "../transcript-context.ts";
+import { useLiveSlice, useTranscript } from "../transcript-context.ts";
 import { Images } from "./images.tsx";
 import styles from "./rows.module.css";
 import { UserMessage } from "./user-row.tsx";
@@ -48,12 +48,21 @@ export function QueuedRow({ item }: { readonly item: number }) {
 	);
 }
 
-/** The newest run that ended without an answer, with its reason. */
+/** The newest run that ended without an answer, with its reason; for want of a model, the host's Pick a model. */
 export function RunFailedRow() {
 	const { t } = useMessages(messages);
 	const failure = useLiveSlice("failure");
+	const { pickModel } = useTranscript();
 	if (failure === undefined) return null;
-	return <Notice notice={{ kind: "failure", text: t("runFailed"), detail: failure.detail ?? failure.reason }} />;
+	const pick =
+		failure.reason === "no_model" && pickModel !== undefined
+			? { label: t("pickModel"), onPress: pickModel }
+			: undefined;
+	return (
+		<Notice
+			notice={{ kind: "failure", text: t("runFailed"), detail: failure.detail ?? failure.reason, action: pick }}
+		/>
+	);
 }
 
 /** An answer that failed: its error. */

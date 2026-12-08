@@ -1,15 +1,16 @@
 // The coding plugin's own rail section (target §20, "The rail"), a contribution to `CodingRailSections` like any
 // plugin's: Places (order 50, no title), the tree from the rail's root: per level its sessions newest first (past the
 // model's first few, "N older" opens the rest in place, open by itself while the selected session is among them), then
-// its places by name, each with its level below while expanded; then with things on its things (living here, then from
-// above, greyed; the hidden ones folded for a Hide holder, "2 hidden"; with things on a session folds, its things below
-// it); at the end the root's Archive, a fold opening its archived places and sessions in place (each with Restore for
+// its places by name, each with its level below while expanded; then with things on its things (living here; those from
+// above behind one fold, "▸ 3 from above", opening them in place, greyed; the hidden ones folded for a Hide holder,
+// "▸ 2 hidden"; with things on a session folds, its things below it); at the end the root's Archive, a fold opening its archived places and sessions in place (each with Restore for
 // a Move holder), read only while open. Rows draw through `RailRowView`, so a replaced row look applies here too.
 
 import { Button, IconButton, SideNavigation, Text } from "@earendil-works/elanor-react";
 import { SessionWorkspace, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
 	ArchiveIcon,
+	ChevronRightIcon,
 	ExpandLessIcon,
 	ExpandMoreIcon,
 	UnarchiveIcon,
@@ -175,11 +176,10 @@ function WorkspaceItem({ row, model }: { readonly row: RailRow; readonly model: 
 	);
 }
 
-/** A level's things: here, from above, the hidden ones folded; a line while they load or failed. */
+/** A level's things: here, then those from above and the hidden ones, each folded; a line while they load or failed. */
 function ThingRows({ things, model }: { readonly things: LevelThings; readonly model: RailModel }) {
 	const { t } = useMessages(messages);
 	const errorText = useErrorText();
-	const [unfolded, setUnfolded] = useState(false);
 	if (things.kind === "loading")
 		return (
 			<SideNavigation.Item>
@@ -196,27 +196,50 @@ function ThingRows({ things, model }: { readonly things: LevelThings; readonly m
 		);
 	return (
 		<>
-			{[...things.here, ...things.above].map((row) => (
+			{things.here.map((row) => (
 				<SideNavigation.Item data-coding-item={rowKey(row)} key={rowKey(row)}>
 					<RailRowView model={model} row={row} />
 				</SideNavigation.Item>
 			))}
-			{things.hidden.length === 0 ? null : (
-				<SideNavigation.Item>
-					<Button
-						aria-expanded={unfolded}
-						className={styles.foldButton}
-						data-coding-hidden-fold=""
-						hierarchy="tertiary"
-						onClick={() => setUnfolded(!unfolded)}
-					>
-						{t("hiddenCount", things.hidden.length)}
-					</Button>
-				</SideNavigation.Item>
-			)}
-			{unfolded
-				? things.hidden.map((row) => (
-						<SideNavigation.Item data-coding-hidden={rowKey(row)} key={rowKey(row)}>
+			<FoldedRows fold="above" label={t("fromAboveCount", things.above.length)} model={model} rows={things.above} />
+			<FoldedRows fold="hidden" label={t("hiddenCount", things.hidden.length)} model={model} rows={things.hidden} />
+		</>
+	);
+}
+
+/** Rows behind one fold, "▸ label", opening them in place below it; nothing without rows. */
+function FoldedRows({
+	fold,
+	label,
+	rows,
+	model,
+}: {
+	readonly fold: "above" | "hidden";
+	readonly label: string;
+	readonly rows: readonly RailRow[];
+	readonly model: RailModel;
+}) {
+	const narrow = useNarrowViewport();
+	const [open, setOpen] = useState(false);
+	if (rows.length === 0) return null;
+	return (
+		<>
+			<SideNavigation.Item>
+				<button
+					aria-expanded={open}
+					className={styles.plainRow}
+					data-coding-things-fold={fold}
+					data-narrow={narrow ? "" : undefined}
+					onClick={() => setOpen(!open)}
+					type="button"
+				>
+					{open ? <ExpandMoreIcon /> : <ChevronRightIcon />}
+					<span className={styles.name}>{label}</span>
+				</button>
+			</SideNavigation.Item>
+			{open
+				? rows.map((row) => (
+						<SideNavigation.Item data-coding-folded={fold} data-coding-item={rowKey(row)} key={rowKey(row)}>
 							<RailRowView model={model} row={row} />
 						</SideNavigation.Item>
 					))
