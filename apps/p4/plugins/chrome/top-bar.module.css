@@ -44,6 +44,12 @@
 	min-inline-size: 0;
 	max-inline-size: 100%;
 	min-block-size: var(--semantic-dimension-size-x-large);
+	overflow: hidden;
+}
+
+/* What the place button names gives way (truncated) before its ▾ does. */
+.place > * {
+	min-inline-size: 0;
 }
 
 /* A phone's touch target: 48 px (Elanor's x-large size, 3rem), the icon button drawn at its own size inside it. */

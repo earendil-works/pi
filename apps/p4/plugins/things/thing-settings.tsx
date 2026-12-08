@@ -90,10 +90,17 @@ function Head({
 	const names = useNames();
 	const Icon = useKindIcon()(row.kind);
 	const kind = names.kind(row.kind);
+	const place = placeName(path, row.from ?? workspace);
+	// A name that is its kind's title says the kind already: the line says only where.
+	const named = names.thing(row.kind, row.name) !== kind;
 	const line =
 		row.from === null
-			? t("kindIn", kind, placeName(path, workspace))
-			: t("kindFrom", kind, placeName(path, row.from));
+			? named
+				? t("kindIn", kind, place)
+				: t("inPlace", place)
+			: named
+				? t("kindFrom", kind, place)
+				: t("fromPlace", place);
 	return (
 		<div className={styles.head} data-things-head="">
 			<span className={styles.kindIcon}>

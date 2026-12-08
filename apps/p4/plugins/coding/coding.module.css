@@ -50,8 +50,13 @@
 .header {
 	display: flex;
 	align-items: center;
-	flex-wrap: wrap;
 	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+/* One row: the title gives way (truncated), every button keeps its size. */
+.header > * {
+	flex: none;
 }
 
 /* A header's title line: a session's mark and name, on a phone inside the chrome's menu button. */
@@ -60,6 +65,13 @@
 	align-items: center;
 	/* The rail's rows' gap between their icon column and the name. */
 	gap: var(--semantic-dimension-space-control-gap-large);
+	min-inline-size: 0;
+}
+
+/* The title gives way in its header (truncated), on a phone inside the chrome's menu button. */
+.header > .titleLine,
+.header > [data-chrome-menu="title"] {
+	flex: 0 1 auto;
 	min-inline-size: 0;
 }
 

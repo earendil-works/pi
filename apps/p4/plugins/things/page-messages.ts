@@ -186,6 +186,8 @@ export const page = thingsPlugin.messages(
 			// A thing's Settings face: its head's line, an inherited part's line, its groups.
 			kindIn: (kind: string, place: string) => `${kind} · in ${place}`,
 			kindFrom: (kind: string, place: string) => `${kind} · from ${place}`,
+			inPlace: (place: string) => `in ${place}`,
+			fromPlace: (place: string) => `from ${place}`,
 			readOnlyFrom: (place: string) => `From ${place} · read only here`,
 			hideFrom: (place: string) => `From ${place} · Hide here`,
 			manage: "Manage",
