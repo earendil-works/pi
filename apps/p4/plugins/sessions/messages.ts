@@ -42,7 +42,7 @@ export const messages = sessionsPlugin.messages({
 		folder: "Folder",
 		folderPlaceholder: "/home/you/project",
 		fullPath: "A full path, starting with /.",
-		shared: "People from above see new sessions",
+		shared: "Shared with people here",
 		markFailed: "Failed",
 		markFailedWhy: (reason: string) => `Failed: ${reason}`,
 		markUnread: "Unread",

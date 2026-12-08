@@ -1,5 +1,6 @@
-/* The settings rows (rows.tsx), on ChoiceRow's grid: the icon column, the label at the start, the end; 40 px tall on a
- * desktop, 48 px on a phone; a full-width separator under each row. Elanor's tokens only. */
+/* The settings rows (rows.tsx), on ChoiceRow's columns: the icon, the label at the start, the end; the label as wide as
+ * it is up to 70% of the row, the value the rest (it ellipsizes first); 40 px tall on a desktop, 48 px on a phone; a
+ * full-width separator under each row. Elanor's tokens only. */
 
 .list {
 	display: flex;
@@ -12,7 +13,9 @@
 	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
+/* A row's item is the containing block of a control stretched over the row (the model picker's rows). */
 .item {
+	position: relative;
 	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
@@ -27,7 +30,7 @@
 
 .row {
 	display: grid;
-	grid-template-columns: var(--semantic-dimension-size-icon) minmax(40%, 1fr) minmax(0, max-content);
+	grid-template-columns: var(--semantic-dimension-size-icon) fit-content(70%) minmax(0, 1fr);
 	align-items: center;
 	column-gap: var(--semantic-dimension-space-gap-medium);
 	inline-size: 100%;
@@ -44,7 +47,12 @@
 }
 
 .row[data-iconless] {
-	grid-template-columns: minmax(40%, 1fr) minmax(0, max-content);
+	grid-template-columns: fit-content(70%) minmax(0, 1fr);
+}
+
+/* A text row's text takes the row, the › after it. */
+.row[data-text] {
+	grid-template-columns: minmax(0, 1fr) max-content;
 }
 
 .row[data-narrow] {
@@ -72,6 +80,10 @@ button.row:hover:not(:disabled) {
 
 .row[data-tone="action"] {
 	color: var(--semantic-color-text-link);
+}
+
+.row[data-tone="plain"] {
+	color: var(--semantic-color-text-primary);
 }
 
 .row[data-tone="danger"] {

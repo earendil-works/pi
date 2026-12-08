@@ -7,7 +7,8 @@
 //   picker, a sheet); with `control`, a control of the caller's at the end instead (a model picker's trigger).
 // - `PickRow`: a `ValueRow` whose press opens a menu of the values (the chosen one checked); `onPick` applies one.
 // - `TextRow`: a text of up to two lines, muted, the whole row opening its editor (›).
-// - `ActionRow`: an action with its icon, in the link colour (`danger`: the danger colour), the whole row its button.
+// - `ActionRow`: an action with its icon, in the link colour (`danger`: the danger colour; `plain`: the text's, for a
+//   row that opens a step of its own, Move…), the whole row its button.
 // - `RowNote`: a muted line between rows: a part's description, a fixed thing's 🔒 line, an inherited part's line.
 
 import { Menu, Switch } from "@earendil-works/elanor-react";
@@ -73,7 +74,7 @@ function Item({
 	readonly as: "div" | "button";
 	readonly onClick?: () => void;
 	readonly disabled?: boolean;
-	readonly tone?: "action" | "danger";
+	readonly tone?: "action" | "plain" | "danger";
 	readonly data?: Data;
 }) {
 	const narrow = useNarrowViewport();
@@ -251,19 +252,28 @@ export function TextRow({
 	readonly data?: Data;
 }) {
 	return (
-		<Item as={onChoose === undefined ? "div" : "button"} data={data} Icon={undefined} onClick={onChoose}>
+		<Item
+			as={onChoose === undefined ? "div" : "button"}
+			data={{ "data-text": "", ...data }}
+			Icon={undefined}
+			onClick={onChoose}
+		>
 			<span className={styles.text}>{text === "" ? empty : text}</span>
 			{onChoose === undefined ? <span /> : <ChevronRightIcon className={styles.chevron} />}
 		</Item>
 	);
 }
 
-/** An action: its icon, its label in the link colour (the danger colour with `danger`); the whole row its button. */
+/**
+ * An action: its icon, its label in the link colour (the danger colour with `danger`, the text's with `plain`); the
+ * whole row its button.
+ */
 export function ActionRow({
 	label,
 	Icon,
 	onChoose,
 	danger,
+	plain,
 	disabled,
 	data,
 }: {
@@ -271,6 +281,7 @@ export function ActionRow({
 	readonly Icon?: ComponentType;
 	readonly onChoose: () => void;
 	readonly danger?: boolean;
+	readonly plain?: boolean;
 	readonly disabled?: boolean;
 	readonly data?: Data;
 }) {
@@ -281,7 +292,7 @@ export function ActionRow({
 			disabled={disabled}
 			Icon={Icon}
 			onClick={onChoose}
-			tone={danger === true ? "danger" : "action"}
+			tone={danger === true ? "danger" : plain === true ? "plain" : "action"}
 		>
 			<span className={styles.label}>{label}</span>
 			<span />

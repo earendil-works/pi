@@ -89,3 +89,35 @@
 	gap: var(--semantic-dimension-space-gap-small);
 	padding: var(--semantic-dimension-space-padding-medium);
 }
+
+/*
+ * A settings row's value as its list's trigger: the row's value look (muted, small, at the row's end, a › after it),
+ * its press area stretched over the whole row (the row's item is its containing block).
+ */
+.row {
+	position: static;
+	justify-content: flex-end;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	padding-inline: 0;
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.row::after {
+	position: absolute;
+	inset: 0;
+	content: "";
+}
+
+.row:hover {
+	background: none;
+}
+
+.rowChevron {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-icon-secondary);
+}

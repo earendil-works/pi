@@ -3,6 +3,8 @@
 // for a reasoning model or one not offered, the thinking level; field triggers in a form, ghost ones in a toolbar (the
 // composer's footer). The model's list is a search over the models grouped by model provider (`model-list.ts`), a check
 // at the end of the chosen one; on a wide viewport a popover, on a phone a full-screen sheet (Back closes it first).
+// As settings rows (`"rows"`), the two are a "Model" row and a "Thinking" row, each value at the row's end with a ›,
+// a press anywhere on the row opening its list.
 // The thinking level's list is a popover at both widths. A model picked keeps the level, a level keeps the model;
 // picking the choice there is changes nothing. Without `onChange` the choice is plain text; while `models` is
 // `undefined`, a skeleton; a `value` no longer offered shows marked (with no models at all, as plain text); no models
@@ -13,11 +15,13 @@ import { Button, Dropdown, SearchableDropdown, Skeleton, Text } from "@earendil-
 import { type ModelChoice, ModelProviderV1, THINKING_LEVELS, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	AddThing,
+	ChevronRightIcon,
 	SheetFrame,
 	useMessages,
 	useNarrowViewport,
 	usePopup,
 	useSheet,
+	ValueRow,
 	WarningIcon,
 } from "@earendil-works/p4/v1/web";
 import { memo, type ReactNode, type Ref, useImperativeHandle, useMemo, useState } from "react";
@@ -73,6 +77,7 @@ export function ModelPickerView({
 	if (!offered && value === null && onChange === undefined)
 		return <Text data-providers-picker="none">{t("noProviders")}</Text>;
 	const chosen = value === null ? undefined : find(models, value);
+	if (variant === "rows") return <Rows chosen={chosen} models={models} onChange={onChange} value={value} />;
 	if (onChange === undefined) {
 		return (
 			<Group state="read" variant={variant}>
@@ -99,6 +104,57 @@ export function ModelPickerView({
 				<PickLevel onChange={onChange} returnFocus={returnFocus} value={value} variant={variant} />
 			) : null}
 		</Group>
+	);
+}
+
+/**
+ * The picker as settings rows: "Model" and, for a reasoning model or one not offered, "Thinking", each its value at the
+ * end; changeable, the value is its list's trigger, stretched over the row.
+ */
+function Rows({
+	models,
+	value,
+	chosen,
+	onChange,
+}: {
+	readonly models: readonly ProviderRows[];
+	readonly value: ModelChoice | null;
+	readonly chosen: Chosen | undefined;
+	readonly onChange: ((choice: ModelChoice) => void) | undefined;
+}) {
+	const { t } = useMessages(messages);
+	const level = value !== null && levelsShown(chosen);
+	if (onChange === undefined)
+		return (
+			<>
+				<ValueRow label={t("model")} value={<ModelLabel chosen={chosen} none={t("noModel")} value={value} />} />
+				{level ? <ValueRow label={t("thinking")} value={value.thinking} /> : null}
+			</>
+		);
+	return (
+		<>
+			<ValueRow
+				control={
+					<PickModel
+						addProvidersAt={undefined}
+						chosen={chosen}
+						handle={undefined}
+						models={models}
+						onChange={onChange}
+						returnFocus={undefined}
+						value={value}
+						variant="rows"
+					/>
+				}
+				label={t("model")}
+			/>
+			{level ? (
+				<ValueRow
+					control={<PickLevel onChange={onChange} returnFocus={undefined} value={value} variant="rows" />}
+					label={t("thinking")}
+				/>
+			) : null}
+		</>
 	);
 }
 
@@ -170,11 +226,14 @@ function ModelLabel({
 	);
 }
 
-/** Elanor's trigger variant and density for the picker's: a form's field, or a toolbar's compact ghost. */
+/**
+ * Elanor's trigger variant and density for the picker's: a form's field, or a toolbar's compact ghost; a row's value its
+ * own class besides (`styles.row`: the row's look, stretched over the row).
+ */
 function triggerLook(variant: ModelPickerVariant) {
-	return variant === "ghost"
-		? ({ variant: "ghost", density: "compact" } as const)
-		: ({ variant: "default", density: "default" } as const);
+	return variant === "field"
+		? ({ variant: "default", density: "default" } as const)
+		: ({ variant: "ghost", density: "compact" } as const);
 }
 
 /** The model picker's sheet on a phone. */
@@ -264,13 +323,13 @@ function PickModel({
 				<SearchableDropdown.Trigger
 					{...triggerLook(variant)}
 					aria-label={t("model")}
-					className={styles.model}
+					className={variant === "rows" ? styles.row : styles.model}
 					data-providers-model-trigger=""
 					ref={focus.trigger}
 				>
 					<ModelLabel chosen={chosen} none={t("chooseModel")} value={value} />
-					{/* A ▾ in a toolbar too: a ghost trigger must read as a control, not as text. */}
-					<SearchableDropdown.Icon />
+					{/* A ▾ in a toolbar too: a ghost trigger must read as a control, not as text; a row's ›. */}
+					{variant === "rows" ? <ChevronRightIcon className={styles.rowChevron} /> : <SearchableDropdown.Icon />}
 				</SearchableDropdown.Trigger>
 				{inSheet ? null : (
 					<SearchableDropdown.Portal>
@@ -477,13 +536,13 @@ function PickLevel({
 			<Dropdown.Trigger
 				{...triggerLook(variant)}
 				aria-label={t("thinkingLevel")}
-				className={styles.thinking}
+				className={variant === "rows" ? styles.row : styles.thinking}
 				data-providers-thinking=""
 				ref={focus.trigger}
 			>
 				<Dropdown.Value />
-				{/* A ▾ in a toolbar too, as the model's trigger. */}
-				<Dropdown.Icon />
+				{/* A ▾ in a toolbar too, as the model's trigger; a row's ›. */}
+				{variant === "rows" ? <ChevronRightIcon className={styles.rowChevron} /> : <Dropdown.Icon />}
 			</Dropdown.Trigger>
 			<Dropdown.Portal>
 				<Look.Positioner>

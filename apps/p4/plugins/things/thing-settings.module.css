@@ -76,6 +76,12 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
+/* A kind's status line is its own text (a paragraph): it takes the line's small type. */
+.status p {
+	margin: 0;
+	font: inherit;
+}
+
 .status:empty {
 	display: none;
 }

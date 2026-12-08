@@ -310,6 +310,7 @@ function Manage({ workspace, row }: { readonly workspace: WorkspaceId; readonly 
 						data={{ "data-things-move-open": "" }}
 						label={t("moveOpen")}
 						onChoose={() => setOpen("move")}
+						plain
 					/>
 				)}
 				{move === undefined ? null : (

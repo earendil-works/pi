@@ -21,8 +21,11 @@ import {
 /** The plugin's names on the page: its component tokens. */
 const providersWeb = plugin("p4.providers");
 
-/** The model picker's triggers: Elanor's field triggers for a form, compact ghost ones for a toolbar. */
-export type ModelPickerVariant = "field" | "ghost";
+/**
+ * The model picker's triggers: Elanor's field triggers for a form, compact ghost ones for a toolbar, or settings rows
+ * (`"rows"`: "Model" and "Thinking", each a row of a `RowList` whose press opens its list).
+ */
+export type ModelPickerVariant = "field" | "ghost" | "rows";
 
 /**
  * What the picker takes: the model providers' rows (`undefined` while loading), the choice, how to change it, where the
@@ -39,7 +42,10 @@ export type ModelPickerProps = {
 	 * keyboard).
 	 */
 	readonly returnFocus?: () => void;
-	/** `"field"` (the default) in a form, `"ghost"` in a toolbar (the composer's footer). */
+	/**
+	 * `"field"` (the default) in a form, `"ghost"` in a toolbar (the composer's footer), `"rows"` in a settings list
+	 * (the picker is its rows: the caller places it in a `RowList`).
+	 */
 	readonly variant?: ModelPickerVariant;
 	/**
 	 * Where a list with no models offers "Add a model provider" (the add sheet there, narrowed to model providers);

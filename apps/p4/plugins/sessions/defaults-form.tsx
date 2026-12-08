@@ -121,9 +121,9 @@ function MakeForm({
 /**
  * The Settings part: the defaults as rows under their note, shown to a reader (Read) and changed by a caller with Edit
  * at once, each row only its own field (`setFields`: another editor's change to the others stays), unless the screen
- * showing them writes elsewhere (`readOnly`: defaults from above): the model and thinking level (the model picker),
- * where new sessions work (the location picker: a new folder each, or a folder on a machine), and whether people from
- * above see them. No Save.
+ * showing them writes elsewhere (`readOnly`: defaults from above): the model and the thinking level (the model
+ * picker's rows), where new sessions work (the location picker: a new folder each, or a folder on a machine), and
+ * whether people here see them. No Save.
  */
 export function DefaultsSettings({ workspace, ref, readOnly }: ThingSettingsProps<typeof SessionDefaultsKind>) {
 	const value = useWatch(withTicks(ref, "read")?.defaults);
@@ -140,16 +140,11 @@ export function DefaultsSettings({ workspace, ref, readOnly }: ThingSettingsProp
 		<Stack gap="xxSmall">
 			<RowNote>{t("defaultsNote")}</RowNote>
 			<RowList data={{ "data-sessions-defaults": "" }}>
-				<ValueRow
-					control={
-						<ModelPicker
-							models={models}
-							onChange={set === undefined ? undefined : (model) => set({ model })}
-							value={value.model}
-							variant="ghost"
-						/>
-					}
-					label={t("model")}
+				<ModelPicker
+					models={models}
+					onChange={set === undefined ? undefined : (model) => set({ model })}
+					value={value.model}
+					variant="rows"
 				/>
 				<ValueRow
 					control={

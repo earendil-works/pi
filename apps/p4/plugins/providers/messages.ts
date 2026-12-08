@@ -54,6 +54,7 @@ export const messages = providersPlugin.messages({
 		noModelsHere: "No models here: a model provider in this place or above gives them.",
 		addProvider: "Add a model provider",
 		thinkingLevel: "Thinking level",
+		thinking: "Thinking",
 		pickedModel: (name: string, provider: string) => `Model: ${name} (${provider})`,
 		pickedLevel: (level: string) => `Thinking level: ${level}`,
 		// Refusals a person can cause.
