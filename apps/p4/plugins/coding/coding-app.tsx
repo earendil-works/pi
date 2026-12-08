@@ -6,14 +6,14 @@
 // the app's start (no focus: the path ends at the rail's root), a session's frame, anything else (a project: its kind's
 // own view; a plain workspace, a thing, a person, a group) in its own view by the order, hosted with the rest of the
 // app's piece. With its piece `~settings` (`app-route.ts`) the settings sheet of the focused level (the rail's root at
-// the start), which every gear inside the app opens, is drawn over the main area, the focus kept behind it; with
-// `~side/<part>`, a session's side pane on that entry (any other focus falls back to the main area).
+// the start), which every gear inside the app opens, is drawn over the main area, the focus kept behind it; a thing's
+// gear (one with a view of its own) shows its Settings face in the main area instead, in the app (Back returns to its
+// view); with `~side/<part>`, a session's side pane on that entry (any other focus falls back to the main area).
 
 import type { KindName, PathRow } from "@earendil-works/p4/v1";
 import { SessionWorkspace, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type AppProps,
-	ChromeMenu,
 	HostedView,
 	SessionMark,
 	Settings,
@@ -26,17 +26,18 @@ import {
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
 import { useEffect } from "react";
-import { AppFrame, RailButton } from "./app-frame.tsx";
+import { AppFrame } from "./app-frame.tsx";
 import { type CodingRoute, MAIN, SETTINGS_LIST } from "./app-route.ts";
 import styles from "./coding.module.css";
 import { RailView, SettingsSheet } from "./contract.web.ts";
 import { Empty } from "./empty.tsx";
+import { FocusHeader } from "./focus-header.tsx";
 import { messages } from "./messages.ts";
 import { RailProvider, useRail } from "./rail-data.tsx";
 import { SessionFrame } from "./session-frame.tsx";
 import { SessionMarks } from "./session-rows.tsx";
 import { useSettingsModel } from "./settings-data.tsx";
-import { SettingsOpener, ThingSettingsGear } from "./settings-gear.tsx";
+import { SettingsGear, SettingsOpener } from "./settings-gear.tsx";
 import { type SideWidth, useSideWidth } from "./side-width.ts";
 import { PlaceHeader, Start } from "./start.tsx";
 
@@ -117,9 +118,11 @@ function SettingsOver({
 }) {
 	const settings = route.value.kind === "settings" ? route.value.section : NO_SHEET;
 	const level = focus === null ? root : focus.kind === "workspace" ? focus.workspace : undefined;
-	// `~settings` names a level's sheet: a thing, a person or a group has none, so the address falls back to the main
-	// area in place (target §21: a piece that names nothing is replaced by the start).
-	const misplaced = settings !== NO_SHEET && level === undefined;
+	// `~settings` names a level's sheet, or a thing's Settings face in the main area (its list, no section): a person or
+	// a group has neither, so the address falls back to the main area in place (target §21: a piece that names nothing
+	// is replaced by the start).
+	const thingFace = focus?.kind === "thing" && settings === undefined;
+	const misplaced = settings !== NO_SHEET && level === undefined && !thingFace;
 	useEffect(() => {
 		if (misplaced) route.replace(MAIN);
 	}, [misplaced, route]);
@@ -177,27 +180,28 @@ function Sheet({
 }
 
 /**
- * The focus's own view by the order, as a tab resolves it, hosted with the rest of the app's piece, under a header with
- * its gear: a workspace's opens its settings sheet in the app, a thing's its own Settings face; a person or a group
- * has none. A target whose order ends at Settings (a kind with no view) shows its Settings face under the header, as a
- * page or a tab does.
+ * The focus's own view by the order, as a tab resolves it, hosted with the rest of the app's piece, under a header
+ * naming it (a place's, else `FocusHeader`) with its gear: a workspace's opens its settings sheet in the app; a thing
+ * with a view of its own, its Settings face in the main area (the piece `~settings`: Back returns to the view); a
+ * thing whose order ends at Settings (a kind with no view) shows its Settings face already, so it has no gear; a person
+ * or a group has none.
  */
 function HostedFocus({ target, route }: { readonly target: Target; readonly route: ViewRoute<CodingRoute> }) {
 	const { t } = useMessages(messages);
 	const pick = useViewOrder(target, { where: "tab" });
+	// A thing's Settings face in the main area, opened by its gear.
+	const face = target.kind === "thing" && route.value.kind === "settings";
 	const header =
 		target.kind === "workspace" ? (
 			<PlaceHeader workspace={target.workspace} />
 		) : (
-			<div className={styles.header}>
-				<RailButton />
-				<span className={styles.title} />
-				{target.kind === "thing" ? <ThingSettingsGear target={target} /> : null}
-				<ChromeMenu />
-			</div>
+			<FocusHeader
+				gear={target.kind === "thing" && pick.kind === "view" && !face ? <SettingsGear name={undefined} /> : null}
+				target={target}
+			/>
 		);
 	if (pick.kind === "loading") return <div className={styles.screen}>{header}</div>;
-	if (pick.kind === "settings" && (target.kind === "workspace" || target.kind === "thing"))
+	if ((pick.kind === "settings" || face) && (target.kind === "workspace" || target.kind === "thing"))
 		return (
 			<div className={styles.screen} data-coding-hosted="">
 				{header}
