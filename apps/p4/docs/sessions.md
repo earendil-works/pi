@@ -9,7 +9,7 @@ server and worker side.
 | --- | --- | --- |
 | server | `session.ts` the workspace kind; `agent-thing.ts` the agent thing over `store.ts`/`tables.ts`; `session-access.ts` (`SessionAccess`); `own-agent.ts` (the worker's object), `first-message-name.ts` (its naming); `facts.ts` (row facts); `start-pass.ts`, `sweep.ts`; `defaults.ts` | – |
 | worker | `holding.ts` (what the agent holds, and the session's objects: its `Workspace` and agent thing, held as its worker; a list published only while both are live), `tools.ts` (the agents' tools: session defaults' make, read and edit, the session make, the agents' move from their next turn), `settings.ts` (what it follows), `reporter.ts` (what it reports), `naming.ts` (the session's name from its first input), `start.ts`; `agent-conversation.ts`: `AgentConversation`, one follow per conversation | – |
-| page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`); the folder picker `location-picker.tsx` (`LocationPicker`, the start screen's pill `StartLocationPicker`), its choices `location-sheet.tsx`, its words `location-words.tsx`, a machine's listing `folder-listing.ts`; `session-location.tsx` (`SessionLocation`); `defaults-form.tsx` (the session defaults' rows) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `toolCard`, `entryRenderer`, `composerPart` (`ComposerParts`); the view `p4.transcript.session` |
+| page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`); the folder picker `location-picker.tsx` (`LocationPicker`, the start screen's pill `StartLocationPicker`), its choices `location-sheet.tsx` (Browse… the files plugin's `FolderPicker`), its words `location-words.tsx`; `session-location.tsx` (`SessionLocation`); `defaults-form.tsx` (the session defaults' rows) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `toolCard`, `entryRenderer`, `composerPart` (`ComposerParts`); the view `p4.transcript.session` |
 
 The shared names come through `/v1`: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary`, `AgentConversation`,
 `MAIN_CONVERSATION`, `conversationKey`; server code gets `SessionStart` from `/v1/server`.
@@ -147,12 +147,12 @@ card with `toolCard(self, name, card)`.
 **The folder picker** (`LocationPicker`, target §18; its words `LocationWords`): one component wherever a machine and
 folder are chosen, the start screen (`StartLocationPicker`, a pill), a project's make step, the session defaults' rows
 and where backups go (settings rows). It reads the machines through `useMachines` (`Machines`, the rows' `status`
-greying an offline one), the home through a held `Folders { workspace, machine }` (its `home` state; one reference per
-page, so the words and the choices share it), Recent through `RecentFolders { machine }` (held only while the choices
-show), and a listing through `Folders.list` (`folder-listing.ts`: one folder at a time, its later pages appended at
-More, an answer for a path no longer shown dropped). Browsing is state of the choices, not of the history: the page's
-Back closes the sheet. `SessionLocation` reads the session's location as the composer's hold of A gives it and draws it
-in the same words.
+greying an offline one), the home through a held `Files { workspace, machine }` (its `home()`, asked once per reference
+and shared by every caller on the page), Recent through `RecentFolders { machine }` (held only while the choices show).
+Browse… is the files plugin's `FolderPicker` drawn inline (`frame: "inline"`), its engine Files' (paging, links,
+hidden folders, the machine rule, stale answers dropped); without the files plugin there is no Browse…. Browsing is
+state of the choices, not of the history: the page's Back closes the sheet. `SessionLocation` reads the session's
+location as the composer's hold of A gives it and draws it in the same words.
 
 `Transcript` and `SessionComposer` hold the feed through `useHeld`: one reference between them. A plugin swaps one for
 every session view with `componentOf(Transcript, Terse, { replaces: true })` (`Components`: the declared replacement

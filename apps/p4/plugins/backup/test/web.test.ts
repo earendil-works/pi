@@ -32,10 +32,9 @@ import { BackupStore } from "../store.ts";
 /** The where-backups-go row's picker. */
 const PICKER = "[data-backup-target] [data-sessions-location]";
 
-/** An expression for `Browser.wait`: the picker shows the listing of `path`, drawn. */
+/** An expression for `Browser.wait`: the folder picker shows the listing of `path`, drawn. */
 function listed(path: string): string {
-	const at = `document.querySelector("[data-sessions-location-listed]")?.getAttribute("data-sessions-location-browse-at")`;
-	return `${at} === ${JSON.stringify(path)}`;
+	return `document.querySelector('[data-files-picker-at=${JSON.stringify(path)}] [data-files-rows]') !== null`;
 }
 
 /** The one thing of `kind` in `w`'s Pi, once made. */
@@ -70,10 +69,10 @@ describe("the backup plugin's page side", { skip: BROWSER_SKIP }, () => {
 				await browser.click(PICKER);
 				await browser.click("[data-sessions-location-browse]");
 				await browser.wait(listed(w.page.server.home));
-				await browser.click('[data-sessions-location-folder="backups"]');
+				await browser.click('[data-files-entry="backups"]');
 				await browser.wait(listed(folder));
 				await rm(folder, { recursive: true });
-				await browser.click("[data-sessions-location-use]");
+				await browser.click("[data-files-use]");
 				await w.shows("[data-backup-settings] [role=alert]");
 				assert.equal(store.target.value, null);
 				// The folder there again, picked the same way: saved at once.
@@ -81,9 +80,9 @@ describe("the backup plugin's page side", { skip: BROWSER_SKIP }, () => {
 				await browser.click(PICKER);
 				await browser.click("[data-sessions-location-browse]");
 				await browser.wait(listed(w.page.server.home));
-				await browser.click('[data-sessions-location-folder="backups"]');
+				await browser.click('[data-files-entry="backups"]');
 				await browser.wait(listed(folder));
-				await browser.click("[data-sessions-location-use]");
+				await browser.click("[data-files-use]");
 				const chosen = await until(store.target, (target) => target !== null, within("the target", context));
 				assert.deepEqual(chosen?.settings, { machine: device, path: folder });
 				// A session backed up: its fold opens on its name, read through the session's own hold.

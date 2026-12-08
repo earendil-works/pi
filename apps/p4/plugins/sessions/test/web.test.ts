@@ -50,10 +50,9 @@ async function pickHome(browser: Browser): Promise<void> {
 	await browser.click("[data-sessions-location-home]");
 }
 
-/** An expression for `Browser.wait`: the picker shows the listing of `path`, drawn. */
+/** An expression for `Browser.wait`: the folder picker shows the listing of `path`, drawn. */
 function listed(path: string): string {
-	const at = `document.querySelector("[data-sessions-location-listed]")?.getAttribute("data-sessions-location-browse-at")`;
-	return `${at} === ${JSON.stringify(path)}`;
+	return `document.querySelector('[data-files-picker-at=${JSON.stringify(path)}] [data-files-rows]') !== null`;
 }
 
 /** Pi's defaults in `w`'s store now. */
@@ -81,9 +80,9 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 				await browser.click(FOLDER);
 				await browser.click("[data-sessions-location-browse]");
 				await browser.wait(listed(home));
-				await browser.click('[data-sessions-location-folder="code"]');
+				await browser.click('[data-files-entry="code"]');
 				await browser.wait(listed(join(home, "code")));
-				await browser.click("[data-sessions-location-use]");
+				await browser.click("[data-files-use]");
 				await eventually(
 					() => piDefaults(w, defaults),
 					(value) => value?.location?.folder === join(home, "code"),

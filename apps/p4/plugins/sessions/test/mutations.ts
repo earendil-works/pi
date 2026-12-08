@@ -780,6 +780,22 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/sessions/test/tools.test.ts"],
 		fails: "the default and the main conversation",
 	},
+	{
+		rule: "D965: the folder picker's words read the machine's home from Files",
+		file: `${S}/location-words.tsx`,
+		find: "return known !== undefined && known.of === files ? known.home : null;",
+		replace: "return null;",
+		tests: ["plugins/sessions/test/location-picker.test.ts"],
+		fails: "Home with the home's full path",
+	},
+	{
+		rule: "D965: Browse… opens the folder picker at the folder shown",
+		file: `${S}/location-sheet.tsx`,
+		find: "onChoose={() => onBrowse(shownFolder)}",
+		replace: "onChoose={() => onBrowse(null)}",
+		tests: ["plugins/sessions/test/location-picker.test.ts"],
+		fails: "the folder picker opens at the folder shown",
+	},
 ];
 
 await mutate(MUTATIONS);

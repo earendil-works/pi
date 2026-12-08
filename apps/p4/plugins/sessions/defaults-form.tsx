@@ -21,13 +21,14 @@ import {
 	SwitchRow,
 	type ThingSettingsProps,
 	useAction,
+	useMakeState,
 	useMessages,
 	useNewSessionModels,
 	useOverriddenStart,
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { FIRST_DEFAULTS, type SessionDefaults } from "./contract.ts";
 import { LocationPickerView } from "./location-picker.tsx";
 import { LocationWords } from "./location-words.tsx";
@@ -94,7 +95,7 @@ function MakeForm({
 	readonly source?: Source;
 }) {
 	const [defaults, setDefaults] = useState(value);
-	useEffect(() => onState({ kind: "ready", input: { defaults } }));
+	useMakeState(onState, { kind: "ready", input: { defaults } });
 	return (
 		<div data-sessions-defaults-source={source}>
 			<DefaultsRows

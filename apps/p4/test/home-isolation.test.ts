@@ -21,7 +21,6 @@ const APP = fileURLToPath(new URL("..", import.meta.url));
 const FILES = [
 	"test/testing-home.test.ts",
 	"plugins/environments/test/hosts.test.ts",
-	"plugins/environments/test/folders.test.ts",
 	"plugins/sessions/test/recent.test.ts",
 	"test/launch-home.test.ts",
 ];

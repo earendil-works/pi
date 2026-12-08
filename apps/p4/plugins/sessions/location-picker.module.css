@@ -1,6 +1,7 @@
 /* The folder picker (location-picker.tsx, location-sheet.tsx): the pill in the model picker's ghost look (the text
  * colour, not a link's), a settings row's value with its › (the row's whole area its press), the popover's width and
- * the sheet's padding, the browsing state's bar, crumbs and notes. Elanor's tokens only. */
+ * the sheet's padding, the browsing state's bar (the files plugin's folder picker draws the rest). Elanor's tokens
+ * only. */
 
 .pill {
 	min-inline-size: 0;
@@ -81,35 +82,6 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-}
-
-.crumbs {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	min-inline-size: 0;
-}
-
-.crumbStep {
-	display: inline-flex;
-	align-items: center;
-}
-
-.crumbHere {
-	padding-inline: var(--semantic-dimension-space-padding-x-small);
-	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-ui-secondary);
-}
-
-.crumbGap {
-	inline-size: var(--semantic-dimension-size-icon);
-	block-size: var(--semantic-dimension-size-icon);
-	color: var(--semantic-color-icon-secondary);
-}
-
-.note {
-	padding: var(--semantic-dimension-space-padding-small);
-	color: var(--semantic-color-text-secondary);
 }
 
 /* A session header's line (`look: "line"`): the line under the title in the secondary type, in the link colour, one

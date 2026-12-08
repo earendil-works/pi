@@ -52,8 +52,8 @@ export type LocationPickerProps = {
 /**
  * Where a session works, the one folder picker (`location-picker.tsx`): its words as the trigger; a press opens one
  * sheet (a popover on a desktop): the machines the person may use there (This device first, offline ones greyed), then
- * on the chosen machine its home, the person's recent folders (up to five) and Browse… (a folder at a time, "Use this
- * folder"); a tap on a folder applies it and closes. Used by the start screen, a project's make step, the session
+ * on the chosen machine its home, the person's recent folders (up to five) and Browse… (the files plugin's
+ * `FolderPicker` drawn inline: a folder at a time, "Use ~/code"); a tap on a folder applies it and closes. Used by the start screen, a project's make step, the session
  * defaults and where backups go.
  */
 export const LocationPicker = sessionsWeb.component<LocationPickerProps>("location-picker");

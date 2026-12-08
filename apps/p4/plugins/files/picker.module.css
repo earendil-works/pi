@@ -1,29 +1,40 @@
-/* The pickers' look (picker.tsx): the path line wraps; the rows are full-width tertiary buttons, their names left
-   aligned and cut at the end (the sheet's body scrolls). */
+/* The pickers' look (picker.tsx), the sessions plugin's folder picker's (location-picker.module.css): the crumbs a
+   wrapping line of compact steps with a › between them, the one here plain; notes muted; its own sheet's padding.
+   Elanor's tokens only; the rows are the choice rows' own. */
 
-.crumbs {
+.picker {
 	min-inline-size: 0;
 }
 
-.rows {
+.sheet {
+	padding-block-end: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+}
+
+.crumbs {
 	display: flex;
-	flex-direction: column;
+	flex-wrap: wrap;
+	align-items: center;
+	min-inline-size: 0;
 }
 
-/* Two classes: above Elanor's own button rules. */
-.rows > .row {
-	justify-content: flex-start;
-	inline-size: 100%;
-	min-block-size: var(--semantic-dimension-size-x-large);
+.crumbStep {
+	display: inline-flex;
+	align-items: center;
 }
 
-.name {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	text-align: start;
+.crumbHere {
+	padding-inline: var(--semantic-dimension-space-padding-x-small);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
 }
 
-.separator {
+.crumbGap {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.note {
+	padding: var(--semantic-dimension-space-padding-small);
 	color: var(--semantic-color-text-secondary);
 }

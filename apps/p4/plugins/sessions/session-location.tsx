@@ -2,8 +2,8 @@
 // main conversation's chosen location (its own, else the session's: what a move set, by anyone, the agent's own tool
 // included), live, read from the session's agent thing through the hold its composer has too (one reference per page,
 // `useHeld`, the same follow list). Its words are the folder picker's (`location-words.tsx`): the folder as `~` or
-// `~/…` below the machine's home once that home is known (holding `Folders` tells it; a full path until then, or for a
-// reader the machine rule keeps out), and before it the machine's name ("slayer · ~/code/webshop"), on This device the
+// `~/…` below the machine's home once that home is known (`Files`' `home`, `useHome`; a full path until then, or for
+// a reader the machine rule keeps out), and before it the machine's name ("slayer · ~/code/webshop"), on This device the
 // folder alone; one line, truncating. With Configure on the agent thing it is the folder picker (`look: "line"`): a
 // pick moves the session's default and its main conversation (`moveLocation`, the server's checks; a person's recent
 // folder), from the next turn, so while a turn under way still works elsewhere (the main conversation busy, its
