@@ -65,6 +65,7 @@ const registeredApp = (app: ViewId): RegisteredApp => ({
 	Icon: () => null,
 	View: () => null,
 	route: undefined,
+	listed: true,
 });
 
 const CODING_APP = registeredApp(APPS.coding);

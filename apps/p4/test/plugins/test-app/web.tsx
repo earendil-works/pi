@@ -1,6 +1,7 @@
 // The test app's page (the proof of the route API; test code, plain elements with `data-` hooks; the page's one slot is
-// `test-frame`'s, or the chrome's in the chrome's tests): the app `p4-test-app.global` (registered first: home's first
-// by plugin name; `test-home` brings a second), the app `p4-test-app.app`, which its workspace kind `p4-test-app.app`
+// `test-frame`'s, or the chrome's in the chrome's tests): the app `p4-test-app.unlisted` (registered first, not listed:
+// no switcher, tile or Opens with offers it, nor is it home's first app), the app `p4-test-app.global` (home's first by
+// plugin name; `test-home` brings a second), the app `p4-test-app.app`, which its workspace kind `p4-test-app.app`
 // opens with (its `making`, `server.ts`) and which shows only targets with a workspace of that kind on their path
 // (elsewhere `AppCannotShow`), and the app `p4-test-app.nested`, which `p4-test-app.nested` workspaces open with, each
 // printing its `AppProps` and hosting the all-workspace view `p4-test-app.items` (a nested pane layout of two panes)
@@ -61,6 +62,7 @@ const messages = testAppPlugin.messages({
 		wide: "Wide",
 		whole: "Whole page",
 		throws: "Throws",
+		unlisted: "Unlisted",
 	},
 });
 
@@ -69,7 +71,16 @@ const title = (key: Parameters<typeof messages.message>[0]) => messages.message(
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	// The global app first: home's first app by plugin name.
+	// An app no switcher, tile or Opens with lists, registered first: home's first app is the first listed one.
+	appView(self, {
+		app: testAppPlugin.app("unlisted"),
+		title: title("unlisted"),
+		Icon: FolderIcon,
+		View: UnlistedApp,
+		route: ONE,
+		listed: false,
+	});
+	// The global app: home's first app by plugin name.
 	appView(self, {
 		app: testAppPlugin.app("global"),
 		title: title("global"),
@@ -118,6 +129,11 @@ function KindApp(props: AppProps<string | undefined>) {
 	if (at !== undefined && !path.some(({ kind }) => kind === TestApp.name))
 		return <AppCannotShow app={TestAppApp} target={focus ?? { kind: "workspace", workspace: at.workspace }} />;
 	return <AppProbe {...props} app={TestAppApp} />;
+}
+
+/** The unlisted app. */
+function UnlistedApp(props: AppProps<string | undefined>) {
+	return <AppProbe {...props} app="p4-test-app.unlisted" />;
 }
 
 /** The nested app. */

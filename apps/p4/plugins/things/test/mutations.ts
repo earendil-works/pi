@@ -287,8 +287,8 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1550 an app that can't show a place names the place",
 		file: `${T}/app-cannot-show.tsx`,
-		find: 'const place = rows.end ?? rows.rows.at(-1)?.name ?? "";',
-		replace: 'const place = rows.rows.at(-1)?.name ?? "";',
+		find: "const place = rows.end ?? rows.rows.at(-1)!.name;",
+		replace: "const place = rows.rows.at(-1)!.name;",
 		tests: [`${T}/test/app-cannot-show.test.ts`],
 		fails: "App can't show Plans.",
 	},
@@ -476,7 +476,7 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1550 the registry's first app is the first by plugin name",
 		file: `${T}/apps.ts`,
-		find: "first: byId.values().next().value?.value",
+		find: "first: [...byId.values()].find(({ value }) => value.listed)?.value",
 		replace: "first: [...byId.values()].at(-1)?.value",
 		tests: [`${T}/test/thing-page.test.ts`],
 	},
@@ -1441,6 +1441,28 @@ const MAKING_4A: readonly Mutation[] = [
 			'return { kind: "replace", path: targetPath(ids, target, face.kind === "pick" ? { kind: "app", app: face.app } : face, piece) };',
 		tests: [`${T}/test/page-follow.test.ts`],
 		fails: "?pick=",
+	},
+	{
+		rule: "ERNDL-1550 an app registers listed unless it says otherwise",
+		file: `${T}/apps.ts`,
+		find: "listed: app.listed ?? true,",
+		replace: "listed: true,",
+		tests: [`${T}/test/thing-page.test.ts`],
+	},
+	{
+		rule: "ERNDL-1550 home's first app is the first listed one",
+		file: `${T}/apps.ts`,
+		find: "first: [...byId.values()].find(({ value }) => value.listed)?.value",
+		replace: "first: byId.values().next().value?.value",
+		tests: [`${T}/test/thing-page.test.ts`],
+	},
+	{
+		rule: "ERNDL-1550 Opens with offers only the listed apps (in a browser)",
+		file: `${T}/opens-with-choice.tsx`,
+		find: '.filter(({ value: app }) => app.listed || (opensWith?.kind === "app" && opensWith.app === app.app))',
+		replace: ".filter(() => true)",
+		tests: ["plugins/things/test/settings-view.test.ts"],
+		fails: "p4-test-app.unlisted",
 	},
 	{
 		rule: "ERNDL-1550 an app's piece moves keep its pick (in a browser)",

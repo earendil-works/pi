@@ -1,10 +1,10 @@
 // The phone's sheets (target §21 "The chrome", phone): the places sheet (where the page is: its path rows, the inert
-// ones as text; the app switcher: Home, every app under "Apps" as on the desktop, then "Pi settings"
-// for a reader present at Pi and, at home, an owner's "Use as home for everyone"; from the corner button also the View
-// menu's choices and the account's entries) and the View sheet ("This tab", what the top view put into `TopBarSlot`;
-// "This workspace", the View menu's choices) and the account sheet (the phone's account button: the person's own page
-// and Sign out). Each opens through `useSheet`, so Back closes it first; a pick navigates, the new page taking the
-// sheet's entry. Lists are Elanor's side navigation, each entry a link to its address.
+// ones as text; the app switcher: Home, every app under "Apps" as on the desktop, then "Pi settings" for a reader
+// present at Pi and, at home, an owner's "Use as home for everyone"; from the corner button also the View menu's
+// choices and the account's entries) and the View sheet ("This tab", what the top view put into `TopBarSlot`; "This
+// workspace", the View menu's choices) and the account sheet (the phone's account button: the person's own page, an
+// owner's Admin and Sign out). Each opens through `useSheet`, so Back closes it first; a pick navigates, the new page
+// taking the sheet's entry. Lists are Elanor's side navigation, each entry a link to its address.
 
 import { Button, Separator, SideNavigation } from "@earendil-works/elanor-react";
 import {
@@ -21,6 +21,7 @@ import {
 	useMessageText,
 } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
+import { useAdminPath } from "./account-menu.tsx";
 import { type Crumbs, crumbPath } from "./breadcrumb.tsx";
 import { ErrorLine } from "./error-line.tsx";
 import { messages } from "./messages.ts";
@@ -31,7 +32,7 @@ import { choiceKey, choicePath, useChoiceTitle, type ViewMenuChoices } from "./v
 
 /**
  * The places sheet: where the page is, then the app switcher's Home, apps and Pi settings; with `menu`, the View menu's
- * choices, and with `account`, the person's own page and Sign out (the corner button's, on a phone).
+ * choices, and with `account`, the person's own page, an owner's Admin and Sign out (the corner button's, on a phone).
  */
 export function PlacesSheet(props: {
 	readonly sheet: Sheet;
@@ -137,8 +138,8 @@ export function PlacesSheet(props: {
 }
 
 /**
- * The account sheet (the phone's account button): who is signed in, their own page and Sign out, its failure under it
- * (the page stays signed in, Sign out offered again).
+ * The account sheet (the phone's account button): who is signed in, their own page, an owner's Admin and Sign out, its
+ * failure under it (the page stays signed in, Sign out offered again).
  */
 export function AccountSheet({ sheet }: { readonly sheet: Sheet }) {
 	const { t } = useMessages(messages);
@@ -154,10 +155,11 @@ export function AccountSheet({ sheet }: { readonly sheet: Sheet }) {
 	);
 }
 
-/** The account's entries in a sheet: the person's own page, and Sign out through `action`. */
+/** The account's entries in a sheet: the person's own page, Admin for an owner, and Sign out through `action`. */
 function AccountGroup({ action }: { readonly action: Action }) {
 	const { t } = useMessages(messages);
 	const href = useLinkHref();
+	const admin = useAdminPath();
 	return (
 		<SideNavigation.Group>
 			<SideNavigation.GroupLabel>{t("account")}</SideNavigation.GroupLabel>
@@ -165,6 +167,11 @@ function AccountGroup({ action }: { readonly action: Action }) {
 				<Entry data={{ "data-account-me": "" }} href={href("/me")}>
 					{t("me")}
 				</Entry>
+				{admin === undefined ? null : (
+					<Entry data={{ "data-account-admin": "" }} href={href(admin)}>
+						{t("admin")}
+					</Entry>
+				)}
 			</SideNavigation.List>
 			<Button
 				className={styles.action}

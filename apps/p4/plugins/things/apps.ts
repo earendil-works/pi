@@ -1,5 +1,5 @@
 // Apps (target §20, §21): an app draws the whole main area under the chrome for a path and a focus, its own way.
-// `appView(self, { app, title, Icon, View, route? })` registers one; every app is global: it draws wherever the address
+// `appView(self, { app, title, Icon, View, route?, listed? })` registers one; every app is global: it draws wherever the address
 // names it (`?app=`, or `?pick=` for one picked from the switcher) or a place on the path opens with it (its Opens
 // with, holding below), and at home as the install's default or the first app (`app-order.ts`); the page host hands it
 // `AppProps` (`page-view.tsx`). An app shows what it handles and says so for anything else (`AppCannotShow`). Page data
@@ -39,7 +39,10 @@ export type AppProps<R = undefined> = {
 
 /**
  * An app as a plugin registers it: its id (a view id's characters, the plugin's short name first), its title and icon
- * (the switcher's), its component, and its piece's shape (none: no segments of its own).
+ * (the switcher's), its component, its piece's shape (none: no segments of its own), and whether the switcher, the app
+ * tiles and Opens with offer it (`listed`, default true; `false`: an app reached another way, as Super Admin from the
+ * owner's account menu, which still draws wherever the address or an Opens with already set names it, and is never
+ * home's first app).
  */
 export type AppView<R = undefined> = {
 	readonly app: ViewId;
@@ -47,6 +50,7 @@ export type AppView<R = undefined> = {
 	readonly Icon: ComponentType;
 	readonly View: ComponentType<AppProps<R>>;
 	readonly route?: RouteShape<R>;
+	readonly listed?: boolean;
 };
 
 /** An app as the page keeps it: its piece's type erased. */
@@ -56,12 +60,13 @@ export type RegisteredApp = {
 	readonly Icon: ComponentType;
 	readonly View: ComponentType<AppProps<unknown>>;
 	readonly route: RouteShape<unknown> | undefined;
+	readonly listed: boolean;
 };
 
 /**
  * The registered apps, composed once per change of the registry: by id in plugin order (the first by plugin name wins
- * an id; a second is reported), and the first one (home's when no default is registered), so the page host's pick is
- * keyed reads.
+ * an id; a second is reported), and the first listed one (home's when no default is registered), so the page host's
+ * pick is keyed reads.
  */
 export type RegisteredApps = {
 	readonly byId: ReadonlyMap<string, TableItem<RegisteredApp>>;
@@ -81,6 +86,7 @@ export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
 			// The host parses the piece with this entry's own shape, so the app only ever gets values of `R`.
 			View: app.View as unknown as ComponentType<AppProps<unknown>>,
 			route: app.route as RouteShape<unknown> | undefined,
+			listed: app.listed ?? true,
 		},
 	]);
 }
@@ -90,7 +96,7 @@ export function serveApps(host: FacetHost<P4Principal>): void {
 	host.serve(Apps, {
 		compose: (table, { report }) => {
 			const byId = collectedByKey(table, (entry) => entry.app, report);
-			return { byId, first: byId.values().next().value?.value };
+			return { byId, first: [...byId.values()].find(({ value }) => value.listed)?.value };
 		},
 	});
 }

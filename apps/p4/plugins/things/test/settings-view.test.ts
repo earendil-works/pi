@@ -5,7 +5,7 @@
 // switch and where it comes from, a bare row with its reader's actions only; sections collapsible, by the viewport: all
 // open on a desktop, only General on a phone, from the first render (every section ever opened recorded), a closed one
 // holding nothing (counted from the frames the page sends: no list held, and one object per section shown), following
-// the viewport across 48rem; General's Opens with listing views and apps, its Default reading the app the page host
+// the viewport across 48rem; General's Opens with listing views and the listed apps, its Default reading the app the page host
 // would pick ("As above: Nested" under a nearer place opening with it), read-only without Rename; an app an inert row's
 // Opens with names drawing for a guest below it, at both widths; every role at both widths, light and dark; a fixed
 // thing (made in its workspace's own commit) with Rename and no Remove or Delete though linked only there, the line
@@ -96,6 +96,13 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 			await page.browser.click("[data-things-opens-with]");
 			await page.browser.wait(
 				`document.querySelector('[data-things-opens-with-item="app p4-test-app.global"]') !== null`,
+			);
+			// An app not listed (ERNDL-1550) isn't offered.
+			assert.equal(
+				await page.browser.evaluate(
+					`document.querySelector('[data-things-opens-with-item="app p4-test-app.unlisted"]') === null`,
+				),
+				true,
 			);
 			await page.browser.click(`[data-things-opens-with-item="app p4-test-app.global"]`);
 			const opensWith = () =>

@@ -6,7 +6,7 @@
 // interface takes a page entry as any kind, its views getting its merged contract's reference; a kind registers without
 // its look too; a kind's and a workspace kind's page register exactly the views it declares; an interface's group
 // heading is its owner's only (`headingOf`), and every plugin's interface-wide views are offered. The view and app
-// registries (`views.ts`, `apps.ts`): apps are kept by id in plugin order with the first app, and a second app,
+// registries (`views.ts`, `apps.ts`): apps are kept by id in plugin order with the first listed app, and a second app,
 // all-workspace, person or group view of one id is reported, the first by plugin name keeping it. In a browser, on the
 // hooks probe (`hooks-world.ts`): a kind's view as `thingPage` holds it draws nothing while the thing loads, the
 // denial's message when it is denied, the view with the live reference when ready, and stays up (never remounted) while
@@ -224,6 +224,30 @@ describe("the view and app registries", () => {
 		for (const id of ["test.home", "test.wide", "test.person", "test.group"]) {
 			assert.equal(reported.filter((each) => each.includes(`\\"${id}\\" is contributed twice`)).length, 1, id);
 		}
+	});
+
+	// ERNDL-1550: an app not listed (Super Admin) is kept, but the switcher, the tiles and home's first app pass it by.
+	it("keep an app not listed, home's first app being the first listed one", async () => {
+		const Other = () => null;
+		const admin = defineFacet((_host, self) => {
+			appView(self, { app: ids.view("test.admin"), title: title("home"), Icon: Other, View: Other, listed: false });
+		});
+		const home = defineFacet((_host, self) => {
+			appView(self, { app: ids.view("test.home"), title: title("home"), Icon: Other, View: Other });
+		});
+		const page = await pageHost([
+			{ name: "test-b", facet: home },
+			{ name: "test-a", facet: admin },
+		]);
+		const apps = (await page.registry(Apps, context)).value;
+		assert.deepEqual(
+			[...apps.byId.values()].map(({ value }) => [value.app, value.listed]),
+			[
+				["test.admin", false],
+				["test.home", true],
+			],
+		);
+		assert.equal(apps.first?.app, "test.home");
 	});
 });
 

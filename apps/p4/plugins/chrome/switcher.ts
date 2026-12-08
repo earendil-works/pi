@@ -1,6 +1,6 @@
-// The app switcher's entries (target §21 "The chrome"): every registered app, in plugin order, named by its title, and,
-// for a reader present at Pi (an owner, anyone put in there), "Pi settings", a link to Pi's Settings face
-// (`/w/<pi>/settings`), which the menu shows at its bottom. With no target (at home) the app home resolves to (the
+// The app switcher's entries (target §21 "The chrome"): every listed app (`appView`'s `listed`), in plugin order, named
+// by its title, and, for a reader present at Pi (an owner, anyone put in there), "Pi settings", a link to Pi's Settings
+// face (`/w/<pi>/settings`), which the menu shows at its bottom. With no target (at home) the app home resolves to (the
 // install's default, else the first app: `pickHomeApp` with no `?app=`) is left out: its entry would open Home's own
 // address. On a target it stays, opening the target's path with the app (a different screen: Super Admin's tree
 // starting there). Each entry carries its address, so a link holds its real destination: the current path with `?pick=`
@@ -9,9 +9,9 @@
 // path itself opens with writes `?app=` instead: picking the place's own app ends a pick (as Home does), and its moves
 // hand over again. The trigger names the app drawing the page by its title, else the highest workspace of the path the
 // reader is present in, Home at home with no app, else "Apps". At home an owner (`DefaultApp`'s `set`) gets "Use as
-// home for everyone" for the app home shows, while another one, or none, is the default. `useSwitcherEntries` is the
-// entries alone (the app tiles' too). What it reads are page-wide holds (the `Apps` registry, Pi, `DefaultApp`):
-// opening it fetches nothing.
+// home for everyone" for the app home shows (a listed one), while another one, or none, is the default.
+// `useSwitcherEntries` is the entries alone (the app tiles' too). What it reads are page-wide holds (the `Apps`
+// registry, Pi, `DefaultApp`): opening it fetches nothing.
 
 import { type Context, DefaultApp, type PathRow, type ViewId, withTicks } from "@earendil-works/p4/v1";
 import {
@@ -116,7 +116,8 @@ function entriesOf(
 	const own = pickApp(NO_FACE, path, apps);
 	const entries: SwitcherEntry[] = [];
 	for (const { value: app } of apps.byId.values()) {
-		if (target === undefined && app.app === home) continue;
+		// An app not listed (Super Admin) is reached another way; at home, home's own app is Home.
+		if (!app.listed || (target === undefined && app.app === home)) continue;
 		const kind = own.kind === "app" && own.app === app ? "app" : "pick";
 		const to =
 			target === undefined ? homePath([], { kind, app: app.app }) : targetPath(ids, target, { kind, app: app.app });
@@ -146,7 +147,7 @@ function currentOf(page: PageShown, home: string, apps: string, text: ReturnType
  * owner), and only while another app, or none, is the default.
  */
 function useSetHome(page: PageShown): Switcher["setHome"] {
-	const app = page.kind === "app" && page.target === undefined ? page.app.app : undefined;
+	const app = page.kind === "app" && page.target === undefined && page.app.listed ? page.app.app : undefined;
 	// The things plugin holds `DefaultApp` for the page's life: this is that reference.
 	const held = useHeld(DefaultApp, app === undefined ? undefined : {});
 	// Live while its grant stands, a new grant rendering again (the owner flag given or taken).

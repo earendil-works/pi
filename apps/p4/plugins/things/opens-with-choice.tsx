@@ -1,8 +1,8 @@
 // General's Opens with (target §18 `Settings`, §21): a dropdown of what `target` opens with: Default (its view by the
-// order, or the app that draws it then, as the page host picks it: "As above: Coding"), its views (the page's view choices,
-// Settings aside), and for a workspace the registered apps (an app Opens with holds below: the app draws the workspace
-// and everything below it). Disabled without the writer (the reader holds no Rename there). A thing's Opens with names
-// views only.
+// order, or the app that draws it then, as the page host picks it: "As above: Coding"), its views (the page's view
+// choices, Settings aside), and for a workspace the listed apps (an app Opens with holds below: the app draws the
+// workspace and everything below it; an app not listed only while it is the one chosen, so the choice shows as it is).
+// Disabled without the writer (the reader holds no Rename there). A thing's Opens with names views only.
 
 import { Dropdown } from "@earendil-works/elanor-react";
 import type { OpensWith, ViewId } from "@earendil-works/p4/v1";
@@ -42,11 +42,13 @@ export function OpensWithChoice({
 	const apps: readonly Choice[] =
 		target.kind !== "workspace" || registered === undefined
 			? []
-			: [...registered.byId.values()].map(({ value: app }) => ({
-					key: `app ${app.app}`,
-					label: text(app.title),
-					value: { kind: "app", app: app.app },
-				}));
+			: [...registered.byId.values()]
+					.filter(({ value: app }) => app.listed || (opensWith?.kind === "app" && opensWith.app === app.app))
+					.map(({ value: app }) => ({
+						key: `app ${app.app}`,
+						label: text(app.title),
+						value: { kind: "app", app: app.app },
+					}));
 	const above = useAboveApp(target);
 	const fallback = above === undefined ? t("opensWithDefault") : t("opensWithAbove", above);
 	if (views.length === 0 && apps.length === 0) return null;

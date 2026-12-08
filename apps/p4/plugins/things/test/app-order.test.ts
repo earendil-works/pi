@@ -24,6 +24,7 @@ function app(id: string): RegisteredApp {
 		Icon: () => null,
 		View: () => null,
 		route: undefined,
+		listed: true,
 	};
 }
 
@@ -160,8 +161,8 @@ describe("where a move from an app goes", () => {
 
 	// Mario's rule (ERNDL-1550): an app picked from the switcher stays until another is picked, `?pick=` kept by every
 	// move; an app a place opens with hands over to the app the next place opens with.
-	it("Super Admin picked at Family, crumb Pi (Pi opens with the coding app): Super Admin stays, picked", () => {
-		assert.deepEqual(appOfMove(picked(ADMIN), [PI_CODING], APPS), picked(ADMIN));
+	it("Board picked at Family, crumb Pi (Pi opens with the coding app): Board stays, picked", () => {
+		assert.deepEqual(appOfMove(picked(BOARD), [PI_CODING], APPS), picked(BOARD));
 	});
 
 	it("Coding picked while Pi opens with Super Admin, a rail click: Coding stays, picked", () => {

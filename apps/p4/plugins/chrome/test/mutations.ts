@@ -777,8 +777,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1550 the switcher leaves home's app out only at home",
 		file: `${C}/switcher.ts`,
-		find: "if (target === undefined && app.app === home) continue;",
-		replace: "if (app.app === home) continue;",
+		find: "if (!app.listed || (target === undefined && app.app === home)) continue;",
+		replace: "if (!app.listed || app.app === home) continue;",
 		tests: [`${C}/test/workspace-switcher.test.ts`],
 	},
 	{
@@ -1743,6 +1743,38 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "render={<a href={entry.path} ",
 		tests: [`${C}/test/app-tiles.test.ts`],
 		fails: "a tile's href under the link base",
+	},
+	{
+		rule: "ERNDL-1550 the switcher and the tiles leave an app not listed out (in a browser)",
+		file: `${C}/switcher.ts`,
+		find: "if (!app.listed || (target === undefined && app.app === home)) continue;",
+		replace: "if (target === undefined && app.app === home) continue;",
+		tests: ["plugins/chrome/test/workspace-switcher.test.ts"],
+		fails: "group:apps=",
+	},
+	{
+		rule: "ERNDL-1550 Use as home for everyone only for a listed app (in a browser)",
+		file: `${C}/switcher.ts`,
+		find: "page.target === undefined && page.app.listed ? page.app.app : undefined;",
+		replace: "page.target === undefined ? page.app.app : undefined;",
+		tests: ["plugins/home/test/home-app.test.ts"],
+		fails: "data-switcher-set-home",
+	},
+	{
+		rule: "ERNDL-1550 only an owner's account menu has Admin (in a browser)",
+		file: `${C}/account-menu.tsx`,
+		find: 'return me?.kind === "person" && me.owner && registered ? ADMIN : undefined;',
+		replace: 'return me?.kind === "person" && registered ? ADMIN : undefined;',
+		tests: ["plugins/home/test/home-app.test.ts"],
+		fails: "data-account-admin",
+	},
+	{
+		rule: "ERNDL-1550 an owner's Admin only while Super Admin is registered (in a browser)",
+		file: `${C}/account-menu.tsx`,
+		find: 'return me?.kind === "person" && me.owner && registered ? ADMIN : undefined;',
+		replace: 'return me?.kind === "person" && me.owner ? ADMIN : undefined;',
+		tests: ["plugins/chrome/test/account-menu.test.ts"],
+		fails: "data-account-admin",
 	},
 ];
 
