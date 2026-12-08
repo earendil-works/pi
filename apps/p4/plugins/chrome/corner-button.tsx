@@ -63,7 +63,7 @@ export function PhoneCorner({ page, crumbs, menu }: CornerProps) {
 }
 
 /** The corner button on a wide viewport: a menu of the crumbs, the View menu's choices and the account's entries. */
-export function DesktopCorner({ crumbs, menu }: CornerProps) {
+export function DesktopCorner({ page, crumbs, menu }: CornerProps) {
 	const { t } = useMessages(messages);
 	const action = useAction();
 	const popup = usePopup();
@@ -109,7 +109,7 @@ export function DesktopCorner({ crumbs, menu }: CornerProps) {
 								</>
 							)}
 							<Menu.Separator />
-							<AccountItems action={action} />
+							<AccountItems action={action} page={page} />
 						</Menu.Popup>
 					</Menu.Positioner>
 				</Menu.Portal>

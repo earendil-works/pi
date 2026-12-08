@@ -1,14 +1,14 @@
-// The phone's sheets (target §21 "The chrome", phone): the places sheet, every row in the one row look (`ChoiceRow`):
-// Where you are (the path, each row its kind's icon, a step in per level, the current one marked ✓, an inert one not a
-// link), View (the View menu's choices as one segmented control), Apps (every app the reader can reach once, the
-// drawing one ✓), then one group: "Pi settings" for a reader present at Pi, at home an owner's "Use as home for
-// everyone", and from the corner button or an app's own bar the account's entries) and the View sheet ("This tab", what
-// the top view put into `TopBarSlot`; "This workspace", the View menu's choices) and the account sheet (the phone's
-// account button: the person's own page and Sign out). Each opens through `useSheet`, so Back closes it first; a pick
-// navigates, the new page taking the sheet's entry. Lists are Elanor's side navigation, each entry a link to its
-// address.
+// The phone's sheets (target §21 "The chrome", phone), every row in the one row look (`ChoiceRow`): the places sheet
+// (the place's ▾: Where you are, the path, each row its kind's icon, a step in per level, the current one marked ✓, an
+// inert one not a link; View, the View menu's choices as one segmented control; Apps, every app the reader can reach
+// once, the drawing one ✓; and from the corner button, its one way in, the account's rows too), the account sheet (the
+// account button: the Plugins chip and the connection when there is something to say, the person's own page, "Pi
+// settings" for a reader present at Pi, at home an owner's "Use as home for everyone", Sign out) and the View sheet
+// ("This tab", what the top view put into `TopBarSlot`; "This workspace", the View menu's choices). No entry is in two
+// sheets. Each opens through `useSheet`, so Back closes it first; a pick navigates, the new page taking the sheet's
+// entry.
 
-import { Button, SegmentedControl, SideNavigation, Text } from "@earendil-works/elanor-react";
+import { SegmentedControl, SideNavigation, Text } from "@earendil-works/elanor-react";
 import {
 	type Action,
 	AppsIcon,
@@ -31,17 +31,20 @@ import {
 } from "@earendil-works/p4/v1/web";
 import type { MouseEvent, ReactNode } from "react";
 import { type Crumbs, crumbPath } from "./breadcrumb.tsx";
+import type { ChipState } from "./chip-state.ts";
+import { ConnectionStatus } from "./connection.tsx";
 import { ErrorLine } from "./error-line.tsx";
 import { messages } from "./messages.ts";
 import styles from "./page-sheets.module.css";
+import { PluginsChip } from "./plugins-chip.tsx";
 import { signingOut } from "./sign-out.ts";
 import { useSwitcher } from "./switcher.ts";
 import { choiceKey, choicePath, useChoiceTitle, type ViewMenuChoices } from "./view-menu.tsx";
 import { useSwitcherTexts } from "./workspace-switcher.tsx";
 
 /**
- * The places sheet: where the page is, then the app switcher's Home, apps and Pi settings; with `menu`, the View menu's
- * choices, and with `account`, the person's own page and Sign out (the corner button's, on a phone).
+ * The places sheet: where the page is, then with `menu` the View menu's choices, then the app switcher's Home and apps;
+ * with `account`, the account's rows too (the corner button's, on a phone: its one way in).
  */
 export function PlacesSheet(props: {
 	readonly sheet: Sheet;
@@ -126,43 +129,7 @@ export function PlacesSheet(props: {
 						)}
 					</ChoiceList>
 				</section>
-				<section className={styles.group}>
-					<ChoiceList>
-						{switcher.piSettings === undefined ? null : (
-							<ChoiceRow
-								data={{ "data-switcher-pi": "" }}
-								href={switcher.piSettings}
-								Icon={SettingsIcon}
-								name={t("piSettings")}
-							/>
-						)}
-						{switcher.setHome === undefined ? null : (
-							<ChoiceRow
-								data={{ "data-switcher-set-home": "" }}
-								Icon={AppsIcon}
-								name={t("useAsHome")}
-								// The owner's call; a refusal shows under the list.
-								onChoose={() => {
-									const setHome = switcher.setHome;
-									if (setHome !== undefined && !action.pending) action.run(setHome);
-								}}
-							/>
-						)}
-						{props.account === true ? (
-							<>
-								<ChoiceRow data={{ "data-account-me": "" }} href="/me" Icon={PersonIcon} name={t("me")} />
-								<ChoiceRow
-									data={{ "data-account-sign-out": "" }}
-									Icon={LogoutIcon}
-									name={t("signOut")}
-									onChoose={() => {
-										if (!action.pending) action.run(signingOut);
-									}}
-								/>
-							</>
-						) : null}
-					</ChoiceList>
-				</section>
+				{props.account === true ? <AccountRows action={action} page={page} /> : null}
 				<ErrorLine text={action.error} />
 			</div>
 		</SheetFrame>
@@ -194,46 +161,74 @@ function ViewChoices({ menu }: { readonly menu: ViewMenuChoices }) {
 }
 
 /**
- * The account sheet (the phone's account button): who is signed in, their own page and Sign out, its failure under it
- * (the page stays signed in, Sign out offered again).
+ * The account sheet (the phone's account button, an app's own bar's 👤): who is signed in as its title; the Plugins
+ * chip and the connection when there is something to say; their own page, Pi settings and "Use as home for everyone"
+ * where the page offers them, and Sign out; a failure under them (the page stays signed in, Sign out offered again).
  */
-export function AccountSheet({ sheet }: { readonly sheet: Sheet }) {
+export function AccountSheet({
+	sheet,
+	page,
+	chip,
+}: {
+	readonly sheet: Sheet;
+	readonly page: PageShown;
+	readonly chip: ChipState;
+}) {
 	const { t } = useMessages(messages);
 	const me = useMe();
 	const action = useAction();
 	return (
 		<SheetFrame onClose={() => sheet.close()} title={me?.kind === "person" ? me.name : t("account")}>
-			<SideNavigation.Root className={styles.list} data-account-sheet="">
-				<AccountGroup action={action} />
+			<div className={styles.groups} data-account-sheet="">
+				<div className={styles.status}>
+					{chip.kind === "none" ? null : <PluginsChip compact={false} state={chip} />}
+					<ConnectionStatus narrow />
+				</div>
+				<AccountRows action={action} page={page} />
 				<ErrorLine text={action.error} />
-			</SideNavigation.Root>
+			</div>
 		</SheetFrame>
 	);
 }
 
-/** The account's entries in a sheet: the person's own page, and Sign out through `action`. */
-function AccountGroup({ action }: { readonly action: Action }) {
+/** The account's rows: the person's own page, Pi settings and "Use as home for everyone" where offered, Sign out. */
+function AccountRows({ action, page }: { readonly action: Action; readonly page: PageShown }) {
 	const { t } = useMessages(messages);
-	const href = useLinkHref();
+	const switcher = useSwitcher(page);
 	return (
-		<SideNavigation.Group>
-			<SideNavigation.GroupLabel>{t("account")}</SideNavigation.GroupLabel>
-			<SideNavigation.List>
-				<Entry data={{ "data-account-me": "" }} href={href("/me")} path="/me">
-					{t("me")}
-				</Entry>
-			</SideNavigation.List>
-			<Button
-				className={styles.action}
-				data-account-sign-out=""
-				disabled={action.pending}
-				hierarchy="tertiary"
-				iconStart={<LogoutIcon />}
-				onClick={() => action.run(signingOut)}
-			>
-				{t("signOut")}
-			</Button>
-		</SideNavigation.Group>
+		<section className={styles.group}>
+			<ChoiceList>
+				<ChoiceRow data={{ "data-account-me": "" }} href="/me" Icon={PersonIcon} name={t("me")} />
+				{switcher.piSettings === undefined ? null : (
+					<ChoiceRow
+						data={{ "data-switcher-pi": "" }}
+						href={switcher.piSettings}
+						Icon={SettingsIcon}
+						name={t("piSettings")}
+					/>
+				)}
+				{switcher.setHome === undefined ? null : (
+					<ChoiceRow
+						data={{ "data-switcher-set-home": "" }}
+						Icon={AppsIcon}
+						name={t("useAsHome")}
+						// The owner's call; a refusal shows under the list.
+						onChoose={() => {
+							const setHome = switcher.setHome;
+							if (setHome !== undefined && !action.pending) action.run(setHome);
+						}}
+					/>
+				)}
+				<ChoiceRow
+					data={{ "data-account-sign-out": "" }}
+					Icon={LogoutIcon}
+					name={t("signOut")}
+					onChoose={() => {
+						if (!action.pending) action.run(signingOut);
+					}}
+				/>
+			</ChoiceList>
+		</section>
 	);
 }
 
@@ -300,7 +295,7 @@ function Choices({ menu }: { readonly menu: ViewMenuChoices }) {
  * One entry of a sheet's list: a link to `path`, which a plain pick follows on the page (`followLink`), at `href` (the
  * owner's `useLinkHref()` of `path`: under the host's link base where one is given).
  */
-function Entry(props: {
+function _Entry(props: {
 	readonly path: string;
 	readonly href: string;
 	readonly data: Readonly<Record<string, string>>;

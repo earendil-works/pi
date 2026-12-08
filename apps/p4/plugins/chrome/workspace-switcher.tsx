@@ -1,23 +1,20 @@
 // `WorkspaceSwitcher` (the token is `/v1/web`'s, `contract.web.ts`): Elanor's project switcher as the app switcher
 // (`switcher.ts`): Home, then every app the reader can reach, grouped (an anchored app reaching two or more workspaces
 // with its roots under its title; under "Apps" the global apps and each anchored app reaching one, by title), those on
-// the current path first, each a link to its destination; at the bottom "Pi settings" for a reader present at Pi and,
-// at home, an owner's "Use as home for everyone", its failure under it. What it reaches off the path is the page
-// hold's (`app-reach.tsx`), so opening it fetches nothing.
+// the current path first, each a link to its destination (Pi settings and "Use as home for everyone" are the account
+// menu's). What it reaches off the path is the page hold's (`app-reach.tsx`), so opening it fetches nothing.
 
 import { ProjectSwitcher } from "@earendil-works/elanor-react";
 import {
 	followLink,
 	homePath,
 	type PageShown,
-	useAction,
 	useLinkHref,
 	useMessages,
 	useMessageText,
 	usePopup,
 } from "@earendil-works/p4/v1/web";
 import { type FocusEvent, Fragment, type MouseEvent, type ReactNode, useLayoutEffect, useRef } from "react";
-import { ErrorLine } from "./error-line.tsx";
 import { messages } from "./messages.ts";
 import { type SwitcherEntry, type SwitcherGroup, useSwitcher } from "./switcher.ts";
 import styles from "./workspace-switcher.module.css";
@@ -27,7 +24,6 @@ export function WorkspaceSwitcherPart({ page }: { readonly page: PageShown }) {
 	const { t } = useMessages(messages);
 	const switcher = useSwitcher(page);
 	const texts = useSwitcherTexts();
-	const action = useAction();
 	const popup = usePopup();
 	const href = useLinkHref();
 	const focus = useFocusKept(switcher.groups);
@@ -53,32 +49,6 @@ export function WorkspaceSwitcherPart({ page }: { readonly page: PageShown }) {
 			</ProjectSwitcher.Group>
 		</Fragment>
 	));
-	// At the menu's bottom, after the groups: Pi settings and "Use as home for everyone".
-	const bottom =
-		switcher.piSettings === undefined && switcher.setHome === undefined ? null : (
-			<>
-				<ProjectSwitcher.Separator />
-				{switcher.piSettings === undefined ? null : (
-					<SwitcherLink
-						data={{ "data-switcher-pi": "" }}
-						href={href(switcher.piSettings)}
-						path={switcher.piSettings}
-					>
-						{t("piSettings")}
-					</SwitcherLink>
-				)}
-				{switcher.setHome === undefined ? null : (
-					<ProjectSwitcher.Item
-						closeOnClick={false}
-						data-switcher-set-home=""
-						disabled={action.pending}
-						onClick={() => action.run(switcher.setHome!)}
-					>
-						{t("useAsHome")}
-					</ProjectSwitcher.Item>
-				)}
-			</>
-		);
 	return (
 		<ProjectSwitcher.Root {...popup}>
 			<ProjectSwitcher.Trigger className={styles.trigger} data-switcher="">
@@ -91,8 +61,6 @@ export function WorkspaceSwitcherPart({ page }: { readonly page: PageShown }) {
 							{t("home")}
 						</SwitcherLink>
 						{groups}
-						{bottom}
-						<ErrorLine text={action.error} />
 					</ProjectSwitcher.Popup>
 				</ProjectSwitcher.Positioner>
 			</ProjectSwitcher.Portal>

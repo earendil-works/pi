@@ -93,7 +93,7 @@ export function PhoneBar(
 			</Layout.Header>
 			{sheet.isOpen("places") ? <PlacesSheet crumbs={crumbs} page={page} sheet={sheet} title={place} /> : null}
 			{sheet.isOpen("view") ? <ViewSheet menu={menu} onSlot={props.onSlot} sheet={sheet} slot={props.slot} /> : null}
-			{sheet.isOpen("account") ? <AccountSheet sheet={sheet} /> : null}
+			{sheet.isOpen("account") ? <AccountSheet chip={chip} page={page} sheet={sheet} /> : null}
 		</>
 	);
 }

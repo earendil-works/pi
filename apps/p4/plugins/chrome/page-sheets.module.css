@@ -48,3 +48,14 @@
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-label);
 }
+
+/* The account sheet's status lines (the Plugins chip, the connection): only what has something to say. */
+.status {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.status:empty {
+	display: none;
+}
