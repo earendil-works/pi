@@ -26,6 +26,7 @@ export const messages = sessionsPlugin.messages({
 		noRecent: "Only a person has recent folders.",
 		// The first-login ask (`first-login.tsx`).
 		noModelYet: "No model yet: sign in to a model provider to start a session.",
+		noModelMember: "No model provider yet: the owner of this Pi signs in to one.",
 		signIn: "Sign in",
 		save: "Save",
 		noModel: "No model",

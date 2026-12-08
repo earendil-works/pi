@@ -19,11 +19,11 @@ import {
 	type AppChoice,
 	type AppProps,
 	HostedView,
+	NotAvailable,
 	SessionMark,
 	Settings,
 	type Target,
 	useComponent,
-	useMessages,
 	useViewOrder,
 	useWatch,
 	useWorkspace,
@@ -34,9 +34,7 @@ import { AppFrame } from "./app-frame.tsx";
 import { type CodingRoute, MAIN, SETTINGS } from "./app-route.ts";
 import styles from "./coding.module.css";
 import { RailView } from "./contract.web.ts";
-import { Empty } from "./empty.tsx";
 import { FocusHeader } from "./focus-header.tsx";
-import { messages } from "./messages.ts";
 import { RailProvider, useRail } from "./rail-data.tsx";
 import { RailFoot } from "./rail-foot.tsx";
 import { SessionFrame } from "./session-frame.tsx";
@@ -153,7 +151,6 @@ function Focus({
  * gear pressed and inert; a person or a group has none.
  */
 function HostedFocus({ target, route }: { readonly target: Target; readonly route: ViewRoute<CodingRoute> }) {
-	const { t } = useMessages(messages);
 	const pick = useViewOrder(target, { where: "tab" });
 	// A thing's Settings face in the main area, opened by its gear.
 	const face = target.kind === "thing" && route.value.kind === "settings";
@@ -180,7 +177,7 @@ function HostedFocus({ target, route }: { readonly target: Target; readonly rout
 		return (
 			<div className={styles.screen} data-coding-hosted="">
 				{header}
-				<Empty data="not-available" text={t("notAvailable")} />
+				<NotAvailable />
 			</div>
 		);
 	return (

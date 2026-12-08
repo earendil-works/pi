@@ -11,6 +11,7 @@ import { Skeleton } from "@earendil-works/elanor-react";
 import type { SessionId, ThingId } from "@earendil-works/p4/v1";
 import {
 	HostedView,
+	NotAvailable,
 	type OnPiece,
 	type Pane,
 	type PaneId,
@@ -26,7 +27,6 @@ import { memo, type ReactNode, useCallback, useEffect, useState } from "react";
 import { TRANSCRIPT, viewEntries } from "./area-grid.ts";
 import type { AreaActions, AreaMoves } from "./area-moves.ts";
 import styles from "./coding.module.css";
-import { Empty } from "./empty.tsx";
 import { messages } from "./messages.ts";
 import type { SidePart } from "./session-parts.ts";
 import { SessionStrip } from "./session-strip.tsx";
@@ -190,10 +190,9 @@ function ThingContent({
 	readonly piece: readonly string[];
 	readonly onPiece: OnPiece;
 }) {
-	const { t } = useMessages(messages);
 	const place = useThingPlace(thing);
 	if (place.kind === "loading") return <Skeleton data-coding-view-loading="" />;
-	if (place.kind === "denied") return <Empty data="not-available" text={t("notAvailable")} />;
+	if (place.kind === "denied") return <NotAvailable />;
 	return <PlacedThing onPiece={onPiece} piece={piece} target={{ kind: "thing", workspace: place.workspace, thing }} />;
 }
 
@@ -207,10 +206,9 @@ function PlacedThing({
 	readonly piece: readonly string[];
 	readonly onPiece: OnPiece;
 }) {
-	const { t } = useMessages(messages);
 	const pick = useViewOrder(target, { where: "tab" });
 	if (pick.kind === "loading") return <Skeleton data-coding-view-loading="" />;
 	if (pick.kind === "settings") return <Settings target={target} titled="host" />;
-	if (pick.kind !== "view") return <Empty data="not-available" text={t("notAvailable")} />;
+	if (pick.kind !== "view") return <NotAvailable />;
 	return <HostedView onPiece={onPiece} piece={piece} target={target} view={pick.shown.entry.view} />;
 }

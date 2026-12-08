@@ -13,6 +13,7 @@
 import { Skeleton } from "@earendil-works/elanor-react";
 import { AgentConversation, MAIN_CONVERSATION, type SessionId, type Workspace, withTicks } from "@earendil-works/p4/v1";
 import {
+	NotAvailable,
 	type Quote,
 	SessionComposer,
 	type SessionComposerHandle,
@@ -23,7 +24,6 @@ import {
 	Transcript,
 	useHeld,
 	useLive,
-	useMessages,
 	useRegistry,
 	useStoredGrid,
 	useWorkspace,
@@ -34,9 +34,7 @@ import type { CodingRoute } from "./app-route.ts";
 import { type AreaGrid, areaGridKey, FRESH_AREA, parseAreaGrid } from "./area-grid.ts";
 import { useAreaMoves } from "./area-moves.ts";
 import styles from "./coding.module.css";
-import { Empty } from "./empty.tsx";
 import { useMarkRead } from "./mark-read.ts";
-import { messages } from "./messages.ts";
 import { SessionArea } from "./session-area.tsx";
 import { SessionHeader } from "./session-header.tsx";
 import { type FrameParts, frameParts } from "./session-parts.ts";
@@ -50,7 +48,6 @@ export function SessionFrame({
 	readonly session: SessionId;
 	readonly route: ViewRoute<CodingRoute>;
 }) {
-	const { t } = useMessages(messages);
 	const held = useWorkspace(session);
 	const entries = useRegistry(SessionParts);
 	const parts = useMemo(() => (entries === undefined ? undefined : frameParts(entries)), [entries]);
@@ -62,7 +59,7 @@ export function SessionFrame({
 	useEffect(() => {
 		if (denied) drop();
 	}, [denied, drop]);
-	if (denied) return <Empty data="not-available" text={t("notAvailable")} />;
+	if (denied) return <NotAvailable />;
 	if (parts === undefined) return <Skeleton data-coding-frame-loading="" />;
 	return <FrameBody area={area} held={held} parts={parts} route={route} session={session} />;
 }

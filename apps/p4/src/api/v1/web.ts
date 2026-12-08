@@ -278,6 +278,7 @@ export {
 	moveOption,
 	type Names,
 	NewButton,
+	NotAvailable,
 	type OnePerPlaceState,
 	type OpensWithRow,
 	type OverriddenStart,
