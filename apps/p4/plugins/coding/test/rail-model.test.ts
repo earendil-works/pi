@@ -13,21 +13,26 @@ import type { ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { collected } from "../../../test/until.ts";
 import type { RailRow } from "../contract.web.ts";
 import { APPS, BOARD_ROWS, KINDS, level, PINNED, RAIL, railFixtures, SEND_TO_BOARD } from "../fixtures/rail.ts";
-import { type RailInputs, type RailModel, railModelOf } from "../rail-model.ts";
+import { type LevelModel, type RailInputs, type RailModel, railModelOf } from "../rail-model.ts";
 
 /** The model of a fixture's inputs, changed by `over`. */
 function modelOf(name: keyof typeof railFixtures, over: Partial<RailInputs> = {}): RailModel {
 	return railModelOf({ ...railFixtures[name]().inputs, ...over });
 }
 
+/** A level's rows, in order: its sessions (the older ones too), then its places. */
+function rowsOf(level: LevelModel): readonly RailRow[] {
+	return [...level.sessions, ...level.older, ...level.places];
+}
+
 /** A level's rows' ids, in order. */
 function idsOf(model: RailModel, workspace: WorkspaceId): readonly string[] {
-	return model.level(workspace)!.rows.map((row) => (row.kind === "workspace" ? row.workspace : row.thing));
+	return rowsOf(model.level(workspace)!).map((row) => (row.kind === "workspace" ? row.workspace : row.thing));
 }
 
 /** The row of `workspace` at `level`. */
 function rowAt(model: RailModel, at: WorkspaceId, workspace: WorkspaceId): RailRow {
-	return model.level(at)!.rows.find((row) => row.kind === "workspace" && row.workspace === workspace)!;
+	return rowsOf(model.level(at)!).find((row) => row.kind === "workspace" && row.workspace === workspace)!;
 }
 
 /** A menu's item ids (ready), or "loading". */
@@ -42,7 +47,7 @@ describe("the rail model's levels", () => {
 		assert.deepEqual(idsOf(model, RAIL.pi), [RAIL.loose, RAIL.experiments, RAIL.project, RAIL.webshop]);
 		assert.deepEqual(idsOf(model, RAIL.project), [RAIL.fixDeploy, RAIL.rateLimit]);
 		assert.deepEqual(idsOf(modelOf("empty"), RAIL.pi), []);
-		assert.equal(modelOf("tree").level(RAIL.webshop)?.rows.length, 0);
+		assert.equal(rowsOf(modelOf("tree").level(RAIL.webshop)!).length, 0);
 	});
 
 	it("a fresh Pi with one session: that row alone, once", () => {
@@ -60,9 +65,7 @@ describe("the rail model's levels", () => {
 		assert.equal(idsOf(modelOf("manyRows"), RAIL.pi).length, 40);
 		assert.equal(idsOf(modelOf("manyRows"), RAIL.pi)[0], "ws-s39");
 		assert.equal(
-			modelOf("longNames")
-				.level(RAIL.pi)!
-				.rows.every((row) => row.name.length > 60),
+			rowsOf(modelOf("longNames").level(RAIL.pi)!).every((row) => row.name.length > 60),
 			true,
 		);
 	});
@@ -182,7 +185,8 @@ describe("the rail model's links under Opens with", () => {
 	});
 
 	it("a session below it opens in Board too, without the icon", () => {
-		const board = model.level(RAIL.experiments) === undefined ? undefined : model.level(RAIL.experiments)!.rows[0];
+		const board =
+			model.level(RAIL.experiments) === undefined ? undefined : model.level(RAIL.experiments)!.sessions[0];
 		const below: RailRow = board ?? {
 			kind: "workspace",
 			workspace: "ws-board-work" as WorkspaceId,

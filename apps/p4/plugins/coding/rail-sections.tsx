@@ -1,8 +1,9 @@
 // The coding plugin's own rail section (target §20, "The rail"), a contribution to `CodingRailSections` like any
-// plugin's: Places (order 50, no title), the tree from the rail's root: per level its rows as the model orders them
-// (sessions newest first, then places by name), each place with its level below while expanded; then with things on
-// its things (living here, then from above, greyed; the hidden ones folded for a Hide holder, "2 hidden"; with things
-// on a session folds, its things below it). Rows draw through `RailRowView`, so a replaced row look applies here too.
+// plugin's: Places (order 50, no title), the tree from the rail's root: per level its sessions newest first (past the
+// model's first few, "N older" opens the rest in place, open by itself while the selected session is among them), then
+// its places by name, each with its level below while expanded; then with things on its things (living here, then from
+// above, greyed; the hidden ones folded for a Hide holder, "2 hidden"; with things on a session folds, its things below
+// it). Rows draw through `RailRowView`, so a replaced row look applies here too.
 
 import { Button, SideNavigation, Text } from "@earendil-works/elanor-react";
 import { SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -24,12 +25,32 @@ export function PlacesSection({ root, model }: { readonly root: WorkspaceId; rea
 
 /** The rows of level `workspace`, once it is held (see the file's head). */
 function LevelView({ workspace, model }: { readonly workspace: WorkspaceId; readonly model: RailModel }) {
+	const { t } = useMessages(messages);
+	const [olderShown, setOlderShown] = useState(false);
 	const level = model.level(workspace);
 	if (level === undefined) return null;
+	const older = olderShown || level.older.some((row) => rowKey(row) === model.selected);
 	return (
 		<SideNavigation.Root data-coding-level={workspace}>
 			<SideNavigation.List>
-				{level.rows.map((row) => (
+				{level.sessions.map((row) => (
+					<WorkspaceItem key={rowKey(row)} model={model} row={row} />
+				))}
+				{level.older.length === 0 ? null : older ? (
+					level.older.map((row) => <WorkspaceItem key={rowKey(row)} model={model} row={row} />)
+				) : (
+					<SideNavigation.Item>
+						<Button
+							className={styles.foldButton}
+							data-coding-older={level.older.length}
+							hierarchy="tertiary"
+							onClick={() => setOlderShown(true)}
+						>
+							{t("older", level.older.length)}
+						</Button>
+					</SideNavigation.Item>
+				)}
+				{level.places.map((row) => (
 					<WorkspaceItem key={rowKey(row)} model={model} row={row} />
 				))}
 				{level.things === undefined ? null : <ThingRows model={model} things={level.things} />}

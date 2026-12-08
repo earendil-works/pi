@@ -1,26 +1,27 @@
-// The coding app's default `RailRowView` (target §20, "The rail"): one row over the rail's model. A workspace row: its
-// fold (a present place, or with things on a present session), its icon (its kind's `CodingRailRows` look, else the
-// kind's own), its name as a link (`hrefOf`: a plain click navigates, a modified or middle click is the browser's), the
-// app it opens in when its own Opens with names another app ("Opens in <App>"), its line, and on hover or focus ⚙
-// (Settings) and "+" (the add sheet there, what it made opening in the app); an inert row is its name alone. A thing
-// row: its icon, its name as a link, greyed when it comes from above (no mark of a fixed one or of where it comes from:
-// its menu and its Settings face say so). Every row has its menu (`rail-menu.tsx`). The model's derived values go to a
+// The coding app's default `RailRowView` (target §20, "The rail"): one line over the rail's model. A workspace row: its
+// icon (its kind's `CodingRailRows` look: a session's status mark; else the kind's own, a place's folder), its name as
+// a link (`hrefOf`: a plain click navigates, a modified or middle click is the browser's), after it the fold (a present
+// place, or with things on a present session), the app it opens in when its own Opens with names another app ("Opens
+// in <App>"), its line (a session's last activity), and for a place where the reader may make sessions "+" (the add
+// sheet on a session's make form there, what it made opening in the app); an inert row is its name alone. A thing row:
+// its icon, its name as a link, greyed when it comes from above (no mark of a fixed one or of where it comes from: its
+// menu and its Settings face say so). Every row has its menu (`rail-menu.tsx`). The model's derived values go to a
 // memoized line, so a model computed again for another row's change renders this row's line only for its own.
 
 import { IconButton, SideNavigation, Tooltip } from "@earendil-works/elanor-react";
-import type { MessageData } from "@earendil-works/p4/v1";
+import { type MessageData, SessionWorkspace } from "@earendil-works/p4/v1";
 import {
+	AddIcon,
+	AddThing,
 	ExpandLessIcon,
 	ExpandMoreIcon,
 	followLink,
-	NewButton,
-	SettingsIcon,
 	useLinkHref,
 	useMessages,
 	useMessageText,
 	useNarrowViewport,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, type MouseEvent, memo } from "react";
+import { type ComponentType, type MouseEvent, memo, useState } from "react";
 import type { RailRow } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./rail.module.css";
@@ -43,11 +44,15 @@ export function RailRowViewImpl({ row, model }: { readonly row: RailRow; readonl
 				// The look's parts, not the look object (new per call): the line stays memoized.
 				kindIcon={look.icon.kind === "kind" ? look.icon.Icon : undefined}
 				rowIcon={look.icon.kind === "row" ? look.icon.Icon : undefined}
-				newIn={model.newIn(row)}
+				newSession={
+					row.kind === "workspace" &&
+					row.workspaceKind !== SessionWorkspace.name &&
+					row.presence.kind === "present" &&
+					model.offers(row.workspace, SessionWorkspace.name)
+				}
 				open={row.kind === "workspace" && model.expanded(row.workspace)}
 				row={row}
 				selected={model.selected === key}
-				settings={model.settingsOf(row)}
 				toggle={model.toggle}
 			/>
 		</RowMenuModel>
@@ -66,8 +71,7 @@ const RowLine = memo(function RowLine({
 	folds,
 	open,
 	selected,
-	newIn,
-	settings,
+	newSession,
 	toggle,
 }: {
 	readonly row: RailRow;
@@ -80,14 +84,14 @@ const RowLine = memo(function RowLine({
 	readonly folds: boolean;
 	readonly open: boolean;
 	readonly selected: boolean;
-	readonly newIn: boolean;
-	readonly settings: string | undefined;
+	readonly newSession: boolean;
 	readonly toggle: RailModel["toggle"];
 }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const narrow = useNarrowViewport();
 	const linkHref = useLinkHref();
+	const [adding, setAdding] = useState(false);
 	if (row.kind === "workspace" && row.presence.kind === "inert")
 		return (
 			<span className={styles.inert} data-coding-inert={row.workspace}>
@@ -96,56 +100,62 @@ const RowLine = memo(function RowLine({
 		);
 	const marker = row.kind === "workspace" ? { "data-coding-row": row.workspace } : { "data-coding-thing": row.thing };
 	return (
-		<RowActions name={row.name} narrow={narrow} row={row}>
-			{folds && row.kind === "workspace" ? (
-				<IconButton
-					aria-expanded={open}
-					aria-label={open ? t("collapse", row.name) : t("expand", row.name)}
-					className={narrow ? styles.touch : undefined}
-					data-coding-fold={row.workspace}
-					density="compact"
-					hierarchy="tertiary"
-					onClick={() => toggle(row.workspace, !open)}
+		<>
+			<RowActions name={row.name} narrow={narrow} row={row}>
+				<SideNavigation.Link
+					active={selected}
+					className={row.kind === "thing" && row.from !== null ? styles.fromAbove : styles.link}
+					// No link while the app it opens in isn't known (`hrefOf`): one given before would name the wrong app.
+					data-coding-link-pending={href === undefined ? "" : undefined}
+					href={href === undefined ? undefined : linkHref(href)}
+					iconStart={<RowIcon kindIcon={kindIcon} row={row} rowIcon={rowIcon} />}
+					onClick={href === undefined ? undefined : (event: MouseEvent) => followLink(event, href)}
+					{...marker}
 				>
-					{open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-				</IconButton>
-			) : (
-				<span className={styles.foldSpace} />
-			)}
-			<SideNavigation.Link
-				active={selected}
-				className={row.kind === "thing" && row.from !== null ? styles.fromAbove : styles.link}
-				// No link while the app it opens in isn't known (`hrefOf`): one given before would name the wrong app.
-				data-coding-link-pending={href === undefined ? "" : undefined}
-				href={href === undefined ? undefined : linkHref(href)}
-				iconStart={<RowIcon kindIcon={kindIcon} row={row} rowIcon={rowIcon} />}
-				onClick={href === undefined ? undefined : (event: MouseEvent) => followLink(event, href)}
-				{...marker}
-			>
-				<span className={styles.name}>{row.name}</span>
-			</SideNavigation.Link>
-			{AppIcon === undefined || appTitle === undefined ? null : (
-				<OpensIn Icon={AppIcon} label={t("opensIn", text(appTitle))} />
-			)}
-			{Line === undefined ? null : <Line row={row} />}
-			{settings === undefined ? null : (
-				<IconButton
-					aria-label={t("settingsOf", row.name)}
-					className={`${styles.hover} ${narrow ? styles.touch : ""}`}
-					data-coding-row-settings=""
-					density="compact"
-					hierarchy="tertiary"
-					onClick={(event: MouseEvent) => followLink(event, settings)}
-				>
-					<SettingsIcon />
-				</IconButton>
-			)}
-			{newIn && row.kind === "workspace" ? (
-				<span className={styles.hover}>
-					<NewButton look="icon" opens workspace={row.workspace} />
-				</span>
+					<span className={styles.name}>{row.name}</span>
+				</SideNavigation.Link>
+				{folds && row.kind === "workspace" ? (
+					<IconButton
+						aria-expanded={open}
+						aria-label={open ? t("collapse", row.name) : t("expand", row.name)}
+						className={narrow ? styles.touch : undefined}
+						data-coding-fold={row.workspace}
+						density="compact"
+						hierarchy="tertiary"
+						onClick={() => toggle(row.workspace, !open)}
+					>
+						{open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+					</IconButton>
+				) : null}
+				<span className={styles.fill} />
+				{AppIcon === undefined || appTitle === undefined ? null : (
+					<OpensIn Icon={AppIcon} label={t("opensIn", text(appTitle))} />
+				)}
+				{Line === undefined ? null : <Line row={row} />}
+				{newSession && row.kind === "workspace" ? (
+					<IconButton
+						aria-label={t("newSessionIn", row.name)}
+						className={narrow ? styles.touch : undefined}
+						data-coding-row-new-session={row.workspace}
+						density="compact"
+						hierarchy="tertiary"
+						onClick={() => setAdding(true)}
+					>
+						<AddIcon />
+					</IconButton>
+				) : null}
+			</RowActions>
+			{/* The sheet sits beside the row, not in it: its events never reach the row's menu triggers. */}
+			{adding && row.kind === "workspace" ? (
+				<AddThing
+					onAdded={() => setAdding(false)}
+					onClose={() => setAdding(false)}
+					opens
+					start={{ kind: SessionWorkspace.name }}
+					workspace={row.workspace}
+				/>
 			) : null}
-		</RowActions>
+		</>
 	);
 });
 

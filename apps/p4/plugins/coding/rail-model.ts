@@ -2,9 +2,9 @@
 // the app's frame holds (`rail-data.tsx`), so a redesign replaces views and CSS only, and each rule is one test over
 // the fixtures (`fixtures/rail.ts`). No React, no markup, no reads: the inputs are plain data and callbacks.
 // - Sections: `CodingRailSections` as composed.
-// - Levels: a held level's rows, its sessions (newest activity first) then its places (by name); with things on, its
-//   things after them (living here, then from above, each by name; the hidden ones, a Hide holder's only, apart, folded
-//   by the view).
+// - Levels: a held level's sessions (newest activity first; past the first `RECENT`, folded behind "N older" by the
+//   view), then its places (by name); with things on, its things after them (living here, then from above, each by
+//   name; the hidden ones, a Hide holder's only, apart, folded by the view).
 // - Links (`hrefOf`): a row's full path with `?app=`: the coding app, or the other registered app the nearest app Opens
 //   with on the row's path names (the row itself if it is a place, else its levels upward, a session's own never read,
 //   held or not; the walk stops at the rail's root; a view Opens with passes; an unregistered app gives the coding
@@ -134,16 +134,26 @@ export type RailModel = {
 	openMenu(row: RailRow | undefined): void;
 	/** "+ New" offered there: a present workspace whose `makes` is known and not empty. */
 	newIn(row: RailRow): boolean;
+	/** Whether the reader may make a `kind` at held level `workspace` (its `makes` offers it). */
+	offers(workspace: WorkspaceId, kind: KindName): boolean;
 	/** A present place's settings in the coding app (its ⚙: `-/~settings`); none for a session, a thing, an inert row. */
 	settingsOf(row: RailRow): string | undefined;
 };
 
-/** A level's rows: its sessions newest first, then its places by name; with things on, its things after them. */
+/**
+ * A level's rows: its sessions newest first (the first `RECENT`, the rest `older`), then its places by name; with things
+ * on, its things after them.
+ */
 export type LevelModel = {
 	readonly workspace: WorkspaceId;
-	readonly rows: readonly RailRow[];
+	readonly sessions: readonly RailRow[];
+	readonly older: readonly RailRow[];
+	readonly places: readonly RailRow[];
 	readonly things: LevelThings | undefined;
 };
+
+/** How many of a level's sessions show before its "N older" fold. */
+export const RECENT = 5;
 
 /** A level's things: living here, then from above, each by name; the hidden ones a Hide holder sees, apart. */
 export type LevelThings =
@@ -233,6 +243,7 @@ export function railModelOf(inputs: RailInputs): RailModel {
 		opensIn: (row) => opensInOf(row, rootIndex, inputs),
 		menu: (row) => menuOf(row, heldOf, hrefOf, inputs),
 		openMenu: act.openMenu,
+		offers: (workspace, kind) => heldOf(workspace)?.makes?.includes(kind) === true,
 		newIn: (row) =>
 			row.kind === "workspace" && row.presence.kind === "present" && (heldOf(row.workspace)?.makes?.length ?? 0) > 0,
 		settingsOf: (row) =>
@@ -256,9 +267,12 @@ function levelModel(workspace: WorkspaceId, held: HeldLevel, showThings: boolean
 		.filter((child) => child.kind === SessionWorkspace.name)
 		.sort((a, b) => touchedAt(b) - touchedAt(a));
 	const places = children.filter((child) => child.kind !== SessionWorkspace.name).sort(compareNames);
+	const rowOf = (child: ChildRow) => childRowOf(child, held.path);
 	const level: LevelModel = {
 		workspace,
-		rows: [...sessions, ...places].map((child) => childRowOf(child, held.path)),
+		sessions: sessions.slice(0, RECENT).map(rowOf),
+		older: sessions.slice(RECENT).map(rowOf),
+		places: places.map(rowOf),
 		things: showThings ? thingsOf(workspace, held, inputs) : undefined,
 	};
 	levelModels.set(held, { showThings, thingName: inputs.thingName, level });

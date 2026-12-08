@@ -31,8 +31,14 @@ export const messages = codingPlugin.messages({
 		settings: "Settings",
 		settingsOf: (name: string) => `Settings of ${name}`,
 		allSettings: "All settings",
-		// The rail's things switch.
+		// The rail's top row.
+		newSession: "New session",
+		newSessionIn: (name: string) => `New session in ${name}`,
+		newProject: "New project…",
+		railMenu: "More for the rail",
 		showThings: "Show things",
+		hideThings: "Hide things",
+		older: (count: number) => `${count} older`,
 		hiddenCount: (count: number) => `${count} hidden`,
 		loadingThings: "Loading…",
 		thingsFailed: "The things here couldn't be loaded.",

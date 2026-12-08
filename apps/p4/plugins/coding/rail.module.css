@@ -1,7 +1,7 @@
 /* The coding rail's default views (rail-view.tsx, rail-row-view.tsx, rail-sections.tsx, rail-menu.tsx,
- * rail-dialogs.tsx, name-and-confirm.tsx): the header row (title, the things switch, "+"), the sections, a row's line
- * (fold, icon and name, the app it opens in, line, ⚙ and "+" on hover or focus, ⋯), the menus and dialogs. Elanor's
- * tokens only. */
+ * rail-dialogs.tsx, name-and-confirm.tsx): the top row ("+ New session", ⋯), the sections, a row's one line (icon and
+ * name, the fold after it, the app it opens in, the line at the end, "+", ⋯), highlighted whole while selected, the
+ * menus and dialogs. Elanor's tokens only. */
 
 .rail {
 	display: flex;
@@ -13,21 +13,6 @@
 	display: flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
-}
-
-.title {
-	display: flex;
-	align-items: baseline;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	flex: 1;
-	min-inline-size: 0;
-}
-
-.rootName {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	color: var(--semantic-color-text-secondary);
 }
 
 .section {
@@ -45,11 +30,26 @@
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	min-inline-size: 0;
+	padding-inline-end: var(--semantic-dimension-space-padding-x-small);
+	border-radius: var(--semantic-dimension-radius-small);
 }
 
-.line > a {
+.line:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+/* The whole line is the selected row's, not only its name. */
+.line:has([data-active]) {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.fill {
 	flex: 1;
-	min-inline-size: 0;
+}
+
+.newSession {
+	flex: 1;
+	justify-content: flex-start;
 }
 
 .name {
@@ -60,14 +60,18 @@
 	white-space: nowrap;
 }
 
-.link {
-	min-inline-size: 0;
-}
-
 /* A thing from above: greyed. */
 .fromAbove {
 	min-inline-size: 0;
 	color: var(--semantic-color-text-secondary);
+}
+
+/* The name's link as wide as its name: the fold follows it, the line's end takes the rest. */
+.line .link,
+.line .fromAbove {
+	flex: 0 1 auto;
+	inline-size: auto;
+	background: transparent;
 }
 
 .from {
@@ -82,12 +86,6 @@
 	color: var(--semantic-color-text-secondary);
 }
 
-/* The fold's place on a row without one, so names line up. */
-.foldSpace {
-	flex: none;
-	inline-size: var(--semantic-dimension-size-small);
-}
-
 .inert {
 	display: flex;
 	align-items: center;
@@ -98,24 +96,6 @@
 
 .nested {
 	padding-inline-start: var(--semantic-dimension-space-padding-medium);
-}
-
-/* ⚙ and "+" show on a row's hover or focus (always on a touch screen, which has no hover). */
-.hover {
-	display: inline-flex;
-	flex: none;
-	opacity: 0;
-}
-
-.line:hover .hover,
-.line:focus-within .hover {
-	opacity: 1;
-}
-
-@media (hover: none) {
-	.hover {
-		opacity: 1;
-	}
 }
 
 .more {
