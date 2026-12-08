@@ -1,4 +1,4 @@
-/* The coding app's frame and screens (coding-app.tsx, app-frame.tsx, the start, the session frame and its side pane):
+/* The coding app's frame and screens (coding-app.tsx, app-frame.tsx, the start, the session frame and its area):
  * the rail beside the main area on a desktop, the main area alone on a phone (the rail behind ☰, or the main area
  * itself at the app's start). The app fills the page's main area below the bar, so a session's transcript scrolls
  * inside it. The rail's and the settings sheet's own looks are rail.module.css and settings.module.css. Elanor's tokens
@@ -190,89 +190,87 @@
 	overflow: auto;
 }
 
-/* A session's frame below its header: the conversation, and on a desktop the side pane right of it. */
-.sessionBody {
+/* A session's area below its header: the pane grid on a desktop, one view under the strip on a phone. */
+.area {
 	flex: 1;
 	display: flex;
+	flex-direction: column;
 	min-block-size: 0;
 	min-inline-size: 0;
 }
 
+/* The transcript and its composer, as the transcript's pane shows them. */
 .conversation {
 	flex: 1;
 	display: flex;
 	flex-direction: column;
 	min-inline-size: 0;
 	min-block-size: 0;
+	block-size: 100%;
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-/* The desktop's side pane: its share of the body is its flex basis (`side-width.ts`). */
-.side {
-	flex: none;
+/* A view of the area (a side entry, a thing) filling its pane, which scrolls it. */
+.areaView {
 	display: flex;
 	flex-direction: column;
-	min-inline-size: 0;
-	min-block-size: 0;
-	gap: var(--semantic-dimension-space-gap-small);
-	padding-inline-start: var(--semantic-dimension-space-padding-medium);
+	min-block-size: 100%;
+	padding: var(--semantic-dimension-space-padding-small);
+	box-sizing: border-box;
 }
 
-.sideDivider {
-	flex: none;
-	inline-size: var(--semantic-dimension-border-width-medium);
-	margin-inline-start: var(--semantic-dimension-space-padding-medium);
-	background: var(--semantic-color-border-secondary);
-	cursor: col-resize;
-	outline: none;
-	touch-action: none;
-}
-
-.sideDivider:hover,
-.sideDivider:focus-visible {
-	background: var(--semantic-color-focus-ring);
-}
-
-.sideBar {
+/* The phone's form: the strip of chips, then the one view shown. */
+.stripForm {
+	flex: 1;
 	display: flex;
+	flex-direction: column;
+	min-block-size: 0;
+}
+
+.strip {
+	display: flex;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	flex: none;
 	align-items: center;
-	justify-content: space-between;
-	gap: var(--semantic-dimension-space-gap-small);
+	gap: var(--semantic-dimension-space-gap-x-small);
+	overflow-x: auto;
+	padding-block: var(--semantic-dimension-space-padding-xx-small);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	scrollbar-width: none;
 }
 
-/* Several entries: the tabs' root holds the bar and the active tab's panel, as the pane does one entry's. */
-.sideTabs {
+/* The shown view: it scrolls inside the strip's form; its look follows its own width. */
+.stripBody {
 	flex: 1;
 	display: flex;
 	flex-direction: column;
-	min-block-size: 0;
-	gap: var(--semantic-dimension-space-gap-small);
-}
-
-/* The shown entry: it scrolls inside the pane; the pane's look follows its own width. */
-.sideBody {
-	flex: 1;
 	min-block-size: 0;
 	overflow: auto;
 	container-type: inline-size;
-	padding-block-start: 0;
 }
 
-/* The phone's side pane: a full-screen drawer from the right, clear of an app's top inset and titlebar area (the
- * host bridge's, as the sheet frame's drawer). */
-.sideSheet {
-	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-medium);
-	inline-size: 100vw;
-	block-size: 100dvh;
-	padding-block-start: max(
-		var(--safe-area-inset-top, 0px),
-		calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px))
-	);
-	box-sizing: border-box;
-	overflow: hidden;
-	border-radius: 0;
+.stripBody[hidden] {
+	display: none;
+}
+
+/* A chip's label is its tab: the chip draws it, the button adds nothing of its own. */
+.chipTab {
+	appearance: none;
+	background: none;
+	border: none;
+	padding: 0;
+	font: inherit;
+	color: inherit;
+	cursor: pointer;
+}
+
+/* A view new to the person: its chip's dot. */
+.unseen {
+	flex: none;
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+	border-radius: 50%;
+	background: var(--semantic-color-icon-information);
 }
 
 /* The start at a place: what to do, the composer of a session not made yet, what it starts with under it. */
@@ -348,4 +346,12 @@
 
 .whereSearch {
 	padding: var(--semantic-dimension-border-width-focus-halo);
+}
+
+/* Things · N's popover in a session's header (session-things.tsx). */
+.thingsPopup {
+	inline-size: min(22rem, 90vw);
+	max-block-size: min(28rem, 70vh);
+	overflow-y: auto;
+	padding: var(--semantic-dimension-space-padding-x-small);
 }

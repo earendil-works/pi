@@ -1,16 +1,16 @@
-// The side pane's page tests' world and tools (`side-pane.test.ts` on a desktop, `side-sheet.test.ts` on a phone): the
-// coding world with `test/plugins/coding-side`'s entries, its page recording history; an entry the owner's single-file
-// plugin adds and removes; the addresses, the history moves and the pane's waits; the divider's width, its storage
-// writes and touches; the drawer's name and its panel's tab.
+// The session area's page tests' world and tools (`session-area.test.ts` on a desktop, `session-strip.test.ts` on a
+// phone): the coding world with `test/plugins/coding-side`'s entries and cards, its page recording history; notes made
+// in Deploy fix; an entry the owner's single-file plugin adds and removes; the addresses, the history moves, the area's
+// groups and waits; the stored area's record.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, NotesKind, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { OpenedPage, Viewport } from "@earendil-works/p4/v1/testing";
+import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { type HistoryMove, historyMoves, pathTo, recordHistory } from "../../things/test/test-app-page.ts";
-import { SIDE_WIDTH_KEY } from "../side-width.ts";
-import { type CodingWorld, codingWorld } from "./world.ts";
+import { BY, type CodingWorld, codingWorld } from "./world.ts";
 
 /** The side entries and the card that opens one. */
 export const SIDE = "test/plugins/coding-side";
@@ -23,11 +23,12 @@ export const GONE = "gone-side.pane";
 
 /** A side entry, as the owner's single-file plugin a case writes and removes (titled with a built-in's text). */
 export const GONE_PLUGIN = `import { defineFacet } from "@earendil-works/p4/v1";
-import { DescriptionIcon, SessionParts, sidePart } from "@earendil-works/p4/v1/web";
+import { DescriptionIcon, plugin, SessionParts, sidePart } from "@earendil-works/p4/v1/web";
+const GONE = plugin("gone-side").sidePart<undefined>("pane");
 export default defineFacet((_host, self) => {
 	self.contribute(SessionParts, [
 		sidePart({
-			part: "${GONE}",
+			token: GONE,
 			title: { namespace: "p4.transcript", key: "sessionView", params: [] },
 			Icon: DescriptionIcon,
 			component: () => <div data-side-entry="gone" />,
@@ -67,12 +68,39 @@ export function visible(page: OpenedPage, selector: string): Promise<boolean> {
 	);
 }
 
-/**
- * Waits until the side pane, or its sheet, is drawn for good (a sheet slides in, its bar lays out its tabs), so a click
- * lands on what it aims at.
- */
-export function settledPane(page: OpenedPage): Promise<void> {
-	return page.browser.settled("[data-coding-side], [data-coding-side-sheet]");
+/** Waits until the session's area is drawn for good (its panes laid out), so a click lands on what it aims at. */
+export function settledArea(page: OpenedPage): Promise<void> {
+	return page.browser.settled("[data-coding-area]");
+}
+
+/** The number of groups in the session's area (a desktop's panes). */
+export function groups(page: OpenedPage): Promise<number> {
+	return page.browser.evaluate(`document.querySelectorAll("[data-coding-area] [data-pane-group]").length`);
+}
+
+/** The pane id of thing `thing` in the area. */
+export function thingPane(thing: ThingId): string {
+	return `thing:${thing}`;
+}
+
+/** The pane id of side entry `part` in the area. */
+export function sidePane(part: string): string {
+	return `side:${part}`;
+}
+
+/** Makes notes named `name` in Deploy fix: its id. */
+export function makeNotes(w: CodingWorld, name: string): Promise<ThingId> {
+	return w.store((store, ctx) =>
+		store.make({ kind: NotesKind.name, workspace: w.deployFix, name, input: {}, by: BY }, ctx),
+	);
+}
+
+/** Writes a finished call of the test cards' tool `tool` with `what` into Deploy fix's conversation. */
+export function writeCall(w: CodingWorld, tool: "side_open" | "thing_open", what: string): Promise<void> {
+	return w.page.server.host.root(async (ctx) => {
+		const answer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
+		await answer.call({ tool, what, result: "ok" }, ctx);
+	}, context);
 }
 
 /** Waits until `selector` matches nothing. */
@@ -81,7 +109,7 @@ export function gone(page: OpenedPage, selector: string): Promise<void> {
 }
 
 /** The coding world at `viewport` with the side entries, its page recording history, open at Deploy fix's `piece`. */
-export async function sideWorld(
+export async function areaWorld(
 	viewport: Viewport,
 	piece: readonly string[] = [],
 	options: { readonly plugins?: readonly string[]; readonly scheme?: "light" | "dark" } = {},
@@ -90,7 +118,7 @@ export async function sideWorld(
 		viewport,
 		options.scheme ?? "light",
 		"owner",
-		[SIDE, ...(options.plugins ?? [])],
+		[SIDE, ANSWER, ...(options.plugins ?? [])],
 		NO_FILES,
 	);
 	const deployFix = [w.pi, w.p3, w.deployFix];
@@ -139,61 +167,8 @@ export function noErrors(w: CodingWorld): void {
 	assert.deepEqual(w.page.server.errors, []);
 }
 
-/** The divider's value: the pane's width in percent. */
-export const WIDTH = `document.querySelector("[data-coding-side-divider]")?.getAttribute("aria-valuenow")`;
-
-/**
- * A script for before the page loads: every write of the side pane's width is listed in `window.widthWrites`;
- * `refuse`: the storage then refuses it, as a full or private one does.
- */
-export function countWrites(refuse: boolean): string {
-	return `(() => {
-	window.widthWrites = [];
-	const real = Storage.prototype.setItem;
-	Storage.prototype.setItem = function (key, value) {
-		if (key !== ${JSON.stringify(SIDE_WIDTH_KEY)}) return real.call(this, key, value);
-		window.widthWrites.push(value);
-		if (${refuse}) throw new DOMException("full", "QuotaExceededError");
-		return real.call(this, key, value);
-	};
-})()`;
-}
-
-/** Sends a touch event with the contacts `points` (CDP: one event per contact that changed). */
-export async function touch(
-	page: OpenedPage,
-	type: "touchStart" | "touchMove" | "touchEnd",
-	points: readonly { readonly x: number; readonly y: number; readonly id: number }[],
-): Promise<void> {
-	await page.browser.call("Input.dispatchTouchEvent", { type, touchPoints: points });
-}
-
-/** An expression: the accessible name of the element `selector` matches, from its labelling elements or its label. */
-export function nameOf(selector: string): string {
-	return `(() => { const e = document.querySelector(${JSON.stringify(selector)});
-	const ids = e.getAttribute("aria-labelledby");
-	const by = ids === null ? [] : ids.split(" ").map((id) => document.getElementById(id)).filter((l) => l !== null);
-	return by.length > 0 ? by.map((l) => l.textContent).join(" ") : e.getAttribute("aria-label"); })()`;
-}
-
-/** An expression: the shown panel is tab `part`'s, each naming the other, and holds the shown entry. */
-export function tiedPanel(part: string): string {
-	return `(() => { const tab = document.querySelector("[data-coding-side-tab='${part}']");
-	const panel = document.querySelector("[data-coding-side-panel]");
-	return panel.getAttribute("role") === "tabpanel" && panel.dataset.codingSidePanel === "${part}"
-		&& tab.getAttribute("aria-controls") === panel.id && panel.getAttribute("aria-labelledby") === tab.id
-		&& panel.querySelector("[data-side-entry]") !== null; })()`;
-}
-
 /** Waits until `check` holds (what the page logs reaches the test as it comes), for at most five seconds. */
 export async function eventually(check: () => boolean): Promise<void> {
 	for (let tries = 0; tries < 200 && !check(); tries += 1) await new Promise((done) => setTimeout(done, 25));
 	assert.ok(check(), "the condition held in time");
-}
-
-/** Presses `key` in the focused element. */
-export async function press(page: OpenedPage, key: "ArrowLeft" | "ArrowRight"): Promise<void> {
-	const code = key === "ArrowLeft" ? 37 : 39;
-	for (const type of ["keyDown", "keyUp"])
-		await page.browser.call("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: code });
 }

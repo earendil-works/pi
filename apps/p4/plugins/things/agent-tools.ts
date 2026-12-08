@@ -48,6 +48,7 @@ import { unlessNotGiven } from "./get-thing.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { type LocateAnswer, NOT_ASKED } from "./locate.ts";
 import { messages } from "./messages.ts";
+import { openTool } from "./open-tool.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { removeTool } from "./remove-tool.ts";
 import { renameTool } from "./rename-tool.ts";
@@ -109,12 +110,14 @@ export function serveAgentTools(host: FacetHost<P4Principal>): void {
 				namespace: {
 					name: WORKSPACE_TOOLS,
 					description:
-						"What you can reach: things here and from above, and the workspaces you have a role in; renaming " +
-						"and removing them.",
+						"What you can reach: things here and from above, and the workspaces you have a role in; " +
+						"showing a thing to the person you work for; renaming the session, a place or a thing; removing a " +
+						"place or a thing.",
 				},
 				tools: [
 					things(sessionWorkspace(runtime.value.session)),
 					workspaces(),
+					openTool(sessionWorkspace(runtime.value.session)),
 					renameTool(sessionWorkspace(runtime.value.session)),
 					removeTool(sessionWorkspace(runtime.value.session)),
 				],

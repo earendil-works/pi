@@ -2492,6 +2492,74 @@ const AGENT_MAKE: readonly Mutation[] = [
 ];
 
 /** ERNDL-1547: the things plugin's extension for the agents (`agent-tools.ts`). */
+/** The agents' `open` (ERNDL-1314): its read check, its asker, and who gets its auto-open. */
+const OPEN: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1314: open refuses a thing the agents can't reach (nothing named)",
+		file: `${T}/open-tool.ts`,
+		find: "\tif (at !== undefined) return at;\n",
+		replace: "\treturn at ?? session;\n",
+		tests: [`${T}/test/open-tool.test.ts`],
+		fails: "is no thing you can reach",
+	},
+	{
+		rule: "ERNDL-1314: open finds a thing at its own place where the agents have a role",
+		file: `${T}/open-tool.ts`,
+		find: "const at = place === undefined ? undefined : await letInFrom(place.workspace.value, thing, ctx);",
+		replace: "const at = undefined;",
+		tests: [`${T}/test/open-tool.test.ts`],
+	},
+	{
+		rule: "ERNDL-1314: open shows only to a person who started the turn",
+		file: `${T}/open-tool.ts`,
+		find: 'if (author?.kind !== "person")',
+		replace: "if (author === undefined)",
+		tests: [`${T}/test/open-tool.test.ts`],
+	},
+	{
+		rule: "ERNDL-1314: the auto-open is the asker's alone",
+		file: `${T}/open-shown.ts`,
+		find: "|| reader !== asker) return;",
+		replace: ") return;",
+		tests: [`${T}/test/open-shown.test.ts`],
+	},
+	{
+		rule: "ERNDL-1314: the auto-open never takes the focus",
+		file: `${T}/open-shown.ts`,
+		find: "side.open(thing, { focus: false });",
+		replace: "side.open(thing);",
+		tests: [`${T}/test/open-shown.test.ts`],
+	},
+	{
+		rule: "ERNDL-1314: a call over when the transcript came is never told (a reload opens nothing)",
+		file: "plugins/transcript/arrivals.ts",
+		find: "if (slot.summary !== undefined || !this.#wanted(slot.name)) return;",
+		replace: "if (!this.#wanted(slot.name)) return;",
+		tests: ["plugins/transcript/test/arrivals.test.ts"],
+	},
+	{
+		rule: "ERNDL-1314: a call that failed is never told",
+		file: "plugins/transcript/arrivals.ts",
+		find: "if (!slot.summary.isError) this.#end(",
+		replace: "this.#end(",
+		tests: ["plugins/transcript/test/arrivals.test.ts"],
+	},
+	{
+		rule: "ERNDL-1314: a standalone tool's script call is a row of its own after the script",
+		file: "plugins/transcript/rows.ts",
+		find: "\t\tconst shown = this.#shownCalls(call);\n\t\tif (shown.length === 0) return;",
+		replace: "\t\tconst shown: readonly string[] = [];\n\t\tif (shown.length === 0) return;",
+		tests: ["plugins/transcript/test/rows.test.ts"],
+	},
+	{
+		rule: "ERNDL-1314: a steer within a turn doesn't take its author",
+		file: "plugins/transcript/rows.ts",
+		find: "\t\tif (!this.#atEdge) return;\n",
+		replace: "",
+		tests: ["plugins/transcript/test/rows.test.ts"],
+	},
+];
+
 /** The agents' `rename`: the Rename tick, a thing living at the place, the stand-in naming yielding. */
 const RENAME: readonly Mutation[] = [
 	{
@@ -5205,6 +5273,7 @@ const MUTATIONS: readonly Mutation[] = [
 	...GET_THING,
 	...AGENT_MAKE,
 	...AGENT_TOOLS,
+	...OPEN,
 	...RENAME,
 	...REMOVE,
 	{

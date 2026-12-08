@@ -109,9 +109,11 @@ app drawing the page.
   Read then set, two steps: an owner changing it in the very instant of the plugin's first start is out of scope.
 - **Desktop and phone.** From 48rem the rail is a sidebar; below, a left drawer that is a sheet
   ([page.md "Back and history"](page.md#back-and-history)), closed through the sheet when the viewport widens.
-- **A session's side pane** (the coding app's): the side entries of `SessionParts`, their open tab and piece in the
-  app's piece (`~side/<part>/…`); on a phone a sheet whose own entry alone names `~side`, every move inside it a
-  replace (target §20, "The session frame").
+- **A session's area** (the coding app's): the transcript and the views opened there (the side entries of
+  `SessionParts`, things) in the layout plugin's pane grid, stored per session with `useStoredGrid`, the focused view
+  and its piece in the app's piece (`~side/<part>/…`, `~thing/<thing>/…`); on a phone one view under a strip of chips,
+  Back from a view landing on Chat (target §20, "The session's area"). Another app keeps its own grids the same way:
+  `useStoredGrid(key)` per what it shows, dropping a key whose target it meets denied.
 
 ### Where a move goes
 
@@ -308,9 +310,9 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
   `coding/settings-model.ts`, `coding/fixtures/`.
 - Lists: `coding/rail-sections.tsx` (Active: a paged Selection, `openTarget` where the path is unknown; Places: the
   levels).
-- `coding/session-frame.tsx` (composer only with `send`; `SessionParts` picked by `session-parts.ts`); its side pane's
-  moves `coding/side-moves.ts` (a piece of the address on a desktop, the sheet's own entry on a phone, crossing
-  widths); `things/add-thing.tsx` (`AddThing`'s `added`: a late make opens nothing).
+- `coding/session-frame.tsx` (composer only with `send`; `SessionParts` picked by `session-parts.ts`); its area
+  `coding/area-grid.ts` (the stored area and the placement rule), `coding/area-moves.ts` (the address and history),
+  `coding/session-area.tsx` and `coding/session-strip.tsx` (desktop grid, phone strip); `things/add-thing.tsx` (`AddThing`'s `added`: a late make opens nothing).
 - Settings screens: `things/what-is-here.tsx` (the generic Settings' parts over `overrideStateOf`),
   `coding/settings-model.ts` (the coding sheet over the same rules), `coding/settings-sheet.tsx` (a route piece: desktop
   replaces, phone pushes).

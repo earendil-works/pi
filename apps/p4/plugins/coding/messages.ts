@@ -1,5 +1,5 @@
 // The coding plugin's texts people see (decision 65): the project kind's titles, the app's screens (start, project,
-// session frame, rail, its menu and dialogs, the settings sheet) and the refusals a person can cause. Imported by the
+// session frame and its area, rail, its menu and dialogs, the settings sheet) and the refusals a person can cause. Imported by the
 // kinds, the server and the page.
 
 import { codingPlugin } from "./plugin.ts";
@@ -107,7 +107,14 @@ export const messages = codingPlugin.messages({
 		removeConfirm: "Remove it? It is deleted.",
 		disclose: (name: string) => `Settings of ${name}`,
 		modelAndFolder: "Model and folder",
-		closeSide: "Close the side pane",
-		resizeSide: "Resize the side pane",
+		// A session's area: the transcript's name among its views, a view while its name loads, the phone's strip.
+		chat: "Chat",
+		loading: "Loading…",
+		views: "Views",
+		closeView: (view: string) => `Close ${view}`,
+		unseen: "New",
+		// Things · N in a session's header (`session-things.tsx`).
+		sessionThings: (count: number) => `Things · ${count}`,
+		sessionThingsTitle: "This session's things",
 	},
 });

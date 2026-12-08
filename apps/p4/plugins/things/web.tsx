@@ -4,7 +4,7 @@
 // sheet frame, a person's details, and the views' hosts `PageView` and `HostedView`), the views of persons and groups
 // (`p4.things.person`, `p4.things.group`: the person and group pages, target §10), and two page holds: the install's
 // default app (`DefaultApp`) held for the page's life, so home reads it without a fetch, and the page's view host bound
-// to what the page shows (`PageHostBinding`); and the cards of the agents' `rename` and `remove` tools.
+// to what the page shows (`PageHostBinding`); and the cards of the agents' `open`, `rename` and `remove` tools.
 
 import { DefaultApp, defineFacet, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 // `PageHostBinding` through `/v1/web`, not by path: the page's one view host, which every part's `useViewHost` reaches.
@@ -25,6 +25,7 @@ import {
 	AddThing,
 	AppCannotShow,
 	FromLabel,
+	HereRows,
 	HostedView,
 	Invite,
 	ManageDialog,
@@ -50,6 +51,8 @@ import { ManageDialog as ManageDialogView } from "./manage-dialog.tsx";
 import { MoveDialog as MoveDialogView } from "./move-dialog.tsx";
 import { MovedNotice as MovedNoticeView } from "./moved-notice.tsx";
 import { NewButton as NewButtonView } from "./new-button.tsx";
+import { OPEN_CARD } from "./open-card.tsx";
+import { OPEN_TOOL } from "./open-shown.ts";
 import { page } from "./page-messages.ts";
 import { servePageRegistries } from "./page-registries.ts";
 import { PageViewPart } from "./page-view.tsx";
@@ -65,6 +68,7 @@ import { Settings as SettingsView } from "./settings-view.tsx";
 import { ShareRows } from "./share-rows.tsx";
 import { FramedSheet } from "./sheet-frame.tsx";
 import { WhatIsHere as WhatIsHereView } from "./what-is-here.tsx";
+import { HereRowsView } from "./workspace-settings.tsx";
 
 export default defineFacet((host, self) => {
 	servePageRegistries(host, self, PlainMake);
@@ -88,10 +92,12 @@ export default defineFacet((host, self) => {
 		componentOf(MoveDialog, MoveDialogView),
 		componentOf(MovedNotice, MovedNoticeView),
 		componentOf(HostedView, HostedViewPart),
+		componentOf(HereRows, HereRowsView),
 		componentOf(PageView, PageViewPart),
 	]);
 	personView(self, { view: PersonView, title: page.message("personView"), View: PersonScreen });
 	groupView(self, { view: GroupView, title: page.message("groupView"), View: GroupScreen });
+	toolCard(self, OPEN_TOOL, OPEN_CARD);
 	toolCard(self, RENAME_TOOL, RENAME_CARD);
 	toolCard(self, REMOVE_TOOL, REMOVE_CARD);
 	pageHold(self, DefaultAppHold);

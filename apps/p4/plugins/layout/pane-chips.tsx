@@ -1,9 +1,9 @@
 // The pane layout below 48rem of the viewport (`PaneLayout`): one pane at a time under a row of Elanor chips, one per
-// open pane in the tree's order, the shown one marked and scrolled into view; a tap on a chip shows its pane (a focus
-// change: the host pushes it), its remove button closes it; the shown pane's header sits under the chips; a swipe
-// sideways on the pane goes to the neighbour. A swipe belongs to the innermost layout under the finger: one starting
-// inside a nested layout, or on an element taking its touches itself (a canvas), is never this layout's. The same tree
-// as the split form: a pane opened here shows in its group on a wider screen.
+// open pane in the tree's order (a new one with its dot), the shown one marked and scrolled into view; a tap on a chip
+// shows its pane (a focus change: the host pushes it), its remove button closes it; the shown pane's header sits under
+// the chips; a swipe sideways on the pane goes to the neighbour. A swipe belongs to the innermost layout under the
+// finger: one starting inside a nested layout, or on an element taking its touches itself (a canvas), is never this
+// layout's. The same tree as the split form: a pane opened here shows in its group on a wider screen.
 
 import { Chip } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/p4/v1/web";
@@ -11,6 +11,7 @@ import { type PointerEvent as ReactPointerEvent, type RefObject, useEffect, useR
 import type { PaneLayoutProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./pane-chips.module.css";
+import { Unseen } from "./tab-bar.tsx";
 import { activatePane, groupsOf, type PaneId, panesOf } from "./tree.ts";
 
 /** The phone's form of the layout, `root` being the layout's root element (its swipes' scope). */
@@ -54,6 +55,7 @@ export function PaneChips(props: PaneLayoutProps & { readonly root: RefObject<HT
 						>
 							{pane.title}
 						</Chip.Label>
+						<Unseen pane={pane} />
 						{pane.closable ? (
 							<Chip.Remove
 								aria-label={t("close", pane.title)}

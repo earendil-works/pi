@@ -2,12 +2,14 @@
 // or stepped (arrow keys) to resize; each group its tab bar (`tab-bar.tsx`), its active pane's header and its body. A
 // tab is dragged within its bar to reorder, onto another group's bar to move there, onto a group's body near an edge to
 // split that group on that side, onto its middle to move into it; the drop's place is previewed and a ghost follows the
-// pointer, Escape cancels. Drops land only on this layout's own groups (`dropAt` with this layout's root), so a drag
-// never crosses into a nested layout; a drag from outside (`startPaneDrag`) is previewed and taken where the host
-// accepts outside drops. Each group's active pane is rendered at one place for the layout's life (a portal
-// into its own element, which the group's body holds), so a pane whose group moves in the tree (the other side of its
-// split closed, a split around it) keeps its mounted view and state; switching a group's tab still mounts the other. The divider, the preview and the ghost's placement are design tokens over plain elements (not
-// in Elanor 0.1.3); the ghost itself is Elanor's chip.
+// pointer, Escape cancels. A group of one pane has no tabs: its bar is the pane's title, dragged as a tab is (none for
+// a pane alone in the layout that can't close: there is nowhere to drag it, nothing to close). Drops land only on this
+// layout's own groups (`dropAt` with this layout's root), so a drag never crosses into a nested layout; a drag from
+// outside (`startPaneDrag`) is previewed and taken where the host accepts outside drops. Each group's active pane is
+// rendered at one place for the layout's life (a portal into its own element, which the group's body holds), so a pane
+// whose group moves in the tree (the other side of its split closed, a split around it) keeps its mounted view and
+// state; switching a group's tab still mounts the other. The divider, the preview and the ghost's placement are design
+// tokens over plain elements (not in Elanor 0.1.3); the ghost itself is Elanor's chip.
 
 import { Chip } from "@earendil-works/elanor-react";
 import { createPortal, useMessages } from "@earendil-works/p4/v1/web";
@@ -34,7 +36,7 @@ import {
 	type Preview,
 } from "./pane-drag.ts";
 import styles from "./pane-splits.module.css";
-import { TabBar } from "./tab-bar.tsx";
+import { SoloBar, TabBar } from "./tab-bar.tsx";
 import {
 	activatePane,
 	groupOf,
@@ -262,7 +264,10 @@ function Divider(props: {
 	);
 }
 
-/** A group: its tab bar, its active pane's header and body, and the drop's preview while something is dragged over. */
+/**
+ * A group: its tab bar (a group of one pane: that pane's bar), its active pane's header and body, and the drop's preview
+ * while something is dragged over.
+ */
 function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }) {
 	const { group, shared } = props;
 	const target = shared.target?.paneGroup === group.paneGroup ? shared.target : undefined;
@@ -272,6 +277,12 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 		const latest = shared.latest.current;
 		latest.onChange(activatePane(latest.tree, pane));
 		latest.onFocus(pane);
+	};
+	const bar = {
+		insertAt: target?.kind === "tabs" ? target.index : undefined,
+		onClose: (panes: readonly PaneId[]) => shared.latest.current.onClose(panes),
+		onDrag: shared.startDrag,
+		onShow: show,
 	};
 	// The body holds its active pane's element (the pane's content is portalled into it from the layout's root).
 	const body = useRef<HTMLDivElement>(null);
@@ -285,14 +296,12 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 	}, [activePane, bodyOf]);
 	return (
 		<section className={styles.group} data-focused={focused ? "" : undefined} data-pane-group={group.paneGroup}>
-			<TabBar
-				group={group}
-				insertAt={target?.kind === "tabs" ? target.index : undefined}
-				onClose={(panes) => shared.latest.current.onClose(panes)}
-				onDrag={shared.startDrag}
-				onShow={show}
-				panes={shared.panes}
-			/>
+			{group.tabs.length > 1 ? (
+				<TabBar group={group} panes={shared.panes} {...bar} />
+			) : active === undefined || (shared.props.tree.kind === "group" && !active.closable) ? null : (
+				// One pane: its own bar, but for a pane alone in the layout that can't close (nothing to drag it to).
+				<SoloBar pane={active} {...bar} />
+			)}
 			{active?.header === undefined ? null : (
 				<div className={styles.header} data-pane-header={active.pane}>
 					{active.header}

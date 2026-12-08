@@ -36,14 +36,14 @@ import {
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { within } from "../../../test/until.ts";
 import { Project } from "../../coding/contract.ts";
-import { address, moved, settledPane, visible } from "../../coding/test/side-world.ts";
+import { address, moved, settledArea, visible } from "../../coding/test/area-world.ts";
 import { starterOpensWith } from "../../coding/test/starter-coding.ts";
 import { AgentStore } from "../../sessions/store.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { NO_PARENT } from "../../things/tables.ts";
 import { BY } from "../../things/test/kind-server.ts";
 import { at, historyMoves, recordHistory } from "../../things/test/test-app-page.ts";
-import { FILES_PANE } from "../contract.web.ts";
+import { FilesPane } from "../contract.web.ts";
 
 /** Writes a finished tool call into a session's conversation. */
 const ANSWER = "test/plugins/transcript-answer";
@@ -127,7 +127,7 @@ async function filesWorld(viewport: Viewport, start: Start = "at"): Promise<File
 }
 
 /** The pane's piece for `path` on This device. */
-const piece = (w: FilesWorld, path: string) => ["~side", FILES_PANE, w.device, ...path.split("/").filter(Boolean)];
+const piece = (w: FilesWorld, path: string) => ["~side", FilesPane.part, w.device, ...path.split("/").filter(Boolean)];
 
 /** Waits until the pane shows `path`. */
 const showing = (w: FilesWorld, path: string) =>
@@ -192,15 +192,15 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			const { page } = w;
 			await page.open(address(w.path));
 			let seen = (await historyMoves(page)).length;
-			await page.browser.click(`[data-coding-side-toggle='${FILES_PANE}']`);
-			await at(page, address(w.path, ["~side", FILES_PANE]));
+			await page.browser.click(`[data-coding-side-toggle='${FilesPane.part}']`);
+			await at(page, address(w.path, ["~side", FilesPane.part]));
 			await showing(w, w.dir);
 			seen = await moved(page, seen, ["pushState"], "the toggle opens the pane");
-			await settledPane(page);
+			await settledArea(page);
 			await page.browser.click(`[data-files-entry="src"]`);
 			await at(page, address(w.path, piece(w, join(w.dir, "src"))));
 			seen = await moved(page, seen, ["pushState"], "a folder is a step");
-			await settledPane(page);
+			await settledArea(page);
 			await page.browser.click(`[data-files-entry="app.ts"]`);
 			await at(page, address(w.path, piece(w, join(w.dir, "src", "app.ts"))));
 			await text(w, "export const app = 1;");
@@ -210,7 +210,7 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			await page.browser.back();
 			await at(page, address(w.path, piece(w, join(w.dir, "src"))));
 			await showing(w, join(w.dir, "src"));
-			await settledPane(page);
+			await settledArea(page);
 			await page.browser.click(`[data-files-step=${JSON.stringify(w.dir)}]`);
 			await at(page, address(w.path, piece(w, w.dir)));
 			await showing(w, w.dir);
@@ -259,7 +259,7 @@ describe("the Files pane's start without a location", { skip: BROWSER_SKIP }, ()
 	it("is This device's home folder", async () => {
 		const w = await filesWorld(DESKTOP, "nowhere");
 		try {
-			await w.page.open(address(w.path, ["~side", FILES_PANE]));
+			await w.page.open(address(w.path, ["~side", FilesPane.part]));
 			// The machine's home as its host gives it: the server's `home` (a folder in the test's own root).
 			await showing(w, await realpath(w.page.server.home));
 			noErrors(w);
@@ -271,7 +271,7 @@ describe("the Files pane's start without a location", { skip: BROWSER_SKIP }, ()
 	it("says so when the reader sees no This device", async () => {
 		const w = await filesWorld(DESKTOP, "hidden");
 		try {
-			await w.page.open(address(w.path, ["~side", FILES_PANE]));
+			await w.page.open(address(w.path, ["~side", FilesPane.part]));
 			await w.page.browser.wait(
 				`document.querySelector("[data-files-refused]")?.textContent === "No machine is available to you here."`,
 			);
@@ -387,9 +387,9 @@ describe("the Files pane on a phone", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { page } = w;
 			await page.open(address(w.path));
-			await page.browser.click(`[data-coding-side-toggle='${FILES_PANE}']`);
+			await page.browser.click(`[data-coding-side-toggle='${FilesPane.part}']`);
 			await showing(w, w.dir);
-			await settledPane(page);
+			await settledArea(page);
 			await page.browser.click(`[data-files-entry="a.txt"]`);
 			await at(page, address(w.path, piece(w, join(w.dir, "a.txt"))));
 			await text(w, "first line");

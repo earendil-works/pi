@@ -1,8 +1,10 @@
 // A tab group's bar from 48rem (`pane-splits.tsx`): Elanor's tabs, one per pane, the active one selected; each tab is
 // dragged to reorder, move or split (its drag begins here), closed by its × (Elanor's icon button), a middle click or
 // its context menu (Close, Close others, Close to the right, Close all: the group's tabs), and a bar wider than its
-// group scrolls, with "+n" listing the tabs out of sight (Elanor's menu) to show one. Closing asks the host
-// (`onClose`), which closes them and moves the history; its menus close when the page traverses (`usePopup`).
+// group scrolls, with "+n" listing the tabs out of sight (Elanor's menu) to show one. A group of one pane has no tabs:
+// its bar (`SoloBar`) is the pane's title, which drags it and takes a tab dropped on it, with its context menu (Close)
+// and ×. A pane new to the person (`Pane.unseen`) has a dot after its title. Closing asks the host (`onClose`), which
+// closes them and moves the history; its menus close when the page traverses (`usePopup`).
 
 import { Button, ContextMenu, IconButton, Menu, Tabs } from "@earendil-works/elanor-react";
 import { CloseIcon, ExpandMoreIcon, useMessages, usePopup } from "@earendil-works/p4/v1/web";
@@ -103,6 +105,7 @@ function PaneTab({
 				>
 					{tab.title}
 				</Tabs.Tab>
+				<Unseen pane={tab} />
 				{tab.closable ? (
 					<IconButton aria-label={t("close", tab.title)} data-pane-close={pane} onClick={() => onClose([pane])}>
 						<CloseIcon />
@@ -127,6 +130,68 @@ function PaneTab({
 			</ContextMenu.Portal>
 		</ContextMenu.Root>
 	);
+}
+
+/** What a group of one pane draws in place of its tabs: the pane, and where a tab dragged over it would drop. */
+export type SoloBarProps = Omit<TabBarProps, "group" | "panes"> & { readonly pane: Pane };
+
+/**
+ * The bar of a group of one pane: its title (a press focuses the pane, a drag moves it, a tab dropped on it joins the
+ * group), its dot while unseen, its context menu (Close) and ×; nothing to close for a pane the person can't close.
+ */
+export function SoloBar({ pane, insertAt, onShow, onClose, onDrag }: SoloBarProps) {
+	const { t } = useMessages(messages);
+	const popup = usePopup();
+	const insert = <span className={styles.insert} data-pane-insert="" />;
+	return (
+		<div className={styles.bar} data-pane-tabs="" data-pane-solo={pane.pane}>
+			{insertAt === 0 ? insert : null}
+			<ContextMenu.Root {...popup}>
+				<ContextMenu.Trigger render={<span className={styles.solo} data-active="" data-pane-tab={pane.pane} />}>
+					<Button
+						className={styles.soloTitle}
+						density="compact"
+						hierarchy="tertiary"
+						onAuxClick={(event) => {
+							if (event.button === MIDDLE && pane.closable) onClose([pane.pane]);
+						}}
+						onClick={() => onShow(pane.pane)}
+						onPointerDown={(event) => onDrag(pane.pane, event)}
+					>
+						{pane.title}
+					</Button>
+					<Unseen pane={pane} />
+				</ContextMenu.Trigger>
+				<ContextMenu.Portal>
+					<ContextMenu.Positioner>
+						<ContextMenu.Popup data-pane-menu={pane.pane}>
+							<ContextMenu.Item disabled={!pane.closable} onClick={() => onClose([pane.pane])}>
+								{t("closeTab")}
+							</ContextMenu.Item>
+						</ContextMenu.Popup>
+					</ContextMenu.Positioner>
+				</ContextMenu.Portal>
+			</ContextMenu.Root>
+			{insertAt !== undefined && insertAt >= 1 ? insert : null}
+			{pane.closable ? (
+				<IconButton
+					aria-label={t("close", pane.title)}
+					className={styles.soloClose}
+					data-pane-close={pane.pane}
+					onClick={() => onClose([pane.pane])}
+				>
+					<CloseIcon />
+				</IconButton>
+			) : null}
+		</div>
+	);
+}
+
+/** A pane's dot while it is new to the person, named for those who listen (no dot otherwise). */
+export function Unseen({ pane }: { readonly pane: Pane }) {
+	const { t } = useMessages(messages);
+	if (pane.unseen !== true) return null;
+	return <span aria-label={t("unseen")} className={styles.unseen} data-pane-unseen={pane.pane} role="img" />;
 }
 
 /** "+n": the tabs out of sight, one shown on a pick. */

@@ -2,20 +2,18 @@
 // from its make input and the nearest defaults, the machine rule at its make, the main area by focus (a thing with no
 // view its Settings face), the rail kept while the page loads, an archived focus shown in the app, an open dropped at
 // its entry's first departure, an app kept only at the address it drew, the drawer closed on widening, the registry's
-// slot rule and header order, the read mark written by the frame with the rise refusal taken as done, the frame's
-// Quote into its composer and neither a Quote nor a composer without Send, code mode's card with its result, the side
-// pane (a phone's moves inside the sheet replace, a pasted link's pane opens as the sheet, widening keeps the pane, a
-// gone entry's tab gives way at its kept piece, the last one going closes the pane, a part contributed twice kept once,
-// `~side` written once the sheet opened and nothing left waiting by a refused one, an open clearing `~side` under the
-// sheet, a denied session releasing the sheet, `~side` with no session focused falling back, the drawer named and the
-// panel tied to its tab, a drag of one pointer storing once), a picked machine kept when its row goes, the project's
-// make form; and ERNDL-1503 step 4b's ("4b ..."): the rail's model
-// (levels, things, switches, links under Opens with, the menu table, + New and ⚙), the registries' composition, the
-// settings sheet's model (levels, claims, override sections, an unknown section), one-per-place state, the route's
-// section id, the starter pass, the rail's root at home, the sheet's route moves, the rail's holds and its rows' cost;
-// and ERNDL-1438's: a folder picked fills the project's field, This device left out of its input and listed once.
-// Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
-// test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/coding/test/mutations.ts
+// slot rule and header order, the read mark written by the frame with the rise refusal taken as done, the frame's Quote
+// into its composer and neither a Quote nor a composer without Send, code mode's card with its result, a part
+// contributed twice kept once, the session's area (ERNDL-1314: the placement rule, a drag's last group, the agent's
+// open moving no history, a phone's Back to Chat, a session met archived dropping its stored area, a one-view pane's
+// bar), a picked machine kept when its row goes, the project's make form; and ERNDL-1503 step 4b's ("4b ..."): the
+// rail's model (levels, things, switches, links under Opens with, the menu table, + New and ⚙), the registries'
+// composition, the settings sheet's model (levels, claims, override sections, an unknown section), one-per-place state,
+// the route's section id, the starter pass, the rail's root at home, the sheet's route moves, the rail's holds and its
+// rows' cost; and ERNDL-1438's: a folder picked fills the project's field, This device left out of its input and
+// listed once. Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not
+// by `npm test`:
+//   node --conditions=source --disable-warning=ExperimentalWarning plugins/coding/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
 
@@ -23,8 +21,9 @@ const C = "plugins/coding";
 const PROJECT = [`${C}/test/project.test.ts`];
 const APP = [`${C}/test/coding-app.test.ts`];
 const FRAME = [`${C}/test/session-frame.test.ts`];
-const SIDE_PANE = [`${C}/test/side-pane.test.ts`];
-const SIDE_SHEET = [`${C}/test/side-sheet.test.ts`];
+const AREA_GRID = [`${C}/test/area-grid.test.ts`];
+const AREA = [`${C}/test/session-area.test.ts`];
+const STRIP = [`${C}/test/session-strip.test.ts`];
 const MODEL = [`${C}/test/rail-model.test.ts`];
 const SETTINGS_MODEL = [`${C}/test/settings-model.test.ts`];
 const SECTION_VIEW = [`${C}/test/settings-section-view.test.ts`];
@@ -298,119 +297,69 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "each part once",
 	},
 	{
-		rule: "on a phone an entry's go replaces the sheet's entry, keeping the sheet",
-		file: `${C}/side-moves.ts`,
-		find: 'if (how === "push" && !narrow) route.go(sideOf(shown.part), piece);',
-		replace: 'if (how === "push") route.go(sideOf(shown.part), piece);',
-		tests: SIDE_SHEET,
-		fails: `document.querySelector("[data-side-page='start-next']") !== null`,
-	},
-	{
-		rule: "a pasted link's pane opens on a phone as the sheet",
-		file: `${C}/side-moves.ts`,
-		find: "openSheet(value.part, inner);",
+		rule: "ERNDL-1314: a view opens into the group that last took one",
+		file: `${C}/area-grid.ts`,
+		find: "groups.find((group) => group.paneGroup === grid.lastThing) ??",
 		replace: "",
-		tests: SIDE_SHEET,
-		fails: `document.querySelector("[data-coding-side-sheet] [data-side-page='p2']") !== null`,
+		tests: AREA_GRID,
+		fails: "the next view where the last one landed",
 	},
 	{
-		rule: "widening keeps the side pane open",
-		file: `${C}/side-moves.ts`,
-		find: 'sheet.close();\n\t\tif (value.kind === "side") route.replace(value, inner);',
-		replace: "sheet.close();",
-		tests: SIDE_SHEET,
-		fails: `~side/p4-test-coding-side.notes/start-next?app=p4.coding.app"`,
+		rule: "ERNDL-1314: the first view splits off to the transcript's right, the transcript keeping 60 %",
+		file: `${C}/area-grid.ts`,
+		find: "? firstSplit(openPane(grid.tree, pane, TRANSCRIPT))",
+		replace: "? openPane(grid.tree, pane, TRANSCRIPT)",
+		tests: AREA_GRID,
+		fails: "the transcript keeps 60 %",
 	},
 	{
-		rule: "the tab of an entry whose plugin went gives way to the first remaining one",
-		file: `${C}/side-moves.ts`,
-		find: "const next = kept.last === missing ? entries[0] : undefined;",
-		replace: "const next = kept.last === missing ? undefined : undefined;",
-		tests: SIDE_PANE,
-		fails: `document.querySelector("[data-side-page='start-next']") !== null`,
+		rule: "ERNDL-1314: an open without the focus leaves the focused group's shown tab",
+		file: `${C}/area-grid.ts`,
+		find: "options.focus || into.paneGroup !== options.focusedGroup",
+		replace: "true",
+		tests: AREA_GRID,
+		fails: "the shown tab stays",
 	},
 	{
-		rule: "the remaining tab takes the gone one's place at its kept piece",
-		file: `${C}/side-moves.ts`,
-		find: "route.replace(sideOf(next.part), kept.pieces.get(next.part) ?? []);",
-		replace: "route.replace(sideOf(next.part), []);",
-		tests: SIDE_PANE,
-		fails: `document.querySelector("[data-side-page='start-next']") !== null`,
+		rule: "ERNDL-1314: a view dragged into a group makes it the one that last took a view",
+		file: `${C}/area-grid.ts`,
+		find: "lastThing: moved?.paneGroup ?? grid.lastThing",
+		replace: "lastThing: grid.lastThing",
+		tests: AREA_GRID,
+		fails: "the drop's group took the last view",
 	},
 	{
-		rule: "the last entry going closes the phone's sheet (it goes back)",
-		file: `${C}/side-moves.ts`,
-		find: "else if (sheet.isOpen(SHEET)) {",
-		replace: "else if (false) {",
-		tests: SIDE_PANE,
-		fails: "the last entry's close",
+		rule: "ERNDL-1314: an open without the focus moves no history",
+		file: `${C}/area-moves.ts`,
+		find: "if (options?.focus !== false) {",
+		replace: "if (true) {",
+		tests: AREA,
+		fails: "no history step",
 	},
 	{
-		rule: "the phone's sheet's `~side` is written once that sheet has opened",
-		file: `${C}/side-moves.ts`,
-		find: "\t\tsheet.open(SHEET, { ended });",
-		replace: "\t\tsheet.open(SHEET, { ended });\n\t\troute.replace(sideOf(part), piece);",
-		tests: SIDE_SHEET,
-		fails: "the close, then the open",
+		rule: "ERNDL-1314: on a phone a move between two views replaces, so Back lands on Chat",
+		file: `${C}/area-moves.ts`,
+		find: "const between = narrow && focused !== TRANSCRIPT && view !== undefined;",
+		replace: "const between = false;",
+		tests: STRIP,
+		fails: "a view to another: a replace",
 	},
 	{
-		rule: "an open whose sheet was refused leaves nothing waiting",
-		file: `${C}/side-moves.ts`,
-		find: "if (pending.current === asked) pending.current = undefined;",
-		replace: "",
-		tests: SIDE_SHEET,
-		fails: `document.querySelector("[data-coding-side-sheet] [data-side-entry='notes']") !== null`,
-	},
-	{
-		rule: "an open on a phone clears `~side` from the entry under the sheet",
-		file: `${C}/side-moves.ts`,
-		find: 'if (route.value.kind === "side") route.replace(MAIN);',
-		replace: "",
-		tests: SIDE_SHEET,
-		// One path for every open: a pasted link's (its case fails first) and a toggle's from an older desktop entry.
-		fails: "a pasted link's pane on a phone",
-	},
-	{
-		rule: "a denied session's frame releases its side pane's sheet",
+		rule: "ERNDL-1314: a session met archived drops its stored area",
 		file: `${C}/session-frame.tsx`,
-		find: 'if (held.kind === "denied") return <Empty data="not-available" text={t("notAvailable")} />;',
-		replace:
-			'if (held.kind === "denied") return (<><Empty data="not-available" text={t("notAvailable")} />{parts === undefined ? null : <div hidden><FrameBody held={held} parts={parts} route={route} session={session} sideWidth={sideWidth} /></div>}</>);',
-		tests: SIDE_SHEET,
-		fails: `document.querySelector("[data-coding-side-sheet]") === null`,
+		find: "if (denied) drop();",
+		replace: "if (false) drop();",
+		tests: AREA,
+		// The wait for the record to go, which never ends.
+		fails: "p4.coding.session",
 	},
 	{
-		rule: "`~side` falls back where no session is focused",
-		file: `${C}/coding-app.tsx`,
-		find: "if (straySide) route.replace(MAIN);",
-		replace: "if (false) route.replace(MAIN);",
-		tests: SIDE_PANE,
-		// The page still at the address it was given, where the fallback's wait stopped.
-		fails: "/-/~side/example.pane, screenshot",
-	},
-	{
-		rule: "the phone's drawer is named by its shown entry, also with tabs",
-		file: `${C}/side-pane.tsx`,
-		find: "aria-label={text(props.shown.title)}\n\t\t\t\t\t\tclassName={styles.sideSheet}",
-		replace: "className={styles.sideSheet}",
-		tests: SIDE_SHEET,
-		fails: "the drawer's name",
-	},
-	{
-		rule: "the shown entry is its tab's panel",
-		file: `${C}/side-pane.tsx`,
-		find: "<Tabs.Panel className={styles.sideBody} data-coding-side-panel={shown.part} value={shown.part}>\n\t\t\t\t{entry}\n\t\t\t</Tabs.Panel>",
-		replace: "<div className={styles.sideBody} data-coding-side-panel={shown.part}>\n\t\t\t\t{entry}\n\t\t\t</div>",
-		tests: SIDE_PANE,
-		fails: "the panel is the Notes tab's",
-	},
-	{
-		rule: "a drag follows one pointer and stores its width once",
-		file: `${C}/side-divider.tsx`,
-		find: "if (event.button !== 0 || dragging.current !== undefined) return;",
-		replace: "if (event.button !== 0) return;",
-		tests: SIDE_PANE,
-		fails: "one write, where it let go",
+		rule: "ERNDL-1314: a pane of one view has its bar, no tab strip",
+		file: "plugins/layout/pane-splits.tsx",
+		find: "{group.tabs.length > 1 ? (",
+		replace: "{group.tabs.length > 0 ? (",
+		tests: AREA,
+		fails: "its bar",
 	},
 	{
 		rule: "header items after the gear",
