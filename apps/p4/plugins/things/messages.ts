@@ -26,7 +26,6 @@ export const messages = thingsPlugin.messages({
 		tickMove: "Move",
 		tickHide: "Hide",
 		tickRename: "Rename",
-		tickManagePerson: "Remove and sign out",
 		tickShare: "Share",
 		tickSetHome: "Set the home for everyone",
 		tickChange: "Change members",

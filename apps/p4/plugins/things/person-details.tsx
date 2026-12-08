@@ -15,7 +15,7 @@ import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { type Joined, joinedBy, type PeopleTexts, useManagingWorkspace, usePeopleTexts } from "./people-lines.ts";
 import type { Person, PersonGroup } from "./person.ts";
-import { manageOf, PersonActs, PersonRoles, useSignInsByPerson } from "./person-manage.tsx";
+import { PersonActs, PersonRoles, useSignInsByPerson } from "./person-manage.tsx";
 import { RenameField } from "./rename-field.tsx";
 
 /** Person `person`'s details, for themself and the owners. */
@@ -79,7 +79,7 @@ function Details({ person }: { readonly person: Reference<typeof Person> }) {
 	return (
 		<Stack data-things-person-details={info.person} gap="medium">
 			<NamePart person={person} />
-			{managing ? <Managed groups={groupsPart} id={info.person} person={person} /> : groupsPart}
+			{managing ? <Managed groups={groupsPart} id={info.person} /> : groupsPart}
 		</Stack>
 	);
 }
@@ -89,15 +89,7 @@ function Details({ person }: { readonly person: Reference<typeof Person> }) {
  * with End sign-ins and Remove from this Pi for a person who is no owner, from their row of `AllPeople` (held while
  * shown) and `PeopleSignIns` (`person-manage.tsx`).
  */
-function Managed({
-	person,
-	id,
-	groups,
-}: {
-	readonly person: Reference<typeof Person>;
-	readonly id: PersonId;
-	readonly groups: ReactNode;
-}) {
+function Managed({ id, groups }: { readonly id: PersonId; readonly groups: ReactNode }) {
 	const { t } = useMessages(page);
 	const listed = useAllPeople();
 	const signIns = useSignInsByPerson();
@@ -115,7 +107,7 @@ function Managed({
 			{groups}
 			{row === undefined ? null : (
 				<section className={`${styles.part} ${styles.wide}`} data-things-person-acts={id}>
-					<PersonActs manage={manageOf(person)} row={row} signIns={signIns.get(id)} />
+					<PersonActs row={row} signIns={signIns.get(id)} />
 				</section>
 			)}
 		</>

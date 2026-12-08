@@ -30,7 +30,6 @@ import {
 	useAllInviteLinks,
 	useAllPeople,
 	useMessages,
-	usePerson,
 	useViewHost,
 	useWorkspace,
 	ValueRow,
@@ -41,7 +40,7 @@ import { useDialog } from "./dialog.ts";
 import styles from "./link-rows.module.css";
 import { GoneCloses, LinkRowView, LinkSheet } from "./link-rows.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
-import { manageOf, PersonManageRows, useSignInsByPerson } from "./person-manage.tsx";
+import { PersonManageRows, useSignInsByPerson } from "./person-manage.tsx";
 
 /** "All people ›": everyone in the Pi, in a sheet. */
 export function AllPeopleRow() {
@@ -135,7 +134,7 @@ function PersonRowView({
 
 /**
  * A person's sheet over their live row (`undefined` once they are gone: removed here or elsewhere; the sheet closes):
- * their rows for an owner (`PersonManageRows`), holding `Person` for its `manage` ticks.
+ * their rows for an owner (`PersonManageRows`).
  */
 function PersonSheet({
 	row,
@@ -151,7 +150,6 @@ function PersonSheet({
 	const [last, setLast] = useState(row);
 	if (row !== undefined && row !== last) setLast(row);
 	const shown = row ?? last;
-	const manage = manageOf(usePerson(shown?.person));
 	if (shown === undefined) return null;
 	return (
 		<RowSheet
@@ -172,7 +170,7 @@ function PersonSheet({
 			{({ close }) => (
 				<>
 					<GoneCloses close={close} gone={row === undefined} />
-					<PersonManageRows manage={manage} row={shown} signIns={signIns} />
+					<PersonManageRows row={shown} signIns={signIns} />
 				</>
 			)}
 		</RowSheet>

@@ -429,7 +429,10 @@ export const AllGroups = thingsPlugin.remote("all-groups", {
 
 /**
  * Every person in the Pi, for its owners (target §10, §20 "This Pi": All people): whole and live, each with their
- * roles by place and their groups (sign-ins are the sign-in plugin's: `PeopleSignIns`).
+ * roles by place and their groups (sign-ins are the sign-in plugin's: `PeopleSignIns`); and the owners' acts on a
+ * person who is no owner (the caller included: an owner is never removed or signed out here), checked again at the
+ * write's turn. They are this object's, not `Person`'s: removing a person ends every hold of them, so a call over one
+ * could not answer.
  */
 export const AllPeople = thingsPlugin.remote("all-people", {
 	version: 1,
@@ -437,6 +440,16 @@ export const AllPeople = thingsPlugin.remote("all-people", {
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(PiPersonRow) },
+	methods: {
+		/**
+		 * Removes `person` from the Pi in one commit: every role row and group membership naming them, their marks and the
+		 * invite links they made go with them, and their sign-ins end; the rows they set for others, the things and
+		 * sessions they made and whom they brought in stay.
+		 */
+		removePerson: method(obj({ person: PersonId })),
+		/** Ends every sign-in of `person` (their links close); they stay a person and may sign in again by a link. */
+		endSignIns: method(obj({ person: PersonId })),
+	},
 });
 
 /**

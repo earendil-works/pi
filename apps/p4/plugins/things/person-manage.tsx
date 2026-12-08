@@ -2,12 +2,13 @@
 // person's sheet in All people (`PersonManageRows`) and, roles and acts, of their page for an owner (`PersonRoles`,
 // `PersonActs`; the page lists their groups itself). Their roles by place (from `AllPeople`'s row), each
 // opening a question that removes that role through the place's Share (they stay in the Pi); their groups, each
-// opening the group's page; their sign-ins in a few words (`PeopleSignIns`); then, for a person who is no owner
-// (`Person`'s tick `manage`), End sign-ins and Remove from this Pi last in the danger colour, each through a question
-// saying what it does. An owner's rows show the same, without the acts.
+// opening the group's page; their sign-ins in a few words (`PeopleSignIns`); then, for a person who is no owner, End
+// sign-ins and Remove from this Pi last in the danger colour (`AllPeople`'s methods: a call over the person's own
+// `Person` could not answer once the removal ends every hold of them), each through a question saying what it does.
+// An owner's rows show the same, without the acts.
 
-import type { PersonSignIns, PiPersonRow, Reference, WithTicks } from "@earendil-works/p4/v1";
-import { PeopleSignIns, type PersonId, withTicks } from "@earendil-works/p4/v1";
+import type { PersonSignIns, PiPersonRow } from "@earendil-works/p4/v1";
+import { AllPeople, PeopleSignIns, type PersonId, withTicks } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	RowHeading,
@@ -22,16 +23,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";
 import { page, RUNG_WORD } from "./page-messages.ts";
-import type { Person } from "./person.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
-
-/** What an owner may do with a person who is no owner: remove them, end their sign-ins. */
-export type ManageTicks = WithTicks<typeof Person, ["manage"]>;
-
-/** The held person's `manage` ticks, when the reader holds them (an owner, on a person who is no owner). */
-export function manageOf(person: Reference<typeof Person> | undefined): ManageTicks | undefined {
-	return withTicks(person, "manage");
-}
 
 /** Every person's sign-ins by person (`PeopleSignIns`, live, owners only); empty until it is there. */
 export function useSignInsByPerson(): ReadonlyMap<PersonId, PersonSignIns> {
@@ -43,7 +35,7 @@ export function useSignInsByPerson(): ReadonlyMap<PersonId, PersonSignIns> {
 type RoleRow = PiPersonRow["roles"][number];
 
 /** The rows of `row`'s person in their sheet (see the file's head): roles, groups, sign-ins and acts. */
-export function PersonManageRows(props: PersonPartProps & { readonly manage: ManageTicks | undefined }) {
+export function PersonManageRows(props: PersonPartProps) {
 	const { t } = useMessages(page);
 	return (
 		<>
@@ -116,12 +108,15 @@ function PersonGroups({ row }: { readonly row: PiPersonRow }) {
 }
 
 /**
- * The person's sign-ins in a few words, then for a person who is no owner End sign-ins and Remove from this Pi, each
- * through its question; an owner's a line saying neither is offered.
+ * The person's sign-ins in a few words, then for a person who is no owner End sign-ins and Remove from this Pi
+ * (`AllPeople`'s, the owners' object), each through its question; an owner's a line saying neither is offered.
  */
-export function PersonActs({ row, signIns, manage }: PersonPartProps & { readonly manage: ManageTicks | undefined }) {
+export function PersonActs({ row, signIns }: PersonPartProps) {
 	const { t } = useMessages(page);
 	const [asking, setAsking] = useState<"end" | "remove" | undefined>(undefined);
+	const owners = useHeld(AllPeople, {});
+	const manage = row.owner ? undefined : owners;
+	const person = { person: row.person };
 	return (
 		<>
 			<RowList>
@@ -152,7 +147,7 @@ export function PersonActs({ row, signIns, manage }: PersonPartProps & { readonl
 					act={t("endSignInsAct")}
 					data={{ "data-things-end-sign-ins": row.person }}
 					onClose={() => setAsking(undefined)}
-					onConfirm={(ctx) => manage.endSignIns(ctx)}
+					onConfirm={(ctx) => manage.endSignIns(person, ctx)}
 					text={t("endSignInsText", row.name)}
 					title={t("endSignInsTitle", row.name)}
 				/>
@@ -162,7 +157,7 @@ export function PersonActs({ row, signIns, manage }: PersonPartProps & { readonl
 					act={t("removeAct")}
 					data={{ "data-things-remove-person": row.person }}
 					onClose={() => setAsking(undefined)}
-					onConfirm={(ctx) => manage.removePerson(ctx)}
+					onConfirm={(ctx) => manage.removePerson(person, ctx)}
 					text={t("removeFromPiText", row.name)}
 					title={t("removeFromPiTitle", row.name)}
 				/>
