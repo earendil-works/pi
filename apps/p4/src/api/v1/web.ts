@@ -379,6 +379,7 @@ export {
 	workspaceView,
 } from "../../../plugins/things/contract.web.ts";
 export {
+	type ArrivedCall,
 	type CallStatus,
 	type CardArgs,
 	type CardCall,

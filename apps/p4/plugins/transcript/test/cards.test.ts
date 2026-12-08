@@ -28,6 +28,7 @@ const call = (settled?: EntryRecord, name = "bash"): CallRef => ({
 	args: { command: "ls" },
 	entry: {} as EntryRecord,
 	result: settled,
+	turn: undefined,
 });
 
 describe("a call's status", () => {

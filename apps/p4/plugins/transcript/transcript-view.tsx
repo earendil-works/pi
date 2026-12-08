@@ -2,21 +2,31 @@
 // list. It holds the conversation's feed through `useHeld` (the composer shares the same reference), takes the page's
 // model of it (the transcript Durable gives, the live slices), and builds the committed rows only when the items change
 // (a commit, a page), the live tail only when its rows come or go. It reports the newest answer shown (`onShown`) and
-// writes no read mark. Without Read it says so; while the feed loads, a skeleton.
+// writes no read mark; it tells the cards with `arrived` of their calls that end while it is shown (`arrivals.ts`).
+// Without Read it says so; while the feed loads, a skeleton.
 
 import { Message, Prose, SkeletonText, Text } from "@earendil-works/elanor-react";
-import { AgentConversation, type ConversationKey, type SessionId, withTicks } from "@earendil-works/p4/v1";
+import {
+	AgentConversation,
+	type ConversationKey,
+	type SessionId,
+	type TableItem,
+	withTicks,
+} from "@earendil-works/p4/v1";
 import {
 	type AssistantMessage,
 	useHeld,
 	useLive,
+	useMe,
 	useMessages,
 	usePageState,
 	useRefState,
+	useRegistry,
 } from "@earendil-works/p4/v1/web";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { Arrivals } from "./arrivals.ts";
 import { answerOf, contentOf, imagesOf, saidOf, textOf } from "./content.ts";
-import type { Quote, TranscriptProps } from "./contract.web.ts";
+import { type Quote, type ToolCardEntry, ToolCards, type TranscriptProps, useSessionSide } from "./contract.web.ts";
 import type { ConversationModel, ConversationModels, FeedRef } from "./conversation-model.ts";
 import type { Estimable, RowEstimator } from "./list/estimate.ts";
 import type { KeptHeights } from "./list/heights.ts";
@@ -27,7 +37,7 @@ import { messages } from "./messages.ts";
 import { transcriptPlugin } from "./plugin.ts";
 import { RowCache } from "./row-cache.ts";
 import { RowView } from "./rows/row-view.tsx";
-import { type AnyRow, CallCache, committedRows, type Row, type TailRow, tailRows } from "./rows.ts";
+import { type AnyRow, CallCache, type CallRef, committedRows, type Row, type TailRow, tailRows } from "./rows.ts";
 import { SendersContext, useSenders } from "./senders.ts";
 import { ShownTracker } from "./shown.ts";
 import styles from "./transcript.module.css";
@@ -122,6 +132,9 @@ function Loading() {
 /** No activity opened. */
 const NO_OPEN: ReadonlySet<string> = new Set();
 
+/** No standalone tools. */
+const NO_TOOLS: ReadonlySet<string> = new Set();
+
 const OPEN = transcriptPlugin.id("open");
 
 /**
@@ -140,12 +153,15 @@ function Conversation(props: TranscriptProps & { readonly parts: TranscriptParts
 	const [open, setOpen] = usePageState(openKey(session, conversation), NO_OPEN);
 	const caches = useRef<{ rows: RowCache<Row>; calls: CallCache } | undefined>(undefined);
 	caches.current ??= { rows: new RowCache(), calls: new CallCache() };
+	const cards = useRegistry(ToolCards);
+	const standalone = useMemo(() => standaloneTools(cards), [cards]);
 	const committed = useMemo(
-		() => committedRows(items, open, caches.current!.rows, caches.current!.calls),
-		[items, open],
+		() => committedRows(items, open, caches.current!.rows, caches.current!.calls, standalone),
+		[items, open, standalone],
 	);
 	const keys = useMemo(() => new Set(committed.map((row) => row.key)), [committed]);
-	const tail = useTail(model.live, keys);
+	const tail = useTail(model.live, keys, standalone);
+	useArrivals(model, session, committed, cards);
 	const rows = useMemo<readonly AnyRow[]>(
 		() => (tail.length === 0 ? committed : [...committed, ...tail]),
 		[committed, tail],
@@ -225,19 +241,84 @@ function Conversation(props: TranscriptProps & { readonly parts: TranscriptParts
 	);
 }
 
+/** The names of the tools whose cards are `standalone`. */
+function standaloneTools(cards: ReadonlyMap<string, TableItem<ToolCardEntry>> | undefined): ReadonlySet<string> {
+	const names = [...(cards?.values() ?? [])].filter((item) => item.value.card.standalone === true);
+	return names.length === 0 ? NO_TOOLS : new Set(names.map((item) => item.value.tool));
+}
+
+/**
+ * Tells each card with `arrived` of its calls that end while this transcript is shown (`Arrivals`), with the reader and
+ * the session area around it, both read when a call ends.
+ */
+function useArrivals(
+	model: ConversationModel,
+	session: SessionId,
+	committed: readonly Row[],
+	cards: ReadonlyMap<string, TableItem<ToolCardEntry>> | undefined,
+): void {
+	const me = useMe();
+	const side = useSessionSide();
+	const latest = useRef({ me, side, cards });
+	latest.current = { me, side, cards };
+	const arrivals = useMemo(
+		() =>
+			new Arrivals(
+				session,
+				(tool) => latest.current.cards?.get(tool)?.value.card.arrived !== undefined,
+				(call) => {
+					const { me: reader, side: around, cards: now } = latest.current;
+					now?.get(call.name)?.value.card.arrived?.(call, {
+						reader: reader?.kind === "person" ? reader.person : undefined,
+						side: around,
+					});
+				},
+			),
+		[session],
+	);
+	useLayoutEffect(() => arrivals.refs(callsOf(committed)), [arrivals, committed]);
+	useEffect(() => {
+		const { live } = model;
+		// What is there when the transcript comes was never seen running.
+		arrivals.items(model.items());
+		arrivals.live(live.get("slots"), live.get("nested"));
+		const onLive = () => arrivals.live(live.get("slots"), live.get("nested"));
+		const stops = [
+			model.subscribe(() => arrivals.items(model.items())),
+			live.subscribe("slots", onLive),
+			live.subscribe("nested", onLive),
+		];
+		return () => {
+			for (const stop of stops) stop();
+		};
+	}, [model, arrivals]);
+}
+
+/** The committed rows' calls, by call id. */
+function callsOf(rows: readonly Row[]): ReadonlyMap<string, CallRef> {
+	const calls = new Map<string, CallRef>();
+	for (const row of rows) {
+		if (row.kind === "activity") for (const call of row.calls) calls.set(call.toolCall, call);
+		else if (row.kind === "call" || row.kind === "nested") calls.set(row.call.toolCall, row.call);
+	}
+	return calls;
+}
+
 /** The live tail's rows, a new array only when its rows come or go (not per token). */
-function useTail(live: LiveStore, committed: ReadonlySet<string>): readonly TailRow[] {
+function useTail(live: LiveStore, committed: ReadonlySet<string>, standalone: ReadonlySet<string>): readonly TailRow[] {
 	const previous = useRef<readonly TailRow[]>([]);
 	const subscribe = useCallback(
 		(listener: () => void) => {
-			const stops = (["answer", "queued", "compactions", "failure", "busy"] as const).map((key) =>
+			const keys = ["answer", "queued", "compactions", "failure", "busy"] as const;
+			// A running script's calls come and go with its nested slots: followed only where a tool is standalone.
+			const stops = (standalone.size === 0 ? keys : [...keys, "nested" as const]).map((key) =>
 				live.subscribe(key, listener),
 			);
 			return () => {
 				for (const stop of stops) stop();
 			};
 		},
-		[live],
+		[live, standalone],
 	);
 	return useSyncExternalStore(subscribe, () => {
 		const rows = tailRows(
@@ -247,8 +328,10 @@ function useTail(live: LiveStore, committed: ReadonlySet<string>): readonly Tail
 				failure: live.get("failure"),
 				compactions: live.get("compactions"),
 				queued: live.get("queued"),
+				nested: live.get("nested"),
 			},
 			committed,
+			standalone,
 			previous.current,
 		);
 		previous.current = rows;

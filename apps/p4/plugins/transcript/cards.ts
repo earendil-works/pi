@@ -76,7 +76,13 @@ export function callStatus(call: CallRef, slot: LiveSlot | undefined, busy: bool
 
 /** The call as its card's `describe`, `running` and `failure` get it. */
 export function cardCallOf(call: CallRef, status: CallStatus, session: SessionId): CardCall {
-	return { name: call.name, args: { kind: "object", value: call.args }, status, session };
+	return {
+		name: call.name,
+		args: { kind: "object", value: call.args },
+		status,
+		session,
+		...(call.turn === undefined ? {} : { turn: call.turn }),
+	};
 }
 
 /** The call as its card's `Result` and `Detail` get it: live fields from `slot`, settled ones from its result. */
@@ -98,7 +104,7 @@ export function toolCallOf(
 			...(slot?.details === undefined ? {} : { details: slot.details }),
 			images: [],
 			diagnostics: slot?.diagnostics ?? [],
-			...(nested === undefined ? {} : { calls: nested.map((each) => liveNested(each, session)) }),
+			...(nested === undefined ? {} : { calls: nested.map((each) => liveNested(each, card)) }),
 		};
 	}
 	const message = result.model?.[0] as unknown as ResultMessage;
@@ -116,7 +122,7 @@ export function toolCallOf(
 		...(message.details === undefined ? {} : { details: message.details }),
 		images: message.content.filter((part): part is ImageReference => part.type === "image"),
 		diagnostics,
-		...(listed === undefined ? {} : { calls: listed.map((each) => settledNested(each, call.toolCall, session)) }),
+		...(listed === undefined ? {} : { calls: listed.map((each) => settledNested(each, call.toolCall, card)) }),
 	};
 }
 
@@ -164,8 +170,8 @@ function diagnosticsOf(result: EntryRecord): readonly ToolDiagnostic[] {
 	return (result.data as { diagnostics?: readonly ToolDiagnostic[] } | undefined)?.diagnostics ?? [];
 }
 
-/** A running script's nested call from its slot. */
-function liveNested(slot: LiveNestedSlot, session: SessionId): NestedCall {
+/** A running script's nested call from its slot, in the script's turn (`script`'s session and turn). */
+export function liveNested(slot: LiveNestedSlot, script: Pick<CardCall, "session" | "turn">): NestedCall {
 	const status: CallStatus =
 		slot.summary !== undefined
 			? slot.summary.isError
@@ -178,22 +184,25 @@ function liveNested(slot: LiveNestedSlot, session: SessionId): NestedCall {
 		name: slot.name,
 		args: { kind: "object", value: slot.arguments as JsonObject },
 		status,
-		session,
+		session: script.session,
+		...(script.turn === undefined ? {} : { turn: script.turn }),
 		toolCall: slot.callId,
 		depth: slot.callId.split("/").length - 1,
 		...(slot.output === undefined ? {} : { output: slot.output }),
+		...(slot.details === undefined ? {} : { details: slot.details }),
 		...(slot.summary?.error === undefined ? {} : { error: slot.summary.error }),
 		...(slot.summary?.durationMs === undefined ? {} : { durationMs: slot.summary.durationMs }),
 	};
 }
 
-/** A settled script's nested call from its result's list (its arguments cut). */
-function settledNested(listed: ListedCall, parent: string, session: SessionId): NestedCall {
+/** A settled script's nested call from its result's list (its arguments cut), in the script's turn. */
+function settledNested(listed: ListedCall, parent: string, script: Pick<CardCall, "session" | "turn">): NestedCall {
 	return {
 		name: listed.name,
 		args: { kind: "cut", text: listed.args },
 		status: listed.status === "ok" ? "done" : listed.status,
-		session,
+		session: script.session,
+		...(script.turn === undefined ? {} : { turn: script.turn }),
 		toolCall: `${parent}/c${listed.id}`,
 		depth: 1,
 		...(listed.error === undefined ? {} : { error: listed.error }),

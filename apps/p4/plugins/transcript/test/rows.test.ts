@@ -55,6 +55,9 @@ function fixture(): TranscriptItem[] {
 	];
 }
 
+/** No standalone tools. */
+const NONE: ReadonlySet<string> = new Set();
+
 const kinds = (rows: readonly Row[]) => rows.map((row) => row.kind);
 
 describe("committed rows", () => {
@@ -66,7 +69,7 @@ describe("committed rows", () => {
 			{ role: "user", content: [{ type: "text", text: "hi" }], timestamp: 1 },
 			{ author },
 		);
-		const rows = committedRows([input, user("continue")], new Set(), new RowCache(), new CallCache());
+		const rows = committedRows([input, user("continue")], new Set(), new RowCache(), new CallCache(), NONE);
 		assert.deepEqual(kinds(rows), ["edge", "user", "user"], "an input entry is a user row");
 	});
 
@@ -74,7 +77,7 @@ describe("committed rows", () => {
 		const items = fixture();
 		const cache = new RowCache<Row>();
 		const calls = new CallCache();
-		const rows = committedRows(items, new Set(), cache, calls);
+		const rows = committedRows(items, new Set(), cache, calls, NONE);
 		assert.deepEqual(kinds(rows), [
 			"edge",
 			"user",
@@ -102,7 +105,7 @@ describe("committed rows", () => {
 			rows.filter((row) => row.kind === "marker").map((row) => (row as Extract<Row, { kind: "marker" }>).marks),
 			["compacted", "reset", "stopped"],
 		);
-		const opened = committedRows(items, new Set([activity.key]), cache, calls);
+		const opened = committedRows(items, new Set([activity.key]), cache, calls, NONE);
 		assert.deepEqual(kinds(opened).slice(3, 8), ["activity", "call", "call", "thought", "call"]);
 		assert.equal((rows[0] as Extract<Row, { kind: "edge" }>).more, true);
 	});
@@ -111,12 +114,12 @@ describe("committed rows", () => {
 		const items = fixture();
 		const cache = new RowCache<Row>();
 		const calls = new CallCache();
-		const before = committedRows(items, new Set(), cache, calls);
-		const after = committedRows([...items, user("thanks")], new Set(), cache, calls);
+		const before = committedRows(items, new Set(), cache, calls, NONE);
+		const after = committedRows([...items, user("thanks")], new Set(), cache, calls, NONE);
 		assert.equal(after.length, before.length + 1);
 		for (const [index, row] of before.entries()) assert.equal(after[index], row, `row ${row.key} kept`);
 		const earlier = [{ kind: "earlier" } as const, user("an older one"), ...items.slice(1)];
-		const paged = committedRows(earlier, new Set(), cache, calls);
+		const paged = committedRows(earlier, new Set(), cache, calls, NONE);
 		for (const row of before.slice(1)) assert.ok(paged.includes(row), `row ${row.key} kept after a page`);
 	});
 
@@ -126,8 +129,8 @@ describe("committed rows", () => {
 		const cache = new RowCache<Row>();
 		const calls = new CallCache();
 		const open = new Set(["act:x1"]);
-		const first = committedRows(start, open, cache, calls);
-		const next = committedRows([...start, result("x2")], open, cache, calls);
+		const first = committedRows(start, open, cache, calls, NONE);
+		const next = committedRows([...start, result("x2")], open, cache, calls, NONE);
 		assert.equal(next[1], first[1], "the user row");
 		assert.notEqual(next[2], first[2], "the activity row (a result arrived)");
 		assert.equal(next[3], first[3], "x1's call row");
@@ -143,14 +146,14 @@ describe("a result whose call isn't loaded", () => {
 		const items: TranscriptItem[] = [{ kind: "earlier" }, result("o1"), user("thanks")];
 		const cache = new RowCache<Row>();
 		const calls = new CallCache();
-		const rows = committedRows(items, new Set(["act:o1"]), cache, calls);
+		const rows = committedRows(items, new Set(["act:o1"]), cache, calls, NONE);
 		assert.deepEqual(kinds(rows), ["edge", "activity", "call", "user"]);
 		const orphan = rows[2] as Extract<Row, { kind: "call" }>;
 		assert.deepEqual(
 			[orphan.call.toolCall, orphan.call.name, orphan.call.result !== undefined],
 			["o1", "bash", true],
 		);
-		const paged = committedRows([earlier, ...items.slice(1)], new Set(["act:o1"]), cache, calls);
+		const paged = committedRows([earlier, ...items.slice(1)], new Set(["act:o1"]), cache, calls, NONE);
 		assert.deepEqual(kinds(paged), ["edge", "activity", "call", "user"]);
 		assert.deepEqual((paged[2] as Extract<Row, { kind: "call" }>).call.args, { command: "ls" });
 	});
@@ -165,20 +168,21 @@ describe("the live tail", () => {
 			failure: undefined,
 			compactions: undefined,
 			queued: [{ id: 3, mode: "followUp" as const }],
+			nested: new Map(),
 		};
-		const first = tailRows(slices, new Set(), []);
+		const first = tailRows(slices, new Set(), NONE, []);
 		assert.deepEqual(
 			first.map((row) => row.key),
 			[answerKey({ timestamp: 5 }), "q:3"],
 		);
-		assert.equal(tailRows({ ...slices }, new Set(), first), first);
+		assert.equal(tailRows({ ...slices }, new Set(), NONE, first), first);
 		assert.deepEqual(
-			tailRows(slices, new Set([answerKey({ timestamp: 5 })]), first).map((row) => row.key),
+			tailRows(slices, new Set([answerKey({ timestamp: 5 })]), NONE, first).map((row) => row.key),
 			["q:3"],
 		);
 		const failed = { taskId: 9, inputs: [], reason: "model_error" } as never;
 		assert.deepEqual(
-			tailRows({ ...slices, answer: undefined, busy: false, queued: [], failure: failed }, new Set(), []).map(
+			tailRows({ ...slices, answer: undefined, busy: false, queued: [], failure: failed }, new Set(), NONE, []).map(
 				(row) => row.kind,
 			),
 			["run-failed"],
