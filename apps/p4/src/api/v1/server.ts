@@ -6,9 +6,9 @@
 // their hooks' types, the things a workspace kind is made with and its requirements among them, `Things`, `People`,
 // `SecretRecords`, `OneThing`, `makeThing`, `callerOf`, `callerOfPrincipal`, `givesTo`,
 // `abortWhenLost`, the owner check `OwnerAccess` and `admitOwner`), the environments plugin's machine rule
-// (`machineTick`, `machineAvailable`, `checkMachine`), its machine kinds' connectors (`MachineHosts`) and the keeper of
-// their connections (`MachineConnections`, `reachMachine`, `machineGone`, `reconnectMachine`, `machineStatus`),
-// and the sessions plugin's `SessionStart`; later items add theirs.
+// (`machineTick`, `machineAvailable`, `machineDenial`, `checkMachine`), its machine kinds' connectors (`MachineHosts`)
+// and the keeper of their connections (`MachineConnections`, `reachMachine`, `machineGone`, `reconnectMachine`,
+// `machineStatus`), and the sessions plugin's `SessionStart`; later items add theirs.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
@@ -83,9 +83,20 @@ export { findEnvKeys } from "@earendil-works/pi-ai/compat";
 // target and its data directory).
 export { type ExecutionEnv, FileError, type Result } from "@earendil-works/pi-durable/env";
 export { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
-// pi-env's client, for machine kinds' connections (This device through its daemon, remote machines); the daemons it
-// starts are found by `piEnvDaemons` (exported below).
-export { Connection, LocalExecutionEnv, RemoteExecutionEnv } from "@earendil-works/pi-env";
+// pi-env's client, for machine kinds' connections (This device through its daemon, remote machines: an SSH host's
+// connection and its host-key trust); the daemons it starts are found by `piEnvDaemons` (exported below).
+export {
+	acceptHostKey,
+	Connection,
+	forgetHostKey,
+	LocalExecutionEnv,
+	RemoteExecutionEnv,
+	type RemotePlatform,
+	type SshConnectOptions,
+	type SshTarget,
+	scanHostKey,
+	sshConnection,
+} from "@earendil-works/pi-env";
 // The machine rule, the machine kinds' connectors, and the keeper of their connections, for server code that works with
 // a machine's files (the backup's folder target, Files) and for machine kinds (`machineGone`, `reconnectMachine`,
 // `machineStatus`).
@@ -95,12 +106,14 @@ export {
 	type MachineConnection,
 	MachineConnections,
 	type MachineConnector,
+	type MachineDenial,
 	type MachineHost,
 	MachineHosts,
 	type MachineKeep,
 	type MachinePlatform,
 	machineAnswer,
 	machineAvailable,
+	machineDenial,
 	machineGone,
 	machineStatus,
 	machineTick,

@@ -1,7 +1,10 @@
 // The model providers' store: refresh leases, persisted rotation, sign-in selecting a new secret, stale refresh
-// results, cooling, cancellation, interrupted token switches, sanitized failures and the serialized credential bound.
+// results, cooling, cancellation, interrupted token switches and their recovery on activation, sanitized failures
+// and the serialized credential bound.
 
 import assert from "node:assert/strict";
+import { rename } from "node:fs/promises";
+import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import {
@@ -9,14 +12,26 @@ import {
 	defineFacet,
 	type Provider,
 	type Reference,
+	until,
 	type WorkspaceId,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "@earendil-works/p4/v1/server";
+import {
+	MAX_SECRET_VALUE_BYTES,
+	OneThing,
+	openNodeSqliteDatabase,
+	SecretRecords,
+	Secrets,
+	withSecret,
+} from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
+import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { eventually } from "../../../test/until.ts";
-import { FileVaultCustodian } from "../../secrets/file-vault.ts";
+import { FileVaultKind } from "../../secrets/contract.ts";
+import { FileVaultCustodian, fileVaultKeyPath } from "../../secrets/file-vault.ts";
+import { ThingsStore } from "../../things/contract.server.ts";
+import { SecretRecordWrites } from "../../things/secret-records.ts";
 import { ModelProviderStore } from "../contract.server.ts";
 import { flowOf, ModelProviderInput, ModelProviderV1, type ProviderId } from "../contract.ts";
 import { serveBuiltInKind } from "../model-provider.ts";
@@ -135,6 +150,24 @@ function tokenOf(thing: ProviderId): string {
 	assert.ok(typeof token === "string");
 	return token;
 }
+
+/** Counts persisted bindings and ciphertext without reading any secret values. */
+function credentialCounts(provider: ProviderId) {
+	const bindings = s.w.rows("secrets").filter((row) => row.thing === provider);
+	using db = new DatabaseSync(s.w.path, { readOnly: true });
+	const encrypted = db
+		.prepare(
+			'SELECT COUNT(*) AS n FROM "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values" WHERE thing = ?',
+		)
+		.get(provider)!.n;
+	return {
+		committed: bindings.filter((row) => row.committed === 1).length,
+		pending: bindings.filter((row) => row.committed === 0).length,
+		encrypted,
+	};
+}
+
+const ONE_CREDENTIAL = { committed: 1, pending: 0, encrypted: 1 } as const;
 
 /** Reads the value addressed by the private token. */
 async function stored<T>(thing: ProviderId, read: (value: Uint8Array) => T): Promise<T> {
@@ -496,48 +529,235 @@ describe("a new credential", () => {
 	});
 
 	for (const stage of ["new secret", "token switch"] as const) {
-		it(`keeps the selected credential after interruption at the ${stage} commit and retires unused secrets`, async (t) => {
-			const ann = await s.person("Ann");
-			const provider = await s.make(ann, s.pi, Kind);
-			const before = tokenOf(provider);
-			const caller = withCancel(context);
-			const exec = DatabaseSync.prototype.exec;
-			const gate = t.mock.method(DatabaseSync.prototype, "exec", function (this: DatabaseSync, sql: string) {
-				exec.call(this, sql);
-				if (sql !== "COMMIT") return;
-				const bindings = s.w.rows("secrets").filter((row) => row.thing === provider);
-				if (bindings.length !== 2 || (tokenOf(provider) === before) !== (stage === "new secret")) return;
-				gate.mock.restore();
-				caller.cancel(new Error("interrupted after commit"));
+		for (const interruption of ["restart", "reload"] as const) {
+			it(`${interruption} after the ${stage} commit keeps the selected credential and reconciles unused secrets`, async (t) => {
+				const ann = await s.person("Ann");
+				const provider = await s.make(ann, s.pi, Kind);
+				const before = tokenOf(provider);
+				const caller = withCancel(context);
+				const exec = DatabaseSync.prototype.exec;
+				const gate = t.mock.method(DatabaseSync.prototype, "exec", function (this: DatabaseSync, sql: string) {
+					exec.call(this, sql);
+					if (sql !== "COMMIT") return;
+					const bindings = s.w.rows("secrets").filter((row) => row.thing === provider && row.committed === 1);
+					if (bindings.length !== 2 || (tokenOf(provider) === before) !== (stage === "new secret")) return;
+					gate.mock.restore();
+					caller.cancel(new Error("interrupted after commit"));
+				});
+				await assert.rejects(
+					store.replace(
+						{
+							provider,
+							providerType: TEST_OAUTH,
+							credential: { ...EXPIRED, expires: Date.now() + 3_600_000 },
+						},
+						caller.context,
+					),
+				);
+				assert.deepEqual(credentialCounts(provider), { committed: 2, pending: 0, encrypted: 2 });
+				if (interruption === "restart") {
+					await s.w.crash(context);
+					s = await s.restart();
+				} else await s.w.reload("p4.providers", context);
+				store = await s.host.get(ModelProviderStore, {}, context);
+				const selected = stage === "token switch";
+				assert.equal(tokenOf(provider) !== before, selected);
+				assert.deepEqual((await rowOf(provider))?.models, [selected ? "large" : "fresh"]);
+				assert.equal((await rowOf(provider))?.method, selected ? "oauth" : "api_key");
+				assert.equal(
+					(await store.authorize({ provider }, context)).auth.apiKey,
+					selected ? EXPIRED.access : WINNER,
+				);
+				assert.deepEqual(credentialCounts(provider), ONE_CREDENTIAL, "activation retained an unused credential");
+				await s.things.remove({ workspace: s.pi, thing: provider }, context);
+				await eventually(
+					() => ({
+						provider: storedProvider(s.w, provider) !== undefined,
+						bindings: s.w.rows("secrets").filter((row) => row.thing === provider).length,
+					}),
+					(state) => !state.provider && state.bindings === 0,
+				);
 			});
-			await assert.rejects(
-				store.replace(
-					{
-						provider,
-						providerType: TEST_OAUTH,
-						credential: { ...EXPIRED, expires: Date.now() + 3_600_000 },
-					},
-					caller.context,
-				),
+		}
+	}
+
+	it("waits for a cancelled sign-in's queued promotion before admitting another sign-in", async (t) => {
+		await store.create(
+			{ provider: thing, providerType: TEST_OAUTH, credential: { type: "api_key", key: WINNER } },
+			context,
+		);
+		const queued = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		let armed = false;
+		const promote = SecretRecordWrites.prototype.commit;
+		const promoteGate = t.mock.method(
+			SecretRecordWrites.prototype,
+			"commit",
+			async function (this: SecretRecordWrites, ...args: Parameters<typeof promote>) {
+				const result = await promote.apply(this, args);
+				if (result.kind === "committed") {
+					armed = true;
+					promoteGate.mock.restore();
+				}
+				return result;
+			},
+		);
+		// Use the public SQLite adapter, including in mutation copies without Chord source files.
+		const adapter = await openNodeSqliteDatabase(":memory:");
+		const sqlite = Object.getPrototypeOf(adapter) as typeof adapter;
+		await adapter.close();
+		const transaction = sqlite.transaction;
+		const commitGate = t.mock.method(
+			sqlite,
+			"transaction",
+			async function (this: typeof adapter, ...args: Parameters<typeof transaction>) {
+				if (armed) {
+					commitGate.mock.restore();
+					// Pause the real promotion after its abort check, before SQLite begins the transaction.
+					queued.resolve();
+					await release.promise;
+				}
+				return transaction.apply(this, args);
+			},
+		);
+		const caller = withCancel(context);
+		const refused = assert.rejects(
+			store.replace(
+				{ provider: thing, providerType: TEST_OAUTH, credential: { ...EXPIRED, expires: Date.now() + 3_600_000 } },
+				caller.context,
+			),
+		);
+		void refused.catch(() => {});
+		let reloading: Promise<void> | undefined;
+		let competing: Promise<unknown> | undefined;
+		try {
+			await queued.promise;
+			assert.deepEqual(credentialCounts(thing), { committed: 1, pending: 1, encrypted: 2 });
+			caller.cancel(new Error("the caller went away"));
+			await refused;
+
+			// Observe the successor's pending Things call, or its readiness if it missed the barrier.
+			let recorder: InMemoryTelemetryContext | undefined;
+			const startSpan = InMemoryTelemetryContext.prototype.startSpan;
+			t.mock.method(
+				InMemoryTelemetryContext.prototype,
+				"startSpan",
+				function (this: InMemoryTelemetryContext, ...args: Parameters<typeof startSpan>) {
+					if (args[0].name === "chord.activate" && args[0].attributes?.type === ModelProviderStore.name)
+						recorder = this;
+					return startSpan.apply(this, args);
+				},
 			);
+			const starting = until(store.state, (state) => state.kind !== "live", context);
+			reloading = s.w.reload("p4.providers", context);
+			void reloading.catch(() => {});
+			await Promise.race([starting, reloading]);
+			const getting = s.host.get(ModelProviderStore, {}, context);
+			void getting.catch(() => {});
+			await eventually(
+				() =>
+					store.state.value.kind === "live" ||
+					recorder
+						?.getSpans()
+						.some(
+							(span) =>
+								span.name === "chord.method" &&
+								!span.settled &&
+								span.attributes.type === ThingsStore.name &&
+								span.attributes.member === "pendingSecret",
+						),
+				Boolean,
+			);
+			competing = store.replace(
+				{ provider: thing, providerType: TEST_OAUTH, credential: { type: "api_key", key: "faux-winner" } },
+				context,
+			);
+			void competing.catch(() => {});
+			release.resolve();
+			await reloading;
+			const next = await getting;
+			await (await s.host.get(SecretRecords, {}, context)).pending({}, context);
+			await competing;
+			assert.equal((await next.authorize({ provider: thing }, context)).auth.apiKey, "faux-winner");
+			assert.deepEqual(credentialCounts(thing), ONE_CREDENTIAL, "activation missed a queued credential promotion");
+		} finally {
+			caller.cancel();
+			release.resolve();
+			await Promise.allSettled([refused, reloading, competing]);
+		}
+	});
+
+	it("does not promote an old sign-in whose key delivery was pending at reload", async (t) => {
+		await store.create(
+			{ provider: thing, providerType: TEST_OAUTH, credential: { type: "api_key", key: WINNER } },
+			context,
+		);
+		const entered = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const loadKey = FileVaultCustodian.prototype.loadKey;
+		const gate = t.mock.method(
+			FileVaultCustodian.prototype,
+			"loadKey",
+			async function (this: FileVaultCustodian, ...args: Parameters<typeof loadKey>) {
+				gate.mock.restore();
+				const key = await loadKey.apply(this, args);
+				entered.resolve();
+				await release.promise;
+				return key;
+			},
+		);
+		const caller = withCancel(context);
+		const refused = assert.rejects(
+			store.replace({ provider: thing, providerType: TEST_OAUTH, credential: EXPIRED }, caller.context),
+		);
+		void refused.catch(() => {});
+		try {
+			await entered.promise;
+			assert.deepEqual(credentialCounts(thing), { committed: 1, pending: 1, encrypted: 1 });
+			caller.cancel(new Error("the caller went away"));
+			await refused;
+			await s.w.reload("p4.providers", context);
+			const next = await s.host.get(ModelProviderStore, {}, context);
+			await next.replace(
+				{ provider: thing, providerType: TEST_OAUTH, credential: { type: "api_key", key: "faux-winner" } },
+				context,
+			);
+			release.resolve();
+			await eventually(
+				() => credentialCounts(thing),
+				({ pending }) => pending === 0,
+			);
+			assert.deepEqual(credentialCounts(thing), ONE_CREDENTIAL);
+			assert.equal((await next.authorize({ provider: thing }, context)).auth.apiKey, "faux-winner");
+		} finally {
+			caller.cancel();
+			release.resolve();
+			await refused;
+		}
+	});
+
+	it("reconciles every page without the vault key and leaves another Thing's secrets alone", async () => {
+		const secrets = await s.host.get(Secrets, {}, context);
+		const another = await s.thing();
+		await secrets.put({ thing: another, value: Uint8Array.of(1) }, context);
+		await store.create(
+			{ provider: thing, providerType: TEST_OAUTH, credential: { type: "api_key", key: WINNER } },
+			context,
+		);
+		for (let i = 0; i < 52; i++) await secrets.put({ thing, value: Uint8Array.of(2) }, context);
+		const vault = await s.host.get(OneThing, { kind: FileVaultKind.name }, context);
+		const path = fileVaultKeyPath(dirname(s.w.path), vault.thing.value);
+		await rename(path, `${path}.unavailable`);
+		try {
 			s = await s.restart();
 			store = await s.host.get(ModelProviderStore, {}, context);
-			const selected = stage === "token switch";
-			assert.equal(tokenOf(provider) !== before, selected);
-			assert.deepEqual((await rowOf(provider))?.models, [selected ? "large" : "fresh"]);
-			assert.equal((await rowOf(provider))?.method, selected ? "oauth" : "api_key");
-			assert.equal((await store.authorize({ provider }, context)).auth.apiKey, selected ? EXPIRED.access : WINNER);
-			assert.equal(s.w.rows("secrets").filter((row) => row.thing === provider).length, 2);
-			await s.things.remove({ workspace: s.pi, thing: provider }, context);
-			await eventually(
-				() => ({
-					provider: storedProvider(s.w, provider) !== undefined,
-					bindings: s.w.rows("secrets").filter((row) => row.thing === provider).length,
-				}),
-				(state) => !state.provider && state.bindings === 0,
-			);
-		});
-	}
+			assert.deepEqual(credentialCounts(thing), ONE_CREDENTIAL, "activation skipped unused credentials in a page");
+			assert.deepEqual(credentialCounts(another), ONE_CREDENTIAL, "activation removed another Thing's secret");
+		} finally {
+			await rename(`${path}.unavailable`, path);
+		}
+		assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, WINNER);
+	});
 
 	it("accepts no workspace selector", async () => {
 		await assert.rejects(

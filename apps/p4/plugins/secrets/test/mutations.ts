@@ -4,6 +4,63 @@ import { mutate } from "../../../test/mutate.ts";
 
 await mutate([
 	{
+		rule: "removal unbinds before deleting ciphertext",
+		file: "plugins/secrets/server.ts",
+		find: "await things.remove({ token: binding.token, thing: binding.thing }, context);\n\tawait values.remove(binding, context);",
+		replace:
+			"await values.remove(binding, context);\n\tawait things.remove({ token: binding.token, thing: binding.thing }, context);",
+		tests: ["plugins/secrets/test/secrets.test.ts"],
+		fails: "✖ recovers an interrupted removal after its Things commit",
+	},
+	{
+		rule: "pending associations cannot be read by token",
+		file: "plugins/things/store.ts",
+		find: "and(eq(row.token, token), eq(row.thing, thing), eq(row.committed, true))",
+		replace: "and(eq(row.token, token), eq(row.thing, thing))",
+		tests: ["plugins/things/test/secret-records.test.ts"],
+		fails: "✖ reserves before committing",
+	},
+	{
+		rule: "owner queries exclude pending associations",
+		file: "plugins/things/store.ts",
+		find: "and(eq(row.committed, true), eq(row.thing, thing))",
+		replace: "eq(row.thing, thing)",
+		tests: ["plugins/things/test/secret-records.test.ts"],
+		fails: "✖ reserves before committing",
+	},
+	{
+		rule: "pending associations are not bound",
+		file: "plugins/things/secret-records.ts",
+		find: "return row?.thing === thing && row.committed;",
+		replace: "return row?.thing === thing;",
+		tests: ["plugins/things/test/secret-records.test.ts"],
+		fails: "✖ reserves before committing",
+	},
+	{
+		rule: "pending cleanup preserves committed associations",
+		file: "plugins/things/secret-records.ts",
+		find: "if (pending?.thing === write.thing && !pending.committed)",
+		replace: "if (pending?.thing === write.thing)",
+		tests: ["plugins/things/test/secret-records.test.ts"],
+		fails: "✖ reserves before committing",
+	},
+	{
+		rule: "removal preserves pending reservations",
+		file: "plugins/things/secret-records.ts",
+		find: "if (row?.thing === thing && row.committed) tx.delete",
+		replace: "if (row?.thing === thing) tx.delete",
+		tests: ["plugins/things/test/secret-records.test.ts"],
+		fails: "✖ reserves before committing",
+	},
+	{
+		rule: "recovery selects only pending associations",
+		file: "plugins/things/secret-records.ts",
+		find: ".where((row) => eq(row.committed, false))",
+		replace: "",
+		tests: ["plugins/things/test/secret-records.test.ts"],
+		fails: "✖ reserves before committing",
+	},
+	{
 		rule: "put retries a colliding token",
 		file: "plugins/secrets/server.ts",
 		find: 'if (reserved.kind !== "reserved") {\n\t\t\tif (reserved.kind === "collision") continue;',

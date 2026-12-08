@@ -276,13 +276,13 @@ async function retireThingSecrets(
 	}
 }
 
-/** Deletes local ciphertext before releasing its Things row. Either deletion may already have happened. */
+/** Unbinds the secret first so startup recovery cleans up ciphertext if deletion is interrupted. */
 async function removeValue(
 	things: SecretRecordStore,
 	values: ValueStore,
 	binding: BoundValue,
 	context: Context,
 ): Promise<void> {
-	await values.remove(binding, context);
 	await things.remove({ token: binding.token, thing: binding.thing }, context);
+	await values.remove(binding, context);
 }

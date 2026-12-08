@@ -181,7 +181,7 @@ describe("the machine part in the harness", () => {
 		);
 		const env = await byKind
 			.get(ThisDevice.name)!
-			.env(DEVICE, { machine: DEVICE, folder: ids.folder("/tmp") }, context);
+			.env(DEVICE, ids.workspace("w1"), { machine: DEVICE, folder: ids.folder("/tmp") }, context);
 		assert.ok((await env.exec("true", {}, context)).ok, "the connection works before the reload");
 		await world.reload("p4.environments", context);
 		await eventually(

@@ -215,7 +215,11 @@ function encryptedValueCount(running: World): number {
 }
 
 function pendingSecretCount(running: World): number {
-	return running.rows("pending-secrets").length;
+	return running.rows("secrets").filter((row) => row.committed === 0).length;
+}
+
+function committedSecretCount(running: World): number {
+	return running.rows("secrets").filter((row) => row.committed === 1).length;
 }
 
 async function crashCopy(t: TestContext, running: World, name: string): Promise<string> {
@@ -307,8 +311,8 @@ describe("Secrets operations", () => {
 					removals++;
 					assert.equal(
 						encryptedValueCount(running),
-						secretCount - removals,
-						"retirement released a Things record before deleting its encrypted value",
+						secretCount - removals + 1,
+						"retirement deleted an encrypted value before releasing its Things record",
 					);
 					if (removals === 1) events.push("cleanup");
 				}
@@ -631,7 +635,7 @@ describe("Secrets operations", () => {
 			await pause.started;
 			assert.equal(pendingSecretCount(running), 1);
 			assert.equal(encryptedValueCount(running), 0);
-			assert.equal(running.rows("secrets").length, 0);
+			assert.equal(committedSecretCount(running), 0);
 			const crashed = await crashCopy(t, running, "p4-secrets-before-ciphertext-");
 			pause.release();
 			await putting;
@@ -666,7 +670,7 @@ describe("Secrets operations", () => {
 			await entered.promise;
 			assert.equal(pendingSecretCount(running), 1);
 			assert.equal(encryptedValueCount(running), 1);
-			assert.equal(running.rows("secrets").length, 0);
+			assert.equal(committedSecretCount(running), 0);
 			const crashed = await crashCopy(t, running, "p4-secrets-before-commit-");
 			release.resolve();
 			await putting;
@@ -704,7 +708,7 @@ describe("Secrets operations", () => {
 			const database = new DatabaseSync(crashed);
 			try {
 				database.exec(`
-					DELETE FROM "p4.things.store:p4.things.pending-secrets";
+					DELETE FROM "p4.things.store:p4.things.secrets" WHERE committed = 0;
 					WITH RECURSIVE sequence(n) AS (
 						SELECT 1
 						UNION ALL SELECT n + 1 FROM sequence WHERE n < 51
@@ -735,6 +739,41 @@ describe("Secrets operations", () => {
 			release.resolve();
 			await Promise.allSettled([putting]);
 		}
+	});
+
+	it("recovers an interrupted removal after its Things commit", async (t) => {
+		const { running, reopen, probe, secrets, thing } = await setup(t);
+		const saved = await secrets.put({ thing, value: FIRST }, context);
+		const token = await secrets.put({ thing, value: SECOND }, context);
+		const cancelled = new AbortController();
+		const reason = new Error("removal interrupted after commit");
+		const exec = DatabaseSync.prototype.exec;
+		const gate = t.mock.method(DatabaseSync.prototype, "exec", function (this: DatabaseSync, sql: string) {
+			exec.call(this, sql);
+			if (sql === "COMMIT" && committedSecretCount(running) === 1) {
+				gate.mock.restore();
+				cancelled.abort(reason);
+			}
+		});
+		const calls = probe.calls.length;
+		await assert.rejects(
+			secrets.remove({ thing, token }, withAbortSignal(cancelled.signal, context)),
+			(error: unknown) => error === reason,
+		);
+		assert.equal(committedSecretCount(running), 1);
+		assert.equal(encryptedValueCount(running), 2, "ciphertext was deleted before ownership");
+		await refused(secrets.get({ thing, token }, context), "access-denied");
+		await refused(secrets.replace({ thing, token, value: FIRST }, context), "access-denied");
+
+		await running.stop(context);
+		const next = await reopen();
+		const recovered = await next.host.get(Secrets, {}, context);
+		assert.equal(committedSecretCount(next), 1);
+		assert.equal(encryptedValueCount(next), 1);
+		assert.equal(probe.calls.length, calls, "removal or recovery requested a vault key");
+		await refused(recovered.get({ thing, token }, context), "access-denied");
+		await recovered.remove({ thing, token }, context);
+		await readValue(recovered, thing, saved, FIRST);
 	});
 
 	it("startup preserves a fully committed encrypted row", async (t) => {
@@ -948,7 +987,7 @@ describe("Secrets operations", () => {
 			"commit",
 			function (this: SecretRecordWrites, ...args: Parameters<typeof commit>) {
 				assert.equal(encryptedValueCount(running), 1, "Things commit started before the encrypted value committed");
-				assert.equal(running.rows("secrets").length, 0, "a Things row existed before the final commit");
+				assert.equal(committedSecretCount(running), 0, "a committed Things row existed before the final commit");
 				args[0].check(() => cancel.abort(aborted));
 				return commit.apply(this, args);
 			},
@@ -1110,10 +1149,11 @@ describe("Secrets operations", () => {
 		);
 		await running.reload(SECRETS.name, context, secretsServer);
 		await eventually(
-			() => things.secrets.ofThing.page({ thing }, 1, context),
-			(page) => page.items.length === 0,
+			() => running.runs("p4.things.retire"),
+			(count) => count === 0,
 		);
 
+		assert.equal((await things.secrets.ofThing.page({ thing }, 1, context)).items.length, 0);
 		assert.equal(HOOKS.filter((hook) => hook === `deleted ${thing}`).length, 1);
 		assert.equal(encryptedValueCount(running), 0);
 		assert.equal(probe.calls.length, calls, "resumed cleanup requested a vault key");

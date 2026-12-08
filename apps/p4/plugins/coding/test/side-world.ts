@@ -36,6 +36,9 @@ export default defineFacet((_host, self) => {
 });
 `;
 
+/** The built-ins left out: the Files pane's side entry would be one more than the cases' own. */
+export const NO_FILES = ["files"];
+
 /** The address of `path` in the coding app with its piece `piece` (none: no piece). */
 export function address(
 	path: readonly WorkspaceId[],
@@ -83,7 +86,13 @@ export async function sideWorld(
 	piece: readonly string[] = [],
 	options: { readonly plugins?: readonly string[]; readonly scheme?: "light" | "dark" } = {},
 ): Promise<{ readonly w: CodingWorld; readonly deployFix: readonly WorkspaceId[] }> {
-	const w = await codingWorld(viewport, options.scheme ?? "light", "owner", [SIDE, ...(options.plugins ?? [])]);
+	const w = await codingWorld(
+		viewport,
+		options.scheme ?? "light",
+		"owner",
+		[SIDE, ...(options.plugins ?? [])],
+		NO_FILES,
+	);
 	const deployFix = [w.pi, w.p3, w.deployFix];
 	await opened(w, async () => {
 		await recordHistory(w.page);
@@ -100,7 +109,7 @@ export async function sideWorld(
 export async function goneWorld(
 	viewport: Viewport,
 ): Promise<{ readonly w: CodingWorld; readonly deployFix: readonly WorkspaceId[]; readonly file: string }> {
-	const w = await codingWorld(viewport);
+	const w = await codingWorld(viewport, "light", "owner", [], NO_FILES);
 	const deployFix = [w.pi, w.p3, w.deployFix];
 	const file = join(w.page.server.userRoot, "gone-side.web.tsx");
 	await opened(w, async () => {

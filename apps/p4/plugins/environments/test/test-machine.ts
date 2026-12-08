@@ -64,7 +64,8 @@ export const BOX_ENVS: PluginFacet<P4Principal> = {
 			{
 				kind: TestBox.name,
 				// A stand-in: the machine part only hands it on, so no member of `ExecutionEnv` is ever called.
-				env: async (thing, { folder }) => ({ box: thing, cwd: folder }) as BoxEnv as unknown as ExecutionEnv,
+				env: async (thing, _workspace, { folder }) =>
+					({ box: thing, cwd: folder }) as BoxEnv as unknown as ExecutionEnv,
 			},
 		]);
 	}),

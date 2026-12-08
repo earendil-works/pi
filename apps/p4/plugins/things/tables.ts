@@ -195,21 +195,12 @@ export const Places = thingsPlugin.table("places", {
 	},
 });
 
-/**
- * Each secret associated with the ordinary Thing controlling its lifecycle, keyed by its token.
- */
+/** A secret's ordinary Thing and whether its ciphertext write has been committed, keyed by token. */
 export const Secrets = thingsPlugin.table("secrets", {
 	version: 1,
-	columns: { token: str(), thing: ThingId },
+	columns: { token: str(), thing: ThingId, committed: bool() },
 	key: ["token"],
-	indexes: { by_thing: ["thing", "token"] },
-});
-
-/** One secret write not yet committed to `p4.things.secrets`. */
-export const PendingSecrets = thingsPlugin.table("pending-secrets", {
-	version: 1,
-	columns: { token: str(), thing: ThingId },
-	key: ["token"],
+	indexes: { by_commit_thing: ["committed", "thing"] },
 });
 
 /**
@@ -381,7 +372,6 @@ export type Tables = PeopleTables & {
 	readonly workspaces: TableOf<typeof Workspaces>;
 	readonly places: TableOf<typeof Places>;
 	readonly secrets: TableOf<typeof Secrets>;
-	readonly pendingSecrets: TableOf<typeof PendingSecrets>;
 	readonly roles: TableOf<typeof Roles>;
 	readonly switches: TableOf<typeof Switches>;
 	readonly marks: TableOf<typeof Marks>;

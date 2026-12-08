@@ -40,6 +40,7 @@ import {
 	createModels,
 	MAX_SECRET_VALUE_BYTES,
 	ModelsError,
+	SecretRecords,
 	Secrets,
 	ServerRuntime,
 	withSecret,
@@ -111,6 +112,24 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			const types = self.registry(ModelProviderTypes);
 			const runtime = self.registry(ServerRuntime);
 			const secrets = self.get(Secrets, {});
+			const things = self.get(SecretRecords, {});
+			self.open(
+				async (ctx) => {
+					// Wait on the Things line for promotions already queued by cancelled sign-ins.
+					await things.pending({}, ctx);
+					for await (const { provider, token } of rows.rows(query(Rows), ctx)) {
+						let after: string | undefined;
+						do {
+							const bindings = await things.secrets.ofThing.page({ thing: provider }, 50, ctx, { after });
+							for (const binding of bindings.items) {
+								if (binding.token !== token) await secrets.remove(binding, ctx);
+							}
+							after = bindings.next;
+						} while (after !== undefined);
+					}
+				},
+				() => {},
+			);
 			const turns = new Turns();
 			const read = (provider: ProviderId, context: Context) =>
 				self.tx((tx: Tx) => tx.get(rows, { provider }), context);
@@ -306,8 +325,8 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						await secrets.remove({ thing: provider, token }, ctx);
 						throw invalid("args", "providers: this model provider cannot sign in again");
 					}
-					// Cleanup cannot undo the selected credential. An interrupted write or failed cleanup
-					// may retain an unused secret; Things retires every secret of this owner.
+					// Cleanup cannot undo the selected credential. Reopening the store reconciles unused
+					// credentials left by interrupted sign-ins or failed cleanup.
 					await secrets.remove({ thing: provider, token: previous }, ctx).catch(() => {});
 					return null;
 				},

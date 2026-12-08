@@ -4,7 +4,8 @@
 // `useRoute`, `targetPath`, `navigate`, `redirect`, a view's piece `ViewRoute`, `RouteShape`, `OnPiece`), the link base
 // (`link.ts`: `LinkBase`, `useLinkHref`), and the icons p4 offers. The built-in plugins' web contracts (target-api.md
 // §2, §18): the things layer's (`thingPage`, `pluginTitle`, its hooks and props), the environments plugin's machine
-// picker (`useMachines`) and the sessions plugin's status mark (`markOf`, `SessionMark`); later items add theirs.
+// picker (`useMachines`), the sessions plugin's status mark (`markOf`, `SessionMark`) and the files plugin's `FileLink`,
+// its folder and file pickers and Browse (`FolderPicker`, `FilePicker`, `FolderBrowse`); later items add theirs.
 // Browser only.
 
 /// <reference path="./css.d.ts" />
@@ -136,6 +137,15 @@ export type {
 	RowMenu,
 } from "../../../plugins/coding/rail-model.ts";
 export { useMachines } from "../../../plugins/environments/contract.web.ts";
+// The files plugin's link to a path, opening in the Files pane (tool cards), and its pickers and Browse (ERNDL-1438).
+export {
+	type BrowseProps,
+	FileLink,
+	FilePicker,
+	FolderBrowse,
+	FolderPicker,
+	type PickerProps,
+} from "../../../plugins/files/contract.web.ts";
 export {
 	activatePane,
 	closePanes,

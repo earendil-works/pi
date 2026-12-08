@@ -47,7 +47,13 @@ describe("Secret records", () => {
 		assert.equal(await secretRecords.checkOwner({ thing }, context), null);
 		const secret = candidate(thing);
 		assert.deepEqual(await secretRecords.reserve(secret, context), { kind: "reserved" });
+		assert.equal(await secretRecords.isBound(secret, context), false);
+		assert.deepEqual((await secretRecords.secrets.one.page(secret, 1, context)).items, []);
+		assert.deepEqual((await secretRecords.secrets.ofThing.page({ thing }, 1, context)).items, []);
+		await secretRecords.remove(secret, context);
+		assert.deepEqual(await secretRecords.pending({}, context), secret);
 		assert.deepEqual(await secretRecords.commit(secret, context), { kind: "committed" });
+		await secretRecords.cancelPending(secret, context);
 		assert.equal(await secretRecords.isBound(secret, context), true);
 		assert.equal(await secretRecords.isBound({ ...secret, thing: ids.thing("other-thing") }, context), false);
 		assert.deepEqual(await secretRecords.reserve(secret, context), {
@@ -60,6 +66,7 @@ describe("Secret records", () => {
 			},
 		]);
 		assert.equal(running.rows("secrets").length, 1);
+		assert.equal(await secretRecords.pending({}, context), null);
 
 		// A workspace's id where a thing's belongs: what the store refuses at run time.
 		await secretRecords.remove({ token: secret.token, thing: ids.thing(pi) }, context);
@@ -75,10 +82,16 @@ describe("Secret records", () => {
 		assert.deepEqual(await secretRecords.reserve(pending, context), { kind: "reserved" });
 		assert.deepEqual(await secretRecords.pending({}, context), pending);
 		await secretRecords.cancelPending({ ...pending, thing: ids.thing("other-thing") }, context);
-		assert.equal(running.rows("pending-secrets").length, 1);
+		assert.equal(running.rows("secrets").length, 1);
+		const committed = { ...pending, token: "other-token" };
+		assert.deepEqual(await secretRecords.reserve(committed, context), { kind: "reserved" });
+		assert.deepEqual(await secretRecords.commit(committed, context), { kind: "committed" });
+		assert.deepEqual((await secretRecords.secrets.ofThing.page({ thing }, 2, context)).items, [committed]);
+		assert.deepEqual(await secretRecords.pending({}, context), pending);
 		await secretRecords.cancelPending(pending, context);
 		assert.equal(await secretRecords.pending({}, context), null);
-		assert.equal(running.rows("pending-secrets").length, 0);
+		assert.equal(running.rows("secrets").length, 1);
+		assert.equal(await secretRecords.isBound(committed, context), true);
 		assert.deepEqual(await secretRecords.commit(pending, context), { kind: "changed" });
 	});
 

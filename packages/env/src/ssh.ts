@@ -26,6 +26,14 @@ export interface SshTarget {
 	user?: string;
 	port?: number;
 	identityFile?: string;
+	/**
+	 * The agent socket keys come from (`IdentityAgent`), e.g. an application's own `ssh-agent`; with `identityFile`
+	 * naming the public key, only that agent key is offered. Authentication is then public keys only: no GSSAPI, host
+	 * based, PKCS#11 or keyboard methods a configuration turns on, and no key added to the agent. `IdentityFile` and
+	 * `CertificateFile` lines of the configuration still add to it (ssh has no way to take them back): an application
+	 * isolating a key gives `configFile` without them.
+	 */
+	identityAgent?: string;
 	/** Host keys this application trusts; `acceptHostKey` adds to it. */
 	knownHostsFile: string;
 	/** The name keys are stored under, independent of aliases, ports and jump hosts, e.g. `pi-env-<env name>`. */
@@ -72,7 +80,9 @@ function configPath(name: string, path: string): string {
 /**
  * Arguments for `ssh` up to the host: no prompts, no forwarding of any kind, no shared connections, no commands from
  * the configuration, no locale forwarding (the remote uses its own), and host keys checked strictly against the
- * application's own file under a fixed alias.
+ * application's own file under a fixed alias, with every other source of trust off (no global file, no known-hosts
+ * command, no DNS fingerprints) and no automatic changes to the pins (`UpdateHostKeys`). ssh takes the first value of
+ * an option, so these win over the configuration's.
  */
 export function sshArguments(
 	target: SshTarget,
@@ -107,6 +117,11 @@ export function sshArguments(
 		...option(`StrictHostKeyChecking=${strictHostKeys ? "yes" : "accept-new"}`),
 		...option(`UserKnownHostsFile=${configPath("known hosts file", knownHostsFile)}`),
 		...option("GlobalKnownHostsFile=none"),
+		// An ssh older than the option (8.5) has no known-hosts command to turn off.
+		...option("IgnoreUnknown=KnownHostsCommand"),
+		...option("KnownHostsCommand=none"),
+		...option("VerifyHostKeyDNS=no"),
+		...option("UpdateHostKeys=no"),
 		...option("HashKnownHosts=no"),
 		...option(`HostKeyAlias=${target.hostKeyAlias}`),
 		...(target.user === undefined ? [] : ["-l", target.user]),
@@ -116,6 +131,16 @@ export function sshArguments(
 			: [
 					...option(`IdentityFile=${configPath("identity file", target.identityFile)}`),
 					...option("IdentitiesOnly=yes"),
+				]),
+		...(target.identityAgent === undefined
+			? []
+			: [
+					...option(`IdentityAgent=${configPath("identity agent", target.identityAgent)}`),
+					...option("PreferredAuthentications=publickey"),
+					...option("GSSAPIAuthentication=no"),
+					...option("HostbasedAuthentication=no"),
+					...option("PKCS11Provider=none"),
+					...option("AddKeysToAgent=no"),
 				]),
 		"--",
 		target.host,
@@ -463,9 +488,13 @@ export async function deployDaemon(
 	return file;
 }
 
-/** Options for `sshConnection` and `connectSsh`: the target, plus the binary to deploy (default: the one this package ships). */
+/**
+ * Options for `sshConnection` and `connectSsh`: the target, plus the binary to deploy (default: the one this package
+ * ships), a path or a function of the detected remote system answering one (an application carrying daemons of its
+ * own picks the remote's after detection).
+ */
 export interface SshConnectOptions extends SshTarget {
-	binary?: string;
+	binary?: string | ((remote: RemotePlatform) => string);
 	/**
 	 * POSIX: start the daemon through the user's login shell (`$SHELL -l`), so commands see the environment of
 	 * `~/.profile` and similar files. Off by default: `ssh` runs commands without a login shell.
@@ -511,6 +540,13 @@ export function runDaemon(
 	});
 }
 
+/** The daemon to deploy to `remote`: the options' path, the function's answer for it, or the packaged one. */
+function binaryFor(options: SshConnectOptions, remote: RemotePlatform): string {
+	const { binary } = options;
+	if (binary === undefined) return packagedDaemon(remote);
+	return typeof binary === "string" ? binary : binary(remote);
+}
+
 /** What an SSH connection learned about its remote system, and the daemon it verified last. */
 type SshState = { remote?: RemotePlatform; verified?: string };
 
@@ -524,9 +560,7 @@ function sshConnectionFor(options: SshConnectOptions, state: SshState): Connecti
 				state.remote = remote;
 			}
 			// A deployment that just verified the binary counts for the first start.
-			const file =
-				state.verified ??
-				(await deployDaemon(options, state.remote, options.binary ?? packagedDaemon(state.remote)));
+			const file = state.verified ?? (await deployDaemon(options, state.remote, binaryFor(options, state.remote)));
 			state.verified = undefined;
 			return [
 				options.ssh ?? "ssh",
@@ -561,7 +595,7 @@ export async function connectSsh(
 	options: SshConnectOptions,
 ): Promise<{ connection: Connection; remote: RemotePlatform }> {
 	const remote = await detectPlatform(options);
-	const verified = await deployDaemon(options, remote, options.binary ?? packagedDaemon(remote));
+	const verified = await deployDaemon(options, remote, binaryFor(options, remote));
 	for (const warning of remote.warnings) options.onLog?.(`${warning}\n`);
 	return { connection: sshConnectionFor(options, { remote, verified }), remote };
 }

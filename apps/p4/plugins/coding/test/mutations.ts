@@ -12,7 +12,8 @@
 // make form; and ERNDL-1503 step 4b's ("4b ..."): the rail's model
 // (levels, things, switches, links under Opens with, the menu table, + New and ⚙), the registries' composition, the
 // settings sheet's model (levels, claims, override sections, an unknown section), one-per-place state, the route's
-// section id, the starter pass, the rail's root at home, the sheet's route moves, the rail's holds and its rows' cost.
+// section id, the starter pass, the rail's root at home, the sheet's route moves, the rail's holds and its rows' cost;
+// and ERNDL-1438's: a folder picked fills the project's field, This device left out of its input and listed once.
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/coding/test/mutations.ts
 
@@ -30,6 +31,30 @@ const SECTION_VIEW = [`${C}/test/settings-section-view.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1438: a folder picked fills the project's field",
+		file: `${C}/project-make.tsx`,
+		find: "onPick={(chosen) => setPlace({ picked, folder: chosen })}",
+		replace: "onPick={() => undefined}",
+		tests: [`${C}/test/project-make.test.ts`],
+		fails: "the folder picked fills the field",
+	},
+	{
+		rule: "ERNDL-1438: the project's machine choices list This device once",
+		file: `${C}/project-make.tsx`,
+		find: "row.usable && row.machine !== device",
+		replace: "row.usable",
+		tests: [`${C}/test/project-make.test.ts`],
+		fails: "This device is listed once",
+	},
+	{
+		rule: "ERNDL-1438: This device is left out of the project's input",
+		file: `${C}/project-make.tsx`,
+		find: "...(picked === undefined ? {} : { machine: picked.machine }),",
+		replace: "...(browsed === undefined ? {} : { machine: browsed }),",
+		tests: [`${C}/test/project-make.test.ts`],
+		fails: "no machine in the make's input",
+	},
 	{
 		rule: "a picked machine whose row went stays picked, never This device",
 		file: `${C}/project-make.tsx`,

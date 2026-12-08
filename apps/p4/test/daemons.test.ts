@@ -2,7 +2,8 @@
 // throws, also on a system pi-env ships none for) and is then the only place, its directory resolved through links;
 // without it, a checkout's cargo build (release, then debug), then the installed pi-env's `bin/`. A daemon is a regular
 // file, reached through valid links: a directory in its place or a broken link is none. A system pi-env ships none for,
-// and places with no entry, give none.
+// and places with no entry, give none. Another system's daemon (`for`) comes from the variable's directory alone when it
+// is set, else from the installed `bin/`: a checkout's build is this machine's system only.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -136,5 +137,30 @@ describe("this machine's daemon", () => {
 				);
 			}
 		}
+	});
+});
+
+describe("another system's daemon", () => {
+	const DARWIN: System = { platform: "darwin", arch: "x64" };
+
+	it("is the variable's directory's entry alone when it is set", async () => {
+		const named = await binWith("named", [DARWIN]);
+		const installed = await binWith("installed", [DARWIN, LINUX]);
+		const daemons = daemonsOf({ named, checkout: undefined, installed, system: LINUX });
+		assert.equal(daemons.for(DARWIN), join(named, "pi-env-darwin-x64", "pi-env"), "the variable's directory");
+		assert.equal(daemons.for(LINUX), undefined, "set, the variable's directory is the only place");
+	});
+
+	it("is the installed bin's, a checkout's build only for this machine's system", async () => {
+		const checkout = await targetWith(["debug"]);
+		const installed = await binWith("installed", [DARWIN]);
+		const daemons = daemonsOf({ named: undefined, checkout, installed, system: LINUX });
+		assert.equal(
+			daemons.for(DARWIN),
+			join(installed, "pi-env-darwin-x64", "pi-env"),
+			"a checkout build for another system",
+		);
+		assert.equal(daemons.for(LINUX), join(checkout, "debug", "pi-env"), "this machine's: the checkout's build");
+		assert.equal(daemons.for({ platform: "windows", arch: "arm64" }), undefined, "none where no place has it");
 	});
 });
