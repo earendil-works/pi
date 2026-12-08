@@ -17,6 +17,7 @@ import {
 	usePopup,
 	useSheet,
 } from "@earendil-works/p4/v1/web";
+import { useState } from "react";
 import type { LocationPickerProps } from "./contract.web.ts";
 import styles from "./location-picker.module.css";
 import { LocationChoices } from "./location-sheet.tsx";
@@ -28,6 +29,9 @@ export function LocationPickerView({ workspace, value, onChange, empty, look }: 
 	const narrow = useNarrowViewport();
 	const sheet = useSheet();
 	const popup = usePopup();
+	// Each opening of the popover starts at the choosing state: one reopened while its last close still fades keeps its
+	// choices mounted, so they are keyed by the opening.
+	const [opening, setOpening] = useState(0);
 	const { t } = useMessages(messages);
 	const words = <LocationWords empty={empty} look={look} value={value} workspace={workspace} />;
 	if (onChange === undefined)
@@ -66,7 +70,15 @@ export function LocationPickerView({ workspace, value, onChange, empty, look }: 
 				<ChevronRightIcon className={styles.chevron} />
 			</button>
 		);
-	const choices = <LocationChoices onPick={pick} value={value} workspace={workspace} />;
+	const choices = (
+		<LocationChoices
+			key={opening}
+			nullIsHome={empty === undefined}
+			onPick={pick}
+			value={value}
+			workspace={workspace}
+		/>
+	);
 	if (inSheet)
 		return (
 			<>
@@ -83,6 +95,7 @@ export function LocationPickerView({ workspace, value, onChange, empty, look }: 
 			// A row the choices replace at its own press (Browse…, a folder) is gone from the page when Base UI looks:
 			// that press is inside, not outside.
 			onOpenChange={(open, details) => {
+				if (open) setOpening((count) => count + 1);
 				if (open || !pressedReplaced(details)) popup.onOpenChange(open);
 			}}
 			open={popup.open}

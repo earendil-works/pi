@@ -57,10 +57,3 @@
 	color: var(--semantic-color-foreground-secondary);
 	overflow-wrap: anywhere;
 }
-
-/* The folder's field and its path take the column's width, as the machine's dropdown does. */
-.field,
-.path {
-	align-self: stretch;
-	inline-size: 100%;
-}

@@ -37,14 +37,19 @@ import styles from "./location-picker.module.css";
 import { HOME, shortened, useHome } from "./location-words.tsx";
 import { messages } from "./messages.ts";
 
-/** The choices (see the file's head): `onPick` gets the folder picked. */
+/**
+ * The choices (see the file's head): `onPick` gets the folder picked; `nullIsHome`, whether a `null` value is This
+ * device's home (its Home row then the current one), not "nothing chosen yet" (a picker's `empty`).
+ */
 export function LocationChoices({
 	workspace,
 	value,
+	nullIsHome,
 	onPick,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly value: Location | null;
+	readonly nullIsHome: boolean;
 	readonly onPick: (location: Location) => void;
 }) {
 	const devices = useThings(workspace, { kind: ThisDevice });
@@ -68,6 +73,7 @@ export function LocationChoices({
 		<Choose
 			device={device}
 			machine={machine}
+			nullIsHome={nullIsHome}
 			onBrowse={setBrowsing}
 			onMachine={setChosen}
 			onPick={(folder) => onPick({ machine, folder })}
@@ -83,6 +89,7 @@ function Choose({
 	device,
 	machine,
 	value,
+	nullIsHome,
 	onMachine,
 	onPick,
 	onBrowse,
@@ -91,6 +98,7 @@ function Choose({
 	readonly device: MachineId | undefined;
 	readonly machine: MachineId;
 	readonly value: Location | null;
+	readonly nullIsHome: boolean;
 	readonly onMachine: (machine: MachineId) => void;
 	readonly onPick: (folder: FolderPath) => void;
 	readonly onBrowse: (path: string) => void;
@@ -103,7 +111,9 @@ function Choose({
 	const usable = (machines ?? []).filter((row) => row.usable);
 	const rows = [...usable.filter((row) => row.machine === device), ...usable.filter((row) => row.machine !== device)];
 	const current = (folder: FolderPath) =>
-		value === null ? machine === device && folder === home : value.machine === machine && value.folder === folder;
+		value === null
+			? nullIsHome && machine === device && folder === home
+			: value.machine === machine && value.folder === folder;
 	const name = rows.find((row) => row.machine === machine)?.name ?? t("thisDevice");
 	const shownFolder = value !== null && value.machine === machine ? value.folder : home;
 	return (
