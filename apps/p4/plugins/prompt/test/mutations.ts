@@ -412,6 +412,22 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: WEB,
 		fails: "an Override here starts from the switches above",
 	},
+	{
+		rule: "ERNDL-1417: a load reads nothing while nothing changed",
+		file: "plugins/prompt/loads.ts",
+		find: "if (watching && !this.#dirty && last !== undefined && sameSwitches(last.switches, switches)) return last.text;",
+		replace: "",
+		tests: ["plugins/prompt/test/loads.test.ts"],
+		fails: "no file read on the second request",
+	},
+	{
+		rule: "ERNDL-1417: closing the loads stops their watchers",
+		file: "plugins/prompt/loads.ts",
+		find: "await Promise.all(loads.map((load) => load.close()));",
+		replace: "",
+		tests: ["plugins/prompt/test/loads.test.ts"],
+		fails: "no watcher left",
+	},
 ];
 
 await mutate(MUTATIONS);

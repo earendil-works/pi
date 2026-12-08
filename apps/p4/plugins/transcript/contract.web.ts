@@ -476,7 +476,7 @@ export const SessionSideProvider = SessionSideContext.Provider;
 
 /**
  * The session area around the caller (a tool card's "open beside", the agent's `open`): `undefined` outside one, where
- * a session shows without an area (its own view, a Super Admin tab), so the caller offers no opening.
+ * a session shows without an area (its own view, a hosted view), so the caller offers no opening.
  */
 export function useSessionSide(): SessionSide | undefined {
 	return useContext(SessionSideContext);

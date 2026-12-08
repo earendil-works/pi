@@ -13,7 +13,6 @@ Apps are page data: the server never reads them. Every app is global; a place pi
 | `chrome/switcher.ts` | the app switcher: Home and every listed app |
 | `things/app-cannot-show.tsx` | `AppCannotShow`: what an app shows for a place it can't show |
 | `coding/` | the app `p4.coding.app`, which Pi opens with (its starter pass) |
-| `admin/` | the app `p4.admin.app` (Super Admin), built only on `/v1` and `/v1/web` |
 
 An app draws where the address names it (`?app=`, or `?pick=` for one picked from the switcher), where a place on the
 path opens with it, and at home:
@@ -43,13 +42,10 @@ workspaceServer(host, Hub, { making: async () => ({ opensWith: { kind: "app", ap
 
 An app nobody should pick registers with `listed: false`: the switcher, the app tiles and Opens with leave it out (Opens
 with still shows it where it is the choice already), and it is never home's first app; it draws wherever the address
-names it. Super Admin is one: the owner reaches it from the account menu's Admin and the Plugins chip, both at
-`/?app=p4.admin.app` (`chrome/account-menu.tsx`, `useAdminPath`).
+names it (the test app's `p4-test-app.unlisted`, `test/plugins/test-app/web.tsx`).
 
-```tsx
-// admin/web.tsx
-appView(self, { app: AdminApp, title, Icon: AccountTreeIcon, View: SuperAdmin, route: adminRoute, listed: false });
-```
+An install's default home app (`DefaultApp`) that is no longer registered, its plugin removed (an owner's earlier pick
+of the removed admin app), is passed over: home draws the first listed app (`pickHomeApp`); nothing to migrate.
 
 An app id is made by `<plugin>Plugin.app(name)` (`p4.coding.app`); a
 duplicate id is reported and stays with the first plugin by name (`things/apps.ts`; no registration checks whose
@@ -118,9 +114,6 @@ app drawing the page.
   and its piece in the app's piece (`~side/<part>/…`, `~thing/<thing>/…`); on a phone one view under a strip of chips,
   Back from a view landing on Chat (target §20, "The session's area"). Another app keeps its own grids the same way:
   `useStoredGrid(key)` per what it shows, dropping a key whose target it meets denied.
-- **No app inside a tab.** A Super Admin tab shows the target's own view. Where an app would draw the target's full
-  page (`pickApp` with no face over its path rows), the tab header offers **Open in {app}**, a push, so Back returns to
-  the tab (`admin/admin-tabs.tsx`, `useAppOf`).
 
 ### Where a move goes
 
@@ -303,13 +296,13 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
 
 ## Reference code
 
-- Registration: `admin/web.tsx:13-23`, `coding/web.tsx` (its own registries served by `compose` from
+- Registration: `coding/web.tsx` (its own registries served by `compose` from
   `coding/registries.ts`, its own entries contributed like any plugin's).
 - `AppProps` dispatch: `coding/coding-app.tsx` (`CodingAppView`: the rail's root from `root`, the path or Pi's hold, its
   links from `choice`; `Frame`: one provider keyed by root; `Main`: the focus, and the settings sheet over it;
   `HostedFocus`: the order's view hosted, its Settings face where the order ends there).
-- Route shapes: `coding/app-route.ts` (a tagged piece with a section id checked at the boundary);
-  `admin/admin-route.ts:21-96` (tagged piece, `parse` as trust boundary), tested in `admin/test/admin-route.test.ts`.
+- Route shapes: `coding/app-route.ts` (a tagged piece with a section id checked at the boundary, `parse` as trust
+  boundary).
 - The frame: `coding/app-frame.tsx`; `coding/rail-data.tsx` (`useRailModel`: holders publishing into the frame's maps,
   each publish copying the map: fine for a rail, not for a big tree; a menu's row held while it is open).
 - Models and views: `coding/rail-model.ts` (rules as a pure function; rows kept by their held level, so memoized lines
@@ -324,27 +317,16 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
   `coding/settings-model.ts` (the coding sheet over the same rules), `coding/settings-sheet.tsx` (a route piece: desktop
   replaces, phone pushes).
 - Once per Pi: `coding/starter.ts` (Pi's Opens with set while `null`, a record), `coding/test/starter.test.ts`.
-- Super Admin: `admin/admin-context.ts:40-104` (an external store: a tab focus re-renders only rows whose mark changed);
-  `admin/admin-tree.tsx:67-112`, `:207-303`, `:483-516` (holds per open node); `admin/admin-actions.tsx` (actions only
-  where `withTicks` gives the member); `admin/admin-grid.ts:94-146`; `admin/not-available.tsx`.
 
 ## Don't copy
 
 - Internals imported by path: [page.md "Don't copy"](page.md#dont-copy). One more in the coding app:
   `coding/project.ts:29`.
-- `admin/admin-tabs.tsx:374-388` rebuilds a narrowed target.
-- `admin/admin-tree.tsx:597`: wraps each row to copy a field it has.
-- Not models: `admin/admin-tabs.tsx:94-197` (a mutable ref the actions write through).
-
-## Planned
-
-- Apps inside tabs: [ERNDL-1508 Super Admin tabs showing a workspace's app inside the tab (apps in panes)](https://linear.app/earendil/issue/ERNDL-1508).
-- Open to the side, Go to, Copy link: [ERNDL-1433 Move to, drag and drop, Go to, Copy link](https://linear.app/earendil/issue/ERNDL-1433).
 
 ## Where to read next
 
 - [target-api](target-api.md), by need: §21 "Which app or view draws", "An app that can't show a place", "The
-  address", "Home", "Super Admin",
+  address", "Home",
   and only the switcher paragraph of "The chrome"; §20 "The settings sheet". "(planned)" marks unbuilt parts.
 - [recipes.md](recipes.md): "I want an app", "I want my app's sidebar to stay loaded", the coding app's extension
   points ("I want a section in the coding app's settings", "I want my own group in the coding rail", …), "I want a

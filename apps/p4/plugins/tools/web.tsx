@@ -1,5 +1,5 @@
-// The tools plugin's web facet: the coding tools' look (their title and icon, in lists, Settings and Super Admin's
-// tree; no view: opened, their Settings face shows), their Settings part and their make step (`switches.tsx`), the
+// The tools plugin's web facet: the coding tools' look (their title and icon, in lists and Settings; no
+// view: opened, their Settings face shows), their Settings part and their make step (`switches.tsx`), the
 // plugin's texts, so the ticks are labelled in words; the coding app's Tools settings section (the coding tools in
 // effect at each level, Change here with bash off); and the file tools' small cards (`file-cards.tsx`, a link to the
 // file in the Files pane; ERNDL-1278 grows them).

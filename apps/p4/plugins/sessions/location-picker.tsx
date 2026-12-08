@@ -1,6 +1,6 @@
 // The folder picker (`LocationPicker`, `/v1/web`; the start screen's pill is `StartLocationPicker` over it): where a
-// session works, as its words ("🖥 This device · ~/code/pi ▾" in the model picker's ghost look, or a settings row's
-// value "~/code/pi · This device ›"), a press opening its choices (`location-sheet.tsx`) in a popover on a desktop and a
+// session works, as its words ("🖥 This device · ~/code/pi ▾" in the model picker's ghost look, a settings row's
+// value "~/code/pi · This device ›", or a session header's line "slayer · ~/code/pi"), a press opening its choices (`location-sheet.tsx`) in a popover on a desktop and a
 // sheet on a phone (Back closes it first; it stays a sheet across a rotation while open: its entry is in the history).
 // A folder picked there is handed on and closes it. Read-only without `onChange`: the words alone
 // (`location-words.tsx`).
@@ -47,7 +47,16 @@ export function LocationPickerView({ workspace, value, onChange, empty, look }: 
 	};
 	const inSheet = narrow || sheet.isOpen(SHEET);
 	const trigger =
-		look === "pill" ? (
+		look === "line" ? (
+			<button
+				className={styles.line}
+				data-sessions-location=""
+				onClick={inSheet ? () => sheet.open(SHEET) : undefined}
+				type="button"
+			>
+				{words}
+			</button>
+		) : look === "pill" ? (
 			<Button
 				className={styles.pill}
 				data-sessions-location=""
@@ -102,7 +111,7 @@ export function LocationPickerView({ workspace, value, onChange, empty, look }: 
 		>
 			<Popover.Trigger render={trigger} />
 			<Popover.Portal>
-				<Popover.Positioner align={look === "pill" ? "start" : "end"} sideOffset={4}>
+				<Popover.Positioner align={look === "row" ? "end" : "start"} sideOffset={4}>
 					<Popover.Popup aria-label={t("whereItWorks")} className={styles.popup} data-sessions-location-popup="">
 						{choices}
 					</Popover.Popup>

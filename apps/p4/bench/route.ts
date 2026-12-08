@@ -1,7 +1,7 @@
 // The address's numbers (ERNDL-1254, ERNDL-1409, target §21): a navigation as the page makes it, the address parsed
 // into a route (`routeOf`) and its target's address formatted back (`targetPath`), over the addresses of target §21's
 // table (home, `/me`, a workspace, a thing, a person and a group at their full paths, each with an app or a view, with
-// and without a piece, a Settings face, an app's piece two levels deep, a Super Admin tab key, an escaped id, an
+// and without a piece, a Settings face, an app's piece two levels deep, an app's tab key, an escaped id, an
 // unknown path). Measured: navigations per second (each sample 100,000 navigations, the first sample apart as cold) and
 // the JS heap allocated per navigation. Pure functions in one process: no server, nothing launched. Run from apps/p4
 // with Node 26, through heavy.sh bench (or `bench:compare`):
@@ -16,7 +16,7 @@ const ADDRESSES: readonly string[] = [
 	"/",
 	"/me",
 	"/w/pi-0a1e/ws-7b1c",
-	"/w/pi-0a1e/ws-7b1c?app=p4.admin.app",
+	"/w/pi-0a1e/ws-7b1c?app=acme.board.app",
 	"/w/pi-0a1e/ws-7b1c/settings",
 	"/w/pi-0a1e/ws-7b1c/t/th-3f2a?view=p4.notes.notes",
 	"/w/pi-0a1e/ws-7b1c/t/th-3f2a/settings",
@@ -24,7 +24,7 @@ const ADDRESSES: readonly string[] = [
 	"/w/pi-0a1e/ws-7b1c/g/ops?view=people.group",
 	"/w/pi-0a1e/coding/p3/deploy-fix?app=p4.coding.app",
 	"/w/pi-0a1e/coding/p3/deploy-fix/-/checklist/item-4?app=p4.coding.app",
-	"/w/pi-0a1e/ws-7b1c/-/w.p3~settings/t.ws-7b1c.th-3f2a~v.notes.notes?app=p4.admin.app",
+	"/w/pi-0a1e/ws-7b1c/-/w.p3~settings/t.ws-7b1c.th-3f2a~v.notes.notes?app=acme.board.app",
 	"/w/pi-0a1e/ws%207b1c/t/th%2F3f2a?view=p4.notes.notes",
 	"/elsewhere/entirely",
 ];

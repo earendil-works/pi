@@ -26,15 +26,18 @@ import type {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { AccessRules, GroupMeeting, Who } from "./access-rules.ts";
+import { type AllGroupsSource, allGroups } from "./all-groups.ts";
 import type { Caches, PersonLine, RoleLine, ThingLine } from "./caches.ts";
 import { type Caller, NO_KIND, type Party, partyKey, partyOf, type Source } from "./contract.ts";
-import { type InviteLinksSource, inviteLinks } from "./invite-links.ts";
+import { type AllLinksSource, allInviteLinks, type InviteLinksSource, inviteLinks } from "./invite-links.ts";
 import { labelled, labelOf } from "./labels.ts";
 import {
 	LinkRowOrder,
 	type ManagedRow,
 	ManagedRowOrder,
 	PickerRowOrder,
+	PiGroupRowOrder,
+	PiLinkRowOrder,
 	type ShareBy,
 	type ShareRow,
 	ShareRowOrder,
@@ -577,6 +580,8 @@ export type ComputedSource =
 	| ({ readonly list: "things" | "managed"; readonly workspace: WorkspaceId; readonly asker: Caller } & ThingsFilter)
 	| { readonly list: "share"; readonly workspace: WorkspaceId; readonly asker: Caller; readonly thing: ThingId | "" }
 	| ({ readonly list: "links" } & InviteLinksSource)
+	| ({ readonly list: "allLinks"; readonly workspace: WorkspaceId } & AllLinksSource)
+	| ({ readonly list: "allGroups"; readonly workspace: WorkspaceId } & AllGroupsSource)
 	| ({ readonly list: "picker" } & PickerSource);
 
 /**
@@ -614,6 +619,21 @@ export function rowsSpecOf(r: ListReads, source: ComputedSource): RowsSpec<Schem
 				order: LinkRowOrder,
 				compute: () => inviteLinks(r, source),
 				// Asked again whole, never patched by key (`world.ts`).
+				keyed: undefined,
+			};
+		case "allLinks":
+			return {
+				...base,
+				order: PiLinkRowOrder,
+				compute: () => allInviteLinks(r, source),
+				// Asked again whole, never patched by key (`world.ts`).
+				keyed: undefined,
+			};
+		case "allGroups":
+			return {
+				...base,
+				order: PiGroupRowOrder,
+				compute: () => allGroups(r, source),
 				keyed: undefined,
 			};
 		case "picker":

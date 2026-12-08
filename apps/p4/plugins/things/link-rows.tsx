@@ -8,26 +8,25 @@
 // (`RevokeConfirm`, from the live row: people who came through it meanwhile join the question; a link gone closes it),
 // with people whether to remove them too (their role rows and the memberships the link added: `removePeople`).
 
-import { Button, Checkbox, Modal, SelectionControlAndLabel } from "@earendil-works/elanor-react";
 import type { LinkRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
+	CheckRow,
 	GroupIcon,
 	LinkIcon,
 	PersonIcon,
 	RowHeading,
 	RowList,
-	useAction,
+	RowNote,
 	useInviteLinks,
 	useMessages,
 	useViewHost,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useState } from "react";
-import { ActionError } from "./action-error.tsx";
 import styles from "./link-rows.module.css";
 import { page, RUNG_WORD } from "./page-messages.ts";
-import { RowSheet } from "./row-sheet.tsx";
+import { ConfirmSheet, RowSheet } from "./row-sheet.tsx";
 import type { ShareTicks } from "./share-ticks.ts";
 import { useSetterText } from "./share-why.tsx";
 
@@ -154,7 +153,7 @@ export function LinkSheet({
 			onClose={onClose}
 			title={name(shown)}
 		>
-			{(close) => (
+			{({ close }) => (
 				<>
 					<GoneCloses close={close} gone={link === undefined} />
 					<RowList>
@@ -229,8 +228,8 @@ function GoneCloses({ gone, close }: { readonly gone: boolean; readonly close: (
 }
 
 /**
- * Revoke's question over the live `link`, centred: the link stops at once; with people who came through it, whether
- * to remove them too (ticked by default): the role and the group membership the link gave them go.
+ * Revoke's question over the live `link` (`ConfirmSheet`): the link stops at once; with people who came through it,
+ * whether to remove them too (ticked to begin with): the role and the group membership the link gave them go.
  */
 function RevokeConfirm({
 	link,
@@ -247,70 +246,40 @@ function RevokeConfirm({
 	readonly onDone: () => void;
 }) {
 	const { t } = useMessages(page);
-	const action = useAction();
 	const [remove, setRemove] = useState(true);
 	const count = link.people.length;
 	const names = link.people.map((person) => person.name);
 	return (
-		<Modal.Root
-			onOpenChange={(opened) => {
-				if (!opened) onClose();
+		<ConfirmSheet
+			act={t("revoke")}
+			data={{ "data-things-revoke": link.invite }}
+			onClose={onClose}
+			onConfirm={async (ctx) => {
+				await share.revokeInvite({ invite: link.invite, removePeople: count > 0 && remove }, ctx);
+				onDone();
 			}}
-			open
+			text={t("revokeText")}
+			title={t("revokeTitle", name)}
 		>
-			<Modal.Portal>
-				<Modal.Backdrop />
-				<Modal.Viewport>
-					<Modal.Popup className={styles.confirm} data-things-revoke={link.invite}>
-						<Modal.Title>{t("revokeTitle", name)}</Modal.Title>
-						<Modal.Description>{t("revokeText")}</Modal.Description>
-						{count === 0 ? null : (
-							<div className={styles.remove}>
-								<SelectionControlAndLabel
-									control={
-										<Checkbox.Root
-											checked={remove}
-											data-things-revoke-people={count}
-											onCheckedChange={(on: boolean) => setRemove(on)}
-										>
-											<Checkbox.Indicator />
-										</Checkbox.Root>
-									}
-								>
-									{t("revokePeople", count)}
-								</SelectionControlAndLabel>
-								<p className={styles.line}>
-									{t(
-										link.group === null ? "revokePeopleLine" : "revokePeopleGroupLine",
-										names.join(t("and")),
-										link.group?.name ?? "",
-									)}
-								</p>
-							</div>
+			{count === 0 ? null : (
+				<>
+					<RowList>
+						<CheckRow
+							checked={remove}
+							data={{ "data-things-revoke-people": String(count) }}
+							label={t("revokePeople", count)}
+							onChange={setRemove}
+						/>
+					</RowList>
+					<RowNote>
+						{t(
+							link.group === null ? "revokePeopleLine" : "revokePeopleGroupLine",
+							names.join(t("and")),
+							link.group?.name ?? "",
 						)}
-						<ActionError text={action.error} />
-						<Modal.Actions>
-							<Button data-things-revoke-cancel="" hierarchy="secondary" onClick={onClose}>
-								{t("cancel")}
-							</Button>
-							<Button
-								data-things-revoke-go=""
-								disabled={action.pending}
-								onClick={() =>
-									action.run(async (ctx) => {
-										await share.revokeInvite({ invite: link.invite, removePeople: count > 0 && remove }, ctx);
-										onClose();
-										onDone();
-									})
-								}
-								semantic="negative"
-							>
-								{t("revoke")}
-							</Button>
-						</Modal.Actions>
-					</Modal.Popup>
-				</Modal.Viewport>
-			</Modal.Portal>
-		</Modal.Root>
+					</RowNote>
+				</>
+			)}
+		</ConfirmSheet>
 	);
 }

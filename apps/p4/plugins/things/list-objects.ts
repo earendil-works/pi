@@ -14,6 +14,8 @@ import {
 	type Admission,
 	type AdmitSelf,
 	AgentsPicker,
+	AllGroups,
+	AllInviteLinks,
 	ArchivedList,
 	type ArchivedRow,
 	ArchivedRowOrder,
@@ -36,8 +38,11 @@ import {
 	oneOf,
 	type P4Principal,
 	PersonId,
+	PI_WORKSPACE,
 	PickerList,
 	PickerRowOrder,
+	PiGroupRowOrder,
+	PiLinkRowOrder,
 	type RolePlaceRow,
 	RolePlaceRowOrder,
 	RolePlaces,
@@ -58,6 +63,7 @@ import { callerOfKey, callerOfPrincipal } from "./callers.ts";
 import { AccessHandles, attachToWorld, Gives, OnPath } from "./contract.server.ts";
 import type { ComputedSource } from "./list-rows.ts";
 import { messages } from "./messages.ts";
+import { admitOwner } from "./owner-access.ts";
 import { thingsPlugin } from "./plugin.ts";
 import type { PathAsker } from "./presence-paths.ts";
 import { PlacedAnswer, ThingPlace } from "./thing-place.ts";
@@ -110,6 +116,20 @@ const ArchivedRows = thingsPlugin.local("archived-rows", {
 	members: { rows: ArchivedRowOrder },
 });
 
+/** Every open invite link in the Pi, for one owner (`AllInviteLinks`). */
+const PiLinkRows = thingsPlugin.local("pi-link-rows", {
+	version: 1,
+	params: { callerKey: CallerKey },
+	members: { rows: PiLinkRowOrder },
+});
+
+/** Every group in the Pi, for one owner (`AllGroups`). */
+const PiGroupRows = thingsPlugin.local("pi-group-rows", {
+	version: 1,
+	params: { callerKey: CallerKey },
+	members: { rows: PiGroupRowOrder },
+});
+
 /** The workspaces at or below one where one caller has a role, of some kinds (`RolePlaces`). */
 const RolePlaceRows = thingsPlugin.local("role-place-rows", {
 	version: 2,
@@ -135,6 +155,26 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 	host.serve(LinkRows, ({ workspace, callerKey: caller }, self) => ({
 		rows: rowsOf(self, { list: "links", workspace, asker: callerOfKey(caller) }),
 	}));
+	host.serve(PiLinkRows, ({ callerKey: caller }, self) => ({
+		rows: rowsOf(self, { list: "allLinks", workspace: PI_WORKSPACE, asker: callerOfKey(caller) }),
+	}));
+	host.serve(PiGroupRows, ({ callerKey: caller }, self) => ({
+		rows: rowsOf(self, { list: "allGroups", workspace: PI_WORKSPACE, asker: callerOfKey(caller) }),
+	}));
+	host.serve(
+		AllInviteLinks,
+		(_params, principal, _admitted, self) => ({
+			list: self.list("rows", self.get(PiLinkRows, { callerKey: callerKey(principal) }).rows).value,
+		}),
+		{ admit: admitOwner },
+	);
+	host.serve(
+		AllGroups,
+		(_params, principal, _admitted, self) => ({
+			list: self.list("rows", self.get(PiGroupRows, { callerKey: callerKey(principal) }).rows).value,
+		}),
+		{ admit: admitOwner },
+	);
 	host.serve(PickerRows, ({ workspace, callerKey: caller, purpose }, self) => ({
 		rows: rowsOf(self, { list: "picker", workspace, asker: callerOfKey(caller), purpose }),
 	}));

@@ -12,6 +12,7 @@ import type {
 	NativeWatchable,
 	Reference,
 	TableItem,
+	Watchable,
 	Workspace,
 } from "@earendil-works/p4/v1";
 import type { HeldThing, SessionObjects } from "@earendil-works/p4/v1/worker";
@@ -22,6 +23,7 @@ import type {
 	Harness,
 	SubmissionId,
 } from "@earendil-works/pi-durable";
+import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import type { ConversationKey, ExpandedMention, InputAuthor, Location, ModelChoice } from "./contract.ts";
 import { harnessPlugin } from "./plugin.ts";
 
@@ -37,6 +39,17 @@ export const HarnessPlugins = harnessPlugin.registry<readonly Extension[], Reado
 	"plugins",
 	{ version: 1 },
 );
+
+/**
+ * The text tagged section `key` showed last (`shown`, Durable's sections in effect: each as `<key>\n…\n</key>`), its
+ * tags taken off; `undefined` when it shows none. What a section renders while what it reads is not there yet (a cold
+ * worker's first request): kept, never dropped and added again later, which would make Durable send the whole prompt
+ * again.
+ */
+export function shownText(shown: Readonly<Record<string, string>>, key: string): string | undefined {
+	const text = shown[key];
+	return text?.slice(`<${key}>\n`.length, -`\n</${key}>`.length);
+}
 
 /** Durable's run settings a plugin may give (its extension selection stays the harness's: every installed one). */
 export type RunSettings = Omit<DurableSettings, "extensions">;
@@ -129,8 +142,20 @@ export type OpenHarness = {
 	 * (a mention's check and expansion): `undefined` while no holding is applied (before the first, once withdrawn).
 	 */
 	readonly objects: SessionObjects | undefined;
-	/** Where conversation `conversation` works now: its own location, else its owner's, else the session's. */
+	/**
+	 * Where conversation `conversation` works now: while a run is under way, where that run started (a move applies from
+	 * its next run); else its own location, else its owner's, else the session's.
+	 */
 	location(conversation: ConversationKey, context: Context): Promise<Location | undefined>;
+	/**
+	 * Where each conversation works now, live, by its key (a JSON record, as every watchable's value): a running one where its run started (pinned at the run's first call for
+	 * its environment, until the run ends), else the root and each conversation with a location of its own where the
+	 * settings want them; a conversation working nowhere is left out. What follows the places the agents work in (the
+	 * prompt plugin's AGENTS.md loads) opens and closes by it.
+	 */
+	readonly locations: Watchable<Readonly<Record<ConversationKey, Location>>>;
+	/** The execution environment at `location`, as the agents' tools get it there (`undefined`: none there). */
+	env(location: Location, context: Context): Promise<ExecutionEnv | undefined>;
 	/**
 	 * Waits until what the agent holds is applied, its parts are ready and their effects ran, and the settings are
 	 * applied: at most the harness's ready bound (past it, or on a failure, it goes on, reported), at once once the

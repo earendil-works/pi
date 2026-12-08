@@ -715,7 +715,7 @@ self.contribute(SessionParts, [
   component that reads `route.value` needs the shape (without one, the token's type is `undefined`).
 - To open it from inside the session (a tool card's "open beside"): `useSessionSide()?.open(FilesPane, spot)`, or a
   thing by its id: `useSessionSide()?.open(thing)`; `{ focus: false }` places it without moving the person's focus.
-  `useSessionSide()` is `undefined` where a session shows without an area (its own view, a Super Admin tab): offer
+  `useSessionSide()` is `undefined` where a session shows without an area (its own view, a hosted view): offer
   nothing there.
 
 See: target [§18](target-api.md#18-reusing-built-ins) (`SessionParts`), [§20](target-api.md#20-writing-an-app-the-coding-app)
@@ -724,7 +724,7 @@ See: target [§18](target-api.md#18-reusing-built-ins) (`SessionParts`), [§20](
 ### I want another transcript or composer for every session
 
 The transcript and the composer are the tokens `Transcript` and `SessionComposer`. Replace one everywhere (the coding
-app, the session's own view, Super Admin's tabs) from your web facet:
+app, the session's own view, a hosted view) from your web facet:
 
 ```tsx
 self.contribute(Components, [componentOf(Transcript, TerseTranscript, { replaces: true })]);
@@ -2289,7 +2289,7 @@ See: target [§21 "Views and apps", "Which app or view draws"](target-api.md#vie
 Home is drawn by an app with no path and no focus: `?app=` or `?pick=`, the install's default (an owner's "Use as
 home for everyone" in the app switcher), the first listed app in plugin order. A Pi's default is the home plugin's
 launcher (`p4.home.app`, set at its first start), so a new app shows there as a tile and in the switcher's Apps (unless
-it registers `listed: false`, as Super Admin does), and draws home only by its tile or entry (`?pick=`), `?app=`, or
+it registers `listed: false`), and draws home only by its tile or entry (`?pick=`), `?app=`, or
 when an owner makes it everyone's home. Every app is an `appView`; it also draws anywhere the address names it.
 
 ```tsx
@@ -2312,9 +2312,9 @@ export function TeamsHome({ path }: AppProps) {
 ```
 
 - At home it gets `{ root: null, path: [], focus: null }`.
-- Link to it with `homePath(piece, app)`: the chrome's Plugins chip links Super Admin's Plugins tab so,
-  `homePath(["plugins"], "p4.admin.app")`, the app's id as data.
-- The global app to read is Super Admin (`plugins/admin`, on `/v1` and `/v1/web` alone).
+- Link to it with `homePath(piece, app)`: the chrome's Plugins chip links the coding app's Plugins page so,
+  `homePath(["~plugins"], { kind: "app", app: CodingApp })`, the app's id as data.
+- The global apps to read are the coding app (`plugins/coding/web.tsx`) and the home app (`plugins/home`).
 
 See: target [§21 "Home"](target-api.md#home).
 

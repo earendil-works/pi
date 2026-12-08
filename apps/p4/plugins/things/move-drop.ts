@@ -1,5 +1,5 @@
 // `useMoveDrop` (target §8, "Moving a workspace"): the one rule for a workspace dropped on another, shared through
-// `/v1/web` by every app that drags workspaces (Super Admin; later the coding rail). It reads the move's report and the
+// `/v1/web` by every app that drags workspaces (later the coding rail). It reads the move's report and the
 // kinds' options; when the move takes nothing and no option is on by default, it moves at once and shows `MovedNotice`
 // with its Undo (a move back to where it was); otherwise it opens `MoveDialog` on that destination. The app renders
 // `view` where it shows such things, and `error` (a refused read or move) as it shows errors. Hook only: the base

@@ -6,8 +6,8 @@
 // environments plugin's worker facet gives the environment; the worker's machine, the server's, is the same one): the
 // global file first and once, the working folder's last (folders above the test's folder may add theirs between), reach
 // the request in their own section, before the instructions' (registration order until ERNDL-1532 decides it); a
-// request with nothing changed sends no system message; a file edited between two requests sends that section again at
-// the second; the thing no longer held, the next request drops the section. The held things are the fixture's, their
+// request with nothing changed sends no system message; a file edited sends that section again at the first request
+// after the load's watcher reported it (`loads.ts`); the thing no longer held, the next request drops the section. The held things are the fixture's, their
 // references stand-ins with a live state, Read, a name and (instructions) a text the test sets; their depths count from
 // the session, as the holding's do (Coding 2, the project 1).
 
@@ -25,6 +25,7 @@ import {
 	type OpenHarness,
 	ROOT_CONVERSATION_ID,
 } from "@earendil-works/p4/v1/worker";
+import { eventually } from "../../../test/until.ts";
 import environmentsWorker from "../../environments/worker.ts";
 import {
 	FAUX,
@@ -170,7 +171,7 @@ describe("instructions in the harness", () => {
 
 describe("AGENTS.md files in the harness", () => {
 	// Before the instructions' only by registration order in the plugin until ERNDL-1532 decides the sections' order.
-	it("reach the request in their own section before the instructions', read again at each request", async () => {
+	it("reach the request in their own section before the instructions', read again after an edit", async () => {
 		folder = await realpath(await mkdtemp(join(tmpdir(), "p4-prompt-e2e-")));
 		home = process.env.HOME;
 		// This device's environment resolves `~` with Node's `homedir()`, which reads `HOME`.
@@ -224,8 +225,16 @@ describe("AGENTS.md files in the harness", () => {
 		assert.equal(section.split(globalFile).length, 2, "the global file once");
 
 		await writeFile(join(work, "AGENTS.md"), "Use pnpm.");
-		await ask(harness, "two");
-		const all = await systemSections(harness);
+		// The load reads again at the first request after its watcher reported the edit (within about two seconds).
+		let tries = 0;
+		const all = await eventually(
+			async () => {
+				// Each try its own request (a request id is sent once).
+				await ask(harness, `two-${++tries}`);
+				return systemSections(harness);
+			},
+			(sections) => sections.length > 1,
+		);
 		assert.equal(all.length, 2, "a second system message for the changed file");
 		assert.deepEqual(Object.keys(all[1]!), ["project_context"]);
 		assert.match(all[1]!.project_context ?? "", /\nUse pnpm\.\n/);

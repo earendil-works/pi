@@ -144,7 +144,7 @@ export const MOVES: readonly Mutation[] = [
 		file: `${T}/move-drop.ts`,
 		find: "if (!takesNothing(read.report) || read.offers.some((offer) => offer.byDefault)) {",
 		replace: "if (read.offers.some((offer) => offer.byDefault)) {",
-		tests: ["plugins/admin/test/admin-drag.test.ts"],
+		tests: [`${T}/test/move-drop.test.ts`],
 		fails: "a drop that takes something: the dialog, no move at once",
 	},
 	{

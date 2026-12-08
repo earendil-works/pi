@@ -117,6 +117,7 @@ export {
 	type RunSettings,
 	SessionHarness,
 	SessionSettings,
+	shownText,
 } from "../../../plugins/harness/contract.worker.ts";
 // The mentions plugin's worker side (target §6): mention types' worker registry and its registration, what an
 // expansion takes and answers, the expansion of a send's mentions, and thing kinds opting in.

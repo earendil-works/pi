@@ -1,5 +1,5 @@
 // `HostedView` (the token is `/v1/web`'s, `contract.web.ts`): a registered view of a target shown as a hosted part
-// (target §21): a Super Admin tab's face, an app's pane, a session's pane. Its host resolved the view id (by the view
+// (target §21): an app's pane, a session's pane. Its host resolved the view id (by the view
 // order where it resolves, `useViewOrder` with `where: "tab"`); here it is checked once more against what this reader
 // is offered, so a view not installed, not offered here or never nesting shows "Not available", naming nothing. A
 // hosted view never applies an app: apps draw the page's main area only. The view gets its route over the piece

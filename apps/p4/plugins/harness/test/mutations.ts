@@ -1161,6 +1161,22 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: PARTS,
 		fails: "started once the pair is live again",
 	},
+	{
+		rule: "ERNDL-1417: a run keeps the location it started with",
+		file: `${H}/settings.ts`,
+		find: "if (run !== undefined && pinned?.run === run) return pinned.location;",
+		replace: "",
+		tests: RUNTIME,
+		fails: "the run under way keeps its folder after the move",
+	},
+	{
+		rule: "ERNDL-1417: a run's pin goes when the run ends",
+		file: `${H}/settings.ts`,
+		find: "this.#pinned.delete(conversation);\n\t\tthis.#published();",
+		replace: "this.#published();",
+		tests: RUNTIME,
+		fails: "unpinned",
+	},
 ];
 
 await mutate(MUTATIONS);

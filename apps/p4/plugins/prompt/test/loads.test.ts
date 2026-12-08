@@ -1,0 +1,194 @@
+// The worker's AGENTS.md loads per location (`loads.ts`), over This device's real environments in a temporary
+// folder (a home of its own there), with a stand-in for the open harness (where each conversation works, and the
+// environment at a location): a second request reads no file; an edit is read at the first request after the watcher
+// reported it; a move warms the new folder (read before any request) and stops the old one's watcher; a subagent's own
+// folder adds a load and its leaving removes it; where the environment can't watch, every request reads; closing stops
+// every watcher and keeps no load.
+
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import {
+	type Context,
+	type ConversationKey,
+	BACKGROUND_CONTEXT as context,
+	conversationId,
+	conversationKey,
+	type Location,
+	MAIN_CONVERSATION,
+	MachineV1,
+} from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
+import { type ExecutionEnv, NodeExecutionEnv, type OpenHarness } from "@earendil-works/p4/v1/worker";
+import { eventually } from "../../../test/until.ts";
+import type { AgentsFilesSwitches } from "../contract.ts";
+import { AgentsLoads } from "../loads.ts";
+
+const ON: AgentsFilesSwitches = { serverGlobal: true, machineGlobal: true, workingFolder: true };
+const MACHINE = ids.thing("this-device", MachineV1);
+const MAIN = conversationId(MAIN_CONVERSATION);
+const SUB = conversationKey(conversationId("7" as ConversationKey));
+
+/** The test's folder: the home and the working folders are in it. */
+let folder: string;
+let home: string | undefined;
+/** Reads of files, by the folder an environment works in; watchers started and stopped, by that folder. */
+let reads: Map<string, number>;
+let watching: Map<string, number>;
+/** Whether the environments refuse to watch (`not_supported`). */
+let cannotWatch: boolean;
+/** Where each conversation works now. */
+let locations: Record<ConversationKey, Location>;
+let loads: AgentsLoads;
+
+beforeEach(async () => {
+	folder = await realpath(await mkdtemp(join(tmpdir(), "p4-agents-loads-")));
+	home = process.env.HOME;
+	// The environment resolves `~` with Node's `homedir()`, which reads `HOME`.
+	process.env.HOME = join(folder, "home");
+	reads = new Map();
+	watching = new Map();
+	cannotWatch = false;
+	locations = {};
+	loads = new AgentsLoads(counted(new NodeExecutionEnv({ cwd: "/" }), "server"));
+	loads.attach({
+		location: async (key: ConversationKey) => locations[key],
+		env: async (location: Location) => counted(new NodeExecutionEnv({ cwd: location.folder }), location.folder),
+	} as unknown as OpenHarness);
+});
+
+afterEach(async () => {
+	await loads.close();
+	if (home === undefined) delete process.env.HOME;
+	else process.env.HOME = home;
+	await rm(folder, { recursive: true, force: true });
+});
+
+/** `env`, its reads and its running watchers counted under `name`, refusing to watch when the test says so. */
+function counted(env: ExecutionEnv, name: string): ExecutionEnv {
+	const readTextFile = env.readTextFile.bind(env);
+	const watch = env.watch.bind(env);
+	return Object.assign(env, {
+		readTextFile: (path: string, ctx: Context) => {
+			reads.set(name, (reads.get(name) ?? 0) + 1);
+			return readTextFile(path, ctx);
+		},
+		watch: async (...args: Parameters<ExecutionEnv["watch"]>) => {
+			if (cannotWatch) return { ok: false, error: { code: "not_supported", message: "no watching here" } } as never;
+			const started = await watch(...args);
+			if (!started.ok) return started;
+			watching.set(name, (watching.get(name) ?? 0) + 1);
+			const stop = started.value.stop.bind(started.value);
+			return {
+				ok: true,
+				value: Object.assign(started.value, {
+					stop: async (ctx: Context) => {
+						watching.set(name, (watching.get(name) ?? 0) - 1);
+						await stop(ctx);
+					},
+				}),
+			};
+		},
+	});
+}
+
+/** A working folder `name` below the test's folder with its AGENTS.md saying `text`; its location. */
+async function workIn(name: string, text: string): Promise<Location> {
+	await mkdir(join(folder, name), { recursive: true });
+	await writeFile(join(folder, name, "AGENTS.md"), text);
+	return { machine: MACHINE, folder: ids.folder(join(folder, name)) };
+}
+
+/** The section's text for a request of the main conversation. */
+const request = (conversation = MAIN) => loads.text(conversation, undefined, ON, context);
+
+/** The reads of the folder `location` names. */
+const readsOf = (location: Location) => reads.get(location.folder) ?? 0;
+
+describe("the AGENTS.md loads", () => {
+	it("read nothing on a second request with nothing changed", async () => {
+		const work = await workIn("work", "Use npm.");
+		locations = { [MAIN_CONVERSATION]: work };
+		loads.sync(locations);
+		assert.match((await request()) ?? "", /Use npm\./);
+		const before = readsOf(work);
+		assert.match((await request()) ?? "", /Use npm\./);
+		assert.equal(readsOf(work), before, "no file read on the second request");
+	});
+
+	it("read an edit at the first request after the watcher reported it", async () => {
+		const work = await workIn("work", "Use npm.");
+		locations = { [MAIN_CONVERSATION]: work };
+		loads.sync(locations);
+		await request();
+		await writeFile(join(work.folder, "AGENTS.md"), "Use pnpm.");
+		await eventually(request, (text) => text?.includes("Use pnpm.") === true);
+	});
+
+	it("warm the folder a move goes to and stop watching the one it leaves", async () => {
+		const old = await workIn("old", "Old rules.");
+		const moved = await workIn("moved", "New rules.");
+		locations = { [MAIN_CONVERSATION]: old };
+		loads.sync(locations);
+		await request();
+		assert.equal(watching.get(old.folder), 1);
+		locations = { [MAIN_CONVERSATION]: moved };
+		loads.sync(locations);
+		// Read before any request asks: warmed.
+		await eventually(
+			() => readsOf(moved),
+			(count) => count > 0,
+		);
+		await eventually(
+			() => watching.get(old.folder),
+			(count) => count === 0,
+		);
+		assert.match((await request()) ?? "", /New rules\./);
+	});
+
+	it("open a load for a subagent's own folder and close it when it leaves", async () => {
+		const work = await workIn("work", "Main rules.");
+		const own = await workIn("sub", "Sub rules.");
+		locations = { [MAIN_CONVERSATION]: work, [SUB]: own };
+		loads.sync(locations);
+		await eventually(
+			() => watching.get(own.folder),
+			(count) => count === 1,
+		);
+		assert.match((await request(conversationId(SUB))) ?? "", /Sub rules\./);
+		locations = { [MAIN_CONVERSATION]: work };
+		loads.sync(locations);
+		await eventually(
+			() => watching.get(own.folder),
+			(count) => count === 0,
+		);
+	});
+
+	it("read at every request where the environment can't watch", async () => {
+		cannotWatch = true;
+		const work = await workIn("work", "Use npm.");
+		locations = { [MAIN_CONVERSATION]: work };
+		loads.sync(locations);
+		await request();
+		const before = readsOf(work);
+		await request();
+		assert.ok(readsOf(work) > before, "a request reads again without a watcher");
+	});
+
+	it("stop every watcher and keep no load once closed", async () => {
+		const work = await workIn("work", "Use npm.");
+		locations = { [MAIN_CONVERSATION]: work };
+		loads.sync(locations);
+		await request();
+		await loads.close();
+		assert.deepEqual(
+			[...watching.values()].filter((count) => count !== 0),
+			[],
+			"no watcher left",
+		);
+		// No harness any more: a request reads through its own environment, keeping nothing.
+		assert.equal(await request(), undefined);
+	});
+});

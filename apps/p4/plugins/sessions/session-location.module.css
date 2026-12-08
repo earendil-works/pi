@@ -27,3 +27,29 @@
 .folder {
 	overflow-wrap: anywhere;
 }
+
+/* With Configure: the picker's line and, while a turn under way works elsewhere, a muted "from the next turn" after it
+ * on the same line; a refused move's reason under them. */
+.picked {
+	min-inline-size: 0;
+	max-inline-size: 100%;
+}
+
+.where {
+	display: flex;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+}
+
+.later {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	white-space: nowrap;
+}
+
+.refused {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}

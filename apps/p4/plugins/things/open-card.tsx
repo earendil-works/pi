@@ -2,7 +2,7 @@
 // Open, the thing named and drawn by the reader's own view of it (`Locate`), so a reader not let in on it sees
 // "Showed something · Not available" and no Open. `standalone`: a script's call shows as a row of its own after the
 // script. Open opens the thing in the session area around the transcript (`useSessionSide`), focused; where there is
-// none (a Super Admin tab), through the view host. `arrived`: when a call ends while the asker's transcript is shown,
+// none (the session's own view), through the view host. `arrived`: when a call ends while the asker's transcript is shown,
 // the thing opens there without taking the focus; nobody else's opens anything.
 //
 // What a call says: its details while it is live (the thing, where it lives, whom it was shown to: `OpenDetails`);

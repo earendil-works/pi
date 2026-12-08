@@ -7,7 +7,7 @@
 // and `markOf`, are `contract.web.ts`'s, `/v1/web`), what "+ New" recommends in a plain workspace (a session), and its
 // texts.
 
-import { defineFacet, Plain, Translations } from "@earendil-works/p4/v1";
+import { agentTool, defineFacet, Plain, Translations } from "@earendil-works/p4/v1";
 import {
 	ChatBubbleIcon,
 	Components,
@@ -18,6 +18,7 @@ import {
 	SettingsIcon,
 	SmartToyIcon,
 	thingPage,
+	toolCard,
 	workspacePage,
 } from "@earendil-works/p4/v1/web";
 import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "./contract.ts";
@@ -58,6 +59,21 @@ export default defineFacet((_host, self) => {
 		componentOf(SessionLocation, SessionLocationView),
 	]);
 	moveOption(self, followFolder);
+	// The agents' move: where they'll work, from their next turn.
+	toolCard(self, agentTool(AgentKind.name, "move"), {
+		describe: (call) => ({
+			label: {
+				kind: "file",
+				verb: messages.message(call.status === "done" ? "cardMoved" : "cardMoving"),
+				// A model's argument: a trust boundary.
+				object:
+					call.args.kind === "object" && typeof call.args.value.folder === "string"
+						? call.args.value.folder
+						: undefined,
+			},
+		}),
+		summary: (count) => ({ message: messages.message("cardMovedTimes", count), count }),
+	});
 	// A Pi session, first in a plain workspace.
 	self.contribute(Recommended, [{ place: Plain, kinds: [SessionWorkspace] }]);
 	self.contribute(Translations, messages.translations);

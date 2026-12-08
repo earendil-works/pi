@@ -63,7 +63,7 @@ function entriesOf(apps: RegisteredApps, path: readonly PathRow[], target: Targe
 	const own = pickApp(NO_FACE, path, apps);
 	const entries: SwitcherEntry[] = [];
 	for (const { value: app } of apps.byId.values()) {
-		// An app not listed (Super Admin) is reached another way.
+		// An app not listed is reached another way.
 		if (!app.listed) continue;
 		const kind = own.kind === "app" && own.app === app ? "app" : "pick";
 		const to =

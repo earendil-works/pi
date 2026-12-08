@@ -173,7 +173,7 @@ the function itself, which stays the same while the link base does, so they draw
   [Text reveal](https://radius.earendil.com/artifact/01m8rftzv7f6y8d4qr0y7sg74s),
   [Ticker](https://radius.earendil.com/artifact/01m8rx7vrqfsrsr1tawmy7khx1),
   [Marker](https://radius.earendil.com/artifact/01m8s6qjdhfmcrpvreeg5vrz51), and for views and panes,
-  [Super Admin, views and the pane grid](https://radius.earendil.com/artifact/01m8mankstfk3txxsta8x0175c).
+  [Views and the pane grid](https://radius.earendil.com/artifact/01m8mankstfk3txxsta8x0175c).
 
 ## Phone and desktop
 
@@ -245,8 +245,8 @@ app goes"); `?app=` any other app.
 
 - **The path is every workspace id from Pi down**; any other path is "Not available". Never `/w/<id>` for anything below Pi (`/w/<pi>` is Pi's own path).
 - Code holding only ids (a tool card, a notification) calls `useViewHost().openTarget(target, face?)`: it looks up the
-  path, names the app a move from the drawing app goes to (`appOfMove`: a pick stays), and inside a host (a Super Admin
-  tab) opens it there.
+  path, names the app a move from the drawing app goes to (`appOfMove`: a pick stays), and inside a host (an app's own
+  parts, `ViewHostProvider`) opens it there.
 - Code holding the full path links to `targetPath(path, target, face?, piece?)` or `homePath(piece, app?)`: one push,
   no lookup; its `href` from `useLinkHref()` (see "Back and history").
 - **Ids in the address** ([target-api.md](target-api.md) §2, "Names"): view and app ids are full names
@@ -304,7 +304,7 @@ useViewHost().openTarget({ kind: "workspace", workspace: session }); // right
 
 **An id packed into a piece:** a view id or a plugin's name holds `.` (`p4.notes.notes`, `acme.polls.results`), so a
 `.` never separates ids. An id goes in its own segment as it is, read back against its brand's schema; when it must
-share a segment, the separator is `~`, which no name or id holds (as Super Admin's tab keys).
+share a segment, the separator is `~`, which no name or id holds.
 
 ```tsx
 // wrong: every view id holds ".", so the split cuts it

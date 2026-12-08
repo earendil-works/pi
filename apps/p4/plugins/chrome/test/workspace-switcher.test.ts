@@ -113,8 +113,8 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 		);
 	});
 
-	// Astra, ERNDL-1493 round 1 recheck: on a workspace, home's app opens that workspace with the app (Super Admin's
-	// tree starting there), not Home's address, so it stays listed.
+	// Astra, ERNDL-1493 round 1 recheck: on a workspace, home's app opens that workspace with the app (the
+	// app's own screen there), not Home's address, so it stays listed.
 	it("lists home's app on a workspace, opening the workspace with it, while Home opens home", async () => {
 		await chromePage(
 			"anna",
@@ -242,9 +242,9 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("opens the coding app, a global app under Apps, at the current place, its rail rooted at Pi", async () => {
-		// The coding app kept (Super Admin and Home left out): the owner on Pi with the launcher.
+		// The coding app kept (Home left out): the owner on Pi with the launcher.
 		const page = await openPage(
-			{ plugins: ["test/plugins/test-home"], leaveOut: ["admin", "home"], as: owner, viewport: DESKTOP },
+			{ plugins: ["test/plugins/test-home"], leaveOut: ["home"], as: owner, viewport: DESKTOP },
 			context,
 		);
 		try {

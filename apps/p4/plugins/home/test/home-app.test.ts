@@ -3,10 +3,9 @@
 // `?app=p4.home.app`) with the Coding tile (a global app's, opening it at home with its rail at Pi) and, for the owner,
 // the first-login card, gone live once a model provider reaches Pi and back once the last goes, reading Pi's providers
 // list and never a provider's models; the Coding tile opens the coding app picked (`?pick=`) and Back returns home;
-// Sign in opens the add dialog over the model provider kinds at Pi; Super Admin is no tile and in no switcher, at home
-// or at a place, the owner's account menu's Admin opening it; the switcher's Apps list no second Home (the app home
-// resolves to); a member present in Pi gets the tiles and a line that the owner signs in, and no owner's action (Sign
-// in, "Use as home for everyone", Admin). Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// Sign in opens the add dialog over the model provider kinds at Pi; the switcher's Apps list no second Home (the app
+// home resolves to); a member present in Pi gets the tiles and a line that the owner signs in, and no owner's action
+// (Sign in, "Use as home for everyone"). Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -79,9 +78,8 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await page.open("/");
 				await browser.wait(present(CODING_TILE));
 				assert.equal(await browser.evaluate("location.pathname + location.search"), "/?app=p4.home.app");
-				// Home has no tile of its own, and Super Admin none (no app anyone picks: the owner's account menu has it).
+				// Home has no tile of its own.
 				assert.equal(await browser.evaluate(present(`[data-app-tile="p4.home.app"]`)), false);
-				assert.equal(await browser.evaluate(present(`[data-app-tile="p4.admin.app"]`)), false);
 				await browser.wait(present(`[data-home-first-login="owner"] [data-home-sign-in]`));
 				assert.equal(await browser.evaluate(present("[data-home-about-radius]")), true);
 				await browser.screenshot(join(SHOTS, `home-owner-${form}.png`));
@@ -163,41 +161,6 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await browser.click(viewport.phone ? "[data-place]" : "[data-switcher]");
 				await browser.wait(present(`[data-switcher-app="p4.coding.app"]`));
 				assert.equal(await browser.evaluate(present(`[data-switcher-app="p4.home.app"]`)), false);
-				// Super Admin isn't listed (ERNDL-1550).
-				assert.equal(await browser.evaluate(present(`[data-switcher-app="p4.admin.app"]`)), false);
-				assert.deepEqual(browser.errors, []);
-				assert.deepEqual(page.server.errors, []);
-			} finally {
-				await page.close(context);
-			}
-		});
-
-		// Mario, ERNDL-1550: Super Admin is no app anyone picks; the owner reaches it from the account menu.
-		it(`lists Super Admin in no switcher or tiles, at home or at a place; the owner's Admin opens it (${form})`, async () => {
-			const { page, pi } = await freshPi(viewport, "owner");
-			try {
-				const { browser } = page;
-				// At a place: Pi, in the coding app (its Opens with).
-				await page.open(`/w/${pi}`);
-				await browser.wait(present(`[data-coding-rail='${pi}']`));
-				await browser.click(viewport.phone ? "[data-place]" : "[data-switcher]");
-				await browser.wait(present(`[data-switcher-app="p4.home.app"]`));
-				assert.equal(await browser.evaluate(present(`[data-switcher-app="p4.admin.app"]`)), false);
-				// The home app's tiles at a place.
-				await page.open(`/w/${pi}?pick=p4.home.app`);
-				await browser.wait(present(CODING_TILE));
-				assert.equal(await browser.evaluate(present(`[data-app-tile="p4.admin.app"]`)), false);
-				// The account menu's Admin (on a phone the account sheet's) opens Super Admin at home.
-				await page.open("/");
-				await browser.wait(present(CODING_TILE));
-				await browser.click("[data-account-menu]");
-				await browser.click("[data-account-admin]");
-				await browser.wait(`location.pathname + location.search === "/?app=p4.admin.app"`);
-				await browser.wait(present("[data-admin-app]"));
-				// Not offered as home for everyone either: no app anyone picks.
-				await browser.click(viewport.phone ? "[data-place]" : "[data-switcher]");
-				await browser.wait(present(`[data-switcher-app="p4.coding.app"]`));
-				assert.equal(await browser.evaluate(present("[data-switcher-set-home]")), false);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {
@@ -219,12 +182,6 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await browser.click(opener);
 				await browser.wait(present(`[data-switcher-app="p4.coding.app"]`));
 				assert.equal(await browser.evaluate(present("[data-switcher-set-home]")), false);
-				// Nor Admin in his account menu (on a phone the account sheet): only the owner has it.
-				await page.open("/");
-				await browser.wait(present(CODING_TILE));
-				await browser.click("[data-account-menu]");
-				await browser.wait(present("[data-account-me]"));
-				assert.equal(await browser.evaluate(present("[data-account-admin]")), false);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {

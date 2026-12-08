@@ -18,7 +18,7 @@ import {
 	Workspace,
 } from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, ids } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { within } from "../../../test/until.ts";
 import { frames } from "../../transcript/test/page-tools.ts";
@@ -53,6 +53,29 @@ const ANSWER = "test/plugins/transcript-answer";
 const COMPOSER = "test/plugins/coding-composer";
 
 describe("the session frame", { skip: BROWSER_SKIP }, () => {
+	// Mario's phone: with the keyboard open, the composer sat under it. The page's viewport asks the browser to resize
+	// the layout for the keyboard (`interactive-widget=resizes-content`), so the frame's `100dvh` shrinks with it; at a
+	// viewport as short as an open keyboard leaves, the composer is inside it.
+	it("keeps the composer inside a short phone viewport, the page resizing for the keyboard", async () => {
+		const w = await codingWorld({ ...PHONE, width: 400, height: 400 });
+		try {
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+			assert.match(
+				await browser.evaluate<string>(`document.querySelector('meta[name="viewport"]').content`),
+				/interactive-widget=resizes-content/,
+			);
+			await browser.wait(`document.querySelector("[data-coding-session] [data-composer-field]") !== null`);
+			const bottom = await browser.evaluate<number>(
+				`document.querySelector("[data-coding-session] [data-composer-field]").getBoundingClientRect().bottom`,
+			);
+			assert.ok(bottom <= 400, `the composer ends at ${bottom}, inside the viewport's 400 px`);
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
 	it("draws the header with every plugin's header items, and a swapped transcript with no report (desktop)", async () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", PARTS);
 		try {

@@ -102,7 +102,7 @@ function page(nonce: string, body: string, script: readonly string[]): string {
 		"<!doctype html>",
 		'<html lang="en">',
 		'<meta charset="utf-8">',
-		'<meta name="viewport" content="width=device-width, initial-scale=1">',
+		'<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">',
 		"<title>Pi</title>",
 		...[...PAGE_STYLESHEETS, LINK_STYLESHEET].map((href) => `<link rel="stylesheet" href="${href}">`),
 		`<main>${body}</main>`,
