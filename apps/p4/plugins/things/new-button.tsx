@@ -6,7 +6,8 @@
 // Closed, it holds only the place and its `makes`: the offers (and with an override kind in `makes`, the place's things
 // list) are held by the open menu and the sheet. The menu closes on Back and Forward (`usePopup`); the sheet is one
 // history entry. `look` "button" (labelled New) or "icon" (a "+" for a row: the rail's levels); with `opens` what was
-// made opens through the view host while the sheet is open.
+// made opens through the view host while the sheet is open. A kind another plugin starts elsewhere (`MakeElsewhere`:
+// a session, the coding app's start screen) goes there when picked, from the menu or the sheet, no make form.
 
 import { Button, IconButton, Menu } from "@earendil-works/elanor-react";
 import type { KindName, WorkspaceId } from "@earendil-works/p4/v1";
@@ -17,6 +18,7 @@ import {
 	useMessages,
 	useNarrowViewport,
 	usePopup,
+	useRegistry,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
@@ -24,6 +26,7 @@ import { type ComponentProps, useState } from "react";
 import type { Offer } from "./add-offers.ts";
 import { type AddStart, useRecommended } from "./add-thing.tsx";
 import type { Added } from "./contract.web.ts";
+import { MakeElsewhere, type MakeElsewhereEntry } from "./make-elsewhere.ts";
 import { useKindIcon } from "./names.ts";
 import { OffersHold, offerLabel } from "./offers-hold.tsx";
 import { page } from "./page-messages.ts";
@@ -48,14 +51,22 @@ export function NewButton({ workspace, kind, look = "button", opens, onAdded }: 
 	const ws = held.kind === "ready" ? held.ref : undefined;
 	const makes = useWatch(ws?.makes);
 	const [adding, setAdding] = useState<Adding | undefined>(undefined);
+	const elsewhere = useRegistry(MakeElsewhere);
+	// A kind started elsewhere opens there; any other pick opens the sheet.
+	const add = (next: Adding) => {
+		const entry = next.kind === "start" ? elsewhere?.get(next.start.kind) : undefined;
+		if (entry === undefined) setAdding(next);
+		else entry.open(workspace);
+	};
 	// `makes` gates the button only: an open sheet stays with its draft if it empties (Make waits for the make tick).
 	return (
 		<>
 			{makes === undefined || makes.length === 0 ? null : (
-				<Opener kind={kind} look={look} onAdd={setAdding} workspace={workspace} />
+				<Opener kind={kind} look={look} onAdd={add} workspace={workspace} />
 			)}
 			{adding === undefined ? null : (
 				<AddThing
+					instead={insteadOf(elsewhere)}
 					kind={kind}
 					onAdded={(added) => {
 						setAdding(undefined);
@@ -205,4 +216,11 @@ function TriggerLook({
 			{t("newThing")}
 		</Button>
 	);
+}
+
+/** The add sheet's `instead`: each kind started elsewhere, opened there. */
+function insteadOf(
+	elsewhere: ReadonlyMap<KindName, MakeElsewhereEntry> | undefined,
+): ReadonlyMap<KindName, (workspace: WorkspaceId) => void> | undefined {
+	return elsewhere === undefined ? undefined : new Map([...elsewhere].map(([kind, entry]) => [kind, entry.open]));
 }

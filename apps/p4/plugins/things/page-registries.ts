@@ -12,6 +12,7 @@ import type { ComponentType } from "react";
 import { serveApps } from "./apps.ts";
 import { collectedByKey, collectedByPlugin } from "./collect.ts";
 import type { MakeProps } from "./hooks.ts";
+import { byKind, MakeElsewhere } from "./make-elsewhere.ts";
 import { messages } from "./messages.ts";
 import { MoveOptions } from "./move-options.ts";
 import { servePageHolds } from "./page-holds.ts";
@@ -58,6 +59,7 @@ export function servePageRegistries(
 	serveApps(host);
 	servePageHolds(host);
 	host.serve(Recommended, { compose: (table) => byPlace(table.flatMap(({ value }) => value)) });
+	host.serve(MakeElsewhere, { compose: (table) => byKind(table.flatMap(({ value }) => value)) });
 	// Places below places: a plain workspace first at Pi and in a plain workspace.
 	self.contribute(Recommended, [
 		{ place: Pi, kinds: [Plain] },

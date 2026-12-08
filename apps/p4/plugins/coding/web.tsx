@@ -3,7 +3,8 @@
 // pass), its piece `codingRoute`; the app's own registries (`CodingRailSections`, `CodingRailRows`,
 // `CodingRailActions`, `CodingSettings`), composed (`registries.ts`), with the plugin's own
 // contributions: Places in the rail (no title), the session rows' look; the default views of the rail and the settings
-// sheet as the four component tokens' implementations; what "+ New" recommends; its texts.
+// sheet as the four component tokens' implementations; what "+ New" recommends; a new session's start elsewhere (the
+// app's start screen at the place, `MakeElsewhere`); its texts.
 
 import { defineFacet, NotesKind, Pi, Plain, SessionWorkspace, Translations } from "@earendil-works/p4/v1";
 import {
@@ -12,6 +13,9 @@ import {
 	Components,
 	componentOf,
 	FolderIcon,
+	homePath,
+	MakeElsewhere,
+	navigate,
 	pluginTitle,
 	Recommended,
 	workspacePage,
@@ -76,6 +80,10 @@ export default defineFacet((host, self) => {
 		{ place: Pi, app: CodingApp, kinds: [SessionWorkspace, Project] },
 		{ place: Plain, app: CodingApp, kinds: [SessionWorkspace, Project] },
 		{ place: Project, kinds: [SessionWorkspace, NotesKind] },
+	]);
+	// A new session, wherever the page offers one outside Super Admin, starts on the app's start screen at its place.
+	self.contribute(MakeElsewhere, [
+		{ kind: SessionWorkspace.name, open: (place) => navigate(homePath(["~new", place], CodingApp)) },
 	]);
 	self.contribute(Translations, messages.translations);
 });

@@ -67,6 +67,7 @@ export {
 	type WholeHold,
 } from "./lists-page.ts";
 export { useLongPress } from "./long-press.ts";
+export { MakeElsewhere, type MakeElsewhereEntry } from "./make-elsewhere.ts";
 export {
 	type DraggedWorkspace,
 	type DragProps,
@@ -204,8 +205,8 @@ export const AddThing = thingsWeb.component<{
 	readonly workspace: WorkspaceId;
 	readonly kind?: ListKind;
 	readonly start?: { readonly kind: KindName; readonly overrides?: ThingId };
-	/** A kind whose pick does `choose` at the sheet's place instead of its make step (the coding app's Session). */
-	readonly instead?: { readonly kind: KindName; readonly choose: (workspace: WorkspaceId) => void };
+	/** Kinds whose pick does what is given (at the sheet's place) instead of their make step (the coding app's Session). */
+	readonly instead?: ReadonlyMap<KindName, (workspace: WorkspaceId) => void>;
 	readonly opens?: boolean;
 	readonly onAdded: (added: Added) => void;
 	readonly onClose: () => void;

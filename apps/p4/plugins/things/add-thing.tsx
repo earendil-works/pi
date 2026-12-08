@@ -57,8 +57,8 @@ import { headingOf, InterfaceHeadings, PluginTitles, ThingPages, WorkspacePages 
 /** What the sheet starts on: one kind's make form, and the thing it overrides (Override here). */
 export type AddStart = { readonly kind: KindName; readonly overrides?: ThingId };
 
-/** A kind whose pick does `choose` at the sheet's place instead of its make step (the coding app's Session). */
-export type AddInstead = { readonly kind: KindName; readonly choose: (workspace: WorkspaceId) => void };
+/** Kinds whose pick does what is given (at the sheet's place) instead of their make step (the coding app's Session). */
+export type AddInstead = ReadonlyMap<KindName, (workspace: WorkspaceId) => void>;
 
 /** The add sheet of `workspace` (see the file's head). */
 export function AddThing({
@@ -158,7 +158,11 @@ function Steps({
 	// thing here first) leaves the form and the make's refusal in place.
 	const [chosen, setChosen] = useState<Offer | undefined>(undefined);
 	// A pick: the kind's make step, or what the caller does instead (the page takes the sheet's entry if it navigates).
-	const choose = (offer: Offer) => (offer.kind === instead?.kind ? instead.choose(workspace) : setChosen(offer));
+	const choose = (offer: Offer) => {
+		const elsewhere = instead?.get(offer.kind);
+		if (elsewhere === undefined) setChosen(offer);
+		else elsewhere(workspace);
+	};
 	// The interface row picked in More, its kinds the step shown (and the one a make step's back returns to).
 	const [group, setGroup] = useState<Extract<ThingChoice, { readonly kind: "interface" }> | undefined>(undefined);
 	// The search's words, kept across the steps.

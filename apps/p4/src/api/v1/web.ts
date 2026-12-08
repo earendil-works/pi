@@ -240,6 +240,8 @@ export {
 	type ListFrom,
 	type ListKind,
 	type ListScreen,
+	MakeElsewhere,
+	type MakeElsewhereEntry,
 	type MakeProps,
 	ManageDialog,
 	MoveDialog,

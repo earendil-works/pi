@@ -5,7 +5,7 @@
 // the new session starts with: its model and thinking level (the model picker, as in a session: the models a new
 // session there gets, prefilled from the nearest Defaults the person reads, else the first model the nearest provider
 // offers), Where (`PlacePicker`: the place it is made in, preset to the screen's place, any place at or below the
-// rail's root), and, when a folder is set, its machine and folder (the sessions plugin's `StartLocationPicker`,
+// rail's root), and its machine and folder (the sessions plugin's `StartLocationPicker`,
 // starting from the Defaults in effect at the chosen place, again from them when the place changes; a pick is this
 // session's only). Nothing under it. Send makes the session in the chosen place as the session kind's make does (the
 // model, the privacy the Defaults there give, the location; named by the kind's default until sessions are named from
@@ -101,14 +101,13 @@ export function StartComposer({ place }: { readonly place: WorkspaceId }) {
 		);
 		if (!outcome.ok) throw outcome.error;
 	};
-	// No folder set: no picker (the session gets a folder of its own; the machine's home becomes the default,
-	// ERNDL-1598).
+	// The location shown: the person's pick here, else the Defaults' (`null`: what no folder means, a new folder each).
 	const shownLocation = location === undefined ? defaults?.location : location;
 	const footer = (
 		<span className={styles.startFooter}>
 			<ModelPicker addProvidersAt={where} models={models} onChange={setModel} value={shownModel} variant="ghost" />
 			<PlacePicker onChange={setWhere} root={root} value={where} />
-			{shownLocation === undefined || shownLocation === null ? null : (
+			{shownLocation === undefined ? null : (
 				<StartLocationPicker
 					onChange={(next) => setPicked({ at: where, location: next })}
 					value={shownLocation}

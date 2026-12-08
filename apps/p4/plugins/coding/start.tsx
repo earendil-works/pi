@@ -5,7 +5,7 @@
 // the rail's root the top of the places Where offers. The gear opens the place's settings sheet over it.
 
 import { Heading } from "@earendil-works/elanor-react";
-import { SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type KindName, SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
 import { ChromeMenu, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { createContext, useContext, useMemo } from "react";
 import { RailButton } from "./app-frame.tsx";
@@ -17,9 +17,9 @@ import { StartComposer } from "./start-composer.tsx";
 export const StartOpener = createContext<(place: WorkspaceId) => void>(() => {});
 
 /** The add sheet's `instead` for a session: its pick opens the start screen at the sheet's place, no make form. */
-export function useNewSession() {
+export function useNewSession(): ReadonlyMap<KindName, (place: WorkspaceId) => void> {
 	const open = useContext(StartOpener);
-	return useMemo(() => ({ kind: SessionWorkspace.name, choose: open }), [open]);
+	return useMemo(() => new Map([[SessionWorkspace.name, open]]), [open]);
 }
 
 /** The start screen, its Where preset to `place`. */
