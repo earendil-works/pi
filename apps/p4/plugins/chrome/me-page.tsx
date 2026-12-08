@@ -12,6 +12,7 @@ import { type Context, type MySignIn, MySignIns } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	ComputerIcon,
+	ErrorLine,
 	LogoutIcon,
 	PersonDetails,
 	PersonIcon,
@@ -31,7 +32,7 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import { ErrorLine } from "./error-line.tsx";
+
 import styles from "./me-page.module.css";
 import { messages } from "./messages.ts";
 import { signingOut } from "./sign-out.ts";

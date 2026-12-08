@@ -113,7 +113,6 @@ export const page = thingsPlugin.messages(
 			roleEditor: "Editor",
 			roleAdmin: "Admin",
 			and: " and ",
-			failed: (why: string) => `That didn't work: ${why}`,
 			party: "Who",
 			inviteTitle: (name: string) => `Invite to ${name}`,
 			inviteNoteLabel: "Note",

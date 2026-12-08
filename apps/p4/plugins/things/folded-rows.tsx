@@ -6,7 +6,7 @@ import { Button, Collapsible, Stack } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";
 import { ChevronRightIcon, useAction, useMessages, type WholeHold } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useMemo } from "react";
-import { ActionError } from "./action-error.tsx";
+import { ErrorLine } from "./error-line.tsx";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 
@@ -42,7 +42,7 @@ export function FoldedRows<R>({
 		() => (rows === undefined || order === undefined ? rows : [...rows].sort(order)),
 		[rows, order],
 	);
-	if (hold.kind === "failed") return <ActionError failure={hold.error} />;
+	if (hold.kind === "failed") return <ErrorLine failure={hold.error} />;
 	if (hold.kind !== "ready" || sorted === undefined) return null;
 	if (sorted.length === 0) return empty === undefined ? null : <p className={styles.faded}>{empty}</p>;
 	const folded = sorted.filter(hidden);
@@ -70,7 +70,7 @@ export function FoldedRows<R>({
 					{t("more")}
 				</Button>
 			) : null}
-			<ActionError text={action.error} />
+			<ErrorLine text={action.error} />
 		</Stack>
 	);
 }

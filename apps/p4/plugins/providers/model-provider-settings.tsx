@@ -7,6 +7,7 @@
 import { Search, Stack, Text } from "@earendil-works/elanor-react";
 import {
 	ActionRow,
+	ErrorLine,
 	RefreshIcon,
 	RowList,
 	SheetFrame,
@@ -108,11 +109,7 @@ function ModelProviderSettings({
 					/>
 				</SheetFrame>
 			) : null}
-			{action.error === undefined ? null : (
-				<Text className={styles.error} role="alert">
-					{action.error}
-				</Text>
-			)}
+			<ErrorLine text={action.error} />
 		</Stack>
 	);
 }

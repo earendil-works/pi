@@ -7,7 +7,7 @@ import { Button, Field, Input, Stack } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";
 import { useAction, useMessages } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import { ActionError } from "./action-error.tsx";
+import { ErrorLine } from "./error-line.tsx";
 import { page } from "./page-messages.ts";
 
 /** `name` in a field with Rename; `onRename` saves the trimmed draft. */
@@ -51,7 +51,7 @@ export function RenameField({
 					{t("rename")}
 				</Button>
 			</Stack>
-			<ActionError text={action.error} />
+			<ErrorLine text={action.error} />
 		</Stack>
 	);
 }

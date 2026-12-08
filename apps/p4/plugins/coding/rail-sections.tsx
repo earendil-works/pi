@@ -12,6 +12,7 @@ import { SessionWorkspace, type WorkspaceId, withTicks } from "@earendil-works/p
 import {
 	ArchiveIcon,
 	ChevronRightIcon,
+	ErrorLine,
 	ExpandLessIcon,
 	ExpandMoreIcon,
 	UnarchiveIcon,
@@ -190,9 +191,7 @@ function ThingRows({ things, model }: { readonly things: LevelThings; readonly m
 	if (things.kind === "failed")
 		return (
 			<SideNavigation.Item>
-				<Text className={styles.quiet} role="alert">
-					{`${t("thingsFailed")} ${errorText(things.error)}`}
-				</Text>
+				<ErrorLine text={`${t("thingsFailed")} ${errorText(things.error)}`} />
 			</SideNavigation.Item>
 		);
 	return (

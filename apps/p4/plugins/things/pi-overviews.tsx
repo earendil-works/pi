@@ -20,8 +20,8 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";
-import { ActionError } from "./action-error.tsx";
 import { useDialog } from "./dialog.ts";
+import { ErrorLine } from "./error-line.tsx";
 import { LinkRowView, LinkSheet } from "./link-rows.tsx";
 import { page } from "./page-messages.ts";
 
@@ -58,7 +58,7 @@ function AllGroupsSheet({ pi, onClose }: { readonly pi: WorkspaceId; readonly on
 	return (
 		<SheetFrame onClose={sheet.close} title={t("allGroups")}>
 			<RowNote>{t("allGroupsLine")}</RowNote>
-			<ActionError failure={listed.kind === "failed" ? listed.error : undefined} />
+			<ErrorLine failure={listed.kind === "failed" ? listed.error : undefined} />
 			{rows !== undefined && rows.length === 0 ? <RowNote>{t("noGroupsYet")}</RowNote> : null}
 			<RowList data={{ "data-things-all-groups": "" }}>
 				{rows?.map((row) => (
@@ -107,7 +107,7 @@ function AllLinksSheet({ onClose }: { readonly onClose: () => void }) {
 	return (
 		<SheetFrame onClose={sheet.close} title={t("allLinks")}>
 			<RowNote>{t("allLinksLine")}</RowNote>
-			<ActionError failure={listed.kind === "failed" ? listed.error : undefined} />
+			<ErrorLine failure={listed.kind === "failed" ? listed.error : undefined} />
 			{rows !== undefined && rows.length === 0 ? <RowNote>{t("noLinksYet")}</RowNote> : null}
 			{places.map(({ place, workspace, links }) => (
 				<div data-things-all-links-place={workspace} key={workspace}>

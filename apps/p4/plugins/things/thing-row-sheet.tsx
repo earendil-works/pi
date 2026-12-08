@@ -30,7 +30,7 @@ import {
 	VisibilityOffIcon,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import { ActionError } from "./action-error.tsx";
+import { ErrorLine } from "./error-line.tsx";
 import { ThingKindsView } from "./kinds-view.ts";
 import { page } from "./page-messages.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
@@ -160,7 +160,7 @@ export function ThingRowSheet({
 							/>
 						) : null}
 					</RowList>
-					<ActionError text={action.error} />
+					<ErrorLine text={action.error} />
 					{open === "move" ? (
 						<MoveDialog
 							from={workspace}

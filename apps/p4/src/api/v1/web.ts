@@ -237,6 +237,7 @@ export {
 	compareNames,
 	type DraggedWorkspace,
 	type DragProps,
+	ErrorLine,
 	FromLabel,
 	type GroupViewProps,
 	groupView,

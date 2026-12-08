@@ -59,7 +59,7 @@ import {
 	VisibilityOffIcon,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import { ActionError } from "./action-error.tsx";
+import { ErrorLine } from "./error-line.tsx";
 import { type KindView, ThingKindsView } from "./kinds-view.ts";
 import { OpensWithRow } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
@@ -420,7 +420,7 @@ function HiddenHere({ workspace, rows }: { readonly workspace: WorkspaceId; read
 									/>
 								))}
 							</RowList>
-							<ActionError text={action.error} />
+							<ErrorLine text={action.error} />
 						</>
 					)}
 				</RowSheet>
@@ -496,7 +496,7 @@ function StartAppRow() {
 								/>
 							))}
 						</ChoiceList>
-						<ActionError text={action.error} />
+						<ErrorLine text={action.error} />
 					</Stack>
 				</SheetFrame>
 			) : null}
@@ -575,7 +575,7 @@ function Manage({ workspace }: { readonly workspace: WorkspaceId }) {
 				)}
 			</RowList>
 			{info.parent === null ? <RowNote Icon={LockIcon}>{t("topFixed")}</RowNote> : null}
-			<ActionError text={action.error} />
+			<ErrorLine text={action.error} />
 			{open === "move" && info.parent !== null ? (
 				<MoveDialog
 					kind={info.kind}

@@ -16,8 +16,8 @@ import { Button, Drawer, IconButton, Modal } from "@earendil-works/elanor-react"
 import type { Context } from "@earendil-works/p4/v1";
 import { CloseIcon, type RowSheetProps, useAction, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
 import { type ComponentType, type KeyboardEvent, type ReactNode, type RefObject, useRef, useState } from "react";
-import { ActionError } from "./action-error.tsx";
 import { useDialog } from "./dialog.ts";
+import { ErrorLine } from "./error-line.tsx";
 import { messages } from "./messages.ts";
 import { page } from "./page-messages.ts";
 import styles from "./row-sheet.module.css";
@@ -147,7 +147,7 @@ export function RowSheetView({ Icon, title, line, onClose, children, note, onRen
 								</IconButton>
 							)}
 						</div>
-						<ActionError text={action.error} />
+						<ErrorLine text={action.error} />
 						<div className={styles.rows}>{children({ close, rename: () => setEditing(title) })}</div>
 						{note === undefined ? null : <p className={styles.note}>{note}</p>}
 					</>
@@ -190,7 +190,7 @@ export function ConfirmSheet({
 					<Title className={styles.title}>{title}</Title>
 					<p className={styles.text}>{text}</p>
 					{children}
-					<ActionError text={action.error} />
+					<ErrorLine text={action.error} />
 					<div className={styles.buttons}>
 						<Button data-things-confirm-cancel="" hierarchy="secondary" onClick={close}>
 							{t("cancel")}

@@ -8,6 +8,7 @@ import { Heading, Stack } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";
 import { useAction, useMessages } from "@earendil-works/p4/v1/web";
 import { type KeyboardEvent, useState } from "react";
+import { ErrorLine } from "./error-line.tsx";
 import { messages } from "./messages.ts";
 import styles from "./thing-title.module.css";
 
@@ -73,11 +74,7 @@ export function TitleInPlace({
 				}}
 				value={editing}
 			/>
-			{action.error === undefined ? null : (
-				<p className={styles.error} data-things-error="">
-					{t("renameFailed", action.error)}
-				</p>
-			)}
+			{action.error === undefined ? null : <ErrorLine text={t("renameFailed", action.error)} />}
 		</Stack>
 	);
 }

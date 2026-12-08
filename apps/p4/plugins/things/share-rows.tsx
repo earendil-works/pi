@@ -35,9 +35,9 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";
-import { ActionError } from "./action-error.tsx";
 import { AddPeople } from "./add-people.tsx";
 import { useDialog } from "./dialog.ts";
+import { ErrorLine } from "./error-line.tsx";
 import { matchesWords } from "./fold.ts";
 import { useFromText } from "./from-label.tsx";
 import { LinkRows } from "./link-rows.tsx";
@@ -145,7 +145,7 @@ export function ShareRows({
 			{thing === undefined && share !== undefined ? (
 				<PrivateSwitch rows={sorted} share={share} workspace={workspace} />
 			) : null}
-			<ActionError failure={people.kind === "failed" ? people.error : undefined} text={action.error} />
+			<ErrorLine failure={people.kind === "failed" ? people.error : undefined} text={action.error} />
 			{share === undefined ? null : <LinkRows share={share} thing={thing} workspace={workspace} />}
 			{share !== undefined && open === "add" ? (
 				<AddPeople
@@ -400,7 +400,7 @@ function PartySheet({
 							/>
 						</RowList>
 					)}
-					<ActionError text={action.error} />
+					<ErrorLine text={action.error} />
 				</>
 			)}
 		</RowSheet>

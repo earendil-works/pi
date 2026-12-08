@@ -43,9 +43,9 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useState } from "react";
-import { ActionError } from "./action-error.tsx";
 import type { MoveDialogProps, Moving } from "./contract.web.ts";
 import { useDialog } from "./dialog.ts";
+import { ErrorLine } from "./error-line.tsx";
 import { ThingKindsView, type WorkspaceKindView } from "./kinds-view.ts";
 import type { ChildRow } from "./lists.ts";
 import { messages } from "./messages.ts";
@@ -126,7 +126,7 @@ function WorkspaceMove({
 				>
 					{t("moveConfirm")}
 				</Button>
-				<ActionError text={action.error} />
+				<ErrorLine text={action.error} />
 			</Stack>
 		</SheetFrame>
 	);
@@ -176,7 +176,7 @@ function ThingMove({ from, thing, name, to: start, onMoved, onClose }: MoveDialo
 				>
 					{t("moveConfirm")}
 				</Button>
-				<ActionError text={action.error} />
+				<ErrorLine text={action.error} />
 			</Stack>
 		</SheetFrame>
 	);
@@ -354,7 +354,7 @@ function Read({
 	const { t } = useMessages(page);
 	const text = useMessageText();
 	const errorText = useErrorText();
-	if (read.kind === "failed") return <ActionError text={errorText(read.error)} />;
+	if (read.kind === "failed") return <ErrorLine text={errorText(read.error)} />;
 	if (read.kind !== "ready") return null;
 	const { report, offers } = read;
 	const names = new Map(report.things.map(({ thing, name }) => [thing, name]));

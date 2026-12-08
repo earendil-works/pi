@@ -27,6 +27,7 @@ import {
 	type RunningHost,
 } from "@earendil-works/p4/v1";
 import {
+	ErrorLine,
 	navigate,
 	PluginTitles,
 	RowHeading,
@@ -163,11 +164,7 @@ function Plugins({
 					>
 						{action.pending ? t("applying") : t("applyChanges", changes)}
 					</Button>
-					{action.error === undefined ? null : (
-						<Text className={styles.error} role="alert">
-							{action.error}
-						</Text>
-					)}
+					<ErrorLine text={action.error} />
 				</div>
 			)}
 			{marks.base.length === 0 ? null : (

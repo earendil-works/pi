@@ -23,8 +23,8 @@ import {
 	type WholeHold,
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useMemo, useState } from "react";
-import { ActionError } from "./action-error.tsx";
 import { useDebounced } from "./debounced.ts";
+import { ErrorLine } from "./error-line.tsx";
 import type { MoreRows } from "./folded-rows.tsx";
 import { page } from "./page-messages.ts";
 import { usePartyLabel, usePartyMark } from "./party-label.ts";
@@ -152,7 +152,7 @@ function Rows({
 }) {
 	const { t } = useMessages(page);
 	const action = useAction();
-	if (hold.kind === "failed") return <ActionError failure={hold.error} />;
+	if (hold.kind === "failed") return <ErrorLine failure={hold.error} />;
 	if (hold.kind !== "ready") return null;
 	if (hold.rows.length === 0) return <RowNote data={{ "data-things-picker-none": "" }}>{t("noneFoundHere")}</RowNote>;
 	return (
@@ -169,7 +169,7 @@ function Rows({
 					/>
 				) : null}
 			</ChoiceList>
-			<ActionError text={action.error} />
+			<ErrorLine text={action.error} />
 		</>
 	);
 }

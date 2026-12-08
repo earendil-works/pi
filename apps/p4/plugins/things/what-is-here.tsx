@@ -63,8 +63,8 @@ import {
 	type WholeHold,
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useMemo, useState } from "react";
-import { ActionError } from "./action-error.tsx";
 import { useDialog } from "./dialog.ts";
+import { ErrorLine } from "./error-line.tsx";
 import { FoldedRows } from "./folded-rows.tsx";
 import { type KindView, ThingKindsView } from "./kinds-view.ts";
 import { onePerPlaceStateOf } from "./one-per-place-state.ts";
@@ -198,7 +198,7 @@ export function WhatIsHere({ workspace, kind }: { readonly workspace: WorkspaceI
 					</SelectionControlAndLabel>
 				) : null}
 			</div>
-			<ActionError text={action.error} />
+			<ErrorLine text={action.error} />
 			<FoldedRows
 				empty={undefined}
 				hidden={isHidden}
@@ -376,7 +376,7 @@ function HideSwitch({ place, row }: { readonly place: Place; readonly row: Manag
 			>
 				<Switch.Thumb />
 			</Switch.Root>
-			<ActionError text={action.error} />
+			<ErrorLine text={action.error} />
 		</>
 	);
 }
@@ -619,7 +619,7 @@ function Confirm({
 		<SheetFrame onClose={sheet.close} title={label}>
 			<Stack data-things-confirm="" gap="medium">
 				<Text>{text}</Text>
-				<ActionError text={action.error} />
+				<ErrorLine text={action.error} />
 				<Stack direction="row" gap="small">
 					<Button
 						data-things-confirm-yes=""

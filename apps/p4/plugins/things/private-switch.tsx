@@ -7,8 +7,8 @@ import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import type { ShareRow, WorkspaceId } from "@earendil-works/p4/v1";
 import { SheetFrame, useAction, useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import { ActionError } from "./action-error.tsx";
 import { useDialog } from "./dialog.ts";
+import { ErrorLine } from "./error-line.tsx";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { usePartyLabel } from "./party-label.ts";
@@ -48,7 +48,7 @@ export function PrivateSwitch({
 					}
 				/>
 			</RowList>
-			<ActionError text={action.error} />
+			<ErrorLine text={action.error} />
 			{asking ? <PrivateConfirm onClose={() => setAsking(false)} rows={rows} share={share} /> : null}
 		</>
 	);
@@ -86,7 +86,7 @@ function PrivateConfirm({
 					</ul>
 				)}
 				<Text className={styles.hint}>{t("privateAdmins")}</Text>
-				<ActionError text={action.error} />
+				<ErrorLine text={action.error} />
 				<Stack direction="row" gap="small">
 					<Button
 						data-things-private-go=""

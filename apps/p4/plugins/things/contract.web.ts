@@ -46,6 +46,7 @@ export {
 	type RegisteredApps,
 } from "./apps.ts";
 export { useDialog } from "./dialog.ts";
+export { ErrorLine } from "./error-line.tsx";
 export { compareNames, matchesWords } from "./fold.ts";
 export type { MakeProps, MakeState } from "./hooks.ts";
 export { useHostedRoute } from "./hosted-route.ts";

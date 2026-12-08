@@ -4,9 +4,10 @@
 // short note and the switches, shown to a reader and turned by a caller with Edit, each turn saved at once, unless the
 // host shows the part read-only). One column, desktop and phone alike.
 
-import { Stack, Text } from "@earendil-works/elanor-react";
+import { Stack } from "@earendil-works/elanor-react";
 import { type ThingId, withTicks } from "@earendil-works/p4/v1";
 import {
+	ErrorLine,
 	type MakeProps,
 	type ReadOf,
 	RowList,
@@ -87,7 +88,7 @@ export function AgentsFilesSettings({ ref, readOnly }: ThingSettingsProps<typeof
 				onTurn={set === undefined ? undefined : (name, on) => action.run((ctx) => set({ [name]: on }, ctx))}
 				values={{ serverGlobal, machineGlobal, workingFolder }}
 			/>
-			{action.error === undefined ? null : <Text role="alert">{action.error}</Text>}
+			<ErrorLine text={action.error} />
 		</Stack>
 	);
 }

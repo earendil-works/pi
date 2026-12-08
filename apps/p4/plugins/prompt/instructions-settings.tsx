@@ -9,6 +9,7 @@
 import { Field, Stack, Text, TextArea } from "@earendil-works/elanor-react";
 import { type WithTicks, withTicks } from "@earendil-works/p4/v1";
 import {
+	ErrorLine,
 	RowList,
 	SheetFrame,
 	TextRow,
@@ -124,11 +125,7 @@ function Editor({
 					value={draft}
 				/>
 			</Field.Root>
-			{action.error === undefined ? null : (
-				<Text className={styles.error} role="alert">
-					{action.error}
-				</Text>
-			)}
+			<ErrorLine text={action.error} />
 		</Stack>
 	);
 }

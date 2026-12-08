@@ -12,7 +12,6 @@
 // desktop, a sheet on a phone that Back closes first): the machine and the folder as settings rows, the full path
 // under them. Nothing while it loads, for a session working nowhere, or a reader not let in on its agent thing.
 
-import { Text } from "@earendil-works/elanor-react";
 import {
 	AgentKind,
 	type FolderPath,
@@ -24,6 +23,7 @@ import {
 } from "@earendil-works/p4/v1";
 import {
 	ComputerIcon,
+	ErrorLine,
 	FolderIcon,
 	HomeIcon,
 	PickerShell,
@@ -72,11 +72,7 @@ export function SessionLocationView({ session }: { readonly session: SessionId }
 						</span>
 					) : null}
 				</span>
-				{action.error === undefined ? null : (
-					<Text className={styles.refused} role="alert">
-						{action.error}
-					</Text>
-				)}
+				<ErrorLine text={action.error} />
 			</div>
 		);
 	}

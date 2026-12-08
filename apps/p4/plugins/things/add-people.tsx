@@ -21,9 +21,9 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useState } from "react";
-import { ActionError } from "./action-error.tsx";
 import { sessionWorkspace } from "./contract.ts";
 import { useDialog } from "./dialog.ts";
+import { ErrorLine } from "./error-line.tsx";
 import makeStyles from "./make-step.module.css";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { usePartyLabel } from "./party-label.ts";
@@ -100,7 +100,7 @@ export function AddPeople({
 								</RowNote>
 							)}
 							<div className={makeStyles.foot} data-narrow={narrow ? "" : undefined}>
-								<ActionError text={action.error} />
+								<ErrorLine text={action.error} />
 								{picked === undefined ? (
 									<Text className={makeStyles.missing} data-things-make-missing="">
 										{t("addPeopleMissing")}

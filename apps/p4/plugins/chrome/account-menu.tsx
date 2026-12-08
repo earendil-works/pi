@@ -10,6 +10,7 @@
 import { Button, Menu } from "@earendil-works/elanor-react";
 import {
 	type Action,
+	ErrorLine,
 	KeyboardArrowDownIcon,
 	LogoutIcon,
 	navigate,
@@ -24,7 +25,7 @@ import {
 import type { ReactElement, ReactNode } from "react";
 import styles from "./account-menu.module.css";
 import { PersonInitial } from "./contract.web.ts";
-import { ErrorLine } from "./error-line.tsx";
+
 import { messages } from "./messages.ts";
 import { AccountSheet } from "./page-sheets.tsx";
 import { usePluginsChip } from "./plugins-chip.tsx";

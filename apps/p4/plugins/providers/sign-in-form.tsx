@@ -16,6 +16,7 @@ import {
 	CheckIcon,
 	ChoiceList,
 	ChoiceRow,
+	ErrorLine,
 	type MakeProps,
 	RowList,
 	RowNote,
@@ -153,11 +154,7 @@ export function SignInForm({ flow, providerName, onDone, onUndone }: SignInFormP
 					providerName={providerName}
 				/>
 			)}
-			{action.error === undefined ? null : (
-				<Text className={styles.error} role="alert">
-					{action.error}
-				</Text>
-			)}
+			<ErrorLine text={action.error} />
 		</div>
 	);
 }
@@ -221,9 +218,7 @@ function AttemptSteps({
 				{attempt.status === "ended" ? (
 					<>
 						<li className={styles.note}>
-							<Text className={styles.error} role="alert">
-								{text(attempt.message)}
-							</Text>
+							<ErrorLine text={text(attempt.message)} />
 						</li>
 						<ActionRow data={{ "data-providers-retry": "" }} label={t("tryAgain")} onChoose={onRetry} />
 					</>

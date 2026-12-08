@@ -37,10 +37,10 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { ActionError } from "./action-error.tsx";
 import { type Offer, offersOf, type ThingChoice } from "./add-offers.ts";
 import type { Added } from "./contract.web.ts";
 import { useDialog } from "./dialog.ts";
+import { ErrorLine } from "./error-line.tsx";
 import { ThingKindsView } from "./kinds-view.ts";
 import makeStyles from "./make-step.module.css";
 import { useKindIcon } from "./names.ts";
@@ -522,7 +522,7 @@ function MakeStep({
 				/>
 			) : null}
 			<div className={makeStyles.foot} data-narrow={narrow ? "" : undefined}>
-				<ActionError text={action.error} />
+				<ErrorLine text={action.error} />
 				{missing === undefined ? null : (
 					<Text className={makeStyles.missing} data-things-make-missing="">
 						{missing}

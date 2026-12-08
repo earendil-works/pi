@@ -9,9 +9,9 @@
 // defaults above, else the first ones, each start kept once read while the sheet is open; always ready, the frame's
 // Make hands the whole defaults on). One column, desktop and phone alike.
 
-import { Text } from "@earendil-works/elanor-react";
 import { SessionDefaultsKind, type ThingId, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
+	ErrorLine,
 	type MakeProps,
 	ModelPicker,
 	type OverriddenStart,
@@ -127,7 +127,7 @@ export function DefaultsSettings({ workspace, ref, readOnly }: ThingSettingsProp
 				value={value}
 				workspace={workspace}
 			/>
-			{action.error === undefined ? null : <Text role="alert">{action.error}</Text>}
+			<ErrorLine text={action.error} />
 		</>
 	);
 }

@@ -34,9 +34,9 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import { ActionError } from "./action-error.tsx";
 import { type ManagedBy, takenByRemoveMember } from "./contract.ts";
 import { useDialog } from "./dialog.ts";
+import { ErrorLine } from "./error-line.tsx";
 import { Group, type GroupMember } from "./group.ts";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { PartyPicker } from "./party-picker.tsx";
@@ -223,7 +223,7 @@ function MemberSheet({
 							/>
 						)}
 					</RowList>
-					<ActionError text={action.error} />
+					<ErrorLine text={action.error} />
 				</>
 			)}
 		</RowSheet>
@@ -274,7 +274,7 @@ function UsedIn({ group, workspace }: { readonly group: GroupId; readonly worksp
 					value={role}
 				/>
 			</RowList>
-			<ActionError text={action.error} />
+			<ErrorLine text={action.error} />
 		</>
 	);
 }
@@ -318,7 +318,7 @@ function AddMember({
 					purpose="people"
 					workspace={workspace}
 				/>
-				<ActionError text={action.error} />
+				<ErrorLine text={action.error} />
 			</div>
 		</SheetFrame>
 	);

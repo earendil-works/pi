@@ -17,6 +17,7 @@ import {
 	ArchiveIcon,
 	DeleteIcon,
 	EditIcon,
+	ErrorLine,
 	LinkIcon,
 	MoreHorizIcon,
 	MoveUpIcon,
@@ -395,11 +396,7 @@ function Items({
 	if (menu.kind === "loading") return <Text data-coding-menu-loading="">{t("loadingThings")}</Text>;
 	return (
 		<>
-			{action.error === undefined ? null : (
-				<Text data-coding-menu-error="" role="alert">
-					{action.error}
-				</Text>
-			)}
+			<ErrorLine text={action.error} />
 			{groupsOf(menu.items).map((items, at) =>
 				group(
 					`group-${items[0]!.id}`,
