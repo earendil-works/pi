@@ -3243,7 +3243,7 @@ by `PluginPath`, the folder path).
 
 | Component | What |
 |---|---|
-| `Settings { target }` | the generic Settings view of a workspace or a thing (persons and groups have their own views). A workspace: **General** (name with Rename and Opens with, the workspace's own `setName` and `setOpensWith` (its `rename` tick, Editor there; without it the name is text and the choice disabled); Opens with lists Default (or "As above: <app>" where an app Opens with on a row above applies), its views and the registered apps (`{ kind: "view", view }`, `{ kind: "app", app }`: an app holds below, section 21), Archive where the parent gives `archiveWorkspace`: archived, it is unreadable until restored from the parent's archive), **What is here**, **Share**. A thing as seen from the workspace it lives in or comes down to: its name; living there, Rename, Opens with and, unless `fixed`, Delete (`removeThing`), and a fixed thing one line under its name saying why it has none (its workspace kind's `fixedLine`, section 8); from above, its Hide switch (none for an `override` kind: "Override here" instead) and `FromLabel`; living there and let in on, Move too (`MoveDialog` moving a thing: `moveThing` on the destination); a thing the reader manages but isn't let in on, its Settings face: its name, where it lives, the fixed line, and only the actions they have on it (Delete, Hide or Show, Share), never a "no access" mark; then its kind's Settings part, then Share (its roles on the thing; for a bare row only a Share holder's) |
+| `Settings { target, titled? }` | the Settings face of a workspace or a thing (persons and groups have their own views), one list of the settings rows, every control applying at once; `titled: "host"`: the host's header names it (`ThingTitle { workspace, thing }`: a thing's name there, renamed in place), the face draws no head. A workspace (section 20, "A place's Settings"): its name renamed in place (`setName`, its `rename` tick) and "<kind> · in <parent>"; Here (the things living here by kind, a kind with more than one thing one row "<kind> N" opening their list, searched by name; + New here), From <place> per place above (of an `override` kind only the one in effect), Hidden here (N) with Show; at Pi for its owners This Pi (Start app, `PiSettings` rows); Share as rows (Private, not at Pi); Manage (Opens with: Default or "As above: <app>", its views and the listed apps, `setOpensWith`; Show things from above, `setShowsThings`; Move… and Archive where the parent gives `move`; at Pi a 🔒 line). It reads the place's management listing whole (`useManagedThings`) and groups, counts, filters and searches it on the page. A thing as seen from the workspace it lives in or comes down to: its head (the kind's icon, its name renamed in place with Rename, "<kind> · in/from <place>", the kind's `Status` part); from above one line over the part, "From Pi · read only here" with Override here for an `override` kind, "From Pi · Hide here" with its switch for the rest; its kind's Settings part (read only from above); Share as rows; Manage for one living here: Opens with, Move… (`MoveDialog`), Delete (`removeThing`, a confirm), a fixed thing one 🔒 line saying why it has none (its workspace kind's `fixedLine`, section 8); a thing the reader manages but isn't let in on: the head, Share and Manage only, never a "no access" mark. The face shows whole once its part, status line and Share list drew (at most 400 ms) |
 | `ThingPart { kind?, workspace, thing, part, readOnly? }` | a kind's own part, embedded: its Settings part or one of its views, as its plugin registered it, holding the thing as the person; the thing's kind found where it sits (`useLocate`), never from the caller; nothing while it loads (a placeholder the size of the loading part, with page holds that linger: [ERNDL-1562 Parts never push the page: placeholders the size of a loading part, and holds that linger](https://linear.app/earendil/issue/ERNDL-1562), planned), for a bare row, or for a part the kind doesn't have. `part` is `"Settings" \| string`, a view id the kind's `thingPage` registers (`<ThingPart kind={NotesKind} part="p4.notes.notes" ... />`); an id it doesn't register renders nothing ([ERNDL-1404](https://linear.app/earendil/issue/ERNDL-1404), planned: on main, with `kind`, `part` is typed by the kind's declared views). `readOnly`: the Settings part shows its values and offers no write, where a screen shows a thing it doesn't write to (a level's settings screen showing a thing from above, section 20); the part gets it as `ThingSettingsProps`' `readOnly` (`ThingViewProps` and `readOnly`), and a part that writes honours it |
 | `KindMake { kind, ...MakeProps }` *(reference)* | a kind's or workspace kind's make form (its `Make`, given `MakeProps<Input>`: `workspace`, `overrides?`, `blocked`, `onState`), `kind` by name; nothing for a kind without one (the add sheet makes that one at once) |
 | `AddThing { workspace, kind?, start?, opens?, onAdded, onClose }` (`kind`: a kind or an interface, as list filters take it; no link part: linking is dropped) | the add sheet, one history entry (Back closes it whatever step it shows): **Recommended here** first (what `Recommended` names for this place's workspace kind and the app drawing the page, `useDrawingApp()`, filtered by `makes`: never greyed), then **More**: everything `makes` offers, Places (workspace kinds) and Things apart, things by interface under the owner's heading, each row naming its plugin; one search over both; an `override` kind with one from above applying here reads "<Kind> · Override here", its form starting from that one (where every one above is hidden here, a quiet place, the row reads the kind's name alone and its form starts from the kind's defaults: a hidden one is never read). A pick shows the kind's make step in the same sheet (the head with the name renamed in place, the kind's `KindMake` rows, one Make with what is missing; a kind without a form is made at once, named by its kind, and opens), its back control "All kinds" returning to the list; `start: { kind, overrides? }` opens on one kind's form (no list; its back control is Cancel); a refusal shows its text with the form keeping what was typed. Done, with `opens` what was made opens through the view host while the sheet is open (the page takes the sheet's entry: Back from it lands where the person was; a make answered after Back opens nothing), then `onAdded(added)` gets it; without, the sheet closes and `onAdded` gets it: `{ kind: "thing", thing }` or `{ kind: "workspace", workspace }` (made right below) |
@@ -3251,8 +3251,8 @@ by `PluginPath`, the folder path).
 | `WhatIsHere { workspace, kind? }` (`kind`: a kind or an interface, narrowing its parts and its "+ New") | what is at a workspace, from one whole management listing (`useManagedThings`: let-in rows and bare rows for Move, Hide and Share holders, nearest last), in parts: **Here** (the things living here but those of `override` and one-per-place kinds, by name; each row opens it through the view host, a bare row its Settings face (Delete, Hide or Share: never Move); its disclosure holds Rename (`rename`), Move (`move`, let in and not fixed: `MoveDialog` moving a thing), Remove (`move`, not on a fixed thing; a confirm: removing deletes) and its kind's Settings part, held only while open; "+ New", `NewButton`); **Applies here** (per `override` kind with a thing reaching the place or offered by `makes`, its state from `overrideStateOf`: the one in effect by name with `FromLabel`, its Settings part behind a disclosure held only while open, read-only from above; Override here (`AddThing start={{ kind, overrides }}`, the kind's form starting from it), Use the one above again (one here, not fixed, `move`: a confirm naming what applies after, then `removeThing`), none in effect: "None applies here" (with "things from above are hidden here"), Make one here (the form starting from the kind's defaults: a hidden one is never read) and the hidden ones from above with Show for a Hide holder; a shown one has no Hide); **"<Kind> here"** per one-per-place kind (the one here, or Add one here; the ones from above with Hide and their parts on demand, read-only); **From above** (the additive things coming down, Hide per row for a Hide holder, the hidden ones folded; the workspace's "Show things from above", `setShowsThings`, hiding override kinds too); a fixed thing's row with a lock (section 8); whole, by name, no counts. Phone: the same column, its buttons full width and 48 px tall, the confirms and the add sheet drawers |
 | `Share { workspace, thing? }` | the people with a role here (`usePeople`, section 14) and the links: one row per party (the owners first, then by name, unnamed agents last: `shareOrder`, `/v1/web`), its name opening their page through the view host where that page admits the reader (a party present at the workspace; else text, as an agent's), its role, "from P" for a row from above, "Why?" naming the deciding row and who set it ("Participant, set at Webshop by Badlogic"; a row an invite link wrote: "through an invite link from Ann"); for a Share holder (Admin) a role menu per row (the four rungs, plugin roles under "More roles", Use inherited (its rung from above), Remove from here), a row from above changed by writing one here; each owner marked Owner, locked; Add people (the picker and the agents picker, then a role; a session's agents given a row outside their session say first that the session goes Private, unless it is Private already, Add waiting while that is unknown), Invite link (`Invite`), Private (with a preview of who stops coming in: the rows whose `whenPrivate` is none), and the open links, each with the people who came through it and Revoke (asking whether to remove them too). A table on a desktop, a card per party on a phone, menus as sheets there |
 | `PersonDetails { person }` | a person's details for themself and the owners (section 10): their name with Rename for themself (the Settings view's field: a save's answer keeps text typed after Save), their groups (one row per group: who manages it, how they came in); nothing for anyone else (it holds `Person` only for the person themself or an owner). The person page (`p4.things.person`) and `/me` show it |
-| `PersonName { person }` | `PersonDetails`' name part alone: the person's name with Rename, for themself; nothing for anyone else. The coding app's settings sheet draws it as You |
-| `RailView { model }`, `RailRowView { row, model }`, `SettingsSheet { model }`, `SettingsSectionView { section, model }` | the coding app's views of its rail and its settings sheet over their headless models (section 20), replaceable like any token |
+| `PersonName { person }` | `PersonDetails`' name part alone: the person's name with Rename, for themself; nothing for anyone else. Your page draws it |
+| `RailView { model }`, `RailRowView { row, model }` | the coding app's views of its rail over its headless model (section 20), replaceable like any token |
 | `Invite { workspace, thing?, onClose }` | the invite sheet: role (any rung, Admin too; an Admin link of more than one use says that everyone who opens it becomes an Admin here), target (this place, or one thing living here or coming down that the reader may share, its row's `shares`, a thing they manage without being let in on included, by name; `thing` to begin with; a chosen thing that leaves the list, or one the list hasn't loaded yet, is never this place in its stead: it shows as not available, and the preview and the link wait until the person chooses again), uses (one, a number, unlimited), how long it is valid (an hour to 90 days, 7 days at first), an optional group (`usePicker`'s `inviteGroup`), a note; a preview, read-only, of what the person would get, in words per thing ("Notes: Read, Write"; "Defaults: Read": a thing from above at most Participant's, rule (c) for a newcomer with no row where it lives), the World's answer (`Workspace.invitePreview({ target?, role, group?, agentsOn? })`: the link's rung and the rows of the group it joins, by the same rules as their answers once they come in; a link to one thing without a group read by key, with one every thing here), named by the kinds' tick labels (`ThingKindsView`); for a session, apart, the machines its own agents work on now (the preview's `agents`, the things implementing `agentsOn`, `MachineV1`, asked once per sheet); the link to copy (`Workspace.invite`) |
 | `ManageDialog { workspace, onClose } & ({ part: "what" } \| { part: "share", thing? })` | What is here or Share (of the workspace, or of `thing`) in a modal or a phone sheet |
 | `ModelPicker { models, value, onChange?, returnFocus?, variant? }` | picks a `ModelChoice` (a model and its thinking level) from the `ProviderRows[]` that `useSessionModels` or `useNewSessionModels` answers; the one picker wherever a model is chosen (the composer's footer, the new-session and project forms, session defaults), on Elanor's `SearchableDropdown` and `Dropdown` as they are. Two triggers, each naming itself and as wide as its value: the model ("Claude Sonnet (Anthropic)": its name, its provider's in brackets in the secondary text colour) and, for a reasoning model or one not offered, the thinking level. `variant` `"field"` (the default: Elanor's field triggers in a group named "Model", a `fieldset`, which a caller captions with a legend and never wraps as a field's one control) or `"ghost"` (the composer's footer, Max's Composer spec: compact ghost triggers in the secondary text, 14px/20px, with no chevron and no group, the footer's own controls; in a composer up to 40rem wide the provider is left out, the model's name is cut first, then the thinking level). The model's list: a popover at every width, a search field at its top that takes the focus as it opens (not on a touch screen, where it would raise the keyboard), over the models grouped by model provider (the one in use first, then those chosen last on this device, then by nearness; in a group by name); typing ranks one list (the name starting with what is typed first), each model with its provider, Enter taking the first; nothing matching says "No models found." where the first result would be. The thinking level's: a popover of the levels. A check at the end of the chosen row. Back closes an open list as the page goes back (no history entry of its own). A model picked keeps the thinking level (`medium` without one), a level keeps the model; the choice there is, picked again, changes nothing (no `onChange`). While `models` is `undefined`: both triggers in place, nothing to open, each with a skeleton (a ghost trigger's for its text, as the spec shows; a field trigger's over the whole trigger, whose fill would hide a text's). Read-only without `onChange`: the choice as plain text, "No model chosen" for `null` (a toolbar's in its secondary text, standing where a trigger's text would). With `onChange`, `null` reads "Choose a model". A choice no longer offered: in a form marked "Not available here", also with no models at all (then plain text, nothing to open); in a toolbar plain, its composer saying why above the field (`useModelNotice`). No models and no choice: the no-models line in a form, nothing in a toolbar. `returnFocus`: where the focus goes when a list closes (a pick, Escape, its trigger) instead of the trigger, the new value announced from the trigger (the composer gives its text, not on a touch screen) |
@@ -3305,9 +3305,9 @@ implementations in their plugin, so a live apply of the plugin changes them on e
 | `useStoredGrid(key, { parse, initial })`, `startPaneDrag(drop, title, event)`, `closePanes(tree, closed, focused)` | the pane grid's helpers (section 21): a host's grid for the signed-in person on this device; a drag from outside any layout (a tree node) that a layout with `onExternalDrop` takes; closing panes, with where the focus goes |
 | `useHostedRoute(shape, piece, onPiece)`, `useViewHost()` (a `ViewHost`: `openTarget(target, face?)`, `face` a `Face`: none, `{ kind: "view", view }`, `{ kind: "app", app }` or `{ kind: "settings" }`), `ViewHostProvider` | routes and view hosts (section 21): a component's typed route over a piece; ask the nearest view host to show another target (with no provider above, the page's host: it navigates to the target's full path, looked up when the target is off the shown path, in the app the move goes to, `appOfMove`: an app picked from the switcher stays, an app a place opens with hands over to the app the target's path picks); a view host providing its own (not Chord React's `useHost`/`HostProvider`, which `/v1/web` re-exports and which mean a Chord host) |
 | `useDrawingApp()` | the app drawing the page (`?app=` or `?pick=`, or an Opens with on the path naming it, as the page host picked it; `undefined` where none draws): what `Recommended` entries naming an app are read against |
-| `overrideStateOf(rows, kind, makes, may)`, `onePerPlaceStateOf(rows, kind, makes, may)` | the one rule set of an `override` kind and of a `onePerPlace` kind at a place (pure, over its management listing, nearest last): the one in effect (a row the reader is let in on, not hidden there), here or from above, what Override here starts from (`overrides`: the one in effect above, never a hidden one), the ones from above hidden there (Show), Override here, Use the one above again and what applies `after`; the one here, the ones from above in path order, the hidden ones, Add one here, Remove, Hide. The generic Settings' What is here and the coding app's settings sheet both read them, so the two never drift |
+| `overrideStateOf(rows, kind, makes, may)`, `onePerPlaceStateOf(rows, kind, makes, may)` | the one rule set of an `override` kind and of a `onePerPlace` kind at a place (pure, over its management listing, nearest last): the one in effect (a row the reader is let in on, not hidden there), here or from above, what Override here starts from (`overrides`: the one in effect above, never a hidden one), the ones from above hidden there (Show), Override here, Use the one above again and what applies `after`; the one here, the ones from above in path order, the hidden ones, Add one here, Remove, Hide. What is here reads them |
 | `useKindIcon()`, `useDialog(onClose)`, `useLongPress(onLong)` | a kind's icon (its page entry's); a dialog's sheet open from its mount, `onClose` once it ended; a long press on a touch row (half a second held still; the click ending it swallowed), which opens a row's actions as a sheet on a phone |
-| `RailModel`, `RowMenu`, `MenuItem`, `RailDialog`, `RowLook`, `OpensInApp`, `LevelModel`, `LevelThings`, `SettingsModel`, `SettingsSectionModel`, `OtherHere`, `OtherRow`, `FromAbove`, `AboveRow` (types) | the coding app's headless models' types (section 20): what a replacement view gets as its `model` prop; the models and their fixtures stay the coding plugin's (a coding rule or text edit reloads with it) |
+| `RailModel`, `RowMenu`, `MenuItem`, `RailDialog`, `RowLook`, `OpensInApp`, `LevelModel`, `LevelThings` (types) | the coding app's rail model's types (section 20): what a replacement view gets as its `model` prop; the models and their fixtures stay the coding plugin's (a coding rule or text edit reloads with it) |
 | `useHeldAll(Type, params[], { follow? })` | the page's references for a list of params that changes (one model provider's rows per provider a session lists, each following `models`), each shared with `useHeld`'s readers, given back when it leaves the list; the same array while it holds the same references |
 | `useHeld(Type, params, { follow? })`, `useHeldOutcome(Type, params, { follow? })` (a `HeldOutcome`: `none`, `held` with `ref`, or `refused` with `error`), `HELD_LINGER_MS`, `HELD_LINGER_CAP` | the page's one reference to `Type(params)`, shared by every component of every plugin, following from its hold the followed members `follow` names (`readonly FollowedName<C>[]` or `"all"`, section 5: the first answer carries them), the union of what its holders named until it is released (none while `params` is `undefined`; a hold the host refuses is reported once, whoever shows it, and `useHeldOutcome` answers it as `refused` with why, so a hook shows it: the list hooks as `failed`, `useThing`, `useWorkspace`, `useLocate` and `useWhoMay` as denied; the readers that come while one reads a refusal share it, one attempt and one report, and once none reads it the next reader attempts anew: nothing negative is kept); an ended reference (revoked, its host closed) leaves the page's store at once (a component still using it reads its last state until it remounts; `useLive` is `undefined`); a reference no component uses lingers 30 s, still following every member its holders named, so Back, Forward and switching tabs or screens within that time reopen what was shown with no message; at most 32 linger at once, the oldest released first, and one in use never counts. The things layer's page hooks (`useThing`, `useWorkspace`, `useLocate`, the list hooks, `useWhoMay`, `useMe`) hold through it; Chord's `useHold` stays for a reference a component must own alone |
 | `useSheet()` | `open(id, { ended }?)`, `close()`, `isOpen(id)`: the one owner of the history entry of the open sheets, one for the whole stack (section 21); the first sheet pushes it and shows once that push was made, a sheet above pushes nothing; an inner sheet's `close()` closes only it, the last one's leaves the entry, Back closes the whole stack; `ended` runs once when that open's sheet ends (closed, cancelled before it showed, the open ignored while another first sheet waited to open, or never made); a navigation from inside a sheet is a plain `navigate` or `route.go` while the sheet is open (not from `ended`): its page takes the stack's entry; a component unmounted takes all its sheets with it. Ids are this hook's own: each `useSheet()` keys its entries apart, so `isOpen(id)` answers for this hook's sheets, and two components may both use `"new-session"` |
@@ -3551,7 +3551,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | worker | `MachineEnvs` (`p4.environments.envs`) | a machine kind's execution environment, by kind, read by the machine interface's part (new) | replaces the machine part's check of a type by name |
 | worker | `HarnessSettings` (`p4.harness.settings`) | Durable's run settings for the session (`RunSettings`: compaction, retries, ...), fixed or a watchable; each top-level field from the first contribution in plugin order that sets it, a second reported (an object field is one field, never merged); read at each use, so a change reaches the next decision without a commit (new) | |
 | worker | `SessionHarness` (`p4.harness.session`) | the open harness (`objects`, the session's objects, `undefined` while no holding is applied; `submit` takes a send's `mentions` callback, called after its one `ready` with the send's deadline) | kept, contributed by the harness, read by the transcript, the sessions plugin's reporter, the backup (its urgent commits) and the mentions plugin's expansion |
-| any | an app's own registries | `<plugin>Plugin.registry` in the app's contract: what other plugins contribute to the app, used as the app decides. The coding app's (section 20; in `/v1/web` with their entry types, so any plugin contributes): `CodingRailSections` (`p4.coding.rail-sections`: the rail's groups, by order, with an optional `Hold` the frame renders for the app's life), `CodingRailRows` (`p4.coding.rail-rows`: a kind's rows' icon, line and menu items, the first in plugin order winning a kind), `CodingRailActions` (`p4.coding.rail-actions`: menu items on rows of any kind) and `CodingSettings` (`p4.coding.settings`: the settings sheet's sections, standard over a kind or an interface, or custom; other apps may read it); each facet one array, a repeated id reported and the first kept; the session frame's parts are not the coding app's own but the transcript plugin's `SessionParts` (section 18); a contribution to an app's registry needs that app's plugin installed: without it, it is reported (`registry_undeclared`) and ignored | |
+| any | an app's own registries | `<plugin>Plugin.registry` in the app's contract: what other plugins contribute to the app, used as the app decides. The coding app's (section 20; in `/v1/web` with their entry types, so any plugin contributes): `CodingRailSections` (`p4.coding.rail-sections`: the rail's groups, by order, with an optional `Hold` the frame renders for the app's life), `CodingRailRows` (`p4.coding.rail-rows`: a kind's rows' icon, line and menu items, the first in plugin order winning a kind), `CodingRailActions` (`p4.coding.rail-actions`: menu items on rows of any kind); each facet one array, a repeated id reported and the first kept; the session frame's parts are not the coding app's own but the transcript plugin's `SessionParts` (section 18); a contribution to an app's registry needs that app's plugin installed: without it, it is reported (`registry_undeclared`) and ignored | |
 
 The base's own registries for plugins (`/v1/server`, `/v1/worker`): `p4.server-runtime` (`ServerRuntime`) and
 `p4.worker-runtime` (`WorkerRuntime`), which plugins read and never contribute to (a harness part holds session-scoped
@@ -3575,7 +3575,7 @@ rail](https://linear.app/earendil/issue/ERNDL-1277),
 [ERNDL-1278 The session pane and tool cards](https://linear.app/earendil/issue/ERNDL-1278), and the rail, things view
 and settings sheet of [ERNDL-1503 Everything in a project isn't everything in its
 sessions](https://linear.app/earendil/issue/ERNDL-1503), built on apps chosen by the address, section 21) is
-`apps/p4/plugins/coding/`: the project workspace kind, the app, its rail, its settings sheet, its session frame and
+`apps/p4/plugins/coding/`: the project workspace kind, the app, its rail, its session frame and
 its own registries. Its parts from several plugins come in Chord's plugin order (by `PluginPath`, section 2).
 
 - **The app is global, and Pi opens with it:** `appView(self, { app: CodingApp, title, Icon, View: CodingAppView,
@@ -3620,24 +3620,21 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   21), so the frame survives every move inside the app; another root starts a rail afresh. A level's `children` are
   watched (so followed) only while it is open: its hold names none, since a held reference follows what its holds
   named until it is released, and a folded level's changes would keep coming.
-- **Built so the look can change:** every rule of the rail and the settings sheet lives in a headless model, a pure
-  function of plain inputs (`railModelOf`, `settingsModelOf`: the coding plugin's own, its models' types `RailModel`,
-  `SettingsModel` and their parts in `/v1/web`) the frame's gathering hooks feed (`useRailModel(root, path, focus)`,
-  `useSettingsModel(level, …)`); the views only render the model they are given and call its actions (a row's menu
-  too: never the frame's), four component tokens a plugin replaces through `Components` with `replaces`
+- **Built so the look can change:** every rule of the rail lives in a headless model, a pure function of plain inputs
+  (`railModelOf`: the coding plugin's own, its model's types `RailModel` and its parts in `/v1/web`) the frame's
+  gathering hook feeds (`useRailModel(root, path, focus)`); the views only render the model they are given and call its
+  actions (a row's menu too: never the frame's), two component tokens a plugin replaces through `Components` with
+  `replaces`
   (`componentOf(RailView, MyRail, { replaces: true })`: the first declared replacement in plugin order wins):
 
   ```ts
   // coding/contract.web.ts (/v1/web)
   export const RailView = codingWeb.component<{ readonly model: RailModel }>("rail-view");
   export const RailRowView = codingWeb.component<{ readonly row: RailRow; readonly model: RailModel }>("rail-row-view");
-  export const SettingsSheet = codingWeb.component<{ readonly model: SettingsModel }>("settings-sheet");
-  export const SettingsSectionView = codingWeb.component<{
-    readonly section: SettingsSectionModel; readonly model: SettingsModel }>("settings-section-view");
   ```
 
-  Views never call `withTicks`, read `makes` or a registry: what a row's menu offers, what a section may do, what is in
-  effect, what is hidden and every order are the models'. Desktop and phone are two layouts of one model, chosen by the
+  Views never call `withTicks`, read `makes` or a registry: what a row's menu offers, what is hidden and every order
+  are the model's. Desktop and phone are two layouts of one model, chosen by the
   view (`useNarrowViewport()`). Named states of the models' inputs (`coding/fixtures/`) are the models' tests and render
   a view over one state at both widths with no Pi behind it (apps.md, "Built so the look can change").
 - **The coding app's own registries** (`coding/contract.web.ts`, re-exported by `/v1/web`, so any plugin contributes;
@@ -3659,21 +3656,13 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   type RailRow =
     | { kind: "workspace"; workspace; workspaceKind; name; path; presence: ChildPresence }
     | { kind: "thing"; workspace; thing; thingKind; name; from; letIn; fixed; hidden; path };
-  /** A section of the settings sheet: standard over a kind or an interface, or a plugin's own component. */
-  type CodingSettingsSection = { id: string; title: MessageData; description?: MessageData; order: number;
-    levels: readonly ("root" | "place" | "session")[] } & (
-    | { type: "kind"; kind: SectionKind; Summary?: ComponentType<{ workspace: WorkspaceId }> }
-    | { type: "custom"; Section: ComponentType<{ workspace: WorkspaceId }>; Summary: ComponentType<{ workspace: WorkspaceId }> });
   export const CodingRailSections = codingPlugin.registry<readonly CodingRailSection[], readonly CodingRailSection[]>(
-    "rail-sections", { version: 1 });                                  // CodingRailRows, CodingRailActions, CodingSettings alike
+    "rail-sections", { version: 1 });                                  // CodingRailRows, CodingRailActions alike
   ```
 
   The built-ins contribute like any plugin: the coding plugin Active, Places and the session rows' look (their status
-  mark as the icon, their last activity as the line); the sessions plugin Model and folder (10, every level, its line
-  the model's name), the tools plugin Tools (20, every level), the providers plugin Model providers (30, root and
-  places), the environments plugin Machines (40, root and places), the prompt plugin Instructions (50, every level, a
-  `onePerPlace` kind) and AGENTS.md files (55, every level, an `override` kind). Other apps may read `CodingSettings`
-  and draw the sections they like; nothing else reads it in p4 yet.
+  mark as the icon, their last activity as the line). A place's settings are no registry: they are its Settings face
+  ("A place's Settings", below).
 - **The rail** shows, at its top, the app's title with the root's name, "+ New" at the root (`NewButton` with `opens`,
   section 18: in the coding app Pi and a plain workspace recommend Project and Session, a project Session and Notes,
   section 19), the tree's switch ("Hide places" / "Show places") and, while the tree shows, the things switch ("Places"
@@ -3864,11 +3853,10 @@ Pi                      opens with the coding app; coding tools, Defaults (seede
   shape with `appView`'s `route` and hands what follows its own segments to the view it hosts.
 - **The Settings face never stays inside an app:** the base's Settings face is full page, no app
   (`/w/<pi>/…/<deploy-fix>/settings`); an app that wants settings inside its frame draws them in its own piece. The
-  coding app's gears open its settings sheet of that level in its piece
+  coding app's gears open the focus's Settings face in its main area, in its piece
   (`/w/<pi>/…/<deploy-fix>/-/~settings?app=p4.coding.app`, or `?pick=` where the app was picked: every piece move keeps
-  how the address names the app; a history entry, Back returns; "The settings sheet", below), whose "All settings" opens
-  the base's Settings face; a thing the app hosts has no level sheet, and its gear opens the thing's own Settings face
-  (`useViewHost().openTarget(target, { kind: "settings" })`).
+  how the address names the app; a history entry, Back returns; "A place's Settings", below), a place's and a thing's
+  alike.
 - **Super Admin** draws an app the same way (the app `p4.admin.app`, section 21);
   inside its tabs no app is applied.
 
@@ -4014,8 +4002,8 @@ a Recent group ([ERNDL-1448](https://linear.app/earendil/issue/ERNDL-1448)), unr
 
 `CodingAppView` (`AppProps`: `{ choice, root, path, focus, route }`) holds the rail's data in its frame and draws the
 rail beside what `focus` names. With no focus (the app's start) the main area is the start screen: the first-login ask,
-"Pick a project or a session" with "+ New", and the gear, which opens the root's settings sheet in the app's piece ("The
-settings sheet", below). A rail row is a link to the row's full path in the app a move goes to ("The rail's links",
+"Pick a project or a session" with "+ New", and the gear, which opens the root's Settings face in the app's piece ("A
+place's Settings", below). A rail row is a link to the row's full path in the app a move goes to ("The rail's links",
 above: `appOfMove` from `AppProps.choice`; the rail knows every row's path), so Back steps through the sessions clicked
 inside the app. "+ New"'s sheet (`useSheet`) opens what it made while it is open, whose entry takes the entry of the
 open sheets (section 21), so Back from the new session lands where the person was.
@@ -4086,79 +4074,43 @@ export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 });
 ```
 
-### The settings sheet
+### A place's Settings
 
-The app shows one settings sheet per level: the rail's root (`root`), a place below it (`place`), a session
-(`session`). Each control maps to a thing:
-1. **Reading shows the effective value:** the nearest thing of that kind at or above that the person is let in on and
-   that isn't hidden there (section 14: a nearer one they aren't let in on doesn't show), labelled by where it comes
-   from (`FromLabel`).
-2. **Writing goes to the thing at the sheet's level.** With none there, "Change here" (Override here) opens the kind's
-   form prefilled from the one in effect above and makes one thing with all of it; with none in effect (every one above
-   hidden here), "Make one here" starts from the kind's defaults. "Use the one above again" removes the one here
-   (deleting it), after a confirm naming what applies then. A thing from above shows its values read-only
-   (`ThingPart`'s `readOnly`, section 18) and is edited on its own level's sheet.
-3. **Session defaults are one whole thing,** fully specified or not saved: model, location, shared and opensWith are
-   all set (null is a value each field defines). No per-field mixing: a save merges the fields changed into the whole.
-4. **Switches on things from above are Hide switches** at that level; a feature switched off for one level is Change
-   here with the switch off (the coding tools' Bash, section 18).
-5. **Each control needs its tick:** editing needs the thing's Edit (`setFields`, the fields changed; Editor where it
-   lives: a place below gives at most Participant, section 11), Change here the kind in `makes`, Use the one above
-   again Move. Without them a section
-   is read only, never hidden: the person sees what applies.
+A place's settings are its Settings face (`Settings { target: { kind: "workspace", workspace } }`, the things layer's,
+section 18), one screen the same on a desktop and a phone, every control applying at once; the coding app's gear (the
+main area's header, a level row's ⚙, its menu's Settings) opens it in the main area at the app's piece `-/~settings`,
+under the place's header, which names it (`titled: "host"`): the rail's root at the app's start, a place below it, a
+session. A thing's gear opens the thing's Settings face the same way. One screen, in order:
+1. **Here:** the things living at the place, then + New here (the add sheet at the place). **From <place>:** one group
+   per place above, nearest first, the things reaching here from there, read only behind their rows (Override here
+   and Hide here are on the thing's own face). Of an `override` kind only the one in effect shows (the nearest: one
+   here hides those above). Within a group the things go by kind, the `override` and `onePerPlace` kinds first, then by
+   kind title: a kind with one thing shows the thing, a kind with more one row "<kind> N" whose sheet lists them by
+   name, searched by their names. A row opens the thing (its view, else its Settings face). **Hidden here (N)**, folded
+   last: each thing hidden from above, with Show for a Hide holder. The face reads the place's management listing whole
+   (`useManagedThings(place)`, section 14), as the rail and What is here read it, and groups, counts, filters and
+   searches those rows on the page; if a place's things ever need paging, that is a things-layer item of its own.
+2. **This Pi** (at Pi, for its owners): the install's own settings, not things: Start app (`DefaultApp`), then the rows
+   plugins contribute (`PiSettings`, `/v1/web`: `{ key, order, Row }`; the chrome's Plugins, opening the Plugins page).
+3. **Share** as rows (section 18): the parties with their roles (past a handful, one row with their count opening
+   their list, searched by name), Add people, Invite link, the open links, Private (not at Pi).
+4. **Manage:** Opens with (its views and the listed apps), Show things from above (Hide), Move… and Archive (Move on the
+   parent); at Pi one 🔒 line instead.
 
-**Its model** (`settingsModelOf`, `coding/settings-model.ts`) is computed from one whole management listing of the level
-(`useManagedThings(level)`, nearest last), the level's `Workspace` (`makes`, its Rename, Move and Hide ticks, its "Show
-things from above"), `ThingKindsView` (which kinds are `override` or `onePerPlace`, what each implements) and the
-composed `CodingSettings`, held side by side (one wave). Its sections, in order:
-- **The registry's**, those naming the level's place, by `order`. A standard section claims the things of its kind (a
-  thing kind: its own; an interface: every kind implementing it): over an `override` kind it is the one in effect
-  (`overrideStateOf`, `/v1/web`, the one rule set the generic Settings' Applies here uses: in effect here or from above,
-  `overrides` for Change here, the hidden ones with Show, `useAbove`, what applies `after`); over a `onePerPlace` kind
-  the stacked ones (`onePerPlaceStateOf`: those from above in path order, read only with Hide, then the one here with
-  Remove, or Add one here, copying nothing); over any other kind or an interface the things here and from above, the
-  hidden ones folded with Show, and Add (the add sheet narrowed to the kind or interface) where `makes` offers one.
-  Each thing is drawn by its kind's own Settings part, held while the section shows. A custom section is its
-  component with the level.
-- **Other things here:** the things living at the level no section shown there claims, by name, each with what the
-  model offers on it (`OtherRow`) behind a disclosure: its Settings part on demand for a thing the reader is let in on,
-  Rename per the level's Rename (a bare row's too, as `renameThing` and the rail's menu allow), Move for a thing the
-  reader is let in on (not on a fixed one), Remove per the level's Move, not on a fixed one, a bare row's too (it can
-  be deleted, never moved); "+ New" (`NewButton`).
-- **From above:** the unclaimed things coming down, Hide for a Hide holder (never on a shown override thing), the hidden
-  ones folded with Show; the level's "Show things from above" (`setShowsThings`: it hides every thing from above,
-  override kinds included).
-- **People:** `Share { workspace: level }` (section 18). **You:** the person's name with Rename (`PersonName`).
-
-**Summaries** (the phone list's line): an override kind's where the one in effect comes from (`FromLabel`), "None"
-without; an additive or one-per-place kind's the count applying here; a section's own `Summary` where it gives one
-(Model and folder: the model's name).
-
-**Its route** is the app's piece: `-/~settings` the sheet on its list (a phone) or its first section (a desktop),
-`-/~settings/<id>` one section (an id of a plugin name's characters; one the sheet doesn't have is replaced by the list
-in place). The gear on the main area's header, a level row's ⚙ and its menu's Settings open it (a step; a row's
-level becomes the focus behind the sheet). **Desktop** (from 48rem): Elanor's `Modal` over the app, the focus drawn
-behind, the entries on the left (the registry's, then This place: Other things here, From above, People; then You), the
-shown section on the right; a pick replaces the address, so one Back closes the sheet whichever section shows; ✕,
-Escape and the backdrop replace it with the main piece. **Phone:** full screen (a full-screen `Drawer`), the list with
-each entry's title, its summary and ›, 48 px; a pick pushes the section, full screen with ‹ (replacing the address with
-the list) and ✕; Back returns to the list, Back again closes. A phone's section address on a desktop shows that section
-in the modal. Sheets opened inside it (the add sheet, a confirm, a name) are `useSheet` sheets: Back closes them first.
-Why a route piece, not a sheet: a phone's section must be a Back step of its own, and the sheet must survive a reload
-and a copied link, which only an address gives. "All settings", the base's Settings face of the level, stays at its
-foot.
+Each control needs its tick, as everywhere (section 14): without it the row is read only, never hidden. A setting is a
+thing: what a plugin wants a place to configure is a thing kind with a Settings part (section 5), shown on the place's
+face like any other; the coding app keeps no settings registry of its own.
 
 ```tsx
-// coding/coding-app.tsx: the sheet of the focus's level (the root at the start) drawn over the main area
-const model = useSettingsModel(level, kind, root, section, route);
-return <SettingsSheet model={model} />;
-// a plugin's own section (acme.ports): its component and its line, at the root only
-self.contribute(CodingSettings, [{ id: portsPlugin.id("ports"), title: m("ports"), order: 70, levels: ["root"],
-  type: "custom", Section: PortsSection, Summary: PortsSummary }]);
+// coding/start.tsx: a place's Settings face in the main area, under the place's header
+<PlaceHeader workspace={workspace} />
+<Settings target={{ kind: "workspace", workspace }} titled="host" />
+// a plugin's row in Pi's This Pi group (the chrome's Plugins)
+self.contribute(PiSettings, { key: "plugins", order: 10, Row: PluginsSettingRow });
 ```
 
-`~settings` names a workspace's sheet: on a thing's, a person's or a group's address the app replaces it with its main
-area in place. On a phone the app's start shows the rail in its place, under the root's gear.
+`~settings` on a person's or a group's address is replaced by the app's main area in place. On a phone the app's start
+shows the rail in its place, under the root's gear.
 
 ### What the agent gets in Deploy fix
 
@@ -4448,7 +4400,7 @@ The pieces of the built-in views:
 | View or app | Its segments | Then |
 |---|---|---|
 | Super Admin (`p4.admin.app`) | the focused tab's key: `w.<ws>`, `t.<ws>.<thing>`, `p.<ws>.<person>`, `g.<ws>.<group>` or `plugins`, with its view `~v.<viewId>` or `~settings` (a person or group: a view only; a key without a face is resolved in place); on a phone a tree level `w.<ws>~tree`; none: no tab focused | the focused tab's view's piece |
-| the coding app (`p4.coding.app`) | `~settings`: the settings sheet of the focused level on its list; `~settings/<section>` on one section (an id of a plugin name's characters; one the sheet doesn't have replaced by the list in place); `~side/<part>`: a session's side pane on the side entry `part` (section 20, "The session frame"); none: the main area by the focus, its whole piece the hosted view's | the hosted view's piece (nothing after `~settings` or `~settings/<section>`); after `~side/<part>`, the side entry's piece |
+| the coding app (`p4.coding.app`) | `~settings`: the focus's Settings face in the main area (a place's, a session's, a thing's; section 20, "A place's Settings"); `~plugins`: the owner's Plugins page; `~side/<part>`: a session's side pane on the side entry `part` (section 20, "The session frame"); none: the main area by the focus, its whole piece the hosted view's | the hosted view's piece (nothing after `~settings` or `~plugins`); after `~side/<part>`, the side entry's piece |
 | a session's view (`p4.transcript.session`) | its focused pane: none (the transcript), or a thing's id ([ERNDL-1429 The session grid](https://linear.app/earendil/issue/ERNDL-1429), planned) | that pane's view's piece |
 
 **A session's panes** ([ERNDL-1429 The session grid](https://linear.app/earendil/issue/ERNDL-1429), planned; today
@@ -4500,8 +4452,7 @@ address, desktop and phone alike:
 | pick an app from the switcher or a tile (`?pick=`), or Home | a step; every move after keeps `?pick=` (Back, reload and a copied link too: it is in the address) until another pick or Home |
 | open tree nodes, drag, resize, collapse the tree | nothing |
 | open a phone tree level (`w.<ws>~tree`, a screen of its own) | a step |
-| open the coding app's settings sheet; a phone's section in it (`~settings/<section>`) | a step |
-| a desktop's section pick in the coding app's settings sheet; its ✕, its phone section's ‹ | no step: replaced |
+| open a Settings face in the coding app (`~settings`) | a step |
 | a phone tree level's address opened at desktop width | replaced: Super Admin's address without a tab, that node opened and selected |
 | a tab's or pane's target is revoked or gone | nothing: it shows "Not available" and stays until closed; Back to a closed tab reopens it |
 | a target the page showed at an address moves (it or a workspace above it), seen open or on a Back or Forward to that entry | no step: the entry replaced with the target's new path, `?view=`, `?app=` or `?pick=` and the piece kept (nobody moved the page); the page remembers the paths it showed each target at for the document's life, so a reload, another tab or a cold link to the old path is "Not available" |
@@ -5231,7 +5182,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | groups a workspace manages, used anywhere | given roles only inside that workspace's subtree; its Share holders change the members |
 | the old person page (name, groups, sign-ins), no rename | the things plugin's person and group pages (`p4.things.person`, `p4.things.group`), `Person` for the person themself and the owners, `PersonDetails` on the page and `/me`, a person's own rename (a label patch); a member here through a group opens through it (`Locate`'s `through`) |
 | coding tools fixed things of the coding workspace, made in its own commit ([ERNDL-1268](https://linear.app/earendil/issue/ERNDL-1268)) | coding tools seeded in Pi (`seed`, `override`, every tool on), a nearer one made by Override here; no Coding workspace kind; the subagents with [ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned |
-| the coding app's rail and settings screen as fixed components (its tree and Active only; fixed sections over `WhatIsHere`), a Coding workspace kind rooting the app | the rail's sections, rows' looks and menu items and the settings sheet's sections from the coding app's own registries (`CodingRailSections`, `CodingRailRows`, `CodingRailActions`, `CodingSettings`), a things view in the rail, the settings as a sheet over the level (section 20), each over a headless model drawn by replaceable view tokens; no Coding kind: the app is global and Pi opens with it |
+| the coding app's rail and settings screen as fixed components (its tree and Active only; fixed sections over `WhatIsHere`), a Coding workspace kind rooting the app | the rail's sections, rows' looks and menu items from the coding app's own registries (`CodingRailSections`, `CodingRailRows`, `CodingRailActions`), a things view in the rail over a headless model drawn by replaceable view tokens, a place's settings its Settings face in the main area (section 20); no Coding kind: the app is global and Pi opens with it |
 | relative imports into other plugins, "never through /v1/web" | everything through `/v1`, `/v1/server`, `/v1/web`, `/v1/worker` |
 | a kind's `kind.ts`; another plugin's kind imported by path | `contract.ts`; built-in kinds through `/v1` (every one is promised), a third-party kind as a pinned dependency |
 | `defineThing` generating Chord's `grantable(...)` members and `flags` from its ticks | the ticks are the Chord contract's own (`ticks`, giving members and ticks); `granted` holds ticks and the members they give |
