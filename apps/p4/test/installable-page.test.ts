@@ -1,8 +1,10 @@
 // The installable app in a browser (`src/installable.ts`, `src/web/public/sw.js`, the registration in
 // `src/web/page.tsx`): Chromium reads the manifest without errors and names no installability error but its test
-// context's (off the record), and the icons the manifest names load as images of their sizes; the page registers the worker, which takes the page over and keeps the
-// page and the files it names; with the server gone, the page starts from the worker, draws the chrome and says it is
-// offline. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// context's (off the record), and the icons the manifest names load as images of their sizes; the page registers the
+// worker, which takes the page over and keeps the page, the files it names and its stylesheets; after one visit, with
+// the server gone and the browser's HTTP cache emptied, the page starts from the worker at the address it was at
+// (`/me/` too), with its colours, and says it is offline; a full storage never takes a stylesheet's online answer away.
+// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -11,15 +13,16 @@ import { BROWSER_SKIP, type OpenedPage, openPage, owner, PHONE } from "@earendil
 import { eventually } from "./until.ts";
 
 /**
- * Whether the worker controls the page and keeps the page with the base bundle it names (a promise: polled with
- * `eventually`, since `wait` takes a promise for a truthy value).
+ * Whether the worker controls the page and keeps the page with the base bundle it names and the tokens (a promise:
+ * polled with `eventually`, since `wait` takes a promise for a truthy value).
  */
 const KEPT = `(async () => {
 	if (navigator.serviceWorker.controller === null) return false;
 	const shell = await caches.match("/", { cacheName: "p4-app-shell" });
 	if (shell === undefined) return false;
 	const script = /src="(\\/_chord\\/web\\/base\\.[^"]+)"/.exec(await shell.text())?.[1];
-	return script !== undefined && (await caches.match(script)) !== undefined;
+	if (script === undefined || (await caches.match(script)) === undefined) return false;
+	return (await caches.match("/tokens.css", { cacheName: "p4-app-shell" })) !== undefined;
 })()`;
 
 describe("the installable app in a browser", { skip: BROWSER_SKIP }, () => {
@@ -71,16 +74,20 @@ describe("the installable app in a browser", { skip: BROWSER_SKIP }, () => {
 		assert.deepEqual(page.server.errors, []);
 	});
 
-	it("starts from the worker with the server gone, draws the chrome and says it is offline", async () => {
+	it("after one visit starts from the worker offline, with its colours, and says it is offline", async () => {
 		page = await openPage({ plugins: [], as: owner, viewport: PHONE }, context);
-		await page.open("/me");
+		// One visit, at the address with a trailing slash route.ts reads as the person's own page.
+		await page.open("/me/");
 		await page.browser.wait("navigator.serviceWorker.controller !== null");
 		await eventually(
 			() => page!.browser.evaluate<boolean>(KEPT),
 			(kept) => kept,
 		);
 		await page.server.stop(context);
-		await page.open("/me");
+		// The day the browser keeps the stable files has passed.
+		await page.browser.call("Network.enable");
+		await page.browser.call("Network.clearBrowserCache");
+		await page.open("/me/");
 		await page.browser.wait(`document.querySelector("[data-connection]")?.dataset.connection === "waiting"`);
 		assert.equal(
 			await page.browser.evaluate(
@@ -88,6 +95,28 @@ describe("the installable app in a browser", { skip: BROWSER_SKIP }, () => {
 			),
 			true,
 			"the connection chip says offline",
+		);
+		assert.notEqual(
+			await page.browser.evaluate<string>(
+				`getComputedStyle(document.documentElement).getPropertyValue("--semantic-color-background-canvas").trim()`,
+			),
+			"",
+			"the tokens apply offline after one visit",
+		);
+	});
+
+	it("keeps a stylesheet's online answer when storage is full", async () => {
+		page = await openPage({ plugins: [], as: owner, viewport: PHONE }, context);
+		await page.open("/me");
+		await page.browser.wait("navigator.serviceWorker.controller !== null");
+		await page.browser.evaluate(`(async () => (await caches.open("p4-app-shell")).delete("/tokens.css"))()`);
+		await page.browser.call("Storage.overrideQuotaForOrigin", { origin: page.origin, quotaSize: 1 });
+		assert.equal(
+			await page.browser.evaluate<string>(
+				`fetch("/tokens.css", { cache: "no-store" }).then((r) => r.status + " " + r.headers.get("content-type"), (e) => e.name)`,
+			),
+			"200 text/css; charset=utf-8",
+			"the network's stylesheet despite a full storage",
 		);
 	});
 });

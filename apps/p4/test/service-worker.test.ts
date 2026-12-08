@@ -2,18 +2,30 @@
 // (`test/worker-scope.ts`: in-memory caches, a network and a clock the case moves):
 // - an app page comes from the network; the kept page answers when the network fails or is slower than 3 s, and the
 //   network's page is still kept; with none kept a failure stays a network error;
-// - every app address (`/`, `/me`, `/-/…`, `/w/…`) is a page; sign-in links, plugin routes, the installable files,
-//   other paths, non-GET requests and other origins are the network's, untouched;
-// - only an app page (200, HTML, naming its base bundle) is kept;
+// - an app page is what route.ts's `routeOf` reads as one (`/`, `/me`, `/-/…`, `/w/<id>/…`), checked side by side for
+//   route.test.ts's addresses and more; sign-in links, plugin routes, the installable files, other paths, non-GET
+//   requests, other origins and frames are the network's, untouched;
+// - only an app page (ok, basic, HTML, naming its base bundle) is kept, each condition on its own;
 // - keeping a page keeps the web surface's files it names in its version's cache, each fetched once;
 // - the web surface's files come from the cache first, a miss kept; the base hash is the network's;
 // - the caches of the newest two versions stay;
-// - the page's own stylesheets and fonts (p4 only) come from the network, the last copy kept; that copy offline;
-// - install keeps the page at once; activate claims the open pages.
+// - the page's own stylesheets and fonts (p4 only) come from the network, the last copy kept; that copy offline; a
+//   failed write changes no answer;
+// - install takes over at once and keeps the page and the stylesheets it links; activate claims the open pages.
 
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import { appPage, file, keptIn, navigation, subresource, type WorkerScope, workerScope } from "./worker-scope.ts";
+import { routeOf } from "../src/api/v1/route.ts";
+import {
+	appPage,
+	file,
+	keptIn,
+	navigation,
+	subresource,
+	typed,
+	type WorkerScope,
+	workerScope,
+} from "./worker-scope.ts";
 
 let sw: WorkerScope;
 
@@ -71,9 +83,31 @@ describe("app pages", () => {
 		assert.equal((await opened("/")).type, "error", "a network error, as without the worker");
 	});
 
-	it("every app address is a page; sign-in links, plugin routes and other paths are the network's", () => {
-		for (const path of ["/", "/me", "/-", "/-/plugins", "/w/pi", "/w/pi/team/t/notes/settings"])
-			assert.ok(sw.fetch(navigation(path)).answer !== undefined, `${path} is an app page`);
+	it("an app page is what routeOf reads as one, up to a workspace's path", () => {
+		// route.test.ts's addresses, and the edges of the grammar. The worker reads the path only (the query is the
+		// page's); inside a workspace's path (`/w/<id>/…`) the page resolves the rest and draws "Not available" itself.
+		const paths = [
+			...["/", "/?app=p4.admin.app", "/-", "/-/plugins", "/-/w.coding~v.notes.notes/n1?app=p4.admin.app"],
+			...["/me", "/me/", "/me//", "/me/x", "/mex", "/x", "/w", "/w/", "/w//", "/what", "/-x"],
+			...["/w/pi", "/w/pi/f?view=v", "/w/pi/f/settings", "/w/pi/f/p/leo", "/w/pi/f/g/kids/settings", "/w/pi/t"],
+			...["/w/pi/t/openai?view=logins.login", "/w/pi/coding/p3/deploy-fix/-/checklist?app=p4.coding.app"],
+			...["/w/t/x", "/w/pi/settings/x", "/w/%E0%A4%A", "/_p4/sign-in/owner/", "/x/acme.polls/export", "/sw.js"],
+		];
+		for (const path of paths) {
+			const { pathname } = new URL(`https://pi.test${path}`);
+			const segments = pathname.split("/").filter((segment) => segment !== "");
+			const page = routeOf(pathname).kind !== "unknown" || (segments[0] === "w" && segments.length > 1);
+			assert.equal(
+				sw.fetch(navigation(path)).answer !== undefined,
+				page,
+				`${path} is ${page ? "" : "not "}an app page`,
+			);
+		}
+		assert.equal(sw.fetch(navigation("/me/")).answer !== undefined, true, "/me/ is the person's own page");
+		assert.equal(sw.fetch(navigation("/w")).answer, undefined, "a bare /w names no workspace");
+	});
+
+	it("sign-in links, plugin routes and other paths are the network's", () => {
 		for (const path of [
 			"/_p4/sign-in/owner/",
 			"/_p4/sign-out",
@@ -111,9 +145,12 @@ describe("what is kept", () => {
 		);
 		await opened("/");
 		assert.equal(await sw.shell(), undefined, "an error is not kept");
-		sw.answer("/", file("base.v1.js", "application/json"));
+		sw.answer("/", () => new Response(appPage("v1")().body, { headers: { "Content-Type": "text/plain" } }));
 		await opened("/");
 		assert.equal(await sw.shell(), undefined, "a non-HTML answer is not kept");
+		sw.answer("/", () => typed(appPage("v1")(), "cors"));
+		await opened("/");
+		assert.equal(await sw.shell(), undefined, "an answer other than basic is not kept");
 		serving("v1");
 		await opened("/");
 		assert.match((await sw.shell()) ?? "", /base\.v1\.js/, "the app page is kept");
@@ -195,6 +232,20 @@ describe("the page's own stylesheets and fonts (p4 only)", () => {
 			"one never kept is a network error, as without the worker",
 		);
 	});
+
+	it("a failed write of the copy changes no answer", async () => {
+		sw.answer("/tokens.css", file(":root { --ink: blue }", "text/css"));
+		await sw.fetch(subresource("/tokens.css", "style")).done;
+		(await sw.caches.open("p4-app-shell")).put = async () => {
+			throw new DOMException("storage quota exceeded", "QuotaExceededError");
+		};
+		sw.answer("/tokens.css", file(":root { --ink: green }", "text/css"));
+		assert.equal(
+			await (await sw.fetch(subresource("/tokens.css", "style")).answer!).text(),
+			":root { --ink: green }",
+			"the network's answer despite a full cache",
+		);
+	});
 });
 
 describe("install and activate", () => {
@@ -206,6 +257,29 @@ describe("install and activate", () => {
 			keptIn(sw, "p4-app-bundle-v1")?.includes("/_chord/web/base.v1.js"),
 			"the page's files kept at the install",
 		);
+	});
+
+	it("install keeps the stylesheets the page links, so one visit starts offline with them", async () => {
+		serving("v1", ["/fonts/inter/index.css"]);
+		sw.answer("/fonts/inter/index.css", file("@font-face {}", "text/css"));
+		await sw.install();
+		sw.fail("/tokens.css");
+		sw.fail("/fonts/inter/index.css");
+		assert.equal(
+			await (await sw.fetch(subresource("/tokens.css", "style")).answer!).text(),
+			":root {}",
+			"the tokens kept at the install",
+		);
+		assert.equal(
+			await (await sw.fetch(subresource("/fonts/inter/index.css", "style")).answer!).text(),
+			"@font-face {}",
+			"the font stylesheet kept at the install",
+		);
+	});
+
+	it("install asks to take over at once", async () => {
+		await sw.install();
+		assert.equal(sw.skippedWaiting(), true, "the new worker skips waiting");
 	});
 
 	it("install with the network down keeps nothing and fails nothing", async () => {

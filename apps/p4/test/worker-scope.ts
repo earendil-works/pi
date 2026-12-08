@@ -95,6 +95,8 @@ export type WorkerScope = {
 	install(): Promise<void>;
 	/** Dispatches `activate` and waits for its work; whether it claimed the pages. */
 	activate(): Promise<boolean>;
+	/** Whether the worker asked to take over at once (`skipWaiting`). */
+	skippedWaiting(): boolean;
 	/** Dispatches a fetch of `request`: the answer promise (none if the worker left it alone) and its work's end. */
 	fetch(request: WorkerRequest): { readonly answer: Promise<Response> | undefined; readonly done: Promise<void> };
 	/** The kept page's text, if one is kept. */
@@ -136,9 +138,18 @@ export const file =
 	() =>
 		new Response(text, { headers: { "Content-Type": type } });
 
-/** `response` as a browser answers a fetch of its own origin (`type: "basic"`; Node's are "default"). */
+/**
+ * `response` as a browser answers a fetch of its own origin (`type: "basic"`; Node's are "default"), unless the test
+ * gave it a type of its own (`typed`).
+ */
 function basic(response: Response): Response {
-	Object.defineProperty(response, "type", { value: "basic" });
+	if (!Object.hasOwn(response, "type")) Object.defineProperty(response, "type", { value: "basic" });
+	return response;
+}
+
+/** `response` with the type a browser would give it (`"cors"`, `"opaque"`, …). */
+export function typed(response: Response, type: ResponseType): Response {
+	Object.defineProperty(response, "type", { value: type });
 	return response;
 }
 
@@ -162,9 +173,12 @@ export function workerScope(): WorkerScope {
 		return basic(answer.make());
 	};
 	let claimed = false;
+	let skipped = false;
 	const scope: Record<string, unknown> = {
 		addEventListener: (type: string, listener: (event: unknown) => void) => listeners.set(type, listener),
-		skipWaiting: () => Promise.resolve(),
+		skipWaiting: async () => {
+			skipped = true;
+		},
 		clients: {
 			claim: async () => {
 				claimed = true;
@@ -216,6 +230,7 @@ export function workerScope(): WorkerScope {
 			for (const timer of timers.splice(0)) timer.run();
 		},
 		install: () => dispatch("install", {}).done,
+		skippedWaiting: () => skipped,
 		activate: async () => {
 			await dispatch("activate", {}).done;
 			return claimed;

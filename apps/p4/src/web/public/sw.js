@@ -2,20 +2,22 @@
 // without the network, or before it answers (a cold start of the home-screen app, a slow connection). It keeps only the
 // app itself, never data (p4 keeps none on the device: everything a page shows comes over its link):
 //
-// - the page (`/`, `/me`, `/-/…`, `/w/…`: `src/api/v1/route.ts`; one shell for all of them): from the network first,
-//   the last one kept when the network fails or has not answered within PAGE_WAIT. Only an app page is kept (it names
-//   its base bundle), never a sign-in page or an error. A kept page with older code is replaced by the page's own
+// - the page (`/`, `/me`, `/-/…`, `/w/<id>/…`: `src/api/v1/route.ts`; one shell for all of them): from the network
+//   first, the last one kept when the network fails or has not answered within PAGE_WAIT. Only an app page is kept (it
+//   names its base bundle), never a sign-in page or an error. A kept page with older code is replaced by the page's own
 //   version check, as always.
 // - the web surface's files (`/_chord/web/…`: the base bundle, the combined plugins file, plugin scripts, stylesheets and
 //   assets): named by their content, so a kept file is never stale; from the cache first. The files of the newest two
 //   base versions are kept. Not `/_chord/web/base`, the server's current base hash, which an outdated page asks.
-// - the page's own stylesheets and fonts (`/tokens.css`, `/fonts/…`; p4 only): from the network, the last copy kept in
-//   the shell cache for when the network fails.
+// - the page's own stylesheets and fonts (`/tokens.css`, `/fonts/…`; p4 only, stable names): from the network, the
+//   last copy kept in the shell cache for when the network fails. The install keeps the stylesheets the page links, so
+//   one visit starts offline with its colours and layout; a font file is kept once a page loaded it through the worker
+//   (from the second load on).
 // - everything else (the base hash, the WebSocket, uploads, routes): the network, untouched.
 //
-// p4 serves no source modules either: every file it would keep is content-named, and the page is never preferred to the
-// network. Served as an attachment (`src/installable.ts`): Chord's inline files carry a `sandbox` CSP, under which a
-// worker would have no caches.
+// p4 serves no source modules either: every file of the web bundle it keeps is content-named, and the page is never
+// preferred to the network. Served as an attachment (`src/installable.ts`): Chord's inline files carry a `sandbox`
+// CSP, under which a worker would have no caches.
 
 // p4's own caches, beside any other app of the origin.
 const PREFIX = "p4-app-";
@@ -26,9 +28,12 @@ const BASE = "/_chord/web/base";
 const PAGE_WAIT = 3000;
 const VERSIONS = 2;
 
-/** An app page path: the root, the person's own page, home's piece, a workspace's path (route.ts's `routeOf`). */
-// p4's address grammar, not p2's sessions and lists.
-const isPage = (path) => path === "/" || /^\/(?:me|-(?:\/.*)?|w(?:\/.*)?)$/.test(path);
+/**
+ * An app page path: the root, the person's own page, home's piece, a workspace's path (p4's grammar, not p2's sessions
+ * and lists: route.ts's `routeOf` up to a workspace's path, its empty segments dropped; `test/service-worker.test.ts`
+ * holds the two side by side).
+ */
+const isPage = (path) => /^\/(?:-(?:\/.*)?|me\/*|w\/+[^/].*)?$/.test(path);
 // p4's page names its version by its base bundle's file (Chord's content-named `base.<hash>.js`), not an attribute.
 const versionOf = (html) => /src="\/_chord\/web\/base\.([^"/]+)\.js"/.exec(html)?.[1];
 const bundleCache = (version) => `${PREFIX}bundle-${version}`;
@@ -100,16 +105,33 @@ async function bundleFile(request) {
 	return response;
 }
 
-// p4 only (`isPageStyle`): the network's, its last copy kept in the shell cache; that copy when the network fails.
+// p4 only (`isPageStyle`): the network's, its last copy kept in the shell cache (a failed write changes no answer);
+// that copy when the network fails.
 async function pageStyle(request) {
-	const shell = await caches.open(SHELL);
+	let response;
 	try {
-		const response = await fetch(request);
-		if (response.ok) await shell.put(request, response.clone());
-		return response;
+		response = await fetch(request);
 	} catch {
-		return (await shell.match(request)) ?? Response.error();
+		return (await (await caches.open(SHELL)).match(request)) ?? Response.error();
 	}
+	if (response.ok) await keepStyle(request, response.clone()).catch(() => {});
+	return response;
+}
+
+// p4 only: `response` (a page stylesheet or font) as the shell cache's last copy of `request`.
+const keepStyle = async (request, response) => (await caches.open(SHELL)).put(request, response);
+
+// p4 only: the stylesheets an app page links outside the bundle (the first page loads them before the worker controls
+// it), kept with the install.
+async function keepStyles(response) {
+	const html = await response.clone().text();
+	const styles = [...html.matchAll(/href="(\/tokens\.css|\/fonts\/[^"]+)"/g)].map((match) => match[1]);
+	await Promise.all(
+		styles.map(async (style) => {
+			const fetched = await fetch(style, { credentials: "same-origin" });
+			if (fetched.ok) await keepStyle(style, fetched);
+		}),
+	);
 }
 
 self.addEventListener("install", (event) => {
@@ -117,7 +139,10 @@ self.addEventListener("install", (event) => {
 	// The first install keeps the app at once, so the very next start works without the network.
 	event.waitUntil(
 		fetch("/", { credentials: "same-origin" })
-			.then((response) => (isAppPage(response) ? keepPage(response) : undefined))
+			// p4 only: the page's stylesheets too (`keepStyles`).
+			.then((response) =>
+				isAppPage(response) ? Promise.all([keepPage(response), keepStyles(response)]) : undefined,
+			)
 			.catch(() => {}),
 	);
 });
