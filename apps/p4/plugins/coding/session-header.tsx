@@ -1,4 +1,5 @@
-// The session frame's header (`MainHeader`): the session's name after its status mark in a slot of its own, as the
+// The session frame's header (`MainHeader`): the session's name (renamed in place while its Settings show,
+// `WorkspaceTitle`) after its status mark in a slot of its own, as the
 // rail's rows have it (the icon column and its gap; an idle session its own icon, so the name never moves), from its
 // row facts in `info`; under it where it runs (`SessionLocation`: its machine and folder); then Things · N on a desktop
 // (the things living in the session: `session-things.tsx`; on a phone the area's strip ends with it); then the plugins'
@@ -18,11 +19,13 @@ import {
 	type ThingHold,
 	useMessageText,
 	useWatch,
+	WorkspaceTitle,
 } from "@earendil-works/p4/v1/web";
-import type { ReactNode } from "react";
+import { type ReactNode, useContext } from "react";
 import styles from "./coding.module.css";
 import { MainHeader } from "./main-header.tsx";
 import type { HeaderPart, SidePart } from "./session-parts.ts";
+import { SettingsRoute } from "./settings-gear.tsx";
 
 /** No marks: the frame shows the session, so its header never says unread. */
 const NO_MARKS = {};
@@ -50,6 +53,7 @@ export function SessionHeader({
 	readonly things: ReactNode;
 }) {
 	const info = useWatch(workspace.kind === "ready" ? workspace.ref.info : undefined);
+	const settings = useContext(SettingsRoute).shown;
 	const text = useMessageText();
 	return (
 		<MainHeader
@@ -93,6 +97,7 @@ export function SessionHeader({
 				info?.present === true ? <HeaderMark row={{ attention: info.attention, summary: info.summary }} /> : null
 			}
 			name={info?.name}
+			title={settings && info !== undefined ? <WorkspaceTitle workspace={info.workspace} /> : undefined}
 		/>
 	);
 }

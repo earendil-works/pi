@@ -5,11 +5,12 @@
 // sheet over it.
 
 import { type KindName, SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
-import { PluginsPage, Settings, useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { PluginsPage, Settings, useMessages, useWatch, useWorkspace, WorkspaceTitle } from "@earendil-works/p4/v1/web";
 import { createContext, useContext, useMemo } from "react";
 import styles from "./coding.module.css";
 import { MainHeader } from "./main-header.tsx";
 import { messages } from "./messages.ts";
+import { SettingsRoute } from "./settings-gear.tsx";
 import { StartComposer } from "./start-composer.tsx";
 
 /** Opens the start screen with its Where preset to a place: "new session" anywhere in the app. */
@@ -61,9 +62,18 @@ export function PlaceSettings({ workspace }: { readonly workspace: WorkspaceId }
 	);
 }
 
-/** A place's header row (`MainHeader`): its name and its gear (its Settings face). */
+/** A place's header row (`MainHeader`): its name (renamed in place while its Settings show) and its gear. */
 export function PlaceHeader({ workspace }: { readonly workspace: WorkspaceId }) {
 	const held = useWorkspace(workspace);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
-	return <MainHeader data={{ "data-coding-place-header": workspace }} gear="toggle" mark={null} name={info?.name} />;
+	const settings = useContext(SettingsRoute).shown;
+	return (
+		<MainHeader
+			data={{ "data-coding-place-header": workspace }}
+			gear="toggle"
+			mark={null}
+			name={info?.name}
+			title={settings ? <WorkspaceTitle workspace={workspace} /> : undefined}
+		/>
+	);
 }

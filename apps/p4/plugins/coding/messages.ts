@@ -68,7 +68,6 @@ export const messages = codingPlugin.messages({
 		move: "Move…",
 		archive: "Archive",
 		remove: "Remove…",
-		save: "Save",
 		cancel: "Cancel",
 		removeWorkspace: (name: string) =>
 			`Remove “${name}”? It goes with everything in it: the places and sessions below, and every thing living there, including ones you can't see. This can't be undone.`,

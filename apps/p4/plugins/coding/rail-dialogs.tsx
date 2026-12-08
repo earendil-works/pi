@@ -1,17 +1,27 @@
 // The dialogs a rail row's menu opens (target §20, "The rail"), each a sheet (`useDialog`: Back closes it first; a
-// modal on a desktop, a drawer on a phone, `SheetFrame`): New in a place (the add sheet, what it made opening in the
-// app), Rename (a name, Save), Remove (a confirm naming no counts), Share (`ManageDialog`'s Share of the workspace or
+// modal on a desktop, a drawer on a phone): New in a place (the add sheet, what it made opening in the app), Rename (on
+// a desktop: the row's sheet with its name a field in place, `RowSheet`'s rename-only form; a phone's renames in the
+// menu's own sheet), Remove (a confirm naming no counts), Share (`ManageDialog`'s Share of the workspace or
 // the thing), Move (`MoveDialog`, a workspace or a thing). Each ends with the model's call; a refusal shows as the
 // server words it, the sheet staying open.
 
-import { AddThing, ManageDialog, MoveDialog, useMessages } from "@earendil-works/p4/v1/web";
+import { AddThing, ManageDialog, MoveDialog, RowSheet, useMessages } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
-import { ConfirmDialog, NameDialog } from "./name-and-confirm.tsx";
+import { ConfirmDialog } from "./name-and-confirm.tsx";
+import type { RowHead } from "./rail-menu.tsx";
 import type { RailDialog } from "./rail-model.ts";
 import { useNewSession } from "./start.tsx";
 
-/** The dialog `dialog` (see the file's head); `onClose` once it ended. */
-export function RailDialogView({ dialog, onClose }: { readonly dialog: RailDialog; readonly onClose: () => void }) {
+/** The dialog `dialog` (see the file's head) of a row with `head`; `onClose` once it ended. */
+export function RailDialogView({
+	dialog,
+	head,
+	onClose,
+}: {
+	readonly dialog: RailDialog;
+	readonly head: RowHead;
+	readonly onClose: () => void;
+}) {
 	const { t } = useMessages(messages);
 	const newSession = useNewSession();
 	switch (dialog.kind) {
@@ -20,7 +30,19 @@ export function RailDialogView({ dialog, onClose }: { readonly dialog: RailDialo
 				<AddThing instead={newSession} onAdded={onClose} onClose={onClose} opens workspace={dialog.workspace} />
 			);
 		case "rename":
-			return <NameDialog initial={dialog.name} onClose={onClose} onSave={dialog.rename} />;
+			return (
+				<RowSheet
+					data={{ "data-coding-rename": "" }}
+					Icon={head.Icon}
+					line={head.line}
+					onClose={onClose}
+					onRename={dialog.rename}
+					rename="only"
+					title={dialog.name}
+				>
+					{() => null}
+				</RowSheet>
+			);
 		case "remove":
 			return (
 				<ConfirmDialog
