@@ -6,14 +6,14 @@
 // removed live moving the app between them (on the desktop's menu and the phone's places sheet), keyboard focus kept on
 // the entry that moved; a guest gets an inert root on her own path, also at home, where choosing it opens her own
 // workspace inside the app; a pick keeps the path with `?app=` (the coding app, a built-in global app, opening at the
-// current place with its rail rooted at Pi, in a world that has it), an off-path root opens at its address; of two roots of
-// one app on the path the nearer keeps the path, the outer opens at its own address (left out where inert); every entry
-// a link, a Ctrl or middle click on it the browser's; "Pi settings" at the bottom, beside an owner's "Use as home for
-// everyone", for a reader present at Pi (a pick opening Pi's Settings), none for a member present only below; the
-// trigger names the app drawing the page (by its root's name), else where the page is, "Apps" where it is denied; the
-// levels are the frame's hold: one hold of Pi for the page across navigations, none more on opening; an owner makes
-// home's app everyone's, a person who isn't one is offered nothing. Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// current place with its rail rooted at Pi, in a world that has it), an off-path root opens at its address; of two
+// roots of one app on the path the nearer keeps the path, the outer opens at its own address (left out where inert);
+// every entry a link, a Ctrl or middle click on it the browser's; "Pi settings" at the bottom, beside an owner's "Use
+// as home for everyone", for a reader present at Pi (a pick opening Pi's Settings), none for a member present only
+// below; the trigger names the app drawing the page (by its root's name), else where the page is, "Apps" where it is
+// denied; the levels are the frame's hold: one hold of Pi for the page across navigations, none more on opening; an
+// owner makes home's app everyone's, a person who isn't one is offered nothing. Skipped without `P4_BROWSER_TESTS=1`
+// and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

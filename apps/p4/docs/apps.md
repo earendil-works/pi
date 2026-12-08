@@ -57,8 +57,8 @@ First match (`pickApp`):
 ```
 
 The page host writes its pick into the address in place (no history step). Inert rows count: Kim, a guest of Deploy
-fix only, gets the coding app rooted at Pi (Pi's Opens with, carried on her inert row). While the next address loads, the app drawn last stays mounted, so its
-frame survives every move inside it.
+fix only, gets the coding app rooted at Pi (Pi's Opens with, carried on her inert row). While the next address loads,
+the app drawn last stays mounted, so its frame survives every move inside it.
 
 **Home** (`/`) is drawn by an app with no path and no focus: `?app=`, else `DefaultApp` where registered, else the first
 global app in plugin order (`pickHomeApp`; Chord's plugin order, by `PluginPath`, the folder path). A fresh Pi's default
@@ -162,21 +162,27 @@ self.contribute(CodingSettings, [{ id: boardsPlugin.id("boards"), title: m("boar
 
 The coding app's rail and settings sheet keep every rule in a headless model and draw it with replaceable views, so a
 redesign (Max's and Ramiz's) changes views and CSS only, never the rules, the data or a plugin's contribution:
-- **Models:** `railModelOf(inputs)` and `settingsModelOf(inputs)` (`/v1/web`), pure functions of plain inputs (the
-  frame's holds, the composed registries, the tick sets as booleans, callbacks); the gathering hooks
+- **Models:** `railModelOf(inputs)` and `settingsModelOf(inputs)` (`coding/rail-model.ts`, `coding/settings-model.ts`;
+  their types in `/v1/web`, the functions the coding plugin's), pure functions of plain inputs (the frame's holds, the
+  composed registries, the tick sets as booleans, callbacks); the gathering hooks
   (`coding/rail-data.tsx`, `coding/settings-data.tsx`) feed them. They answer everything a view needs: sections in
   order, rows with their looks, links (`hrefOf`), menus (`menu(row)`, `openMenu` holding what it needs), `newIn`,
-  `settingsOf`, sections with their state and summary, the sheet's entries.
+  `settingsOf`, sections with their state and summary, the sheet's entries, each row's offers (`OtherRow`, `AboveRow`).
 - **Views:** `RailView`, `RailRowView`, `SettingsSheet`, `SettingsSectionView`, component tokens; a plugin replaces one
-  with `self.contribute(Components, [componentOf(RailView, MyRail)])` (the first in plugin order wins). A view renders
-  its model and calls its actions; it never calls `withTicks`, reads `makes` or a registry. Elanor and design tokens
+  with `self.contribute(Components, [componentOf(RailView, MyRail, { replaces: true })])` (a declared replacement wins
+  over the built-in one, the first in plugin order among replacements; without `replaces` the coding plugin's own,
+  first in plugin order, stays and a second is reported: `test/plugins/coding-rail-replaced`). A view renders the
+  model it is given and calls its actions, a row's menu included (so a view over a fixture has its menus); it never
+  calls `withTicks`, reads `makes` or a registry. Elanor and design tokens
   only, texts from `messages.ts`, a CSS module per view; desktop and phone are two layouts of one model by
   `useNarrowViewport()`.
-- **Fixtures:** `railFixtures` and `settingsFixtures` (`/v1/web`, `coding/fixtures/`) are named states of the inputs
-  (`empty`, `loading`, `denied`, `tree`, `manyRows`, `longNames`, `inert`, `things`, `managedRow`, `pluginSection`,
-  `treeHidden`, `treeHiddenAlone`; `root`, `place`, `session`, `quiet`, `toolsHere`, `participant`, …). The models'
-  tests read them; the test plugin `test/plugins/coding-fixtures` draws one view over one state (`/?view=rail&fixture=
-  things`, `/?view=settings&fixture=place`), putting the registered sections in place of the fixtures' stand-ins. To
+- **Fixtures:** `railFixtures` and `settingsFixtures` (`coding/fixtures/`, the coding plugin's) are named states of the
+  inputs (`empty`, `loading`, `denied`, `tree`, `manyRows`, `longNames`, `inert`, `things`, `managedRow`,
+  `pluginSection`, `treeHidden`, `treeHiddenAlone`; `root`, `place`, `session`, `quiet`, `toolsHere`, `participant`,
+  …). The models' tests read them; the fixture page (`coding/test/fixture-page.tsx`) draws one view over one state
+  (`/?view=rail&fixture=things`, `/?view=settings&fixture=place`), putting the registered sections in place of the
+  fixtures' stand-ins: `coding/test/fixture-world.ts` runs it as a page plugin beside a copy of the built-ins, so it
+  reads the models and fixtures by path as the built-ins import each other (testing.md's copies). To
   check a redesign against every state at both widths, with no Pi running: `P4_BROWSER_TESTS=1 CHROMIUM_BIN=…
   node --conditions=source --test --test-name-pattern="draws every state" plugins/coding/test/rail-view.test.ts`
   (and `settings-sheet.test.ts`).

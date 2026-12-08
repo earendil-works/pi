@@ -1,8 +1,8 @@
 // The coding rail's fixtures (target §20, apps.md "Built so the look can change"): named states of the rail model's
 // inputs, each a function answering fresh `RailInputs` (its calls recorded in `calls`), for the model's tests
 // (`test/rail-model.test.ts`) and for rendering a view over one state at both widths with no running Pi
-// (`test/rail-view.test.ts`, through the `coding-fixtures` test plugin). A redesign checks its views against every state
-// here. The world: Pi › pi (a project, present) › Fix deploy and Rate limit (sessions); Pi › webshop (a project,
+// (`test/rail-view.test.ts`, through the `coding-fixtures` test plugin). A redesign checks its views against every
+// state here. The world: Pi › pi (a project, present) › Fix deploy and Rate limit (sessions); Pi › webshop (a project,
 // folded); Pi › Experiments (a plain workspace that opens in a board app); a guest's inert way in.
 
 import {
@@ -376,8 +376,7 @@ function fixture(state: State): RailFixture {
 		expanded: (workspace) => expanded.has(workspace),
 		selected: undefined,
 		active: { kind: "ready", rows: state.active ?? [], moreAfter: false, more: async () => null },
-		menuRow: undefined,
-		menuLevel: undefined,
+		menuLevels: new Map(),
 		act,
 	};
 	return { inputs, calls };

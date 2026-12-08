@@ -1,20 +1,23 @@
 // The coding app's settings sheet (`settings-sheet.tsx`, `settings-section-view.tsx`, `settings-parts.tsx`,
 // `settings-data.tsx`): every settings fixture drawn at both widths; the built-in plugins' sections (sessions, tools,
-// providers, environments, prompt) at the levels each names; in the app, opened by the gear as a step: on a
-// desktop a modal whose section picks replace the address (Back closes the sheet whichever section shows; ✕ replaces it
-// with the main piece), on a phone a list whose section pushes (Back returns to the list, Back again closes; ‹ replaces
-// the address with the list); an unknown section id replaced by the list in place; a phone's section address at
-// desktop width shows that section in the modal; a sheet opened inside (the add sheet) closes first on Back. The case
-// traced: Change here on the coding tools from above at a project makes the project's own, bash off, read back
-// editable with Use the one above again, whose confirm brings Pi's back.
+// providers, environments, prompt) at the levels each names; in the app, opened by the gear as a step: on a desktop a
+// modal whose section picks replace the address (Back closes the sheet whichever section shows; ✕ replaces it with the
+// main piece), on a phone a list whose section pushes (Back returns to the list, Back again closes; ‹ replaces the
+// address with the list); an unknown section id replaced by the list in place; a phone's section address at desktop
+// width shows that section in the modal; a sheet opened inside (the add sheet) closes first on Back. The case traced:
+// Change here on the coding tools from above at a project makes the project's own, bash off, read back editable with
+// Use the one above again, whose confirm brings Pi's back. A level gone for the reader says Not available; the root's
+// gear at a phone's start opens the sheet (and a cold address), Back closing it; a hosted view writing its own piece
+// behind the sheet leaves the sheet open, Back returning to the view at its piece.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { CodingToolsKind, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, openPage, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../things/contract.server.ts";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { pathTo } from "../../things/test/test-app-page.ts";
+import { frames } from "../../transcript/test/page-tools.ts";
 import { settingsFixtures } from "../fixtures/settings.ts";
+import { fixturePage } from "./fixture-world.ts";
 import { codingWorld } from "./world.ts";
 
 /** Whether the page shows `selector`. */
@@ -29,23 +32,6 @@ const HERE = "location.pathname + location.search";
 /** The coding app's settings sheet address of the workspace at the end of `path`, on `section` (none: the list). */
 const settingsAt = (path: readonly string[], section?: string) =>
 	pathTo(path, `/-/~settings${section === undefined ? "" : `/${section}`}?app=p4.coding.app`);
-
-/** A page of the coding fixtures' views, signed in as the machine's owner. */
-function fixturePage(viewport: Viewport) {
-	return openPage(
-		{
-			plugins: ["test/plugins/coding-fixtures"],
-			leaveOut: ["chrome", "home"],
-			viewport,
-			as: (server, ctx) =>
-				server.host.root(async (rctx) => {
-					const store = await rctx.get(ThingsStore, {});
-					return { kind: "person", person: (await store.machineOwner({}, ctx)).person, name: "Anna" } as const;
-				}, ctx),
-		},
-		context,
-	);
-}
 
 describe("the settings sheet over its fixtures", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
@@ -72,6 +58,10 @@ describe("the settings sheet over its fixtures", { skip: BROWSER_SKIP }, () => {
 						shows("[data-coding-settings-section='p4.sessions.defaults'] [data-coding-override-from='here']"),
 					);
 				}
+				// Opus, 4b round 1: a level gone for the reader said "…" in every section; it says Not available instead.
+				await page.open("/?view=settings&fixture=denied");
+				await browser.wait(shows("[data-coding-settings-denied]"));
+				assert.equal(await browser.evaluate(none("[data-coding-settings-entry]")), true);
 				assert.deepEqual(browser.errors, []);
 			} finally {
 				await page.close(context);
@@ -228,6 +218,62 @@ describe("the settings sheet in the app", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(shows(`${section} [data-coding-override-from='above']`));
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
+});
+
+// Astra, 4b round 1: a phone's start drew the rail in the main area's place and left the sheet unmounted; a hosted
+// view writing its default piece behind the sheet closed it.
+describe("the settings sheet over every main area", { skip: BROWSER_SKIP }, () => {
+	it("opens from the root's gear at a phone's start, from a cold address too, Back closing it (phone)", async () => {
+		const w = await codingWorld(PHONE);
+		try {
+			const { browser } = w.page;
+			const start = w.at([w.pi]);
+			await w.page.open(start);
+			await browser.wait(shows("[data-coding-settings-gear]"));
+			await browser.click("[data-coding-settings-gear]");
+			await browser.wait(shows(`[data-coding-settings='${w.pi}'][data-coding-settings-form='phone']`));
+			assert.equal(await browser.evaluate(HERE), settingsAt([w.pi]));
+			await browser.back();
+			await browser.wait(none("[data-coding-settings]"));
+			assert.equal(await browser.evaluate(HERE), start);
+			await w.page.open(settingsAt([w.pi]));
+			await browser.wait(shows(`[data-coding-settings='${w.pi}'][data-coding-settings-form='phone']`));
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	for (const viewport of [DESKTOP, PHONE]) {
+		const form = viewport.phone ? "phone" : "desktop";
+		it(`stays open while the view behind it writes its own piece, Back returning to that view (${form})`, async () => {
+			const w = await codingWorld(viewport, "light", "owner", ["test/plugins/coding-hosted-pick"]);
+			try {
+				const { browser } = w.page;
+				await w.store((store, ctx) =>
+					store.setOpensWith(
+						{ workspace: w.p3, opensWith: { kind: "view", view: ids.view("p4-test-hosted-pick.pick") } },
+						ctx,
+					),
+				);
+				await w.page.open(w.at([w.pi, w.p3]));
+				await browser.wait(shows("[data-test-pick='list']"));
+				const view = await browser.evaluate<string>(HERE);
+				await browser.click("[data-coding-settings-gear]");
+				await browser.wait(shows(`[data-coding-settings='${w.p3}']`));
+				await frames(browser);
+				assert.equal(await browser.evaluate(HERE), settingsAt([w.pi, w.p3]), "the sheet keeps the address");
+				assert.equal(await browser.evaluate(shows(`[data-coding-settings='${w.p3}']`)), true);
+				await browser.back();
+				await browser.wait(none("[data-coding-settings]"));
+				await browser.wait(shows("[data-test-pick='list']"));
+				assert.equal(await browser.evaluate(HERE), view);
+				assert.deepEqual(browser.errors, []);
 			} finally {
 				await w.close();
 			}

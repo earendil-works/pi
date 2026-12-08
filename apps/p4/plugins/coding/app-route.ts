@@ -10,7 +10,8 @@
 import { checkValue, ViewId } from "@earendil-works/p4/v1";
 import type { RouteShape } from "@earendil-works/p4/v1/web";
 
-/** What the app's main area shows for its focus: its own screen, the level's settings sheet on a section, or a side entry. */
+/** What the app's main area shows for its focus: its own screen, the level's settings sheet on a section, or a side
+ * entry. */
 export type CodingRoute =
 	| { readonly kind: "main" }
 	| { readonly kind: "settings"; readonly section: string | undefined }

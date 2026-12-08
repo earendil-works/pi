@@ -58,7 +58,10 @@ export type SettingsActs = {
 	readonly remove: (thing: ThingId, ctx: Context) => Promise<unknown>;
 	readonly rename: (thing: ThingId, name: string, ctx: Context) => Promise<unknown>;
 	readonly setShowsThings: (shown: boolean, ctx: Context) => Promise<unknown>;
-	/** Opens a thing listed at the level: its view by the order, or for a row the reader only manages its Settings face. */
+	/**
+	 * Opens a thing listed at the level: its view by the order, or for a row the reader only manages its Settings
+	 * face.
+	 */
 	readonly openThing: (row: ManagedRow) => void;
 };
 
@@ -161,31 +164,44 @@ export type SettingsSectionModel = {
 	| { readonly type: "custom"; readonly Section: ComponentType<{ readonly workspace: WorkspaceId }> }
 );
 
-/** Other things here: the things living at the level no section claims, by name; what the reader may do with them. */
+/** Other things here: the things living at the level no section claims, by name, each with what the reader may do. */
 export type OtherHere =
 	| { readonly kind: "loading" }
 	| {
 			readonly kind: "ready";
-			readonly rows: readonly ManagedRow[];
-			readonly may: { readonly rename: boolean; readonly move: boolean };
+			readonly rows: readonly OtherRow[];
 			/** "+ New" there: `makes` not empty. */
 			readonly add: boolean;
 	  };
+
+/**
+ * A thing living here, in Other things here: its Settings part on demand (`part`: one the reader is let in on),
+ * Rename (the level's Rename, let in), Move (the level's Move, let in, not fixed: a bare row never moves) and Remove
+ * (the level's Move, not fixed: a bare row can be deleted).
+ */
+export type OtherRow = {
+	readonly row: ManagedRow;
+	readonly part: boolean;
+	readonly rename: boolean;
+	readonly move: boolean;
+	readonly remove: boolean;
+};
 
 /** From above: the unclaimed things coming down, by name, the hidden ones apart; the level's switch. */
 export type FromAbove =
 	| { readonly kind: "loading" }
 	| {
 			readonly kind: "ready";
-			readonly rows: readonly ManagedRow[];
-			readonly hidden: readonly ManagedRow[];
-			/** Hide held: Hide on a shown one (never on an override kind's), Show on a hidden one. */
-			readonly hide: boolean;
-			readonly isOverride: (kind: KindName) => boolean;
-			/** The level's "Show things from above"; `undefined` while it isn't in. */
+			readonly rows: readonly AboveRow[];
+			readonly hidden: readonly AboveRow[];
+			/** The level's "Show things from above" offered (Hide held); its value `undefined` while it isn't in. */
+			readonly switchable: boolean;
 			readonly showsThings: boolean | undefined;
 			setShowsThings(shown: boolean, ctx: Context): Promise<unknown>;
 	  };
+
+/** A thing from above: whether its Hide (a shown one: never an override kind's) or Show (a hidden one) is offered. */
+export type AboveRow = { readonly row: ManagedRow; readonly hide: boolean };
 
 /** The sheet's model over `inputs` (see the file's head). */
 export function settingsModelOf(inputs: SettingsInputs): SettingsModel {
@@ -203,12 +219,19 @@ export function settingsModelOf(inputs: SettingsInputs): SettingsModel {
 				section.type === "kind" &&
 				(row.kind === section.kind.name || kinds[row.kind]?.implements === section.kind.name),
 		);
-	const isOverride = (kind: KindName) => kinds?.[kind]?.override === true;
 	const other: OtherHere = ready
 		? {
 				kind: "ready",
-				rows: rows.filter((row) => row.from === null && !claimed(row)).sort(compareNames),
-				may: { rename: may.rename, move: may.move },
+				rows: rows
+					.filter((row) => row.from === null && !claimed(row))
+					.sort(compareNames)
+					.map((row) => ({
+						row,
+						part: row.letIn,
+						rename: may.rename && row.letIn,
+						move: may.move && row.letIn && !row.fixed,
+						remove: may.move && !row.fixed,
+					})),
 				add: makes.length > 0,
 			}
 		: LOADING;
@@ -217,10 +240,11 @@ export function settingsModelOf(inputs: SettingsInputs): SettingsModel {
 		ready && unclaimedAbove !== undefined
 			? {
 					kind: "ready",
-					rows: unclaimedAbove.filter((row) => !row.hidden),
-					hidden: unclaimedAbove.filter((row) => row.hidden),
-					hide: may.hide,
-					isOverride,
+					rows: unclaimedAbove
+						.filter((row) => !row.hidden)
+						.map((row) => ({ row, hide: may.hide && kinds[row.kind]?.override !== true })),
+					hidden: unclaimedAbove.filter((row) => row.hidden).map((row) => ({ row, hide: may.hide })),
+					switchable: may.hide,
 					showsThings: inputs.showsThings,
 					setShowsThings: act.setShowsThings,
 				}
@@ -235,7 +259,7 @@ export function settingsModelOf(inputs: SettingsInputs): SettingsModel {
 		{ id: OTHER_SECTION, title: m("otherHere"), group: "place", summary: countOf(other) },
 		{ id: FROM_ABOVE_SECTION, title: m("fromAbove"), group: "place", summary: countOf(fromAbove) },
 		{ id: PEOPLE_SECTION, title: m("people"), group: "place", summary: NOTHING },
-		{ id: YOU_SECTION, title: m("you"), group: "you", summary: NOTHING },
+		{ id: YOU_SECTION, title: m("yourName"), group: "you", summary: NOTHING },
 	];
 	const known = (id: string) => entries.some((entry) => entry.id === id);
 	return {

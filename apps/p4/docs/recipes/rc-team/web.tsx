@@ -1,6 +1,6 @@
-// The team plugin on the page: the team workspace kind's look and board, the hub app on its root kind with its piece,
-// a badge view of persons, an overview on every workspace and a sessions view on plain workspaces, the teams' global
-// app (home), a chip in coding sessions' headers and its parts of the coding app's rail and settings (`coding.tsx`), the
+// The team plugin on the page: the team workspace kind's look and board, the hub app on its root kind with its piece, a
+// badge view of persons, an overview on every workspace and a sessions view on plain workspaces, the teams' global app
+// (home), a chip in coding sessions' headers and its parts of the coding app's rail and settings (`coding.tsx`), the
 // message of the day registered with no look of its own; its texts.
 import { defineFacet, Plain, Translations } from "@earendil-works/p4/v1";
 import {

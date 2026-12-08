@@ -1,6 +1,6 @@
-/* The coding rail's default views (rail-view.tsx, rail-row-view.tsx, rail-sections.tsx, rail-menu.tsx, rail-dialogs.tsx):
- * the top (title, "+ New", the switches), the sections, a row's line (fold, icon and name, marks, line, ⚙ and "+" on
- * hover or focus, ⋯), the menus and dialogs. Elanor's tokens only. */
+/* The coding rail's default views (rail-view.tsx, rail-row-view.tsx, rail-sections.tsx, rail-menu.tsx,
+ * rail-dialogs.tsx, name-and-confirm.tsx): the top (title, "+ New", the switches), the sections, a row's line (fold,
+ * icon and name, marks, line, ⚙ and "+" on hover or focus, ⋯), the menus and dialogs. Elanor's tokens only. */
 
 .rail {
 	display: flex;

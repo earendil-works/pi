@@ -1,13 +1,12 @@
 // The settings sheet's own parts and the line every listed thing is drawn with (target §20, "The settings sheet"):
-// - `ThingLine`: a thing's icon and name (opening it: its view, or for a row the reader only manages its Settings face),
-//   a lock on a fixed one, where it comes from, then the actions given;
-// - Other things here: the things living at the level no section claims, by name, each with its kind's Settings part
-//   on demand (a disclosure: held only while open), Rename, Move (a thing the reader is let in on) and Remove per the
-//   level's ticks, not on a fixed one; "+ New" (the add sheet; the row appears here);
-// - From above: the unclaimed things coming down, each with Hide for a Hide holder (never on a shown override thing),
-//   the hidden ones folded with Show; the level's "Show things from above" (it hides every thing from above, override
-//   kinds included).
-// On a phone every control is 48 px.
+// - `ThingLine`: a thing's icon and name (opening it: its view, or for a row the reader only manages its Settings
+//   face), a lock on a fixed one, where it comes from, then the actions given;
+// - Other things here: the things living at the level no section claims, by name, each with what the model offers
+//   behind a disclosure: its kind's Settings part (held only while open), Rename, Move and Remove; "+ New" (the add
+//   sheet; the row appears here);
+// - From above: the unclaimed things coming down, each with the Hide the model offers, the hidden ones folded with
+//   Show; the level's "Show things from above" (it hides every thing from above, override kinds included). What each
+//   row offers is the model's (`OtherRow`, `AboveRow`); the views draw it. On a phone every control is 48 px.
 
 import { Button, IconButton, SelectionControlAndLabel, Stack, Switch, Text } from "@earendil-works/elanor-react";
 import type { ManagedRow } from "@earendil-works/p4/v1";
@@ -25,10 +24,10 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useState } from "react";
 import { messages } from "./messages.ts";
+import { ConfirmDialog, NameDialog } from "./name-and-confirm.tsx";
 import { closeOf } from "./open-dialog.ts";
-import { ConfirmDialog, NameDialog } from "./rail-dialogs.tsx";
 import styles from "./settings.module.css";
-import type { SettingsModel } from "./settings-model.ts";
+import type { OtherRow, SettingsModel } from "./settings-model.ts";
 
 /** A listed thing's line: icon and name (opening it), lock, where it comes from, `actions`; `below` under it. */
 export function ThingLine({
@@ -87,28 +86,27 @@ export function OtherHereView({ model }: { readonly model: SettingsModel }) {
 			</div>
 			{other.rows.length === 0 ? <Text>{t("nothingOther")}</Text> : null}
 			<ul className={styles.rows}>
-				{other.rows.map((row) => (
-					<OtherRow key={row.thing} model={model} row={row} />
+				{other.rows.map((one) => (
+					<OtherRowView key={one.row.thing} model={model} one={one} />
 				))}
 			</ul>
 		</Stack>
 	);
 }
 
-/** A thing living here: its line, a disclosure with its Settings part, Rename, Move and Remove by the ticks. */
-function OtherRow({ model, row }: { readonly model: SettingsModel; readonly row: ManagedRow }) {
+/** A thing living here: its line, a disclosure with what the model offers on it (see `OtherRow`). */
+function OtherRowView({ model, one }: { readonly model: SettingsModel; readonly one: OtherRow }) {
 	const { t } = useMessages(messages);
 	const narrow = useNarrowViewport();
 	const [open, setOpen] = useState(false);
 	const [dialog, setDialog] = useState<"rename" | "move" | "remove" | undefined>(undefined);
-	if (model.other.kind !== "ready") return null;
-	const { may } = model.other;
+	const { row } = one;
 	const touch = narrow ? styles.touch : undefined;
 	const name = model.nameOf(row);
 	return (
 		<ThingLine
 			actions={
-				row.letIn ? (
+				one.part || one.rename || one.move || one.remove ? (
 					<IconButton
 						aria-expanded={open}
 						aria-label={t("disclose", name)}
@@ -127,7 +125,7 @@ function OtherRow({ model, row }: { readonly model: SettingsModel; readonly row:
 					{open ? (
 						<div className={styles.disclosed} data-coding-disclosed={row.thing}>
 							<Stack direction="row" gap="small" wrap="wrap">
-								{may.rename ? (
+								{one.rename ? (
 									<Button
 										className={touch}
 										data-coding-rename-thing=""
@@ -137,7 +135,7 @@ function OtherRow({ model, row }: { readonly model: SettingsModel; readonly row:
 										{t("rename")}
 									</Button>
 								) : null}
-								{may.move && !row.fixed ? (
+								{one.move ? (
 									<Button
 										className={touch}
 										data-coding-move-thing=""
@@ -147,7 +145,7 @@ function OtherRow({ model, row }: { readonly model: SettingsModel; readonly row:
 										{t("move")}
 									</Button>
 								) : null}
-								{may.move && !row.fixed ? (
+								{one.remove ? (
 									<Button
 										className={touch}
 										data-coding-remove-thing=""
@@ -158,7 +156,7 @@ function OtherRow({ model, row }: { readonly model: SettingsModel; readonly row:
 									</Button>
 								) : null}
 							</Stack>
-							<ThingPart part="Settings" thing={row.thing} workspace={model.level} />
+							{one.part ? <ThingPart part="Settings" thing={row.thing} workspace={model.level} /> : null}
 						</div>
 					) : null}
 					{dialog === "rename" ? (
@@ -205,7 +203,7 @@ export function FromAboveView({ model }: { readonly model: SettingsModel }) {
 		<Stack gap="small">
 			<div className={styles.head}>
 				<span className={styles.title}>{t("fromAbove")}</span>
-				{showsThings === undefined || !above.hide ? null : (
+				{showsThings === undefined || !above.switchable ? null : (
 					<SelectionControlAndLabel
 						control={
 							<Switch.Root
@@ -225,9 +223,9 @@ export function FromAboveView({ model }: { readonly model: SettingsModel }) {
 			{action.error === undefined ? null : <Text role="alert">{action.error}</Text>}
 			{above.rows.length === 0 && above.hidden.length === 0 ? <Text>{t("nothingAbove")}</Text> : null}
 			<ul className={styles.rows}>
-				{above.rows.map((row) => (
+				{above.rows.map(({ row, hide }) => (
 					<ThingLine
-						actions={above.hide && !above.isOverride(row.kind) ? <HideSwitch model={model} row={row} /> : null}
+						actions={hide ? <HideSwitch model={model} row={row} /> : null}
 						key={row.thing}
 						model={model}
 						row={row}
@@ -247,9 +245,9 @@ export function FromAboveView({ model }: { readonly model: SettingsModel }) {
 			)}
 			{unfolded ? (
 				<ul className={styles.rows}>
-					{above.hidden.map((row) => (
+					{above.hidden.map(({ row, hide }) => (
 						<ThingLine
-							actions={above.hide ? <HideSwitch model={model} row={row} /> : null}
+							actions={hide ? <HideSwitch model={model} row={row} /> : null}
 							key={row.thing}
 							model={model}
 							row={row}

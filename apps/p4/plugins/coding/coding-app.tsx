@@ -9,7 +9,7 @@
 // the start), which every gear inside the app opens, is drawn over the main area, the focus kept behind it; with
 // `~side/<part>`, a session's side pane on that entry (any other focus falls back to the main area).
 
-import type { PathRow } from "@earendil-works/p4/v1";
+import type { KindName, PathRow } from "@earendil-works/p4/v1";
 import { SessionWorkspace, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type AppProps,
@@ -79,15 +79,16 @@ function Frame({
 			<SessionMarks.Provider value={Mark}>
 				<SettingsOpener.Provider value={() => route.go(SETTINGS_LIST)}>
 					<AppFrame rail={<Rail />} start={focus === null} startActions={<StartGear root={railRoot} />}>
-						<Main
+						<Focus
 							focus={focus}
-							path={path}
 							root={railRoot}
 							route={route}
 							sessionFocus={sessionFocus}
 							sideWidth={sideWidth}
 						/>
 					</AppFrame>
+					{/* Beside the frame, not in its main area: a phone's start draws the rail in the main area's place. */}
+					<SettingsOver focus={focus} path={path} root={railRoot} route={route} />
 				</SettingsOpener.Provider>
 			</SessionMarks.Provider>
 		</RailProvider>
@@ -99,24 +100,17 @@ function Rail() {
 	return <RailView model={useRail()} />;
 }
 
-/**
- * The main area by the focus (`sessionFocus`: a session's; its frame gets the app's side pane width), and the settings
- * sheet over it while the piece names it.
- */
-function Main({
+/** The settings sheet of the focus's level (the rail's root at the start) while the piece names it. */
+function SettingsOver({
 	root,
 	path,
 	focus,
 	route,
-	sessionFocus,
-	sideWidth,
 }: {
 	readonly root: WorkspaceId;
 	readonly path: readonly PathRow[];
 	readonly focus: Target | null;
 	readonly route: ViewRoute<CodingRoute>;
-	readonly sessionFocus: boolean;
-	readonly sideWidth: SideWidth;
 }) {
 	const settings = route.value.kind === "settings" ? route.value.section : NO_SHEET;
 	const level = focus === null ? root : focus.kind === "workspace" ? focus.workspace : undefined;
@@ -126,21 +120,15 @@ function Main({
 	useEffect(() => {
 		if (misplaced) route.replace(MAIN);
 	}, [misplaced, route]);
-	const kindOf = (workspace: WorkspaceId) => path.find((row) => row.workspace === workspace)?.kind ?? "";
-	return (
-		<>
-			<Focus focus={focus} root={root} route={route} sessionFocus={sessionFocus} sideWidth={sideWidth} />
-			{settings === NO_SHEET || level === undefined ? null : (
-				<Sheet key={level} kind={kindOf(level)} level={level} root={root} route={route} section={settings} />
-			)}
-		</>
-	);
+	if (settings === NO_SHEET || level === undefined) return null;
+	const kind = path.find((row) => row.workspace === level)?.kind;
+	return <Sheet key={level} kind={kind} level={level} root={root} route={route} section={settings} />;
 }
 
 /** No settings sheet: the piece names the main area. */
 const NO_SHEET = Symbol("no sheet");
 
-/** The focus's own screen. */
+/** The main area by the focus (`sessionFocus`: a session's; its frame gets the app's side pane width). */
 function Focus({
 	root,
 	focus,
@@ -172,7 +160,7 @@ function Sheet({
 	route,
 }: {
 	readonly level: WorkspaceId;
-	readonly kind: string;
+	readonly kind: KindName | undefined;
 	readonly root: WorkspaceId;
 	readonly section: string | undefined;
 	readonly route: ViewRoute<CodingRoute>;
@@ -227,7 +215,13 @@ function HostedFocus({ target, route }: { readonly target: Target; readonly rout
 			{header}
 			<div className={styles.hosted} data-coding-hosted-view="">
 				<HostedView
-					onPiece={(piece, how) => (how === "push" ? route.go(MAIN, piece) : route.replace(MAIN, piece))}
+					// The sheet owns the address while it is open: a move of the view behind it (its start writing its
+					// default piece) would close the sheet; Back returns to the view at the piece it had.
+					onPiece={(piece, how) => {
+						if (route.value.kind !== "main") return;
+						if (how === "push") route.go(MAIN, piece);
+						else route.replace(MAIN, piece);
+					}}
 					// The settings sheet's piece names nothing of the hosted view's: it starts while the sheet is open.
 					piece={route.value.kind === "main" ? route.inner : []}
 					target={target}

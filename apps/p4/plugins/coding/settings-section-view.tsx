@@ -1,16 +1,16 @@
 // The coding app's default `SettingsSectionView` (target §20, "The settings sheet"): one registry section over the
-// model, each thing drawn by its kind's own Settings part (`ThingPart`, held while the section shows; read only where it
-// comes from above, editable here: the part checks its own tick):
+// model, each thing drawn by its kind's own Settings part (`ThingPart`, held while the section shows; read only where
+// it comes from above, editable here: the part checks its own tick):
 // - an override kind: the one in effect with where it comes from; Change here (none here, the kind in `makes`: the
 //   kind's form starting from the one in effect above) or, with none in effect, Make one here (from the kind's
-//   defaults); Use the one above again (one here, not fixed, Move: a confirm naming what applies after, then it
-//   deletes the one confirmed); the ones from above hidden here with Show for a Hide holder (never Hide on a shown one);
+//   defaults); Use the one above again (one here, not fixed, Move: a confirm naming what applies after, then it deletes
+//   the one confirmed); the ones from above hidden here with Show for a Hide holder (never Hide on a shown one);
 // - a one-per-place kind: the ones from above in path order, read only, Hide for a Hide holder, the hidden ones with
 //   Show; then the one here with Remove, or Add one here (it adds, copying nothing);
 // - an additive kind or an interface: the things here, then from above (Hide), the hidden ones folded (Show); Add (the
 //   add sheet narrowed to the kind);
-// - a custom section: its component with the level.
-// Without a tick a section is read only, never hidden. On a phone its buttons are full width and 48 px.
+// - a custom section: its component with the level. Without a tick a section is read only, never hidden. On a phone its
+//   buttons are full width and 48 px.
 
 import { Button, Card, Stack, Text } from "@earendil-works/elanor-react";
 import type { KindName, ManagedRow } from "@earendil-works/p4/v1";
@@ -24,8 +24,8 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useState } from "react";
 import { messages } from "./messages.ts";
+import { ConfirmDialog } from "./name-and-confirm.tsx";
 import { closeOf } from "./open-dialog.ts";
-import { ConfirmDialog } from "./rail-dialogs.tsx";
 import styles from "./settings.module.css";
 import type { SettingsModel, SettingsSectionModel } from "./settings-model.ts";
 import { HideSwitch, ThingLine } from "./settings-parts.tsx";

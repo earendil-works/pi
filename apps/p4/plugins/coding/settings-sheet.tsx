@@ -5,10 +5,10 @@
 //   registry's sections, then This place's Other things here, From above and People, then You), the shown one on the
 //   right (the first when the address names none). A pick replaces the address (Back closes the sheet whichever section
 //   shows); ✕, Escape and the backdrop replace it with the main piece.
-// - Phone: full screen (a full-screen `Drawer`): the list, each entry its title, its summary and ›, 48 px; a pick pushes
-//   its section, full screen, with ‹ (replacing the address with the list) and ✕ (the main piece); Back returns to the
-//   list, Back again closes. A phone's section address on a desktop shows that section in the modal.
-// "All settings", the base's Settings face of the level (outside the app), stays at the foot.
+// - Phone: full screen (a full-screen `Drawer`): the list, each entry its title, its summary and ›, 48 px; a pick
+//   pushes its section, full screen, with ‹ (replacing the address with the list) and ✕ (the main piece); Back returns
+//   to the list, Back again closes. A phone's section address on a desktop shows that section in the modal. "All
+//   settings", the base's Settings face of the level (outside the app), stays at the foot.
 
 import { Button, Drawer, Heading, IconButton, Modal, Stack, Text } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
@@ -50,6 +50,8 @@ function DesktopSheet({ model }: { readonly model: SettingsModel }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const shown = model.shown ?? model.entries[0]?.id;
+	// The level's name once in; "Settings" meanwhile, never a title starting with " · ".
+	const sheetTitle = model.name === undefined ? t("settings") : t("sheetTitle", model.name);
 	return (
 		<Modal.Root onOpenChange={(open) => (open ? undefined : model.close())} open>
 			<Modal.Portal>
@@ -60,29 +62,33 @@ function DesktopSheet({ model }: { readonly model: SettingsModel }) {
 						data-coding-settings={model.level}
 						data-coding-settings-form="desktop"
 					>
-						<Head Close={Modal.Close} Title={Modal.Title} title={t("sheetTitle", model.name ?? "")} />
-						<div className={styles.columns}>
-							<nav aria-label={t("settings")} className={styles.nav}>
-								<Entries
-									model={model}
-									render={(entry) => (
-										<Button
-											aria-current={entry.id === shown ? "page" : undefined}
-											className={styles.navItem}
-											data-coding-settings-entry={entry.id}
-											hierarchy={entry.id === shown ? "secondary" : "tertiary"}
-											key={entry.id}
-											onClick={() => model.open(entry.id, "replace")}
-										>
-											{text(entry.title)}
-										</Button>
-									)}
-								/>
-							</nav>
-							<div className={styles.shown}>
-								{shown === undefined ? null : <Shown id={shown} model={model} />}
+						<Head Close={Modal.Close} Title={Modal.Title} title={sheetTitle} />
+						{model.denied ? (
+							<Denied />
+						) : (
+							<div className={styles.columns}>
+								<nav aria-label={t("settings")} className={styles.nav}>
+									<Entries
+										model={model}
+										render={(entry) => (
+											<Button
+												aria-current={entry.id === shown ? "page" : undefined}
+												className={styles.navItem}
+												data-coding-settings-entry={entry.id}
+												hierarchy={entry.id === shown ? "secondary" : "tertiary"}
+												key={entry.id}
+												onClick={() => model.open(entry.id, "replace")}
+											>
+												{text(entry.title)}
+											</Button>
+										)}
+									/>
+								</nav>
+								<div className={styles.shown}>
+									{shown === undefined ? null : <Shown id={shown} model={model} />}
+								</div>
 							</div>
-						</div>
+						)}
 						<AllSettings model={model} />
 					</Modal.Popup>
 				</Modal.Viewport>
@@ -96,6 +102,7 @@ function PhoneSheet({ model }: { readonly model: SettingsModel }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const entry = model.entries.find((one) => one.id === model.shown);
+	const sheetTitle = model.name === undefined ? t("settings") : t("sheetTitle", model.name);
 	return (
 		<Drawer.Root onOpenChange={(open) => (open ? undefined : model.close())} open>
 			<Drawer.Portal>
@@ -108,24 +115,28 @@ function PhoneSheet({ model }: { readonly model: SettingsModel }) {
 					>
 						{entry === undefined ? (
 							<>
-								<Head Close={Drawer.Close} Title={Drawer.Title} title={t("sheetTitle", model.name ?? "")} />
+								<Head Close={Drawer.Close} Title={Drawer.Title} title={sheetTitle} />
 								<div className={styles.body}>
-									<Entries
-										model={model}
-										render={(one) => (
-											<Button
-												className={styles.listRow}
-												data-coding-settings-entry={one.id}
-												hierarchy="tertiary"
-												key={one.id}
-												onClick={() => model.open(one.id, "push")}
-											>
-												<span className={styles.listTitle}>{text(one.title)}</span>
-												<SummaryLine summary={one.summary} workspace={model.level} />
-												<ChevronRightIcon />
-											</Button>
-										)}
-									/>
+									{model.denied ? (
+										<Denied />
+									) : (
+										<Entries
+											model={model}
+											render={(one) => (
+												<Button
+													className={styles.listRow}
+													data-coding-settings-entry={one.id}
+													hierarchy="tertiary"
+													key={one.id}
+													onClick={() => model.open(one.id, "push")}
+												>
+													<span className={styles.listTitle}>{text(one.title)}</span>
+													<SummaryLine summary={one.summary} workspace={model.level} />
+													<ChevronRightIcon />
+												</Button>
+											)}
+										/>
+									)}
 									<AllSettings model={model} />
 								</div>
 							</>
@@ -145,7 +156,8 @@ function PhoneSheet({ model }: { readonly model: SettingsModel }) {
 											<ChevronLeftIcon />
 										</IconButton>
 									}
-									title={t("sectionTitle", model.name ?? "", text(entry.title))}
+									// The section draws its own title: the head names the place.
+									title={sheetTitle}
 								/>
 								<div className={styles.body}>
 									<Shown id={entry.id} model={model} />
@@ -270,6 +282,12 @@ function Shown({ id, model }: { readonly id: string; readonly model: SettingsMod
 	);
 }
 
+/** In place of the sections of a level that went for the reader. */
+function Denied() {
+	const { t } = useMessages(messages);
+	return <Text data-coding-settings-denied="">{t("notAvailable")}</Text>;
+}
+
 /** "All settings": the base's Settings face of the level, outside the app. */
 function AllSettings({ model }: { readonly model: SettingsModel }) {
 	const { t } = useMessages(messages);
@@ -284,7 +302,6 @@ function AllSettings({ model }: { readonly model: SettingsModel }) {
 			>
 				{t("allSettings")}
 			</Button>
-			{model.denied ? <Text data-coding-settings-denied="">{t("notAvailable")}</Text> : null}
 		</div>
 	);
 }

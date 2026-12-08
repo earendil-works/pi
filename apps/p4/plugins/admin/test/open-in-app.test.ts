@@ -31,8 +31,8 @@ export default defineFacet((_host, self) => {
 const NO_APP = 'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n';
 
 /**
- * Pi opening with nothing, as its owner may set it in Pi's Settings, once the coding plugin's starter pass set it to the
- * coding app: then no app draws a plain workspace (a case's "no app draws" needs it).
+ * Pi opening with nothing, as its owner may set it in Pi's Settings, once the coding plugin's starter pass set it to
+ * the coding app: then no app draws a plain workspace (a case's "no app draws" needs it).
  */
 async function piOpensWithNothing(page: OpenedPage, pi: WorkspaceId): Promise<void> {
 	await page.server.host.root(async (ctx) => {

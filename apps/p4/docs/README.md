@@ -105,8 +105,8 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
   build that; for the coding app's extension points "I want a section in the coding app's settings", "I want my
   workspace kind's rows to look different in the rail", "I want a menu item on the coding rail's rows", "I want my own
   group in the coding rail".
-- **target-api:** §20 up to "Sessions in lists", "The view" and "The settings sheet"; §21 "Views and apps", "Which app or view draws", "The
-  address", "Back, reload, links".
+- **target-api:** §20 up to "Sessions in lists", "The view" and "The settings sheet"; §21 "Views and apps", "Which app
+  or view draws", "The address", "Back, reload, links".
 - **Source:** `plugins/admin/web.tsx` (global) and `admin-route.ts`; `plugins/coding/web.tsx` (global, its own
   registries), `coding-app.tsx`, `app-frame.tsx`, `app-route.ts`, `rail-model.ts`, `settings-model.ts` (`apps.md`
   "Reference code").

@@ -62,7 +62,10 @@ export type CodingRailSection = {
 	readonly Hold?: ComponentType<{ readonly root: WorkspaceId }>;
 };
 
-/** Every plugin's rail sections, by `order`, ties in plugin order; an id contributed twice is reported, the first kept. */
+/**
+ * Every plugin's rail sections, by `order`, ties in plugin order; an id contributed twice is reported, the first
+ * kept.
+ */
 export const CodingRailSections = codingPlugin.registry<readonly CodingRailSection[], readonly CodingRailSection[]>(
 	"rail-sections",
 	{ version: 1 },

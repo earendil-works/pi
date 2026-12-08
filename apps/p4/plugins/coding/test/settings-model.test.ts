@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { SET, SETTING_KINDS, settingsFixtures } from "../fixtures/settings.ts";
+import { SET, settingsFixtures } from "../fixtures/settings.ts";
 import {
 	FROM_ABOVE_SECTION,
 	OTHER_SECTION,
@@ -170,14 +170,13 @@ describe("the settings sheet's own parts", () => {
 		assert.equal(model.other.kind, "ready");
 		if (model.other.kind !== "ready" || model.fromAbove.kind !== "ready") return;
 		assert.deepEqual(
-			model.other.rows.map((row) => row.thing),
-			[SET.plan],
+			model.other.rows.map(({ row, ...offers }) => [row.thing, offers]),
+			[[SET.plan, { part: true, rename: true, move: true, remove: true }]],
 		);
-		assert.deepEqual(model.other.may, { rename: true, move: true });
 		assert.equal(model.other.add, true);
 		assert.deepEqual(
-			model.fromAbove.rows.map((row) => row.thing),
-			[SET.board],
+			model.fromAbove.rows.map(({ row, hide }) => [row.thing, hide]),
+			[[SET.board, true]],
 		);
 		assert.equal(model.fromAbove.showsThings, true);
 	});
@@ -189,11 +188,40 @@ describe("the settings sheet's own parts", () => {
 			sections: fixture.inputs.sections.filter((section) => section.id !== "p4.tools.tools"),
 		});
 		if (model.fromAbove.kind !== "ready") assert.fail("not ready");
+		// A shown override thing: no Hide (Override here instead); another kind's has it.
 		assert.deepEqual(
-			model.fromAbove.rows.map((row) => row.thing),
-			[SET.piTools, SET.board],
+			model.fromAbove.rows.map(({ row, hide }) => [row.thing, hide]),
+			[
+				[SET.piTools, false],
+				[SET.board, true],
+			],
 		);
-		assert.equal(model.fromAbove.isOverride(SETTING_KINDS.tools), true);
+	});
+
+	it("Other things here offers a bare row Remove only, a fixed one nothing but its part", () => {
+		const fixture = settingsFixtures.place();
+		const rows = fixture.inputs.rows.kind === "ready" ? fixture.inputs.rows.rows : [];
+		const model = settingsModelOf({
+			...fixture.inputs,
+			rows: {
+				kind: "ready",
+				rows: rows.map((row) => (row.thing === SET.plan ? { ...row, letIn: false } : row)),
+			},
+		});
+		if (model.other.kind !== "ready") assert.fail("not ready");
+		assert.deepEqual(
+			model.other.rows.map(({ row, ...offers }) => [row.thing, offers]),
+			[[SET.plan, { part: false, rename: false, move: false, remove: true }]],
+		);
+		const fixed = settingsModelOf({
+			...fixture.inputs,
+			rows: { kind: "ready", rows: rows.map((row) => (row.thing === SET.plan ? { ...row, fixed: true } : row)) },
+		});
+		if (fixed.other.kind !== "ready") assert.fail("not ready");
+		assert.deepEqual(
+			fixed.other.rows.map(({ row, ...offers }) => [row.thing, offers]),
+			[[SET.plan, { part: true, rename: true, move: false, remove: false }]],
+		);
 	});
 
 	it("summaries: counts of the parts", () => {

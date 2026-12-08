@@ -1,5 +1,7 @@
-// The coding app's views over their fixtures (`railFixtures`, `settingsFixtures`, `/v1/web`): the page shows one view, as the coding app
-// registered it, over one named state, chosen by the address's `?view=rail|settings` and `?fixture=<name>`, with no
+// The coding app's views over their fixtures (`fixtures/rail.ts`, `fixtures/settings.ts`), a page plugin for the
+// views' page tests (`fixture-world.ts` copies the built-ins and puts it beside the coding plugin, so it reads the
+// models and fixtures by path: they are the coding plugin's, not `/v1/web`'s): the page shows one view, as the coding
+// app registered it, over one named state, chosen by the address's `?view=rail|settings` and `?fixture=<name>`, with no
 // world behind it: `RailView` inside a sidebar-wide column, `SettingsSheet` as the app draws it over its main area. A
 // fixture names the coding plugin's own rail sections and session rows' look by id and kind (its data carries no
 // views): the page puts the registered ones in their place. What the views would call is recorded in `window.calls`
@@ -10,18 +12,19 @@ import {
 	CodingRailRows,
 	CodingRailSections,
 	PageRoot,
-	type RailFixture,
 	RailView,
-	railFixtures,
-	railModelOf,
-	type SettingsFixture,
+	SessionMark,
 	SettingsSheet,
-	settingsFixtures,
-	settingsModelOf,
+	useComponent,
 	useRegistry,
 	useRoute,
 } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
+import { type RailFixture, railFixtures } from "../fixtures/rail.ts";
+import { type SettingsFixture, settingsFixtures } from "../fixtures/settings.ts";
+import { railModelOf } from "../rail-model.ts";
+import { SessionMarks } from "../session-rows.tsx";
+import { settingsModelOf } from "../settings-model.ts";
 
 export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, FixturePage);
@@ -63,10 +66,14 @@ function Rail({ fixture }: { readonly fixture: RailFixture }) {
 			rows: new Map([...inputs.rows].map(([kind, row]) => [kind, rows?.get(kind) ?? row])),
 		});
 	}, [fixture, sections, rows]);
+	// The mark the app's frame gives its rail.
+	const Mark = useComponent(SessionMark);
 	return (
-		<aside style={{ inlineSize: "18rem", overflow: "auto" }}>
-			<RailView model={model} />
-		</aside>
+		<SessionMarks.Provider value={Mark}>
+			<aside style={{ inlineSize: "18rem", overflow: "auto" }}>
+				<RailView model={model} />
+			</aside>
+		</SessionMarks.Provider>
 	);
 }
 

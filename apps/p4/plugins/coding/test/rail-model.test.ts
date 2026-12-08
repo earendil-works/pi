@@ -1,12 +1,12 @@
 // The coding rail's model (`rail-model.ts`) over its fixtures (`fixtures/rail.ts`): levels (places by name, sessions
 // newest first; the root only with the tree hidden), things (here, then from above, each by name; the hidden ones
 // apart; loading), sections (by `order`, ties in plugin order; Places left out with the tree hidden), the switches,
-// folds, looks, links under Opens with (D911: a place opening with another app links there with its icon, the rows
-// below it too, a nested place opening with the coding app again links back, a view Opens with and an unregistered app
-// give the coding app, the walk stops at the rail's root), the menu table row by row (each item offered and not by its
-// tick, Hide never on a shown override thing, Show on a hidden one, nothing on an inert row, the root's own items, the
-// plugins' items by order and `appliesTo`), `newIn` and `settingsOf`, the blank rail, and its caches letting go of what the
-// frame lets go of (GC).
+// folds, looks, links under Opens with (a place opening with another app links there with its icon, the rows below it
+// too, a nested place opening with the coding app again links back, a view Opens with and an unregistered app give the
+// coding app, the walk stops at the rail's root), the menu table row by row (each item offered and not by its tick,
+// Hide never on a shown override thing, Show on a hidden one, nothing on an inert row, the root's own items, the
+// plugins' items by order and `appliesTo`), `newIn` and `settingsOf`, the blank rail, and its caches letting go of what
+// the frame lets go of (GC).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -154,9 +154,25 @@ describe("the rail model's looks", () => {
 	});
 });
 
-describe("the rail model's links under Opens with (D911)", () => {
+describe("the rail model's links under Opens with", () => {
 	const model = modelOf("tree");
 	const experiments = rowAt(model, RAIL.pi, RAIL.experiments);
+
+	// Astra, 4b round 1: a level whose own Workspace wasn't in yet read as opening with nothing.
+	it("gives no link while a held level on the way isn't known, nor one the tree is about to hold", () => {
+		const fixture = railFixtures.tree();
+		const levels = new Map(fixture.inputs.levels);
+		levels.set(RAIL.experiments, { ...levels.get(RAIL.experiments)!, opensWith: undefined });
+		const loading = railModelOf({ ...fixture.inputs, levels });
+		assert.equal(loading.hrefOf(rowAt(loading, RAIL.pi, RAIL.experiments)), undefined);
+		assert.equal(menuOf(loading, rowAt(loading, RAIL.pi, RAIL.experiments)), "loading");
+		levels.delete(RAIL.experiments);
+		const coming = railModelOf({ ...fixture.inputs, levels });
+		assert.equal(coming.hrefOf(rowAt(coming, RAIL.pi, RAIL.experiments)), undefined);
+		// The tree hidden holds no level but the root: a plugin's row links as the rail knows it.
+		const hidden = railModelOf({ ...fixture.inputs, levels, switches: { showTree: false, showThings: false } });
+		assert.ok(hidden.hrefOf(experiments)?.endsWith("?app=p4.coding.app"));
+	});
 
 	it("a place opening with Board links there, with its icon", () => {
 		assert.equal(model.hrefOf(experiments), `/w/${RAIL.pi}/${RAIL.experiments}?app=${APPS.board}`);
@@ -198,7 +214,7 @@ describe("the rail model's links under Opens with (D911)", () => {
 			path: [RAIL.pi, RAIL.experiments, nested, "ws-deep" as WorkspaceId],
 			presence: { kind: "inert" },
 		};
-		assert.ok(inner.hrefOf(row).endsWith("?app=p4.coding.app"));
+		assert.ok(inner.hrefOf(row)?.endsWith("?app=p4.coding.app"));
 		assert.equal(inner.opensIn(row), undefined);
 	});
 
@@ -211,7 +227,7 @@ describe("the rail model's links under Opens with (D911)", () => {
 			const levels = new Map(fixture.inputs.levels);
 			levels.set(RAIL.experiments, { ...levels.get(RAIL.experiments)!, opensWith: opensWith as never });
 			const other = railModelOf({ ...fixture.inputs, levels });
-			assert.ok(other.hrefOf(experiments).endsWith("?app=p4.coding.app"), JSON.stringify(opensWith));
+			assert.ok(other.hrefOf(experiments)?.endsWith("?app=p4.coding.app"), JSON.stringify(opensWith));
 			assert.equal(other.opensIn(experiments), undefined);
 		}
 	});
@@ -224,11 +240,11 @@ describe("the rail model's links under Opens with (D911)", () => {
 		const rooted = railModelOf({ ...fixture.inputs, levels, root: RAIL.project });
 		const row = rowAt(rooted, RAIL.project, RAIL.fixDeploy);
 		// The root names Board itself here: the walk reads the root, never above it.
-		assert.ok(rooted.hrefOf(row).endsWith(`?app=${APPS.board}`));
+		assert.ok(rooted.hrefOf(row)?.endsWith(`?app=${APPS.board}`));
 		const piBoard = new Map(fixture.inputs.levels);
 		piBoard.set(RAIL.pi, { ...piBoard.get(RAIL.pi)!, opensWith: { kind: "app", app: APPS.board } });
 		const below = railModelOf({ ...fixture.inputs, levels: piBoard, root: RAIL.project });
-		assert.ok(below.hrefOf(rowAt(below, RAIL.project, RAIL.fixDeploy)).endsWith("?app=p4.coding.app"));
+		assert.ok(below.hrefOf(rowAt(below, RAIL.project, RAIL.fixDeploy))?.endsWith("?app=p4.coding.app"));
 	});
 
 	it("a thing the reader only manages opens its Settings face; one let in opens in the app", () => {
@@ -289,7 +305,7 @@ describe("the rail model's menus", () => {
 		model.openMenu(row);
 		assert.deepEqual(fixture.calls, [{ act: "openMenu", arg: row }]);
 		const held = level(RAIL.fixDeploy, [RAIL.pi, RAIL.project, RAIL.fixDeploy], { kind: KINDS.session, makes: [] });
-		const open = railModelOf({ ...fixture.inputs, menuRow: row, menuLevel: held });
+		const open = railModelOf({ ...fixture.inputs, menuLevels: new Map([[RAIL.fixDeploy, held]]) });
 		assert.deepEqual(menuOf(open, row), [
 			"p4.coding.open",
 			"p4.coding.settings",
@@ -319,6 +335,30 @@ describe("the rail model's menus", () => {
 			"p4.coding.rename",
 			"p4.coding.copy-link",
 		]);
+	});
+
+	// Opus, 4b round 1: with the kinds view not held (things off), every kind read as not override and Hide came.
+	it("a thing from above waits for the kinds before it offers Hide; a hidden one doesn't", () => {
+		const fixture = railFixtures.things();
+		const model = railModelOf({ ...fixture.inputs, isOverride: () => undefined });
+		const things = model.level(RAIL.project)!.things;
+		if (things?.kind !== "ready") assert.fail("things not ready");
+		assert.equal(menuOf(model, things.above[0]!), "loading");
+		assert.notEqual(menuOf(model, things.hidden[0]!), "loading");
+	});
+
+	// Opus and Astra, 4b round 1: a row the tree doesn't hold reads the ticks the menu holds for it.
+	it("a thing row of a level only the menu holds has its items", () => {
+		const fixture = railFixtures.things();
+		const levels = new Map(fixture.inputs.levels);
+		const project = levels.get(RAIL.project)!;
+		levels.delete(RAIL.project);
+		const before = railModelOf(fixture.inputs).level(RAIL.project)!.things;
+		if (before?.kind !== "ready") assert.fail("things not ready");
+		const row = before.here[1]!;
+		assert.equal(menuOf(railModelOf({ ...fixture.inputs, levels }), row), "loading");
+		const held = railModelOf({ ...fixture.inputs, levels, menuLevels: new Map([[RAIL.project, project]]) });
+		assert.ok(menuOf(held, row).includes("p4.coding.rename"));
 	});
 
 	it("things: Rename, Share, Move, Remove living here; Hide from above, never on a shown override thing; Show on a hidden one", () => {
@@ -356,7 +396,7 @@ describe("the rail model's menus", () => {
 		assert.equal(show.kind === "ready" && show.items.find((item) => item.id === "p4.coding.hide")?.title.key, "show");
 	});
 
-	it("a thing the reader only manages is never moved (D917), still removed", () => {
+	it("a thing the reader only manages is never moved, still removed", () => {
 		const model = modelOf("managedRow");
 		const things = model.level(RAIL.project)!.things;
 		if (things?.kind !== "ready") assert.fail("things not ready");
@@ -370,7 +410,7 @@ describe("the rail model's menus", () => {
 		const held = level(RAIL.fixDeploy, [RAIL.pi, RAIL.project, RAIL.fixDeploy], { kind: KINDS.session, makes: [] });
 		const model = railModelOf({ ...fixture.inputs, levels });
 		const row = rowAt(model, RAIL.project, RAIL.fixDeploy);
-		const open = railModelOf({ ...fixture.inputs, levels, menuRow: row, menuLevel: held });
+		const open = railModelOf({ ...fixture.inputs, levels, menuLevels: new Map([[RAIL.fixDeploy, held]]) });
 		const items = menuOf(open, row);
 		assert.ok(Array.isArray(items));
 		assert.deepEqual(items.slice(3, 5), ["p4.coding.copy-link", SEND_TO_BOARD.id]);

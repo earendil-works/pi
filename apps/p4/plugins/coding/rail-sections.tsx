@@ -12,25 +12,25 @@ import { Button, Heading, SideNavigation, Text } from "@earendil-works/elanor-re
 import { type SelectionRow, SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	markOf,
-	SessionMark,
 	type SessionMarkProps,
 	useAction,
-	useComponent,
 	useErrorText,
 	useMessages,
 	useViewHost,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, memo, useState } from "react";
+import { type ComponentType, memo, useContext, useState } from "react";
 import { type RailRow, RailRowView } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./rail.module.css";
 import type { LevelThings, RailModel } from "./rail-model.ts";
+import { SessionMarks } from "./session-rows.tsx";
 
 /** The Active section, or nothing. */
 export function ActiveSection({ model }: { readonly root: WorkspaceId; readonly model: RailModel }) {
 	const { t } = useMessages(messages);
 	const action = useAction();
-	const Mark = useComponent(SessionMark);
+	// The mark the frame took once for the rail (as the session rows' icons).
+	const Mark = useContext(SessionMarks);
 	const { active, selected } = model;
 	if (active.kind !== "ready" || active.rows.length === 0) return null;
 	return (

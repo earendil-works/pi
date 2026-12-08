@@ -120,25 +120,25 @@ export {
 	SettingsSectionView,
 	SettingsSheet,
 } from "../../../plugins/coding/contract.web.ts";
-export { type RailFixture, railFixtures } from "../../../plugins/coding/fixtures/rail.ts";
-export { type SettingsFixture, settingsFixtures } from "../../../plugins/coding/fixtures/settings.ts";
-export {
-	type LevelModel,
-	type LevelThings,
-	type MenuItem,
-	type OpensInApp,
-	type RailDialog,
-	type RailInputs,
-	type RailModel,
-	type RowLook,
-	type RowMenu,
-	railModelOf,
+// The models' types only: a replaced view gets its model as a prop; the models and their fixtures are the coding
+// plugin's (a coding rule or text edit reloads with it).
+export type {
+	LevelModel,
+	LevelThings,
+	MenuItem,
+	OpensInApp,
+	RailDialog,
+	RailModel,
+	RowLook,
+	RowMenu,
 } from "../../../plugins/coding/rail-model.ts";
-export {
-	type SettingsInputs,
-	type SettingsModel,
-	type SettingsSectionModel,
-	settingsModelOf,
+export type {
+	AboveRow,
+	FromAbove,
+	OtherHere,
+	OtherRow,
+	SettingsModel,
+	SettingsSectionModel,
 } from "../../../plugins/coding/settings-model.ts";
 export { useMachines } from "../../../plugins/environments/contract.web.ts";
 export { LinkBase, useLinkHref } from "../../../plugins/host-bridge/contract.web.ts";

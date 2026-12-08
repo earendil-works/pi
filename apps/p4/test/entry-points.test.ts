@@ -11,8 +11,8 @@
 // coding app's `CodingSessionParts` with `SessionParts` (what any plugin adds to a session view), `sidePart`,
 // `useSessionSide` and `SessionSideProvider` in `/v1/web`; ERNDL-1503's making "+ New" (`NewButton`, `Recommended`,
 // `useDrawingApp`), the make forms' `PrivateChoice`, and the sessions plugin's `FirstLogin` and `useNearestDefaults`
-// to `/v1/web`, and the project kind's view token `ProjectView` to `/v1`; its coding app's registries, view tokens,
-// models and fixtures, `PersonName`, the override rule set and the page helpers `useKindIcon`, `useDialog` and
+// to `/v1/web`, and the project kind's view token `ProjectView` to `/v1`; its coding app's registries, view tokens
+// and models' types, `PersonName`, the override rule set and the page helpers `useKindIcon`, `useDialog` and
 // `useLongPress` to `/v1/web`. `api.test.ts` pins the module graphs (`/v1` holds no Node module, a worker never reaches
 // `/v1/server`); the bases' file lists (`bases.test.ts`, with the base change detection) pin each base's files.
 
@@ -560,14 +560,10 @@ describe("the entry points", () => {
 				"pickHomeApp",
 				"plugin",
 				"pluginTitle",
-				"railFixtures",
-				"railModelOf",
 				"rankLabel",
 				"redirect",
 				"sameTree",
 				"sentValue",
-				"settingsFixtures",
-				"settingsModelOf",
 				"shareOrder",
 				"sidePart",
 				"signOut",

@@ -6,13 +6,16 @@
 //   here, then from above, each by name; the hidden ones, a Hide holder's only, apart, folded by the view).
 // - Links (`hrefOf`): a row's full path with `?app=`: the coding app, or the other registered app the nearest app Opens
 //   with on the row's path names (the row itself if it is a place, else its levels upward, a session's own never read;
-//   the walk stops at the rail's root; a view Opens with passes; an unregistered app gives the coding app). A thing the
-//   reader only manages opens its Settings face. `opensIn` says which other app, and whether the row's own Opens with
-//   names it (the row then draws that app's icon).
+//   the walk stops at the rail's root; a view Opens with passes; an unregistered app gives the coding app). A level on
+//   the way that the frame holds, or that the tree is about to hold, whose Opens with isn't in yet gives no link yet
+//   (`undefined`): a link given before would name the wrong app. A thing the reader only manages opens its Settings
+//   face. `opensIn` says which other app, and whether the row's own Opens with names it (the row then draws that app's
+//   icon).
 // - The row menu (`menu`): the base items by the roles rules, then the row kind's `CodingRailRows` actions and every
 //   `CodingRailActions` item that applies, by `order` (target §20's table). Ticks come from the frame's held
-//   `Workspace`s: a level row's own and its level's are held already; a session's own only while its menu is open
-//   (`openMenu`), `loading` until it is in.
+//   `Workspace`s: a level row's own and its level's are held already while the tree shows them; any other the row
+//   needs (a session's own, a level the tree doesn't hold, the kinds a thing row's Hide asks about) only while its menu
+//   or a dialog it opened is open (`openMenu`), `loading` until it is in.
 
 import type {
 	ChildRow,
@@ -97,8 +100,8 @@ export type RailInputs = {
 	readonly iconOf: (kind: KindName) => ComponentType;
 	/** A registered app by id; `undefined`: none (uninstalled). */
 	readonly appOf: (app: ViewId) => RailApp | undefined;
-	/** Whether a thing kind is `override` (no Hide on a shown one). */
-	readonly isOverride: (kind: KindName) => boolean;
+	/** Whether a thing kind is `override` (no Hide on a shown one); `undefined` while the kinds aren't in. */
+	readonly isOverride: (kind: KindName) => boolean | undefined;
 	/** A thing's name as the reader sees it (a nameless thing: its kind's title). */
 	readonly thingName: (kind: KindName, name: string) => string;
 	readonly switches: RailSwitches;
@@ -106,9 +109,8 @@ export type RailInputs = {
 	readonly expanded: (workspace: WorkspaceId) => boolean;
 	readonly selected: WorkspaceId | ThingId | undefined;
 	readonly active: PagedHold<SelectionRow>;
-	/** The row whose menu is open, and its own `Workspace` held for it (a row the frame holds anyway: undefined). */
-	readonly menuRow: RailRow | undefined;
-	readonly menuLevel: HeldLevel | undefined;
+	/** The levels held for the open menu (or a dialog it opened) that `levels` doesn't have, by workspace. */
+	readonly menuLevels: ReadonlyMap<WorkspaceId, HeldLevel>;
 	readonly act: RailActs;
 };
 
@@ -139,8 +141,9 @@ export type RailModel = {
 	readonly active: PagedHold<SelectionRow>;
 	/** The row's icon and end line: its kind's `CodingRailRows` entry, else the kind's own icon. */
 	look(row: RailRow): RowLook;
-	hrefOf(row: RailRow): string;
-	/** The other app the row opens in (D911), if any. */
+	/** The row's link (see the file's head); `undefined` while the app it opens in isn't known yet. */
+	hrefOf(row: RailRow): string | undefined;
+	/** The other app the row opens in, if any. */
 	opensIn(row: RailRow): OpensInApp | undefined;
 	/** The row's menu: hold what it needs with `openMenu` while it is open. */
 	menu(row: RailRow): RowMenu;
@@ -193,7 +196,7 @@ export type RowMenu = { readonly kind: "loading" } | { readonly kind: "ready"; r
 export type MenuItem = {
 	readonly id: string;
 	readonly title: MessageData;
-	readonly group: "open" | "change" | "plugin" | "danger";
+	readonly group: "open" | "change" | "plugin" | "manage" | "danger";
 } & (
 	| { readonly kind: "run"; run(ctx: Context): Promise<unknown> }
 	| { readonly kind: "dialog"; readonly dialog: RailDialog }
@@ -220,9 +223,11 @@ export function railModelOf(inputs: RailInputs): RailModel {
 	const showThings = switches.showTree && switches.showThings;
 	const rootLevel = levels.get(root);
 	const rootIndex = rootLevel === undefined ? 0 : rootLevel.path.length - 1;
-	const heldOf = (workspace: WorkspaceId) =>
-		levels.get(workspace) ?? (inputs.menuRow?.workspace === workspace ? inputs.menuLevel : undefined);
-	const hrefOf = (row: RailRow) => hrefWith(row, appOnPath(row, levels, rootIndex), inputs);
+	const heldOf = (workspace: WorkspaceId) => levels.get(workspace) ?? inputs.menuLevels.get(workspace);
+	const hrefOf = (row: RailRow) => {
+		const named = appOnPath(row, rootIndex, inputs);
+		return named === UNKNOWN ? undefined : hrefWith(row, named, inputs);
+	};
 	const model: RailModel = {
 		root,
 		rootName: rootLevel?.name,
@@ -247,7 +252,7 @@ export function railModelOf(inputs: RailInputs): RailModel {
 		active: inputs.active,
 		look: (row) => lookOf(row, inputs),
 		hrefOf,
-		opensIn: (row) => opensInOf(row, levels, rootIndex, inputs),
+		opensIn: (row) => opensInOf(row, rootIndex, inputs),
 		menu: (row) => menuOf(row, heldOf, hrefOf, inputs),
 		openMenu: act.openMenu,
 		newIn: (row) =>
@@ -371,31 +376,53 @@ function lookOf(row: RailRow, inputs: RailInputs): RowLook {
 /**
  * The app the nearest app Opens with on `row`'s path names, the walk from the row's own workspace (a place's; for a
  * session or a thing, its level) up to the rail's root, sessions' own passed (never held while closed, so never read);
- * `undefined`: none on the way.
+ * `undefined`: none on the way; `UNKNOWN`: a level on the way isn't known yet (see the file's head).
  */
 function appOnPath(
 	row: RailRow,
-	levels: ReadonlyMap<WorkspaceId, HeldLevel>,
 	rootIndex: number,
-): { readonly app: ViewId; readonly at: WorkspaceId } | undefined {
-	for (let at = row.path.length - 1; at >= rootIndex; at--) {
+	inputs: RailInputs,
+): { readonly app: ViewId; readonly at: WorkspaceId } | typeof UNKNOWN | undefined {
+	const own =
+		row.kind === "workspace" && row.workspaceKind === SessionWorkspace.name
+			? row.path.length - 2
+			: row.path.length - 1;
+	for (let at = own; at >= rootIndex; at--) {
 		const workspace = row.path[at]!;
-		const held = levels.get(workspace);
-		if (held === undefined || held.kind === SessionWorkspace.name) continue;
+		const held = inputs.levels.get(workspace) ?? inputs.menuLevels.get(workspace);
+		if (held === undefined) {
+			if (treeHolds(row.path, at, rootIndex, inputs)) return UNKNOWN;
+			continue;
+		}
+		if (held.kind === SessionWorkspace.name) continue;
+		// Held, its `info` not in yet: its Opens with may name another app.
+		if (held.opensWith === undefined) return UNKNOWN;
 		if (held.opensWith?.kind === "app") return { app: held.opensWith.app, at: workspace };
 	}
 	return undefined;
 }
 
+/** A level on a row's path not known yet (see `appOnPath`). */
+const UNKNOWN = Symbol("unknown");
+
+/**
+ * Whether the tree holds (or is about to hold) the level at `path[at]`: the tree shows, and every level from the
+ * rail's root to its parent is held and open (the root and an inert one always are).
+ */
+function treeHolds(path: readonly WorkspaceId[], at: number, rootIndex: number, inputs: RailInputs): boolean {
+	if (!inputs.switches.showTree) return false;
+	for (let above = rootIndex; above < at; above++) {
+		const level = inputs.levels.get(path[above]!);
+		if (level === undefined) return false;
+		if (above > rootIndex && level.present && !inputs.expanded(path[above]!)) return false;
+	}
+	return true;
+}
+
 /** The other registered app `row` opens in, if any (see the file's head). */
-function opensInOf(
-	row: RailRow,
-	levels: ReadonlyMap<WorkspaceId, HeldLevel>,
-	rootIndex: number,
-	inputs: RailInputs,
-): OpensInApp | undefined {
-	const named = appOnPath(row, levels, rootIndex);
-	if (named === undefined || named.app === CodingApp) return undefined;
+function opensInOf(row: RailRow, rootIndex: number, inputs: RailInputs): OpensInApp | undefined {
+	const named = appOnPath(row, rootIndex, inputs);
+	if (named === undefined || named === UNKNOWN || named.app === CodingApp) return undefined;
 	const app = inputs.appOf(named.app);
 	if (app === undefined) return undefined;
 	return {
@@ -431,13 +458,15 @@ function settingsPath(row: Extract<RailRow, { readonly kind: "workspace" }>): st
 function menuOf(
 	row: RailRow,
 	heldOf: (workspace: WorkspaceId) => HeldLevel | undefined,
-	hrefOf: (row: RailRow) => string,
+	hrefOf: (row: RailRow) => string | undefined,
 	inputs: RailInputs,
 ): RowMenu {
 	const { act, root } = inputs;
 	const m = messages.message;
 	// An inert row is a way through to the reader's places: named, nothing to do on it.
 	if (row.kind === "workspace" && row.presence.kind === "inert") return NO_ITEMS;
+	const href = hrefOf(row);
+	if (href === undefined) return LOADING;
 	const ordered: Ordered[] = [];
 	ordered.push({
 		id: "p4.coding.open",
@@ -445,7 +474,7 @@ function menuOf(
 		group: "open",
 		order: 10,
 		kind: "run",
-		run: async () => act.navigate(hrefOf(row)),
+		run: async () => act.navigate(href),
 	});
 	ordered.push({
 		id: "p4.coding.copy-link",
@@ -453,7 +482,7 @@ function menuOf(
 		group: "open",
 		order: 45,
 		kind: "run",
-		run: () => act.copyLink(hrefOf(row)),
+		run: () => act.copyLink(href),
 	});
 	if (row.kind === "workspace") {
 		const isRoot = row.workspace === root;
@@ -492,7 +521,7 @@ function menuOf(
 			ordered.push({
 				id: "p4.coding.share",
 				title: m("share"),
-				group: "danger",
+				group: "manage",
 				order: 91,
 				kind: "dialog",
 				dialog: { kind: "share", workspace: row.workspace, thing: undefined },
@@ -501,7 +530,7 @@ function menuOf(
 			ordered.push({
 				id: "p4.coding.move",
 				title: m("move"),
-				group: "danger",
+				group: "manage",
 				order: 92,
 				kind: "dialog",
 				dialog: {
@@ -555,11 +584,13 @@ function menuOf(
 				dialog: { kind: "rename", name: row.name, rename: (name, ctx) => act.rename(row, name, ctx) },
 			});
 		// Hide is never offered on a shown override thing (Override here instead); Show on a hidden one is.
-		if (!here && may.hide && (row.hidden || !inputs.isOverride(row.thingKind)))
+		const override = !here && may.hide && !row.hidden ? inputs.isOverride(row.thingKind) : false;
+		if (override === undefined) return LOADING;
+		if (!here && may.hide && (row.hidden || !override))
 			ordered.push({
 				id: "p4.coding.hide",
 				title: m(row.hidden ? "show" : "hide"),
-				group: "danger",
+				group: "manage",
 				order: 90,
 				kind: "run",
 				run: (ctx) => act.hide(row, row.hidden, ctx),
@@ -568,7 +599,7 @@ function menuOf(
 			ordered.push({
 				id: "p4.coding.share",
 				title: m("share"),
-				group: "danger",
+				group: "manage",
 				order: 91,
 				kind: "dialog",
 				dialog: { kind: "share", workspace: row.workspace, thing: row.thing },
@@ -578,7 +609,7 @@ function menuOf(
 			ordered.push({
 				id: "p4.coding.move",
 				title: m("move"),
-				group: "danger",
+				group: "manage",
 				order: 92,
 				kind: "dialog",
 				dialog: { kind: "move-thing", from: row.workspace, thing: row.thing, name: row.name },

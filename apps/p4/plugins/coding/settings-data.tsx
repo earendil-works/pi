@@ -7,6 +7,7 @@
 
 import {
 	forbidden,
+	type KindName,
 	type Reference,
 	SessionWorkspace,
 	ThingKindsView,
@@ -34,12 +35,12 @@ import { messages } from "./messages.ts";
 import { type SettingsActs, type SettingsMay, type SettingsModel, settingsModelOf } from "./settings-model.ts";
 
 /**
- * The settings sheet's model of `level` (of workspace kind `kind`, from its path row) for the app rooted at `root`,
- * the section the route names (`section`), moving through `route`.
+ * The settings sheet's model of `level` (of workspace kind `kind`, from its path row; unknown while the path loads) for
+ * the app rooted at `root`, the section the route names (`section`), moving through `route`.
  */
 export function useSettingsModel(
 	level: WorkspaceId,
-	kind: string,
+	kind: KindName | undefined,
 	root: WorkspaceId,
 	section: string | undefined,
 	route: ViewRoute<CodingRoute>,

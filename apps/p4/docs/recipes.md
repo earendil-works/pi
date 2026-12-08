@@ -763,11 +763,15 @@ See: target [§20 "The settings sheet"](target-api.md#the-settings-sheet),
 
 ### I want a section in the coding app's settings
 
+A contribution to the coding app's registries (this recipe and the three after it) needs the coding plugin installed:
+on a Pi without it, it is reported (`registry_undeclared`) and ignored.
+
 The coding app's settings sheet draws the sections `CodingSettings` (`/v1/web`) holds, at the levels each names (`root`:
 the rail's root; `place`; `session`), by `order` (the built-ins: Model and folder 10, Tools 20, Model providers 30,
-Machines 40, Instructions 50, AGENTS.md files 55). A standard section names a thing kind or an interface: the sheet claims its things and draws them with
-the kind's own Settings part (an `override` kind: the one in effect with Change here and Use the one above again; a
-`onePerPlace` kind: the stacked ones; any other: the list with Add and Hide). A custom section is your component.
+Machines 40, Instructions 50, AGENTS.md files 55). A standard section names a thing kind or an interface: the sheet
+claims its things and draws them with the kind's own Settings part (an `override` kind: the one in effect with Change
+here and Use the one above again; a `onePerPlace` kind: the stacked ones; any other: the list with Add and Hide). A
+custom section is your component.
 
 ```tsx
 // rc-team/coding.tsx

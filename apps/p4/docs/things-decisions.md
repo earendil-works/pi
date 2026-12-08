@@ -2677,8 +2677,8 @@ builds it.
        Pi (`seed`, `override`), so bash is opt-out by place (a quiet place, or Override here with bash off); the coding
        app is a global app and Pi opens with it: the coding plugin's starter pass sets Pi's Opens with once, while it
        is `null`, and records it, so an owner's later choice is kept. A place opening with another app leaves the
-       coding app from its rail; one opening with a view is drawn by that view in the app's main area. A kind owns its view (the project screen is the project kind's view,
-       `ProjectView`); apps read things, not kinds.
+       coding app from its rail; one opening with a view is drawn by that view in the app's main area. A kind owns
+       its view (the project screen is the project kind's view, `ProjectView`); apps read things, not kinds.
      - **The coding app's rail and settings** (Mario, 2026-12-07): its own registries (`CodingRailSections` with a
        frame-rendered `Hold`, `CodingRailRows`, `CodingRailActions`, `CodingSettings`), a things view in the rail and a
        hideable tree (per person on this device until preferences exist), one settings sheet per level (the registry's

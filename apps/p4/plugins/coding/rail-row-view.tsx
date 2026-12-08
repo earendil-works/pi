@@ -26,7 +26,7 @@ import { type ComponentType, type MouseEvent, memo } from "react";
 import type { RailRow } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./rail.module.css";
-import { RowActions } from "./rail-menu.tsx";
+import { RowActions, RowMenuModel } from "./rail-menu.tsx";
 import type { RailModel, RowLook } from "./rail-model.ts";
 
 /** One rail row over `model` (see the file's head). */
@@ -35,22 +35,24 @@ export function RailRowViewImpl({ row, model }: { readonly row: RailRow; readonl
 	const opens = model.opensIn(row);
 	const look = model.look(row);
 	return (
-		<RowLine
-			Line={look.Line}
-			appIcon={opens?.own === true ? opens.Icon : undefined}
-			appTitle={opens?.own === true ? opens.title : undefined}
-			folds={model.folds(row)}
-			href={model.hrefOf(row)}
-			// The look's parts, not the look object (new per call): the line stays memoized.
-			kindIcon={look.icon.kind === "kind" ? look.icon.Icon : undefined}
-			rowIcon={look.icon.kind === "row" ? look.icon.Icon : undefined}
-			newIn={model.newIn(row)}
-			open={row.kind === "workspace" && model.expanded(row.workspace)}
-			row={row}
-			selected={model.selected === key}
-			settings={model.settingsOf(row)}
-			toggle={model.toggle}
-		/>
+		<RowMenuModel model={model}>
+			<RowLine
+				Line={look.Line}
+				appIcon={opens?.own === true ? opens.Icon : undefined}
+				appTitle={opens?.own === true ? opens.title : undefined}
+				folds={model.folds(row)}
+				href={model.hrefOf(row)}
+				// The look's parts, not the look object (new per call): the line stays memoized.
+				kindIcon={look.icon.kind === "kind" ? look.icon.Icon : undefined}
+				rowIcon={look.icon.kind === "row" ? look.icon.Icon : undefined}
+				newIn={model.newIn(row)}
+				open={row.kind === "workspace" && model.expanded(row.workspace)}
+				row={row}
+				selected={model.selected === key}
+				settings={model.settingsOf(row)}
+				toggle={model.toggle}
+			/>
+		</RowMenuModel>
 	);
 }
 
@@ -71,7 +73,7 @@ const RowLine = memo(function RowLine({
 	toggle,
 }: {
 	readonly row: RailRow;
-	readonly href: string;
+	readonly href: string | undefined;
 	readonly rowIcon: ComponentType<{ readonly row: RailRow }> | undefined;
 	readonly kindIcon: ComponentType | undefined;
 	readonly Line: RowLook["Line"];
@@ -115,9 +117,11 @@ const RowLine = memo(function RowLine({
 			<SideNavigation.Link
 				active={selected}
 				className={row.kind === "thing" && row.from !== null ? styles.fromAbove : styles.link}
-				href={linkHref(href)}
+				// No link while the app it opens in isn't known (`hrefOf`): one given before would name the wrong app.
+				data-coding-link-pending={href === undefined ? "" : undefined}
+				href={href === undefined ? undefined : linkHref(href)}
 				iconStart={<RowIcon kindIcon={kindIcon} row={row} rowIcon={rowIcon} />}
-				onClick={(event: MouseEvent) => followLink(event, href)}
+				onClick={href === undefined ? undefined : (event: MouseEvent) => followLink(event, href)}
 				{...marker}
 			>
 				<span className={styles.name}>{row.name}</span>

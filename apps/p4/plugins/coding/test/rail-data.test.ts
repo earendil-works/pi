@@ -5,7 +5,8 @@
 // root's Workspace alone), an expanded level with things on holds one management listing, a session's only while it
 // is expanded; opening the rail over a project of 20 sessions holds no agent thing and no transcript (no worker
 // starts), and a session's report draws again only its own row's line, its level re-sorting it to the top; the phone's
-// drawer reopened sends nothing and shows an expanded level at once; a report re-sorts no other expanded level.
+// drawer reopened sends nothing and shows an expanded level at once; a report re-sorts no other expanded level, things
+// shown or not; a folded level's children are no longer sent.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -14,6 +15,7 @@ import {
 	epochNow,
 	epochPlus,
 	ManagedThingsList,
+	Plain,
 	SessionWorkspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -269,28 +271,40 @@ describe("the rail's data, held by the app's frame", { skip: BROWSER_SKIP }, () 
 });
 
 describe("a report's cost in the rail", { skip: BROWSER_SKIP }, () => {
-	it("re-sorts no other expanded level than the report's own (desktop)", async () => {
-		const w = await codingWorld(DESKTOP);
-		try {
-			const { browser } = w.page;
-			const [alpha, other] = await w.store(async (store, ctx) => {
-				const project = await store.makeWorkspace(
-					{ kind: Project.name, workspace: w.pi, name: "Alpha", input: { folder: "/a" }, by: BY },
-					ctx,
-				);
-				const make = (name: string) =>
-					store.makeWorkspace({ kind: SessionWorkspace.name, workspace: project, name, input: {}, by: BY }, ctx);
-				const first = await make("Other");
-				await make("Another");
-				return [project, first] as const;
-			});
-			await w.page.open(w.at([w.pi, w.p3]));
-			await browser.wait(`document.querySelector("[data-coding-fold='${alpha}']") !== null`);
-			await browser.click(`[data-coding-fold='${alpha}']`);
-			await browser.wait(`document.querySelector("[data-coding-row='${other}']") !== null`);
-			await frames(browser);
-			// Counts the sorts of a list holding Alpha's untouched session.
-			await browser.evaluate(`void (() => {
+	// Astra, 4b round 1: with things shown, a report re-sorted every expanded level (each level and its listing made
+	// one object anew).
+	for (const things of [false, true])
+		it(`re-sorts no other expanded level than the report's own, things ${things ? "on" : "off"} (desktop)`, async () => {
+			const w = await codingWorld(DESKTOP);
+			try {
+				const { browser } = w.page;
+				const [alpha, other] = await w.store(async (store, ctx) => {
+					const project = await store.makeWorkspace(
+						{ kind: Project.name, workspace: w.pi, name: "Alpha", input: { folder: "/a" }, by: BY },
+						ctx,
+					);
+					const make = (name: string) =>
+						store.makeWorkspace(
+							{ kind: SessionWorkspace.name, workspace: project, name, input: {}, by: BY },
+							ctx,
+						);
+					const first = await make("Other");
+					await make("Another");
+					return [project, first] as const;
+				});
+				await w.page.open(w.at([w.pi, w.p3]));
+				await browser.wait(`document.querySelector("[data-coding-fold='${alpha}']") !== null`);
+				await browser.click(`[data-coding-fold='${alpha}']`);
+				await browser.wait(`document.querySelector("[data-coding-row='${other}']") !== null`);
+				if (things) {
+					await browser.click("[data-coding-show-things]");
+					await browser.wait(
+						`document.querySelector("[data-coding-level='${alpha}'] [data-coding-thing]") !== null`,
+					);
+				}
+				await frames(browser);
+				// Counts the sorts of a list holding Alpha's untouched session.
+				await browser.evaluate(`void (() => {
 				window.alphaSorts = 0;
 				const sort = Array.prototype.sort;
 				Array.prototype.sort = function (...args) {
@@ -298,19 +312,71 @@ describe("a report's cost in the rail", { skip: BROWSER_SKIP }, () => {
 					return sort.apply(this, args);
 				};
 			})()`);
-			await w.page.server.host.root(async (ctx) => {
-				const facts = {
-					touchedAt: ids.epochMs(123),
-					attention: "failed",
-					summary: { run: "failed", busy: 0, answeredAt: 0 },
-				} as const;
-				await setRowFacts(await ctx.get(Things, {}), SessionWorkspace, { row: w.deployFix, ...facts }, ctx);
-			}, context);
+				await w.page.server.host.root(async (ctx) => {
+					const facts = {
+						touchedAt: ids.epochMs(123),
+						attention: "failed",
+						summary: { run: "failed", busy: 0, answeredAt: 0 },
+					} as const;
+					await setRowFacts(await ctx.get(Things, {}), SessionWorkspace, { row: w.deployFix, ...facts }, ctx);
+				}, context);
+				await browser.wait(
+					`document.querySelector("[data-coding-row='${w.deployFix}'] [data-session-mark='failed']") !== null`,
+				);
+				await frames(browser);
+				assert.equal(await browser.evaluate("window.alphaSorts"), 0);
+			} finally {
+				await w.close();
+			}
+		});
+});
+
+// Astra, 4b round 1: a folded level kept its children followed (a hold naming them follows them until released).
+describe("a folded level's children", { skip: BROWSER_SKIP }, () => {
+	it("are no longer sent once the level is folded (desktop)", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			await browser.call("Page.addScriptToEvaluateOnNewDocument", {
+				source: `window.received = []; (() => {
+					const Real = window.WebSocket;
+					window.WebSocket = class extends Real {
+						constructor(...args) {
+							super(...args);
+							this.addEventListener("message", async (event) => {
+								const data = event.data instanceof Blob ? await event.data.arrayBuffer() : event.data;
+								window.received.push(new TextDecoder().decode(data));
+							});
+						}
+					};
+				})();`,
+			});
+			await w.page.open(w.at([w.pi]));
+			const fold = `[data-coding-fold='${w.p3}']`;
+			await browser.wait(`document.querySelector("${fold}") !== null`);
+			await browser.click(fold);
 			await browser.wait(
-				`document.querySelector("[data-coding-row='${w.deployFix}'] [data-session-mark='failed']") !== null`,
+				`document.querySelector("[data-coding-places] [data-coding-row='${w.deployFix}']") !== null`,
+			);
+			await browser.click(fold);
+			await browser.wait(
+				`document.querySelector("[data-coding-places] [data-coding-row='${w.deployFix}']") === null`,
 			);
 			await frames(browser);
-			assert.equal(await browser.evaluate("window.alphaSorts"), 0);
+			await browser.evaluate("void (window.received = [])");
+			await w.store((store, ctx) =>
+				store.makeWorkspace({ kind: Plain.name, workspace: w.p3, name: "FOLDED_CHILD", input: {}, by: BY }, ctx),
+			);
+			// A change the rail does follow, made after: once it shows, the child's change has come if it was sent.
+			await w.store((store, ctx) => store.renameWorkspace({ workspace: w.p3, name: "p3 renamed" }, ctx));
+			await browser.wait(
+				`document.querySelector("[data-coding-row='${w.p3}']")?.textContent.includes("p3 renamed")`,
+			);
+			await frames(browser);
+			assert.equal(
+				await browser.evaluate("window.received.filter((frame) => frame.includes('FOLDED_CHILD')).length"),
+				0,
+			);
 		} finally {
 			await w.close();
 		}

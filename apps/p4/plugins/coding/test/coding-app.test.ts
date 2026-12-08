@@ -205,7 +205,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 	});
 });
 
-describe("Pi opening with the coding app (D903)", { skip: BROWSER_SKIP }, () => {
+describe("Pi opening with the coding app", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
 		it(`draws a fresh Pi and the places below in the coding app with no ?app= asked (${form})`, async () => {

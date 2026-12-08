@@ -5,19 +5,30 @@
 // back; "+ New" at a project (one history entry, what it made opening in the app); on a phone ☰ opens the drawer as one
 // entry, Back closes it, a pick navigates leaving no drawer entry; a guest of one session sees the levels above it as
 // text; the row menu on right click and ⋯ (desktop) and on a long press as a sheet (phone; Back closes it first), its
-// Rename and Archive; a place opening with another app (D911): its icon labelled, a click on it or on a session below
-// it leaves the coding app for that app in one push, Back returns; the tree hidden: a plugin's section takes the rail,
-// its rows open and have their menus, the gear's settings sheet still opens and Back closes it.
+// Rename and Archive; a place opening with another app: its icon labelled, a click on it or on a session below
+// it leaves the coding app for that app in one push, Back returns, and no link while that place's Opens with is on its
+// way; the tree hidden: a plugin's section takes the rail, its rows open and have their menus, the gear's settings
+// sheet still opens and Back closes it; a plugin's thing rows and sessions below a place the tree doesn't hold have
+// their menus, no Hide on a shown override thing with things off; a folded session renamed from its menu; a row's menu
+// over a fixture's model runs its item; a redesign replacing `RailView` with `replaces`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, epochNow, epochPlus, SessionWorkspace } from "@earendil-works/p4/v1";
+import {
+	CodingToolsKind,
+	BACKGROUND_CONTEXT as context,
+	epochNow,
+	epochPlus,
+	Plain,
+	SessionWorkspace,
+} from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, openPage, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../things/contract.server.ts";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { gatedFrames, gateFrames, recordFrames, releaseFrames } from "../../things/test/page-world.ts";
 import { pathTo } from "../../things/test/test-app-page.ts";
 import { Project } from "../contract.ts";
-import { railFixtures } from "../fixtures/rail.ts";
+import { RAIL, railFixtures } from "../fixtures/rail.ts";
+import { fixturePage } from "./fixture-world.ts";
 import { BY, codingWorld } from "./world.ts";
 
 /** The page's address now: its path and query. */
@@ -181,23 +192,6 @@ const shows = (selector: string) => `document.querySelector(${JSON.stringify(sel
 /** Whether the page shows none of `selector`. */
 const none = (selector: string) => `document.querySelector(${JSON.stringify(selector)}) === null`;
 
-/** A page of the coding fixtures' views, signed in as the machine's owner. */
-function fixturePage(viewport: Viewport) {
-	return openPage(
-		{
-			plugins: ["test/plugins/coding-fixtures"],
-			leaveOut: ["chrome", "home"],
-			viewport,
-			as: (server, ctx) =>
-				server.host.root(async (rctx) => {
-					const store = await rctx.get(ThingsStore, {});
-					return { kind: "person", person: (await store.machineOwner({}, ctx)).person, name: "Anna" } as const;
-				}, ctx),
-		},
-		context,
-	);
-}
-
 describe("the rail over its fixtures", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
@@ -237,6 +231,31 @@ describe("the rail over its fixtures", { skip: BROWSER_SKIP }, () => {
 				assert.deepEqual(await browser.evaluate("window.calls"), [
 					{ act: "setSwitches", arg: { showTree: true, showThings: false } },
 				]);
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await page.close(context);
+			}
+		});
+
+		// Opus and Astra, 4b round 1: the menu read the app frame's model, so a view over a fixture threw on its ⋯.
+		it(`opens a row's menu over the model it is given and runs an item (${form})`, async () => {
+			const page = await fixturePage(viewport);
+			try {
+				const { browser } = page;
+				await page.open("/?view=rail&fixture=tree");
+				const more = `[data-coding-item='${RAIL.project}'] [data-coding-more]`;
+				await browser.wait(shows(more));
+				await browser.click(more);
+				const open = "[data-coding-action='p4.coding.open']";
+				await browser.wait(shows(open));
+				await browser.click(open);
+				await browser.wait("window.calls.some((call) => call.act === 'navigate')");
+				const calls = await browser.evaluate<{ act: string; arg: unknown }[]>("window.calls");
+				assert.equal(calls[0]?.act, "openMenu", "the menu asks the model it is given for what it needs");
+				assert.deepEqual(
+					calls.filter((call) => call.act === "navigate"),
+					[{ act: "navigate", arg: `/w/${RAIL.pi}/${RAIL.project}?app=p4.coding.app` }],
+				);
 				assert.deepEqual(browser.errors, []);
 			} finally {
 				await page.close(context);
@@ -309,7 +328,7 @@ describe("the rail's row menu", { skip: BROWSER_SKIP }, () => {
 	});
 });
 
-describe("a place opening with another app in the rail (D911)", { skip: BROWSER_SKIP }, () => {
+describe("a place opening with another app in the rail", { skip: BROWSER_SKIP }, () => {
 	it("draws its icon, and its row and a session below it leave the coding app in one push; Back returns (desktop)", async () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", ["test/plugins/test-app"]);
 		try {
@@ -413,4 +432,135 @@ describe("the rail with the tree hidden", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 	}
+});
+
+// Opus and Astra, 4b round 1: a row the tree doesn't hold (a plugin's section's thing or session, the tree hidden or
+// its place folded) kept a loading menu; Hide came on a shown override thing with things off; a folded session's
+// Rename was refused once its menu had closed for the dialog.
+describe("the rail's menus on rows the tree doesn't hold", { skip: BROWSER_SKIP }, () => {
+	const DEEP = ["test/plugins/coding-deep-pins"];
+	for (const viewport of [DESKTOP, PHONE]) {
+		const form = viewport.phone ? "phone" : "desktop";
+
+		it(`a plugin's thing row and a session below a place have their menus with the tree hidden (${form})`, async () => {
+			const w = await codingWorld(viewport, "light", "owner", DEEP);
+			try {
+				const { browser } = w.page;
+				await w.page.open(w.at([w.pi]));
+				await browser.wait(shows("[data-coding-tree-switch]"));
+				await browser.click("[data-coding-tree-switch]");
+				await browser.wait(none("[data-coding-places]"));
+				const thing = "[data-test-deep-things] [data-test-pin-from='here'] [data-coding-more]";
+				await browser.wait(shows(thing));
+				await browser.click(thing);
+				await browser.wait(shows("[data-coding-action='p4.coding.rename']"));
+				await browser.escape();
+				await browser.wait(none("[data-coding-action]"));
+				const session = `[data-test-deep-sessions] [data-coding-more]`;
+				await browser.wait(shows(session));
+				await browser.click(session);
+				await browser.wait(shows("[data-coding-action='p4.coding.rename']"));
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it(`renames a folded session from its menu: the dialog keeps what its call needs (${form})`, async () => {
+			const w = await codingWorld(viewport);
+			try {
+				const { browser } = w.page;
+				await w.page.open(w.at([w.pi]));
+				const more = `[data-coding-item='${w.loose}'] [data-coding-more]`;
+				await browser.wait(shows(more));
+				await browser.click(more);
+				await browser.click("[data-coding-action='p4.coding.rename']");
+				await browser.wait(shows("[data-coding-name]"));
+				await browser.evaluate(
+					`(() => { const e = document.querySelector("[data-coding-name]"); e.focus(); e.select(); })()`,
+				);
+				await browser.call("Input.insertText", { text: "Renamed loose" });
+				await browser.click("[data-coding-save]");
+				await browser.wait(
+					`document.querySelector("[data-coding-row='${w.loose}']")?.textContent === "Renamed loose"`,
+				);
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
+
+	it("offers no Hide on a shown override thing from above, things off (desktop)", async () => {
+		const w = await codingWorld(DESKTOP, "light", "owner", DEEP);
+		try {
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi]));
+			const tools = `[data-test-deep-things] [data-test-pin-kind='${CodingToolsKind.name}'][data-test-pin-from='above']`;
+			await browser.wait(shows(`${tools} [data-coding-more]`));
+			await browser.click(`${tools} [data-coding-more]`);
+			await browser.wait(shows("[data-coding-menu] [data-coding-action='p4.coding.open']"));
+			const items = await browser.evaluate<string[]>(
+				`[...document.querySelectorAll("[data-coding-menu] [data-coding-action]")].map((e) => e.dataset.codingAction)`,
+			);
+			assert.ok(!items.includes("p4.coding.hide"), items.join());
+		} finally {
+			await w.close();
+		}
+	});
+});
+
+// Astra, 4b round 1: a place opening with another app, its own Workspace still on its way, linked into the coding app.
+describe("a rail link before the app it opens in is known", { skip: BROWSER_SKIP }, () => {
+	it("gives no link until the place's Opens with is in, then the other app's (desktop)", async () => {
+		const w = await codingWorld(DESKTOP, "light", "owner", ["test/plugins/test-app"]);
+		try {
+			const { browser } = w.page;
+			const app = ids.view("p4-test-app.global");
+			const blog = await w.store(async (store, ctx) => {
+				const made = await store.makeWorkspace(
+					{ kind: Plain.name, workspace: w.p3, by: BY, name: "Blog", input: {} },
+					ctx,
+				);
+				await store.setOpensWith({ workspace: made, opensWith: { kind: "app", app } }, ctx);
+				return made;
+			});
+			await recordFrames(w.page);
+			await w.page.open(w.at([w.pi]));
+			// Folded at Pi: open p3 with Blog's own hold held back.
+			await browser.wait(shows(`[data-coding-fold='${w.p3}'][aria-expanded='false']`));
+			await gateFrames(w.page, blog);
+			await browser.click(`[data-coding-fold='${w.p3}']`);
+			await gatedFrames(w.page);
+			await browser.wait(shows(`[data-coding-row='${blog}']`));
+			const early = await browser.evaluate<string | null>(
+				`document.querySelector("[data-coding-row='${blog}']").getAttribute("href")`,
+			);
+			assert.equal(early, null, "no link while Blog's Opens with isn't in");
+			await releaseFrames(w.page);
+			await browser.wait(
+				`document.querySelector("[data-coding-row='${blog}']")?.getAttribute("href")?.endsWith("?app=${app}") === true`,
+			);
+		} finally {
+			await w.close();
+		}
+	});
+});
+
+// Astra, 4b round 1: apps.md's redesign recipe lost to the built-in rail without `replaces`.
+describe("a redesigned rail", { skip: BROWSER_SKIP }, () => {
+	it("replaces RailView through Components with replaces, the sections drawn over the model (desktop)", async () => {
+		const w = await codingWorld(DESKTOP, "light", "owner", ["test/plugins/coding-rail-replaced"]);
+		try {
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi]));
+			await browser.wait(shows(`[data-test-my-rail='${w.pi}'] [data-coding-places]`));
+			assert.equal(await browser.evaluate(none("[data-coding-rail]")), true);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
 });
