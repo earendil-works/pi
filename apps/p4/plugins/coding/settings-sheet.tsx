@@ -7,8 +7,10 @@
 //   shows); ✕, Escape and the backdrop replace it with the main piece.
 // - Phone: full screen (a full-screen `Drawer`): the list, each entry its title, its summary and ›, 48 px; a pick
 //   pushes its section, full screen, with ‹ (replacing the address with the list) and ✕ (the main piece); Back returns
-//   to the list, Back again closes. A phone's section address on a desktop shows that section in the modal. "All
-//   settings", the base's Settings face of the level (outside the app), stays at the foot.
+//   to the list, Back again closes; Android's back gesture and Escape are that Back too (the drawer's close watcher
+//   takes the gesture from the browser: it goes back in history here, never the ✕'s replace). A phone's section address
+//   on a desktop shows that section in the modal. "All settings", the base's Settings face of the level (outside the
+//   app), stays at the foot.
 
 import { Button, Drawer, Heading, IconButton, Modal, Stack, Text } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
@@ -104,7 +106,16 @@ function PhoneSheet({ model }: { readonly model: SettingsModel }) {
 	const entry = model.entries.find((one) => one.id === model.shown);
 	const sheetTitle = model.name === undefined ? t("settings") : t("sheetTitle", model.name);
 	return (
-		<Drawer.Root onOpenChange={(open) => (open ? undefined : model.close())} open>
+		<Drawer.Root
+			onOpenChange={(open, details) => {
+				if (open) return;
+				// ✕ closes the sheet; anything else dismissing the drawer is the browser's Back: Android's back gesture reaches
+				// the drawer's close watcher, not the history, and Escape goes the same way.
+				if (details.reason === "close-press") model.close();
+				else history.back();
+			}}
+			open
+		>
 			<Drawer.Portal>
 				<Drawer.Backdrop />
 				<Drawer.Viewport>
