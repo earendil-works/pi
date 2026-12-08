@@ -10,17 +10,7 @@
 // and its Settings part (`DefaultsSettings`: shown to a reader, saved by an Edit holder unless shown read-only). One
 // column, desktop and phone alike.
 
-import {
-	Button,
-	Dropdown,
-	Field,
-	Fieldset,
-	Input,
-	SelectionControlAndLabel,
-	Stack,
-	Switch,
-	Text,
-} from "@earendil-works/elanor-react";
+import { Button, Fieldset, SelectionControlAndLabel, Stack, Switch, Text } from "@earendil-works/elanor-react";
 import {
 	type FolderPath,
 	type MachineId,
@@ -37,7 +27,6 @@ import {
 	type ReadOf,
 	type ThingSettingsProps,
 	useAction,
-	useMachines,
 	useMessages,
 	useNewSessionModels,
 	useOverriddenStart,
@@ -45,6 +34,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useRef, useState } from "react";
 import { FIRST_DEFAULTS, type SessionDefaults } from "./contract.ts";
+import { LocationField, OWN } from "./location-field.tsx";
 import { messages } from "./messages.ts";
 import { useNearestDefaults } from "./nearest-defaults.ts";
 
@@ -155,9 +145,6 @@ export function DefaultsSettings({ workspace, ref, readOnly }: ThingSettingsProp
 	);
 }
 
-/** The location choice's value for a folder of its own (no machine has this id). */
-const OWN = "" as MachineId;
-
 /** One edit of a field: its value, and its number (each edit of the form gets the next one). */
 type Edit<T> = { readonly value: T; readonly n: number };
 
@@ -210,7 +197,6 @@ function DefaultsForm({
 }) {
 	const { t } = useMessages(messages);
 	const models = useNewSessionModels(workspace);
-	const machines = useMachines(workspace);
 	const [edits, setEdits] = useState<Edits>({});
 	/** The number of the form's last edit. */
 	const counted = useRef(0);
@@ -221,12 +207,6 @@ function DefaultsForm({
 	const folder = edits.folder?.value ?? value.location?.folder ?? "";
 	const shared = edits.shared?.value ?? value.shared;
 	const readOnly = done === undefined;
-	// The machines the person may use here (the one chosen kept, so a saved choice still shows).
-	const usable = (machines ?? []).filter((row) => row.usable || row.machine === machine);
-	const items = [
-		{ value: OWN, label: t("ownFolder") },
-		...usable.map(({ machine, name }) => ({ value: machine, label: name })),
-	];
 	const complete = machine === OWN || folder.startsWith("/");
 	return (
 		<form
@@ -269,49 +249,14 @@ function DefaultsForm({
 						)}
 					</Stack>
 				</Fieldset.Root>
-				<Dropdown.Root
-					disabled={readOnly}
-					items={items}
-					// An item's value: a listed machine's id, or `OWN`.
-					onValueChange={(next: string | null) => edit("machine", (next ?? OWN) as MachineId)}
-					value={machine}
-				>
-					<Dropdown.Label>{t("location")}</Dropdown.Label>
-					<Dropdown.Trigger data-sessions-location>
-						<Dropdown.Value />
-						<Dropdown.Icon />
-					</Dropdown.Trigger>
-					<Dropdown.Portal>
-						<Dropdown.Positioner>
-							<Dropdown.Popup>
-								<Dropdown.List>
-									{items.map((item) => (
-										<Dropdown.Item
-											data-sessions-location-item={item.value}
-											key={item.value}
-											value={item.value}
-										>
-											<Dropdown.ItemText>{item.label}</Dropdown.ItemText>
-										</Dropdown.Item>
-									))}
-								</Dropdown.List>
-							</Dropdown.Popup>
-						</Dropdown.Positioner>
-					</Dropdown.Portal>
-				</Dropdown.Root>
-				{machine === OWN ? null : (
-					<Field.Root>
-						<Field.Label>{t("folder")}</Field.Label>
-						<Input
-							data-sessions-folder
-							onChange={(event) => edit("folder", event.currentTarget.value)}
-							placeholder={t("folderPlaceholder")}
-							readOnly={readOnly}
-							value={folder}
-						/>
-						{complete ? null : <Field.Description>{t("fullPath")}</Field.Description>}
-					</Field.Root>
-				)}
+				<LocationField
+					folder={folder}
+					machine={machine}
+					onFolder={(next) => edit("folder", next)}
+					onMachine={(next) => edit("machine", next)}
+					readOnly={readOnly}
+					workspace={workspace}
+				/>
 				<SelectionControlAndLabel
 					control={
 						<Switch.Root

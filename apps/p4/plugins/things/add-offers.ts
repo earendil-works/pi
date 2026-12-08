@@ -1,11 +1,11 @@
 // What "+ New" offers (target §18): the kinds `makes` offers the reader here, Recommended here first (`Recommended`, in
-// its order), then More: Places (workspace kinds) and Things apart, each by title. In Things an interface implemented
-// by more than one offered kind is one row, named by its heading ("Model provider"), its kinds picked in a second step;
-// every other kind is its own row, naming its plugin. An `override` kind reads "Override here" where one from above
-// applies here, and carries that one for its make form's prefill. Filtered on the page by the search field's words
-// (each starting a word of the folded title), Recommended and More alike: with words, a kind matching by its own title
-// is its own row, an interface's row shows where its heading matches. Pure: the sheet hands it titles already in the
-// reader's language.
+// its order), then More: Places (workspace kinds) and Things apart, each by title, leaving out what Recommended shows
+// (each kind once). In Things an interface implemented by more than one offered kind is one row, named by its heading
+// ("Model provider"), its kinds picked in a second step; every other kind is its own row, naming its plugin. An
+// `override` kind reads "Override here" where one from above applies here, and carries that one for its make form's
+// prefill. Filtered on the page by the search field's words (each starting a word of the folded title), Recommended and
+// More alike: with words, a kind matching by its own title is its own row, an interface's row shows where its heading
+// matches. Pure: the sheet hands it titles already in the reader's language.
 
 import type { KindName, PluginName, ThingId } from "@earendil-works/p4/v1";
 import { NO_KIND } from "./contract.ts";
@@ -113,14 +113,18 @@ export function offersOf(
 		.map((offer) => ({ offer, key: foldName(offer.title) }))
 		.sort((a, b) => compare(a.key, b.key))
 		.map(({ offer }) => offer);
-	const shown = sorted.filter((offer) => matches(offer.title, words));
-	const byKind = new Map(shown.map((offer) => [offer.kind, offer]));
+	const matching = sorted.filter((offer) => matches(offer.title, words));
+	const byKind = new Map(matching.map((offer) => [offer.kind, offer]));
+	// What Recommended shows, More leaves out: each kind shows once.
+	const inRecommended = new Set(recommended.filter((kind) => byKind.has(kind)));
+	const shown = matching.filter((offer) => !inRecommended.has(offer.kind));
 	// Every offered kind of an interface, the search aside: the interface's row and its step list them all.
 	const byInterface = new Map<KindName, Offer[]>();
 	const things: { readonly choice: ThingChoice; readonly key: string }[] = [];
 	if (interfaceTitle !== undefined) {
 		for (const offer of sorted)
-			if (offer.makes === "thing" && offer.implements !== "") appended(byInterface, offer.implements, offer);
+			if (offer.makes === "thing" && offer.implements !== "" && !inRecommended.has(offer.kind))
+				appended(byInterface, offer.implements, offer);
 		for (const [name, group] of byInterface) {
 			const title = interfaceTitle(name);
 			if (group.length > 1 && matches(title, words))
