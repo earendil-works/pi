@@ -105,7 +105,7 @@ describe("llama.cpp extension", () => {
 		]);
 	});
 
-	it("hides cached draft models that a preset loads for speculative decoding", () => {
+	it("hides cache entries for the models and drafts that presets load", () => {
 		const controller = createLlamaProvider();
 		controller.setCatalog(
 			[
@@ -120,13 +120,23 @@ describe("llama.cpp extension", () => {
 				{
 					id: "gemma",
 					// Named without a quant: llama.cpp caches the quant it picks.
-					status: { value: "unloaded", args: ["llama-server", "--hf-repo-draft", "owner/gemma-draft"] },
+					status: {
+						value: "unloaded",
+						args: ["llama-server", "--hf-repo", "owner/gemma", "--hf-repo-draft", "owner/gemma-draft"],
+					},
 					source: "preset",
 				},
+				{ id: "owner/qwen:Q4_K_M", status: { value: "unloaded" }, source: "cache" },
+				{ id: "owner/gemma:Q4_K_M", status: { value: "unloaded" }, source: "cache" },
 				{ id: "owner/qwen-draft:Q8_0", status: { value: "unloaded" }, source: "cache" },
 				{ id: "owner/qwen-draft:Q4_K_M", status: { value: "unloaded" }, source: "cache" },
 				{ id: "owner/gemma-draft:Q4_K_M", status: { value: "unloaded" }, source: "cache" },
-				{ id: "owner/other:Q4_K_M", status: { value: "unloaded" }, source: "cache" },
+				{
+					id: "owner/other:Q4_K_M",
+					// A cache entry names its own repo; it hides nothing.
+					status: { value: "unloaded", args: ["llama-server", "--hf-repo", "owner/other:Q4_K_M"] },
+					source: "cache",
+				},
 			],
 			"http://localhost:9931",
 			{ routerAutoload: true },

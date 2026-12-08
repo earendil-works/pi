@@ -51,17 +51,22 @@ function modelIsSelectable(model: LlamaModelInfo, routerAutoload: boolean): bool
 	return routerAutoload && model.status.value === "unloaded" && !model.status.failed;
 }
 
-/** Selectable models, without the cached draft models that presets load (`--hf-repo-draft`). */
+/** Selectable models, without the cache entries for files a preset loads (`--hf-repo`, `--hf-repo-draft`). */
 function selectableModels(catalog: readonly LlamaModelInfo[], routerAutoload: boolean): LlamaModelInfo[] {
-	const drafts = catalog.flatMap((model) => {
-		const args = model.status.args ?? [];
-		const flag = args.indexOf("--hf-repo-draft");
-		return flag < 0 || !args[flag + 1] ? [] : [args[flag + 1]];
-	});
+	const presetRepos = catalog
+		.filter((model) => model.source === "preset")
+		.flatMap((model) => {
+			const args = model.status.args ?? [];
+			return args.flatMap((arg, index) =>
+				(arg === "--hf-repo" || arg === "--hf-repo-draft") && args[index + 1] ? [args[index + 1]] : [],
+			);
+		});
 	return catalog.filter(
 		(model) =>
 			modelIsSelectable(model, routerAutoload) &&
-			!(model.source === "cache" && drafts.some((draft) => model.id === draft || model.id.startsWith(`${draft}:`))),
+			!(
+				model.source === "cache" && presetRepos.some((repo) => model.id === repo || model.id.startsWith(`${repo}:`))
+			),
 	);
 }
 
