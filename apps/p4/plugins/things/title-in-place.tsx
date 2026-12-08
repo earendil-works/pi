@@ -1,7 +1,8 @@
-// A name as a Settings frame's title, renamed in place (the one rule of every rename): plain text in a heading; with
-// `onRename`, pressing it makes it a text field in the title's own type; Enter or leaving it saves a changed name
-// (trimmed; a blank or unchanged one saves nothing), Escape cancels; a refusal shows under it with the text kept. A
-// place's face and the person pages draw it.
+// A name as a title, renamed in place (the one rule of every rename): plain text in a heading (`inline`: in the type
+// of a host's header it sits in); with `onRename`, pressing it makes it a text field in the title's own type; Enter or
+// leaving it saves a changed name (trimmed; a blank or unchanged one saves nothing), Escape cancels; a refusal shows
+// under it with the text kept. A thing's and a place's face and their host's header (`ThingTitle`, `WorkspaceTitle`)
+// and the person pages draw it.
 
 import { Heading, Stack } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";
@@ -14,15 +15,22 @@ import styles from "./thing-title.module.css";
 export function TitleInPlace({
 	name,
 	onRename,
+	inline = false,
 }: {
 	readonly name: string;
 	readonly onRename: ((name: string, ctx: Context) => Promise<unknown>) | undefined;
+	/** In a host's header: the header's own type, not a heading of the face's. */
+	readonly inline?: boolean;
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction();
 	// The text being edited; `undefined` while the title shows.
 	const [editing, setEditing] = useState<string | undefined>(undefined);
-	const title = (
+	const title = inline ? (
+		<span className={styles.inlineTitle} data-things-name="">
+			{name}
+		</span>
+	) : (
 		<Heading className={styles.title} data-things-name="" level={2}>
 			{name}
 		</Heading>
@@ -31,7 +39,7 @@ export function TitleInPlace({
 	if (editing === undefined)
 		return (
 			<button
-				className={styles.titleButton}
+				className={inline ? styles.inlineButton : styles.titleButton}
 				data-things-rename-open=""
 				onClick={() => setEditing(name)}
 				type="button"
@@ -54,7 +62,7 @@ export function TitleInPlace({
 				autoComplete="off"
 				// biome-ignore lint/a11y/noAutofocus: the press that asked to rename puts the cursor in the name.
 				autoFocus
-				className={styles.titleInput}
+				className={inline ? styles.inlineInput : styles.titleInput}
 				data-things-rename=""
 				disabled={action.pending}
 				onBlur={save}

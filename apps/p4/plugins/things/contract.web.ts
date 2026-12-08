@@ -139,7 +139,7 @@ export {
 	workspacePage,
 } from "./thing-page.ts";
 export { KindMake, type KindMakeProps, ThingPart, type ThingPartProps } from "./thing-part.ts";
-export { ThingTitle } from "./thing-title.tsx";
+export { ThingTitle, WorkspaceTitle } from "./thing-title.tsx";
 export { type Shown, useViewChoices, useViewOrder, type ViewChoice, type ViewPick } from "./use-view-order.ts";
 export { useDrawingApp, useOpenWorkspace, useViewHost, type ViewHost, ViewHostProvider } from "./view-host.ts";
 export {
@@ -198,6 +198,11 @@ export type RowSheetProps = {
 	readonly note?: ReactNode;
 	/** Renames the row's thing: the head's name becomes a field in place when the rows call `rename()`. */
 	readonly onRename?: (name: string, ctx: Context) => Promise<unknown>;
+	/**
+	 * `"only"`: the sheet is the rename (a menu's Rename on a desktop): it opens with the name a field in place and
+	 * closes once a name is saved or the edit cancelled.
+	 */
+	readonly rename?: "only";
 	readonly data?: Readonly<Record<`data-${string}`, string>>;
 };
 

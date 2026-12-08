@@ -383,6 +383,7 @@ export {
 	type WorkspaceDropTarget,
 	type WorkspaceKindView,
 	type WorkspacePageParts,
+	WorkspaceTitle,
 	type WorkspaceView,
 	type WorkspaceViewProps,
 	workspacePage,

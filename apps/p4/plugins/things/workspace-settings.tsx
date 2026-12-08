@@ -71,7 +71,7 @@ import { ShareRows } from "./share-rows.tsx";
 import { WorkspacePages } from "./thing-page.ts";
 import { ThingRowSheet } from "./thing-row-sheet.tsx";
 import styles from "./thing-settings.module.css";
-import { TitleInPlace } from "./title-in-place.tsx";
+import { PlaceName } from "./thing-title.tsx";
 
 /** Workspace `workspace`'s Settings face (see the file's head). */
 export function WorkspaceSettings({
@@ -196,26 +196,12 @@ function Head({ workspace }: { readonly workspace: WorkspaceId }) {
 				<Icon />
 			</span>
 			<div className={styles.headText}>
-				<WorkspaceName workspace={workspace} />
+				<PlaceName workspace={workspace} />
 				<Text className={styles.line}>
 					{info.parent === null || parentName === undefined ? kind : t("kindIn", kind, parentName)}
 				</Text>
 			</div>
 		</div>
-	);
-}
-
-/** The workspace's name as the title; with Rename, pressed, a text field in place (Enter or leaving it saves). */
-function WorkspaceName({ workspace }: { readonly workspace: WorkspaceId }) {
-	const held = useWorkspace(workspace);
-	const ref = held.kind === "ready" ? held.ref : undefined;
-	const info = useWatch(ref?.info);
-	const rename = withTicks(ref, "rename");
-	return (
-		<TitleInPlace
-			name={info?.name ?? ""}
-			onRename={rename === undefined ? undefined : (name, ctx) => rename.setName({ name }, ctx)}
-		/>
 	);
 }
 
