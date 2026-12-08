@@ -1859,7 +1859,9 @@ people and agents chose, what the worker reported, the report fence, and each pe
 export const AgentKindV1 = sessionsPlugin.thing("agent", {          // "p4.sessions.agent"
   version: 1,
   // no make: made with its session, fixed there
-  input: obj({ model: ModelChoiceOrNull, location: StartLocationV1 }), // S's resolved start values (V1: with `ownFolder`)
+  // S's resolved start values; version 1's start location had a third case, `{ kind: "ownFolder", machine }`
+  input: obj({ model: ModelChoiceOrNull, location: union([obj({ kind: lit("at"), location: Location }),
+    obj({ kind: lit("ownFolder"), machine: MachineId }), obj({ kind: lit("nowhere") })]) }),
   state: {
     conversations: listOf(ConversationInfo),   // observed: the main conversation, the subagents', newest first, whole
     // archivedConversations: listOf(ConversationInfo), the archived subagents' (ERNDL-1266, planned)
@@ -1948,10 +1950,6 @@ workspaceServer(host, SessionWorkspace, {
       things: [{ kind: AgentKind, name: "Agent", input: { model, location: start.location }, fixed: true }],
     };
   },
-  // after the commit (a refused make has none): the folder is the newest of a person maker's recent folders
-  made: async ({ workspace, by }, ctx) => {
-    if (by.kind === "person") await (await ctx.get(AgentStore, {})).remember({ session: workspace, person: by.person }, ctx);
-  },
 });
 ```
 
@@ -1966,9 +1964,8 @@ How `making` resolves the input:
 - **A private session** (`shared: false`) is made Private: rows from above stop at it (an Admin from above still
   passes); its maker (Admin) and its own agents (Editor) are in it from its first commit.
 - **What it resolved reaches A as A's input** (through `things`), never as an `input` answer: the make stores no
-  pending input (section 8). The session workspace kind's `made` (after the commit, which a refused make never reaches)
-  only makes the session's folder the newest of its maker's recent folders (a person's make; below), read from A's
-  row: nothing the session needs comes after its commit.
+  pending input (section 8). A's `made` (after the commit, which a refused make never reaches) only records the make in
+  its maker's recent folders (a person's make; below): nothing the session needs comes after its commit.
 - **The start location** follows **R41**: where a new session starts, either an explicit location, a permitted preset,
   This device's home, or nowhere (`startLocation`, main's cases from `sessions/session.ts:startsAt`).
   "May use" (usable) is the machine rule (section 14: `checkMachine`, `machineAvailable` over the maker's answer in the
@@ -2010,8 +2007,11 @@ How `making` resolves the input:
   store.
 - **A person's recent folders** (the folder picker's Recent, section 18): the folders of the sessions a person made or
   moved, per machine, newest first, at most five per person and machine (what the picker shows; a use past them drops
-  the oldest), in A's store (table `p4.sessions.recent`: a make's by the session kind's `made`, after the commit, so a
-  refused make writes none; a move's in the move's transaction).
+  the oldest), in A's store (table `p4.sessions.recent`). A make's is written by A's `made`, after the commit (a refused
+  make writes none), from the make's own values: its maker (`by`), the location it started at (A's input) and its time
+  (A's `createdAt`), so a move before `made` ran, or `made` run again, changes nothing; a use no newer than the folder's
+  kept one, or older than all five kept, writes nothing. A person's move writes in the move's transaction, at its
+  time.
   The sessions plugin's `RecentFolders { machine }` answers the person's own (`folders`, live), for a person only: no
   folder of another person's session ever leaves the server. A session made by an agent or by server code writes none.
 - **The session's own agent always runs its conversations.** Its ticks on A only gate the methods: with `configure`

@@ -15,7 +15,7 @@ import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StatementSync } from "node:sqlite";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import {
 	AgentKind,
 	type AgentThingId,
@@ -149,14 +149,26 @@ describe("a person's recent folders", () => {
 	/** `person`'s recent folders on `machine`, newest first. */
 	const recent = async (person = ANN, machine = M1) =>
 		(await s.store.recent.ofMachine.page({ person, machine }, 10, context)).items;
-	/** A's row for a session at `location`, then its `made` for `person` (none: an agent or server code made it). */
 	let made = 0;
-	const insert = async (location: ReturnType<typeof at> | null, person?: typeof ANN) => {
-		const session = ids.session(`r${++made}`);
-		await s.store.insert({ agentThing: ids.thing(`r${made}`, AgentKind), session, model: null, location }, context);
-		// The session kind's `made`, after a person's make's commit.
-		if (person !== undefined) await s.store.remember({ session, person }, context);
+	/**
+	 * A's row for a session at `location`, made a millisecond after the last (a clock the case moves: two makes never
+	 * share a time), then its `made` for `person` (none: an agent or server code made it; `held`: not yet); answers A
+	 * and its `made`, to call (again: a retry, or late).
+	 */
+	const insert = async (location: ReturnType<typeof at> | null, person?: typeof ANN, held = false) => {
+		const agentThing = ids.thing(`r${++made}`, AgentKind);
+		mock.timers.tick(1);
+		await s.store.insert({ agentThing, session: ids.session(`r${made}`), model: null, location }, context);
+		const remember = async () => {
+			if (person !== undefined && location !== null)
+				await s.store.remember({ agentThing, person, location }, context);
+		};
+		if (!held) await remember();
+		return { agentThing, remember };
 	};
+
+	beforeEach(() => mock.timers.enable({ apis: ["Date"], now: 1_000 }));
+	afterEach(() => mock.timers.reset());
 
 	it("are the folders of the sessions a person made, per machine, newest first; none for others' makes", async () => {
 		await insert(at("a"), ANN);
@@ -165,7 +177,7 @@ describe("a person's recent folders", () => {
 		await insert(at("d"), BOB);
 		await insert(at("e"));
 		await insert(null, ANN);
-		await s.store.remember({ session: ids.session("no-such-session"), person: ANN }, context);
+		await s.store.remember({ agentThing: ids.thing("gone", AgentKind), person: ANN, location: at("x") }, context);
 		assert.deepEqual(await recent(), ["/b", "/a"], "Ann's makes on m1, newest first");
 		assert.deepEqual(await recent(ANN, M2), ["/c"]);
 		assert.deepEqual(await recent(BOB), ["/d"]);
@@ -181,9 +193,38 @@ describe("a person's recent folders", () => {
 		assert.equal((await recent()).length, 5, "another machine's keeps its own five");
 	});
 
+	// Astra, round 2: a retried `made` promoted an older make above a newer one.
+	it("are the make's own use: a make recorded again changes nothing, an older one arriving late evicts nothing", async () => {
+		const late = await insert(at("late"), ANN, true);
+		const first = await insert(at("a"), ANN);
+		await insert(at("b"), ANN);
+		await first.remember();
+		assert.deepEqual(await recent(), ["/b", "/a"], "a repeated make keeps its place");
+		for (const name of ["c", "d", "e"]) await insert(at(name), ANN);
+		await late.remember();
+		assert.deepEqual(await recent(), ["/e", "/d", "/c", "/b", "/a"], "an older make arriving late evicts nothing");
+	});
+
+	// Astra, round 2: the make's `made` read the session's location then, so a move meanwhile replaced the folder made in.
+	it("keep a make's own folder when the session moved before its `made` ran: the move a use of its mover's", async () => {
+		const mine = await insert(at("original"), ANN, true);
+		mock.timers.tick(1);
+		await s.store.moveLocation({ agentThing: mine.agentThing, location: at("moved"), person: ANN }, context);
+		await mine.remember();
+		assert.deepEqual(await recent(), ["/moved", "/original"], "Ann's move and Ann's make, each at its own time");
+		const bobs = await insert(at("bob-made"), ANN, true);
+		mock.timers.tick(1);
+		await s.store.moveLocation({ agentThing: bobs.agentThing, location: at("bob-moved"), person: BOB }, context);
+		await bobs.remember();
+		assert.deepEqual(await recent(), ["/bob-made", "/moved", "/original"], "Bob's move is none of Ann's");
+		assert.deepEqual(await recent(BOB), ["/bob-moved"]);
+	});
+
 	it("follow a person's move of a session or a conversation, never an agent's", async () => {
 		await s.store.insert({ agentThing: A1, session: S1, model: null, location: null }, context);
+		mock.timers.tick(1);
 		await s.store.moveLocation({ agentThing: A1, location: at("moved"), person: ANN }, context);
+		mock.timers.tick(1);
 		await s.store.moveLocation(
 			{ agentThing: A1, conversation: MAIN_CONVERSATION, location: at("conv"), person: ANN },
 			context,

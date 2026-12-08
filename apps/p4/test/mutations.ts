@@ -487,6 +487,15 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/server-home.test.ts"],
 		fails: "the old reader waiting",
 	},
+	{
+		rule: "ERNDL-1598: a launched p4 runs with the case's own HOME",
+		file: "test/support.ts",
+		find: '\t\tstdio: ["ignore", "pipe", options.stderr === undefined ? "inherit" : "pipe"],\n\t\tenv,\n',
+		replace:
+			'\t\tstdio: ["ignore", "pipe", options.stderr === undefined ? "inherit" : "pipe"],\n\t\tenv: process.env,\n',
+		tests: ["test/home-isolation.test.ts"],
+		fails: "nothing written into HOME",
+	},
 ];
 
 await mutate(MUTATIONS);

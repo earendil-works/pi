@@ -1,7 +1,9 @@
 // A person's recent folders (`recent.ts`, `RecentFolders { machine }`, the folder picker's Recent): the folders of the
 // sessions the person made on a machine, newest first, live while held (a new make shows once its commit stands, a
-// refused one never), theirs only (another person's makes never show), per machine; for a person only, never an agent or the server; a reload of the plugin
-// keeps a held object. The store's rules (five kept, a move counts) are `store.test.ts`'s.
+// refused one never; each make its own use, at its own time, whatever moved the session before its `made` ran or ran it
+// again), theirs only (another person's makes never show), per machine; for a person only, never an agent or the
+// server; a reload of the plugin keeps a held object. The store's rules (five kept, a move counts) are
+// `store.test.ts`'s.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -14,14 +16,16 @@ import {
 	type P4Principal,
 	type Reference,
 	SessionWorkspace,
+	sessionOf,
 	ThisDevice,
 	until,
 } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
+import { KindHooks } from "../../things/contract.server.ts";
 import { type Person, refusalKey, refused } from "../../things/test/kind-server.ts";
-import { RecentFolders } from "../contract.ts";
+import { AgentKind, RecentFolders } from "../contract.ts";
 import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "./sessions.ts";
 
 let s: SessionsServer;
@@ -97,6 +101,86 @@ describe("a person's recent folders", () => {
 			await until(held.folders, (folders) => folders[0] === "/f", within("the last make", ctx));
 			assert.deepEqual(held.folders.value, ["/f", "/e", "/d", "/c", "/b"], "the refused make's folder never kept");
 		});
+	});
+
+	// Astra, round 2: a move between the make's commit and its `made` put the moved folder in for the one made in.
+	it("keep the make's own folder when the session moved before its `made` ran", async (t) => {
+		const hooks = (await s.n.host.registry(KindHooks, context)).value.get(AgentKind.name)!.value;
+		const original = hooks.made!;
+		const entered = Promise.withResolvers<void>();
+		const gate = Promise.withResolvers<void>();
+		// The registry's hooks are readonly to plugins; the test replaces the agent kind's `made` around the real one.
+		t.mock.method(hooks as { made: typeof original }, "made", async (...args: Parameters<typeof original>) => {
+			entered.resolve();
+			await gate.promise;
+			return original(...args);
+		});
+		const ann = await s.n.person("Ann");
+		try {
+			const session = sessionOf(await make(ann, "/original"));
+			await entered.promise;
+			await s.n.holding(ann, session, await s.agentOf(session), (agent, ctx) =>
+				agent.moveLocation!({ location: { machine: device, folder: ids.folder("/moved") } }, ctx),
+			);
+			const agent = await s.agentOf(session);
+			gate.resolve();
+			await until(
+				s.n.things.madePending,
+				(pending) => !pending.some(({ thing }) => thing === agent),
+				within("the make's made", context),
+			);
+			await recent(ann, device, async (held) =>
+				assert.deepEqual(held.folders.value, ["/moved", "/original"], "the move and the make, each its own use"),
+			);
+		} finally {
+			gate.resolve();
+		}
+	});
+
+	// Astra, round 2: a `made` whose write stood but whose answer was lost ran again later, promoting an older make.
+	it("keep their order when a make's `made` runs again after a newer make", async (t) => {
+		const hooks = (await s.n.host.registry(KindHooks, context)).value.get(AgentKind.name)!.value;
+		const original = hooks.made!;
+		const firstDone = Promise.withResolvers<void>();
+		const gate = Promise.withResolvers<void>();
+		let first: string | undefined;
+		let retried = false;
+		// The registry's hooks are readonly to plugins; the test replaces the agent kind's `made` around the real one.
+		t.mock.method(hooks as { made: typeof original }, "made", async (...args: Parameters<typeof original>) => {
+			const id = args[0].workspace;
+			first ??= id;
+			if (id === first && !retried) {
+				retried = true;
+				await original(...args);
+				firstDone.resolve();
+				throw new Error("test: the write stood, its answer was lost");
+			}
+			if (id === first) await gate.promise;
+			return original(...args);
+		});
+		const ann = await s.n.person("Ann");
+		try {
+			const old = sessionOf(await make(ann, "/a"));
+			await firstDone.promise;
+			const latest = await s.agentOf(sessionOf(await make(ann, "/b")));
+			await until(
+				s.n.things.madePending,
+				(pending) => !pending.some(({ thing }) => thing === latest),
+				within("the newer make's made", context),
+			);
+			const older = await s.agentOf(old);
+			gate.resolve();
+			await until(
+				s.n.things.madePending,
+				(pending) => !pending.some(({ thing }) => thing === older),
+				within("the retried made", context),
+			);
+			await recent(ann, device, async (held) =>
+				assert.deepEqual(held.folders.value, ["/b", "/a"], "a retried make keeps its place"),
+			);
+		} finally {
+			gate.resolve();
+		}
 	});
 
 	it("are a person's only: never an agent's or the server's", async () => {
