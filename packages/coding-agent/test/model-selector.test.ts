@@ -18,6 +18,14 @@ function selectedModelId(selector: ModelSelectorComponent): string | undefined {
 	return row?.replace(/^→\s*(✓\s*)?/, "").split(" ")[0];
 }
 
+// The model rows, without the cursor and current-model columns.
+function listedRows(selector: ModelSelectorComponent): string[] {
+	return stripAnsi(selector.render(160).join("\n"))
+		.split("\n")
+		.filter((line) => /^(→ | {2})(✓ | {2})\S.* \[/.test(line))
+		.map((line) => line.slice(4).trimEnd());
+}
+
 describe("model selector", () => {
 	let harness: Harness | undefined;
 
@@ -88,6 +96,71 @@ describe("model selector", () => {
 		expect(rows).toContain(`minimax/minimax-m3 (MiniMax M3 [parasail]) [${provider}]`);
 		expect(rows).toContain(`claude-sonnet-4-5 [${provider}]`);
 		selector.dispose();
+	});
+
+	it("shows model labels and finds models by them", async () => {
+		harness = await createHarness({
+			models: [
+				{ id: "qwen3.8-27b", label: "preset" },
+				{ id: "z-lab/Qwen3.8-27B-DFlash2-GGUF:Q4_K_M", label: "hf cache · draft for qwen3.8-27b", rank: 3 },
+			],
+		});
+		const provider = harness.getModel("qwen3.8-27b")!.provider;
+		const selector = new ModelSelectorComponent(
+			createFakeTui(),
+			undefined,
+			harness.session.modelRuntime,
+			[],
+			() => {},
+			() => {},
+			"draft",
+		);
+
+		expect(listedRows(selector)).toEqual([
+			`z-lab/Qwen3.8-27B-DFlash2-GGUF:Q4_K_M · hf cache · draft for qwen3.8-27b [${provider}]`,
+		]);
+		selector.dispose();
+	});
+
+	describe("orders search matches by rank", () => {
+		// llama.cpp's entries for one preset: the preset, its model file from the cache, its draft.
+		const models = [
+			{ id: "z-lab/Qwen3.8-27B-DFlash2-GGUF:Q4_K_M", rank: 3 },
+			{ id: "unsloth/Qwen3.8-27B-GGUF:Q4_K_M", rank: 2 },
+			{ id: "bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M", rank: 1 },
+			{ id: "qwen3.8-27b" },
+			{ id: "gemma-3-12b" },
+		];
+
+		async function search(query: string): Promise<string[]> {
+			harness = await createHarness({ models });
+			const selector = new ModelSelectorComponent(
+				createFakeTui(),
+				undefined,
+				harness.session.modelRuntime,
+				[],
+				() => {},
+				() => {},
+				query,
+			);
+			const ids = listedRows(selector).map((row) => row.split(" ")[0]!);
+			selector.dispose();
+			return ids;
+		}
+
+		it("puts the lower rank first among similar matches", async () => {
+			// By score alone, the draft comes before the cached model file.
+			expect(await search("27b")).toEqual([
+				"qwen3.8-27b",
+				"unsloth/Qwen3.8-27B-GGUF:Q4_K_M",
+				"z-lab/Qwen3.8-27B-DFlash2-GGUF:Q4_K_M",
+			]);
+		});
+
+		it("keeps a clearly better match of a higher rank first", async () => {
+			// "3B" is a word in the Llama ID; the presets match only through a 3 and a later b.
+			expect((await search("3b"))[0]).toBe("bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M");
+		});
 	});
 
 	it("moves by one page with remapped selection page keys (#7629)", async () => {

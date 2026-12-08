@@ -139,4 +139,20 @@ describe("fuzzyFilter", () => {
 
 		assert.deepStrictEqual(result, [item]);
 	});
+
+	it("adds the penalty to the match score: it reorders close matches but not a clearly better one", () => {
+		const items = [
+			{ text: "qwen3.8-27b-draft", penalty: 40 },
+			{ text: "qwen3.8-27b", penalty: 0 },
+			{ text: "llama-3b", penalty: 20 },
+		];
+		const text = (item: { text: string }) => item.text;
+		const penalty = (item: { penalty: number }) => item.penalty;
+
+		// Equal scores keep the input order, so the draft comes first without a penalty.
+		assert.deepStrictEqual(fuzzyFilter(items, "qwen", text).map(text), ["qwen3.8-27b-draft", "qwen3.8-27b"]);
+		assert.deepStrictEqual(fuzzyFilter(items, "qwen", text, penalty).map(text), ["qwen3.8-27b", "qwen3.8-27b-draft"]);
+		// "3b" matches llama-3b as a word, qwen3.8-27b only through scattered letters.
+		assert.strictEqual(fuzzyFilter(items, "3b", text, penalty)[0]?.text, "llama-3b");
+	});
 });

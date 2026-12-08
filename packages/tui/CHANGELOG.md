@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added an optional `getPenalty` to `fuzzyFilter`, added to each match score to demote items among similar matches without hiding them
+
 ## [1.8.0] - 2026-12-03
 
 ### Changed
