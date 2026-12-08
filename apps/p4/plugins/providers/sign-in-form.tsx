@@ -9,14 +9,13 @@
 // progress and notes (muted lines, with their links). It hands the finished attempt's id on. An ended attempt shows
 // its message with Try again. Leaving the form while the attempt runs cancels it. The credential is never in the page.
 
-import { Button, CopyButton, Text } from "@earendil-works/elanor-react";
+import { Button, CopyButton, Input, Text } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	CheckIcon,
 	ChoiceList,
 	ChoiceRow,
-	InputRow,
 	type MakeProps,
 	RowList,
 	RowNote,
@@ -24,10 +23,11 @@ import {
 	useHeld,
 	useMessages,
 	useMessageText,
+	useNarrowViewport,
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, useEffect, useRef, useState } from "react";
+import { type ComponentType, type ReactNode, useEffect, useRef, useState } from "react";
 import {
 	type Attempt,
 	type AttemptId,
@@ -40,11 +40,15 @@ import {
 import { messages } from "./messages.ts";
 import styles from "./sign-in-form.module.css";
 
-/** What the form needs: the flow, the provider's name (its address button), and where a finished attempt goes. */
+/**
+ * What the form needs: the flow, the provider's name (its address button), and where a finished attempt goes (and,
+ * with `onUndone`, that the attempt shown is no longer a finished one: another method picked, or one started again).
+ */
 export type SignInFormProps = {
 	readonly flow: FlowName;
 	readonly providerName: string;
 	readonly onDone: (attempt: AttemptId) => void;
+	readonly onUndone?: () => void;
 };
 
 /**
@@ -65,12 +69,14 @@ export function signInMake(
 					: { kind: "ready", input: { attempt: done } },
 			),
 		);
-		return <SignInForm flow={flow} onDone={setDone} providerName={providerName} />;
+		return (
+			<SignInForm flow={flow} onDone={setDone} onUndone={() => setDone(undefined)} providerName={providerName} />
+		);
 	};
 }
 
 /** The form: see the file's head. */
-export function SignInForm({ flow, providerName, onDone }: SignInFormProps) {
+export function SignInForm({ flow, providerName, onDone, onUndone }: SignInFormProps) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const sign = useHeld(CredentialSignIn, {});
@@ -110,12 +116,15 @@ export function SignInForm({ flow, providerName, onDone }: SignInFormProps) {
 		if (mine !== undefined && mine.method === chosen && mine.status !== "ended") return;
 		action.run((ctx) => sign.start({ flow, method: chosen }, ctx));
 	}, [sign, chosen, attempt, mine, flow, action]);
+	// The finished attempt handed on last: only the one shown counts (its method the chosen one).
 	const handed = useRef<AttemptId | undefined>(undefined);
+	const finished = mine?.status === "done" && mine.method === chosen ? mine.attempt : undefined;
 	useEffect(() => {
-		if (mine?.status !== "done" || handed.current === mine.attempt) return;
-		handed.current = mine.attempt;
-		onDone(mine.attempt);
-	}, [mine, onDone]);
+		if (handed.current === finished) return;
+		handed.current = finished;
+		if (finished === undefined) onUndone?.();
+		else onDone(finished);
+	}, [finished, onDone, onUndone]);
 	if (methods === undefined) return <Text>{flows === undefined ? t("working") : t("noSignIn")}</Text>;
 	return (
 		<div className={styles.form} data-providers-sign-in={flow}>
@@ -170,7 +179,10 @@ function stepsOf(notice: Notice): number {
 	return notice.type === "auth_url" ? 1 : notice.type === "device_code" ? 2 : 0;
 }
 
-/** The attempt's steps as rows, numbered as they came: its notices, its question, its end. */
+/**
+ * The attempt's steps as rows, numbered as they came: its notices, its question, its end. A note (information, an
+ * address's instructions) the open question repeats shows once, as the question.
+ */
 function AttemptSteps({
 	attempt,
 	providerName,
@@ -184,6 +196,7 @@ function AttemptSteps({
 }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
+	const asking = attempt.status === "working" ? attempt.prompt : null;
 	// Each notice's first number, in the order they came.
 	let next = 1;
 	const firsts = attempt.notices.map((notice) => {
@@ -201,24 +214,38 @@ function AttemptSteps({
 						key={at}
 						notice={notice}
 						providerName={providerName}
+						repeated={(note) => asking !== null && repeats(note, asking.message)}
 					/>
 				))}
-				{attempt.status === "working" && attempt.prompt !== null ? (
-					<PromptRows key={attempt.prompt.prompt} n={next} onAnswer={onAnswer} prompt={attempt.prompt} />
-				) : null}
+				{asking === null ? null : <PromptRows key={asking.prompt} n={next} onAnswer={onAnswer} prompt={asking} />}
 				{attempt.status === "ended" ? (
-					<ActionRow data={{ "data-providers-retry": "" }} label={t("tryAgain")} onChoose={onRetry} />
+					<>
+						<li className={styles.note}>
+							<Text className={styles.error} role="alert">
+								{text(attempt.message)}
+							</Text>
+						</li>
+						<ActionRow data={{ "data-providers-retry": "" }} label={t("tryAgain")} onChoose={onRetry} />
+					</>
 				) : null}
 			</RowList>
-			{attempt.status === "working" && attempt.prompt === null ? <RowNote>{t("working")}</RowNote> : null}
-			{attempt.status === "done" ? <RowNote data={{ "data-providers-done": "" }}>{t("done")}</RowNote> : null}
-			{attempt.status === "ended" ? (
-				<Text className={styles.error} role="alert">
-					{text(attempt.message)}
-				</Text>
+			{/* Signing in, unless the flow's own progress says what it waits for. */}
+			{attempt.status === "working" && asking === null && attempt.notices.at(-1)?.type !== "progress" ? (
+				<RowNote>{t("working")}</RowNote>
 			) : null}
+			{attempt.status === "done" ? <RowNote data={{ "data-providers-done": "" }}>{t("done")}</RowNote> : null}
 		</div>
 	);
+}
+
+/** Whether `question` repeats `note`: the same opening words up to the first stop (".", ",", ":", ";"), any case. */
+function repeats(note: string, question: string): boolean {
+	const opening = (said: string) =>
+		said
+			.toLowerCase()
+			.split(/[.,:;!?]/)[0]
+			?.trim() ?? "";
+	return opening(note) !== "" && opening(note) === opening(question);
 }
 
 /** Opens `url` in a new tab, never navigating the page. */
@@ -226,47 +253,55 @@ function openTab(url: string): void {
 	window.open(url, "_blank", "noopener");
 }
 
+/** A muted note between the steps. */
+function NoteRow({ children }: { readonly children: ReactNode }) {
+	return (
+		<li className={styles.note}>
+			<RowNote>{children}</RowNote>
+		</li>
+	);
+}
+
 /**
- * One thing the flow told, as rows from number `first`: the provider's address (a row opening it), a device code (its
- * row with Copy, then the address's), information with its links, progress (muted lines).
+ * One thing the flow told, as rows from number `first`: the provider's address (a row opening it in a new tab, its
+ * instructions under it), a device code (its row with Copy, then the address's), information with its links, progress
+ * (muted lines). A note `repeated` by the open question is left out.
  */
 function NoticeRows({
 	notice,
 	providerName,
 	first,
+	repeated,
 }: {
 	readonly notice: Notice;
 	readonly providerName: string;
 	readonly first: number;
+	readonly repeated: (note: string) => boolean;
 }) {
 	const { t } = useMessages(messages);
 	switch (notice.type) {
 		case "info":
-			return (
-				<li className={styles.note}>
-					<RowNote>
-						{notice.message}
-						{notice.links?.map(({ url, label }) => (
-							<a className={styles.link} href={url} key={url} rel="noopener" target="_blank">
-								{label ?? url}
-							</a>
-						))}
-					</RowNote>
-				</li>
+			return repeated(notice.message) ? null : (
+				<NoteRow>
+					{notice.message}
+					{notice.links?.map(({ url, label }) => (
+						<a className={styles.link} href={url} key={url} rel="noopener" target="_blank">
+							{label ?? url}
+						</a>
+					))}
+				</NoteRow>
 			);
 		case "auth_url":
 			return (
 				<>
-					<ActionRow
+					<StepLink
 						data={{ "data-providers-open": "" }}
-						Icon={numberIcon(first)}
 						label={t("openProvider", providerName)}
-						onChoose={() => openTab(notice.url)}
+						n={first}
+						url={notice.url}
 					/>
-					{notice.instructions === undefined ? null : (
-						<li className={styles.note}>
-							<RowNote>{notice.instructions}</RowNote>
-						</li>
+					{notice.instructions === undefined || repeated(notice.instructions) ? null : (
+						<NoteRow>{notice.instructions}</NoteRow>
 					)}
 				</>
 			);
@@ -282,25 +317,54 @@ function NoticeRows({
 							</code>
 						}
 					/>
-					<ActionRow
-						Icon={numberIcon(first + 1)}
+					<StepLink
+						data={{ "data-providers-verify": "" }}
 						label={t("openProvider", providerName)}
-						onChoose={() => openTab(notice.verificationUri)}
+						n={first + 1}
+						url={notice.verificationUri}
 					/>
 				</>
 			);
 		case "progress":
-			return (
-				<li className={styles.note}>
-					<RowNote>{notice.message}</RowNote>
-				</li>
-			);
+			return <NoteRow>{notice.message}</NoteRow>;
 	}
 }
 
 /**
- * A question as rows, number `n`: a choice its options as rows (a tap answers); text, a secret (masked, with Show) or
- * a pasted code its field typed in place, Enter answering (a secret never blank).
+ * A step opening `url` in a new tab (never navigating the page): its number, its words in the link colour wrapping as
+ * long as they are, an arrow after them.
+ */
+function StepLink({
+	n,
+	label,
+	url,
+	data,
+}: {
+	readonly n: number;
+	readonly label: string;
+	readonly url: string;
+	readonly data: Readonly<Record<`data-${string}`, string>>;
+}) {
+	const StepNumber = numberIcon(n);
+	return (
+		<li className={styles.stepItem}>
+			<button className={styles.step} onClick={() => openTab(url)} type="button" {...data}>
+				<StepNumber />
+				<span className={styles.stepLabel}>
+					{label}
+					<span aria-hidden className={styles.out}>
+						↗
+					</span>
+				</span>
+			</button>
+		</li>
+	);
+}
+
+/**
+ * A question, number `n`: a choice its message then its options as rows (a tap answers); text, a secret (masked, with
+ * Show) or a pasted code one block: its message as a muted line, the field across the width, then Continue (across
+ * the width on a phone); Enter answers too (a secret never blank).
  */
 function PromptRows({
 	prompt,
@@ -312,14 +376,14 @@ function PromptRows({
 	readonly onAnswer: (prompt: PromptId, value: string) => void;
 }) {
 	const { t } = useMessages(messages);
+	const narrow = useNarrowViewport();
 	const [value, setValue] = useState("");
 	const [shown, setShown] = useState(false);
+	const StepNumber = numberIcon(n);
 	if (prompt.type === "select")
 		return (
 			<>
-				<li className={styles.note}>
-					<RowNote>{prompt.message}</RowNote>
-				</li>
+				<NoteRow>{prompt.message}</NoteRow>
 				{prompt.options.map(({ option, label, description }) => (
 					<ValueRow
 						data={{ "data-providers-option": option }}
@@ -334,16 +398,32 @@ function PromptRows({
 	const secret = prompt.type === "secret";
 	// The flow decides what a text answer may be (Copilot's blank enterprise address means github.com); a secret is
 	// never blank.
-	const answer = () => {
-		if (!secret || value.length > 0) onAnswer(prompt.prompt, value);
-	};
+	const ready = !secret || value.length > 0;
 	return (
-		<>
-			<InputRow
-				autoFocus
-				data={{ "data-providers-prompt": prompt.type }}
-				end={
-					secret ? (
+		<li className={styles.prompt} data-providers-question={prompt.type}>
+			<span className={styles.promptNumber}>
+				<StepNumber />
+			</span>
+			<form
+				className={styles.promptBody}
+				onSubmit={(event) => {
+					event.preventDefault();
+					if (ready) onAnswer(prompt.prompt, value);
+				}}
+			>
+				<Text className={styles.promptMessage}>{prompt.message}</Text>
+				<div className={styles.field}>
+					<Input
+						aria-label={prompt.message}
+						autoComplete="off"
+						autoFocus
+						data-providers-prompt={prompt.type}
+						onChange={(event) => setValue(event.currentTarget.value)}
+						placeholder={prompt.placeholder}
+						type={secret && !shown ? "password" : "text"}
+						value={value}
+					/>
+					{secret ? (
 						<Button
 							data-providers-show
 							density="compact"
@@ -353,28 +433,18 @@ function PromptRows({
 						>
 							{shown ? t("hide") : t("show")}
 						</Button>
-					) : (
-						<Button data-providers-submit density="compact" hierarchy="tertiary" onClick={answer} type="button">
-							{t("submit")}
-						</Button>
-					)
-				}
-				Icon={numberIcon(n)}
-				label={prompt.message}
-				onChange={setValue}
-				onSubmit={answer}
-				placeholder={prompt.placeholder}
-				secret={secret && !shown}
-				value={value}
-			/>
-			{secret ? (
-				<ActionRow
-					data={{ "data-providers-submit": "" }}
-					disabled={value.length === 0}
-					label={t("submit")}
-					onChoose={answer}
-				/>
-			) : null}
-		</>
+					) : null}
+				</div>
+				<Button
+					className={narrow ? styles.wide : undefined}
+					data-providers-submit
+					disabled={!ready}
+					hierarchy="secondary"
+					type="submit"
+				>
+					{t("submit")}
+				</Button>
+			</form>
+		</li>
 	);
 }
