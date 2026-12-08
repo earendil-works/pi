@@ -148,6 +148,23 @@ describe("pi 1.0's auth.json", () => {
 		);
 	});
 
+	it("takes $PI_CODING_AGENT_DIR as pi does: a leading ~ is the home, an empty value the default", async () => {
+		await loginShell({ PI_CODING_AGENT_DIR: "~/elsewhere" });
+		await authJson({ openai: { type: "api_key", key: "sk-tilde-0000" } }, join(home, "elsewhere"));
+		assert.deepEqual(
+			(await read()).map(({ key }) => key),
+			["sk-tilde-0000"],
+			"~ expanded to the shell's $HOME",
+		);
+		await loginShell({ PI_CODING_AGENT_DIR: "" });
+		await authJson({ openai: { type: "api_key", key: "sk-default-0000" } });
+		assert.deepEqual(
+			(await read()).map(({ key }) => key),
+			["sk-default-0000"],
+			"empty: ~/.pi/agent",
+		);
+	});
+
 	it("gives nothing for a missing file or a malformed one", async () => {
 		await loginShell({});
 		assert.deepEqual(await read(), [], "no auth.json");

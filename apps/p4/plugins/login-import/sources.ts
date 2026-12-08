@@ -37,10 +37,21 @@ export async function readMachine(
 		if (variable === undefined || key === undefined || key === "") continue;
 		found.push({ providerType, source: { kind: "env", machine, variable }, key });
 	}
-	const home =
-		variables.PI_CODING_AGENT_DIR ?? (variables.HOME === undefined ? undefined : `${variables.HOME}/.pi/agent`);
+	const home = agentDir(variables);
 	if (home !== undefined) found.push(...(await piLogins(env, machine, `${home}/auth.json`, providerTypes, context)));
 	return found;
+}
+
+/**
+ * Pi's agent directory as the shell's `variables` name it, by pi's rule (`getAgentDir`): `$PI_CODING_AGENT_DIR` when
+ * set and not empty, a leading `~` its `$HOME`; else `~/.pi/agent`. Unknown without a `$HOME` to place it.
+ */
+function agentDir(variables: Record<string, string>): string | undefined {
+	const set = variables.PI_CODING_AGENT_DIR;
+	const home = variables.HOME;
+	if (set === undefined || set === "") return home === undefined ? undefined : `${home}/.pi/agent`;
+	if (set === "~" || set.startsWith("~/")) return home === undefined ? undefined : `${home}${set.slice(1)}`;
+	return set;
 }
 
 /** Starts the user's login shell, interactive, with no input, running the script it gets as `$0`. */
