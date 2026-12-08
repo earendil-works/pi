@@ -9,8 +9,4 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\sdk.ps1"
-$output = & (SdkTool signtool) sign /fd SHA256 /s My /sha1 $Thumbprint $Bundle 2>&1
-if ($LASTEXITCODE) {
-  $output | Write-Host
-  throw "signtool failed ($LASTEXITCODE)"
-}
+RunSdkTool signtool @('sign', '/fd', 'SHA256', '/s', 'My', '/sha1', $Thumbprint, $Bundle)

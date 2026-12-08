@@ -24,10 +24,12 @@
 #                               C:\dev\p4-windows-package, and install it in the desktop session, for checking what
 #                               needs package identity; the version (YYYY.MMDD.HHMM.0) is HEAD's commit's UTC minute, or
 #                               now's when the app's files differ from HEAD's; with --feed, the package's channel feed
-#                               is <dir>Pi.appinstaller and its bundle <dir>Pi_<version>.msixbundle (the channel file is
-#                               written beside the bundle, to serve there), else it names none and never updates
+#                               is <dir>Pi.appinstaller and its bundle <dir>files/Pi_<version>.msixbundle, as on
+#                               dl.earendil.com (the channel file is written beside the bundle), else it names none and
+#                               never updates
 #   tools/vm package-test [--feed <https://host/dir/>] [version]
-#                               package, then the package's tests (Pi.UITests, category Package), which install the
+#                               stop the Debug build's Pi, package (with an address that never resolves unless --feed
+#                               names one), then the package's tests (Pi.UITests, category Package), which install the
 #                               bundle and remove it at their end
 #   tools/vm measure [rid] [n]  publish, then size, and on the stand-in's page and on a blank page (tools/blank.html)
 #                               time to the page shown and settled memory of the published app (n launches after a
@@ -329,25 +331,22 @@ Start-Sleep 2; Get-Process Pi | Select-Object Id, SessionId | Format-Table -Auto
 # tests are package-test's.
 ui_test() {
 	build
-	run_ui_tests "TestCategory!=Package${1:+&($1)}" "'PI_APP=' + $EXE"
+	run_ui_tests "TestCategory!=Package${1:+&($1)}" "('PI_APP=' + $EXE)"
 }
 
-# Builds the UI tests and runs those the filter $1 selects in the desktop session, with the environment $2 (a PowerShell
-# expression of desktop-run.ps1's -Env, after $ARCH). The lock is handed to the tests: from the call that queues them
-# on, this command no longer releases it (its trap is disarmed before that call), and the tests release it at their own
-# end (tools/ui-test.ps1). The handoff is taken only from this run's own lock; a call cut off on the way leaves the lock
-# held, to remove by hand.
+# Builds the UI tests and runs those the filter $1 selects in the desktop session, with the environment $2 (a
+# comma-separated list of PowerShell expressions, each a NAME=value of desktop-run.ps1's -Env, after $ARCH; one with an
+# operator in parentheses). The filter goes as data (Base64, PI_TEST_FILTER_BASE64), never
+# as PowerShell source. The tests take the lock over from this run when they start and release it when they end
+# (tools/lock.ps1), also when this command was cut off meanwhile; if they never start, this run's exit releases it.
 run_ui_tests() {
 	ps "Set-Location '$REMOTE'; $ARCH
 & '$DOTNET' build Pi.UITests\\Pi.UITests.csproj -c Debug -p:Platform=\$platform -v:minimal -nologo
 if (\$LASTEXITCODE) { exit \$LASTEXITCODE }"
-	trap - EXIT
 	ps "Set-Location '$REMOTE'; $ARCH
-if ((Get-Content '$LOCK' -ErrorAction SilentlyContinue) -ne '$LOCK_ID') { Write-Error '$cmd: the lock is no longer this run''s' }
-Set-Content -NoNewline -Path '$LOCK' -Value '$LOCK_ID-tests'
-\$arguments = 'test Pi.UITests\\Pi.UITests.csproj --no-build -p:Platform=' + \$platform + ' -v:minimal -nologo --logger console;verbosity=normal --filter $1'
-\$run = '-NoProfile -ExecutionPolicy Bypass -File \"$REMOTE\\tools\\ui-test.ps1\" -DotNet \"$DOTNET\" -Lock \"$LOCK\" -LockId $LOCK_ID-tests -Arguments \"' + \$arguments + '\"'
-C:\\Tools\\desktop-run.ps1 -Exe powershell.exe -Arguments \$run -WorkingDirectory '$REMOTE' -Env ($2) -Wait -TimeoutSec 900
+\$run = '-NoProfile -ExecutionPolicy Bypass -File \"$REMOTE\\tools\\ui-test.ps1\" -DotNet \"$DOTNET\" -Platform ' + \$platform + ' -Lock \"$LOCK\" -RunId $LOCK_ID'
+\$environment = @('PI_TEST_FILTER_BASE64=$(printf '%s' "$1" | base64 | tr -d '\n')', $2)
+C:\\Tools\\desktop-run.ps1 -Exe powershell.exe -Arguments \$run -WorkingDirectory '$REMOTE' -Env \$environment -Wait -TimeoutSec 900
 exit \$LASTEXITCODE"
 }
 
@@ -387,7 +386,8 @@ check_rid() {
 }
 
 # The VM's checkout and published app, held by one run at a time (its id inside, LOCK_ID while this run holds it): a
-# command that syncs, stops or traces the Debug build's Pi (run, stop and trace too), a publish or a measure.
+# command that syncs, stops or traces the Debug build's Pi (run, stop and trace too), a publish, a package or a
+# measure. The UI tests and a package's install take it over while they run (tools/lock.ps1).
 LOCK="$PUBLISH.lock"
 LOCK_ID=''
 
@@ -458,7 +458,7 @@ if (-not (Test-Path ('Cert:\\LocalMachine\\TrustedPeople\\' + \$cert.Thumbprint)
 
 # The package's version, YYYY.MMDD.HHMM.0 (ERNDL-1219): HEAD's commit's UTC minute, as a CI build takes it, or now's
 # when the app's files (or the fixture's the build takes) differ from HEAD's, so that a package of edits is newer.
-# MSIX's parts are numbers: no leading zeros (09:05 on 8 January is 2026.108.905.0).
+# MSIX's parts are numbers: no leading zeros (09:05 on 8 January 2027 is 2027.108.905.0).
 package_version() {
 	local stamp year month day hour minute
 	if git -C "$APP" diff --quiet HEAD -- . "$FIXTURE" &&
@@ -472,42 +472,68 @@ package_version() {
 }
 
 # Publishes both architectures and packs them into the bundle $PACKAGE\Pi_<version>.msixbundle, signed with the VM's
-# test certificate, with the channel feed --feed names; leaves BUNDLE naming it. Run while this run holds the lock.
+# test certificate; with --feed <dir>, the channel's feed is <dir>Pi.appinstaller and the bundle
+# <dir>files/Pi_<version>.msixbundle, dl.earendil.com's layout (ERNDL-1608). Leaves BUNDLE and FEED (the directory,
+# empty without one). Run while this run holds the lock.
 package() {
-	local version='' feed=''
+	local version=''
+	FEED=''
 	while [ $# -gt 0 ]; do
 		case $1 in
-			--feed) feed=${2:-}; shift 2 || { echo "package: --feed needs an address" >&2; exit 2; } ;;
-			*) version=$1; shift ;;
+			--feed)
+				[ $# -ge 2 ] || { echo "package: --feed needs an address" >&2; exit 2; }
+				FEED=$2
+				shift 2 ;;
+			*)
+				[ -z "$version" ] || { echo "package: one version at most" >&2; exit 2; }
+				version=$1
+				shift ;;
 		esac
 	done
-	# Into PowerShell's single quotes: no quote, no space.
-	if [ -n "$feed" ] && ! [[ $feed =~ ^https://[^\'[:space:]]+/$ ]]; then
-		echo "package: --feed is an HTTPS address ending in /" >&2
+	# HTTPS (the app takes no other feed, ERNDL-1388), a directory, no query or fragment; plain ASCII without quotes,
+	# so it is safe in PowerShell's single quotes.
+	if [ -n "$FEED" ] &&
+		! [[ $FEED =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~%!\$\&\(\)*+,\;=:@-]+)*/$ ]]; then
+		echo "package: --feed is an HTTPS directory address ending in / (no query, no fragment)" >&2
 		exit 2
 	fi
-	if [ -z "$version" ]; then
-		version=$(package_version)
-	elif ! [[ $version =~ ^[0-9]+(\.[0-9]+){3}$ ]]; then
-		echo "package: a version is four numbers, YYYY.MMDD.HHMM.0" >&2
+	[ -n "$version" ] || version=$(package_version)
+	# As pack.ps1 checks it fully, the shape only, before the publishes it would waste.
+	if ! [[ $version =~ ^[0-9]{4}\.[1-9][0-9]{2,3}\.(0|[1-9][0-9]{0,3})\.0$ ]]; then
+		echo "package: a version is YYYY.MMDD.HHMM.0, its parts without leading zeros" >&2
 		exit 2
 	fi
-	echo "== version $version"
+	echo "== version $version${FEED:+, feed ${FEED}Pi.appinstaller}"
 	sync
 	publish_synced win-arm64
 	publish_synced win-x64
 	BUNDLE="$PACKAGE\\Pi_$version.msixbundle"
-	local channel=''
-	[ -z "$feed" ] || channel=" -FeedUri '${feed}Pi.appinstaller' -BundleUri '${feed}Pi_$version.msixbundle'"
 	ps "$TEST_CERTIFICATE
-& '$REMOTE\\Package\\pack.ps1' -Publish '$PUBLISH\\win-arm64', '$PUBLISH\\win-x64' -Version '$version' -Publisher \$cert.Subject -Out '$PACKAGE'$channel
+\$channel = @{}
+if ('$FEED') { \$channel = @{ FeedUri = '${FEED}Pi.appinstaller'; BundleUri = '${FEED}files/Pi_$version.msixbundle' } }
+& '$REMOTE\\Package\\pack.ps1' -Publish '$PUBLISH\\win-arm64', '$PUBLISH\\win-x64' -Version '$version' -Publisher \$cert.Subject -Out '$PACKAGE' @channel
 & '$REMOTE\\Package\\sign.ps1' -Bundle '$BUNDLE' -Thumbprint \$cert.Thumbprint"
 }
 
-# Installs the bundle in the desktop session, as the person would (tools/install-package.ps1).
+# Installs the bundle in the desktop session, as the person would (tools/install-package.ps1), which holds the lock
+# while it runs, as the UI tests do (run_ui_tests).
 install_package() {
-	ps "C:\\Tools\\desktop-run.ps1 -Exe powershell.exe -Arguments '-NoProfile -ExecutionPolicy Bypass -File $REMOTE\\tools\\install-package.ps1 -Bundle $BUNDLE' -Wait -TimeoutSec 600
+	ps "C:\\Tools\\desktop-run.ps1 -Exe powershell.exe -Arguments '-NoProfile -ExecutionPolicy Bypass -File $REMOTE\\tools\\install-package.ps1 -Bundle $BUNDLE -Lock $LOCK -RunId $LOCK_ID' -Wait -TimeoutSec 600
 exit \$LASTEXITCODE"
+}
+
+# The feed package-test packs with unless --feed names one: a name that never resolves, so the package's updater
+# (ERNDL-1388) finds no update while the tests run.
+TEST_FEED='https://feed.invalid/pi-windows-dev/test/'
+
+# package, then the package's tests (category Package) on its bundle and feed; the Debug build's Pi is stopped first
+# (its WebView2 holds the data folder the tests move aside).
+package_test() {
+	local feed=()
+	[[ " $* " == *" --feed "* ]] || feed=(--feed "$TEST_FEED")
+	stop
+	package ${feed[@]+"${feed[@]}"} "$@"
+	run_ui_tests "TestCategory=Package" "'PI_BUNDLE=$BUNDLE', 'PI_FEED=$FEED'"
 }
 
 # Size, start and memory of the published app (Release, Native AOT), on the stand-in's page and on a blank page that
@@ -625,7 +651,7 @@ tunnel_up() {
 cmd=${1:-}
 shift || true
 case "$cmd" in
-	""|help|-h|--help) sed -n '2,56p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	""|help|-h|--help) sed -n '2,58p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	format) [ $# -eq 0 ] || [ "$*" = "--check" ] || { echo "usage: tools/vm format [--check]" >&2; exit 2; } ;;
 esac
 resolve_target
@@ -642,7 +668,7 @@ case "$cmd" in
 	stop) stop ;;
 	publish) check_rid "${1:-}"; lock publish; publish "${1:-}"; unlock ;;
 	package) lock package; package "$@"; install_package; unlock ;;
-	package-test) lock package-test; package "$@"; run_ui_tests "TestCategory=Package" "'PI_BUNDLE=$BUNDLE'" ;;
+	package-test) lock package-test; package_test "$@" ;;
 	measure) measure "${1:-}" "${2:-}" ;;
 	shot) shot "${1:-}" ;;
 	page-shot) tunnel; node "$HERE/cdp.mjs" "$DEVTOOLS_MAC" screenshot "${1:-/tmp/win11-page.png}" ;;

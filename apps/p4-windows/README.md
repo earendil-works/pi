@@ -80,8 +80,9 @@ Under QEMU, WebView2 renders on the CPU, so numbers need Parallels (with its GPU
 catches more without a GPU (QEMU), where the window's first frames come late.
 
 On a Windows PC, the same from the folder: `dotnet build Pi\Pi.csproj -r win-x64 -p:Platform=x64`, `dotnet test
-Pi.Core.Tests`, and with `PI_APP` naming the built `Pi.exe`, `dotnet test Pi.UITests` on the desktop (`tools/vm` passes
-`-p:Platform` there only to keep the VM's builds apart);
+Pi.Core.Tests`, and with `PI_APP` naming the built `Pi.exe`, `dotnet test Pi.UITests --filter TestCategory!=Package`
+on the desktop (the package's tests install and remove packages: `tools/vm package-test`; `tools/vm` passes
+`-p:Platform` only to keep the VM's builds apart);
 `dotnet publish Pi\Pi.csproj -c Release -r win-x64 -p:Platform=x64` for the Native AOT build (with the MSVC Build
 Tools). `Pi.Core` has no Windows dependency, so its tests should run with any .NET 10 SDK (`dotnet test
 Pi.Core.Tests`); only Windows ran them so far: the Macs this was built on have no .NET SDK.
@@ -165,12 +166,16 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   Each launch has a WebView2 user data folder of its own, removed afterwards. The tests change Windows settings for
   their run (light or dark, animation effects, text size) and put them back, also when they fail; a run killed at
   `tools/vm`'s timeout leaves them changed.
-- **The package** (`PackageTests.cs`, category Package, `tools/vm package-test` on the bundle `PI_BUNDLE` names; the
-  other commands leave them out): the bundle installs for the person with the desktop session's limited token, as
-  "Pi" by Earendil Inc. (the signer's CN and the manifest's publisher name); launched from its AUMID on a PC where Pi
-  never ran (the data folder moved aside and put back), it shows its page and writes its data to
+- **The package** (`PackageTests.cs`, category Package, `tools/vm package-test` on the bundle `PI_BUNDLE` names,
+  packed with the feed `PI_FEED`; the other commands leave them out): the bundle holds x64 and ARM64 and installs
+  this PC's, for the person with the desktop session's limited token, as "Pi" by Earendil Inc. (the signer's CN and
+  the manifest's publisher name); the package carries its channel's `Pi.appinstaller`, naming the feed and this very
+  bundle; launched from its AUMID on a PC where Pi never ran, it shows its page and writes its data to
   `%LocalAppData%\Earendil.PiDev`, nothing to the package's `LocalCache` (mutation-checked: `packagedClassicApp` fails
-  it). The tests remove any `Earendil.PiDev` installed before, and the bundle's package at their end.
+  it). The tests touch only packages of the bundle's family (its name and signer: a release-signed `Earendil.PiDev`
+  stays), remove those installed before and the bundle's at their end. The person's data folder waits at
+  `%LocalAppData%\Earendil.PiDev.package-test` while the data test runs; a run killed meanwhile leaves it there, and
+  the next run puts it back (or names both folders, when the app made a new one since).
 - **By hand, at sign-off,** with a GPU: Snap Layouts on hover; F11 in and out; light and dark, the caption glyphs
   included; no flash and no jump while loading; 100, 150 and 200 % scaling and moving between screens; the text size
   changed while the app runs; copy and paste, F5, DevTools (F12) in a Release build; x64 on a PC.
@@ -193,7 +198,9 @@ by Earendil Inc. Development builds stay unpackaged, with the same data folder.
   manifest, the logos and a `resources.pri` that indexes the logos and `Pi.pri` together, in `Pi.pri`'s place (a
   `resources.pri` of the logos alone beside `Pi.pri` crashed the app at start: WinUI then read only that one); then
   `makeappx pack` and `makeappx bundle`. Unsigned: only the bundle is signed (measured: the packages in it need no
-  signatures).
+  signatures). It refuses a version that is not a UTC minute before any work, empties its output folder or fails (a
+  file left from an earlier run is never packed again), writes the channel's file beside the bundle only once the
+  bundle is made, and leaves the templates' comments out of what it writes.
 - `Package/sign.ps1`: signs the bundle, the one step that changes when Earendil Inc.'s certificate exists (ERNDL-1327:
   Artifact Signing). Today it signs with a certificate in the user's store.
 - The channel's App Installer file (template `Package/Pi.appinstaller`): given the channel's addresses (`-FeedUri`,
@@ -203,7 +210,8 @@ by Earendil Inc. Development builds stay unpackaged, with the same data folder.
   the channel comes with the build. Without them the package names no feed and never updates (a development
   package). No update settings in it: the app drives its updates.
 - `Package/sdk.ps1`: makeappx, makepri and signtool come from the `Microsoft.Windows.SDK.BuildTools` package
-  `Pi.csproj` pins, so every machine packs with the same tools, Windows SDK installed or not.
+  `Pi.csproj` pins, found where Pi's last restore put it (`project.assets.json`), so every machine packs with the same
+  tools, Windows SDK installed or not; a tool's output, stderr included, is shown when it fails.
 - `Package/logos.sh` makes `Package/Assets` from p4-mac's logo: each logo at scale 100, 200 and 400, the app list's at
   every target size, plated, unplated and light unplated, as Microsoft's app icon guide asks (without the unplated
   ones the taskbar puts the icon on an accent-coloured plate).
@@ -213,7 +221,7 @@ by Earendil Inc. Development builds stay unpackaged, with the same data folder.
 - `tools/vm package` signs with the VM's test certificate (`CN=Earendil Inc., O=Earendil Inc. (test signing), C=US`),
   made at the first run and trusted by that VM only (Trusted People). Its CN is the real one's, because App Installer
   names the publisher by the signer's CN; its O keeps its packages a different identity from the real ones.
-- Sizes (ARM64 VM, 2026-12-08): 25.8 MB per architecture, 51.7 MB the bundle of both.
+- Sizes (ARM64 VM, 2026-12-08): 25.8 MB ARM64, 25.9 MB x64, 51.7 MB the bundle of both.
 
 ## Known limits
 
@@ -320,11 +328,12 @@ by Earendil Inc. Development builds stay unpackaged, with the same data folder.
   -gravity center -extent 256x256 -define icon:auto-resize=256,64,48,40,32,24,20,16 Pi/Assets/Pi.ico`.
 - `Pi.UITests/`: the UI tests, their driver (`PiApp.cs`), their DevTools client (`DevTools.cs`) and the stand-in page
   as they read it (`StandIn.cs`).
-- `tools/`: the dev loop (`vm`), what `setup` installs in Windows (`guest/`), the UI tests' run in the desktop session,
-  which releases the VM's lock when they end (`ui-test.ps1`), Windows input by hand (`input.ps1`; the UI tests do the
+- `tools/`: the dev loop (`vm`), what `setup` installs in Windows (`guest/`), the UI tests' run in the desktop session
+  (`ui-test.ps1`) and the install of a test package (`install-package.ps1`), each holding the VM's lock while it runs
+  (`lock.ps1`), Windows input by hand (`input.ps1`; the UI tests do the
   same in C#), the DevTools client (`cdp.mjs`) and the measurements (`measure.ps1`: the time to the page shown through
   UI Automation, the memory once settled, as the macOS app's; and `blank.html`, the blank page `measure` puts in place
-  of the stand-in's page in the published folder), and the install of a test package (`install-package.ps1`).
+  of the stand-in's page in the published folder).
 - `Package/`: the MSIX package (above, "The package").
 - The app's data, WebView2's user data folder among it, is under `%LocalAppData%\Earendil.PiDev\`, the development
   name of every build today (local builds, CI nightly and stable); the later production app takes `Earendil.Pi`

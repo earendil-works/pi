@@ -1,10 +1,12 @@
-// The app under test, driven as a person would: launched from `PI_APP`, read through UI Automation (FlaUI: the cover's
-// `loading`, and the stand-in page's control, which WebView2 gives UI Automation; what the page shows: StandIn.cs), and
-// moved with real input (SendInput through FlaUI) and Windows' own hit test (WM_NCHITTEST). Points are the client
-// area's DIPs; the test process is per-monitor DPI aware, so what it gets from Windows is physical pixels. Each launch
-// has a WebView2 user data folder of its own (WebView2's own variable, which overrides the app's folder), removed once
-// the app ended: no two launches share a browser, and the developer's own stays as it is (Astra, review round 1). A
-// launch owns its process from the start: one whose window never comes is ended all the same.
+// The app under test, driven as a person would: launched from `PI_APP` (or, installed as a package, from its AUMID),
+// read through UI Automation (FlaUI: the cover's `loading`, and the stand-in page's control, which WebView2 gives UI
+// Automation; what the page shows: StandIn.cs), and moved with real input (SendInput through FlaUI) and Windows' own
+// hit test (WM_NCHITTEST). Points are the client area's DIPs; the test process is per-monitor DPI aware, so what it
+// gets from Windows is physical pixels. Each launch has a WebView2 user data folder of its own (WebView2's own
+// variable, which overrides the app's folder), removed once the app ended: no two launches share a browser, and the
+// developer's own stays as it is (Astra, review round 1); a package launched from its AUMID gets none of the test's
+// environment and uses the app's own folder. A launch owns its process from the start: one whose window never comes is
+// ended all the same.
 using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
@@ -32,7 +34,8 @@ sealed partial class PiApp : IDisposable
 	readonly Application app;
 	readonly UIA3Automation automation;
 	/// <summary>
-	/// The WebView2 user data folder of this launch's own, removed with it; none when the test owns it.
+	/// The WebView2 user data folder of this launch's own, removed with it; none when the test owns it, or for a package
+	/// launched from its AUMID (the app's own folder).
 	/// </summary>
 	readonly string? data;
 

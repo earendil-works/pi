@@ -27,36 +27,56 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\sdk.ps1"
-$makeappx = SdkTool makeappx
-$makepri = SdkTool makepri
-
-Remove-Item -Recurse -Force $Out -ErrorAction SilentlyContinue
-$packages = New-Item -ItemType Directory -Force (Join-Path $Out 'packages')
-$work = New-Item -ItemType Directory -Force (Join-Path $Out 'work')
-
-# Runs an SDK tool, its output shown only when it fails (makeappx lists every file it packs).
-function Run([string]$Tool, [string[]]$Arguments) {
-  $output = & $Tool @Arguments 2>&1
-  if ($LASTEXITCODE) {
-    $output | Write-Host
-    throw "$(Split-Path -Leaf $Tool) failed ($LASTEXITCODE)"
-  }
+$withFeed = $PSCmdlet.ParameterSetName -eq 'Feed'
+# The version is a UTC minute (ERNDL-1219), its parts written as numbers: anything else is refused before any work
+# (makeappx would take 0.0.0.0 for the bundle as "now", and a later build could carry a lower version).
+if ($Version -notmatch '^(\d{4})\.([1-9]\d{2,3})\.(0|[1-9]\d{0,3})\.0$') {
+  throw "not a YYYY.MMDD.HHMM.0 version: $Version"
 }
+$year, $day, $minute = [int]$Matches[1], [int]$Matches[2], [int]$Matches[3]
+try {
+  [void][datetime]::new($year, [math]::Floor($day / 100), $day % 100, [math]::Floor($minute / 100), $minute % 100, 0)
+} catch {
+  throw "not a UTC minute: $Version"
+}
+# Full paths: .NET's calls (ReadAllBytes, Save) resolve a relative one against the process's folder, not PowerShell's.
+$Publish = @($Publish | ForEach-Object { (Resolve-Path -LiteralPath $_).ProviderPath })
+$Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
+
+# A file left from an earlier run (one held open, say) is never packed again: removing it fails the run.
+if (Test-Path -LiteralPath $Out) { Remove-Item -Recurse -Force -LiteralPath $Out }
+$packages = New-Item -ItemType Directory (Join-Path $Out 'packages')
+$work = New-Item -ItemType Directory (Join-Path $Out 'work')
 
 # The architecture of the program at Path, from its PE header's machine field.
 function Architecture([string]$Path) {
-  $bytes = [IO.File]::ReadAllBytes($Path)
-  $header = [BitConverter]::ToInt32($bytes, 0x3C)
-  switch ([BitConverter]::ToUInt16($bytes, $header + 4)) {
+  $file = [IO.File]::OpenRead($Path)
+  try {
+    $reader = New-Object IO.BinaryReader $file
+    $file.Position = 0x3C
+    $file.Position = $reader.ReadInt32() + 4
+    $machine = $reader.ReadUInt16()
+  } finally {
+    $file.Dispose()
+  }
+  switch ($machine) {
     0x8664 { 'x64' }
     0xAA64 { 'arm64' }
     default { throw "$Path is for neither x64 nor ARM64" }
   }
 }
 
+# A template of this folder with its comments left out: they are notes for this repository, not for every installed
+# package's manifest or the feed dl.earendil.com serves byte for byte.
+function Template([string]$Name) {
+  $document = [xml](Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot $Name))
+  foreach ($comment in @($document.SelectNodes('//comment()'))) { [void]$comment.ParentNode.RemoveChild($comment) }
+  $document
+}
+
 # The manifest for one architecture: the template with the identity this build gives it.
 function Manifest([string]$Architecture, [string]$Path) {
-  $manifest = [xml](Get-Content -Raw (Join-Path $PSScriptRoot 'AppxManifest.xml'))
+  $manifest = Template 'AppxManifest.xml'
   $identity = $manifest.Package.Identity
   $identity.Publisher = $Publisher
   $identity.Version = $Version
@@ -65,42 +85,47 @@ function Manifest([string]$Architecture, [string]$Path) {
 }
 
 # The channel's App Installer file: the template with the feed's address and this bundle's identity and address.
-if ($PSCmdlet.ParameterSetName -eq 'Feed') {
-  $feed = [xml](Get-Content -Raw (Join-Path $PSScriptRoot 'Pi.appinstaller'))
-  $feed.AppInstaller.Uri = $FeedUri
-  $feed.AppInstaller.Version = $Version
-  $main = $feed.AppInstaller.MainBundle
-  $main.Name = ([xml](Get-Content -Raw (Join-Path $PSScriptRoot 'AppxManifest.xml'))).Package.Identity.Name
+$feed = Join-Path $work 'Pi.appinstaller'
+if ($withFeed) {
+  $installer = Template 'Pi.appinstaller'
+  $installer.AppInstaller.Uri = $FeedUri
+  $installer.AppInstaller.Version = $Version
+  $main = $installer.AppInstaller.MainBundle
+  $main.Name = (Template 'AppxManifest.xml').Package.Identity.Name
   $main.Publisher = $Publisher
   $main.Version = $Version
   $main.Uri = $BundleUri
-  $feed.Save((Join-Path $Out 'Pi.appinstaller'))
+  $installer.Save($feed)
 }
 
 # MakePri's default configuration: the folder indexer takes the logos with their qualifiers, the PRI indexer Pi.pri.
-Run $makepri @('createconfig', '/cf', "$work\priconfig.xml", '/dq', 'en-US', '/pv', '10.0.0', '/o')
+RunSdkTool makepri @('createconfig', '/cf', "$work\priconfig.xml", '/dq', 'en-US', '/pv', '10.0.0', '/o')
 
 foreach ($folder in $Publish) {
   $arch = Architecture (Join-Path $folder 'Pi.exe')
   $layout = Join-Path $work $arch
-  Copy-Item -Recurse $folder $layout
-  Get-ChildItem -Recurse -Filter *.pdb $layout | Remove-Item
+  # A second folder of the same architecture would be copied into the first's layout.
+  if (Test-Path -LiteralPath $layout) { throw "two publish folders for $arch" }
+  Copy-Item -Recurse -LiteralPath $folder $layout
+  Get-ChildItem -Recurse -Filter *.pdb -LiteralPath $layout | Remove-Item
   Copy-Item -Recurse -Force (Join-Path $PSScriptRoot 'Assets\*') (New-Item -ItemType Directory -Force "$layout\Assets")
   Manifest $arch (Join-Path $layout 'AppxManifest.xml')
-  if ($feed) { Copy-Item (Join-Path $Out 'Pi.appinstaller') $layout }
+  if ($withFeed) { Copy-Item -LiteralPath $feed $layout }
   # Indexed from a folder of their own: the layout's other files (the languages' .mui folders among them) are no
   # resources of the package.
   $index = New-Item -ItemType Directory (Join-Path $work "index-$arch")
   Copy-Item -Recurse (Join-Path $PSScriptRoot 'Assets') $index
-  Move-Item "$layout\Pi.pri" $index
-  Run $makepri @('new', '/pr', $index, '/cf', "$work\priconfig.xml", '/mn', "$layout\AppxManifest.xml",
+  Move-Item -LiteralPath "$layout\Pi.pri" $index
+  RunSdkTool makepri @('new', '/pr', $index, '/cf', "$work\priconfig.xml", '/mn', "$layout\AppxManifest.xml",
     '/of', "$layout\resources.pri", '/o')
-  Run $makeappx @('pack', '/o', '/d', $layout, '/p', (Join-Path $packages "Pi_$($Version)_$arch.msix"))
+  RunSdkTool makeappx @('pack', '/o', '/d', $layout, '/p', (Join-Path $packages "Pi_$($Version)_$arch.msix"))
 }
 $bundle = Join-Path $Out "Pi_$Version.msixbundle"
-Run $makeappx @('bundle', '/o', '/d', $packages, '/p', $bundle, '/bv', $Version)
-Remove-Item -Recurse -Force $work
+RunSdkTool makeappx @('bundle', '/o', '/d', $packages, '/p', $bundle, '/bv', $Version)
+# The feed beside the bundle only once the bundle is there: a run that failed leaves no feed to publish.
+if ($withFeed) { Move-Item -LiteralPath $feed $Out }
+Remove-Item -Recurse -Force -LiteralPath $work
 
-foreach ($file in @(Get-ChildItem $packages) + @(Get-Item $bundle)) {
+foreach ($file in @(Get-ChildItem -LiteralPath $packages) + @(Get-Item -LiteralPath $bundle)) {
   '{0} {1:N1} MB' -f $file.Name, ($file.Length / 1MB)
 }
