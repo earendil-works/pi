@@ -345,6 +345,33 @@ describe("the process's Chromium", { skip: BROWSER_SKIP }, () => {
 		assert.match(output, /just before the file's end: refused: Browser: the file's tests ended/);
 	});
 
+	// Opus, ERNDL-1587 follow-up: a wrapper that exited at once on SIGTERM left Chromium writing its profile again for up
+	// to a second after the driver removed it (chromium-docker's shell, 2026-12-08).
+	it("has a CHROMIUM_BIN that exits only once its Chromium did: nothing answers on its port after a SIGTERM", async (t) => {
+		const dir = await mkdtemp(join(tmpdir(), "p4-chromium-bin-"));
+		const child = spawn(
+			process.env.CHROMIUM_BIN!,
+			["--headless=new", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "about:blank"],
+			{ stdio: "ignore", signal: t.signal },
+		);
+		child.on("error", () => {});
+		const exited = once(child, "exit");
+		try {
+			const port = await eventually(
+				() => readFile(join(dir, "DevToolsActivePort"), "utf8").catch(() => ""),
+				(text) => text.includes("\n"),
+			);
+			const version = `http://127.0.0.1:${port.split("\n")[0]}/json/version`;
+			assert.equal((await fetch(version)).status, 200, "Chromium answers on its port");
+			child.kill("SIGTERM");
+			await exited;
+			await assert.rejects(fetch(version), "its Chromium ended with it");
+		} finally {
+			child.kill("SIGKILL");
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
+
 	it("ends the file's Chromium when it never answers the close: the stop's signals, the profile removed", async (t) => {
 		await launching(async (launches) => {
 			let frozen: number | undefined;

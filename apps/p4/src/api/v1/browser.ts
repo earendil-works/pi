@@ -16,7 +16,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, afterEach, type TestContext } from "node:test";
 
-/** The Chromium binary the tests use, or `undefined`. */
+/**
+ * The Chromium binary the tests use, or `undefined`: Chromium, or a wrapper that exits only once its Chromium did (it
+ * passes a SIGTERM on and waits), so a profile removed after its exit stays removed.
+ */
 export const CHROMIUM = process.env.CHROMIUM_BIN;
 
 /** Why the browser tests are skipped, or `false` when they were asked for and have a Chromium. */
@@ -536,6 +539,11 @@ class Chromium {
 	static async start(): Promise<Chromium> {
 		if (CHROMIUM === undefined) throw new Error("Browser: no CHROMIUM_BIN");
 		const profile = await mkdtemp(join(tmpdir(), "p4-browser-"));
+		// The file's tests may have ended while the profile was made: no process starts that nothing would close.
+		if (fileEnd.signal.aborted) {
+			await rm(profile, { recursive: true, force: true });
+			throw fileEnd.signal.reason;
+		}
 		const child = spawn(
 			CHROMIUM,
 			[

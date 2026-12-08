@@ -5,10 +5,12 @@
 import { after } from "node:test";
 
 /** What runs in the hook, if anything. */
-let action: (() => void) | undefined;
+let action: (() => Promise<void>) | undefined;
 
-/** Runs `run` in the root `after` hook registered before the driver's: just before the file's end. */
-export function justBeforeFileEnd(run: () => void): void {
+/**
+ * Runs `run` in the root `after` hook registered before the driver's: just before the file's end, which waits for it.
+ */
+export function justBeforeFileEnd(run: () => Promise<void>): void {
 	action = run;
 }
 
