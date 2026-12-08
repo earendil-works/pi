@@ -36,5 +36,12 @@ export const messages = filesPlugin.messages({
 		unreachable: "This machine can't be reached now.",
 		/** A machine's failure, in its own words. */
 		failed: (detail: string) => `The machine said: ${detail}`,
+		// The pickers' (ERNDL-1438).
+		pickFolder: "Pick a folder",
+		pickFile: "Pick a file",
+		useFolder: "Use this folder",
+		home: "Home",
+		noFolders: "No folders here.",
+		browse: "Browse",
 	},
 });

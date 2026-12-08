@@ -1,0 +1,29 @@
+/* The pickers' look (picker.tsx): the path line wraps; the rows are full-width tertiary buttons, their names left
+   aligned and cut at the end (the sheet's body scrolls). */
+
+.crumbs {
+	min-inline-size: 0;
+}
+
+.rows {
+	display: flex;
+	flex-direction: column;
+}
+
+/* Two classes: above Elanor's own button rules. */
+.rows > .row {
+	justify-content: flex-start;
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+.name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	text-align: start;
+}
+
+.separator {
+	color: var(--semantic-color-text-secondary);
+}

@@ -2,8 +2,8 @@
 // people only, Pi's data folder refused and left out (in any spelling), a download's address signed in as the caller, a
 // start without a location, a folder's order and pages, what reads as text, a download ended when Use goes, a tool
 // card's path placed in the session's location, and the upload's rules (ended when Use goes, its temp file removed,
-// its name checked, a replace asked first). Its pane case needs `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`. Run by
-// hand (through `heavy.sh test`), not by `npm test`:
+// its name checked, a replace asked first), and the pickers' (ERNDL-1438). Its pane and picker cases need
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`. Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/files/test/mutations.ts [--rule=<rule>...]
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -15,6 +15,7 @@ const PLACES = [`${F}/test/places.test.ts`];
 const SPOT = [`${F}/test/spot.test.ts`];
 const UPLOAD = [`${F}/test/upload.test.ts`];
 const TRANSFER = [`${F}/test/transfer.test.ts`];
+const PICKER = [`${F}/test/picker.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -234,6 +235,54 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "request.body()",
 		tests: UPLOAD,
 		fails: "a 2 MiB upload is taken",
+	},
+	{
+		rule: "ERNDL-1438: the folder picker lists only folders",
+		file: `${F}/picker.tsx`,
+		find: 'const rows = page.entries.filter((row) => row.kind === "directory");',
+		replace: "const rows = page.entries;",
+		tests: PICKER,
+		fails: "no file in the folder picker",
+	},
+	{
+		rule: "ERNDL-1438: the folder picker reads no page past the folders",
+		file: `${F}/picker.tsx`,
+		find: "page.next === undefined || !page.next.folder ?",
+		replace: "page.next === undefined ?",
+		tests: PICKER,
+		fails: "no More once the folders ended",
+	},
+	{
+		rule: "ERNDL-1438: the file picker picks a file by a tap",
+		file: `${F}/picker.tsx`,
+		find: 'if (pick === "file" && row.kind === "file") return onPick(row.path);',
+		replace: "",
+		tests: PICKER,
+		fails: "the file picker picks a file by a tap",
+	},
+	{
+		rule: "ERNDL-1438: the folder picker picks the folder shown",
+		file: `${F}/picker.tsx`,
+		find: 'onClick={() => (shown.kind === "listed" ? onPick(shown.folder) : undefined)}',
+		replace: "onClick={() => undefined}",
+		tests: PICKER,
+		fails: "the folder shown is picked",
+	},
+	{
+		rule: "ERNDL-1438: a start is resolved before it is shown and picked",
+		file: `${F}/picker.tsx`,
+		find: 'setPlace({ kind: "at", folder: resolved.path });',
+		replace: 'setPlace({ kind: "at", folder: place.path });',
+		tests: PICKER,
+		fails: "the folder shown is resolved",
+	},
+	{
+		rule: "ERNDL-1438: an answer after the picker closed is dropped",
+		file: `${F}/picker.tsx`,
+		find: "(target) => {\n\t\t\t\t\tif (asked.current !== at) return;",
+		replace: "(target) => {",
+		tests: PICKER,
+		fails: "a late answer picks nothing",
 	},
 ];
 

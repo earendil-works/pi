@@ -3,10 +3,11 @@
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { Components, componentOf, FolderIcon, SessionParts, sidePart } from "@earendil-works/p4/v1/web";
-import { FILES_PANE, FileLink } from "./contract.web.ts";
+import { FILES_PANE, FileLink, FilePicker, FolderBrowse, FolderPicker } from "./contract.web.ts";
 import { FileLinkPart } from "./file-link.tsx";
 import { FilesPane } from "./files-pane.tsx";
 import { messages } from "./messages.ts";
+import { FilePickerSheet, FolderBrowseButton, FolderPickerSheet } from "./picker.tsx";
 import { filesRoute } from "./spot.ts";
 
 export default defineFacet((_host, self) => {
@@ -19,6 +20,11 @@ export default defineFacet((_host, self) => {
 			route: filesRoute,
 		}),
 	]);
-	self.contribute(Components, [componentOf(FileLink, FileLinkPart)]);
+	self.contribute(Components, [
+		componentOf(FileLink, FileLinkPart),
+		componentOf(FolderPicker, FolderPickerSheet),
+		componentOf(FilePicker, FilePickerSheet),
+		componentOf(FolderBrowse, FolderBrowseButton),
+	]);
 	self.contribute(Translations, messages.translations);
 });
