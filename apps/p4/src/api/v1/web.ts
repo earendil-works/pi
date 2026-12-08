@@ -13,6 +13,7 @@
 import { type ConnectionState, defineRegistry, type TableItem } from "@earendil-works/chord";
 import { useRegistry } from "@earendil-works/chord/react";
 import { type ComponentType, createElement, type FunctionComponent, type ReactNode, useEffect } from "react";
+import type { SidePartToken } from "../../../plugins/transcript/contract.web.ts";
 import { BACKGROUND_CONTEXT, type Plugin, reportError, plugin as sharedPlugin } from "./index.ts";
 
 export * from "@earendil-works/chord/react";
@@ -154,6 +155,7 @@ export {
 	groupOf,
 	groupsOf,
 	keepPanes,
+	movePane,
 	openPane,
 	type Pane,
 	type PaneDrop,
@@ -171,6 +173,7 @@ export {
 	parsePaneTree,
 	type StoredGrid,
 	sameTree,
+	splitPane,
 	startPaneDrag,
 	useStoredGrid,
 } from "../../../plugins/layout/contract.web.ts";
@@ -411,7 +414,7 @@ export {
 	type ShownImage,
 	type SideOpenOptions,
 	type SidePartProps,
-	type SideTarget,
+	type SidePartToken,
 	sidePart,
 	type TextItem,
 	type TextSourceProps,
@@ -478,13 +481,19 @@ export type ComponentToken<Props> = { readonly name: string; readonly "~props"?:
  */
 export function plugin<const P extends string>(name: P): WebPlugin<P> {
 	const made = sharedPlugin(name);
-	return { ...made, component: <Props extends object>(short: string) => defineComponent<Props>(made.id(short)) };
+	return {
+		...made,
+		component: <Props extends object>(short: string) => defineComponent<Props>(made.id(short)),
+		sidePart: <V>(short: string): SidePartToken<V> => ({ part: made.id(short) }),
+	};
 }
 
-/** What `/v1/web`'s `plugin(name)` answers: `/v1`'s `Plugin` and `component`. */
+/** What `/v1/web`'s `plugin(name)` answers: `/v1`'s `Plugin`, `component` and `sidePart`. */
 export type WebPlugin<P extends string> = Plugin<P> & {
 	/** A component token named `<plugin>.<short>` (see `defineComponent`). */
 	component<Props extends object>(short: string): ComponentToken<Props> & FunctionComponent<Props>;
+	/** A side entry's token named `<plugin>.<short>`, its piece holding a `V` (target §18, `SessionParts`). */
+	sidePart<V>(short: string): SidePartToken<V>;
 };
 
 /**
