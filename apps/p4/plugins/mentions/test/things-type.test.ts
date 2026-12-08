@@ -3,8 +3,9 @@
 // expansion open the thing for their call as the agents (`getThing`), so a mentioned card expands to its kind's content
 // with its id and the composer's check says readable; once the agents' tick on it is taken back on the server (a None
 // row), the next check says unavailable and the next send's mention is unavailable: no id, no content. A thing of a
-// kind without its own `expand` (the probe's pin) gives its id and kind, the kind (and the block's type) in agent form,
-// the namespace of its tools; a thing that doesn't exist is unavailable.
+// kind without its own `expand` (the probe's pin, a kind with no tools) gives its id and kind only, the kind (and the
+// block's type) in agent form, as every listing the agents read names it, and no claim that a tool takes the id; a
+// thing that doesn't exist is unavailable.
 // `testHarness` gives the real holding (the sessions plugin's), the harness and the mentions plugin.
 
 import assert from "node:assert/strict";
@@ -166,7 +167,7 @@ it("a mentioned card opens for the call, never held; its agents out, check and m
 	assert.ok(!JSON.stringify(withdrawn.model).includes("A card"), "no content once withdrawn");
 });
 
-it("a kind without its own expansion gives its id and kind; a thing that doesn't exist is unavailable", async () => {
+it("a kind without its own expansion gives its id and kind only, no tool promised; a thing that doesn't exist is unavailable", async () => {
 	const me = await owner(t, context);
 	const pin = await make(PinKind, "Pin");
 	const gone = ids.thing("t-never-made");
@@ -182,9 +183,15 @@ it("a kind without its own expansion gives its id and kind; a thing that doesn't
 	}
 	assert.ok(!JSON.stringify(input.model).includes(gone), "the missing thing's id stays out");
 	const text = (input.model![0]!.content as readonly { text?: string }[]).map((block) => block.text);
+	// The pin kind has no tools here: its mention names no tool that would take the id.
+	const agent = await (await (await h.harness(context)).durable.root(context)).agent(context);
+	assert.equal(
+		agent.callable.some(({ name }) => name.startsWith(`${agentKind(PinKind.name)}__`)),
+		false,
+	);
 	assert.deepEqual(text.slice(2), [
 		`<mention n="1" type="${agentKind(PinKind.name)}" kind="${agentKind(PinKind.name)}" thing="${pin}" label="Pin">`,
-		`A thing of kind ${agentKind(PinKind.name)}, id ${pin}: tools of its kind take the id.`,
+		`A thing of kind ${agentKind(PinKind.name)}, id ${pin}.`,
 		"</mention>",
 		`<mention n="2" type="${agentKind(PinKind.name)}" label="Pin" available="false"/>`,
 	]);

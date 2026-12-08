@@ -1,18 +1,21 @@
 // The things plugin's extension on a session's worker (target §6): installed in every conversation, its namespace
 // `p4__things__workspace` (the `Workspace` contract's agent form), what lets the agents look around before they act.
 // `things` lists what lives at a place (the session by default) and comes down to it, as the agents see it, with the
-// override marks and, per row, the code-mode namespace whose tools act on it in the calling conversation (`toolsIn`,
-// from the conversation's resolved agent: exactly what `api()` answers there); `workspaces` the places they have a
-// role in, each with that role and its path, and the places on those paths where they have none, inert (named, nothing
-// else); the section `where` says where the session is and what the agents may make there. Every field of an answer
-// is described in its schema (`described`): code mode shows the descriptions beside the fields' types. Each tool
-// reads its lists once, as the agents, in its call scope (`chord`): nothing stays followed after the call (`replay:
-// "safe"`). `things` names each row's home from the path `Locate` reads after the list: a move between the two reads
-// (a home no longer on the path) fails the call with "try again", never an answer pairing old rows with a new path.
-// The `where` section reads a `Locate` of the session and the session's `Workspace` the extension's object holds for
-// the worker's life: a rename or a move of the session or its parent, or a change of what the agents may make there
-// (`makes`: a role, a plugin installed or removed), changes it, and so does a make tool appearing or going; nothing
-// else does (the prompt cache stays warm). It is silent until the `Locate` is live.
+// override marks and, per row, the code-mode namespace of the tools the calling conversation's scripts can call for
+// its kind or its interface (`toolsIn`), read from the agent the call's task phase resolved: what `api()` shows for
+// that same agent (a selection changed while a script runs can reach this call before the script's own lookups);
+// `workspaces` the places they have a role in, each with that role and its path, and the ancestors of those places
+// where they have none, inert (named, nothing else); the section `where` says where the session is and what the agents
+// may make there with a make tool the model can use. Every field of an answer is described in its schema
+// (`described`): code mode shows the descriptions beside the fields' types. Each tool reads its lists once, as the
+// agents, in its call scope (`chord`): nothing stays followed after the call (`replay: "safe"`). `things` names each
+// row's home from the path `Locate` reads after the list: a move between the two reads (a home no longer on the path)
+// fails the call with "try again", never an answer pairing old rows with a new path. The `where` section reads a
+// `Locate` of the session the extension's object holds for the worker's life, and the session's `Workspace` from the
+// open harness's objects (`SessionHarness`): a rename or a move of the session or its parent, or a change of what the
+// agents may make there (`makes`: a role, a plugin installed or removed, a one-per-place thing made) changes it, and so
+// does a make tool offered or withdrawn; nothing else does (the prompt cache stays warm). It is silent until the
+// `Locate` is live.
 
 import {
 	agentKind,
@@ -49,10 +52,12 @@ import {
 } from "@earendil-works/p4/v1";
 import {
 	type Agent,
+	CODEMODE_TOOL_NAME,
 	chord,
 	defineExtension,
 	HarnessPlugins,
 	namespacesOf,
+	SessionHarness,
 	section,
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
@@ -77,7 +82,7 @@ const Place = obj({
 
 /** A thing as `things` answers it: each field says what it means to the model reading it (`api()`). */
 export const ThingRow = obj({
-	thing: described(ThingId, "The thing's id: what its kind's tools take."),
+	thing: described(ThingId, "The thing's id: what to pass when a tool takes one for it."),
 	name: described(str(), "The thing's name."),
 	kind: described(
 		str(),
@@ -86,9 +91,10 @@ export const ThingRow = obj({
 	toolsIn: opt(
 		described(
 			str(),
-			'The code-mode namespace whose tools act on this thing: `api("<namespace>")` lists them. Absent: no tool ' +
-				"acts on it. It still shapes your work (a model provider gives models, a machine is where commands run, " +
-				"instructions are in your prompt), and the session's own agent thing is you.",
+			"The code-mode namespace of the tools you can call for this thing's kind, or for the interface it " +
+				'implements (every model provider shares `p4__providers__model_provider`): `api("<namespace>")` lists ' +
+				"them, and their parameters say which take this thing's id. Absent: you can call no tool of its kind " +
+				"or interface here.",
 		),
 	),
 	from: described(
@@ -96,11 +102,15 @@ export const ThingRow = obj({
 		"`here`: it lives in the place you asked about. `above`: it lives in a place above that one and comes down " +
 			"to it, so it applies there too.",
 	),
-	home: described(Place, "Where it lives: that place's id and name (on your own path)."),
+	home: described(
+		Place,
+		"Where it lives: that place's id and name (on the path from Pi to the place you asked about).",
+	),
 	may: described(
 		arr(str()),
-		"What you may do with it there: your ticks on it (`read`, `write`, `use`, `configure`, ...), with every " +
-			"tick one of them gives. A tool refuses a call whose tick is not here.",
+		"What you may do with it as seen from the place you asked about: your ticks on it there (`read`, `write`, " +
+			"`use`, `configure`, ...), with every tick one of them gives; for a hidden row, what showing it again would " +
+			"give. A tool checks your access again when it opens the thing, which can differ from this list.",
 	),
 	hidden: opt(
 		described(lit(true), "Hidden there: it applies to nobody there. You see it only because you may show it again."),
@@ -145,11 +155,7 @@ export const PlaceRow = union([
 			"Its workspace kind, as code-mode names write it (`p4__sessions__session`, `p4__coding__project`, " +
 				"`p4__things__plain`): what the `kind` filter takes.",
 		),
-		role: described(
-			Rung,
-			"Your role there, which holds below it too unless a place below is Private: `viewer`, `participant`, " +
-				"`editor` or `admin`.",
-		),
+		role: described(Rung, "Your effective role at this workspace."),
 		path: PlacePath,
 	}),
 	obj({
@@ -157,7 +163,8 @@ export const PlaceRow = union([
 		name: described(str(), "The place's name."),
 		inert: described(
 			lit(true),
-			"A place above you where you have no role: you can't open or list it; it's only on your path.",
+			"An ancestor of a listed workspace where you have no role: named only; `things` refuses it and you can't " +
+				"make there.",
 		),
 		path: PlacePath,
 	}),
@@ -167,21 +174,17 @@ export const PlaceRow = union([
 export type PlaceRow = Static<typeof PlaceRow>;
 
 /**
- * Serves the extension on a session's worker: one object for the worker's life, holding the session's `Locate` and
- * its `Workspace` (for the `where` section).
+ * Serves the extension on a session's worker: one object for the worker's life, holding the session's `Locate` (for
+ * the `where` section, which reads what may be made from the open harness's objects).
  */
 export function serveAgentTools(host: FacetHost<P4Principal>): void {
 	contribute(host, thingsPlugin.id("agent"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
+		const harness = self.registry(SessionHarness);
 		const session = sessionWorkspace(runtime.value.session);
 		const where = self.open(
 			async (context) => runtime.value.host.hold(Locate, { ...NOT_ASKED, workspace: session }, context),
 			(located) => located.release(),
-		);
-		// The holding holds the session's `Workspace` too: Chord shares the one wire hold.
-		const here = self.open(
-			async (context) => runtime.value.host.hold(Workspace, { workspace: session }, context),
-			(held) => held.release(),
 		);
 		self.contribute(HarnessPlugins, [
 			defineExtension({
@@ -195,7 +198,7 @@ export function serveAgentTools(host: FacetHost<P4Principal>): void {
 				sections: [
 					section("where", ({ agent }) =>
 						where.value.state.value.kind === "live"
-							? whereText(where.value.located.value, makeableHere(here.value, agent))
+							? whereText(where.value.located.value, makeableHere(harness.value?.objects?.here, agent))
 							: undefined,
 					),
 				],
@@ -210,8 +213,8 @@ function things(session: WorkspaceId) {
 		name: agentTool(Workspace.name, "things"),
 		description:
 			`Things in your session, or in a place (${WORKSPACE_FROM}), and those coming down to it from above, ` +
-			"nearest last. Each row's fields say what they mean; `toolsIn` names the namespace of the tools that act " +
-			"on a thing.",
+			"nearest last. Each row's fields say what they mean; `toolsIn` names the namespace of the tools you can " +
+			"call for a thing's kind.",
 		parameters: obj({
 			workspace: opt(
 				described(WorkspaceId, "The place to list (a `workspaces` row's `workspace`); your session when left out."),
@@ -239,7 +242,7 @@ function workspaces() {
 		name: agentTool(Workspace.name, "workspaces"),
 		description:
 			"Workspaces where you have a role, each with your role and its path from Pi, a parent before its " +
-			"children; without `kind`, also the places on their paths where you have none (`inert`). Each row's " +
+			"children; without `kind`, also their ancestors where you have none (`inert`). Each row's " +
 			"fields say what they mean.",
 		parameters: obj({
 			under: opt(
@@ -256,8 +259,8 @@ function workspaces() {
 }
 
 /**
- * The code-mode namespaces in which `agent`'s scripts can call a tool (the namespaces `api()` shows tools of): each
- * callable tool's extension's namespace.
+ * The code-mode namespaces in which `agent`'s scripts can call a tool (those `api()` shows tools of for that agent):
+ * each callable tool's extension's namespace.
  */
 export function toolNamespaces(agent: Agent): ReadonlySet<string> {
 	const of = namespacesOf(agent.extensions);
@@ -271,7 +274,7 @@ export function toolNamespaces(agent: Agent): ReadonlySet<string> {
 
 /**
  * The rows of `things` at `at` of the kind or interface `kind` names (`undefined`: any), each with the namespace among
- * `namespaces` whose tools act on it.
+ * `namespaces` of the tools callable for its kind or interface.
  */
 async function thingsAt(
 	at: WorkspaceId,
@@ -311,8 +314,8 @@ function movedMeanwhile(at: WorkspaceId): Error {
 }
 
 /**
- * The namespace among `namespaces` whose tools act on `row`'s thing: its kind's agent form, else the agent form of the
- * interface it implements; `undefined` when neither has tools.
+ * The namespace among `namespaces` of the tools callable for `row`'s kind or interface: its kind's agent form, else the
+ * agent form of the interface it implements; `undefined` when neither has tools.
  */
 export function toolsIn(row: ThingListRow, namespaces: ReadonlySet<string>): string | undefined {
 	const own = agentKind(row.kind);
@@ -328,7 +331,7 @@ export type RowFacts = {
 	readonly overrides: (row: ThingListRow) => boolean;
 	/** A place on the path, named. */
 	readonly home: (workspace: WorkspaceId) => ThingRow["home"];
-	/** The namespace whose tools act on a row's thing (`undefined`: none). */
+	/** The namespace of the tools callable for a row's kind or interface (`undefined`: none). */
 	readonly toolsIn: (row: ThingListRow) => string | undefined;
 };
 
@@ -367,18 +370,19 @@ export function marked(rows: readonly ThingListRow[], at: WorkspaceId, facts: Ro
 
 /**
  * The rows of `workspaces` at or below `under` (Pi when left out) of the workspace kind `kind` names, by path; without
- * `kind`, with the inert places on their paths (`withInert`).
+ * `kind`, with the inert ancestors of those places (`withInert`).
  */
 async function placesBelow(
 	under: WorkspaceId | undefined,
 	kind: string | undefined,
 	ctx: Ctx<P4Principal>,
 ): Promise<PlaceRow[]> {
+	const root = under ?? PI_WORKSPACE;
 	const kinds = kind === undefined ? "" : await workspaceKindNamed(kind, ctx);
-	const list = await unlessNotGiven(ctx.get(RolePlaces, { under: under ?? PI_WORKSPACE, kinds }));
-	if (list === undefined) throw noPlace(under ?? PI_WORKSPACE);
+	const list = await unlessNotGiven(ctx.get(RolePlaces, { under: root, kinds }));
+	if (list === undefined) throw noPlace(root);
 	const rows = await readOnce(list.list, ctx);
-	return byPath(kind === undefined ? withInert(rows, under ?? PI_WORKSPACE) : placed(rows));
+	return byPath(kind === undefined ? withInert(rows, root) : placed(rows));
 }
 
 /** `RolePlaces`' rows as `workspaces` answers them: each kind in agent form. */
@@ -387,21 +391,23 @@ function placed(rows: readonly RolePlaceRow[]): PlaceRow[] {
 }
 
 /**
- * `RolePlaces`' rows (`placed`) and, once each, every place on their paths at or below `under` (`PI_WORKSPACE`: from
- * Pi) that is no row: one where the agents have no rung, which only leads to their places (inert). Its path is the
- * row's down to it.
+ * `RolePlaces`' rows (`placed`) and, once each, the ancestors of their places at or below `under` that are no row: ones
+ * where the agents have no rung, which only lead to their places (inert). Each row's path is walked up from its parent
+ * and stops at the first step listed already (a row, or an inert place added before: everything above it is covered)
+ * or at `under`, so a subtree of rows reads one step per row. An inert row's path is the row's down to it.
  */
 export function withInert(rows: readonly RolePlaceRow[], under: WorkspaceId): PlaceRow[] {
 	const answered: PlaceRow[] = placed(rows);
 	const listed = new Set<WorkspaceId>(rows.map(({ workspace }) => workspace));
-	for (const { path } of rows) {
-		// Every row is at or below `under`: it is on the row's path.
-		const from = under === PI_WORKSPACE ? 0 : path.findIndex((step) => step.workspace === under);
-		path.forEach(({ workspace, name }, i) => {
-			if (i < from || listed.has(workspace)) return;
-			listed.add(workspace);
-			answered.push({ workspace, name, inert: true, path: path.slice(0, i + 1) });
-		});
+	for (const { workspace, path } of rows) {
+		if (workspace === under) continue;
+		for (let i = path.length - 2; i >= 0; i--) {
+			const { workspace: at, name } = path[i]!;
+			if (listed.has(at)) break;
+			listed.add(at);
+			answered.push({ workspace: at, name, inert: true, path: path.slice(0, i + 1) });
+			if (at === under) break;
+		}
 	}
 	return answered;
 }
@@ -450,22 +456,25 @@ async function readOnce<R>(
 }
 
 /**
- * The kinds the agents may make in the session (`here`'s `makes`) that have a make tool in `agent`'s conversation, in
- * agent form, sorted; none while the session's `Workspace` isn't live.
+ * The make tools the model may use in the session: of the kinds `here`'s `makes` offers, each whose make tool
+ * (`<agent form>__make`) the request offers the model directly, or that its scripts can call while the model is
+ * offered code mode; sorted. None while there are no session objects (no holding applied) or the session's
+ * `Workspace` isn't live.
  */
-export function makeableHere(here: Reference<typeof Workspace>, agent: Agent): string[] {
-	if (here.state.value.kind !== "live" || here.makes === undefined) return [];
-	const callable = new Set(agent.callable.map(({ name }) => name));
+export function makeableHere(here: Reference<typeof Workspace> | undefined, agent: Agent): string[] {
+	if (here === undefined || here.state.value.kind !== "live" || here.makes === undefined) return [];
+	const offered = new Set(agent.tools.map(({ name }) => name));
+	const scripts = offered.has(CODEMODE_TOOL_NAME) ? new Set(agent.callable.map(({ name }) => name)) : undefined;
 	return here.makes.value
-		.filter((kind) => callable.has(agentTool(kind, "make")))
-		.map(agentKind)
+		.map((kind) => agentTool(kind, "make"))
+		.filter((tool) => offered.has(tool) || scripts?.has(tool) === true)
 		.sort();
 }
 
 /**
  * The `where` section: the session and the workspace right above it (its kind's last name part, `workspace` for a
- * plain one), or "right below Pi"; then the kinds the agents may make there (`makeable`, in agent form), when there
- * are some. None while its `Locate` denies.
+ * plain one), or "right below Pi"; then the make tools the model may use there (`makeable`), when there are some. None
+ * while its `Locate` denies.
  */
 export function whereText(located: LocateAnswer, makeable: readonly string[]): string | undefined {
 	if (located.kind !== "ready") return undefined;
@@ -477,5 +486,5 @@ export function whereText(located: LocateAnswer, makeable: readonly string[]): s
 		parent === undefined || path.length === 2
 			? `${here}, right below Pi.`
 			: `${here}, in ${kindWord(parent.kind)} "${parent.name}" (${parent.workspace}).`;
-	return makeable.length === 0 ? at : `${at} Here you may make: ${makeable.join(", ")}.`;
+	return makeable.length === 0 ? at : `${at} You may make things here with ${makeable.join(", ")}.`;
 }
