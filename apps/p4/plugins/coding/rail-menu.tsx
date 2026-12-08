@@ -1,27 +1,37 @@
 // A rail row's menu (target §20, "The rail"): on a desktop its right click and its ⋯ (Elanor's `ContextMenu` and
-// `Menu`, each root with `usePopup`, so Back closes it); on a phone a long press (or its ⋯) opens it as a sheet (one
-// history entry: Back closes it first), each group of items a list in the one row look (`ChoiceRow`). The items are the model's (`menu(row)`: loading until the ticks it needs are
-// held, which opening asks for through `openMenu`); an item that runs keeps the menu open while it runs and shows a
-// refusal above the items, closing once it is done; one that opens a dialog closes the menu and draws the dialog
-// (`rail-dialogs.tsx`), the row's menu kept open for the model while the dialog is (what its call needs stays held).
-// The menu reads the model its `RailRowView` was given (`RowMenuModel`), never the app frame's: a view over a fixture
-// has its menus too. The rows' open handlers read it through one stable box per row, so a new model renders again only
-// the menus that are open.
+// `Menu`, each root with `usePopup`, so Back closes it); on a phone a long press (or its ⋯) opens it as an action sheet
+// (Elanor's `Drawer` from the bottom, sized to its items, the row's name small above them under a drag handle; one
+// history entry: Back, a tap outside or a swipe down closes it). Each item has its icon, 48 px rows on a phone on one
+// grid; Remove comes last after one thin separator, in the danger colour. The items are the model's (`menu(row)`:
+// loading until the ticks it needs are held, which opening asks for through `openMenu`); an item that runs keeps the
+// menu open while it runs and shows a refusal above the items, closing once it is done; one that opens a dialog closes
+// the menu and draws the dialog (`rail-dialogs.tsx`), the row's menu kept open for the model while the dialog is (what
+// its call needs stays held). The menu reads the model its `RailRowView` was given (`RowMenuModel`), never the app
+// frame's: a view over a fixture has its menus too. The rows' open handlers read it through one stable box per row, so
+// a new model renders again only the menus that are open.
 
-import { ContextMenu, IconButton, Menu, Stack, Text } from "@earendil-works/elanor-react";
+import { ContextMenu, Drawer, IconButton, Menu, Text } from "@earendil-works/elanor-react";
 import {
-	ChoiceList,
-	ChoiceRow,
+	AddIcon,
+	ArchiveIcon,
+	DeleteIcon,
+	EditIcon,
+	LinkIcon,
 	MoreHorizIcon,
-	SheetFrame,
+	MoveUpIcon,
+	PersonAddIcon,
+	SettingsIcon,
 	useAction,
 	useLongPress,
 	useMessages,
 	useMessageText,
 	usePopup,
 	useSheet,
+	VisibilityIcon,
+	VisibilityOffIcon,
 } from "@earendil-works/p4/v1/web";
 import {
+	type ComponentType,
 	createContext,
 	Fragment,
 	type ReactNode,
@@ -36,7 +46,7 @@ import { messages } from "./messages.ts";
 import { closeOf } from "./open-dialog.ts";
 import styles from "./rail.module.css";
 import { RailDialogView } from "./rail-dialogs.tsx";
-import type { MenuItem, RailDialog, RailModel } from "./rail-model.ts";
+import type { MenuIconName, MenuItem, RailDialog, RailModel } from "./rail-model.ts";
 
 /** The model the row's open menu reads. */
 const MenuModel = createContext<RailModel | undefined>(undefined);
@@ -153,9 +163,11 @@ function DesktopActions({
 									onDialog={onDialog}
 									render={(item, run, disabled) => (
 										<Menu.Item
+											className={item.danger ? styles.danger : undefined}
 											closeOnClick={item.kind === "dialog"}
 											data-coding-action={item.id}
 											disabled={disabled}
+											icon={<ItemIcon item={item} />}
 											key={item.id}
 											onClick={run}
 										>
@@ -183,9 +195,11 @@ function DesktopActions({
 							onDialog={onDialog}
 							render={(item, run, disabled) => (
 								<ContextMenu.Item
+									className={item.danger ? styles.danger : undefined}
 									closeOnClick={item.kind === "dialog"}
 									data-coding-action={item.id}
 									disabled={disabled}
+									icon={<ItemIcon item={item} />}
 									key={item.id}
 									onClick={run}
 								>
@@ -225,8 +239,12 @@ function PhoneActions({
 	const { t } = useMessages(messages);
 	const opener = useOpener();
 	const sheet = useSheet();
+	// The action sheet stays mounted until it has closed, however it closes (Back too): a drawer nested in the rail's
+	// unmounted while open would take the rail's drawer with it.
+	const [mounted, setMounted] = useState(false);
 	const open = () => {
 		opener.current.openMenu(row);
+		setMounted(true);
 		sheet.open(MENU, { ended: () => opener.current.openMenu(undefined) });
 	};
 	const press = useLongPress(open);
@@ -244,31 +262,57 @@ function PhoneActions({
 					<MoreHorizIcon />
 				</IconButton>
 			</div>
-			{sheet.isOpen(MENU) ? (
-				<SheetFrame onClose={sheet.close} title={name}>
-					<Stack data-coding-menu-sheet="" gap="medium">
-						<Items
-							// A navigation took the sheet's entry already: nothing left to close.
-							close={() => (sheet.isOpen(MENU) ? sheet.close() : undefined)}
-							onDialog={(dialog) => {
-								sheet.close();
-								onDialog(dialog);
-							}}
-							render={(item, run, disabled) => (
-								<ChoiceRow
-									data={{ "data-coding-action": item.id }}
-									disabled={disabled}
-									Icon={undefined}
-									key={item.id}
-									name={<ItemTitle item={item} />}
-									onChoose={run}
-								/>
-							)}
-							row={row}
-							group={(key, rows) => <ChoiceList key={key}>{rows}</ChoiceList>}
-						/>
-					</Stack>
-				</SheetFrame>
+			{mounted ? (
+				<Drawer.Root
+					onOpenChange={(opened) => (opened ? undefined : sheet.close())}
+					onOpenChangeComplete={(opened) => (opened ? undefined : setMounted(false))}
+					open={sheet.isOpen(MENU)}
+				>
+					<Drawer.Portal>
+						<Drawer.Backdrop />
+						<Drawer.Viewport>
+							<Drawer.Popup className={styles.actionSheet} data-coding-menu-sheet="">
+								<span aria-hidden className={styles.handle} />
+								<Drawer.Title className={styles.actionTitle}>{name}</Drawer.Title>
+								<div className={styles.actions}>
+									<Items
+										// A navigation took the sheet's entry already: nothing left to close.
+										close={() => (sheet.isOpen(MENU) ? sheet.close() : undefined)}
+										onDialog={(dialog) => {
+											sheet.close();
+											onDialog(dialog);
+										}}
+										render={(item, run, disabled) => (
+											<button
+												className={styles.action}
+												data-coding-action={item.id}
+												data-danger={item.danger ? "" : undefined}
+												disabled={disabled}
+												key={item.id}
+												onClick={run}
+												type="button"
+											>
+												<span className={styles.actionIcon}>
+													<ItemIcon item={item} />
+												</span>
+												<span className={styles.name}>
+													<ItemTitle item={item} />
+												</span>
+											</button>
+										)}
+										row={row}
+										group={(key, rows, first) => (
+											<Fragment key={key}>
+												{first ? null : <hr className={styles.actionSeparator} />}
+												{rows}
+											</Fragment>
+										)}
+									/>
+								</div>
+							</Drawer.Popup>
+						</Drawer.Viewport>
+					</Drawer.Portal>
+				</Drawer.Root>
 			) : null}
 		</>
 	);
@@ -277,6 +321,26 @@ function PhoneActions({
 /** The menu sheet's id (ids are each hook's own). */
 const MENU = "menu";
 
+/** The base items' icons, by name. */
+const ICONS: Readonly<Record<MenuIconName, ComponentType>> = {
+	new: AddIcon,
+	settings: SettingsIcon,
+	rename: EditIcon,
+	link: LinkIcon,
+	share: PersonAddIcon,
+	move: MoveUpIcon,
+	archive: ArchiveIcon,
+	remove: DeleteIcon,
+	hide: VisibilityOffIcon,
+	show: VisibilityIcon,
+};
+
+/** An item's icon: a base item's by name, a plugin action's own; none keeps its place empty. */
+function ItemIcon({ item }: { readonly item: MenuItem }) {
+	const Icon = typeof item.icon === "string" ? ICONS[item.icon] : item.icon;
+	return Icon === undefined ? null : <Icon />;
+}
+
 /** An item's title in the reader's language. */
 function ItemTitle({ item }: { readonly item: MenuItem }) {
 	const text = useMessageText();
@@ -284,8 +348,9 @@ function ItemTitle({ item }: { readonly item: MenuItem }) {
 }
 
 /**
- * The menu's items from the model (re-read as it changes: loading, then ready), in their groups, and a refusal above
- * them; `render` draws one with its click and whether it is held (a call out), `group` one group's drawn items.
+ * The menu's items from the model (re-read as it changes: loading, then ready), the destructive ones apart, and a
+ * refusal above them; `render` draws one with its click and whether it is held (a call out), `group` one run's drawn
+ * items.
  */
 function Items({
 	row,
@@ -338,12 +403,12 @@ function Items({
 	);
 }
 
-/** `items` cut into their runs of one group, in order. */
+/** `items` cut into their runs: the items, then the destructive ones apart. */
 function groupsOf(items: readonly MenuItem[]): MenuItem[][] {
 	const groups: MenuItem[][] = [];
 	for (const item of items) {
 		const last = groups.at(-1);
-		if (last !== undefined && last[0]!.group === item.group) last.push(item);
+		if (last !== undefined && last[0]!.danger === item.danger) last.push(item);
 		else groups.push([item]);
 	}
 	return groups;

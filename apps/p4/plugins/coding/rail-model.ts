@@ -12,8 +12,10 @@
 //   gives no link yet (`undefined`): a link given before would name the wrong app. A thing the reader only manages
 //   opens its Settings face. `opensIn` says which other app, and whether the row's own Opens with names it (the row
 //   then draws that app's icon).
-// - The row menu (`menu`): the base items by the roles rules, then the row kind's `CodingRailRows` actions and every
-//   `CodingRailActions` item that applies, by `order` (target §20's table). Ticks come from the frame's held
+// - The row menu (`menu`): the base items by the roles rules (a session: Rename, Copy link, Share, Move, Archive; a
+//   place: New, Settings, then the session's; a thing: Open settings, Rename, Move, Hide or Show), then the row kind's
+//   `CodingRailRows` actions and every `CodingRailActions` item that applies, by `order`, then Remove (target §20's
+//   table); each item with its icon, Remove the one destructive item. Ticks come from the frame's held
 //   `Workspace`s: a level row's own and its level's are held already by the tree; any other the row needs (a session's
 //   own, a level the tree doesn't hold, the kinds a thing row's Hide asks about) only while its menu or a dialog it
 //   opened is open (`openMenu`), `loading` until it is in.
@@ -185,11 +187,28 @@ export type OpensInApp = {
 /** A row's menu: loading until the ticks it needs are in, then its items in order. */
 export type RowMenu = { readonly kind: "loading" } | { readonly kind: "ready"; readonly items: readonly MenuItem[] };
 
-/** A menu item: it runs (navigates, calls) or opens a dialog the view draws. */
+/** A base item's icon, by name (the view draws it). */
+export type MenuIconName =
+	| "new"
+	| "settings"
+	| "rename"
+	| "link"
+	| "share"
+	| "move"
+	| "archive"
+	| "remove"
+	| "hide"
+	| "show";
+
+/**
+ * A menu item: it runs (navigates, calls) or opens a dialog the view draws; its icon (a base item's by name, a plugin
+ * action's own, none if it gave none) and whether it destroys (Remove: last, apart, in the danger colour).
+ */
 export type MenuItem = {
 	readonly id: string;
 	readonly title: MessageData;
-	readonly group: "open" | "change" | "plugin" | "manage" | "danger";
+	readonly icon: MenuIconName | ComponentType | undefined;
+	readonly danger: boolean;
 } & (
 	| { readonly kind: "run"; run(ctx: Context): Promise<unknown> }
 	| { readonly kind: "dialog"; readonly dialog: RailDialog }
@@ -475,22 +494,23 @@ function menuOf(
 	if (row.kind === "workspace" && row.presence.kind === "inert") return NO_ITEMS;
 	const href = hrefOf(row);
 	if (href === undefined) return LOADING;
-	const ordered: Ordered[] = [];
-	ordered.push({
-		id: "p4.coding.open",
-		title: m("open"),
-		group: "open",
-		order: 10,
-		kind: "run",
-		run: async () => act.navigate(href),
+	const base: MenuItem[] = [];
+	let remove: MenuItem | undefined;
+	const removeItem = (): MenuItem => ({
+		id: "p4.coding.remove",
+		title: m("remove"),
+		icon: "remove",
+		danger: true,
+		kind: "dialog",
+		dialog: { kind: "remove", row, remove: (ctx) => act.remove(row, ctx) },
 	});
-	ordered.push({
-		id: "p4.coding.copy-link",
-		title: m("copyLink"),
-		group: "open",
-		order: 45,
-		kind: "run",
-		run: () => act.copyLink(href),
+	const renameItem = (): MenuItem => ({
+		id: "p4.coding.rename",
+		title: m("rename"),
+		icon: "rename",
+		danger: false,
+		kind: "dialog",
+		dialog: { kind: "rename", name: row.name, rename: (name, ctx) => act.rename(row, name, ctx) },
 	});
 	if (row.kind === "workspace") {
 		const isRoot = row.workspace === root;
@@ -499,47 +519,50 @@ function menuOf(
 		const parent = isRoot ? undefined : heldOf(row.path.at(-2)!);
 		if (own?.may === undefined || own.makes === undefined) return LOADING;
 		if (!isRoot && parent?.may === undefined) return LOADING;
-		if (own.makes.length > 0)
-			ordered.push({
-				id: "p4.coding.new",
-				title: m("newIn", row.name),
-				group: "open",
-				order: 20,
-				kind: "dialog",
-				dialog: { kind: "new", workspace: row.workspace },
+		// A session's own settings are its header's ⚙ once open; what it makes, its own composer's.
+		if (row.workspaceKind !== SessionWorkspace.name) {
+			if (own.makes.length > 0)
+				base.push({
+					id: "p4.coding.new",
+					title: m("newThing"),
+					icon: "new",
+					danger: false,
+					kind: "dialog",
+					dialog: { kind: "new", workspace: row.workspace },
+				});
+			base.push({
+				id: "p4.coding.settings",
+				title: m("settings"),
+				icon: "settings",
+				danger: false,
+				kind: "run",
+				run: async () => act.navigate(settingsPath(row)),
 			});
-		ordered.push({
-			id: "p4.coding.settings",
-			title: m("settings"),
-			group: "open",
-			order: 30,
+		}
+		if (own.may.rename) base.push(renameItem());
+		base.push({
+			id: "p4.coding.copy-link",
+			title: m("copyLink"),
+			icon: "link",
+			danger: false,
 			kind: "run",
-			run: async () => act.navigate(settingsPath(row)),
+			run: () => act.copyLink(href),
 		});
-		if (own.may.rename)
-			ordered.push({
-				id: "p4.coding.rename",
-				title: m("rename"),
-				group: "change",
-				order: 40,
-				kind: "dialog",
-				dialog: { kind: "rename", name: row.name, rename: (name, ctx) => act.rename(row, name, ctx) },
-			});
 		if (!isRoot && own.may.share)
-			ordered.push({
+			base.push({
 				id: "p4.coding.share",
 				title: m("share"),
-				group: "manage",
-				order: 91,
+				icon: "share",
+				danger: false,
 				kind: "dialog",
 				dialog: { kind: "share", workspace: row.workspace, thing: undefined },
 			});
 		if (!isRoot && parent!.may!.move) {
-			ordered.push({
+			base.push({
 				id: "p4.coding.move",
 				title: m("move"),
-				group: "manage",
-				order: 92,
+				icon: "move",
+				danger: false,
 				kind: "dialog",
 				dialog: {
 					kind: "move-workspace",
@@ -549,107 +572,73 @@ function menuOf(
 					name: row.name,
 				},
 			});
-			ordered.push({
+			base.push({
 				id: "p4.coding.archive",
 				title: m("archive"),
-				group: "danger",
-				order: 93,
+				icon: "archive",
+				danger: false,
 				kind: "run",
 				run: (ctx) => act.archive(row, ctx),
 			});
-			ordered.push({
-				id: "p4.coding.remove",
-				title: m("remove"),
-				group: "danger",
-				order: 99,
-				kind: "dialog",
-				dialog: { kind: "remove", row, remove: (ctx) => act.remove(row, ctx) },
-			});
+			remove = removeItem();
 		}
 	} else {
 		const level = heldOf(row.workspace);
 		if (level?.may === undefined) return LOADING;
 		const may = level.may;
 		const here = row.from === null;
-		ordered.push({
+		base.push({
 			id: "p4.coding.settings",
-			title: m("settings"),
-			group: "open",
-			order: 30,
+			title: m("openSettings"),
+			icon: "settings",
+			danger: false,
 			kind: "run",
 			run: async () =>
 				act.navigate(
 					targetPath(row.path, { kind: "thing", workspace: row.workspace, thing: row.thing }, SETTINGS_FACE),
 				),
 		});
-		if (here && may.rename)
-			ordered.push({
-				id: "p4.coding.rename",
-				title: m("rename"),
-				group: "change",
-				order: 40,
+		if (here && may.rename) base.push(renameItem());
+		// A thing the reader isn't let in on is never moved (it would escape a None row by its destination).
+		if (here && may.move && !row.fixed && row.letIn)
+			base.push({
+				id: "p4.coding.move",
+				title: m("move"),
+				icon: "move",
+				danger: false,
 				kind: "dialog",
-				dialog: { kind: "rename", name: row.name, rename: (name, ctx) => act.rename(row, name, ctx) },
+				dialog: { kind: "move-thing", from: row.workspace, thing: row.thing, name: row.name },
 			});
 		// Hide is never offered on a shown override thing (Override here instead); Show on a hidden one is.
 		const override = !here && may.hide && !row.hidden ? inputs.isOverride(row.thingKind) : false;
 		if (override === undefined) return LOADING;
 		if (!here && may.hide && (row.hidden || !override))
-			ordered.push({
+			base.push({
 				id: "p4.coding.hide",
 				title: m(row.hidden ? "show" : "hide"),
-				group: "manage",
-				order: 90,
+				icon: row.hidden ? "show" : "hide",
+				danger: false,
 				kind: "run",
 				run: (ctx) => act.hide(row, row.hidden, ctx),
 			});
-		if (here && may.share)
-			ordered.push({
-				id: "p4.coding.share",
-				title: m("share"),
-				group: "manage",
-				order: 91,
-				kind: "dialog",
-				dialog: { kind: "share", workspace: row.workspace, thing: row.thing },
-			});
-		// A thing the reader isn't let in on is never moved (it would escape a None row by its destination).
-		if (here && may.move && !row.fixed && row.letIn)
-			ordered.push({
-				id: "p4.coding.move",
-				title: m("move"),
-				group: "manage",
-				order: 92,
-				kind: "dialog",
-				dialog: { kind: "move-thing", from: row.workspace, thing: row.thing, name: row.name },
-			});
-		if (here && may.move && !row.fixed)
-			ordered.push({
-				id: "p4.coding.remove",
-				title: m("remove"),
-				group: "danger",
-				order: 99,
-				kind: "dialog",
-				dialog: { kind: "remove", row, remove: (ctx) => act.remove(row, ctx) },
-			});
+		if (here && may.move && !row.fixed) remove = removeItem();
 	}
 	const kind = row.kind === "workspace" ? row.workspaceKind : row.thingKind;
-	const plugin = [...(inputs.rows.get(kind)?.actions ?? []), ...inputs.actions].filter(
-		(action) => action.appliesTo === undefined || action.appliesTo(row),
-	);
-	for (const action of plugin)
-		ordered.push({
-			id: action.id,
-			title: action.title,
-			group: "plugin",
-			order: action.order,
-			kind: "run",
-			run: (ctx) => action.run(row, ctx),
-		});
-	// A stable sort: equal orders keep the base items first, then the kind's actions, then the rest in plugin order.
-	return { kind: "ready", items: ordered.sort((a, b) => a.order - b.order) };
+	// A stable sort: equal orders keep the kind's actions first, then the rest in plugin order.
+	const plugin = [...(inputs.rows.get(kind)?.actions ?? []), ...inputs.actions]
+		.filter((action) => action.appliesTo === undefined || action.appliesTo(row))
+		.sort((a, b) => a.order - b.order)
+		.map(
+			(action): MenuItem => ({
+				id: action.id,
+				title: action.title,
+				icon: action.Icon,
+				danger: false,
+				kind: "run",
+				run: (ctx) => action.run(row, ctx),
+			}),
+		);
+	return { kind: "ready", items: [...base, ...plugin, ...(remove === undefined ? [] : [remove])] };
 }
 
 const NO_ITEMS = { kind: "ready", items: [] } as const;
-
-/** A menu item with its place in the menu. */
-type Ordered = MenuItem & { readonly order: number };

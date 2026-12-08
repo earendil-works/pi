@@ -76,6 +76,8 @@ export type RailAction = {
 	readonly id: string;
 	readonly title: MessageData;
 	readonly order: number;
+	/** Its icon in the menu; left out: none (its row keeps the icon column). */
+	readonly Icon?: ComponentType;
 	/** Left out: every row. */
 	readonly appliesTo?: (row: RailRow) => boolean;
 	readonly run: (row: RailRow, ctx: Context) => Promise<void>;

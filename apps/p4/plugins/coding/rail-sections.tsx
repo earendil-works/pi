@@ -3,8 +3,9 @@
 // model's first few, "N older" opens the rest in place, open by itself while the selected session is among them), then
 // its places by name, each with its level below while expanded; then with things on its things (living here; those from
 // above behind one fold, "▸ 3 from above", opening them in place, greyed; the hidden ones folded for a Hide holder,
-// "▸ 2 hidden"; with things on a session folds, its things below it); at the end the root's Archive, a fold opening its archived places and sessions in place (each with Restore for
-// a Move holder), read only while open. Rows draw through `RailRowView`, so a replaced row look applies here too.
+// "▸ 2 hidden"; with things on a session folds, its things below it); at the end the root's Archive, a fold opening its
+// archived places and sessions in place (each with Restore for a Move holder), read only while open. Rows draw through
+// `RailRowView`, so a replaced row look applies here too.
 
 import { Button, IconButton, SideNavigation, Text } from "@earendil-works/elanor-react";
 import { SessionWorkspace, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";

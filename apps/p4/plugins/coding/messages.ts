@@ -59,6 +59,8 @@ export const messages = codingPlugin.messages({
 		newIn: (name: string) => `New in ${name}…`,
 		rename: "Rename",
 		copyLink: "Copy link",
+		newThing: "New…",
+		openSettings: "Open settings",
 		hide: "Hide here",
 		show: "Show here",
 		share: "Share…",

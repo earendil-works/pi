@@ -84,6 +84,8 @@ export {
 	TerminalIcon,
 	UnarchiveIcon,
 	UploadFileIcon,
+	VisibilityIcon,
+	VisibilityOffIcon,
 	WarningIcon,
 } from "@earendil-works/elanor-icons-react";
 // The shapes of a conversation as Durable and pi-ai give them, for views of a transcript (types only: nothing loads).
