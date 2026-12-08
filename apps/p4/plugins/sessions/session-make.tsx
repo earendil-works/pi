@@ -17,9 +17,10 @@ import {
 	ModelPicker,
 	PrivateChoice,
 	RowList,
+	useMakeState,
 	useNewSessionModels,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNearestDefaults } from "./nearest-defaults.ts";
 
 /** What the form hands on: the model and the privacy it shows; the name from the session's first message. */
@@ -39,12 +40,11 @@ export function SessionMake({ workspace, onState }: MakeProps<SessionInput>) {
 	// Where the Defaults name no model, the first one the nearest provider offers: a session made never lacks one.
 	const shownModel = model === undefined ? (defaults?.model ?? firstOffered(models)) : model;
 	const shownPrivate = priv ?? defaults?.shared === false;
-	useEffect(() =>
-		onState(
-			known
-				? { kind: "ready", input: { model: shownModel, shared: !shownPrivate, nameFromFirstMessage: true } }
-				: { kind: "waiting" },
-		),
+	useMakeState(
+		onState,
+		known
+			? { kind: "ready", input: { model: shownModel, shared: !shownPrivate, nameFromFirstMessage: true } }
+			: { kind: "waiting" },
 	);
 	return (
 		<div data-sessions-make="">

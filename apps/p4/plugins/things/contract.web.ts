@@ -69,6 +69,7 @@ export {
 } from "./lists-page.ts";
 export { useLongPress } from "./long-press.ts";
 export { MakeElsewhere, type MakeElsewhereEntry } from "./make-elsewhere.ts";
+export { useMakeState } from "./make-state.ts";
 export {
 	type DraggedWorkspace,
 	type DragProps,

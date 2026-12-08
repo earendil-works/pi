@@ -17,11 +17,12 @@ import {
 	SwitchRow,
 	type ThingSettingsProps,
 	useAction,
+	useMakeState,
 	useMessages,
 	useOverriddenStart,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { CODING_TOOLS, type CodingTool, CodingToolsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -71,7 +72,7 @@ function MakeForm({
 }: Props & { readonly start: readonly CodingTool[]; readonly source?: OverriddenStart<unknown>["source"] }) {
 	const { t } = useMessages(messages);
 	const [off, setOff] = useState(start);
-	useEffect(() => onState({ kind: "ready", input: { disabled: [...off] } }));
+	useMakeState(onState, { kind: "ready", input: { disabled: [...off] } });
 	return (
 		<div data-tools-override-source={source}>
 			<RowNote>{t("toolsNote")}</RowNote>
