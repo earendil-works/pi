@@ -97,6 +97,31 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "stale refresh released the new lease",
 	},
 	{
+		rule: "an unreadable credential requires sign-in again",
+		file: `${P}/model-provider-store.ts`,
+		find: 'error.code === "pi.secrets.item-unreadable" ||',
+		replace: "",
+		tests: [`${P}/test/model-provider-store.test.ts`],
+		fails: "✖ requires sign-in again for unreadable ciphertext",
+	},
+	{
+		rule: "a vault access refusal does not require sign-in again",
+		file: `${P}/model-provider-store.ts`,
+		find: 'error.code === "pi.secrets.item-unreadable" ||',
+		replace: 'error.code === "pi.secrets.item-unreadable" || error.code === "pi.secrets.access-denied" ||',
+		tests: [`${P}/test/model-provider-store.test.ts`],
+		fails: "✖ does not ask for a new sign-in when the vault is unavailable or its access is refused",
+	},
+	{
+		rule: "only an unreadable credential still selected needs sign-in again",
+		file: `${P}/model-provider-store.ts`,
+		find: "authorization.needsSignIn = await settle(\n\t\t\t\t\t\t\t\tselected.provider,\n\t\t\t\t\t\t\t\tselected.token,\n\t\t\t\t\t\t\t\t{ failedAt: epochNow() },\n\t\t\t\t\t\t\t\tcontext,\n\t\t\t\t\t\t\t);",
+		replace:
+			"await settle(selected.provider, selected.token, { failedAt: epochNow() }, context);\n\t\t\t\t\t\t\tauthorization.needsSignIn = true;",
+		tests: [`${P}/test/model-provider-store.test.ts`],
+		fails: "✖ does not mark a newer sign-in failed when an older credential is unreadable",
+	},
+	{
 		rule: "a failed refresh refuses at once for a while",
 		file: `${P}/model-provider-store.ts`,
 		find: "return failedAt > 0 && Date.now() - failedAt < RETRY_AFTER_MS;",

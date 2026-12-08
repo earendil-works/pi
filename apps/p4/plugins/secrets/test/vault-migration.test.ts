@@ -802,7 +802,7 @@ describe("the private file migration", () => {
 			assert.equal(await values.replace({ row: { ...row, vault: switched.primaryVault.vault } }, context), true);
 			await assert.rejects(
 				migration.finish({}, context),
-				{ code: "pi.secrets.access-denied" },
+				{ code: "pi.secrets.item-unreadable" },
 				"completion trusted a relabeled row",
 			);
 			assertMoving(await migration.status({}, context));

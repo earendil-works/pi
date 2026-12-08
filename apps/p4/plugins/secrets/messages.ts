@@ -6,6 +6,7 @@ import { secretsPlugin } from "./plugin.ts";
 export const messages = secretsPlugin.messages({
 	en: {
 		itemMissing: "The saved value is no longer available.",
+		itemUnreadable: "The saved value can no longer be read.",
 		keyMissing: "The saved value can no longer be unlocked.",
 		accessDenied: "You do not have access to this saved value.",
 		vaultFailed: "The saved value could not be accessed. Try again.",

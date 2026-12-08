@@ -80,7 +80,7 @@ export function decrypt(row: ValueBinding & ReturnType<typeof encrypt>, key: Uin
 		!BASE64.test(row.tag) ||
 		!BASE64.test(row.ciphertext)
 	) {
-		throw secretError("access-denied");
+		throw secretError("item-unreadable");
 	}
 	const nonce = Buffer.from(row.nonce, "base64");
 	const tag = Buffer.from(row.tag, "base64");
@@ -90,7 +90,7 @@ export function decrypt(row: ValueBinding & ReturnType<typeof encrypt>, key: Uin
 		tag.byteLength !== TAG_BYTES ||
 		ciphertext.byteLength > MAX_SECRET_VALUE_BYTES
 	) {
-		throw secretError("access-denied");
+		throw secretError("item-unreadable");
 	}
 	let plaintext: Buffer | undefined;
 	let tail: Buffer | undefined;
@@ -102,7 +102,7 @@ export function decrypt(row: ValueBinding & ReturnType<typeof encrypt>, key: Uin
 		tail = decipher.final();
 		return Buffer.concat([plaintext, tail]);
 	} catch {
-		throw secretError("access-denied");
+		throw secretError("item-unreadable");
 	} finally {
 		plaintext?.fill(0);
 		tail?.fill(0);

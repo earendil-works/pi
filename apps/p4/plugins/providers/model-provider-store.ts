@@ -53,7 +53,7 @@ import { Turns } from "./turns.ts";
 
 /**
  * Every model provider (`provider`: its id; `providerType`: its pi-ai provider's), how it signs in, its opaque Secrets
- * token, when its last refresh failed (0: it did not), its model ids (`null`: all of the provider's), and
+ * token, when its credential was last unusable (0: it works), its model ids (`null`: all of the provider's), and
  * which server host holds it for a refresh (`""`: none).
  */
 const Rows = providersPlugin.table("model-providers", {
@@ -87,8 +87,8 @@ const PI_SLOT = "pi";
 const NO_AMBIENT: AuthContext = { env: async () => undefined, fileExists: async () => false };
 
 /**
- * How long a model provider whose refresh failed is refused at once before one request tries again: pi-ai reports a
- * refusal and a network failure alike.
+ * How long a model provider needing sign-in is refused at once before one request tries again: pi-ai reports a
+ * refresh refusal and a network failure alike.
  */
 const RETRY_AFTER_MS = 2 * 60_000;
 
@@ -99,8 +99,8 @@ const POLL_MS = 50;
 /** A lease released: nobody holds the model provider. */
 const RELEASED = { holder: "" } as const;
 
-/** What a request learned of its refresh: whether it failed (or was refused at once, after a failed one). */
-type Refresh = { failed: boolean };
+/** Whether authorization discovered that the selected credential needs sign-in again. */
+type Authorization = { needsSignIn: boolean };
 
 /** Serves `ModelProviderStore` on `host`. */
 export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
@@ -134,8 +134,21 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			const read = (provider: ProviderId, context: Context) =>
 				self.tx((tx: Tx) => tx.get(rows, { provider }), context);
 			type ProviderRow = NonNullable<Awaited<ReturnType<typeof read>>>;
-			const credentialOf = (row: ProviderRow, context: Context) =>
-				withSecret(secrets, { thing: row.provider, token: row.token }, decodeCredential, context);
+			const credentialOf = async (row: ProviderRow, authorization: Authorization, context: Context) => {
+				try {
+					return await withSecret(secrets, { thing: row.provider, token: row.token }, decodeCredential, context);
+				} catch (error) {
+					if (
+						error instanceof PluginError &&
+						(error.code === "pi.secrets.item-missing" ||
+							error.code === "pi.secrets.item-unreadable" ||
+							error.code === providersPlugin.id("credential-invalid"))
+					) {
+						authorization.needsSignIn = true;
+					}
+					throw error;
+				}
+			};
 			/** pi-ai's provider `providerType`, loaded at its first use (the registry's entry keeps it). */
 			const providerOf = async (providerType: ProviderTypeId): Promise<Provider> => {
 				const found = types.value.get(providerType)?.value;
@@ -196,17 +209,32 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				host: Host<P4Principal>,
 				selected: ProviderRow,
 				pi: Provider,
-				refresh: Refresh,
+				authorization: Authorization,
 				context: Context,
 			): CredentialStore => ({
-				read: () => credentialOf(selected, context),
+				read: async () => {
+					try {
+						return await credentialOf(selected, authorization, context);
+					} catch (error) {
+						if (authorization.needsSignIn) {
+							authorization.needsSignIn = false;
+							authorization.needsSignIn = await settle(
+								selected.provider,
+								selected.token,
+								{ failedAt: epochNow() },
+								context,
+							);
+						}
+						throw error;
+					}
+				},
 				list: async () => [{ providerId: pi.id, type: selected.method }],
 				modify: async (_provider, fn) => {
 					const { provider, token } = selected;
 					const leased = await lease(provider, token, context);
 					if (leased.kind === "cooling") {
-						refresh.failed = true;
-						throw new Error("providers: the last refresh failed a moment ago");
+						authorization.needsSignIn = true;
+						throw new Error("providers: the credential needed sign-in a moment ago");
 					}
 					// Neither a superseded sign-in nor waiting too long means the account needs a sign-in.
 					if (leased.kind === "changed") throw new Error("providers: the credential changed");
@@ -214,12 +242,12 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					let result: Credential;
 					let change: ProviderChange = RELEASED;
 					try {
-						const current = await credentialOf(leased.row, context);
+						const current = await credentialOf(leased.row, authorization, context);
 						let next: Credential | undefined;
 						try {
 							next = await fn(current);
 						} catch (error) {
-							refresh.failed = true;
+							authorization.needsSignIn = true;
 							throw error;
 						}
 						result = next ?? current;
@@ -235,14 +263,14 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 							};
 						}
 					} catch (error) {
-						// Vault refusals do not cool the account.
+						// A failed read or refresh needs sign-in; a vault refusal only releases the lease.
 						const settled = await ifStill(
 							host,
 							provider,
 							token,
-							refresh.failed ? { ...RELEASED, failedAt: epochNow() } : RELEASED,
+							authorization.needsSignIn ? { ...RELEASED, failedAt: epochNow() } : RELEASED,
 						);
-						if (!settled) refresh.failed = false;
+						if (!settled) authorization.needsSignIn = false;
 						throw error;
 					}
 					if (!(await ifStill(host, provider, token, change))) {
@@ -342,9 +370,9 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						if (cooling(row.failedAt)) throw needsSignIn(provider);
 						const { host } = runtime.value;
 						const pi = await providerOf(row.providerType);
-						const refresh: Refresh = { failed: false };
+						const authorization: Authorization = { needsSignIn: false };
 						const models = createModels({
-							credentials: credentialsOf(host, row, pi, refresh, ctx),
+							credentials: credentialsOf(host, row, pi, authorization, ctx),
 							authContext: NO_AMBIENT,
 						});
 						models.setProvider(pi);
@@ -353,8 +381,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 							result = await models.getAuth(pi.id);
 						} catch (error) {
 							reportError(`providers: model provider ${provider}: its request auth failed`, nameOf(error), ctx);
-							// A refresh that failed (refused, or the network): refused for a while, then tried again.
-							if (refresh.failed) throw needsSignIn(provider);
+							if (authorization.needsSignIn) throw needsSignIn(provider);
 							throw new PluginError(
 								providersPlugin.id("auth-failed"),
 								`providers: model provider ${provider}: its request auth failed`,
@@ -456,7 +483,7 @@ function rotatedModels(
 	}
 }
 
-/** Whether a refresh failed (at `failedAt`, 0: none did) a moment ago: its model provider is refused at once. */
+/** Whether a model provider needed sign-in a moment ago: refuse it at once during the cooldown. */
 function cooling(failedAt: EpochMs): boolean {
 	return failedAt > 0 && Date.now() - failedAt < RETRY_AFTER_MS;
 }
