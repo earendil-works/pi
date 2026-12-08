@@ -37,7 +37,7 @@ import { sessionsPlugin } from "./plugin.ts";
  * One conversation's view, followed once for every reader of it: `raw` as Durable gives it (`null` for a key that is
  * no conversation of the session), `view` with images as references.
  */
-const Followed = sessionsPlugin.local("followed-conversation", {
+export const Followed = sessionsPlugin.local("followed-conversation", {
 	version: 1,
 	params: { conversation: ConversationKey },
 	members: { raw: unknown(), view: unknown() },
@@ -56,6 +56,7 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 			return open.durable.observeConversation(id, observer, ctx);
 		});
 		const mapped = viewMapper();
+		// Cast: `raw` is Durable's view, `unknown` on this local contract.
 		const view = self.derive([raw], ([value]) => (value === null ? null : mapped(value as ConversationView)));
 		return { raw, view };
 	});

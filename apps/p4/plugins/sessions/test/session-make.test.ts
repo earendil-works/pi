@@ -3,12 +3,17 @@
 // first-login ask while no model reaches a new session there; Private prefilled from the nearest readable defaults'
 // `shared` (Pi's: shared, so unticked) and, ticked, the session made Private in its one commit (the making table's row
 // 26); untouched, what it shows is sent, also where the server's nearest defaults are unreadable to the person, and Make
-// waits while the nearest readable defaults are listed but not read yet. Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// waits while the nearest readable defaults are listed but not read yet; no name asked, the session made with the kind's
+// title as its stand-in (ERNDL-1593). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { type ModelChoice, SessionDefaultsKind, type WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	type ModelChoice,
+	SessionDefaultsKind,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { BY } from "../../things/test/kind-server.ts";
@@ -20,6 +25,7 @@ import {
 	pageWorld,
 	releaseFrames,
 } from "../../things/test/page-world.ts";
+import { AgentStore } from "../store.ts";
 
 const SESSION = "p4.sessions.session";
 
@@ -70,7 +76,13 @@ describe("the session's make form", { skip: BROWSER_SKIP }, () => {
 				await w.probe("add-start", { w: nested, start: SESSION });
 				// The nearest the person reads are Pi's: shared, so Private unticked.
 				await w.shows('[data-things-private-choice][aria-checked="false"]');
-				await w.shows("[data-sessions-make-go]:not([disabled])");
+				// No name asked (`namedLater`): the kind's title, which the first message replaces.
+				assert.ok(
+					await w.gone("[data-things-make-name-open]"),
+					"no name asked: the first message names the session",
+				);
+				await w.shows("[data-things-make-named-later]");
+				await w.shows("[data-things-make-go]:not([disabled])");
 				// Team's readable defaults, keeping sessions Private, come while the page's read of them is held back.
 				await gateFrames(w.page, "");
 				const readable = await makeDefaults(w, w.team, "Readable", false);
@@ -80,13 +92,13 @@ describe("the session's make form", { skip: BROWSER_SKIP }, () => {
 						(frames) => frames.some((frame) => frame.kind === "hold" && frame.params.includes(readable)),
 					);
 					// Listed, not read yet: Make waits for what the form will show.
-					await w.shows("[data-sessions-make-go][disabled]");
+					await w.shows("[data-things-make-go][disabled]");
 				} finally {
 					await releaseFrames(w.page);
 				}
 				await w.shows('[data-things-private-choice][aria-checked="true"]');
-				await w.shows("[data-sessions-make-go]:not([disabled])");
-				await browser.click("[data-sessions-make-go]");
+				await w.shows("[data-things-make-go]:not([disabled])");
+				await browser.click("[data-things-make-go]");
 				await browser.wait(
 					`document.querySelector("[data-added]").textContent !== "" || document.querySelector("[data-things-error]") !== null`,
 				);
@@ -97,6 +109,14 @@ describe("the session's make form", { skip: BROWSER_SKIP }, () => {
 						(await store.workspaces.one.page({ workspace: ids.workspace(made) }, 1, ctx)).items,
 				);
 				assert.equal(line?.private, true, "Private as shown");
+				assert.equal(line?.name, "Session", "the kind's title, the stand-in its first message replaces");
+				const [row] = await w.page.server.host.root(
+					async (ctx) =>
+						(await (await ctx.get(AgentStore, {})).agents.ofSession.page({ session: ids.session(made) }, 1, ctx))
+							.items,
+					context,
+				);
+				assert.equal(row?.standIn, "Session", "the add sheet's session keeps the kind's title as its stand-in");
 			} finally {
 				await w.close();
 			}
@@ -144,14 +164,16 @@ describe("the session's make form", { skip: BROWSER_SKIP }, () => {
 					"false",
 				);
 				await browser.click("[data-things-private-choice]");
-				await w.shows("[data-sessions-make-go]:not([disabled])");
-				await browser.click("[data-sessions-make-go]");
+				// The form tells the frame after its render: Make sends what the form shows once it shows it.
+				await w.shows('[data-things-private-choice][aria-checked="true"]');
+				await w.shows("[data-things-make-go]:not([disabled])");
+				await browser.click("[data-things-make-go]");
 				await browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
 				assert.deepEqual(await sessions(w), [true]);
 				// Untouched, Private shows the nearest readable defaults' (shared), and that is what is sent.
 				await browser.click("[data-open-dialog]");
-				await w.shows("[data-sessions-make-go]:not([disabled])");
-				await browser.click("[data-sessions-make-go]");
+				await w.shows("[data-things-make-go]:not([disabled])");
+				await browser.click("[data-things-make-go]");
 				const both = await eventually(
 					() => sessions(w),
 					(made) => made.length === 2,

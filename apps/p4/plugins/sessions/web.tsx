@@ -47,6 +47,8 @@ export default defineFacet((_host, self) => {
 		Icon: ChatBubbleIcon,
 		fixedLine: messages.message("fixedLine"),
 		Make: SessionMake,
+		// The session's first message names it: the make step asks no name (target §9, "A session's name").
+		namedLater: true,
 	});
 	self.contribute(Components, [
 		componentOf(SessionMark, SessionMarkView),

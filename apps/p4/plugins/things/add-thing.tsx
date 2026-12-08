@@ -428,7 +428,8 @@ function OfferRow({
 
 /**
  * Making `offer`, the thing's Settings face before it exists: its back control; the head (the kind's icon, the name as
- * the title, prefilled with the kind's title and renamed in place, where it will live); the kind's make form, its rows
+ * the title, prefilled with the kind's title and renamed in place, or the kind's title alone for a workspace kind whose
+ * make names it later (`namedLater`), where it will live); the kind's make form, its rows
  * (`MakeProps`); then one Make with one muted line saying what is missing (a blank name, or the form's line), a
  * refusal's text above it, the form keeping what was set. A kind with no make form asks nothing but its name: it is
  * made at once, named by its kind, and opens (Make stays for another try after a refusal).
@@ -465,6 +466,8 @@ function MakeStep({
 		things === undefined || workspaces === undefined
 			? undefined
 			: (things.get(offer.kind)?.value.Make ?? workspaces.get(offer.kind)?.value.Make) !== undefined;
+	// A workspace kind whose make names it later (a session's first message): no name asked, the kind's title sent.
+	const namedLater = workspaces?.get(offer.kind)?.value.namedLater === true;
 	const [name, setName] = useState(offer.title);
 	const [state, setState] = useState<MakeState<unknown>>(WAITING);
 	const blocked = make === undefined || action.pending || madeAlready;
@@ -509,7 +512,13 @@ function MakeStep({
 					<Icon />
 				</span>
 				<div className={makeStyles.headText}>
-					<NameInPlace onChange={setName} value={name} />
+					{namedLater ? (
+						<Heading className={makeStyles.title} data-things-make-named-later="" level={2}>
+							{offer.title}
+						</Heading>
+					) : (
+						<NameInPlace onChange={setName} value={name} />
+					)}
 					<Text className={makeStyles.line}>
 						{name.trim() === offer.title ? t("inPlace", place) : t("kindIn", offer.title, place)}
 					</Text>

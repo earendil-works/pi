@@ -632,7 +632,7 @@ function NotesScreen({ ref }: ThingViewProps<typeof NotesKind>) {
 | `title`, `Icon` | how the page names and shows the kind (never by its id); `Icon` is any React component |
 | `views` | `{ view, title, area, View, route?, follow? }`, the kind's views in order: this registration is its one list (section 3; [ERNDL-1404](https://linear.app/earendil/issue/ERNDL-1404), planned: on main one per id `defineThing` declares, in that order, a tuple typed by the ids); `area` `"main"` (beside the navigation) or `"page"` (whole page); `route` its piece of the address (section 21); `follow` the kind's followed members the view reads (below). The first is the default |
 | `Settings` | its part in the thing's Settings view; optional |
-| `Make` | its make form when the input needs one (a sign-in): `MakeProps<Input>`, `{ workspace, overrides?, blocked, onState(state: MakeState<Input>) }`, typed by `input`. The add sheet's make step is the thing's Settings face before it exists: the frame draws the kind's icon, the name as the title (prefilled with the kind's title, renamed in place: pressed, a text field; Enter or leaving it keeps it, Escape takes it back), where it will live, and at the bottom the one Make with one muted line saying what is missing; the form draws only the kind's rows (the settings rows of section 18, as its Settings part) and tells the frame at each change how it stands: `{ kind: "ready", input, things? }` (Make sends it; a workspace kind's form also hands the things the new workspace starts with, section 8), `{ kind: "missing", line }` (Make held, the line under it), or `{ kind: "waiting" }` (Make held while what the form reads loads). A blank name holds Make with "Give it a name."; `blocked`: a make is out or done. A kind without a form asks nothing but its name: the add sheet makes it at once, named by its kind's title, and opens it (its first view, else its Settings face). `overrides` is the thing from above it overrides (Override here): the form starts from its values through `useOverriddenStart(Kind, workspace, overrides, useValue, first)` (`/v1/web`): the first value read stays its start, also once the thing can't be read any more; where it can't be read from the start, `first` (the kind's own first values), never a blank form |
+| `Make` | its make form when the input needs one (a sign-in): `MakeProps<Input>`, `{ workspace, overrides?, blocked, onState(state: MakeState<Input>) }`, typed by `input`. The add sheet's make step is the thing's Settings face before it exists: the frame draws the kind's icon, the name as the title (prefilled with the kind's title, renamed in place: pressed, a text field; Enter or leaving it keeps it, Escape takes it back), where it will live, and at the bottom the one Make with one muted line saying what is missing; the form draws only the kind's rows (the settings rows of section 18, as its Settings part) and tells the frame at each change how it stands: `{ kind: "ready", input, things? }` (Make sends it; a workspace kind's form also hands the things the new workspace starts with, section 8), `{ kind: "missing", line }` (Make held, the line under it), or `{ kind: "waiting" }` (Make held while what the form reads loads). A blank name holds Make with "Give it a name."; `blocked`: a make is out or done. A workspace kind whose make names it later says `namedLater` on `workspacePage`: the frame asks no name, its title the kind's, which the make sends as a stand-in (the session: its first message names it, section 9 "A session's name"). A kind without a form asks nothing but its name: the add sheet makes it at once, named by its kind's title, and opens it (its first view, else its Settings face). `overrides` is the thing from above it overrides (Override here): the form starts from its values through `useOverriddenStart(Kind, workspace, overrides, useValue, first)` (`/v1/web`): the first value read stays its start, also once the thing can't be read any more; where it can't be read from the start, `first` (the kind's own first values), never a blank form |
 
 Views and parts get `ThingViewProps<K>`: `{ workspace, thing, ref, route }`, `ref` being the live reference as the
 person, `route` the view's piece of the address (section 21; a view without `route` gets one with no segments). Person
@@ -1752,7 +1752,7 @@ main's `defineWorkspace` takes `views`.
 | `input` | the make step's input, its one schema: `making` resolves what it needs inside itself and the make stores no pending input |
 | `showsThings` | whether things from above show at first (`false`: every thing from above hidden, override kinds' too, so the place has only what it makes (its fixed things, Override here) until a switch shows one again) |
 | `summary` | its rows' summary (`defineSummary`), what every list shows of its workspaces (`SessionSummary`, section 9; section 14) |
-| `making` (server) | before the commit; gets `{ workspace /* the new id */, parent, input, by }`; may answer `{ requires, private, showsThings, opensWith, things }` (below). Without a `deleted` it has nothing to clear when the make doesn't stand, so the workspace part has no `p4.things.making` job (Plain's, answering `private` from its input, makes in one commit); with one, it is written down first (section 4). The things it is made with keep their own jobs by their kinds (a session's agent thing, a project's Defaults), and the workspace and its things show together in the make's one commit |
+| `making` (server) | before the commit; gets `{ workspace /* the new id */, parent, name /* the make's own */, input, by }`; may answer `{ requires, private, showsThings, opensWith, things }` (below). Without a `deleted` it has nothing to clear when the make doesn't stand, so the workspace part has no `p4.things.making` job (Plain's, answering `private` from its input, makes in one commit); with one, it is written down first (section 4). The things it is made with keep their own jobs by their kinds (a session's agent thing, a project's Defaults), and the workspace and its things show together in the make's one commit |
 | `made` (server) | after the commit: work that must come after it; gets `{ workspace /* the new id */, parent, by }`, no input (the make stores none: it reads what it needs from the kind's own store); retried with backoff until it succeeds, rerun after a crash, waits while the kind's plugin is away; the workspace's removal ends it at its cut (a running hook's abort signal fires before the removal answers, which never waits for the hook to settle, and none starts for a workspace no longer on a live path): a hook heeds its signal before any side effect, since no abort takes back a call already sent; safe to repeat. An archive of its subtree waits for it ("still being set up") |
 | `views` (page) | its views in order, the one list of them (no ids declared in `<plugin>Plugin.workspace`), `{ view, title, View, route?, area?, nests? }`, each `View` given `WorkspaceViewProps<R>` (`{ workspace, route }`, section 21). The first is its own view (the default); all-workspace views (`workspaceView`) are offered after them, on every workspace of every workspace kind (kinds installed later included) or, with `kinds`, on those workspace kinds only (section 21). An entry `{ view: "<plugin>.<view>" }` without `View` names an all-workspace view as this workspace kind's own. `route` declares the view's piece of the address. `area`: `"main"` (default) or `"page"`, as for thing views (section 5). Built with [ERNDL-1254 p4: Workspace views, the View menu, routes and the pane grid](https://linear.app/earendil/issue/ERNDL-1254) |
 
@@ -1799,10 +1799,10 @@ Project rules, which people may later change or remove. Rule: a workspace kind's
 is made with, each fixed or not, and they are made in the workspace's own make commit:
 
 ```ts
-// sessions/server.ts: the agent thing comes with the session, in one commit, fixed
-making: async ({ workspace, parent, input, by }, ctx) => ({ ...,   // model, location, shared resolved in here
-  private: !shared,                                               // people from above don't see an unshared session
-  things: [{ kind: AgentKind, name: "Agent", input: { model, location }, fixed: true }] }),
+// sessions/session.ts: the agent thing comes with the session, in one commit, fixed
+making: async ({ workspace, parent, name, input, by }, ctx) => ({ ...,   // model, location, shared, standIn resolved in here
+  private: !shared,                                                     // people from above don't see an unshared session
+  things: [{ kind: AgentKind, name: "Agent", input: { model, location, standIn }, fixed: true }] }),
 ```
 
 - **One commit:** each thing's input is checked against its kind's on the server and its kind's `making` runs before
@@ -1912,7 +1912,11 @@ export const AgentKindV1 = sessionsPlugin.thing("agent", {          // "p4.sessi
 // holder built against version 1 binds. Version 1 stored no input (it had no `made`), so nothing migrates; from
 // version 2 on, A's `made` stores its input with each pending make, so a later change to the input must accept stored
 // ones.
-export const AgentKind = AgentKindV1.evolve((e) => e, { input: obj({ model: ModelChoiceOrNull, location: StartLocation }) });
+export const AgentKindV2 = AgentKindV1.evolve((e) => e, { input: obj({ model: ModelChoiceOrNull, location: StartLocation }) });
+// Version 3: the input's stand-in name ("A session's name"), optional so version 2's stored inputs still pass; served
+// with `accepts: { 1: {}, 2: {} }`.
+export const AgentKind = AgentKindV2.evolve((e) => e,
+  { input: obj({ model: ModelChoiceOrNull, location: StartLocation, standIn: opt(str({ max: 200 })) }) });
 export const ConversationInfo = obj({ conversation: ConversationKey, name: str(), model: ModelChoiceOrNull,
   location: LocationOrNull, run: RunState, lastActivityAt: EpochMs });
 export const ConversationSetting = obj({ conversation: ConversationKey, model: opt(ModelChoiceOrNull),
@@ -1958,13 +1962,15 @@ export const SessionWorkspace = sessionsPlugin.workspace("session", {
   agent: true,                                       // its own agent is present in it
   make: { atLeast: editor },                         // people, and agents with Editor at the parent
   // What the form may set; a field left out comes from the nearest defaults. location null: This device's home.
-  input: obj({ shared: opt(bool()), model: opt(ModelChoiceOrNull), location: opt(union([Location, nul()])), opensWith: opt(ViewOrNull) }),
+  // nameFromFirstMessage: the make's name is a stand-in the session's first message replaces ("A session's name").
+  input: obj({ shared: opt(bool()), model: opt(ModelChoiceOrNull), location: opt(union([Location, nul()])), opensWith: opt(ViewOrNull),
+               nameFromFirstMessage: opt(bool()) }),
   summary: SessionSummary,                           // what every list shows of a session (below)
 });
 
 // sessions/session.ts: S writes no data of its own; A's `making` does, before the one commit of S and A
 workspaceServer(host, SessionWorkspace, {
-  making: async ({ parent, input, by }, ctx) => {
+  making: async ({ parent, name, input, by }, ctx) => {
     const defaults = await nearestDefaults(parent, ctx);                  // read as the server
     const model = input.model === undefined ? defaults.model : input.model; // shared and opensWith likewise
     const start = await startLocation({ parent, asked: input.location, preset: defaults.location, by }, ctx);   // R41
@@ -1973,7 +1979,8 @@ workspaceServer(host, SessionWorkspace, {
       requires: model === null ? start.requires : [...start.requires, { kind: "model", workspace: parent, model }],
       private: !shared,                              // rows from above stop here; Admins from above still pass
       ...(opensWith === null ? {} : { opensWith: { kind: "view", view: opensWith } }),   // the form names a view
-      things: [{ kind: AgentKind, name: "Agent", input: { model, location: start.location }, fixed: true }],
+      things: [{ kind: AgentKind, name: "Agent", fixed: true,
+        input: { model, location: start.location, standIn: input.nameFromFirstMessage === true ? name : "" } }],
     };
   },
 });
@@ -2022,7 +2029,7 @@ How `making` resolves the input:
   address (`Session({ session: S })`) carry S. A is found by `(S, AgentKind)`.
 - **A owns the session's data,** in its kind's own store (`AgentStore`, private, SQL only: nothing cached), keyed by
   thing with the session as an indexed column: A's row (desired `model` and `location`, the report fence, the observed
-  run, busy count, newest message and answer, next wake), one settings row per conversation with its own choice, one row
+  run, busy count, newest message and answer, next wake, the session's stand-in name), one settings row per conversation with its own choice, one row
   per conversation the worker reported (its observed name, model, location, run and activity; the `archived` flag
   `archiveAgent` writes: ERNDL-1266, planned), and each person's recent folders (below). A's `making` writes A's row at
   the location S's `making` resolved (nothing is made on disk) before the one commit of S and A; its `deleted` (A goes
@@ -2132,6 +2139,30 @@ The World's `attention` keeps `"needs-you"` as a value; a session sets it nowher
 - **Healed at start:** once the sessions plugin's server part is live, one pass over A's rows compares each with the
   World's row and asks the publisher only where they differ (the publisher reads the row again at its turn), so a crash
   between a report's commit and its publication leaves no stale row.
+
+### A session's name
+
+Problem: a person starting a session doesn't know its name yet; p2 names a session from its first message. Example:
+Ann makes a session from the add sheet, which asks no name, and sends "Fix the login bug on Safari": the rail shows
+that, not "Session". Rule ([ERNDL-1593 Sessions are named from their first message, as in
+p2](https://linear.app/earendil/issue/ERNDL-1593)): a session made with `nameFromFirstMessage` keeps the make's name as
+its **stand-in** on A's row (`standIn`); its main conversation's first input renames it while it still has that name.
+A name someone chose (the agents' make tool, server code, a person's rename after the make) is never replaced.
+
+- **The make:** the session's `making` gets the make's own name (`WorkspaceMaking.name`, section 8) and hands it to A
+  as `standIn` (`""` without the flag); A's `making` writes it with A's row.
+- **The worker** follows the main conversation (the one follow its readers share) while `OwnAgent.naming` is true and
+  finds its first input in Durable (`p4.harness.input`, reading entries oldest first, each once), whoever sent it and
+  however; an input committed before a crash names the session at the next start. It calls
+  `OwnAgent.name({ name })`: the said text (mentions as their words), each run of whitespace and control characters
+  one space (a name is stored text, which refuses NUL), trimmed, its first 100 characters, never half a surrogate pair
+  (`""`: it gives none, and the stand-in stays).
+- **The server** (`OwnAgent.name`) renames S, as the server, if its name is still the stand-in, then clears
+  `standIn` either way (`naming` turns false). A person's rename before the first message differs from the stand-in
+  and stays. Safe to repeat. The read of the name and the rename are two steps: a rename landing between them is
+  replaced (accepted; closing it needs a rename that checks the name it replaces).
+- **Sessions from before** have no stand-in (`p4.sessions.agents` version 2 adds `standIn` with `""`) and are never
+  renamed.
 
 ### Archived
 
@@ -3413,7 +3444,8 @@ one it overrides (`MakeProps.overrides`), so a place turning one more tool off k
 
 Each built-in kind or workspace kind with an input to ask has its own make form (`Make`, given `MakeProps`, section 5),
 drawn by the add sheet as rows under the frame's name and over its one Make: the session's (`SessionMake`, the
-sessions plugin: the model rows prefilled from the nearest defaults the person reads, Private prefilled from their
+sessions plugin: no name asked, its kind's page saying `namedLater`: the kind's title is a stand-in its first message
+replaces, section 9 "A session's name"; the model rows prefilled from the nearest defaults the person reads, Private prefilled from their
 `shared`, both sent as shown, never left to the server's nearest defaults, which may be ones the person can't read; it
 waits until those defaults are known; the first-login ask; where it works isn't asked: the server takes the nearest
 defaults', else This device's home), a project's (`ProjectMake`: the Folder row, the folder picker `LocationPicker`
@@ -3759,7 +3791,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   `Workspace` held, or about to be, its Opens with not in) has no link until it is: one given before would name the
   wrong app. Active rows open through the view host, which follows the same rule.
 - **Making in the app** is "+ New" (`NewButton` with `opens`, section 18): a pick opens the kind's own make form in the
-  add sheet (the session's `SessionMake`: name, model prefilled from the nearest defaults, Private; the project's
+  add sheet (the session's `SessionMake`: no name (its first message names it), model prefilled from the nearest defaults, Private; the project's
   `ProjectMake`: name, its Folder row (`LocationPicker`: the machine and the folder), model, Private), and what it made opens inside the app while the sheet is open,
   which takes the sheet's entry (things-decisions 198): Back from it lands where the person was. One make at a time;
   a make answered after the sheet closed (Back) opens nothing.

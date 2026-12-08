@@ -40,13 +40,14 @@ export function serveAgentThing(host: FacetHost<P4Principal>): void {
 				setCompaction: (args, ctx) => store.setCompaction({ agentThing, ...args }, ctx),
 			};
 		},
-		making: async ({ thing: agentThing, workspace, input: { model, location } }, ctx) => {
+		making: async ({ thing: agentThing, workspace, input: { model, location, standIn } }, ctx) => {
 			await (await ctx.get(AgentStore, {})).insert(
 				{
 					agentThing,
 					session: sessionOf(workspace),
 					model,
 					location: location.kind === "at" ? location.location : null,
+					standIn: standIn ?? "",
 				},
 				ctx,
 			);
@@ -63,8 +64,8 @@ export function serveAgentThing(host: FacetHost<P4Principal>): void {
 		deleted: async (agentThing, ctx) => {
 			await (await ctx.get(AgentStore, {})).remove({ agentThing }, ctx);
 		},
-		// Version 1's members are the same: only its input changed.
-		accepts: { 1: {} },
+		// Versions 1's and 2's members are the same: only the input changed.
+		accepts: { 1: {}, 2: {} },
 	});
 }
 
