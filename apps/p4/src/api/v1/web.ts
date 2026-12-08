@@ -1,10 +1,11 @@
 // p4's API v1 for web facets (`@earendil-works/p4/v1/web`): Chord's React bindings, the page's one slot (`PageRoot`,
 // the chrome plugin's), the connection state, the components plugins offer each other as typed tokens
 // (`plugin(...).component`, `Components`, `useComponent`), the page's address (`route.ts`: `Target`, `Route`,
-// `useRoute`, `targetPath`, `navigate`, `redirect`, a view's piece `ViewRoute`, `RouteShape`, `OnPiece`), and the icons
-// p4 offers. The built-in plugins' web contracts (target-api.md §2, §18): the things layer's (`thingPage`,
-// `pluginTitle`, its hooks and props), the environments plugin's machine picker (`useMachines`) and the sessions
-// plugin's status mark (`markOf`, `SessionMark`); later items add theirs. Browser only.
+// `useRoute`, `targetPath`, `navigate`, `redirect`, a view's piece `ViewRoute`, `RouteShape`, `OnPiece`), the link base
+// (`link.ts`: `LinkBase`, `useLinkHref`), and the icons p4 offers. The built-in plugins' web contracts (target-api.md
+// §2, §18): the things layer's (`thingPage`, `pluginTitle`, its hooks and props), the environments plugin's machine
+// picker (`useMachines`) and the sessions plugin's status mark (`markOf`, `SessionMark`); later items add theirs.
+// Browser only.
 
 /// <reference path="./css.d.ts" />
 
@@ -141,7 +142,6 @@ export type {
 	SettingsSectionModel,
 } from "../../../plugins/coding/settings-model.ts";
 export { useMachines } from "../../../plugins/environments/contract.web.ts";
-export { LinkBase, useLinkHref } from "../../../plugins/host-bridge/contract.web.ts";
 export {
 	activatePane,
 	closePanes,
@@ -388,6 +388,7 @@ export {
 	toolCard,
 	useSessionSide,
 } from "../../../plugins/transcript/contract.web.ts";
+export { followLinks } from "./follow-links.ts";
 export {
 	type Follow,
 	type FollowOptions,
@@ -398,12 +399,11 @@ export {
 	useHeldAll,
 	useHeldOutcome,
 } from "./held.ts";
+export { LinkBase, useLinkHref } from "./link.ts";
 export { type Popup, usePopup } from "./popup.ts";
 export {
 	type Face,
-	followLink,
 	homePath,
-	type LinkClick,
 	navigate,
 	type OnPiece,
 	type Route,

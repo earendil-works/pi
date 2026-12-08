@@ -1,10 +1,11 @@
 // The phone's sheets (`page-sheets.tsx`) in a browser: the places sheet lists where the page is (the inert crumbs as
-// text) and the app switcher's entries (links to their destinations, a Ctrl+click the browser's; Pi settings for an
-// owner, Pi held once by the frame), a pick taking the sheet's entry for the new page (no sheet entry left
-// behind), Back closing it first; once its close resolves (the history back on its base entry), nothing of it is shown
-// or hit-testable, light and dark; the View sheet's "This workspace" choices, and its "This tab" filled by the top
-// view's slot (home's app's too, home having no View menu). In an app (ERNDL-1209) the places sheet, a `SheetFrame`
-// drawer, keeps out of the top inset and the titlebar area. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// text) and the app switcher's entries (links to their destinations, a new-tab click the browser's with the sheet left
+// open; Pi settings for an owner, Pi held once by the frame), a pick taking the sheet's entry for the new page (no
+// sheet entry left behind), Back closing it first; once its close resolves (the history back on its base entry),
+// nothing of it is shown or hit-testable, light and dark; the View sheet's "This workspace" choices, and its "This tab"
+// filled by the top view's slot (home's app's too, home having no View menu). In an app (ERNDL-1209) the places sheet,
+// a `SheetFrame` drawer, keeps out of the top inset and the titlebar area. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -137,8 +138,9 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 		);
 	});
 
-	// Astra, round 3: the same for the phone's links (a Ctrl+click from a keyboard-and-mouse tablet).
-	it("the places sheet leaves a Ctrl+click on an entry to the browser: another tab, this screen unmoved", async () => {
+	// Astra, round 3: the same for the phone's links (a Ctrl+click from a keyboard-and-mouse tablet): the link opens in
+	// another tab and the sheet stays open.
+	it("the places sheet leaves a new-tab click on an entry to the browser: another tab, the sheet still open", async () => {
 		await chromePage(
 			"anna",
 			async (page, { pi, A, C }) => {
@@ -152,12 +154,12 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 				);
 				await page.browser.settled(`[data-sheet-frame="drawer"]`);
 				const pages = await openPages(page);
-				await clickElsewhere(page, entry, "ctrl");
+				await clickElsewhere(page, entry, "new-tab");
 				await eventually(
 					() => openPages(page),
 					(now) => now === pages + 1,
 				).catch(() => {
-					throw new Error("a Ctrl+click opened no other tab");
+					throw new Error("a new-tab click opened no other tab");
 				});
 				assert.equal(await page.browser.evaluate("location.pathname + location.search"), start);
 				assert.equal(await page.browser.evaluate(`document.querySelector("[data-places-sheet]") !== null`), true);

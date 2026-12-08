@@ -8,12 +8,12 @@
 // workspace inside the app; a pick keeps the path with `?app=` (the coding app, a built-in global app, opening at the
 // current place with its rail rooted at Pi, in a world that has it), an off-path root opens at its address; of two
 // roots of one app on the path the nearer keeps the path, the outer opens at its own address (left out where inert);
-// every entry a link, a Ctrl or middle click on it the browser's; "Pi settings" at the bottom, beside an owner's "Use
-// as home for everyone", for a reader present at Pi (a pick opening Pi's Settings), none for a member present only
-// below; the trigger names the app drawing the page (by its root's name), else where the page is, "Apps" where it is
-// denied; the levels are the frame's hold: one hold of Pi for the page across navigations, none more on opening; an
-// owner makes home's app everyone's, a person who isn't one is offered nothing. Skipped without `P4_BROWSER_TESTS=1`
-// and `CHROMIUM_BIN`.
+// every entry a link, a new-tab (Cmd on macOS, Ctrl elsewhere) or middle click on it the browser's; "Pi settings" at
+// the bottom, beside an owner's "Use as home for everyone", for a reader present at Pi (a pick opening Pi's Settings),
+// none for a member present only below; the trigger names the app drawing the page (by its root's name), else where the
+// page is, "Apps" where it is denied; the levels are the frame's hold: one hold of Pi for the page across navigations,
+// none more on opening; an owner makes home's app everyone's, a person who isn't one is offered nothing. Skipped
+// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -230,14 +230,15 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 		);
 	});
 
-	// Astra, round 3: a Ctrl+click on an entry moved this tab instead of opening another.
-	it("leaves a Ctrl+click or a middle click on an entry to the browser: another tab, this screen unmoved", async () => {
+	// Astra, round 3: a Ctrl+click on an entry moved this tab instead of opening another. Real input through a Base UI
+	// link item, with the platform's new-tab modifier (Cmd on macOS, Ctrl elsewhere).
+	it("leaves a new-tab click or a middle click on an entry to the browser: another tab, this screen unmoved", async () => {
 		await chromePage(
 			"anna",
 			async (page, { pi, A, C }) => {
 				const start = pathTo([pi, A, C], "?app=p4-test-app.app");
 				await page.open(start);
-				for (const how of ["ctrl", "middle"] as const) {
+				for (const how of ["new-tab", "middle"] as const) {
 					const before = { pages: await openPages(page), urls: (await page.browser.history()).urls };
 					await page.browser.click("[data-switcher]");
 					await page.browser.settled("[data-switcher-popup]");
@@ -512,6 +513,8 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 				await page.browser.wait(
 					`document.querySelector('[data-switcher-group="group:apps"] [data-switcher-root="${N}"]') !== null`,
 				);
+				// Keys go to the popup once it is in place: one pressed while it opens is lost.
+				await page.browser.settled("[data-switcher-popup]");
 				// The keyboard to App, the entry above Nested (the last).
 				for (const [key, code] of [
 					["End", 35],

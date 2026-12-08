@@ -941,14 +941,6 @@ const PEOPLE_PAGES: readonly Mutation[] = [
 		replace: 'const member = source.person !== "" || source.person === "" ? undefined',
 		tests: [`${T}/test/locate.test.ts`],
 	},
-	{
-		rule: "ERNDL-1273 r2: Sign-ins and account leaves a modified click to the browser (in a browser)",
-		file: `${T}/person-view.tsx`,
-		find: 'onClick={(event) => followLink(event, "/me")}',
-		replace:
-			'onClick={(event) => { event.preventDefault(); followLink({ ...event, button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, preventDefault: () => {} }, "/me"); }}',
-		tests: [`${T}/test/person-view.test.ts`],
-	},
 ];
 
 /** ERNDL-1410: whole levels through `Workspace.children`, inert ancestors, whole lists, Selections. */

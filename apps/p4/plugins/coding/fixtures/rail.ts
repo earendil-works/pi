@@ -377,6 +377,7 @@ function fixture(state: State): RailFixture {
 		selected: undefined,
 		active: { kind: "ready", rows: state.active ?? [], moreAfter: false, more: async () => null },
 		menuLevels: new Map(),
+		linkHref: (path) => path,
 		act,
 	};
 	return { inputs, calls };

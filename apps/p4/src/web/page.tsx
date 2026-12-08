@@ -1,10 +1,11 @@
 // The page's entry (the base bundle the web surface builds from it at the first page request): Chord's page host with
 // p4's web modules (the icons p4 offers among them), the host packages web facets import (`KINDS.web` in app.ts: React,
 // React DOM, Elanor, the Base UI parts Elanor is built on, Marked) and the base's page facet, which serves the
-// registries every page has (`PageRoot`, `PageConnection`, `Components`). It renders the one slot, `PageRoot`, which
-// the chrome plugin fills; everything else on the page is a plugin. Light and dark follow the system through Elanor's
-// tokens, so Chord's own themes are off. Signing in: the page connects with the token a sign-in provider's route left
-// in `localStorage`, as its link's second subprotocol (the server answers the first, so the token is never echoed); no
+// registries every page has (`PageRoot`, `PageConnection`, `Components`, `LinkBase`) and follows a plain click on a
+// link to an address of the page's own in place (`followLinks`). It renders the one slot, `PageRoot`, which the chrome
+// plugin fills; everything else on the page is a plugin. Light and dark follow the system through Elanor's tokens, so
+// Chord's own themes are off. Signing in: the page connects with the token a sign-in provider's route left in
+// `localStorage`, as its link's second subprotocol (the server answers the first, so the token is never echoed); no
 // cookie. The token read at the start is the page's for its life: its link, its reconnects and its Sign out use it
 // (Sign out reads it from this tab's `PAGE_SIGN_IN_STORAGE`). Without a token it shows itself signed out, in its one
 // React root, and runs no plugin: the plugins' scripts for a page with no sign-in speak for it (`SignedOutPageScripts`,
@@ -30,7 +31,9 @@ import { type ConnectionState, contribute, defineFacet, type P4Principal } from 
 import * as v1web from "@earendil-works/p4/v1/web";
 import {
 	Components,
+	followLinks,
 	HostProvider,
+	LinkBase,
 	PageConnection,
 	PageRoot,
 	startPageHistory,
@@ -61,8 +64,10 @@ let setConnection: ((state: ConnectionState) => void) | undefined;
 
 /**
  * The base's page facet: `PageRoot` (the first by plugin name; a second is reported), `Components` (each
- * component's declared override, else its first contribution by plugin name: `components.ts`) and `PageConnection`,
- * which it contributes itself.
+ * component's declared override, else its first contribution by plugin name: `components.ts`), `PageConnection`,
+ * which it contributes itself, and `LinkBase` (the first base given: the host bridge's in a framing host). It follows
+ * the links to the page's own addresses (`followLinks`, through `/v1/web`: the plugins' history owner) for its life,
+ * reading the link base at each click.
  */
 const pageFacet = defineFacet((host) => {
 	host.serve(PageRoot, {
@@ -79,6 +84,14 @@ const pageFacet = defineFacet((host) => {
 		const state = self.writable(connection);
 		setConnection = (next) => state.set(next);
 		self.contribute(PageConnection, state);
+	});
+	host.serve(LinkBase, { compose: (table) => table.find((entry) => entry.value !== null)?.value ?? null });
+	contribute(host, "p4.follow-links", (self) => {
+		const base = self.registry(LinkBase);
+		self.open(
+			async () => followLinks(() => base.value),
+			(stop) => stop(),
+		);
 	});
 });
 

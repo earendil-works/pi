@@ -1,12 +1,12 @@
 // The coding rail's model (`rail-model.ts`) over its fixtures (`fixtures/rail.ts`): levels (places by name, sessions
 // newest first; the root only with the tree hidden), things (here, then from above, each by name; the hidden ones
 // apart; loading), sections (by `order`, ties in plugin order; Places left out with the tree hidden), the switches,
-// folds, looks, links under Opens with (a place opening with another app links there with its icon, the rows below it
-// too, a nested place opening with the coding app again links back, a view Opens with and an unregistered app give the
-// coding app, the walk stops at the rail's root), the menu table row by row (each item offered and not by its tick,
-// Hide never on a shown override thing, Show on a hidden one, nothing on an inert row, the root's own items, the
-// plugins' items by order and `appliesTo`), `newIn` and `settingsOf`, the blank rail, and its caches letting go of what
-// the frame lets go of (GC).
+// folds, looks, links under Opens with and their `href` under the link base (a place opening with another app links
+// there with its icon, the rows below it too, a nested place opening with the coding app again links back, a view Opens
+// with and an unregistered app give the coding app, the walk stops at the rail's root), the menu table row by row (each
+// item offered and not by its tick, Hide never on a shown override thing, Show on a hidden one, nothing on an inert
+// row, the root's own items, the plugins' items by order and `appliesTo`), `newIn` and `settingsOf`, the blank rail,
+// and its caches letting go of what the frame lets go of (GC).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -157,6 +157,16 @@ describe("the rail model's looks", () => {
 describe("the rail model's links under Opens with", () => {
 	const model = modelOf("tree");
 	const experiments = rowAt(model, RAIL.pi, RAIL.experiments);
+
+	it("gives each link its href under the link base, and none while the link isn't known", () => {
+		const based = modelOf("tree", { linkHref: (path) => `https://shell.test/pi${path}` });
+		const row = rowAt(based, RAIL.pi, RAIL.experiments);
+		assert.equal(based.linkOf(row), `https://shell.test/pi${based.hrefOf(row)}`, "a row's href under the link base");
+		const levels = new Map(railFixtures.tree().inputs.levels);
+		levels.delete(RAIL.experiments);
+		const coming = modelOf("tree", { levels, linkHref: (path) => `https://shell.test/pi${path}` });
+		assert.equal(coming.linkOf(rowAt(coming, RAIL.pi, RAIL.experiments)), undefined);
+	});
 
 	// Astra, 4b round 1: a level whose own Workspace wasn't in yet read as opening with nothing.
 	it("gives no link while a held level on the way isn't known, nor one the tree is about to hold", () => {

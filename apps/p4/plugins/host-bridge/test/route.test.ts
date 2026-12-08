@@ -78,7 +78,7 @@ describe("the page's route", { skip: BROWSER_SKIP }, () => {
 			await shell.posted(`m.kind === "ready"`);
 			await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "/me?tab=1", entry: "push" })`);
 			await shell.posted(`m.kind === "route" && m.key === "/me?tab=1"`);
-			// The switcher's Home, a link the page follows itself (`followLink`).
+			// The switcher's Home, a link the page follows itself (the base's listener).
 			await shell.frameWait(`document.querySelector("[data-switcher]") !== null`);
 			await shell.inFrame(`document.querySelector("[data-switcher]").click()`);
 			await shell.frameWait(`document.querySelector("[data-switcher-home]") !== null`);

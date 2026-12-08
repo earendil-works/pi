@@ -9,8 +9,8 @@
 //   read, held or not; the walk stops at the rail's root; a view Opens with passes; an unregistered app gives the
 //   coding app). A level on the way that the frame holds, or that the tree is about to hold, whose Opens with isn't in
 //   yet gives no link yet (`undefined`): a link given before would name the wrong app. A thing the reader only manages
-//   opens its Settings face. `opensIn` says which other app, and whether the row's own Opens with names it (the row
-//   then draws that app's icon).
+//   opens its Settings face. `linkOf` is the link's `href`, under the host's link base (`linkHref`). `opensIn` says
+//   which other app, and whether the row's own Opens with names it (the row then draws that app's icon).
 // - The row menu (`menu`): the base items by the roles rules, then the row kind's `CodingRailRows` actions and every
 //   `CodingRailActions` item that applies, by `order` (target §20's table). Ticks come from the frame's held
 //   `Workspace`s: a level row's own and its level's are held already while the tree shows them; any other the row
@@ -111,6 +111,8 @@ export type RailInputs = {
 	readonly active: PagedHold<SelectionRow>;
 	/** The levels held for the open menu (or a dialog it opened) that `levels` doesn't have, by workspace. */
 	readonly menuLevels: ReadonlyMap<WorkspaceId, HeldLevel>;
+	/** A link's `href` for an address of the page's own: the rail's one `useLinkHref()`. */
+	readonly linkHref: (path: string) => string;
 	readonly act: RailActs;
 };
 
@@ -143,6 +145,8 @@ export type RailModel = {
 	look(row: RailRow): RowLook;
 	/** The row's link (see the file's head); `undefined` while the app it opens in isn't known yet. */
 	hrefOf(row: RailRow): string | undefined;
+	/** The `href` of the row's link: `hrefOf` under the host's link base, where one is given. */
+	linkOf(row: RailRow): string | undefined;
 	/** The other app the row opens in, if any. */
 	opensIn(row: RailRow): OpensInApp | undefined;
 	/** The row's menu: hold what it needs with `openMenu` while it is open. */
@@ -252,6 +256,10 @@ export function railModelOf(inputs: RailInputs): RailModel {
 		active: inputs.active,
 		look: (row) => lookOf(row, inputs),
 		hrefOf,
+		linkOf: (row) => {
+			const href = hrefOf(row);
+			return href === undefined ? undefined : inputs.linkHref(href);
+		},
 		opensIn: (row) => opensInOf(row, rootIndex, inputs),
 		menu: (row) => menuOf(row, heldOf, hrefOf, inputs),
 		openMenu: act.openMenu,

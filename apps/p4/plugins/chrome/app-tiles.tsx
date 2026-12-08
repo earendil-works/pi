@@ -6,8 +6,7 @@
 // the page hold's (`app-reach.tsx`), so it fetches nothing of its own.
 
 import { Card, Grid, Text } from "@earendil-works/elanor-react";
-import { followLink, type PageShown, useLinkHref, useMessageText } from "@earendil-works/p4/v1/web";
-import type { MouseEvent } from "react";
+import { type PageShown, useLinkHref, useMessageText } from "@earendil-works/p4/v1/web";
 import styles from "./app-tiles.module.css";
 import { type SwitcherEntry, useSwitcherGroups } from "./switcher.ts";
 
@@ -40,7 +39,7 @@ function Tile({ entry, href }: { readonly entry: SwitcherEntry; readonly href: s
 			data-app-tile={entry.app.app}
 			data-app-tile-root={entry.kind === "root" ? entry.root.workspace : undefined}
 			// biome-ignore lint/a11y/useAnchorContent: Elanor's Card renders its children (the icon, the title) inside it.
-			render={<a href={href} onClick={(event: MouseEvent) => followLink(event, entry.path)} />}
+			render={<a href={href} />}
 		>
 			<span aria-hidden className={styles.icon}>
 				<Icon />

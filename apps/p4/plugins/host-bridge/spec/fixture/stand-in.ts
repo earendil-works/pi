@@ -39,8 +39,8 @@ function render(): HTMLAnchorElement {
 		);
 		shown.textContent = JSON.stringify(values, null, 1);
 	};
-	// A route of the page's own, as p4's `followLink` moves: a plain click a new history entry, no load; a click with
-	// a modifier the browser's, at the link's `href`.
+	// A route of the page's own, as p4's base follows its links: a plain click a new history entry, no load; a click
+	// with a modifier the browser's, at the link's `href`. The stand-in runs without p4's base, so it has its own.
 	const link = root.querySelector<HTMLAnchorElement>("[data-stand-in-link]")!;
 	link.addEventListener("click", (event) => {
 		if (

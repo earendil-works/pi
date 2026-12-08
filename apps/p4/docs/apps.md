@@ -166,8 +166,9 @@ redesign (Max's and Ramiz's) changes views and CSS only, never the rules, the da
   their types in `/v1/web`, the functions the coding plugin's), pure functions of plain inputs (the frame's holds, the
   composed registries, the tick sets as booleans, callbacks); the gathering hooks
   (`coding/rail-data.tsx`, `coding/settings-data.tsx`) feed them. They answer everything a view needs: sections in
-  order, rows with their looks, links (`hrefOf`), menus (`menu(row)`, `openMenu` holding what it needs), `newIn`,
-  `settingsOf`, sections with their state and summary, the sheet's entries, each row's offers (`OtherRow`, `AboveRow`).
+  order, rows with their looks, links (`hrefOf` the address, `linkOf` its `href` under the link base), menus
+  (`menu(row)`, `openMenu` holding what it needs), `newIn`, `settingsOf`, sections with their state and summary, the
+  sheet's entries, each row's offers (`OtherRow`, `AboveRow`).
 - **Views:** `RailView`, `RailRowView`, `SettingsSheet`, `SettingsSectionView`, component tokens; a plugin replaces one
   with `self.contribute(Components, [componentOf(RailView, MyRail, { replaces: true })])` (a declared replacement wins
   over the built-in one, the first in plugin order among replacements; without `replaces` the coding plugin's own,

@@ -537,7 +537,7 @@ describe("the entry points", () => {
 				"composerPart",
 				"createPortal",
 				"entryRenderer",
-				"followLink",
+				"followLinks",
 				"groupOf",
 				"groupView",
 				"groupsOf",

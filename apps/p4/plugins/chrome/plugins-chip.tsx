@@ -8,7 +8,6 @@ import { Chip, Link } from "@earendil-works/elanor-react";
 import { AdminApp, ControlPlugins, type Reference } from "@earendil-works/p4/v1";
 import {
 	ErrorIcon,
-	followLink,
 	homePath,
 	useHeld,
 	useLinkHref,
@@ -65,7 +64,7 @@ export function PluginsChip(props: {
 				: t("pluginsChanged", state.count);
 	const Icon = state.kind === "failed" ? ErrorIcon : WarningIcon;
 	return (
-		<Link data-plugins-link="" href={href(PLUGINS_TAB)} onClick={(event) => followLink(event, PLUGINS_TAB)}>
+		<Link data-plugins-link="" href={href(PLUGINS_TAB)}>
 			<Chip.Root
 				aria-label={text}
 				data-plugins-chip={state.kind}

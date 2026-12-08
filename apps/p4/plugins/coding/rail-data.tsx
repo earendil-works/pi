@@ -230,6 +230,7 @@ export function useRailModel(
 				selected,
 				active,
 				menuLevels,
+				linkHref,
 				act,
 			}),
 		[
@@ -247,6 +248,7 @@ export function useRailModel(
 			selected,
 			active,
 			menuLevels,
+			linkHref,
 			act,
 		],
 	);

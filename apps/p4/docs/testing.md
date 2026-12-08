@@ -269,6 +269,11 @@ afterEach(() => n.close());
   fixed base (`LINK_BASE`, its `link-base.ts`), so a link site's `href` is checked without a framing host;
   `changeBase(base)` is a page expression giving another base (`null`: none), and `hrefIs` (its `href-is.ts`) waits for
   the expected `href` only: the first render draws without the base, so an earlier `href` is never final.
+  A link site's click needs no case of its own: the base's one listener follows it, and its rules (the modifier keys
+  among them) are pinned once, in `test/follow-links.test.ts`; a site's case clicks the link and waits for the address
+  (`at`). The real new-tab clicks are the switcher's and the places sheet's (`plugins/chrome/test/`,
+  `clickElsewhere`): the platform's new-tab modifier, Cmd on macOS (where Ctrl and a click is a context menu, no click)
+  and Ctrl elsewhere.
 - **An apply while open:** a new plugin goes into `server.userRoot`; the next `apply` loads it (no dirty mark comes:
   `plugins/chrome/test/plugins-chip.test.ts:46-49`). A built-in: copy it into one root with every built-in it imports by
   path (transcript imports `things/`: alone it fails to build), `leaveOut` the originals and pass the copies in

@@ -8,9 +8,9 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
 | File | What |
 | --- | --- |
 | your `web.tsx` | `defineFacet((host, self) => …)`: `thingPage`, `workspacePage`, `workspaceView`, `appView`, `toolCard`, `pageHold`, `Components`, `Translations` |
-| `src/web/page.tsx` (base) | starts the history owner, renders `PageRoot` (the chrome's `frame.tsx`: every `pageHold`, the bars, `PageView`) |
+| `src/web/page.tsx` (base) | starts the history owner, follows the links to the page's own addresses (`followLinks`), renders `PageRoot` (the chrome's `frame.tsx`: every `pageHold`, the bars, `PageView`) |
 | `plugins/things/page-view.ts`, `view-host.ts` | the page host: which app or view draws the address; `openTarget` |
-| `src/api/v1/{held,route,sheet,page-history,popup,viewport}.ts` (base) | holds, the address, sheets, history, menus, the phone form |
+| `src/api/v1/{held,route,link,follow-links,sheet,page-history,popup,viewport}.ts` (base) | holds, the address, the link base, the links' listener, sheets, history, menus, the phone form |
 
 - Imports and host packages: [plugins.md](plugins.md) §1. Icons come from `/v1/web`. A context or token several
   plugins share comes through `/v1/web`; one imported by path is another copy that nothing provides.
@@ -222,8 +222,11 @@ const sheet = useSheet();
 
 - From a sheet, navigate while it is open: the page takes the sheet's entry. From `ended` it goes back, then pushes.
 - A menu's root takes `usePopup()`, so it closes on Back and Forward.
-- A link: `href={href(path)}` (`useLinkHref()`) and `onClick={(e) => followLink(e, path)}`: a plain click
-  navigates, a modified or middle click is the browser's.
+- A link to an address of the page's own is `<a href={href(path)}>` (`useLinkHref()`), or that `href` on Elanor's link
+  parts, and nothing else: no `onClick`. The base's one listener follows a plain click on it in place (`navigate`), a
+  link under the host's link base too; a click with a modifier key or another button, a link with a `target` or
+  `download`, a fragment of this page and an address the router doesn't read (`/x/…`, `/_p4/…`) stay the browser's.
+  A button that goes somewhere (not a link) calls `navigate(path)`.
 - Steps: opening or focusing a tab, switching view or app, the first sheet. Replaced: closing a tab or pane. Full
   table: target-api §21 "Back, reload, links".
 
@@ -317,6 +320,15 @@ const wide = useResizeObserver(ref).width > 600; // wrong: guesses until measure
 const narrow = useNarrowViewport(); // right; the look follows the pane with @container
 ```
 
+**A link that follows itself:** the base's listener follows every link to an address of the page's own. A handler
+of the link's own that prevents the click takes Ctrl and Cmd clicks from the browser; one that doesn't moves the
+page twice.
+
+```tsx
+<a href={href(path)} onClick={(event) => { event.preventDefault(); navigate(path); }}> // wrong
+<a href={href(path)}> // right
+```
+
 **A menu that survives Back.**
 
 ```tsx
@@ -354,7 +366,7 @@ const mine = useLive(useHeld(MySignIns, {}, LIST)); // right
 | A one-shot hold with `until` | `plugins/things/view-host.ts:258-277` |
 | A sheet: `open`, render while `isOpen`, `SheetFrame` | `plugins/chrome/corner-button.tsx:35-64`, `plugins/things/sheet-frame.tsx:16-59` |
 | `usePopup` on a menu | `plugins/chrome/account-menu.tsx:25-58`, `plugins/chrome/view-menu.tsx:79-101` |
-| A link: one `useLinkHref()` per list, `followLink` | `plugins/chrome/page-sheets.tsx:254-271`, `plugins/chrome/workspace-switcher.tsx:130-146` |
+| A link: one `useLinkHref()` per list, each entry a plain `href` | `plugins/chrome/page-sheets.tsx:222-263`, `plugins/chrome/workspace-switcher.tsx:119-134` |
 | A view's piece: `useHostedRoute`; a host mapping pieces to history | `plugins/things/hosted-route.ts:12-65`, `plugins/things/page-view.tsx:98-139` |
 | `plugin(...).component`, `componentOf`, `useComponent` | `src/api/v1/web.ts` (`plugin`, `defineComponent`), `plugins/chrome/contract.web.ts` |
 | Ticks decide what is offered | `plugins/things/what-is-here.tsx:37-128` |
@@ -383,6 +395,6 @@ const mine = useLive(useHeld(MySignIns, {}, LIST)); // right
   grid](https://linear.app/earendil/issue/ERNDL-1429) (§21).
 - The composer's parts (`composerPart`, buttons and completions) and mention types on the page (`mentionType`,
   `thingMention`): target-api §18; recipes "I want my kind to be mentionable", "I want a composer button".
-- Source: `src/api/v1/` (`held.ts`, `route.ts`, `sheet.ts`, `page-history.ts`), `plugins/things/view-host.ts`,
-  `page-view.ts`, `plugins/chrome/`, `plugins/layout/`. Chord's holds and follow sets:
+- Source: `src/api/v1/` (`held.ts`, `route.ts`, `link.ts`, `follow-links.ts`, `sheet.ts`, `page-history.ts`),
+  `plugins/things/view-host.ts`, `page-view.ts`, `plugins/chrome/`, `plugins/layout/`. Chord's holds and follow sets:
   `packages/chord/docs/shared-holds/design.md`, `packages/chord/src/react/`.

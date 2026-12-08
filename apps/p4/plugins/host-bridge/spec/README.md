@@ -36,7 +36,9 @@ its schemas, `conformance.ts` its cases, and `fixture/` the pages hosts test aga
   none.
 - `regions`: each host control's rectangle by id (where, never what), at most 16, the ids unique within a message.
 - `linkBase` (Radius only): where a link to the Pi's own page goes outside the page. The page takes it only as an
-  absolute http(s) URL on the origin of the host's message, without a query or fragment.
+  absolute http(s) URL on the origin of the host's message, without a query or fragment. Its links' `href`s are under
+  it, so Copy Link and a Ctrl or middle click open the host's page; a plain click on one moves the page in place, to
+  the route after the base, and the frame never loads the host's page.
 
 The page sets them as CSS custom properties on `:root`: `--safe-area-inset-{top,right,bottom,left}` and
 `--titlebar-area-{x,y,width,height}`.

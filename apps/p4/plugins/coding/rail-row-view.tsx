@@ -1,11 +1,12 @@
 // The coding app's default `RailRowView` (target §20, "The rail"): one row over the rail's model. A workspace row: its
 // fold (a present place, or with things on a present session), its icon (its kind's `CodingRailRows` look, else the
-// kind's own), its name as a link (`hrefOf`: a plain click navigates, a modified or middle click is the browser's), the
-// app it opens in when its own Opens with names another app ("Opens in <App>"), its line, and on hover or focus ⚙
-// (Settings) and "+" ("+ New" there, what it made opening in the app); an inert row is its name alone. A thing row: its
-// icon, its name as a link, a lock on a fixed one, greyed with where it comes from when it comes from above. Every row
-// has its menu (`rail-menu.tsx`). The model's derived values go to a memoized line, so a model computed again for
-// another row's change renders this row's line only for its own.
+// kind's own), its name as a link (`linkOf`, the rail's `useLinkHref()` of `hrefOf`: the base's listener follows a
+// plain click, a modified or middle click is the browser's), the app it opens in when its own Opens with names another
+// app ("Opens in <App>"), its line, and on hover or focus ⚙ (Settings) and "+" ("+ New" there, what it made opening in
+// the app); an inert row is its name alone. A thing row: its icon, its name as a link, a lock on a fixed one, greyed
+// with where it comes from when it comes from above. Every row has its menu (`rail-menu.tsx`). The model's derived
+// values go to a memoized line, so a model computed again for another row's change renders this row's line only for its
+// own.
 
 import { IconButton, SideNavigation, Tooltip } from "@earendil-works/elanor-react";
 import type { MessageData } from "@earendil-works/p4/v1";
@@ -13,16 +14,15 @@ import {
 	ExpandLessIcon,
 	ExpandMoreIcon,
 	FromLabel,
-	followLink,
 	LockIcon,
 	NewButton,
+	navigate,
 	SettingsIcon,
-	useLinkHref,
 	useMessages,
 	useMessageText,
 	useNarrowViewport,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, type MouseEvent, memo } from "react";
+import { type ComponentType, memo } from "react";
 import type { RailRow } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./rail.module.css";
@@ -41,7 +41,7 @@ export function RailRowViewImpl({ row, model }: { readonly row: RailRow; readonl
 				appIcon={opens?.own === true ? opens.Icon : undefined}
 				appTitle={opens?.own === true ? opens.title : undefined}
 				folds={model.folds(row)}
-				href={model.hrefOf(row)}
+				href={model.linkOf(row)}
 				// The look's parts, not the look object (new per call): the line stays memoized.
 				kindIcon={look.icon.kind === "kind" ? look.icon.Icon : undefined}
 				rowIcon={look.icon.kind === "row" ? look.icon.Icon : undefined}
@@ -89,7 +89,6 @@ const RowLine = memo(function RowLine({
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const narrow = useNarrowViewport();
-	const linkHref = useLinkHref();
 	if (row.kind === "workspace" && row.presence.kind === "inert")
 		return (
 			<span className={styles.inert} data-coding-inert={row.workspace}>
@@ -117,11 +116,10 @@ const RowLine = memo(function RowLine({
 			<SideNavigation.Link
 				active={selected}
 				className={row.kind === "thing" && row.from !== null ? styles.fromAbove : styles.link}
-				// No link while the app it opens in isn't known (`hrefOf`): one given before would name the wrong app.
+				// No link while the app it opens in isn't known (`linkOf`): one given before would name the wrong app.
 				data-coding-link-pending={href === undefined ? "" : undefined}
-				href={href === undefined ? undefined : linkHref(href)}
+				href={href}
 				iconStart={<RowIcon kindIcon={kindIcon} row={row} rowIcon={rowIcon} />}
-				onClick={href === undefined ? undefined : (event: MouseEvent) => followLink(event, href)}
 				{...marker}
 			>
 				<span className={styles.name}>{row.name}</span>
@@ -147,7 +145,7 @@ const RowLine = memo(function RowLine({
 					data-coding-row-settings=""
 					density="compact"
 					hierarchy="tertiary"
-					onClick={(event: MouseEvent) => followLink(event, settings)}
+					onClick={() => navigate(settings)}
 				>
 					<SettingsIcon />
 				</IconButton>

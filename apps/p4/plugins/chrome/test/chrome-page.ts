@@ -138,14 +138,22 @@ export async function statusNames(page: OpenedPage): Promise<readonly (string | 
 }
 
 /**
- * Clicks the first element `selector` matches at its centre with the browser's own input, as a person opening a link
- * elsewhere would: Ctrl and the primary button (`ctrl`), or the middle button (`middle`).
+ * The platform's new-tab modifier as DevTools' input names it: Cmd (Meta, 4) on macOS, where Ctrl and the primary button
+ * is a context menu and no click; Ctrl (2) elsewhere.
  */
-export async function clickElsewhere(page: OpenedPage, selector: string, how: "ctrl" | "middle"): Promise<void> {
+const NEW_TAB_MODIFIER = process.platform === "darwin" ? 4 : 2;
+
+/**
+ * Clicks the first element `selector` matches at its centre with the browser's own input, as a person opening a link
+ * elsewhere would: the platform's new-tab modifier and the primary button (`new-tab`), or the middle button (`middle`).
+ */
+export async function clickElsewhere(page: OpenedPage, selector: string, how: "new-tab" | "middle"): Promise<void> {
 	const box = await page.browser.box(selector);
 	const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 	const button =
-		how === "ctrl" ? { modifiers: 2, button: "left", buttons: 1 } : { modifiers: 0, button: "middle", buttons: 4 };
+		how === "new-tab"
+			? { modifiers: NEW_TAB_MODIFIER, button: "left", buttons: 1 }
+			: { modifiers: 0, button: "middle", buttons: 4 };
 	for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
 		await page.browser.call("Input.dispatchMouseEvent", {
 			type,

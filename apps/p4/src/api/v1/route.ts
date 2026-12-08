@@ -5,9 +5,9 @@
 // view or an app never writes the address: its host hands it a `ViewRoute` over its piece and receives each change
 // (`OnPiece`), and it declares its piece's shape (`RouteShape`). Here: the address as a `Route`, the one formatter
 // (`targetPath`, `homePath`), the history steps hosts make (`navigate`, `redirect`, through the page's history owner,
-// `page-history.ts`; `followLink`, a link's plain pick as a `navigate`, any other click the browser's), the page's
-// start of its history (`startPageHistory`: one owner per page) and the screen's id (`useScreenId`: the history entry's
-// key). Browser only, but `routeOf` and the formatters are pure.
+// `page-history.ts`; a link's plain click is a `navigate` too, `follow-links.ts`), the page's start of its history
+// (`startPageHistory`: one owner per page) and the screen's id (`useScreenId`: the history entry's key). Browser only,
+// but `routeOf` and the formatters are pure.
 
 import { useMemo, useSyncExternalStore } from "react";
 import type { GroupId, PersonId, ThingId, ViewId, WorkspaceId } from "./ids.ts";
@@ -166,27 +166,6 @@ export function homePath(piece: readonly string[], app?: ViewId): string {
  */
 export function navigate(path: string): void {
 	historyOf(window).push(path, () => ({ [ENTRY]: crypto.randomUUID() }));
-}
-
-/** A link's click, as React or the DOM gives it: which button, which modifier keys, and its default to prevent. */
-export type LinkClick = {
-	readonly button: number;
-	readonly ctrlKey: boolean;
-	readonly metaKey: boolean;
-	readonly shiftKey: boolean;
-	readonly altKey: boolean;
-	preventDefault(): void;
-};
-
-/**
- * Follows a click on a link to `path` (its `href`) on the page: a plain pick (the primary button, no modifier key) is a
- * `navigate`, the browser's own following prevented; any other click (Ctrl or Cmd for a new tab, Shift for a window,
- * Alt for a download, the middle button) stays the browser's, the page left as it is.
- */
-export function followLink(event: LinkClick, path: string): void {
-	if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-	event.preventDefault();
-	navigate(path);
 }
 
 /**
