@@ -32,7 +32,8 @@ export function PrivateSwitch({
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
 	const action = useAction();
 	const [asking, setAsking] = useState(false);
-	if (info?.present !== true) return null;
+	// Pi has nothing above it to keep out.
+	if (info?.present !== true || info.parent === null) return null;
 	return (
 		<>
 			<RowList>

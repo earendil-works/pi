@@ -31,6 +31,8 @@ export const page = thingsPlugin.messages(
 			showsThingsLine: (place: string) => `Off: nothing from ${place} shows here.`,
 			// A workspace's Settings face (`workspace-settings.tsx`).
 			hereHeading: "Here",
+			sharePeople: "People and agents",
+			searchPeople: "Search people and agents",
 			fromHeading: (place: string) => `From ${place}`,
 			newHere: "New here",
 			hiddenHere: (count: number) => `Hidden here (${count})`,

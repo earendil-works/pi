@@ -5,8 +5,8 @@
 // the reader), its role (the role menu for a Share holder, an owner's locked), where it is set, and why. For a Share
 // holder, Add people and Invite link as action rows, then the open invite links, only when there are some.
 
-import { Stack, Text } from "@earendil-works/elanor-react";
-import type { Party, ShareRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import { Input, Stack, Text } from "@earendil-works/elanor-react";
+import { type Party, QUERY_MAX, type ShareRow, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	AddIcon,
@@ -28,6 +28,7 @@ import {
 import { useMemo, useState } from "react";
 import { ActionError } from "./action-error.tsx";
 import { AddPeople } from "./add-people.tsx";
+import { matchesWords } from "./fold.ts";
 import { useFromText } from "./from-label.tsx";
 import { LinksList } from "./links-list.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
@@ -67,13 +68,30 @@ export function ShareRows({ workspace, thing }: { readonly workspace: WorkspaceI
 			? (located.row.from ?? workspace)
 			: workspace;
 	const shown = sorted?.find((row) => row.partyKey === party);
+	// Past a handful of parties, their list in a sheet (searched by name).
+	const [listing, setListing] = useState(false);
 	return (
 		<>
 			<RowHeading>{t("share")}</RowHeading>
 			<RowList data={{ "data-things-share": thing ?? workspace }}>
-				{sorted?.map((row) => (
-					<PartyRow key={row.partyKey} onOpen={() => setParty(row.partyKey)} roles={labelsOf(roles)} row={row} />
-				))}
+				{sorted !== undefined && sorted.length > SHARE_FOLD ? (
+					<ValueRow
+						data={{ "data-things-share-all": String(sorted.length) }}
+						Icon={GroupIcon}
+						label={t("sharePeople")}
+						onChoose={() => setListing(true)}
+						value={String(sorted.length)}
+					/>
+				) : (
+					sorted?.map((row) => (
+						<PartyRow
+							key={row.partyKey}
+							onOpen={() => setParty(row.partyKey)}
+							roles={labelsOf(roles)}
+							row={row}
+						/>
+					))
+				)}
 				{share === undefined ? null : (
 					<>
 						<ActionRow
@@ -108,6 +126,11 @@ export function ShareRows({ workspace, thing }: { readonly workspace: WorkspaceI
 			{share !== undefined && open === "invite" ? (
 				<Invite onClose={() => setOpen(undefined)} thing={thing} workspace={workspace} />
 			) : null}
+			{listing && sorted !== undefined ? (
+				<SheetFrame onClose={() => setListing(false)} title={t("sharePeople")}>
+					<PartyList onOpen={setParty} roles={labelsOf(roles)} rows={sorted} />
+				</SheetFrame>
+			) : null}
 			{shown === undefined ? null : (
 				<PartySheet
 					choose={(choice) => {
@@ -123,6 +146,42 @@ export function ShareRows({ workspace, thing }: { readonly workspace: WorkspaceI
 				/>
 			)}
 		</>
+	);
+}
+
+/** How many parties Share shows as rows; past that, one row with their count, opening their list. */
+const SHARE_FOLD = 6;
+
+/** The parties in a sheet, searched by name; a party's row opens its sheet. */
+function PartyList({
+	rows,
+	roles,
+	onOpen,
+}: {
+	readonly rows: readonly ShareRow[];
+	readonly roles: ReturnType<typeof labelsOf>;
+	readonly onOpen: (party: string) => void;
+}) {
+	const { t } = useMessages(page);
+	const label = usePartyLabel();
+	const [query, setQuery] = useState("");
+	const found = rows.filter((row) => matchesWords(label(row.party, row.name), query));
+	return (
+		<Stack gap="small">
+			<Input
+				aria-label={t("searchPeople")}
+				data-things-share-search=""
+				maxLength={QUERY_MAX}
+				onChange={(event) => setQuery(event.currentTarget.value)}
+				placeholder={t("searchPeople")}
+				value={query}
+			/>
+			<RowList>
+				{found.map((row) => (
+					<PartyRow key={row.partyKey} onOpen={() => onOpen(row.partyKey)} roles={roles} row={row} />
+				))}
+			</RowList>
+		</Stack>
 	);
 }
 
