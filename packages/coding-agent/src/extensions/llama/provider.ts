@@ -51,6 +51,20 @@ function modelIsSelectable(model: LlamaModelInfo, routerAutoload: boolean): bool
 	return routerAutoload && model.status.value === "unloaded" && !model.status.failed;
 }
 
+/** Selectable models, without the cached draft models that presets load (`--hf-repo-draft`). */
+function selectableModels(catalog: readonly LlamaModelInfo[], routerAutoload: boolean): LlamaModelInfo[] {
+	const drafts = catalog.flatMap((model) => {
+		const args = model.status.args ?? [];
+		const flag = args.indexOf("--hf-repo-draft");
+		return flag < 0 || !args[flag + 1] ? [] : [args[flag + 1]];
+	});
+	return catalog.filter(
+		(model) =>
+			modelIsSelectable(model, routerAutoload) &&
+			!(model.source === "cache" && drafts.some((draft) => model.id === draft || model.id.startsWith(`${draft}:`))),
+	);
+}
+
 async function routerAutoloadEnabled(
 	client: LlamaClient,
 	catalog: readonly LlamaModelInfo[],
@@ -184,7 +198,7 @@ export function createLlamaProvider(): LlamaProviderController {
 		serverUrl: string,
 		options: { routerAutoload?: boolean } = {},
 	): void => {
-		const selectable = catalog.filter((model) => modelIsSelectable(model, options.routerAutoload === true));
+		const selectable = selectableModels(catalog, options.routerAutoload === true);
 		models = selectable.filter(isChatModel).map((model) => toPiModel(model, serverUrl));
 		classifiers = selectable.map((model) => toPiClassifierModel(model, serverUrl));
 	};
@@ -272,7 +286,7 @@ export function createLlamaProvider(): LlamaProviderController {
 			if (context.signal.aborted) return;
 			const routerAutoload = await routerAutoloadEnabled(client, catalog, context.signal);
 			if (context.signal.aborted) return;
-			const selectable = catalog.filter((model) => modelIsSelectable(model, routerAutoload));
+			const selectable = selectableModels(catalog, routerAutoload);
 			// Only loaded models expose their chat template without side effects. Unloaded models would
 			// need to be loaded, while querying sleeping models may wake them. Those models remain without thinking
 			// support until they are loaded and a later catalog refresh discovers it. Decision models need no

@@ -105,6 +105,41 @@ describe("llama.cpp extension", () => {
 		]);
 	});
 
+	it("hides cached draft models that a preset loads for speculative decoding", () => {
+		const controller = createLlamaProvider();
+		controller.setCatalog(
+			[
+				{
+					id: "qwen",
+					status: {
+						value: "loaded",
+						args: ["llama-server", "--hf-repo", "owner/qwen:Q4_K_M", "--hf-repo-draft", "owner/qwen-draft:Q8_0"],
+					},
+					source: "preset",
+				},
+				{
+					id: "gemma",
+					// Named without a quant: llama.cpp caches the quant it picks.
+					status: { value: "unloaded", args: ["llama-server", "--hf-repo-draft", "owner/gemma-draft"] },
+					source: "preset",
+				},
+				{ id: "owner/qwen-draft:Q8_0", status: { value: "unloaded" }, source: "cache" },
+				{ id: "owner/qwen-draft:Q4_K_M", status: { value: "unloaded" }, source: "cache" },
+				{ id: "owner/gemma-draft:Q4_K_M", status: { value: "unloaded" }, source: "cache" },
+				{ id: "owner/other:Q4_K_M", status: { value: "unloaded" }, source: "cache" },
+			],
+			"http://localhost:9931",
+			{ routerAutoload: true },
+		);
+
+		expect(controller.provider.getModels().map((model) => model.id)).toEqual([
+			"qwen",
+			"gemma",
+			"owner/qwen-draft:Q4_K_M",
+			"owner/other:Q4_K_M",
+		]);
+	});
+
 	it("uses the trained context length the router reports for unloaded models", () => {
 		const controller = createLlamaProvider();
 		// Matches llama.cpp's GET /models: unloaded models carry `context_length`, not `meta`.
