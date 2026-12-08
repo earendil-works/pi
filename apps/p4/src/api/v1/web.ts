@@ -345,6 +345,7 @@ export {
 	useAgentsPicker,
 	useAllGroups,
 	useAllInviteLinks,
+	useAllPeople,
 	useArchived,
 	useDialog,
 	useDrawingApp,

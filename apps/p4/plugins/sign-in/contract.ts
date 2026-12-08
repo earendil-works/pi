@@ -1,21 +1,26 @@
-// The sign-in plugin's promised page object (`/v1`, target §10): `MySignIns`, the caller's own sign-ins as `/me` shows
+// The sign-in plugin's promised page objects (`/v1`, target §10): `MySignIns`, the caller's own sign-ins as `/me` shows
 // them (each with its provider and how it reads, its label and times, never its token or hash), and ending one of them;
-// `signInOf`, the sign-in a token names (the server's parse; a page asks `pageSignIn`, `/v1/web`). Server code uses
-// `SignIns` (`contract.server.ts`); a page signs itself out at `SIGN_OUT_PATH`.
+// `PeopleSignIns`, every person's sign-ins counted for the owners; `signInOf`, the sign-in a token names (the server's
+// parse; a page asks `pageSignIn`, `/v1/web`). Server code uses `SignIns` (`contract.server.ts`); a page signs itself
+// out at `SIGN_OUT_PATH`.
 
 import {
+	arr,
 	bool,
 	EpochMs,
+	int,
 	listOf,
 	MessageSchema,
 	method,
 	obj,
 	oneOf,
 	opt,
+	PersonId,
 	Server,
 	SignInId,
 	type Static,
 	str,
+	whileFollowed,
 } from "@earendil-works/p4/v1";
 import { signInPlugin } from "./plugin.ts";
 
@@ -54,6 +59,26 @@ export const MySignIns = signInPlugin.remote("mine", {
 		/** Ends sign-in `signIn` of the caller's: true when it ended one, false for an id the caller has none of. */
 		revoke: method(obj({ signIn: SignInId }), bool()),
 	},
+});
+
+/** A person's sign-ins as the owners see them: how many they have now and when one of them was last used. */
+export const PersonSignIns = obj({ person: PersonId, count: int({ min: 1 }), lastUsedAt: EpochMs });
+
+/** A person's sign-ins as the owners see them (see `PersonSignIns`). */
+export type PersonSignIns = Static<typeof PersonSignIns>;
+
+/**
+ * Every person's sign-ins in a few words, for the owners (This Pi's All people, target §10): one row per person with
+ * at least one sign-in, live, by person (a person with none has no row). Owners only (`admitOwner`): any other caller
+ * is denied. Ending them is the things layer's (`Person.endSignIns`).
+ */
+export const PeopleSignIns = signInPlugin.remote("people", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	/** Followed: the sign-ins are read only while someone follows it. */
+	state: { people: whileFollowed(arr(PersonSignIns)) },
 });
 
 /** The id of the sign-in a token `<id>.<secret>` names (`SignIns.issue`), or `undefined` for a text that is no token. */

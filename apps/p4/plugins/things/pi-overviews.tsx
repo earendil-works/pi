@@ -1,19 +1,34 @@
-// This Pi's two overviews for its owners (target §20 "This Pi"; groups mock 7, 8): All groups, every group in the Pi
-// with the place that manages it (`useAllGroups`), a group's row opening its page; and All invite links, every open
-// link by the place it was made in (`useAllInviteLinks`), each row the same as Share's, opening the same sheet with who
-// came through it and Revoke. Each a row of "This Pi", its list in a sheet (Back closes it).
+// This Pi's overviews for its owners (target §20 "This Pi"; groups mock 7, 8): All people, everyone in the Pi with
+// where they have a role and their sign-ins (`useAllPeople` joined with `PeopleSignIns` by person), a person's row
+// opening their sheet (`PersonManageRows`: roles by place, groups, End sign-ins, Remove from this Pi); All groups,
+// every group in the Pi with the place that manages it (`useAllGroups`), a group's row opening its page; and All
+// invite links, every open link by the place it was made in (`useAllInviteLinks`), each row the same as Share's,
+// opening the same sheet with who came through it and Revoke. Each a row of "This Pi", its list in a sheet (Back
+// closes it).
 
-import type { GroupId, PiGroupRow, PiLinkRow, WorkspaceId } from "@earendil-works/p4/v1";
+import type {
+	GroupId,
+	PersonId,
+	PersonSignIns,
+	PiGroupRow,
+	PiLinkRow,
+	PiPersonRow,
+	WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { withTicks } from "@earendil-works/p4/v1";
 import {
+	compareNames,
 	GroupIcon,
 	LinkIcon,
+	PersonIcon,
 	RowHeading,
 	RowList,
 	RowNote,
+	RowSheet,
 	SheetFrame,
 	useAllGroups,
 	useAllInviteLinks,
+	useAllPeople,
 	useMessages,
 	useViewHost,
 	useWorkspace,
@@ -22,8 +37,145 @@ import {
 import { useMemo, useState } from "react";
 import { useDialog } from "./dialog.ts";
 import { ErrorLine } from "./error-line.tsx";
-import { LinkRowView, LinkSheet } from "./link-rows.tsx";
-import { page } from "./page-messages.ts";
+import styles from "./link-rows.module.css";
+import { GoneCloses, LinkRowView, LinkSheet } from "./link-rows.tsx";
+import { page, RUNG_WORD } from "./page-messages.ts";
+import { PersonManageRows, useSignInsByPerson } from "./person-manage.tsx";
+
+/** "All people ›": everyone in the Pi, in a sheet. */
+export function AllPeopleRow() {
+	const { t } = useMessages(page);
+	const [open, setOpen] = useState(false);
+	return (
+		<>
+			<ValueRow
+				data={{ "data-things-all-people-open": "" }}
+				Icon={PersonIcon}
+				label={t("allPeople")}
+				onChoose={() => setOpen(true)}
+			/>
+			{open ? <AllPeopleSheet onClose={() => setOpen(false)} /> : null}
+		</>
+	);
+}
+
+/** Everyone by name, each with their roles and sign-ins in a line; a row opens the person's sheet. */
+function AllPeopleSheet({ onClose }: { readonly onClose: () => void }) {
+	const { t } = useMessages(page);
+	const { sheet, open } = useDialog(onClose);
+	const listed = useAllPeople();
+	const signIns = useSignInsByPerson();
+	const rows = useMemo(() => (listed.kind === "ready" ? [...listed.rows].sort(compareNames) : undefined), [listed]);
+	// The person whose sheet is open, by id (their row read live from the list).
+	const [shown, setShown] = useState<PersonId | undefined>(undefined);
+	if (!open) return null;
+	const row = rows?.find((each) => each.person === shown);
+	return (
+		<SheetFrame onClose={sheet.close} title={t("allPeople")}>
+			<RowNote>{t("allPeopleLine")}</RowNote>
+			<ErrorLine failure={listed.kind === "failed" ? listed.error : undefined} />
+			{rows !== undefined && rows.length === 0 ? <RowNote>{t("noPeopleYet")}</RowNote> : null}
+			<RowList data={{ "data-things-all-people": "" }}>
+				{rows?.map((each) => (
+					<PersonRowView
+						key={each.person}
+						onOpen={() => setShown(each.person)}
+						row={each}
+						signIns={signIns.get(each.person)}
+					/>
+				))}
+			</RowList>
+			{shown === undefined ? null : (
+				<PersonSheet
+					onClose={() => setShown(undefined)}
+					row={row}
+					signIns={row === undefined ? undefined : signIns.get(row.person)}
+				/>
+			)}
+		</SheetFrame>
+	);
+}
+
+/** A person's row: their name, and under it their roles ("Owner" for an owner) and sign-ins in a few words. */
+function PersonRowView({
+	row,
+	signIns,
+	onOpen,
+}: {
+	readonly row: PiPersonRow;
+	readonly signIns: PersonSignIns | undefined;
+	readonly onOpen: () => void;
+}) {
+	const { t } = useMessages(page);
+	const [first] = row.roles;
+	const roles =
+		first === undefined
+			? t("noRoles")
+			: t(
+					"rolesCount",
+					t("roleIn", first.role === "none" ? t("roleNone") : t(RUNG_WORD[first.role]), first.place),
+					row.roles.length,
+				);
+	const used = signIns === undefined ? t("noSignIns") : t("signInsCount", signIns.count);
+	return (
+		<ValueRow
+			data={{ "data-things-all-person": row.person }}
+			Icon={PersonIcon}
+			label={
+				<span className={styles.lines}>
+					<span className={styles.name}>{row.name}</span>
+					<span className={styles.line}>{[row.owner ? t("owner") : roles, used].join(" · ")}</span>
+				</span>
+			}
+			onChoose={onOpen}
+		/>
+	);
+}
+
+/**
+ * A person's sheet over their live row (`undefined` once they are gone: removed here or elsewhere; the sheet closes):
+ * their rows for an owner (`PersonManageRows`).
+ */
+function PersonSheet({
+	row,
+	signIns,
+	onClose,
+}: {
+	readonly row: PiPersonRow | undefined;
+	readonly signIns: PersonSignIns | undefined;
+	readonly onClose: () => void;
+}) {
+	const { t } = useMessages(page);
+	// The row's last value: the sheet closes itself once the person is gone, drawing it meanwhile.
+	const [last, setLast] = useState(row);
+	if (row !== undefined && row !== last) setLast(row);
+	const shown = row ?? last;
+	if (shown === undefined) return null;
+	return (
+		<RowSheet
+			data={{ "data-things-person-sheet": shown.person }}
+			Icon={PersonIcon}
+			line={t(
+				"personSheetLine",
+				shown.owner
+					? t("owner")
+					: signIns === undefined
+						? t("noSignIns")
+						: t("signInsLine", signIns.count, signIns.lastUsedAt),
+			)}
+			note={shown.owner ? undefined : t("removeFromPiNote")}
+			onClose={onClose}
+			title={shown.name}
+		>
+			{({ close }) => (
+				<>
+					<GoneCloses close={close} gone={row === undefined} />
+					<PersonManageRows row={shown} signIns={signIns} />
+				</>
+			)}
+		</RowSheet>
+	);
+}
 
 /** "All groups ›": every group in the Pi, in a sheet. */
 export function AllGroupsRow({ pi }: { readonly pi: WorkspaceId }) {

@@ -175,6 +175,8 @@ export const page = thingsPlugin.messages(
 			revokePeopleLine: (names: string) => `${names} lose the role the link gave.`,
 			revokePeopleGroupLine: (names: string, group: string) =>
 				`${names} lose the role and the ${group} membership the link gave.`,
+			revokeGoesLine: (names: string, count: number) =>
+				`${names} came in only through this link and ${count === 1 ? "is" : "are"} removed from this Pi, ${count === 1 ? "their" : "with their"} sign-ins ended.`,
 			// A row's sheet on a place's Settings face (`thing-row-sheet.tsx`, `share-rows.tsx`).
 			open: "Open",
 			hideHere: "Hide here",
@@ -207,6 +209,35 @@ export const page = thingsPlugin.messages(
 			allLinks: "All invite links",
 			allLinksLine: "Every open invite link in this Pi, by place",
 			noLinksYet: "No open invite links.",
+			allPeople: "All people",
+			allPeopleLine: "Everyone in this Pi, with where they have a role",
+			noPeopleYet: "Nobody but the owners yet.",
+			noRoles: "No roles",
+			rolesCount: (role: string, count: number) => (count === 1 ? role : `${role} · +${count - 1}`),
+			signInsLine: (count: number, at: number) =>
+				`${count === 1 ? "1 sign-in" : `${count} sign-ins`} · last used ${formatTime(at, UNTIL)}`,
+			signInsCount: (count: number) => (count === 1 ? "1 sign-in" : `${count} sign-ins`),
+			signIns: "Sign-ins",
+			noSignIns: "Not signed in",
+			personSheetLine: (what: string) => `Person · ${what}`,
+			roles: "Roles",
+			roleNone: "Kept out",
+			roleOnThing: (place: string, thing: string) => `${thing} in ${place}`,
+			removeFromPlace: (name: string, place: string) => `Remove ${name} from ${place}?`,
+			removeFromPlaceText: (name: string) =>
+				`Removes the role there; ${name} stays in this Pi with whatever they have elsewhere.`,
+			endSignIns: "End sign-ins",
+			endSignInsTitle: (name: string) => `End ${name}'s sign-ins?`,
+			endSignInsText: (name: string) =>
+				`Every device signed in as ${name} is signed out at once. They stay in this Pi and can sign in again through an invite link.`,
+			endSignInsAct: "End sign-ins",
+			removeFromPi: "Remove from this Pi",
+			removeFromPiTitle: (name: string) => `Remove ${name} from this Pi?`,
+			removeFromPiText: (name: string) =>
+				`${name}'s roles and group memberships go, their open invite links are revoked and their sign-ins end. What they made stays, and so do the roles they gave others.`,
+			removeAct: "Remove",
+			removeFromPiNote: "Remove takes them out of every place; what they made stays.",
+			ownerNotManaged: "Owners can't be removed or signed out here.",
 			// The group page (`group-view.tsx`).
 			removeFromGroup: (group: string) => `Remove from ${group}`,
 			removeMemberNote: (name: string, group: string) =>

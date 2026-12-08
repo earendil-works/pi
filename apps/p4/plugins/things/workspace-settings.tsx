@@ -63,7 +63,7 @@ import { ErrorLine } from "./error-line.tsx";
 import { type KindView, ThingKindsView } from "./kinds-view.ts";
 import { OpensWithRow } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
-import { AllGroupsRow, AllLinksRow } from "./pi-overviews.tsx";
+import { AllGroupsRow, AllLinksRow, AllPeopleRow } from "./pi-overviews.tsx";
 import { ConfirmSheet } from "./row-sheet.tsx";
 import { ShareRows } from "./share-rows.tsx";
 import { WorkspacePages } from "./thing-page.ts";
@@ -443,6 +443,7 @@ function ThisPi({ pi }: { readonly pi: WorkspaceId }) {
 				{rows.map(({ key, Row }) => (
 					<Row key={key} />
 				))}
+				<AllPeopleRow />
 				<AllGroupsRow pi={pi} />
 				<AllLinksRow />
 			</RowList>

@@ -184,6 +184,17 @@ export function moveCheck(
 }
 
 /**
+ * `caller` an owner now (a person with the owner flag, read at the write's turn): what removing a person or ending their
+ * sign-ins asks (target §10). Refused with `ownersOnly`.
+ */
+export function ownerCheck(caller: Caller): Permission {
+	return {
+		allowed: (asks) => caller.kind === "person" && asks.reads.persons.get({ person: caller.person })?.owner === 1,
+		refusal: () => forbidden("things: only an owner removes people", { message: messages.message("ownersOnly") }),
+	};
+}
+
+/**
  * `caller` let in on `thing` in `workspace` (a workspace's own: `thing` is it), at the write's turn (a person's mark on
  * a row they see there); refused with `notGiven` alike for a row they don't see and one that doesn't exist.
  */

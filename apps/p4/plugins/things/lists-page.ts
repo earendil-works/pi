@@ -32,6 +32,7 @@ import {
 	AgentsPicker,
 	AllGroups,
 	AllInviteLinks,
+	AllPeople,
 	ArchivedList,
 	type ArchivedRow,
 	InviteLinks,
@@ -42,6 +43,7 @@ import {
 	type PickerRow,
 	type PiGroupRow,
 	type PiLinkRow,
+	type PiPersonRow,
 	type RolePlaceRow,
 	RolePlaces,
 	SelectionList,
@@ -135,6 +137,11 @@ export function usePeople(workspace: WorkspaceId, options: { readonly thing?: Th
 /** Every open invite link in the Pi (`AllInviteLinks`), whole, for its owners: This Pi's All invite links. */
 export function useAllInviteLinks(): WholeHold<PiLinkRow> {
 	return useWhole<PiLinkRow, typeof AllInviteLinks>(AllInviteLinks, {});
+}
+
+/** Every person in the Pi (`AllPeople`), whole, for its owners: This Pi's All people. */
+export function useAllPeople(): WholeHold<PiPersonRow> {
+	return useWhole<PiPersonRow, typeof AllPeople>(AllPeople, {});
 }
 
 /** Every group in the Pi (`AllGroups`), whole, for its owners: This Pi's All groups. */
@@ -271,6 +278,7 @@ type WholeContract =
 	| typeof InviteLinks
 	| typeof AllInviteLinks
 	| typeof AllGroups
+	| typeof AllPeople
 	| typeof PickerList
 	| typeof RolePlaces;
 

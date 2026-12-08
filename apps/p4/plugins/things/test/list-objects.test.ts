@@ -13,6 +13,7 @@ import {
 	type Contract,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	InviteLinks,
 	Locate,
 	ManagedThingsList,
 	type P4Principal,
@@ -1523,6 +1524,45 @@ describe("a workspace's links to a thing", () => {
 		await store.setArchived({ parent: pi, workspace: away, archived: false }, context);
 		await store.move({ workspace: home, from: away, thing: plan }, context);
 		assert.deepEqual(await listed(), ["Plan"], "back");
+	});
+});
+
+// ERNDL-1607: a link's people are those it wrote rows for and those it made, each saying whether a revoke with
+// removePeople removes them from the Pi; a role given elsewhere asks the list again.
+describe("a link's people", () => {
+	it("lists the people it brought and made, whether a revoke removes them, live as roles elsewhere change", async () => {
+		const family = await plain(pi, "Family");
+		const other = await plain(pi, "Other");
+		const owner = await store.machineOwner({}, context);
+		const asOwner: P4Principal = { kind: "person", person: owner.person, name: owner.name };
+		const by = { kind: "person", person: owner.person } as const;
+		const { link, invite } = await store.createInvite(
+			{ workspace: family, role: "viewer", uses: "unlimited", by },
+			context,
+		);
+		const newcomer = async (name: string) => {
+			const redeemed = await store.redeemInvite({ link, name }, context);
+			assert.ok(redeemed.kind === "made");
+			return redeemed.person;
+		};
+		const mia = await newcomer("Mia");
+		const bo = await newcomer("Bo");
+		const ann = await person("Ann", other);
+		assert.equal((await store.redeemInvite({ link, person: ann.id }, context)).kind, "joined");
+		// Mario's case: the row the link wrote for Bo is gone (removed in Share): he is still the link's.
+		await store.unsetRole({ workspace: family, party: { kind: "person", person: bo } }, context);
+		await holding<LinkRow>(asOwner, InviteLinks, { workspace: family }, async (held, ctx) => {
+			const people = () =>
+				Object.fromEntries(
+					held
+						.rows()
+						.find((row) => row.invite === invite)!
+						.people.map(({ name, goes }) => [name, goes]),
+				);
+			assert.deepEqual(people(), { Mia: true, Bo: true, Ann: false });
+			await role(other, { kind: "person", person: mia }, "viewer");
+			await until(held.ref.list, () => people().Mia === false, within("Mia kept by a role elsewhere", ctx));
+		});
 	});
 });
 

@@ -37,6 +37,7 @@ import {
 	takenByRemoveMember,
 } from "./contract.ts";
 import { InviteUses } from "./lists.ts";
+import { messages } from "./messages.ts";
 import { thingsPlugin } from "./plugin.ts";
 import type { Rung } from "./rungs.ts";
 
@@ -311,4 +312,15 @@ export function addToGroupRefusal(
 ): void {
 	if (c.groups.get({ group }) === undefined) throw invalid("args", `things: no group ${group}`);
 	if (c.persons.get({ person }) === undefined) throw invalid("args", `things: no person ${person}`);
+}
+
+/**
+ * Throws unless person `person` exists in `c` and is not an owner (`ownerNotRemoved`): an owner, the caller included, is
+ * never removed nor signed out by another (target §10; one's own sign-ins end on `/me`).
+ */
+export function removableRefusal(c: Pick<Reads, "persons">, { person }: { readonly person: PersonId }): void {
+	const row = c.persons.get({ person });
+	if (row === undefined) throw invalid("args", `things: no person ${person}`);
+	if (row.owner === 1)
+		throw invalid("args", `things: ${person} is an owner`, { message: messages.message("ownerNotRemoved") });
 }

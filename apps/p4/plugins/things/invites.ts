@@ -41,7 +41,7 @@ import { messages } from "./messages.ts";
 import { type InviteId, Invites, NO_TARGET, type PeopleTables, type PeopleWrites } from "./people.ts";
 import { outsideSubtree, type RoleWrites, usableAt } from "./role-rows.ts";
 import { higherRole, type Rung } from "./rungs.ts";
-import { pathOf, Roles, type Tables } from "./tables.ts";
+import { type Changes, pathOf, Roles, type Tables } from "./tables.ts";
 import { mustBeLive, type TreeWrites } from "./tree.ts";
 
 /** How long a link is valid unless it says: 7 days (R39). */
@@ -148,10 +148,13 @@ export class InviteWrites {
 	/**
 	 * Ends link `invite`, made at `workspace` (`invalid` for one made elsewhere, or none), at once: a newcomer it marked
 	 * mid-sign-in is refused at their spend; with `removePeople`, the role rows it wrote and the group memberships it
-	 * added go too (index `by_source`; the people stay persons).
+	 * added go too (index `by_source`), and the persons the link made of whom nothing else is left go with them, their
+	 * sign-ins ended (the link retired for the write's cleanup, `Cleanup.settle`: an automated source's rule). A person
+	 * who came through it but existed before keeps their account.
 	 */
 	async revoke(
 		tx: Tx,
+		changes: Changes,
 		{ workspace, invite, removePeople }: { workspace: WorkspaceId; invite: string; removePeople: boolean },
 	): Promise<null> {
 		const row = await tx.get(this.#t.invites, { invite: invite as InviteId });
@@ -164,6 +167,7 @@ export class InviteWrites {
 		for await (const { at, partyKey: party } of tx.rows(this.#t.roles, written))
 			tx.delete(this.#t.roles, { at, partyKey: party });
 		tx.deleteWhere(this.#t.groupMembers, (m) => eq(m.sourceKey, key));
+		changes.retiring.sources.add(key);
 		return null;
 	}
 
@@ -204,7 +208,8 @@ export class InviteWrites {
 		const person =
 			who.kind === "signed-in"
 				? who.person
-				: await this.#people.createPerson(tx, { name: who.name, madeBy: row.by });
+				: // Made by the link itself: a revoke taking its people out removes them when nothing else is left of them.
+					await this.#people.createPerson(tx, { name: who.name, madeBy: { kind: "invite", invite: row.invite } });
 		await this.#bringIn(tx, row, person);
 		const used = row.used + 1;
 		if (row.uses === 1) {

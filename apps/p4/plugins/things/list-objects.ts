@@ -8,7 +8,8 @@
 // ones keep a window: the agents' pages read now by `agents` (`picker.ts`), the archived fold read from the store
 // (`archived-lists.ts`), a page at a time. And `Locate`, a keyed answer followed the same way (one source object per
 // target and caller), whose admission is its answer: denied wherever no list would show the target; `ThingPlace` the
-// same, where one thing lives for a caller let in on it there.
+// same, where one thing lives for a caller let in on it there. The owners' All people also carries their acts on a
+// person (the store's writes, which check the caller and the person again at their turn).
 
 import {
 	type Admission,
@@ -16,6 +17,7 @@ import {
 	AgentsPicker,
 	AllGroups,
 	AllInviteLinks,
+	AllPeople,
 	ArchivedList,
 	type ArchivedRow,
 	ArchivedRowOrder,
@@ -43,6 +45,7 @@ import {
 	PickerRowOrder,
 	PiGroupRowOrder,
 	PiLinkRowOrder,
+	PiPersonRowOrder,
 	type RolePlaceRow,
 	RolePlaceRowOrder,
 	RolePlaces,
@@ -60,7 +63,7 @@ import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
 import type { ArchivedSource } from "./archived-lists.ts";
 import { callerOfKey, callerOfPrincipal } from "./callers.ts";
-import { AccessHandles, attachToWorld, Gives, OnPath } from "./contract.server.ts";
+import { AccessHandles, attachToWorld, Gives, OnPath, ThingsStore } from "./contract.server.ts";
 import type { ComputedSource } from "./list-rows.ts";
 import { messages } from "./messages.ts";
 import { admitOwner } from "./owner-access.ts";
@@ -130,6 +133,13 @@ const PiGroupRows = thingsPlugin.local("pi-group-rows", {
 	members: { rows: PiGroupRowOrder },
 });
 
+/** Every person in the Pi, for one owner (`AllPeople`). */
+const PiPersonRows = thingsPlugin.local("pi-person-rows", {
+	version: 1,
+	params: { callerKey: CallerKey },
+	members: { rows: PiPersonRowOrder },
+});
+
 /** The workspaces at or below one where one caller has a role, of some kinds (`RolePlaces`). */
 const RolePlaceRows = thingsPlugin.local("role-place-rows", {
 	version: 2,
@@ -173,6 +183,22 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 		(_params, principal, _admitted, self) => ({
 			list: self.list("rows", self.get(PiGroupRows, { callerKey: callerKey(principal) }).rows).value,
 		}),
+		{ admit: admitOwner },
+	);
+	host.serve(PiPersonRows, ({ callerKey: caller }, self) => ({
+		rows: rowsOf(self, { list: "allPeople", workspace: PI_WORKSPACE, asker: callerOfKey(caller) }),
+	}));
+	host.serve(
+		AllPeople,
+		(_params, principal, _admitted, self) => {
+			const store = self.get(ThingsStore, {});
+			const caller = callerOfPrincipal(principal);
+			return {
+				list: self.list("rows", self.get(PiPersonRows, { callerKey: callerKey(principal) }).rows).value,
+				removePerson: ({ person }, ctx) => store.removePerson({ person, caller }, ctx),
+				endSignIns: ({ person }, ctx) => store.endSignIns({ person, caller }, ctx),
+			};
+		},
 		{ admit: admitOwner },
 	);
 	host.serve(PickerRows, ({ workspace, callerKey: caller, purpose }, self) => ({

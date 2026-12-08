@@ -469,6 +469,18 @@ export const ThingsStore = thingsPlugin.local("store", {
 		createPerson: method(obj({ name: str({ min: 1, max: 200 }), madeBy: Source }), PersonId),
 		/** Renames a person (`Person.renamePerson`, their own; target §10); refused for none. */
 		renamePerson: method(obj({ person: PersonId, name: str({ min: 1, max: 200 }) })),
+		/**
+		 * Removes person `person` from the Pi (`Person.removePerson`, an owner's; target §10), in one commit: their role
+		 * rows, group memberships, marks and the invite links they made go with their row, and their sign-ins end after
+		 * it; the rows they set for others and what they made stay. With `caller`, an owner removing someone not an owner,
+		 * checked at the write's turn.
+		 */
+		removePerson: method(obj({ person: PersonId, caller: opt(Caller) })),
+		/**
+		 * Ends every sign-in of person `person` after a commit that starts it (`Person.endSignIns`, an owner's), their
+		 * links closed; checked as `removePerson`.
+		 */
+		endSignIns: method(obj({ person: PersonId, caller: opt(Caller) })),
 		/** Makes a global group managed by `managedBy`. */
 		makeGroup: method(obj({ name: str({ min: 1, max: 200 }), managedBy: ManagedBy }), GroupId),
 		/**

@@ -304,6 +304,9 @@ export function partyOf(key: PartyKey): Party {
 /** The beginning of every invite link's source key (`sourceKey`'s `invite/<invite>`): what a prefix query reads. */
 export const INVITE_KEY_PREFIX = "invite/";
 
+/** The beginning of the system's source keys (`system/<as>`). */
+export const SYSTEM_KEY_PREFIX = "system/";
+
 /**
  * The key of `source`; a thing's, a provider's and a plugin's are the same texts as `managedByKey` makes (a source's
  * cleanup finds the groups it manages by it).
@@ -328,7 +331,7 @@ function sourceText(source: Source): string {
 		case "invite":
 			return `${INVITE_KEY_PREFIX}${source.invite}`;
 		case "system":
-			return `system/${source.as}`;
+			return `${SYSTEM_KEY_PREFIX}${source.as}`;
 		case "manual":
 			return "manual";
 	}

@@ -219,8 +219,9 @@ export type InviteUses = Static<typeof InviteUses>;
  * An open invite link of a workspace, as Share lists it for its Admins (target §10, §18): its id (`revokeInvite`'s),
  * the inviter's note, the rung it gives and its target (`null`: the workspace; else one thing there, named), how often
  * it may be used and has been, the group it joins (`null`: none), when it expires, who made it (`ShareSetter`), and the
- * people who came through it (each with a role row or a group membership whose source is the link: what
- * `removePeople` takes).
+ * people who came through it (each with a role row or a group membership whose source is the link, or made by the
+ * link: what `removePeople` takes), each with `goes`: such a revoke removes them from the Pi too (the link made them
+ * and nothing else names them).
  */
 export const LinkRow = obj({
 	invite: str<InviteId>(),
@@ -232,7 +233,7 @@ export const LinkRow = obj({
 	group: union([obj({ group: GroupId, name: str() }), nul()]),
 	expiresAt: EpochMs,
 	by: ShareSetter,
-	people: arr(obj({ person: PersonId, name: str(), opens: bool() })),
+	people: arr(obj({ person: PersonId, name: str(), opens: bool(), goes: bool() })),
 });
 
 /** An open invite link (see `LinkRow`). */
@@ -263,6 +264,31 @@ export const PiGroupRow = obj({
 
 /** A group of the Pi (see `PiGroupRow`). */
 export type PiGroupRow = Static<typeof PiGroupRow>;
+
+/**
+ * A person of the Pi, as the owners' All people lists them (target §10, §14, §20 "This Pi"): their id, name, whether
+ * they are an owner, every role row naming them at a live place (`roles`: the workspace it is set at or the thing's
+ * place, that place's name, the thing for a row on one, the rung or None and the plugin roles it adds) and the groups
+ * they are in (`groups`, each once, with who manages it).
+ */
+export const PiPersonRow = obj({
+	person: PersonId,
+	name: str(),
+	owner: bool(),
+	roles: arr(
+		obj({
+			workspace: WorkspaceId,
+			place: str(),
+			thing: union([obj({ thing: ThingId, name: str() }), nul()]),
+			role: Role,
+			extras: arr(str()),
+		}),
+	),
+	groups: arr(obj({ group: GroupId, name: str(), managedBy: ManagedBy })),
+});
+
+/** A person of the Pi (see `PiPersonRow`). */
+export type PiPersonRow = Static<typeof PiPersonRow>;
 
 /**
  * A party the picker offers: its key (`partyKey`), the party, its name (`""` and `unnamed` for an agent the
@@ -297,6 +323,7 @@ export const ShareRowOrder = ordered(ShareRow, { key: ["partyKey"] });
 export const LinkRowOrder = ordered(LinkRow, { key: ["invite"] });
 export const PiLinkRowOrder = ordered(PiLinkRow, { key: ["invite"] });
 export const PiGroupRowOrder = ordered(PiGroupRow, { key: ["group"] });
+export const PiPersonRowOrder = ordered(PiPersonRow, { key: ["person"] });
 export const PickerRowOrder = ordered(PickerRow, { key: ["partyKey"] });
 export const RolePlaceRowOrder = ordered(RolePlaceRow, { key: ["workspace"] });
 
@@ -398,6 +425,31 @@ export const AllGroups = thingsPlugin.remote("all-groups", {
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(PiGroupRow) },
+});
+
+/**
+ * Every person in the Pi, for its owners (target §10, §20 "This Pi": All people): whole and live, each with their
+ * roles by place and their groups (sign-ins are the sign-in plugin's: `PeopleSignIns`); and the owners' acts on a
+ * person who is no owner (the caller included: an owner is never removed or signed out here), checked again at the
+ * write's turn. They are this object's, not `Person`'s: removing a person ends every hold of them, so a call over one
+ * could not answer.
+ */
+export const AllPeople = thingsPlugin.remote("all-people", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { list: listOf(PiPersonRow) },
+	methods: {
+		/**
+		 * Removes `person` from the Pi in one commit: every role row and group membership naming them, their marks and the
+		 * invite links they made go with them, and their sign-ins end; the rows they set for others, the things and
+		 * sessions they made and whom they brought in stay.
+		 */
+		removePerson: method(obj({ person: PersonId })),
+		/** Ends every sign-in of `person` (their links close); they stay a person and may sign in again by a link. */
+		endSignIns: method(obj({ person: PersonId })),
+	},
 });
 
 /**

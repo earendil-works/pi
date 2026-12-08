@@ -330,7 +330,7 @@ export class World {
 	 */
 	readonly #links = new Set<RowsSource>();
 	/**
-	 * The Pi-wide lists among them (the owners' `AllInviteLinks` and `AllGroups`), filed at Pi: asked again whole by any
+	 * The Pi-wide lists among them (the owners' `AllInviteLinks`, `AllGroups` and `AllPeople`), filed at Pi: asked again whole by any
 	 * change of links, role rows, presence (groups and their members), names or workspaces anywhere.
 	 */
 	readonly #everywhere = new Set<RowsSource>();
@@ -941,6 +941,9 @@ export class World {
 		if (pending.labels.size > 0 || pending.renamed.size > 0) for (const list of this.#links) asked.add(list);
 		for (const at of pending.invites)
 			for (const list of this.#listsAt.get(at) ?? []) if (this.#links.has(list as RowsSource)) asked.add(list);
+		// A role row of a person a links list shows, wherever it is: whether a revoke would remove them may have changed.
+		for (const { party } of pending.roles)
+			for (const list of this.#showing.get(party) ?? []) if (this.#links.has(list as RowsSource)) asked.add(list);
 		// The Pi-wide lists: anything they show may have changed anywhere.
 		if (
 			pending.invites.size > 0 ||
@@ -1082,12 +1085,12 @@ export class World {
 	): Promise<FollowAttachment<readonly unknown[]> | undefined> {
 		if (!this.open) return undefined;
 		// A Pi-wide list names Pi by `PI_WORKSPACE`: filed at Pi's own id.
-		const filed =
-			source.list === "allLinks" || source.list === "allGroups" ? { ...source, workspace: this.pi } : source;
+		const piWide = source.list === "allLinks" || source.list === "allGroups" || source.list === "allPeople";
+		const filed = piWide ? { ...source, workspace: this.pi } : source;
 		const list = this.#fileList(new RowsSource(rowsSpecOf(this.listReads(), filed), observer));
 		if (source.list === "picker") this.#pickers.set(list, source.purpose);
 		if (source.list === "links" || source.list === "allLinks") this.#links.add(list);
-		if (source.list === "allLinks" || source.list === "allGroups") this.#everywhere.add(list);
+		if (piWide) this.#everywhere.add(list);
 		const rows = list.start();
 		this.#show(list);
 		this.#expiresNext(list);
