@@ -19,7 +19,7 @@
 .row {
 	display: grid;
 	/* The name keeps at least half the row: a long end ellipsizes first. */
-	grid-template-columns: var(--semantic-dimension-size-icon) minmax(min(50%, max-content), 1fr) minmax(0, max-content);
+	grid-template-columns: var(--semantic-dimension-size-icon) minmax(50%, 1fr) minmax(0, max-content);
 	align-items: center;
 	column-gap: var(--semantic-dimension-space-gap-medium);
 	inline-size: 100%;
@@ -44,7 +44,7 @@
 }
 
 .row[data-iconless] {
-	grid-template-columns: minmax(min(50%, max-content), 1fr) minmax(0, max-content);
+	grid-template-columns: minmax(50%, 1fr) minmax(0, max-content);
 }
 
 .row:hover {
