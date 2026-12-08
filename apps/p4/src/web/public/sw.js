@@ -10,9 +10,9 @@
 //   assets): named by their content, so a kept file is never stale; from the cache first. The files of the newest two
 //   base versions are kept. Not `/_chord/web/base`, the server's current base hash, which an outdated page asks.
 // - the page's own stylesheets and fonts (`/tokens.css`, `/fonts/…`; p4 only, stable names): from the network, the
-//   last copy kept in the shell cache for when the network fails. The install keeps the stylesheets the page links, so
-//   one visit starts offline with its colours and layout; a font file is kept once a page loaded it through the worker
-//   (from the second load on).
+//   last copy kept in the shell cache for when the network fails. The install keeps the stylesheets the page links
+//   (each settled on its own, beside the page's files), so one visit starts offline with its colours and layout; a font
+//   file is kept once a page loaded it through the worker (from the second load on).
 // - everything else (the base hash, the WebSocket, uploads, routes): the network, untouched.
 //
 // p4 serves no source modules either: every file of the web bundle it keeps is content-named, and the page is never
