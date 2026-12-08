@@ -7,8 +7,8 @@
 // `SecretRecords`, `OneThing`, `makeThing`, `callerOf`, `callerOfPrincipal`, `givesTo`,
 // `abortWhenLost`, the owner check `OwnerAccess` and `admitOwner`), the environments plugin's machine rule
 // (`machineTick`, `machineAvailable`, `checkMachine`), its machine kinds' connectors (`MachineHosts`) and the keeper of
-// their connections (`MachineConnections`, `reachMachine`, `machineGone`, `reconnectMachine`, `machineStatus`),
-// and the sessions plugin's `SessionStart`; later items add theirs.
+// their connections (`MachineConnections`, `reachMachine`, `machineGone`, `reconnectMachine`, `machineStatus`) with a
+// machine's home folder (`machineHome`), and the sessions plugin's `SessionStart`; later items add theirs.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
@@ -35,7 +35,7 @@ import type {
 	ProblemRow,
 } from "../../../plugins/control/contract.ts";
 import type { P4Principal } from "../../app.ts";
-import type { SessionId, SignInId } from "./ids.ts";
+import type { FolderPath, SessionId, SignInId } from "./ids.ts";
 import type { Session } from "./index.ts";
 // `/v1` evaluates first: the plugin files this module re-exports import it and call its `plugin()` at their top level,
 // so a module whose first import is this one finds `/v1` loaded.
@@ -106,6 +106,7 @@ export {
 	machineAnswer,
 	machineAvailable,
 	machineGone,
+	machineHome,
 	machineStatus,
 	machineTick,
 	reachMachine,
@@ -182,10 +183,10 @@ export type ServerRuntime = {
 	/** The Pi's data directory (a real path, private). */
 	readonly dataDir: string;
 	/**
-	 * Where sessions work when they name no folder, outside the data directory: each Pi in `<workRoot>/<Pi's id>`, a
-	 * folder per session there, so Pis on one machine never share one.
+	 * This device's home folder (the server option `home`, `os.homedir()` unless given), a real path: the folder `~`
+	 * names on This device, where a new session works unless it names another.
 	 */
-	readonly workRoot: string;
+	readonly home: FolderPath;
 	/**
 	 * The machine the server runs on: its OS user's name and its host name (what the owner and this device are first
 	 * named).

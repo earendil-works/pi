@@ -108,7 +108,7 @@ export type Topology = {
  * who serves `SessionAccess`.
  */
 export async function topology(context: Context, idleMs = 60_000, agents: Agents = "probe"): Promise<Topology> {
-	// The topology's own root: the data and work roots inside, so its close removes only what it made.
+	// The topology's own root: the data directory inside, so its close removes only what it made.
 	const root = await mkdtemp(join(tmpdir(), "p4-topology-"));
 	const dataDir = join(root, "data");
 	await mkdir(dataDir, { mode: 0o700 });
@@ -167,7 +167,8 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 	const used = usedRunner(server, context);
 	const runtime: ServerRuntime = {
 		dataDir,
-		workRoot: join(root, "work"),
+		// No environments plugin here: nothing reads it.
+		home: ids.folder(join(root, "home")),
 		machine: { user: userInfo().username, hostname: hostname() },
 		host: server,
 		store,

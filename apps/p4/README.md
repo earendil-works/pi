@@ -28,8 +28,8 @@ bytes, 87 on macOS), and whose parent is the owner's or root's and not writable 
 another is refused at the start (only that parent is checked, no ancestor above it: ERNDL-1059). Every Pi but the
 default takes a free port at its first start and keeps it (`pi.json`). `--port <n>` names the port for one start.
 
-A session that names no folder works in `~/p4-work/<Pi's id>/<session id>`, outside the data directory; each Pi on the
-machine has its own folder there.
+A session that names no folder works in This device's home folder: the server user's home (`os.homedir()`, so `$HOME`
+on POSIX systems).
 
 The command talks to its Pi's server over a socket in the data directory (`server.sock`; the directory is private),
 not over HTTP, and sends no token: the trust boundary is the OS user. Every process of the owner's user may stop or

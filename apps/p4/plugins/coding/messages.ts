@@ -41,7 +41,7 @@ export const messages = codingPlugin.messages({
 		rail: "Projects and sessions",
 		openRail: "Projects and sessions",
 		folderLine: (folder: string) => `Folder: ${folder}`,
-		noFolder: "No folder of its own",
+		homeFolder: "Sessions here start in This device's home folder",
 		settings: "Settings",
 		settingsOf: (name: string) => `Settings of ${name}`,
 		allSettings: "All settings",

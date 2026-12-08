@@ -109,10 +109,7 @@ describe("the two reads", () => {
 	});
 	/** Ids of workspaces holding no session, which only weigh a subtree. */
 	const padding = Array.from({ length: 1000 }, (_, i) => `empty-${i}`);
-	const at = (machine: string) => ({
-		kind: "at" as const,
-		location: { machine: ids.thing(machine, MachineV1), folder: ids.folder("/w") },
-	});
+	const at = (machine: string) => ({ machine: ids.thing(machine, MachineV1), folder: ids.folder("/w") });
 	const model = (provider: string) => ({
 		provider: ids.thing(provider, ModelProviderV1),
 		model: ids.model("m"),
