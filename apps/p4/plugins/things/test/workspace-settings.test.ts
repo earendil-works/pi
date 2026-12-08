@@ -49,6 +49,14 @@ for (const [form, viewport] of [
 					3,
 					"the list holds every machine",
 				);
+				// Each row once: This device's kind is "This device", its name too, so no kind at its end.
+				const items = await w.page.browser.evaluate<string[]>(
+					`[...document.querySelectorAll("[data-things-kind-item]")].map((e) => e.innerText.replace(/\\s+/g, " ").trim())`,
+				);
+				assert.ok(
+					items.includes("This device"),
+					`a name that is its kind's title shows once: ${JSON.stringify(items)}`,
+				);
 				await w.page.browser.screenshot(`${SHOTS}/settings-machines-list-${viewport.width}.png`);
 				// Team: its own box shows itself; Pi's three come down as one group.
 				await w.probe("settings", { w: w.team });

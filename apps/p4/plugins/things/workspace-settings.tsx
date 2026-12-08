@@ -378,7 +378,7 @@ function useGroupOf(kinds: Readonly<Record<string, KindView>>): (kind: KindName)
 
 /**
  * A group's things at the place, in a sheet: by name, searched by their names, each with its kind's icon (and, in an
- * interface's group, its kind's title at the end); a pick opens one.
+ * interface's group, its kind's title at the end where the thing's name isn't that title); a pick opens one.
  */
 function KindList({
 	group,
@@ -396,6 +396,11 @@ function KindList({
 	const icon = useKindIcon();
 	const [query, setQuery] = useState("");
 	const found = rows.filter((row) => matchesWords(names.thing(row.kind, row.name), query)).sort(compareNames);
+	// In an interface's group, the row's kind at its end, unless the thing's name already says it ("Anthropic").
+	const kindAside = (of: RowGroup, row: ManagedRow) => {
+		const kind = names.kind(row.kind);
+		return of.kind === "interface" && kind !== names.thing(row.kind, row.name) ? kind : undefined;
+	};
 	return (
 		<SheetFrame onClose={onClose} title={group.title}>
 			<Stack data-things-kind-list={group.key} gap="small">
@@ -410,7 +415,7 @@ function KindList({
 					{found.map((row) => (
 						<ChoiceRow
 							data={{ "data-things-kind-item": row.thing }}
-							end={group.kind === "interface" ? names.kind(row.kind) : undefined}
+							end={kindAside(group, row)}
 							Icon={icon(row.kind)}
 							key={row.thing}
 							name={names.thing(row.kind, row.name)}
