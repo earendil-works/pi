@@ -106,14 +106,17 @@ export function StartComposer({ place }: { readonly place: WorkspaceId }) {
 	const footer = (
 		<span className={styles.startFooter}>
 			<ModelPicker addProvidersAt={where} models={models} onChange={setModel} value={shownModel} variant="ghost" />
-			<PlacePicker onChange={setWhere} root={root} value={where} />
-			{shownLocation === undefined ? null : (
-				<StartLocationPicker
-					onChange={(next) => setPicked({ at: where, location: next })}
-					value={shownLocation}
-					workspace={where}
-				/>
-			)}
+			{/* Where and the machine·folder as one group: on a phone the footer's second row, each truncating. */}
+			<span className={styles.startPlaces}>
+				<PlacePicker onChange={setWhere} root={root} value={where} />
+				{shownLocation === undefined ? null : (
+					<StartLocationPicker
+						onChange={(next) => setPicked({ at: where, location: next })}
+						value={shownLocation}
+						workspace={where}
+					/>
+				)}
+			</span>
 		</span>
 	);
 	return (

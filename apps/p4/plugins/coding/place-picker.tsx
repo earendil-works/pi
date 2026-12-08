@@ -60,7 +60,7 @@ export function PlacePicker({
 			iconStart={Icon === undefined ? undefined : <Icon />}
 			onClick={narrow ? () => sheet.open(SHEET) : undefined}
 		>
-			{chosen?.name ?? ""}
+			<span className={styles.whereName}>{chosen?.name ?? ""}</span>
 		</Button>
 	);
 	const list = <PlaceList onPick={pick} places={places} value={value} />;

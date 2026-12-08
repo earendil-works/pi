@@ -257,9 +257,40 @@
 	color: var(--semantic-color-text-secondary);
 }
 
-/* The start screen's Where: its trigger in the model picker's text colour (a picker, not a link) */
+/* The start screen's Where and machine·folder: one group (a phone's second footer row), each truncating within it. */
+.startPlaces {
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	max-inline-size: 100%;
+}
+
+.startPlaces > * {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+}
+
+/* Where keeps its name up to a part of the row; the machine·folder takes the rest. */
+.startPlaces > :first-child {
+	flex: none;
+	max-inline-size: 40%;
+}
+
+/* The Where trigger in the model picker's text colour (a picker, not a link), its name truncating. */
 .startFooter .whereTrigger {
+	min-inline-size: 0;
+	max-inline-size: 100%;
 	color: var(--semantic-color-text-primary);
+}
+
+/* Only the name gives way (its icons hang into the button's padding: nothing is clipped). */
+.whereName {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 /* The start screen's Where: its popover's width, and room for the search field's focus ring. */
