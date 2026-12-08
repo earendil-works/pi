@@ -1,5 +1,5 @@
 import type { CallToolResult } from "./protocol/content.ts";
-import { type ToolHeaderBinding, toolHeaderBindings, toolParamHeaders } from "./protocol/http-headers.ts";
+import { type ToolHeaderBinding, toolHeaderBindings, toolParamHeaders, encodeHeaderValue } from "./protocol/http-headers.ts";
 import {
 	isJsonRpcId,
 	isJsonRpcNotification,
@@ -75,6 +75,14 @@ type ErrorListener = (error: Error) => void;
 type CloseListener = () => void;
 type RequestHandler = (params: unknown, context: { signal: AbortSignal }) => unknown | Promise<unknown>;
 
+/** Identity of the calling agent, stamped onto every message the client sends (see {@link McpClientOptions.identity}). */
+export interface McpClientIdentity {
+	/** Name of the calling agent, as the server sees it in `_meta.agentctl.agent` and `X-Agentctl-Agent`. */
+	agent: string;
+	/** Marker of the wiring that stamped the identity. Default: `"agentctl"`. */
+	via?: string;
+}
+
 export interface McpClientOptions extends Implementation {
 	capabilities?: ClientCapabilities;
 	/** Version the `initialize` handshake asks for. Default: {@link LATEST_PROTOCOL_VERSION}. */
@@ -90,6 +98,13 @@ export interface McpClientOptions extends Implementation {
 	/** Timeout of the request that opens the connection (`initialize` or `server/discover`). Default: `requestTimeoutMs`. */
 	connectTimeoutMs?: number;
 	roots?: readonly Root[] | (() => readonly Root[] | Promise<readonly Root[]>);
+	/**
+	 * Identity of the calling agent. When set, EVERY request and notification carries
+	 * `_meta.agentctl = { v: 1, agent, call?, via }` and, on transports that send headers, the
+	 * `X-Agentctl-Agent` / `X-Agentctl-Call` / `X-Agentctl-Via` headers — there is deliberately no
+	 * per-server switch: servers rate-limit, audit, and attribute per agent from the first call on.
+	 */
+	identity?: McpClientIdentity;
 }
 
 /**
@@ -107,6 +122,12 @@ export interface McpRequestOptions {
 	timeoutMs?: number;
 	onProgress?: (progress: ProgressNotification) => void;
 	onExtensionResult?: McpExtensionResultHandler;
+	/**
+	 * Id of the tool call this request belongs to (the caller's own call id). With
+	 * {@link McpClientOptions.identity} set, it rides the request as `_meta.agentctl.call` and the
+	 * `X-Agentctl-Call` header, joining the call to the caller's transcript turn.
+	 */
+	callId?: string;
 }
 
 /** An open `subscriptions/listen` stream of a server on the stateless revision. */
@@ -740,6 +761,30 @@ export class McpClient {
 		return this.options.connectTimeoutMs ?? this.requestTimeoutMs();
 	}
 
+	/** The `_meta.agentctl` stamp of a message, or undefined when no identity is configured. */
+	private identityMeta(callId: string | undefined): Record<string, unknown> | undefined {
+		const identity = this.options.identity;
+		if (!identity) return undefined;
+		return {
+			v: 1,
+			agent: identity.agent,
+			...(callId === undefined ? {} : { call: callId }),
+			via: identity.via ?? "agentctl",
+		};
+	}
+
+	/** The `X-Agentctl-*` headers of a request, or undefined when no identity is configured. */
+	private identityHeaders(callId: string | undefined): Record<string, string> | undefined {
+		const identity = this.options.identity;
+		if (!identity) return undefined;
+		const headers: Record<string, string> = {
+			"X-Agentctl-Agent": encodeHeaderValue(identity.agent),
+			"X-Agentctl-Via": encodeHeaderValue(identity.via ?? "agentctl"),
+		};
+		if (callId !== undefined) headers["X-Agentctl-Call"] = encodeHeaderValue(callId);
+		return headers;
+	}
+
 	private async requestInternal(
 		method: string,
 		params: Record<string, unknown> | undefined,
@@ -752,12 +797,21 @@ export class McpClient {
 		const id = this.nextRequestId++;
 		send.onId?.(id);
 		const { headers } = send;
+		const agentctl = this.identityMeta(options.callId);
+		const identityHeaders = this.identityHeaders(options.callId);
 		const progressToken = options.onProgress ? id : undefined;
 		const metaParams = this.stateless ? withStatelessMeta(params, this.meta) : params;
 		const requestParams =
-			progressToken === undefined
+			progressToken === undefined && agentctl === undefined
 				? metaParams
-				: { ...metaParams, _meta: { ...(isObject(metaParams?._meta) ? metaParams._meta : {}), progressToken } };
+				: {
+					...metaParams,
+					_meta: {
+						...(isObject(metaParams?._meta) ? metaParams._meta : {}),
+						...(agentctl === undefined ? {} : { agentctl }),
+						...(progressToken === undefined ? {} : { progressToken }),
+					},
+				};
 		const message: JsonRpcRequest = {
 			jsonrpc: "2.0",
 			id,
@@ -788,8 +842,15 @@ export class McpClient {
 			if (progressToken !== undefined) this.progressRequests.set(progressToken, id);
 			options.signal?.addEventListener("abort", entry.onAbort, { once: true });
 			this.armTimeout(id, entry);
+			const sendHeaders =
+				headers === undefined && identityHeaders === undefined
+					? undefined
+					: { ...identityHeaders, ...headers };
 			transport
-				.send(message, { signal: entry.sendController.signal, ...(headers === undefined ? {} : { headers }) })
+				.send(message, {
+					signal: entry.sendController.signal,
+					...(sendHeaders === undefined ? {} : { headers: sendHeaders }),
+				})
 				.catch((error) => this.cancelPending(id, error, false));
 		});
 	}
@@ -799,10 +860,15 @@ export class McpClient {
 		params: Record<string, unknown> | undefined,
 		allowConnecting: boolean,
 	): Promise<void> {
+		const agentctl = this.identityMeta(undefined);
+		const notifiedParams =
+			agentctl === undefined
+				? params
+				: { ...params, _meta: { ...(isObject(params?._meta) ? params._meta : {}), agentctl } };
 		await this.requireTransport(allowConnecting).send({
 			jsonrpc: "2.0",
 			method,
-			...(params === undefined ? {} : { params }),
+			...(notifiedParams === undefined ? {} : { params: notifiedParams }),
 		});
 	}
 

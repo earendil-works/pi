@@ -146,11 +146,13 @@ export function createMcpToolDefinition(options: {
 		namespace: options.namespace,
 		...(annotations ? { annotations } : {}),
 		...createMcpToolRenderers(label),
-		async execute(_toolCallId, params, signal, onUpdate) {
+		async execute(toolCallId, params, signal, onUpdate) {
 			const client = await options.getClient();
 			const result = await client.callTool(tool.name, (params ?? {}) as Record<string, unknown>, {
 				signal,
 				timeoutMs: options.timeoutMs,
+				// Rides `_meta.agentctl.call` / `X-Agentctl-Call`: joins the MCP call to this transcript turn.
+				callId: toolCallId,
 				onProgress: (progress) => {
 					const total = progress.total === undefined ? "" : `/${progress.total}`;
 					const text = progress.message ?? `Progress ${progress.progress}${total}`;

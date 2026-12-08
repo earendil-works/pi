@@ -326,7 +326,10 @@ export class StreamableHttpTransport extends TransportEvents implements McpTrans
 				headers: {
 					accept: "application/json, text/event-stream",
 					"content-type": "application/json",
-					...(statelessRequest ? { ...headers, ...standardRequestHeaders(message.method, message.params) } : {}),
+					// Per-send headers ride every request (identity stamps like `X-Agentctl-*`); the
+					// `Mcp-Param-*` mirrors stay stateless-only, the client only computes them there.
+					...(isJsonRpcRequest(message) && headers ? headers : {}),
+					...(statelessRequest ? standardRequestHeaders(message.method, message.params) : {}),
 				},
 				body: JSON.stringify(message),
 				// Closing the connection cancels a stateless request, also before its response arrives.

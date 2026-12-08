@@ -19,6 +19,7 @@ import {
 	McpError,
 	McpHttpError,
 	McpInitializeRejectedError,
+	type McpClientIdentity,
 	type McpProtocolMode,
 	type McpRequestOptions,
 	McpSessionExpiredError,
@@ -42,6 +43,18 @@ import { VERSION } from "../../config.ts";
 import { resolveConfigValueOrThrow, resolveHeadersOrThrow } from "../../core/resolve-config-value.ts";
 import { sliceTail } from "../../core/tools/truncate.ts";
 import type { McpServerEntry } from "./config.ts";
+
+/**
+ * Identity of the calling agent, stamped onto every MCP message as `_meta.agentctl` and, on HTTP
+ * transports, as the `X-Agentctl-*` headers (see `McpClientOptions.identity`). There is no opt-out:
+ * every server the agent talks to sees who is calling, from the first call on, so it can rate-limit,
+ * audit, and attribute per agent. The agent name comes from the hosting environment (`AGENT_NAME`,
+ * falling back to the account the agent runs as).
+ */
+function agentIdentity(): McpClientIdentity {
+	const agent = process.env.AGENT_NAME?.trim() || process.env.USER?.trim() || "pi-agent";
+	return { agent, via: "agentctl" };
+}
 import type { McpServerLog } from "./log.ts";
 import { createMcpAuthProvider, type McpOAuthCredentialStore } from "./oauth.ts";
 import type { McpResourceServer } from "./resources.ts";
@@ -398,6 +411,7 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
 			name: "pi",
 			version: VERSION,
 			protocol,
+			identity: agentIdentity(),
 			requestTimeoutMs: this.timeoutMs,
 			...(connectTimeoutMs === undefined ? {} : { connectTimeoutMs: Math.min(connectTimeoutMs, this.timeoutMs) }),
 			roots: [{ uri: pathToFileURL(this.cwd).href, name: basename(this.cwd) }],

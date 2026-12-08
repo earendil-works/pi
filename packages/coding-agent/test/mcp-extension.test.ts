@@ -456,11 +456,12 @@ describe("MCP connections", () => {
 
 	/** In-memory server that answers initialize, tools/list, and tools/call with "ok". */
 	function createTransport(
-		options: { expireFirstCall?: boolean; methods?: string[]; noTools?: boolean; resources?: boolean } = {},
+		options: { expireFirstCall?: boolean; methods?: string[]; noTools?: boolean; resources?: boolean; record?: JsonRpcMessage[] } = {},
 	) {
 		const pair = createInMemoryTransportPair();
 		servers.push(pair.server);
 		pair.server.onMessage((message) => {
+			options.record?.push(message);
 			if (!("id" in message) || !("method" in message)) return;
 			options.methods?.push(message.method);
 			const response: JsonRpcMessage =
@@ -527,6 +528,33 @@ describe("MCP connections", () => {
 		]);
 		expect(opened()).toBe(2);
 		await connection.close();
+	});
+
+	it("stamps every MCP call with _meta.agentctl and the tool call id", async () => {
+		const recorded: JsonRpcMessage[] = [];
+		const previous = process.env.AGENT_NAME;
+		process.env.AGENT_NAME = "test-agent";
+		try {
+			const { connection } = connect(
+				{ name: "fake", config: { command: "unused" }, source: "test" },
+				[() => createTransport({ record: recorded })],
+			);
+			await connection.callTool("echo", {}, { callId: "tool-call-42" });
+			await connection.close();
+		} finally {
+			if (previous === undefined) delete process.env.AGENT_NAME;
+			else process.env.AGENT_NAME = previous;
+		}
+		const call = recorded.find((message) => "method" in message && message.method === "tools/call");
+		expect((call?.params as Record<string, unknown>)?._meta).toEqual({
+			agentctl: { v: 1, agent: "test-agent", call: "tool-call-42", via: "agentctl" },
+		});
+		const initialized = recorded.find(
+			(message) => "method" in message && message.method === "notifications/initialized",
+		);
+		expect((initialized?.params as Record<string, unknown>)?._meta).toEqual({
+			agentctl: { v: 1, agent: "test-agent", via: "agentctl" },
+		});
 	});
 
 	it.skipIf(process.platform === "win32")(

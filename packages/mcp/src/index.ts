@@ -1,6 +1,7 @@
 export type { AuthProvider, McpFetch, UnauthorizedContext } from "./auth-provider.ts";
 export {
 	McpClient,
+	type McpClientIdentity,
 	type McpClientOptions,
 	type McpExtensionResultHandler,
 	McpInitializeRejectedError,
