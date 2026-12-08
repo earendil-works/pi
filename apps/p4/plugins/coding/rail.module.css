@@ -9,6 +9,11 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
+/* Rows stand one under the other, no gap between them: a row is 32 px on a desktop, 40 px on a phone. */
+.rail ul {
+	gap: 0;
+}
+
 .top {
 	display: flex;
 	align-items: center;
@@ -80,7 +85,7 @@
 }
 
 .plainRow[data-narrow] {
-	min-block-size: var(--semantic-dimension-size-x-large);
+	min-block-size: var(--semantic-dimension-size-large);
 }
 
 .plainRow > svg {
@@ -168,10 +173,10 @@
 	gap: var(--semantic-dimension-space-gap-medium);
 }
 
-/* A phone's touch target: 48 px. */
+/* A row's control on a phone: 40 px, the row's height (the row's whole width is its own touch target). */
 .touch {
-	min-block-size: var(--semantic-dimension-size-x-large);
-	min-inline-size: var(--semantic-dimension-size-x-large);
+	min-block-size: var(--semantic-dimension-size-large);
+	min-inline-size: var(--semantic-dimension-size-large);
 }
 
 /* A row menu's destructive item (Remove): the danger colour, its icon too. */
