@@ -7,8 +7,9 @@
 //   changed, a Restart needed row naming the files (a restart applies them: the server has no restart of its own).
 // - One row per plugin: its icon and title (its `pluginTitle`, the built-ins' named `p4.<folder>`; one without a title
 //   its folder's name in words), and at the end its state only when it isn't simply running ("failed", "changed",
-//   "to install"), then ›. Failed and changed first, then by title. A press opens its sheet: where it is, its state,
-//   what fails of it on each host that runs it (Chord's lines, `file:line:column: text`), and its facets.
+//   "to install"), then ›. Failed and changed first, then by title. A press opens its sheet: its state, its facets,
+//   its folder (its root's path and its own), and what fails of it on each host that runs it (Chord's lines,
+//   `file:line:column: text`).
 // - Discovery's problems, and the last apply (its sheet: each step's hosts and their outcome) after the list.
 // Anyone but an owner sees nothing (the object admits only an owner, so nobody else holds it).
 
@@ -269,11 +270,11 @@ function PluginSheet({ listed, failures }: { readonly listed: Listed; readonly f
 					label={t("pluginState")}
 					value={state.kind === "loaded" ? t("running") : <StateWord state={state} />}
 				/>
-				<ValueRow label={t("pluginFolder")} value={<InlineCode>{row.plugin}</InlineCode>} />
 				<ValueRow label={t("pluginRuns")} value={row.facets.join(", ")} />
 			</RowList>
+			<RowHeading>{t("pluginFolder")}</RowHeading>
 			<Text className={styles.root}>
-				<InlineCode>{row.root}</InlineCode>
+				<InlineCode>{`${row.root}/${row.plugin}`}</InlineCode>
 			</Text>
 			{failed.map(({ host, lines }) => (
 				<Stack gap="xSmall" key={hostKey(host)}>
