@@ -67,11 +67,12 @@ export const messages = codingPlugin.messages({
 		share: "Share…",
 		move: "Move…",
 		archive: "Archive",
-		remove: "Remove…",
+		remove: "Delete…",
 		cancel: "Cancel",
-		removeWorkspace: (name: string) =>
-			`Remove “${name}”? It goes with everything in it: the places and sessions below, and every thing living there, including ones you can't see. This can't be undone.`,
-		removeThing: (name: string) => `Remove “${name}”? It is deleted. This can't be undone.`,
+		removeTitle: (name: string) => `Delete “${name}”?`,
+		removeWorkspace:
+			"It goes with everything in it: the places and sessions below, and every thing living there, including ones you can't see. This can't be undone.",
+		removeThing: "It goes for everyone, everywhere it shows. This can't be undone.",
 		notAllowed: "You can't do that here any more.",
 		// The settings sheet.
 		close: "Close",
@@ -99,7 +100,7 @@ export const messages = codingPlugin.messages({
 		hiddenHere: "Hidden here",
 		addOneHere: "Add one here",
 		add: "Add",
-		removeHere: "Remove",
+		removeHere: "Delete",
 		useAboveConfirm: "Remove the one here? This place then uses the one from above:",
 		useAboveNone: "Remove the one here? None applies here then.",
 		useAboveHidden: "Remove the one here? None applies here then (things from above are hidden here).",

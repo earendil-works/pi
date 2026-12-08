@@ -17,8 +17,8 @@
 //   that app's icon).
 // - The row menu (`menu`): the base items by the roles rules (a session: Rename, Copy link, Share, Move, Archive; a
 //   place: New, Settings, then the session's; a thing: Open settings, Rename, Move, Hide or Show), then the row kind's
-//   `CodingRailRows` actions and every `CodingRailActions` item that applies, by `order`, then Remove (target §20's
-//   table); each item with its icon, Remove the one destructive item. Ticks come from the frame's held
+//   `CodingRailRows` actions and every `CodingRailActions` item that applies, by `order`, then Delete (target §20's
+//   table); each item with its icon, Delete the one destructive item. Ticks come from the frame's held
 //   `Workspace`s: a level row's own and its level's are held already by the tree; any other the row needs (a session's
 //   own, a level the tree doesn't hold, the kinds a thing row's Hide asks about) only while its menu or a dialog it
 //   opened is open (`openMenu`), `loading` until it is in.
@@ -216,7 +216,7 @@ export type MenuIconName =
 
 /**
  * A menu item: it runs (navigates, calls) or opens a dialog the view draws; its icon (a base item's by name, a plugin
- * action's own, none if it gave none) and whether it destroys (Remove: last, apart, in the danger colour).
+ * action's own, none if it gave none) and whether it destroys (Delete: last, apart, in the danger colour).
  */
 export type MenuItem = {
 	readonly id: string;

@@ -2,7 +2,7 @@
 // `Menu`, each root with `usePopup`, so Back closes it); on a phone its ⋯ (only: no long press) opens it as the row's
 // sheet (the things plugin's `RowSheet`, the one bottom sheet of every row: sized to its items, the row's icon, name
 // and kind above them under a drag handle; one history entry: Back, a tap outside or a swipe down closes it). Each item
-// has its icon, on a phone an `ActionRow` on the settings rows' grid; Remove comes last, apart, in the danger colour.
+// has its icon, on a phone an `ActionRow` on the settings rows' grid; Delete comes last, apart, in the danger colour.
 // The items are the model's (`menu(row)`: loading until the ticks it needs are held, which opening asks for through
 // `openMenu`); an item that runs keeps the menu open while it runs and shows a refusal above the items, closing once
 // it is done; one that opens a dialog closes the menu and draws the dialog (`rail-dialogs.tsx`), the row's menu kept

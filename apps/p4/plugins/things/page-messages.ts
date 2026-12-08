@@ -204,6 +204,9 @@ export const page = thingsPlugin.messages(
 			kindLivesIn: (kind: string, place: string) => `${kind} · lives in ${place}`,
 			livesIn: (place: string) => `lives in ${place}`,
 			deleteTitle: (name: string) => `Delete “${name}”?`,
+			deleteOpen: "Delete…",
+			deletePlaceText:
+				"It goes with everything in it: the places and sessions below, and every thing living there, including ones you can't see. This can't be undone.",
 			deleteNote: "Delete removes it for everyone, everywhere.",
 			hideNote: (place: string) => `Hide here hides it at this place and below; it stays in ${place}.`,
 			hiddenHereLine: (place: string) => `Things from above hidden in ${place} and below`,

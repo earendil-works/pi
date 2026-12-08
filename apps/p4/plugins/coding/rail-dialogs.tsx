@@ -1,7 +1,7 @@
 // The dialogs a rail row's menu opens (target §20, "The rail"), each a sheet (`useDialog`: Back closes it first; a
 // modal on a desktop, a drawer on a phone): New in a place (the add sheet, what it made opening in the app), Rename (on
 // a desktop: the row's sheet with its name a field in place, `RowSheet`'s rename-only form; a phone's renames in the
-// menu's own sheet), Remove (a confirm naming no counts), Share (`ManageDialog`'s Share of the workspace or
+// menu's own sheet), Delete (a confirm naming no counts), Share (`ManageDialog`'s Share of the workspace or
 // the thing), Move (`MoveDialog`, a workspace or a thing). Each ends with the model's call; a refusal shows as the
 // server words it, the sheet staying open.
 
@@ -49,12 +49,8 @@ export function RailDialogView({
 					confirm={t("removeHere")}
 					onClose={onClose}
 					onConfirm={dialog.remove}
-					title={t("remove")}
-					text={
-						dialog.row.kind === "workspace"
-							? t("removeWorkspace", dialog.row.name)
-							: t("removeThing", dialog.row.name)
-					}
+					text={dialog.row.kind === "workspace" ? t("removeWorkspace") : t("removeThing")}
+					title={t("removeTitle", dialog.row.name)}
 				/>
 			);
 		case "share":

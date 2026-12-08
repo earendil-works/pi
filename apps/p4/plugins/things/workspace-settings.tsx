@@ -13,7 +13,8 @@
 // - This Pi (at Pi, for its owners): Start app (`DefaultApp`), then the rows plugins contribute (`PiSettings`: the
 //   chrome's Plugins).
 // - Share as rows (`ShareRows`: the parties, Add people, Invite link, the open links, Private).
-// - Manage: Opens with, Show things from above (with Hide), Move… and Archive (with Move on the parent); Pi a 🔒 line.
+// - Manage: Opens with, Show things from above (with Hide), Move…, Archive and Delete… (with Move on the parent;
+//   Delete asks first, then the place above it shows); Pi a 🔒 line.
 // A reader inert here (only on the path to where they are present) sees nothing.
 
 import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
@@ -35,6 +36,7 @@ import {
 	ChoiceList,
 	ChoiceRow,
 	compareNames,
+	DeleteIcon,
 	LockIcon,
 	MoveDialog,
 	matchesWords,
@@ -56,6 +58,7 @@ import {
 	useNames,
 	useRegistry,
 	useSheet,
+	useViewHost,
 	useWatch,
 	useWorkspace,
 	ValueRow,
@@ -67,6 +70,7 @@ import { type KindView, ThingKindsView } from "./kinds-view.ts";
 import { OpensWithRow } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
 import { AllGroupsRow, AllLinksRow } from "./pi-overviews.tsx";
+import { ConfirmSheet } from "./row-sheet.tsx";
 import { ShareRows } from "./share-rows.tsx";
 import { WorkspacePages } from "./thing-page.ts";
 import { ThingRowSheet } from "./thing-row-sheet.tsx";
@@ -527,7 +531,8 @@ function Manage({ workspace }: { readonly workspace: WorkspaceId }) {
 	const hide = withTicks(ref, "hide");
 	const move = withTicks(parentRef, "move");
 	const action = useAction();
-	const [moving, setMoving] = useState(false);
+	const host = useViewHost();
+	const [open, setOpen] = useState<"move" | "delete" | undefined>(undefined);
 	if (info?.present !== true) return null;
 	return (
 		<>
@@ -557,7 +562,7 @@ function Manage({ workspace }: { readonly workspace: WorkspaceId }) {
 						<ActionRow
 							data={{ "data-things-move-open": "" }}
 							label={t("moveOpen")}
-							onChoose={() => setMoving(true)}
+							onChoose={() => setOpen("move")}
 							plain
 						/>
 						<ActionRow
@@ -567,18 +572,40 @@ function Manage({ workspace }: { readonly workspace: WorkspaceId }) {
 							label={t("archive")}
 							onChoose={() => action.run((ctx) => move.archiveWorkspace({ workspace, archived: true }, ctx))}
 						/>
+						<ActionRow
+							danger
+							data={{ "data-things-delete-place": "" }}
+							Icon={DeleteIcon}
+							label={t("deleteOpen")}
+							onChoose={() => setOpen("delete")}
+						/>
 					</>
 				)}
 			</RowList>
 			{info.parent === null ? <RowNote Icon={LockIcon}>{t("topFixed")}</RowNote> : null}
 			<ActionError text={action.error} />
-			{moving && info.parent !== null ? (
+			{open === "move" && info.parent !== null ? (
 				<MoveDialog
 					kind={info.kind}
 					moving="workspace"
-					onClose={() => setMoving(false)}
+					onClose={() => setOpen(undefined)}
 					parent={info.parent}
 					workspace={workspace}
+				/>
+			) : null}
+			{open === "delete" && move !== undefined && info.parent !== null ? (
+				<ConfirmSheet
+					act={t("delete")}
+					data={{ "data-things-delete-place-confirm": "" }}
+					onClose={() => setOpen(undefined)}
+					onConfirm={async (ctx) => {
+						const parent = info.parent;
+						await move.removeWorkspace({ workspace }, ctx);
+						// The place is gone: its Settings show the place above it.
+						if (parent !== null) host.openTarget({ kind: "workspace", workspace: parent });
+					}}
+					text={t("deletePlaceText")}
+					title={t("deleteTitle", info.name)}
 				/>
 			) : null}
 		</>
