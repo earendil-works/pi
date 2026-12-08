@@ -70,7 +70,7 @@ describe("Super Admin's Open in app", { skip: BROWSER_SKIP }, () => {
 					await shows(page, `[data-admin-tab-header='w.${world.family}']`);
 					// Its title comes from the same path rows Open in app is picked from: they are there.
 					await page.browser.wait(
-						`document.querySelector("[data-pane-tab='w.${world.family}'] [role='tab']")?.textContent === "Family"`,
+						`document.querySelector("[data-pane-tab='w.${world.family}']")?.textContent === "Family"`,
 					);
 					await shows(page, "[data-admin-open-app='p4.coding.app']");
 					assert.equal(await page.browser.text("[data-admin-open-app='p4.coding.app']"), "Open in Coding");
@@ -208,7 +208,7 @@ describe("Super Admin's Open in app", { skip: BROWSER_SKIP }, () => {
 					await page.open(`/-/t.${apps}.${world.recipes}~v.p4.notes.notes?app=p4.admin.app`);
 					await shows(page, "[data-admin-tab-view='p4.notes.notes']");
 					await page.browser.wait(
-						`document.querySelector("[data-pane-tab='t.${apps}.${world.recipes}'] [role='tab']")?.textContent === "Recipes"`,
+						`document.querySelector("[data-pane-tab='t.${apps}.${world.recipes}']")?.textContent === "Recipes"`,
 					);
 					await page.browser.evaluate(PAINTED);
 					assert.equal(

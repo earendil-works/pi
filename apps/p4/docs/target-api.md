@@ -3774,11 +3774,12 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   reaches the reader.
 - **The session frame:** a header (☰ on a phone, the session's status mark and name from its `info`, under the name
   where it runs (`SessionLocation`, section 18), the gear, the
-  header items of `SessionParts`, a toggle per side entry), then the transcript and the composer (its footer has
-  `ModelPicker`, section 18), and the side pane. Only a reader with Send on the conversation gets the composer,
+  header items of `SessionParts`, a toggle per side entry), then the session's area: the transcript and the composer
+  (its footer has `ModelPicker`, section 18) beside every view opened there (below). Only a reader with Send on the
+  conversation gets the composer,
   whichever implementation `Components` has (the session's own view, too), and the transcript's `onQuote`, which
   quotes an answer into it through its handle (`ref`). Archived or gone for the reader, the frame is "Not available"
-  in place, its side pane gone with its sheet. The transcript and the composer are the `Transcript` and `SessionComposer` tokens: a plugin
+  in place, and its stored area is dropped. The transcript and the composer are the `Transcript` and `SessionComposer` tokens: a plugin
   replaces either everywhere (the coding app, the session's own view, Super Admin's tabs) with `componentOf(Transcript,
   TerseTranscript, { replaces: true })`; with a preference of its own, it contributes a watchable holding that entry
   only while on. What the frame adds comes from `SessionParts` (section 18), any plugin's:
@@ -3797,41 +3798,41 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   ```
 
 - **The frame's rule over `SessionParts`** (`frameParts`): `header` takes every entry, in plugin order, after the gear;
-  `side` takes every entry, in plugin order, as the side pane's tabs (one entry: a pane with its title, no tab bar).
-  The app keeps no per-person choice. What renders **inside** any transcript (entry renderers, tool cards, composer
-  parts) is the transcript's (section 18).
-- **The side pane.** Its open tab and the entry's own piece are the app's piece, `~side/<part>/<entry piece…>`
-  (section 21), so a link, a reload or a tool card lands on them; only the open tab's piece is in the address, each
-  other tab's last piece kept for the frame's life. The entry gets its piece as a `ViewRoute` parsed by its `route`
-  (a malformed piece falls back to its start, in place). A part the registry doesn't have falls back to the main area
-  in place; the tab of an entry whose plugin went closes, the first remaining entry taking its place at its kept piece,
-  and with none left the pane closes. `~side` on a focus that isn't a session falls
-  back to the main area in place. A closed pane mounts no entry. With several entries the tabs name the shown entry's
-  panel, and the phone's drawer is named by the shown entry.
-  - **Desktop** (from 48rem of the viewport): the pane sits right of the conversation, a divider between them dragged
-    or stepped with the arrow keys (Left widens the pane); its width is a share of the frame's body (default 40 %,
-    25 % to 70 %), the device's own (browser storage under `p4.coding.side-width`, not per person), held by the app
-    for its life, so it holds across sessions where the storage refuses it. A drag follows one pointer and stores its
-    width once, where it lets go. A header toggle
-    opens its tab (a history step), or closes the pane when its tab shows; a tab switch and an entry's `go` are steps,
-    an entry's `replace` and closing (the toggle, the pane's ×) replace.
-  - **Phone:** the pane is a full-screen drawer from the right, opened through `useSheet`, and only the sheet's own
-    history entry names `~side`: an open clears `~side` from the entry under the sheet (an older desktop entry may name
-    it), pushes the sheet, and replaces `~side/…` onto the sheet's entry once that sheet has opened (asked earlier,
-    behind a close still on its way, the replace would land on the entry under it; a refused push writes nothing), so
-    Back and the × land on the session without the pane, and Copy Link still names it. A navigation from inside an open sheet would
-    take its entry and close it, so every move inside the pane (a tab, an entry's `go`) is a replace: no Back steps
-    inside the pane on a phone. A reload closes it, as every sheet. An address naming `~side` that reaches a phone
-    without the sheet (a pasted link, the frame mounted on such an entry, a narrowing viewport) gets the sheet, as an
-    open does; Back onto such an entry made at a desktop's width, in a frame already shown, shows the session without
-    the pane, and a toggle there opens the sheet over the entry cleared of `~side`.
-  - **Crossing widths keeps the pane open:** widening with the sheet open closes it and replaces the address it lands
-    on with the sheet's `~side/…` (the history owner makes that replace once the close's traversal committed);
-    narrowing with the pane open is the pasted link's rule. The app's frame keeps the main area at one place in its
-    tree across both forms, so the session's frame stays mounted.
-  - `useSessionSide()` inside the frame opens an entry at a piece by the same rules (a desktop's step; a phone's
-    sheet). The session's own view (`?view=p4.transcript.session`) has no side pane (for now: only the coding app
-    shows `SessionParts`), and there `useSessionSide()` is `undefined`.
+  `side` takes every entry, in plugin order, as a header toggle and a view the session's area may open. What renders
+  **inside** any transcript (entry renderers, tool cards, composer parts) is the transcript's (section 18).
+- **The session's area** (ERNDL-1314): one view of a session at a time is the address's, the others are the person's
+  arrangement. Its views: the transcript (never closed), and each view opened there: a side entry at its piece (a
+  header toggle, a card's "open beside") or a thing by its id, shown where it lives (`ThingPlace`) by the view order as a
+  tab resolves it (its kind's view, else its Settings face), "Not available", naming nothing, while the reader may not
+  see it, until closed (the agent's `open`, a card's Open, Things · N). `useSessionSide()` opens them (section 18).
+  - **Where a view opens:** a view open already stays where it is; else a tab in the pane that last took a view other
+    than the transcript (each open, and each drag moving such a view into a pane, makes its pane that one); else a tab
+    in the first pane without the transcript; else (the first time) a pane split off to the transcript's right, the
+    transcript keeping 60 %. With the focus (the default) it becomes the focused view; without it (the agent's open)
+    neither the focus nor the address moves: the new tab is active only in a pane other than the focused one, and the
+    view is unseen (a dot on its tab, bar or chip) until first shown.
+  - **Desktop** (from 48rem of the viewport): the layout plugin's pane grid (`PaneLayout`, section 21): the transcript
+    alone at first (no bar: nothing to drag it to); the person drags tabs and panes anywhere in the area to split, move
+    or tab them, and resizes by the dividers; a pane of one view has its bar, no tab strip. Closing the last view gives
+    the transcript the whole area.
+  - **Phone:** no grid: one view full screen under the session's strip of chips: Chat (the transcript), each open
+    view with its × and its dot while unseen, then Things · N; no strip while there is only Chat and nothing to end
+    it with. The transcript stays mounted while a view shows. The same stored area, read flat in the area's order.
+  - **The address:** the focused view and its own piece are the app's piece: none (the transcript),
+    `~side/<part>/<entry piece…>`, `~thing/<thing>/<view piece…>` (section 21), so a link, a reload or Back lands on
+    them; an address naming a view the area doesn't hold opens it by the rule above. Every other view keeps its last
+    piece in the stored area. A part the registry doesn't have falls back to the transcript in place; a stored view
+    of an entry whose plugin went stays stored, not shown, and shows again when its plugin is back. `~side` or
+    `~thing` on a focus that isn't a session falls back to the main area in place.
+  - **History:** on a desktop focusing a view (its tab, its bar, a toggle, an open with the focus, an entry's `go`) is
+    a step; an entry's `replace` and closing a view (its ×, its menu, its toggle) replace (the focus to its neighbour,
+    else the transcript); the agent's open, drags, splits and resizes move no history. On a phone, from the
+    transcript to a view or back is a step, from one view to another a replace (an entry's `go` too), so Back from any
+    view lands on Chat; × on the shown chip replaces with Chat.
+  - **Stored per person, device and session** (`useStoredGrid`, key `p4.coding.session:<session>`): the tree, each
+    view with its last piece, the pane that last took a view, the unseen views. A session met archived or gone for
+    the reader drops its record; a session never met again keeps its record until the grid store evicts it (least
+    recently used first, on a full storage).
 - **The frame writes the read mark:** the transcript reports the newest answer it has shown through `onShown`, and the
   frame writes the reader's `ReadAt`, whichever transcript `Components` has, so a swapped transcript can't leave
   sessions unread for good:
@@ -4076,17 +4077,18 @@ open sheets (section 21), so Back from the new session lands where the person wa
 
 ```tsx
 // coding/coding-app.tsx: the main area by the focus; the focus's own path row (the path ends at it) tells its kind;
-// the app's piece is tagged (`{ kind: "main" | "settings" }`, or `{ kind: "side", part }` for a session's side pane)
+// the app's piece is tagged (`{ kind: "main" | "settings" }`, or a session's focused view `{ kind: "side", part }`,
+// `{ kind: "thing", thing }`)
 const sessionFocus = focus?.kind === "workspace" && path.at(-1)!.kind === SessionWorkspace.name;
-useEffect(() => {                                   // `~side` names a session's pane: anything else falls back in place
-  if (route.value.kind === "side" && !sessionFocus) route.replace(MAIN);
-}, [route, sessionFocus]);
-const sideWidth = useSideWidth();                   // the app's for its life, so it holds across sessions
+const area = route.value.kind === "side" || route.value.kind === "thing";
+useEffect(() => {                                   // a session's view: anything else falls back in place
+  if (area && !sessionFocus) route.replace(MAIN);
+}, [route, area, sessionFocus]);
 if (route.value.kind === "settings" && (focus === null || focus.kind === "workspace"))
   return <SettingsScreen key={level} level={level} />;                // level: the focus, the root at the start
 if (focus === null) return <Start root={root} />;
-if (focus.kind === "workspace" && sessionFocus)     // the frame reads its side pane's piece from the app's route
-  return <SessionFrame key={focus.workspace} session={sessionOf(focus.workspace)} route={route} sideWidth={sideWidth} />;
+if (focus.kind === "workspace" && sessionFocus)     // the frame reads its area's focused view from the app's route
+  return <SessionFrame key={focus.workspace} session={sessionOf(focus.workspace)} route={route} />;
 return <HostedFocus target={focus} route={route} />;            // its view by the order (HostedView), else <Settings>
 
 // coding/rail-row-view.tsx: "+" on a level row, "+ New" there; what it made opens in the app while its sheet is open
@@ -4466,7 +4468,7 @@ The pieces of the built-in views:
 | View or app | Its segments | Then |
 |---|---|---|
 | Super Admin (`p4.admin.app`) | the focused tab's key: `w.<ws>`, `t.<ws>.<thing>`, `p.<ws>.<person>`, `g.<ws>.<group>` or `plugins`, with its view `~v.<viewId>` or `~settings` (a person or group: a view only; a key without a face is resolved in place); on a phone a tree level `w.<ws>~tree`; none: no tab focused | the focused tab's view's piece |
-| the coding app (`p4.coding.app`) | `~settings`: the focus's Settings face in the main area (a place's, a session's, a thing's; section 20, "A place's Settings"); `~plugins`: the owner's Plugins page; `~side/<part>`: a session's side pane on the side entry `part` (section 20, "The session frame"); none: the main area by the focus, its whole piece the hosted view's | the hosted view's piece (nothing after `~settings` or `~plugins`); after `~side/<part>`, the side entry's piece |
+| the coding app (`p4.coding.app`) | `~settings`: the focus's Settings face in the main area (a place's, a session's, a thing's; section 20, "A place's Settings"); `~plugins`: the owner's Plugins page; in a session's area its focused view: `~side/<part>` the side entry `part`, `~thing/<thing>` a thing (section 20, "The session's area"); none: the main area by the focus (a session's: its transcript), its whole piece the hosted view's | the hosted view's piece (nothing after `~settings` or `~plugins`); after `~side/<part>` or `~thing/<thing>`, that view's piece |
 | a session's view (`p4.transcript.session`) | its focused pane: none (the transcript), or a thing's id ([ERNDL-1429 The session grid](https://linear.app/earendil/issue/ERNDL-1429), planned) | that pane's view's piece |
 
 **A session's panes** ([ERNDL-1429 The session grid](https://linear.app/earendil/issue/ERNDL-1429), planned; today
@@ -4490,8 +4492,8 @@ without that app or view (not installed, not let in) falls back by the order.
 |---|---|
 | home, its app (Super Admin), nothing focused | `/?app=p4.admin.app` |
 | home, Super Admin's tab of Deploy fix with its transcript, its checklist pane focused | `/-/w.<deploy-fix>~v.p4.transcript.session/<checklist>?app=p4.admin.app` |
-| the coding app on Deploy fix, its checklist | `/w/<pi>/<webshop>/<deploy-fix>/-/<checklist>?app=p4.coding.app` |
-| the coding app on Deploy fix, its side pane on Files at `src/app.ts` | `/w/<pi>/<webshop>/<deploy-fix>/-/~side/p4.files.pane/<machine>/home/anna/webshop/src/app.ts?app=p4.coding.app` |
+| the coding app on Deploy fix, its checklist focused in its area | `/w/<pi>/<webshop>/<deploy-fix>/-/~thing/<checklist>?app=p4.coding.app` |
+| the coding app on Deploy fix, Files focused in its area at `src/app.ts` | `/w/<pi>/<webshop>/<deploy-fix>/-/~side/p4.files.pane/<machine>/home/anna/webshop/src/app.ts?app=p4.coding.app` |
 | Deploy fix's own view, no app | `/w/<pi>/<webshop>/<deploy-fix>?view=p4.transcript.session` |
 | Kim's invite link to Deploy fix, after the page resolved what draws | `/w/<pi>/<webshop>/<deploy-fix>?app=p4.coding.app` |
 | Board picked from the switcher at Deploy fix | `/w/<pi>/<webshop>/<deploy-fix>?pick=acme.board.app` |
@@ -4511,8 +4513,9 @@ address, desktop and phone alike:
 |---|---|
 | open or focus a tab, switch View/Settings, the view or the app, navigate inside an app, Go to, a phone chip switch | a step |
 | open a thing beside the transcript (it takes the focus) | a step |
-| a session's side pane in the coding app: open it, switch its tab, an entry's `go` | a desktop's step; on a phone the sheet's step, then every move inside it replaced (section 20, "The session frame") |
-| close the side pane | a desktop's replace; on a phone the sheet's close (back to the entry under it) |
+| a view of a session's area in the coding app: open or focus it, an entry's `go` | a desktop's step; on a phone a step from or to the transcript, a replace between two views (section 20, "The session's area") |
+| the agent's open of a view in a session's area (`focus: false`) | nothing |
+| close a view of a session's area | a replace (the focus to its neighbour, else the transcript) |
 | close a tab or a pane (the focus goes to the next, else the host's start) | no step: replaced |
 | write what draws into an address lacking it (`?app=` or `?view=`), fall back from a malformed piece | no step: replaced |
 | pick an app from the switcher or a tile (`?pick=`), or Home | a step; every move after keeps `?pick=` (Back, reload and a copied link too: it is in the address) until another pick or Home |
@@ -4644,20 +4647,24 @@ splits and tab groups on a wide viewport, chips on a phone, by the viewport (sec
 px tab on a desktop still splits). Each pane's body is a query container (`container-type: inline-size`), so a view's
 `@container` rules follow its pane's width, not the grid's. **Grids nest:** a view in a tab keeps its own grid, the
 outer grid never absorbs a hosted view's panes, and a drag stays within its own grid (drop targets are scoped to their
-layout). A pane has a header row (`Pane.header`); tabs close by ×, middle click or a menu (Close others, to the right,
-all); an overflowing tab bar shows "+n"; a host may accept drops from outside (`onExternalDrop`, a typed payload: Super
+layout). A group shows a tab strip only with two or more panes: a group of one pane has its bar instead (the pane's
+title, which drags it and takes a tab dropped on it, its close menu and ×; none for a pane alone in its layout that
+can't close). A pane has a header row (`Pane.header`) and may be new to the person (`Pane.unseen`: a dot on its tab,
+bar or chip); tabs close by ×, middle click or a menu (Close others, to the right, all); an overflowing tab bar shows
+"+n"; a host may accept drops from outside (`onExternalDrop`, a typed payload: Super
 Admin's tree nodes). On a phone a swipe acts on the innermost grid under the finger only. A group shows its active pane
 only (another tab mounts when chosen); a pane whose group moves in the tree (the other side of its split closed, a split
 made around it) stays mounted, its view's state kept.
 
 A grid's layout is the person's, per device and host: Super Admin's per workspace it is opened on (home its own), a
-session's per session, in page state and one browser-storage record per grid (`p4.grid.<person>.<key>`,
+session's area per session (dropped when the session is met archived or gone), in page state and one browser-storage record per grid (`p4.layout.grid:<person>:<key>`,
 `{ lastUse, grid }`, `grid` the host's own JSON, read back through the host's `parse`: `useStoredGrid(key, { parse,
 initial })`, read in the render that first meets its key, so a host never shows or writes `initial` over a stored
 grid; a change before the record is known is dropped; met again after another key, the record is read again, also
 when another browser tab wrote it meanwhile). A record whose target is denied when met is dropped; on a
 quota failure the person's records are evicted least recently used first until the write fits, and if it never fits
-they are written back and the grid stays in page state.
+they are written back and the grid stays in page state. Nothing else bounds the records: a host drops a record whose
+target it meets denied, and the eviction bounds the rest (a session never opened again).
 
 ### Super Admin
 

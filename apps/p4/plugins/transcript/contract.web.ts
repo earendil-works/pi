@@ -6,10 +6,10 @@
 // beside Send and in the row below, and completions at a typed trigger: mentions, or plain text), one entry per entry
 // kind, tool name and part: the first by plugin name wins, a second is reported; and what any plugin adds to a session
 // view (`SessionParts`: header items and side entries, each side entry with its own piece of the address, made by
-// `sidePart`), with the side pane's opener a session frame provides to what it shows (`useSessionSide`, a tool card's
-// "open beside"). Tokens, types and registrations only (and the few lines by which `sidePart` hosts an entry over its
-// piece): the base bundle carries this file; the components behind the tokens are the transcript plugin's web facet's
-// (`web.tsx`).
+// `sidePart` over its token), with the session area's opener a session frame provides to what it shows
+// (`useSessionSide`, a tool card's "open beside", the agent's open). Tokens, types and registrations only (and the few
+// lines by which `sidePart` hosts an entry over its piece): the base bundle carries this file; the components behind
+// the tokens are the transcript plugin's web facet's (`web.tsx`).
 
 import type { ComposerSuggestionTrigger } from "@earendil-works/elanor-react";
 import type {
@@ -355,7 +355,7 @@ export type SidePartToken<V> = { readonly part: string; readonly "~value"?: (val
 
 /**
  * One part a plugin adds to a session view, by its preferred placement: an item in its header, or an entry of its side
- * pane (`title` and `Icon` name it on its toggle and tab). `part` is a name the plugin makes, unique across plugins: a
+ * area (`title` and `Icon` name it on its toggle and tab). `part` is a name the plugin makes, unique across plugins: a
  * side entry's is its token's, which the address carries. A side entry is made by `sidePart`: its `component` parses
  * the piece with the entry's own shape and hands the entry the route, and `pieceOf` formats a value of the token's type
  * into a piece, so a host passes segments and never a value.
@@ -405,7 +405,7 @@ export function sidePart<V>(entry: SideEntry<V> & { readonly route?: RouteShape<
 /**
  * Every plugin's session parts, in plugin order (by plugin name); a `part` contributed twice keeps the first, the
  * second reported. Each app that shows a session picks from it as it decides: the coding app's session frame shows
- * every header item after its gear and every side entry in its side pane (one a pane, several tabs).
+ * every header item after its gear and every side entry as a toggle and a view of the session's area.
  */
 export const SessionParts = transcriptPlugin.registry<readonly SessionPart[], readonly SessionPart[]>("session-parts", {
 	version: 1,

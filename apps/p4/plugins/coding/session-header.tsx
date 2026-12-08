@@ -2,8 +2,8 @@
 // rail's rows have it (the icon column and its gap; an idle session its own icon, so the name never moves), from its
 // row facts in `info`; under it where it runs (`SessionLocation`: its machine and folder); then the plugins' hook points
 // (target §20, "The session frame"): the header items of `SessionParts` in plugin order, then a toggle per side entry
-// (its plugin's icon, named by its title, its tooltip, pressed while its tab shows): a press opens the side pane on that
-// tab, or closes the pane when the tab shows; then the gear (the session's settings sheet, in the app). No model chip:
+// (its plugin's icon, named by its title, its tooltip, pressed while the entry is open in the session's area): a press
+// opens it there with the focus, or closes it when open; then the gear (the session's settings sheet, in the app). No model chip:
 // the composer's pickers are the one place to see and set the model.
 
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
@@ -27,21 +27,21 @@ const NO_MARKS = {};
 
 /**
  * The header of session `session` (held as `workspace`), with the registry's header `items` and a toggle per side
- * entry (`side`; `shown` the part the pane shows).
+ * entry (`side`; `open` the parts open in the area).
  */
 export function SessionHeader({
 	session,
 	workspace,
 	items,
 	side,
-	shown,
+	open,
 	onToggle,
 }: {
 	readonly session: SessionId;
 	readonly workspace: ThingHold<typeof Workspace>;
 	readonly items: readonly HeaderPart[];
 	readonly side: readonly SidePart[];
-	readonly shown: string | undefined;
+	readonly open: ReadonlySet<string>;
 	readonly onToggle: (part: string) => void;
 }) {
 	const info = useWatch(workspace.kind === "ready" ? workspace.ref.info : undefined);
@@ -61,7 +61,7 @@ export function SessionHeader({
 								render={
 									<IconButton
 										aria-label={text(title)}
-										aria-pressed={shown === part}
+										aria-pressed={open.has(part)}
 										className={styles.gear}
 										data-coding-side-toggle={part}
 										hierarchy="tertiary"

@@ -156,11 +156,9 @@ describe("Super Admin's tab faces", { skip: BROWSER_SKIP }, () => {
 			await writes.role(leo, "none", { workspace: world.coding, thing: secret });
 			await page.open(`/-/t.${world.coding}.${secret}?app=p4.admin.app`);
 			await shows(page, "[data-admin-not-available]");
-			await page.browser.wait(
-				`document.querySelector("[data-pane-tab] [role='tab']")?.textContent === "Not available"`,
-			);
+			await page.browser.wait(`document.querySelector("[data-pane-tab]")?.textContent === "Not available"`);
 			const labels = await page.browser.evaluate<string>(
-				`[...document.querySelectorAll("[data-pane-tab] [aria-label]")].map((e) => e.getAttribute("aria-label")).join()`,
+				`[...document.querySelectorAll("[data-pane-tabs] [aria-label]")].map((e) => e.getAttribute("aria-label")).join()`,
 			);
 			assert.ok(!labels.includes("Private notebook"), labels);
 		});

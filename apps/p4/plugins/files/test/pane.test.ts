@@ -36,7 +36,7 @@ import {
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { within } from "../../../test/until.ts";
 import { Project } from "../../coding/contract.ts";
-import { address, moved, settledPane, visible } from "../../coding/test/side-world.ts";
+import { address, moved, settledArea, visible } from "../../coding/test/area-world.ts";
 import { starterOpensWith } from "../../coding/test/starter-coding.ts";
 import { AgentStore } from "../../sessions/store.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
@@ -196,11 +196,11 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			await at(page, address(w.path, ["~side", FilesPane.part]));
 			await showing(w, w.dir);
 			seen = await moved(page, seen, ["pushState"], "the toggle opens the pane");
-			await settledPane(page);
+			await settledArea(page);
 			await page.browser.click(`[data-files-entry="src"]`);
 			await at(page, address(w.path, piece(w, join(w.dir, "src"))));
 			seen = await moved(page, seen, ["pushState"], "a folder is a step");
-			await settledPane(page);
+			await settledArea(page);
 			await page.browser.click(`[data-files-entry="app.ts"]`);
 			await at(page, address(w.path, piece(w, join(w.dir, "src", "app.ts"))));
 			await text(w, "export const app = 1;");
@@ -210,7 +210,7 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			await page.browser.back();
 			await at(page, address(w.path, piece(w, join(w.dir, "src"))));
 			await showing(w, join(w.dir, "src"));
-			await settledPane(page);
+			await settledArea(page);
 			await page.browser.click(`[data-files-step=${JSON.stringify(w.dir)}]`);
 			await at(page, address(w.path, piece(w, w.dir)));
 			await showing(w, w.dir);
@@ -388,7 +388,7 @@ describe("the Files pane on a phone", { skip: BROWSER_SKIP }, () => {
 			await page.open(address(w.path));
 			await page.browser.click(`[data-coding-side-toggle='${FilesPane.part}']`);
 			await showing(w, w.dir);
-			await settledPane(page);
+			await settledArea(page);
 			await page.browser.click(`[data-files-entry="a.txt"]`);
 			await at(page, address(w.path, piece(w, join(w.dir, "a.txt"))));
 			await text(w, "first line");

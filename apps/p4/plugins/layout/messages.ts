@@ -15,6 +15,7 @@ export const messages = layoutPlugin.messages({
 		closeRight: "Close to the right",
 		closeAll: "Close all",
 		hiddenTabs: (count: number) => `${count} more tabs`,
+		unseen: "New",
 		tabs: "Tabs",
 	},
 });
