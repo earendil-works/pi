@@ -522,8 +522,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1599: keeping a page keeps the web surface's files it names",
 		file: "src/web/public/sw.js",
-		find: "\tconst files = [...html.matchAll(",
-		replace: "\tconst files = [].concat([...html.matchAll(/^$/g)], [...html.matchAll(",
+		find: '(?:src|href)="(\\/_chord\\/web\\/[^"]+)"/g',
+		replace: '(?:src|href)="(\\/_chord\\/web\\/never\\/[^"]+)"/g',
 		tests: ["test/service-worker.test.ts"],
 		fails: "the page's files kept in its version's cache",
 	},
