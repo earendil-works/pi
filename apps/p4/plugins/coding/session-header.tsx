@@ -27,7 +27,7 @@ import styles from "./coding.module.css";
 import { MainHeader } from "./main-header.tsx";
 import { SessionHere } from "./session-here.tsx";
 import type { HeaderPart, SidePart } from "./session-parts.ts";
-import { SettingsRoute } from "./settings-gear.tsx";
+import { SettingsRoute } from "./settings-route.tsx";
 
 /** No marks: the frame shows the session, so its header never says unread. */
 const NO_MARKS = {};

@@ -143,6 +143,7 @@ export {
 } from "./thing-page.ts";
 export { KindMake, type KindMakeProps, ThingPart, type ThingPartProps } from "./thing-part.ts";
 export { ThingTitle, WorkspaceTitle } from "./thing-title.tsx";
+export { type TitleGear, TitleRow } from "./title-row.tsx";
 export { type Shown, useViewChoices, useViewOrder, type ViewChoice, type ViewPick } from "./use-view-order.ts";
 export { useDrawingApp, useOpenWorkspace, useViewHost, type ViewHost, ViewHostProvider } from "./view-host.ts";
 export {

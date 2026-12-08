@@ -335,6 +335,8 @@ export {
 	type ThingSettingsProps,
 	ThingTitle,
 	type ThingViewProps,
+	type TitleGear,
+	TitleRow,
 	thingPage,
 	useAction,
 	useAgentName,

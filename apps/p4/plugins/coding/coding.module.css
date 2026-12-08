@@ -65,57 +65,6 @@
 	overflow: auto;
 }
 
-.header {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-	min-inline-size: 0;
-}
-
-/* One row: the title gives way (truncated), every button keeps its size. */
-.header > * {
-	flex: none;
-}
-
-/* A header's title block: the title line, and a line under it (a session's machine and folder), giving way first. */
-.titleBlock {
-	display: flex;
-	flex: 0 1 auto;
-	flex-direction: column;
-	min-inline-size: 0;
-}
-
-/* A header's title line: the mark or icon and the name. */
-.titleLine {
-	display: flex;
-	align-items: center;
-	/* The rail's rows' gap between their icon column and the name. */
-	gap: var(--semantic-dimension-space-control-gap-large);
-	min-inline-size: 0;
-}
-
-/* The title block takes the row's room, so the buttons sit at its end; it gives way first (truncated). */
-.header > .titleBlock {
-	flex: 1 1 auto;
-}
-
-/* The heading's name (or its rename field) gives way, cut short; "· Settings" keeps its place after it. */
-.titleName {
-	flex: 0 1 auto;
-	min-inline-size: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-/* "· Settings" after the name while the level's Settings show. */
-.titleFace {
-	flex: none;
-	white-space: pre;
-	color: var(--semantic-color-text-secondary);
-	font-weight: normal;
-}
-
 /* A header's gear and toggles, shown pressed while what they open shows. */
 .gear[aria-pressed="true"] {
 	background: var(--semantic-color-background-fill-selected);
@@ -136,16 +85,6 @@
 .titleMark > svg {
 	inline-size: 100%;
 	block-size: 100%;
-}
-
-.title {
-	display: flex;
-	flex: 1;
-	align-items: baseline;
-	min-inline-size: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 }
 
 .frame {

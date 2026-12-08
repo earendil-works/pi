@@ -39,7 +39,7 @@ import { RailProvider, useRail } from "./rail-data.tsx";
 import { RailFoot } from "./rail-foot.tsx";
 import { SessionFrame } from "./session-frame.tsx";
 import { SessionMarks } from "./session-rows.tsx";
-import { SettingsRoute } from "./settings-gear.tsx";
+import { SettingsRoute } from "./settings-route.tsx";
 import { PlaceHeader, PlaceSettings, PluginsScreen, Start, StartOpener } from "./start.tsx";
 
 /** The coding app: its frame with the rail and the main area by focus (see the file's head). */

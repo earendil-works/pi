@@ -1,55 +1,12 @@
-/* The title row of a page no app draws (target-title.tsx): one row, the title giving way (truncated) before the gear,
- * the title in a heading's type with the kind's icon before it and "· Settings" muted after it; the gear shown pressed
- * while the Settings face shows. Elanor's tokens only. */
+/* The title row of a page no app draws (target-title.tsx): the one title row (`TitleRow`) with room under it before
+ * the page; the kind's icon in the icon column. Elanor's tokens only. */
 
 .row {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
 	padding-block-end: var(--semantic-dimension-space-padding-medium);
-}
-
-.title {
-	display: flex;
-	flex: 1;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-	min-inline-size: 0;
 }
 
 .icon {
 	display: flex;
 	flex: none;
 	color: var(--semantic-color-icon-secondary);
-}
-
-.name {
-	display: flex;
-	align-items: baseline;
-	min-inline-size: 0;
-}
-
-/* The name (or its rename field) gives way, cut short; "· Settings" keeps its place after it. */
-.nameText {
-	flex: 0 1 auto;
-	min-inline-size: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.face {
-	flex: none;
-	color: var(--semantic-color-text-secondary);
-	font-weight: normal;
-	white-space: pre;
-}
-
-.gear {
-	flex: none;
-}
-
-.gear[aria-pressed="true"] {
-	background: var(--semantic-color-background-fill-selected);
-	color: var(--semantic-color-icon-on-selected-fill);
 }

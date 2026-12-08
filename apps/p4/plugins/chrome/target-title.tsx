@@ -4,15 +4,14 @@
 // face draws no head of its own), and ⚙ at the row's end when Settings is one of its choices: off, a
 // push to its Settings face; on (pressed), back to its view in place (the address replaced: Back goes where the
 // Settings face was opened from). A target whose only face is Settings shows it on and inert. No way up and no other
-// view: the app's rail and the address are the map.
+// view: the app's rail and the address are the map. The row is the one title row (`TitleRow`), as an app's header.
 
-import { Heading, IconButton } from "@earendil-works/elanor-react";
 import {
 	navigate,
 	type PageShown,
 	redirect,
-	SettingsIcon,
 	ThingTitle,
+	TitleRow,
 	targetPath,
 	useKindIcon,
 	useLocate,
@@ -38,37 +37,35 @@ export function TargetTitle({ page }: { readonly page: Extract<PageShown, { read
 		else navigate(targetPath(ids, page.target, SETTINGS));
 	};
 	return (
-		<div className={styles.row} data-target-title="">
-			<span className={styles.title}>
-				{Icon === undefined ? null : (
-					<span className={styles.icon}>
-						<Icon />
-					</span>
-				)}
-				<Heading className={styles.name} level={1} size={5}>
-					<span className={styles.nameText}>
-						{settings && page.target.kind === "thing" ? (
-							<ThingTitle thing={page.target.thing} workspace={page.target.workspace} />
-						) : (
-							name
-						)}
-					</span>
-					{settings ? <span className={styles.face}>{` · ${t("settings")}`}</span> : null}
-				</Heading>
-			</span>
-			{offered ? (
-				<IconButton
-					aria-disabled={only ? true : undefined}
-					aria-label={t("settingsOf", name)}
-					aria-pressed={settings}
-					className={styles.gear}
-					data-target-settings={settings ? "on" : "off"}
-					hierarchy="tertiary"
-					onClick={only ? undefined : toggle}
-				>
-					<SettingsIcon />
-				</IconButton>
-			) : null}
+		<div className={styles.row}>
+			<TitleRow
+				data={{ "data-target-title": "" }}
+				gear={
+					offered
+						? {
+								label: t("settingsOf", name),
+								shown: settings,
+								only,
+								onToggle: toggle,
+								data: { "data-target-settings": settings ? "on" : "off" },
+							}
+						: undefined
+				}
+				level={1}
+				mark={
+					Icon === undefined ? undefined : (
+						<span className={styles.icon}>
+							<Icon />
+						</span>
+					)
+				}
+				name={name}
+				title={
+					settings && page.target.kind === "thing" ? (
+						<ThingTitle thing={page.target.thing} workspace={page.target.workspace} />
+					) : undefined
+				}
+			/>
 		</div>
 	);
 }

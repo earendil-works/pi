@@ -10,7 +10,7 @@ import { createContext, useContext, useMemo } from "react";
 import styles from "./coding.module.css";
 import { MainHeader } from "./main-header.tsx";
 import { messages } from "./messages.ts";
-import { SettingsRoute } from "./settings-gear.tsx";
+import { SettingsRoute } from "./settings-route.tsx";
 import { StartComposer } from "./start-composer.tsx";
 
 /** Opens the start screen with its Where preset to a place: "new session" anywhere in the app. */
