@@ -12,6 +12,7 @@ import {
 	arr,
 	bool,
 	EpochMs,
+	evolveTable,
 	type GroupId,
 	ItemKey,
 	int,
@@ -195,12 +196,34 @@ export const Places = thingsPlugin.table("places", {
 	},
 });
 
-/** A secret's ordinary Thing and whether its ciphertext write has been committed, keyed by token. */
-export const Secrets = thingsPlugin.table("secrets", {
+/** Version 1: each committed secret and the ordinary Thing controlling its lifecycle, keyed by its token. */
+const SecretsV1 = thingsPlugin.table("secrets", {
 	version: 1,
-	columns: { token: str(), thing: ThingId, committed: bool() },
+	columns: { token: str(), thing: ThingId },
 	key: ["token"],
-	indexes: { by_commit_thing: ["committed", "thing"] },
+	indexes: { by_thing: ["thing", "token"] },
+});
+
+/**
+ * A secret's ordinary Thing and whether its ciphertext write has been committed, keyed by token. Version 2 keeps the
+ * writes not yet committed here too (`committed: false`); a version 1 row was a committed one, and the writes version 1
+ * kept apart (`PendingSecretsV1`) move here as the store goes live (`movePendingSecrets`).
+ */
+export const Secrets = evolveTable(SecretsV1, (t) =>
+	t
+		.add("committed", bool({ default: true }))
+		.dropIndex("by_thing")
+		.index("by_commit_thing", ["committed", "thing"]),
+);
+
+/**
+ * Version 1's secret writes not yet committed to `secrets`: still declared so a store of version 1 keeps them until
+ * they move into `Secrets` as `committed: false`; nothing writes it any more.
+ */
+export const PendingSecretsV1 = thingsPlugin.table("pending-secrets", {
+	version: 1,
+	columns: { token: str(), thing: ThingId },
+	key: ["token"],
 });
 
 /**
