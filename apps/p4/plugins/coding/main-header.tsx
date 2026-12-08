@@ -44,7 +44,7 @@ export function MainHeader({
 				<span className={styles.titleLine}>
 					{mark}
 					<Heading className={styles.title} level={2}>
-						{title ?? name ?? ""}
+						<span className={styles.titleName}>{title ?? name ?? ""}</span>
 						{settings && gear !== "none" ? (
 							<span className={styles.titleFace}>{` · ${t("settings")}`}</span>
 						) : null}

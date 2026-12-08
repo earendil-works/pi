@@ -81,8 +81,19 @@
 	flex: 1 1 auto;
 }
 
+/* The heading's name (or its rename field) gives way, cut short; "· Settings" keeps its place after it. */
+.titleName {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 /* "· Settings" after the name while the level's Settings show. */
 .titleFace {
+	flex: none;
+	white-space: pre;
 	color: var(--semantic-color-text-secondary);
 	font-weight: normal;
 }
@@ -110,7 +121,9 @@
 }
 
 .title {
+	display: flex;
 	flex: 1;
+	align-items: baseline;
 	min-inline-size: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;

@@ -46,11 +46,13 @@ export function TargetTitle({ page }: { readonly page: Extract<PageShown, { read
 					</span>
 				)}
 				<Heading className={styles.name} level={1} size={5}>
-					{settings && page.target.kind === "thing" ? (
-						<ThingTitle thing={page.target.thing} workspace={page.target.workspace} />
-					) : (
-						name
-					)}
+					<span className={styles.nameText}>
+						{settings && page.target.kind === "thing" ? (
+							<ThingTitle thing={page.target.thing} workspace={page.target.workspace} />
+						) : (
+							name
+						)}
+					</span>
 					{settings ? <span className={styles.face}>{` · ${t("settings")}`}</span> : null}
 				</Heading>
 			</span>

@@ -24,6 +24,14 @@
 }
 
 .name {
+	display: flex;
+	align-items: baseline;
+	min-inline-size: 0;
+}
+
+/* The name (or its rename field) gives way, cut short; "· Settings" keeps its place after it. */
+.nameText {
+	flex: 0 1 auto;
 	min-inline-size: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -31,8 +39,10 @@
 }
 
 .face {
+	flex: none;
 	color: var(--semantic-color-text-secondary);
 	font-weight: normal;
+	white-space: pre;
 }
 
 .gear {

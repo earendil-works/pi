@@ -79,10 +79,26 @@
 
 /* The title in a host's header: the header's type (`ThingTitle`). */
 .inlineTitle {
-	display: block;
+	display: inline-block;
+	max-inline-size: 100%;
 	overflow: hidden;
+	vertical-align: bottom;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/* In a host's header: inline in its title line, in the header's type, as wide as the name (cut short with the line). */
+.inlineButton {
+	display: inline-block;
+	max-inline-size: 100%;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	vertical-align: bottom;
+	cursor: text;
 }
 
 .inlineInput {
