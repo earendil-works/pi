@@ -168,16 +168,16 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 				box = await w.workspace("box", w.team),
 				leaves: string[] = [];
 			for (let i = 0; i < 8; i++)
-				leaves.push(await w.workspace(`leaf${i}`, w.team, ids.kind("p4.sessions.session")));
+				leaves.push(await w.workspace(`leaf${i}`, w.team, ids.kind("pi.sessions.session")));
 			await w.recordFrames();
 			await w.probe("dialog", { ws: moved });
 			// The container's hold, sent in the same pass as any leaf's would be: then the leaves have none.
 			const holds = await eventually(
 				() => w.holds(),
-				(sent) => sent.some(({ contract, params }) => contract === "p4.things.workspace" && params.includes(box)),
+				(sent) => sent.some(({ contract, params }) => contract === "pi.things.workspace" && params.includes(box)),
 			);
 			const leafHolds = holds.filter(
-				({ contract, params }) => contract === "p4.things.workspace" && leaves.some((id) => params.includes(id)),
+				({ contract, params }) => contract === "pi.things.workspace" && leaves.some((id) => params.includes(id)),
 			);
 			assert.equal(leafHolds.length, 0, "a leaf is disabled whatever its Move: no hold to decide");
 		} finally {

@@ -31,7 +31,7 @@ const HERE = "location.pathname + location.search";
 
 /** The coding app's settings sheet address of the workspace at the end of `path`, on `section` (none: the list). */
 const settingsAt = (path: readonly string[], section?: string) =>
-	pathTo(path, `/-/~settings${section === undefined ? "" : `/${section}`}?app=p4.coding.app`);
+	pathTo(path, `/-/~settings${section === undefined ? "" : `/${section}`}?app=pi.coding.app`);
 
 describe("the settings sheet over its fixtures", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
@@ -47,15 +47,15 @@ describe("the settings sheet over its fixtures", { skip: BROWSER_SKIP }, () => {
 				}
 				// A place: its entries, then a pick asks the model to show it (in place on a desktop, a step on a phone).
 				await page.open("/?view=settings&fixture=place");
-				await browser.wait(shows("[data-coding-settings-entry='p4.tools.tools']"));
-				await browser.click("[data-coding-settings-entry='p4.tools.tools']");
+				await browser.wait(shows("[data-coding-settings-entry='pi.tools.tools']"));
+				await browser.click("[data-coding-settings-entry='pi.tools.tools']");
 				assert.deepEqual(await browser.evaluate("window.calls.map((call) => [call.act, ...call.args])"), [
-					["open", "p4.tools.tools", viewport.phone ? "push" : "replace"],
+					["open", "pi.tools.tools", viewport.phone ? "push" : "replace"],
 				]);
 				if (!viewport.phone) {
 					// The desktop shows the first section with none named: Model and folder, pi's own Defaults editable.
 					await browser.wait(
-						shows("[data-coding-settings-section='p4.sessions.defaults'] [data-coding-override-from='here']"),
+						shows("[data-coding-settings-section='pi.sessions.defaults'] [data-coding-override-from='here']"),
 					);
 				}
 				// Opus, 4b round 1: a level gone for the reader said "…" in every section; it says Not available instead.
@@ -77,15 +77,15 @@ describe("the settings sheet in the app", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			const entries = (level: string) =>
 				`[...document.querySelectorAll("[data-coding-settings='${level}'] [data-coding-settings-entry]")].map((e) => e.dataset.codingSettingsEntry).join()`;
-			const prompt = "p4.prompt.instructions,p4.prompt.agents-files";
-			const all = `p4.sessions.defaults,p4.tools.tools,p4.providers.providers,p4.environments.machines,${prompt}`;
-			const own = "p4.coding.other,p4.coding.from-above,p4.coding.people,p4.coding.you";
+			const prompt = "pi.prompt.instructions,pi.prompt.agents-files";
+			const all = `pi.sessions.defaults,pi.tools.tools,pi.providers.providers,pi.environments.machines,${prompt}`;
+			const own = "pi.coding.other,pi.coding.from-above,pi.coding.people,pi.coding.you";
 			await w.page.open(settingsAt([w.pi]));
 			await browser.wait(`${entries(w.pi)} === "${all},${own}"`);
 			await w.page.open(settingsAt([w.pi, w.p3]));
 			await browser.wait(`${entries(w.p3)} === "${all},${own}"`);
 			await w.page.open(settingsAt([w.pi, w.p3, w.deployFix]));
-			await browser.wait(`${entries(w.deployFix)} === "p4.sessions.defaults,p4.tools.tools,${prompt},${own}"`);
+			await browser.wait(`${entries(w.deployFix)} === "pi.sessions.defaults,pi.tools.tools,${prompt},${own}"`);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
@@ -106,10 +106,10 @@ describe("the settings sheet in the app", { skip: BROWSER_SKIP }, () => {
 			// The focus stays drawn behind the modal.
 			assert.equal(await browser.evaluate(shows(`[data-coding-project='${w.p3}']`)), true);
 			const index = (await browser.history()).index;
-			await browser.click("[data-coding-settings-entry='p4.tools.tools']");
-			await browser.wait(`${HERE} === ${JSON.stringify(settingsAt([w.pi, w.p3], "p4.tools.tools"))}`);
-			await browser.click("[data-coding-settings-entry='p4.coding.you']");
-			await browser.wait(`${HERE} === ${JSON.stringify(settingsAt([w.pi, w.p3], "p4.coding.you"))}`);
+			await browser.click("[data-coding-settings-entry='pi.tools.tools']");
+			await browser.wait(`${HERE} === ${JSON.stringify(settingsAt([w.pi, w.p3], "pi.tools.tools"))}`);
+			await browser.click("[data-coding-settings-entry='pi.coding.you']");
+			await browser.wait(`${HERE} === ${JSON.stringify(settingsAt([w.pi, w.p3], "pi.coding.you"))}`);
 			assert.equal((await browser.history()).index, index);
 			await browser.back();
 			await browser.wait(none("[data-coding-settings]"));
@@ -138,18 +138,18 @@ describe("the settings sheet in the app", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(shows("[data-coding-settings-gear]"));
 			await browser.click("[data-coding-settings-gear]");
 			await browser.wait(shows(`[data-coding-settings='${w.p3}'][data-coding-settings-form='phone']`));
-			await browser.wait(shows("[data-coding-settings-entry='p4.tools.tools'] [data-coding-settings-summary]"));
-			await browser.click("[data-coding-settings-entry='p4.tools.tools']");
-			await browser.wait(`${HERE} === ${JSON.stringify(settingsAt([w.pi, w.p3], "p4.tools.tools"))}`);
-			await browser.wait(shows("[data-coding-settings-section='p4.tools.tools']"));
+			await browser.wait(shows("[data-coding-settings-entry='pi.tools.tools'] [data-coding-settings-summary]"));
+			await browser.click("[data-coding-settings-entry='pi.tools.tools']");
+			await browser.wait(`${HERE} === ${JSON.stringify(settingsAt([w.pi, w.p3], "pi.tools.tools"))}`);
+			await browser.wait(shows("[data-coding-settings-section='pi.tools.tools']"));
 			await browser.back();
 			await browser.wait(`${HERE} === ${JSON.stringify(settingsAt([w.pi, w.p3]))}`);
-			await browser.wait(shows("[data-coding-settings-entry='p4.tools.tools']"));
+			await browser.wait(shows("[data-coding-settings-entry='pi.tools.tools']"));
 			await browser.back();
 			await browser.wait(none("[data-coding-settings]"));
 			assert.equal(await browser.evaluate(HERE), start);
 			// ‹ replaces the section's address with the list.
-			await w.page.open(settingsAt([w.pi, w.p3], "p4.coding.people"));
+			await w.page.open(settingsAt([w.pi, w.p3], "pi.coding.people"));
 			await browser.wait(shows("[data-coding-settings-back]"));
 			const index = (await browser.history()).index;
 			await browser.click("[data-coding-settings-back]");
@@ -168,9 +168,9 @@ describe("the settings sheet in the app", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			await w.page.open(settingsAt([w.pi, w.p3], "acme.gone.section"));
 			await browser.wait(`${HERE} === ${JSON.stringify(settingsAt([w.pi, w.p3]))}`);
-			await w.page.open(settingsAt([w.pi, w.p3], "p4.tools.tools"));
+			await w.page.open(settingsAt([w.pi, w.p3], "pi.tools.tools"));
 			await browser.wait(
-				shows("[data-coding-settings-form='desktop'] [data-coding-settings-section='p4.tools.tools']"),
+				shows("[data-coding-settings-form='desktop'] [data-coding-settings-section='pi.tools.tools']"),
 			);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
@@ -185,9 +185,9 @@ describe("the settings sheet in the app", { skip: BROWSER_SKIP }, () => {
 			const w = await codingWorld(viewport);
 			try {
 				const { browser } = w.page;
-				const tools = settingsAt([w.pi, w.p3], "p4.tools.tools");
+				const tools = settingsAt([w.pi, w.p3], "pi.tools.tools");
 				await w.page.open(tools);
-				const section = "[data-coding-settings-section='p4.tools.tools']";
+				const section = "[data-coding-settings-section='pi.tools.tools']";
 				await browser.wait(shows(`${section} [data-coding-override-from='above']`));
 				await browser.wait(shows(`${section} [data-coding-section-action='change-here']`));
 				// The add sheet opened inside closes first on Back, the section staying.

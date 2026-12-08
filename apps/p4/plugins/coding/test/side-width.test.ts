@@ -42,7 +42,7 @@ describe("the side pane's width", () => {
 	});
 
 	it("reads a stored width within its bounds, anything else as the default", () => {
-		assert.equal(SIDE_WIDTH_KEY, "p4.coding.side-width");
+		assert.equal(SIDE_WIDTH_KEY, "pi.coding.side-width");
 		for (const [stored, read] of [
 			["0.55", 0.55],
 			[String(SIDE_MIN), SIDE_MIN],

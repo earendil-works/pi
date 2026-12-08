@@ -285,19 +285,19 @@ describe("the built-in kinds' tables (ERNDL-1534)", () => {
 			Project,
 		].map((kind) => [kind.name, kind.info.make]);
 		assert.deepEqual(Object.fromEntries(made), {
-			"p4.notes.notes": { atLeast: { people: editor, agents: editor }, for: "all" },
-			"p4.sessions.agent": undefined,
-			"p4.sessions.defaults": { atLeast: { people: editor, agents: admin }, for: "all" },
-			"p4.environments.this-device": undefined,
+			"pi.notes.notes": { atLeast: { people: editor, agents: editor }, for: "all" },
+			"pi.sessions.agent": undefined,
+			"pi.sessions.defaults": { atLeast: { people: editor, agents: admin }, for: "all" },
+			"pi.environments.this-device": undefined,
 			[BUILT_IN_MODEL_PROVIDERS[0]!.name]: { atLeast: { people: editor, agents: editor }, for: "people" },
-			"p4.test-model-provider.faux": { atLeast: { people: editor, agents: editor }, for: "people" },
-			"p4.tools.coding": { atLeast: { people: editor, agents: admin }, for: "all" },
-			"p4.backup.backup": undefined,
-			"p4.secrets.file": undefined,
-			"p4.things.pi": undefined,
-			"p4.things.plain": { atLeast: { people: editor, agents: editor }, for: "all" },
-			"p4.sessions.session": { atLeast: { people: editor, agents: editor }, for: "all" },
-			"p4.coding.project": { atLeast: { people: editor, agents: editor }, for: "all" },
+			"pi.test-model-provider.faux": { atLeast: { people: editor, agents: editor }, for: "people" },
+			"pi.tools.coding": { atLeast: { people: editor, agents: admin }, for: "all" },
+			"pi.backup.backup": undefined,
+			"pi.secrets.file": undefined,
+			"pi.things.pi": undefined,
+			"pi.things.plain": { atLeast: { people: editor, agents: editor }, for: "all" },
+			"pi.sessions.session": { atLeast: { people: editor, agents: editor }, for: "all" },
+			"pi.coding.project": { atLeast: { people: editor, agents: editor }, for: "all" },
 		});
 	});
 
@@ -314,13 +314,13 @@ describe("the built-in kinds' tables (ERNDL-1534)", () => {
 		assert.deepEqual(
 			placed.map(({ name, info }) => [name, info.seed?.name, info.override]),
 			[
-				["p4.notes.notes", undefined, false],
-				["p4.sessions.agent", undefined, false],
-				["p4.sessions.defaults", "Defaults", true],
-				["p4.environments.this-device", "This device", false],
-				["p4.tools.coding", "Coding tools", true],
-				["p4.backup.backup", "Backup", false],
-				["p4.secrets.file", "Built-in key vault", false],
+				["pi.notes.notes", undefined, false],
+				["pi.sessions.agent", undefined, false],
+				["pi.sessions.defaults", "Defaults", true],
+				["pi.environments.this-device", "This device", false],
+				["pi.tools.coding", "Coding tools", true],
+				["pi.backup.backup", "Backup", false],
+				["pi.secrets.file", "Built-in key vault", false],
 			],
 		);
 	});

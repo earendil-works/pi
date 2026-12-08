@@ -109,7 +109,7 @@ beforeEach(async () => {
 
 afterEach(() => w.close(context));
 
-const make = (parent: WorkspaceId, name: string, kind = "p4.things.plain") =>
+const make = (parent: WorkspaceId, name: string, kind = "pi.things.plain") =>
 	store.makeWorkspace({ kind: ids.kind(kind), workspace: parent, name, input: {}, by: BY }, context);
 
 /** Every line on disk, live or archived, by id: its parent and path text. */
@@ -259,7 +259,7 @@ describe("moving a workspace", () => {
 			(left) => ![cut, deep, ...leaves].some((id) => left.includes(id)),
 		);
 		await eventually(
-			() => w.runs("p4.things.remove"),
+			() => w.runs("pi.things.remove"),
 			(count) => count === 0,
 		);
 		assert.equal(lines().get(w1)!.parent, b);
@@ -713,7 +713,7 @@ describe("a move racing a removal of its destination (Astra, ERNDL-1343 round 1)
 				: Promise.allSettled([cut(), go()]).then(([c, m]) => [m, c]));
 			assert.equal(c.status, "fulfilled");
 			await eventually(
-				() => w.runs("p4.things.remove"),
+				() => w.runs("pi.things.remove"),
 				(n) => n === 0,
 			);
 			const end = lines();

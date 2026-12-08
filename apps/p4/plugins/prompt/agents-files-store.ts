@@ -1,4 +1,4 @@
-// The AGENTS.md files store (`p4.prompt.agents-files-store`): each AGENTS.md files thing's switches, one keyed document
+// The AGENTS.md files store (`pi.prompt.agents-files-store`): each AGENTS.md files thing's switches, one keyed document
 // per thing (the key is the thing's id), all on until first written. Never listed, sorted or searched, so a document,
 // not a table: read by key, loaded while held, a write one stored change. It checks no caller (the things layer
 // admits). Server only.

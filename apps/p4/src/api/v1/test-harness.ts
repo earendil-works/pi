@@ -469,10 +469,10 @@ async function startWorker(
 			{
 				kind: "worker",
 				core: [
-					{ name: "p4.worker", facet: workerCoreFacet(runtime) },
-					{ name: "p4.things", facet: thingsWorker },
-					{ name: "p4.harness", facet: harnessWorker },
-					{ name: "p4.test-harness", facet: fixture },
+					{ name: "pi.worker", facet: workerCoreFacet(runtime) },
+					{ name: "pi.things", facet: thingsWorker },
+					{ name: "pi.harness", facet: harnessWorker },
+					{ name: "pi.test-harness", facet: fixture },
 				],
 				scripts,
 				modules: WORKER_MODULES,

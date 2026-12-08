@@ -33,7 +33,7 @@ const personKey = (id: string) => partyKey({ kind: "person", person: ids.person(
 
 const row = (id: string, name: string, hidden = false, level = 0): ThingListRow => ({
 	thing: ids.thing(id),
-	kind: ids.kind("p4.notes.notes"),
+	kind: ids.kind("pi.notes.notes"),
 	implements: ids.kind(""),
 	name,
 	view: null,
@@ -94,7 +94,7 @@ describe("the lists' orders", () => {
 		);
 		const child = (id: string, name: string): ChildRow => ({
 			workspace: ids.workspace(id),
-			kind: ids.kind("p4.things.plain"),
+			kind: ids.kind("pi.things.plain"),
 			name,
 			presence: { kind: "inert" },
 		});
@@ -109,7 +109,7 @@ describe("the lists' orders", () => {
 	it("the archived fold pages by its folded name, the id breaking ties", () => {
 		const archived = (id: string, sort: string) => ({
 			workspace: ids.workspace(id),
-			kind: ids.kind("p4.things.plain"),
+			kind: ids.kind("pi.things.plain"),
 			name: sort,
 			sort,
 		});
@@ -132,7 +132,7 @@ describe("the rows", () => {
 	it("a child row is present with its facts and marks, or inert with none", () => {
 		const present = {
 			workspace: ids.workspace("w"),
-			kind: ids.kind("p4.things.plain"),
+			kind: ids.kind("pi.things.plain"),
 			name: "W",
 			presence: { kind: "present", touchedAt: ids.epochMs(1), attention: "none", summary: null, marks: {} },
 		};
@@ -140,7 +140,7 @@ describe("the rows", () => {
 		assert.equal(
 			checkValue(ChildRow, {
 				workspace: ids.workspace("w"),
-				kind: ids.kind("p4.things.plain"),
+				kind: ids.kind("pi.things.plain"),
 				name: "W",
 				presence: { kind: "inert" },
 			}),
@@ -148,7 +148,7 @@ describe("the rows", () => {
 		);
 		const leaked = {
 			workspace: ids.workspace("w"),
-			kind: ids.kind("p4.things.plain"),
+			kind: ids.kind("pi.things.plain"),
 			name: "W",
 			presence: { kind: "inert", touchedAt: ids.epochMs(1) },
 		};
@@ -169,12 +169,12 @@ describe("the lists' contracts", () => {
 			({ name, version, fingerprint }) => [name, version, fingerprint],
 		);
 		assert.deepEqual(pinned, [
-			["p4.things.things-list", 2, "1d1cbd22f9c92cfd"],
-			["p4.things.managed-things-list", 2, "1d1cbd22f9c92cfd"],
-			["p4.things.share-list", 1, "a281b3ed9aaf5b46"],
-			["p4.things.locate", 2, "164876e45567700f"],
-			["p4.things.workspace", 1, "7994d43f8ea2918e"],
-			["p4.things.store", 5, "65c485c751254b92"],
+			["pi.things.things-list", 2, "1d1cbd22f9c92cfd"],
+			["pi.things.managed-things-list", 2, "1d1cbd22f9c92cfd"],
+			["pi.things.share-list", 1, "a281b3ed9aaf5b46"],
+			["pi.things.locate", 2, "164876e45567700f"],
+			["pi.things.workspace", 1, "7994d43f8ea2918e"],
+			["pi.things.store", 5, "65c485c751254b92"],
 		]);
 	});
 });
@@ -190,13 +190,13 @@ describe("the lists' sources' contracts", () => {
 		};
 		// The served contracts are all `serveLists` hands its host.
 		serveLists(host as unknown as Parameters<typeof serveLists>[0]);
-		const sources = ["p4.things.thing-rows", "p4.things.managed-rows", "p4.things.located"];
+		const sources = ["pi.things.thing-rows", "pi.things.managed-rows", "pi.things.located"];
 		assert.deepEqual(
 			served.filter(([name]) => sources.includes(name)),
 			[
-				["p4.things.located", 2, "c31ec12e03b2a701"],
-				["p4.things.thing-rows", 2, "758886128d6cca81"],
-				["p4.things.managed-rows", 2, "758886128d6cca81"],
+				["pi.things.located", 2, "c31ec12e03b2a701"],
+				["pi.things.thing-rows", 2, "758886128d6cca81"],
+				["pi.things.managed-rows", 2, "758886128d6cca81"],
 			],
 		);
 	});

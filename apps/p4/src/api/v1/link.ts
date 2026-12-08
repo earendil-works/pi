@@ -14,7 +14,7 @@ import { routeOf } from "./route.ts";
  * The link base the page's host gave, checked, without a trailing `/`; `null` while none is given. The first
  * contribution that is not `null` is the one.
  */
-export const LinkBase = defineRegistry<string | null, string | null>("p4.link-base", { version: 1 });
+export const LinkBase = defineRegistry<string | null, string | null>("pi.link-base", { version: 1 });
 
 /**
  * The `href` of a link to an address of the page's own, `path` (`/w/<pi>/<ws>?app=<app>`), as a function: under the

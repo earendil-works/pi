@@ -215,7 +215,7 @@ export const GroupMemberRow = obj({ group: GroupId, person: PersonId, source: So
 /**
  * What a caller gets for one thing they are let in on: its kind, its ticks (sorted), the version of the kind's contract
  * they were read at, how far above it is linked, its name, the interface its kind implements (`""`: none; a workspace's
- * own: none, its kind is `p4.things.workspace`'s contract, target §7, §8); on a workspace's own thing
+ * own: none, its kind is `pi.things.workspace`'s contract, target §7, §8); on a workspace's own thing
  * also the workspaces above it the caller is present in (item 96) and what they may make there (`makes`, target §8). An
  * archived workspace gives nobody anything: it is no workspace of the World's until restored.
  */
@@ -660,7 +660,7 @@ export const Things = thingsPlugin.local("things", {
 		hasWorkspaceOfKind: method(obj({ kind: KindName }), bool()),
 		/**
 		 * Makes `app` the install's default app (target §21, "Home") only while none is set, in one write: a plugin's
-		 * first start offering its app as home (the home plugin's `p4.home.app`). An owner's choice is
+		 * first start offering its app as home (the home plugin's `pi.home.app`). An owner's choice is
 		 * never replaced: a default once set never goes back to none. Server code only.
 		 */
 		offerDefaultApp: method(obj({ app: ViewId })),
@@ -985,7 +985,7 @@ export const Selections = thingsPlugin.registry<Selection, ReadonlyMap<string, T
 
 /**
  * Ends every sign-in of the persons a commit removed (the cleanup of a source): the sign-in plugin contributes it; the
- * commit starts the store's `p4.things.sign-out` job, whose run calls it (and tries again until it
+ * commit starts the store's `pi.things.sign-out` job, whose run calls it (and tries again until it
  * succeeds).
  */
 export type SignOut = (persons: readonly PersonId[], context: Context) => Promise<void>;

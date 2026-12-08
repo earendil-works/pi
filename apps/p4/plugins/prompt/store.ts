@@ -1,4 +1,4 @@
-// The prompt plugin's store (`p4.prompt.store`): each instructions thing's text, one keyed document per thing (the key
+// The prompt plugin's store (`pi.prompt.store`): each instructions thing's text, one keyed document per thing (the key
 // is the thing's id). A value never listed, sorted or searched, so a document, not a table: read by key, loaded while
 // held, a write one stored change. It checks no caller (the things layer admits). Server only.
 

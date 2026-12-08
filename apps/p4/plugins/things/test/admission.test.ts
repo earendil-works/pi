@@ -68,7 +68,7 @@ const board = (workspace: WorkspaceId, name = "b") =>
 
 /** A plain workspace under `parent`. */
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 
 /** Runs `fn` as `principal`. */
 function as<T>(principal: P4Principal, fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
@@ -140,7 +140,7 @@ describe("a thing held by a person or an agent", () => {
 				ctx.get(Board.contract, { workspace: pi, thing }, { readyTimeout: 200 }),
 				(error: Error & { details?: { message?: { namespace: string; key: string } } }) => {
 					assert.deepEqual(error.details?.message, {
-						namespace: "p4.things",
+						namespace: "pi.things",
 						key: "notGiven",
 						params: [],
 					});
@@ -302,7 +302,7 @@ describe("counted work", () => {
 		for (let i = 0; i < 4; i++) at = await plain(at, `w${i}`);
 		const ada = await person("Ada");
 		// The store's next object starts with nothing computed.
-		await w.reload("p4.things", context);
+		await w.reload("pi.things", context);
 		const runs = w.count("chord.query.runs");
 		const computes = w.count(thingsPlugin.id("world-computes"));
 		const gives = await w.host.get(
@@ -441,7 +441,7 @@ describe("reloads while things are held", () => {
 			const states: string[] = [];
 			const watching = await ref.state.watch(context);
 			watching.start(async (call) => void (call.kind === "value" && states.push(call.value.kind)));
-			await w.reload("p4.things", context);
+			await w.reload("pi.things", context);
 			await w.reload(BOARD_PATH, context);
 			await until(ref.state, (state) => state.kind === "live", within("live again", context));
 			assert.deepEqual(members(ref), ["read", "look"]);
@@ -523,7 +523,7 @@ describe("caches and handles", () => {
 		const openAfter = (after: number) => () => seen.length > after && seen.at(-1)!.deref()?.open === true;
 		await eventually(openAfter(0), (open) => open);
 		const first = seen.length;
-		await w.reload("p4.things", context);
+		await w.reload("pi.things", context);
 		await w.host.get(ThingsStore, {}, context);
 		await eventually(openAfter(first), (open) => open);
 		assert.ok(seen.at(-1)!.deref()?.open);

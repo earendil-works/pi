@@ -86,16 +86,16 @@ const row = (name: string, kind: string, from: string | null, hidden = false): T
 const marks = (rows: readonly ThingListRow[]) =>
 	marked(
 		rows,
-		(r) => r.kind === "p4.sessions.defaults",
+		(r) => r.kind === "pi.sessions.defaults",
 		(workspace) => ({ workspace, name: workspace }),
 		id("s1"),
 	).map((r) => `${r.thing}:${r.inEffect ?? "-"}>${r.overrides ?? ""}${r.hidden ? " hidden" : ""}`);
 
 describe("things' rows", () => {
 	it("mark the nearest shown override thing in effect over the one before it; others not, hidden never", () => {
-		const D = "p4.sessions.defaults";
+		const D = "pi.sessions.defaults";
 		assert.deepEqual(
-			marks([row("pi", D, "pi"), row("note", "p4.notes.notes", "w1"), row("ws", D, "w1"), row("s1", D, null)]),
+			marks([row("pi", D, "pi"), row("note", "pi.notes.notes", "w1"), row("ws", D, "w1"), row("s1", D, null)]),
 			["pi:false>", "note:->", "ws:false>", "s1:true>ws"],
 		);
 		// A quiet place with Pi's shown again, the webshop's hidden: Pi's applies.
@@ -106,7 +106,7 @@ describe("things' rows", () => {
 
 	it("carry the kind's agent form, where they come from, their home and the agents' ticks", () => {
 		const [here] = marked(
-			[row("n", "p4.notes.notes", null)],
+			[row("n", "pi.notes.notes", null)],
 			() => false,
 			(workspace) => ({ workspace, name: "Fix deploy" }),
 			id("s1"),
@@ -114,7 +114,7 @@ describe("things' rows", () => {
 		assert.deepEqual(here, {
 			thing: "n",
 			name: "n",
-			kind: "p4__notes__notes",
+			kind: "pi__notes__notes",
 			from: "here",
 			home: { workspace: "s1", name: "Fix deploy" },
 			may: ["read"],
@@ -126,7 +126,7 @@ describe("workspaces' order", () => {
 	it("is by path: a parent before its children though their ids sort otherwise", () => {
 		const place = (ids: string[]): RolePlaceRow => ({
 			workspace: id(ids.at(-1)!),
-			kind: "p4.things.plain" as KindName,
+			kind: "pi.things.plain" as KindName,
 			name: ids.at(-1)!,
 			role: "editor",
 			path: ids.map((workspace) => ({ workspace: id(workspace), name: workspace })),
@@ -148,14 +148,14 @@ describe("the where line", () => {
 		present: true,
 		opensWith: null,
 	});
-	const session = step("s1", "p4.sessions.session", "Fix deploy");
-	const pi = step("pi", "p4.things.pi", "Pi");
+	const session = step("s1", "pi.sessions.session", "Fix deploy");
+	const pi = step("pi", "pi.things.pi", "Pi");
 	it("names the session and its parent by their kinds' words, a plain one a workspace, or right below Pi", () => {
 		const where = (path: PathRow[]) => whereText({ kind: "ready", placement: "workspace", path, row: path.at(-1)! });
 		assert.deepEqual(
 			[
-				where([pi, step("w1", "p4.coding.project", "webshop"), session]),
-				where([pi, step("f1", "p4.things.plain", "Family"), session]),
+				where([pi, step("w1", "pi.coding.project", "webshop"), session]),
+				where([pi, step("f1", "pi.things.plain", "Family"), session]),
 				where([pi, session]),
 				whereText({ kind: "denied" }),
 			],
@@ -180,7 +180,7 @@ describe("the where section on a cold worker", () => {
 		// No server: the session's `Locate` never comes.
 		const errors: unknown[] = [];
 		host = createHost<P4Principal>({ readyTimeout: 2000, onError: (error) => errors.push(error) });
-		const loaded = await host.load([...workerBase(() => host!), { name: "p4.things", facet: thingsWorker }], context);
+		const loaded = await host.load([...workerBase(() => host!), { name: "pi.things", facet: thingsWorker }], context);
 		assert.deepEqual(loaded.failed, []);
 		const extension = (await host.registry(HarnessPlugins, context)).value.get(thingsPlugin.id("agent"))!.value;
 		const where = extension.sections!.find(({ key }) => key === "where")!;
@@ -295,7 +295,7 @@ describe("the extension in a session", () => {
 			context,
 		);
 		const { isError, text } = await script(
-			'return await tools.p4__things__workspace__things({ kind: "p4__notes__notes" });',
+			'return await tools.pi__things__workspace__things({ kind: "pi__notes__notes" });',
 		);
 		assert.equal(isError, false, text);
 		const rows = JSON.parse(text.slice(text.indexOf("["), text.lastIndexOf("]") + 1));
@@ -303,7 +303,7 @@ describe("the extension in a session", () => {
 			{
 				thing: notebook,
 				name: "Plan",
-				kind: "p4__notes__notes",
+				kind: "pi__notes__notes",
 				from: "here",
 				home: { workspace: h.workspace, name: "Agent" },
 				may: rows[0].may,
@@ -325,11 +325,11 @@ describe("the extension in a session", () => {
 				).workspace,
 			context,
 		);
-		const kind = await script('return await tools.p4__things__workspace__things({ kind: "p4__nothing__here" });');
-		assert.match(kind.text, /p4__nothing__here is no kind here: use a row's `kind`, or leave `kind` out/);
-		const unseen = await script(`return await tools.p4__things__workspace__things({ workspace: "${other}" });`);
-		const none = await script('return await tools.p4__things__workspace__things({ workspace: "nowhere" });');
-		assert.match(unseen.text, /is no place you have a role in \(p4__things__workspace__workspaces lists them\)/);
+		const kind = await script('return await tools.pi__things__workspace__things({ kind: "pi__nothing__here" });');
+		assert.match(kind.text, /pi__nothing__here is no kind here: use a row's `kind`, or leave `kind` out/);
+		const unseen = await script(`return await tools.pi__things__workspace__things({ workspace: "${other}" });`);
+		const none = await script('return await tools.pi__things__workspace__things({ workspace: "nowhere" });');
+		assert.match(unseen.text, /is no place you have a role in \(pi__things__workspace__workspaces lists them\)/);
 		// The scripts' errors, without their wall times.
 		const refusal = (text: string) => text.slice(text.indexOf("Error:"));
 		assert.equal(refusal(unseen.text).replace(other, "<w>"), refusal(none.text).replace("nowhere", "<w>"));
@@ -354,7 +354,7 @@ describe("the extension in a session", () => {
 			}),
 		);
 		await script(
-			"await tools.p4__things__workspace__things({}); return await tools.p4__things__workspace__workspaces({});",
+			"await tools.pi__things__workspace__things({}); return await tools.pi__things__workspace__workspaces({});",
 		);
 		for (const { watch } of holds) await watch.stop();
 		// The list and the places: one hold made each, none before or after the call. The session's path: the `where`
@@ -395,7 +395,7 @@ describe("the extension in a session", () => {
 			context,
 		);
 		try {
-			const places = parsed(await script("return await tools.p4__things__workspace__workspaces({});")) as {
+			const places = parsed(await script("return await tools.pi__things__workspace__workspaces({});")) as {
 				workspace: string;
 				role: string;
 			}[];
@@ -412,9 +412,9 @@ describe("the extension in a session", () => {
 			assert.ok(places.some(({ workspace }) => workspace === h.workspace));
 			const rows = parsed(
 				await script(
-					`return await tools.p4__things__workspace__things({
+					`return await tools.pi__things__workspace__things({
 						workspace: "${p}",
-						kind: "p4__sessions__defaults",
+						kind: "pi__sessions__defaults",
 					});`,
 				),
 			) as { thing: string; from: string; may: string[]; inEffect?: boolean; overrides?: string }[];
@@ -466,23 +466,23 @@ describe("the extension in a session", () => {
 
 	it("takes an interface's agent form for `kind`: every machine, This device among them", async () => {
 		const rows = parsed(
-			await script('return await tools.p4__things__workspace__things({ kind: "p4__environments__machine" });'),
+			await script('return await tools.pi__things__workspace__things({ kind: "pi__environments__machine" });'),
 		) as { name: string; kind: string }[];
 		assert.ok(rows.length > 0);
 		assert.deepEqual(
 			rows.map(({ name, kind }) => [name, kind]),
-			rows.map(() => ["This device", "p4__environments__this_device"]),
+			rows.map(() => ["This device", "pi__environments__this_device"]),
 		);
 	});
 
 	it("filters the workspaces by a workspace kind, and refuses a kind of things with its fix", async () => {
 		const sessions = parsed(
-			await script('return await tools.p4__things__workspace__workspaces({ kind: "p4__sessions__session" });'),
+			await script('return await tools.pi__things__workspace__workspaces({ kind: "pi__sessions__session" });'),
 		) as { workspace: string; kind: string }[];
 		assert.ok(sessions.some(({ workspace }) => workspace === h.workspace));
-		assert.deepEqual(new Set(sessions.map(({ kind }) => kind)), new Set(["p4__sessions__session"]));
-		const notes = await script('return await tools.p4__things__workspace__workspaces({ kind: "p4__notes__notes" });');
-		assert.match(notes.text, /p4__notes__notes is no workspace kind here: use a row's `kind`, or leave `kind` out/);
+		assert.deepEqual(new Set(sessions.map(({ kind }) => kind)), new Set(["pi__sessions__session"]));
+		const notes = await script('return await tools.pi__things__workspace__workspaces({ kind: "pi__notes__notes" });');
+		assert.match(notes.text, /pi__notes__notes is no workspace kind here: use a row's `kind`, or leave `kind` out/);
 	});
 
 	it("reads only the places for the workspaces without a `kind`", async () => {
@@ -496,7 +496,7 @@ describe("the extension in a session", () => {
 			runTool("things", {}, (Type) =>
 				Type.name === Locate.name ? { located: { value: { kind: "denied" } } } : undefined,
 			),
-			new RegExp(`${h.workspace} is no place you have a role in \\(p4__things__workspace__workspaces lists them\\)`),
+			new RegExp(`${h.workspace} is no place you have a role in \\(pi__things__workspace__workspaces lists them\\)`),
 		);
 	});
 
@@ -517,7 +517,7 @@ describe("the extension in a session", () => {
 		);
 		// The session moves back between the two reads: Plan's home is no longer on its path.
 		let moved = false;
-		const run = runTool("things", { kind: "p4__notes__notes" }, async (Type) => {
+		const run = runTool("things", { kind: "pi__notes__notes" }, async (Type) => {
 			if (Type.name !== Locate.name || moved) return undefined;
 			moved = true;
 			await store.moveWorkspace({ parent: before, workspace: h.workspace, to: parent }, context);
@@ -528,8 +528,8 @@ describe("the extension in a session", () => {
 	});
 
 	it("lists the session among the workspaces the agents have a role in", async () => {
-		const { text } = await script("return await tools.p4__things__workspace__workspaces({});");
-		assert.match(text, new RegExp(`"workspace":"${h.workspace}","kind":"p4__sessions__session","name":"Agent"`));
+		const { text } = await script("return await tools.pi__things__workspace__workspaces({});");
+		assert.match(text, new RegExp(`"workspace":"${h.workspace}","kind":"pi__sessions__session","name":"Agent"`));
 	});
 
 	it("says where the session is, following a move of it and a rename of its parent", async () => {

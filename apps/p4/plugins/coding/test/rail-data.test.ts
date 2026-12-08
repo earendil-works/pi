@@ -116,7 +116,7 @@ describe("the rail's expansion", { skip: BROWSER_SKIP }, () => {
 			await browser.click("[data-coding-rail-open]");
 			await browser.wait(`document.querySelector("[data-coding-drawer] [data-coding-row='${w.loose}']") !== null`);
 			// The page loads the next address's path; meanwhile the app (and its rail data) stays.
-			await gateFrames(w.page, "p4.things.locate");
+			await gateFrames(w.page, "pi.things.locate");
 			await browser.click(`[data-coding-drawer] [data-coding-row='${w.loose}']`);
 			await gatedFrames(w.page);
 			assert.equal(await browser.evaluate(`document.querySelector("[data-coding-app]") !== null`), true);
@@ -192,7 +192,7 @@ describe("the rail's cost", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelectorAll("[data-coding-sidebar] [data-coding-row]").length === 23`);
 			const held = (await sentHolds(w.page)).map(({ contract }) => contract);
 			assert.equal(
-				held.some((contract) => contract === "p4.sessions.agent" || contract === "p4.sessions.agent-conversation"),
+				held.some((contract) => contract === "pi.sessions.agent" || contract === "pi.sessions.agent-conversation"),
 				false,
 				held.join(", "),
 			);

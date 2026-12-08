@@ -11,8 +11,8 @@ import { toCodemodeIdentifier } from "@earendil-works/pi-codemode";
 
 /** Declared names and their agent forms. */
 const TABLE: readonly (readonly [string, string])[] = [
-	["p4.notes.notes", "p4__notes__notes"],
-	["p4.environments.this-device", "p4__environments__this_device"],
+	["pi.notes.notes", "pi__notes__notes"],
+	["pi.environments.this-device", "pi__environments__this_device"],
 	["acme.polls.poll", "acme__polls__poll"],
 	["acme.team-tools.polls.cast-vote", "acme__team_tools__polls__cast_vote"],
 	["a1.b2-3c.x9", "a1__b2_3c__x9"],
@@ -50,11 +50,11 @@ describe("the agent form", () => {
 	});
 
 	it("a tool on a name reads back into the name and its kebab-case verb", () => {
-		assert.equal(agentTool("p4.notes.notes", "add"), "p4__notes__notes__add");
+		assert.equal(agentTool("pi.notes.notes", "add"), "pi__notes__notes__add");
 		assert.equal(agentTool("acme.polls.poll", "cast-vote"), "acme__polls__poll__cast_vote");
 		assert.deepEqual(toolOfAgent("acme__polls__poll__cast_vote"), { name: "acme.polls.poll", verb: "cast-vote" });
-		assert.deepEqual(toolOfAgent("p4__providers__model_provider__models"), {
-			name: "p4.providers.model-provider",
+		assert.deepEqual(toolOfAgent("pi__providers__model_provider__models"), {
+			name: "pi.providers.model-provider",
 			verb: "models",
 		});
 	});
@@ -63,9 +63,9 @@ describe("the agent form", () => {
 		const names = Object.values(v1)
 			.filter((value): value is { name: string } => typeof value === "object" && value !== null && "name" in value)
 			.map(({ name }) => name)
-			.filter((name) => typeof name === "string" && name.startsWith("p4."));
+			.filter((name) => typeof name === "string" && name.startsWith("pi."));
 		assert.ok(
-			names.includes("p4.notes.notes") && names.includes("p4.things.workspace") && names.includes("p4.things.plain"),
+			names.includes("pi.notes.notes") && names.includes("pi.things.workspace") && names.includes("pi.things.plain"),
 		);
 		for (const name of names) {
 			assert.equal(kindOfAgent(agentKind(name)), name, name);
@@ -93,27 +93,27 @@ describe("the agent form", () => {
 	it("refuses what no declared name gives", () => {
 		for (const form of [
 			"",
-			"p4",
-			"p4__notes__",
-			"__p4__notes",
-			"p4___notes",
-			"p4__notes_",
-			"_p4__notes",
-			"P4__notes",
-			"p4__Notes",
+			"pi",
+			"pi__notes__",
+			"__pi__notes",
+			"pi___notes",
+			"pi__notes_",
+			"_pi__notes",
+			"Pi__notes",
+			"pi__Notes",
 			"2d__polls__note",
-			"p4__1notes",
-			"p4.notes.notes",
-			"p4__notes-x",
+			"pi__1notes",
+			"pi.notes.notes",
+			"pi__notes-x",
 		])
 			assert.equal(kindOfAgent(form), undefined, form);
 		for (const tool of [
 			"add",
-			"p4__notes__",
-			"p4__notes__notes__",
-			"p4__notes__notes__Add",
-			"p4__notes__notes__a-b",
-			"p4__notes__notes___add",
+			"pi__notes__",
+			"pi__notes__notes__",
+			"pi__notes__notes__Add",
+			"pi__notes__notes__a-b",
+			"pi__notes__notes___add",
 		])
 			assert.equal(toolOfAgent(tool), undefined, tool);
 	});

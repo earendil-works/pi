@@ -34,7 +34,7 @@ for (const [form, viewport] of [
 				// A workspace Kim made: her maker's row there.
 				const lab = await w.store((store, ctx) =>
 					store.makeWorkspace(
-						{ kind: ids.kind("p4.things.plain"), workspace: w.team, name: "Lab", input: {}, by: person(kim) },
+						{ kind: ids.kind("pi.things.plain"), workspace: w.team, name: "Lab", input: {}, by: person(kim) },
 						ctx,
 					),
 				);
@@ -66,7 +66,7 @@ for (const [form, viewport] of [
 			try {
 				const kim = await w.person("Kim", w.pi);
 				const crew = await w.group("Crew", w.pi);
-				const chat = await w.workspace("Chat", w.team, ids.kind("p4.sessions.session"));
+				const chat = await w.workspace("Chat", w.team, ids.kind("pi.sessions.session"));
 				await w.probe("share");
 				// The list, the Share holder's controls and the links drawn (each moves the rows as it comes).
 				await w.shows("[data-things-share-ready] [data-things-add-people]");

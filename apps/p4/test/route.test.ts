@@ -27,14 +27,14 @@ function pathOf(route: Route): string {
 describe("routeOf", () => {
 	it("reads home with the app `?app=` names and its piece after `-`", () => {
 		assert.deepEqual(routeOf("/"), { kind: "home", app: undefined, piece: [] });
-		assert.deepEqual(routeOf("/?app=p4.admin.app"), {
+		assert.deepEqual(routeOf("/?app=pi.admin.app"), {
 			kind: "home",
-			app: "p4.admin.app",
+			app: "pi.admin.app",
 			piece: [],
 		});
-		assert.deepEqual(routeOf("/-/w.coding~v.notes.notes/n1?app=p4.admin.app"), {
+		assert.deepEqual(routeOf("/-/w.coding~v.notes.notes/n1?app=pi.admin.app"), {
 			kind: "home",
-			app: "p4.admin.app",
+			app: "pi.admin.app",
 			piece: ["w.coding~v.notes.notes", "n1"],
 		});
 	});
@@ -47,11 +47,11 @@ describe("routeOf", () => {
 	});
 
 	it("reads a target at its full path, the last id its workspace, with its choice and its piece after `-`", () => {
-		assert.deepEqual(routeOf("/w/pi/coding/p3/deploy-fix/-/checklist?app=p4.coding.app"), {
+		assert.deepEqual(routeOf("/w/pi/coding/p3/deploy-fix/-/checklist?app=pi.coding.app"), {
 			kind: "target",
 			path: ["pi", "coding", "p3", "deploy-fix"],
 			target: { kind: "workspace", workspace: "deploy-fix" },
-			face: { kind: "app", app: "p4.coding.app" },
+			face: { kind: "app", app: "pi.coding.app" },
 			piece: ["checklist"],
 			stray: false,
 		});
@@ -131,14 +131,14 @@ describe("routeOf", () => {
 	it("round-trips every address the formatters write, ids with any characters", () => {
 		for (const path of [
 			"/",
-			"/?app=p4.admin.app",
-			"/-/w.coding~v.p4.notes.notes?app=p4.admin.app",
+			"/?app=pi.admin.app",
+			"/-/w.coding~v.pi.notes.notes?app=pi.admin.app",
 			"/me",
-			"/w/pi?app=p4.admin.app",
-			"/w/pi/coding/p3/deploy-fix?app=p4.coding.app",
-			"/w/pi/coding/p3/deploy-fix/-/checklist/item-4?app=p4.coding.app",
+			"/w/pi?app=pi.admin.app",
+			"/w/pi/coding/p3/deploy-fix?app=pi.coding.app",
+			"/w/pi/coding/p3/deploy-fix/-/checklist/item-4?app=pi.coding.app",
 			"/w/pi/f/settings",
-			"/w/pi/f/t/n?view=p4.notes.notes",
+			"/w/pi/f/t/n?view=pi.notes.notes",
 			"/w/pi/f/t/n/settings",
 			"/w/pi/f/p/leo?view=test.person",
 			"/w/pi/a%2Fb/x%20y?view=test.app",
@@ -158,7 +158,7 @@ describe("routeOf", () => {
 describe("the base's segments", () => {
 	it("reserves t, p, g, settings and -, and takes view and app ids of a plugin name's characters", () => {
 		assert.deepEqual([...RESERVED_SEGMENTS].sort(), ["-", "g", "p", "settings", "t"]);
-		assert.ok(VIEW_ID.test("p4.coding.app") && VIEW_ID.test("acme.polls.results"));
+		assert.ok(VIEW_ID.test("pi.coding.app") && VIEW_ID.test("acme.polls.results"));
 		assert.ok(!VIEW_ID.test("Coding") && !VIEW_ID.test("a~b") && !VIEW_ID.test("a:b") && !VIEW_ID.test(""));
 		assert.ok(!VIEW_ID.test("@acme/polls.results") && !VIEW_ID.test("a/b"), "a view id holds no `@` or `/`");
 		assert.ok(VIEW_ID.test("a".repeat(256)) && !VIEW_ID.test("a".repeat(257)));

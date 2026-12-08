@@ -21,12 +21,12 @@ const offer = (kind: KindName, plugin: string, title: string, face = "", makes: 
 	overriding: false,
 });
 
-const NOTES = ids.kind("p4.notes.notes");
-const DEFAULTS = ids.kind("p4.sessions.defaults");
-const MACHINE = ids.kind("p4.environments.machine");
-const PLAIN = ids.kind("p4.things.plain");
-const SESSION = ids.kind("p4.sessions.session");
-const RULES = ids.kind("p4.prompt.instructions");
+const NOTES = ids.kind("pi.notes.notes");
+const DEFAULTS = ids.kind("pi.sessions.defaults");
+const MACHINE = ids.kind("pi.environments.machine");
+const PLAIN = ids.kind("pi.things.plain");
+const SESSION = ids.kind("pi.sessions.session");
+const RULES = ids.kind("pi.prompt.instructions");
 
 describe("the sheet's parts", () => {
 	const offers = [

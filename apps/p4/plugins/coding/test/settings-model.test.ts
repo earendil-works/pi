@@ -43,11 +43,11 @@ describe("the settings sheet's sections by level", () => {
 		assert.deepEqual(
 			modelOf("root").sections.map((section) => section.id),
 			[
-				"p4.sessions.defaults",
-				"p4.tools.tools",
-				"p4.providers.providers",
-				"p4.environments.machines",
-				"p4.prompt.instructions",
+				"pi.sessions.defaults",
+				"pi.tools.tools",
+				"pi.providers.providers",
+				"pi.environments.machines",
+				"pi.prompt.instructions",
 				"acme.ports.ports",
 			],
 		);
@@ -58,16 +58,16 @@ describe("the settings sheet's sections by level", () => {
 		assert.deepEqual(
 			modelOf("place").sections.map((section) => section.id),
 			[
-				"p4.sessions.defaults",
-				"p4.tools.tools",
-				"p4.providers.providers",
-				"p4.environments.machines",
-				"p4.prompt.instructions",
+				"pi.sessions.defaults",
+				"pi.tools.tools",
+				"pi.providers.providers",
+				"pi.environments.machines",
+				"pi.prompt.instructions",
 			],
 		);
 		assert.deepEqual(
 			modelOf("session").sections.map((section) => section.id),
-			["p4.sessions.defaults", "p4.tools.tools", "p4.prompt.instructions"],
+			["pi.sessions.defaults", "pi.tools.tools", "pi.prompt.instructions"],
 		);
 	});
 
@@ -79,33 +79,33 @@ describe("the settings sheet's sections by level", () => {
 			[PEOPLE_SECTION, "place"],
 			[YOU_SECTION, "you"],
 		]);
-		assert.equal(model.known("p4.tools.tools"), true);
+		assert.equal(model.known("pi.tools.tools"), true);
 		assert.equal(model.known("acme.ports.ports"), false);
 	});
 });
 
 describe("the settings sheet's override sections", () => {
 	it("the one here in effect, Pi's above apart; no Change here (one lives here), a fixed one keeps it", () => {
-		const defaults = as(sectionOf(modelOf("place"), "p4.sessions.defaults"), "override");
+		const defaults = as(sectionOf(modelOf("place"), "pi.sessions.defaults"), "override");
 		assert.equal(defaults.state.inEffect?.thing, SET.defaults);
 		assert.deepEqual([defaults.state.here, defaults.state.changeHere, defaults.state.useAbove], [true, false, false]);
 		assert.deepEqual(defaults.summary, { kind: "from", from: null });
 	});
 
 	it("from above, read only here, with Change here starting from it", () => {
-		const tools = as(sectionOf(modelOf("place"), "p4.tools.tools"), "override");
+		const tools = as(sectionOf(modelOf("place"), "pi.tools.tools"), "override");
 		assert.equal(tools.state.inEffect?.thing, SET.piTools);
 		assert.deepEqual([tools.state.here, tools.state.changeHere, tools.state.overrides], [false, true, SET.piTools]);
 		assert.deepEqual(tools.summary, { kind: "from", from: SET.pi });
 	});
 
 	it("one here not fixed: Use the one above again, and what applies after", () => {
-		const tools = as(sectionOf(modelOf("toolsHere"), "p4.tools.tools"), "override");
+		const tools = as(sectionOf(modelOf("toolsHere"), "pi.tools.tools"), "override");
 		assert.deepEqual([tools.state.here, tools.state.useAbove, tools.state.after?.thing], [true, true, SET.piTools]);
 	});
 
 	it("a quiet place: none in effect, the hidden ones with Show, Make one here from the kind's defaults", () => {
-		const defaults = as(sectionOf(modelOf("quiet"), "p4.sessions.defaults"), "override");
+		const defaults = as(sectionOf(modelOf("quiet"), "pi.sessions.defaults"), "override");
 		assert.equal(defaults.state.inEffect, undefined);
 		assert.deepEqual(
 			defaults.state.hiddenAbove.map((row) => row.thing),
@@ -120,7 +120,7 @@ describe("the settings sheet's override sections", () => {
 
 	it("read only without ticks, never hidden: a Participant sees what applies", () => {
 		const model = modelOf("participant");
-		const tools = as(sectionOf(model, "p4.tools.tools"), "override");
+		const tools = as(sectionOf(model, "pi.tools.tools"), "override");
 		assert.equal(tools.state.inEffect?.thing, SET.piTools);
 		assert.deepEqual([tools.state.changeHere, tools.state.useAbove, tools.state.show], [false, false, false]);
 		assert.equal(model.sections.length, 5);
@@ -129,14 +129,14 @@ describe("the settings sheet's override sections", () => {
 
 describe("the settings sheet's one-per-place and additive sections", () => {
 	it("one per place: the ones above in path order, the one here last, Remove with Move", () => {
-		const rules = as(sectionOf(modelOf("place"), "p4.prompt.instructions"), "onePerPlace");
+		const rules = as(sectionOf(modelOf("place"), "pi.prompt.instructions"), "onePerPlace");
 		assert.deepEqual(
 			rules.state.above.map((row) => row.thing),
 			[SET.piRules],
 		);
 		assert.deepEqual([rules.state.here?.thing, rules.state.remove, rules.state.add], [SET.rules, true, false]);
 		assert.deepEqual(rules.summary, { kind: "count", count: 2 });
-		const session = as(sectionOf(modelOf("session"), "p4.prompt.instructions"), "onePerPlace");
+		const session = as(sectionOf(modelOf("session"), "pi.prompt.instructions"), "onePerPlace");
 		assert.deepEqual(
 			session.state.above.map((row) => row.thing),
 			[SET.piRules, SET.rules],
@@ -145,21 +145,21 @@ describe("the settings sheet's one-per-place and additive sections", () => {
 	});
 
 	it("an interface claims every kind implementing it: here, above, hidden apart; Add by makes", () => {
-		const providers = as(sectionOf(modelOf("place"), "p4.providers.providers"), "additive");
+		const providers = as(sectionOf(modelOf("place"), "pi.providers.providers"), "additive");
 		assert.deepEqual(
 			[providers.here, providers.above, providers.hidden].map((rows) => rows.map((row) => row.thing)),
 			[[SET.openai], [SET.anthropic], [SET.oldLogin]],
 		);
 		assert.deepEqual(providers.can, { add: true, hide: true });
 		assert.deepEqual(providers.summary, { kind: "count", count: 2 });
-		assert.deepEqual(as(sectionOf(modelOf("participant"), "p4.providers.providers"), "additive").can, {
+		assert.deepEqual(as(sectionOf(modelOf("participant"), "pi.providers.providers"), "additive").can, {
 			add: false,
 			hide: false,
 		});
 	});
 
 	it("an empty interface section stays, with nothing in it", () => {
-		const machines = as(sectionOf(modelOf("place"), "p4.environments.machines"), "additive");
+		const machines = as(sectionOf(modelOf("place"), "pi.environments.machines"), "additive");
 		assert.deepEqual([machines.here, machines.above, machines.hidden], [[], [], []]);
 	});
 });
@@ -185,7 +185,7 @@ describe("the settings sheet's own parts", () => {
 		const fixture = settingsFixtures.place();
 		const model = settingsModelOf({
 			...fixture.inputs,
-			sections: fixture.inputs.sections.filter((section) => section.id !== "p4.tools.tools"),
+			sections: fixture.inputs.sections.filter((section) => section.id !== "pi.tools.tools"),
 		});
 		if (model.fromAbove.kind !== "ready") assert.fail("not ready");
 		// A shown override thing: no Hide (Override here instead); another kind's has it.
@@ -255,10 +255,10 @@ describe("the settings sheet's states", () => {
 	it("opens and closes through its calls", () => {
 		const fixture = settingsFixtures.place();
 		const model = settingsModelOf(fixture.inputs);
-		model.open("p4.tools.tools", "push");
+		model.open("pi.tools.tools", "push");
 		model.close();
 		assert.deepEqual(fixture.calls, [
-			{ act: "open", args: ["p4.tools.tools", "push"] },
+			{ act: "open", args: ["pi.tools.tools", "push"] },
 			{ act: "close", args: [] },
 		]);
 	});

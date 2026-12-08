@@ -43,7 +43,7 @@ import { collect } from "../things/collect.ts";
 import { transcriptPlugin } from "./plugin.ts";
 
 /** The plugin's names on the page: its component tokens. */
-const transcriptWeb = plugin("p4.transcript");
+const transcriptWeb = plugin("pi.transcript");
 
 /**
  * What a transcript shows and reports: a session's conversation, and `onShown`, called with the newest answer's time

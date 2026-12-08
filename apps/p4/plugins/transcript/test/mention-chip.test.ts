@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
 import { closing, LOOKS, type MentionsWorld, mentionsWorld, pick } from "./mentions-world.ts";
 
-const PERSON = '[data-transcript-user] [data-mention-type="p4.mentions.party"]';
+const PERSON = '[data-transcript-user] [data-mention-type="pi.mentions.party"]';
 const CARD = '[data-transcript-user] [data-mention-type="p4-test-mention-kind.card"]';
 
 /** Sends "@Leo and @Card" from the composer, both picked; waits for both chips in the message. */
@@ -97,7 +97,7 @@ describe("a mention's chip", { skip: BROWSER_SKIP }, () => {
 				await browser.type("[data-message]", "> @Le");
 				await pick(w.world, "Leo");
 				await browser.click("[data-composer-send]");
-				await w.world.shows(`[data-transcript-quoted] [data-mention-type="p4.mentions.party"]`);
+				await w.world.shows(`[data-transcript-quoted] [data-mention-type="pi.mentions.party"]`);
 			});
 
 			if (!look.viewport.phone)

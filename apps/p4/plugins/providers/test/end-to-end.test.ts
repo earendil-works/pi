@@ -43,7 +43,7 @@ let s: ProvidersServer;
 let worker: WorkerWorld | undefined;
 
 beforeEach(async () => {
-	s = await providersServer([], [{ name: "p4.test-model-provider", facet: fauxServer }]);
+	s = await providersServer([], [{ name: "pi.test-model-provider", facet: fauxServer }]);
 });
 
 afterEach(async () => {
@@ -73,7 +73,7 @@ async function held(
 }
 
 /** The interface part's slot: where the sessions plugin's holding lists the model providers for this plugin's part. */
-const PROVIDERS_SLOT = interfaceSlot(ModelProviderV1.name, "p4.providers");
+const PROVIDERS_SLOT = interfaceSlot(ModelProviderV1.name, "pi.providers");
 
 /** A holding's lists of `things` (model providers of the test kind): under their kind, and at the interface part's slot. */
 const listed = (things: readonly HeldThing[]) =>
@@ -159,7 +159,7 @@ describe("the providers on the real harness", () => {
 			[],
 			[
 				{ name: "a-definitions", facet: definitions },
-				{ name: "p4.test-model-provider", facet: fauxServer },
+				{ name: "pi.test-model-provider", facet: fauxServer },
 			],
 		);
 		try {
@@ -214,7 +214,7 @@ describe("the providers on the real harness", () => {
 			},
 		};
 		await worker.reload(
-			"p4.test-model-provider",
+			"pi.test-model-provider",
 			defineFacet((_host, self) => {
 				thingHarness(self, FauxModelProvider);
 				self.contribute(ModelProviderCode, [next]);
@@ -251,7 +251,7 @@ describe("the providers on the real harness", () => {
 			[],
 			[
 				{ name: "a-definitions", facet: definitions },
-				{ name: "p4.test-model-provider", facet: fauxServer },
+				{ name: "pi.test-model-provider", facet: fauxServer },
 			],
 		);
 		try {
@@ -270,7 +270,7 @@ describe("the providers on the real harness", () => {
 			const other = Promise.withResolvers<void>();
 			const otherStarted = Promise.withResolvers<void>();
 			await worker.reload(
-				"p4.test-model-provider",
+				"pi.test-model-provider",
 				defineFacet((_host, self) => {
 					thingHarness(self, FauxModelProvider, () => ({
 						ready: async () => {

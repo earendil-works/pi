@@ -350,7 +350,7 @@ describe("RolePlaces, the object", () => {
 	afterEach(() => w.close(context));
 
 	const plain = (parent: WorkspaceId, name: string) =>
-		store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+		store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 
 	it("is admitted while the caller is present or inert at `under`, denied when the last presence goes, back with it", async () => {
 		const p = await plain(pi, "P");

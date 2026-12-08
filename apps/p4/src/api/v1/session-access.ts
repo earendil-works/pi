@@ -13,7 +13,7 @@ import { Server } from "./index.ts";
  * input) is let in on it: `null` when not let in (no agent thing, or no tick on it), else the agent thing's id and the
  * ticks the caller holds there.
  */
-export const SessionAccess = remote("p4.session-access", {
+export const SessionAccess = remote("pi.session-access", {
 	version: 1,
 	params: { session: SessionId, callerKey: CallerKey },
 	hostAddress: () => Server(),

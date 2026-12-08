@@ -1,4 +1,4 @@
-// Each running host's current failures (`src/plugin-failures.ts`, `p4.control.plugins`' `failures`):
+// Each running host's current failures (`src/plugin-failures.ts`, `pi.control.plugins`' `failures`):
 // every report a host makes is its complete list, so the latest replaces its entry (a start's, a step's reload or
 // publication, a worker's skip with nothing failing); a worker's exit removes its entry; a report of a lower worker
 // number than the session's highest is dropped, also when a wrap delivers two workers' reports out of order; the base's

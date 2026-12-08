@@ -44,7 +44,7 @@ for (const [form, viewport] of [
 			try {
 				const remote = await w.thing("Remote", { workspace: w.pi });
 				const kim = await w.person("Kim");
-				const chat = await w.workspace("Chat", w.team, ids.kind("p4.sessions.session"));
+				const chat = await w.workspace("Chat", w.team, ids.kind("pi.sessions.session"));
 				const lab = await w.workspace("Lab", w.pi);
 				const [gone, named, unnamed] = await w.store(async (store, ctx) => {
 					const made: PersonId[] = [];

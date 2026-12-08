@@ -1,4 +1,4 @@
-// The download route (`GET /x/p4.files/download/<workspace>/<machine>/<path…>`, `downloadPath`): a file's bytes, with
+// The download route (`GET /x/pi.files/download/<workspace>/<machine>/<path…>`, `downloadPath`): a file's bytes, with
 // ranges, for the person the request is signed in as (a bearer token, or the single-use URL `Files.download` answers,
 // which signs in for that address only). It starts as every transfer does (`transfer.ts`: Files held as that person,
 // 403 when refused), places the path as every member does, opens the file without following its last component, and

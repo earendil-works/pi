@@ -106,7 +106,7 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/top-bar-slot.test.ts`],
 	},
 	{
-		rule: "a person who isn't an owner never holds p4.control.plugins",
+		rule: "a person who isn't an owner never holds pi.control.plugins",
 		file: `${C}/plugins-chip.tsx`,
 		find: "useHeld(ControlPlugins, owner ? {} : undefined)",
 		replace: "useHeld(ControlPlugins, me === undefined ? undefined : {})",

@@ -1,4 +1,4 @@
-// The group page (target §10, §21): the things plugin's view of groups, `p4.things.group`, on a group's
+// The group page (target §10, §21): the things plugin's view of groups, `pi.things.group`, on a group's
 // address (`/w/<path>/g/<group>`) and in a host's tab. Its header is the group's row as Share shows it from the
 // workspace (`Locate`'s `people` row, the hold the page host reads too): its name, where it comes from, and who manages
 // it. Its members come from `Group` (held with `useThingHold` naming them,

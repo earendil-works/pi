@@ -26,7 +26,7 @@ registerHooks({
 });
 
 /** The Baseten kind. */
-const Baseten = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "p4.providers.baseten")!;
+const Baseten = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.baseten")!;
 
 /** A Baseten provider with one model whose API key sign-in answers at once. */
 function baseten(): Provider {
@@ -57,14 +57,14 @@ describe("a built-in kind's provider", () => {
 		const ann = await s.person("Ann");
 		const thing = await s.make(ann, s.pi, Baseten);
 		// Its facet loaded again: the providers' loads start cold.
-		await s.w.reload("p4.providers", context);
+		await s.w.reload("pi.providers", context);
 		let calls = 0;
 		const failing = Promise.withResolvers<Provider>();
 		factory.providersTestFactory = () => (++calls === 1 ? failing.promise : baseten());
 		const store = await s.host.get(ModelProviderStore, {}, context);
 		const signIn = () =>
 			s!.signInAs(ann, async (sign, ctx) => {
-				const attempt = await sign.start({ flow: own.flow("p4.providers.baseten"), method: "api_key" }, ctx);
+				const attempt = await sign.start({ flow: own.flow("pi.providers.baseten"), method: "api_key" }, ctx);
 				const ended = await until(
 					sign.attempt,
 					(now) => now?.attempt === attempt && now.status !== "working",

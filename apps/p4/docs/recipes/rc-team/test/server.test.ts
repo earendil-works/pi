@@ -29,7 +29,7 @@ let w: World;
 let pi: WorkspaceId;
 beforeEach(async () => {
 	w = await world(context, [
-		{ name: "p4.notes", facet: notesServer },
+		{ name: "pi.notes", facet: notesServer },
 		{ name: teamPlugin.name, facet: teamServer },
 	]);
 	pi = await (await w.host.get(Things, {}, context)).pi({}, context);

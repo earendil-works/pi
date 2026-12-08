@@ -62,7 +62,7 @@ export type KindName = Brand<string, "kind">;
 export const KindName = str<KindName>();
 
 /**
- * A plugin's name as it declares it (`plugin("p4.notes")`), the part of every name it declares before the short name:
+ * A plugin's name as it declares it (`plugin("pi.notes")`), the part of every name it declares before the short name:
  * what stored rows name a plugin by (a source, a manager) and what kinds, offers and plugin titles are grouped by. Made
  * by `plugin(...)` and, from a declared name, by the things layer's `pluginOfName`.
  */

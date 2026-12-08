@@ -22,6 +22,6 @@ export async function starterOpensWith(
 ): Promise<void> {
 	await eventually(
 		() => opensWithOf(store, pi, context),
-		(opensWith) => opensWith?.kind === "app" && opensWith.app === "p4.coding.app",
+		(opensWith) => opensWith?.kind === "app" && opensWith.app === "pi.coding.app",
 	);
 }

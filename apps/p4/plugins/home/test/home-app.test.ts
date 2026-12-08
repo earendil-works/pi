@@ -1,6 +1,6 @@
 // The home app (`home-app.tsx`, `first-login.tsx`, `about-radius.tsx`) in a browser, on a fresh Pi with every built-in
 // plugin and the test model provider's kind: `/` draws it (the install's default, written in place as
-// `?app=p4.home.app`) with the Coding tile (a global app's, opening it at home with its rail at Pi) and, for the owner,
+// `?app=pi.home.app`) with the Coding tile (a global app's, opening it at home with its rail at Pi) and, for the owner,
 // the first-login card, gone live once a model provider reaches Pi and back once the last goes, reading Pi's providers
 // list and never a provider's models; the Coding tile opens the coding app and Back returns home; Sign in opens the add
 // dialog over the model provider kinds at Pi; Super Admin is a tile and stays in the switcher's Apps, which list no
@@ -61,7 +61,7 @@ async function freshPi(
 }
 
 /** The selector of the coding app's tile: a global app's, opening it at home (its rail at Pi). */
-const CODING_TILE = `[data-app-tile="p4.coding.app"]:not([data-app-tile-root])`;
+const CODING_TILE = `[data-app-tile="pi.coding.app"]:not([data-app-tile-root])`;
 
 /** Whether `selector` matches, as a page script. */
 function present(selector: string): string {
@@ -78,12 +78,12 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				const { browser } = page;
 				await page.open("/");
 				await browser.wait(present(CODING_TILE));
-				assert.equal(await browser.evaluate("location.pathname + location.search"), "/?app=p4.home.app");
+				assert.equal(await browser.evaluate("location.pathname + location.search"), "/?app=pi.home.app");
 				// Home has no tile of its own; Super Admin, the other built-in global app, has one, opening it at home.
-				assert.equal(await browser.evaluate(present(`[data-app-tile="p4.home.app"]`)), false);
+				assert.equal(await browser.evaluate(present(`[data-app-tile="pi.home.app"]`)), false);
 				assert.equal(
-					await browser.evaluate(`document.querySelector('[data-app-tile="p4.admin.app"]')?.getAttribute("href")`),
-					"/?app=p4.admin.app",
+					await browser.evaluate(`document.querySelector('[data-app-tile="pi.admin.app"]')?.getAttribute("href")`),
+					"/?app=pi.admin.app",
 				);
 				await browser.wait(present(`[data-home-first-login="owner"] [data-home-sign-in]`));
 				assert.equal(await browser.evaluate(present("[data-home-about-radius]")), true);
@@ -93,14 +93,14 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				// The tile opens the coding app at home, its rail rooted at Pi.
 				assert.equal(
 					await browser.evaluate(`document.querySelector('${CODING_TILE}')?.getAttribute("href")`),
-					"/?app=p4.coding.app",
+					"/?app=pi.coding.app",
 				);
 				await browser.click(CODING_TILE);
 				await browser.wait(present(`[data-coding-rail='${pi}']`));
-				assert.equal(await browser.evaluate("location.search"), "?app=p4.coding.app");
+				assert.equal(await browser.evaluate("location.search"), "?app=pi.coding.app");
 				// The tile was a push: Back is home again.
 				await browser.back();
-				await browser.wait(`${present(CODING_TILE)} && location.search === "?app=p4.home.app"`);
+				await browser.wait(`${present(CODING_TILE)} && location.search === "?app=pi.home.app"`);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {
@@ -117,8 +117,8 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(present("[data-home-sign-in]"));
 				await browser.click("[data-home-sign-in]");
 				const dialog = `[data-things-add-thing="${pi}"][data-things-held]`;
-				await browser.wait(present(`${dialog} [data-things-make="p4.test-model-provider.faux"]`));
-				assert.equal(await browser.evaluate(present(`${dialog} [data-things-make="p4.notes.notes"]`)), false);
+				await browser.wait(present(`${dialog} [data-things-make="pi.test-model-provider.faux"]`));
+				assert.equal(await browser.evaluate(present(`${dialog} [data-things-make="pi.notes.notes"]`)), false);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {
@@ -146,7 +146,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				}, context);
 				await browser.wait(present("[data-home-sign-in]"));
 				const catalogs = (await sentHolds(page)).filter(
-					({ contract }) => contract === "p4.providers.model-provider-models",
+					({ contract }) => contract === "pi.providers.model-provider-models",
 				);
 				assert.deepEqual(catalogs, []);
 				assert.deepEqual(browser.errors, []);
@@ -164,10 +164,10 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await page.open("/");
 				await browser.wait(present(CODING_TILE));
 				await browser.click(viewport.phone ? "[data-place]" : "[data-switcher]");
-				await browser.wait(present(`[data-switcher-app="p4.coding.app"]`));
-				assert.equal(await browser.evaluate(present(`[data-switcher-app="p4.home.app"]`)), false);
+				await browser.wait(present(`[data-switcher-app="pi.coding.app"]`));
+				assert.equal(await browser.evaluate(present(`[data-switcher-app="pi.home.app"]`)), false);
 				// Super Admin stays listed under Apps: home resolves to the home app, not to it.
-				assert.equal(await browser.evaluate(present(`[data-switcher-app="p4.admin.app"]`)), true);
+				assert.equal(await browser.evaluate(present(`[data-switcher-app="pi.admin.app"]`)), true);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {
@@ -187,7 +187,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				// The switcher offers him no "Use as home for everyone" (on a phone its places sheet).
 				const opener = viewport.phone ? "[data-place]" : "[data-switcher]";
 				await browser.click(opener);
-				await browser.wait(present(`[data-switcher-app="p4.coding.app"]`));
+				await browser.wait(present(`[data-switcher-app="pi.coding.app"]`));
 				assert.equal(await browser.evaluate(present("[data-switcher-set-home]")), false);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);

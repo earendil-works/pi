@@ -139,7 +139,7 @@ afterEach(async () => {
 });
 
 /** The refusal of a model provider that needs a sign-in again. */
-const signInAgain = (error: { readonly code?: unknown }) => error.code === "p4.providers.sign-in-again";
+const signInAgain = (error: { readonly code?: unknown }) => error.code === "pi.providers.sign-in-again";
 
 /** The row's status and model ids now. */
 const rowOf = async (thing: ProviderId) => (await store.rows.one.page({ provider: thing }, 1, context)).items[0];
@@ -157,7 +157,7 @@ function credentialCounts(provider: ProviderId) {
 	using db = new DatabaseSync(s.w.path, { readOnly: true });
 	const encrypted = db
 		.prepare(
-			'SELECT COUNT(*) AS n FROM "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values" WHERE thing = ?',
+			'SELECT COUNT(*) AS n FROM "pi.secrets.encrypted-value-store:pi.secrets.encrypted-values" WHERE thing = ?',
 		)
 		.get(provider)!.n;
 	return {
@@ -221,7 +221,7 @@ describe("refreshing", () => {
 		const pause = { started: Promise.withResolvers<string>(), release: Promise.withResolvers<void>() };
 		test.state.pause = pause;
 		const stale = assert.rejects(store.authorize({ provider: providerThing }, context), {
-			code: "p4.providers.auth-failed",
+			code: "pi.providers.auth-failed",
 		});
 		try {
 			assert.equal(await pause.started.promise, EXPIRED.refresh);
@@ -274,7 +274,7 @@ describe("refreshing", () => {
 				return key;
 			},
 		);
-		const stale = assert.rejects(store.authorize({ provider: thing }, context), { code: "p4.providers.auth-failed" });
+		const stale = assert.rejects(store.authorize({ provider: thing }, context), { code: "pi.providers.auth-failed" });
 		try {
 			await reached.promise;
 			await store.replace(
@@ -307,7 +307,7 @@ describe("refreshing", () => {
 		});
 		const stale = assert.rejects(
 			store.authorize({ provider: thing }, context),
-			{ code: "p4.providers.auth-failed" },
+			{ code: "pi.providers.auth-failed" },
 			"a superseded rotation returned authorization",
 		);
 		try {
@@ -335,7 +335,7 @@ describe("refreshing", () => {
 		const pause = { started: Promise.withResolvers<string>(), release: Promise.withResolvers<void>() };
 		test.state.pause = pause;
 		test.state.fail = true;
-		const stale = assert.rejects(store.authorize({ provider: thing }, context), { code: "p4.providers.auth-failed" });
+		const stale = assert.rejects(store.authorize({ provider: thing }, context), { code: "pi.providers.auth-failed" });
 		try {
 			assert.equal(await pause.started.promise, EXPIRED.refresh);
 			await store.replace(
@@ -361,7 +361,7 @@ describe("refreshing", () => {
 			await root(...args);
 			throw new Error("rotation result delivery failed");
 		});
-		await assert.rejects(store.authorize({ provider: thing }, context), { code: "p4.providers.auth-failed" });
+		await assert.rejects(store.authorize({ provider: thing }, context), { code: "pi.providers.auth-failed" });
 		assert.equal(tokenOf(thing), before);
 		assert.equal(storedProvider(s.w, thing)?.holder, "");
 		assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, "access-1");
@@ -476,7 +476,7 @@ describe("a new credential", () => {
 		await store.create({ provider: thing, providerType: TEST_OAUTH, credential: EXPIRED }, context);
 		const before = tokenOf(thing);
 		await (await s.host.get(Secrets, {}, context)).remove({ thing, token: before }, context);
-		await assert.rejects(store.authorize({ provider: thing }, context), { code: "p4.providers.auth-failed" });
+		await assert.rejects(store.authorize({ provider: thing }, context), { code: "pi.providers.auth-failed" });
 		await store.replace(
 			{ provider: thing, providerType: TEST_OAUTH, credential: { type: "api_key", key: WINNER } },
 			context,
@@ -558,7 +558,7 @@ describe("a new credential", () => {
 				if (interruption === "restart") {
 					await s.w.crash(context);
 					s = await s.restart();
-				} else await s.w.reload("p4.providers", context);
+				} else await s.w.reload("pi.providers", context);
 				store = await s.host.get(ModelProviderStore, {}, context);
 				const selected = stage === "token switch";
 				assert.equal(tokenOf(provider) !== before, selected);
@@ -649,7 +649,7 @@ describe("a new credential", () => {
 				},
 			);
 			const starting = until(store.state, (state) => state.kind !== "live", context);
-			reloading = s.w.reload("p4.providers", context);
+			reloading = s.w.reload("pi.providers", context);
 			void reloading.catch(() => {});
 			await Promise.race([starting, reloading]);
 			const getting = s.host.get(ModelProviderStore, {}, context);
@@ -716,7 +716,7 @@ describe("a new credential", () => {
 			assert.deepEqual(credentialCounts(thing), { committed: 1, pending: 1, encrypted: 1 });
 			caller.cancel(new Error("the caller went away"));
 			await refused;
-			await s.w.reload("p4.providers", context);
+			await s.w.reload("pi.providers", context);
 			const next = await s.host.get(ModelProviderStore, {}, context);
 			await next.replace(
 				{ provider: thing, providerType: TEST_OAUTH, credential: { type: "api_key", key: "faux-winner" } },

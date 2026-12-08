@@ -142,7 +142,7 @@ async function installFixtureKey(from: string, to: string, vault: ThingId) {
 async function locked(secrets: Reference<typeof Secrets>, { thing, token }: SavedSecret) {
 	await assert.rejects(
 		withSecret(secrets, { thing, token }, () => null, context),
-		{ code: "p4.secrets.key-missing" },
+		{ code: "pi.secrets.key-missing" },
 	);
 }
 

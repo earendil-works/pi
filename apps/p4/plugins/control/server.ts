@@ -2,7 +2,7 @@
 // socket (`ServerCommands`, the owner's alone): `stop` stops the server (as `SIGTERM` does: `p4 stop`; its answer may
 // not arrive); `apply` runs the base's one apply path (build the changed plugins and roll them out: the server, the
 // running workers, the page) and answers its record with the lines `p4 apply` prints. On the page, for the owner:
-// `p4.control.plugins`, the live view of plugins with its own `apply()` (`plugins-object.ts`).
+// `pi.control.plugins`, the live view of plugins with its own `apply()` (`plugins-object.ts`).
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import { ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";

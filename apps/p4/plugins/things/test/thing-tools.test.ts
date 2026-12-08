@@ -1,5 +1,5 @@
 // An acting kind's tools (`thing-tools.ts`, target §6, §19) on a worker host with the things plugin's worker facet:
-// `thingTools` and `workspaceTools` both go into `p4.things.kind-tools`, keyed by the kind's name, every call of a
+// `thingTools` and `workspaceTools` both go into `pi.things.kind-tools`, keyed by the kind's name, every call of a
 // setup in one contribution; a second declaration for one kind (another plugin's, or the same setup's) is reported and
 // the first by plugin name keeps it. Types: a `defineTool` declaration without `direct`, typed by its parameters and
 // with its output schema, is a `KindTool` with no cast; a direct one, or one without a schema, is not.
@@ -37,7 +37,7 @@ afterEach(async () => {
 async function workerHost(more: readonly PluginFacet<P4Principal>[]): Promise<Host<P4Principal>> {
 	host = createHost<P4Principal>({ readyTimeout: 2000, onError: (error) => errors.push(error) });
 	const loaded = await host.load(
-		[...workerBase(() => host!), { name: "p4.things", facet: thingsWorker }, ...more],
+		[...workerBase(() => host!), { name: "pi.things", facet: thingsWorker }, ...more],
 		context,
 	);
 	assert.deepEqual(loaded.failed, []);

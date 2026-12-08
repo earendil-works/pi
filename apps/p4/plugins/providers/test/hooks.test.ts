@@ -52,7 +52,7 @@ describe("the model hooks", { skip: BROWSER_SKIP }, () => {
 				);
 			assert.equal(await page.browser.text(`[data-rows="session"]`), "undefined");
 			const holds = (await sentHolds(page)).filter(
-				({ contract }) => contract === "p4.providers.model-provider-models",
+				({ contract }) => contract === "pi.providers.model-provider-models",
 			);
 			assert.deepEqual(
 				holds.map(({ params }) => JSON.parse(params).provider),

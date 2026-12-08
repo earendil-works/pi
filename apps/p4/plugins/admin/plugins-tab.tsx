@@ -1,5 +1,5 @@
 // The owner's Plugins tab (target §21, "Super Admin", Plugins): the control plugin's
-// `p4.control.plugins`, for the owner only. Each plugin with its root and state (`pluginState` over
+// `pi.control.plugins`, for the owner only. Each plugin with its root and state (`pluginState` over
 // `failingPlugins`: needs install, failed with changed since, changed, loaded), Apply, what fails now on each running
 // host with each failure's lines as Chord gives them, the last apply's outcome per host, discovery's problems, and the
 // "Restart needed" banner with the changed base files. Anyone else sees "Not available" (the object admits only an

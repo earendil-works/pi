@@ -41,7 +41,7 @@ describe("a session's tab in Super Admin", { skip: BROWSER_SKIP }, () => {
 						async (ctx) => (await ctx.get(TranscriptAnswer, { session })).answer({ text: text(n) }, ctx),
 						context,
 					);
-				await page.open(`/-/w.${workspace}~v.p4.transcript.session?app=p4.admin.app`);
+				await page.open(`/-/w.${workspace}~v.pi.transcript.session?app=pi.admin.app`);
 				await shows(page, "[data-admin-tab-view] [data-transcript-session] [data-composer]");
 				await page.browser.wait(`${SCROLLER}?.textContent.includes("Answer 11, line 7.")`);
 				// The scroller is the tab's height, not the conversation's: it scrolls, and the composer shows under it.

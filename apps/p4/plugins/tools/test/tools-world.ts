@@ -16,7 +16,7 @@ export type ToolsWorld = KindServer<typeof CodingToolsKind>;
 /** Starts the tools plugin's world (its worker facet built from the plugin's root). */
 export function toolsWorld(): Promise<ToolsWorld> {
 	const root = fileURLToPath(new URL("../", import.meta.url));
-	return kindServer({ name: "p4.tools", root, server: toolsServer }, CodingToolsKind, context);
+	return kindServer({ name: "pi.tools", root, server: toolsServer }, CodingToolsKind, context);
 }
 
 /** Pi's seeded coding tools in `n`, once made. */

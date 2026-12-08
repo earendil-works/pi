@@ -15,11 +15,11 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | sign-in | one browser or device signed in as someone | session |
 | invite | a link that lets a person join | |
 | workspace | a place holding things, people and (unless a leaf) workspaces; Pi is the root. Not a thing | folder, space |
-| workspace kind | what a workspace is (`<plugin>Plugin.workspace`: `p4.sessions.session`); every workspace's contract is `Workspace` | workspace type |
+| workspace kind | what a workspace is (`<plugin>Plugin.workspace`: `pi.sessions.session`); every workspace's contract is `Workspace` | workspace type |
 | session | a session workspace: a leaf with one agent thing and its own worker | chat, thread |
 | thing | one record of a plugin's kind (a notebook, a login, a session's agent), with an id and a name, linked in one or more workspaces | resource, feature |
 | kind | a plugin's type of thing (`<plugin>Plugin.thing`) | type |
-| interface | a contract many kinds implement (`<plugin>Plugin.interface`: `p4.environments.machine`) | family, trait |
+| interface | a contract many kinds implement (`<plugin>Plugin.interface`: `pi.environments.machine`) | family, trait |
 | kind hooks | a kind's server hooks (`making`, `made`, `deleted`, `workspaceGone`), registry `KindHooks` | thing hooks |
 | fixed thing, starter thing | what a workspace kind's `making` answers (`WorkspaceThing`): fixed stays, a starter may go | seeds |
 | link | a thing's place in a workspace; shown below unless hidden | share, attach |
@@ -35,11 +35,11 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | row fact | what a list shows of a row besides its name: `touchedAt`, `attention`, a summary | metadata |
 | mark | a per-person value a plugin declares on rows (`<plugin>Plugin.mark`) | tag |
 | agent | a party, not a thing: a session's main agent and subagents, living in its agent thing | bot |
-| agent thing | the thing in a session holding its agents (`AgentKind`, `p4.sessions.agent`) | |
+| agent thing | the thing in a session holding its agents (`AgentKind`, `pi.sessions.agent`) | |
 | conversation | one line of talk in a session; branches and subagents too | |
 | transcript | a conversation's entries, and the plugin and view that show them | chat |
 | mention | a person, a thing or a file an input names with `@`: its type, its `subject` (what it names) and its label; stored with the input, expanded for the agent | reference (Chord's word for a held object) |
-| mention type | what a mention can name, declared once by its owner (`defineMentionType`): `p4.mentions.party`, a thing kind's | |
+| mention type | what a mention can name, declared once by its owner (`defineMentionType`): `pi.mentions.party`, a thing kind's | |
 | entry | one item in a transcript: a message, a tool call, a marker | |
 | run | the agent's work from an input to its answer | |
 | turn | one assistant answer plus its tool calls; a run has one or more | |
@@ -65,18 +65,20 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 Examples are from `apps/p4/plugins/notes/` unless named.
 
 Every name a plugin declares, and every name it puts in a space plugins share, is its plugin name, a dot and a short
-name (`p4.notes.notes`), made by its maker in `plugin.ts`, `notesPlugin = plugin("p4.notes")`
+name (`pi.notes.notes`), made by its maker in `plugin.ts`, `notesPlugin = plugin("pi.notes")`
 ([target-api.md](target-api.md) §2, "Names"). A plugin name is plain: dot-separated parts, its author's to make
-unique (`acme.polls`; dots namespace it); a built-in's is `p4.<folder>`, the base's own names are `p4.<short>`, and no
-plugin is named `p4`. No `package.json` names a plugin, and nothing checks at registration that a plugin declares only
-its own names: a clash shows as Chord's "served twice" or a registry's duplicate report.
+unique (`acme.polls`; dots namespace it); a built-in's is `pi.<folder>`, the base's own names are `pi.<short>`, and no
+plugin is named `pi`. **`pi.` is reserved for pi core** (the base, the built-in plugins and Durable, whose own are
+`pi.user`, `pi.generation`, ...): other plugins never name anything `pi.…`. This is a convention, not checked. No
+`package.json` names a plugin, and nothing checks at registration that a plugin declares only its own names: a clash
+shows as Chord's "served twice" or a registry's duplicate report.
 
 **Kebab case.** Every part of a plugin name and every short name made through `<plugin>Plugin.x(short)` (kinds,
 workspace kinds, interfaces, stores, tables, documents, registries, jobs, marks, Selections, entries, views, apps, ids,
 components) is kebab case starting with a letter, `[a-z][a-z0-9]*(-[a-z0-9]+)*`: lowercase words joined by single
 `-`, no `_`, no `--`, no `-` at either end, no digit first (`this-device`, not `this_device`; `polls-2x`, not `2x`);
 `plugin()` refuses anything else at declaration. Why: agents see a kind's name as a JavaScript identifier, `.` written
-`__` and `-` written `_` (`p4.environments.this-device` as `p4__environments__this_device`), which converts back only
+`__` and `-` written `_` (`pi.environments.this-device` as `pi__environments__this_device`), which converts back only
 when no name holds `_` or `--`, and is an identifier only when no part starts with a digit. Names not made through
 `plugin()` keep their own rules: ticks, members, columns, index names (`by_time`), message keys and tool names. The
 table gives the short names; `<name>` is the plugin name.
@@ -89,23 +91,23 @@ order, by `PluginPath`.
 
 | What | Its name | Example |
 | --- | --- | --- |
-| folder, plugin name | `plugins/<plugin>/` in the built-ins' repository (no `package.json` of its own), `plugin("p4.<plugin>")` | `notes/`, `p4.notes` |
+| folder, plugin name | `plugins/<plugin>/` in the built-ins' repository (no `package.json` of its own), `plugin("pi.<plugin>")` | `notes/`, `pi.notes` |
 | maker | `<plugin>Plugin` in `plugin.ts` (`/v1`'s `plugin`); `<plugin>Web` in `contract.web.ts` for component tokens (`/v1/web`'s) | `notesPlugin` |
 | kind | `<name>.<kind>`, lower case; with one kind the two may be the same word | `notesPlugin.thing("notes", …)` (`contract.ts`) |
 | kind constant | `<Thing>Kind` | `NotesKind` |
-| interface | `<name>.<noun>`; constants `<Noun>V1`, `<Noun>V2` | `p4.environments.machine`, `MachineV1` |
-| workspace kind | `<name>.<noun>`; constant `<Noun>` or `<Noun>Workspace` | `p4.coding.project`, `SessionWorkspace` |
+| interface | `<name>.<noun>`; constants `<Noun>V1`, `<Noun>V2` | `pi.environments.machine`, `MachineV1` |
+| workspace kind | `<name>.<noun>`; constant `<Noun>` or `<Noun>Workspace` | `pi.coding.project`, `SessionWorkspace` |
 | tick | a verb, lower case, never a member's name; label key `tick<Name>` | `write`, `tickWrite` |
 | store, tables | `<name>.store`; `<name>.<rows>` | `notesPlugin.local("store", …)`, `notesPlugin.table("rows", …)` (`store.ts`) |
 | index | `by_<what it orders by>` | `by_time` |
-| another object, a `contribute` object | `<name>.<what>` | `p4.control.plugins`; `contribute(host, notesPlugin.id("x"), …)` |
+| another object, a `contribute` object | `<name>.<what>` | `pi.control.plugins`; `contribute(host, notesPlugin.id("x"), …)` |
 | messages | namespace = the plugin name (`notesPlugin.messages(catalog)`; a second catalog `<name>.<short>`); keys are names, never English | `noNote` (`messages.ts`) |
-| a kind's tool | its verb (kebab case), installed under the kind's (or interface's) agent form, `<agent form>__<verb>`: the declared name with `.` written `__` and `-` written `_` (`agentKind`, `agentTool`; names start with a letter, so two never meet in one script identifier); its namespace is the agent form, so scripts call `tools.<agent form>__<verb>()` or, dotted, `tools.p4.notes.notes.add()` | `p4__notes__notes__add`, `acme__tally__tally__add`; a part's own `p4__providers__model_provider__models` |
+| a kind's tool | its verb (kebab case), installed under the kind's (or interface's) agent form, `<agent form>__<verb>`: the declared name with `.` written `__` and `-` written `_` (`agentKind`, `agentTool`; names start with a letter, so two never meet in one script identifier); its namespace is the agent form, so scripts call `tools.<agent form>__<verb>()` or, dotted, `tools.pi.notes.notes.add()` | `pi__notes__notes__add`, `acme__tally__tally__add`; a part's own `pi__providers__model_provider__models` |
 | another tool (direct, always installed) | `<noun>__<verb>`: the noun is the plugin's name, or what the tool works on (scripts call `tools.<noun>.<verb>()`); direct tools keep Durable's names | `walk__wait`, `counter__peek`; `read`, `bash` |
 | files | `server.ts`, `worker.ts`, `web.tsx`; `plugin.ts` (the maker), `contract.ts` (shared), `contract.<host>.ts`; `store.ts`, `messages.ts`, `<thing>-view.tsx`; one file per concept | `notes/` |
-| view id, app id | the kind's name while it has one view, else `<name>.<view>`; an app `<name>.app`; made once in `contract.ts` as an exported token, `<What>View` or `<What>App`, that everything naming it imports (its component named apart: `NotesScreen`, `CodingAppView`) | `export const NotesView = notesPlugin.view("notes")`, `SessionView` (`p4.transcript.session`), `CodingApp` (`p4.coding.app`) |
+| view id, app id | the kind's name while it has one view, else `<name>.<view>`; an app `<name>.app`; made once in `contract.ts` as an exported token, `<What>View` or `<What>App`, that everything naming it imports (its component named apart: `NotesScreen`, `CodingAppView`) | `export const NotesView = notesPlugin.view("notes")`, `SessionView` (`pi.transcript.session`), `CodingApp` (`pi.coding.app`) |
 | test hook | `data-<what>` on what a browser test finds | `data-pane-layout` (`layout/`) |
-| route | under `/x/<name>/`, made by `notesPlugin.route(path)` (sign-in serves under `/_p4/sign-in/`, a base path) | `/x/p4.notes/export` |
+| route | under `/x/<name>/`, made by `notesPlugin.route(path)` (sign-in serves under `/_p4/sign-in/`, a base path) | `/x/pi.notes/export` |
 | a name in a shared space | `<name>.<short>` through `<plugin>Plugin.id(short)`: page-state and localStorage keys, list screen ids, Durable extension and signal names, store owners (the harness's Durable storage), telemetry counters, `PluginError` codes; a key of a name and other parts joined by `:` | `thingsPlugin.id("world-computes")`, `pollsPlugin.id("closed")` |
 | short, never prefixed | ticks, members, events, columns, indexes, message keys, summary fields, piece segments (one plugin's object scopes them); direct tools' names (a model API's ~64-character limit) and other always-installed tools' `<noun>__<verb>`; `ServerCommands` names (people type them). Not a kind's tools or namespace: those are its declared name in agent form, prefix included, with no length limit behind code mode (row above) | `write`, `read`, `walk__wait`, `owner-link` |
 | log and error text | starts with `<plugin>: ` | `notes: <id> has no note <id>` (`store.ts`) |
@@ -130,7 +132,7 @@ one name from `/v1`, so a value of one where another belongs doesn't compile.
 - A field holding a key is `<noun>Key` where a `<noun>` field would hold the object itself (`partyKey`: `party`
   holds a `Party`); a key that is its noun's only identifier is named after the noun (`conversation:
   ConversationKey`: p4 holds no conversation object). Internal code names its variables the same way.
-- A plugin's own brand is named `<name>.<noun>` (`Brand<string, "p4.notes.note">`), as kinds are:
+- A plugin's own brand is named `<name>.<noun>` (`Brand<string, "pi.notes.note">`), as kinds are:
   brands are told apart by name only, so two plugins' `"device"` ids would pass for each other. A convention: a brand
   is type-only and `plugin()` makes none.
 - Never a bare `id`, never `of`: a field is named for what it holds. A TypeScript-only tag is `kind`, or the noun it

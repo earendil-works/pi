@@ -159,7 +159,7 @@ async function plantTree(name: string, who: Who, ctx: Ctx<P4Principal>): Promise
 	const O = await make(ids.kind("p4-test-app.other"), A, "Other");
 	const N = await make(ids.kind("p4-test-app.nested"), A, "Nested");
 	const M = await make(ids.kind("p4-test-app.child"), N, "Inner");
-	const secret = await make(ids.kind("p4.things.plain"), pi, "Secret");
+	const secret = await make(ids.kind("pi.things.plain"), pi, "Secret");
 	const person = async (each: Who, workspace: WorkspaceId) => {
 		const id = await store.createPerson({ name: each === who ? name : each, madeBy: BY }, ctx);
 		await store.setRole(

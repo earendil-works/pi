@@ -57,7 +57,7 @@ const DEVICE_HELD = {
 } as unknown as HeldThing;
 
 /** The machine part's slot: where the holding lists the machines for the environments plugin's part. */
-const MACHINES_SLOT = interfaceSlot(MachineV1.name, "p4.environments");
+const MACHINES_SLOT = interfaceSlot(MachineV1.name, "pi.environments");
 
 /** A holding of the fixture's model provider and This device while `held`. */
 const holding = (held: boolean) =>
@@ -117,9 +117,9 @@ it("reads a mentioned file through the conversation's tools; Work withheld, the 
 		holding: holding(true),
 		settings: { ...SETTINGS, location: { machine: DEVICE, folder: ids.folder(folder) } },
 		facets: [
-			{ name: "p4.environments", facet: environmentsWorker },
-			{ name: "p4.mentions", facet: mentionsWorker },
-			{ name: "p4.files", facet: filesWorker },
+			{ name: "pi.environments", facet: environmentsWorker },
+			{ name: "pi.mentions", facet: mentionsWorker },
+			{ name: "pi.files", facet: filesWorker },
 		],
 	});
 	const read = await send(world, path, "r-read");

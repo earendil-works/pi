@@ -12,7 +12,7 @@ import { byPlace, type RecommendedEntry } from "../recommended.ts";
 import { starterKinds } from "../starter-kinds.ts";
 import { Board, Defaults, Login, Tools } from "./kinds.ts";
 
-const CODING = ids.view("p4.coding.app");
+const CODING = ids.view("pi.coding.app");
 
 /** A kind only agents make. */
 const AgentsOnly = plugin("test").thing("agents-only", {

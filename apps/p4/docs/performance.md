@@ -127,7 +127,7 @@ one action, through `count(name)` of `kindServer`, `world` (`plugins/things/test
 | `chord.link.bytes` (`direction`), `chord.link.state_messages` | bytes on a host's links; `state` messages sent |
 | `chord.cache.loaded`, `.read_back`, `.splices` | cached tables' loads and keyed read-backs |
 | `chord.backpressure.wait` (histogram) | how long an origin's state waited for a slot of its window |
-| `p4.things.world-attaches`, `-asks`, `-computes`, `-lists`, `-patches`, `-paths` (`thingsPlugin.id("world-attaches")`) | the World's views attached and asked, answers and lists computed, facts patched by key, paths to presence |
+| `pi.things.world-attaches`, `-asks`, `-computes`, `-lists`, `-patches`, `-paths` (`thingsPlugin.id("world-attaches")`) | the World's views attached and asked, answers and lists computed, facts patched by key, paths to presence |
 | `…world-archived`, `…picker-reads` | archived folds read; the picker's reads |
 
 ```ts

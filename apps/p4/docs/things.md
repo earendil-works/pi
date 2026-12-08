@@ -26,8 +26,8 @@ move: ({ caller, ...args }, ctx) =>
    permission first (none for server code), then the structure. A refused caller learns nothing about the target.
 2. The body only stages rows (`tree.ts`, `ticks.ts`, `people.ts`, `archive.ts`, `invites.ts`).
 3. In the same commit: `cleanup.settle` (the persons a removed source made), then the persisted jobs:
-   `p4.things.retire` per removed thing (`lifecycle.ts`, runs its `deleted` hook),
-   `p4.things.remove` per cut workspace (`removal.ts`, which starts `p4.things.gone` per
+   `pi.things.retire` per removed thing (`lifecycle.ts`, runs its `deleted` hook),
+   `pi.things.remove` per cut workspace (`removal.ts`, which starts `pi.things.gone` per
    cleared one: `workspaceGone` hooks), sign-outs (`sign-outs.ts`).
 4. Chord adopts the commit into the caches; `self.subscribeCommit` runs `World.apply` inside the commit's
    publication, so every frame the commit causes goes out before the write answers.
@@ -35,8 +35,8 @@ move: ({ caller, ...args }, ctx) =>
 
 **Making** (`make.ts`): the kind and its hooks are looked up once (the make keeps that registration); the input is
 checked; a wire caller's kind is checked against `makes` before anything is written; each part with `making` is written
-down first (`p4.things.making`, `pending-makes.ts`). One commit then writes every part and starts
-`p4.things.made` per `made` hook, checked for: `makes` still offering the kind, every part's
+down first (`pi.things.making`, `pending-makes.ts`). One commit then writes every part and starts
+`pi.things.made` per `made` hook, checked for: `makes` still offering the kind, every part's
 registration unchanged (a reload of its plugin refuses the make), the tree's rules, and the workspace kind's `requires`
 (`requires.ts`). A refusal or a `making` throw runs `deleted` for every part whose `making` started. `made` waits while
 the kind's plugin is away or its code can't read the stored input, and retries with backoff (`madePending` shows
@@ -46,7 +46,7 @@ kind's seeded thing in Pi through the same path.
 **Archive and removal.** An archive (`archive.ts`) stamps one `archivedAt` on every live row of a subtree in one commit.
 The caches keep only rows with `archivedAt` 0, so the subtree leaves the World in that commit: every hold at or below it
 is denied, and only its parent's archived fold lists it. A restore brings back exactly what that archive took. A removal
-cuts the top line in one commit (the subtree gives nothing from then on), then `p4.things.remove` clears
+cuts the top line in one commit (the subtree gives nothing from then on), then `pi.things.remove` clears
 it one workspace per background commit, found by parent, deepest first.
 
 **Moving a workspace** (`moveWorkspace` and `moveReport` on the parent's `Workspace`, given by Move there). The
@@ -166,7 +166,7 @@ the rest are [testing.md](testing.md)'s.
 
 The World counts its work through the context's telemetry; a test reads it with `w.count(name)` (the in-memory
 adapter). Use the counters to pin a plugin's own cost and to see whether a cost grows with the tree (each named
-`p4.things.<short>`, `thingsPlugin.id("world-computes")`; the table gives the short names):
+`pi.things.<short>`, `thingsPlugin.id("world-computes")`; the table gives the short names):
 
 | Counter | Counts |
 | --- | --- |

@@ -205,7 +205,7 @@ function serverStubs(host: Host<P4Principal>, store: ChordStore, dataDir: string
 		// The plugin tier opens no link.
 		closeLinks: () => {},
 	};
-	return [{ name: "p4.server", facet: serverCoreFacet(runtime) }];
+	return [{ name: "pi.server", facet: serverCoreFacet(runtime) }];
 }
 
 /** The base's facet of a worker on the test's host, as a real worker loads it. */
@@ -227,7 +227,7 @@ function workerStubs(
 		codemode: { worker: undefined },
 		close: facet.close ?? (() => {}),
 	});
-	return [{ name: "p4.worker", facet: workerCoreFacet(runtime) }];
+	return [{ name: "pi.worker", facet: workerCoreFacet(runtime) }];
 }
 
 /**
@@ -397,7 +397,7 @@ async function startTestServer(
 				worker: WORKER,
 				workerIdleMs: idleMs,
 				memo: MEMO,
-				facets: [{ name: "p4.test-sign-in", facet: signIns.facet }],
+				facets: [{ name: "pi.test-sign-in", facet: signIns.facet }],
 				onStop: () => {},
 				onError: (error) => errors.push(error),
 			},

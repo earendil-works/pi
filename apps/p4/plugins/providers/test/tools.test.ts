@@ -1,4 +1,4 @@
-// The models tool (`tools.ts`): `p4__providers__model_provider__models` answers `SessionModels.list` for the session's
+// The models tool (`tools.ts`): `pi__providers__model_provider__models` answers `SessionModels.list` for the session's
 // worker, as structured output (the rows) and as text, filtered by its query; replay-safe; refused while the session's
 // models aren't held.
 
@@ -12,7 +12,7 @@ import { ModelsInUse } from "../models-in-use.ts";
 import { modelsTool } from "../tools.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "p4.providers.anthropic")!;
+const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
 
 let s: ProvidersServer;
 
@@ -36,7 +36,7 @@ describe("the models tool", () => {
 			() => undefined,
 		);
 		const tool = modelsTool(inUse);
-		assert.equal(tool.name, "p4__providers__model_provider__models");
+		assert.equal(tool.name, "pi__providers__model_provider__models");
 		assert.equal(tool.replay, "safe");
 		await assert.rejects(run(tool, {}), /still loading/);
 		// Only `here.info`'s workspace is read (the session's); `hold` holds on the test host, as the server.

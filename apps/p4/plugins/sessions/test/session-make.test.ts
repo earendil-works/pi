@@ -21,7 +21,7 @@ import {
 	releaseFrames,
 } from "../../things/test/page-world.ts";
 
-const SESSION = "p4.sessions.session";
+const SESSION = "pi.sessions.session";
 
 /** The sessions right below Team, as the server: whether each is Private. */
 async function sessions(w: PageWorld): Promise<readonly (boolean | undefined)[]> {
@@ -109,7 +109,7 @@ describe("the session's make form", { skip: BROWSER_SKIP }, () => {
 				await w.recordFrames();
 				await w.probe("add-start", { start: SESSION });
 				await browser.click("[data-sessions-sign-in]");
-				await browser.click('[data-things-make="p4.providers.anthropic"]');
+				await browser.click('[data-things-make="pi.providers.anthropic"]');
 				await browser.click('[data-providers-method-item="api_key"]');
 				await w.shows('[data-providers-prompt="secret"]');
 				await browser.type("[data-providers-prompt]", "sk-test-no-network");

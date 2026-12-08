@@ -1,5 +1,5 @@
-// The session's own view (`p4.transcript.session`, target §21): the main conversation's transcript above its composer,
-// no header. It opens where no app draws the session (`?view=p4.transcript.session`, a Super Admin tab, a session
+// The session's own view (`pi.transcript.session`, target §21): the main conversation's transcript above its composer,
+// no header. It opens where no app draws the session (`?view=pi.transcript.session`, a Super Admin tab, a session
 // outside Coding); inside the coding app the app draws its own frame from the same parts and the plugins'
 // `SessionParts`, which this view doesn't show (no header items, no side pane: `useSessionSide()` is `undefined` here).
 // A reader who may write (Send) gets the composer and quotes an answer into it; one who may not gets neither, whichever

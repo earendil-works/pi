@@ -114,11 +114,11 @@ describe("what plugin refuses", () => {
 			assert.throws(() => plugin(name), /expected dot-separated kebab-case names/, name);
 		assert.equal(plugin("polls").id("x"), "polls.x");
 		assert.equal(plugin("acme.polls-2x").id("x"), "acme.polls-2x.x");
-		assert.equal(plugin("p4.notes").id("x"), "p4.notes.x");
+		assert.equal(plugin("pi.notes").id("x"), "pi.notes.x");
 	});
 
 	it("refuses the base's p4", () => {
-		assert.throws(() => plugin("p4"), /p4's names are the base's/, "no plugin is named p4");
+		assert.throws(() => plugin("pi"), /pi's names are the base's/, "no plugin is named pi");
 	});
 
 	it("refuses a short name that is no kebab case: `.`, `/`, `@`, `_`, `--`, a leading or trailing `-`, a leading digit", () => {

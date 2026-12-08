@@ -1,7 +1,7 @@
 // The tally kind on a session's worker: an acting kind (nothing is held for it), its tools in its kind's code-mode
 // namespace `acme__tally__tally`: `make` a tally in the session or a place with a role, `read` one's count and goal,
 // `add` to one the agents may count; each opens its tally for the call and checks its tick then (`getThingWith`). The
-// agent finds tallies with `p4__things__workspace__things`. A gate on `add`, installed with the tools: a big count
+// agent finds tallies with `pi__things__workspace__things`. A gate on `add`, installed with the tools: a big count
 // waits for a person's yes. A mentioned tally's expansion: its count and goal, read as the agents (the tally opened for
 // the call, as a tool opens it).
 import {

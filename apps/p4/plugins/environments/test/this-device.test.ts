@@ -66,7 +66,7 @@ function daemon(): string {
 
 /** The environments plugin's server beside the things plugin's, started with the variables as they are now. */
 async function start(): Promise<KindServer<typeof ThisDevice>> {
-	n = await kindServer({ name: "p4.environments", root: ROOT, server: environmentsServer }, ThisDevice, context);
+	n = await kindServer({ name: "pi.environments", root: ROOT, server: environmentsServer }, ThisDevice, context);
 	return n;
 }
 

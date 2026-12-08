@@ -65,11 +65,11 @@ describe("the things plugin on the server", () => {
 		const view = await w.host.get(ThingKindsView, {}, context);
 		const table = await until(
 			view.workspaceKinds,
-			(kinds) => kinds["p4.things.pi"] !== undefined && kinds["p4.things.plain"] !== undefined,
+			(kinds) => kinds["pi.things.pi"] !== undefined && kinds["pi.things.plain"] !== undefined,
 			within("the workspace kinds", context),
 		);
 		assert.deepEqual(
-			[table["p4.things.pi"]?.plugin, table["p4.things.plain"]?.plugin, table["p4.things.plain"]?.leaf],
+			[table["pi.things.pi"]?.plugin, table["pi.things.plain"]?.plugin, table["pi.things.plain"]?.leaf],
 			[THINGS_PLUGIN, THINGS_PLUGIN, false],
 		);
 		view.release();

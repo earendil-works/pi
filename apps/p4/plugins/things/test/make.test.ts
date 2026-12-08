@@ -408,7 +408,7 @@ describe("one registration from the input check to the hook and the commit (Astr
 		}
 		await assert.rejects(making, /changed while it was made/);
 		await eventually(
-			() => at.runs("p4.things.retire"),
+			() => at.runs("pi.things.retire"),
 			(count) => count === 0,
 		);
 		assert.deepEqual({ oldCalls, oldDeletes, newDeletes }, { oldCalls: 0, oldDeletes: 0, newDeletes: 0 });
@@ -558,7 +558,7 @@ describe("the commit's checks", () => {
 		const settled = await Promise.allSettled([one(), one()]);
 		assert.deepEqual(settled.map(({ status }) => status).sort(), ["fulfilled", "rejected"]);
 		await eventually(
-			() => at.runs("p4.things.retire"),
+			() => at.runs("pi.things.retire"),
 			(count) => count === 0,
 		);
 		assert.deepEqual(deleted, []);
@@ -667,7 +667,7 @@ describe("a make's making job", () => {
 			context,
 		);
 		assert.equal(begun.mock.callCount(), 0);
-		assert.equal(w.runs("p4.things.making"), 0);
+		assert.equal(w.runs("pi.things.making"), 0);
 		const [line] = (await store.workspaces.one.page({ workspace: made }, 1, context)).items;
 		assert.equal(line?.private, true, "`making`'s answer written in the make's commit");
 	});
@@ -694,7 +694,7 @@ describe("a make's making job", () => {
 			(deleted) => deleted.join() === MADE.making.join(),
 		);
 		await eventually(
-			() => w.runs("p4.things.making"),
+			() => w.runs("pi.things.making"),
 			(n) => n === 0,
 		);
 	});

@@ -48,21 +48,21 @@ import { AgentStore } from "../store.ts";
 
 /** The environments plugin and a second machine kind (`test.box`): This device in Pi, boxes people make. */
 export const WITH_MACHINES: readonly PluginFacet<P4Principal>[] = [
-	{ name: "p4.environments", facet: environmentsServer },
+	{ name: "pi.environments", facet: environmentsServer },
 	BOXES,
 ];
 
 /** The providers plugin and the test model provider (`testModelProvider`): models a session's agents are offered. */
 export const WITH_MODELS: readonly PluginFacet<P4Principal>[] = [
-	{ name: "p4.providers", facet: providersServer },
-	{ name: "p4.test-model-provider", facet: fauxServer },
+	{ name: "pi.providers", facet: providersServer },
+	{ name: "pi.test-model-provider", facet: fauxServer },
 ];
 
 /** A session defaults thing's input presetting nothing (shared sessions). */
 export const NO_PRESET = { defaults: { model: null, location: null, shared: true, opensWith: null } } as const;
 
 /** The sessions plugin's name. */
-export const SESSIONS = "p4.sessions";
+export const SESSIONS = "pi.sessions";
 
 /** The sessions plugin's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -194,7 +194,7 @@ export async function sessionsServer(
 		return used.now(ctx);
 	};
 	const base: PluginFacet<P4Principal> = {
-		name: "p4.server",
+		name: "pi.server",
 		facet: defineFacet((facet) => {
 			facet.serve(ServerRuntime, {
 				// What the sessions and things plugins read of it: the machine, the work root, the current workers, and the
@@ -227,7 +227,7 @@ export async function sessionsServer(
 	real = n.host;
 	hostOf.resolve(n.host);
 	// With the environments plugin, This device is seeded in Pi as it starts: the cases make sessions there at once.
-	if (beside.some(({ name }) => name === "p4.environments")) {
+	if (beside.some(({ name }) => name === "pi.environments")) {
 		const device = await n.host.get(OneThing, { kind: ThisDevice.name }, context);
 		await until(device.thing, (id) => id !== "", within("This device", context));
 	}
@@ -247,7 +247,7 @@ export async function sessionsServer(
 			};
 		},
 		runners,
-		newRunner: () => n.world.reload("p4.server", context),
+		newRunner: () => n.world.reload("pi.server", context),
 		removed: () => runners.flatMap((runner) => runner.removed),
 		workRoot,
 		session: async (name, input = {}, parent = n.pi) =>

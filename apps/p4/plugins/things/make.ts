@@ -22,7 +22,7 @@
 // refuses it; another plugin's reload doesn't), the tree's rules (the parent and every workspace above it there, a leaf
 // holds no workspaces, one `override` thing per workspace) and the workspace kind's requirements (`requires.ts`). When
 // a `making` throws or the commit is refused, every part whose `making` started has its kind's `deleted` run as the
-// lifecycle's `p4.things.retire` job (started under the store's own context, so a cancelled call still clears what it
+// lifecycle's `pi.things.retire` job (started under the store's own context, so a cancelled call still clears what it
 // prepared); a part whose `making` never started clears nothing, and no `made` runs.
 
 import {
@@ -321,7 +321,7 @@ function startersOf(store: MakeStore, request: MakeRequest, wire: Caller | undef
 /**
  * Runs `part`'s `making` for its sort `makes` (`run`: its kind's `makingThing` or `makingWorkspace`, called with the
  * make's arguments), only while its registration is the one the make read (a changed one refuses the make before
- * anything was prepared: no `deleted`). It is written down first (its `p4.things.making` job, a commit of its own)
+ * anything was prepared: no `deleted`). It is written down first (its `pi.things.making` job, a commit of its own)
  * where a make that does not stand (a crash, a throw, a refused commit) has something to clear: its kind has a
  * `deleted`, or it is a thing (its `making` may write secrets, which its retirement clears). A workspace kind's `making`
  * without a `deleted` only computes its answer (a plain workspace's Private, from its input): the workspace part has
@@ -338,7 +338,7 @@ async function prepare<A>(
 	const hooks = part.hooks;
 	if (hooks === undefined || (makes === "thing" ? hooks.makingThing : hooks.makingWorkspace) === undefined)
 		return undefined;
-	// Both sorts share `p4.things.making`; only an ordinary Thing may acquire secrets before commit (its job is what lets
+	// Both sorts share `pi.things.making`; only an ordinary Thing may acquire secrets before commit (its job is what lets
 	// it, and its retirement clears them), so a thing is always written down; a workspace only with a `deleted`.
 	const clears = hooks.deleted !== undefined || makes === "thing";
 	if (clears) await store.pending.begin({ ...part.make, makes }, ctx);

@@ -22,7 +22,7 @@ export function connectTo(target: SshTarget, connecting: SshConnecting): ReturnT
 
 /** The file namespace of SSH host `machine`'s environments (`FileSystem.id`): the same on the server and workers. */
 export function filesOf(machine: SshHostId): string {
-	return `p4.ssh:${machine}`;
+	return `pi.ssh:${machine}`;
 }
 
 /** The daemon for `remote` among `daemons`; none fails the connection's start, saying which system lacks one. */

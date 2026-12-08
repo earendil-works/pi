@@ -95,7 +95,7 @@ async function setUp() {
 	await worker.load(
 		[
 			{
-				name: "p4.worker",
+				name: "pi.worker",
 				facet: defineFacet((host) =>
 					host.serve(WorkerRuntime, { compose: () => ({ session: "s1" }) as unknown as WorkerRuntime }),
 				),

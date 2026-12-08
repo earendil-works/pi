@@ -72,7 +72,7 @@ type Move =
 	| { readonly kind: "traverse"; readonly key: string };
 
 /** The `info` the owner's own traversals carry: a `navigate` event without it is someone else's (the person's). */
-const OWN = Symbol("p4.history");
+const OWN = Symbol("pi.history");
 
 /**
  * The page's one owner of its history moves (see the file's head): each made when asked, but while one of its own

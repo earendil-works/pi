@@ -379,7 +379,7 @@ describe("a tool card opening the side pane", { skip: BROWSER_SKIP }, () => {
 				const answer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
 				await answer.call({ tool: "side_open", what: "p9", result: "ok" }, ctx);
 			}, context);
-			await page.open(address([w.pi, w.p3, w.deployFix], [], "?view=p4.transcript.session"));
+			await page.open(address([w.pi, w.p3, w.deployFix], [], "?view=pi.transcript.session"));
 			await page.browser.click("[data-transcript-activity]");
 			await page.browser.wait(`document.querySelector("[data-side-none]") !== null`);
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-side-open]") === null`), true);

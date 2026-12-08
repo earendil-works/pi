@@ -1,7 +1,7 @@
 // The harness plugin's shared names (`contract.ts`, target §9, §6): a conversation's key is Durable's id as decimal
 // text, the main conversation's is the root's; a location names a machine and a full folder path, which its schema
 // checks; an input by an author is its sender block, its said text and its mentions' expansions, placed as a
-// p4.harness.input entry with the mentions' places and block counts; the sender block escapes every value and orders
+// pi.harness.input entry with the mentions' places and block counts; the sender block escapes every value and orders
 // its attributes per kind; readers take the author and the mentions from the entry and drop the block and the
 // expansions by position.
 
@@ -67,7 +67,7 @@ describe("an input's author", () => {
 });
 
 describe("an input's draft", () => {
-	it("is the sender block, then the text, placed as a p4.harness.input entry with the author", () => {
+	it("is the sender block, then the text, placed as a pi.harness.input entry with the author", () => {
 		const author = { kind: "person", person: ids.person("p1"), name: "Anna" } as const;
 		assert.deepEqual(
 			inputDraft(author, "check the build", []),
@@ -79,7 +79,7 @@ describe("an input's draft", () => {
 				],
 				entry: { kind: INPUT_ENTRY, data: { author } },
 			},
-			"the draft: the sender block, the text, a p4.harness.input entry",
+			"the draft: the sender block, the text, a pi.harness.input entry",
 		);
 	});
 
@@ -117,7 +117,7 @@ describe("an input's draft", () => {
 /** A thing mention expanded to three blocks, at the start of the said text. */
 const IDEAS: ExpandedMention = {
 	mention: {
-		type: "p4.notes.notes",
+		type: "pi.notes.notes",
 		subject: { workspace: "w1", thing: "t1" },
 		label: "Ideas",
 		at: 0,
@@ -125,7 +125,7 @@ const IDEAS: ExpandedMention = {
 		outcome: "expanded",
 	} as ExpandedMention["mention"],
 	content: [
-		{ type: "text", text: '<mention n="1" type="p4.notes.notes" label="Ideas">' },
+		{ type: "text", text: '<mention n="1" type="pi.notes.notes" label="Ideas">' },
 		{ type: "text", text: "- one" },
 		{ type: "text", text: "</mention>" },
 	],
@@ -134,14 +134,14 @@ const IDEAS: ExpandedMention = {
 /** A person's mention, one block, at the end of the said text. */
 const LEO: ExpandedMention = {
 	mention: {
-		type: "p4.mentions.party",
+		type: "pi.mentions.party",
 		subject: { kind: "person", person: "p2" },
 		label: "Leo",
 		at: 11,
 		end: 15,
 		outcome: "expanded",
 	} as ExpandedMention["mention"],
-	content: [{ type: "text", text: '<mention n="2" type="p4.mentions.party" person="p2" label="Leo"/>' }],
+	content: [{ type: "text", text: '<mention n="2" type="pi.mentions.party" person="p2" label="Leo"/>' }],
 };
 
 describe("the sender block", () => {
@@ -168,7 +168,7 @@ describe("the sender block", () => {
 });
 
 describe("reading an input", () => {
-	it("takes the author from a p4.harness.input entry or a queued input's entry, none from any other", () => {
+	it("takes the author from a pi.harness.input entry or a queued input's entry, none from any other", () => {
 		const author = { kind: "person", person: ids.person("p1"), name: "Anna" } as const;
 		assert.deepEqual(inputAuthor(inputDraft(author, "hi", []).entry), author);
 		assert.deepEqual(inputAuthor({ kind: INPUT_ENTRY, data: { author } }), author);

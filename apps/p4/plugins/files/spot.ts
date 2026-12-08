@@ -1,4 +1,4 @@
-// Where the Files pane shows, as its piece of the address (`~side/p4.files.pane/<machine>/<path…>`): a machine and a
+// Where the Files pane shows, as its piece of the address (`~side/pi.files.pane/<machine>/<path…>`): a machine and a
 // full path on it, the path's names one segment each (`[machine]` alone: the machine's root). No piece is the pane's
 // start (the session's location, else This device's home), never written into the address.
 

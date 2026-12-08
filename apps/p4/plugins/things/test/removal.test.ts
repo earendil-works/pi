@@ -47,7 +47,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 /** A workspace of workspace kind `kind` under `parent`. */
-const space = (parent: WorkspaceId, name: string, kind = "p4.things.plain") =>
+const space = (parent: WorkspaceId, name: string, kind = "pi.things.plain") =>
 	store.makeWorkspace({ kind: ids.kind(kind), workspace: parent, name, input: {}, by: BY }, context);
 
 describe("a workspace's removal", () => {
@@ -75,7 +75,7 @@ describe("a workspace's removal", () => {
 			(left) => left.length === 1 && left[0] === pi,
 		);
 		await eventually(
-			() => w.runs("p4.things.remove"),
+			() => w.runs("pi.things.remove"),
 			(count) => count === 0,
 		);
 		assert.ok(!w.rows("things").some((row) => row.thing === thing));
@@ -98,7 +98,7 @@ describe("a workspace's removal", () => {
 			(gone) => gone.includes(s1),
 		);
 		await eventually(
-			() => w.runs("p4.things.gone"),
+			() => w.runs("pi.things.gone"),
 			(count) => count === 0,
 		);
 	});
@@ -127,7 +127,7 @@ describe("a workspace's removal", () => {
 		const team = await space(pi, "Team");
 		await store.removeWorkspace({ workspace: team }, context);
 		await eventually(
-			() => w.runs("p4.things.gone"),
+			() => w.runs("pi.things.gone"),
 			(count) => count === 0,
 		);
 		await w.reload("test-later", context, later);
@@ -174,7 +174,7 @@ describe("a workspace's removal", () => {
 			await until(hooks, (now) => now.get(Second.name)?.value !== old, context);
 			release.resolve();
 			await eventually(
-				() => w.runs("p4.things.gone"),
+				() => w.runs("pi.things.gone"),
 				(count) => count === 0,
 			);
 			assert.deepEqual(told, ["new"]);

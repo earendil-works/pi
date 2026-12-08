@@ -77,13 +77,13 @@ const pageFacet = defineFacet((host) => {
 	});
 	host.serve(Components, { compose: (table, { report }) => composedComponents(table, report) });
 	host.serve(PageConnection, { compose: ([first]) => first?.value ?? "connecting" });
-	contribute(host, "p4.page-connection", (self) => {
+	contribute(host, "pi.page-connection", (self) => {
 		const state = self.writable(connection);
 		setConnection = (next) => state.set(next);
 		self.contribute(PageConnection, state);
 	});
 	host.serve(LinkBase, { compose: (table) => table.find((entry) => entry.value !== null)?.value ?? null });
-	contribute(host, "p4.follow-links", (self) => {
+	contribute(host, "pi.follow-links", (self) => {
 		const base = self.registry(LinkBase);
 		self.open(
 			async () => followLinks(() => base.value),
@@ -180,7 +180,7 @@ function start(token: string): void {
 			"@base-ui/react/popover": BaseUiPopover,
 			"@base-ui/react/tooltip": BaseUiTooltip,
 		} satisfies Record<(typeof KINDS.web.hostPackages)[number], object>,
-		core: [{ name: "p4.page", facet: pageFacet }],
+		core: [{ name: "pi.page", facet: pageFacet }],
 		themes: false,
 		onConnection: (state) => {
 			connection = state;

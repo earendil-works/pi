@@ -78,7 +78,7 @@ describe("the project make", () => {
 		const agents = { kind: "agent", session: sessionOf(h.workspace) } as const;
 		await store.setRole({ workspace: mine, party: agents, role: "editor", source: by, by }, context);
 		const made = (await script(
-			`return await tools.p4__coding__project__make({
+			`return await tools.pi__coding__project__make({
 				workspace: "${mine}",
 				name: "webshop",
 				folder: "/tmp/webshop",
@@ -92,9 +92,9 @@ describe("the project make", () => {
 		);
 		assert.deepEqual(
 			await script(
-				`return await tools.p4__coding__project__make({ workspace: "${none}", name: "x", folder: "/tmp/x" });`,
+				`return await tools.pi__coding__project__make({ workspace: "${none}", name: "x", folder: "/tmp/x" });`,
 			),
-			{ error: `Error: ${none} is no place you have a role in (p4__things__workspace__workspaces lists them)` },
+			{ error: `Error: ${none} is no place you have a role in (pi__things__workspace__workspaces lists them)` },
 		);
 	});
 
@@ -114,7 +114,7 @@ describe("the project make", () => {
 		const agents = { kind: "agent", session: sessionOf(h.workspace) } as const;
 		await store.setRole({ workspace: mine, party: agents, role: "editor", source: by, by }, context);
 		const made = (await script(
-			`return await tools.p4__coding__project__make({
+			`return await tools.pi__coding__project__make({
 				workspace: "${mine}",
 				name: "secret",
 				folder: "/tmp/secret",

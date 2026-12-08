@@ -11,7 +11,7 @@
 // the live sessions, about 0.5 KiB a row.
 //
 // A session is caught up once its worker reports `synced` for the current target
-// (`p4.backup.caught-up`, one row per session: a new target means a new catch-up). Nothing is kept in
+// (`pi.backup.caught-up`, one row per session: a new target means a new catch-up). Nothing is kept in
 // memory only: a run cut off (the server's restart) goes on with the sessions not caught up, and waking one twice costs
 // a worker start, its upload finding nothing new. It runs when the server starts, when the target changes and when
 // backup is turned on, and again every 30 minutes while sessions are left:

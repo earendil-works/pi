@@ -136,7 +136,7 @@ describe("the cleanup of a source", () => {
 		);
 		assert.ok(!ended.includes(held));
 		await eventually(
-			() => w.runs("p4.things.sign-out"),
+			() => w.runs("pi.things.sign-out"),
 			(count) => count === 0,
 		);
 	});
@@ -169,7 +169,7 @@ describe("the cleanup of a source", () => {
 
 	it("keeps a person someone else gave something: a role at a place, a member of another group, a role on a thing", async () => {
 		const team = await store.makeWorkspace(
-			{ kind: ids.kind("p4.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
+			{ kind: ids.kind("pi.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
 			context,
 		);
 		const thing = await store.make({ kind: Board.name, name: "x", workspace: pi, input: {}, by: BY }, context);
@@ -208,7 +208,7 @@ describe("the cleanup of a source", () => {
 
 	it("never takes the machine owner's person", async () => {
 		const owner = await store.machineOwner({}, context);
-		await store.deleteEverythingFrom({ source: { kind: "plugin", plugin: ids.plugin("p4.things") } }, context);
+		await store.deleteEverythingFrom({ source: { kind: "plugin", plugin: ids.plugin("pi.things") } }, context);
 		assert.deepEqual(await store.machineOwner({}, context), owner);
 	});
 });

@@ -319,7 +319,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'sheet.close();\n\t\tif (value.kind === "side") route.replace(value, inner);',
 		replace: "sheet.close();",
 		tests: SIDE_SHEET,
-		fails: `~side/p4-test-coding-side.notes/start-next?app=p4.coding.app"`,
+		fails: `~side/p4-test-coding-side.notes/start-next?app=pi.coding.app"`,
 	},
 	{
 		rule: "the tab of an entry whose plugin went gives way to the first remaining one",

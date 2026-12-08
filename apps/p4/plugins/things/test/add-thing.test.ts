@@ -23,11 +23,11 @@ describe("the add dialog", { skip: BROWSER_SKIP }, () => {
 		const w = await pageWorld();
 		try {
 			await w.probe("add");
-			await w.shows(`[data-things-add-thing][data-things-held] [data-things-make="p4.notes.notes"]`);
+			await w.shows(`[data-things-add-thing][data-things-held] [data-things-make="pi.notes.notes"]`);
 			await w.page.browser.type("[data-things-add-query]", "zzz");
-			await w.page.browser.wait(`document.querySelector('[data-things-make="p4.notes.notes"]') === null`);
+			await w.page.browser.wait(`document.querySelector('[data-things-make="pi.notes.notes"]') === null`);
 			await w.probe("add");
-			await w.page.browser.click(`[data-things-make="p4.notes.notes"]`);
+			await w.page.browser.click(`[data-things-make="pi.notes.notes"]`);
 			await w.shows("[data-things-make-go]:not([disabled])");
 			await w.page.browser.click("[data-things-make-go]");
 			await w.page.browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
@@ -58,13 +58,13 @@ describe("the add dialog", { skip: BROWSER_SKIP }, () => {
 		const w = await pageWorld();
 		try {
 			await w.probe("add");
-			await w.shows(`[data-things-make="p4.notes.notes"]`);
+			await w.shows(`[data-things-make="pi.notes.notes"]`);
 			await w.page.browser.type("[data-things-add-query]", "x".repeat(QUERY_MAX + 1));
 			assert.equal(
 				await w.page.browser.evaluate(`document.querySelector("[data-things-add-query]").value.length`),
 				QUERY_MAX,
 			);
-			await w.page.browser.wait(`document.querySelector('[data-things-make="p4.notes.notes"]') === null`);
+			await w.page.browser.wait(`document.querySelector('[data-things-make="pi.notes.notes"]') === null`);
 			assert.equal(await w.page.browser.evaluate(`document.querySelectorAll("[data-things-add-query]").length`), 1);
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
@@ -82,7 +82,7 @@ describe("the add dialog's onAdded", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			await w.probe("add-and-open");
 			await browser.evaluate(TRACK_TRAVERSALS);
-			await browser.click(`[data-things-make="p4.notes.notes"]`);
+			await browser.click(`[data-things-make="pi.notes.notes"]`);
 			await w.shows("[data-things-make-go]:not([disabled])");
 			await browser.click("[data-things-make-go]");
 			// The navigation leaves the probe's page at once: the thing's id is read from the address.
@@ -112,14 +112,14 @@ describe("the add dialog on every page", { skip: BROWSER_SKIP }, () => {
 		await w.shows("[data-things-add-thing][data-things-held]");
 		// Notes are made from Editor up (the owner is Admin at Pi); a guest (a Viewer) makes nothing.
 		if (role === "guest") assert.ok(await w.gone("[data-things-make]"));
-		else await w.shows(`[data-things-make="p4.notes.notes"]`);
+		else await w.shows(`[data-things-make="pi.notes.notes"]`);
 	});
 });
 
-const NOTES = "p4.notes.notes";
-const SESSION = "p4.sessions.session";
-const PLAIN = "p4.things.plain";
-const DEFAULTS = "p4.sessions.defaults";
+const NOTES = "pi.notes.notes";
+const SESSION = "pi.sessions.session";
+const PLAIN = "pi.things.plain";
+const DEFAULTS = "pi.sessions.defaults";
 
 /** The kinds a part of the open sheet or menu lists, in order (`part`: its selector). */
 function listed(w: PageWorld, part: string, attribute: string): Promise<readonly string[]> {
@@ -261,7 +261,7 @@ describe("+ New", { skip: BROWSER_SKIP }, () => {
 			// Coding tools made here: Defaults is the one override kind left in Team's `makes`.
 			await w.store((store, ctx) =>
 				store.make(
-					{ kind: ids.kind("p4.tools.coding"), workspace: w.team, name: "Tools", input: { disabled: [] }, by: BY },
+					{ kind: ids.kind("pi.tools.coding"), workspace: w.team, name: "Tools", input: { disabled: [] }, by: BY },
 					ctx,
 				),
 			);

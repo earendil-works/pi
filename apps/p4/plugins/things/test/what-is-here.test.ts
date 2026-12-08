@@ -140,7 +140,7 @@ describe("What is here's cost", { skip: BROWSER_SKIP }, () => {
 				await visible(await writes.thing(name, { workspace: ids.workspace(A) }));
 			const after = await reads();
 			const added = (name: string) => (after[name] ?? 0) - (before[name] ?? 0);
-			assert.deepEqual([added("p4.things.interface-views"), added("p4.things.pages")], [0, 0]);
+			assert.deepEqual([added("pi.things.interface-views"), added("pi.things.pages")], [0, 0]);
 		});
 	});
 });
@@ -162,8 +162,8 @@ describe("What is here on every page", { skip: BROWSER_SKIP }, () => {
 	});
 });
 
-const DEFAULTS = "p4.sessions.defaults";
-const INSTRUCTIONS = "p4.prompt.instructions";
+const DEFAULTS = "pi.sessions.defaults";
+const INSTRUCTIONS = "pi.prompt.instructions";
 
 /** Applies here's entry of the session defaults, drawn from `from` ("here", "above", "none"). */
 const defaultsFrom = (from: string) => `[data-things-applies="${DEFAULTS}"][data-things-applies-from="${from}"]`;
@@ -318,7 +318,7 @@ describe("What is here's parts", { skip: BROWSER_SKIP }, () => {
 			await w.probe("what");
 			await w.shows(`[data-things-row="${plan}"]`);
 			const notesHolds = async () =>
-				(await w.holds()).filter(({ contract }) => contract === "p4.notes.notes").length;
+				(await w.holds()).filter(({ contract }) => contract === "pi.notes.notes").length;
 			assert.equal(await notesHolds(), 0, "no row's thing held while closed");
 			await browser.click(`[data-things-disclose="${plan}"]`);
 			await w.shows(`[data-things-disclosed="${plan}"] [data-things-remove="${plan}"]`);
@@ -351,8 +351,8 @@ const NO_KINDS = `{
 	Socket.prototype.send = function (data) {
 		const bytes = ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data);
 		const text = typeof data === "string" ? data : new TextDecoder().decode(bytes);
-		if (text.includes("p4.things.kinds")) return;
-		if (text.includes("p4.things.managed-things-list") && window.listingAsked === undefined) window.listingAsked = window.received;
+		if (text.includes("pi.things.kinds")) return;
+		if (text.includes("pi.things.managed-things-list") && window.listingAsked === undefined) window.listingAsked = window.received;
 		return send.call(this, data);
 	};
 }`;

@@ -1,6 +1,6 @@
-// The Radius machine (target §7): the radius-machines plugin's kind `p4.radius-machines.machine`, a machine running
+// The Radius machine (target §7): the radius-machines plugin's kind `pi.radius-machines.machine`, a machine running
 // `pi-env agent`, enrolled with the Radius this Pi is signed in to and reached through it, implementing
-// `p4.environments.machine`. A make hands over the machine's Radius server id, one of the owner's machines there (owners
+// `pi.environments.machine`. A make hands over the machine's Radius server id, one of the owner's machines there (owners
 // only: the connection uses the owner's Radius sign-in); Edit gives the machine (its id and name at the make) and the
 // last connection problem. `RadiusMachines` is the owner's view of their machines at Radius (list, add with an
 // enrollment code and the install commands, remove); `RadiusTargets { workspace, machine }` hands a session's worker the
@@ -68,7 +68,7 @@ export const RadiusMachineId = str<RadiusMachineId>();
 
 /** The file namespace of machine `machine`'s environments (`FileSystem.id`): the same on the server and workers. */
 export function filesOf(machine: RadiusMachineId): string {
-	return `p4.radius-machines:${machine}`;
+	return `pi.radius-machines:${machine}`;
 }
 
 /** One of the owner's machines as Radius lists it: its id, its name, whether its agent is connected, when last seen. */

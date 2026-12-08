@@ -1,7 +1,7 @@
 // A kind's rung table (target §3, §11): for each rung and audience the ticks it has, every tick whose reach the rung
 // meets for that audience (a tick's reach may differ for people and a session's agents), with every tick they give
 // (the closure Chord takes over `gives`); and for each plugin role the ticks it adds. Computed once from a kind's ticks
-// (its declaration, or its record in `p4.things.kind-forms` for a kind no plugin registers now), then looked up per
+// (its declaration, or its record in `pi.things.kind-forms` for a kind no plugin registers now), then looked up per
 // admission. The one place a tick's `atLeast` and `for` are read as rungs: the declaration policy over rungs (a rung's
 // ticks closed for each audience, one reach for a one-audience tick) is checked here too. Data only, on every host:
 // the page reads the same table for Share's invite preview.

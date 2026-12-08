@@ -80,12 +80,12 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${A}/test/admin-actions.test.ts`],
 	},
 	{
-		rule: "ERNDL-1274: the Plugins tab holds p4.control.plugins for an owner only",
+		rule: "ERNDL-1274: the Plugins tab holds pi.control.plugins for an owner only",
 		file: `${A}/plugins-tab.tsx`,
 		find: "useHeld(ControlPlugins, owner ? {} : undefined,",
 		replace: "useHeld(ControlPlugins, {},",
 		tests: [`${A}/test/plugins-tab.test.ts`],
-		fails: "a non-owner never holds p4.control.plugins",
+		fails: "a non-owner never holds pi.control.plugins",
 	},
 	{
 		rule: "ERNDL-1274: the Plugins node is the owner's only",
@@ -141,7 +141,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const changed = resolved !== undefined && !sameFace(resolved, written);",
 		replace: "const changed = resolved !== undefined && written === undefined;",
 		tests: [`${A}/test/tab-faces.test.ts`],
-		fails: '~v.p4.notes.notes?app=p4.admin.app"',
+		fails: '~v.pi.notes.notes?app=pi.admin.app"',
 	},
 	{
 		rule: "ERNDL-1539 round 1: Super Admin's grid key is no other plugin's name",

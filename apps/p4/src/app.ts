@@ -87,7 +87,7 @@ export function callerKey(principal: P4Principal): CallerKey {
  * Where a page keeps its sign-in's token (`localStorage`, origin-scoped: scheme, host and port), which a
  * sign-in provider's route answers and the page sends as its link's subprotocol.
  */
-export const SIGN_IN_STORAGE = "p4.sign-in";
+export const SIGN_IN_STORAGE = "pi.sign-in";
 
 /**
  * The attribute the page's head sets on `<html>` when it read no sign-in in `SIGN_IN_STORAGE` and so ran the plugins'
@@ -114,8 +114,8 @@ export function forgetSignIn(token: string): void {
 /** The subprotocol a page offers first, which the server answers (so the token's own subprotocol is never echoed). */
 export const LINK_PROTOCOL = "p4";
 
-/** The prefix of the subprotocol that carries a page's token: `p4.token.<token>`. */
-export const TOKEN_PROTOCOL = "p4.token.";
+/** The prefix of the subprotocol that carries a page's token: `pi.token.<token>`. */
+export const TOKEN_PROTOCOL = "pi.token.";
 
 /** The base's route a page asks whether its token still signs it in, before it reconnects: 401 once it doesn't. */
 export const SIGNED_IN_PATH = "/_p4/signed-in";

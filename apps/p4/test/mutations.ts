@@ -210,12 +210,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "each part starts with a letter",
 	},
 	{
-		rule: "ERNDL-1542: no plugin is named p4, the base's",
+		rule: "ERNDL-1542: no plugin is named pi, the base's",
 		file: "src/api/v1/plugin.ts",
-		find: 'if (name === "p4") throw',
-		replace: 'if (name === "p4-base") throw',
+		find: 'if (name === "pi") throw',
+		replace: 'if (name === "pi-base") throw',
 		tests: ["test/plugin.test.ts"],
-		fails: "no plugin is named p4",
+		fails: "no plugin is named pi",
 	},
 	{
 		rule: "ERNDL-1542: a view or app id holds a plugin name's characters only, no `/` or `@`",

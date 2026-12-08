@@ -61,8 +61,8 @@ describe("mentions", { skip: BROWSER_SKIP }, () => {
 				await pick(w.world, "Leo");
 				await browser.call("Input.insertText", { text: "now" });
 				await browser.click("[data-composer-send]");
-				await w.world.shows('[data-transcript-user] [data-mention-type="p4.mentions.party"]');
-				assert.equal(await browser.text('[data-transcript-user] [data-mention-type="p4.mentions.party"]'), "@Leo");
+				await w.world.shows('[data-transcript-user] [data-mention-type="pi.mentions.party"]');
+				assert.equal(await browser.text('[data-transcript-user] [data-mention-type="pi.mentions.party"]'), "@Leo");
 				// Typed by hand: the space ends the trigger, the words stay words.
 				await browser.type("[data-message]", "@Leo by hand");
 				await browser.click("[data-composer-send]");
@@ -240,7 +240,7 @@ describe("mentions", { skip: BROWSER_SKIP }, () => {
 				await browser.click("[data-composer-send]");
 				await browser.wait(`window.answerSend?.["@Leo look"] !== undefined`);
 				await browser.evaluate(`window.answerSend["@Leo look"](true)`);
-				await w.world.shows('[data-message] [data-mention-type="p4.mentions.party"]');
+				await w.world.shows('[data-message] [data-mention-type="pi.mentions.party"]');
 			});
 
 			it("a stored draft of the old shape is dropped", async () => {

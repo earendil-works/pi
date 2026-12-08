@@ -106,14 +106,14 @@ async function script(code: string): Promise<unknown> {
 describe("the notes kind's tools", () => {
 	it("make a notebook with a first note (the agents Admin of it), then page, add, edit, remove, order", async () => {
 		const result = (await script(`
-			const { notebook } = await tools.p4__notes__notes__make({ name: "Plan", text: "1. rate-limit" });
-			const first = await tools.p4__notes__notes__read({ notebook });
-			const { note } = await tools.p4__notes__notes__add({ notebook, text: "2. retry" });
-			await tools.p4__notes__notes__edit({ notebook, note, text: "2. retry twice" });
-			await tools.p4__notes__notes__order({ notebook, order: "oldest" });
-			const ordered = await tools.p4__notes__notes__read({ notebook });
-			await tools.p4__notes__notes__remove({ notebook, note: first.rows[0].note });
-			const last = await tools.p4__notes__notes__read({ notebook });
+			const { notebook } = await tools.pi__notes__notes__make({ name: "Plan", text: "1. rate-limit" });
+			const first = await tools.pi__notes__notes__read({ notebook });
+			const { note } = await tools.pi__notes__notes__add({ notebook, text: "2. retry" });
+			await tools.pi__notes__notes__edit({ notebook, note, text: "2. retry twice" });
+			await tools.pi__notes__notes__order({ notebook, order: "oldest" });
+			const ordered = await tools.pi__notes__notes__read({ notebook });
+			await tools.pi__notes__notes__remove({ notebook, note: first.rows[0].note });
+			const last = await tools.pi__notes__notes__read({ notebook });
 			const texts = (page) => page.rows.map((r) => r.text);
 			return { notebook, first: texts(first), ordered: texts(ordered), last: texts(last) };
 		`)) as { notebook: string; first: string[]; ordered: string[]; last: string[] };
@@ -132,19 +132,19 @@ describe("the notes kind's tools", () => {
 			await place("Participating", "participant"),
 		];
 		const made = await script(
-			`return await tools.p4__notes__notes__make({ workspace: "${editing}", name: "There" });`,
+			`return await tools.pi__notes__notes__make({ workspace: "${editing}", name: "There" });`,
 		);
 		assert.ok("notebook" in (made as object));
 		assert.deepEqual(
 			[
-				await script(`return await tools.p4__notes__notes__make({ workspace: "${none}", name: "x" });`),
-				await script(`return await tools.p4__notes__notes__make({ workspace: "${participating}", name: "x" });`),
+				await script(`return await tools.pi__notes__notes__make({ workspace: "${none}", name: "x" });`),
+				await script(`return await tools.pi__notes__notes__make({ workspace: "${participating}", name: "x" });`),
 			],
 			[
-				{ error: `Error: ${none} is no place you have a role in (p4__things__workspace__workspaces lists them)` },
+				{ error: `Error: ${none} is no place you have a role in (pi__things__workspace__workspaces lists them)` },
 				{
 					error:
-						`Error: you may not make p4__notes__notes in ${participating}: making it needs Editor there ` +
+						`Error: you may not make pi__notes__notes in ${participating}: making it needs Editor there ` +
 						`(agents)`,
 				},
 			],
@@ -154,7 +154,7 @@ describe("the notes kind's tools", () => {
 	it("refuse a write where the agents may only read, with the fix, and once their role is taken back", async () => {
 		const viewed = await place("Viewed", "viewer");
 		const read = await notebookIn(viewed, "Read only");
-		assert.deepEqual(await script(`return await tools.p4__notes__notes__add({ notebook: "${read}", text: "x" });`), {
+		assert.deepEqual(await script(`return await tools.pi__notes__notes__add({ notebook: "${read}", text: "x" });`), {
 			error: `Error: you may read ${read} but not write it (ask a person for a role there)`,
 		});
 		const edited = await place("Edited", "editor");
@@ -162,11 +162,11 @@ describe("the notes kind's tools", () => {
 		assert.ok(
 			"note" in
 				((await script(
-					`return await tools.p4__notes__notes__add({ notebook: "${notes}", text: "a" });`,
+					`return await tools.pi__notes__notes__add({ notebook: "${notes}", text: "a" });`,
 				)) as object),
 		);
 		await store.setRole({ workspace: edited, party: agents(), role: "viewer", source: by, by }, context);
-		assert.deepEqual(await script(`return await tools.p4__notes__notes__add({ notebook: "${notes}", text: "b" });`), {
+		assert.deepEqual(await script(`return await tools.pi__notes__notes__add({ notebook: "${notes}", text: "b" });`), {
 			error: `Error: you may read ${notes} but not write it (ask a person for a role there)`,
 		});
 	});
@@ -189,11 +189,11 @@ describe("the notes kind's tools", () => {
 				).thing,
 			context,
 		);
-		assert.deepEqual(await script(`return await tools.p4__notes__notes__read({ notebook: "${defaults}" });`), {
+		assert.deepEqual(await script(`return await tools.pi__notes__notes__read({ notebook: "${defaults}" });`), {
 			error:
-				`Error: ${defaults} is no p4__notes__notes you can reach: it is gone, of another kind, or you have no ` +
-				"role where it is (p4__things__workspace__things lists what you can reach here and above; " +
-				"p4__things__workspace__workspaces where you have a role).",
+				`Error: ${defaults} is no pi__notes__notes you can reach: it is gone, of another kind, or you have no ` +
+				"role where it is (pi__things__workspace__things lists what you can reach here and above; " +
+				"pi__things__workspace__workspaces where you have a role).",
 		});
 	});
 });
@@ -230,8 +230,8 @@ describe("a mentioned notebook", () => {
 
 	it("expands to its first page of notes, one per line, saying what is left; out of reach, unavailable", async () => {
 		const { notebook } = (await script(`
-			const { notebook } = await tools.p4__notes__notes__make({ name: "Plan", text: "1. rate-limit" });
-			await tools.p4__notes__notes__add({ notebook, text: "2. retry" });
+			const { notebook } = await tools.pi__notes__notes__make({ name: "Plan", text: "1. rate-limit" });
+			await tools.pi__notes__notes__add({ notebook, text: "2. retry" });
 			return { notebook };
 		`)) as { notebook: ThingId };
 		assert.deepEqual(texts(await expanded(notebook)), [
@@ -241,15 +241,15 @@ describe("a mentioned notebook", () => {
 			"</mention>",
 		]);
 		const long = (await script(`
-			const { notebook } = await tools.p4__notes__notes__make({ name: "Long" });
-			for (let i = 0; i < 51; i++) await tools.p4__notes__notes__add({ notebook, text: "n" + i });
+			const { notebook } = await tools.pi__notes__notes__make({ name: "Long" });
+			for (let i = 0; i < 51; i++) await tools.pi__notes__notes__add({ notebook, text: "n" + i });
 			return { notebook };
 		`)) as { notebook: ThingId };
 		const cut = await expanded(long.notebook);
 		assert.equal(cut.mention.outcome, "cut", "past the first page: cut");
 		assert.match(
 			texts(cut)[0]!,
-			/cut="more notes; p4__notes__notes__read gives them"/,
+			/cut="more notes; pi__notes__notes__read gives them"/,
 			"the cut names the read tool",
 		);
 		assert.equal(texts(cut)[1]!.split("\n").length, 50, "the first page");

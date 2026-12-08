@@ -3,5 +3,5 @@
 
 import { transcriptPlugin } from "./plugin.ts";
 
-/** A session's own view (`p4.transcript.session`): its transcript above its composer. */
+/** A session's own view (`pi.transcript.session`): its transcript above its composer. */
 export const SessionView = transcriptPlugin.view("session");

@@ -48,7 +48,7 @@ afterEach(() => w.close(context));
 
 /** A plain workspace under `parent`. */
 const plain = (name: string, parent = pi) =>
-	store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 
 /** A person with `role` in `workspace` (by the test plugin); their principal and party. */
 async function person(
@@ -511,7 +511,7 @@ describe("a redemption does all the link says, or nothing (round 1)", () => {
 		);
 		// The group's row gone without its cleanup (a hand-edited store): the link must still not lose its group.
 		const database = new DatabaseSync(w.path);
-		database.prepare(`DELETE FROM "p4.things.store:p4.things.groups" WHERE "group" = ?`).run(team);
+		database.prepare(`DELETE FROM "pi.things.store:pi.things.groups" WHERE "group" = ?`).run(team);
 		database.close();
 		// The store reloaded: its caches read the edited table.
 		await w.reload(THINGS.name, context);
@@ -536,7 +536,7 @@ describe("a redemption does all the link says, or nothing (round 1)", () => {
 		const managedBy = { kind: "workspace", workspace: club };
 		const database = new DatabaseSync(w.path);
 		database
-			.prepare(`UPDATE "p4.things.store:p4.things.groups" SET managedBy = ?, managedByKey = ? WHERE "group" = ?`)
+			.prepare(`UPDATE "pi.things.store:pi.things.groups" SET managedBy = ?, managedByKey = ? WHERE "group" = ?`)
 			.run(JSON.stringify(managedBy), `workspace/${club}`, team);
 		database.close();
 		await w.reload(THINGS.name, context);

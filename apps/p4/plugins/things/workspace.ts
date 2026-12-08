@@ -1,7 +1,7 @@
 // Workspaces (target §8): every workspace is held through one contract, `Workspace` (params `{ workspace }`), served by
 // the things layer with one admission; a session, a project and the coding app differ only in their workspace kind
 // (`defineWorkspace`: `leaf`, `agent`, `make`, `input`, `showsThings`, `views`, `summary`), its hooks
-// (`workspaceServer`) and its look (`workspacePage`). A workspace is no thing: its own line in `p4.things.workspaces`
+// (`workspaceServer`) and its look (`workspacePage`). A workspace is no thing: its own line in `pi.things.workspaces`
 // holds its kind, name, what it opens with, whether it is Private, and its maker beside its place in the tree. Roles
 // decide (target §11): a party with a rung at a workspace is present there and below, and the contract's ticks name the
 // lowest rung that has them, the same table for every workspace kind (a workspace kind declares no ticks and no rungs):
@@ -12,7 +12,7 @@
 // `present`, which gives `makes`, to everyone present (an inert holder has no `makes`), and `make`, which gives
 // `makeThing` and `makeWorkspace`, while `makes` offers anything (each kind's `make` decides). Changed in place at
 // version 1 (the roles build starts from fresh data). The things plugin declares its two workspace kinds itself,
-// `p4.things.pi`, the root, and `p4.things.plain`.
+// `pi.things.pi`, the root, and `pi.things.plain`.
 
 import {
 	arr,
@@ -326,7 +326,7 @@ export function defineWorkspace<const I extends Schema, const W extends readonly
 }
 
 /**
- * The `Workspace` contract as a kind of the things layer (`p4.things.workspace`): whom each tick is for (all: a setup
+ * The `Workspace` contract as a kind of the things layer (`pi.things.workspace`): whom each tick is for (all: a setup
  * agent holds them as a person does) and the lowest rung that has it, read through the one rung table as any kind's
  * (target §8, ERNDL-1534). The internal ticks are granted by the admission, never by rung (left at Admin's here and
  * taken out of every answer). No thing is of it, and nobody makes one: workspaces are made by their workspace kinds.

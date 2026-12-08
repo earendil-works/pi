@@ -101,7 +101,7 @@ const VIEWS: PluginFacet<P4Principal> = {
 // waits).
 const workRoot = await mkdtemp(join(tmpdir(), "p4-move-bench-"));
 const BASE: PluginFacet<P4Principal> = {
-	name: "p4.server",
+	name: "pi.server",
 	facet: defineFacet((facet) => {
 		facet.serve(ServerRuntime, {
 			compose: () =>
@@ -114,7 +114,7 @@ const BASE: PluginFacet<P4Principal> = {
 		facet.serve(WorkerRunners, { compose: () => undefined });
 	}),
 };
-const SESSIONS_PLUGIN: PluginFacet<P4Principal> = { name: "p4.sessions", facet: sessionsFacet };
+const SESSIONS_PLUGIN: PluginFacet<P4Principal> = { name: "pi.sessions", facet: sessionsFacet };
 
 // The World's part of each commit, timed around `World.apply`; the World itself kept for the report.
 const applies: number[] = [];
@@ -151,7 +151,7 @@ async function plant(w: TestWorld, count: number, archived: number): Promise<Tre
 	const store = await w.host.get(ThingsStore, {}, context);
 	const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	const plain = (parent: WorkspaceId, name: string) =>
-		store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+		store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 	const person = (name: string) => store.createPerson({ name, madeBy: BY }, context);
 	const putIn = (workspace: WorkspaceId, id: PersonId) =>
 		store.setRole({ workspace, party: { kind: "person", person: id }, role: "editor", source: BY, by: BY }, context);

@@ -25,7 +25,7 @@ import { messages } from "../messages.ts";
 import { secretsPlugin } from "../plugin.ts";
 
 const STORE_PLUGIN: PluginFacet<P4Principal> = {
-	name: "p4.secrets",
+	name: "pi.secrets",
 	facet: defineFacet((host) => serveEncryptedValueStore(host)),
 };
 

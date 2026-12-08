@@ -313,13 +313,13 @@ describe("person, group and thing targets", { skip: BROWSER_SKIP }, () => {
 			const pat = await writes.person("Pat");
 			// A's kind roots the test app: `?view=` asks for no app; one not registered is the order's.
 			await page.open(pathTo([pi, A], `/p/${pat}?view=gone.view`));
-			await at(page, pathTo([pi, A], `/p/${pat}?view=p4.things.person`));
+			await at(page, pathTo([pi, A], `/p/${pat}?view=pi.things.person`));
 			await shows(page, `[data-things-person="${pat}"]`);
 			await writes.role({ kind: "person", person: ids.person(pat) }, undefined, { workspace: ids.workspace(A) });
 			await page.browser.wait(NOT_AVAILABLE);
 			const ops = await writes.group("Ops");
 			await page.open(pathTo([pi, A], `/g/${ops}?view=gone.view`));
-			await at(page, pathTo([pi, A], `/g/${ops}?view=p4.things.group`));
+			await at(page, pathTo([pi, A], `/g/${ops}?view=pi.things.group`));
 			await shows(page, `[data-things-group="${ops}"]`);
 			await writes.role({ kind: "group", group: ids.group(ops) }, undefined, { workspace: ids.workspace(A) });
 			await page.browser.wait(NOT_AVAILABLE);
@@ -334,7 +334,7 @@ describe("person, group and thing targets", { skip: BROWSER_SKIP }, () => {
 			const plans = await writes.thing("Plans", { workspace: pi });
 			await writes.hide({ kind: "thing", thing: ids.thing(plans) });
 			await page.open(pathTo([pi, A], `/t/${plans}?view=gone.view`));
-			await at(page, pathTo([pi, A], `/t/${plans}?view=p4.notes.notes`));
+			await at(page, pathTo([pi, A], `/t/${plans}?view=pi.notes.notes`));
 			// A Participant: no Hide; the hidden row is gone, and with it the thing, live.
 			await writes.role(anna, "participant", { workspace: ids.workspace(A) });
 			await page.browser.wait(NOT_AVAILABLE);
@@ -342,13 +342,13 @@ describe("person, group and thing targets", { skip: BROWSER_SKIP }, () => {
 			// face as a deep link alike (Astra).
 			const ledger = await writes.thing("Ledger");
 			await writes.role(anna, "none", { workspace: ids.workspace(A), thing: ids.thing(ledger) });
-			await page.open(pathTo([pi, A], `/t/${ledger}?view=p4.notes.notes`));
+			await page.open(pathTo([pi, A], `/t/${ledger}?view=pi.notes.notes`));
 			await page.browser.wait(NOT_AVAILABLE);
 			await page.open(pathTo([pi, A], `/t/${ledger}/settings`));
 			await denied(page);
 			// An Editor again: Move gives her its bare row, which opens its Settings.
 			await writes.role(anna, "editor", { workspace: ids.workspace(A) });
-			await page.open(pathTo([pi, A], `/t/${ledger}?view=p4.notes.notes`));
+			await page.open(pathTo([pi, A], `/t/${ledger}?view=pi.notes.notes`));
 			await at(page, pathTo([pi, A], `/t/${ledger}/settings`));
 			await shows(page, `[data-frame="target"]`);
 		});

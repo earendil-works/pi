@@ -54,7 +54,7 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 			await recordFrames(page);
 			await page.open(`/w/${pi}/${A}?view=p4-test-app.wide`);
 			await page.browser.wait(`document.querySelector("[data-wide]") !== null`);
-			const holds = (await sentHolds(page)).filter(({ contract }) => contract === "p4.things.default-app");
+			const holds = (await sentHolds(page)).filter(({ contract }) => contract === "pi.things.default-app");
 			assert.equal(holds.length, 1);
 		});
 	});
@@ -219,7 +219,7 @@ describe("the page's view host on the chrome's own pages", { skip: BROWSER_SKIP 
 				await page.browser.click("[data-account-menu]");
 				await page.browser.click("[data-account-me]");
 				await page.browser.wait(ME);
-				await gateFrames(page, "p4.things.locate");
+				await gateFrames(page, "pi.things.locate");
 				await open(page, N);
 				await gatedFrames(page);
 				const [pending] = await heldFrames(page);

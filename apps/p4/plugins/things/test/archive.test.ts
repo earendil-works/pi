@@ -60,7 +60,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 /** A workspace of kind `kind` (plain) under `parent`. */
-const workspace = (parent: WorkspaceId, name: string, kind = "p4.things.plain") =>
+const workspace = (parent: WorkspaceId, name: string, kind = "pi.things.plain") =>
 	store.makeWorkspace({ kind: ids.kind(kind), workspace: parent, name, input: {}, by: BY }, context);
 
 /** A board made in `workspace`. */
@@ -297,7 +297,7 @@ describe("around an archive", () => {
 		await archive(team, kids);
 		await store.removeWorkspace({ workspace: team }, context);
 		await eventually(
-			() => w.runs("p4.things.remove"),
+			() => w.runs("pi.things.remove"),
 			(n) => n === 0,
 		);
 		const gone = new Set([team, kids, inner]);

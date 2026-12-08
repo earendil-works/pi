@@ -1,8 +1,8 @@
-// The sessions plugin's tools for a session's agents (target §6, §9, §20). Session defaults (`p4__sessions__defaults`)
+// The sessions plugin's tools for a session's agents (target §6, §9, §20). Session defaults (`pi__sessions__defaults`)
 // are an acting override kind: `make` makes an Override here at a place (Admin there for agents), starting from the
 // defaults in effect there with the given fields replacing them; `read` and `edit` act on one by id, opened for the
 // call (`getThingWith`), Edit an agent's only at Admin; `edit` changes only the fields given, in the store's commit
-// (`setFields`), so a script's edits at once all hold. Sessions (`p4__sessions__session`): `make` makes a session in a
+// (`setFields`), so a script's edits at once all hold. Sessions (`pi__sessions__session`): `make` makes a session in a
 // workspace where the agents may make one; the new session's own agents wait for a person's message (Send is a
 // people's tick). Nothing is held for either.
 

@@ -1,4 +1,4 @@
-// The coding app: chosen by the address (Pi opens with it: written in place as `?app=p4.coding.app` at an address with
+// The coding app: chosen by the address (Pi opens with it: written in place as `?app=pi.coding.app` at an address with
 // no choice, for a guest below Pi too; a place opening with a view is drawn by that view in the app's main area), the
 // main area by focus (the start at the rail's root, a project's screen, a session's frame, a thing's own view hosted, a
 // thing with no view its own Settings face, `~settings` on a thing replaced by its main area, an archived session Not
@@ -27,7 +27,7 @@ describe("the coding app", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(
 					`document.querySelector("[data-coding-session] [data-transcript-edge='start']") !== null`,
 				);
-				assert.equal(await browser.evaluate("location.search"), "?app=p4.coding.app");
+				assert.equal(await browser.evaluate("location.search"), "?app=pi.coding.app");
 				await browser.screenshot(join(SHOTS, `coding-session-${form}.png`));
 				await w.page.open(w.at([w.pi, w.p3]));
 				await browser.wait(
@@ -80,7 +80,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
-			await w.page.open("/?app=p4.coding.app");
+			await w.page.open("/?app=pi.coding.app");
 			await browser.wait(
 				`document.querySelector("[data-coding-rail='${w.pi}'] [data-coding-row='${w.p3}']") !== null`,
 			);
@@ -88,7 +88,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			const note = await w.store((store, ctx) =>
 				store.make({ kind: NotesKind.name, workspace: w.p3, name: "Plan", input: {}, by: BY }, ctx),
 			);
-			await w.page.open(pathTo([w.pi, w.p3], `/t/${note}?app=p4.coding.app`));
+			await w.page.open(pathTo([w.pi, w.p3], `/t/${note}?app=pi.coding.app`));
 			await browser.wait(`document.querySelector("[data-coding-hosted] [data-coding-hosted-view]") !== null`);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
@@ -130,11 +130,11 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 				const defaults = await w.store(
 					async (store, ctx) => (await store.places.here.page({ workspace: w.p3 }, 1, ctx)).items[0]!.thing,
 				);
-				await w.page.open(pathTo([w.pi, w.p3], `/t/${defaults}?app=p4.coding.app`));
+				await w.page.open(pathTo([w.pi, w.p3], `/t/${defaults}?app=pi.coding.app`));
 				await browser.wait(
 					`document.querySelector("[data-coding-hosted] [data-coding-hosted-settings] [data-things-settings='thing']") !== null`,
 				);
-				assert.equal(await browser.evaluate("location.search"), "?app=p4.coding.app");
+				assert.equal(await browser.evaluate("location.search"), "?app=pi.coding.app");
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {
@@ -151,7 +151,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			const defaults = await w.store(
 				async (store, ctx) => (await store.places.here.page({ workspace: w.p3 }, 1, ctx)).items[0]!.thing,
 			);
-			await w.page.open(pathTo([w.pi, w.p3], `/t/${defaults}?app=p4.coding.app`));
+			await w.page.open(pathTo([w.pi, w.p3], `/t/${defaults}?app=pi.coding.app`));
 			await browser.wait(`document.querySelector("[data-coding-thing-settings]") !== null`);
 			await browser.click("[data-coding-thing-settings]");
 			await browser.wait(`location.pathname === ${JSON.stringify(pathTo([w.pi, w.p3], `/t/${defaults}/settings`))}`);
@@ -169,8 +169,8 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			const defaults = await w.store(
 				async (store, ctx) => (await store.places.here.page({ workspace: w.p3 }, 1, ctx)).items[0]!.thing,
 			);
-			await w.page.open(pathTo([w.pi, w.p3], `/t/${defaults}/-/~settings?app=p4.coding.app`));
-			const main = pathTo([w.pi, w.p3], `/t/${defaults}?app=p4.coding.app`);
+			await w.page.open(pathTo([w.pi, w.p3], `/t/${defaults}/-/~settings?app=pi.coding.app`));
+			const main = pathTo([w.pi, w.p3], `/t/${defaults}?app=pi.coding.app`);
 			await browser.wait(`location.pathname + location.search === ${JSON.stringify(main)}`);
 			await browser.wait(
 				`document.querySelector("[data-coding-hosted] [data-coding-hosted-settings] [data-things-settings='thing']") !== null`,
@@ -207,7 +207,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			// In the coding app Pi recommends Project and Session: the menu's Project opens its form.
 			await browser.wait(`document.querySelector("[data-coding-start] [data-things-new]") !== null`);
 			await browser.click("[data-coding-start] [data-things-new]");
-			await browser.click('[data-things-new-pick="p4.coding.project"]');
+			await browser.click('[data-things-new-pick="pi.coding.project"]');
 			await browser.wait(`document.querySelector("[data-coding-folder]") !== null`);
 			await browser.type("[data-coding-folder]", "/home/anna/pi-mono");
 			await browser.wait(`document.querySelector("[data-coding-project-next]:not([disabled])") !== null`);
@@ -215,7 +215,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(
 				`document.querySelector("[data-coding-project-folder]")?.textContent.includes("/home/anna/pi-mono")`,
 			);
-			assert.ok((await browser.evaluate<string>("location.search")) === "?app=p4.coding.app");
+			assert.ok((await browser.evaluate<string>("location.search")) === "?app=pi.coding.app");
 			await browser.back();
 			await browser.wait(`location.pathname + location.search === ${JSON.stringify(start)}`);
 			assert.deepEqual(browser.errors, []);
@@ -234,10 +234,10 @@ describe("Pi opening with the coding app", { skip: BROWSER_SKIP }, () => {
 			try {
 				const { browser } = w.page;
 				await w.page.open(pathTo([w.pi]));
-				await browser.wait(`location.search === "?app=p4.coding.app"`);
+				await browser.wait(`location.search === "?app=pi.coding.app"`);
 				await browser.wait(`document.querySelector("[data-coding-rail='${w.pi}']") !== null`);
 				await w.page.open(pathTo([w.pi, w.p3]));
-				await browser.wait(`location.search === "?app=p4.coding.app"`);
+				await browser.wait(`location.search === "?app=pi.coding.app"`);
 				await browser.wait(
 					`document.querySelector("[data-coding-hosted] [data-coding-project='${w.p3}']") !== null`,
 				);
@@ -254,7 +254,7 @@ describe("Pi opening with the coding app", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { browser } = w.page;
 			await w.page.open(pathTo([w.pi, w.p3, w.deployFix]));
-			await browser.wait(`location.search === "?app=p4.coding.app"`);
+			await browser.wait(`location.search === "?app=pi.coding.app"`);
 			await browser.wait(
 				`document.querySelector("[data-coding-rail='${w.pi}'] [data-coding-row='${w.deployFix}']") !== null`,
 			);
@@ -276,7 +276,7 @@ describe("Pi opening with the coding app", { skip: BROWSER_SKIP }, () => {
 				),
 			);
 			await w.page.open(pathTo([w.pi, w.p3]));
-			await browser.wait(`location.search === "?app=p4.coding.app"`);
+			await browser.wait(`location.search === "?app=pi.coding.app"`);
 			await browser.wait(`document.querySelector("[data-coding-hosted-view] [data-wide='${w.p3}']") !== null`);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);

@@ -178,7 +178,7 @@ describe("a pass that fails", () => {
 			}
 			return runner;
 		};
-		await s.n.world.reload("p4.server", context, await baseWith(runner, root, flaky));
+		await s.n.world.reload("pi.server", context, await baseWith(runner, root, flaky));
 		await eventually(
 			() => refused,
 			(count) => count > 0,
@@ -335,9 +335,9 @@ describe("the runner the route uses", () => {
 		};
 		const root = routes.root.bind(routes) as unknown as Parameters<typeof baseWith>[1];
 		try {
-			await s.n.world.reload("p4.server", context, await baseWith(old, root, used.now));
+			await s.n.world.reload("pi.server", context, await baseWith(old, root, used.now));
 			await oldStarted.promise;
-			await s.n.world.reload("p4.server", context, await baseWith(next, root, used.now));
+			await s.n.world.reload("pi.server", context, await baseWith(next, root, used.now));
 			await sweeping.promise;
 			refuse.resolve();
 			await startedOnNext.promise;
@@ -374,9 +374,9 @@ describe("the runner the route uses", () => {
 		};
 		const next = testRunner();
 		try {
-			await s.n.world.reload("p4.server", context, await baseWith(old, root));
+			await s.n.world.reload("pi.server", context, await baseWith(old, root));
 			await listing.promise;
-			await s.n.world.reload("p4.server", context, await baseWith(next, root));
+			await s.n.world.reload("pi.server", context, await baseWith(next, root));
 			await eventually(
 				() => started,
 				(ids) => ids.includes(session),
@@ -404,11 +404,11 @@ describe("while no runner is contributed", () => {
 				return [];
 			},
 		};
-		await s.n.world.reload("p4.server", context, await baseWith(undefined, root));
+		await s.n.world.reload("pi.server", context, await baseWith(undefined, root));
 		await reported(session, 1, ids.epochMs(Date.now() - 1));
 		await settled();
 		assert.equal(calls.length, 0);
-		await s.n.world.reload("p4.server", context, await baseWith(next, root));
+		await s.n.world.reload("pi.server", context, await baseWith(next, root));
 		await eventually(
 			() => calls,
 			(seen) => seen.includes("start"),

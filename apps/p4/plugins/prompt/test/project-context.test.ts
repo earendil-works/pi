@@ -56,7 +56,7 @@ let folder: string;
 let home: string | undefined;
 
 beforeEach(async () => {
-	n = await kindServer({ name: "p4.prompt", root: ROOT, server: promptServer }, AgentsFilesKind, context);
+	n = await kindServer({ name: "pi.prompt", root: ROOT, server: promptServer }, AgentsFilesKind, context);
 	s1 = await n.workspace(S1);
 	folder = await realpath(await mkdtemp(join(tmpdir(), "p4-agents-files-")));
 	home = process.env.HOME;

@@ -1171,7 +1171,7 @@ describe("the local runner with the real worker", () => {
 			const db = new DatabaseSync(join(own.runtime.dataDir, "workers", "a", "store.sqlite"), { readOnly: true });
 			try {
 				const row = db
-					.prepare(`SELECT status FROM "p4.harness.durable:tasks" WHERE kind = ?`)
+					.prepare(`SELECT status FROM "pi.harness.durable:tasks" WHERE kind = ?`)
 					.get("p4-runner-test-joining.joining");
 				assert.deepEqual({ ...row }, { status: "pending" });
 			} finally {

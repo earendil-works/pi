@@ -5,8 +5,8 @@
 // every installed interface's owner and history), and the registries kinds and admissions meet in: `ThingKinds` (each
 // kind's data), `WorkspaceKinds` (each workspace kind's), `KindHooks` (their hooks), `ThingInterfaces` (each
 // interface's owner registration), `AccessHandles` (the store's index, decision 84) and `SignOuts` (the sign-in
-// plugin's); and the things plugin's workspace kinds `p4.things.pi` and
-// `p4.things.plain`.
+// plugin's); and the things plugin's workspace kinds `pi.things.pi` and
+// `pi.things.plain`.
 
 import { defineFacet, type KindName, keyedEntries, type TableItem } from "@earendil-works/p4/v1";
 import { serveGives } from "./admission.ts";

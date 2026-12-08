@@ -1,4 +1,4 @@
-// Each kind as this store last registered it (`p4.things.kind-forms`, a cached table): the form of its
+// Each kind as this store last registered it (`pi.things.kind-forms`, a cached table): the form of its
 // summary in use (`summaries.ts`) and a thing kind's ticks (its contract's version, whom each tick is for, the lowest
 // rung that has it, the ticks each gives, and whether a nearer thing of it overrides those above: what its rung table is
 // built from). Recorded by one commit for every kind whose row a registration finds otherwise (the store's registry
@@ -28,7 +28,7 @@ export type KindForm = {
 	readonly ticks: RecordedTicks | undefined;
 };
 
-/** A row of `p4.things.kind-forms` as the store puts it. */
+/** A row of `pi.things.kind-forms` as the store puts it. */
 export type KindFormRow = {
 	readonly kind: KindName;
 	readonly version: number;

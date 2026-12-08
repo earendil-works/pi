@@ -64,7 +64,7 @@ for (const [form, viewport] of [
 			});
 			try {
 				await w.thing("Kit", { kind: ids.kind("p4-test-agent-kit.kit") });
-				const chat = await w.workspace("Chat", w.pi, ids.kind("p4.sessions.session"));
+				const chat = await w.workspace("Chat", w.pi, ids.kind("pi.sessions.session"));
 				const agents = { kind: "agent", session: ids.session(chat) } as const;
 				await w.role(agents, "participant");
 				await w.probe("share");

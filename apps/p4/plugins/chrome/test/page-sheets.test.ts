@@ -176,7 +176,7 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 			// Pi held as `useWorkspace()` does (`""`): by the frame, with no app to reach, before the sheet opens.
 			const piHolds = async () =>
 				(await sentHolds(page)).filter(
-					({ contract, params }) => contract === "p4.things.workspace" && JSON.parse(params).workspace === "",
+					({ contract, params }) => contract === "pi.things.workspace" && JSON.parse(params).workspace === "",
 				).length;
 			await eventually(piHolds, (n) => n === 1);
 			await page.browser.click("[data-place]");

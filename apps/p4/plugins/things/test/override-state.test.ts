@@ -11,8 +11,8 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import type { ThingListRow } from "../lists.ts";
 import { overrideStateOf } from "../override-state.ts";
 
-const DEFAULTS = ids.kind("p4.sessions.defaults");
-const NOTES = ids.kind("p4.notes.notes");
+const DEFAULTS = ids.kind("pi.sessions.defaults");
+const NOTES = ids.kind("pi.notes.notes");
 
 /** A row of the place's things list: `from` null lives here. */
 function row(thing: string, from: string | null, extra: Partial<ThingListRow> = {}, kind: KindName = DEFAULTS) {

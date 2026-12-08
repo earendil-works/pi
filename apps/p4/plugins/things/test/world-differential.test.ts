@@ -77,8 +77,8 @@ const MAKE_KINDS: MakeKinds = [
 	{ name: Kit.name, agents: true, override: true },
 	{ name: Tools.name, agents: true },
 	{ name: "test.seeded", make: make("editor"), agents: true },
-	{ name: "p4.things.pi", agents: true, workspace: { leaf: false } },
-	{ name: "p4.things.plain", make: make("editor"), agents: true, workspace: { leaf: false } },
+	{ name: "pi.things.pi", agents: true, workspace: { leaf: false } },
+	{ name: "pi.things.plain", make: make("editor"), agents: true, workspace: { leaf: false } },
 	{ name: "test.leaf", make: make("editor"), agents: true, workspace: { leaf: true } },
 	{ name: TestArea.name, make: make("editor"), agents: true, workspace: { leaf: false } },
 	{ name: TestSession.name, make: make("editor"), agents: true, workspace: { leaf: true } },
@@ -88,10 +88,10 @@ const MAKE_KINDS: MakeKinds = [
 const THING_KINDS = [Board.name, Board.name, Defaults.name, Guide.name, Kit.name];
 
 /** The workspace kinds the writes make. */
-const WORKSPACE_KINDS = [ids.kind("p4.things.plain"), TestArea.name, TestSession.name];
+const WORKSPACE_KINDS = [ids.kind("pi.things.plain"), TestArea.name, TestSession.name];
 
 /** The workspace kinds the descendants holds select. */
-const DESCENDANT_KINDS: readonly KindName[] = [ids.kind("p4.things.plain"), TestArea.name, TestSession.name];
+const DESCENDANT_KINDS: readonly KindName[] = [ids.kind("pi.things.plain"), TestArea.name, TestSession.name];
 
 const ROLES: readonly (Role | "unset")[] = ["none", "viewer", "participant", "editor", "admin", "unset"];
 

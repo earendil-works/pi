@@ -6,9 +6,9 @@ import type { MachineId, SessionId, WorkspaceId } from "@earendil-works/p4/v1";
 import { plugin } from "@earendil-works/p4/v1/web";
 
 /** The plugin's names on the page: its side entry's part and its component tokens. */
-const filesWeb = plugin("p4.files");
+const filesWeb = plugin("pi.files");
 
-/** The Files pane's part in `SessionParts`: the address names it (`~side/p4.files.pane/…`). */
+/** The Files pane's part in `SessionParts`: the address names it (`~side/pi.files.pane/…`). */
 export const FILES_PANE = filesWeb.id("pane");
 
 /**

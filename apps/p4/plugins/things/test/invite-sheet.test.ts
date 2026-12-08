@@ -56,7 +56,7 @@ for (const [form, viewport] of [
 				await w.store((store, ctx) =>
 					store.make(
 						{
-							kind: ids.kind("p4.sessions.defaults"),
+							kind: ids.kind("pi.sessions.defaults"),
 							name: "Team defaults",
 							workspace: w.team,
 							input: { defaults: { model: null, location: null, shared: true, opensWith: null } },
@@ -255,7 +255,7 @@ for (const [form, viewport] of [
 				plugins: ["test/plugins/things-probe", "test/plugins/box-machine"],
 			});
 			try {
-				const chat = await w.workspace("Chat", w.team, ids.kind("p4.sessions.session"));
+				const chat = await w.workspace("Chat", w.team, ids.kind("pi.sessions.session"));
 				const kind = ids.kind("p4-test-box-machine.box");
 				await w.thing("Box", { workspace: chat, kind });
 				const idle = await w.thing("No work", { workspace: chat, kind });
