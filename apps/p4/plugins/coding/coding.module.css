@@ -47,8 +47,25 @@
 .titleLine {
 	display: flex;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
+	/* The rail's rows' gap between their icon column and the name. */
+	gap: var(--semantic-dimension-space-control-gap-large);
 	min-inline-size: 0;
+}
+
+/* The status mark's slot: the rail's icon column, so the name never moves as the mark changes. */
+.titleMark {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.titleMark > svg {
+	inline-size: 100%;
+	block-size: 100%;
 }
 
 .fill {

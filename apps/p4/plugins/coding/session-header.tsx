@@ -1,12 +1,23 @@
-// The session frame's header: on a phone the rail's ☰ first; the session's name and its status mark (from its row facts
-// in `info`; on a phone the chrome's menu, `ChromeMenu`, with ▾: the app's one bar), the gear (the session's settings sheet, in the app), the header items of `SessionParts` in plugin order,
-// then a toggle per side entry (its icon, named by its title, pressed while its tab shows): a press opens the side pane
-// on that tab, or closes the pane when the tab shows; last, on a phone, the chrome's menu icon. No model chip: the composer's pickers are the one place to see
-// and set the model.
+// The session frame's header: on a phone the rail's ☰ first; the session's name after its status mark in a slot of
+// its own, as the rail's rows have it (the icon column and its gap; an idle session its own icon, so the name never
+// moves), from its row facts in `info` (on a phone in the chrome's menu, `ChromeMenu`, with ▾: the app's one bar);
+// the gear (the session's settings sheet, in the app), the header items of `SessionParts` in plugin order, then a
+// toggle per side entry (its icon, named by its title, pressed while its tab shows): a press opens the side pane on
+// that tab, or closes the pane when the tab shows; last, on a phone, the chrome's menu icon. No model chip: the
+// composer's pickers are the one place to see and set the model.
 
 import { Heading, IconButton } from "@earendil-works/elanor-react";
 import type { SessionId, Workspace } from "@earendil-works/p4/v1";
-import { ChromeMenu, SessionMark, type ThingHold, useMessageText, useWatch } from "@earendil-works/p4/v1/web";
+import {
+	ChatBubbleIcon,
+	ChromeMenu,
+	markOf,
+	type RowStatus,
+	SessionMark,
+	type ThingHold,
+	useMessageText,
+	useWatch,
+} from "@earendil-works/p4/v1/web";
 import { RailButton } from "./app-frame.tsx";
 import styles from "./coding.module.css";
 import type { HeaderPart, SidePart } from "./session-parts.ts";
@@ -42,7 +53,7 @@ export function SessionHeader({
 			<ChromeMenu>
 				<span className={styles.titleLine}>
 					{info?.present === true ? (
-						<SessionMark row={{ attention: info.attention, summary: info.summary, marks: NO_MARKS }} />
+						<HeaderMark row={{ attention: info.attention, summary: info.summary }} />
 					) : null}
 					<Heading className={styles.title} level={2}>
 						{info?.name ?? ""}
@@ -70,5 +81,15 @@ export function SessionHeader({
 			))}
 			<ChromeMenu />
 		</div>
+	);
+}
+
+/** The session's status mark in the header's slot: the mark while it has one, else the session's own icon. */
+function HeaderMark({ row }: { readonly row: Omit<RowStatus, "marks"> }) {
+	const mark: RowStatus = { ...row, marks: NO_MARKS };
+	return (
+		<span className={styles.titleMark} data-coding-title-mark={markOf(mark)}>
+			{markOf(mark) === "idle" ? <ChatBubbleIcon /> : <SessionMark row={mark} />}
+		</span>
 	);
 }
