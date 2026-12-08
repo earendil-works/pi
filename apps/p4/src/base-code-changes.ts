@@ -30,8 +30,10 @@ export class BaseCodeChanges {
 	readonly #recorded = new Map<string, Map<string, string | undefined>>();
 	/** The bytes last compared at each named path and their code. */
 	readonly #seen = new Map<string, Hashed>();
-	/** The paths of the records still being hashed (each record's own set): such a path counts as changed. */
+	/** The real paths of the records still being hashed (each record's own set): such a path counts as changed. */
 	readonly #pending = new Set<ReadonlySet<string>>();
+	/** How many records still resolve their paths: while one does, every file counts as changed. */
+	#resolving = 0;
 	/** Counts the records hashed: a list named again compares again once one was added. */
 	#records = 0;
 	/** How the code of some bytes is hashed: `codeOf` (a test's own while it holds a record open). */
@@ -51,14 +53,29 @@ export class BaseCodeChanges {
 	 * calls `onRecorded` (the marks compare again). Its files count as changed until it is done, which the answer tells
 	 * (nothing waits for it but a test).
 	 */
-	record(inputs: BaseInputs, onRecorded: () => void): Promise<void> {
-		const paths = new Set(inputs.keys());
+	async record(inputs: BaseInputs, onRecorded: () => void): Promise<void> {
+		// Chord names real paths: the record is keyed so too, its paths resolved first (a file gone since the build has
+		// none; Chord names it, and nothing here keeps it out), every file counting as changed meanwhile.
+		this.#resolving++;
+		const record = new Map<string, string>();
+		try {
+			for (const [file, hash] of inputs) {
+				if (file.split(sep).includes("node_modules")) continue;
+				const path = await realpath(file).catch(() => undefined);
+				if (path !== undefined) record.set(path, hash);
+			}
+		} finally {
+			this.#resolving--;
+		}
+		const paths = new Set(record.keys());
 		this.#pending.add(paths);
-		return this.#record(inputs).finally(() => {
+		try {
+			await this.#record(record);
+		} finally {
 			this.#pending.delete(paths);
 			this.#records++;
 			onRecorded();
-		});
+		}
 	}
 
 	/**
@@ -71,18 +88,16 @@ export class BaseCodeChanges {
 		return changed;
 	}
 
-	/** Whether a record still being hashed names `path` (by the paths the record gives, as Chord names them). */
+	/** Whether a record still being hashed names real path `path`, or one still resolves its paths (it may). */
 	#hashing(path: string): boolean {
+		if (this.#resolving > 0) return true;
 		for (const paths of this.#pending) if (paths.has(path)) return true;
 		return false;
 	}
 
-	async #record(inputs: BaseInputs): Promise<void> {
-		for (const [file, hash] of inputs) {
-			if (file.split(sep).includes("node_modules")) continue;
-			const path = await realpath(file).catch(() => undefined);
-			// Gone since the build: Chord names it, and nothing here keeps it out.
-			if (path === undefined) continue;
+	/** Hashes `record`'s files (by real path, each its bytes' hash) while they are those bytes. */
+	async #record(record: ReadonlyMap<string, string>): Promise<void> {
+		for (const [path, hash] of record) {
 			const codes = this.#recorded.get(path) ?? new Map<string, string | undefined>();
 			this.#recorded.set(path, codes);
 			if (codes.has(hash)) continue;
