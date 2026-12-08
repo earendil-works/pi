@@ -334,9 +334,10 @@ export function testServer(options: TestServerOptions, context: Context): Promis
 /**
  * The process's build memo (Chord's `BuildMemo`, ERNDL-1586): the page base built by the process's first test server
  * serves every later one, for the life of the process. Its contract: a test process never edits the checkout (tests
- * edit copies); a developer's edit made during a run reaches the test processes started after it. One per test process
- * (the harness is never reloaded: module-level by design). None in a release: there the page's sources lie under
- * `node_modules`, which the exit check below does not read.
+ * edit copies). A developer's edit made during a run reaches the test processes started after it, and fails the ones
+ * then running whose base read the file (at their exit, by the check below: their results may come from the old base);
+ * rerun them. One per test process (the harness is never reloaded: module-level by design). None in a release: there
+ * the page's sources lie under `node_modules`, which the exit check below does not read.
  */
 const MEMO = INSTALLED ? undefined : new BuildMemo({ under: [resolve(ROOT, "..", "..")] });
 

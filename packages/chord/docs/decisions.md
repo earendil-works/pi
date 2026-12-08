@@ -5015,10 +5015,12 @@ process the base the first of them built.
   surface, for the key and the build alike: `NODE_OPTIONS` may change) and tsconfig. A request whose entry lies outside
   the memo's directories (`under`) is built every time. Nothing is checked before a reuse.
 - **A contract, not a validation:** the memo's directories (a checkout) do not change while the process runs. Tests
-  edit copies, never the checkout; a developer's edit made during a run reaches the test processes started after it.
-  A harness can enforce the contract cheaply: `changedInputs()` hashes the kept bases' recorded inputs again
-  (synchronously, for an `exit` listener; `node_modules` skipped: packages change by an install) and names those whose
-  bytes differ or that are gone. p4's harness fails the test process with them (497 files, ~10 ms per process).
+  edit copies, never the checkout. A harness can enforce the contract cheaply: `changedInputs()` hashes the kept
+  bases' recorded inputs again (synchronously, for an `exit` listener; `node_modules` skipped: packages change by an
+  install) and names those whose bytes differ or that are gone. p4's harness fails the test process with them (497
+  files, ~10 ms per process). So a developer's edit made during a run reaches the test processes started after it,
+  and fails the test processes then running whose kept base read the file (at their exit, though their tests passed:
+  their results may come from the old base); the person reruns them.
 - **Why no validation (the first build and three review rounds, each with stale bases a fresh build did not give):**
   - the first build, the build's record of its inputs: a tsconfig's `paths` edited, a link in a directory holding no
     input retargeted, a workspace relinked with no recorded `node_modules` input, a directory beside an input turned

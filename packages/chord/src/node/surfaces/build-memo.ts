@@ -1,11 +1,12 @@
 // A build memo for a test harness (ERNDL-1586; decision "A build memo for test harnesses"): a surface's base bundle
 // kept for the life of the process, by its request, for base entries under the directories the harness names. Its
 // contract, not a check: those directories (a checkout) do not change while the process runs. Tests edit copies,
-// never the checkout; an edit made there during a run (a developer's) reaches only the processes started after it.
-// The memo checks nothing before a reuse (three rounds of validating resolution each found another way esbuild
-// consults the file system unrecorded); `changedInputs` names the kept bases' inputs that changed since, for the
-// harness to fail loudly at its end. Production passes none: a server builds its base once per start. One build per
-// request at a time; failures never kept.
+// never the checkout. An edit made there during a run (a developer's) reaches the processes started after it, and
+// fails, at their end, the processes then running whose kept base read the file (their results may come from the old
+// base): `changedInputs` names it to their harness, which fails loudly; rerun them. The memo checks nothing before a
+// reuse (three rounds of validating resolution each found another way esbuild consults the file system unrecorded).
+// Production passes none: a server builds its base once per start. One build per request at a time; failures never
+// kept.
 
 import { readFileSync } from "node:fs";
 import { sep } from "node:path";
