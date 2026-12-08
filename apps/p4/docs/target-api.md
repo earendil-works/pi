@@ -4401,9 +4401,9 @@ const host = useViewHost();      // host.openTarget(target, face?): show another
 
 - **Each host keeps the piece where it lives:** the page host gives the app or the view drawing the main area the
   address's piece and maps `onPiece` onto the address (the same path, the app as the address names it or the view
-  pinned); Super Admin gives the
-  focused tab its piece from the address and an unfocused tab its stored piece (a `go` from an unfocused tab focuses it
-  and pushes; a `replace` only updates the stored piece); an app hands the view it hosts `route.inner`.
+  pinned); Super Admin gives the focused tab its piece from the address and an unfocused tab its stored piece (a `go`
+  from an unfocused tab focuses it and pushes; a `replace` only updates the stored piece); an app hands the view it
+  hosts `route.inner`.
 - **Another target:** `useViewHost().openTarget(target, face?)` asks the nearest view host. The page's host (one per
   page, the default with no provider above) navigates (a history entry) to the target's full path: a prefix of the shown
   path where the target's workspace is on it, at once; else the path `Locate` answers (one hold for the call, released
@@ -4802,9 +4802,8 @@ views above.
   present in is a button to its address; an inert one (above the reader's presence) is named but never clickable
   (workspace names on a reader's own path, section 8). While an app draws, a crumb names the app its move goes to
   (`appOfMove`, "Where a move inside an app goes": a picked app stays, `?pick=` kept, so a crumb never ends a pick; an
-  app a place opens with hands over); every
-  crumb while no app draws names no choice, so the page host picks what draws there. `openTarget` (section 21, "The
-  address") goes by the same rule.
+  app a place opens with hands over); every crumb while no app draws names no choice, so the page host picks what draws
+  there. `openTarget` (section 21, "The address") goes by the same rule.
 - **The app switcher** (`WorkspaceSwitcher { page }`) lists Home; then, under "Apps", every listed app in plugin order,
   named by its title; but, at home, not the app home resolves to (the install's default, else the first listed app in
   plugin order): there its entry would open the same address as Home. On a target it stays, opening the target's path
@@ -4889,8 +4888,7 @@ views above.
 - **The page's holds:** `pageHold(self, Hold)` (`/v1/web`) registers a component the frame renders for the page's life,
   outside every view, holding through `useHeld` so screens and pickers open without a fetch; a hold that throws is
   reported and renders nothing more. The chrome's own: `Me`, Pi (the switcher's "Pi settings") and the owner's
-  `p4.control.plugins`; the things plugin's: `DefaultApp`, so home
-  reads the install's default without a fetch.
+  `p4.control.plugins`; the things plugin's: `DefaultApp`, so home reads the install's default without a fetch.
 - **The type:** for now the page sets Elanor's UI font token (`--semantic-font-family-ui`) to Inter, served by the
   base at `/fonts/inter/` (a pinned package), a deliberate override of the pi brand's serif UI token until Elanor brings
   a sans; prose keeps the serif (`--semantic-font-family-prose`). A plugin's text set in the UI token, Elanor's

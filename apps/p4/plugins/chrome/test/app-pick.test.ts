@@ -59,7 +59,9 @@ async function openTarget(page: OpenedPage, id: string): Promise<void> {
 	await page.browser.click("[data-open-target]");
 }
 
-/** Waits for `app` drawing the page, named by the address as `choice` (`app` or `pick`), with its path ending at `id`. */
+/**
+ * Waits for `app` drawing the page, named by the address as `choice` (`app` or `pick`), with its path ending at `id`.
+ */
 async function drawn(page: OpenedPage, app: string, choice: "app" | "pick", id: string): Promise<void> {
 	await page.browser.wait(
 		`(({ dataset: d }) => d.choice === "${choice}" && d.path.endsWith("${id}"))(document.querySelector('[data-app="${app}"]') ?? { dataset: {} })`,

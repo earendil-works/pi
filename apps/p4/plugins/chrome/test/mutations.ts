@@ -852,8 +852,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1550 the address writes `?pick=`",
 		file: "src/api/v1/route.ts",
-		find: "return `${path}?pick=${face.app}`;",
-		replace: "return `${path}?app=${face.app}`;",
+		find: '\t\tcase "pick":\n',
+		replace: "",
 		tests: ["test/route.test.ts"],
 	},
 	{

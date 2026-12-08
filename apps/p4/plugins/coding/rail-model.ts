@@ -11,8 +11,9 @@
 //   itself if it is a place, else its levels (a session's own Opens with never read, held or not), else the coding app.
 //   There a level on the way that the frame holds, or that the tree is about to hold, whose Opens with isn't in yet
 //   gives no link yet (`undefined`), nor does a registry not in yet: a link given before would name the wrong app. A
-//   thing the reader only manages opens its Settings face. `linkOf` is the link's `href`, under the host's link base (`linkHref`). `opensIn` says which other app, and whether the row's own
-//   Opens with names it (the row then draws that app's icon).
+//   thing the reader only manages opens its Settings face. `linkOf` is the link's `href`, under the host's link base
+//   (`linkHref`). `opensIn` says which other app, and whether the row's own Opens with names it (the row then draws
+//   that app's icon).
 // - The row menu (`menu`): the base items by the roles rules, then the row kind's `CodingRailRows` actions and every
 //   `CodingRailActions` item that applies, by `order` (target §20's table). Ticks come from the frame's held
 //   `Workspace`s: a level row's own and its level's are held already while the tree shows them; any other the row

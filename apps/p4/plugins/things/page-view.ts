@@ -233,7 +233,9 @@ function decide(
 	}
 }
 
-/** Home's page: the picked app, the address replaced unless its `?app=` or `?pick=` names it; none: nothing, as it is. */
+/**
+ * Home's page: the picked app, the address replaced unless its `?app=` or `?pick=` names it; none: nothing, as it is.
+ */
 function fromHome(route: Extract<Route, { readonly kind: "home" }>, app: AppPick): Decided {
 	switch (app.kind) {
 		case "loading":

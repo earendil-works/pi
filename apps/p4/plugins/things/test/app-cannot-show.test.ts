@@ -3,7 +3,8 @@
 // place's name (a workspace's, a thing's), Open with its default replacing the address with the target's own view (the
 // one the page host resolves with no app named: `["replaceState"]`, so Back skips the screen that couldn't show it),
 // then the other apps as tiles, the drawing app's left out, a tile a push keeping the path with its app picked
-// (`?pick=`), Back returning; 48 px targets on a phone; also at the app's start, a place opening with it. Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// (`?pick=`), Back returning; 48 px targets on a phone; also at the app's start, a place opening with it. Desktop and
+// phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

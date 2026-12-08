@@ -1,13 +1,14 @@
 // The coding rail's model (`rail-model.ts`) over its fixtures (`fixtures/rail.ts`): levels (places by name, sessions
 // newest first; the root only with the tree hidden), things (here, then from above, each by name; the hidden ones
 // apart; loading), sections (by `order`, ties in plugin order; Places left out with the tree hidden), the switches,
-// folds, looks, links under Opens with and their `href` under the link base (the base's `appOfMove` over the row's levels: a place opening with another app
-// links there with its icon, the rows below it too, a nested place opening with the coding app again links back, a view
-// Opens with and an unregistered app give the coding app, the walk stops at the rail's root; picked from the switcher
-// (`?pick=`), every row stays in the coding app, linked at once, no level read; the icon read as the link is), the menu
-// table row by row (each item offered and not by its tick, Hide never on a shown override thing, Show on a hidden one,
-// nothing on an inert row, the root's own items, the plugins' items by order and `appliesTo`), `newIn` and
-// `settingsOf`, the blank rail, and its caches letting go of what the frame lets go of (GC).
+// folds, looks, links under Opens with and their `href` under the link base (the base's `appOfMove` over the row's
+// levels: a place opening with another app links there with its icon, the rows below it too, a nested place opening
+// with the coding app again links back, a view Opens with and an unregistered app give the coding app, the walk stops
+// at the rail's root; picked from the switcher (`?pick=`), every row stays in the coding app, linked at once, no level
+// read; the icon read as the link is), the menu table row by row (each item offered and not by its tick, Hide never on
+// a shown override thing, Show on a hidden one, nothing on an inert row, the root's own items, the plugins' items by
+// order and `appliesTo`), `newIn` and `settingsOf`, the blank rail, and its caches letting go of what the frame lets go
+// of (GC).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

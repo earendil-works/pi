@@ -2769,8 +2769,8 @@ builds it.
        telling a pick by the app's root alone (no root: picked), the build's first take: a move to a place opening
        with the picked app gave it a root, and the next move handed it over though nobody picked another; dropping
        `?app=` for the page to write the pick back (a push and a replace, hrefs not the destination).
-     - **The switcher:** Home, then every listed app in plugin order, named by its title (at home, not home's own);
-       the trigger names the drawing app by its title. It reads page-wide holds only. `DescendantsList` and its World view
+     - **The switcher:** Home, then every listed app in plugin order, named by its title (at home, not home's own); the
+       trigger names the drawing app by its title. It reads page-wide holds only. `DescendantsList` and its World view
        go with the reach (no unused public API kept).
      - **Super Admin is no app anyone picks** (Mario, 2026-12-08: "removing super admin app registration? includes the
        tile on the home screen"): `appView`'s `listed: false` leaves an app out of the switcher, the app tiles and
