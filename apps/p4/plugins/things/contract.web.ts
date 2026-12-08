@@ -24,7 +24,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { type OnPiece, plugin, type Target, useHost } from "@earendil-works/p4/v1/web";
-import { type ReactNode, useCallback, useState } from "react";
+import { type ComponentType, type ReactNode, useCallback, useState } from "react";
 import { type MakeFields, makeThrough } from "./held-make.ts";
 import type { AnyKind, ThingKind } from "./kind.ts";
 import type { ListKind } from "./lists-page.ts";
@@ -181,6 +181,32 @@ export type SheetFrameProps = {
  * (target §18). Its owner opens and closes it through `useSheet` and renders it while its sheet is open.
  */
 export const SheetFrame = thingsWeb.component<SheetFrameProps>("sheet-frame");
+
+/** What a row's sheet's rows get: its close, and the start of renaming its name in place (with `onRename`). */
+export type RowSheetControls = { readonly close: () => void; readonly rename: () => void };
+
+/** What a row's sheet shows: the row's icon, name and line; its rows; the line saying what its removal does. */
+export type RowSheetProps = {
+	readonly Icon: ComponentType;
+	readonly title: string;
+	readonly line: ReactNode;
+	readonly onClose: () => void;
+	/** The rows, given the sheet's controls (an action that is done closes it). */
+	readonly children: (controls: RowSheetControls) => ReactNode;
+	/** The muted line under the rows: what the removal does. */
+	readonly note?: ReactNode;
+	/** Renames the row's thing: the head's name becomes a field in place when the rows call `rename()`. */
+	readonly onRename?: (name: string, ctx: Context) => Promise<unknown>;
+	readonly data?: Readonly<Record<`data-${string}`, string>>;
+};
+
+/**
+ * A row's sheet (target §20, one rule for every row): tapping a row opens it, every action for the row in one place,
+ * its removal last in the danger colour; a bottom sheet sized to its content on a phone, a small modal on a wide
+ * viewport, its own history entry (it opens when it mounts; `onClose` once it ended). The rail's ⋯ on a phone and the
+ * Settings faces' rows draw it.
+ */
+export const RowSheet = thingsWeb.component<RowSheetProps>("row-sheet");
 
 /** A workspace, or a thing as seen from a workspace: what the generic Settings view shows. */
 export type SettingsTarget =

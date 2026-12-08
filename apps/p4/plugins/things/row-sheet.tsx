@@ -12,7 +12,7 @@
 
 import { Button, Drawer, IconButton, Modal } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";
-import { CloseIcon, useAction, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
+import { CloseIcon, type RowSheetProps, useAction, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
 import { type ComponentType, type KeyboardEvent, type ReactNode, useState } from "react";
 import { ActionError } from "./action-error.tsx";
 import { useDialog } from "./dialog.ts";
@@ -77,26 +77,8 @@ function SmallSheet({
 	);
 }
 
-/** What a row's rows get: the sheet's close, and the start of renaming its name in place (with `onRename`). */
-export type RowSheetControls = { readonly close: () => void; readonly rename: () => void };
-
-/** What a row's sheet shows (see the file's head). */
-export type RowSheetProps = {
-	readonly Icon: ComponentType;
-	readonly title: string;
-	readonly line: ReactNode;
-	readonly onClose: () => void;
-	/** The rows, given the sheet's controls (an action that is done closes it). */
-	readonly children: (controls: RowSheetControls) => ReactNode;
-	/** The muted line under the rows: what the removal does. */
-	readonly note?: ReactNode;
-	/** Renames the row's thing: the head's name becomes a field in place when the rows call `rename()`. */
-	readonly onRename?: (name: string, ctx: Context) => Promise<unknown>;
-	readonly data?: Data;
-};
-
-/** A row's sheet (see the file's head). */
-export function RowSheet({ Icon, title, line, onClose, children, note, onRename, data }: RowSheetProps) {
+/** A row's sheet (see the file's head; `/v1/web`'s `RowSheet` token draws this). */
+export function RowSheetView({ Icon, title, line, onClose, children, note, onRename, data }: RowSheetProps) {
 	const { t } = useMessages(messages);
 	// The name being typed; `undefined` while the title shows.
 	const [editing, setEditing] = useState<string | undefined>(undefined);

@@ -22,6 +22,7 @@ import {
 	RowHeading,
 	RowList,
 	RowNote,
+	RowSheet,
 	SheetFrame,
 	SmartToyIcon,
 	useAction,
@@ -46,7 +47,6 @@ import { page, RUNG_WORD } from "./page-messages.ts";
 import { usePartyLabel } from "./party-label.ts";
 import { PrivateSwitch } from "./private-switch.tsx";
 import { type RoleChoice, roleText } from "./role-menu.tsx";
-import { RowSheet } from "./row-sheet.tsx";
 import { RUNGS } from "./rungs.ts";
 import { labelsOf, targetOf, write } from "./share.ts";
 import { inheritedChoice, shareOrder } from "./share-order.ts";

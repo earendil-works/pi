@@ -18,6 +18,7 @@ import {
 	RowHeading,
 	RowList,
 	RowNote,
+	RowSheet,
 	useInviteLinks,
 	useMessages,
 	useViewHost,
@@ -26,7 +27,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import styles from "./link-rows.module.css";
 import { page, RUNG_WORD } from "./page-messages.ts";
-import { ConfirmSheet, RowSheet } from "./row-sheet.tsx";
+import { ConfirmSheet } from "./row-sheet.tsx";
 import type { ShareTicks } from "./share-ticks.ts";
 import { useSetterText } from "./share-why.tsx";
 
