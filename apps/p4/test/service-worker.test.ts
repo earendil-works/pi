@@ -1,14 +1,14 @@
-// p4's service worker (`src/web/public/sw.js`), its rules case by case, the real script in a scope of its own
+// p4's service worker (`src/web/public/sw.js`, p2's ported), its rules case by case, the real script in a scope of its own
 // (`test/worker-scope.ts`: in-memory caches, a network and a clock the case moves):
 // - an app page comes from the network; the kept page answers when the network fails or is slower than 3 s, and the
 //   network's page is still kept; with none kept a failure stays a network error;
 // - every app address (`/`, `/me`, `/-/…`, `/w/…`) is a page; sign-in links, plugin routes, the installable files,
 //   other paths, non-GET requests and other origins are the network's, untouched;
 // - only an app page (200, HTML, naming its base bundle) is kept;
-// - keeping a page keeps the files it names in its version's cache, each fetched once;
+// - keeping a page keeps the web surface's files it names in its version's cache, each fetched once;
 // - the web surface's files come from the cache first, a miss kept; the base hash is the network's;
 // - the caches of the newest two versions stay;
-// - the page's own stylesheets and fonts come from the network, kept; the kept copy when the network fails;
+// - the page's own stylesheets and fonts (p4 only) come from the network, the last copy kept; that copy offline;
 // - install keeps the page at once; activate claims the open pages.
 
 import assert from "node:assert/strict";
@@ -125,13 +125,7 @@ describe("what is kept", () => {
 		await opened("/");
 		assert.deepEqual(
 			keptIn(sw, "p4-app-bundle-v1"),
-			[
-				"/_chord/web/base.v1.css",
-				"/_chord/web/base.v1.js",
-				"/_chord/web/plugins.pv1.js",
-				"/fonts/inter/index.css",
-				"/tokens.css",
-			],
+			["/_chord/web/base.v1.css", "/_chord/web/base.v1.js", "/_chord/web/plugins.pv1.js"],
 			"the page's files kept in its version's cache",
 		);
 		const before = sw.fetched.length;
@@ -179,39 +173,26 @@ describe("the web surface's files", () => {
 	});
 });
 
-describe("the page's own stylesheets and fonts", () => {
-	it("come from the network, each kept; the kept copy when the network fails", async () => {
-		serving("v1");
-		await sw.install();
+describe("the page's own stylesheets and fonts (p4 only)", () => {
+	it("come from the network, the last copy kept; that copy when the network fails", async () => {
 		const font = "/fonts/inter/files/inter-latin-wght-normal.woff2";
 		sw.answer(font, file("font v1", "font/woff2"));
-		const online = sw.fetch(subresource(font, "font"));
-		assert.equal(await (await online.answer!).text(), "font v1");
-		await online.done;
+		await sw.fetch(subresource(font, "font")).done;
 		sw.answer(font, file("font v2", "font/woff2"));
 		const fresh = sw.fetch(subresource(font, "font"));
 		assert.equal(await (await fresh.answer!).text(), "font v2", "the network's first");
 		await fresh.done;
 		sw.fail(font);
-		sw.fail("/tokens.css");
 		assert.equal(
 			await (await sw.fetch(subresource(font, "font")).answer!).text(),
 			"font v2",
-			"the kept copy offline",
+			"the last copy offline",
 		);
+		sw.fail("/tokens.css");
 		assert.equal(
-			await (await sw.fetch(subresource("/tokens.css", "style")).answer!).text(),
-			":root {}",
-			"the kept tokens offline",
-		);
-	});
-
-	it("one never kept is a network error offline", async () => {
-		sw.fail("/fonts/elanor/commit-mono.css");
-		assert.equal(
-			(await sw.fetch(subresource("/fonts/elanor/commit-mono.css", "style")).answer!).type,
+			(await sw.fetch(subresource("/tokens.css", "style")).answer!).type,
 			"error",
-			"a network error, as without the worker",
+			"one never kept is a network error, as without the worker",
 		);
 	});
 });

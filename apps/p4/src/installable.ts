@@ -14,8 +14,11 @@ import type { PageAsset } from "./server.ts";
 /** Where the installable app's files are, in a checkout and in a release (`src/web` ships as source). */
 const PUBLIC = join(ROOT, "src", "web", "public");
 
-/** Home screens and browsers may keep the manifest and the icons for a day; a changed icon shows after that. */
-const A_DAY = "public, max-age=86400";
+/**
+ * How long a browser keeps the page's stable files (the fonts, the tokens, the manifest, the icons): a day; they change
+ * only with an update of p4, and a changed icon shows after that.
+ */
+export const A_DAY = "public, max-age=86400";
 
 /** A file of `PUBLIC` served at `path`, as `asset` says. */
 type InstallableFile = { readonly path: string; readonly file: string; readonly asset: Omit<PageAsset, "bytes"> };
@@ -71,7 +74,9 @@ export const INSTALLABLE_HEAD: readonly string[] = [
 
 /**
  * The CSP sources the installable app needs on the page: its manifest, and its service worker (`/sw.js`, outside the
- * web surface's script path). `'self'` for the worker widens nothing: only a script the page already runs registers one.
+ * web surface's script path). `worker-src 'self'` lets any script of this origin served with a JavaScript type run as a
+ * worker (before, workers fell back to `script-src`: the web surface's files and the nonce): a CSP source can't name
+ * one path without its origin, and registering one still takes a script the page runs.
  */
 export const INSTALLABLE_CSP: Readonly<Record<string, readonly string[]>> = {
 	"manifest-src": ["'self'"],

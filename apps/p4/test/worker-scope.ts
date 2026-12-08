@@ -136,6 +136,12 @@ export const file =
 	() =>
 		new Response(text, { headers: { "Content-Type": type } });
 
+/** `response` as a browser answers a fetch of its own origin (`type: "basic"`; Node's are "default"). */
+function basic(response: Response): Response {
+	Object.defineProperty(response, "type", { value: "basic" });
+	return response;
+}
+
 /** The worker's source. */
 const SOURCE = await readFile(new URL("../src/web/public/sw.js", import.meta.url), "utf8");
 
@@ -152,8 +158,8 @@ export function workerScope(): WorkerScope {
 		const answer = answers.get(path);
 		if (answer === undefined) return new Response("Not found", { status: 404 });
 		if (answer.kind === "fail") throw new TypeError("Failed to fetch");
-		if (answer.kind === "hold") return answer.waiting.promise;
-		return answer.make();
+		if (answer.kind === "hold") return basic(await answer.waiting.promise);
+		return basic(answer.make());
 	};
 	let claimed = false;
 	const scope: Record<string, unknown> = {

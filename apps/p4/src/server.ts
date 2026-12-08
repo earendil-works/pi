@@ -91,7 +91,7 @@ import { BaseRecords, type Bases, INSTALLED_BASES } from "./base-code.ts";
 import { CurrentWorkers } from "./current-workers.ts";
 import { openDataDir, openPrivateStore, privateDirectory, takeStaged } from "./files.ts";
 import { WEB_ENTRY } from "./install.ts";
-import { INSTALLABLE_CSP, INSTALLABLE_HEAD, installableFiles } from "./installable.ts";
+import { A_DAY, INSTALLABLE_CSP, INSTALLABLE_HEAD, installableFiles } from "./installable.ts";
 import { SignInLinks } from "./links.ts";
 import { type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
 import { ObservedPlugins } from "./observed-plugins.ts";
@@ -771,7 +771,7 @@ export async function pageAssets(): Promise<ReadonlyMap<string, PageAsset>> {
 		assets.set(path, {
 			mime,
 			bytes: await readFile(file),
-			cacheControl: "public, max-age=86400",
+			cacheControl: A_DAY,
 			disposition: "inline",
 		});
 	const elanor = dirname(require.resolve("@earendil-works/elanor-fonts/mallos-serif.css"));

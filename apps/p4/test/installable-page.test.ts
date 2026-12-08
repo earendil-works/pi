@@ -81,12 +81,13 @@ describe("the installable app in a browser", { skip: BROWSER_SKIP }, () => {
 		);
 		await page.server.stop(context);
 		await page.open("/me");
-		await page.browser.wait(`document.querySelector("[data-connection]")?.dataset.connection !== undefined`);
-		const shown = await page.browser.evaluate<{ readonly state: string; readonly visible: boolean }>(`(() => {
-			const chip = document.querySelector("[data-connection]");
-			return { state: chip.dataset.connection, visible: chip.checkVisibility({ visibilityProperty: true, opacityProperty: true }) };
-		})()`);
-		assert.notEqual(shown.state, "connected");
-		assert.equal(shown.visible, true, "the connection chip shows");
+		await page.browser.wait(`document.querySelector("[data-connection]")?.dataset.connection === "waiting"`);
+		assert.equal(
+			await page.browser.evaluate(
+				`document.querySelector("[data-connection]").checkVisibility({ visibilityProperty: true, opacityProperty: true })`,
+			),
+			true,
+			"the connection chip says offline",
+		);
 	});
 });
