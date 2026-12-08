@@ -106,7 +106,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/view-host.ts",
 		find: `window.navigation.addEventListener("currententrychange", left, { signal: stop.signal });`,
 		replace: "",
-		tests: ["plugins/things/test/view-host.test.ts", `${C}/test/rail-sections.test.ts`],
+		tests: ["plugins/things/test/view-host.test.ts"],
 	},
 	{
 		rule: "an app is kept for its target only at the address it drew",
@@ -424,20 +424,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: MODEL,
 	},
 	{
-		rule: "4b the tree switch hides Places",
-		file: `${C}/rail-model.ts`,
-		find: "sections: switches.showTree ? inputs.sections : inputs.sections.filter((s) => s.id !== PLACES_SECTION),",
-		replace: "sections: inputs.sections,",
-		tests: MODEL,
-	},
-	{
-		rule: "4b the rail is blank only with no plugin's section to take it",
-		file: `${C}/rail-model.ts`,
-		find: "blank: !switches.showTree && inputs.sections.every((s) => s.id === ACTIVE_SECTION || s.id === PLACES_SECTION),",
-		replace: "blank: !switches.showTree,",
-		tests: MODEL,
-	},
-	{
 		rule: "4b a dialog's late close leaves the next dialog open",
 		file: `${C}/open-dialog.ts`,
 		find: "return () => setDialog((open) => (open === which ? undefined : open));",
@@ -457,6 +443,21 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (at > rootIndex && sessionsOf(inputs.levels.get(row.path[at - 1]!)).has(workspace)) continue;",
 		replace: "",
 		tests: [`${C}/test/rail-view.test.ts`, `${C}/test/rail-model.test.ts`],
+	},
+	{
+		rule: "ERNDL-1592 a level lists its sessions, newest first, before its places",
+		file: `${C}/rail-model.ts`,
+		find: "rows: [...sessions, ...places].map(",
+		replace: "rows: [...places, ...sessions].map(",
+		tests: MODEL,
+	},
+	{
+		rule: "ERNDL-1592 a level's things come after its sessions and places",
+		file: `${C}/rail-sections.tsx`,
+		find: "\t\t\t\t{level.rows.map((row) => (\n\t\t\t\t\t<WorkspaceItem key={rowKey(row)} model={model} row={row} />\n\t\t\t\t))}\n\t\t\t\t{level.things === undefined ? null : <ThingRows model={model} things={level.things} />}\n",
+		replace:
+			"\t\t\t\t{level.things === undefined ? null : <ThingRows model={model} things={level.things} />}\n\t\t\t\t{level.rows.map((row) => (\n\t\t\t\t\t<WorkspaceItem key={rowKey(row)} model={model} row={row} />\n\t\t\t\t))}\n",
+		tests: [`${C}/test/rail-view.test.ts`],
 	},
 	{
 		rule: "4b a dialog keeps its row's menu open while it is",
@@ -534,13 +535,6 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "hide: may.hide && kinds[row.kind]?.override !== true",
 		replace: "hide: may.hide",
 		tests: SETTINGS_MODEL,
-	},
-	{
-		rule: "4b things only while the tree shows",
-		file: `${C}/rail-model.ts`,
-		find: "const showThings = switches.showTree && switches.showThings;",
-		replace: "const showThings = switches.showThings;",
-		tests: MODEL,
 	},
 	{
 		rule: "4b an app Opens with on the row's path picks its link",
@@ -786,13 +780,6 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'onClick={() => model.open(one.id, "push")}',
 		replace: 'onClick={() => model.open(one.id, "replace")}',
 		tests: [`${C}/test/settings-sheet.test.ts`],
-	},
-	{
-		rule: "4b the tree hidden holds no level's children",
-		file: `${C}/rail-data.tsx`,
-		find: "listChildren={switches.showTree}",
-		replace: "listChildren",
-		tests: [`${C}/test/rail-data.test.ts`],
 	},
 	{
 		rule: "4b a level's things are held only while it is expanded",

@@ -1,8 +1,10 @@
 // What "+ New" offers (`add-offers.ts`): `makes` as offers (narrowed to a kind or an interface; a kind the kinds view
 // doesn't know yet left out; an override kind reading "Override here" where one from above applies here, and
 // carrying the one in effect from above for its form, never a hidden one; the making table's rows 6, 7, 21 and 22); the
-// sheet's parts (Recommended in its order, then Places and Things apart, interface groups first, each part by title;
-// the search's words at word starts, folded, over both); the grouping's work linear in the offers.
+// sheet's parts (Recommended in its order, then Places and Things apart, each by title; in Things an interface with
+// more than one offered kind one row named by its heading, its kinds by title, one with a single kind that kind's row,
+// none in a sheet narrowed to one kind or interface; the search's words at word starts, folded, over both: a kind by
+// its own title, an interface's row by its heading); the grouping's work linear in the offers.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -39,24 +41,43 @@ describe("the sheet's parts", () => {
 		offer(SESSION, "sessions", "Session", "", "workspace"),
 	];
 
-	it("Recommended in its order, then Places and Things apart: interface groups first, each part by title", () => {
-		assert.deepEqual(offersOf(offers, [SESSION, NOTES, ids.kind("not.offered")], ""), {
+	/** The interfaces' headings, as the sheet names them. */
+	const heading = (name: KindName) => (name === MACHINE ? "Machine" : name);
+
+	it("Recommended in its order, then Places and Things apart, each by title: an interface of several one row", () => {
+		assert.deepEqual(offersOf(offers, [SESSION, NOTES, ids.kind("not.offered")], "", heading), {
 			recommended: [offers[6], offers[3]],
 			places: [offers[5], offers[6]],
 			things: [
-				{ kind: "interface", name: MACHINE, offers: [offers[2], offers[0], offers[1]] },
-				{ kind: "none", offers: [offers[4], offers[3]] },
+				{ kind: "offer", offer: offers[4] },
+				{ kind: "interface", name: MACHINE, title: "Machine", offers: [offers[2], offers[0], offers[1]] },
+				{ kind: "offer", offer: offers[3] },
 			],
 		});
 	});
 
-	it("filters Recommended and More alike by the search's words at word starts, folded", () => {
-		assert.deepEqual(offersOf(offers, [SESSION, NOTES], "s"), {
+	it("an interface with one offered kind is that kind's row; a narrowed sheet groups nothing", () => {
+		const one = [offers[0]!, offers[3]!];
+		assert.deepEqual(offersOf(one, [], "", heading).things, [
+			{ kind: "offer", offer: offers[3] },
+			{ kind: "offer", offer: offers[0] },
+		]);
+		assert.deepEqual(
+			offersOf(offers.slice(0, 3), [], "", undefined).things.map((choice) => choice.kind),
+			["offer", "offer", "offer"],
+		);
+	});
+
+	it("filters Recommended and More alike by the search's words: a kind by its own title, an interface by its heading", () => {
+		assert.deepEqual(offersOf(offers, [SESSION, NOTES], "s", heading), {
 			recommended: [offers[6]],
 			places: [offers[6]],
-			things: [{ kind: "interface", name: MACHINE, offers: [offers[0]] }],
+			things: [{ kind: "offer", offer: offers[0] }],
 		});
-		assert.deepEqual(offersOf(offers, [SESSION], "zzz"), { recommended: [], places: [], things: [] });
+		assert.deepEqual(offersOf(offers, [], "mach", heading).things, [
+			{ kind: "interface", name: MACHINE, title: "Machine", offers: [offers[2], offers[0], offers[1]] },
+		]);
+		assert.deepEqual(offersOf(offers, [SESSION], "zzz", heading), { recommended: [], places: [], things: [] });
 	});
 
 	it("sorts in work linear in the offers' titles: each title folded once, not per comparison", () => {
@@ -72,7 +93,7 @@ describe("the sheet's parts", () => {
 				}
 			} as typeof iterate;
 			try {
-				assert.equal(offersOf(many, [], "").things.length, 1);
+				assert.equal(offersOf(many, [], "", () => "Face").things.length, 1);
 			} finally {
 				Array.prototype[Symbol.iterator] = iterate;
 			}

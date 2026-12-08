@@ -69,7 +69,7 @@ export function AppFrame({
 						<Drawer.Backdrop />
 						<Drawer.Viewport>
 							<Drawer.Popup className={styles.drawer} data-coding-drawer="">
-								<Drawer.Title>{t("rail")}</Drawer.Title>
+								<Drawer.Title className={styles.drawerTitle}>{t("rail")}</Drawer.Title>
 								{rail}
 							</Drawer.Popup>
 						</Drawer.Viewport>

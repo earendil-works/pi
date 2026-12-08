@@ -1,11 +1,14 @@
 // `AddThing` (target §18): the add sheet, one history entry (Back closes it, whatever step it shows): Recommended here
 // (what `Recommended` names for the place's workspace kind and the app drawing the page, `recommended.ts`), then More,
-// everything `makes` offers, Places (workspace kinds) and Things (by interface, then the rest) apart, each row naming
-// its plugin and an override kind with one from above reading "Override here" (`add-offers.ts`, `offers-hold.tsx`);
-// one search field, bounded by the query's wire bound, filtering both. A pick shows the kind's make step in the same
-// sheet: its make form (`MakeProps`: the sheet's name field inside it, one Make; an override kind's form gets the thing
-// it overrides) or, for a kind without one, the name and Make; its back control returns to the list ("All kinds"), or
-// with `start` (opened on one kind's form: "+ New"'s menu, Override here) closes the sheet. Done, with `opens` what was
+// everything `makes` offers, Places (workspace kinds) and Things apart, each row naming its plugin and an override kind
+// with one from above reading "Override here"; in Things an interface implemented by more than one offered kind is one
+// row named by its heading ("Model provider"), whose pick lists its kinds as a step of its own, its back control
+// returning to the list (`add-offers.ts`, `offers-hold.tsx`); one search field, bounded by the query's wire bound,
+// filtering both and kept across the steps. A pick of a kind shows its make step in the same sheet: its make form
+// (`MakeProps`: the sheet's name field inside it, one Make; an override kind's form gets the thing it overrides) or,
+// for a kind without one, the name and Make; its back control returns to where it was picked (the list, "All kinds",
+// or the interface's step, its heading), or with `start` (opened on one kind's form: "+ New"'s menu, Override here)
+// closes the sheet. Done, with `opens` what was
 // made opens through the view host while the sheet is open (the page takes the sheet's entry, so Back lands where the
 // person was; a make answered after Back opens nothing), then `onAdded` gets it; without, the sheet closes and
 // `onAdded` gets it. The maker is Admin of what they made.
@@ -22,6 +25,7 @@ import {
 import {
 	type Action,
 	ArrowBackIcon,
+	ChevronRightIcon,
 	KindMake,
 	type ListKind,
 	SheetFrame,
@@ -38,7 +42,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, useRef, useState } from "react";
 import { ActionError } from "./action-error.tsx";
-import { type Offer, offersOf } from "./add-offers.ts";
+import { type Offer, offersOf, type ThingChoice } from "./add-offers.ts";
 import type { Added } from "./contract.web.ts";
 import { useDialog } from "./dialog.ts";
 import { ThingKindsView } from "./kinds-view.ts";
@@ -144,6 +148,10 @@ function Steps({
 	// The kind being made, kept as it was chosen: a `makes` that drops it meanwhile (another page made the one override
 	// thing here first) leaves the form and the make's refusal in place.
 	const [chosen, setChosen] = useState<Offer | undefined>(undefined);
+	// The interface row picked in More, its kinds the step shown (and the one a make step's back returns to).
+	const [group, setGroup] = useState<Extract<ThingChoice, { readonly kind: "interface" }> | undefined>(undefined);
+	// The search's words, kept across the steps.
+	const [query, setQuery] = useState("");
 	const offered = start === undefined ? undefined : offers?.find((each) => each.kind === start.kind);
 	// `start`'s kind is chosen once it is offered (`makes` and the kinds view come in a moment after the sheet).
 	const [started, setStarted] = useState(false);
@@ -155,9 +163,11 @@ function Steps({
 		return (
 			<MakeStep
 				back={
-					start === undefined
-						? { label: t("allKinds"), go: () => setChosen(undefined) }
-						: { label: t("cancel"), go: close }
+					start !== undefined
+						? { label: t("cancel"), go: close }
+						: group !== undefined
+							? { label: group.title, go: () => setChosen(undefined) }
+							: { label: t("allKinds"), go: () => setChosen(undefined) }
 				}
 				action={action}
 				held={made}
@@ -174,7 +184,18 @@ function Steps({
 		);
 	// Not offered yet (`makes` and the kinds view come a moment after the sheet), or not to this reader here.
 	if (start !== undefined) return offers === undefined ? null : <p className={styles.faded}>{t("notOffered")}</p>;
-	return <Choices kind={kind} offers={offers} onChoose={setChosen} workspace={workspace} />;
+	if (group !== undefined) return <GroupStep back={() => setGroup(undefined)} group={group} onChoose={setChosen} />;
+	return (
+		<Choices
+			kind={kind}
+			offers={offers}
+			onChoose={setChosen}
+			onGroup={setGroup}
+			query={query}
+			setQuery={setQuery}
+			workspace={workspace}
+		/>
+	);
 }
 
 /** The list: the search, Recommended here, then More (Places, Things), filtered by the search's words. */
@@ -182,17 +203,22 @@ function Choices({
 	workspace,
 	kind,
 	offers,
+	query,
+	setQuery,
 	onChoose,
+	onGroup,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly kind: ListKind | undefined;
 	readonly offers: readonly Offer[] | undefined;
+	readonly query: string;
+	readonly setQuery: (query: string) => void;
 	readonly onChoose: (offer: Offer) => void;
+	readonly onGroup: (group: Extract<ThingChoice, { readonly kind: "interface" }>) => void;
 }) {
 	const { t } = useMessages(page);
 	const text = useMessageText();
 	const narrow = useNarrowViewport();
-	const [query, setQuery] = useState("");
 	const recommended = useRecommended(workspace, kind);
 	// Read once for the list, not per row: each registry read is a subscription of its own.
 	const titles = useRegistry(PluginTitles);
@@ -201,7 +227,15 @@ function Choices({
 	const interfaces = useWatch(useHeld(ThingKindsView, {})?.interfaces);
 	// Shown once both are known: Recommended appearing later would move the rows under a pointer.
 	const known = offers !== undefined && recommended !== undefined;
-	const shown = offersOf(offers ?? [], recommended ?? [], query);
+	// An interface's heading, its owner's.
+	const headingFor = (name: KindName) =>
+		headings === undefined ? undefined : headingOf(headings, name, interfaces?.[name]?.plugin);
+	const titleOf = (name: KindName) => {
+		const heading = headingFor(name);
+		return heading === undefined ? name : text(heading.title);
+	};
+	// A sheet narrowed to one kind or interface groups nothing: its kinds are what was asked for.
+	const shown = offersOf(offers ?? [], recommended ?? [], query, kind === undefined ? titleOf : undefined);
 	const row = (offer: Offer) => {
 		const plugin = titles?.get(offer.plugin)?.title;
 		return (
@@ -248,29 +282,98 @@ function Choices({
 					{shown.things.length === 0 ? null : (
 						<Stack data-things-things="" gap="xSmall">
 							<Heading level={4}>{t("things")}</Heading>
-							{shown.things.map((group) => {
-								if (group.kind === "none")
-									return (
-										<ul className={styles.rows} key="">
-											{group.offers.map(row)}
-										</ul>
-									);
-								const heading =
-									headings === undefined
-										? undefined
-										: headingOf(headings, group.name, interfaces?.[group.name]?.plugin);
-								return (
-									<Stack data-things-interface={group.name} gap="xSmall" key={group.name}>
-										<Heading level={5}>{heading === undefined ? group.name : text(heading.title)}</Heading>
-										<ul className={styles.rows}>{group.offers.map(row)}</ul>
-									</Stack>
-								);
-							})}
+							<ul className={styles.rows}>
+								{shown.things.map((choice) =>
+									choice.kind === "offer" ? (
+										row(choice.offer)
+									) : (
+										<GroupRow
+											Icon={headingFor(choice.name)?.Icon ?? icon(choice.name)}
+											group={choice}
+											key={choice.name}
+											narrow={narrow}
+											onGroup={onGroup}
+										/>
+									),
+								)}
+							</ul>
 						</Stack>
 					)}
 				</Stack>
 			)}
 		</>
+	);
+}
+
+/** An interface implemented by more than one offered kind: its icon and heading; its pick shows its kinds' step. */
+function GroupRow({
+	group,
+	Icon,
+	narrow,
+	onGroup,
+}: {
+	readonly group: Extract<ThingChoice, { readonly kind: "interface" }>;
+	readonly Icon: ComponentType;
+	readonly narrow: boolean;
+	readonly onGroup: (group: Extract<ThingChoice, { readonly kind: "interface" }>) => void;
+}) {
+	return (
+		<li className={styles.row}>
+			<Button
+				className={styles.offer}
+				data-narrow={narrow ? "" : undefined}
+				data-things-interface={group.name}
+				hierarchy="tertiary"
+				iconEnd={<ChevronRightIcon />}
+				iconStart={<Icon />}
+				onClick={() => onGroup(group)}
+			>
+				<span className={styles.name}>{group.title}</span>
+			</Button>
+		</li>
+	);
+}
+
+/** An interface's step: its back control to the list, its heading, then its kinds by title, each naming its plugin. */
+function GroupStep({
+	group,
+	back,
+	onChoose,
+}: {
+	readonly group: Extract<ThingChoice, { readonly kind: "interface" }>;
+	readonly back: () => void;
+	readonly onChoose: (offer: Offer) => void;
+}) {
+	const { t } = useMessages(page);
+	const text = useMessageText();
+	const narrow = useNarrowViewport();
+	const titles = useRegistry(PluginTitles);
+	const icon = useKindIcon();
+	return (
+		<Stack data-things-interface-step={group.name} gap="medium">
+			<div>
+				<Button data-things-interface-back="" hierarchy="tertiary" iconStart={<ArrowBackIcon />} onClick={back}>
+					{t("allKinds")}
+				</Button>
+			</div>
+			<Heading level={4}>{group.title}</Heading>
+			<ul className={styles.rows}>
+				{group.offers.map((offer) => {
+					const plugin = titles?.get(offer.plugin)?.title;
+					return (
+						<OfferRow
+							Icon={icon(offer.kind)}
+							key={offer.kind}
+							label={offerLabel(offer, t)}
+							narrow={narrow}
+							offer={offer}
+							onChoose={onChoose}
+							plugin={plugin === undefined ? undefined : text(plugin)}
+						/>
+					);
+				})}
+			</ul>
+		</Stack>
 	);
 }
 

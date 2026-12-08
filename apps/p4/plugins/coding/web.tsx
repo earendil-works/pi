@@ -2,7 +2,7 @@
 // `ProjectView`); the coding app, a global app (`appView` with no root; Pi opens with it from the plugin's starter
 // pass), its piece `codingRoute`; the app's own registries (`CodingRailSections`, `CodingRailRows`,
 // `CodingRailActions`, `CodingSettings`), composed (`registries.ts`), with the plugin's own
-// contributions: Active and Places in the rail, the session rows' look; the default views of the rail and the settings
+// contributions: Places in the rail (no title), the session rows' look; the default views of the rail and the settings
 // sheet as the four component tokens' implementations; what "+ New" recommends; its texts.
 
 import { defineFacet, NotesKind, Pi, Plain, SessionWorkspace, Translations } from "@earendil-works/p4/v1";
@@ -34,7 +34,7 @@ import { codingPlugin } from "./plugin.ts";
 import { ProjectMake } from "./project-make.tsx";
 import { ProjectScreen } from "./project-screen.tsx";
 import { RailRowViewImpl } from "./rail-row-view.tsx";
-import { ActiveSection, PlacesSection } from "./rail-sections.tsx";
+import { PlacesSection } from "./rail-sections.tsx";
 import { RailViewImpl } from "./rail-view.tsx";
 import { composeActions, composeRows, composeSections, composeSettings } from "./registries.ts";
 import { SessionMarkIcon, SessionTime } from "./session-rows.tsx";
@@ -60,11 +60,7 @@ export default defineFacet((host, self) => {
 		View: CodingAppView,
 		route: codingRoute,
 	});
-	self.contribute(CodingRailSections, [
-		// Active draws its own heading: none while there are no active sessions.
-		{ id: codingPlugin.id("active"), order: 10, Section: ActiveSection },
-		{ id: codingPlugin.id("places"), title: messages.message("places"), order: 50, Section: PlacesSection },
-	]);
+	self.contribute(CodingRailSections, [{ id: codingPlugin.id("places"), order: 50, Section: PlacesSection }]);
 	self.contribute(CodingRailRows, [{ kind: SessionWorkspace.name, Icon: SessionMarkIcon, Line: SessionTime }]);
 	self.contribute(Components, [
 		componentOf(RailView, RailViewImpl),

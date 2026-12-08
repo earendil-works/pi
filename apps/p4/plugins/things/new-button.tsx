@@ -1,7 +1,8 @@
 // `NewButton` (target §18): "+ New" at a place, offered while its `makes` offers the reader anything (a sheet open when
-// it empties stays, with its draft; its Make waits for the make tick). On a desktop (from 48rem of the viewport) a menu
-// of what is recommended there (a pick opens the add sheet on that kind's make form) and More… (the sheet on its list);
-// with nothing recommended, the sheet at once (no one-item menu). On a phone the sheet at once, a full-screen drawer.
+// it empties stays, with its draft; its Make waits for the make tick). The labelled button on a desktop (from 48rem of
+// the viewport): a menu of what is recommended there (a pick opens the add sheet on that kind's make form) and More…
+// (the sheet on its list); with nothing recommended, the sheet at once (no one-item menu). On a phone, and as the icon
+// ("+"), the sheet at once (Recommended first), on a phone a full-screen drawer.
 // Closed, it holds only the place and its `makes`: the offers (and with an override kind in `makes`, the place's things
 // list) are held by the open menu and the sheet. The menu closes on Back and Forward (`usePopup`); the sheet is one
 // history entry. `look` "button" (labelled New) or "icon" (a "+" for a row: the rail's levels); with `opens` what was
@@ -91,10 +92,12 @@ function Opener({
 	const recommended = useRecommended(workspace, kind);
 	const held = useWorkspace(workspace);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	// The icon, and any look on a phone, open the sheet; the labelled button on a desktop its menu, when it has picks.
+	const sheetAtOnce = look === "icon" || narrow;
 	// Drawn once what it offers is known, so a click never opens the sheet where the menu was about to be.
-	if (info === undefined || recommended === undefined) return null;
+	if (info === undefined || (!sheetAtOnce && recommended === undefined)) return null;
 	const label = t("newIn", info.name);
-	if (narrow || recommended.length === 0)
+	if (sheetAtOnce || recommended === undefined || recommended.length === 0)
 		return (
 			<TriggerLook
 				label={label}

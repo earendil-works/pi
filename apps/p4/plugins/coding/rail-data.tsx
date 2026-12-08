@@ -1,15 +1,15 @@
 // The rail's data, held by the app's frame for the app's whole life (target §20, "An app holds what its persistent
 // chrome shows"), and the rail's model over it (`useRailModel`, `railModelOf`). The frame holds: the root's `Workspace`
-// and, while the tree shows, every level row's below it, with that level's `children` watched (so followed) only while
-// it is expanded (an inert level always: its children are the way to the reader's places), a folded one's not at all;
-// with things on, each expanded present level's management listing, and an expanded session's `Workspace` and listing;
-// `ThingKindsView` while things show; the Active Selection on the app's own screen; while a row's menu, or a dialog it
-// opened, is open: the `Workspace`s its items need that no level holds (the row's own, its level's or its parent's: a
-// session, a row a plugin's section draws below a folded or hidden level) and `ThingKindsView` for a thing row; and
-// each plugin section's `Hold`. The rail, on the desktop's sidebar or in the phone's drawer, only renders from the
-// model (`useRail`), so closing and reopening the drawer sends nothing. Holders are components that render nothing but
-// nested holders, each publishing what it holds into the frame's maps. Expansion is page state: a level on the
-// address's path opens when the path first reaches it, then only the person's folds and expansions decide.
+// and every level row's below it, with that level's `children` watched (so followed) only while it is expanded (an
+// inert level always: its children are the way to the reader's places), a folded one's not at all; with things on, each
+// expanded present level's management listing, and an expanded session's `Workspace` and listing; `ThingKindsView`
+// while things show; while a row's menu, or a dialog it opened, is open: the `Workspace`s its items need that no level
+// holds (the row's own, its level's or its parent's: a session, a row a plugin's section draws below a folded level)
+// and `ThingKindsView` for a thing row; and each plugin section's `Hold`. The rail, on the desktop's sidebar or in the
+// phone's drawer, only renders from the model (`useRail`), so closing and reopening the drawer sends nothing. Holders
+// are components that render nothing but nested holders, each publishing what it holds into the frame's maps. Expansion
+// is page state: a level on the address's path opens when the path first reaches it, then only the person's folds and
+// expansions decide.
 
 import {
 	forbidden,
@@ -34,7 +34,6 @@ import {
 	useManagedThings,
 	useNames,
 	useRegistry,
-	useSelection,
 	useWatch,
 	useWorkspace,
 	type WholeHold,
@@ -59,7 +58,6 @@ import {
 	type RailRow,
 } from "./contract.web.ts";
 import { messages } from "./messages.ts";
-import { codingPlugin } from "./plugin.ts";
 import {
 	type HeldLevel,
 	type LevelMay,
@@ -70,7 +68,6 @@ import {
 	railModelOf,
 } from "./rail-model.ts";
 import { useRailSwitches } from "./rail-switches.ts";
-import { ActiveSessions } from "./views.ts";
 
 /** The frame's rail model (see the file's head). */
 const RailContext = createContext<RailModel | undefined>(undefined);
@@ -111,9 +108,6 @@ type Publish = (workspace: WorkspaceId, held: Held | undefined) => void;
 /** Publishes a level's things listing (`undefined`: no longer held). */
 type PublishThings = (workspace: WorkspaceId, things: WholeHold<ManagedRow> | undefined) => void;
 
-/** The screen the app's frame keeps its paged lists under. */
-const APP_SCREEN = codingPlugin.id("app");
-
 /**
  * Gathers the rail's inputs at the frame (`root`, the address's `path` and `focus`) and computes its model; `holds` is
  * what the frame renders to hold them.
@@ -152,8 +146,6 @@ export function useRailModel(
 		(workspace, held) => setMenuHeld((before) => updated(before, workspace, held)),
 		[],
 	);
-	// The app's own screen, not the history entry's: one list for the app's whole life, across its navigations.
-	const active = useSelection(ActiveSessions, { workspace: root, screen: APP_SCREEN });
 	const sections = useRegistry(CodingRailSections) ?? NO_SECTIONS;
 	const rows = useRegistry(CodingRailRows) ?? NO_ROWS;
 	const actions = useRegistry(CodingRailActions) ?? NO_ACTIONS;
@@ -161,7 +153,7 @@ export function useRailModel(
 	const iconOf = useKindIcon();
 	const names = useNames();
 	const linkHref = useLinkHref();
-	const showThings = switches.showTree && switches.showThings;
+	const { showThings } = switches;
 	// The kinds' `override` decide a thing row's Hide: held while things show, or a thing row's menu is open.
 	const kinds = useWatch(useHeld(ThingKindsView, showThings || menuRow?.kind === "thing" ? {} : undefined)?.kinds);
 	// The references the rail's calls go through, read when a call is made (the latest, not a render's).
@@ -228,7 +220,6 @@ export function useRailModel(
 				levels: heldLevels,
 				expanded,
 				selected,
-				active,
 				menuLevels,
 				act,
 			}),
@@ -245,7 +236,6 @@ export function useRailModel(
 			heldLevels,
 			expanded,
 			selected,
-			active,
 			menuLevels,
 			act,
 		],
@@ -263,7 +253,7 @@ export function useRailModel(
 		<>
 			<LevelHolder
 				expanded={expanded}
-				listChildren={switches.showTree}
+				listChildren
 				listThings={showThings}
 				path={rootPath}
 				publish={publish}

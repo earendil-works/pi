@@ -1,13 +1,14 @@
 // The add sheet (`add-thing.tsx`) and "+ New" (`new-button.tsx`) in a browser, on the real store: the sheet offers what
 // `makes` offers (notes, for an Editor), filtered by the search; the make answered through `onAdded` and the sheet
 // closed, its maker's Admin row on the new thing; a paste past the search's wire bound stops at it; Back closes the
-// sheet first; an `onAdded` navigating to the thing made stays there. "+ New" in Team (a plain workspace): on a desktop
-// a menu of Recommended here (notes, session, plain workspace, in plugin order) and More… (the browser's Back closes
-// it as it goes back), drawn once what it offers is known; a pick on
-// its make form (Cancel closes), More… on the list (Recommended, Places, Things; the make step's All kinds back to
-// it); on a phone the drawer at once; a refusal shown above Make, the name kept; `opens`: what was made opens in the
-// sheet's entry (Back lands where the person was), a make answered after Back opens nothing; nothing offered to a
-// reader whose `makes` is empty. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// sheet first; an `onAdded` navigating to the thing made stays there; More lists the model providers as one row, its
+// kinds a step of their own (back to the list, a kind's make step back to the step), the search finding a kind by name.
+// "+ New" in Team (a plain workspace): on a desktop a menu of Recommended here (notes, session, plain workspace, in
+// plugin order) and More… (the browser's Back closes it as it goes back), drawn once what it offers is known; a pick on
+// its make form (Cancel closes), More… on the list (Recommended, Places, Things; the make step's All kinds back to it);
+// on a phone the drawer at once; a refusal shown above Make, the name kept; `opens`: what was made opens in the sheet's
+// entry (Back lands where the person was), a make answered after Back opens nothing; nothing offered to a reader whose
+// `makes` is empty. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -53,6 +54,43 @@ describe("the add dialog", { skip: BROWSER_SKIP }, () => {
 			await w.close();
 		}
 	});
+
+	// Mario, 2026-12-08: More listed every model provider kind as its own row.
+	for (const viewport of [undefined, PHONE]) {
+		const form = viewport === undefined ? "desktop" : "phone";
+		it(`More lists an interface of several kinds as one row; its kinds a step; each step's back returns (${form})`, async () => {
+			const w = await pageWorld(viewport === undefined ? {} : { viewport });
+			try {
+				const { browser } = w.page;
+				await w.probe("add");
+				const row = `[data-things-things] [data-things-interface="${PROVIDER}"]`;
+				await w.shows(row);
+				assert.equal(await browser.text(row), "Model providers");
+				// Its kinds are no rows of their own in More.
+				assert.ok(await w.gone(`[data-things-things] [data-things-make="${ANTHROPIC}"]`));
+				await browser.click(row);
+				const step = `[data-things-interface-step="${PROVIDER}"]`;
+				await w.shows(`${step} [data-things-make="${ANTHROPIC}"]`);
+				assert.ok((await listed(w, step, "data-things-make")).length > 1);
+				await browser.click(`${step} [data-things-make="${ANTHROPIC}"]`);
+				await w.shows(`[data-things-make-step="${ANTHROPIC}"]`);
+				assert.equal(await browser.text("[data-things-make-back]"), "Model providers");
+				await browser.click("[data-things-make-back]");
+				await w.shows(step);
+				await browser.click("[data-things-interface-back]");
+				await w.shows(row);
+				// The search still finds a kind by its own name.
+				await browser.type("[data-things-add-query]", "anthropic");
+				await w.shows(`[data-things-things] [data-things-make="${ANTHROPIC}"]`);
+				// Back closes the sheet whatever step it shows.
+				await browser.back();
+				await browser.wait(`document.querySelector("[data-things-add-thing]") === null`);
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
 
 	it("a paste past the search's wire bound stops at it: the dialog stays usable, nothing refused", async () => {
 		const w = await pageWorld();
@@ -120,6 +158,8 @@ const NOTES = "p4.notes.notes";
 const SESSION = "p4.sessions.session";
 const PLAIN = "p4.things.plain";
 const DEFAULTS = "p4.sessions.defaults";
+const PROVIDER = "p4.providers.model-provider";
+const ANTHROPIC = "p4.providers.anthropic";
 
 /** The kinds a part of the open sheet or menu lists, in order (`part`: its selector). */
 function listed(w: PageWorld, part: string, attribute: string): Promise<readonly string[]> {
@@ -178,7 +218,7 @@ describe("+ New", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("desktop: More… lists Recommended, then Places and Things apart; All kinds goes back; one search over both", async () => {
+	it("desktop: More… lists Recommended, then Places and Things apart; All kinds goes back; one search over both, kept", async () => {
 		const w = await pageWorld();
 		try {
 			const { browser } = w.page;
@@ -203,9 +243,11 @@ describe("+ New", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await browser.text("[data-things-make-back]"), "All kinds");
 			await browser.click("[data-things-make-back]");
 			await w.shows("[data-things-make-choices]");
+			// The search kept across the steps.
+			assert.equal(await browser.evaluate(`document.querySelector("[data-things-add-query]").value`), "ses");
 			// Back closes the sheet whatever step it shows.
-			await browser.click(`[data-things-recommended] [data-things-make="${NOTES}"]`);
-			await w.shows(`[data-things-make-step="${NOTES}"]`);
+			await browser.click(`[data-things-recommended] [data-things-make="${SESSION}"]`);
+			await w.shows(`[data-things-make-step="${SESSION}"]`);
 			await browser.back();
 			await browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
 			assert.deepEqual(browser.errors, []);

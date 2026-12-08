@@ -2,19 +2,17 @@
 // fold (a present place, or with things on a present session), its icon (its kind's `CodingRailRows` look, else the
 // kind's own), its name as a link (`hrefOf`: a plain click navigates, a modified or middle click is the browser's), the
 // app it opens in when its own Opens with names another app ("Opens in <App>"), its line, and on hover or focus ⚙
-// (Settings) and "+" ("+ New" there, what it made opening in the app); an inert row is its name alone. A thing row: its
-// icon, its name as a link, a lock on a fixed one, greyed with where it comes from when it comes from above. Every row
-// has its menu (`rail-menu.tsx`). The model's derived values go to a memoized line, so a model computed again for
-// another row's change renders this row's line only for its own.
+// (Settings) and "+" (the add sheet there, what it made opening in the app); an inert row is its name alone. A thing
+// row: its icon, its name as a link, greyed when it comes from above (no mark of a fixed one or of where it comes from:
+// its menu and its Settings face say so). Every row has its menu (`rail-menu.tsx`). The model's derived values go to a
+// memoized line, so a model computed again for another row's change renders this row's line only for its own.
 
 import { IconButton, SideNavigation, Tooltip } from "@earendil-works/elanor-react";
 import type { MessageData } from "@earendil-works/p4/v1";
 import {
 	ExpandLessIcon,
 	ExpandMoreIcon,
-	FromLabel,
 	followLink,
-	LockIcon,
 	NewButton,
 	SettingsIcon,
 	useLinkHref,
@@ -126,16 +124,6 @@ const RowLine = memo(function RowLine({
 			>
 				<span className={styles.name}>{row.name}</span>
 			</SideNavigation.Link>
-			{row.kind === "thing" && row.fixed ? (
-				<span aria-label={t("fixed")} className={styles.mark} data-coding-fixed="" role="img" title={t("fixed")}>
-					<LockIcon />
-				</span>
-			) : null}
-			{row.kind === "thing" && row.from !== null ? (
-				<span className={styles.from}>
-					<FromLabel from={row.from} />
-				</span>
-			) : null}
 			{AppIcon === undefined || appTitle === undefined ? null : (
 				<OpensIn Icon={AppIcon} label={t("opensIn", text(appTitle))} />
 			)}

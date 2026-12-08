@@ -1,9 +1,10 @@
 // What "+ New" offers (target §18): the kinds `makes` offers the reader here, Recommended here first (`Recommended`, in
-// its order), then More: Places (workspace kinds) and Things apart, things grouped by the interface they implement
-// (the owner's heading, interfaces by name) before the kinds implementing none; inside a part by title, each row naming
-// its plugin. An `override` kind reads "Override here" where one from above applies here, and carries that one for its
-// make form's prefill. Filtered on the page by the search field's words (each
-// starting a word of the folded title), Recommended and More alike. Pure: the sheet hands it titles already in the
+// its order), then More: Places (workspace kinds) and Things apart, each by title. In Things an interface implemented
+// by more than one offered kind is one row, named by its heading ("Model provider"), its kinds picked in a second step;
+// every other kind is its own row, naming its plugin. An `override` kind reads "Override here" where one from above
+// applies here, and carries that one for its make form's prefill. Filtered on the page by the search field's words
+// (each starting a word of the folded title), Recommended and More alike: with words, a kind matching by its own title
+// is its own row, an interface's row shows where its heading matches. Pure: the sheet hands it titles already in the
 // reader's language.
 
 import type { KindName, PluginName, ThingId } from "@earendil-works/p4/v1";
@@ -29,16 +30,19 @@ export type Offer = {
 	readonly overriding: boolean;
 };
 
-/** More's things: an interface's kinds under its heading, or the kinds implementing none. */
-export type OfferGroup =
-	| { readonly kind: "interface"; readonly name: KindName; readonly offers: readonly Offer[] }
-	| { readonly kind: "none"; readonly offers: readonly Offer[] };
+/**
+ * A row of More's things: one kind, or an interface implemented by more than one offered kind (`title`: its heading),
+ * whose kinds (by title) a second step lists.
+ */
+export type ThingChoice =
+	| { readonly kind: "offer"; readonly offer: Offer }
+	| { readonly kind: "interface"; readonly name: KindName; readonly title: string; readonly offers: readonly Offer[] };
 
 /** What the sheet lists: Recommended here, then More's places and things. */
 export type Offered = {
 	readonly recommended: readonly Offer[];
 	readonly places: readonly Offer[];
-	readonly things: readonly OfferGroup[];
+	readonly things: readonly ThingChoice[];
 };
 
 /** The kinds view's records the offers read: each kind's and workspace kind's data, by name. */
@@ -93,34 +97,44 @@ export function offersFrom(
 const NO_ACTIONS = { move: false, hide: false };
 
 /**
- * What the sheet shows for `query`: the offers `recommended` names, in its order, then every offer as More (places,
- * then things by interface, then the rest), each part by title; only offers whose title matches `query`.
+ * What the sheet shows for `query`: the offers `recommended` names, in its order, then More: the places, then the
+ * things (see the file's head), each part by title; `interfaceTitle` names an interface's row (its heading), and without
+ * it (a sheet narrowed to one kind or interface) every kind is its own row.
  */
-export function offersOf(offers: readonly Offer[], recommended: readonly KindName[], query: string): Offered {
+export function offersOf(
+	offers: readonly Offer[],
+	recommended: readonly KindName[],
+	query: string,
+	interfaceTitle: ((name: KindName) => string) | undefined,
+): Offered {
 	const words = wordsOf(query);
 	// Each title folded once, not per comparison.
-	const shown = offers
-		.filter((offer) => matches(offer.title, words))
+	const sorted = offers
 		.map((offer) => ({ offer, key: foldName(offer.title) }))
 		.sort((a, b) => compare(a.key, b.key))
 		.map(({ offer }) => offer);
+	const shown = sorted.filter((offer) => matches(offer.title, words));
 	const byKind = new Map(shown.map((offer) => [offer.kind, offer]));
+	// Every offered kind of an interface, the search aside: the interface's row and its step list them all.
 	const byInterface = new Map<KindName, Offer[]>();
-	const places: Offer[] = [];
-	const alone: Offer[] = [];
-	for (const offer of shown) {
-		if (offer.makes === "workspace") places.push(offer);
-		else if (offer.implements === "") alone.push(offer);
-		else appended(byInterface, offer.implements, offer);
+	const things: { readonly choice: ThingChoice; readonly key: string }[] = [];
+	if (interfaceTitle !== undefined) {
+		for (const offer of sorted)
+			if (offer.makes === "thing" && offer.implements !== "") appended(byInterface, offer.implements, offer);
+		for (const [name, group] of byInterface) {
+			const title = interfaceTitle(name);
+			if (group.length > 1 && matches(title, words))
+				things.push({ choice: { kind: "interface", name, title, offers: group }, key: foldName(title) });
+		}
 	}
-	const interfaces = [...byInterface].sort(([a], [b]) => compare(a, b));
+	const grouped = (offer: Offer) => (byInterface.get(offer.implements)?.length ?? 0) > 1;
+	for (const offer of shown)
+		if (offer.makes === "thing" && (words.length > 0 || !grouped(offer)))
+			things.push({ choice: { kind: "offer", offer }, key: foldName(offer.title) });
 	return {
 		recommended: recommended.flatMap((kind) => byKind.get(kind) ?? []),
-		places,
-		things: [
-			...interfaces.map(([name, group]): OfferGroup => ({ kind: "interface", name, offers: group })),
-			...(alone.length === 0 ? [] : [{ kind: "none", offers: alone } as const]),
-		],
+		places: shown.filter((offer) => offer.makes === "workspace"),
+		things: things.sort((a, b) => compare(a.key, b.key)).map(({ choice }) => choice),
 	};
 }
 

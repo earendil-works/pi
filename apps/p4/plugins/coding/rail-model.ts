@@ -1,21 +1,22 @@
 // The coding rail's headless model (target §20, "The rail"): every rule the rail draws by, as a pure function of what
 // the app's frame holds (`rail-data.tsx`), so a redesign replaces views and CSS only, and each rule is one test over
 // the fixtures (`fixtures/rail.ts`). No React, no markup, no reads: the inputs are plain data and callbacks.
-// - Sections: `CodingRailSections` as composed, the coding plugin's Places left out while the tree is hidden.
-// - Levels: a held level's places (by name) and sessions (newest activity first); with things on, its things (living
-//   here, then from above, each by name; the hidden ones, a Hide holder's only, apart, folded by the view).
-// - Links (`hrefOf`): a row's full path with `?app=`: the coding app, or the other registered app the nearest app
-//   Opens with on the row's path names (the row itself if it is a place, else its levels upward, a session's own never
-//   read, held or not; the walk stops at the rail's root; a view Opens with passes; an unregistered app gives the
-//   coding app). A level on the way that the frame holds, or that the tree is about to hold, whose Opens with isn't in
-//   yet gives no link yet (`undefined`): a link given before would name the wrong app. A thing the reader only manages
+// - Sections: `CodingRailSections` as composed.
+// - Levels: a held level's rows, its sessions (newest activity first) then its places (by name); with things on, its
+//   things after them (living here, then from above, each by name; the hidden ones, a Hide holder's only, apart, folded
+//   by the view).
+// - Links (`hrefOf`): a row's full path with `?app=`: the coding app, or the other registered app the nearest app Opens
+//   with on the row's path names (the row itself if it is a place, else its levels upward, a session's own never read,
+//   held or not; the walk stops at the rail's root; a view Opens with passes; an unregistered app gives the coding
+//   app). A level on the way that the frame holds, or that the tree is about to hold, whose Opens with isn't in yet
+//   gives no link yet (`undefined`): a link given before would name the wrong app. A thing the reader only manages
 //   opens its Settings face. `opensIn` says which other app, and whether the row's own Opens with names it (the row
 //   then draws that app's icon).
 // - The row menu (`menu`): the base items by the roles rules, then the row kind's `CodingRailRows` actions and every
 //   `CodingRailActions` item that applies, by `order` (target §20's table). Ticks come from the frame's held
-//   `Workspace`s: a level row's own and its level's are held already while the tree shows them; any other the row
-//   needs (a session's own, a level the tree doesn't hold, the kinds a thing row's Hide asks about) only while its menu
-//   or a dialog it opened is open (`openMenu`), `loading` until it is in.
+//   `Workspace`s: a level row's own and its level's are held already by the tree; any other the row needs (a session's
+//   own, a level the tree doesn't hold, the kinds a thing row's Hide asks about) only while its menu or a dialog it
+//   opened is open (`openMenu`), `loading` until it is in.
 
 import type {
 	ChildRow,
@@ -24,26 +25,19 @@ import type {
 	ManagedRow,
 	MessageData,
 	OpensWith,
-	SelectionRow,
 	ThingId,
 	ViewId,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1";
-import { compareNames, type PagedHold, targetPath, type WholeHold } from "@earendil-works/p4/v1/web";
+import { compareNames, targetPath, type WholeHold } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
 import type { CodingRailRow, CodingRailSection, RailAction, RailRow } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { APP, CodingApp } from "./plugin.ts";
 
-/** The coding plugin's Places section's id: the tree, which the tree switch hides. */
-export const PLACES_SECTION = "p4.coding.places";
-
-/** The coding plugin's Active section's id. */
-const ACTIVE_SECTION = "p4.coding.active";
-
 /** The rail's two switches, stored per person on this device (`rail-switches.ts`). */
-export type RailSwitches = { readonly showTree: boolean; readonly showThings: boolean };
+export type RailSwitches = { readonly showThings: boolean };
 
 /** The ticks a held `Workspace` gives the reader, as the rail's rules read them. */
 export type LevelMay = {
@@ -108,7 +102,6 @@ export type RailInputs = {
 	readonly levels: ReadonlyMap<WorkspaceId, HeldLevel>;
 	readonly expanded: (workspace: WorkspaceId) => boolean;
 	readonly selected: WorkspaceId | ThingId | undefined;
-	readonly active: PagedHold<SelectionRow>;
 	/** The levels held for the open menu (or a dialog it opened) that `levels` doesn't have, by workspace. */
 	readonly menuLevels: ReadonlyMap<WorkspaceId, HeldLevel>;
 	readonly act: RailActs;
@@ -120,25 +113,16 @@ export type RailModel = {
 	/** The root's name, once in. */
 	readonly rootName: string | undefined;
 	readonly sections: readonly CodingRailSection[];
-	readonly showTree: boolean;
-	setShowTree(on: boolean): void;
-	/**
-	 * The tree hidden and no plugin's section to take its place (Active alone, often empty): the rail offers "Show
-	 * places" below Active rather than a blank column.
-	 */
-	readonly blank: boolean;
-	/** Read only while `showTree`: the things switch acts on the tree. */
 	readonly showThings: boolean;
 	setShowThings(on: boolean): void;
 	/** What the main area shows. */
 	readonly selected: WorkspaceId | ThingId | undefined;
-	/** A held level (the root always; others while expanded); none with the tree hidden but the root. */
+	/** A held level (the root always; others while expanded). */
 	level(workspace: WorkspaceId): LevelModel | undefined;
 	expanded(workspace: WorkspaceId): boolean;
 	toggle(workspace: WorkspaceId, open: boolean): void;
 	/** Whether a row has a fold: a present place, or a present session with things on. */
 	folds(row: RailRow): boolean;
-	readonly active: PagedHold<SelectionRow>;
 	/** The row's icon and end line: its kind's `CodingRailRows` entry, else the kind's own icon. */
 	look(row: RailRow): RowLook;
 	/** The row's link (see the file's head); `undefined` while the app it opens in isn't known yet. */
@@ -154,11 +138,10 @@ export type RailModel = {
 	settingsOf(row: RailRow): string | undefined;
 };
 
-/** A level's rows: its places by name, its sessions newest first, its things with things on. */
+/** A level's rows: its sessions newest first, then its places by name; with things on, its things after them. */
 export type LevelModel = {
 	readonly workspace: WorkspaceId;
-	readonly places: readonly RailRow[];
-	readonly sessions: readonly RailRow[];
+	readonly rows: readonly RailRow[];
 	readonly things: LevelThings | undefined;
 };
 
@@ -220,7 +203,7 @@ export type RailDialog =
 /** The rail's model over `inputs` (see the file's head). */
 export function railModelOf(inputs: RailInputs): RailModel {
 	const { root, switches, levels, act } = inputs;
-	const showThings = switches.showTree && switches.showThings;
+	const { showThings } = switches;
 	const rootLevel = levels.get(root);
 	const rootIndex = rootLevel === undefined ? 0 : rootLevel.path.length - 1;
 	const heldOf = (workspace: WorkspaceId) => levels.get(workspace) ?? inputs.menuLevels.get(workspace);
@@ -231,15 +214,11 @@ export function railModelOf(inputs: RailInputs): RailModel {
 	const model: RailModel = {
 		root,
 		rootName: rootLevel?.name,
-		sections: switches.showTree ? inputs.sections : inputs.sections.filter((s) => s.id !== PLACES_SECTION),
-		showTree: switches.showTree,
-		blank: !switches.showTree && inputs.sections.every((s) => s.id === ACTIVE_SECTION || s.id === PLACES_SECTION),
-		setShowTree: (on) => act.setSwitches({ ...switches, showTree: on }),
-		showThings: switches.showThings,
-		setShowThings: (on) => act.setSwitches({ ...switches, showThings: on }),
+		sections: inputs.sections,
+		showThings,
+		setShowThings: (on) => act.setSwitches({ showThings: on }),
 		selected: inputs.selected,
 		level: (workspace) => {
-			if (!switches.showTree && workspace !== root) return undefined;
 			const held = levels.get(workspace);
 			return held === undefined ? undefined : levelModel(workspace, held, showThings, inputs);
 		},
@@ -249,7 +228,6 @@ export function railModelOf(inputs: RailInputs): RailModel {
 			row.kind === "workspace" &&
 			row.presence.kind === "present" &&
 			(row.workspaceKind !== SessionWorkspace.name || showThings),
-		active: inputs.active,
 		look: (row) => lookOf(row, inputs),
 		hrefOf,
 		opensIn: (row) => opensInOf(row, rootIndex, inputs),
@@ -274,16 +252,13 @@ function levelModel(workspace: WorkspaceId, held: HeldLevel, showThings: boolean
 	const kept = levelModels.get(held);
 	if (kept !== undefined && kept.showThings === showThings && kept.thingName === inputs.thingName) return kept.level;
 	const children = held.children ?? [];
+	const sessions = children
+		.filter((child) => child.kind === SessionWorkspace.name)
+		.sort((a, b) => touchedAt(b) - touchedAt(a));
+	const places = children.filter((child) => child.kind !== SessionWorkspace.name).sort(compareNames);
 	const level: LevelModel = {
 		workspace,
-		places: children
-			.filter((child) => child.kind !== SessionWorkspace.name)
-			.sort(compareNames)
-			.map((child) => childRowOf(child, held.path)),
-		sessions: children
-			.filter((child) => child.kind === SessionWorkspace.name)
-			.sort((a, b) => touchedAt(b) - touchedAt(a))
-			.map((child) => childRowOf(child, held.path)),
+		rows: [...sessions, ...places].map((child) => childRowOf(child, held.path)),
 		things: showThings ? thingsOf(workspace, held, inputs) : undefined,
 	};
 	levelModels.set(held, { showThings, thingName: inputs.thingName, level });
@@ -426,11 +401,10 @@ const sessionIds = new WeakMap<readonly ChildRow[], ReadonlySet<WorkspaceId>>();
 const NO_SESSIONS: ReadonlySet<WorkspaceId> = new Set();
 
 /**
- * Whether the tree holds (or is about to hold) the level at `path[at]`: the tree shows, and every level from the
- * rail's root to its parent is held and open (the root and an inert one always are).
+ * Whether the tree holds (or is about to hold) the level at `path[at]`: every level from the rail's root to its parent
+ * is held and open (the root and an inert one always are).
  */
 function treeHolds(path: readonly WorkspaceId[], at: number, rootIndex: number, inputs: RailInputs): boolean {
-	if (!inputs.switches.showTree) return false;
 	for (let above = rootIndex; above < at; above++) {
 		const level = inputs.levels.get(path[above]!);
 		if (level === undefined) return false;

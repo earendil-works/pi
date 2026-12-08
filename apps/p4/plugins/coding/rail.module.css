@@ -1,6 +1,7 @@
 /* The coding rail's default views (rail-view.tsx, rail-row-view.tsx, rail-sections.tsx, rail-menu.tsx,
- * rail-dialogs.tsx, name-and-confirm.tsx): the top (title, "+ New", the switches), the sections, a row's line (fold,
- * icon and name, marks, line, ⚙ and "+" on hover or focus, ⋯), the menus and dialogs. Elanor's tokens only. */
+ * rail-dialogs.tsx, name-and-confirm.tsx): the header row (title, the things switch, "+"), the sections, a row's line
+ * (fold, icon and name, the app it opens in, line, ⚙ and "+" on hover or focus, ⋯), the menus and dialogs. Elanor's
+ * tokens only. */
 
 .rail {
 	display: flex;
@@ -27,17 +28,6 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	color: var(--semantic-color-text-secondary);
-}
-
-.switches {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: var(--semantic-dimension-space-gap-x-small);
-}
-
-.things {
-	flex: 1;
 }
 
 .section {
@@ -70,20 +60,11 @@
 	white-space: nowrap;
 }
 
-.unread {
-	flex: 1;
-	min-inline-size: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-weight: var(--semantic-font-weight-ui-emphasis);
-}
-
 .link {
 	min-inline-size: 0;
 }
 
-/* A thing from above: greyed, with where it comes from. */
+/* A thing from above: greyed. */
 .fromAbove {
 	min-inline-size: 0;
 	color: var(--semantic-color-text-secondary);
@@ -139,13 +120,6 @@
 
 .more {
 	flex: none;
-}
-
-/* An Active row's button: the row's width, its text at the start, as the levels' links. */
-.rowButton {
-	flex: 1;
-	min-inline-size: 0;
-	justify-content: flex-start;
 }
 
 .foldButton {
