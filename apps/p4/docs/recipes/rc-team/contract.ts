@@ -1,8 +1,8 @@
 // The team plugin's kinds: the workspace kind `acme.team.team` (a place for a group's notebooks: people
 // may make one anywhere but in a leaf; a new team gives everyone present Make for notebooks, Link, Hide and Rename, and
 // its agents Make for notebooks; a quiet team starts without the things from above), and the plugin's one message of
-// the day in Pi (`acme.team.motd`: everyone reads it, people with Edit change it), the app's root kind
-// `acme.team.hub`, and the Selection of a workspace's sessions.
+// the day in Pi (`acme.team.motd`: everyone reads it, people with Edit change it), the hub
+// `acme.team.hub` (it opens with the hub app), and the Selection of a workspace's sessions.
 import { bool, editor, type IdOf, method, obj, opt, SessionWorkspace, str, viewer } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 import { teamPlugin } from "./plugin.ts";

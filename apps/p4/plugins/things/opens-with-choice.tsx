@@ -105,8 +105,8 @@ function sameChoice(a: OpensWith, b: OpensWith): boolean {
 
 /**
  * The title of the app that draws a workspace `target` while its own Opens with is Default, by the page host's rule
- * (`pickApp` over its path with its own Opens with cleared: an app named above, or a kind rooting one, the deepest
- * winning); none for a thing, or where no app would draw it.
+ * (`pickApp` over its path with its own Opens with cleared: the deepest app named above); none for a thing, or where no
+ * app would draw it.
  */
 function useAboveApp(target: SettingsTarget): string | undefined {
 	const text = useMessageText();

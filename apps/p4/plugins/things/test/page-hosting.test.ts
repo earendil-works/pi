@@ -3,8 +3,8 @@
 // one with `kinds` only on those kinds; a guest whose path runs through inert ancestors never holds them (no frame the
 // page sends names them); an app installed and removed while it draws re-decides the address live, in place; a guest
 // taken out of the focus is denied, live; a target denied to the reader is denied in its Settings face as in its view
-// (both deep links); `HostedView` in the tabs host never applies an app (a tab on an app's root kind shows its view)
-// and shows "Not available", naming nothing, for a target not let in, a view that never nests and a view not
+// (both deep links); `HostedView` in the tabs host never applies an app (a tab on a place opening with an app shows its
+// view) and shows "Not available", naming nothing, for a target not let in, a view that never nests and a view not
 // registered; closing a tab replaces the history entry; on a phone a chip switch pushes and a swipe acts on the
 // innermost grid only; sheets through the page host (the open sheets one entry: an inner close closes only it, Back
 // both; a pick takes their entry; a reload and Forward never reopening one); person, group and thing targets render
@@ -200,7 +200,7 @@ describe("HostedView in the tabs host", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await page.browser.evaluate(`document.querySelector("[data-wide]") === null`), true, key);
 			}
 			assert.equal(await page.browser.evaluate(`document.body.textContent.includes("Secret")`), false);
-			// The same view nests where it may; a tab on an app's root kind shows its view, no app.
+			// The same view nests where it may; a tab on a place opening with an app shows its view, no app.
 			await tab(page, tabsAt, `${C}~p4-test-app.wide`);
 			await shows(page, `[data-wide="${C}"]`);
 			await tab(page, tabsAt, `${A}~p4-test-app.wide`);

@@ -1,10 +1,10 @@
 // The test app's page tests' world (`page-view.test.ts`, `page-hosting.test.ts`, the chrome's `chrome-page.ts`): a test
-// server with the test app (`test/plugins/test-app/`), a tree below Pi of A (the root kind of the anchored app
-// `p4-test-app.app`), its children C (with a view of its own) and O (none), N below A (the nested app's root kind) with
-// a child M, and Secret beside A that nobody is in; the persons Anna (in A), Kim (only in C) and Lea (only in O), made
-// in the things store before the page signs in as one of them. Pi opens with nothing (its owner's choice): where the
-// coding plugin is kept, its starter pass set Pi's Opens with to the coding app, and the tree is set back, so the test
-// apps decide what draws. What a case adds (things, people, ticks, a rename) it writes through the real store
+// server with the test app (`test/plugins/test-app/`), a tree below Pi of A (opening with the app `p4-test-app.app`,
+// its kind's `making`), its children C (with a view of its own) and O (none), N below A (opening with the nested app)
+// with a child M, and Secret beside A that nobody is in; the persons Anna (in A), Kim (only in C) and Lea (only in O),
+// made in the things store before the page signs in as one of them. Pi opens with nothing (its owner's choice): where
+// the coding plugin is kept, its starter pass set Pi's Opens with to the coding app, and the tree is set back, so the
+// test apps decide what draws. What a case adds (things, people, ticks, a rename) it writes through the real store
 // (`StoreWrites`), which the World serves to the page's lists and `Locate` as in a Pi.
 
 import assert from "node:assert/strict";

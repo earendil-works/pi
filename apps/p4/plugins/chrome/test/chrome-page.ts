@@ -1,10 +1,9 @@
-// The chrome's page tests' world (`plugins/chrome/test/*.test.ts`): the test app's tree and people (the things
-// plugin's `test-app-page.ts`: A, the anchored app's root, its children C and O, N below A, the nested app's root, with
+// The chrome's page tests' world (`plugins/chrome/test/*.test.ts`): the test app's tree and people (the things plugin's
+// `test-app-page.ts`: A, opening with the test app, its children C and O, N below A, opening with the nested app, with
 // a child M; Anna in A, Kim only in C, Lea only in O) on a page whose root is the chrome. The World serves its lists:
 // `Locate` (where each workspace sits for the reader, its path from Pi) and a person's roots (Anna's A, Kim's C, Lea's
-// O). Also a page signed in as the
-// machine's owner with the plugins a test names (`ownerPage`), and the frame helpers the chrome's tests share
-// (`holdFrames`, `PAINTED`, `press`).
+// O). Also a page signed in as the machine's owner with the plugins a test names (`ownerPage`), and the frame helpers
+// the chrome's tests share (`holdFrames`, `PAINTED`, `press`).
 
 import assert from "node:assert/strict";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
