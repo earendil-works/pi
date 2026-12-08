@@ -46,13 +46,16 @@ export function PluginsScreen() {
 	);
 }
 
-/** A place's Settings face in the main area, under the place's header (its gear shown pressed: this is where it leads). */
+/**
+ * A place's Settings face in the main area, under the place's header, which names it (its gear shown pressed: this is
+ * where it leads).
+ */
 export function PlaceSettings({ workspace }: { readonly workspace: WorkspaceId }) {
 	return (
 		<div className={styles.screen} data-coding-place-settings={workspace}>
 			<PlaceHeader workspace={workspace} />
 			<div className={styles.hosted} data-coding-hosted-settings="">
-				<Settings target={{ kind: "workspace", workspace }} />
+				<Settings target={{ kind: "workspace", workspace }} titled="host" />
 			</div>
 		</div>
 	);

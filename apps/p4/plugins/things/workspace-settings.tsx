@@ -66,6 +66,7 @@ import { type KindView, ThingKindsView } from "./kinds-view.ts";
 import { OpensWithRow } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
 import { ShareRows } from "./share-rows.tsx";
+import { WorkspacePages } from "./thing-page.ts";
 import styles from "./thing-settings.module.css";
 
 /** Workspace `workspace`'s Settings face (see the file's head). */
@@ -170,14 +171,16 @@ function placesAbove(rows: readonly ManagedRow[]): readonly { from: WorkspaceId;
 /** The head: the workspace kind's icon, its name renamed in place, what it is and where. */
 function Head({ workspace }: { readonly workspace: WorkspaceId }) {
 	const { t } = useMessages(page);
-	const names = useNames();
+	const text = useMessageText();
 	const held = useWorkspace(workspace);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
 	const parent = useWorkspace(info?.parent ?? undefined);
 	const parentName = useWatch(parent.kind === "ready" ? parent.ref.info : undefined)?.name;
 	const Icon = useKindIcon()(info?.kind ?? ("" as KindName));
+	const pages = useRegistry(WorkspacePages);
+	const title = info === undefined ? undefined : pages?.get(info.kind)?.value.title;
 	if (info === undefined) return null;
-	const kind = names.kind(info.kind);
+	const kind = title === undefined ? "" : text(title);
 	return (
 		<div className={styles.head} data-things-head="">
 			<span className={styles.kindIcon}>
