@@ -137,6 +137,35 @@ describe("a refused link names its reason", () => {
 	});
 });
 
+describe("a refused link in a browser still signed in", () => {
+	it("names the person besides the reason: a spent link, an expired one", async (t) => {
+		const leo = await store.createPerson({ name: "Leo", madeBy: BY }, context);
+		const kept = await (await w.host.get(SignIns, {}, context)).issue(
+			{ person: leo, name: "Leo", provider: "test", subject: leo, label: "t", kind: "browser" },
+			context,
+		);
+		const refusal = async (token: string) => {
+			const answer = await post(token, { signIn: kept.token });
+			return { status: answer.status, body: await answer.json() };
+		};
+		const token = await link();
+		assert.equal((await post(token, { name: "Mia" })).status, 200);
+		assert.deepEqual(
+			await refusal(token),
+			{ status: 403, body: { refused: "invalid", signedIn: "Leo" } },
+			"a refused invite names the person still signed in",
+		);
+		const { link: short } = await store.createInvite(
+			{ workspace: family, role: "editor", expires: 60_000, by: { kind: "person", person: anna } },
+			context,
+		);
+		const later = Date.now() + 60_001;
+		t.mock.method(Date, "now", () => later);
+		assert.deepEqual(await refusal(short), { status: 403, body: { refused: "expired", signedIn: "Leo" } });
+		assert.ok(!putIn().includes(partyKey({ kind: "person", person: leo })), "Leo is not put in");
+	});
+});
+
 describe("the newcomer's name", () => {
 	it("an anonymous post without a name is asked for one, offered the note: nothing written, no sign-in", async () => {
 		const token = await link();
