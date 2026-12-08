@@ -198,7 +198,7 @@ by Earendil Inc. Development builds stay unpackaged, with the same data folder.
   Artifact Signing). Today it signs with a certificate in the user's store.
 - The channel's App Installer file (template `Package/Pi.appinstaller`): given the channel's addresses (`-FeedUri`,
   where the file is published; `-BundleUri`, where this bundle is), `pack.ps1` writes it beside the bundle, naming
-  this bundle, to publish after it (pkg.earendil.com, ERNDL-1608), and puts the same file at each package's root,
+  this bundle, to publish after it (dl.earendil.com, ERNDL-1608), and puts the same file at each package's root,
   where the app reads its channel's feed address (ERNDL-1388): the same package name serves nightly and stable, so
   the channel comes with the build. Without them the package names no feed and never updates (a development
   package). No update settings in it: the app drives its updates.

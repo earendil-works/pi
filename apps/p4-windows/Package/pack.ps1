@@ -5,15 +5,17 @@
 # resources.pri, and the app reads its own resources from resources.pri once there is one (with Pi.pri beside a
 # resources.pri of the logos alone, WinUI found none of its own and the app crashed at start, measured).
 #   pack.ps1 -Publish <folder>[,<folder>...] -Version <YYYY.MMDD.HHMM.0> -Publisher <subject> -Out <folder>
-#     [-FeedUri <https://.../Pi.appinstaller> -BundleUri <https://.../Pi_<version>.msixbundle>]
+#     [-FeedUri https://dl.earendil.com/pi-windows-dev/<channel>/Pi.appinstaller
+#      -BundleUri https://dl.earendil.com/pi-windows-dev/<channel>/files/Pi_<version>.msixbundle]
 # Each folder's architecture is its Pi.exe's (its PE header). Publisher is the subject of the certificate sign.ps1 signs
 # with: Windows refuses a package whose Publisher is not its signer's subject. Writes to Out (emptied first):
 #   Pi_<version>.msixbundle, packages\Pi_<version>_<arch>.msix
 # and prints each file's size. With a channel's addresses (FeedUri, where its App Installer file is published;
 # BundleUri, where this bundle is), also Pi.appinstaller, the channel's App Installer file naming this bundle
 # (Pi.appinstaller in this folder is its template), published after the bundle; every package carries the same file at
-# its root, where the app reads its channel's feed address (ERNDL-1388). Without them the packages name no feed: a
-# development package, which never updates.
+# its root, where the app reads its channel's feed address (ERNDL-1388). dl.earendil.com (ERNDL-1608) takes the file
+# only at its channel's feed address and with the bundle under the channel's files/. Without them the packages name no
+# feed: a development package, which never updates.
 [CmdletBinding(DefaultParameterSetName = 'NoFeed')]
 param(
   [Parameter(Mandatory)] [string[]]$Publish,
