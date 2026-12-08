@@ -16,6 +16,7 @@ export const messages = codingPlugin.messages({
 		whatToDo: "What do you want to do?",
 		sessionName: "Session",
 		cantStartHere: "A session can't be started here.",
+		chooseModelFirst: "Choose a model first.",
 		notAvailable: "Not available",
 		name: "Name",
 		folder: "Folder",

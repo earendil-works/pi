@@ -64,6 +64,8 @@ export function StartComposer({ place }: { readonly place: WorkspaceId }) {
 	const make = withTicks(ref, "make");
 	const send = async (parts: readonly SendPart[], context: Context) => {
 		if (make === undefined || !known) throw new Error(t("cantStartHere"));
+		// A session with no model could only fail its first run: the message stays, the picker is right there.
+		if (shownModel === null) throw new Error(t("chooseModelFirst"));
 		const { workspace } = await make.makeWorkspace(
 			{
 				kind: SessionWorkspace.name,
