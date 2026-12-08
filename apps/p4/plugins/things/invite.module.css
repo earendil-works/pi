@@ -1,0 +1,35 @@
+/* The invite sheet (invite-dialog.tsx): its rows, What they will see as a muted block, one full-width Create link.
+ * Elanor's tokens only. */
+
+.sheet {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+/* What they will see: muted lines at the rows' inset, a soft panel. */
+.summary {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	padding: var(--semantic-dimension-space-padding-small);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.summary p {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.create {
+	align-self: stretch;
+	margin-block-start: var(--semantic-dimension-space-gap-medium);
+}
+
+.muted {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
