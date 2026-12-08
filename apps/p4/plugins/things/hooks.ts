@@ -23,9 +23,10 @@ export type Making<I, T extends ThingOrWorkspaceId = ThingId> = {
 
 /**
  * What a workspace kind's `making` gets (target §8): `workspace` is the new workspace itself (its id, the same as
- * `thing`), made under `parent`.
+ * `thing`), made under `parent`, named `name` (the make's own name: a kind may keep it, as a session keeps the stand-in
+ * its first message replaces).
  */
-export type WorkspaceMaking<I> = Making<I, WorkspaceId> & { readonly parent: WorkspaceId };
+export type WorkspaceMaking<I> = Making<I, WorkspaceId> & { readonly parent: WorkspaceId; readonly name: string };
 
 /** What `making` may answer: the thing's own default view (its Opens with, written in the make's commit; target §4). */
 export type MakingAnswer = { readonly view?: ViewId } | undefined;

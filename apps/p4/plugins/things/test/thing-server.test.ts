@@ -287,7 +287,7 @@ describe("the make path", () => {
 });
 
 describe("a workspace kind's `making`", () => {
-	it("gets the new workspace as `workspace` and its parent as `parent` (target §8)", async (t) => {
+	it("gets the new workspace as `workspace`, its parent as `parent` and the make's name as `name` (target §8)", async (t) => {
 		const made: WorkspaceMaking<unknown>[] = [];
 		const Proj = testNames.workspace("proj", {
 			leaf: false,
@@ -304,8 +304,8 @@ describe("a workspace kind's `making`", () => {
 			context,
 		);
 		assert.deepEqual(
-			made.map(({ thing, workspace, parent }) => [thing, workspace, parent]),
-			[[id, id, root]],
+			made.map(({ thing, workspace, parent, name }) => [thing, workspace, parent, name]),
+			[[id, id, root, "P"]],
 		);
 	});
 });
