@@ -479,7 +479,7 @@ The system prompt is built from the selected extensions' sections, rendered in o
 section("cwd", (input) => input.env?.cwd); // rendered as <cwd>\n...\n</cwd>; undefined omits it
 ```
 
-A conversation's `instructions` render last, as the section `instructions`. Sections and tool changes are stored as positional system entries in the transcript. Only what changed is sent again, which keeps provider prompt caches warm. A section that returns something different every time, such as the current time, defeats that.
+A conversation's `instructions` render last, as the section `instructions`. Sections and tool changes are stored as positional system entries in the transcript. Only what changed is sent again, which keeps provider prompt caches warm. A section or tool that is new, changed or back is appended after the others; a compaction's baseline lists them in order again. A section that returns something different every time, such as the current time, defeats that.
 
 ## Per-Conversation Agent
 
