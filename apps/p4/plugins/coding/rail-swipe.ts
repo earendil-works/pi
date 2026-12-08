@@ -1,16 +1,19 @@
 // The phone's swipe that opens the rail drawer, p2's rules (`apps/p2/src/web/drawer-swipe.ts`, its opening half; the
-// drawer closes by its own swipe, Elanor's `Drawer`): a drag toward the inline end anywhere on the main area drags the
-// drawer open, following the finger 1:1; on release it settles by fling velocity, else by position (past half open),
-// with a duration that continues the finger's speed (`drag-gesture.ts`). Settled open, it opens through the frame's
-// sheet (`onOpen`, the ☰'s `sheet.open("rail")`), so Back closes it as after ☰; settled back, it goes. While the finger
-// drags it the drawer is mounted (`swiping`) and moved by inline styles over its CSS; they go once it has settled.
+// drawer closes by its own swipe, Elanor's `Drawer`): a drag toward the inline end anywhere on the main area, decided
+// at the gesture's first measured move (`drag-gesture.ts`), drags the drawer open once it is `SHOW` past that,
+// following the finger 1:1 from there; on release it settles by fling velocity, else by position (past half open),
+// with a duration that continues the finger's speed. Settled open, it opens through the frame's sheet (`onOpen`, as
+// ☰ does: `sheet.open("rail")`), so Back closes it as after ☰; settled back, it goes. While the finger drags it the
+// drawer is mounted (`swiping`) and moved by inline styles over its CSS; they go once it has settled. A drag that
+// ends otherwise (`touchcancel`: the system took the touch, the page hidden or navigating) puts it back at once, no
+// frame drawn.
 //
 // Left to the page: a touch starting within `EDGE` of the screen's inline start (the phone's own back gesture starts
-// there, and the page gets its touch too), a touch outside the main area (an open sheet or dialog covers it: none
-// starts there), text fields
-// (the composer), elements with `touch-action: none`, horizontal scrollers that can still scroll the way the finger
-// pushes (a code block scrolled away from its start), and a drag while text is selected. A drag the browser scrolls
-// anyway (one that interrupts a fling has no cancelable move) gives the touch up and settles back.
+// there, and the page gets its touch until the system takes it), a touch outside the main area (an open sheet or
+// dialog covers it: none starts there), text fields (the composer), elements with `touch-action: none`, horizontal
+// scrollers that can still scroll the way the finger pushes (a code block scrolled away from its start), and a drag
+// while text is selected. A drag the browser scrolls anyway (one that interrupts a fling has no cancelable move) gives
+// the touch up.
 
 import { type RefCallback, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { FLING, SETTLE_EASING, settleDuration, trackDrags } from "./drag-gesture.ts";
@@ -18,8 +21,14 @@ import { FLING, SETTLE_EASING, settleDuration, trackDrags } from "./drag-gesture
 /** Fields where a horizontal drag moves a caret, selects text or moves a slider. */
 const OWN_DRAG = "input, textarea, select, [contenteditable=''], [contenteditable='true']";
 
-/** The width (px) at the screen's inline start where the system's back gesture starts: no swipe starts there. */
-const EDGE = 32;
+/**
+ * The width (px) at the screen's inline start where the system's back gesture starts (Android's: about 24-40 dp,
+ * wider with its sensitivity turned up): no swipe starts there.
+ */
+const EDGE = 48;
+
+/** How far (px) a decided drag goes before the drawer shows: a short one the system takes never draws it. */
+const SHOW = 24;
 
 /** How long (ms) a settled-open drawer waits for its sheet to be open before handing back to its CSS anyway. */
 const SHEET_WAIT = 1000;
@@ -32,7 +41,9 @@ type Swipe = {
 	readonly sign: 1 | -1;
 	/** Captured without a cancelable move: a scroll of the page under it ends the drag. */
 	uncancelable: boolean;
-	/** The distance (px) dragged toward the inline end, from where the drag was taken. */
+	/** Whether the drawer shows: the drag went `SHOW` past where it was taken. */
+	shown: boolean;
+	/** The distance (px) the drawer is dragged open: toward the inline end, past `SHOW`. */
 	dragged: number;
 };
 
@@ -105,21 +116,45 @@ export function useRailSwipe({
 	useEffect(() => {
 		if (!enabled) return;
 		let timer: ReturnType<typeof setTimeout> | undefined;
-		/** Drops the inline styles and the swipe: the drawer is its CSS's again (or unmounts, settled back). */
-		const handBack = () => {
+		/** A settle back under way: a navigation meanwhile ends it at once. */
+		let closing = false;
+		/** Ends the swipe: its timer, its wait for the sheet, the swipe itself. */
+		const finish = () => {
 			clearTimeout(timer);
+			closing = false;
 			waiting.current = undefined;
+			active.current = undefined;
+		};
+		/** A drawer settled open: its inline styles go, it is its CSS's again (the sheet's open drawer). */
+		const handBack = () => {
+			finish();
 			for (const element of [popup.current, backdrop.current]) {
 				element?.style.removeProperty("transition");
 				element?.style.removeProperty("transform");
 				element?.style.removeProperty("opacity");
 			}
-			active.current = undefined;
+			setSwiping(false);
+		};
+		/**
+		 * The drawer back where it was, at once: held out of sight until it unmounts (its CSS would draw it open for the
+		 * frame before).
+		 */
+		const putBack = () => {
+			const sign = active.current?.sign ?? 1;
+			finish();
+			if (popup.current !== null) {
+				popup.current.style.transition = "none";
+				popup.current.style.transform = `translateX(${-102 * sign}%)`;
+			}
+			if (backdrop.current !== null) {
+				backdrop.current.style.transition = "none";
+				backdrop.current.style.opacity = "0";
+			}
 			setSwiping(false);
 		};
 		const settle = (swipe: Swipe, opened: boolean, velocity: number) => {
 			const element = popup.current;
-			if (element === null) return handBack();
+			if (element === null) return opened ? handBack() : putBack();
 			const width = element.getBoundingClientRect().width;
 			const progress = Math.min(1, Math.max(0, swipe.dragged / width));
 			const remaining = Math.abs((opened ? 1 : 0) - progress) * width;
@@ -132,7 +167,8 @@ export function useRailSwipe({
 				backdrop.current.style.opacity = opened ? "1" : "0";
 			}
 			if (!opened) {
-				timer = setTimeout(handBack, duration);
+				closing = true;
+				timer = setTimeout(putBack, duration);
 				return;
 			}
 			latest.current.onOpen();
@@ -152,7 +188,7 @@ export function useRailSwipe({
 				const sign = getComputedStyle(root).direction === "rtl" ? -1 : 1;
 				const fromStart = sign === 1 ? touch.clientX : window.innerWidth - touch.clientX;
 				if (fromStart < EDGE) return undefined;
-				return { target, root, sign, uncancelable: false, dragged: 0 };
+				return { target, root, sign, uncancelable: false, shown: false, dragged: 0 };
 			},
 			take: (swipe, along, cancelable) => {
 				if (along * swipe.sign <= 0) return false;
@@ -162,15 +198,21 @@ export function useRailSwipe({
 				if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 				swipe.uncancelable = !cancelable;
 				active.current = swipe;
-				setSwiping(true);
 				return true;
 			},
 			move: (swipe, along) => {
-				swipe.dragged = along * swipe.sign;
+				const past = along * swipe.sign - SHOW;
+				if (!swipe.shown) {
+					if (past <= 0) return;
+					swipe.shown = true;
+					setSwiping(true);
+				}
+				swipe.dragged = Math.max(0, past);
 				paint(swipe, popup.current, backdrop.current);
 			},
 			end: (swipe, velocity) => {
-				if (velocity === undefined) return settle(swipe, false, 0);
+				// Ended otherwise (the system took the touch, the page hidden), or before the drawer showed: back at once.
+				if (velocity === undefined || !swipe.shown) return putBack();
 				const toward = velocity * swipe.sign;
 				const width = popup.current?.getBoundingClientRect().width;
 				const opened = Math.abs(toward) > FLING ? toward > 0 : width !== undefined && swipe.dragged / width > 0.5;
@@ -184,10 +226,17 @@ export function useRailSwipe({
 				return;
 			drags.cancel();
 		};
+		// A navigation (Back, a link) ends a drag, and a settle back, at once: the page under it is another.
+		const navigated = () => {
+			drags.cancel();
+			if (closing) putBack();
+		};
 		const passive = { capture: true, passive: true };
 		document.addEventListener("scroll", scrolled, passive);
+		window.navigation.addEventListener("navigate", navigated);
 		return () => {
 			document.removeEventListener("scroll", scrolled, passive);
+			window.navigation.removeEventListener("navigate", navigated);
 			drags.stop();
 			clearTimeout(timer);
 		};
