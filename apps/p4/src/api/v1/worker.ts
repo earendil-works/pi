@@ -95,9 +95,16 @@ export { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 export { createFitImagesExtension, fitImages } from "@earendil-works/pi-durable/images/fit";
 export { StoreStorage } from "@earendil-works/pi-durable/storage/store";
 export { createCodingTools, type ImageProcessor, imageLimits } from "@earendil-works/pi-durable/tools";
-// pi-env's client, for machine kinds' environments (This device through its daemon, remote machines); the daemons it
-// starts are found by `piEnvDaemons` (exported below).
-export { Connection, LocalExecutionEnv, RemoteExecutionEnv } from "@earendil-works/pi-env";
+// pi-env's client, for machine kinds' environments (This device through its daemon, remote machines: an SSH host's
+// connection); the daemons it starts are found by `piEnvDaemons` (exported below).
+export {
+	Connection,
+	LocalExecutionEnv,
+	RemoteExecutionEnv,
+	type RemotePlatform,
+	type SshConnectOptions,
+	sshConnection,
+} from "@earendil-works/pi-env";
 export { type MachineEnvironment, MachineEnvs } from "../../../plugins/environments/contract.worker.ts";
 export { againWhen } from "../../../plugins/harness/again-when.ts";
 export {

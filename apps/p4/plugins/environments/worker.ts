@@ -6,7 +6,7 @@
 // The part gives the execution environment at a location on a machine the agent holds with Work, from that machine's
 // kind's entry (its published grant offers it, its reference decides at the call), and a prompt section saying where
 // tools run: the machine and folder of the request's own environment. It never names a kind: a held machine whose kind
-// has no entry here (an SSH host until its worker side exists) gives no environment, and the prompt says so. A location
+// has no entry here (its plugin has no worker side) gives no environment, and the prompt says so. A location
 // on a machine not held (deleted, hidden, Work withheld: no tick, not held) has none either, and nothing falls back
 // (things-decisions 116).
 
@@ -51,7 +51,7 @@ export default defineFacet((host, self) => {
 			(opened) => opened.close(),
 		);
 		part.contribute(MachineEnvs, [
-			{ kind: ThisDevice.name, env: async (_thing, { folder }) => envs.value.at(folder) },
+			{ kind: ThisDevice.name, env: async (_thing, _workspace, { folder }) => envs.value.at(folder) },
 		]);
 	});
 	// The part reads `MachineEnvs`: a registry is read from an object's `self` (a facet's setup only contributes), so the
@@ -86,7 +86,7 @@ function machinePart(
 			const held = working(location.machine);
 			if (held === undefined || held.ref.state.value.kind !== "live" || !held.ref.granted.has("work"))
 				return undefined;
-			const env = await envs.value.get(held.kind)!.env(held.thing, location, context);
+			const env = await envs.value.get(held.kind)!.env(held.thing, held.workspace, location, context);
 			given.set(env, held.ref.name.value);
 			return env;
 		},
