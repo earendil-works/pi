@@ -238,6 +238,7 @@ export {
 	FromLabel,
 	type GroupViewProps,
 	groupView,
+	HereRows,
 	HostedView,
 	type HostedViewProps,
 	headingOf,

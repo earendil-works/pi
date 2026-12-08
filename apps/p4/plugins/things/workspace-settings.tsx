@@ -278,6 +278,18 @@ function AboveGroup({
 	);
 }
 
+/** `HereRows`: the place's things living there, grouped by kind as Here groups them (see the token). */
+export function HereRowsView({
+	workspace,
+	rows,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly rows: readonly ManagedRow[];
+}) {
+	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
+	return kinds === undefined ? null : <KindGroups kinds={kinds} rows={rows} workspace={workspace} />;
+}
+
 /**
  * `rows` by kind: the override and one-per-place kinds first, then by kind title; a kind with one thing its row, one
  * with more one row with their count, opening their list.

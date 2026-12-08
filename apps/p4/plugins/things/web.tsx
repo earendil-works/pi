@@ -25,6 +25,7 @@ import {
 	AddThing,
 	AppCannotShow,
 	FromLabel,
+	HereRows,
 	HostedView,
 	Invite,
 	ManageDialog,
@@ -63,6 +64,7 @@ import { Settings as SettingsView } from "./settings-view.tsx";
 import { ShareRows } from "./share-rows.tsx";
 import { FramedSheet } from "./sheet-frame.tsx";
 import { WhatIsHere as WhatIsHereView } from "./what-is-here.tsx";
+import { HereRowsView } from "./workspace-settings.tsx";
 
 export default defineFacet((host, self) => {
 	servePageRegistries(host, self, PlainMake);
@@ -85,6 +87,7 @@ export default defineFacet((host, self) => {
 		componentOf(MoveDialog, MoveDialogView),
 		componentOf(MovedNotice, MovedNoticeView),
 		componentOf(HostedView, HostedViewPart),
+		componentOf(HereRows, HereRowsView),
 		componentOf(PageView, PageViewPart),
 	]);
 	personView(self, { view: PersonView, title: page.message("personView"), View: PersonScreen });

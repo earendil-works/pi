@@ -109,5 +109,8 @@ export const messages = codingPlugin.messages({
 		modelAndFolder: "Model and folder",
 		closeSide: "Close the side pane",
 		resizeSide: "Resize the side pane",
+		// Things · N in a session's header (`session-things.tsx`).
+		sessionThings: (count: number) => `Things · ${count}`,
+		sessionThingsTitle: "This session's things",
 	},
 });

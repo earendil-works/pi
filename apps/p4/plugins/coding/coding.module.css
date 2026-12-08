@@ -332,3 +332,11 @@
 .whereSearch {
 	padding: var(--semantic-dimension-border-width-focus-halo);
 }
+
+/* Things · N's popover in a session's header (session-things.tsx). */
+.thingsPopup {
+	inline-size: min(22rem, 90vw);
+	max-block-size: min(28rem, 70vh);
+	overflow-y: auto;
+	padding: var(--semantic-dimension-space-padding-x-small);
+}
