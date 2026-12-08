@@ -6,6 +6,7 @@
 // the top bar (on a phone, the View sheet's "This tab").
 // `ChromeMenu`: the account's way in for an app that draws a phone's one bar itself (`appView`'s `phoneBar: "own"`).
 // `Account`: the person and their account, for an app that places it itself (`appView`'s `account: "own"`).
+// `PersonInitial`: a person as their initial in a circle, `Account`'s and wherever people show small (who is here).
 // `PluginsPage`: the owner's Plugins page, for an app to host.
 
 import { type PageShown, plugin } from "@earendil-works/p4/v1/web";
@@ -49,6 +50,12 @@ export const ChromeMenu = chromeWeb.component<Record<string, never>>("chrome-men
  * when there is something to say; a history entry). Nothing while signed out.
  */
 export const Account = chromeWeb.component<Record<string, never>>("account");
+
+/**
+ * A person drawn small: the first character of `name`, upper-cased, in a soft circle (`Account`'s; who is in a
+ * session). Decorative: it carries no name for assistive technology, so whoever places it names the people.
+ */
+export const PersonInitial = chromeWeb.component<{ readonly name: string }>("person-initial");
 
 /**
  * The owner's Plugins page (target §21, "Plugins"): its status, Apply, Restart needed, one row per plugin by title

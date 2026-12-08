@@ -42,17 +42,3 @@
 .person:focus-visible {
 	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
 }
-
-/* The person's initial in a soft circle. */
-.initial {
-	display: inline-flex;
-	flex: none;
-	align-items: center;
-	justify-content: center;
-	inline-size: var(--semantic-dimension-size-medium);
-	block-size: var(--semantic-dimension-size-medium);
-	border-radius: 50%;
-	background: var(--semantic-color-background-fill-ghost-neutral-hover);
-	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-ui-label);
-}

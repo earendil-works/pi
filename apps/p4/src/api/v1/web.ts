@@ -114,6 +114,7 @@ export {
 	AppSwitcher,
 	AppTiles,
 	ChromeMenu,
+	PersonInitial,
 	PluginsPage,
 	TopBarSlot,
 } from "../../../plugins/chrome/contract.web.ts";
