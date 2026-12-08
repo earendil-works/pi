@@ -252,7 +252,7 @@ Under `apps/p4/`:
   `:427-442` (tokens); `src/api/v1/worker.ts:132-185`; `src/api/v1/session-access.ts`, `check-value.ts`,
   `chord-scope.ts`.
 - The server's start: `src/server.ts:305-329` (the route), `:353-377` (`ServerRuntime`), `:378-389` (core facets).
-- Tests: `test/until.ts`; `src/api/v1/testing.ts:92-144` (`testPlugin`), `:256-443` (`testServer`).
+- Tests: `test/until.ts`; `src/api/v1/testing.ts:93-145` (`testPlugin`), `:258-470` (`testServer`).
 
 ## Don't copy
 
