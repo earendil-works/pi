@@ -120,7 +120,13 @@ describe("the two reads", () => {
 	it("answer alike by the thing (few choices name it) and by what the subtree holds (many do)", async () => {
 		const insert = (name: string, session: string, provider: string) =>
 			s.store.insert(
-				{ agentThing: agent(name), session: ids.session(session), model: model(provider), location: at("m1") },
+				{
+					agentThing: agent(name),
+					session: ids.session(session),
+					model: model(provider),
+					location: at("m1"),
+					standIn: "",
+				},
 				context,
 			);
 		await insert("a1", "s1", "p1");

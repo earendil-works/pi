@@ -7,7 +7,8 @@
 // parent, under the rule for a thing from above: a project's Editor uses Pi's This device); a session's own agents
 // have every Editor tick in it but neither hide nor configure what comes down (Defaults: agents at Admin), which a
 // setup agent (Admin above, its own session made Private) does (ERNDL-1503); the defaults kind's ticks (Read, Edit
-// including Read) and its one thing in Pi, fixed there.
+// including Read) and its one thing in Pi, fixed there; the make's name kept on A's row as the session's stand-in when
+// the form asks its first message to name it (ERNDL-1593).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -140,6 +141,15 @@ describe("making a session", () => {
 			rows.map(({ thing, fixed }) => [thing, fixed]),
 			[[agent, true]],
 		);
+	});
+
+	it("keeps the make's name as its stand-in when its first message is to name it; none for a name someone chose", async () => {
+		const unnamed = await s.session("Session", { nameFromFirstMessage: true });
+		assert.equal((await rowOf(unnamed))?.standIn, "Session", "the make's name kept as the stand-in");
+		const named = await s.session("Robot");
+		assert.equal((await rowOf(named))?.standIn, "", "a name someone chose has no stand-in");
+		const chosen = await s.session("Robot", { nameFromFirstMessage: false });
+		assert.equal((await rowOf(chosen))?.standIn, "", "a name chosen with the flag off has no stand-in");
 	});
 
 	it("takes what the form left out from the nearest defaults; an explicit null stays", async () => {

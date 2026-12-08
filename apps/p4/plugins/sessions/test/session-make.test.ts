@@ -3,8 +3,8 @@
 // first-login ask while no model reaches a new session there; Private prefilled from the nearest readable defaults'
 // `shared` (Pi's: shared, so unticked) and, ticked, the session made Private in its one commit (the making table's row
 // 26); untouched, what it shows is sent, also where the server's nearest defaults are unreadable to the person, and Make
-// waits while the nearest readable defaults are listed but not read yet. Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// waits while the nearest readable defaults are listed but not read yet; no name asked, the session made with the kind's
+// title as its stand-in (ERNDL-1593). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -70,6 +70,7 @@ describe("the session's make form", { skip: BROWSER_SKIP }, () => {
 				await w.probe("add-start", { w: nested, start: SESSION });
 				// The nearest the person reads are Pi's: shared, so Private unticked.
 				await w.shows('[data-things-private-choice][aria-checked="false"]');
+				assert.ok(await w.gone("[data-things-make-name]"), "no name asked: the first message names the session");
 				await w.shows("[data-sessions-make-go]:not([disabled])");
 				// Team's readable defaults, keeping sessions Private, come while the page's read of them is held back.
 				await gateFrames(w.page, "");
@@ -97,6 +98,7 @@ describe("the session's make form", { skip: BROWSER_SKIP }, () => {
 						(await store.workspaces.one.page({ workspace: ids.workspace(made) }, 1, ctx)).items,
 				);
 				assert.equal(line?.private, true, "Private as shown");
+				assert.equal(line?.name, "Session", "the kind's title, the stand-in its first message replaces");
 			} finally {
 				await w.close();
 			}

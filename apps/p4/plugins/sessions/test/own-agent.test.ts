@@ -2,7 +2,8 @@
 // only while the session is a workspace of the World (archived or removed: denied, how the worker learns its work
 // ended; restored: admitted again), what its agents follow (the agent thing's desired values, live, and each
 // conversation's own choices, a whole list), and its reports: the fence decided with the caller's own incarnation, the
-// session's facts published once a report changed them.
+// session's facts published once a report changed them; the naming from the first message: a session with its
+// stand-in name is renamed, one renamed meanwhile keeps its name, and the stand-in goes either way (ERNDL-1593).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -195,6 +196,58 @@ async function worldFacts(session: SessionId) {
 	const things = await s.n.host.get(Things, {}, context);
 	return (await things.factsOf({ rows: [session] }, context))[0];
 }
+
+describe("naming from the first message (ERNDL-1593)", () => {
+	/** Session `session`'s name in the World. */
+	async function nameOf(session: SessionId): Promise<string | undefined> {
+		return (await s.n.things.workspaces.one.page({ workspace: session }, 1, context)).items[0]?.name;
+	}
+
+	it("renames a session that still has its stand-in, then waits no more", async () => {
+		const session = await s.session("Session", { nameFromFirstMessage: true });
+		await holding({ kind: "worker", session }, session, async (own, ctx) => {
+			assert.equal(own.naming.value, true, "waits for its first message");
+			await own.name({ name: "Fix the login bug" }, ctx);
+			await until(own.naming, (naming) => !naming, within("no more naming", ctx));
+		});
+		assert.equal(await nameOf(session), "Fix the login bug");
+	});
+
+	it("keeps a name someone chose after the make: the stand-in is only cleared", async () => {
+		const session = await s.session("Session", { nameFromFirstMessage: true });
+		await s.n.things.renameWorkspace({ workspace: session, name: "Auth" }, context);
+		await holding({ kind: "worker", session }, session, async (own, ctx) => {
+			await own.name({ name: "Fix the login bug" }, ctx);
+			await until(own.naming, (naming) => !naming, within("no more naming", ctx));
+		});
+		assert.equal(await nameOf(session), "Auth", "the person's name stays");
+	});
+
+	it("keeps the stand-in for a first message that gives no name, and waits no more", async () => {
+		const session = await s.session("Session", { nameFromFirstMessage: true });
+		await holding({ kind: "worker", session }, session, async (own, ctx) => {
+			await own.name({ name: "" }, ctx);
+			await until(own.naming, (naming) => !naming, within("no more naming", ctx));
+		});
+		assert.equal(await nameOf(session), "Session");
+	});
+
+	it("never renames a session named at its make, nor one already named: safe to repeat", async () => {
+		const named = await s.session("Robot");
+		await holding({ kind: "worker", session: named }, named, async (own, ctx) => {
+			assert.equal(own.naming.value, false);
+			await own.name({ name: "Something else" }, ctx);
+		});
+		assert.equal(await nameOf(named), "Robot");
+		const session = await s.session("Session", { nameFromFirstMessage: true });
+		await holding({ kind: "worker", session }, session, async (own, ctx) => {
+			await own.name({ name: "First" }, ctx);
+			await s.n.things.renameWorkspace({ workspace: session, name: "Session" }, context);
+			await own.name({ name: "Second" }, ctx);
+		});
+		assert.equal(await nameOf(session), "Session", "a second naming finds no stand-in");
+	});
+});
 
 describe("memory", () => {
 	it("lets go of a released hold of the worker's object", async () => {

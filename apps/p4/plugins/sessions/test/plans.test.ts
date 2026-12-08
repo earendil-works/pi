@@ -90,7 +90,7 @@ describe("the plans of the agent thing's store's reads", () => {
 				[A1, S1],
 				[A2, S2],
 			] as const) {
-				await agents.insert({ agentThing, session, model: MODEL, location: AT }, context);
+				await agents.insert({ agentThing, session, model: MODEL, location: AT, standIn: "" }, context);
 				await agents.remember({ agentThing, person: ANN, location: AT }, context);
 				current.set(session, "w1");
 				await agents.report(
@@ -206,6 +206,7 @@ describe("the plans of the agent thing's store's reads", () => {
 					session: ids.session("s3"),
 					model: null,
 					location: { ...AT, folder: ids.folder("/w3") },
+					standIn: "",
 				},
 				context,
 			);
@@ -286,7 +287,13 @@ describe("the plans of the agent thing's store's reads", () => {
 			};
 			const insert = (i: number) =>
 				agents.insert(
-					{ agentThing: ids.thing(`a${i}`, AgentKind), session: ids.session(`s${i}`), model: null, location: AT },
+					{
+						agentThing: ids.thing(`a${i}`, AgentKind),
+						session: ids.session(`s${i}`),
+						model: null,
+						location: AT,
+						standIn: "",
+					},
 					context,
 				);
 			for (let i = 0; i < 8; i++) await insert(i);
