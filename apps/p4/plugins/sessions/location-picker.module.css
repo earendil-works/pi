@@ -83,3 +83,27 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
+
+/* A session header's line (`look: "line"`): the line under the title in the secondary type, in the link colour, one
+ * line truncating, as the read-only line (session-location.module.css). */
+.line {
+	display: block;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	margin: 0;
+	border: 0;
+	padding: 0;
+	overflow: hidden;
+	background: none;
+	color: var(--semantic-color-text-link);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.line:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: var(--semantic-dimension-border-width-focus-ring);
+}

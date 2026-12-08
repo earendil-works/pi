@@ -1,5 +1,5 @@
-// The AGENTS.md files kind's prompt section, `project_context`: `AGENTS.md` files read at each request, so an edited
-// file reaches the next request. The nearest AGENTS.md files thing the agent holds decides which, by its switches, in
+// The AGENTS.md files kind's prompt section, `project_context`: `AGENTS.md` files as the worker's loads keep them per
+// location (`loads.ts`: watched, read once and again after a change), so an edited file reaches the next request. The nearest AGENTS.md files thing the agent holds decides which, by its switches, in
 // this order: the server's global file (`serverGlobal`: `~/.pi/p4/AGENTS.override.md` else `~/.pi/p4/AGENTS.md` on the
 // machine the server and this worker run on, read here directly); the hands' global file (`machineGlobal`: the same
 // path through the request's environment, `~` that machine's home, resolved by the environment), only when the hands
@@ -16,9 +16,13 @@
 import { type Context, withTicks } from "@earendil-works/p4/v1";
 import type { ExecutionEnv, HeldThing, PromptSection } from "@earendil-works/p4/v1/worker";
 import type { AgentsFilesKind, AgentsFilesSwitches } from "./contract.ts";
+import type { AgentsLoads } from "./loads.ts";
 
 /** An AGENTS.md files thing the agent holds. */
 type Held = HeldThing<typeof AgentsFilesKind>;
+
+/** A file or folder an environment watches (Durable's `WatchTarget`). */
+export type WatchTarget = Parameters<ExecutionEnv["watch"]>[0][number];
 
 /** One file the section shows: its full path as the folder it was found in names it, and its text. */
 type AgentsFile = { readonly path: string; readonly text: string };
@@ -27,13 +31,13 @@ type AgentsFile = { readonly path: string; readonly text: string };
 type Folder = { readonly fs: ExecutionEnv; readonly path: string };
 
 /**
- * The section of `nearest`, the nearest AGENTS.md files thing the agent holds; `server` reads the server's machine (the
- * machine this worker runs on).
+ * The section of `nearest`, the nearest AGENTS.md files thing the agent holds, as `loads` keep the files of the
+ * request's conversation's location (by `nearest`'s switches now).
  */
-export function projectContextSection(nearest: Held, server: ExecutionEnv): PromptSection {
+export function projectContextSection(nearest: Held, loads: AgentsLoads): PromptSection {
 	return {
 		key: "project_context",
-		render: async ({ env }, context) => {
+		render: async ({ env, conversationId }, context) => {
 			const read = withTicks(nearest.ref, "read");
 			if (read === undefined) return undefined;
 			const switches: AgentsFilesSwitches = {
@@ -41,10 +45,44 @@ export function projectContextSection(nearest: Held, server: ExecutionEnv): Prom
 				machineGlobal: read.machineGlobal.value,
 				workingFolder: read.workingFolder.value,
 			};
-			const files = await agentsFiles(switches, server, env, context);
-			return files.length === 0 ? undefined : [HEADING, ...files.map(tagged)].join("\n\n");
+			return loads.text(conversationId, env, switches, context);
 		},
 	};
+}
+
+/**
+ * The section's text of the files `switches` ask for, read now on the server's machine (`server`) and through `env`
+ * (`undefined`: no file, no section).
+ */
+export async function projectContext(
+	switches: AgentsFilesSwitches,
+	server: ExecutionEnv,
+	env: ExecutionEnv | undefined,
+	context: Context,
+): Promise<string | undefined> {
+	const files = await agentsFiles(switches, server, env, context);
+	return files.length === 0 ? undefined : [HEADING, ...files.map(tagged)].join("\n\n");
+}
+
+/**
+ * What to watch for the files a read could take on `fs` (`server`: the global ones only; else also every folder from
+ * `/` down to the working folder): each folder's `AGENTS.override.md` and `AGENTS.md`, missing ones too (creating one
+ * is a change).
+ */
+export async function watchTargets(
+	fs: ExecutionEnv,
+	working: boolean,
+	context: Context,
+): Promise<readonly WatchTarget[]> {
+	const folders = [...(await resolved(fs, GLOBAL_FOLDER, context)), ...(working ? await walk(fs, context) : [])];
+	const targets: WatchTarget[] = [];
+	for (const { path: folder } of folders) {
+		for (const name of NAMES) {
+			const path = await fs.joinPath([folder, name], context);
+			if (path.ok) targets.push({ path: path.value });
+		}
+	}
+	return targets;
 }
 
 /** The global file's folder on the machine, before `~` is resolved. */

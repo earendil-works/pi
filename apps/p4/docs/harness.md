@@ -475,8 +475,9 @@ Paths under `apps/p4/plugins/`.
 
 ## Planned (target-api §6, §13)
 
-- `p4__things__workspace__request` (target §13, [ERNDL-1280 Inbox: requests](https://linear.app/earendil/issue/ERNDL-1280)) and `__ask_role` ([ERNDL-1551 Agents ask for a role](https://linear.app/earendil/issue/ERNDL-1551)) in the things plugin's namespace; the agent thing's `location_move`
-  ([ERNDL-1417 location_move, the agent's tool to move its conversation](https://linear.app/earendil/issue/ERNDL-1417)).
+- `p4__things__workspace__request` (target §13, [ERNDL-1280 Inbox: requests](https://linear.app/earendil/issue/ERNDL-1280)) and `__ask_role` ([ERNDL-1551 Agents ask for a role](https://linear.app/earendil/issue/ERNDL-1551)) in the things plugin's namespace; the agent thing's move is the sessions plugin's
+  `p4__sessions__agent__move` ([ERNDL-1417 location_move, the agent's tool to move its
+  conversation](https://linear.app/earendil/issue/ERNDL-1417)).
   Once they land, `getThingWith`'s refusal names them as its fix (today "ask a person for a role there"), one place for
   every kind's tools.
 - A sleeping worker stops ([ERNDL-1414 The waker: sleeping workers stop, the server wakes them (takes over Durable's sleeps)](https://linear.app/earendil/issue/ERNDL-1414)).
