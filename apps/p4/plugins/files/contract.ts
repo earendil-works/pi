@@ -1,6 +1,7 @@
 // Files (target §4, "Calls naming another thing"): a person's view of one machine's files from a workspace, the whole
 // machine but Pi's own data folder. `Files { workspace, machine }` answers the machine's home folder, what a path
-// names, a folder's entries a page at a time (folders first, then by name), a text file's content, and the addresses of
+// names, a folder's entries a page at a time (folders first, then by name), the files below a folder best matching a
+// query (`search`: the `file` mention type's source), a text file's content, and the addresses of
 // a download and an upload: the download route streams a file's bytes, with ranges; the upload route lands a file
 // whole. For a person with Use on the machine there (the machine rule), live: no Files kind, no ticks of its own. Data
 // only: every facet imports it, and `/v1` promises it.
@@ -79,6 +80,18 @@ export const FoundEntry = union([obj({ kind: lit("absent") }), obj({ kind: lit("
 /** What a name in a folder is (see `FoundEntry`). */
 export type FoundEntry = Static<typeof FoundEntry>;
 
+/**
+ * What a search found below a folder: the best entries by rank (each path relative to the folder, a link as a file),
+ * and whether a bound cut the listing (`partial`: a very large folder).
+ */
+export const FilesFound = obj({
+	files: arr(obj({ path: str(), kind: oneOf("file", "directory"), score: int({ min: 0 }) })),
+	partial: bool(),
+});
+
+/** What a search found (see `FilesFound`). */
+export type FilesFound = Static<typeof FilesFound>;
+
 /** The most bytes `read` answers as text: past it, a file is downloaded. */
 export const FILES_TEXT_MAX = 1024 * 1024;
 
@@ -91,7 +104,8 @@ export const FILES_PAGE = 200;
  * through links, never at or below Pi's data folder. `/v1` re-exports it.
  */
 export const Files = filesPlugin.remote("files", {
-	version: 1,
+	// 2: `search` (ERNDL-710); an older holder gets `contract_mismatch` (a page from before reloads).
+	version: 2,
 	params: { workspace: WorkspaceId, machine: FilesMachine },
 	hostAddress: () => Server(),
 	// An admitted person's admission carries no data.
@@ -104,6 +118,11 @@ export const Files = filesPlugin.remote("files", {
 		info: method(obj({ path: FilePath }), FileEntry),
 		/** Folder `path`'s entries after `after` (else from the start), `FILES_PAGE` at most, folders first, by name. */
 		entries: method(obj({ path: FilePath, after: opt(FilesCursor) }), FilesPage),
+		/**
+		 * The files and folders below folder `folder` best matching `query` (the composer's ranking on their paths
+		 * relative to it), within the search's bounds: the `file` mention type's source.
+		 */
+		search: method(obj({ folder: FilePath, query: str({ max: 200 }) }), FilesFound),
 		/** File `path`'s content: its text when it is UTF-8 of at most `FILES_TEXT_MAX` bytes, else only its size. */
 		read: method(obj({ path: FilePath }), FileContent),
 		/**

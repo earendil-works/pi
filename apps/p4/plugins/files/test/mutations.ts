@@ -2,7 +2,10 @@
 // people only, Pi's data folder refused and left out (in any spelling), a download's address signed in as the caller, a
 // start without a location, a folder's order and pages, what reads as text, a download ended when Use goes, a tool
 // card's path placed in the session's location, and the upload's rules (ended when Use goes, its temp file removed,
-// its name checked, a replace asked first), and the pickers' (ERNDL-1438). Its pane and picker cases need
+// its name checked, a replace asked first), the pickers' (ERNDL-1438), and the `file` mention type's (ERNDL-710: the
+// search's bounds, cancellation and pruned data folder, an expansion's machine rule, links and image bytes, the
+// subject's addressable path, the one location read, the chip's side pane and its absence, one search per settled
+// query). Its pane and picker cases need
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`. Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/files/test/mutations.ts [--rule=<rule>...]
 
@@ -16,6 +19,11 @@ const SPOT = [`${F}/test/spot.test.ts`];
 const UPLOAD = [`${F}/test/upload.test.ts`];
 const TRANSFER = [`${F}/test/transfer.test.ts`];
 const PICKER = [`${F}/test/picker.test.ts`];
+const SEARCH = [`${F}/test/search.test.ts`];
+const EXPANSION = [`${F}/test/file-expansion.test.ts`];
+const MENTION = [`${F}/test/file-mention.test.ts`];
+const MENTION_PAGE = [`${F}/test/file-mention-web.test.ts`];
+const OPEN = [`${F}/test/file-open.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -283,6 +291,118 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "(target) => {",
 		tests: PICKER,
 		fails: "a late answer picks nothing",
+	},
+	{
+		rule: "ERNDL-710: a search asks the machine's listFiles within the bounds",
+		file: `${F}/search.ts`,
+		find: "maxEntries: SEARCH_BOUNDS.entries,",
+		replace: "maxEntries: 1_000_000,",
+		tests: SEARCH,
+		fails: "asked within the bounds",
+	},
+	{
+		rule: "ERNDL-710: the walk counts every entry it reads, skipped ones too",
+		file: `${F}/search.ts`,
+		find: "read += batch.value.entries.length;",
+		replace: "",
+		tests: SEARCH,
+		fails: "entries read, at most",
+	},
+	{
+		rule: "ERNDL-710: the walk stops at the caller's cancellation",
+		file: `${F}/search.ts`,
+		find: "caller.abortSignal?.throwIfAborted();",
+		replace: "",
+		tests: SEARCH,
+		fails: "the cancellation thrown",
+	},
+	{
+		rule: "ERNDL-710: the walk prunes Pi's data folder",
+		file: `${F}/search.ts`,
+		find: "if (SKIPPED.has(name) || hiddenIn(at, joined(folder, path))) continue;",
+		replace: "if (SKIPPED.has(name)) continue;",
+		tests: SEARCH,
+		fails: "the match found past the data folder",
+	},
+	{
+		rule: "ERNDL-710: a folder holding Pi's data folder is walked, not listed by listFiles",
+		file: `${F}/search.ts`,
+		find: "if (at.env.listFiles !== undefined && !holdsHidden) {",
+		replace: "if (at.env.listFiles !== undefined) {",
+		tests: SEARCH,
+		fails: "listFiles not asked",
+	},
+	{
+		rule: "ERNDL-710: a file mention of another machine than the conversation's is unavailable",
+		file: `${F}/file-expansion.ts`,
+		find: "return tools?.location.machine === subject.machine ? tools : undefined;",
+		replace: "return tools;",
+		tests: EXPANSION,
+		fails: "m2's",
+	},
+	{
+		rule: "ERNDL-710: a file mention's link is resolved on the machine first",
+		file: `${F}/file-expansion.ts`,
+		find: "const real = await env.canonicalPath(path, context);",
+		replace: "const real = { ok: true as const, value: path };",
+		tests: EXPANSION,
+		fails: "the folder's entries",
+	},
+	{
+		rule: "ERNDL-710: a file mention's image is told by its bytes",
+		file: `${F}/file-expansion.ts`,
+		find: "const image = budget.images > 0 && size <= IMAGE_MAX ? imageType(head.value) : undefined;",
+		replace: 'const image = budget.images > 0 && real.endsWith(".png") ? "image/png" : undefined;',
+		tests: EXPANSION,
+		fails: "the extensionless PNG read as an image",
+	},
+	{
+		rule: "ERNDL-710: a file mention's path has no dot names",
+		file: `${F}/file-mention.ts`,
+		find: "(?!\\\\.\\\\.?(?:/|$))",
+		replace: "",
+		tests: OPEN,
+		fails: "path /a/../b refused",
+	},
+	{
+		rule: "ERNDL-710: a file mention reads through the environment of the location read",
+		file: "plugins/harness/runtime.ts",
+		find: "env: (location, context) => opened.value.parts.env(location, context),",
+		replace: "env: async () => undefined,",
+		tests: MENTION,
+		fails: "read through the tools' environment",
+	},
+	{
+		rule: "ERNDL-710: a mention's location is read once, its environment asked for that place",
+		file: "plugins/mentions/expansion.ts",
+		find: "const env = await open.env(location, context);",
+		replace: "const env = await open.env((await open.location(conversation, context)) ?? location, context);",
+		tests: ["plugins/mentions/test/worker.test.ts"],
+		fails: "the location read once",
+	},
+	{
+		rule: "ERNDL-710: a sent chip opens its side pane entry",
+		file: "plugins/transcript/mention-chip.tsx",
+		find: ": side?.open(at.part, at.piece)",
+		replace: ": undefined",
+		tests: MENTION_PAGE,
+		fails: "location.pathname",
+	},
+	{
+		rule: "ERNDL-710: a side chip is no button where the session has no side pane",
+		file: "plugins/transcript/mention-chip.tsx",
+		find: 'at.kind === "side" && side === undefined',
+		replace: "false",
+		tests: MENTION_PAGE,
+		fails: "the chip opens nothing where there is no side pane",
+	},
+	{
+		rule: "ERNDL-710: a burst of typing runs one search per settled query",
+		file: "plugins/mentions/mention-search.ts",
+		find: "}, PAUSE_MS);",
+		replace: "}, 0);",
+		tests: MENTION_PAGE,
+		fails: "one search for the settled query",
 	},
 ];
 

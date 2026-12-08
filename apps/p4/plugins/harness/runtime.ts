@@ -311,6 +311,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			return opened.value.parts.objects;
 		},
 		location: (conversation, context) => opened.value.settings.location(conversationId(conversation), context),
+		env: (location, context) => opened.value.parts.env(location, context),
 		ready,
 		submit: async (conversation, { text, requestId, author, mentions }, context) => {
 			// The send's one deadline: readiness and the mentions' expansion share the ready bound.

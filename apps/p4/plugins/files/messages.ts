@@ -1,5 +1,5 @@
-// The files plugin's texts people see: the side pane's (its uploads too), and what a refused path or a failing machine
-// says. Imported by the server's refusals and by every facet that renders.
+// The files plugin's texts people see: the side pane's (its uploads too), what a refused path or a failing machine
+// says, and what a file mention is. Imported by the server's refusals and by every facet that renders.
 
 import { filesPlugin } from "./plugin.ts";
 
@@ -43,5 +43,7 @@ export const messages = filesPlugin.messages({
 		home: "Home",
 		noFolders: "No folders here.",
 		browse: "Browse",
+		/** What a file mention is, to a screen reader and in its chip's tooltip. */
+		fileMention: "file",
 	},
 });

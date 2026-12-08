@@ -14,7 +14,7 @@ import type {
 	TableItem,
 	Workspace,
 } from "@earendil-works/p4/v1";
-import type { HeldThing, SessionObjects } from "@earendil-works/p4/v1/worker";
+import type { ExecutionEnv, HeldThing, SessionObjects } from "@earendil-works/p4/v1/worker";
 import type {
 	CompactionSettings,
 	HarnessSettings as DurableSettings,
@@ -131,6 +131,13 @@ export type OpenHarness = {
 	readonly objects: SessionObjects | undefined;
 	/** Where conversation `conversation` works now: its own location, else its owner's, else the session's. */
 	location(conversation: ConversationKey, context: Context): Promise<Location | undefined>;
+	/**
+	 * The execution environment the installed parts give at `location` now (a machine held with Work now, its reference
+	 * live), as a conversation working there gets it; `undefined` where no part gives one. Takes the location a caller
+	 * read (`location`), so the environment is for exactly that place: a move meanwhile can't put another machine's
+	 * files under it. For reading as the agents outside a tool (a file mention's expansion).
+	 */
+	env(location: Location, context: Context): Promise<ExecutionEnv | undefined>;
 	/**
 	 * Waits until what the agent holds is applied, its parts are ready and their effects ran, and the settings are
 	 * applied: at most the harness's ready bound (past it, or on a failure, it goes on, reported), at once once the

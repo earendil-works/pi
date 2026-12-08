@@ -1,6 +1,6 @@
 // `Files { workspace, machine }` on the server: admitted by the machine rule for a person, live (one derive over what
 // the workspace gives the caller, `givesTo`), and each call reaching the machine anew, then placing its path
-// (`places.ts`). A folder's page reads the folder whole through `openDirReader`, sorts it (folders first, then by
+// (`places.ts`); a search lists the folder within bounds (`search.ts`). A folder's page reads the folder whole through `openDirReader`, sorts it (folders first, then by
 // name) and answers the page after the cursor: every page reads the folder again, no cache.
 
 import {
@@ -46,6 +46,7 @@ import {
 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { hiddenIn, must, placed, placedIn, reached } from "./places.ts";
+import { searchFiles } from "./search.ts";
 
 /** Serves `Files` on `host`: for a person with Use on the machine in the workspace. */
 export function serveFiles(host: FacetHost<P4Principal>): void {
@@ -69,6 +70,10 @@ export function serveFiles(host: FacetHost<P4Principal>): void {
 				entries: async ({ path, after }, ctx) => {
 					const at = await reach(ctx);
 					return page(at, await placed(at, path, ctx), after, ctx);
+				},
+				search: async ({ folder, query }, ctx) => {
+					const at = await reach(ctx);
+					return searchFiles(at, await placed(at, folder, ctx), query, ctx);
 				},
 				read: async ({ path }, ctx) => {
 					const at = await reach(ctx);

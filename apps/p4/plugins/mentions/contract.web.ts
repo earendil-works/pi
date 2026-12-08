@@ -114,8 +114,14 @@ export const MentionChip = obj({
 /** A mention as the composer holds it (see `MentionChip`). */
 export type MentionChip = Static<typeof MentionChip>;
 
-/** Where a click on a mention goes: a target, opened through `useViewHost().openTarget`. */
-export type OpenAt = { readonly kind: "target"; readonly target: Target; readonly face?: Face };
+/**
+ * Where a click on a mention goes: a target, opened through `useViewHost().openTarget`; or an entry of the session
+ * view's side pane (`SessionParts`) at its piece of the address, opened through `useSessionSide()` (where a session
+ * shows without a side pane, the chip opens nothing).
+ */
+export type OpenAt =
+	| { readonly kind: "target"; readonly target: Target; readonly face?: Face }
+	| { readonly kind: "side"; readonly part: string; readonly piece: readonly string[] };
 
 /**
  * A type's group in the suggestions: people and agents first, then things here (every kind opted in with

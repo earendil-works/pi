@@ -11,26 +11,39 @@
 
 import {
 	arr,
+	type Context,
 	ConversationKey,
 	type Ctx,
 	EpochMs,
 	ExpandedMention,
 	type FacetSelf,
 	type JsonValue,
+	type Location,
 	method,
 	obj,
 	type P4Principal,
 	PlacedMention,
 	type TableItem,
 } from "@earendil-works/p4/v1";
-import type { SessionObjects } from "@earendil-works/p4/v1/worker";
+import type { ExecutionEnv, SessionObjects } from "@earendil-works/p4/v1/worker";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import { collect } from "../things/collect.ts";
 import { MENTIONS_MAX, type MentionType } from "./contract.ts";
 import { mentionsPlugin } from "./plugin.ts";
 
-/** Where a mention is expanded: the session's objects (its workspace, its agent thing), the conversation sent to. */
-export type ExpandAt = { readonly objects: SessionObjects; readonly conversation: ConversationKey };
+/**
+ * Where a mention is expanded: the session's objects (its workspace, its agent thing), the conversation sent to, and
+ * where that conversation's tools run now (`tools`: its location and the environment its tools get there, a machine
+ * held with Work now; `undefined` without either), for a type that reads as a tool would (a file).
+ */
+export type ExpandAt = {
+	readonly objects: SessionObjects;
+	readonly conversation: ConversationKey;
+	readonly tools: (context: Context) => Promise<ToolsAt | undefined>;
+};
+
+/** Where a conversation's tools run: its location (a machine and a folder) and their environment there. */
+export type ToolsAt = { readonly location: Location; readonly env: ExecutionEnv };
 
 /** Whether the agent may read a subject now. */
 export type Availability = { readonly kind: "readable" } | { readonly kind: "unavailable" };
