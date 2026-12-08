@@ -6,7 +6,7 @@
 // default app (`DefaultApp`) held for the page's life, so home reads it without a fetch, and the page's view host bound
 // to what the page shows (`PageHostBinding`).
 
-import { DefaultApp, defineFacet } from "@earendil-works/p4/v1";
+import { DefaultApp, defineFacet, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 // `PageHostBinding` through `/v1/web`, not by path: the page's one view host, which every part's `useViewHost` reaches.
 import {
 	Components,
@@ -57,7 +57,7 @@ import { PlainMake } from "./plain-make.tsx";
 import { PrivateChoice as PrivateChoiceView } from "./private-choice.tsx";
 import { SettingsButton as SettingsButtonView } from "./settings-button.tsx";
 import { Settings as SettingsView } from "./settings-view.tsx";
-import { Share as ShareView } from "./share.tsx";
+import { ShareRows } from "./share-rows.tsx";
 import { FramedSheet } from "./sheet-frame.tsx";
 import { WhatIsHere as WhatIsHereView } from "./what-is-here.tsx";
 
@@ -74,7 +74,8 @@ export default defineFacet((host, self) => {
 		componentOf(ManageDialog, ManageDialogView),
 		componentOf(FromLabel, FromLabelView),
 		componentOf(SettingsButton, SettingsButtonView),
-		componentOf(Share, ShareView),
+		// One Share: the Settings faces' rows, in the sheet every other way in opens.
+		componentOf(Share, ShareSheetRows),
 		componentOf(Invite, InviteView),
 		componentOf(PersonDetails, PersonDetailsView),
 		componentOf(PersonName, PersonNameView),
@@ -93,4 +94,9 @@ export default defineFacet((host, self) => {
 function DefaultAppHold() {
 	useHeld(DefaultApp, {});
 	return null;
+}
+
+/** `Share`: the Settings faces' Share rows, without their heading (the sheet that shows them is titled Share). */
+function ShareSheetRows({ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing?: ThingId }) {
+	return <ShareRows headed={false} thing={thing} workspace={workspace} />;
 }

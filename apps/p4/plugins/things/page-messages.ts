@@ -9,6 +9,9 @@ import type { Rung } from "./rungs.ts";
 /** How `linkUntil` shows a link's expiry: one options object, so Chord keeps one formatter per reader's language. */
 const UNTIL: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
+/** How a link's later expiry shows in its row: "15 Dec". */
+const DAY_MONTH: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
+
 /** The page components' messages, by key. */
 export const page = thingsPlugin.messages(
 	{
@@ -165,26 +168,41 @@ export const page = thingsPlugin.messages(
 			privateNobody: "Nobody stops coming in.",
 			privateAdmins: "Admins from above still come in.",
 			privateGo: "Make private",
-			links: "Invite links",
-			noLinks: "No open invite links.",
-			linkNoNote: "No note",
+			// Share's open invite links and a link's sheet (`link-rows.tsx`).
+			openLinks: "Open invite links",
 			linkThisPlace: "this place",
-			linkFor: (rung: string, target: string) => `${rung} on ${target}`,
-			linkUses: (used: number, uses: number) => `${used} of ${uses} used`,
-			linkUsesUnlimited: (used: number) => `${used} used, no limit`,
-			linkUntil: (at: number) => `until ${formatTime(at, UNTIL)}`,
-			linkGroup: (name: string) => `into ${name}`,
-			linkBy: (name: string) => `made by ${name}`,
-			linkPeople: "Came through it:",
+			linkUsed: (used: number, uses: number) => `${used} of ${uses}`,
+			linkUnlimited: "unlimited",
+			linkUsedUnlimited: (used: number) => `${used} of unlimited`,
+			linkExpiresHours: (hours: number) => (hours === 1 ? "expires within the hour" : `expires in ${hours} hours`),
+			linkExpiresTomorrow: "expires tomorrow",
+			linkExpiresDays: (days: number) => `expires in ${days} days`,
+			linkExpiresOn: (at: number) => `expires ${formatTime(at, DAY_MONTH)}`,
+			linkSheetLine: (target: string) => `Invite link · ${target}`,
+			linkPointsTo: "Points to",
+			linkExpires: "Expires",
+			linkExpiresAt: (at: number) => formatTime(at, UNTIL),
+			linkMadeBy: "Made by",
+			linkJoins: "Joins group",
+			linkCame: "Came through it",
+			linkShownOnce: "The link itself was shown once, when it was made.",
 			revoke: "Revoke",
-			revokeTitle: (note: string) => `Revoke ${note}?`,
-			revokeText: "The link stops working at once, also for someone signing in with it now.",
+			revokeOpen: "Revoke…",
+			revokeTitle: (name: string) => `Revoke “${name}”?`,
+			revokeText: "Nobody can use it any more.",
 			revokePeople: (count: number) =>
 				count === 1
-					? "Also remove the person who came through it? The role and group membership the link gave go; they stay a person here."
-					: `Also remove the ${count} people who came through it? The roles and group memberships the link gave go; they stay persons here.`,
-			revokeAndRemove: "Revoke and remove them",
-			revokeOnly: "Revoke only",
+					? "Also remove the person who came through it?"
+					: `Also remove the ${count} people who came through it?`,
+			revokePeopleLine: (names: string) => `${names} lose the role the link gave.`,
+			revokePeopleGroupLine: (names: string, group: string) =>
+				`${names} lose the role and the ${group} membership the link gave.`,
+			// Make group (`make-group.tsx`).
+			groupName: "Group",
+			groupManagedBy: (place: string) => `Group · managed by ${place}`,
+			groupNote: (place: string) =>
+				`${place}'s Admins add and remove its members. Give it a role here, or join it through an invite link.`,
+			roleHere: "Role here",
 			// The invite sheet (target §10, §18).
 			inviteRole: "Their role",
 			inviteTarget: "To",

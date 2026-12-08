@@ -546,7 +546,13 @@ const WAITING: MakeState<unknown> = { kind: "waiting" };
  * The name as the title, renamed in place: pressed, a text field (Enter or leaving it keeps what was typed, a blank
  * one too, which holds Make; Escape takes back the edit).
  */
-function NameInPlace({ value, onChange }: { readonly value: string; readonly onChange: (name: string) => void }) {
+export function NameInPlace({
+	value,
+	onChange,
+}: {
+	readonly value: string;
+	readonly onChange: (name: string) => void;
+}) {
 	const { t } = useMessages(page);
 	// The name before this edit, while the field shows.
 	const [before, setBefore] = useState<string | undefined>(undefined);

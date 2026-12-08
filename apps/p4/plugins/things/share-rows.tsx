@@ -1,9 +1,11 @@
-// A thing's or a workspace's Share as rows (their Settings faces, `thing-settings.tsx`, `workspace-settings.tsx`): each
-// party with a role on it (`usePeople`, owners
-// first, then by name: `shareOrder`) as one row, its kind's icon, its name, its role and where it is set at the end
-// ("Owner · from Pi", "Editor"); pressing it opens the party's sheet: its name (a link to its page where that admits
-// the reader), its role (the role menu for a Share holder, an owner's locked), where it is set, and why. For a Share
-// holder, Add people and Invite link as action rows, then the open invite links, only when there are some.
+// A thing's or a workspace's Share as rows, the one Share there is (target §18 `Share`): the Settings faces draw it
+// (`thing-settings.tsx`, `workspace-settings.tsx`) and the `Share` token is it, in the sheet every other way in opens
+// (a rail row's ⋯ Share…, Super Admin: `ManageDialog`). Each party with a role on it (`usePeople`, owners first, then
+// by name: `shareOrder`; the people and agents before the groups) as one row, its kind's icon, its name, its role and
+// where it is set at the end ("Owner · from Pi", "Editor"); pressing it opens the party's sheet: its name (a link to its
+// page where that admits the reader), its role (the role menu for a Share holder, an owner's locked), where it is set,
+// and why. For a Share holder, Add people, Make group (a workspace's) and Invite link as action rows, a workspace's
+// Private switch, then the open invite links (`LinkRows`), only when there are some.
 
 import { Input, Stack, Text } from "@earendil-works/elanor-react";
 import { type Party, QUERY_MAX, type ShareRow, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -30,12 +32,13 @@ import { ActionError } from "./action-error.tsx";
 import { AddPeople } from "./add-people.tsx";
 import { matchesWords } from "./fold.ts";
 import { useFromText } from "./from-label.tsx";
-import { LinksList } from "./links-list.tsx";
+import { LinkRows } from "./link-rows.tsx";
+import { MakeGroup } from "./make-group.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { usePartyLabel } from "./party-label.ts";
 import { PrivateSwitch } from "./private-switch.tsx";
 import { type RoleChoice, RoleMenu, roleText } from "./role-menu.tsx";
-import { labelsOf, write } from "./share.tsx";
+import { labelsOf, write } from "./share.ts";
 import { shareOrder } from "./share-order.ts";
 import { usePluginRoles, useShareTicks } from "./share-ticks.ts";
 import { WhyLine } from "./share-why.tsx";
@@ -44,7 +47,16 @@ import { WhyLine } from "./share-why.tsx";
  * Thing `thing`'s Share at `workspace`, or the workspace's own without `thing`, as rows (see the file's head); a
  * workspace's ends with its Private switch for a Share holder.
  */
-export function ShareRows({ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing?: ThingId }) {
+export function ShareRows({
+	workspace,
+	thing,
+	headed = true,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly thing?: ThingId;
+	/** Under the "Share" heading (a Settings face); a sheet titled Share draws none. */
+	readonly headed?: boolean;
+}) {
 	const { t } = useMessages(page);
 	const people = usePeople(workspace, { thing });
 	const share = useShareTicks(workspace, thing);
@@ -57,9 +69,13 @@ export function ShareRows({ workspace, thing }: { readonly workspace: WorkspaceI
 	const roles = usePluginRoles(
 		share !== undefined || rows?.some((row) => row.extras.length > 0) === true ? { workspace, kind } : undefined,
 	);
-	const sorted = useMemo(() => (rows === undefined ? undefined : [...rows].sort(shareOrder)), [rows]);
+	const sorted = useMemo(
+		() =>
+			rows === undefined ? undefined : [...rows].sort((a, b) => groupsLast(a) - groupsLast(b) || shareOrder(a, b)),
+		[rows],
+	);
 	const action = useAction();
-	const [open, setOpen] = useState<"add" | "invite" | undefined>(undefined);
+	const [open, setOpen] = useState<"add" | "group" | "invite" | undefined>(undefined);
 	// The party whose sheet is open, by its key (its row read live from the list).
 	const [party, setParty] = useState<string | undefined>(undefined);
 	// Where a role row written here sits: the thing's home (what makes a session Private).
@@ -72,7 +88,7 @@ export function ShareRows({ workspace, thing }: { readonly workspace: WorkspaceI
 	const [listing, setListing] = useState(false);
 	return (
 		<>
-			<RowHeading>{t("share")}</RowHeading>
+			{headed ? <RowHeading>{t("share")}</RowHeading> : null}
 			<RowList data={{ "data-things-share": thing ?? workspace }}>
 				{sorted !== undefined && sorted.length > SHARE_FOLD ? (
 					<ValueRow
@@ -100,6 +116,14 @@ export function ShareRows({ workspace, thing }: { readonly workspace: WorkspaceI
 							label={t("addPeople")}
 							onChoose={() => setOpen("add")}
 						/>
+						{thing === undefined ? (
+							<ActionRow
+								data={{ "data-things-make-group-open": "" }}
+								Icon={GroupIcon}
+								label={t("makeGroup")}
+								onChoose={() => setOpen("group")}
+							/>
+						) : null}
 						<ActionRow
 							data={{ "data-things-invite-open": "" }}
 							Icon={LinkIcon}
@@ -113,7 +137,7 @@ export function ShareRows({ workspace, thing }: { readonly workspace: WorkspaceI
 				<PrivateSwitch rows={sorted} share={share} workspace={workspace} />
 			) : null}
 			<ActionError failure={people.kind === "failed" ? people.error : undefined} text={action.error} />
-			{share === undefined ? null : <LinksList onlyAny share={share} thing={thing} workspace={workspace} />}
+			{share === undefined ? null : <LinkRows share={share} thing={thing} workspace={workspace} />}
 			{share !== undefined && open === "add" ? (
 				<AddPeople
 					home={home}
@@ -122,6 +146,9 @@ export function ShareRows({ workspace, thing }: { readonly workspace: WorkspaceI
 					thing={thing}
 					workspace={workspace}
 				/>
+			) : null}
+			{share !== undefined && open === "group" ? (
+				<MakeGroup onClose={() => setOpen(undefined)} workspace={workspace} />
 			) : null}
 			{share !== undefined && open === "invite" ? (
 				<Invite onClose={() => setOpen(undefined)} thing={thing} workspace={workspace} />
@@ -147,6 +174,11 @@ export function ShareRows({ workspace, thing }: { readonly workspace: WorkspaceI
 			)}
 		</>
 	);
+}
+
+/** Where a party sorts: the people and agents (0) before the groups (1). */
+function groupsLast(row: ShareRow): number {
+	return row.party.kind === "group" ? 1 : 0;
 }
 
 /** How many parties Share shows as rows; past that, one row with their count, opening their list. */
