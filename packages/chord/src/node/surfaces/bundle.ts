@@ -7,8 +7,7 @@
 // read is recorded with its bytes' hash (`BaseInputs`). The build runs in the base child (`base-process.ts`).
 
 import { createHash } from "node:crypto";
-import { basename, dirname, extname, resolve } from "node:path";
-import type { Plugin } from "esbuild";
+import { basename, extname } from "node:path";
 import type { Context } from "../../context/index.ts";
 import { esbuildBuild } from "../esbuild.ts";
 import { type BaseInputs, recordedSources } from "../plugins/base-inputs.ts";
@@ -26,12 +25,6 @@ export type BaseBundle = {
 	readonly style: string | undefined;
 	readonly files: ReadonlyMap<string, ServedFile>;
 	readonly inputs: BaseInputs;
-	/**
-	 * The directories its relative and absolute specifiers looked in (each target's directory), resolved or not (an
-	 * optional `require` in a `try`): where resolution read entries that no input names (a test harness's build memo
-	 * keeps no base that looked outside its directories).
-	 */
-	readonly lookups: readonly string[];
 };
 
 /** Where a base bundle runs: a page (a script, its CSS and assets), or a terminal's sandbox (one CommonJS script). */
@@ -73,7 +66,6 @@ export async function buildHere(request: Extract<BaseRequest, { readonly kind: "
 	const { entry, platform, prefix, resolution } = request;
 	const browser = platform === "browser";
 	const inputs = new Map<string, string>();
-	const lookups = new Set<string>();
 	const result = await esbuildBuild({
 		entryPoints: [entry],
 		outdir: "/",
@@ -96,7 +88,7 @@ export async function buildHere(request: Extract<BaseRequest, { readonly kind: "
 		conditions: browser ? [...resolution.conditions, "module"] : [...resolution.conditions],
 		// Fonts and images a stylesheet's `url()` (or a script) names: files under `assets/`, named by their content.
 		loader: Object.fromEntries(ASSET_EXTENSIONS.map((extension) => [`.${extension}`, "file" as const])),
-		plugins: [lookedUp(lookups), recordedSources(inputs)],
+		plugins: [recordedSources(inputs)],
 		logLevel: "silent",
 	});
 	const hash = createHash("sha256");
@@ -120,23 +112,7 @@ export async function buildHere(request: Extract<BaseRequest, { readonly kind: "
 			files.set(`${prefix}assets/${basename(output.path)}`, { mime: mimeOf(output.path), bytes });
 		}
 	}
-	return { hash: digest, script, style, files, inputs, lookups: [...lookups].sort() };
-}
-
-/**
- * An esbuild plugin recording, for every relative or absolute specifier esbuild resolves (or tries to), the directory
- * its target lies in; it resolves nothing itself.
- */
-function lookedUp(lookups: Set<string>): Plugin {
-	return {
-		name: "chord-looked-up",
-		setup(builder) {
-			builder.onResolve({ filter: /^(\.\.?(\/|$)|\/)/ }, (args) => {
-				lookups.add(dirname(resolve(args.resolveDir, args.path)));
-				return undefined;
-			});
-		},
-	};
+	return { hash: digest, script, style, files, inputs };
 }
 
 /**

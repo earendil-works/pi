@@ -325,19 +325,31 @@ export type TestServer = {
  * plugins, the plugins under test and the data directory's user root, built as a Pi builds them; its session workers
  * forked as real processes. Its sessions work in a work root inside a temporary root of its own (kept across a
  * restart); its close removes that root and the data directory, nothing beside them. In a checkout its page's base
- * comes from the process's build memo while nothing its resolution could consult changed (`MEMO`).
+ * is the one the process's build memo kept (`MEMO`).
  */
 export function testServer(options: TestServerOptions, context: Context): Promise<TestServer> {
 	return startTestServer(options, undefined, context);
 }
 
 /**
- * The process's build memo (Chord's `BuildMemo`, ERNDL-1586): a test server's page base is kept across the servers of
- * the process while nothing its resolution could consult changed, for a base in the checkout: tests never write there,
- * they edit copies. One per test process (the harness is never reloaded: module-level by design). None in a release:
- * its files lie under `node_modules`, which the memo compares by install alone, so it would keep nothing.
+ * The process's build memo (Chord's `BuildMemo`, ERNDL-1586): the page base built by the process's first test server
+ * serves every later one, for the life of the process. Its contract: a test process never edits the checkout (tests
+ * edit copies); a developer's edit made during a run reaches the test processes started after it. One per test process
+ * (the harness is never reloaded: module-level by design). None in a release: there the page's sources lie under
+ * `node_modules`, which the exit check below does not read.
  */
 const MEMO = INSTALLED ? undefined : new BuildMemo({ under: [resolve(ROOT, "..", "..")] });
+
+// The contract's guard: a kept base's input (outside node_modules) that changed during the process fails it loudly,
+// so a test that edited the checkout, or a result that may come from a stale base, is never taken as a pass.
+process.once("exit", () => {
+	const changed = MEMO?.changedInputs() ?? [];
+	if (changed.length === 0) return;
+	const files = changed.join(", ");
+	console.error(`p4 tests: the checkout changed during this process; its kept page base may be stale: ${files}`);
+	// The exit code an `exit` listener sets is the one the process ends with.
+	process.exitCode = 1;
+});
 
 /** `testServer` in the temporary root `owned` (a restart's), else a new one. */
 async function startTestServer(

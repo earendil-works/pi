@@ -4521,8 +4521,8 @@ Decision "Slice 11's points", "Slice 11, P3" to "P9", and "Tutorial gaps" (1) (p
   conditions unless the app gives its own, so a page runs the Chord source the server runs; the fonts, images and
   WebAssembly its stylesheets name are files under `assets/`, named by their content; built in the base child, which a
   surface's `close()` or its context's abort kills, or taken from a harness's build memo: decision "A build memo for
-  test harnesses", a base kept across a test process's surfaces while the closed world its resolution could consult
-  is as a walk found it before the build); at page load the kind's
+  test harnesses", a base kept for a test process's life by its request, under the harness's contract that the
+  checkout does not change meanwhile); at page load the kind's
   current plugin set as one combined file named by its hash, later changed plugins one script each, each a script that
   registers itself (no eval); new scripts apply in place (`host.reload` in the page), their stylesheets (named by their
   content) loaded before and each plugin left with the stylesheet of the code it runs; pages learn of them through an

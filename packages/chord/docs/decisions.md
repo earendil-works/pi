@@ -5005,62 +5005,47 @@ them).
 ## A build memo for test harnesses (ERNDL-1586, 2026-12-07; the owner: "yes on test build cache go")
 
 A test process starts hundreds of servers. Each forks a base child and builds the page's base bundle from cold (a
-~400 ms esbuild of the whole page), and builds every plugin's facets (~55 small esbuild calls), all with the same
-inputs. A `BuildMemo` (`surfaces/build-memo.ts`) is the owner's requested harness option, not a test mode of the
-build: the build is the same, and a harness may hand the surfaces of one process a base built by another while it
-stays current.
+~400 ms esbuild of the whole page), all with the same inputs. A `BuildMemo` (`surfaces/build-memo.ts`) is the owner's
+requested harness option, not a test mode of the build: the build is the same, and a harness hands the surfaces of one
+process the base the first of them built.
 
 - **Only a caller that passes one** (`webSurface({ memo })`); without it, nothing changes. Production passes none: a
   server builds its base once per start.
-- **The page base only, not the facets** (round 2, measured): on `settings-view.test.ts` (33 servers), no memo 36.5
-  CPU-s; facets only 33.3; the base only 23.8; both 22.0. The base is ~90 % of what a memo saves. A facet build is a
-  small esbuild call, and checking a kept facet against what its resolution could consult (its root's tree, copied
-  files, links, admission's `package.json` chain, install tops) costs nearly as much as building it. Two review rounds
-  found gaps in that inference each time (a recorded link outside the inferred region, copy roots pinning builds).
-  Facets keep building per server.
-- **Current by a closed world:** a kept base is compared with everything esbuild could consult resolving it, as a walk
-  found it before the build:
-  - every directory under the memo's directories, by identity and entries (kind, link target: the watcher's
-    `changedEntries`);
-  - above them, up to the file system's top, only the paths a resolution looks for there (`package.json`,
-    `node_modules`, Yarn's PnP manifests), each probed (none, a file, a directory, a link and its target) without
-    listing the directory, whose other entries (a home directory's, `/tmp`'s) change no build;
-  - every `package.json` and PnP manifest in those;
-  - each install top's `node_modules` layer (its listing and its scopes', the workspace links) and npm lockfile;
-  - the inputs' bytes.
+- **Kept for the life of the process, by its request:** the entry, platform, prefix, conditions (resolved once by the
+  surface, for the key and the build alike: `NODE_OPTIONS` may change) and tsconfig. A request whose entry lies outside
+  the memo's directories (`under`) is built every time. Nothing is checked before a reuse.
+- **A contract, not a validation:** the memo's directories (a checkout) do not change while the process runs. Tests
+  edit copies, never the checkout; a developer's edit made during a run reaches the test processes started after it.
+  A harness can enforce the contract cheaply: `changedInputs()` hashes the kept bases' recorded inputs again
+  (synchronously, for an `exit` listener; `node_modules` skipped: packages change by an install) and names those whose
+  bytes differ or that are gone. p4's harness fails the test process with them (497 files, ~10 ms per process).
+- **Why no validation (the first build and three review rounds, each with stale bases a fresh build did not give):**
+  - the first build, the build's record of its inputs: a tsconfig's `paths` edited, a link in a directory holding no
+    input retargeted, a workspace relinked with no recorded `node_modules` input, a directory beside an input turned
+    into a file;
+  - round 1, the record and an inferred region around it: a link the build recorded outside the region, a `browser`
+    map in a `package.json` above the directories;
+  - round 2, a closed world walked before the build (every directory under `under`, the resolution paths above it,
+    `package.json` files, install layers and lockfiles): a preferred candidate arriving above the directories, an
+    optional `require` that found nothing, a symlinked `node_modules`, a generated directory linked from elsewhere;
+  - round 3, two rules (no link and no recorded lookup leaving the directories): a `package.json` `main` pointing
+    outside, a template dynamic import of an outside directory, a linked ancestor `package.json` read through its
+    link, a lookup in an unwalked `.git`.
 
-  The world is closed by two conservative rules rather than by modelling resolution (round 3, Astra's option-(c)
-  findings):
-  - **A link leaving the memo's directories keeps nothing:** in any listing, layer or probe, a link whose target
-    lies outside them (a symlinked `node_modules`, a generated directory linked from elsewhere) means the walk never
-    saw where resolution may go.
-  - **A lookup leaving them keeps nothing:** the base build records the directory of every relative or absolute
-    specifier's target, resolved or not (`BaseBundle.lookups`: an optional `require` in a `try` that found nothing
-    included). A base that looked outside the memo's directories, or read a file above them, is not kept: there a
-    preferred candidate could arrive unseen.
-
-  p4's checkout has no link leaving it (its workspace links point into its own `packages/`), so its runs keep their
-  base. A worktree whose `node_modules` is a link into another checkout keeps nothing, and builds as it would without
-  a memo. An input under an install top's `node_modules` is compared by that top's layer and lockfile only, as the
-  watcher never reads `node_modules`: a package edited by hand without an install is not seen, the same as in an app.
-  A base built through a tsconfig is never kept (its `paths` and `extends` are nothing the memo compares). A walk that
-  found no descriptor for a listing, probe or read keeps nothing. Directories inside another of the memo's are walked
-  once.
-- **The request:** a base's slot is its entry, platform and prefix, one kept base each. Its identity is its
-  conditions, resolved once by the surface for the key and the build alike (`NODE_OPTIONS` may change).
-- **No timestamps:** the walk runs before the build, so a change made during the build differs at the next check.
-  **Not covered:** two edits within one build that leave the world as it was (a save and its revert). Only
-  resolution-time capture would see them, which esbuild does not expose, and within a checkout tests never write.
-- **Builds under way:** one build per slot at a time. A lookup finding one waits, bounded by its own context (a closing
-  surface stops waiting; the build goes on), then looks again: a kept base is checked like any other, since its build
-  started before the lookup asked; anything else is built again by the first lookup, the others joining it. A rejected
-  build is never kept. A check's reads are shared by the checks asking before they start, and kept by none after.
+  Each round modelled more of esbuild's resolution, which reports neither the directories it searches nor the
+  manifests it reads, and each left a way through. The contract is correct by construction, far less code, and saves
+  the same (the base check cost ~70 ms per server besides).
+- **The page base only, not the facets** (measured): on `settings-view.test.ts` (33 servers), no memo 36.5 CPU-s;
+  facets only 33.3; the base only 23.8; both 22.0. The base is ~90 % of what a memo saves; facets keep building per
+  server.
+- **Builds under way:** one build per request at a time. A lookup finding one waits, bounded by its own context (a
+  closing surface stops waiting; the build goes on), then looks again: a kept base is taken, a failed build (never
+  kept) is built again by the first lookup, the others joining it.
 - **Rejected:**
+  - validating a kept base (the three rounds above);
   - a memo inside Chord for every app (no production gain);
   - memoizing facets (the measurement above);
-  - validating by the build's record alone (each gap a stale build);
   - one process-wide production watcher as the validity (production's base tracking is restart-needed detection,
-    which does not follow a base's resolution metadata, and it is the largest change to the most reviewed code for the
-    facets' ~5 %);
+    which does not follow a base's resolution metadata, and it is the largest change to the most reviewed code);
   - esbuild's incremental contexts (they re-resolve, but a rebuild costs 61-94 % of a cold build);
   - timestamps (the watcher trusts none).

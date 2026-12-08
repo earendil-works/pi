@@ -54,10 +54,12 @@ the Plugins tab and `server.plugins` name each by its folder's path there (`poll
 replaced by a root of links, one per kept folder, each a repository of its own (the built-ins' `package.json` stays
 behind: they have no dependencies), and relative imports between them resolve as in `apps/p4/plugins/`.
 
-**The page base kept per test process** (ERNDL-1586): in a checkout, a `testServer`'s page base comes from the
-process's build memo (Chord's `BuildMemo`) while nothing its resolution could consult changed, so a page test's server
-forks no base child and builds no base after the file's first; plugin facets build per server, as before. A test never
-writes into the checkout: it edits a copy.
+**The page base kept per test process** (ERNDL-1586): in a checkout, the page base the first `testServer` of a test
+process builds serves every later one (Chord's `BuildMemo`), so a page test's server forks no base child and builds no
+base after the file's first; plugin facets build per server, as before. The contract: a test process never edits the
+checkout (a test edits a copy), and a developer's edit made during a run reaches only the test processes started after
+it. The harness checks it at the process's exit: a kept base's input outside `node_modules` that changed or is gone
+fails the process, naming the files.
 
 **People in a test.** On `testServer` or `openPage`, `person(server, { name, in?, role? }, ctx)` (`/v1/testing`) makes
 a person, given `role` (Editor by default) in each workspace of `in` as the owner would by hand, and
