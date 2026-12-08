@@ -41,7 +41,7 @@ import {
 	type ViewId,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ATTENTION, Party, RowMarks, RowSummary } from "./contract.ts";
+import { ATTENTION, ManagedBy, Party, RowMarks, RowSummary } from "./contract.ts";
 import type { InviteId } from "./people.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { Role, Rung } from "./rungs.ts";
@@ -239,6 +239,32 @@ export const LinkRow = obj({
 export type LinkRow = Static<typeof LinkRow>;
 
 /**
+ * An open invite link anywhere in the Pi, as the owners' All invite links lists it (target §10, §20 "This Pi"): a
+ * workspace's `LinkRow` as its Share shows it to an owner (`link`; its id also the row's key, `invite`), with the
+ * workspace it was made in and that workspace's name.
+ */
+export const PiLinkRow = obj({ invite: str<InviteId>(), link: LinkRow, workspace: WorkspaceId, place: str() });
+
+/** An open invite link anywhere in the Pi (see `PiLinkRow`). */
+export type PiLinkRow = Static<typeof PiLinkRow>;
+
+/**
+ * A group of the Pi, as the owners' All groups lists it (target §10, §20 "This Pi"): its id, name, who manages it
+ * (`ManagedBy`), the managing workspace's name (`""` for a group the owners, a provider or a plugin manage) and how
+ * many members it has.
+ */
+export const PiGroupRow = obj({
+	group: GroupId,
+	name: str(),
+	managedBy: ManagedBy,
+	place: str(),
+	members: int({ min: 0 }),
+});
+
+/** A group of the Pi (see `PiGroupRow`). */
+export type PiGroupRow = Static<typeof PiGroupRow>;
+
+/**
  * A party the picker offers: its key (`partyKey`), the party, its name (`""` and `unnamed` for an agent the
  * caller may not name) and `rank`, what orders the agents' pages: the session's activity negated for the newest
  * first (an empty query), else 0 (by name).
@@ -269,6 +295,8 @@ export const ManagedRowOrder = ordered(ManagedRow, { key: ["thing"], order: ["le
 export const ChildRowOrder = ordered(ChildRow, { key: ["workspace"] });
 export const ShareRowOrder = ordered(ShareRow, { key: ["partyKey"] });
 export const LinkRowOrder = ordered(LinkRow, { key: ["invite"] });
+export const PiLinkRowOrder = ordered(PiLinkRow, { key: ["invite"] });
+export const PiGroupRowOrder = ordered(PiGroupRow, { key: ["group"] });
 export const PickerRowOrder = ordered(PickerRow, { key: ["partyKey"] });
 export const RolePlaceRowOrder = ordered(RolePlaceRow, { key: ["workspace"] });
 
@@ -346,6 +374,30 @@ export const InviteLinks = thingsPlugin.remote("invite-links", {
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(LinkRow) },
+});
+
+/**
+ * Every open invite link in the Pi, for its owners (target §10, §20 "This Pi": All invite links): whole and live, each
+ * as its workspace's Share lists it, with where it was made; a link leaves it when it is revoked, used up or expired.
+ */
+export const AllInviteLinks = thingsPlugin.remote("all-invite-links", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { list: listOf(PiLinkRow) },
+});
+
+/**
+ * Every group in the Pi, for its owners (target §10, §20 "This Pi": All groups): whole and live, each with who manages
+ * it and how many members it has.
+ */
+export const AllGroups = thingsPlugin.remote("all-groups", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { list: listOf(PiGroupRow) },
 });
 
 /**

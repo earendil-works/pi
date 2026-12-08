@@ -218,6 +218,14 @@ export const page = thingsPlugin.messages(
 			notHereNote: (name: string, place: string, from: string) =>
 				`${name} stops coming in to ${place} and keeps ${from}.`,
 			ownerNote: "Owners reach every place.",
+			// This Pi's overviews for its owners (`pi-overviews.tsx`).
+			allGroups: "All groups",
+			allGroupsLine: "Every group in this Pi, with the place that manages it",
+			noGroupsYet: "No groups yet. A place's Share makes one.",
+			managedByOwnersShort: "the owners",
+			allLinks: "All invite links",
+			allLinksLine: "Every open invite link in this Pi, by place",
+			noLinksYet: "No open invite links.",
 			// Make group (`make-group.tsx`).
 			groupName: "Group",
 			groupManagedBy: (place: string) => `Group · managed by ${place}`,

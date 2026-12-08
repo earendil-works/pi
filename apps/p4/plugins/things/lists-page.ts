@@ -30,6 +30,8 @@ import type { AnyKind } from "./kind.ts";
 import {
 	type AgentsAfter,
 	AgentsPicker,
+	AllGroups,
+	AllInviteLinks,
 	ArchivedList,
 	type ArchivedRow,
 	InviteLinks,
@@ -38,6 +40,8 @@ import {
 	ManagedThingsList,
 	PickerList,
 	type PickerRow,
+	type PiGroupRow,
+	type PiLinkRow,
 	type RolePlaceRow,
 	RolePlaces,
 	SelectionList,
@@ -126,6 +130,16 @@ export function useManagedThings(
  */
 export function usePeople(workspace: WorkspaceId, options: { readonly thing?: ThingId } = {}): WholeHold<ShareRow> {
 	return useWhole<ShareRow, typeof ShareList>(ShareList, { workspace, thing: options.thing ?? ("" as ThingId) });
+}
+
+/** Every open invite link in the Pi (`AllInviteLinks`), whole, for its owners: This Pi's All invite links. */
+export function useAllInviteLinks(): WholeHold<PiLinkRow> {
+	return useWhole<PiLinkRow, typeof AllInviteLinks>(AllInviteLinks, {});
+}
+
+/** Every group in the Pi (`AllGroups`), whole, for its owners: This Pi's All groups. */
+export function useAllGroups(): WholeHold<PiGroupRow> {
+	return useWhole<PiGroupRow, typeof AllGroups>(AllGroups, {});
 }
 
 /** The open invite links of `workspace` (`InviteLinks`), whole, for its Admins: Share's links list. */
@@ -255,6 +269,8 @@ type WholeContract =
 	| typeof ManagedThingsList
 	| typeof ShareList
 	| typeof InviteLinks
+	| typeof AllInviteLinks
+	| typeof AllGroups
 	| typeof PickerList
 	| typeof RolePlaces;
 

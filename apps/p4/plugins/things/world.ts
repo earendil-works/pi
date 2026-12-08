@@ -329,6 +329,11 @@ export class World {
 	 * any name changed (they show names, never patched by key), and their earliest link's expiry (`#linkExpiries`).
 	 */
 	readonly #links = new Set<RowsSource>();
+	/**
+	 * The Pi-wide lists among them (the owners' `AllInviteLinks` and `AllGroups`), filed at Pi: asked again whole by any
+	 * change of links, role rows, presence (groups and their members), names or workspaces anywhere.
+	 */
+	readonly #everywhere = new Set<RowsSource>();
 	/** When each invite links list's earliest link expires: it is asked again then. */
 	readonly #linkExpiries: Expiries<RowsSource, null>;
 	/** The World's clock (an invite link's expiry). */
@@ -717,6 +722,7 @@ export class World {
 		this.#lists.clear();
 		this.#pickers.clear();
 		this.#links.clear();
+		this.#everywhere.clear();
 		this.#linkExpiries.close();
 		this.#listsAt.clear();
 		this.#listsOf.clear();
@@ -935,6 +941,16 @@ export class World {
 		if (pending.labels.size > 0 || pending.renamed.size > 0) for (const list of this.#links) asked.add(list);
 		for (const at of pending.invites)
 			for (const list of this.#listsAt.get(at) ?? []) if (this.#links.has(list as RowsSource)) asked.add(list);
+		// The Pi-wide lists: anything they show may have changed anywhere.
+		if (
+			pending.invites.size > 0 ||
+			pending.roles.length > 0 ||
+			pending.presence ||
+			pending.labels.size > 0 ||
+			pending.renamed.size > 0 ||
+			pending.workspaces.size > 0
+		)
+			for (const list of this.#everywhere) asked.add(list);
 		for (const list of asked) this.#askList(list);
 		const patches = new Map<AskedSource, Set<RowKey>>();
 		const patch = (list: AskedSource, shows: Shows, key: RowKey) => {
@@ -1065,9 +1081,13 @@ export class World {
 		observer: FollowObserver<unknown>,
 	): Promise<FollowAttachment<readonly unknown[]> | undefined> {
 		if (!this.open) return undefined;
-		const list = this.#fileList(new RowsSource(rowsSpecOf(this.listReads(), source), observer));
+		// A Pi-wide list names Pi by `PI_WORKSPACE`: filed at Pi's own id.
+		const filed =
+			source.list === "allLinks" || source.list === "allGroups" ? { ...source, workspace: this.pi } : source;
+		const list = this.#fileList(new RowsSource(rowsSpecOf(this.listReads(), filed), observer));
 		if (source.list === "picker") this.#pickers.set(list, source.purpose);
-		if (source.list === "links") this.#links.add(list);
+		if (source.list === "links" || source.list === "allLinks") this.#links.add(list);
+		if (source.list === "allLinks" || source.list === "allGroups") this.#everywhere.add(list);
 		const rows = list.start();
 		this.#show(list);
 		this.#expiresNext(list);
@@ -1288,6 +1308,7 @@ export class World {
 		this.#release(callerKeyOf(list.spec.asker));
 		this.#pickers.delete(list);
 		if (list instanceof RowsSource && this.#links.delete(list)) this.#linkExpiries.dropOwner(list);
+		if (list instanceof RowsSource) this.#everywhere.delete(list);
 		for (const key of this.#shown.get(list) ?? []) removeFrom(this.#showing, key, list);
 		this.#shown.delete(list);
 		this.#agentsShown.delete(list);

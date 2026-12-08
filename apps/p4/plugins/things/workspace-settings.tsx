@@ -65,6 +65,7 @@ import { ActionError } from "./action-error.tsx";
 import { type KindView, ThingKindsView } from "./kinds-view.ts";
 import { OpensWithRow } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
+import { AllGroupsRow, AllLinksRow } from "./pi-overviews.tsx";
 import { RowSheet } from "./row-sheet.tsx";
 import { ShareRows } from "./share-rows.tsx";
 import { WorkspacePages } from "./thing-page.ts";
@@ -129,7 +130,7 @@ function Face({ workspace, titled }: { readonly workspace: WorkspaceId; readonly
 					{hidden.length === 0 ? null : <HiddenHere rows={hidden} workspace={workspace} />}
 				</>
 			)}
-			{pi && owner ? <ThisPi /> : null}
+			{pi && owner ? <ThisPi pi={workspace} /> : null}
 			<ShareRows workspace={workspace} />
 			<Manage workspace={workspace} />
 			{adding ? (
@@ -476,7 +477,7 @@ function HiddenHere({ workspace, rows }: { readonly workspace: WorkspaceId; read
 }
 
 /** Pi's "This Pi" group for its owners: Start app, then the rows plugins contribute. */
-function ThisPi() {
+function ThisPi({ pi }: { readonly pi: WorkspaceId }) {
 	const { t } = useMessages(page);
 	const rows = useRegistry(PiSettings) ?? [];
 	return (
@@ -489,6 +490,8 @@ function ThisPi() {
 				{rows.map(({ key, Row }) => (
 					<Row key={key} />
 				))}
+				<AllGroupsRow pi={pi} />
+				<AllLinksRow />
 			</RowList>
 		</>
 	);
