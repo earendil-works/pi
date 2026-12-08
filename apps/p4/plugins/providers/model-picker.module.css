@@ -129,3 +129,29 @@
 	block-size: var(--semantic-dimension-size-icon);
 	color: var(--semantic-color-icon-secondary);
 }
+
+/* "No model", first in a list that offers it: an item's look (its check at the end while chosen). */
+.noModel {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-large);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	border: 0;
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	text-align: start;
+	cursor: pointer;
+}
+
+.noModel:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.noModel > svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}

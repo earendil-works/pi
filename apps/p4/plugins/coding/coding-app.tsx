@@ -43,7 +43,7 @@ import { SessionMarks } from "./session-rows.tsx";
 import { useSettingsModel } from "./settings-data.tsx";
 import { SettingsRoute } from "./settings-gear.tsx";
 import { type SideWidth, useSideWidth } from "./side-width.ts";
-import { PlaceHeader, Start, StartOpener } from "./start.tsx";
+import { PlaceHeader, PluginsScreen, Start, StartOpener } from "./start.tsx";
 
 /** The coding app: its frame with the rail and the main area by focus (see the file's head). */
 export function CodingAppView({ choice, root, path, focus, route }: AppProps<CodingRoute>) {
@@ -166,6 +166,7 @@ function Focus({
 }) {
 	// The start screen asked for ("New session" anywhere in the app), with its Where preset; else the app's own start.
 	if (route.value.kind === "start") return <Start key={route.value.place} place={route.value.place} />;
+	if (route.value.kind === "plugins") return <PluginsScreen />;
 	if (focus === null) return <Start place={root} />;
 	// A session draws in the app's own frame.
 	if (focus.kind === "workspace" && sessionFocus)

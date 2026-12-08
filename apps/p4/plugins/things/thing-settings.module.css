@@ -77,6 +77,18 @@
 	font: var(--semantic-typography-heading-app-4);
 }
 
+/* The title in a host's header: the header's type (`ThingTitle`). */
+.inlineTitle {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.inlineInput {
+	font: inherit;
+}
+
 .line {
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
@@ -92,6 +104,12 @@
 .status p {
 	margin: 0;
 	font: inherit;
+}
+
+/* Without a head (titled by its host), the status line stands at the rows' inset. */
+.face > .status {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	padding-block: var(--semantic-dimension-space-padding-x-small);
 }
 
 .status:empty {

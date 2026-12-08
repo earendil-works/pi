@@ -6,6 +6,8 @@ import { layoutPlugin } from "./plugin.ts";
 /** The layout plugin's messages, by key. */
 export const messages = layoutPlugin.messages({
 	en: {
+		// The plugin's title (its `pluginTitle`: the Plugins page, the add sheet's rows).
+		plugin: "Pane layout",
 		resize: "Resize",
 		close: (pane: string) => `Close ${pane}`,
 		closeTab: "Close",

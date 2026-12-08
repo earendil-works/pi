@@ -7,6 +7,8 @@ import { providersPlugin } from "./plugin.ts";
 /** The providers plugin's texts, by key. */
 export const messages = providersPlugin.messages({
 	en: {
+		// The plugin's title (its `pluginTitle`: the Plugins page, the add sheet's rows).
+		plugin: "Model providers",
 		modelProviders: "Model providers",
 		modelProvider: "Model provider",
 		tickRead: "See",
@@ -40,6 +42,7 @@ export const messages = providersPlugin.messages({
 		methodSubscription: "subscription",
 		methodApiKey: "API key",
 		signInAgain: "Sign in again",
+		finishSignIn: "Finish signing in first.",
 		models: "Models",
 		noModels: "No models for this account.",
 		// The model picker.
@@ -48,6 +51,7 @@ export const messages = providersPlugin.messages({
 		modelSkeleton: "Model name",
 		chooseModel: "Choose a model",
 		noModel: "No model chosen",
+		noModelRow: "No model",
 		search: "Search models",
 		noneFound: "No models found.",
 		notAvailable: "Not available here",

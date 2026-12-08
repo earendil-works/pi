@@ -5,10 +5,11 @@
 // sheet over it.
 
 import { type KindName, SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
-import { useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { PluginsPage, useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { createContext, useContext, useMemo } from "react";
 import styles from "./coding.module.css";
 import { MainHeader } from "./main-header.tsx";
+import { messages } from "./messages.ts";
 import { StartComposer } from "./start-composer.tsx";
 
 /** Opens the start screen with its Where preset to a place: "new session" anywhere in the app. */
@@ -27,6 +28,19 @@ export function Start({ place }: { readonly place: WorkspaceId }) {
 			<PlaceHeader workspace={place} />
 			<div className={styles.hosted}>
 				<StartComposer place={place} />
+			</div>
+		</div>
+	);
+}
+
+/** The owner's Plugins page in the main area, under a header naming it (`MainHeader`; the page draws no title). */
+export function PluginsScreen() {
+	const { t } = useMessages(messages);
+	return (
+		<div className={styles.screen} data-coding-plugins="">
+			<MainHeader data={{ "data-coding-plugins-header": "" }} gear="none" mark={null} name={t("plugins")} />
+			<div className={styles.hosted}>
+				<PluginsPage titled="host" />
 			</div>
 		</div>
 	);

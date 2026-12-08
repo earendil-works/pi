@@ -11,7 +11,8 @@
 // no models and no choice: the no-models line in a form, nothing in a toolbar (`modelOffer` decides both), but a
 // picker that can change the choice opens all the same, its list saying there are none, with the way to add a model
 // provider (`addProvidersAt`). As settings rows (`"rows"`), the two are a "Model" row and a "Thinking" row, each value
-// at the row's end with a ›, a press anywhere on the row opening its list. A ghost trigger shows ▾ as a field's does,
+// at the row's end with a ›, a press anywhere on the row opening its list. With `onNone` the model's list offers "No
+// model" first. A ghost trigger shows ▾ as a field's does,
 // so it reads as a control, not as text. `ref` takes a handle that opens the model's list from elsewhere (a run that
 // ended for want of a model).
 
@@ -25,7 +26,15 @@ import {
 	Text,
 } from "@earendil-works/elanor-react";
 import { type ModelChoice, ModelProviderV1, THINKING_LEVELS, type WorkspaceId } from "@earendil-works/p4/v1";
-import { AddThing, ChevronRightIcon, useMessages, usePopup, ValueRow, WarningIcon } from "@earendil-works/p4/v1/web";
+import {
+	AddThing,
+	CheckIcon,
+	ChevronRightIcon,
+	useMessages,
+	usePopup,
+	ValueRow,
+	WarningIcon,
+} from "@earendil-works/p4/v1/web";
 import { memo, type ReactNode, type Ref, useImperativeHandle, useMemo, useState } from "react";
 import type { ProviderRows } from "./contract.ts";
 import {
@@ -61,6 +70,7 @@ export function ModelPickerView({
 	models,
 	value,
 	onChange,
+	onNone,
 	returnFocus,
 	variant = "field",
 	addProvidersAt,
@@ -81,7 +91,8 @@ export function ModelPickerView({
 		return variant === "ghost" ? null : <Text data-providers-picker="none">{t("noProviders")}</Text>;
 	}
 	const chosen = value === null ? undefined : offeredModel(models, value);
-	if (variant === "rows") return <Rows chosen={chosen} models={models} onChange={onChange} value={value} />;
+	if (variant === "rows")
+		return <Rows chosen={chosen} models={models} onChange={onChange} onNone={onNone} value={value} />;
 	if (onChange === undefined) {
 		return (
 			<Group state="read" variant={variant}>
@@ -104,6 +115,7 @@ export function ModelPickerView({
 				handle={ref}
 				models={models}
 				onChange={onChange}
+				onNone={onNone}
 				returnFocus={returnFocus}
 				value={value}
 				variant={variant}
@@ -124,11 +136,13 @@ function Rows({
 	value,
 	chosen,
 	onChange,
+	onNone,
 }: {
 	readonly models: readonly ProviderRows[];
 	readonly value: ModelChoice | null;
 	readonly chosen: OfferedModel | undefined;
 	readonly onChange: ((choice: ModelChoice) => void) | undefined;
+	readonly onNone: (() => void) | undefined;
 }) {
 	const { t } = useMessages(messages);
 	const level = value !== null && levelsShown(chosen);
@@ -152,6 +166,7 @@ function Rows({
 						handle={undefined}
 						models={models}
 						onChange={onChange}
+						onNone={onNone}
 						returnFocus={undefined}
 						value={value}
 						variant="rows"
@@ -351,11 +366,13 @@ function PickModel({
 	value,
 	chosen,
 	onChange,
+	onNone,
 	returnFocus,
 	variant,
 	addProvidersAt,
 	handle,
 }: {
+	readonly onNone: (() => void) | undefined;
 	readonly addProvidersAt: WorkspaceId | undefined;
 	readonly handle: Ref<ModelPickerHandle> | undefined;
 	readonly models: readonly ProviderRows[];
@@ -390,6 +407,17 @@ function PickModel({
 	// The add sheet for a model provider, asked from an empty list: the list closes first.
 	const [adding, setAdding] = useState(false);
 	const offered = modelOffer(models, null) !== "none";
+	// "No model", picked: the list closes as after a model's pick.
+	const none =
+		onNone === undefined
+			? undefined
+			: {
+					chosen: value === null,
+					pick: () => {
+						if (value !== null) onNone();
+						popup.onOpenChange(false);
+					},
+				};
 	const add =
 		offered || addProvidersAt === undefined
 			? undefined
@@ -425,7 +453,7 @@ function PickModel({
 							finalFocus={focus.finalFocus}
 							ref={focus.popup}
 						>
-							<ModelList {...shown} add={add} offered={offered} />
+							<ModelList {...shown} add={add} none={none} offered={offered} />
 						</SearchableDropdown.Popup>
 					</SearchableDropdown.Positioner>
 				</SearchableDropdown.Portal>
@@ -515,7 +543,13 @@ function ModelList({
 	searching,
 	offered,
 	add,
-}: Shown & { readonly offered: boolean; readonly add: (() => void) | undefined }) {
+	none,
+}: Shown & {
+	readonly offered: boolean;
+	readonly add: (() => void) | undefined;
+	/** "No model" first, checked while chosen. */
+	readonly none: { readonly chosen: boolean; readonly pick: () => void } | undefined;
+}) {
 	const { t } = useMessages(messages);
 	if (!offered)
 		return (
@@ -533,6 +567,12 @@ function ModelList({
 			<SearchableDropdown.InputGroup>
 				<SearchableDropdown.Input aria-label={t("search")} data-providers-search="" placeholder={t("search")} />
 			</SearchableDropdown.InputGroup>
+			{none === undefined ? null : (
+				<button className={styles.noModel} data-providers-no-model="" onClick={none.pick} type="button">
+					{t("noModelRow")}
+					{none.chosen ? <CheckIcon /> : null}
+				</button>
+			)}
 			<SearchableDropdown.Empty>{t("noneFound")}</SearchableDropdown.Empty>
 			<SearchableDropdown.List>
 				{searching

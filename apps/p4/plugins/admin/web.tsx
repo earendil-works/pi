@@ -4,13 +4,15 @@
 // account menu's Admin and the Plugins chip.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { AccountTreeIcon, appView } from "@earendil-works/p4/v1/web";
+import { AccountTreeIcon, appView, pluginTitle } from "@earendil-works/p4/v1/web";
 import { SuperAdmin } from "./admin-app.tsx";
 import { adminRoute } from "./admin-route.ts";
 import { AdminApp } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { adminPlugin } from "./plugin.ts";
 
 export default defineFacet((_host, self) => {
+	pluginTitle(self, { plugin: adminPlugin.name, title: messages.message("plugin"), Icon: AccountTreeIcon });
 	appView(self, {
 		app: AdminApp,
 		title: messages.message("superAdmin"),

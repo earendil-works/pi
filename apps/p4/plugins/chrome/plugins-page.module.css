@@ -1,0 +1,105 @@
+/* The Plugins page (plugins-page.tsx) on the thing Settings frame: one column at most a readable width, the head (an
+ * icon in a soft square, the title, the status line), the Apply button at the rows' inset, the rows; a plugin's sheet
+ * its failure lines wrapping. Elanor's tokens only. */
+
+.page {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	inline-size: 100%;
+	max-inline-size: 40rem;
+	margin-inline: auto;
+	box-sizing: border-box;
+}
+
+.head {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding-block: var(--semantic-dimension-space-padding-medium);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.icon {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--semantic-dimension-size-large);
+	block-size: var(--semantic-dimension-size-large);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	color: var(--semantic-color-icon-primary);
+}
+
+.icon > svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+.headText {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+}
+
+.title {
+	margin: 0;
+}
+
+.status {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* The status line alone, when the host's header names the page. */
+.hostStatus {
+	padding-block: var(--semantic-dimension-space-padding-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* Apply: one primary button across the rows' width. */
+.apply {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	padding-block-end: var(--semantic-dimension-space-padding-small);
+}
+
+.apply > button {
+	inline-size: 100%;
+}
+
+.error {
+	color: var(--semantic-color-text-negative);
+}
+
+/* A state at a row's end: failed in the danger colour, changed and to install in the warning one. */
+.state[data-state="failed"] {
+	color: var(--semantic-color-text-negative);
+}
+
+.state[data-state="changed"],
+.state[data-state="needs_install"] {
+	color: var(--semantic-color-text-warning);
+}
+
+.root {
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	overflow-wrap: anywhere;
+}
+
+.lines {
+	margin: 0;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	font: var(--semantic-typography-ui-secondary);
+	font-family: monospace;
+}

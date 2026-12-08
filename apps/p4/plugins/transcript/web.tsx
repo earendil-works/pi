@@ -7,7 +7,7 @@
 // measured heights of the 8 conversations shown last, the rows' estimator.
 
 import { defineFacet, SessionWorkspace, Translations } from "@earendil-works/p4/v1";
-import { Components, componentOf, toolCard, workspaceView } from "@earendil-works/p4/v1/web";
+import { Components, componentOf, ForumIcon, pluginTitle, toolCard, workspaceView } from "@earendil-works/p4/v1/web";
 import { collectedByKey } from "../things/collect.ts";
 import { CODEMODE_TOOL } from "./cards.ts";
 import { codemodeWords } from "./codemode-card.ts";
@@ -34,6 +34,7 @@ import { KeptHeights } from "./list/heights.ts";
 import { FRAMES } from "./live-store.ts";
 import { MessageSenderLine } from "./message-sender.tsx";
 import { messages } from "./messages.ts";
+import { transcriptPlugin } from "./plugin.ts";
 import { ScriptDetail } from "./script-detail.tsx";
 import { SessionComposerView } from "./session-composer.tsx";
 import { composedSessionParts } from "./session-parts.ts";
@@ -41,6 +42,7 @@ import { SessionScreen } from "./session-view.tsx";
 import { type TranscriptParts, TranscriptView } from "./transcript-view.tsx";
 
 export default defineFacet((host, self) => {
+	pluginTitle(self, { plugin: transcriptPlugin.name, title: messages.message("plugin"), Icon: ForumIcon });
 	host.serve(EntryRenderers, {
 		compose: (table, { report }) => collectedByKey<EntryRendererEntry>(table, (entry) => entry.kind, report),
 	});

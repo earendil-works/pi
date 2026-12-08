@@ -73,7 +73,7 @@ export function StartLocationPickerView({ workspace, value, onChange }: StartLoc
 		<Popover.Root {...popup}>
 			<Popover.Trigger render={trigger} />
 			<Popover.Portal>
-				<Popover.Positioner align="start" side="top" sideOffset={4}>
+				<Popover.Positioner align="start" sideOffset={4}>
 					<Popover.Popup className={styles.popup} data-sessions-start-location-popup="">
 						{choices}
 					</Popover.Popup>

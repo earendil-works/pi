@@ -1,19 +1,20 @@
 // The coding app's start (target §20; Mario, 2026-12-08: "p2 shows 'what do you want to do' and lets me type a message
-// which starts a new session"; the start screen mock 2): one block centred in the main area (at most 620 px wide): the
-// Pi mark, "What do you want to do?" and "in <place>" under it, the first-login ask while no model reaches a new
-// session there, and the session composer's own layout: the field (its draft the screen's own) and its footer with what
-// the new session starts with: its model and thinking level (the model picker, as in a session: the models a new
-// session there gets, prefilled from the nearest Defaults the person reads, else the first model the nearest provider
-// offers), Where (`PlacePicker`: the place it is made in, preset to the screen's place, any place at or below the
-// rail's root), and its machine and folder (the sessions plugin's `StartLocationPicker`,
-// starting from the Defaults in effect at the chosen place, again from them when the place changes; a pick is this
-// session's only). Nothing under it. Send makes the session in the chosen place as the session kind's make does (the
-// model, the privacy the Defaults there give, the location; named by the kind's default until sessions are named from
-// their first message), then sends the message as its first input through the new session's conversation, and opens the
-// session in the app (a push: Back returns to the start). A failed make or send gives the message back to the field
-// with its reason.
+// which starts a new session"; the start screen mock 2, its pickers moved under the question): one block centred in
+// the main area (at most 620 px wide): the Pi mark, "What do you want to do?", and right under it, centred, each on a
+// line of its own, where the session is made and where it works, in the model picker's ghost look, each truncating:
+// Where (`PlacePicker`: the place it is made in, preset to the screen's place, any place at or below the rail's root)
+// and its machine and folder (the sessions plugin's `StartLocationPicker`, starting from the Defaults in effect at the
+// chosen place, again from them when the place changes; a pick is this session's only). Then the first-login ask while
+// no model reaches a new session there, and the session composer's own layout: the field (its draft the screen's own)
+// and its footer with the model and thinking level (the model picker, as in a session: the models a new session there
+// gets, prefilled from the nearest Defaults the person reads, else the first model the nearest provider offers).
+// Nothing under it. Send makes the session in the chosen place as the session kind's make does (the model, the privacy
+// the Defaults there give, the location; named by the kind's default until sessions are named from their first
+// message), then sends the message as its first input through the new session's conversation, and opens the session in
+// the app (a push: Back returns to the start). A failed make or send gives the message back to the field with its
+// reason.
 
-import { Heading, Text } from "@earendil-works/elanor-react";
+import { Heading } from "@earendil-works/elanor-react";
 import {
 	AgentConversation,
 	type Context,
@@ -40,7 +41,6 @@ import {
 	useNearestDefaults,
 	useNewSessionModels,
 	useViewHost,
-	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useRef, useState } from "react";
@@ -65,7 +65,6 @@ export function StartComposer({ place }: { readonly place: WorkspaceId }) {
 	const [where, setWhere] = useState(place);
 	const held = useWorkspace(where);
 	const ref = held.kind === "ready" ? held.ref : undefined;
-	const info = useWatch(ref?.info);
 	const models = useNewSessionModels(where);
 	const { defaults, known } = useNearestDefaults(where);
 	// Untouched, the model shows the nearest readable Defaults' one, else the first one the nearest provider offers, and
@@ -104,27 +103,23 @@ export function StartComposer({ place }: { readonly place: WorkspaceId }) {
 	// The location shown: the person's pick here, else the Defaults' (`null`: what no folder means, a new folder each).
 	const shownLocation = location === undefined ? defaults?.location : location;
 	const footer = (
-		<span className={styles.startFooter}>
-			<ModelPicker addProvidersAt={where} models={models} onChange={setModel} value={shownModel} variant="ghost" />
-			{/* Where and the machine·folder as one group: on a phone the footer's second row, each truncating. */}
-			<span className={styles.startPlaces}>
-				<PlacePicker onChange={setWhere} root={root} value={where} />
-				{shownLocation === undefined ? null : (
-					<StartLocationPicker
-						onChange={(next) => setPicked({ at: where, location: next })}
-						value={shownLocation}
-						workspace={where}
-					/>
-				)}
-			</span>
-		</span>
+		<ModelPicker addProvidersAt={where} models={models} onChange={setModel} value={shownModel} variant="ghost" />
 	);
 	return (
 		<div className={styles.startComposer} data-coding-start-composer={place}>
 			<div className={styles.startHead}>
 				<PiMark size={52} />
 				<Heading level={2}>{t("whatToDo")}</Heading>
-				<Text className={styles.quiet}>{info === undefined ? "" : t("inPlace", info.name)}</Text>
+				<span className={styles.startPlaces}>
+					<PlacePicker onChange={setWhere} root={root} value={where} />
+					{shownLocation === undefined ? null : (
+						<StartLocationPicker
+							onChange={(next) => setPicked({ at: where, location: next })}
+							value={shownLocation}
+							workspace={where}
+						/>
+					)}
+				</span>
 			</div>
 			<FirstLogin workspace={where} />
 			<Composer draft={`start/${place}`} footer={footer} send={send} where={{ workspace: where }} />

@@ -1,0 +1,6 @@
+/* The project's make form (project-make.tsx): the Folder sheet's path field under its heading, at the rows' inset. */
+
+.path {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+}

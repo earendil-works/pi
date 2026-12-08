@@ -14,7 +14,7 @@
 // person was; a make answered after Back opens nothing), then `onAdded` gets it; without, the sheet closes and
 // `onAdded` gets it. The maker is Admin of what they made.
 
-import { Button, Field, Heading, Input, Stack } from "@earendil-works/elanor-react";
+import { Button, Heading, Input, Stack, Text } from "@earendil-works/elanor-react";
 import {
 	type KindName,
 	QUERY_MAX,
@@ -29,24 +29,27 @@ import {
 	ChevronRightIcon,
 	KindMake,
 	type ListKind,
+	type MakeState,
 	SheetFrame,
 	useAction,
 	useDrawingApp,
 	useHeld,
 	useMessages,
 	useMessageText,
+	useNarrowViewport,
 	useRegistry,
 	useViewHost,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, useRef, useState } from "react";
+import { type ComponentType, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { ActionError } from "./action-error.tsx";
 import { type Offer, offersOf, type ThingChoice } from "./add-offers.ts";
 import { ChoiceList, ChoiceRow } from "./choice-row.tsx";
 import type { Added } from "./contract.web.ts";
 import { useDialog } from "./dialog.ts";
 import { ThingKindsView } from "./kinds-view.ts";
+import makeStyles from "./make-step.module.css";
 import { useKindIcon } from "./names.ts";
 import { OffersHold } from "./offers-hold.tsx";
 import { page } from "./page-messages.ts";
@@ -424,8 +427,11 @@ function OfferRow({
 }
 
 /**
- * Making `offer`: its back control, then its make form (the name field inside it, one Make) or, for a kind without
- * one, the name and Make; a refusal's text under it, the form keeping what was typed.
+ * Making `offer`, the thing's Settings face before it exists: its back control; the head (the kind's icon, the name as
+ * the title, prefilled with the kind's title and renamed in place, where it will live); the kind's make form, its rows
+ * (`MakeProps`); then one Make with one muted line saying what is missing (a blank name, or the form's line), a
+ * refusal's text above it, the form keeping what was set. A kind with no make form asks nothing but its name: it is
+ * made at once, named by its kind, and opens (Make stays for another try after a refusal).
  */
 function MakeStep({
 	workspace,
@@ -447,13 +453,21 @@ function MakeStep({
 	readonly onAdded: (added: Added) => void;
 }) {
 	const { t } = useMessages(page);
+	const narrow = useNarrowViewport();
+	const Icon = useKindIcon()(offer.kind);
 	const held = useWorkspace(workspace);
+	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
 	const make = held.kind === "ready" ? withTicks(held.ref, "make") : undefined;
 	const things = useRegistry(ThingPages);
 	const workspaces = useRegistry(WorkspacePages);
-	const hasForm = (things?.get(offer.kind)?.value.Make ?? workspaces?.get(offer.kind)?.value.Make) !== undefined;
+	// Whether the kind has a make form (a thing kind's or a workspace kind's); `undefined` while the registries load.
+	const form =
+		things === undefined || workspaces === undefined
+			? undefined
+			: (things.get(offer.kind)?.value.Make ?? workspaces.get(offer.kind)?.value.Make) !== undefined;
 	const [name, setName] = useState(offer.title);
-	const blocked = make === undefined || name.trim() === "" || action.pending || madeAlready;
+	const [state, setState] = useState<MakeState<unknown>>(WAITING);
+	const blocked = make === undefined || action.pending || madeAlready;
 	const run = (input: unknown, starters: readonly StarterThing[] | undefined) =>
 		action.run(async (ctx) => {
 			if (make === undefined) return;
@@ -467,41 +481,104 @@ function MakeStep({
 				});
 			else onAdded({ kind: "thing", thing: (await make.makeThing(args, ctx)).thing });
 		});
-	const nameField = (
-		<Field.Root>
-			<Field.Label>{t("name")}</Field.Label>
-			<Input data-things-make-name="" onValueChange={(value: string) => setName(value)} value={name} />
-		</Field.Root>
-	);
+	// A kind without a make form: made once, as soon as the make tick is in.
+	const atOnce = useRef(false);
+	useEffect(() => {
+		if (form !== false || make === undefined || atOnce.current) return;
+		atOnce.current = true;
+		run({}, undefined);
+	});
+	const missing =
+		name.trim() === "" ? t("nameMissing") : form === true && state.kind === "missing" ? state.line : undefined;
+	const ready = !blocked && name.trim() !== "" && (form === false || state.kind === "ready");
+	const go = () => {
+		if (!ready) return;
+		if (state.kind === "ready") run(state.input, state.things);
+		else run({}, undefined);
+	};
+	const place = info?.name ?? "";
 	return (
-		<Stack data-things-make-step={offer.kind} gap="medium">
+		<div className={makeStyles.step} data-things-make-step={offer.kind}>
 			<div>
 				<Button data-things-make-back="" hierarchy="tertiary" iconStart={<ArrowBackIcon />} onClick={back.go}>
 					{back.label}
 				</Button>
 			</div>
-			{hasForm ? (
+			<div className={makeStyles.head}>
+				<span className={makeStyles.kindIcon}>
+					<Icon />
+				</span>
+				<div className={makeStyles.headText}>
+					<NameInPlace onChange={setName} value={name} />
+					<Text className={makeStyles.line}>
+						{name.trim() === offer.title ? t("inPlace", place) : t("kindIn", offer.title, place)}
+					</Text>
+				</div>
+			</div>
+			{form === true ? (
 				<KindMake
 					blocked={blocked}
 					kind={offer.kind}
-					name={nameField}
-					onReady={run}
+					onState={setState}
 					overrides={overrides}
-					submit={t("make")}
 					workspace={workspace}
 				/>
-			) : (
-				<>
-					{nameField}
-					<ActionError text={action.error} />
-					<div>
-						<Button data-things-make-go="" disabled={blocked} onClick={() => run({}, undefined)}>
-							{t("make")}
-						</Button>
-					</div>
-				</>
-			)}
-			{hasForm ? <ActionError text={action.error} /> : null}
-		</Stack>
+			) : null}
+			<div className={makeStyles.foot} data-narrow={narrow ? "" : undefined}>
+				<ActionError text={action.error} />
+				{missing === undefined ? null : (
+					<Text className={makeStyles.missing} data-things-make-missing="">
+						{missing}
+					</Text>
+				)}
+				<Button data-things-make-go="" disabled={!ready} onClick={go}>
+					{t("make")}
+				</Button>
+			</div>
+		</div>
+	);
+}
+
+/** A make form not yet heard from. */
+const WAITING: MakeState<unknown> = { kind: "waiting" };
+
+/**
+ * The name as the title, renamed in place: pressed, a text field (Enter or leaving it keeps what was typed, a blank
+ * one too, which holds Make; Escape takes back the edit).
+ */
+function NameInPlace({ value, onChange }: { readonly value: string; readonly onChange: (name: string) => void }) {
+	const { t } = useMessages(page);
+	// The name before this edit, while the field shows.
+	const [before, setBefore] = useState<string | undefined>(undefined);
+	if (before === undefined)
+		return (
+			<button
+				className={makeStyles.titleButton}
+				data-things-make-name-open=""
+				onClick={() => setBefore(value)}
+				type="button"
+			>
+				<Heading className={makeStyles.title} level={2}>
+					{value === "" ? t("name") : value}
+				</Heading>
+			</button>
+		);
+	return (
+		<Input
+			aria-label={t("name")}
+			autoFocus
+			className={makeStyles.titleInput}
+			data-things-make-name=""
+			onBlur={() => setBefore(undefined)}
+			onKeyDown={(event: KeyboardEvent) => {
+				if (event.key === "Enter") setBefore(undefined);
+				if (event.key === "Escape") {
+					onChange(before);
+					setBefore(undefined);
+				}
+			}}
+			onValueChange={(next: string) => onChange(next)}
+			value={value}
+		/>
 	);
 }

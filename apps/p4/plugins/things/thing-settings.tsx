@@ -10,6 +10,8 @@
 // - Manage, for a thing living here: Opens with (a kind with views), Move…, Delete in the danger colour; a fixed thing
 //   the one 🔒 line saying why it has none.
 // A row the reader isn't let in on (they manage it here: Move, Hide or Share) shows the head, Share and Manage only.
+// Titled by its host (`titled: "host"`: the coding app's header names it with `ThingTitle`, the same title renamed in
+// place), the face has no head: the kind's status line alone comes first.
 // The face shows at once, whole: hidden while its parts load (the kind's part and status line, each drawn by its own
 // plugin once its hold answers, and Share's list), at most `DRAW_WAIT_MS`, so it never arrives in stages.
 
@@ -57,13 +59,39 @@ import { ThingPages, WorkspacePages } from "./thing-page.ts";
 import styles from "./thing-settings.module.css";
 
 /** Thing `thing` as seen from `workspace` (see the file's head). */
-export function ThingSettings({ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing: ThingId }) {
+export function ThingSettings({
+	workspace,
+	thing,
+	titled,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly thing: ThingId;
+	readonly titled?: "host";
+}) {
 	// Another thing is another face: it shows whole again.
-	return <Face key={thing} thing={thing} workspace={workspace} />;
+	return <Face key={thing} thing={thing} titled={titled} workspace={workspace} />;
+}
+
+/**
+ * Thing `thing`'s name as seen from `workspace`, for a host's header that titles its Settings face: plain text in the
+ * header's type, pressed (where the workspace gives Rename) a text field in place, as the face's own title.
+ */
+export function ThingTitle({ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing: ThingId }) {
+	const located = useLocate({ workspace, thing });
+	if (located.kind !== "ready" || located.placement === "people" || located.placement === "workspace") return null;
+	return <Name inline row={located.row} workspace={workspace} />;
 }
 
 /** The face (see the file's head). */
-function Face({ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing: ThingId }) {
+function Face({
+	workspace,
+	thing,
+	titled,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly thing: ThingId;
+	readonly titled: "host" | undefined;
+}) {
 	const located = useLocate({ workspace, thing });
 	const share = useShareTicks(workspace, thing);
 	const people = usePeople(workspace, { thing });
@@ -81,7 +109,13 @@ function Face({ workspace, thing }: { readonly workspace: WorkspaceId; readonly 
 			data-things-thing-settings={here ? "here" : "above"}
 			ref={root}
 		>
-			<Head awaits={page?.Status !== undefined} path={path} row={row} workspace={workspace} />
+			{titled === "host" ? (
+				row.letIn ? (
+					<Status awaits={page?.Status !== undefined} row={row} workspace={workspace} />
+				) : null
+			) : (
+				<Head awaits={page?.Status !== undefined} path={path} row={row} workspace={workspace} />
+			)}
 			{here ? null : <FromLine path={path} row={row} workspace={workspace} />}
 			{row.letIn ? (
 				<div className={styles.part} data-things-awaits={page?.Settings === undefined ? undefined : ""}>
@@ -165,12 +199,25 @@ function Head({
 			<div className={styles.headText}>
 				<Name row={row} workspace={workspace} />
 				<Text className={styles.line}>{line}</Text>
-				{row.letIn ? (
-					<div className={styles.status} data-things-awaits={awaits ? "" : undefined}>
-						<ThingPart part="Status" readOnly={row.from !== null} thing={row.thing} workspace={workspace} />
-					</div>
-				) : null}
+				{row.letIn ? <Status awaits={awaits} row={row} workspace={workspace} /> : null}
 			</div>
+		</div>
+	);
+}
+
+/** The kind's status line (`awaits`: the kind has one, the face waits for it). */
+function Status({
+	workspace,
+	row,
+	awaits,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly row: ManagedRow;
+	readonly awaits: boolean;
+}) {
+	return (
+		<div className={styles.status} data-things-awaits={awaits ? "" : undefined}>
+			<ThingPart part="Status" readOnly={row.from !== null} thing={row.thing} workspace={workspace} />
 		</div>
 	);
 }
@@ -179,7 +226,16 @@ function Head({
  * The name as the title; with the workspace's Rename (a thing living here, let in), pressing it makes it a text field
  * in place: Enter or leaving it saves a changed name, Escape cancels; a refusal shows under it, the text kept.
  */
-function Name({ workspace, row }: { readonly workspace: WorkspaceId; readonly row: ManagedRow }) {
+function Name({
+	workspace,
+	row,
+	inline = false,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly row: ManagedRow;
+	/** In a host's header: the header's own type, not a heading of the face's. */
+	readonly inline?: boolean;
+}) {
 	const names = useNames();
 	const held = useWorkspace(workspace);
 	const rename =
@@ -188,7 +244,11 @@ function Name({ workspace, row }: { readonly workspace: WorkspaceId; readonly ro
 	// The text being edited; `undefined` while the title shows.
 	const [editing, setEditing] = useState<string | undefined>(undefined);
 	const name = names.thing(row.kind, row.name);
-	const title = (
+	const title = inline ? (
+		<span className={styles.inlineTitle} data-things-name="">
+			{name}
+		</span>
+	) : (
 		<Heading className={styles.title} data-things-name="" level={2}>
 			{name}
 		</Heading>
@@ -221,7 +281,7 @@ function Name({ workspace, row }: { readonly workspace: WorkspaceId; readonly ro
 			<Input
 				aria-label={name}
 				autoFocus
-				className={styles.titleInput}
+				className={inline ? styles.inlineInput : styles.titleInput}
 				data-things-rename=""
 				disabled={action.pending}
 				onBlur={save}

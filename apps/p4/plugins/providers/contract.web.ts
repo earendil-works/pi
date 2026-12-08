@@ -39,6 +39,8 @@ export type ModelPickerProps = {
 	readonly value: ModelChoice | null;
 	/** Without it the choice is plain text. */
 	readonly onChange?: (choice: ModelChoice) => void;
+	/** With it the model's list offers "No model" first (the choice `null`, checked while chosen), its pick here. */
+	readonly onNone?: () => void;
 	/**
 	 * Where the focus goes when a list closes (a pick, Escape, its trigger) instead of the trigger, the new value
 	 * announced from the trigger (a composer's text; give it only off a touch screen, where focusing a text raises the

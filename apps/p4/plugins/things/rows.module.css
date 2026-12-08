@@ -115,6 +115,19 @@ button.row:hover:not(:disabled) {
 	white-space: nowrap;
 }
 
+/* A label with its muted line under it (a switch row's `description`). */
+.labelLines {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+}
+
+.description {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
 /* A switch row's label spans the label and the end, so a press anywhere on the row turns the switch. */
 .switchLabel {
 	display: flex;
@@ -197,4 +210,40 @@ button.row:hover:not(:disabled) {
 .noteText {
 	flex: 1;
 	min-inline-size: 0;
+}
+
+/* An input row: the label at the start, the field taking the end, typed in place (a dashed line under it, solid while
+ * focused). */
+.inputLabel {
+	min-inline-size: 0;
+	cursor: text;
+}
+
+.inputEnd {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.input {
+	flex: 1;
+	min-inline-size: 0;
+	padding-block: var(--semantic-dimension-space-padding-xx-small);
+	border: 0;
+	border-block-end: var(--semantic-dimension-border-width-small) dashed var(--semantic-color-border-primary);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	text-align: end;
+}
+
+.input:focus {
+	border-block-end-style: solid;
+	border-block-end-color: var(--semantic-color-focus-ring);
+	outline: none;
+}
+
+.input::placeholder {
+	color: var(--semantic-color-text-secondary);
 }

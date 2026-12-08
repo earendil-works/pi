@@ -259,7 +259,7 @@
 	box-sizing: border-box;
 }
 
-/* The mark, the question and the place, centred over the composer. */
+/* The mark, the question and the pickers' row, centred over the composer. */
 .startHead {
 	display: flex;
 	flex-direction: column;
@@ -268,41 +268,33 @@
 	text-align: center;
 }
 
-.startFooter {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0 var(--semantic-dimension-space-gap-x-small);
-	min-inline-size: 0;
-}
-
 .quiet {
 	color: var(--semantic-color-text-secondary);
 }
 
-/* The start screen's Where and machine·folder: one group (a phone's second footer row), each truncating within it. */
+/*
+ * The start screen's Where and machine·folder under the question: two centred lines, Where alone on the first (its
+ * whole name up to 16rem, truncating past that), the machine·folder alone on the second (truncating past the row).
+ */
 .startPlaces {
 	display: flex;
-	flex: 1 1 auto;
+	flex-direction: column;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	inline-size: 100%;
 	min-inline-size: 0;
+}
+
+.startPlaces > :first-child {
+	max-inline-size: min(16rem, 100%);
+}
+
+.startPlaces > :nth-child(2) {
 	max-inline-size: 100%;
 }
 
-.startPlaces > * {
-	flex: 0 1 auto;
-	min-inline-size: 0;
-}
-
-/* Where keeps its name up to a part of the row; the machine·folder takes the rest. */
-.startPlaces > :first-child {
-	flex: none;
-	max-inline-size: 40%;
-}
-
 /* The Where trigger in the model picker's text colour (a picker, not a link), its name truncating. */
-.startFooter .whereTrigger {
+.startPlaces .whereTrigger {
 	min-inline-size: 0;
 	max-inline-size: 100%;
 	color: var(--semantic-color-text-primary);

@@ -105,7 +105,13 @@ export {
 // React DOM's portal, for a component that renders into an element elsewhere on the page (the top bar's slot): the
 // page's one React DOM, which a web facet also imports as the host package `react-dom`.
 export { createPortal } from "react-dom";
-export { AppSwitcher, AppTiles, ChromeMenu, TopBarSlot } from "../../../plugins/chrome/contract.web.ts";
+export {
+	AppSwitcher,
+	AppTiles,
+	ChromeMenu,
+	PluginsPage,
+	TopBarSlot,
+} from "../../../plugins/chrome/contract.web.ts";
 export {
 	CodingRailActions,
 	type CodingRailRow,
@@ -220,6 +226,7 @@ export {
 	type AppView,
 	appOfMove,
 	appView,
+	CheckRow,
 	ChoiceList,
 	ChoiceRow,
 	compareNames,
@@ -232,6 +239,7 @@ export {
 	type HostedViewProps,
 	headingOf,
 	InHostedView,
+	InputRow,
 	type InterfaceHold,
 	type InterfaceView,
 	type InterfaceViewProps,
@@ -246,6 +254,7 @@ export {
 	MakeElsewhere,
 	type MakeElsewhereEntry,
 	type MakeProps,
+	type MakeState,
 	ManageDialog,
 	MoveDialog,
 	type MoveDialogProps,
@@ -281,6 +290,7 @@ export {
 	type PersonViewProps,
 	type PickOption,
 	PickRow,
+	PluginTitles,
 	PrivateChoice,
 	pageHold,
 	personView,
@@ -310,6 +320,7 @@ export {
 	ThingPart,
 	type ThingPartProps,
 	type ThingSettingsProps,
+	ThingTitle,
 	type ThingViewProps,
 	thingPage,
 	useAction,

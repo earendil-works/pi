@@ -1,10 +1,10 @@
-// The AGENTS.md files kind's page parts: its make form (`AgentsFilesMake`: the sheet's name first, then the switches,
-// starting from the AGENTS.md files it overrides when the sheet gives one ("Override here", or "+ New" where one
-// applies from above), else all on; its submit hands all three on) and its Settings part (`AgentsFilesSettings`: a
+// The AGENTS.md files kind's page parts: its make form (`AgentsFilesMake`: the note and the switches, starting from the
+// AGENTS.md files it overrides when the sheet gives one ("Override here", or "+ New" where one applies from above),
+// else all on; always ready, the frame's Make hands all three on) and its Settings part (`AgentsFilesSettings`: a
 // short note and the switches, shown to a reader and turned by a caller with Edit, each turn saved at once, unless the
 // host shows the part read-only). One column, desktop and phone alike.
 
-import { Button, Stack, Text } from "@earendil-works/elanor-react";
+import { Stack, Text } from "@earendil-works/elanor-react";
 import { type ThingId, withTicks } from "@earendil-works/p4/v1";
 import {
 	type MakeProps,
@@ -18,7 +18,7 @@ import {
 	useOverriddenStart,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AgentsFilesKind, type AgentsFilesSwitches } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -28,10 +28,7 @@ type Props = MakeProps<AgentsFilesSwitches>;
 /** What a new AGENTS.md files thing starts with when it overrides none: every switch on. */
 const ALL_ON: AgentsFilesSwitches = { serverGlobal: true, machineGlobal: true, workingFolder: true };
 
-/**
- * The make form: the switches starting from the AGENTS.md files it overrides when given, else all on; the sheet's name
- * first, its submit hands the three switches on.
- */
+/** The make form: the switches starting from the AGENTS.md files it overrides when given, else all on. */
 export function AgentsFilesMake({ overrides, ...props }: Props) {
 	return overrides === undefined ? <MakeForm {...props} start={ALL_ON} /> : <FromThing {...props} thing={overrides} />;
 }
@@ -55,20 +52,17 @@ function useSwitches(read: ReadOf<typeof AgentsFilesKind> | undefined): AgentsFi
 		: { serverGlobal, machineGlobal, workingFolder };
 }
 
-/** The make form over the switches `start`: the name first, the switches, the submit. */
-function MakeForm({ name, submit, blocked, onReady, start }: Props & { readonly start: AgentsFilesSwitches }) {
+/** The make form over the switches `start`: the note and the switches, each turn telling the frame. */
+function MakeForm({ onState, start }: Props & { readonly start: AgentsFilesSwitches }) {
+	const { t } = useMessages(messages);
 	// The person's turns, starting from `start`.
 	const [shown, setShown] = useState(start);
+	useEffect(() => onState({ kind: "ready", input: shown }));
 	return (
-		<Stack gap="small">
-			{name}
+		<div data-agents-files-make="">
+			<RowNote>{t("agentsFilesNote")}</RowNote>
 			<Switches onTurn={(switch_, on) => setShown({ ...shown, [switch_]: on })} values={shown} />
-			<div>
-				<Button data-agents-files-make disabled={blocked} onClick={() => onReady(shown)} type="button">
-					{submit}
-				</Button>
-			</div>
-		</Stack>
+		</div>
 	);
 }
 

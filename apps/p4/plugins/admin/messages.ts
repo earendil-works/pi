@@ -6,6 +6,8 @@ import { adminPlugin } from "./plugin.ts";
 /** Super Admin's messages, by key. */
 export const messages = adminPlugin.messages({
 	en: {
+		// The plugin's title (its `pluginTitle`: the Plugins page, the add sheet's rows).
+		plugin: "Super Admin",
 		superAdmin: "Super Admin",
 		tree: "Tree",
 		plugins: "Plugins",
@@ -50,23 +52,5 @@ export const messages = adminPlugin.messages({
 		settings: "Settings",
 		views: "Views",
 		thisTab: "This tab",
-		applyChanges: (count: number) => (count === 1 ? "Apply 1 change" : `Apply ${count} changes`),
-		applying: "Applying…",
-		lastApply: (seq: number) => `Last apply (#${seq})`,
-		noApplyYet: "No apply yet.",
-		stoppedAt: (step: string) => `Stopped at ${step}`,
-		restartNeeded: "Restart needed",
-		restartFiles: "Base files changed since the server started:",
-		restartFileCount: (count: number) => (count === 1 ? "1 file" : `${count} files`),
-		notCompared: "Not every base was compared:",
-		problems: "Discovery's problems",
-		stateNeedsInstall: "needs install",
-		stateFailed: "failed",
-		stateFailedChanged: "failed · changed since",
-		stateChanged: "changed",
-		stateLoaded: "loaded",
-		hostReloaded: "reloaded",
-		hostStopped: "stopped",
-		hostFailed: "failed",
 	},
 });
