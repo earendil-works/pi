@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { DescriptionIcon, type SessionPart, sidePart } from "@earendil-works/p4/v1/web";
+import { DescriptionIcon, plugin, type SessionPart, sidePart } from "@earendil-works/p4/v1/web";
 import { messages } from "../messages.ts";
 import { frameParts } from "../session-parts.ts";
 
@@ -19,9 +19,9 @@ describe("the session frame's parts", () => {
 	it("takes every header item and every side entry, each in plugin order", () => {
 		const entries: SessionPart[] = [
 			{ slot: "header", part: "a.chip", component: item },
-			sidePart({ part: "a.pane", title, Icon: DescriptionIcon, component: pane }),
+			sidePart({ token: plugin("a").sidePart<undefined>("pane"), title, Icon: DescriptionIcon, component: pane }),
 			{ slot: "header", part: "b.chip", component: item },
-			sidePart({ part: "b.pane", title, Icon: DescriptionIcon, component: pane }),
+			sidePart({ token: plugin("b").sidePart<undefined>("pane"), title, Icon: DescriptionIcon, component: pane }),
 		];
 		const parts = frameParts(entries);
 		assert.deepEqual(

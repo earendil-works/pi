@@ -1,8 +1,10 @@
 // What plugins add to a session view (`session-parts.ts`, `sidePart`): the registry's value is every contribution's
 // parts in plugin order; a `part` contributed twice, by another plugin or in one contribution, keeps the first and is
-// reported naming both plugins; `sidePart` hosts its component over the piece a host passes, parsed by the entry's own
-// shape (none: the value is `undefined`), and keeps a route's value of one type from the entry to its host: a pair of
-// two types, a value-reading component with no shape and a host feeding a route value don't compile.
+// reported naming both plugins; `sidePart` registers an entry by its token (its part the token's), hosts its component
+// over the piece a host passes, parsed by the entry's own shape (none: the value is `undefined`), formats a value of the
+// token's type into a piece (`pieceOf`), and keeps one value type from the token to the entry, its host and its
+// opener: a token, component or shape of two types, a value-reading component with no shape, a host feeding a route
+// value and an open at a value of another type don't compile.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -10,8 +12,10 @@ import type { RegistryConflict, RegistryTable } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	DescriptionIcon,
+	plugin,
 	type RouteShape,
 	type SessionPart,
+	type SessionSide,
 	type SidePartProps,
 	sidePart,
 	type ViewRoute,
@@ -40,6 +44,10 @@ function Bare({ route }: SidePartProps<undefined>) {
 	return createElement("p", { "data-bare": String(route.value) });
 }
 
+/** The test plugins' side entries' tokens: a name's piece (`b.pane`), and no piece (`c.bare`). */
+const B_PANE = plugin("b").sidePart<string>("pane");
+const C_BARE = plugin("c").sidePart<undefined>("bare");
+
 /** The session the hosted entries are given. */
 const session = ids.session("s");
 
@@ -58,7 +66,7 @@ describe("the session parts", () => {
 	it("are every contribution's parts in plugin order", () => {
 		const { parts, reports } = compose(
 			["a", [{ slot: "header", part: "a.chip", component: chip }]],
-			["b", [sidePart({ part: "b.pane", title, Icon: DescriptionIcon, component: Named, route: named })]],
+			["b", [sidePart({ token: B_PANE, title, Icon: DescriptionIcon, component: Named, route: named })]],
 			["c", [{ slot: "header", part: "c.chip", component: chip }]],
 		);
 		assert.deepEqual(
@@ -92,7 +100,7 @@ describe("the session parts", () => {
 	});
 
 	it("make a side entry that hosts its component over its piece, parsed by its own shape", () => {
-		const entry = sidePart({ part: "b.pane", title, Icon: DescriptionIcon, component: Named, route: named });
+		const entry = sidePart({ token: B_PANE, title, Icon: DescriptionIcon, component: Named, route: named });
 		assert.equal(entry.slot, "side");
 		if (entry.slot !== "side") return;
 		assert.deepEqual([entry.part, entry.title, entry.Icon], ["b.pane", title, DescriptionIcon]);
@@ -102,21 +110,32 @@ describe("the session parts", () => {
 				: "";
 		assert.equal(host(entry, ["notes", "more"]), '<p data-named="notes" data-inner="more"></p>');
 		assert.equal(host(entry, []), '<p data-named="start" data-inner=""></p>', "the shape's start");
-		const bare = sidePart({ part: "c", title, Icon: DescriptionIcon, component: Bare });
+		assert.deepEqual(entry.pieceOf("notes"), ["notes"], "a value of the token's type as its piece");
+		const bare = sidePart({ token: C_BARE, title, Icon: DescriptionIcon, component: Bare });
 		assert.equal(host(bare, []), '<p data-bare="undefined"></p>', "no shape: no value");
+		assert.deepEqual(bare.slot === "side" ? bare.pieceOf(undefined) : undefined, [], "no shape: no piece");
 	});
 
-	it("keep a route's value of one type from the entry to its host (types only)", () => {
+	it("keep one value type from the token to the entry, its host and its opener (types only)", () => {
 		// A component and a shape of two route types: the pair doesn't compile.
 		const numbered: RouteShape<number> = { parse: () => ({ value: 0, inner: [] }), format: (n) => [String(n)] };
 		// @ts-expect-error a `SidePartProps<string>` component with a `RouteShape<number>`
-		sidePart({ part: "d", title, Icon: DescriptionIcon, component: Named, route: numbered });
+		sidePart({ token: B_PANE, title, Icon: DescriptionIcon, component: Named, route: numbered });
+		const D_PANE = plugin("d").sidePart<number>("pane");
+		// @ts-expect-error a token of `number` with a component and a shape of `string`
+		sidePart({ token: D_PANE, title, Icon: DescriptionIcon, component: Named, route: named });
 		// @ts-expect-error a component reading a value needs the shape that parses it (none: the value is `undefined`)
-		sidePart({ part: "e", title, Icon: DescriptionIcon, component: Named });
-		const entry = sidePart({ part: "f", title, Icon: DescriptionIcon, component: Named, route: named });
+		sidePart({ token: C_BARE, title, Icon: DescriptionIcon, component: Named });
+		const entry = sidePart({ token: B_PANE, title, Icon: DescriptionIcon, component: Named, route: named });
 		if (entry.slot !== "side") return;
 		const fed: ViewRoute<number> = { value: 42, inner: [], go: () => undefined, replace: () => undefined };
 		// @ts-expect-error a host passes the piece's segments, never a route value of its own
 		createElement(entry.component, { session, piece: [], onPiece: () => undefined, route: fed });
+		const opens = (side: SessionSide) => {
+			side.open(B_PANE, "notes", { focus: false });
+			// @ts-expect-error an entry opens at a value of its token's type
+			side.open(B_PANE, 42);
+		};
+		assert.equal(typeof opens, "function");
 	});
 });

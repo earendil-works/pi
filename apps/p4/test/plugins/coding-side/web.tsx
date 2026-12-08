@@ -7,6 +7,7 @@
 import { defineFacet, type SessionId, Translations } from "@earendil-works/p4/v1";
 import {
 	DescriptionIcon,
+	plugin,
 	type RouteShape,
 	SessionParts,
 	type SidePartProps,
@@ -17,12 +18,18 @@ import {
 import { useEffect } from "react";
 import { codingSidePlugin } from "./plugin.ts";
 
+/** The plugin's names on the page: its side entries' tokens. */
+const codingSideWeb = plugin(codingSidePlugin.name);
+
 const messages = codingSidePlugin.messages({
 	en: { notes: "Notes", other: "Other", opened: "Opened" },
 });
 
-/** The notes entry's part. */
-const NOTES = codingSidePlugin.id("notes");
+/** The notes entry: a page's name. */
+const NOTES = codingSideWeb.sidePart<string>("notes");
+
+/** The other entry: no piece. */
+const OTHER = codingSideWeb.sidePart<undefined>("other");
 
 /** A page's name: one segment, none at the start. */
 const pages: RouteShape<string> = {
@@ -70,7 +77,7 @@ function OpenResult({ what }: { readonly what: string }) {
 	const side = useSessionSide();
 	if (side === undefined) return <p data-side-none="" />;
 	return (
-		<button data-side-open={what} onClick={() => side.open(NOTES, [what])} type="button">
+		<button data-side-open={what} onClick={() => side.open(NOTES, what)} type="button">
 			open
 		</button>
 	);
@@ -79,14 +86,14 @@ function OpenResult({ what }: { readonly what: string }) {
 export default defineFacet((_host, self) => {
 	self.contribute(SessionParts, [
 		sidePart({
-			part: NOTES,
+			token: NOTES,
 			title: messages.message("notes"),
 			Icon: DescriptionIcon,
 			component: NotesPane,
 			route: pages,
 		}),
 		sidePart({
-			part: codingSidePlugin.id("other"),
+			token: OTHER,
 			title: messages.message("other"),
 			Icon: DescriptionIcon,
 			component: OtherPane,

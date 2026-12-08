@@ -15,10 +15,12 @@
 // (`useWidening`) each have their own rule below. Each tab's last piece is kept for the frame's life
 // (`useKeptPieces`), so switching back lands where it was.
 
+import type { ThingId } from "@earendil-works/p4/v1";
 import {
 	type OnPiece,
 	type SessionSide,
 	type Sheet,
+	type SidePartToken,
 	useNarrowViewport,
 	useSheet,
 	type ViewRoute,
@@ -68,7 +70,23 @@ export function useSideMoves(route: ViewRoute<CodingRoute>, entries: readonly Si
 	// The opener the frame provides keeps its identity: what reads it (a tool card) renders once, and calls the latest.
 	const latestOpen = useRef(open);
 	latestOpen.current = open;
-	const side = useMemo<SessionSide>(() => ({ open: (part, piece = []) => latestOpen.current(part, piece) }), []);
+	const latestEntries = useRef(entries);
+	latestEntries.current = entries;
+	const side = useMemo<SessionSide>(
+		() => ({
+			open: (target: SidePartToken<unknown> | ThingId, value?: unknown) => {
+				// The overloads' two forms: a thing's id (a text), or a side entry's token with its value.
+				if (typeof target === "string") return;
+				const entry = latestEntries.current.find((part) => part.part === target.part);
+				if (entry !== undefined)
+					latestOpen.current(
+						entry.part,
+						value === undefined ? (kept.pieces.get(entry.part) ?? []) : entry.pieceOf(value),
+					);
+			},
+		}),
+		[kept],
+	);
 	useGoneEntry(route, entries, asked !== undefined && entry === undefined ? asked : undefined, kept, sheet);
 	usePastedLink(route, entries, narrow, sheet, openSheet);
 	useWidening(route, narrow, sheet);
