@@ -3,20 +3,29 @@
 // (SIGSTOP), its socket left open; the file's last hook asks Chromium to close, which never answers. The stop's signals
 // must end the process anyway. Prints the frozen process's pid for the test to kill.
 
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { it } from "node:test";
 import { Browser } from "@earendil-works/p4/v1/testing";
 
-/** The pid of the browser process (no `--type=`) of the Chromium on `profile`, from the host's process list. */
+/**
+ * The pid of the browser process of the Chromium on `profile`, as Chromium says it over its browser socket (the one
+ * `DevToolsActivePort` names; `SystemInfo.getProcessInfo` answers only there), whatever binary or wrapper runs it.
+ */
 async function browserProcess(profile: string): Promise<number> {
-	for (const pid of await readdir("/proc")) {
-		const args = await readFile(`/proc/${pid}/cmdline`, "utf8").catch(() => "");
-		const parts = args.split("\0");
-		if (parts.includes(`--user-data-dir=${profile}`) && !parts.some((part) => part.startsWith("--type="))) {
-			if (parts[0]!.endsWith("chrome") || parts[0]!.endsWith("headless_shell")) return Number(pid);
-		}
-	}
-	throw new Error(`no browser process on ${profile}`);
+	const [port, path] = (await readFile(join(profile, "DevToolsActivePort"), "utf8")).split("\n");
+	const socket = new WebSocket(`ws://127.0.0.1:${port}${path}`);
+	await new Promise((resolve, reject) => {
+		socket.addEventListener("open", resolve, { once: true });
+		socket.addEventListener("error", reject, { once: true });
+	});
+	const answer = new Promise<{ result: { processInfo: { type: string; id: number }[] } }>((resolve) =>
+		socket.addEventListener("message", (event) => resolve(JSON.parse(String(event.data))), { once: true }),
+	);
+	socket.send(JSON.stringify({ id: 1, method: "SystemInfo.getProcessInfo" }));
+	const { result } = await answer;
+	socket.close();
+	return result.processInfo.find(({ type }) => type === "browser")!.id;
 }
 
 it("leaves a frozen Chromium behind its last page", async () => {
