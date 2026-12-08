@@ -93,6 +93,8 @@
 	flex-direction: column;
 	min-block-size: 0;
 	gap: var(--semantic-dimension-space-gap-small);
+	/* Its header's parts follow its own width (who is here: two initials while it is narrow). */
+	container: coding-session / inline-size;
 }
 
 .drawer {
@@ -315,6 +317,36 @@
 
 .hereInitial + .hereInitial {
 	margin-inline-start: calc(-1 * var(--semantic-dimension-space-gap-small));
+}
+
+/* A narrow frame (beside other panes): one initial fewer, its "+N" one more. */
+.hereTight {
+	display: none;
+}
+
+@container coding-session (width < 40rem) {
+	.hereLast,
+	.hereWide {
+		display: none;
+	}
+
+	.hereTight {
+		display: inline;
+	}
+}
+
+/* A phone's form: a people icon and the count. */
+.hereCount {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-label);
+}
+
+.hereCount > svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
 }
 
 .hereMore {

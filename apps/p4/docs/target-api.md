@@ -3958,13 +3958,15 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   replaces either everywhere (the coding app, the session's own view, a hosted view) with `componentOf(Transcript,
   TerseTranscript, { replaces: true })`; with a preference of its own, it contributes a watchable holding that entry
   only while on. **Who else is here** (section 9, "Who is here"): right after the title, the other people with the
-  session open now (`SessionPresence`, which the indicator holds: the reader is here as long as it shows), up to three
-  overlapping initials (`PersonInitial`, the chrome's token, also the rail foot's `Account`) and "+N", named "Kim and
-  Leo are here" (label and tooltip); nothing while the reader is the only one here, however many tabs they have. A
-  press opens the Share sheet (a sheet on both widths, `useSheet`): **Here now** on top (everyone here, the reader
-  first, "you"), then the session's `Share` rows (people and roles with Remove from here, Add people, Invite link, the
-  open links with Revoke). **Things · N** (ERNDL-1314) counts the things living in the session, its own agent thing left out
-  (none: no button), and lists them as the session's Settings face's Here does (`HereRows`: by kind, a kind with more
+  session open now (`SessionPresence`, which the indicator holds: the reader is here as long as it shows). On a desktop
+  up to three overlapping initials (`PersonInitial`, the chrome's token, also the rail foot's `Account`) and "+N", two
+  and "+N" while the session's frame is narrow (beside other panes: a container query on the frame, under 40rem); on a
+  phone one compact element, a people icon and the count of others. Named "Anna, Leo, and 1 more are here" (label and
+  tooltip: two names at most, then how many more); nothing while the reader is the only one here, however many tabs
+  they have. Either form's press opens the Share sheet (a sheet on both widths, `useSheet`): **Here now** on top
+  (everyone here, the reader first, "you"), then the session's `Share` rows (people and roles with Remove from here,
+  Add people, Invite link, the open links with Revoke). **Things · N** (ERNDL-1314) counts the things living in the
+  session, its own agent thing left out (none: no button), and lists them as the session's Settings face's Here does (`HereRows`: by kind, a kind with more
   than one a row "<Kind> N" with its sheet), a popover on a desktop and a sheet on a phone; a row opens the thing in the
   session's area (`useSessionSide().open(thing)`, focused): the rows open through a `ViewHostProvider` of its own.
   Settings' Here stays the place to manage them. What the frame adds comes from `SessionParts` (section 18), any
