@@ -41,6 +41,7 @@ describe("every person's sign-ins, for the owners", () => {
 							[ada, 2],
 							[bo, 1],
 						].sort(),
+						"each person's sign-ins counted",
 					);
 					const adas = counted.find((row) => row.person === ada)!;
 					assert.ok(adas.lastUsedAt > 0, "the latest use of theirs");

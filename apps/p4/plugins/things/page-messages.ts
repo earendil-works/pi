@@ -232,7 +232,7 @@ export const page = thingsPlugin.messages(
 			allPeopleLine: "Everyone in this Pi, with where they have a role",
 			noPeopleYet: "Nobody but the owners yet.",
 			noRoles: "No roles",
-			rolesCount: (role: string, count: number) => (count === 1 ? role : `${role} · +${count - 1}`),
+			rolesCount: (role: string, count: number) => (count === 1 ? `${role}` : `${role} · +${count - 1}`),
 			signInsLine: (count: number, at: number) =>
 				`${count === 1 ? "1 sign-in" : `${count} sign-ins`} · last used ${formatTime(at, UNTIL)}`,
 			signInsCount: (count: number) => (count === 1 ? "1 sign-in" : `${count} sign-ins`),
