@@ -211,7 +211,7 @@ held, and a refusal with message key `markBelow` is done (the transcript's `mark
 - **One follow per conversation** on the worker, shared by all readers; no linger, so a worker with no reader idles out.
 - **Images travel as references**, their bytes loaded when a row draws them.
 - **Rows are rebuilt per commit, not per token;** a new entry renders only its row
-  (`transcript/test/transcript-view.test.ts:670-708` counts renders).
+  (`transcript/test/transcript-view.test.ts:697-714` counts renders).
 
 ## Footguns
 
