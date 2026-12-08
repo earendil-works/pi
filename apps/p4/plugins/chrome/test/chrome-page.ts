@@ -160,13 +160,10 @@ export async function clickElsewhere(page: OpenedPage, selector: string, how: "c
 
 /** How many pages (tabs) the page's browser context has open: the process's Chromium holds other tests' contexts too. */
 export async function openPages(page: OpenedPage): Promise<number> {
-	const { targetInfo } = (await page.browser.call("Target.getTargetInfo")) as {
-		readonly targetInfo: { readonly browserContextId: string };
-	};
 	const { targetInfos } = (await page.browser.call("Target.getTargets")) as {
 		readonly targetInfos: readonly { readonly type: string; readonly browserContextId: string }[];
 	};
 	return targetInfos.filter(
-		({ type, browserContextId }) => type === "page" && browserContextId === targetInfo.browserContextId,
+		({ type, browserContextId }) => type === "page" && browserContextId === page.browser.context,
 	).length;
 }

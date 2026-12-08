@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
 import { chromePage } from "./chrome-page.ts";
-import { drawn, focusWindow, MAIN, PLUGINS, tall } from "./tall-page.ts";
+import { drawn, MAIN, PLUGINS, tall } from "./tall-page.ts";
 
 /** The tall view's control. */
 const FIELD = `document.querySelector("[data-tall-field]")`;
@@ -42,7 +42,6 @@ describe("the main area's focus handed on (ERNDL-1186)", { skip: BROWSER_SKIP },
 				"anna",
 				async (page, { pi, A }) => {
 					const { browser } = page;
-					await focusWindow(browser);
 					await page.open(tall([pi, A]));
 					await drawn(browser, A);
 					await browser.wait(`document.activeElement === ${MAIN}`);

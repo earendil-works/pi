@@ -211,10 +211,13 @@ afterEach(() => n.close());
 - **One Chromium per test process** (ERNDL-1587): each `Browser` (an `openPage`'s too) is a page in a browser context
   and window of its own in the process's Chromium, so cookies, storage, cache and permissions are the page's alone, and
   each page emulates focus. The Chromium starts at the first page, again once it died, and closes when the file's tests
-  end. A DevTools call that acts on the whole browser names the page's context: `Browser.grantPermissions` takes its
-  `browserContextId` (`Target.getTargetInfo` on the page answers it; without one the grant goes to Chromium's default
-  context), and `Target.getTargets` lists every page of the process (filter by `browserContextId`,
-  `plugins/chrome/test/chrome-page.ts` `openPages`).
+  end; outside the test runner (a bench, a script), when its last page closed. A process killed with SIGKILL leaves its
+  profile (`p4-browser-*`) behind: no hook runs then. A DevTools call that acts on the whole browser names the page's
+  context, `browser.context`: `Browser.grantPermissions` takes it as `browserContextId` (without one the grant goes to
+  Chromium's default context), and `Target.getTargets` lists every page of the process (filter by `browserContextId`,
+  `plugins/chrome/test/chrome-page.ts` `openPages`). The clipboard is Chromium's, shared by every page of the process:
+  a test that reads it checks for text only it wrote (a look's own, `plugins/transcript/test/transcript-view.test.ts`
+  "Copy on an answer").
 - **Every look:** `PHONE`, `DESKTOP`, light and dark; each case ends with `page.browser.errors` and
   `page.server.errors` empty. `onEveryPage` runs a component on its probe without the chrome;
   an app loops over `LOOKS` (`page-world.ts:387`) with `openPage`.
@@ -304,7 +307,7 @@ await browser.click("[data-tab-close]");
 - Helpers: `test/until.ts`, `test/mutate.ts:119-165`, `plugins/things/test/kind-server.ts:93-209`,
   `plugins/things/test/page-world.ts:82-123`, `:255-330`, `:399-470`, `plugins/things/test/plans.ts`,
   `plugins/transcript/test/page-tools.ts:14-48` (`COUNT_RENDERS`, renders counted through React's DevTools hook),
-  `src/api/v1/browser.ts:284-299`.
+  `src/api/v1/browser.ts` (`click`).
 
 ## Don't copy
 
