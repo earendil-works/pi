@@ -396,6 +396,19 @@ describe("what the memo serves", () => {
 		expect(builds).toBe(2);
 	});
 
+	it("keeps no base that read a file in a directory above its directories (a new candidate there goes unseen)", async () => {
+		const t = await baseOver(
+			{ "sub/page.ts": 'import { v } from "../outside"; console.log(v);', "outside.js": 'export const v = "js";' },
+			{ under: "sub", entry: "sub/page.ts" },
+		);
+		const first = await t.base();
+		await writeFile(join(t.root, "outside.ts"), 'export const v = "ts";');
+		const want = (await t.fresh()).hash;
+		expect(want).not.toBe(first.hash);
+		expect((await t.base()).hash).toBe(want);
+		expect(t.builds()).toBe(2);
+	});
+
 	it("keeps no base whose walk found no descriptor for a listing: a directory it could not see may change unseen", async () => {
 		const t = await baseOver({
 			"page.ts": 'import { v } from "./links/shared"; console.log(v);',

@@ -206,7 +206,9 @@ function recordOf(inputs: BaseInputs, walk: Walk): Compared | undefined {
 	for (const layer of walk.layers.values()) for (const [path, listed] of layer) directories.set(path, listed);
 	for (const [file, hash] of inputs) {
 		if (installTopIn(walk, file) !== undefined) continue;
-		if (!walk.directories.has(dirname(file))) return undefined;
+		// Inside the world means under `under`: a directory above it is compared by its resolution entries only, so a new
+		// candidate beside a file read there would go unseen.
+		if (!walk.directories.has(dirname(file)) || walk.above.has(dirname(file))) return undefined;
 		files.set(file, hash);
 	}
 	return { files, directories, above: walk.above };
@@ -280,7 +282,6 @@ async function walkWorld(under: readonly string[], reads: ContentReads): Promise
 	for (const dir of under) {
 		for (let at = dirname(dir); !under.includes(at) && !above.has(at); at = dirname(at)) {
 			above.add(at);
-			if (at === dirname(at)) break;
 		}
 	}
 	await Promise.all([
