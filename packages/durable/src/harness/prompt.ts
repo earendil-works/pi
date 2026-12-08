@@ -56,7 +56,7 @@ type SystemDraft = TypedEntryDraft<never>;
 
 /**
  * Plan the `pi.system` entry that makes the replayed sections and tools of `view` equal `desired` and `tools` in values;
- * `undefined` when they are equal already.
+ * `undefined` when nothing needs appending.
  *
  * - A head marker with no later `pi.system` entry in context: a complete baseline in the desired order that omits every
  *   retained earlier `pi.system` entry, written even when it restates the replayed values.

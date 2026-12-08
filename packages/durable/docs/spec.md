@@ -4889,11 +4889,11 @@ Preparation compares section values, not their order. It emits the minimal
 patch: each changed or new section's text and `null` for each section gone, in
 one `pi.system` entry, or nothing when the values are equal. A section keeps the
 place the model has it in, also when its value changes; one that is new, or
-comes back after a removal, appends. So between baselines the model may see the sections in the order they
-appeared rather than in the agent's order. Restoring that order would take
-removing every section and re-adding all of them, which re-sends the whole
-prompt (thousands of tokens kept in context until the next compaction) for no
-change in meaning; the next baseline restores it.
+comes back after a removal, appends. So between baselines the model may see the
+sections in the order they appeared rather than in the agent's order. Restoring
+that order would take removing every section and re-adding all of them, which
+re-sends the whole prompt (thousands of tokens kept in context until the next
+compaction) for no change in meaning; the next baseline restores it.
 
 ```ts
 // shown: { a, c }; desired, in the agent's order: { a, b, c }
@@ -7332,9 +7332,12 @@ These are contracts, not invitations to add defensive machinery:
 - **Moving default selections:** a conversation on the default selection changes
   whenever the settings or the installed extensions change; each change of a
   section's text or a tool's declaration appends a `pi.system` entry (a change
-  of order alone appends nothing). The entry costs tokens; on providers without
-  mid-conversation system messages pi-ai folds it into the leading system
-  prompt, which can miss the provider prompt cache.
+  of order alone appends nothing). The entry costs tokens. A section change
+  keeps the cached prefix on providers with mid-conversation system messages;
+  on the others pi-ai folds it into the leading system prompt, which can miss
+  the provider prompt cache. A tool change may rewrite the request's top-level
+  tool list, which can miss it even on a provider with mid-conversation system
+  messages.
 - **Unstable prompt text:** a section renderer whose output changes without a
   real content change, for example by embedding the time, appends a system delta
   at every request: tokens every time, and on providers without mid-conversation
