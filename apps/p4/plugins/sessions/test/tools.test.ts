@@ -204,7 +204,7 @@ describe("the agents' move (ERNDL-1417)", () => {
 		return { location: row!.location, main: own.find(({ conversation }) => conversation === "1")?.location };
 	};
 
-	it("moves the main agent's session from its next turn: its default and the main conversation", async () => {
+	it("moves the main agent's session from its next run: its default and the main conversation", async () => {
 		const before = (await stored()).location;
 		assert.ok(before !== null, "the session works somewhere at first");
 		h.respond([
@@ -224,7 +224,10 @@ describe("the agents' move (ERNDL-1417)", () => {
 			.filter(({ tool }) => tool === "codemode")
 			.at(-1)!;
 		assert.equal(isError, false, text);
-		assert.ok(text.includes("You'll work in /srv/moved on This device from your next turn."), text);
+		assert.ok(
+			text.includes("You'll work in /srv/moved on This device from your next run (after this answer)."),
+			text,
+		);
 		const moved = { machine: before.machine, folder: "/srv/moved" };
 		assert.deepEqual(await stored(), { location: moved, main: moved }, "the default and the main conversation");
 		const recent = await t.host.get(AgentStore, {}, context);

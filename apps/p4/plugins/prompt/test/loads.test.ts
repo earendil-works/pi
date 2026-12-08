@@ -101,8 +101,8 @@ async function workIn(name: string, text: string): Promise<Location> {
 	return { machine: MACHINE, folder: ids.folder(join(folder, name)) };
 }
 
-/** The section's text for a request of the main conversation. */
-const request = (conversation = MAIN) => loads.text(conversation, undefined, ON, context);
+/** The files (tagged) for a request of the main conversation, joined. */
+const request = async (conversation = MAIN) => (await loads.files(conversation, undefined, ON, context)).join("\n\n");
 
 /** The reads of the folder `location` names. */
 const readsOf = (location: Location) => reads.get(location.folder) ?? 0;
@@ -189,6 +189,6 @@ describe("the AGENTS.md loads", () => {
 			"no watcher left",
 		);
 		// No harness any more: a request reads through its own environment, keeping nothing.
-		assert.equal(await request(), undefined);
+		assert.equal(await request(), "");
 	});
 });

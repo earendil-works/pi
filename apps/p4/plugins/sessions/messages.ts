@@ -45,10 +45,10 @@ export const messages = sessionsPlugin.messages({
 		back: "Back",
 		// Where a session runs (`session-location.tsx`).
 		whereItRuns: "Where it runs",
-		fromNextTurn: "from the next turn",
+		fromNextRun: "from the next run",
 		// The agents' move's card (`web.tsx`).
 		cardMoving: "Moving to",
-		cardMoved: "From the next turn in",
+		cardMoved: "From the next run in",
 		cardMovedTimes: (count: number) => `Moved ${count} times`,
 		modelAndWhere: (model: string, where: string) => `${model} · ${where}`,
 		shared: "Shared with people here",
