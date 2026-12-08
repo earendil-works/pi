@@ -197,6 +197,27 @@ export const page = thingsPlugin.messages(
 			revokePeopleLine: (names: string) => `${names} lose the role the link gave.`,
 			revokePeopleGroupLine: (names: string, group: string) =>
 				`${names} lose the role and the ${group} membership the link gave.`,
+			// A row's sheet on a place's Settings face (`thing-row-sheet.tsx`, `share-rows.tsx`).
+			open: "Open",
+			hideHere: "Hide here",
+			kindLivesIn: (kind: string, place: string) => `${kind} · lives in ${place}`,
+			livesIn: (place: string) => `lives in ${place}`,
+			deleteTitle: (name: string) => `Delete “${name}”?`,
+			deleteNote: "Delete removes it for everyone, everywhere.",
+			hideNote: (place: string) => `Hide here hides it at this place and below; it stays in ${place}.`,
+			hiddenHereLine: (place: string) => `Things from above hidden in ${place} and below`,
+			showNote: "Show brings it back here and below.",
+			// A party's sheet in Share (`share-rows.tsx`).
+			openPage: (name: string) => `Open ${name}'s page`,
+			roleLabel: "Role",
+			roleIn: (role: string, place: string) => `${role} in ${place}`,
+			notHere: "Not here",
+			removeNote: (name: string) =>
+				`Removes the role here; ${name} stays in the Pi, with whatever they have elsewhere.`,
+			removeThingNote: (name: string) => `Removes the role on this thing; ${name} keeps what they have elsewhere.`,
+			notHereNote: (name: string, place: string, from: string) =>
+				`${name} stops coming in to ${place} and keeps ${from}.`,
+			ownerNote: "Owners reach every place.",
 			// Make group (`make-group.tsx`).
 			groupName: "Group",
 			groupManagedBy: (place: string) => `Group · managed by ${place}`,

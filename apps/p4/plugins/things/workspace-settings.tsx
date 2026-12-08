@@ -55,18 +55,20 @@ import {
 	useNames,
 	useRegistry,
 	useSheet,
-	useViewHost,
 	useWatch,
 	useWorkspace,
 	ValueRow,
+	VisibilityOffIcon,
 } from "@earendil-works/p4/v1/web";
 import { type KeyboardEvent, useState } from "react";
 import { ActionError } from "./action-error.tsx";
 import { type KindView, ThingKindsView } from "./kinds-view.ts";
 import { OpensWithRow } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
+import { RowSheet } from "./row-sheet.tsx";
 import { ShareRows } from "./share-rows.tsx";
 import { WorkspacePages } from "./thing-page.ts";
+import { ThingRowSheet } from "./thing-row-sheet.tsx";
 import styles from "./thing-settings.module.css";
 import titles from "./thing-title.module.css";
 
@@ -106,7 +108,12 @@ function Face({ workspace, titled }: { readonly workspace: WorkspaceId; readonly
 				<>
 					<RowHeading>{t("hereHeading")}</RowHeading>
 					<RowList data={{ "data-things-here": "" }}>
-						<KindGroups kinds={kinds} rows={shown.filter((row) => row.from === null)} workspace={workspace} />
+						<KindGroups
+							kinds={kinds}
+							place={info.name}
+							rows={shown.filter((row) => row.from === null)}
+							workspace={workspace}
+						/>
 						{withTicks(ref, "make") === undefined ? null : (
 							<ActionRow
 								data={{ "data-things-new-here": "" }}
@@ -274,7 +281,7 @@ function AboveGroup({
 		<>
 			<RowHeading>{name === undefined ? t("fromAboveTitle") : t("fromHeading", name)}</RowHeading>
 			<RowList data={{ "data-things-from": from }}>
-				<KindGroups kinds={kinds} rows={rows} workspace={workspace} />
+				<KindGroups kinds={kinds} place={name ?? ""} rows={rows} workspace={workspace} />
 			</RowList>
 		</>
 	);
@@ -288,22 +295,26 @@ function KindGroups({
 	workspace,
 	rows,
 	kinds,
+	place,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly rows: readonly ManagedRow[];
 	readonly kinds: Readonly<Record<string, KindView>>;
+	/** Where the rows live: this place, or the one above they come from (their sheets' line). */
+	readonly place: string;
 }) {
 	const names = useNames();
 	const icon = useKindIcon();
-	const host = useViewHost();
 	const sheet = useSheet();
+	// The thing whose row's sheet is open.
+	const [chosen, setChosen] = useState<ManagedRow | undefined>(undefined);
 	// The kind whose things the sheet lists.
 	const [listing, setListing] = useState<KindName | undefined>(undefined);
 	const byKind = new Map<KindName, ManagedRow[]>();
 	for (const row of rows) byKind.set(row.kind, [...(byKind.get(row.kind) ?? []), row]);
 	const rank = (kind: KindName) => (kinds[kind]?.override === true ? 0 : kinds[kind]?.onePerPlace === true ? 1 : 2);
 	const ordered = [...byKind.keys()].sort((a, b) => rank(a) - rank(b) || names.kind(a).localeCompare(names.kind(b)));
-	const open = (row: ManagedRow) => host.openTarget({ kind: "thing", workspace, thing: row.thing });
+	const open = (row: ManagedRow) => setChosen(row);
 	const listed = listing === undefined ? undefined : byKind.get(listing);
 	return (
 		<>
@@ -335,8 +346,16 @@ function KindGroups({
 				);
 			})}
 			{listing === undefined || listed === undefined || !sheet.isOpen(KIND_LIST) ? null : (
-				// A pick opens the thing while the sheet is open: the page takes the sheet's entry, Back returns here.
+				// A pick opens the thing's row sheet over the list.
 				<KindList kind={listing} onClose={sheet.close} onOpen={open} rows={listed} />
+			)}
+			{chosen === undefined ? null : (
+				<ThingRowSheet
+					from={place}
+					onClose={() => setChosen(undefined)}
+					row={rows.find((row) => row.thing === chosen.thing) ?? chosen}
+					workspace={workspace}
+				/>
 			)}
 		</>
 	);
@@ -397,43 +416,61 @@ function HiddenHere({ workspace, rows }: { readonly workspace: WorkspaceId; read
 	const names = useNames();
 	const icon = useKindIcon();
 	const held = useWorkspace(workspace);
-	const hide = withTicks(held.kind === "ready" ? held.ref : undefined, "hide");
+	const ref = held.kind === "ready" ? held.ref : undefined;
+	const place = useWatch(ref?.info)?.name ?? "";
+	const hide = withTicks(ref, "hide");
 	const action = useAction();
-	const [unfolded, setUnfolded] = useState(false);
+	const [open, setOpen] = useState(false);
 	return (
 		<>
 			<RowList data={{ "data-things-hidden-here": String(rows.length) }}>
 				<ValueRow
+					data={{ "data-things-hidden-open": "" }}
+					Icon={VisibilityOffIcon}
 					label={t("hiddenHere", rows.length)}
-					onChoose={() => setUnfolded(!unfolded)}
-					value={unfolded ? "−" : "+"}
+					onChoose={() => setOpen(true)}
 				/>
-				{unfolded
-					? [...rows].sort(compareNames).map((row) => (
-							<ValueRow
-								control={
-									hide === undefined ? undefined : (
-										<Button
-											data-things-show={row.thing}
-											density="compact"
-											disabled={action.pending}
-											hierarchy="tertiary"
-											onClick={() =>
-												action.run((ctx) => hide.hideThing({ thing: row.thing, shown: true }, ctx))
-											}
-										>
-											{t("showHere")}
-										</Button>
-									)
-								}
-								Icon={icon(row.kind)}
-								key={row.thing}
-								label={names.thing(row.kind, row.name)}
-							/>
-						))
-					: null}
 			</RowList>
-			<ActionError text={action.error} />
+			{open ? (
+				<RowSheet
+					data={{ "data-things-hidden-sheet": "" }}
+					Icon={VisibilityOffIcon}
+					line={t("hiddenHereLine", place)}
+					note={hide === undefined ? undefined : t("showNote")}
+					onClose={() => setOpen(false)}
+					title={t("hiddenHere", rows.length)}
+				>
+					{() => (
+						<>
+							<RowList>
+								{[...rows].sort(compareNames).map((row) => (
+									<ValueRow
+										control={
+											hide === undefined ? undefined : (
+												<Button
+													data-things-show={row.thing}
+													density="compact"
+													disabled={action.pending}
+													hierarchy="tertiary"
+													onClick={() =>
+														action.run((ctx) => hide.hideThing({ thing: row.thing, shown: true }, ctx))
+													}
+												>
+													{t("showHere")}
+												</Button>
+											)
+										}
+										Icon={icon(row.kind)}
+										key={row.thing}
+										label={names.thing(row.kind, row.name)}
+									/>
+								))}
+							</RowList>
+							<ActionError text={action.error} />
+						</>
+					)}
+				</RowSheet>
+			) : null}
 		</>
 	);
 }

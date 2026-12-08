@@ -23,21 +23,3 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-
-.confirm {
-	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-medium);
-	inline-size: min(26rem, 100%);
-}
-
-.remove {
-	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-xx-small);
-}
-
-.remove > .line {
-	padding-inline-start: calc(var(--semantic-dimension-size-icon) + var(--semantic-dimension-space-gap-small));
-	white-space: normal;
-}
