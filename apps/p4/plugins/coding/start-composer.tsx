@@ -100,7 +100,7 @@ export function StartComposer({ place }: { readonly place: WorkspaceId }) {
 		);
 		if (!outcome.ok) throw outcome.error;
 	};
-	// The location shown: the person's pick here, else the Defaults' (`null`: what no folder means, a new folder each).
+	// The location shown: the person's pick here, else the Defaults' (`null`: This device's home).
 	const shownLocation = location === undefined ? defaults?.location : location;
 	const footer = (
 		<ModelPicker addProvidersAt={where} models={models} onChange={setModel} value={shownModel} variant="ghost" />

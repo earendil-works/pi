@@ -183,7 +183,11 @@ function Browse({
 	const name = machines?.find((row) => row.machine === machine)?.name ?? t("thisDevice");
 	const { listing, retry } = useFolderListing(workspace, machine, path);
 	return (
-		<Stack data-sessions-location-browse-at={listing.kind === "listed" ? listing.path : path} gap="xxSmall">
+		<Stack
+			data-sessions-location-browse-at={listing.kind === "listed" ? listing.path : path}
+			data-sessions-location-listed={listing.kind === "listed" ? "" : undefined}
+			gap="xxSmall"
+		>
 			<div className={styles.bar}>
 				<Button
 					data-sessions-location-back=""

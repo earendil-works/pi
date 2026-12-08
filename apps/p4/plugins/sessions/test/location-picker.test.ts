@@ -53,6 +53,12 @@ async function picking(viewport: Viewport, scheme: "light" | "dark", test: (page
 	}
 }
 
+/** An expression for `Browser.wait`: the picker shows the listing of `path`, drawn. */
+function listed(path: string): string {
+	const at = `document.querySelector("[data-sessions-location-listed]")?.getAttribute("data-sessions-location-browse-at")`;
+	return `${at} === ${JSON.stringify(path)}`;
+}
+
 /** The text of the first element `selector` finds, once it is there. */
 async function textOf(page: OpenedPage, selector: string): Promise<string> {
 	await page.browser.wait(`document.querySelector(${JSON.stringify(selector)}) !== null`);
@@ -110,9 +116,10 @@ describe("the folder picker", { skip: BROWSER_SKIP }, () => {
 				);
 				await browser.screenshot(join(SHOTS, `location-${name}-2-choose.png`));
 				await browser.click("[data-sessions-location-browse]");
-				await browser.wait(`document.querySelector('[data-sessions-location-folder="code"]') !== null`);
+				// Each listing drawn whole before a row of it is clicked (a row drawn later would move it).
+				await browser.wait(listed(home));
 				await browser.click('[data-sessions-location-folder="code"]');
-				await browser.wait(`document.querySelector('[data-sessions-location-folder="webshop"]') !== null`);
+				await browser.wait(listed(join(home, "code")));
 				assert.equal(await textOf(page, "[data-sessions-location-crumbs]"), "~code", "the crumbs from ~");
 				await browser.type("[data-sessions-location-filter]", "web");
 				await browser.wait(`document.querySelector('[data-sessions-location-folder="pi"]') === null`);

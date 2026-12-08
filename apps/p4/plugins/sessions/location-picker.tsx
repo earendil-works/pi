@@ -89,11 +89,7 @@ export function LocationPickerView({ workspace, value, onChange, empty, look }: 
 		>
 			<Popover.Trigger render={trigger} />
 			<Popover.Portal>
-				<Popover.Positioner
-					align={look === "pill" ? "start" : "end"}
-					side={look === "pill" ? "top" : "bottom"}
-					sideOffset={4}
-				>
+				<Popover.Positioner align={look === "pill" ? "start" : "end"} sideOffset={4}>
 					<Popover.Popup aria-label={t("whereItWorks")} className={styles.popup} data-sessions-location-popup="">
 						{choices}
 					</Popover.Popup>
