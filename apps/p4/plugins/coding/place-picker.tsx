@@ -1,10 +1,10 @@
-// Where a new session is made (the start screen's Where, D949): its trigger in the model picker's ghost look (the
-// place's kind icon, its name, ▾), opening one searchable list of the places at and below the rail's root where the
-// person may make a session (`useRolePlaces` with the session kind's make rule over their role there, inherited too),
-// each a row with its kind's icon, its name and its path above it, the chosen one ✓; a popover on a desktop, a sheet on
-// a phone (Back closes it first). A pick hands the place on and closes the list.
+// Where a new session is made (the start screen's Where): its trigger in the model picker's ghost look (the place's
+// kind icon, its name, ▾), opening one searchable list of the places at and below the rail's root where the person
+// may make a session (`useRolePlaces` with the session kind's make rule over their role there, inherited too), each a
+// row with its kind's icon, its name and its path above it, the chosen one ✓; in the one picker frame (`PickerShell`:
+// a popover on a desktop, a sheet on a phone, Back closing it first). A pick hands the place on and closes the list.
 
-import { Button, Popover, Stack } from "@earendil-works/elanor-react";
+import { Button, Stack } from "@earendil-works/elanor-react";
 import { type KindName, SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	CheckIcon,
@@ -12,14 +12,11 @@ import {
 	ChoiceRow,
 	KeyboardArrowDownIcon,
 	matchesWords,
+	PickerShell,
 	SearchField,
-	SheetFrame,
 	useKindIcon,
 	useMessages,
-	useNarrowViewport,
-	usePopup,
 	useRolePlaces,
-	useSheet,
 } from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";
 import styles from "./coding.module.css";
@@ -39,59 +36,40 @@ export function PlacePicker({
 	readonly onChange: (place: WorkspaceId) => void;
 }) {
 	const { t } = useMessages(messages);
-	const narrow = useNarrowViewport();
-	const popup = usePopup();
-	const sheet = useSheet();
 	const places = usePlaces(root);
 	const iconOf = useKindIcon();
 	const chosen = places.find((place) => place.workspace === value);
 	const Icon = chosen === undefined ? undefined : iconOf(chosen.kind);
-	const pick = (place: WorkspaceId) => {
-		onChange(place);
-		if (sheet.isOpen(SHEET)) sheet.close();
-		popup.onOpenChange(false);
-	};
-	const trigger = (
-		<Button
-			className={styles.whereTrigger}
-			data-coding-where={value}
-			density="compact"
-			hierarchy="tertiary"
-			iconEnd={<KeyboardArrowDownIcon />}
-			iconStart={Icon === undefined ? undefined : <Icon />}
-			onClick={narrow ? () => sheet.open(SHEET) : undefined}
-		>
-			<span className={styles.whereName}>{chosen?.name ?? ""}</span>
-		</Button>
-	);
-	const list = <PlaceList onPick={pick} places={places} value={value} />;
-	if (narrow || sheet.isOpen(SHEET))
-		return (
-			<>
-				{trigger}
-				{sheet.isOpen(SHEET) ? (
-					<SheetFrame onClose={sheet.close} title={t("whereTitle")}>
-						{list}
-					</SheetFrame>
-				) : null}
-			</>
-		);
 	return (
-		<Popover.Root {...popup}>
-			<Popover.Trigger render={trigger} />
-			<Popover.Portal>
-				<Popover.Positioner align="start" sideOffset={4}>
-					<Popover.Popup className={styles.wherePopup} data-coding-where-popup="">
-						{list}
-					</Popover.Popup>
-				</Popover.Positioner>
-			</Popover.Portal>
-		</Popover.Root>
+		<PickerShell
+			data={{ "data-coding-where-popup": "" }}
+			title={t("whereTitle")}
+			trigger={
+				<Button
+					className={styles.whereTrigger}
+					data-coding-where={value}
+					density="compact"
+					hierarchy="tertiary"
+					iconEnd={<KeyboardArrowDownIcon />}
+					iconStart={Icon === undefined ? undefined : <Icon />}
+				>
+					<span className={styles.whereName}>{chosen?.name ?? ""}</span>
+				</Button>
+			}
+		>
+			{(close) => (
+				<PlaceList
+					onPick={(place) => {
+						onChange(place);
+						close();
+					}}
+					places={places}
+					value={value}
+				/>
+			)}
+		</PickerShell>
 	);
 }
-
-/** The picker's sheet on a phone. */
-const SHEET = "where";
 
 /**
  * The places at and below `root` where the person may make a session (`useRolePlaces` with the session kind's make

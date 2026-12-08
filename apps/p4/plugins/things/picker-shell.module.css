@@ -1,0 +1,13 @@
+/* A picker's frame (picker-shell.tsx): the popover a readable width and height, scrolling; the sheet's body clear of
+ * the phone's bottom edge. Elanor's tokens only. */
+
+.popup {
+	inline-size: min(24rem, 90vw);
+	max-block-size: min(32rem, 80vh);
+	overflow-y: auto;
+	padding: var(--semantic-dimension-space-padding-x-small);
+}
+
+.sheet {
+	padding-block-end: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+}

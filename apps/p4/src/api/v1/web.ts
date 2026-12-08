@@ -294,6 +294,7 @@ export {
 	PersonDetails,
 	PersonName,
 	type PersonViewProps,
+	PickerShell,
 	type PickOption,
 	PickRow,
 	type PiSetting,
