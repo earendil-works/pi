@@ -129,10 +129,12 @@ card with `toolCard(self, name, card)`.
 - `SessionComposer { session, conversation, ref? }`: the field wired to `submit` and `abort`, `ModelPicker` over A
   in its footer (the ghost look; plain text without Configure), and `check` over the mentions plugin's `Mentions` (held
   beside the feed: the same worker, never a start of its own). Renders nothing without Send. A pick and a send go out
-  at once, unordered: a send right after a pick may go to the previous model.
+  at once, unordered: a send right after a pick may go to the previous model. No model to answer (none offered here,
+  or the choice no longer offered: `useModelNotice`) is said above the field.
 - `Composer`: the field alone, its parts from `ComposerParts` (buttons beside Send and below, completions at their
   triggers; target §18). Its `draft` key (`<session>/<conversation>`) keeps the draft per person and device across page
-  loads; a stored draft the chips' schema refuses (an older shape) is dropped.
+  loads; a stored draft the chips' schema refuses (an older shape) is dropped. `state` (`{ text, live }`) is a warning
+  without a × above the field while it is given; `notice` an event with a ×.
 
 `Transcript` and `SessionComposer` hold the feed through `useHeld`: one reference between them. A plugin swaps one for
 every session view with `componentOf(Transcript, Terse, { replaces: true })` (`Components`: the declared replacement
@@ -274,17 +276,17 @@ Paths under `apps/p4/plugins/`.
   `sessions/agent-conversation.ts:31-106`.
 - The page model and rows: `transcript/conversation-model.ts:44-201`, `transcript/live-store.ts:70-150`,
   `transcript/rows.ts:85-159, 256-313`, `transcript/row-cache.ts:7-29`.
-- Extension points: `transcript/contract.web.ts:163-283`; the smallest card: `transcript/codemode-card.ts:8-12`.
-- Read marks: `transcript/shown.ts:9-69`, `transcript/session-view.tsx:61-87`, `transcript/mark-read.ts:17-28`.
+- Extension points: `transcript/contract.web.ts:169-289`; the smallest card: `transcript/codemode-card.ts:8-12`.
+- Read marks: `transcript/shown.ts:9-69`, `transcript/session-view.tsx:66-92`, `transcript/mark-read.ts:17-28`.
 
 ## Don't copy
 
 - `sessions/reporter.ts:442-448`: `pi.agent` read through a structural cast; use Durable's `AgentDoc`.
 - An inline `subscribe` for `useSyncExternalStore` (`transcript/transcript-context.ts:38-41`,
-  `transcript/session-composer.tsx:44-47`): it resubscribes every render. Keep it stable
+  `transcript/session-composer.tsx:59-62`): it resubscribes every render. Keep it stable
   (`transcript/conversation-model.ts:72-76`).
 - `sessions/holding.ts`, `transcript/list/virtual-list.tsx`: correct but dense; read to
-  understand, don't imitate. `transcript/stand-ins/` waits for Elanor components.
+  understand, don't imitate. `transcript/stand-ins/` (Markdown, Marker, Ticker) waits for Elanor components.
 
 ## Planned (target-api §9, §20)
 

@@ -48,7 +48,7 @@
          with no sign-in, taken from the page side's fixture as they are (tools/vm sync copies them into the VM beside
          the app's folder: a new file is named there too, as is Pi.Core.Tests' conformance.json), into the app's
          StandIn folder. -->
-    <Content Include="..\..\p4\plugins\host-bridge\test\fixture\stand-in.html;..\..\p4\plugins\host-bridge\test\fixture\stand-in.js;..\..\p4\plugins\host-bridge\test\fixture\stand-in-signed-out.html;..\..\p4\plugins\host-bridge\test\fixture\stand-in-signed-out.js"
+    <Content Include="..\..\p4\plugins\host-bridge\spec\fixture\stand-in.html;..\..\p4\plugins\host-bridge\spec\fixture\stand-in.js;..\..\p4\plugins\host-bridge\spec\fixture\stand-in-signed-out.html;..\..\p4\plugins\host-bridge\spec\fixture\stand-in-signed-out.js"
              Link="StandIn\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

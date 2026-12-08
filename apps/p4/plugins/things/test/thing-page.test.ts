@@ -1,19 +1,18 @@
 // A kind's page side (`thing-page.ts`, target §5, §19) on a host with the things plugin's web facet: a facet's several
-// `thingPage` calls go into one contribution to `p4.things.pages` (one entry per kind, its views and
-// Settings holding the thing themselves, its make step kept); a second plugin's page entry for a taken kind is reported
-// and the first by plugin name keeps it; `pluginTitle` gives each plugin its one heading; the things plugin's own
-// heading, texts and its workspace kinds' page entries (`workspacePage`, `p4.things.workspace-pages`)
-// are there; a kind implementing an interface takes a page entry as any kind, its views getting its merged contract's
-// reference; a kind registers without its look too; a kind's and a workspace kind's page register exactly the views it
-// declares; an interface's group heading is its owner's only (`headingOf`), and every plugin's interface-wide views are
-// offered. The view and app registries (`views.ts`, `apps.ts`): apps are kept by id in plugin order with the first
-// anchored app of each root kind and the first global app, and a second app, all-workspace, person or group view of one
-// id is reported, the first by plugin name keeping it. In a browser, on the hooks probe (`hooks-world.ts`): a kind's
-// view as `thingPage` holds it draws nothing while the thing loads, the denial's message when it is denied, the view
-// with the live reference when ready, and stays up (never remounted) while the thing loads again after it was live;
-// `useThing` and `useWorkspace` answer loading, then ready with the reference (its ticks and info followed live),
-// denied where the person is not, and denied live once taken out. Those cases are skipped without `P4_BROWSER_TESTS=1`
-// and `CHROMIUM_BIN`.
+// `thingPage` calls go into one contribution to `p4.things.pages` (one entry per kind, its views and Settings holding
+// the thing themselves, its make step kept); a second plugin's page entry for a taken kind is reported and the first by
+// plugin name keeps it; `pluginTitle` gives each plugin its one heading; the things plugin's own heading, texts and its
+// workspace kinds' page entries (`workspacePage`, `p4.things.workspace-pages`) are there; a kind implementing an
+// interface takes a page entry as any kind, its views getting its merged contract's reference; a kind registers without
+// its look too; a kind's and a workspace kind's page register exactly the views it declares; an interface's group
+// heading is its owner's only (`headingOf`), and every plugin's interface-wide views are offered. The view and app
+// registries (`views.ts`, `apps.ts`): apps are kept by id in plugin order with the first listed app, and a second app,
+// all-workspace, person or group view of one id is reported, the first by plugin name keeping it. In a browser, on the
+// hooks probe (`hooks-world.ts`): a kind's view as `thingPage` holds it draws nothing while the thing loads, the
+// denial's message when it is denied, the view with the live reference when ready, and stays up (never remounted) while
+// the thing loads again after it was live; `useThing` and `useWorkspace` answer loading, then ready with the reference
+// (its ticks and info followed live), denied where the person is not, and denied live once taken out. Those cases are
+// skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -196,20 +195,7 @@ describe("the view and app registries", () => {
 			});
 		const launcher = defineFacet((_host, self) => {
 			appView(self, { app: ids.view("test.launcher"), title: title("launcher"), Icon: Other, View: Other });
-			appView(self, {
-				app: ids.view("test.anchored"),
-				title: title("anchored"),
-				Icon: Other,
-				View: Other,
-				root: TestLeaf,
-			});
-			appView(self, {
-				app: ids.view("test.second"),
-				title: title("second"),
-				Icon: Other,
-				View: Other,
-				root: TestLeaf,
-			});
+			appView(self, { app: ids.view("test.second"), title: title("second"), Icon: Other, View: Other });
 		});
 		const page = await pageHost([
 			{ name: "test-c", facet: launcher },
@@ -222,17 +208,12 @@ describe("the view and app registries", () => {
 			[
 				["test.home", "test-a"],
 				["test.launcher", "test-c"],
-				["test.anchored", "test-c"],
 				["test.second", "test-c"],
 			],
 		);
 		assert.equal(apps.byId.get("test.home")?.value.View, Home);
-		// The first global app by plugin name, and the first anchored app of each root kind.
-		assert.equal(apps.firstGlobal?.app, "test.home");
-		assert.deepEqual(
-			[...apps.byRoot].map(([kind, app]) => [kind, app.app]),
-			[[TestLeaf.name, "test.anchored"]],
-		);
+		// The first app by plugin name.
+		assert.equal(apps.first?.app, "test.home");
 		const firsts = [
 			(await page.registry(WorkspaceViews, context)).value.byId,
 			(await page.registry(PersonViews, context)).value,
@@ -243,6 +224,30 @@ describe("the view and app registries", () => {
 		for (const id of ["test.home", "test.wide", "test.person", "test.group"]) {
 			assert.equal(reported.filter((each) => each.includes(`\\"${id}\\" is contributed twice`)).length, 1, id);
 		}
+	});
+
+	// ERNDL-1550: an app not listed (Super Admin) is kept, but the switcher, the tiles and home's first app pass it by.
+	it("keep an app not listed, home's first app being the first listed one", async () => {
+		const Other = () => null;
+		const admin = defineFacet((_host, self) => {
+			appView(self, { app: ids.view("test.admin"), title: title("home"), Icon: Other, View: Other, listed: false });
+		});
+		const home = defineFacet((_host, self) => {
+			appView(self, { app: ids.view("test.home"), title: title("home"), Icon: Other, View: Other });
+		});
+		const page = await pageHost([
+			{ name: "test-b", facet: home },
+			{ name: "test-a", facet: admin },
+		]);
+		const apps = (await page.registry(Apps, context)).value;
+		assert.deepEqual(
+			[...apps.byId.values()].map(({ value }) => [value.app, value.listed]),
+			[
+				["test.admin", false],
+				["test.home", true],
+			],
+		);
+		assert.equal(apps.first?.app, "test.home");
 	});
 });
 

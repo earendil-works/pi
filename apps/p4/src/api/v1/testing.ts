@@ -29,13 +29,14 @@ import {
 	type PluginsState,
 	type TestedPlugin,
 } from "@earendil-works/chord/plugins";
+import { BuildMemo } from "@earendil-works/chord/surfaces";
 import { Server, Session } from "@earendil-works/p4/v1";
 import type { ApplyResult, ServerRuntime, WorkerState } from "@earendil-works/p4/v1/server";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
 import { API, callerKey, KINDS, type P4Principal, SERVER, workerPrincipal } from "../../app.ts";
 import { idlePluginsView } from "../../idle-plugins-view.ts";
-import { INSTALLED, PLUGINS, WORKER } from "../../install.ts";
+import { INSTALLED, PLUGINS, ROOT, WORKER } from "../../install.ts";
 import { PluginFailures } from "../../plugin-failures.ts";
 // The processes' own maps: a worker facet gets a worker's modules (never the server's), as in a real worker.
 import {
@@ -323,11 +324,35 @@ export type TestServer = {
  * Starts p4's real server in this process on a new temporary data directory (or on `options.dataDir`): the built-in
  * plugins, the plugins under test and the data directory's user root, built as a Pi builds them; its session workers
  * forked as real processes. Its sessions work in a work root inside a temporary root of its own (kept across a
- * restart); its close removes that root and the data directory, nothing beside them.
+ * restart); its close removes that root and the data directory, nothing beside them. In a checkout its page's base
+ * is the one the process's build memo kept (`MEMO`).
  */
 export function testServer(options: TestServerOptions, context: Context): Promise<TestServer> {
 	return startTestServer(options, undefined, context);
 }
+
+/**
+ * The process's build memo (Chord's `BuildMemo`, ERNDL-1586): the page base built by the process's first test server
+ * serves every later one, for the life of the process. Its contract: a test process never edits the checkout (tests
+ * edit copies). A developer's edit made during a run reaches the test processes started after it, and fails the ones
+ * then running whose base read the file (at their exit, by the check below: their results may come from the old base);
+ * rerun them. One per test process (the harness is never reloaded: module-level by design). None in a release: there
+ * the page's sources lie under `node_modules`, which the exit check below does not read.
+ */
+const MEMO = INSTALLED ? undefined : new BuildMemo({ under: [resolve(ROOT, "..", "..")] });
+
+// The contract's tripwire: a kept base's recorded input outside node_modules that changed or is gone at the process's
+// exit fails it, naming the files (a test or a person edited a page source in the checkout). It checks those inputs
+// only: an edit restored before the exit, a new file resolution would prefer, a package.json, tsconfig or link change
+// and an install go unseen; a run relying on the memo leaves the checkout and its dependencies as they were.
+process.once("exit", () => {
+	const changed = MEMO?.changedInputs() ?? [];
+	if (changed.length === 0) return;
+	const files = changed.join(", ");
+	console.error(`p4 tests: the checkout changed during this process; its kept page base may be stale: ${files}`);
+	// The exit code an `exit` listener sets is the one the process ends with.
+	process.exitCode = 1;
+});
 
 /** `testServer` in the temporary root `owned` (a restart's), else a new one. */
 async function startTestServer(
@@ -371,6 +396,7 @@ async function startTestServer(
 				version: "test",
 				worker: WORKER,
 				workerIdleMs: idleMs,
+				memo: MEMO,
 				facets: [{ name: "p4.test-sign-in", facet: signIns.facet }],
 				onStop: () => {},
 				onError: (error) => errors.push(error),

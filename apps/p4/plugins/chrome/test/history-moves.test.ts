@@ -1,11 +1,11 @@
 // The chrome's history moves in a browser, made when asked (target §21 "Back, reload, links"). Each flow makes exactly
 // its calls, and no entry is left behind it: at the desktop's width a menu's pick is one push (the account menu's own
-// page, a View choice, the switcher's root and Home, the corner's View choice, crumb and own page; a bare address (a
+// page, a View choice, the switcher's app and Home, the corner's View choice, crumb and own page; a bare address (a
 // workspace's, home's) then resolves its view in place, a replace); at the phone's a sheet's open is one push, its
 // close one traversal back, and a pick from it replaces the sheet's entry with the new page (the places sheet's crumb,
 // the View sheet's choice, the account sheet's own page, the corner sheet's own page). End to end at both widths: from
 // Home or a workspace, a sheet or a menu, a pick, Back, Back leaves the page's entries (the account sheet's or menu's
-// own page, the places sheet's or the switcher's root, the View sheet's or menu's choice). Forward onto a closed
+// own page, the places sheet's or the switcher's app, the View sheet's or menu's choice). Forward onto a closed
 // sheet's entry after a reload at a width that mounts no sheet goes back to its base, and with an address typed while a
 // sheet was open, Back then Forward reaches the typed page. Nothing waits for a paint or a closed menu: with the page's
 // animation frames held, a pick navigates and a sheet's entry is pushed in the task of the click, and the sheet is
@@ -48,10 +48,10 @@ describe("the chrome's history moves", { skip: BROWSER_SKIP }, () => {
 			await at(page, `/w/${pi}/${A}/${C}?view=p4-test-app.wide`);
 			seen = await moved(page, seen, ["pushState"], "a View choice");
 			await browser.click("[data-switcher]");
-			// The app at its root on the path: the path kept, the app named, nothing resolved after.
-			await browser.click(`[data-switcher-root="${A}"]`);
+			// An app picked: the path kept, the app named, nothing resolved after.
+			await browser.click(`[data-switcher-popup] [data-switcher-app="p4-test-app.app"]`);
 			await at(page, `/w/${pi}/${A}/${C}?app=p4-test-app.app`);
-			seen = await moved(page, seen, ["pushState"], "the switcher's root");
+			seen = await moved(page, seen, ["pushState"], "the switcher's app");
 			await browser.click("[data-switcher]");
 			await browser.click("[data-switcher-home]");
 			await at(page, "/?app=p4-test-app.global");
@@ -178,18 +178,18 @@ describe("the chrome's history, end to end", { skip: BROWSER_SKIP }, () => {
 			);
 		});
 
-		it(`Home, a workspace from the ${viewport.phone ? "places sheet" : "switcher"}, Back, Back leaves the page on ${width}`, async () => {
+		it(`Home, an app from the ${viewport.phone ? "places sheet" : "switcher"}, Back, Back leaves the page on ${width}`, async () => {
 			await chromePage(
 				"anna",
-				(page, { pi, A }) =>
+				(page) =>
 					roundTrip(page, {
 						start: "/?app=p4-test-app.global",
 						ready: viewport.phone ? "[data-place]" : "[data-switcher]",
 						open: viewport.phone ? "[data-place]" : "[data-switcher]",
 						pick: viewport.phone
-							? `[data-places-sheet] [data-switcher-root="${A}"]`
-							: `[data-switcher-root="${A}"]`,
-						to: `/w/${pi}/${A}?app=p4-test-app.app`,
+							? `[data-places-sheet] [data-switcher-app="p4-test-app.app"]`
+							: `[data-switcher-popup] [data-switcher-app="p4-test-app.app"]`,
+						to: "/?pick=p4-test-app.app",
 					}),
 				{ viewport },
 			);
@@ -326,12 +326,12 @@ describe("the chrome's history moves, made when asked", { skip: BROWSER_SKIP }, 
 
 	// Astra, ERNDL-1271 polish round 2: an open menu followed the browser's Back onto another page.
 	it("an open menu closes when the person goes Back", async () => {
-		await chromePage("anna", async (page, { pi, A }) => {
+		await chromePage("anna", async (page) => {
 			const { browser } = page;
 			await page.open("/?app=p4-test-app.global");
 			await browser.click("[data-switcher]");
-			await browser.click(`[data-switcher-root="${A}"]`);
-			await at(page, `/w/${pi}/${A}?app=p4-test-app.app`);
+			await browser.click(`[data-switcher-popup] [data-switcher-app="p4-test-app.app"]`);
+			await at(page, "/?pick=p4-test-app.app");
 			await browser.click("[data-account-menu]");
 			await browser.settled("[data-account-popup]");
 			await browser.back();

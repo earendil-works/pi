@@ -1,9 +1,12 @@
-// The hub app: drawn wherever a hub is on the address's path. Its rail lists the teams below the hub (held by the
-// app's frame for its whole life: present ones open, inert ones are named only); its main area shows the focus's own
-// view by the view order, hosted with the rest of the app's piece, or a level's Settings under `~settings`.
+// The hub app: drawn wherever a place on the address's path opens with it (a hub does from its first commit). Its rail
+// lists the teams below its root (held by the app's frame for its whole life: present ones open, inert ones are named
+// only); its main area shows the focus's own view by the view order, hosted with the rest of the app's piece, or a
+// level's Settings under `~settings`. Named where no place opening with it is above the target (the switcher's pick),
+// it can't show the target and says so (`AppCannotShow`).
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import type { PathRow, WorkspaceId } from "@earendil-works/p4/v1";
 import {
+	AppCannotShow,
 	type AppProps,
 	compareNames,
 	HostedView,
@@ -17,14 +20,14 @@ import {
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
-import { Team } from "./contract.ts";
+import { HubApp, Team } from "./contract.ts";
 import type { HubMode } from "./hub-route.ts";
 import { messages } from "./messages.ts";
 
-/** The hub app: nothing to show where no hub is on the path, else its rail and main area. */
+/** The hub app: its rail and main area; with no place opening with it above, a line at home, else "can't show". */
 export function HubAppView({ root, path, focus, route }: AppProps<HubMode>) {
 	const { t } = useMessages(messages);
-	if (root === null) return <Text>{t("noHub")}</Text>;
+	if (root === null) return focus === null ? <Text>{t("noHub")}</Text> : <AppCannotShow app={HubApp} target={focus} />;
 	return (
 		<Stack direction="row" gap="medium">
 			<Teams root={root} />

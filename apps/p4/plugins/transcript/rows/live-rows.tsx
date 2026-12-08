@@ -1,8 +1,8 @@
 // The live tail's rows besides the streaming answer: a queued input (a pending message, its note below) and a run that
-// ended without an answer (a notice with its reason; for want of a model, Pick a model when the host opens its
-// composer's picker), the thinking of a step in an opened activity, and an answer that failed.
+// ended without an answer (a notice with its reason, and Pick a model where it ended for want of one), the thinking of a step in an opened activity, and an answer that
+// failed.
 
-import { Text } from "@earendil-works/elanor-react";
+import { Notice, Text } from "@earendil-works/elanor-react";
 import { inputAuthor } from "@earendil-works/p4/v1";
 import { type AssistantMessage, type EntryRecord, useMessages } from "@earendil-works/p4/v1/web";
 import { use } from "react";
@@ -11,7 +11,6 @@ import type { QueuedInput } from "../live-store.ts";
 import { useMessageLabels } from "../message-labels.ts";
 import { messages } from "../messages.ts";
 import { SendersContext, SOMEONE, sameAuthor, senderOf } from "../senders.ts";
-import { Notice } from "../stand-ins/notice.tsx";
 import { useLiveSlice, useTranscript } from "../transcript-context.ts";
 import { Images } from "./images.tsx";
 import styles from "./rows.module.css";
@@ -48,7 +47,10 @@ export function QueuedRow({ item }: { readonly item: number }) {
 	);
 }
 
-/** The newest run that ended without an answer, with its reason; for want of a model, the host's Pick a model. */
+/**
+ * The newest run that ended without an answer, with its reason; one that ended for want of a model offers Pick a model
+ * where the transcript can open the composer's picker (`pickModel`). Nothing switches the model by itself.
+ */
 export function RunFailedRow() {
 	const { t } = useMessages(messages);
 	const failure = useLiveSlice("failure");
@@ -58,18 +60,43 @@ export function RunFailedRow() {
 		failure.reason === "no_model" && pickModel !== undefined
 			? { label: t("pickModel"), onPress: pickModel }
 			: undefined;
-	return (
-		<Notice
-			notice={{ kind: "failure", text: t("runFailed"), detail: failure.detail ?? failure.reason, action: pick }}
-		/>
-	);
+	return <FailureNotice action={pick} detail={failure.detail ?? failure.reason} text={t("runFailed")} />;
 }
 
 /** An answer that failed: its error. */
 export function FailedRow({ entry }: { readonly entry: EntryRecord }) {
 	const { t } = useMessages(messages);
 	const message = entry.model![0] as AssistantMessage;
-	return <Notice notice={{ kind: "failure", text: t("answerFailed"), detail: message.errorMessage }} />;
+	return <FailureNotice action={undefined} detail={message.errorMessage} text={t("answerFailed")} />;
+}
+
+/**
+ * A row's failure: negative, its detail shown below it, and the way out when there is one (`action`). Never live: rows
+ * mount and unmount as the reader scrolls, and each would be announced again.
+ */
+function FailureNotice({
+	text,
+	detail,
+	action,
+}: {
+	readonly text: string;
+	readonly detail: string | undefined;
+	readonly action: { readonly label: string; readonly onPress: () => void } | undefined;
+}) {
+	return (
+		<Notice.Root data-notice="negative" defaultOpen live={false} semantic="negative">
+			<Notice.Icon />
+			<Notice.Title>{text}</Notice.Title>
+			{action === undefined ? null : (
+				<Notice.Actions>
+					<Notice.Action data-notice-action="" onClick={action.onPress}>
+						{action.label}
+					</Notice.Action>
+				</Notice.Actions>
+			)}
+			{detail === undefined ? null : <Notice.Detail>{detail}</Notice.Detail>}
+		</Notice.Root>
+	);
 }
 
 /** The thinking of a step that wrote no text. */

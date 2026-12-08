@@ -7,7 +7,7 @@ WebView2, unpackaged and self-contained, Windows 11 on x64 and ARM64, Release bu
 
 **For now the Pi is a stand-in.** The app shows the host bridge's shared stand-in pages (`stand-in.html` with
 `stand-in.js`, and the page with no sign-in, `stand-in-signed-out.html` with `stand-in-signed-out.js`, from
-`apps/p4/plugins/host-bridge/test/fixture/`, ERNDL-1474, section 8, copied into the app's `StandIn` folder by the
+`apps/p4/plugins/host-bridge/spec/fixture/`, ERNDL-1474, section 8, copied into the app's `StandIn` folder by the
 build), answered by `Pi/StandInChannel.cs`. The page is p4's real page bridge in a small page (the page with no sign-in:
 p4's signed-out script): a top bar marked for dragging with a control in it, and the values it applied. Remote Pis come
 first (owner, 2026-12-01): the channel to a remote Pi takes the stand-in's place as the window's channel (ERNDL-1088,
@@ -66,7 +66,7 @@ tools/vm input hittest 400,24 70,24   # by hand: what Windows answers there (cap
 ```
 
 `tools/vm sync` also copies the fixture's files the projects take (the stand-in, `conformance.json`) to
-`C:\dev\p4\plugins\host-bridge\test\fixture`, beside the app's folder as in the repo. `tools/vm` with no arguments lists
+`C:\dev\p4\plugins\host-bridge\spec\fixture`, beside the app's folder as in the repo. `tools/vm` with no arguments lists
 everything; it uses whichever VM runs (`PI_WIN_TARGET=qemu` or `parallels` when both do). SSH commands run in Windows'
 service session, where windows are invisible, so the app and the UI tests start in the signed-in user's session through
 a one-off scheduled task (`C:\Tools\desktop-run.ps1`). The page's DevTools are opened by WebView2's own environment
@@ -241,7 +241,7 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
 ## How it is built
 
 - `Pi.Core/`: what the app decides without Windows (no Windows dependency): the safe areas (`SafeAreas.cs`), the host
-  bridge's app side (`HostBridge.cs`; the spec is ERNDL-1474, its wire format `apps/p4/plugins/host-bridge/bridge.ts`),
+  bridge's app side (`HostBridge.cs`; the spec is ERNDL-1474, its wire format `apps/p4/plugins/host-bridge/spec/schemas.ts`),
   its calls into one web view through the web view's script runner (`WebViewBridge.cs`: the numbers, the scripts in
   order, the pointer's latest), the pointer as the page hears of it (`PagePointer.cs`), both wired as the model of the
   page needs them (`PageLink.cs`, which the app's web view and the conformance tests share), the window's titlebar as

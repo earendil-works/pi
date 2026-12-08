@@ -23,13 +23,7 @@ import {
 import { codingRoute } from "./app-route.ts";
 import { CodingAppView } from "./coding-app.tsx";
 import { CodingApp, Project, ProjectView } from "./contract.ts";
-import {
-	CodingRailActions,
-	CodingRailRows,
-	CodingRailSections,
-	RailRowView,
-	RailView,
-} from "./contract.web.ts";
+import { CodingRailActions, CodingRailRows, CodingRailSections, RailRowView, RailView } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { codingPlugin } from "./plugin.ts";
 import { ProjectMake } from "./project-make.tsx";
@@ -62,10 +56,7 @@ export default defineFacet((host, self) => {
 	});
 	self.contribute(CodingRailSections, [{ id: codingPlugin.id("places"), order: 50, Section: PlacesSection }]);
 	self.contribute(CodingRailRows, [{ kind: SessionWorkspace.name, Icon: SessionMarkIcon, Line: SessionTime }]);
-	self.contribute(Components, [
-		componentOf(RailView, RailViewImpl),
-		componentOf(RailRowView, RailRowViewImpl),
-	]);
+	self.contribute(Components, [componentOf(RailView, RailViewImpl), componentOf(RailRowView, RailRowViewImpl)]);
 	// In the coding app, Pi and plain workspaces put sessions and projects first; a project, drawn by any app or its own
 	// view, puts sessions first (its rules join when an instructions plugin recommends them).
 	self.contribute(Recommended, [
@@ -75,7 +66,10 @@ export default defineFacet((host, self) => {
 	]);
 	// A new session, wherever the page offers one outside Super Admin, starts on the app's start screen at its place.
 	self.contribute(MakeElsewhere, [
-		{ kind: SessionWorkspace.name, open: (place) => navigate(homePath(["~new", place], CodingApp)) },
+		{
+			kind: SessionWorkspace.name,
+			open: (place) => navigate(homePath(["~new", place], { kind: "app", app: CodingApp })),
+		},
 	]);
 	self.contribute(Translations, messages.translations);
 });

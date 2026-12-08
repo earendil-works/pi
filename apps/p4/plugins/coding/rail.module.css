@@ -130,6 +130,12 @@
 	color: var(--semantic-color-text-secondary);
 }
 
+/* The other app a place opens in: a chip that keeps its size, its title muted. */
+.opensIn {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+}
+
 .inert {
 	display: flex;
 	align-items: center;

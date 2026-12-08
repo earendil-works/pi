@@ -1,7 +1,8 @@
 // Opens with (target §18 `Settings`, §21) as a row of a Settings face (`OpensWithRow`, a `PickRow`): Default (its view
 // by the order, or the app that draws it then, as the page host picks it: "As above: Coding"), its views (the page's
-// view choices, Settings aside), and for a workspace the registered apps (an app Opens with holds below: the app draws
-// the workspace and everything below it). Read only without the writer (the reader holds no Rename there).
+// view choices, Settings aside), and for a workspace the listed apps (an app Opens with holds below: the app draws the
+// workspace and everything below it; an app not listed only while it is the one chosen, so the choice shows as it is).
+// Read only without the writer (the reader holds no Rename there).
 
 import type { OpensWith, ViewId } from "@earendil-works/p4/v1";
 import {
@@ -29,8 +30,8 @@ function sameChoice(a: OpensWith, b: OpensWith): boolean {
 
 /**
  * The title of the app that draws a workspace `target` while its own Opens with is Default, by the page host's rule
- * (`pickApp` over its path with its own Opens with cleared: an app named above, or a kind rooting one, the deepest
- * winning); none for a thing, or where no app would draw it.
+ * (`pickApp` over its path with its own Opens with cleared: the deepest app named above); none for a thing, or where no
+ * app would draw it.
  */
 function useAboveApp(target: SettingsTarget): string | undefined {
 	const text = useMessageText();
@@ -77,11 +78,13 @@ export function OpensWithRow({
 	const apps: readonly Choice[] =
 		target.kind !== "workspace" || registered === undefined
 			? []
-			: [...registered.byId.values()].map(({ value: app }) => ({
-					key: `app ${app.app}`,
-					label: text(app.title),
-					value: { kind: "app", app: app.app },
-				}));
+			: [...registered.byId.values()]
+					.filter(({ value: app }) => app.listed || (opensWith?.kind === "app" && opensWith.app === app.app))
+					.map(({ value: app }) => ({
+						key: `app ${app.app}`,
+						label: text(app.title),
+						value: { kind: "app", app: app.app },
+					}));
 	const above = useAboveApp(target);
 	const all = [...views, ...apps];
 	if (all.length === 0) return null;

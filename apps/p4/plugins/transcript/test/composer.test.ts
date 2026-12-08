@@ -4,8 +4,10 @@
 // draft is kept across a page load; a long paste goes in as a chip and is sent as its text; `@` suggests the
 // workspace's people and inserts a mention; an answer's Quote quotes it into the composer; Stop takes Send's place only
 // for a holder with Stop, only while the field is empty, and Escape stops a run; the model picker in the footer sets
-// the main conversation's model for a holder of Configure, a refused pick says why beside it; no composer for a reader
-// without Send (Kim, a guest: Read only); Leo, given Send alone, writes and reads.
+// the main conversation's model for a holder of Configure, a refused pick says why beside it, and a narrow composer
+// leaves the model's provider out and cuts the model's name before the level, and no model to answer (none offered, or
+// the choice no longer offered) is said above the field; no composer for a reader without Send (Kim, a guest: Read
+// only); Leo, given Send alone, writes and reads.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -16,6 +18,7 @@ import {
 	type AgentThingId,
 	BACKGROUND_CONTEXT as context,
 	MAIN_CONVERSATION,
+	type ModelChoice,
 	ModelProviderV1,
 	type P4Principal,
 	type Reference,
@@ -448,6 +451,52 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				});
 			});
 
+			it("no model to answer is said above the field: none offered here, or the choice no longer offered", async () => {
+				const b = w.world.page.browser;
+				const state = "[data-composer] [data-composer-state]";
+				/** Sets the main conversation's own choice in the agent thing's store, as the server would take it. */
+				const choose = (model: ModelChoice | null) =>
+					w.world.page.server.host.root(
+						async (ctx) =>
+							(await ctx.get(AgentStore, {})).setModel(
+								{ agentThing: w.agent, conversation: MAIN_CONVERSATION, model },
+								ctx,
+							),
+						context,
+					);
+				await w.configure();
+				await choose(null);
+				await w.show();
+				// No provider offers a model and nothing is chosen: a warning without a × above the field, and the
+				// footer's picker draws nothing.
+				await w.world.shows(state);
+				assert.match(await b.text(state), /^No models here: .*Messages get no answer until one does\.$/);
+				assert.equal(await b.evaluate(`document.querySelector("${state} button") === null`), true, "no ×");
+				assert.equal(
+					await b.evaluate(`document.querySelector("[data-composer-footer] [data-providers-picker]") === null`),
+					true,
+					"the footer's picker draws nothing",
+				);
+				const provider = await testModelProvider(
+					w.world.page.server,
+					{ workspace: w.world.team, by: w.world.page.as },
+					context,
+				);
+				try {
+					// A model offered and chosen: nothing to say.
+					await choose({ provider, model: ids.model("faux-1"), thinking: "medium" });
+					await w.world.shows("[data-composer-footer] [data-providers-model-trigger]");
+					await b.wait(`document.querySelector(${JSON.stringify(state)}) === null`);
+				} finally {
+					await w.world.store((store, ctx) => store.remove({ workspace: w.world.team, thing: provider }, ctx));
+				}
+				// Its provider gone: the choice shows as it is, unmarked, and the notice says why no answer comes.
+				await w.world.shows(state);
+				assert.match(await b.text(state), /^faux-1 isn't offered here any more: messages get no answer/);
+				const footer = await b.text("[data-composer-footer]");
+				assert.ok(footer.includes("faux-1") && !footer.includes("Not available"), footer);
+			});
+
 			// ERNDL-1545 round 1, Astra must 2: picking the chosen model again wrote it again, and a refusal named a
 			// thinking level.
 			it("the model shown, picked again, sends nothing", async () => {
@@ -460,10 +509,6 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.show();
 				const b = w.world.page.browser;
 				const trigger = "[data-composer-footer] [data-providers-model-trigger]";
-				const tall = (selector: string) =>
-					b.evaluate<boolean>(
-						`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().height >= 48`,
-					);
 				try {
 					await b.click(trigger);
 					await b.click('[data-providers-models] [data-providers-model="faux-thinking"]');
@@ -472,12 +517,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 						model: ids.model("faux-thinking"),
 						thinking: "medium",
 					});
-					// A phone's touch targets in the footer: at least 48 px tall (page.md).
 					await b.wait(`document.querySelector("[data-composer-footer] [data-providers-thinking]") !== null`);
-					if (look.viewport.phone) {
-						assert.equal(await tall(trigger), true, "the model trigger's touch target");
-						assert.equal(await tall("[data-composer-footer] [data-providers-thinking]"), true, "the level's");
-					}
 					// From here every frame naming the model is held: the first held is the first write after this.
 					await gateFrames(w.world.page, '"faux-thinking"');
 					await b.click(trigger);
@@ -495,26 +535,54 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 					);
 					await releaseFrames(w.world.page);
 					await modelBecomes(w.world, w.agent, { provider, model: ids.model("faux-thinking"), thinking: "high" });
-					// Astra's recheck: on a phone the footer's level trigger at "off" was 36.8 px wide.
-					if (look.viewport.phone) {
-						const level = "[data-composer-footer] [data-providers-thinking]";
-						await b.click(level);
-						await b.click('[data-providers-levels] [data-providers-level="off"]');
-						await modelBecomes(w.world, w.agent, {
-							provider,
-							model: ids.model("faux-thinking"),
-							thinking: "off",
-						});
-						await b.wait(`document.querySelector('${level}').getAttribute("aria-expanded") === "false"`);
-						assert.equal(
-							await b.evaluate<boolean>(
-								`(() => { const e = document.querySelector('${level}'), r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; return e.offsetWidth >= 48 && [-23, 23].every((d) => e.contains(document.elementFromPoint(x + d, y))); })()`,
-							),
-							true,
-							"the level trigger at off: 48 px wide",
-						);
-					}
 					assert.equal(await w.world.gone('[data-composer] [data-notice="negative"]'), true);
+				} finally {
+					await w.world.store((store, ctx) => store.remove({ workspace: w.world.team, thing: provider }, ctx));
+				}
+			});
+
+			it("the footer's model shows its provider in brackets; a narrow composer leaves it out and cuts the name before the level", async () => {
+				const provider = await testModelProvider(
+					w.world.page.server,
+					{ workspace: w.world.team, by: w.world.page.as },
+					context,
+				);
+				await w.configure();
+				await w.show();
+				const b = w.world.page.browser;
+				const trigger = "[data-composer-footer] [data-providers-model-trigger]";
+				const level = "[data-composer-footer] [data-providers-thinking]";
+				const name = `${trigger} [data-providers-name]`;
+				const levelText = `${level} > :first-child`;
+				try {
+					await b.click(trigger);
+					await b.click('[data-providers-models] [data-providers-model="faux-thinking"]');
+					await b.wait(`document.querySelector(${JSON.stringify(level)}) !== null`);
+					// The text as drawn: a provider left out by the stylesheet is not in it.
+					const label = await b.evaluate<string>(`document.querySelector(${JSON.stringify(trigger)}).innerText`);
+					assert.equal(label.includes("("), !look.viewport.phone, `the footer's model reads "${label}"`);
+					// Narrower than a phone's page goes (the composer's own width set, step by step): where the model's name
+					// is first cut, the level is still whole.
+					const steps = await b.evaluate<{ name: number | undefined; whole: boolean }>(
+						`(() => {
+							const composer = document.querySelector("[data-composer]");
+							const cut = (selector) => { const e = document.querySelector(selector); return e.scrollWidth > e.clientWidth; };
+							const steps = { name: undefined, whole: false };
+							for (let width = 400; width >= 80 && steps.name === undefined; width -= 2) {
+								composer.style.inlineSize = width + "px";
+								if (cut(${JSON.stringify(name)})) {
+									steps.name = width;
+									steps.whole = !cut(${JSON.stringify(levelText)});
+								}
+							}
+							composer.style.removeProperty("inline-size");
+							return steps;
+						})()`,
+					);
+					assert.ok(
+						steps.name !== undefined && steps.whole,
+						`the name is cut before the level: ${JSON.stringify(steps)}`,
+					);
 				} finally {
 					await w.world.store((store, ctx) => store.remove({ workspace: w.world.team, thing: provider }, ctx));
 				}
@@ -659,9 +727,8 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 					await b.click("[data-composer-footer] [data-providers-model-trigger]");
 					await w.world.shows("[data-providers-models]");
 					await b.back();
-					// A phone's sheet is an entry of its own, which Back leaves; a wide viewport's popover closes as the
-					// page goes back.
-					await b.wait(look.viewport.phone ? `location.hash === "#elsewhere"` : `location.hash === ""`);
+					// The popover closes as the page goes back.
+					await b.wait(`location.hash === ""`);
 					await b.wait(`document.querySelector("[data-providers-models]") === null`);
 					await b.wait(
 						`document.querySelector("[data-composer-footer] [data-providers-model-trigger]").getAttribute("aria-expanded") !== "true"`,

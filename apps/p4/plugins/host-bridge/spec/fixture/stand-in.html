@@ -1,0 +1,45 @@
+<!doctype html>
+<!-- The stand-in of a signed-in Pi's page (`../README.md`, "The fixture"): the real bridge (`stand-in.js`, built by
+     `build.ts` from `stand-in.ts`). Hosts serve this folder on the Pi's origin and load this file. -->
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="color-scheme" content="light dark" />
+		<title>Pi stand-in</title>
+		<style>
+			/* p4's canvas (`--semantic-color-background-canvas`, `pi` tokens: graphite 25 light, graphite 900 dark), as the
+			   apps' covers paint it: a host's flash test tells the page from the web view's empty canvas, and an uncover
+			   changes no colour. */
+			html {
+				color-scheme: light dark;
+				background: light-dark(#f8f8f8, #161616);
+				color: light-dark(#1a1a1a, #f2f2f2);
+				font: 14px system-ui, sans-serif;
+			}
+			body { margin: 0; }
+			.bar {
+				--app-region: drag;
+				position: fixed;
+				top: var(--titlebar-area-y, 0px);
+				left: var(--titlebar-area-x, 0px);
+				width: var(--titlebar-area-width, 100%);
+				height: max(44px, var(--titlebar-area-height, 44px));
+				display: flex;
+				gap: 8px;
+				align-items: center;
+				box-sizing: border-box;
+				border-bottom: 1px solid GrayText;
+			}
+			.main {
+				padding: calc(var(--safe-area-inset-top, 44px) + 8px) calc(var(--safe-area-inset-right, 0px) + 8px)
+					calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + 8px)
+					calc(var(--safe-area-inset-left, 0px) + 8px);
+			}
+		</style>
+	</head>
+	<body>
+		<div id="root"></div>
+		<script src="stand-in.js"></script>
+	</body>
+</html>

@@ -3,8 +3,8 @@
 // one with `kinds` only on those kinds; a guest whose path runs through inert ancestors never holds them (no frame the
 // page sends names them); an app installed and removed while it draws re-decides the address live, in place; a guest
 // taken out of the focus is denied, live; a target denied to the reader is denied in its Settings face as in its view
-// (both deep links); `HostedView` in the tabs host never applies an app (a tab on an app's root kind shows its view)
-// and shows "Not available", naming nothing, for a target not let in, a view that never nests and a view not
+// (both deep links); `HostedView` in the tabs host never applies an app (a tab on a place opening with an app shows its
+// view) and shows "Not available", naming nothing, for a target not let in, a view that never nests and a view not
 // registered; closing a tab replaces the history entry; on a phone a chip switch pushes and a swipe acts on the
 // innermost grid only; sheets through the page host (the open sheets one entry: an inner close closes only it, Back
 // both; a pick takes their entry; a reload and Forward never reopening one); person, group and thing targets render
@@ -40,7 +40,7 @@ async function applied(page: OpenedPage, edit: () => Promise<void>): Promise<voi
 	assert.equal(result.stopped, undefined);
 }
 
-/** A user plugin's app anchored to `p4-test-app.other` (it draws a marker of its own). */
+/** A user plugin's app (it draws a marker of its own), which the case's O opens with. */
 const OTHER_APP = `import {
 	defineFacet,
 } from "@earendil-works/p4/v1";
@@ -53,7 +53,6 @@ export default defineFacet((_host, self) => {
 		app: "later.app",
 		title: { namespace: "test-app", key: "other", params: [] },
 		Icon: () => null,
-		root: { name: "p4-test-app.other" },
 		View: () => createElement("p", { "data-later-app": "" }),
 	});
 });
@@ -135,17 +134,24 @@ WebSocket.prototype.send = function (data) {
 
 	it("an app installed and removed while it draws re-decides the address live, in place", async () => {
 		const file = (page: OpenedPage) => join(page.server.userRoot, "other-app.web.ts");
-		await paging("lea", async (page, { pi, A, O }) => {
+		await paging("lea", async (page, { pi, A, O }, writes) => {
+			// O opens with an app no plugin registers yet: passed over, A's app draws.
+			await writes.store((store, ctx) =>
+				store.setOpensWith(
+					{ workspace: ids.workspace(O), opensWith: { kind: "app", app: ids.view("later.app") } },
+					ctx,
+				),
+			);
 			await page.open(pathTo([pi, A, O]));
 			await at(page, pathTo([pi, A, O], "?app=p4-test-app.app"));
 			await applied(page, () => writeFile(file(page), OTHER_APP));
-			// The deeper root's app is the nearest now, for an address naming none.
+			// O's own app is registered now: the deepest Opens with, for an address naming none.
 			await page.open(pathTo([pi, A, O]));
 			await at(page, pathTo([pi, A, O], "?app=later.app"));
 			await shows(page, "[data-later-app]");
 			const before = (await page.browser.history()).urls.length;
 			await applied(page, () => rm(file(page)));
-			// Its `?app=` names no app now: passed over, the nearest left draws, written in place.
+			// Its `?app=` and O's Opens with name no app now: passed over, A's app draws, written in place.
 			await at(page, pathTo([pi, A, O], "?app=p4-test-app.app"));
 			assert.equal((await page.browser.history()).urls.length, before, "in place");
 		});
@@ -194,7 +200,7 @@ describe("HostedView in the tabs host", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await page.browser.evaluate(`document.querySelector("[data-wide]") === null`), true, key);
 			}
 			assert.equal(await page.browser.evaluate(`document.body.textContent.includes("Secret")`), false);
-			// The same view nests where it may; a tab on an app's root kind shows its view, no app.
+			// The same view nests where it may; a tab on a place opening with an app shows its view, no app.
 			await tab(page, tabsAt, `${C}~p4-test-app.wide`);
 			await shows(page, `[data-wide="${C}"]`);
 			await tab(page, tabsAt, `${A}~p4-test-app.wide`);

@@ -124,15 +124,6 @@ export const ChildRow = obj({ workspace: WorkspaceId, kind: KindName, name: str(
 export type ChildRow = Static<typeof ChildRow>;
 
 /**
- * A workspace below, at any depth, as `DescendantsList` shows it: its id, workspace kind and name, and its `path`, the
- * workspace ids from Pi down to it (ids aren't secret: an address names them), so opening it needs no lookup.
- */
-export const DescendantRow = obj({ workspace: WorkspaceId, kind: KindName, name: str(), path: arr(WorkspaceId) });
-
-/** A workspace below (see `DescendantRow`). */
-export type DescendantRow = Static<typeof DescendantRow>;
-
-/**
  * A workspace where the caller has a role (present), as `RolePlaces` shows it: its id, workspace kind and name, the
  * caller's rung there (`roleAt`), and its path from Pi down to it, each workspace on it with its name (the reader's own
  * path: its names theirs to see, target §8).
@@ -279,7 +270,6 @@ export const ChildRowOrder = ordered(ChildRow, { key: ["workspace"] });
 export const ShareRowOrder = ordered(ShareRow, { key: ["partyKey"] });
 export const LinkRowOrder = ordered(LinkRow, { key: ["invite"] });
 export const PickerRowOrder = ordered(PickerRow, { key: ["partyKey"] });
-export const DescendantRowOrder = ordered(DescendantRow, { key: ["workspace"] });
 export const RolePlaceRowOrder = ordered(RolePlaceRow, { key: ["workspace"] });
 
 /** The archived fold's order, paged: by the folded name, the id breaking ties. */
@@ -313,19 +303,6 @@ export const ManagedThingsList = thingsPlugin.remote("managed-things-list", {
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(ManagedRow) },
-});
-
-/**
- * The live workspaces below `workspace`, at any depth outside sessions' leaves, the caller is present in, of `kinds`
- * (`,`-joined names: no kind's name holds a `,`), by key (the page sorts them by name: `useDescendants`, the roots of
- * an app's kind in the app switcher). Whole: a reader's roots of an app's kind are a handful.
- */
-export const DescendantsList = thingsPlugin.remote("descendants-list", {
-	version: 1,
-	params: { workspace: WorkspaceId, kinds: str() },
-	hostAddress: () => Server(),
-	admission: obj({}),
-	state: { list: listOf(DescendantRow) },
 });
 
 /**

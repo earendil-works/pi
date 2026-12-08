@@ -7,7 +7,6 @@ import type { ChildRow, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type CodingRailRow,
 	type CodingRailSection,
-	type CodingSettingsSection,
 	GroupIcon,
 	navigate,
 	type RailAction,
@@ -83,15 +82,4 @@ export const OPEN_BOARD: RailAction = {
 		navigate(
 			targetPath(row.path, { kind: "workspace", workspace: row.workspace }, { kind: "view", view: BoardView }),
 		),
-};
-
-/** The message of the day in the coding app's settings, at the root and the places below it. */
-export const MOTD_SECTION: CodingSettingsSection = {
-	id: teamPlugin.id("motd"),
-	title: messages.message("motdSection"),
-	description: messages.message("motdLine"),
-	order: 60,
-	levels: ["root", "place"],
-	type: "kind",
-	kind: MotdKind,
 };

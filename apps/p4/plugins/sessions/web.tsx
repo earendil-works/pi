@@ -2,10 +2,10 @@
 // defaults' (title, icon, their form as the make step and the Settings part: `defaults-form.tsx`), the session workspace
 // kind's title, icon, make form (`session-make.tsx`) and the line its agent thing's Settings shows (`fixedLine`: why it
 // can't be removed or moved), its line in a move's dialog (a moved session works in its new place's folder:
-// `follow-folder.ts`), the plugin's heading in the add dialog, the components of a session row's status mark and of
-// the first-login ask (their tokens, and `markOf`, are `contract.web.ts`'s, `/v1/web`), the coding app's Model and
-// folder settings section (`DefaultsSummary` its line), what "+ New" recommends in a plain workspace (a session), and its
-// texts.
+// `follow-folder.ts`), the plugin's heading in the add dialog, the components of a session row's status mark, of the
+// first-login ask, of a new session's location picker and of where a session runs (their tokens, and `markOf`, are
+// `contract.web.ts`'s, `/v1/web`), the coding app's Model and folder settings section (`DefaultsSummary` its line),
+// what "+ New" recommends in a plain workspace (a session), and its texts.
 
 import { defineFacet, Plain, Translations } from "@earendil-works/p4/v1";
 import {
@@ -21,12 +21,13 @@ import {
 	workspacePage,
 } from "@earendil-works/p4/v1/web";
 import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "./contract.ts";
-import { FirstLogin, SessionMark, StartLocationPicker } from "./contract.web.ts";
+import { FirstLogin, SessionLocation, SessionMark, StartLocationPicker } from "./contract.web.ts";
 import { DefaultsMake, DefaultsSettings } from "./defaults-form.tsx";
 import { FirstLogin as FirstLoginView } from "./first-login.tsx";
 import { followFolder } from "./follow-folder.ts";
 import { messages } from "./messages.ts";
 import { sessionsPlugin } from "./plugin.ts";
+import { SessionLocationView } from "./session-location.tsx";
 import { SessionMake } from "./session-make.tsx";
 import { SessionMarkView } from "./session-mark.tsx";
 import { StartLocationPickerView } from "./start-location-picker.tsx";
@@ -51,6 +52,7 @@ export default defineFacet((_host, self) => {
 		componentOf(SessionMark, SessionMarkView),
 		componentOf(FirstLogin, FirstLoginView),
 		componentOf(StartLocationPicker, StartLocationPickerView),
+		componentOf(SessionLocation, SessionLocationView),
 	]);
 	moveOption(self, followFolder);
 	// A Pi session, first in a plain workspace.

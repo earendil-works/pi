@@ -538,9 +538,9 @@ function TargetHeader({
 const NO_FACE = { kind: "none" } as const;
 
 /**
- * The app that draws `target`, the page host's own pick with no face named (the nearest app anchored on its path; a
- * thing's path ends where it is linked, not where it is seen from; never a global app), with this tab's own address
- * naming it (the occurrence the reader is admitted to); `undefined` while loading or where no app draws it.
+ * The app that draws `target`, the page host's own pick with no face named (the app an Opens with on its path names;
+ * a thing's path ends where it is linked, not where it is seen from), with this tab's own address naming it (the
+ * occurrence the reader is admitted to); `undefined` while loading or where no app draws it.
  */
 function useAppOf(target: Target): { readonly app: RegisteredApp; readonly path: string } | undefined {
 	const apps = useRegistry(Apps);

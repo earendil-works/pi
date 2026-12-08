@@ -1,13 +1,14 @@
 // The coding app's frame (ERNDL-1277, "The frame"): on a desktop (from 48rem of the viewport) the rail is a fixed
 // sidebar beside the main area; on a phone it is a left drawer behind ☰, opened through `useSheet` so Back closes it
 // first, and a pick inside it navigates while it is open, which takes the sheet's history entry; the app's start too
-// (its start composer in the main area). A swipe toward the inline end on the main area drags it open too
+// (its start composer in the main area). The app draws a phone's one bar itself (`phoneBar: "own"`), so the drawer's
+// top is the chrome's app switcher (`AppSwitcher`: π Home and "Coding ▾"), as the chrome's bar has it elsewhere. A swipe toward the inline end on the main area drags it open too
 // (`rail-swipe.ts`, p2's rules), through the same sheet. Every main-area header starts with `RailButton`, the ☰
 // (nothing on a desktop). Widening the viewport with the drawer open closes it. The main area keeps its place in the
 // tree across both forms, so what it shows (a session's frame, its side pane) stays mounted when the viewport crosses.
 
 import { Drawer, IconButton } from "@earendil-works/elanor-react";
-import { MenuIcon, useMessages, useNarrowViewport, useSheet } from "@earendil-works/p4/v1/web";
+import { AppSwitcher, MenuIcon, useMessages, useNarrowViewport, useSheet } from "@earendil-works/p4/v1/web";
 import { createContext, type ReactNode, useContext, useEffect } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
@@ -56,6 +57,9 @@ export function AppFrame({ rail, children }: { readonly rail: ReactNode; readonl
 								ref={swipe.popup}
 							>
 								<Drawer.Title className={styles.drawerTitle}>{t("rail")}</Drawer.Title>
+								<div className={styles.drawerTop} data-coding-drawer-top="">
+									<AppSwitcher />
+								</div>
 								{rail}
 							</Drawer.Popup>
 						</Drawer.Viewport>

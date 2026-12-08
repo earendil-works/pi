@@ -10,10 +10,10 @@ import { Chip, Link } from "@earendil-works/elanor-react";
 import { AdminApp, CodingApp, ControlPlugins, type Reference } from "@earendil-works/p4/v1";
 import {
 	ErrorIcon,
-	followLink,
 	homePath,
 	useDrawingApp,
 	useHeld,
+	useLinkHref,
 	useLive,
 	useMe,
 	useMessages,
@@ -45,10 +45,10 @@ export function usePluginsChip(): ChipState {
 }
 
 /** Super Admin's Plugins tab, in the home form (the app's id and the tab's key are Super Admin's, ERNDL-1274). */
-const PLUGINS_TAB = homePath(["plugins"], AdminApp);
+const PLUGINS_TAB = homePath(["plugins"], { kind: "app", app: AdminApp });
 
 /** The coding app's Plugins page, in the home form (the app's id and its piece are the coding app's). */
-export const PLUGINS_PAGE = homePath(["~plugins"], CodingApp);
+export const PLUGINS_PAGE = homePath(["~plugins"], { kind: "app", app: CodingApp });
 
 /**
  * The chip, for a state that shows one: its icon and words, on a phone its icon alone; its words its accessible name
@@ -70,6 +70,7 @@ export function PluginsChip({
 			: state.kind === "restart"
 				? t("restartShort")
 				: t("changesShort", state.count);
+	const linkHref = useLinkHref();
 	const text =
 		state.kind === "failed"
 			? t("applyFailed")
@@ -77,9 +78,9 @@ export function PluginsChip({
 				? t("restartNeeded")
 				: t("pluginsChanged", state.count);
 	const Icon = state.kind === "failed" ? ErrorIcon : WarningIcon;
-	const href = useDrawingApp() === AdminApp ? PLUGINS_TAB : PLUGINS_PAGE;
+	const to = useDrawingApp() === AdminApp ? PLUGINS_TAB : PLUGINS_PAGE;
 	return (
-		<Link data-plugins-link="" href={href} onClick={(event) => followLink(event, href)}>
+		<Link data-plugins-link="" href={linkHref(to)}>
 			<Chip.Root
 				aria-label={text}
 				data-plugins-chip={state.kind}

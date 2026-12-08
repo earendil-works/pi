@@ -2,11 +2,11 @@
 // where its parent gives it (and the rename reaching `info`), Archive with Move in the parent (archived, it and what is
 // below it are unreadable until restored: the page's hold denied, let in again at the restore); a thing living here
 // with Rename, Opens with and Delete (the confirm ends on the workspace's Settings), one from above with only its Hide
-// switch and where it comes from, a bare row with its reader's actions only; sections collapsible, by the viewport:
-// all open on a desktop, only General on a phone, from the first render (every section ever opened recorded), a closed
-// one holding nothing (counted from the frames the page sends: no list held, and one object per section shown),
-// following the viewport across 48rem; General's Opens with listing views and apps, its Default reading the app the
-// page host would pick ("As above: Nested" under a nearer root kind), read-only without Rename; an app an inert row's
+// switch and where it comes from, a bare row with its reader's actions only; sections collapsible, by the viewport: all
+// open on a desktop, only General on a phone, from the first render (every section ever opened recorded), a closed one
+// holding nothing (counted from the frames the page sends: no list held, and one object per section shown), following
+// the viewport across 48rem; General's Opens with listing views and the listed apps, its Default reading the app the page host
+// would pick ("As above: Nested" under a nearer place opening with it), read-only without Rename; an app an inert row's
 // Opens with names drawing for a guest below it, at both widths; every role at both widths, light and dark; a fixed
 // thing (made in its workspace's own commit) with Rename and no Remove or Delete though linked only there, the line
 // under its name worded by its workspace kind (or the things layer's), the lock on its row, at both widths, light and
@@ -97,6 +97,13 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(
 				`document.querySelector('[data-things-opens-with-item="app p4-test-app.global"]') !== null`,
 			);
+			// An app not listed (ERNDL-1550) isn't offered.
+			assert.equal(
+				await page.browser.evaluate(
+					`document.querySelector('[data-things-opens-with-item="app p4-test-app.unlisted"]') === null`,
+				),
+				true,
+			);
 			await page.browser.click(`[data-things-opens-with-item="app p4-test-app.global"]`);
 			const opensWith = () =>
 				page.server.host.root(
@@ -114,7 +121,7 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("Default reads the app the page host would pick: a nearer root kind beats an app named higher up", async () => {
+	it("Default reads the app the page host would pick: a nearer Opens with beats an app named higher up", async () => {
 		await paging("anna", async (page, { pi, A, N, M }, writes) => {
 			await writes.store((store, ctx) =>
 				store.setOpensWith({ workspace: A, opensWith: { kind: "app", app: ids.view("p4-test-app.global") } }, ctx),

@@ -20,6 +20,7 @@ import {
 	type ViewId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import type { RegisteredApp, RegisteredApps } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
 import type { CodingRailRow, CodingRailSection, RailAction, RailRow } from "../contract.web.ts";
 import { messages } from "../messages.ts";
@@ -57,6 +58,25 @@ export const KINDS = {
 
 /** The apps the fixtures name: the coding app and a board app. */
 export const APPS = { coding: "p4.coding.app" as ViewId, board: "acme.boards.app" as ViewId } as const;
+
+/** An app as the registry keeps it, drawing nothing. */
+const registeredApp = (app: ViewId): RegisteredApp => ({
+	app,
+	title: messages.message("app"),
+	Icon: () => null,
+	View: () => null,
+	route: undefined,
+	listed: true,
+	phoneBar: undefined,
+});
+
+const CODING_APP = registeredApp(APPS.coding);
+
+/** The fixtures' registered apps: the coding app and the board app, in that order. */
+const FIXTURE_APPS: RegisteredApps = {
+	byId: new Map([CODING_APP, registeredApp(APPS.board)].map((value) => [value.app, { value, plugin: value.app }])),
+	first: CODING_APP,
+};
 
 /** A recorded call of the rail's (`RailActs`), by name and its first argument. */
 export type Call = { readonly act: keyof RailActs; readonly arg: unknown };
@@ -349,17 +369,14 @@ function fixture(state: State): RailFixture {
 	};
 	const inputs: RailInputs = {
 		root: RAIL.pi,
+		// Pi opens with the coding app: the address names it with `?app=`.
+		choice: { kind: "app", app: APPS.coding },
 		// As composed: by order.
 		sections: [...(state.sections ?? BUILT_IN_SECTIONS)].sort((a, b) => a.order - b.order),
 		rows: new Map((state.rows ?? BUILT_IN_ROWS).map((row) => [row.kind, row])),
 		actions: state.actions ?? [],
 		iconOf: () => Stub,
-		appOf: (app) =>
-			app === APPS.board
-				? { title: messages.message("app"), Icon: Stub }
-				: app === APPS.coding
-					? { title: messages.message("app"), Icon: Stub }
-					: undefined,
+		apps: FIXTURE_APPS,
 		isOverride: (kind) => kind === KINDS.defaults || kind === KINDS.tools,
 		thingName: (_kind, name) => name,
 		switches: state.switches ?? { showThings: false },
@@ -367,6 +384,7 @@ function fixture(state: State): RailFixture {
 		expanded: (workspace) => expanded.has(workspace),
 		selected: undefined,
 		menuLevels: new Map(),
+		linkHref: (path) => path,
 		act,
 	};
 	return { inputs, calls };

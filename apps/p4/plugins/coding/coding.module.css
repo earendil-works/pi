@@ -59,7 +59,15 @@
 	flex: none;
 }
 
-/* A header's title line: a session's mark and name, on a phone inside the chrome's menu button. */
+/* A header's title block: the title line, and a line under it (a session's machine and folder), giving way first. */
+.titleBlock {
+	display: flex;
+	flex: 0 1 auto;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+/* A header's title line: the mark or icon and the name. */
 .titleLine {
 	display: flex;
 	align-items: center;
@@ -68,11 +76,32 @@
 	min-inline-size: 0;
 }
 
-/* The title gives way in its header (truncated), on a phone inside the chrome's menu button. */
-.header > .titleLine,
-.header > [data-chrome-menu="title"] {
+/* The title block takes the row's room, so the buttons sit at its end; it gives way first (truncated). */
+.header > .titleBlock {
+	flex: 1 1 auto;
+}
+
+/* The heading's name (or its rename field) gives way, cut short; "· Settings" keeps its place after it. */
+.titleName {
 	flex: 0 1 auto;
 	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* "· Settings" after the name while the level's Settings show. */
+.titleFace {
+	flex: none;
+	white-space: pre;
+	color: var(--semantic-color-text-secondary);
+	font-weight: normal;
+}
+
+/* A header's gear and toggles, shown pressed while what they open shows. */
+.gear[aria-pressed="true"] {
+	background: var(--semantic-color-background-fill-selected);
+	color: var(--semantic-color-icon-on-selected-fill);
 }
 
 /* The status mark's slot: the rail's icon column, so the name never moves as the mark changes. */
@@ -91,12 +120,10 @@
 	block-size: 100%;
 }
 
-.fill {
-	flex: 1;
-}
-
 .title {
+	display: flex;
 	flex: 1;
+	align-items: baseline;
 	min-inline-size: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -119,6 +146,15 @@
 	block-size: 100dvh;
 	overflow: auto;
 	border-radius: 0;
+}
+
+/* The drawer's top row: the chrome's app switcher, a bar's height. */
+.drawerTop {
+	display: flex;
+	flex: none;
+	align-items: center;
+	min-block-size: var(--semantic-dimension-size-top-navigation);
+	padding-inline: var(--semantic-dimension-space-padding-small);
 }
 
 /* The drawer's title: for assistive technology only, the rail's header row names what it shows. */

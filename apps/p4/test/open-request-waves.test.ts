@@ -13,7 +13,9 @@
 // reload of its address 1, a typed link to a notebook naming no view 2 (`Locate`, then the view's hold with its list),
 // a thing's Share 1, a section a phone expands 1, Back within the linger 0 (also to a notebook after its Settings
 // face), "+ New"'s menu 1 (the place's things list, read only once it opens and only with an override kind in `makes`)
-// and its sheet then 0; Pi opens with nothing there, so its places draw their own views. The coding app's settings
+// and its sheet then 0; Pi opens with nothing there, so its places draw their own views. Every built-in plugin is in,
+// the coding plugin too: the app switcher reads only page-wide holds (the `Apps` registry, Pi, `DefaultApp`), so it
+// adds no wave to a reload or a typed link (ERNDL-1510). The coding app's settings
 // sheet from the gear (Pi opening with the coding app, as on a fresh Pi): the level's `ManagedThingsList` and
 // `ThingKindsView` in one wave (its `Workspace` the rail's; on a desktop the place's view behind the modal holds them
 // already), then what its first section's part (desktop) or the list's summaries (phone) read: 3. A workspace opens

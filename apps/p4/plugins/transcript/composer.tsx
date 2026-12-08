@@ -5,11 +5,13 @@
 // and Escape stops (only then: something written, even a space, keeps the run going). The draft is per person and
 // draft key (draft.ts); a reload of the plugin or the page keeps it. A send empties the field at once, so one can go on
 // writing; a refused one comes back, chips and all, before what was written since, with the reason above the field
-// (also for a send started elsewhere: `sending`). The composer's parts (`ComposerParts`): the completions at their
+// (also for a send started elsewhere: `sending`). Above the field, Elanor's notices: a state the placing view gives
+// (`state`: no model to answer, a warning without a ×), an event it gives (`notice`: a refused pick, with a ×), the
+// draft not saved, the draft's last failure. The composer's parts (`ComposerParts`): the completions at their
 // triggers (`suggestions.tsx`), buttons beside Send and in the row below (`composer-buttons.tsx`). Given `check`, it
 // marks the mentions the agent can't read (`mention-marks.ts`).
 
-import { Composer, type ComposerActions, type ComposerSubmitDetails } from "@earendil-works/elanor-react";
+import { Composer, type ComposerActions, type ComposerSubmitDetails, Notice } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, checkValue, type MentionWhere, type PersonId } from "@earendil-works/p4/v1";
 import { MentionTypes, useErrorText, useMe, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
 import {
@@ -45,7 +47,6 @@ import { type DraftStore, useDraftStore } from "./draft.ts";
 import { ChipsProvider } from "./mention-chip.tsx";
 import { type MentionMarks, mentionMarks } from "./mention-marks.ts";
 import { messages } from "./messages.ts";
-import { Notice } from "./stand-ins/notice.tsx";
 import { MessageSuggestions } from "./suggestions.tsx";
 import { useTouch } from "./touch.ts";
 
@@ -130,7 +131,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		store.dismiss();
 		focusText();
 	}, [store, focusText]);
-	const { footer, where, notice } = props;
+	const { footer, where, notice, state } = props;
 	const slots = props.slots ?? (where.session === undefined ? NO_SESSION_SLOTS : ALL_SLOTS);
 	const controls = slots.includes("controls");
 	const footers = slots.includes("footer");
@@ -167,16 +168,19 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			<>
 				<StoppingPanel stop={stoppable ? stop : undefined} onFocus={marks.recheck}>
 					<Composer.Header>
+						{state === undefined ? null : (
+							<Notice.Root data-composer-state="" key={state.text} live={state.live} semantic="warning">
+								<Notice.Icon />
+								<Notice.Title>{state.text}</Notice.Title>
+							</Notice.Root>
+						)}
 						{notice === undefined ? null : (
-							<Notice
-								notice={{
-									kind: "event",
-									text: notice.text,
-									onClose: () => {
-										notice.onClose();
-										focusText();
-									},
+							<EventNotice
+								onClose={() => {
+									notice.onClose();
+									focusText();
 								}}
+								text={notice.text}
 							/>
 						)}
 						<DraftNotices onClose={onClose} store={store} />
@@ -192,7 +196,22 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 				{suggestions}
 			</>
 		),
-		[field, footer, footed, footers, notice, suggestions, store, stoppable, stop, onClose, focusText, where, marks],
+		[
+			field,
+			footer,
+			footed,
+			footers,
+			notice,
+			state,
+			suggestions,
+			store,
+			stoppable,
+			stop,
+			onClose,
+			focusText,
+			where,
+			marks,
+		],
 	);
 	return (
 		<DraftRoot
@@ -325,15 +344,32 @@ function SendOrStop({ stop }: { readonly stop: (() => void) | undefined }) {
 	);
 }
 
-/** The notices above the field for draft `store`: the draft not saved, the last failure. */
+/** The notices above the field for draft `store`: the draft not saved (a state, no ×), the last failure. */
 function DraftNotices({ store, onClose }: { readonly store: DraftStore; readonly onClose: () => void }) {
 	const { t } = useMessages(messages);
 	const unsaved = useSyncExternalStore(store.subscribe, () => store.read().unsaved);
 	const failure = useSyncExternalStore(store.subscribe, () => store.read().failure);
 	return (
 		<>
-			{unsaved ? <Notice notice={{ kind: "state", text: t("draftNotSaved") }} /> : null}
-			{failure === undefined ? null : <Notice notice={{ kind: "event", text: failure, onClose }} />}
+			{unsaved ? (
+				<Notice.Root data-notice="warning" semantic="warning">
+					<Notice.Icon />
+					<Notice.Title>{t("draftNotSaved")}</Notice.Title>
+				</Notice.Root>
+			) : null}
+			{failure === undefined ? null : <EventNotice onClose={onClose} text={failure} />}
 		</>
+	);
+}
+
+/** An event above the field (a refused send or pick): negative, with a ×, which calls `onClose` once it has closed. */
+function EventNotice({ text, onClose }: { readonly text: string; readonly onClose: () => void }) {
+	const { t } = useMessages(messages);
+	return (
+		<Notice.Root data-notice="negative" onClose={onClose} semantic="negative">
+			<Notice.Icon />
+			<Notice.Title>{text}</Notice.Title>
+			<Notice.Close aria-label={t("close")} />
+		</Notice.Root>
 	);
 }

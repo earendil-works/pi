@@ -32,8 +32,6 @@ import {
 	AgentsPicker,
 	ArchivedList,
 	type ArchivedRow,
-	type DescendantRow,
-	DescendantsList,
 	InviteLinks,
 	type LinkRow,
 	type ManagedRow,
@@ -136,27 +134,6 @@ export function useInviteLinks(workspace: WorkspaceId): WholeHold<LinkRow> {
 }
 
 /**
- * The live workspaces below `workspace`, at any depth outside sessions' leaves, of `kinds`, the caller is present in
- * (`DescendantsList`), whole, by key (a page sorts them by name).
- */
-export function useDescendants(
-	workspace: WorkspaceId,
-	filter: { readonly kinds: readonly Pick<WorkspaceKind, "name">[] },
-): WholeHold<DescendantRow> {
-	// One text for the set, joined by `,` (no kind's name holds one), made again only when the set changes (a source's
-	// identity, never a comparison).
-	const kinds = useMemo(
-		() =>
-			filter.kinds
-				.map(({ name }) => name)
-				.sort()
-				.join(","),
-		[filter.kinds],
-	);
-	return useWhole<DescendantRow, typeof DescendantsList>(DescendantsList, { workspace, kinds });
-}
-
-/**
  * The live workspaces at or below `under` where the caller has a role (`RolePlaces`), of `kinds` (none: any), and with
  * `makes` only where they may make that kind (its make rule over their role there, inherited or their own), whole, by
  * key (a page sorts them by path): the start screen's Where, the places a session can be made in.
@@ -165,7 +142,8 @@ export function useRolePlaces(
 	under: WorkspaceId,
 	filter: { readonly kinds?: readonly Pick<WorkspaceKind, "name">[]; readonly makes?: { readonly name: KindName } },
 ): WholeHold<RolePlaceRow> {
-	// One text for the set, as `useDescendants`'.
+	// One text for the set, joined by `,` (no kind's name holds one), made again only when the set changes (a source's
+	// identity, never a comparison).
 	const kinds = useMemo(
 		() =>
 			(filter.kinds ?? [])
@@ -275,7 +253,6 @@ const LIST = { follow: ["list"] } as const;
 type WholeContract =
 	| typeof ThingsList
 	| typeof ManagedThingsList
-	| typeof DescendantsList
 	| typeof ShareList
 	| typeof InviteLinks
 	| typeof PickerList

@@ -2,12 +2,13 @@
 // (`thing-page.ts`), apps (`appView`, `apps.ts`), a target's path rows (`path-rows.ts`), the view host
 // (`view-host.ts`), the hooks a kind's views use (`useThing`, `useWorkspace`; `useAction`, `useErrorText`,
 // `useMessageText`; `useNames`; making a thing, `useMakeIn`; a make form's start from the thing it overrides,
-// `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`, `MakeState`).
-// The page components' tokens (`Settings`, `WhatIsHere`, `AddThing`, `Invite`, `Share`, `ManageDialog`, `FromLabel`,
+// `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`, `MakeState`). The page components'
+// tokens (`Settings`, `AppCannotShow`, `WhatIsHere`, `AddThing`, `Invite`, `Share`, `ManageDialog`, `FromLabel`,
 // `SettingsButton`, `SheetFrame`, `PersonDetails`, `PersonName`, `MoveDialog`, `MovedNotice`), what "+ New" recommends
 // (`Recommended`, `recommended.ts`), moving a workspace's drop rule, drag helper and options (`move-drop.ts`,
 // `move-drag.ts`, `move-options.ts`), the list hooks (`lists-page.ts`), a kind's parts embedded (`thing-part.ts`), the
-// views' order (`use-view-order.ts`), which app draws (`pickApp`, `keepsApp`, `app-order.ts`) and whether a component renders inside a hosted view (`hosted-view-scope.ts`). Tokens, data and hooks only: the base
+// views' order (`use-view-order.ts`), which app draws and where a move goes (`pickApp`, `appOfMove`, `app-order.ts`)
+// and whether a component renders inside a hosted view (`hosted-view-scope.ts`). Tokens, data and hooks only: the base
 // bundle carries this file (`/v1/web` re-exports it); the components behind the tokens are the things plugin's web
 // facet's (`web.tsx`), so a live apply of the plugin changes them on every open page.
 
@@ -34,7 +35,7 @@ import { Workspace } from "./workspace.ts";
 /** The things plugin's names on the page: its component tokens. */
 const thingsWeb = plugin("p4.things");
 
-export { type AppPick, keepsApp, pickApp, pickHomeApp } from "./app-order.ts";
+export { type AppPick, appOfMove, type OpensWithRow, pickApp, pickHomeApp } from "./app-order.ts";
 export {
 	type AppProps,
 	Apps,
@@ -56,7 +57,6 @@ export {
 	type PagedHold,
 	useAgentsPicker,
 	useArchived,
-	useDescendants,
 	useInviteLinks,
 	useLocate,
 	useManagedThings,
@@ -192,6 +192,12 @@ export type SettingsTarget =
 export const Settings = thingsWeb.component<{ readonly target: SettingsTarget; readonly titled?: "host" }>("settings");
 
 /**
+ * In place of an app's main area, for a place the app can't show (target §21): "<App> can't show <place>.", Open with
+ * its default (the target's own view, a replace) and the other apps as tiles.
+ */
+export const AppCannotShow = thingsWeb.component<{ readonly target: Target; readonly app: ViewId }>("app-cannot-show");
+
+/**
  * What is at a workspace: Here, Applies here, one "<Kind> here" per one-per-place kind, From above; `kind` narrows them
  * (and their "+ New") to a kind or an interface.
  */
@@ -244,9 +250,9 @@ export const PrivateChoice = thingsWeb.component<{
 }>("private-choice");
 
 /**
- * What `MoveDialog` moves: a workspace right below `parent` (where `moveWorkspace` is called; `kind` its workspace kind,
- * what the destinations and the options are read by), or a thing living in `from` (named `name`; `moveThing` on the
- * destination).
+ * What `MoveDialog` moves: a workspace right below `parent` (where `moveWorkspace` is called; `kind` its workspace
+ * kind, what the destinations and the options are read by), or a thing living in `from` (named `name`; `moveThing` on
+ * the destination).
  */
 export type Moving =
 	| {
