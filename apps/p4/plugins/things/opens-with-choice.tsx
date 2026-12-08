@@ -1,8 +1,8 @@
-// General's Opens with (target §18 `Settings`, §21): a dropdown of what `target` opens with: Default (its view by the
-// order, or the app that draws it then, as the page host picks it: "As above: Coding"), its views (the page's view choices,
-// Settings aside), and for a workspace the registered apps (an app Opens with holds below: the app draws the workspace
-// and everything below it). Disabled without the writer (the reader holds no Rename there). A thing's Opens with names
-// views only.
+// General's Opens with (target §18 `Settings`, §21): a dropdown of what `target` opens with (`OpensWithChoice`; a
+// thing's Settings face shows the same as a row, `OpensWithRow`): Default (its view by the order, or the app that draws
+// it then, as the page host picks it: "As above: Coding"), its views (the page's view choices, Settings aside), and for
+// a workspace the registered apps (an app Opens with holds below: the app draws the workspace and everything below it).
+// Disabled without the writer (the reader holds no Rename there). A thing's Opens with names views only.
 
 import { Dropdown } from "@earendil-works/elanor-react";
 import type { OpensWith, ViewId } from "@earendil-works/p4/v1";
@@ -17,6 +17,7 @@ import {
 import { pickApp } from "./app-order.ts";
 import { Apps } from "./apps.ts";
 import { page } from "./page-messages.ts";
+import { PickRow } from "./rows.tsx";
 
 /** One choice: its dropdown value (built once per render, a text key: the dropdown's values are text) and its value. */
 type Choice = { readonly key: string; readonly label: string; readonly value: OpensWith };
@@ -127,4 +128,43 @@ const DEFAULT_FACE = { kind: "none" } as const;
 /** A view id as an Opens with value (`null`: the default). */
 export function viewOpensWith(view: ViewId | null): OpensWith {
 	return view === null ? null : { kind: "view", view };
+}
+
+/** Opens with of a thing as a row of its Settings face (`PickRow`); nothing for a kind with no views to choose. */
+export function OpensWithRow({
+	target,
+	opensWith,
+	onChoose,
+}: {
+	readonly target: SettingsTarget;
+	readonly opensWith: OpensWith;
+	readonly onChoose: ((next: OpensWith) => void) | undefined;
+}) {
+	const { t } = useMessages(page);
+	const text = useMessageText();
+	const views: readonly Choice[] = (useViewChoices(target, "page") ?? []).flatMap((choice) =>
+		choice.kind === "view"
+			? [{ key: `view ${choice.view}`, label: text(choice.title), value: { kind: "view", view: choice.view } }]
+			: [],
+	);
+	const above = useAboveApp(target);
+	if (views.length === 0) return null;
+	const fallback = above === undefined ? t("opensWithDefault") : t("opensWithAbove", above);
+	const chosen = opensWith === null ? "" : (views.find((choice) => sameChoice(choice.value, opensWith))?.key ?? "");
+	return (
+		<PickRow
+			data={{ "data-things-opens-with": "" }}
+			label={t("opensWith")}
+			onPick={
+				onChoose === undefined
+					? undefined
+					: (key) => onChoose(views.find((choice) => choice.key === key)?.value ?? null)
+			}
+			options={[
+				{ value: "", label: fallback },
+				...views.map((choice) => ({ value: choice.key, label: choice.label })),
+			]}
+			value={chosen}
+		/>
+	);
 }

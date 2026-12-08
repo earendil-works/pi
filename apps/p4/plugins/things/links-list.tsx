@@ -28,10 +28,13 @@ export function LinksList({
 	workspace,
 	thing,
 	share,
+	onlyAny,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly thing: ThingId | undefined;
 	readonly share: ShareTicks;
+	/** Nothing while there is no open link (a thing's Settings face: no heading over nothing). */
+	readonly onlyAny?: boolean;
 }) {
 	const { t } = useMessages(page);
 	const links = useInviteLinks(workspace);
@@ -44,7 +47,7 @@ export function LinksList({
 		[rows, thing],
 	);
 	const [revoking, setRevoking] = useState<LinkRow["invite"] | undefined>(undefined);
-	if (shown === undefined) return null;
+	if (shown === undefined || (onlyAny === true && shown.length === 0)) return null;
 	return (
 		<Stack data-things-links={workspace} gap="small">
 			<Heading level={4}>{t("links")}</Heading>

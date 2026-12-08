@@ -1,0 +1,81 @@
+/* A thing's Settings face (thing-settings.tsx): one column of rows, at most a readable width; the head (the kind's
+ * icon in a soft square, the name as the title, its line, a status line). Elanor's tokens only. */
+
+.face {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	inline-size: 100%;
+	max-inline-size: 40rem;
+	margin-inline: auto;
+	box-sizing: border-box;
+}
+
+.head {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding-block: var(--semantic-dimension-space-padding-medium);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.kindIcon {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--semantic-dimension-size-large);
+	block-size: var(--semantic-dimension-size-large);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	color: var(--semantic-color-icon-primary);
+}
+
+.kindIcon > svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+.headText {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+}
+
+.title {
+	margin: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The name as a button where it can be renamed: it reads as the title, a press makes it a field. */
+.titleButton {
+	display: block;
+	min-inline-size: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	text-align: start;
+	cursor: text;
+}
+
+.titleInput {
+	font: var(--semantic-typography-heading-app-4);
+}
+
+.line {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.status {
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.status:empty {
+	display: none;
+}

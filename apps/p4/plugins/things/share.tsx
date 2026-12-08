@@ -139,7 +139,7 @@ export function Share({ workspace, thing }: { readonly workspace: WorkspaceId; r
 }
 
 /** Writes a role menu's choice for `row` (on `thing` when given): a rung or a plugin role set here, the row here unset, or None. */
-function write(
+export function write(
 	share: ShareTicks,
 	row: ShareRow,
 	choice: RoleChoice,
@@ -213,7 +213,7 @@ function ShareCard(props: RowProps) {
 }
 
 /** Every plugin role's label, people's and agents' (a row's role in words names any of them). */
-function labelsOf(roles: PluginRoles) {
+export function labelsOf(roles: PluginRoles) {
 	return [...roles.people, ...roles.agents];
 }
 
@@ -279,7 +279,7 @@ function PartyName({ row, workspace }: { readonly row: ShareRow; readonly worksp
 }
 
 /** What a party's name opens: a person's or a group's page as seen from `workspace`; an agent's nothing. */
-function targetOf(party: Party, workspace: WorkspaceId) {
+export function targetOf(party: Party, workspace: WorkspaceId) {
 	switch (party.kind) {
 		case "person":
 			return { kind: "person", workspace, person: party.person } as const;

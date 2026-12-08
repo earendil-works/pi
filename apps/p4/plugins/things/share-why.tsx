@@ -46,7 +46,7 @@ export function Why({
 }
 
 /** The words of `row`'s Why? (see the file's head). */
-function WhyLine({
+export function WhyLine({
 	row,
 	roles,
 	onThing,
