@@ -1628,8 +1628,9 @@ builds it.
        folder picker's Recent, ERNDL-1598); SQL only, nothing cached. A's `making` writes its row (a folder of its own
        per session, once made there, went with ERNDL-1598: a session starts in This device's home unless a folder is
        asked or preset); the session workspace kind writes nothing of its own and has no `made` or `deleted` (A's
-       `made` records a person's make in their recent folders). `SessionConfig` and the separate sessions store go. Rejected: a sessions store behind `SessionConfig`
-       read by the agent thing (two owners of one session's data, a contract only between them).
+       `made` records a person's make in their recent folders). `SessionConfig` and the separate sessions store go.
+       Rejected: a sessions store behind `SessionConfig` read by the agent thing (two owners of one session's data, a
+       contract only between them).
      - **Reports through `OwnAgent`** (the name `SessionFacts` goes: facts are the World's rows), fenced in the report's
        transaction: a stale incarnation is refused against the base's record of the session's current worker (Chord's
        incarnation is an identity and can't order two workers), a new one starts with a whole report, then changes in

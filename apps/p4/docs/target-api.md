@@ -2021,8 +2021,9 @@ How `making` resolves the input:
 - **A private session** (`shared: false`) is made Private: rows from above stop at it (an Admin from above still
   passes); its maker (Admin) and its own agents (Editor) are in it from its first commit.
 - **What it resolved reaches A as A's input** (through `things`), never as an `input` answer: S's make stores no
-  pending input (section 8; A's input is stored with its `made` job). A's `made` (after the commit, which a refused make never reaches) only records the make in
-  its maker's recent folders (a person's make; below): nothing the session needs comes after its commit.
+  pending input (section 8; A's input is stored with its `made` job). A's `made` (after the commit, which a refused
+  make never reaches) only records the make in its maker's recent folders (a person's make; below): nothing the
+  session needs comes after its commit.
 - **The start location** follows **R41**: where a new session starts, either an explicit location, a permitted preset,
   This device's home, or nowhere (`startLocation`, main's cases from `sessions/session.ts:startsAt`).
   "May use" (usable) is the machine rule (section 14: `checkMachine`, `machineAvailable` over the maker's answer in the

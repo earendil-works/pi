@@ -286,7 +286,7 @@ Paths under `apps/p4/plugins/`.
   own data: `sessions/defaults.ts:63-172`.
 - The agent thing: `sessions/agent-thing.ts:17-75`; the session's `making`: `sessions/session.ts:17-41`;
   `sessions/start-location.ts:50-77`; checks beyond a tick: `sessions/choice-checks.ts:25-57`.
-- The report fence: `sessions/store.ts:354-380, 564-591`; live admission from the World: `sessions/own-agent.ts:30-61`.
+- The report fence: `sessions/store.ts:354-380, 564-591`; live admission from the World: `sessions/own-agent.ts:30-83`.
 - Publishing a projection after your own commit: `sessions/facts.ts:84-162`; the start pass:
   `sessions/start-pass.ts:51-119`; a paged walk: `sessions/pages.ts:15-22`.
 - `markOf` and its component: `sessions/status.ts:22-29`, `sessions/session-mark.tsx:20-70`.
