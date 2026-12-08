@@ -452,6 +452,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/rail-view.test.ts`],
 	},
 	{
+		rule: "4b a folded session on a row's path is passed, not awaited",
+		file: `${C}/rail-model.ts`,
+		find: "if (at > rootIndex && sessionsOf(inputs.levels.get(row.path[at - 1]!)).has(workspace)) continue;",
+		replace: "",
+		tests: [`${C}/test/rail-view.test.ts`, `${C}/test/rail-model.test.ts`],
+	},
+	{
 		rule: "4b a dialog keeps its row's menu open while it is",
 		file: `${C}/rail-menu.tsx`,
 		find: "\t\tif (dialog === undefined) return;\n\t\topener.current.openMenu(row);",
@@ -512,6 +519,13 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/settings-model.ts`,
 		find: "remove: may.move && !row.fixed,",
 		replace: "remove: may.move && row.letIn && !row.fixed,",
+		tests: SETTINGS_MODEL,
+	},
+	{
+		rule: "4b Other things here: a bare row can be renamed",
+		file: `${C}/settings-model.ts`,
+		find: "rename: may.rename,",
+		replace: "rename: may.rename && row.letIn,",
 		tests: SETTINGS_MODEL,
 	},
 	{

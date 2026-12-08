@@ -176,8 +176,8 @@ export type OtherHere =
 
 /**
  * A thing living here, in Other things here: its Settings part on demand (`part`: one the reader is let in on),
- * Rename (the level's Rename, let in), Move (the level's Move, let in, not fixed: a bare row never moves) and Remove
- * (the level's Move, not fixed: a bare row can be deleted).
+ * Rename (the level's Rename, as the server's `renameThing` and the rail's menu: a bare row too), Move (the level's
+ * Move, let in, not fixed: a bare row never moves) and Remove (the level's Move, not fixed: a bare row can be deleted).
  */
 export type OtherRow = {
 	readonly row: ManagedRow;
@@ -228,7 +228,7 @@ export function settingsModelOf(inputs: SettingsInputs): SettingsModel {
 					.map((row) => ({
 						row,
 						part: row.letIn,
-						rename: may.rename && row.letIn,
+						rename: may.rename,
 						move: may.move && row.letIn && !row.fixed,
 						remove: may.move && !row.fixed,
 					})),

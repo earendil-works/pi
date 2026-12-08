@@ -10,7 +10,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { WorkspaceId } from "@earendil-works/p4/v1";
+import type { ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { collected } from "../../../test/until.ts";
 import type { RailRow } from "../contract.web.ts";
 import { APPS, BOARD_ROWS, KINDS, level, PINNED, RAIL, railFixtures, SEND_TO_BOARD } from "../fixtures/rail.ts";
@@ -172,6 +172,31 @@ describe("the rail model's links under Opens with", () => {
 		// The tree hidden holds no level but the root: a plugin's row links as the rail knows it.
 		const hidden = railModelOf({ ...fixture.inputs, levels, switches: { showTree: false, showThings: false } });
 		assert.ok(hidden.hrefOf(experiments)?.endsWith("?app=p4.coding.app"));
+	});
+
+	// Astra, 4b round 1 recheck: a thing in a session the tree lists but never holds while folded waited for it.
+	it("passes a session on a thing's path the tree doesn't hold: the link names the app above it", () => {
+		const thingIn = (path: readonly WorkspaceId[]): RailRow => ({
+			kind: "thing",
+			workspace: path.at(-1)!,
+			thing: "th-pinned" as ThingId,
+			thingKind: KINDS.notes,
+			name: "Pinned",
+			from: null,
+			letIn: true,
+			fixed: false,
+			hidden: false,
+			path,
+		});
+		assert.equal(
+			model.hrefOf(thingIn([RAIL.pi, RAIL.project, RAIL.fixDeploy])),
+			`/w/${RAIL.pi}/${RAIL.project}/${RAIL.fixDeploy}/t/th-pinned?app=${APPS.coding}`,
+		);
+		const board = thingIn([RAIL.pi, RAIL.experiments, "ws-board-work" as WorkspaceId]);
+		assert.equal(
+			model.hrefOf(board),
+			`/w/${RAIL.pi}/${RAIL.experiments}/ws-board-work/t/th-pinned?app=${APPS.board}`,
+		);
 	});
 
 	it("a place opening with Board links there, with its icon", () => {

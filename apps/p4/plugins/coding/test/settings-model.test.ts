@@ -198,7 +198,7 @@ describe("the settings sheet's own parts", () => {
 		);
 	});
 
-	it("Other things here offers a bare row Remove only, a fixed one nothing but its part", () => {
+	it("Other things here offers a bare row Rename and Remove, a fixed one its part and Rename", () => {
 		const fixture = settingsFixtures.place();
 		const rows = fixture.inputs.rows.kind === "ready" ? fixture.inputs.rows.rows : [];
 		const model = settingsModelOf({
@@ -211,7 +211,7 @@ describe("the settings sheet's own parts", () => {
 		if (model.other.kind !== "ready") assert.fail("not ready");
 		assert.deepEqual(
 			model.other.rows.map(({ row, ...offers }) => [row.thing, offers]),
-			[[SET.plan, { part: false, rename: false, move: false, remove: true }]],
+			[[SET.plan, { part: false, rename: true, move: false, remove: true }]],
 		);
 		const fixed = settingsModelOf({
 			...fixture.inputs,

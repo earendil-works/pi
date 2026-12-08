@@ -1,8 +1,9 @@
 // A plugin's own section in the coding rail drawing rows the tree may not hold (`CodingRailSections`), as a third party
 // pins what it likes: below the rail's root's first place, the things living there or coming down (thing rows) and its
-// sessions (workspace rows two levels down), each through `RailRowView`, so each opens and has its menu also while
-// that place is folded or the tree is hidden. It reads what it draws itself (no `Hold`: the tests don't close the
-// drawer). Test code: `data-` hooks.
+// sessions (workspace rows two levels down), and the things of the root's first session (a level the tree never holds
+// while it is folded), each through `RailRowView`, so each opens and has its menu also while that place is folded or
+// the tree is hidden. It reads what it draws itself (no `Hold`: the tests don't close the drawer). Test code: `data-`
+// hooks.
 
 import { type ChildRow, defineFacet, type ManagedRow, SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
@@ -22,28 +23,39 @@ export default defineFacet((_host, self) => {
 /** The hold's follow set: a level's children. */
 const CHILDREN = { follow: ["children"] } as const;
 
-/** The things and sessions of the root's first place. */
+/** The things and sessions of the root's first place, the things of its first session. */
 function DeepPins({ root, model }: { readonly root: WorkspaceId; readonly model: RailModel }) {
 	const held = useWorkspace(root, CHILDREN);
-	const place = useWatch(held.kind === "ready" ? held.ref.children : undefined)?.rows.find(
-		(child) => child.kind !== SessionWorkspace.name,
-	);
-	if (place === undefined) return null;
-	const path = [root, place.workspace];
+	const children = useWatch(held.kind === "ready" ? held.ref.children : undefined)?.rows;
+	const place = children?.find((child) => child.kind !== SessionWorkspace.name);
+	const session = children?.find((child) => child.kind === SessionWorkspace.name);
 	return (
 		<div data-test-deep-pins="">
-			<Things model={model} path={path} />
-			<Sessions model={model} path={path} />
+			{place === undefined ? null : (
+				<>
+					<Things list="place" model={model} path={[root, place.workspace]} />
+					<Sessions model={model} path={[root, place.workspace]} />
+				</>
+			)}
+			{session === undefined ? null : <Things list="session" model={model} path={[root, session.workspace]} />}
 		</div>
 	);
 }
 
-/** The things at the place at the end of `path`, as thing rows. */
-function Things({ model, path }: { readonly model: RailModel; readonly path: readonly WorkspaceId[] }) {
+/** The things at the place or session at the end of `path`, as thing rows. */
+function Things({
+	list,
+	model,
+	path,
+}: {
+	readonly list: "place" | "session";
+	readonly model: RailModel;
+	readonly path: readonly WorkspaceId[];
+}) {
 	const listed = useManagedThings(path.at(-1)!);
 	const rows = listed.kind === "ready" ? listed.rows : [];
 	return (
-		<ul data-test-deep-things="">
+		<ul data-test-deep-things={list}>
 			{rows.map((row) => (
 				<li data-test-pin-from={row.from === null ? "here" : "above"} data-test-pin-kind={row.kind} key={row.thing}>
 					<RailRowView model={model} row={thingRow(row, path)} />

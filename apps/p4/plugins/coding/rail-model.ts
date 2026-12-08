@@ -4,13 +4,13 @@
 // - Sections: `CodingRailSections` as composed, the coding plugin's Places left out while the tree is hidden.
 // - Levels: a held level's places (by name) and sessions (newest activity first); with things on, its things (living
 //   here, then from above, each by name; the hidden ones, a Hide holder's only, apart, folded by the view).
-// - Links (`hrefOf`): a row's full path with `?app=`: the coding app, or the other registered app the nearest app Opens
-//   with on the row's path names (the row itself if it is a place, else its levels upward, a session's own never read;
-//   the walk stops at the rail's root; a view Opens with passes; an unregistered app gives the coding app). A level on
-//   the way that the frame holds, or that the tree is about to hold, whose Opens with isn't in yet gives no link yet
-//   (`undefined`): a link given before would name the wrong app. A thing the reader only manages opens its Settings
-//   face. `opensIn` says which other app, and whether the row's own Opens with names it (the row then draws that app's
-//   icon).
+// - Links (`hrefOf`): a row's full path with `?app=`: the coding app, or the other registered app the nearest app
+//   Opens with on the row's path names (the row itself if it is a place, else its levels upward, a session's own never
+//   read, held or not; the walk stops at the rail's root; a view Opens with passes; an unregistered app gives the
+//   coding app). A level on the way that the frame holds, or that the tree is about to hold, whose Opens with isn't in
+//   yet gives no link yet (`undefined`): a link given before would name the wrong app. A thing the reader only manages
+//   opens its Settings face. `opensIn` says which other app, and whether the row's own Opens with names it (the row
+//   then draws that app's icon).
 // - The row menu (`menu`): the base items by the roles rules, then the row kind's `CodingRailRows` actions and every
 //   `CodingRailActions` item that applies, by `order` (target §20's table). Ticks come from the frame's held
 //   `Workspace`s: a level row's own and its level's are held already while the tree shows them; any other the row
@@ -375,8 +375,9 @@ function lookOf(row: RailRow, inputs: RailInputs): RowLook {
 
 /**
  * The app the nearest app Opens with on `row`'s path names, the walk from the row's own workspace (a place's; for a
- * session or a thing, its level) up to the rail's root, sessions' own passed (never held while closed, so never read);
- * `undefined`: none on the way; `UNKNOWN`: a level on the way isn't known yet (see the file's head).
+ * session or a thing, its level) up to the rail's root, sessions passed held or not (a held one by its kind, one the
+ * tree lists by its parent's children: a folded one is never held, so never read); `undefined`: none on the way;
+ * `UNKNOWN`: a level on the way isn't known yet (see the file's head).
  */
 function appOnPath(
 	row: RailRow,
@@ -391,6 +392,8 @@ function appOnPath(
 		const workspace = row.path[at]!;
 		const held = inputs.levels.get(workspace) ?? inputs.menuLevels.get(workspace);
 		if (held === undefined) {
+			// A session the tree lists is passed as a held one is: the tree holds a folded one never.
+			if (at > rootIndex && sessionsOf(inputs.levels.get(row.path[at - 1]!)).has(workspace)) continue;
 			if (treeHolds(row.path, at, rootIndex, inputs)) return UNKNOWN;
 			continue;
 		}
@@ -404,6 +407,23 @@ function appOnPath(
 
 /** A level on a row's path not known yet (see `appOnPath`). */
 const UNKNOWN = Symbol("unknown");
+
+/** The sessions among a held level's children (none while it isn't held or its children aren't in). */
+function sessionsOf(held: HeldLevel | undefined): ReadonlySet<WorkspaceId> {
+	const children = held?.children;
+	if (children === undefined) return NO_SESSIONS;
+	let kept = sessionIds.get(children);
+	if (kept === undefined) {
+		kept = new Set(children.filter((child) => child.kind === SessionWorkspace.name).map((child) => child.workspace));
+		sessionIds.set(children, kept);
+	}
+	return kept;
+}
+
+/** Each held level's sessions, while the level keeps its children's list (see `sessionsOf`). */
+const sessionIds = new WeakMap<readonly ChildRow[], ReadonlySet<WorkspaceId>>();
+
+const NO_SESSIONS: ReadonlySet<WorkspaceId> = new Set();
 
 /**
  * Whether the tree holds (or is about to hold) the level at `path[at]`: the tree shows, and every level from the

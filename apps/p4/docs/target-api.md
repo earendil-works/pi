@@ -4104,9 +4104,10 @@ composed `CodingSettings`, held side by side (one wave). Its sections, in order:
   Each thing is drawn by its kind's own Settings part, held while the section shows. A custom section is its
   component with the level.
 - **Other things here:** the things living at the level no section shown there claims, by name, each with what the
-  model offers on it (`OtherRow`) behind a disclosure: its Settings part on demand, Rename and Move for a thing the
-  reader is let in on (Move not on a fixed one), Remove per the level's Move, not on a fixed one, a bare row's too (it
-  can be deleted, never moved); "+ New" (`NewButton`).
+  model offers on it (`OtherRow`) behind a disclosure: its Settings part on demand for a thing the reader is let in on,
+  Rename per the level's Rename (a bare row's too, as `renameThing` and the rail's menu allow), Move for a thing the
+  reader is let in on (not on a fixed one), Remove per the level's Move, not on a fixed one, a bare row's too (it can
+  be deleted, never moved); "+ New" (`NewButton`).
 - **From above:** the unclaimed things coming down, Hide for a Hide holder (never on a shown override thing), the hidden
   ones folded with Show; the level's "Show things from above" (`setShowsThings`: it hides every thing from above,
   override kinds included).

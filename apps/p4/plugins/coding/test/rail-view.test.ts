@@ -5,12 +5,13 @@
 // back; "+ New" at a project (one history entry, what it made opening in the app); on a phone ☰ opens the drawer as one
 // entry, Back closes it, a pick navigates leaving no drawer entry; a guest of one session sees the levels above it as
 // text; the row menu on right click and ⋯ (desktop) and on a long press as a sheet (phone; Back closes it first), its
-// Rename and Archive; a place opening with another app: its icon labelled, a click on it or on a session below
-// it leaves the coding app for that app in one push, Back returns, and no link while that place's Opens with is on its
+// Rename and Archive; a place opening with another app: its icon labelled, a click on it or on a session below it
+// leaves the coding app for that app in one push, Back returns, and no link while that place's Opens with is on its
 // way; the tree hidden: a plugin's section takes the rail, its rows open and have their menus, the gear's settings
 // sheet still opens and Back closes it; a plugin's thing rows and sessions below a place the tree doesn't hold have
-// their menus, no Hide on a shown override thing with things off; a folded session renamed from its menu; a row's menu
-// over a fixture's model runs its item; a redesign replacing `RailView` with `replaces`.
+// their menus, no Hide on a shown override thing with things off; a plugin's thing in a folded session linked as the
+// rail knows it, the tree shown or hidden; a folded session renamed from its menu; a row's menu over a fixture's model
+// runs its item; a redesign replacing `RailView` with `replaces`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -26,6 +27,7 @@ import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { gatedFrames, gateFrames, recordFrames, releaseFrames } from "../../things/test/page-world.ts";
 import { pathTo } from "../../things/test/test-app-page.ts";
+import { frames } from "../../transcript/test/page-tools.ts";
 import { Project } from "../contract.ts";
 import { RAIL, railFixtures } from "../fixtures/rail.ts";
 import { fixturePage } from "./fixture-world.ts";
@@ -450,7 +452,7 @@ describe("the rail's menus on rows the tree doesn't hold", { skip: BROWSER_SKIP 
 				await browser.wait(shows("[data-coding-tree-switch]"));
 				await browser.click("[data-coding-tree-switch]");
 				await browser.wait(none("[data-coding-places]"));
-				const thing = "[data-test-deep-things] [data-test-pin-from='here'] [data-coding-more]";
+				const thing = "[data-test-deep-things='place'] [data-test-pin-from='here'] [data-coding-more]";
 				await browser.wait(shows(thing));
 				await browser.click(thing);
 				await browser.wait(shows("[data-coding-action='p4.coding.rename']"));
@@ -490,6 +492,28 @@ describe("the rail's menus on rows the tree doesn't hold", { skip: BROWSER_SKIP 
 				await w.close();
 			}
 		});
+		// Astra, 4b round 1 recheck: a folded session's thing waited for a hold of the session the tree never makes.
+		it(`links a plugin's thing in a folded session as the rail knows it, the tree shown or hidden (${form})`, async () => {
+			const w = await codingWorld(viewport, "light", "owner", DEEP);
+			try {
+				const { browser } = w.page;
+				await w.page.open(w.at([w.pi]));
+				const thing = "[data-test-deep-things='session'] [data-test-pin-from='here'] [data-coding-thing]";
+				const href = `document.querySelector(${JSON.stringify(thing)})?.getAttribute("href")`;
+				await browser.wait(shows(thing));
+				await browser.wait(shows(`[data-coding-row='${w.loose}'][href]`));
+				await browser.wait(`${href} != null`);
+				const shown = await browser.evaluate<string>(href);
+				assert.ok(shown.startsWith(pathTo([w.pi, w.loose], "/t/")) && shown.endsWith("?app=p4.coding.app"), shown);
+				await browser.click("[data-coding-tree-switch]");
+				await browser.wait(none("[data-coding-places]"));
+				await frames(browser);
+				assert.equal(await browser.evaluate(href), shown);
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
 	}
 
 	it("offers no Hide on a shown override thing from above, things off (desktop)", async () => {
@@ -497,7 +521,7 @@ describe("the rail's menus on rows the tree doesn't hold", { skip: BROWSER_SKIP 
 		try {
 			const { browser } = w.page;
 			await w.page.open(w.at([w.pi]));
-			const tools = `[data-test-deep-things] [data-test-pin-kind='${CodingToolsKind.name}'][data-test-pin-from='above']`;
+			const tools = `[data-test-deep-things='place'] [data-test-pin-kind='${CodingToolsKind.name}'][data-test-pin-from='above']`;
 			await browser.wait(shows(`${tools} [data-coding-more]`));
 			await browser.click(`${tools} [data-coding-more]`);
 			await browser.wait(shows("[data-coding-menu] [data-coding-action='p4.coding.open']"));
