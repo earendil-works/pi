@@ -2,11 +2,12 @@
 // header toggle opens it at the session's location; a folder opens a step deeper (a push), the path bar a step up; a
 // file shows its text; the piece is `<machine>/<path…>`, so a reload lands on the file and Back returns to the folder;
 // a refused path says so; without a location it starts at This device's home, or says no machine is there; a read tool
-// card's path opens the file beside the conversation; on a phone the same in the side sheet. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// card's path opens the file beside the conversation; on a phone the same in the side sheet; a file picked or dropped
+// lands in the folder, a name already there (a dangling link too) asked first, and Cancel during the name's check or
+// the upload's address lands nothing. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -138,6 +139,46 @@ const text = (w: FilesWorld, words: string) =>
 		`document.querySelector("[data-files-text]")?.textContent.includes(${JSON.stringify(words)}) === true`,
 	);
 
+/** Picks the files at `paths` in the folder's file picker, as the device's picker would. */
+async function pick(w: FilesWorld, paths: readonly string[]): Promise<void> {
+	const { result } = (await w.page.browser.call("Runtime.evaluate", {
+		expression: `document.querySelector("[data-files-picker]")`,
+	})) as { readonly result: { readonly objectId: string } };
+	await w.page.browser.call("DOM.setFileInputFiles", { files: paths, objectId: result.objectId });
+}
+
+/** Drops a file named `name` holding `text` on the folder. */
+async function drop(w: FilesWorld, name: string, text: string): Promise<void> {
+	await w.page.browser.evaluate(`(() => {
+		const files = new DataTransfer();
+		files.items.add(new File([${JSON.stringify(text)}], ${JSON.stringify(name)}));
+		document.querySelector("[data-files-drop]").dispatchEvent(new DragEvent("drop", { dataTransfer: files, bubbles: true }));
+	})()`);
+}
+
+/**
+ * Holds back the `nth` frame the page's links send naming `text` (a call's arguments name the file), until
+ * `window.heldCall()` sends it.
+ */
+async function holdCall(w: FilesWorld, text: string, nth: number): Promise<void> {
+	await w.page.browser.evaluate(`(() => {
+		const send = WebSocket.prototype.send;
+		let seen = 0;
+		WebSocket.prototype.send = function (data) {
+			const bytes = typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data.buffer ?? data);
+			if (new TextDecoder().decode(bytes).includes(${JSON.stringify(text)}) && ++seen === ${nth}) {
+				window.heldCall = () => send.call(this, data);
+				return;
+			}
+			return send.call(this, data);
+		};
+	})()`);
+}
+
+/** Waits until the folder lists `name`. */
+const lists = (w: FilesWorld, name: string) =>
+	w.page.browser.wait(`document.querySelector(${JSON.stringify(`[data-files-entry="${name}"]`)}) !== null`);
+
 /** Ends a case: nothing failed on the page or the server. */
 function noErrors(w: FilesWorld): void {
 	assert.deepEqual(w.page.browser.errors, []);
@@ -234,6 +275,105 @@ describe("the Files pane's start without a location", { skip: BROWSER_SKIP }, ()
 				`document.querySelector("[data-files-refused]")?.textContent === "No machine is available to you here."`,
 			);
 			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+});
+
+describe("uploads in the Files pane", { skip: BROWSER_SKIP }, () => {
+	it("land a picked file and a dropped one in the folder, asking before a name already there is replaced", async () => {
+		const w = await filesWorld(DESKTOP);
+		const source = await realpath(await mkdtemp(join(tmpdir(), "p4-files-pick-")));
+		try {
+			const { page } = w;
+			await writeFile(join(source, "picked.txt"), "picked bytes");
+			await page.open(address(w.path, piece(w, w.dir)));
+			await showing(w, w.dir);
+			await pick(w, [join(source, "picked.txt")]);
+			await lists(w, "picked.txt");
+			assert.equal(await readFile(join(w.dir, "picked.txt"), "utf8"), "picked bytes", "a picked file lands");
+			await drop(w, "a.txt", "dropped bytes");
+			await page.browser.click(`[data-files-upload-row="a.txt"] [data-files-replace]`);
+			await page.browser.wait(`document.querySelector("[data-files-upload-row]") === null`);
+			assert.equal(
+				await readFile(join(w.dir, "a.txt"), "utf8"),
+				"dropped bytes",
+				"a dropped file replaces after asking",
+			);
+			noErrors(w);
+		} finally {
+			await w.close();
+			await rm(source, { recursive: true, force: true });
+		}
+	});
+
+	it("land nothing when the question is cancelled", async () => {
+		const w = await filesWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await page.open(address(w.path, piece(w, w.dir)));
+			await showing(w, w.dir);
+			await drop(w, "a.txt", "dropped bytes");
+			await page.browser.click(`[data-files-upload-row="a.txt"] [data-files-cancel]`);
+			await page.browser.wait(`document.querySelector("[data-files-upload-row]") === null`);
+			assert.equal(
+				await readFile(join(w.dir, "a.txt"), "utf8"),
+				"first line",
+				"a cancelled question replaces nothing",
+			);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	for (const step of ["check", "upload"] as const)
+		it(`land nothing when cancelled during the ${step === "check" ? "name's check" : "upload's address"}`, async () => {
+			const w = await filesWorld(DESKTOP);
+			try {
+				const { page } = w;
+				await page.open(address(w.path, piece(w, w.dir)));
+				await showing(w, w.dir);
+				// The page's calls naming the file: the check first, then the upload's address.
+				await holdCall(w, "late.txt", step === "check" ? 1 : 2);
+				await drop(w, "late.txt", "late bytes");
+				await page.browser.wait("window.heldCall !== undefined");
+				await page.browser.click(`[data-files-upload-row="late.txt"] [data-files-cancel]`);
+				await page.browser.wait(`document.querySelector("[data-files-upload-row]") === null`);
+				await page.browser.evaluate("window.heldCall()");
+				// A later upload lands after whatever the cancelled one would have sent.
+				await drop(w, "after.txt", "after bytes");
+				await lists(w, "after.txt");
+				assert.deepEqual(
+					(await readdir(w.dir)).filter((name) => name !== "a.txt" && name !== "src"),
+					["after.txt"],
+					"a cancelled upload lands nothing",
+				);
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
+
+	it("asks before replacing a dangling link of the name", async () => {
+		const w = await filesWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await symlink(join(w.dir, "nowhere"), join(w.dir, "ghost.txt"));
+			await page.open(address(w.path, piece(w, w.dir)));
+			await showing(w, w.dir);
+			await drop(w, "ghost.txt", "ghost bytes");
+			await page.browser.wait(
+				`document.querySelector('[data-files-upload-row="ghost.txt"]')?.dataset.filesUploadState === "asking"`,
+			);
+			await page.browser.click(`[data-files-upload-row="ghost.txt"] [data-files-cancel]`);
+			assert.equal(
+				(await lstat(join(w.dir, "ghost.txt"))).isSymbolicLink(),
+				true,
+				"a link at the name is asked about",
+			);
+			noErrors(w);
 		} finally {
 			await w.close();
 		}

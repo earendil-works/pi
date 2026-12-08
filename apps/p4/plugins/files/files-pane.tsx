@@ -1,7 +1,8 @@
 // The Files pane, a side entry of a session view (`SessionParts`): one machine's files as the person reaches them from
 // the session (`Files { workspace: session, machine }`), at the spot its piece names, else at the session's start (its
 // location, else This device's home). A bar with the path, each folder of it a step up; a folder's entries a page at a
-// time (More), each opening where it leads; a text file read-only, any file downloadable. A refused hold (no Use on
+// time (More), each opening where it leads, and uploads into it (`uploads.tsx`); a text file read-only, any file
+// downloadable. A refused hold (no Use on
 // the machine, or withdrawn) shows the refusal. A quick look from Elanor's parts.
 
 import { Button, Text } from "@earendil-works/elanor-react";
@@ -31,6 +32,7 @@ import styles from "./files.module.css";
 import { messages } from "./messages.ts";
 import type { FilesSpot } from "./spot.ts";
 import { useFilesStart } from "./start.ts";
+import { Uploads } from "./uploads.tsx";
 
 /** The pane for session `session` at its route's spot (none: the start). */
 export function FilesPane({ session, route }: SidePartProps<FilesSpot | undefined>) {
@@ -179,8 +181,28 @@ function PathBar({ path, onOpen }: { readonly path: string; readonly onOpen: (pa
 	);
 }
 
-/** Folder `path`'s entries, a page at a time. */
+/** Folder `path`: its uploads around its entries, read again after each landing. */
 function Folder({
+	files,
+	path,
+	onOpen,
+}: {
+	readonly files: Reference<typeof Files>;
+	readonly path: string;
+	readonly onOpen: (path: string) => void;
+}) {
+	// A landing changes the folder: its entries are read again from the start (a new key: a new first page).
+	const [read, setRead] = useState(0);
+	const landed = useCallback(() => setRead((count) => count + 1), []);
+	return (
+		<Uploads files={files} folder={path} onLanded={landed}>
+			<Entries files={files} key={read} onOpen={onOpen} path={path} />
+		</Uploads>
+	);
+}
+
+/** Folder `path`'s entries, a page at a time. */
+function Entries({
 	files,
 	path,
 	onOpen,

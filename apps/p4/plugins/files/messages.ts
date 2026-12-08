@@ -1,5 +1,5 @@
-// The files plugin's texts people see: the side pane's, and what a refused path or a failing machine says. Imported by
-// the server's refusals and by every facet that renders.
+// The files plugin's texts people see: the side pane's (its uploads too), and what a refused path or a failing machine
+// says. Imported by the server's refusals and by every facet that renders.
 
 import { filesPlugin } from "./plugin.ts";
 
@@ -11,6 +11,18 @@ export const messages = filesPlugin.messages({
 		empty: "This folder is empty.",
 		more: "More",
 		download: "Download",
+		upload: "Upload",
+		/** The folder's region, where files dropped are uploaded. */
+		folder: "Folder",
+		/** The question before an upload replaces a file of its name. */
+		replace: (name: string) => `Replace ${name}?`,
+		replaceYes: "Replace",
+		cancel: "Cancel",
+		dismiss: "Dismiss",
+		/** An upload under way: its name and how much of it went. */
+		uploading: (name: string, percent: number) => `${name}: ${percent}%`,
+		uploadRefused: "You may not upload here.",
+		uploadFailed: "The upload failed.",
 		tooLarge: "This file can't be shown here.",
 		up: "Up",
 		open: "Open in Files",

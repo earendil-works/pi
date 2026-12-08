@@ -41,9 +41,11 @@ import {
 	Files,
 	type FilesCursor,
 	type FilesPage,
+	type FoundEntry,
+	uploadPath,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { hiddenIn, must, placed, reached } from "./places.ts";
+import { hiddenIn, must, placed, placedIn, reached } from "./places.ts";
 
 /** Serves `Files` on `host`: for a person with Use on the machine in the workspace. */
 export function serveFiles(host: FacetHost<P4Principal>): void {
@@ -81,6 +83,19 @@ export function serveFiles(host: FacetHost<P4Principal>): void {
 						url: await signedUrl(signIns, ctx.principal, downloadPath(workspace, machine, file.path), ctx),
 					};
 				},
+				entry: async ({ folder, name }, ctx) => {
+					const at = await reach(ctx);
+					const found = await at.env.fileInfo((await placedIn(at, folder, name, ctx)).path, ctx);
+					if (found.ok) return { kind: "present", entry: entryOf(found.value) };
+					// Only the machine's not-found is an absence: any other failure is the caller's to see.
+					if (found.error.code !== "not_found") must(found);
+					return ABSENT;
+				},
+				upload: async ({ folder, name }, ctx) => {
+					const at = await reach(ctx);
+					const { path } = await placedIn(at, folder, name, ctx);
+					return { url: await signedUrl(signIns, ctx.principal, uploadPath(workspace, machine, path), ctx) };
+				},
 			};
 		},
 		{ admit: admitUser },
@@ -102,6 +117,9 @@ function entryOf(listed: Listed): FileEntry {
 	// A machine's time in milliseconds, made whole: a time.
 	return { name, path, kind, size, modified: Math.max(0, Math.floor(listed.mtimeMs)) as EpochMs };
 }
+
+/** A name confirmed absent: one value. */
+const ABSENT: FoundEntry = { kind: "absent" };
 
 /** How many entries one read of a folder asks the machine for. */
 const READ_BATCH = 1000;
@@ -180,7 +198,7 @@ async function signedUrl(
 	ctx: Ctx<P4Principal>,
 ): Promise<string> {
 	if (principal?.kind !== "person" || principal.signIn === undefined) {
-		throw forbidden("files: a download needs a sign-in", { message: messages.message("noSignIn") });
+		throw forbidden("files: a transfer needs a sign-in", { message: messages.message("noSignIn") });
 	}
 	return (await signIns.urlToken({ signIn: principal.signIn, path }, ctx)).url;
 }

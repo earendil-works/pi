@@ -46,6 +46,22 @@ export async function placed(at: MachineHost, path: string, context: Context): P
 }
 
 /**
+ * Where a new entry `name` goes in folder `folder` on `at`: the folder placed as `placed` places it, the entry's full
+ * path in it (refused when hidden: a name of a hidden folder itself).
+ */
+export async function placedIn(
+	at: MachineHost,
+	folder: string,
+	name: string,
+	context: Context,
+): Promise<{ readonly folder: string; readonly path: string }> {
+	const real = await placed(at, folder, context);
+	const path = joined(real, name);
+	if (hiddenIn(at, path)) throw hidden(path);
+	return { folder: real, path };
+}
+
+/**
  * Whether `path` (resolved) is at or below one of `at`'s hidden folders, in any spelling a resolved path takes: a
  * resolved path keeps macOS's Data-volume spelling of a firmlinked folder, so both sides are compared without it.
  */

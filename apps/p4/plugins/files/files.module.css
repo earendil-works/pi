@@ -97,3 +97,26 @@
 .linkText {
 	overflow-wrap: anywhere;
 }
+
+/* A folder takes drops anywhere on it. */
+.drop {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+/* The device's file picker: opened by the Upload button, never shown itself. */
+.picker {
+	display: none;
+}
+
+/* An upload: its name and progress, its question or failure, and its buttons, wrapping on a narrow pane. */
+.upload {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: var(--semantic-dimension-size-x-large);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}

@@ -1,8 +1,9 @@
 // Files (target §4, "Calls naming another thing"): a person's view of one machine's files from a workspace, the whole
 // machine but Pi's own data folder. `Files { workspace, machine }` answers the machine's home folder, what a path
-// names, a folder's entries a page at a time (folders first, then by name), a text file's content, and a download's
-// address: the download route streams a file's bytes, with ranges. For a person with Use on the machine there (the
-// machine rule), live: no Files kind, no ticks of its own. Data only: every facet imports it, and `/v1` promises it.
+// names, a folder's entries a page at a time (folders first, then by name), a text file's content, and the addresses of
+// a download and an upload: the download route streams a file's bytes, with ranges; the upload route lands a file
+// whole. For a person with Use on the machine there (the machine rule), live: no Files kind, no ticks of its own. Data
+// only: every facet imports it, and `/v1` promises it.
 
 import {
 	arr,
@@ -26,6 +27,12 @@ import { filesPlugin } from "./plugin.ts";
 
 /** A full path on a machine (POSIX: starting with `/`), a file's or a folder's, checked at the wire. */
 export const FilePath = str({ min: 1, max: 4096, pattern: "^/" });
+
+/**
+ * A name of an entry in a folder: no `/`, `\\` or NUL, never `.` or `..` (what the routes' addresses take as a name),
+ * checked at the wire.
+ */
+export const FileName = str({ min: 1, max: 255, pattern: "^(?!\\.\\.?$)[^/\\\\\\x00]+$" });
 
 /** A machine's id as Files' params and the download route's query take it. */
 export const FilesMachine = str<MachineId>({ min: 1, max: 200 });
@@ -66,6 +73,12 @@ export const FileContent = union([
 /** A file's content (see `FileContent`). */
 export type FileContent = Static<typeof FileContent>;
 
+/** What a name in a folder is: nothing (confirmed absent), or an entry, a link as itself (never followed). */
+export const FoundEntry = union([obj({ kind: lit("absent") }), obj({ kind: lit("present"), entry: FileEntry })]);
+
+/** What a name in a folder is (see `FoundEntry`). */
+export type FoundEntry = Static<typeof FoundEntry>;
+
 /** The most bytes `read` answers as text: past it, a file is downloaded. */
 export const FILES_TEXT_MAX = 1024 * 1024;
 
@@ -98,18 +111,42 @@ export const Files = filesPlugin.remote("files", {
 		 * sign-in for one use within 60 s, for that file only (a link carries no bearer token).
 		 */
 		download: method(obj({ path: FilePath }), obj({ url: str() })),
+		/**
+		 * Where a browser sends a file to land as `name` in folder `folder` (`PUT`, the bytes as the body, at most
+		 * `FILES_UPLOAD_MAX`): its upload address (`uploadPath`), signed in as the calling sign-in for one use within
+		 * 60 s, for that target only. It lands whole once every byte came, replacing a file of that name.
+		 */
+		upload: method(obj({ folder: FilePath, name: FileName }), obj({ url: str() })),
+		/** What `name` in folder `folder` is, its last component not followed: absent only when the machine says so. */
+		entry: method(obj({ folder: FilePath, name: FileName }), FoundEntry),
 	},
 });
 
 /** The download route's path: below it, the file's workspace and machine, then its full path's names. */
 export const DOWNLOAD_PATH = filesPlugin.route("download");
 
+/** The upload route's path (`PUT`): below it, as below the download's, the target's workspace, machine and path. */
+export const UPLOAD_PATH = filesPlugin.route("upload");
+
+/** The most bytes one upload carries: 2 GiB. */
+export const FILES_UPLOAD_MAX = 2 * 1024 * 1024 * 1024;
+
 /**
  * The download route's address of file `path` (full) of `machine` from `workspace`: the target is in the path, so a
  * single-use sign-in for the address is one for that file only.
  */
 export function downloadPath(workspace: WorkspaceId, machine: MachineId, path: string): string {
-	return [DOWNLOAD_PATH, workspace, machine, ...path.split("/").filter((name) => name !== "")]
+	return transferPath(DOWNLOAD_PATH, workspace, machine, path);
+}
+
+/** The upload route's address of new file `path` (full) of `machine` from `workspace`, as `downloadPath`'s. */
+export function uploadPath(workspace: WorkspaceId, machine: MachineId, path: string): string {
+	return transferPath(UPLOAD_PATH, workspace, machine, path);
+}
+
+/** Route `route`'s address of file `path` of `machine` from `workspace`: each id, then each name, a segment. */
+function transferPath(route: string, workspace: WorkspaceId, machine: MachineId, path: string): string {
+	return [route, workspace, machine, ...path.split("/").filter((name) => name !== "")]
 		.map((segment, at) => (at === 0 ? segment : encodeURIComponent(segment)))
 		.join("/");
 }
