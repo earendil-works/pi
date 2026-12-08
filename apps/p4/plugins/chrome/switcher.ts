@@ -1,14 +1,15 @@
 // The app switcher's entries (target §21 "The chrome"): every listed app (`appView`'s `listed`), in plugin order, named
-// by its title (Pi's settings are reached as any place's: its gear; the start app is Pi's settings' own). With no
-// target (at home) the app home resolves to (the install's default, else the first app: `pickHomeApp` with no `?app=`)
-// is left out: its entry would open Home's own address. On a target it stays, opening the target's path with the app (a different screen: Super Admin's tree
-// starting there). Each entry carries its address, so a link holds its real destination: the current path with `?pick=`
-// (with no path, as on a denied or loading page or at home, home with `?pick=`), whatever Opens with says on the path:
-// a pick is the explicit choice of an app, which every move keeps until another is picked. The entry of the app the
-// path itself opens with writes `?app=` instead: picking the place's own app ends a pick (as Home does), and its moves
-// hand over again. The trigger names the app drawing the page by its title, else the highest workspace of the path the
-// reader is present in, Home at home with no app, else "Apps". `useSwitcherEntries` is the entries alone (the app
-// tiles' too). What it reads are page-wide holds (the `Apps` registry, `DefaultApp`): opening it fetches nothing.
+// by its title (Pi's settings are reached as any place's: its ⚙; the start app is Pi's settings' own). With no target
+// (at home) the app home resolves to (the install's default, else the first app: `pickHomeApp` with no `?app=`) is left
+// out: its entry would open Home's own address, which the menu's Home is. On a target it stays, opening the target's
+// path with the app. Each entry carries its address, so a link holds its real destination: the current path with
+// `?pick=` (with no path, as on a denied or loading page or at home, home with `?pick=`), whatever Opens with says on
+// the path: a pick is the explicit choice of an app, which every move keeps until another is picked. The entry of the
+// app the path itself opens with writes `?app=` instead: picking the place's own app ends a pick (as Home does), and its
+// moves hand over again. The trigger names only an app: the one drawing the page by its title, Home at home with no
+// app, else "Apps" (a page no app draws). The page is Home's own (`atHome`) with no app, or with home's app at home.
+// `useSwitcherEntries` is the entries alone (the app tiles' too). What it reads are page-wide holds (the `Apps`
+// registry, `DefaultApp`): opening it fetches nothing.
 
 import { DefaultApp, type PathRow, type ViewId } from "@earendil-works/p4/v1";
 import {
@@ -33,27 +34,29 @@ import { messages } from "./messages.ts";
 /** One entry: an app, and `path`, where choosing it goes. */
 export type SwitcherEntry = { readonly app: RegisteredApp; readonly path: string };
 
-/** The switcher of `page`: its trigger's text and its entries. */
+/** The switcher of `page`: its trigger's text, its entries, and whether the page is Home's own (Home ✓). */
 export type Switcher = {
 	readonly current: string;
 	readonly entries: readonly SwitcherEntry[];
+	readonly atHome: boolean;
 };
 
 /** The switcher of `page` (see the file's head). */
 export function useSwitcher(page: PageShown): Switcher {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
+	const home = useHomeApp();
 	return {
 		current: currentOf(page, t("home"), t("apps"), text),
 		entries: useSwitcherEntries(page),
+		atHome: page.kind === "nothing" || (page.kind === "app" && page.target === undefined && page.app.app === home),
 	};
 }
 
 /** The switcher's entries at `page` (see the file's head). */
 export function useSwitcherEntries(page: PageShown): readonly SwitcherEntry[] {
 	const apps = useRegistry(Apps);
-	// The things plugin holds `DefaultApp` for the page's life: this is that reference.
-	const home = homeApp(apps, useWatch(useHeld(DefaultApp, {})?.app));
+	const home = useHomeApp();
 	const path = page.kind === "app" || page.kind === "target" ? page.path : NO_PATH;
 	const target = page.kind === "app" || page.kind === "target" ? page.target : undefined;
 	return useMemo(
@@ -67,11 +70,13 @@ const NO_PATH: readonly never[] = [];
 const NO_ENTRIES: readonly never[] = [];
 
 /**
- * The id of the app home resolves to with no `?app=` (the install's default `installDefault` where registered, else the
- * first app), the things plugin's own rule; none while either is loading or with none registered.
+ * The id of the app home resolves to with no `?app=` (the install's default where registered, else the first app), the
+ * things plugin's own rule; none while either is loading or with none registered.
  */
-function homeApp(apps: RegisteredApps | undefined, installDefault: ViewId | null | undefined): ViewId | undefined {
-	const pick = pickHomeApp(undefined, installDefault, apps);
+function useHomeApp(): ViewId | undefined {
+	const apps = useRegistry(Apps);
+	// The things plugin holds `DefaultApp` for the page's life: this is that reference.
+	const pick = pickHomeApp(undefined, useWatch(useHeld(DefaultApp, {})?.app), apps);
 	return pick.kind === "app" ? pick.app.app : undefined;
 }
 
@@ -107,8 +112,6 @@ function currentOf(page: PageShown, home: string, apps: string, text: ReturnType
 	switch (page.kind) {
 		case "app":
 			return text(page.app.title);
-		case "target":
-			return page.path.find(({ present }) => present)?.name ?? apps;
 		case "nothing":
 			return home;
 		default:

@@ -36,6 +36,9 @@ export const messages = sessionsPlugin.messages({
 		whereItWorks: "Where it works",
 		newFolderEach: "This device · a new folder for each session",
 		folderOn: (machine: string, folder: string) => `${machine} · ${folder}`,
+		// Where a session runs (`session-location.tsx`).
+		whereItRuns: "Where it runs",
+		machine: "Machine",
 		use: "Use",
 		newFolderShort: "a new folder each",
 		modelAndWhere: (model: string, where: string) => `${model} · ${where}`,

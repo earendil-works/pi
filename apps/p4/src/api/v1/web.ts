@@ -105,7 +105,7 @@ export {
 // React DOM's portal, for a component that renders into an element elsewhere on the page (the top bar's slot): the
 // page's one React DOM, which a web facet also imports as the host package `react-dom`.
 export { createPortal } from "react-dom";
-export { AppTiles, ChromeMenu, TopBarSlot, WorkspaceSwitcher } from "../../../plugins/chrome/contract.web.ts";
+export { AppSwitcher, AppTiles, ChromeMenu, TopBarSlot } from "../../../plugins/chrome/contract.web.ts";
 export {
 	CodingRailActions,
 	type CodingRailRow,
@@ -202,6 +202,7 @@ export {
 } from "../../../plugins/providers/contract.web.ts";
 export {
 	FirstLogin,
+	SessionLocation,
 	SessionMark,
 	type SessionMarkProps,
 	StartLocationPicker,
@@ -421,6 +422,8 @@ export {
 	useHeldOutcome,
 } from "./held.ts";
 export { LinkBase, useLinkHref } from "./link.ts";
+// The Pi mark, the pixel π: the chrome's way Home and the coding app's start.
+export { PiMark } from "./pi-mark.tsx";
 export { type Popup, usePopup } from "./popup.ts";
 export {
 	type AppChoice,

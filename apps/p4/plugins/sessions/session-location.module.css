@@ -1,0 +1,42 @@
+/* Where a session runs (session-location.tsx): the line under the title in the secondary type, in the link colour (a
+ * press opens it whole), one line truncating; its popover's width; the whole folder wrapping anywhere (a path has no
+ * spaces). Elanor's tokens only. */
+
+.line {
+	display: block;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	margin: 0;
+	border: 0;
+	padding: 0;
+	overflow: hidden;
+	background: none;
+	color: var(--semantic-color-text-link);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.line:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: var(--semantic-dimension-border-width-focus-ring);
+}
+
+.popup {
+	inline-size: min(26rem, 90vw);
+	padding: var(--semantic-dimension-space-padding-medium);
+}
+
+.title {
+	margin-block-end: var(--semantic-dimension-space-gap-small);
+}
+
+.whole {
+	margin: 0;
+}
+
+.folder {
+	overflow-wrap: anywhere;
+}

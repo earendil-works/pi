@@ -1,10 +1,10 @@
 // The chrome's web contract (`/v1/web`, target §18): the components it offers others, as tokens the base bundle
-// carries; their implementations come with the chrome's web facet (`Components`). `WorkspaceSwitcher`: the app
-// switcher (Home and every app), for an app's own bar. `AppTiles`: the same apps as a grid of tiles, for a launcher
-// (the home app) and an app's "can't show" screen (`AppCannotShow`). `TopBarSlot`: where the page's top view
-// puts controls of its own into the top bar (on a phone, the View sheet's "This tab"; Super Admin's focused tab's View
-// | Settings and View ▾). `ChromeMenu`: the chrome's way in for an app that draws a phone's one bar itself
-// (`appView`'s `phoneBar: "own"`).
+// carries; their implementations come with the chrome's web facet (`Components`). `AppSwitcher`: the app switcher (π,
+// the way Home, and "<App> ▾"), the one the chrome draws in its bar, for an app that draws a phone's bar itself to
+// place at the top of its drawer. `AppTiles`: the same apps as a grid of tiles, for a launcher (the home app) and an
+// app's "can't show" screen (`AppCannotShow`). `TopBarSlot`: where the page's top view puts controls of its own into
+// the top bar (on a phone, the View sheet's "This tab"; Super Admin's focused tab's View | Settings and View ▾).
+// `ChromeMenu`: the account's way in for an app that draws a phone's one bar itself (`appView`'s `phoneBar: "own"`).
 
 import { type PageShown, plugin } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
@@ -13,10 +13,13 @@ import type { ReactNode } from "react";
 const chromeWeb = plugin("p4.chrome");
 
 /**
- * The app switcher of `page` (what `usePageView()` answers): Home and every app, in plugin order, named by its title;
- * a pick sets the app keeping the path. Its trigger names the app drawing the page, else where it is.
+ * The app switcher of the page the chrome draws: π, a link Home, and the app drawing the page by its title with ▾
+ * ("Coding ▾"; "Home ▾" at home), its menu Home and every listed app, in plugin order, each with its icon, the drawing
+ * one ✓; a pick sets the app keeping the path. The chrome draws it in its bar on a desktop, and on a phone for an app
+ * that doesn't draw its own bar; an app that does (`phoneBar: "own"`) places it at the top of its drawer. Nothing
+ * outside the chrome's frame.
  */
-export const WorkspaceSwitcher = chromeWeb.component<{ readonly page: PageShown }>("workspace-switcher");
+export const AppSwitcher = chromeWeb.component<Record<string, never>>("app-switcher");
 
 /**
  * The apps of `page`'s switcher as a grid of tiles (the home app's main area, `AppCannotShow`'s ways on): the same apps
@@ -31,9 +34,8 @@ export const AppTiles = chromeWeb.component<{ readonly page: PageShown }>("app-t
 export const TopBarSlot = chromeWeb.component<{ readonly children: ReactNode }>("top-bar-slot");
 
 /**
- * The chrome's menu in an app's own phone bar (`phoneBar: "own"`): the places sheet (the app switcher, the way up, the
- * View menu's choices, the account's entries). Without children one icon, with the connection beside it while not
- * connected and the owner's Plugins chip; with children those as a button with ▾. Where the chrome draws its own bar
- * (a desktop, another app) the children alone, or nothing. Its sheet is a history entry: Back closes it.
+ * The account's way in from an app's own phone bar (`phoneBar: "own"`): the account icon, the connection beside it
+ * while not connected and the owner's Plugins chip, opening the account sheet (a history entry: Back closes it).
+ * Nothing where the chrome draws its own bar (a desktop, another app).
  */
-export const ChromeMenu = chromeWeb.component<{ readonly children?: ReactNode }>("chrome-menu");
+export const ChromeMenu = chromeWeb.component<Record<string, never>>("chrome-menu");

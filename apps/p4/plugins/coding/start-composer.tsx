@@ -32,6 +32,7 @@ import {
 	Composer,
 	FirstLogin,
 	ModelPicker,
+	PiMark,
 	StartLocationPicker,
 	useHeld,
 	useLive,
@@ -45,7 +46,6 @@ import {
 import { useEffect, useRef, useState } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
-import { PiMark } from "./pi-mark.tsx";
 import { PlacePicker } from "./place-picker.tsx";
 import { useRail } from "./rail-data.tsx";
 

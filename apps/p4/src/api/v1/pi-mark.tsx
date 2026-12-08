@@ -1,7 +1,7 @@
-// The Pi mark: p2's favicon (`apps/p2/public/icons/favicon.svg`), the pixel π in the brand colours, drawn inline (four
-// cells square, crisp at any size); the start composer's logo.
+// The Pi mark (`/v1/web`): p2's favicon (`apps/p2/public/icons/favicon.svg`), the pixel π in the brand colours, drawn
+// inline (four cells square, crisp at any size); the chrome's app switcher (Home) and the coding app's start.
 
-/** The Pi mark at `size` px. */
+/** The Pi mark at `size` px; decorative (its control names it). */
 export function PiMark({ size }: { readonly size: number }) {
 	return (
 		<svg

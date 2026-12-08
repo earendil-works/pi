@@ -1,23 +1,22 @@
 // The chrome plugin's web facet: the page's root (`PageRoot`, the frame), the components it offers (the app switcher,
-// the app tiles, the top bar's slot, the menu in an app's own phone bar), its texts, and the page's holds it brings:
-// `Me`, Pi (the switcher's "Pi settings") and the owner's `p4.control.plugins` (the Plugins chip), held from the page's
-// start for its life.
+// the app tiles, the top bar's slot, the account's way in from an app's own phone bar), its texts, and the page's holds
+// it brings: `Me`, Pi and the owner's `p4.control.plugins` (the Plugins chip), held from the page's start for its life.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { Components, componentOf, PageRoot, pageHold, useMe, useWorkspace } from "@earendil-works/p4/v1/web";
+import { AppSwitcherPart } from "./app-switcher.tsx";
 import { AppTilesPart } from "./app-tiles.tsx";
 import { ChromeMenuPart } from "./chrome-menu.tsx";
-import { AppTiles, ChromeMenu, TopBarSlot, WorkspaceSwitcher } from "./contract.web.ts";
+import { AppSwitcher, AppTiles, ChromeMenu, TopBarSlot } from "./contract.web.ts";
 import { Frame } from "./frame.tsx";
 import { messages } from "./messages.ts";
 import { OwnerPluginsHold } from "./plugins-chip.tsx";
 import { TopBarSlotPart } from "./top-bar-slot.tsx";
-import { WorkspaceSwitcherPart } from "./workspace-switcher.tsx";
 
 export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, Frame);
 	self.contribute(Components, [
-		componentOf(WorkspaceSwitcher, WorkspaceSwitcherPart),
+		componentOf(AppSwitcher, AppSwitcherPart),
 		componentOf(TopBarSlot, TopBarSlotPart),
 		componentOf(AppTiles, AppTilesPart),
 		componentOf(ChromeMenu, ChromeMenuPart),
@@ -34,7 +33,7 @@ function MeHold() {
 	return null;
 }
 
-/** Pi, held for the page's life (the switcher's "Pi settings", also where no app is reached). */
+/** Pi, held for the page's life (an app drawn at home, with no path, reads it there). */
 function PiHold() {
 	useWorkspace();
 	return null;

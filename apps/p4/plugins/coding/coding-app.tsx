@@ -29,7 +29,7 @@ import {
 	useWorkspace,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { AppFrame } from "./app-frame.tsx";
 import { type CodingRoute, MAIN, SETTINGS_LIST } from "./app-route.ts";
 import styles from "./coding.module.css";
@@ -41,7 +41,7 @@ import { RailProvider, useRail } from "./rail-data.tsx";
 import { SessionFrame } from "./session-frame.tsx";
 import { SessionMarks } from "./session-rows.tsx";
 import { useSettingsModel } from "./settings-data.tsx";
-import { SettingsGear, SettingsOpener } from "./settings-gear.tsx";
+import { SettingsRoute } from "./settings-gear.tsx";
 import { type SideWidth, useSideWidth } from "./side-width.ts";
 import { PlaceHeader, Start, StartOpener } from "./start.tsx";
 
@@ -81,13 +81,21 @@ function Frame({
 	}, [straySide, route]);
 	// The app's for its life: a width the device's storage refuses still holds as the person moves between sessions.
 	const sideWidth = useSideWidth();
+	// Every gear of the main area: the level's settings in the app's piece (a history entry), closed in place.
+	const shown = route.value.kind === "settings";
+	const settings = useMemo(
+		() => ({
+			shown,
+			open: (section?: string) => route.go(section === undefined ? SETTINGS_LIST : { kind: "settings", section }),
+			close: () => route.replace(MAIN),
+		}),
+		[shown, route],
+	);
 	return (
 		// One rail per root: another root starts it afresh.
 		<RailProvider choice={choice} focus={focus} key={railRoot} path={path} root={railRoot}>
 			<SessionMarks.Provider value={Mark}>
-				<SettingsOpener.Provider
-					value={(section) => route.go(section === undefined ? SETTINGS_LIST : { kind: "settings", section })}
-				>
+				<SettingsRoute.Provider value={settings}>
 					<StartOpener.Provider value={(place) => route.go({ kind: "start", place })}>
 						<AppFrame rail={<Rail />}>
 							<Focus
@@ -101,7 +109,7 @@ function Frame({
 						{/* Beside the frame, not in its main area (a phone's start draws the rail there). */}
 						<SettingsOver focus={focus} path={path} root={railRoot} route={route} />
 					</StartOpener.Provider>
-				</SettingsOpener.Provider>
+				</SettingsRoute.Provider>
 			</SessionMarks.Provider>
 		</RailProvider>
 	);
@@ -192,9 +200,9 @@ function Sheet({
 /**
  * The focus's own view by the order, as a tab resolves it, hosted with the rest of the app's piece, under a header
  * naming it (a place's, else `FocusHeader`) with its gear: a workspace's opens its settings sheet in the app; a thing
- * with a view of its own, its Settings face in the main area (the piece `~settings`: Back returns to the view); a
- * thing whose order ends at Settings (a kind with no view) shows its Settings face already, so it has no gear; a person
- * or a group has none.
+ * with a view of its own, its Settings face in the main area (the piece `~settings`: Back returns to the view, the gear
+ * pressed again too); a thing whose order ends at Settings (a kind with no view) shows its Settings face already, its
+ * gear pressed and inert; a person or a group has none.
  */
 function HostedFocus({ target, route }: { readonly target: Target; readonly route: ViewRoute<CodingRoute> }) {
 	const { t } = useMessages(messages);
@@ -206,7 +214,7 @@ function HostedFocus({ target, route }: { readonly target: Target; readonly rout
 			<PlaceHeader workspace={target.workspace} />
 		) : (
 			<FocusHeader
-				gear={target.kind === "thing" && pick.kind === "view" && !face ? <SettingsGear name={undefined} /> : null}
+				gear={target.kind !== "thing" ? "none" : pick.kind === "settings" ? "only" : "toggle"}
 				target={target}
 			/>
 		);
