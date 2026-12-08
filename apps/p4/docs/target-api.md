@@ -2426,7 +2426,12 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   lives in (`/w/<path>/t/<thing>`), wherever the link was made: a newcomer whose only role is their row on the thing is
   let in on it there, the workspaces of its path inert crumbs (`Locate` places it for them at its home only). Share
   lists a workspace's open links, each with the people who came through it (section 18): `InviteLinks { workspace }`,
-  whole and live, admitted for Share holders (Admin) there, rows
+  whole and live, admitted for Share holders (Admin) there; the owners' overview of every place's is
+  `AllInviteLinks {}` (whole and live, admitted for owners only: rows `PiLinkRow { invite, link, workspace, place }`, each
+  link as its workspace's Share shows it to an owner, with where it was made; one list for the Pi, asked again by any
+  change of links, role rows, groups, names or workspaces, and at its earliest link's expiry), and of every group
+  `AllGroups {}` (the same way: rows `PiGroupRow { group, name, managedBy, place, members }`, `place` the managing
+  workspace's name, `members` the persons in it); rows
   `LinkRow { invite, note, role, target, uses, used, group, expiresAt, by, people }` (each person with `opens`, as a
   share row's) (`target` `null` for the workspace,
   else the thing with its name; `people` the persons whose role rows or group memberships the link wrote, what
@@ -2817,6 +2822,8 @@ code asks only the few questions it has (a caller's things of a kind or interfac
 | the archived workspaces right below | | `useArchived(workspace)` | |
 | the people with a role here, and on a thing (persons, groups, agent parties; Share's list) | `ShareList` | `usePeople(workspace, { thing? })` | |
 | a workspace's open invite links, each with the people it brought (Share's links list, for its Admins) | | `InviteLinks { workspace }`, held with `useHeld` | |
+| every open invite link in the Pi, by the workspace it was made in (This Pi's All invite links, owners only) | `AllInviteLinks {}` | `useAllInviteLinks()` | |
+| every group in the Pi, with who manages it and its members' count (This Pi's All groups, owners only) | `AllGroups {}` | `useAllGroups()` | |
 | whom the caller may give a role here (persons and groups), the groups an invite from here may join | | `usePicker(workspace, { purpose: "people" \| "inviteGroup" })` | |
 | the sessions' agents the caller may give a role here, searched | | `useAgentsPicker(workspace, { query })` | |
 | where one target sits, by id (a deep link) | | `useLocate({ workspace, thing?, person?, group?, under? })` | |
