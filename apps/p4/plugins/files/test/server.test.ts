@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
@@ -138,7 +138,8 @@ describe("the machine rule", () => {
 			size: 5,
 		});
 		assert.match((await files.download({ path: join(dir, "a.txt") }, context)).url, /^\/x\/p4\.files\/download\//);
-		assert.equal(await files.home({}, context), await realpath(homedir()));
+		// The machine's home as its host gives it: the server's `home` (a folder in the test's own root).
+		assert.equal(await files.home({}, context), await realpath(server.home), "the home is the server's home");
 	});
 
 	it("refuses a person whose Use is withheld with the rule's message", async () => {

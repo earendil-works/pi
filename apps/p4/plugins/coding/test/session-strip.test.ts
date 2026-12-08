@@ -1,11 +1,11 @@
-// A session's area on a phone (`session-strip.tsx`, `area-moves.ts`; target §20 "The session frame", §21 "Back,
-// reload, links"), from the side entries and cards of `test/plugins/coding-side` and notes made in Deploy fix, with the
-// exact history moves of each step: no strip with Chat alone; a header toggle shows its entry full screen under the
-// strip (Chat, then the entry with ×), a step, and Back returns to Chat; from one view to another is a replace, so Back
-// from any view lands on Chat, and the transcript stayed mounted under the views; an entry's `go` replaces on a phone;
-// the agent's open (no focus) adds its chip with a dot and switches nothing (no step), a tap shows it (a step) and the
-// dot goes; × on the shown chip closes it in place and Chat shows. Shots at 400 px. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// A session's area on a phone (`session-strip.tsx`, `area-moves.ts`; target §20 "The session frame", §21 "Back, reload,
+// links"), from the side entries and cards of `test/plugins/coding-side` and notes made in Deploy fix, with the exact
+// history moves of each step: no strip with Chat alone; a header toggle shows its entry full screen under the strip
+// (Chat, then the entry with ×), a step, and Back returns to Chat; from one view to another is a replace, so Back from
+// any view lands on Chat, and the transcript stayed mounted under the views; an entry's `go` replaces on a phone; the
+// agent's open (no focus) adds its chip with a dot and switches nothing (no step), a tap shows it (a step) and the dot
+// goes; × on the shown chip closes it in place and Chat shows; Things · N ends the strip while the session has a thing.
+// Shots at 400 px. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -124,7 +124,10 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 			await page.browser.click(`[data-coding-chip-close='${thingPane(plan)}']`);
 			await at(page, address(deployFix));
 			await moved(page, seen, ["replaceState"], "× closes it in place");
-			await gone(page, "[data-coding-strip]");
+			await gone(page, `[data-coding-chip='${thingPane(plan)}']`);
+			// The strip stays for Things · N, its last chip, while the session has a thing.
+			assert.deepEqual(await page.browser.evaluate(CHIPS), [CHAT]);
+			await page.browser.wait(`document.querySelector("[data-coding-strip] [data-coding-things]") !== null`);
 			noErrors(w);
 		} finally {
 			await w.close();

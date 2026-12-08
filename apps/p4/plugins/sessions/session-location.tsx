@@ -2,7 +2,7 @@
 // main conversation's location as the worker reported it, else the session's own (what new conversations get), read
 // from the session's agent thing through the hold its composer has too (one reference per page, `useHeld`). Its words
 // are the folder picker's (`location-words.tsx`): the folder as `~` or `~/…` below the machine's home once that home is
-// known (holding `Folders` tells it; a full path until then, or for a reader the machine rule keeps out), and before it
+// known (`Files`' `home`, `useHome`; a full path until then, or for a reader the machine rule keeps out), and before it
 // the machine's name ("slayer · ~/code/webshop"), on This device the folder alone; muted, one line, truncating. A press
 // opens it whole, read only, in the picker's look (its title, a popover on a desktop, a sheet on a phone that Back
 // closes first): the machine and the folder as settings rows, the full path under them. Nothing while it loads, for a

@@ -2,7 +2,8 @@
 // tokens (`Transcript`, the rows only; `SessionComposer`, the composer wired to send and stop; `Composer`, the field),
 // so an app swaps each alone; the transcript's extension points: entry renderers (`entryRenderer`, another plugin's
 // entry kind drawn by its own component, its data typed by Durable's `defineEntry`, never checked), tool cards
-// (`toolCard`, a tool's card, with the call's types the card reads) and the composer's parts (`composerPart`: buttons
+// (`toolCard`, a tool's card, with the call's types the card reads; `standalone` for calls shown as rows of their own,
+// `arrived` for calls that end while a transcript watches) and the composer's parts (`composerPart`: buttons
 // beside Send and in the row below, and completions at a typed trigger: mentions, or plain text), one entry per entry
 // kind, tool name and part: the first by plugin name wins, a second is reported; and what any plugin adds to a session
 // view (`SessionParts`: header items and side entries, each side entry with its own piece of the address, made by
@@ -19,12 +20,14 @@ import type {
 	EpochMs,
 	FacetSelf,
 	ImageReference,
+	InputAuthor,
 	JsonObject,
 	JsonValue,
 	MentionAvailability,
 	MentionTypeName,
 	MentionWhere,
 	MessageData,
+	PersonId,
 	SendPart,
 	SessionId,
 	TableItem,
@@ -261,6 +264,11 @@ export type CardCall = {
 	readonly status: CallStatus;
 	/** The session's id: `useThing(Kind, call.session, thing)` in a card. */
 	readonly session: SessionId;
+	/**
+	 * Who started the turn the call is in: the author of the input that began it, as the loaded entries show it (absent
+	 * while that input lies above them, after a gap, or for a turn no input began).
+	 */
+	readonly turn?: InputAuthor;
 };
 
 /** An image a call's result shows: a reference, its bytes loaded when drawn. */
@@ -279,6 +287,8 @@ export type NestedCall = CardCall & {
 	readonly toolCall: string;
 	readonly depth: number;
 	readonly output?: string;
+	/** Live `details()` while its script runs (a settled script keeps none of its calls' details). */
+	readonly details?: JsonValue;
 	readonly error?: string;
 	readonly durationMs?: number;
 };
@@ -321,6 +331,35 @@ export type ToolCard = {
 	/** When a script calls it. */
 	CallInput?: ComponentType<{ call: NestedCall }>;
 	CallDetail?: ComponentType<{ call: NestedCall }>;
+	/**
+	 * Its calls also show as rows of their own: a script's call right after the script's card (besides its place in the
+	 * script's detail), drawn by `CallDetail` (else its words); a top-level call outside its turn's activity row, as an
+	 * opened activity draws it. For a call people should see without opening anything.
+	 */
+	standalone?: true;
+	/**
+	 * Called once for each call of the tool, top-level or a script's, that ends without error while a transcript of its
+	 * conversation is shown that saw it running: never for calls already over when the transcript came, so a reload
+	 * calls nothing. `reader` is the person reading (none for an agent), `side` the side pane of the session frame
+	 * around the transcript (`useSessionSide`).
+	 */
+	arrived?(
+		call: ArrivedCall,
+		at: { readonly reader: PersonId | undefined; readonly side: SessionSide | undefined },
+	): void;
+};
+
+/**
+ * A call that ended while its transcript was shown (`ToolCard.arrived`): its arguments, its last `details()` as the
+ * transcript saw them (a script's call may end in the same moment as its script, whose result keeps none: then the
+ * last ones seen, or none), and who began its turn (`CardCall.turn`).
+ */
+export type ArrivedCall = {
+	readonly name: string;
+	readonly session: SessionId;
+	readonly args: JsonObject;
+	readonly details: JsonValue | undefined;
+	readonly turn: InputAuthor | undefined;
 };
 
 /** One tool's card, as `ToolCards` keeps it. */

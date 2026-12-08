@@ -4,14 +4,16 @@
 // §4), the session an indexed column: the worker, the runner, the start pass and the sweep name sessions. The things a
 // stored choice names (a location's machine, a model's provider) are columns of their own too, indexed with the
 // session, so a move's report counts the choices naming a thing without reading every row (`references.ts`). Those
-// three name the agent thing `agentThing` and its times `<event>At`, and store a busy run's start as `startedAt`. And
-// each person's recent folders, per machine (`Recent`, the picker's Recent), keyed by person, machine and folder. SQL
-// only, nothing cached.
+// three name the agent thing `agentThing` and its times `<event>At`, and store a busy run's start as `startedAt`;
+// `Agents` version 2 adds the session's stand-in name (`standIn`), which its first message replaces. And each person's
+// recent folders, per machine (`Recent`, the picker's Recent), keyed by person, machine and folder. SQL only, nothing
+// cached.
 
 import {
 	type ColumnsOf,
 	type ConversationKey,
 	EpochMs,
+	evolveTable,
 	type FolderPath,
 	int,
 	json,
@@ -44,14 +46,15 @@ export const NO_PROVIDER = "" as ProviderId;
 const CONVERSATION = str<ConversationKey>();
 
 /**
- * Every agent thing: its session, when it was made; desired: the model and location new top-level conversations get,
- * and the things they name (`machine`, `provider`: `NO_MACHINE`, `NO_PROVIDER` for none; indexes `by_machine`,
- * `by_provider`); the fence: the incarnation of the worker whose report was applied last (`""` before the first) and
- * that report's `seq`; observed: the main conversation's run, the conversations with work in the foreground (`busy`),
- * the newest message's and answer's times over the top-level conversations, and the next wake (`NO_TIME`: none);
- * `pending`, the start pass's index column: 1 while `busy > 0` or a wake is set, else 0.
+ * Every agent thing, as version 1 stored it (the history's base; `Agents` is the current version): its session, when
+ * it was made; desired: the model and location new top-level conversations get, and the things they name (`machine`,
+ * `provider`: `NO_MACHINE`, `NO_PROVIDER` for none; indexes `by_machine`, `by_provider`); the fence: the incarnation of
+ * the worker whose report was applied last (`""` before the first) and that report's `seq`; observed: the main
+ * conversation's run, the conversations with work in the foreground (`busy`), the newest message's and answer's times
+ * over the top-level conversations, and the next wake (`NO_TIME`: none); `pending`, the start pass's index column: 1
+ * while `busy > 0` or a wake is set, else 0.
  */
-export const Agents = sessionsPlugin.table("agents", {
+export const AgentsV1 = sessionsPlugin.table("agents", {
 	version: 1,
 	columns: {
 		agentThing: AgentThingId,
@@ -78,6 +81,13 @@ export const Agents = sessionsPlugin.table("agents", {
 		by_provider: ["provider", "session", "agentThing"],
 	},
 });
+
+/**
+ * Every agent thing (see `AgentsV1`), version 2: with its session's stand-in name (`standIn`: the make's name when its
+ * maker chose none, until the session's first message names it; `""`: none, so the rows version 1 stored, whose names
+ * nobody marked a stand-in, are never renamed).
+ */
+export const Agents = evolveTable(AgentsV1, (t) => t.add("standIn", str({ default: "" })));
 
 /** An agent thing's row as stored (see `Agents`). */
 export type AgentLine = RowOf<ColumnsOf<typeof Agents>>;

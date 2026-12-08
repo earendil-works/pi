@@ -4,7 +4,7 @@
 // Escape cancels, a refusal shows under it with the text kept. Its own file, apart from the face: `/v1/web` carries
 // this one in the base bundle, the face and its Share stay the things plugin's (a live apply changes them).
 
-import { Heading, Input, Stack } from "@earendil-works/elanor-react";
+import { Heading, Stack } from "@earendil-works/elanor-react";
 import { type ManagedRow, type ThingId, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import { useAction, useLocate, useMessages, useNames, useWorkspace } from "@earendil-works/p4/v1/web";
 import { type KeyboardEvent, useState } from "react";
@@ -78,8 +78,10 @@ export function Name({
 	};
 	return (
 		<Stack gap="xxSmall">
-			<Input
+			<input
 				aria-label={name}
+				autoComplete="off"
+				// biome-ignore lint/a11y/noAutofocus: the press that asked to rename puts the cursor in the name.
 				autoFocus
 				className={inline ? styles.inlineInput : styles.titleInput}
 				data-things-rename=""

@@ -26,6 +26,8 @@ const BASE: Readonly<Record<string, number>> = {
 	streaming: 56,
 	activity: 40,
 	call: 44,
+	nested: 44,
+	"live-nested": 44,
 	thought: 32,
 	entry: 48,
 	marker: 32,

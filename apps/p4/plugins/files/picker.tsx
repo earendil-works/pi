@@ -1,21 +1,32 @@
 // The folder and file pickers and Browse (ERNDL-1438; the tokens `FolderPicker`, `FilePicker`, `FolderBrowse` in
-// `contract.web.ts`): a sheet browsing one machine through Files' server object (`Files { workspace, machine }`: the
-// machine rule, hidden folders refused), at the caller's folder resolved through `info` (a link, a trailing `/`, `..`),
-// else at the machine's home, so every folder shown is resolved. A folder's entries come a page at a time (folders
-// first, then by name); the folder picker shows only folders and reads no page past them (a link sorts with the files,
-// so a linked folder is not offered: the caller's field takes its path typed). Moving between folders is the sheet's
-// own state, never a history step (a navigation from inside a sheet would take its entry); its close button and Back
-// close it, Back with the sheets under it (the base's stack). The folder picker picks the folder shown, the file picker
-// a file by a tap (a link resolved first: to a folder it opens). Every answer belongs to the machine, the folder and
-// the open sheet it was asked for: one that comes after any of them changed is dropped.
+// `contract.web.ts`): one machine browsed through Files' server object (`Files { workspace, machine }`: the machine
+// rule, hidden folders refused), at the caller's folder resolved through `info` (a link, a trailing `/`, `..`), else at
+// the machine's home, so every folder shown is resolved. A folder's entries come a page at a time (folders first, then
+// by name); the folder picker shows only folders and reads no page past them (a link sorts with the files, so a linked
+// folder is not offered: the caller's field takes its path typed). Moving between folders is the picker's own state,
+// never a history step (a navigation from inside a sheet would take its entry); its close button and Back close it,
+// Back with the sheets under it (the base's stack). The folder picker picks the folder shown, the file picker a file by
+// a tap (a link resolved first: to a folder it opens). Every answer belongs to the machine, the folder and the open
+// picker it was asked for: one that comes after any of them changed is dropped.
+//
+// Its look is the folder picker's of the sessions plugin (`LocationPicker`, whose Browse… embeds it with `frame`
+// `"inline"`): the path as crumbs (`~ › code` below the machine's home, else `/ › srv`), each a tap back up; a filter over
+// the names loaded; the folder picker's first row "Use ~/code", picking the folder shown; then the entries as choice
+// rows (a folder with its ›), More while the listing goes on; loading, an empty folder and a failure (with Retry) as
+// notes. Its own sheet (`SheetFrame`: a full-screen sheet on a phone, a modal on a desktop) unless the caller's
+// popover or sheet holds it.
 
-import { Button, IconButton, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, withCancel } from "@earendil-works/p4/v1";
 import {
-	ArrowUpwardIcon,
+	CheckIcon,
+	ChevronRightIcon,
+	ChoiceList,
+	ChoiceRow,
 	DescriptionIcon,
 	FolderIcon,
 	LinkIcon,
+	matchesWords,
 	SheetFrame,
 	useErrorText,
 	useHeldOutcome,
@@ -24,7 +35,7 @@ import {
 	useRefState,
 	useSheet,
 } from "@earendil-works/p4/v1/web";
-import { Fragment, memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { type FileEntry, Files, type FilesCursor } from "./contract.ts";
 import type { BrowseProps, PickerProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
@@ -71,13 +82,13 @@ const PICKER = "folder-picker";
 /** What a picker picks. */
 type Pick = "folder" | "file";
 
-/** Where the sheet is: the caller's start or home (both resolved first), or a resolved folder. */
+/** Where the picker is: the caller's start or home (both resolved first), or a resolved folder. */
 type Place =
 	| { readonly kind: "start"; readonly path: string }
 	| { readonly kind: "home" }
 	| { readonly kind: "at"; readonly folder: string };
 
-/** What the sheet shows of its place. */
+/** What the picker shows of its place. */
 type Shown =
 	| { readonly kind: "loading" }
 	| {
@@ -93,8 +104,16 @@ function PickerSheet(props: PickerProps & { readonly pick: Pick }) {
 	return <PickerBody key={`${props.workspace}~${props.machine}`} {...props} />;
 }
 
-/** The picker's sheet on one machine (see the file's head). */
-function PickerBody({ workspace, machine, start, onPick, onClose, pick }: PickerProps & { readonly pick: Pick }) {
+/** The picker on one machine (see the file's head). */
+function PickerBody({
+	workspace,
+	machine,
+	start,
+	onPick,
+	onClose,
+	frame = "sheet",
+	pick,
+}: PickerProps & { readonly pick: Pick }) {
 	const { t } = useMessages(messages);
 	const errorText = useErrorText();
 	const held = useHeldOutcome(Files, { workspace, machine });
@@ -107,15 +126,27 @@ function PickerBody({ workspace, machine, start, onPick, onClose, pick }: Picker
 	);
 	const [shown, setShown] = useState<Shown>(LOADING);
 	const [more, setMore] = useState(false);
-	// The place's number: an answer asked under an earlier one (or after the sheet closed) is dropped.
+	// A Retry: the place listed again.
+	const [tries, setTries] = useState(0);
+	// The machine's home, for the crumbs and the words (`~`); none until known.
+	const [home, setHome] = useState<string>();
+	// The place's number: an answer asked under an earlier one (or after the picker closed) is dropped.
 	const asked = useRef(0);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: counts each place left (and the sheet's end), by design.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: counts each place left (and the picker's end), by design.
 	useEffect(
 		() => () => {
 			asked.current++;
 		},
 		[place],
 	);
+	useEffect(() => {
+		if (files === undefined) return;
+		const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
+		// Only for the words: a failure here shows as the listing's own.
+		files.home({}, context).then(setHome, () => {});
+		return cancel;
+	}, [files]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `tries` lists the place again (Retry), by design.
 	useEffect(() => {
 		if (files === undefined) return;
 		const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
@@ -148,7 +179,7 @@ function PickerBody({ workspace, machine, start, onPick, onClose, pick }: Picker
 			},
 		);
 		return cancel;
-	}, [files, place, pick, t]);
+	}, [files, place, pick, t, tries]);
 	const go = useCallback((folder: string) => setPlace({ kind: "at", folder }), []);
 	const open = useCallback(
 		(row: FileEntry) => {
@@ -200,37 +231,42 @@ function PickerBody({ workspace, machine, start, onPick, onClose, pick }: Picker
 					? state.cause.error
 					: undefined;
 	const here = place.kind === "at" ? place.folder : undefined;
+	const body = (
+		<Stack
+			align="stretch"
+			className={styles.picker}
+			data-files-picker={pick}
+			// The folder whose rows are shown (none while they load).
+			data-files-picker-at={shown.kind === "listed" ? shown.folder : ""}
+			gap="xxSmall"
+		>
+			{stopped === undefined ? (
+				<>
+					<Crumbs folder={here} home={home} onGo={go} />
+					<Listing
+						home={home}
+						// A filter is the folder's: another folder starts without one.
+						key={here ?? ""}
+						more={more}
+						onMore={loadMore}
+						onOpen={open}
+						onRetry={() => setTries((count) => count + 1)}
+						onUse={onPick}
+						pick={pick}
+						shown={shown}
+					/>
+				</>
+			) : (
+				<Text className={styles.note} data-files-denied="" role="alert">
+					{errorText(stopped)}
+				</Text>
+			)}
+		</Stack>
+	);
+	if (frame === "inline") return body;
 	return (
 		<SheetFrame onClose={onClose} title={t(pick === "folder" ? "pickFolder" : "pickFile")}>
-			<Stack
-				data-files-picker={pick}
-				// The folder whose rows are shown (none while they load).
-				data-files-picker-at={shown.kind === "listed" ? shown.folder : ""}
-				gap="small"
-			>
-				{stopped === undefined ? (
-					<>
-						<Crumbs folder={here} onGo={go} onHome={() => setPlace({ kind: "home" })} />
-						<Listing more={more} onMore={loadMore} onOpen={open} pick={pick} shown={shown} />
-						{pick === "folder" ? (
-							<Button
-								data-files-use=""
-								disabled={shown.kind !== "listed"}
-								hierarchy="primary"
-								// The folder listed: resolved (the start and home through `info`, every other a resolved
-								// folder's entry or one above it).
-								onClick={() => (shown.kind === "listed" ? onPick(shown.folder) : undefined)}
-							>
-								{t("useFolder")}
-							</Button>
-						) : null}
-					</>
-				) : (
-					<Text data-files-denied="" role="alert">
-						{errorText(stopped)}
-					</Text>
-				)}
-			</Stack>
+			<div className={styles.sheet}>{body}</div>
 		</SheetFrame>
 	);
 }
@@ -251,102 +287,156 @@ function pageOf(
 	return page.next === undefined || !page.next.folder ? { rows } : { rows, next: page.next };
 }
 
-/** The path line: Up, Home, and each folder from the root to `folder`, a tap going there. */
+/** How the home reads. */
+const HOME = "~";
+
+/** `folder` as `~` or `~/…` when it is `home` or below it, else as it is. */
+function shortened(folder: string, home: string | undefined): string {
+	if (home === undefined) return folder;
+	if (folder === home) return HOME;
+	return folder.startsWith(`${home}/`) ? `${HOME}${folder.slice(home.length)}` : folder;
+}
+
+/** The path line: `~` and the folders below the home, else `/` and each folder; a tap goes there, the last is here. */
 function Crumbs({
 	folder,
+	home,
 	onGo,
-	onHome,
 }: {
 	readonly folder: string | undefined;
+	readonly home: string | undefined;
 	readonly onGo: (folder: string) => void;
-	readonly onHome: () => void;
 }) {
-	const { t } = useMessages(messages);
-	const steps = folder === undefined ? [] : stepsOf(folder);
-	const up = steps.at(-2);
+	if (folder === undefined) return null;
+	const steps = stepsOf(folder, home);
 	return (
-		<Stack align="center" className={styles.crumbs} direction="row" gap="xxSmall" wrap="wrap">
-			<IconButton
-				aria-label={t("up")}
-				data-files-up=""
-				disabled={up === undefined}
-				onClick={() => (up === undefined ? undefined : onGo(up.path))}
-			>
-				<ArrowUpwardIcon />
-			</IconButton>
-			<Button data-files-home="" density="compact" hierarchy="tertiary" onClick={onHome}>
-				{t("home")}
-			</Button>
-			{steps.map((step, at) => (
-				<Fragment key={step.path}>
-					{at > 1 ? (
-						<span aria-hidden="true" className={styles.separator}>
-							/
-						</span>
-					) : null}
-					<Button
-						data-files-crumb={step.path}
-						density="compact"
-						hierarchy="tertiary"
-						onClick={() => onGo(step.path)}
-					>
+		<nav aria-label={folder} className={styles.crumbs} data-files-crumbs="">
+			{steps.map((step, at) =>
+				at === steps.length - 1 ? (
+					<span aria-current="location" className={styles.crumbHere} key={step.path}>
 						{step.name}
-					</Button>
-				</Fragment>
-			))}
-		</Stack>
+					</span>
+				) : (
+					<span className={styles.crumbStep} key={step.path}>
+						<Button
+							data-files-crumb={step.path}
+							density="compact"
+							hierarchy="tertiary"
+							onClick={() => onGo(step.path)}
+						>
+							{step.name}
+						</Button>
+						<ChevronRightIcon className={styles.crumbGap} />
+					</span>
+				),
+			)}
+		</nav>
 	);
 }
 
-/** Each folder from the root down to resolved folder `folder`, with its name (the root's `/`). */
-function stepsOf(folder: string): readonly { readonly name: string; readonly path: string }[] {
-	const names = folder.split("/").filter((name) => name !== "");
+/** Each folder down to resolved folder `folder` with its name: from the home (`~`) below it, else from the root (`/`). */
+function stepsOf(
+	folder: string,
+	home: string | undefined,
+): readonly { readonly name: string; readonly path: string }[] {
+	const below = home !== undefined && (folder === home || folder.startsWith(`${home}/`));
+	const first = below ? { name: HOME, path: home } : { name: "/", path: "/" };
+	const names = (below ? folder.slice(home.length) : folder).split("/").filter((name) => name !== "");
 	// Each a prefix of a resolved full path: resolved too.
-	return [
-		{ name: "/", path: "/" },
-		...names.map((name, at) => ({ name, path: `/${names.slice(0, at + 1).join("/")}` })),
-	];
+	const steps = [first];
+	let at = first.path;
+	for (const name of names) {
+		at = at === "/" ? `/${name}` : `${at}/${name}`;
+		steps.push({ name, path: at });
+	}
+	return steps;
 }
 
-/** The folder's rows, More while the listing goes on, or why it can't show. */
+/** The folder's rows (Use first in the folder picker), filtered by words, More while the listing goes on, or why not. */
 function Listing({
 	shown,
+	home,
 	pick,
 	more,
 	onOpen,
+	onUse,
 	onMore,
+	onRetry,
 }: {
 	readonly shown: Shown;
+	readonly home: string | undefined;
 	readonly pick: Pick;
 	readonly more: boolean;
 	readonly onOpen: (row: FileEntry) => void;
+	readonly onUse: (folder: string) => void;
 	readonly onMore: () => void;
+	readonly onRetry: () => void;
 }) {
 	const { t } = useMessages(messages);
 	const errorText = useErrorText();
-	if (shown.kind === "loading") return <Text data-files-loading="">{t("loading")}</Text>;
-	if (shown.kind === "failed")
+	const [filter, setFilter] = useState("");
+	const words = filter.trim();
+	if (shown.kind === "loading")
 		return (
-			<Text data-files-failed="" role="alert">
-				{errorText(shown.error)}
+			<Text className={styles.note} data-files-loading="">
+				{t("loading")}
 			</Text>
 		);
+	if (shown.kind === "failed")
+		return (
+			<Stack className={styles.note} data-files-failed="" gap="xxSmall">
+				<Text role="alert">{errorText(shown.error)}</Text>
+				<div>
+					<Button data-files-retry="" density="compact" hierarchy="secondary" onClick={onRetry}>
+						{t("retry")}
+					</Button>
+				</div>
+			</Stack>
+		);
+	const rows = words === "" ? shown.rows : shown.rows.filter((row) => matchesWords(row.name, words));
 	return (
-		<div className={styles.rows} data-files-rows="">
-			{shown.rows.length === 0 ? <Text>{t(pick === "folder" ? "noFolders" : "empty")}</Text> : null}
-			{shown.rows.map((row) => (
-				<EntryRow key={row.name} onOpen={onOpen} row={row} />
-			))}
-			{shown.next === undefined ? null : (
-				<Button data-files-more="" hierarchy="tertiary" onClick={onMore} pending={more}>
-					{t("more")}
-				</Button>
-			)}
-		</div>
+		<>
+			<Input
+				aria-label={t("filter")}
+				data-files-filter=""
+				onChange={(event) => setFilter(event.currentTarget.value)}
+				placeholder={t("filter")}
+				value={filter}
+			/>
+			<div data-files-rows="">
+				<ChoiceList>
+					{pick === "folder" ? (
+						<ChoiceRow
+							data={{ "data-files-use": "" }}
+							Icon={CheckIcon}
+							// The folder listed: resolved (the start and home through `info`, every other a resolved
+							// folder's entry or one above it).
+							name={t("useFolder", shortened(shown.folder, home))}
+							onChoose={() => onUse(shown.folder)}
+						/>
+					) : null}
+					{rows.map((row) => (
+						<EntryRow key={row.name} onOpen={onOpen} row={row} />
+					))}
+					{shown.next === undefined ? null : (
+						<ChoiceRow
+							data={{ "data-files-more": "" }}
+							disabled={more}
+							Icon={undefined}
+							name={t(more ? "loading" : "more")}
+							onChoose={onMore}
+						/>
+					)}
+				</ChoiceList>
+				{shown.rows.length === 0 ? (
+					<Text className={styles.note}>{t(pick === "folder" ? "noFolders" : "empty")}</Text>
+				) : null}
+			</div>
+		</>
 	);
 }
 
-/** One entry: a folder opens, a file is picked (the folder picker lists only folders), a link is followed. */
+/** One entry: a folder opens (its ›), a file is picked (the folder picker lists only folders), a link is followed. */
 const EntryRow = memo(function EntryRow({
 	row,
 	onOpen,
@@ -356,15 +446,12 @@ const EntryRow = memo(function EntryRow({
 }) {
 	const Icon = row.kind === "directory" ? FolderIcon : row.kind === "symlink" ? LinkIcon : DescriptionIcon;
 	return (
-		<Button
-			className={styles.row}
-			data-files-entry={row.name}
-			data-files-entry-kind={row.kind}
-			hierarchy="tertiary"
-			iconStart={<Icon />}
-			onClick={() => onOpen(row)}
-		>
-			<span className={styles.name}>{row.name}</span>
-		</Button>
+		<ChoiceRow
+			data={{ "data-files-entry": row.name, "data-files-entry-kind": row.kind }}
+			end={row.kind === "directory" ? <ChevronRightIcon /> : undefined}
+			Icon={Icon}
+			name={row.name}
+			onChoose={() => onOpen(row)}
+		/>
 	);
 });

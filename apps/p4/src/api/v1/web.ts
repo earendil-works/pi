@@ -238,6 +238,7 @@ export {
 	FromLabel,
 	type GroupViewProps,
 	groupView,
+	HereRows,
 	HostedView,
 	type HostedViewProps,
 	headingOf,
@@ -343,6 +344,7 @@ export {
 	useLocate,
 	useLongPress,
 	useMakeIn,
+	useMakeState,
 	useManagedThings,
 	useMe,
 	useMessageText,
@@ -382,6 +384,7 @@ export {
 	workspaceView,
 } from "../../../plugins/things/contract.web.ts";
 export {
+	type ArrivedCall,
 	type CallStatus,
 	type CardArgs,
 	type CardCall,

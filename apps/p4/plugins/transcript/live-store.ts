@@ -39,8 +39,11 @@ export type LiveSlices = {
 	readonly nested: ReadonlyMap<string, readonly LiveNestedSlot[]>;
 };
 
-/** A slice's key: one of the whole slices, or one call's slot or nested slots. */
-export type SliceKey = Exclude<keyof LiveSlices, "slots" | "nested"> | `slot:${string}` | `nested:${string}`;
+/**
+ * A slice's key: one of the whole slices (`slots` and `nested` change at every frame a call's output does: for what
+ * follows every call, such as the calls ending), or one call's slot or nested slots.
+ */
+export type SliceKey = keyof LiveSlices | `slot:${string}` | `nested:${string}`;
 
 /** Runs `flush` at the next frame; the returned function cancels it. */
 export type Schedule = (flush: () => void) => () => void;
@@ -103,7 +106,7 @@ export class LiveStore {
 			nested: nestedTools === undefined ? NO_NESTED : nestedOf(nestedTools, before.nested),
 		};
 		this.#next = next;
-		for (const key of ["answer", "busy", "failure", "compactions", "queued"] as const) {
+		for (const key of ["answer", "busy", "failure", "compactions", "queued", "slots", "nested"] as const) {
 			if (next[key] !== before[key]) this.#dirty.add(key);
 		}
 		markChanged(before.slots, next.slots, "slot:", this.#dirty);
