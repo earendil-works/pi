@@ -259,7 +259,8 @@ afterEach(() => n.close());
   release; assert `sentFrames` has no `follow` for those hold ids.
 - **An app from the switcher:** `openPage` with `plugins: []` for a built-in app, its rows made in `as(server, ctx)`;
   open `/me`; click `[data-switcher]` (desktop) or `[data-place]` (phone), then `[data-switcher-app="<app>"]` (also
-  `-home`, `-pi`); assert what opened is visible.
+  `-home`, `-pi`); assert what opened is visible. An app not listed (`listed: false`, Super Admin) has no entry: open
+  its address, or for Super Admin the owner's account menu, `[data-account-admin]`.
 - **Switching sessions in one document:** a second `page.open` reloads and can't catch state kept across a switch.
   Go with `history.pushState({ p4entry: crypto.randomUUID() }, "", path)` in `evaluate`
   (`plugins/transcript/test/session-view.test.ts:188-196`), or `test/plugins/page-opener` (`openTarget`); entries at
@@ -320,7 +321,7 @@ await browser.click("[data-tab-close]");
   an edit and an apply `plugins/notes/test/e2e.test.ts:30-71`.
 - A facet alone: `plugins/runner/test/worker.test.ts:51-77` (`testPlugin`, mocked timers).
 - Pages: a plugin's own view, `plugins/sessions/test/web.test.ts` (`:104-145`: the frame gate holds a save);
-  `plugins/chrome/test/history-moves.test.ts:21-118` (exact history calls), `plugins/chrome/test/breadcrumb.test.ts:74-101`
+  `plugins/chrome/test/history-moves.test.ts:21-118` (exact history calls), `plugins/chrome/test/breadcrumb.test.ts:109-135`
   (visibility by hit test).
 - A unit with a GC case: `plugins/transcript/test/conversation-model.test.ts`.
 - Helpers: `test/until.ts`, `test/mutate.ts:119-165`, `plugins/things/test/kind-server.ts:93-209`,

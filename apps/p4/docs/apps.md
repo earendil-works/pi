@@ -10,7 +10,7 @@ Apps are page data: the server never reads them. Every app is global; a place pi
 | `things/app-order.ts` | `pickApp`, `pickHomeApp`, `appOfMove`: which app draws and where a move goes, pure functions |
 | `things/default-app.ts` | `DefaultApp`: the install's home app, set by an owner |
 | `things/page-view.ts` | the page host: resolves the address, writes what draws into it |
-| `chrome/switcher.ts` | the app switcher: Home and every app |
+| `chrome/switcher.ts` | the app switcher: Home and every listed app |
 | `things/app-cannot-show.tsx` | `AppCannotShow`: what an app shows for a place it can't show |
 | `coding/` | the app `p4.coding.app`, which Pi opens with (its starter pass) |
 | `admin/` | the app `p4.admin.app` (Super Admin), built only on `/v1` and `/v1/web` |
@@ -266,7 +266,7 @@ function Rail({ root }: { readonly root: WorkspaceId }) {
   const held = useWorkspace(root, { follow: ["children"] });
   ...
 // right: the frame holds them for the app's life; the rail reads its model, useRail()
-<RailProvider focus={focus} key={root} path={path} root={root}>
+<RailProvider choice={choice} focus={focus} key={root} path={path} root={root}>
   <AppFrame rail={<Rail />} start={start} startActions={actions}>{main}</AppFrame>
 </RailProvider>
 ```
@@ -301,11 +301,11 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
 
 ## Reference code
 
-- Registration: `admin/web.tsx:12-21`, `coding/web.tsx` (its own registries served by `compose` from
+- Registration: `admin/web.tsx:13-23`, `coding/web.tsx` (its own registries served by `compose` from
   `coding/registries.ts`, its own entries contributed like any plugin's).
-- `AppProps` dispatch: `coding/coding-app.tsx` (`CodingAppView`: the rail's root from `root`, the path or Pi's hold;
-  `Frame`: one provider keyed by root; `Main`: the focus, and the settings sheet over it; `HostedFocus`: the order's
-  view hosted, its Settings face where the order ends there).
+- `AppProps` dispatch: `coding/coding-app.tsx` (`CodingAppView`: the rail's root from `root`, the path or Pi's hold, its
+  links from `choice`; `Frame`: one provider keyed by root; `Main`: the focus, and the settings sheet over it;
+  `HostedFocus`: the order's view hosted, its Settings face where the order ends there).
 - Route shapes: `coding/app-route.ts` (a tagged piece with a section id checked at the boundary);
   `admin/admin-route.ts:21-96` (tagged piece, `parse` as trust boundary), tested in `admin/test/admin-route.test.ts`.
 - The frame: `coding/app-frame.tsx`; `coding/rail-data.tsx` (`useRailModel`: holders publishing into the frame's maps,

@@ -78,17 +78,16 @@ first apply; a release records none, its code changes by an upgrade).
   `sessions` (the session workspace kind and its agent thing); `transcript` (a conversation, and on the page the
   transcript and the composer, with its parts: buttons and completions); `mentions` (mention types: `@` in the composer,
   mentions stored in an input and expanded for the agent at send, people and agents as the first type); `notes` (the
-  model kind); `tools` (the coding tools: read, write, edit, bash);
-  `prompt` (instructions: a text people write that reaches the agents' prompt; AGENTS.md files: `AGENTS.md` files from
-  the server's and the session's machine in the agents' prompt, by three switches, one seeded in Pi);
-  `environments` (the machine interface, This device, the machine rule, the keeper of machine connections); `providers`
-  (the model provider interface and its kinds); `secrets` (encrypted values, startup recovery and the fixed file key
-  custodian); `backup` (backup targets, uploads, restore);
+  model kind); `tools` (the coding tools: read, write, edit, bash); `prompt` (instructions: a text people write that
+  reaches the agents' prompt; AGENTS.md files: `AGENTS.md` files from the server's and the session's machine in the
+  agents' prompt, by three switches, one seeded in Pi); `environments` (the machine interface, This device, the machine
+  rule, the keeper of machine connections); `providers` (the model provider interface and its kinds); `secrets`
+  (encrypted values, startup recovery and the fixed file key custodian); `backup` (backup targets, uploads, restore);
   `layout` (the pane grid); `chrome` (the page's frame, the app switcher and the app tiles); `home` (the home app: a
-  fresh Pi's home, the app tiles and the first-start cards); `host-bridge` (the page's side of the channel to the desktop
-  apps and the Radius shell, the script a page with no sign-in runs to tell its host, `signed-out.ts`, and the fixture
-  every host's tests load, `spec/fixture/`); `admin` (Super Admin, the global app `admin.app`); `coding` (the coding
-  app and its workspace kinds).
+  fresh Pi's home, the app tiles and the first-start cards); `host-bridge` (the page's side of the channel to the
+  desktop apps and the Radius shell, the script a page with no sign-in runs to tell its host, `signed-out.ts`, and the
+  fixture every host's tests load, `spec/fixture/`); `admin` (Super Admin, the global app `admin.app`, not listed: the
+  owner opens it from the account menu); `coding` (the coding app and its workspace kinds).
 - `test/`: tests of the base and of the whole (the topology of hosts in one process, end to end against real
   processes, the command, the release, an apply after an edit of a copy's base), their harness (`topology.ts`,
   `support.ts`, `until.ts`, `copied.ts`, `mutate.ts`: the mutation check's runner) and the tests' plugins (`test/plugins/`); a plugin's own tests sit in its

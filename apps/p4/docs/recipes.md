@@ -571,10 +571,11 @@ See: target [§8 "A workspace kind"](target-api.md#a-workspace-kind).
 ### I want an app
 
 An app draws the whole main area for a path and a focus, its own way. It draws wherever a place on the address's path
-opens with it (Opens with, holding below) or the address names it (`?app=`); a workspace kind whose workspaces should
-open in it answers `opensWith` from its `making`. It gets the path rows from Pi (inert ancestors named), the focus, and
-its own piece after `-`, decides what the focus shows, and says so where it can't show a place (`AppCannotShow`). The
-hub app's piece is `~settings` or nothing ([a settings screen per
+opens with it (Opens with, holding below) or the address names it (`?app=`, or `?pick=` where picked from the switcher);
+a workspace kind whose workspaces should open in it answers `opensWith` from its `making`. It gets how the address names
+it (`choice`: a link it builds to another place names `appOfMove(choice, rows, apps)`, so a pick stays), the path rows
+from Pi (inert ancestors named), the focus, and its own piece after `-`, decides what the focus shows, and says so where
+it can't show a place (`AppCannotShow`). The hub app's piece is `~settings` or nothing ([a settings screen per
 level](#i-want-a-settings-screen-per-level-in-my-app)).
 
 ```ts
@@ -2277,11 +2278,11 @@ See: target [§21 "Views and apps", "Which app or view draws"](target-api.md#vie
 
 ### I want an app for home
 
-Home is drawn by an app with no path and no focus: `?app=`, the install's default (an owner's "Use as home for
-everyone" in the app switcher), the first app in plugin order. A Pi's default is the home plugin's launcher
-(`p4.home.app`, set at its first start), so a new app shows there as a tile and in the switcher's Apps, and draws home
-only by `?app=` or when an owner makes it everyone's home. Every app is an `appView`; it also draws anywhere `?app=`
-names it.
+Home is drawn by an app with no path and no focus: `?app=` or `?pick=`, the install's default (an owner's "Use as
+home for everyone" in the app switcher), the first listed app in plugin order. A Pi's default is the home plugin's
+launcher (`p4.home.app`, set at its first start), so a new app shows there as a tile and in the switcher's Apps (unless
+it registers `listed: false`, as Super Admin does), and draws home only by its tile or entry (`?pick=`), `?app=`, or
+when an owner makes it everyone's home. Every app is an `appView`; it also draws anywhere the address names it.
 
 ```tsx
 // rc-team/web.tsx

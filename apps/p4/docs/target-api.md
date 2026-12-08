@@ -3860,9 +3860,10 @@ Pi                      opens with the coding app; coding tools, Defaults (seede
 - **The Settings face never stays inside an app:** the base's Settings face is full page, no app
   (`/w/<pi>/…/<deploy-fix>/settings`); an app that wants settings inside its frame draws them in its own piece. The
   coding app's gears open its settings sheet of that level in its piece
-  (`/w/<pi>/…/<deploy-fix>/-/~settings?app=p4.coding.app`, a history entry, Back returns; "The settings sheet",
-  below), whose "All settings" opens the base's Settings face; a thing the app hosts has no level sheet, and its gear
-  opens the thing's own Settings face (`useViewHost().openTarget(target, { kind: "settings" })`).
+  (`/w/<pi>/…/<deploy-fix>/-/~settings?app=p4.coding.app`, or `?pick=` where the app was picked: every piece move keeps
+  how the address names the app; a history entry, Back returns; "The settings sheet", below), whose "All settings" opens
+  the base's Settings face; a thing the app hosts has no level sheet, and its gear opens the thing's own Settings face
+  (`useViewHost().openTarget(target, { kind: "settings" })`).
 - **Super Admin** draws an app the same way (the app `p4.admin.app`, section 21);
   inside its tabs no app is applied.
 
@@ -4006,13 +4007,13 @@ a Recent group ([ERNDL-1448](https://linear.app/earendil/issue/ERNDL-1448)), unr
 
 ### The view
 
-`CodingAppView` (`AppProps`: `{ root, path, focus, route }`) holds the rail's data in its frame and draws the rail beside
-what `focus` names. With no focus (the app's start) the main area is the start screen: the first-login ask, "Pick a
-project or a session" with "+ New", and the gear, which opens the root's
-settings sheet in the app's piece ("The settings sheet", below). A rail row is a link to the row's full path with
-the app kept (the rail knows every row's path), so Back steps through the sessions clicked inside the app. "+ New"'s
-sheet (`useSheet`) opens what it made while it is open, whose entry takes the entry of the open sheets (section 21),
-so Back from the new session lands where the person was.
+`CodingAppView` (`AppProps`: `{ choice, root, path, focus, route }`) holds the rail's data in its frame and draws the
+rail beside what `focus` names. With no focus (the app's start) the main area is the start screen: the first-login ask,
+"Pick a project or a session" with "+ New", and the gear, which opens the root's settings sheet in the app's piece ("The
+settings sheet", below). A rail row is a link to the row's full path in the app a move goes to ("The rail's links",
+above: `appOfMove` from `AppProps.choice`; the rail knows every row's path), so Back steps through the sessions clicked
+inside the app. "+ New"'s sheet (`useSheet`) opens what it made while it is open, whose entry takes the entry of the
+open sheets (section 21), so Back from the new session lands where the person was.
 
 ```tsx
 // coding/coding-app.tsx: the main area by the focus; the focus's own path row (the path ends at it) tells its kind;
@@ -4173,8 +4174,8 @@ area in place. On a phone the app's start shows the rail in its place, under the
 
 Which app or view draws the main area, the address every view and app owns a piece of, Back, home, the View menu, the
 pane grid, and Super Admin (views and apps across plugins in Chord's plugin order, by `PluginPath`, the folder path:
-section 2, "Names"; the first app home falls back to is the first in that order), an app (things-decisions 207: apps
-chosen by the address; home's several apps: decision 189; every app global, things-decisions 231).
+section 2, "Names"; the app home falls back to is the first listed one in that order), an app (things-decisions 207:
+apps chosen by the address; home's several apps: decision 189; every app global, things-decisions 231).
 
 ### Views and apps
 
@@ -4579,14 +4580,13 @@ resolved id is written into the address in place, the piece kept (`/` becomes `/
 link draws the same app for a reader whose own default is another. With no app registered home says there is nothing to
 show yet, and `/` stays as it is.
 
-**The install's default** is an owner's setting for everyone on this Pi: one row of the things store
-(`p4.things.home`), read through `DefaultApp` (`/v1`), which every person holds: `app`, the id (`null`:
-none set). Its tick `set`, granted to owners only (live with the owner flag), gives `setApp({ app })`, an id of a view
-id's characters. A session's agent and the server hold none. An owner sets it from the app switcher at home ("Use as
-home for everyone", offered on the app home shows while it isn't the default; on a phone in the places sheet):
-home has no View menu. A plugin's server code may offer its app as the default (`Things.offerDefaultApp({ app })`,
-`/v1/server`): one write that sets it only while none is set; a default once set never goes back to none, so an owner's
-choice is never replaced.
+**The install's default** is an owner's setting for everyone on this Pi: one row of the things store (`p4.things.home`),
+read through `DefaultApp` (`/v1`), which every person holds: `app`, the id (`null`: none set). Its tick `set`, granted
+to owners only (live with the owner flag), gives `setApp({ app })`, an id of a view id's characters. A session's agent
+and the server hold none. An owner sets it from the app switcher at home ("Use as home for everyone", offered on the
+listed app home shows while it isn't the default; on a phone in the places sheet): home has no View menu. A plugin's
+server code may offer its app as the default (`Things.offerDefaultApp({ app })`, `/v1/server`): one write that sets it
+only while none is set; a default once set never goes back to none, so an owner's choice is never replaced.
 
 **The home app** (the home plugin, `apps/p4/plugins/home/`, [ERNDL-1493](https://linear.app/earendil/issue/ERNDL-1493))
 is an app, `appView(self, { app: HomeApp, title, Icon, View: HomeAppView })`, and a fresh Pi's home: at its server's
@@ -4894,17 +4894,16 @@ views above.
   a sans; prose keeps the serif (`--semantic-font-family-prose`). A plugin's text set in the UI token, Elanor's
   components among it, is in Inter.
 - **Phone** (below 48rem of the viewport): the wordmark, where the page is (a button with a chevron; a tap opens the
-  places sheet: the crumbs, the inert ones as text, and the app switcher's Home and grouped apps, each a link to its
+  places sheet: the crumbs, the inert ones as text, and the app switcher's Home and listed apps, each a link to its
   destination, then "Pi settings" for a reader present at Pi and an owner's "Use as home for everyone" at home), the
-  View button (the
-  View sheet: "This tab" from a mounted `TopBarSlot`, "This workspace" the View menu's choices; shown only when one has
-  something; only the top view fills "This tab", never a view hosted inside it), the Plugins chip as its icon, the
-  connection only while not connected, the account as an icon opening the account sheet (the person's own page and Sign
-  out). Each button, sheet entry and Sign out is a touch target of 48 px (Elanor's x-large size; at least 44 px). The
-  sheets are `useSheet`'s, so Back closes them first; phone Back is the browser's history. A View sheet asked for closes
-  through `useSheet` (as the last sheet open, leaving the stack's entry) when the page's view changes in place (the app
-  it showed uninstalled) or nothing is left to offer in it (no "This tab", no View menu: a Super Admin tab's only
-  Open in app gone with its app), open or still opening: what it offered was that view's.
+  View button (the View sheet: "This tab" from a mounted `TopBarSlot`, "This workspace" the View menu's choices; shown
+  only when one has something; only the top view fills "This tab", never a view hosted inside it), the Plugins chip as
+  its icon, the connection only while not connected, the account as an icon opening the account sheet (the person's own
+  page and Sign out). Each button, sheet entry and Sign out is a touch target of 48 px (Elanor's x-large size; at least
+  44 px). The sheets are `useSheet`'s, so Back closes them first; phone Back is the browser's history. A View sheet
+  asked for closes through `useSheet` (as the last sheet open, leaving the stack's entry) when the page's view changes
+  in place (the app it showed uninstalled) or nothing is left to offer in it (no "This tab", no View menu: a Super Admin
+  tab's only Open in app gone with its app), open or still opening: what it offered was that view's.
 
 ---
 
@@ -5222,8 +5221,8 @@ What is still to decide, with whom, and the problem each decision solves.
 | one generic tool call view | `toolCard`, a parked state, code mode's card |
 | things with no people tick invisible to their managers | the management listing: bare rows for Hide and Move holders |
 | `Views` registered per kind | all-workspace views (`workspaceView`) and each workspace kind's; a View menu, the last choice remembered per person and workspace |
-| the navigator; `/` opening the first topmost workspace | home (`/`) is drawn by an app (`?app=`, the owner's default for everyone, the first app in plugin order): the home app's launcher (`p4.home.app`, a fresh Pi's default), with Super Admin (`p4.admin.app`, a plugin of its own on `/v1*`: the tree from Pi and a nested pane grid) the owner's account menu's Admin, or another; Start in only on a page load at `/` |
-| a view reading `useRoute`'s `rest` and calling `navigate` with `targetPath`; one view per target in the address | each view's piece through its host (`ViewRoute`, `RouteShape`, `HostedView`; `navigate` for the base and hosts only); nested views, each address naming its app or view (`?app=`, `?view=`) and its target's full path from Pi; apps chosen by the address (`appView` with a root kind, `AppProps` `{ root, path, focus, route }`), `WorkspaceViewProps` `{ workspace, route }` |
+| the navigator; `/` opening the first topmost workspace | home (`/`) is drawn by an app (`?app=` or `?pick=`, the owner's default for everyone, the first listed app in plugin order): the home app's launcher (`p4.home.app`, a fresh Pi's default), with Super Admin (`p4.admin.app`, a plugin of its own on `/v1*`: the tree from Pi and a nested pane grid) behind the owner's account menu's Admin, or another; Start in only on a page load at `/` |
+| a view reading `useRoute`'s `rest` and calling `navigate` with `targetPath`; one view per target in the address | each view's piece through its host (`ViewRoute`, `RouteShape`, `HostedView`; `navigate` for the base and hosts only); nested views, each address naming its app or view (`?app=`, `?view=`) and its target's full path from Pi; apps chosen by the address or a place's Opens with (`appView`, every app global, `listed: false` for one no switcher offers; `AppProps` `{ choice, root, path, focus, route }`), `WorkspaceViewProps` `{ workspace, route }` |
 | groups a workspace manages, used anywhere | given roles only inside that workspace's subtree; its Share holders change the members |
 | the old person page (name, groups, sign-ins), no rename | the things plugin's person and group pages (`p4.things.person`, `p4.things.group`), `Person` for the person themself and the owners, `PersonDetails` on the page and `/me`, a person's own rename (a label patch); a member here through a group opens through it (`Locate`'s `through`) |
 | coding tools fixed things of the coding workspace, made in its own commit ([ERNDL-1268](https://linear.app/earendil/issue/ERNDL-1268)) | coding tools seeded in Pi (`seed`, `override`, every tool on), a nearer one made by Override here; no Coding workspace kind; the subagents with [ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned |
