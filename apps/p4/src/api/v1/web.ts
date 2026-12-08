@@ -45,6 +45,7 @@ export {
 	DeleteIcon,
 	DescriptionIcon,
 	DockToRightIcon,
+	DownloadIcon,
 	DraftIcon,
 	EditIcon,
 	EditSquareIcon,

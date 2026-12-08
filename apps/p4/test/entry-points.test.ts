@@ -689,7 +689,9 @@ describe("the entry points", () => {
 			"UploadFileIcon",
 		])
 			assert.ok(names.includes(icon), icon);
-		assert.equal(names.filter(isIcon).length, 67);
+		// The Files pane's Download.
+		assert.ok(names.includes("DownloadIcon"));
+		assert.equal(names.filter(isIcon).length, 72);
 	});
 
 	it("`/v1/testing`: plugin tier, test server, worker scripts, harness, browser driver, people, ids", () => {
