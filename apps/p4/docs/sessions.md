@@ -57,10 +57,10 @@ sessions: ERNDL-726. Archiving the session needs Move on its parent (`archiveWor
 - **Whole lists:** `conversations` and `settings` are `listOf` members read whole (`self.list` without options),
   followed only while watched: a hold names them (`follow: ["settings"]`).
 - **One store, keyed by thing** (`store.ts`): A's row, each conversation's choices, each reported conversation. A's
-  `making` writes its row; `deleted` stops the worker, then the rows. A person's make (the session kind's `made`, after
-  the commit: a refused make writes none) or move also writes their recent folder there (`p4.sessions.recent`, five per
-  person and machine), which the folder picker's Recent reads through `RecentFolders { machine }` (the person's own
-  only).
+  `making` writes its row; `deleted` stops the worker, then the rows. A person's make (A's `made`, after the commit,
+  from the make's own values: a refused make writes none, a retry nothing new) or move also writes their recent folder
+  there (`p4.sessions.recent`, five per person and machine), which the folder picker's Recent reads through
+  `RecentFolders { machine }` (the person's own only).
 - **Its ids:** A's id is an `AgentThingId` (`IdOf<typeof AgentKind>`, `/v1`), its rows' `agentThing`; the session's
   a `SessionId` (`sessionOf(workspace)` where a session's workspace is known as one); a defaults thing's a
   `SessionDefaultsId`, its row's `sessionDefaults`; times are `lastMessageAt`, `lastActivityAt`, a busy run's
@@ -264,7 +264,7 @@ const agent = useLive(useHeld(AgentKind.contract,
 
 Paths under `apps/p4/plugins/`.
 
-- Facet files listing one `serveX(host)` per concept: `sessions/server.ts:22-34`, `sessions/worker.ts:14-21`.
+- Facet files listing one `serveX(host)` per concept: `sessions/server.ts:21-34`, `sessions/worker.ts:14-21`.
 - Kind, workspace, summary and mark: `sessions/contract.ts:152-271`; worker-server objects `:395-439`.
 - A private store and its tables: `sessions/store.ts:107-500`, `sessions/tables.ts:54-163`; the smallest kind with its
   own data: `sessions/defaults.ts:66-152`.
@@ -274,7 +274,7 @@ Paths under `apps/p4/plugins/`.
 - Publishing a projection after your own commit: `sessions/facts.ts:84-162`; the start pass:
   `sessions/start-pass.ts:51-119`; a paged walk: `sessions/pages.ts:15-22`.
 - `markOf` and its component: `sessions/status.ts:22-29`, `sessions/session-mark.tsx:20-70`.
-- `AgentConversation` and one follow for many readers: `sessions/contract.ts:459-476`,
+- `AgentConversation` and one follow for many readers: `sessions/contract.ts:519-538`,
   `sessions/agent-conversation.ts:31-106`.
 - The page model and rows: `transcript/conversation-model.ts:44-201`, `transcript/live-store.ts:70-150`,
   `transcript/rows.ts:85-159, 256-313`, `transcript/row-cache.ts:7-29`.

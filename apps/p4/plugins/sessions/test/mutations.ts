@@ -621,11 +621,27 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a person's make is their recent folder there, once its commit stands",
-		file: `${S}/session.ts`,
-		find: "await (await ctx.get(AgentStore, {})).remember({ session: sessionOf(workspace), person: by.person }, ctx);",
-		replace: "void ctx;",
+		file: `${S}/agent-thing.ts`,
+		find: 'if (by.kind === "person" && location.kind === "at")',
+		replace: "if (false)",
 		tests: RECENT,
 		fails: "1 recent folders",
+	},
+	{
+		rule: "a make's recent folder is its use at the make's own time",
+		file: `${S}/store.ts`,
+		find: "if (row !== undefined) await used(tx, person, location, row.createdAt);",
+		replace: "if (row !== undefined) await used(tx, person, location, epochNow());",
+		tests: RECENT,
+		fails: "a retried make keeps its place",
+	},
+	{
+		rule: "an older use arriving late evicts no newer recent folder",
+		file: `${S}/store.ts`,
+		find: "if (at <= oldest.usedAt) return;",
+		replace: "",
+		tests: STORE,
+		fails: "an older make arriving late evicts nothing",
 	},
 	{
 		rule: "the agent kind serves a holder of version 1 through accepts",
@@ -646,7 +662,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a person keeps five recent folders per machine",
 		file: `${S}/store.ts`,
-		find: "tx.delete(recent, { person, machine, folder: kept[RECENT_FOLDERS - 1]!.folder });",
+		find: "tx.delete(recent, { person, machine, folder: oldest.folder });",
 		replace: "",
 		tests: STORE,
 		fails: "the oldest went past five",
@@ -654,7 +670,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a person's move is their recent folder there",
 		file: `${S}/store.ts`,
-		find: "\t\t\t\t\t\tif (person !== undefined && location !== null) await used(tx, person, location);\n\t\t\t\t\t\tif (conversation === undefined)",
+		find: "\t\t\t\t\t\tif (person !== undefined && location !== null) await used(tx, person, location, epochNow());\n\t\t\t\t\t\tif (conversation === undefined)",
 		replace: "\t\t\t\t\t\tif (conversation === undefined)",
 		tests: STORE,
 		fails: "a person's moves, not an agent's",

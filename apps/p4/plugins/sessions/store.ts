@@ -1,12 +1,12 @@
 // The agent thing's store (`AgentStore`, target §9): its tables' rows as named queries and every write: A's row made
 // before the session's commit (`insert`), the choices people and agents make (`setModel`, `moveLocation`,
-// `setCompaction`), the recent folders of the person who made a session (`remember`, after the make's commit) or moved
-// it (with the move) (`recent`), the worker's reports through the fence (`report`), A's removal with the worker's data
-// (`remove`), and the reads a move's report counts the stored choices naming things by (`agentChoices`,
-// `settingChoices`; `references.ts`). Each write is one transaction; the store object holds its line from a body
-// through its commit, so a body's reads are at its commit's turn. Every write but `insert` changes only rows that
-// exist: after A went, a late report or choice writes nothing. Server code of this plugin only: it checks no caller
-// (A's admission gives the methods; the checks a method makes beyond its tick are made before it is called).
+// `setCompaction`), the recent folders of the person who made a session (`remember`, from the make's values after its
+// commit) or moved it (with the move) (`recent`), the worker's reports through the fence (`report`), A's removal with
+// the worker's data (`remove`), and the reads a move's report counts the stored choices naming things by
+// (`agentChoices`, `settingChoices`; `references.ts`). Each write is one transaction; the store object holds its line
+// from a body through its commit, so a body's reads are at its commit's turn. Every write but `insert` changes only
+// rows that exist: after A went, a late report or choice writes nothing. Server code of this plugin only: it checks no
+// caller (A's admission gives the methods; the checks a method makes beyond its tick are made before it is called).
 
 import {
 	and,
@@ -15,14 +15,13 @@ import {
 	type Ctx,
 	EpochMs,
 	epochNow,
-	epochOf,
 	eq,
 	type FacetHost,
 	FolderPath,
 	inArray,
 	int,
 	invalid,
-	type Location,
+	Location,
 	MAIN_CONVERSATION,
 	type MachineId,
 	method,
@@ -134,11 +133,11 @@ export const AgentStore = sessionsPlugin.local("store", {
 			obj({ agentThing: AgentThingId, session: SessionId, model: ModelChoiceOrNull, location: LocationOrNull }),
 		),
 		/**
-		 * Makes session `session`'s location (A's row's) the newest of `person`'s recent folders there: the session's
-		 * maker's, after the commit that made it (a refused make writes none). Safe to repeat; none for a session with no
-		 * row or no location.
+		 * Records `person`'s make of agent thing `agentThing` at `location` (its `made`, after the make's commit: a refused
+		 * make records none) as a use of that recent folder at the make's time (A's `createdAt`): the same make recorded
+		 * again changes nothing, and a newer use of the folder stays. None once A's row went.
 		 */
-		remember: method(obj({ session: SessionId, person: PersonId })),
+		remember: method(obj({ agentThing: AgentThingId, person: PersonId, location: Location })),
 		/**
 		 * Removes agent thing `agentThing`'s rows, after its session's worker stopped and its data was deleted (a failure
 		 * rejects, its rows kept, so a retry finds the session again; no runner now: the sweep finds the data later).
@@ -283,10 +282,10 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					});
 					return null;
 				}, ctx),
-			remember: ({ session, person }, ctx) =>
+			remember: ({ agentThing, person, location }, ctx) =>
 				self.tx(async (tx) => {
-					const [row] = (await tx.page(agents, ofSession(session), 1)).items;
-					if (row?.location !== null && row?.location !== undefined) await used(tx, person, row.location);
+					const row = await tx.get(agents, { agentThing });
+					if (row !== undefined) await used(tx, person, location, row.createdAt);
 					return null;
 				}, ctx),
 			remove: async ({ agentThing }, ctx) => {
@@ -318,7 +317,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				onRow(
 					agentThing,
 					async (tx, row) => {
-						if (person !== undefined && location !== null) await used(tx, person, location);
+						if (person !== undefined && location !== null) await used(tx, person, location, epochNow());
 						if (conversation === undefined)
 							tx.update(agents, { agentThing }, { location, machine: machineOf(location) });
 						// A dropped move: the conversation follows its owner again.
@@ -477,18 +476,22 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		}
 
 		/**
-		 * Makes `location` the newest of `person`'s recent folders on its machine, the oldest going past
-		 * `RECENT_FOLDERS`: the kept ones read first (one page by `by_used`), then the writes.
+		 * Records `person`'s use of `location` at `at` among their recent folders on its machine, the five newest by
+		 * `usedAt` kept: a use no newer than the folder's kept one changes nothing (a repeat, an older make arriving
+		 * late), and one older than all five kept, with the folder not among them, is not kept either (nothing newer is
+		 * evicted for it). The kept ones are read first (one page by `by_used`), then the writes.
 		 */
-		async function used(tx: Tx, person: PersonId, { machine, folder }: Location): Promise<void> {
+		async function used(tx: Tx, person: PersonId, { machine, folder }: Location, at: EpochMs): Promise<void> {
 			const kept = (await tx.page(recent, recentOf(person, machine), RECENT_FOLDERS)).items;
-			if (kept.length === RECENT_FOLDERS && !kept.some((row) => row.folder === folder)) {
-				// A full page was read: its last is the oldest.
-				tx.delete(recent, { person, machine, folder: kept[RECENT_FOLDERS - 1]!.folder });
+			const same = kept.find((row) => row.folder === folder);
+			if (same !== undefined && same.usedAt >= at) return;
+			// A full page was read: its last is the oldest.
+			const oldest = kept.length === RECENT_FOLDERS ? kept[RECENT_FOLDERS - 1] : undefined;
+			if (same === undefined && oldest !== undefined) {
+				if (at <= oldest.usedAt) return;
+				tx.delete(recent, { person, machine, folder: oldest.folder });
 			}
-			// Strictly after the newest: two uses within one millisecond keep their order.
-			const newest = kept[0]?.usedAt ?? NO_TIME;
-			tx.put(recent, { person, machine, folder, usedAt: epochOf(Math.max(epochNow(), newest + 1)) });
+			tx.put(recent, { person, machine, folder, usedAt: at });
 		}
 
 		/** Removes an ended conversation's row and its choices (decision 127). */

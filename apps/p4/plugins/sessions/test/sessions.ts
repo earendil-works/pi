@@ -100,7 +100,7 @@ export type SessionsServer = {
 	removed(): SessionId[];
 	/** This device's home (the server option's stand-in), in the test's own folder. */
 	readonly home: FolderPath;
-	/** Makes session `name` below `parent` (Pi by default), as server code with `input`, its `made` run; its id. */
+	/** Makes session `name` below `parent` (Pi by default) as server code with `input`, its `made` run; its id. */
 	session(name: string, input?: object, parent?: WorkspaceId): Promise<SessionId>;
 	/** Session `session`'s agent thing. */
 	agentOf(session: SessionId): Promise<AgentThingId>;
@@ -264,10 +264,11 @@ export async function sessionsServer(
 					context,
 				),
 			);
-			// Its kind's `made` run (until then it can't be archived), as a session is once its maker sees it.
+			// Its agent thing's `made` run (until then it can't be archived), as a session is once its maker sees it.
+			const agentThing = (await store.agents.ofSession.page({ session }, 1, context)).items[0]?.agentThing;
 			await until(
 				n.things.madePending,
-				(pending) => !pending.some(({ thing }) => thing === session),
+				(pending) => !pending.some(({ thing }) => thing === agentThing),
 				within(`session ${name}'s made`, context),
 			);
 			return session;

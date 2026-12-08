@@ -14,14 +14,16 @@ import { fileURLToPath } from "node:url";
 const APP = fileURLToPath(new URL("..", import.meta.url));
 
 /**
- * A file per fixture that makes sessions or lists a machine's folders (`starting`'s home is `test/server.test.ts`'s own
- * case).
+ * A file per fixture: sessions made (`testServer`, the sessions' world), a machine's folders listed (`testPlugin`, the
+ * environments' world), a launched `p4` writing into its home (`launch`, `homeEnv`); `starting`'s home is
+ * `test/server-home.test.ts`'s own case.
  */
 const FILES = [
 	"test/testing-home.test.ts",
 	"plugins/environments/test/hosts.test.ts",
 	"plugins/environments/test/folders.test.ts",
 	"plugins/sessions/test/recent.test.ts",
+	"test/launch-home.test.ts",
 ];
 
 /** The files' run takes about a minute alone and minutes at the gates' load: a case of builds (testing.md rule 3). */
@@ -45,6 +47,7 @@ it("leaves an empty HOME empty: the fixtures' sessions and listings work in home
 	child.stdout.on("data", (chunk: Buffer) => output.push(chunk.toString()));
 	child.stderr.on("data", (chunk: Buffer) => output.push(chunk.toString()));
 	const code = await new Promise<number | null>((resolve) => child.once("exit", resolve));
-	assert.equal(code, 0, `the files pass with an empty HOME:\n${output.join("").slice(-4000)}`);
+	// HOME first: a fixture that fell back to it also fails its own file.
 	assert.deepEqual(await readdir(home), [], "nothing written into HOME");
+	assert.equal(code, 0, `the files pass with an empty HOME:\n${output.join("").slice(-4000)}`);
 });

@@ -91,7 +91,7 @@ describe("the plans of the agent thing's store's reads", () => {
 				[A2, S2],
 			] as const) {
 				await agents.insert({ agentThing, session, model: MODEL, location: AT }, context);
-				await agents.remember({ session, person: ANN }, context);
+				await agents.remember({ agentThing, person: ANN, location: AT }, context);
 				current.set(session, "w1");
 				await agents.report(
 					{
@@ -198,8 +198,8 @@ describe("the plans of the agent thing's store's reads", () => {
 					shown,
 				);
 			}
-			// A person's made session: A's row by `by_session`, their recent folders by `by_used` (one page), the rest by
-			// key, nothing sorted.
+			// A person's made session: A's row and the folder's recent row by key, their recent folders by `by_used` (one
+			// page), nothing sorted.
 			await agents.insert(
 				{
 					agentThing: ids.thing("a3", AgentKind),
@@ -209,7 +209,11 @@ describe("the plans of the agent thing's store's reads", () => {
 				},
 				context,
 			);
-			const made = () => agents.remember({ session: ids.session("s3"), person: ANN }, context);
+			const made = () =>
+				agents.remember(
+					{ agentThing: ids.thing("a3", AgentKind), person: ANN, location: { ...AT, folder: ids.folder("/w3") } },
+					context,
+				);
 			for (const plan of await plansOf(made)) {
 				const shown = `remember: ${plan.join(" | ")}`;
 				assert.ok(

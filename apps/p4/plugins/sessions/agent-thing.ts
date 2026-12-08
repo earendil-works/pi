@@ -3,9 +3,10 @@
 // let in on it, people and agents alike; reading it never starts the worker. Configure gives the choices' writes, which
 // check a model the session's providers offer and a move the machine rule allows (`choice-checks.ts`); a person's move
 // is their recent folder there. Its `making` writes A's row at the start location the session's making resolved before
-// the one commit of the session and A; its `deleted` (A went
-// with its session, or the session's make was refused after A's `making`) stops the session's worker and deletes what
-// it kept, then A's rows.
+// the one commit of the session and A; its `made`, after that commit, records the make in its maker's recent folders
+// (a person's make only) from the make's own values (its input's location, A's `createdAt`); its `deleted` (A went with
+// its session, or the session's make was refused after A's `making`) stops the session's worker and deletes what it
+// kept, then A's rows.
 
 import { type Caller, type FacetHost, type P4Principal, type PersonId, sessionOf } from "@earendil-works/p4/v1";
 import { ServerRuntime, thingServer } from "@earendil-works/p4/v1/server";
@@ -49,6 +50,15 @@ export function serveAgentThing(host: FacetHost<P4Principal>): void {
 				},
 				ctx,
 			);
+		},
+		// After the make's commit (a refused make has none), from the make's own values: its maker, the location it
+		// started at (its input) and its time (A's `createdAt`), so a move meanwhile or a retry changes nothing.
+		made: async ({ thing: agentThing, input: { location }, by }, ctx) => {
+			if (by.kind === "person" && location.kind === "at")
+				await (await ctx.get(AgentStore, {})).remember(
+					{ agentThing, person: by.person, location: location.location },
+					ctx,
+				);
 		},
 		deleted: async (agentThing, ctx) => {
 			await (await ctx.get(AgentStore, {})).remove({ agentThing }, ctx);
