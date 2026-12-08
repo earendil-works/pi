@@ -370,7 +370,6 @@ const mine = useLive(useHeld(MySignIns, {}, LIST)); // right
 | `useHeld`, `useHeldOutcome` (the API, not `HeldStore`); a follow set as a module constant | `src/api/v1/held.ts:46-96`, `plugins/chrome/me-page.tsx:29` |
 | `useThing`, `useWorkspace` over `useThingHold`; a hook of your own copies this shape | `plugins/things/thing-page.ts:211-296` |
 | Whole and paged list hooks | `plugins/things/lists-page.ts:83-117, 175-201` |
-| A page hold fed by recursive components into a batched store | `plugins/chrome/app-reach.tsx:35-110`, `plugins/chrome/reach-store.ts:23-72` |
 | A one-shot hold with `until` | `plugins/things/view-host.ts:291-310` |
 | A sheet: `open`, render while `isOpen`, `SheetFrame` | `plugins/chrome/corner-button.tsx:35-64`, `plugins/things/sheet-frame.tsx:16-59` |
 | `usePopup` on a menu | `plugins/chrome/account-menu.tsx:32-65`, `plugins/chrome/view-menu.tsx:79-101` |
