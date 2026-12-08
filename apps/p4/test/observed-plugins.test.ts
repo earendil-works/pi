@@ -1,9 +1,11 @@
 // The one plugins component the base calls (`src/observed-plugins.ts`), over Chord's real one and single-file plugins
 // of the test's own: after a call that discovered, a changed discovery reaches its followers as rows, an unchanged one
-// publishes nothing; the page's first web set tells its failed builds once; the marks are followed through a watch.
+// publishes nothing; the page's first web set tells its failed builds once; the marks are followed through a watch;
+// a base file counts as changed only when its code did (a comment or a type alone is no change).
 
 import assert from "node:assert/strict";
-import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -105,5 +107,97 @@ describe("the observed plugins component", () => {
 			(dirty) => dirty.includes(ids.pluginPath("alpha")),
 		);
 		attached?.detach();
+	});
+});
+
+describe("the base code", () => {
+	let base: string;
+	let file: string;
+
+	/** Records `file` as a base read it now (its bytes' hash). */
+	const record = async () => {
+		const hash = createHash("sha256")
+			.update(await readFile(file))
+			.digest("hex");
+		await plugins.watchBase(new Map([[file, hash]]));
+	};
+
+	beforeEach(async () => {
+		base = await realpath(await mkdtemp(join(tmpdir(), "p4-observed-base-")));
+		file = join(base, "code.ts");
+		await writeFile(
+			file,
+			'import { helper } from "./helper.ts";\n// Doubles.\nexport function double(value: number): number {\n\treturn helper(value) * 2;\n}\n',
+		);
+	});
+
+	afterEach(async () => {
+		await rm(base, { recursive: true, force: true });
+	});
+
+	it("names nothing for an edit of a comment, whitespace or a type", async () => {
+		await record();
+		await writeFile(
+			file,
+			'import { helper } from "./helper.ts";\n\n/** Doubles twice as clearly. */\nexport function double(value: unknown): number {\n\treturn helper(value)  *  2;\n}\n',
+		);
+		assert.deepEqual(await plugins.changedBase(context), []);
+	});
+
+	it("names a file whose code changed, in the marks, an apply and changedBase", async () => {
+		await record();
+		const observer = recording<PluginMarks>();
+		const attached = await plugins.marks(observer, context);
+		assert.deepEqual(attached?.value.base, []);
+		await writeFile(
+			file,
+			'import { helper } from "./helper.ts";\nexport const double = (value: number) => helper(value) * 3;\n',
+		);
+		assert.deepEqual(await plugins.changedBase(context), [file]);
+		assert.deepEqual((await plugins.apply([], context)).restartNeeded, [file]);
+		await eventually(
+			() => observer.values.at(-1)?.base ?? [],
+			(named) => named.includes(file),
+		);
+		attached?.detach();
+	});
+
+	it("keeps out of the marks a file whose edit changed no code", async () => {
+		await plugins.scripts("server", context);
+		await record();
+		const observer = recording<PluginMarks>();
+		const attached = await plugins.marks(observer, context);
+		await writeFile(join(root, "alpha.server.ts"), "export const alpha = 2;\n");
+		await writeFile(file, `// Edited.\n${await readFile(file, "utf8")}`);
+		await plugins.changedBase(context);
+		await eventually(
+			() => observer.values.at(-1)?.dirty ?? [],
+			(dirty) => dirty.includes(ids.pluginPath("alpha")),
+		);
+		// Chord names it (its bytes differ); the marks leave it out (its code is the same).
+		assert.deepEqual(plugins.state.value.base, [file]);
+		assert.deepEqual(observer.values.at(-1)?.base, []);
+		attached?.detach();
+	});
+
+	it("names an import that turns into a type import", async () => {
+		await record();
+		await writeFile(file, (await readFile(file, "utf8")).replace("import {", "import type {"));
+		assert.deepEqual(await plugins.changedBase(context), [file]);
+	});
+
+	it("names a removed file", async () => {
+		await record();
+		await rm(file);
+		assert.deepEqual(await plugins.changedBase(context), [file]);
+	});
+
+	it("names a file edited before its record, whatever the edit", async () => {
+		const hash = createHash("sha256")
+			.update(await readFile(file))
+			.digest("hex");
+		await writeFile(file, `// Only a comment.\n${await readFile(file, "utf8")}`);
+		await plugins.watchBase(new Map([[file, hash]]));
+		assert.deepEqual(await plugins.changedBase(context), [file]);
 	});
 });
