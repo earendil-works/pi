@@ -2,7 +2,8 @@
 // tokens (`Transcript`, the rows only; `SessionComposer`, the composer wired to send and stop; `Composer`, the field),
 // so an app swaps each alone; the transcript's extension points: entry renderers (`entryRenderer`, another plugin's
 // entry kind drawn by its own component, its data typed by Durable's `defineEntry`, never checked), tool cards
-// (`toolCard`, a tool's card, with the call's types the card reads) and the composer's parts (`composerPart`: buttons
+// (`toolCard`, a tool's card, with the call's types the card reads; `standalone` for calls shown as rows of their own,
+// `arrived` for calls that end while a transcript watches) and the composer's parts (`composerPart`: buttons
 // beside Send and in the row below, and completions at a typed trigger: mentions, or plain text), one entry per entry
 // kind, tool name and part: the first by plugin name wins, a second is reported; and what any plugin adds to a session
 // view (`SessionParts`: header items and side entries, each side entry with its own piece of the address, made by

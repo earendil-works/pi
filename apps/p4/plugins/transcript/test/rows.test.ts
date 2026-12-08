@@ -159,6 +159,118 @@ describe("a result whose call isn't loaded", () => {
 	});
 });
 
+describe("standalone tools' calls", () => {
+	const OPEN = "p4__things__workspace__open";
+	const SHOWN: ReadonlySet<string> = new Set([OPEN]);
+	const anna = { kind: "person", person: "p1", name: "Anna" };
+	const input = (author: object) =>
+		entry(INPUT_ENTRY, { role: "user", content: [{ type: "text", text: "go" }], timestamp: id }, { author });
+	const script = (callId: string, calls: readonly object[]) =>
+		entry("pi.tool-result", {
+			role: "toolResult",
+			toolCallId: callId,
+			toolName: "codemode",
+			content: [{ type: "text", text: "ok" }],
+			details: { calls },
+			isError: false,
+		});
+	const listed = (n: number, name: string) => ({ id: n, name, args: "{}", status: "ok" });
+
+	it("puts a settled script's calls of one right after the script, ending its activity, each with its turn", () => {
+		id = 0;
+		const items: TranscriptItem[] = [
+			input(anna),
+			assistant([call("s1", "codemode"), call("c2")], "toolUse"),
+			script("s1", [listed(1, "bash"), listed(2, OPEN)]),
+			result("c2"),
+			assistant([call("c3")], "toolUse"),
+			result("c3"),
+		];
+		const rows = committedRows(items, new Set(), new RowCache(), new CallCache(), SHOWN);
+		assert.deepEqual(
+			rows.map((row) => row.key),
+			["edge", "e:1", "act:s1", "n:s1/c2", "act:c2"],
+		);
+		const nested = rows[3] as Extract<Row, { kind: "nested" }>;
+		assert.deepEqual([nested.call.toolCall, nested.toolCall, nested.call.turn], ["s1", "s1/c2", anna]);
+		// Without the tool standalone: one activity, as before.
+		assert.deepEqual(kinds(committedRows(items, new Set(), new RowCache(), new CallCache(), NONE)), [
+			"edge",
+			"user",
+			"activity",
+		]);
+	});
+
+	it("gives a top-level call of one a row of its own outside the activity", () => {
+		id = 0;
+		const items: TranscriptItem[] = [
+			input(anna),
+			assistant([call("c1"), call("o1", OPEN), call("c2")], "toolUse"),
+			result("c1"),
+			result("o1"),
+			result("c2"),
+		];
+		assert.deepEqual(
+			committedRows(items, new Set(), new RowCache(), new CallCache(), SHOWN).map((row) => row.key),
+			["edge", "e:1", "act:c1", "c:o1", "act:c2"],
+		);
+	});
+
+	it("knows a turn's author only from an input after a turn's end, never above the loaded entries or a gap", () => {
+		id = 0;
+		const bob = { kind: "person", person: "p2", name: "Bob" };
+		const turnOf = (items: TranscriptItem[]) =>
+			committedRows(items, new Set(), new RowCache(), new CallCache(), NONE)
+				.flatMap((row) => (row.kind === "activity" ? row.calls : []))
+				.map((each) => (each.turn as { name?: string } | undefined)?.name);
+		// A steer by Bob within Anna's turn keeps Anna's; after the answer, Bob's own turn.
+		assert.deepEqual(
+			turnOf([
+				input(anna),
+				assistant([call("c1")], "toolUse"),
+				result("c1"),
+				input(bob),
+				assistant([call("c2")], "toolUse"),
+				result("c2"),
+				assistant([{ type: "text", text: "done" }]),
+				input(bob),
+				assistant([call("c3")], "toolUse"),
+				result("c3"),
+			]),
+			["Anna", "Anna", "Bob"],
+		);
+		// Entries above to load: the first input may be a steer, so unknown until a turn ends.
+		assert.deepEqual(turnOf([{ kind: "earlier" }, input(bob), assistant([call("c4")], "toolUse"), result("c4")]), [
+			undefined,
+		]);
+	});
+
+	it("shows a running script's calls of one in the live tail, keyed as their settled rows", () => {
+		const slices = {
+			answer: undefined,
+			busy: true,
+			failure: undefined,
+			compactions: undefined,
+			queued: [],
+			nested: new Map([
+				[
+					"s1",
+					[
+						{ callId: "s1/c1", name: "bash", parentCallId: "s1" },
+						{ callId: "s1/c2", name: OPEN, parentCallId: "s1" },
+					] as never,
+				],
+			]),
+		};
+		assert.deepEqual(
+			tailRows(slices, new Set(), SHOWN, []).map((row) => row.key),
+			["n:s1/c2"],
+		);
+		assert.deepEqual(tailRows(slices, new Set(["n:s1/c2"]), SHOWN, []), []);
+		assert.deepEqual(tailRows(slices, new Set(), NONE, []), []);
+	});
+});
+
 describe("the live tail", () => {
 	it("keys the streaming answer as its committed answer will be; the same rows keep the array", () => {
 		const answer = { role: "assistant", content: [], timestamp: 5 } as never;

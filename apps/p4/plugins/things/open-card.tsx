@@ -10,13 +10,10 @@
 // looked up as the reader (from the session, else the thing's own place).
 
 import { Button, Text } from "@earendil-works/elanor-react";
-import type { JsonObject, JsonValue, KindName, PersonId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { JsonObject, JsonValue, KindName, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
-	type ArrivedCall,
 	type CardCall,
-	type SessionSide,
 	type ToolCard,
-	useHeldOutcome,
 	useKindIcon,
 	useLocate,
 	useMessages,
@@ -28,8 +25,9 @@ import {
 import { sessionWorkspace } from "./contract.ts";
 import { locatedThing } from "./locate.ts";
 import styles from "./open-card.module.css";
-import type { OpenDetails } from "./open-shown.ts";
+import { detailsOf, openForAsker, thingArgument } from "./open-shown.ts";
 import { page } from "./page-messages.ts";
+import { thingHoldOf, useThingHold } from "./thing-page.ts";
 import { ThingPlace } from "./thing-place.ts";
 
 /** The `open` tool's card. */
@@ -43,16 +41,6 @@ export const OPEN_CARD: ToolCard = {
 	standalone: true,
 	arrived: openForAsker,
 };
-
-/** Opens the thing a call showed beside the transcript of the person it was shown to, without taking the focus. */
-export function openForAsker(
-	call: ArrivedCall,
-	{ reader, side }: { readonly reader: PersonId | undefined; readonly side: SessionSide | undefined },
-): void {
-	const details = detailsOf(call.details);
-	if (details === undefined || side === undefined || reader !== details.to.person) return;
-	side.open({ kind: "thing", workspace: details.workspace, thing: details.thing }, { focus: false });
-}
 
 /** A call's line: the thing as the reader sees it, whom it was shown to, and Open. */
 function Shown({ call, details }: { readonly call: CardCall; readonly details: JsonValue | undefined }) {
@@ -81,14 +69,14 @@ function Located({
 	const first = useLocate({ workspace: from, thing });
 	// Denied from the session, it may still live where the reader is let in: its place asked only then.
 	const elsewhere = workspace === undefined && first.kind === "denied";
-	const place = useHeldOutcome(ThingPlace, elsewhere ? { thing } : undefined);
-	const at = useWatch(place.kind === "held" ? place.ref.workspace : undefined);
+	const place = thingHoldOf(useThingHold(ThingPlace, elsewhere ? { thing } : undefined));
+	const at = useWatch(place.kind === "ready" ? place.ref.workspace : undefined);
 	const second = useLocate(at === undefined ? undefined : { workspace: at, thing });
 	const [located, seen] = elsewhere ? [second, at] : [first, from];
 	const row = locatedThing(located);
 	if (row?.letIn && seen !== undefined)
 		return <Line kind={row.kind} name={row.name} shown={shown} target={{ workspace: row.from ?? seen, thing }} />;
-	const denied = located.kind === "denied" || place.kind === "refused" || row?.letIn === false;
+	const denied = located.kind === "denied" || place.kind === "denied" || row?.letIn === false;
 	return denied ? <NotAvailable /> : null;
 }
 
@@ -111,7 +99,7 @@ function Line({
 	const host = useViewHost();
 	const open = () => {
 		if (side === undefined) host.openTarget({ kind: "thing", ...target });
-		else side.open({ kind: "thing", ...target });
+		else side.open(target.thing);
 	};
 	return (
 		<div className={styles.line} data-things-shown={target.thing}>
@@ -142,27 +130,14 @@ function NotAvailable() {
 	);
 }
 
-/**
- * A call's details as `open` writes them (`OpenDetails`, `open-tool.ts`), `undefined` before they are written, for a
- * call that refused, and once its script settled (which keeps none).
- */
-function detailsOf(details: JsonValue | undefined): OpenDetails | undefined {
-	// The tool's own worker writes them, always as `OpenDetails`.
-	return details as OpenDetails | undefined;
-}
-
-/** The thing a call names: its argument (a model's: a trust boundary), whole or in a settled script's cut text. */
+/** The thing a call names: its argument, whole or in a settled script's cut text (`{"thing":…}`). */
 function thingOf(call: CardCall): ThingId | undefined {
-	let args: JsonObject | undefined;
-	if (call.args.kind === "object") args = call.args.value;
-	else {
-		try {
-			args = JSON.parse(call.args.text) as JsonObject;
-		} catch {
-			// A cut text: no thing to name.
-			return undefined;
-		}
+	if (call.args.kind === "object") return thingArgument(call.args.value);
+	try {
+		// The cut text of the arguments' JSON: a trust boundary (a model's).
+		return thingArgument(JSON.parse(call.args.text) as JsonObject);
+	} catch {
+		// Cut short: no thing to name.
+		return undefined;
 	}
-	const { thing } = args ?? {};
-	return typeof thing === "string" && thing !== "" ? (thing as ThingId) : undefined;
 }
