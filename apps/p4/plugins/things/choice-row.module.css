@@ -47,7 +47,12 @@
 	grid-template-columns: minmax(50%, 1fr) minmax(0, max-content);
 }
 
-.row:hover {
+.row:disabled {
+	opacity: var(--semantic-number-opacity-disabled);
+	cursor: default;
+}
+
+.row:hover:not(:disabled) {
 	background: var(--semantic-color-background-fill-ghost-neutral-hover);
 }
 

@@ -1,6 +1,6 @@
 // A rail row's menu (target §20, "The rail"): on a desktop its right click and its ⋯ (Elanor's `ContextMenu` and
 // `Menu`, each root with `usePopup`, so Back closes it); on a phone a long press (or its ⋯) opens it as a sheet (one
-// history entry: Back closes it first). The items are the model's (`menu(row)`: loading until the ticks it needs are
+// history entry: Back closes it first), each group of items a list in the one row look (`ChoiceRow`). The items are the model's (`menu(row)`: loading until the ticks it needs are
 // held, which opening asks for through `openMenu`); an item that runs keeps the menu open while it runs and shows a
 // refusal above the items, closing once it is done; one that opens a dialog closes the menu and draws the dialog
 // (`rail-dialogs.tsx`), the row's menu kept open for the model while the dialog is (what its call needs stays held).
@@ -8,8 +8,10 @@
 // has its menus too. The rows' open handlers read it through one stable box per row, so a new model renders again only
 // the menus that are open.
 
-import { Button, ContextMenu, IconButton, Menu, Stack, Text } from "@earendil-works/elanor-react";
+import { ContextMenu, IconButton, Menu, Stack, Text } from "@earendil-works/elanor-react";
 import {
+	ChoiceList,
+	ChoiceRow,
 	MoreHorizIcon,
 	SheetFrame,
 	useAction,
@@ -19,7 +21,16 @@ import {
 	usePopup,
 	useSheet,
 } from "@earendil-works/p4/v1/web";
-import { createContext, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
+import {
+	createContext,
+	Fragment,
+	type ReactNode,
+	type RefObject,
+	useContext,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import type { RailRow } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { closeOf } from "./open-dialog.ts";
@@ -152,7 +163,12 @@ function DesktopActions({
 										</Menu.Item>
 									)}
 									row={row}
-									separator={(key) => <Menu.Separator key={key} />}
+									group={(key, rows, first) => (
+										<Fragment key={key}>
+											{first ? null : <Menu.Separator />}
+											{rows}
+										</Fragment>
+									)}
 								/>
 							</Menu.Popup>
 						</Menu.Positioner>
@@ -177,7 +193,12 @@ function DesktopActions({
 								</ContextMenu.Item>
 							)}
 							row={row}
-							separator={(key) => <ContextMenu.Separator key={key} />}
+							group={(key, rows, first) => (
+								<Fragment key={key}>
+									{first ? null : <ContextMenu.Separator />}
+									{rows}
+								</Fragment>
+							)}
 						/>
 					</ContextMenu.Popup>
 				</ContextMenu.Positioner>
@@ -225,7 +246,7 @@ function PhoneActions({
 			</div>
 			{sheet.isOpen(MENU) ? (
 				<SheetFrame onClose={sheet.close} title={name}>
-					<Stack data-coding-menu-sheet="" gap="xSmall">
+					<Stack data-coding-menu-sheet="" gap="medium">
 						<Items
 							// A navigation took the sheet's entry already: nothing left to close.
 							close={() => (sheet.isOpen(MENU) ? sheet.close() : undefined)}
@@ -234,19 +255,17 @@ function PhoneActions({
 								onDialog(dialog);
 							}}
 							render={(item, run, disabled) => (
-								<Button
-									className={styles.touch}
-									data-coding-action={item.id}
+								<ChoiceRow
+									data={{ "data-coding-action": item.id }}
 									disabled={disabled}
-									hierarchy="tertiary"
+									Icon={undefined}
 									key={item.id}
-									onClick={run}
-								>
-									<ItemTitle item={item} />
-								</Button>
+									name={<ItemTitle item={item} />}
+									onChoose={run}
+								/>
 							)}
 							row={row}
-							separator={() => null}
+							group={(key, rows) => <ChoiceList key={key}>{rows}</ChoiceList>}
 						/>
 					</Stack>
 				</SheetFrame>
@@ -265,19 +284,19 @@ function ItemTitle({ item }: { readonly item: MenuItem }) {
 }
 
 /**
- * The menu's items from the model (re-read as it changes: loading, then ready), a separator between groups, and a
- * refusal above them; `render` draws one with its click and whether it is held (a call out).
+ * The menu's items from the model (re-read as it changes: loading, then ready), in their groups, and a refusal above
+ * them; `render` draws one with its click and whether it is held (a call out), `group` one group's drawn items.
  */
 function Items({
 	row,
 	render,
-	separator,
+	group,
 	close,
 	onDialog,
 }: {
 	readonly row: RailRow;
 	readonly render: (item: MenuItem, run: () => void, disabled: boolean) => ReactNode;
-	readonly separator: (key: string) => ReactNode;
+	readonly group: (key: string, rows: ReactNode, first: boolean) => ReactNode;
 	readonly close: () => void;
 	readonly onDialog: (dialog: RailDialog) => void;
 }) {
@@ -293,23 +312,39 @@ function Items({
 					{action.error}
 				</Text>
 			)}
-			{menu.items.map((item, at) => {
-				const run = () => {
-					if (item.kind === "dialog") {
-						onDialog(item.dialog);
-						return;
-					}
-					action.run(async (ctx) => {
-						await item.run(ctx);
-						close();
-					});
-				};
-				const previous = menu.items[at - 1];
-				return [
-					previous !== undefined && previous.group !== item.group ? separator(`separator-${item.id}`) : null,
-					render(item, run, action.pending),
-				];
-			})}
+			{groupsOf(menu.items).map((items, at) =>
+				group(
+					`group-${items[0]!.id}`,
+					items.map((item) =>
+						render(
+							item,
+							() => {
+								if (item.kind === "dialog") {
+									onDialog(item.dialog);
+									return;
+								}
+								action.run(async (ctx) => {
+									await item.run(ctx);
+									close();
+								});
+							},
+							action.pending,
+						),
+					),
+					at === 0,
+				),
+			)}
 		</>
 	);
+}
+
+/** `items` cut into their runs of one group, in order. */
+function groupsOf(items: readonly MenuItem[]): MenuItem[][] {
+	const groups: MenuItem[][] = [];
+	for (const item of items) {
+		const last = groups.at(-1);
+		if (last !== undefined && last[0]!.group === item.group) last.push(item);
+		else groups.push([item]);
+	}
+	return groups;
 }
