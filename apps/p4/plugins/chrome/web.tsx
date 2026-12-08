@@ -1,5 +1,5 @@
 // The chrome plugin's web facet: the page's root (`PageRoot`, the frame), the components it offers (the app switcher,
-// the app tiles, the top bar's slot), its texts, and the page's holds it brings: `Me`, Pi (the switcher's "Pi
+// the app tiles, the top bar's slot, the menu in an app's own phone bar), its texts, and the page's holds it brings: `Me`, Pi (the switcher's "Pi
 // settings"), what the app switcher reaches (the person's places, each one's path and the roots of anchored apps below
 // it) and the owner's `p4.control.plugins` (the Plugins chip), held from the page's start for its life.
 
@@ -7,7 +7,8 @@ import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { Components, componentOf, PageRoot, pageHold, useMe, useWorkspace } from "@earendil-works/p4/v1/web";
 import { AppReach } from "./app-reach.tsx";
 import { AppTilesPart } from "./app-tiles.tsx";
-import { AppTiles, TopBarSlot, WorkspaceSwitcher } from "./contract.web.ts";
+import { ChromeMenuPart } from "./chrome-menu.tsx";
+import { AppTiles, ChromeMenu, TopBarSlot, WorkspaceSwitcher } from "./contract.web.ts";
 import { Frame } from "./frame.tsx";
 import { messages } from "./messages.ts";
 import { OwnerPluginsHold } from "./plugins-chip.tsx";
@@ -20,6 +21,7 @@ export default defineFacet((_host, self) => {
 		componentOf(WorkspaceSwitcher, WorkspaceSwitcherPart),
 		componentOf(TopBarSlot, TopBarSlotPart),
 		componentOf(AppTiles, AppTilesPart),
+		componentOf(ChromeMenu, ChromeMenuPart),
 	]);
 	self.contribute(Translations, messages.translations);
 	pageHold(self, MeHold);

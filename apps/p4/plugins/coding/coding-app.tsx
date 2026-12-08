@@ -13,6 +13,7 @@ import type { KindName, PathRow } from "@earendil-works/p4/v1";
 import { SessionWorkspace, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type AppProps,
+	ChromeMenu,
 	HostedView,
 	SessionMark,
 	Settings,
@@ -191,6 +192,7 @@ function HostedFocus({ target, route }: { readonly target: Target; readonly rout
 			) : target.kind === "thing" ? (
 				<ThingSettingsGear target={target} />
 			) : null}
+			<ChromeMenu />
 		</div>
 	);
 	if (pick.kind === "loading") return <div className={styles.screen}>{header}</div>;

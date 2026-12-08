@@ -43,6 +43,18 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
+/* A header's title line: a session's mark and name, on a phone inside the chrome's menu button. */
+.titleLine {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.fill {
+	flex: 1;
+}
+
 .title {
 	flex: 1;
 	min-inline-size: 0;

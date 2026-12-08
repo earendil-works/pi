@@ -49,6 +49,11 @@ export type AppView<R = undefined> = {
 	readonly View: ComponentType<AppProps<R>>;
 	readonly root?: Pick<WorkspaceKind, "name">;
 	readonly route?: RouteShape<R>;
+	/**
+	 * `"own"`: on a phone the app draws the one bar itself, with the chrome's `ChromeMenu` in it, and the chrome draws
+	 * none; a desktop keeps the chrome's bar.
+	 */
+	readonly phoneBar?: "own";
 };
 
 /** An app as the page keeps it: its piece's type erased, its root as the workspace kind's name. */
@@ -59,6 +64,7 @@ export type RegisteredApp = {
 	readonly View: ComponentType<AppProps<unknown>>;
 	readonly root: KindName | undefined;
 	readonly route: RouteShape<unknown> | undefined;
+	readonly phoneBar: "own" | undefined;
 };
 
 /**
@@ -86,6 +92,7 @@ export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
 			View: app.View as unknown as ComponentType<AppProps<unknown>>,
 			root: app.root?.name,
 			route: app.route as RouteShape<unknown> | undefined,
+			phoneBar: app.phoneBar,
 		},
 	]);
 }

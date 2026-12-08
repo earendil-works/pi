@@ -1,7 +1,8 @@
 // The page's frame, the chrome's `PageRoot` (target §21 "The chrome"): what the page shows comes from the page host,
 // asked once (`usePageView`), so the frame knows the view's area before the view renders; `PageView` renders it. Around
 // it the top bar (the desktop's or the phone's, by the viewport), or for a whole-page view (`area: "page"`) only the
-// corner button no view can hide. The view keeps one place in the tree whatever the frame shows around it, so it keeps
+// corner button no view can hide; on a phone an app drawing its own bar (`phoneBar: "own"`) gets none, its
+// `ChromeMenu` the chrome's way in (`OwnBar`). The view keeps one place in the tree whatever the frame shows around it, so it keeps
 // its state. The document stays at the window's height and the main area below the bar scrolls (frame.module.css): its
 // position is kept per history entry, and it takes the focus where the page arrives with nothing focused
 // (`entry-scroll.ts`). `/me` and an unknown path are the chrome's own; home without an app says there is nothing yet.
@@ -21,6 +22,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useLayoutEffect, useRef, useState } from "react";
 import { crumbsOf } from "./breadcrumb.tsx";
+import { OwnBar } from "./chrome-menu.tsx";
 import { DesktopCorner, PhoneCorner } from "./corner-button.tsx";
 import { useEntryScroll } from "./entry-scroll.ts";
 import styles from "./frame.module.css";
@@ -67,6 +69,7 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 	const whole = page.kind === "target" && page.area === "page";
 	useEntryScroll(main, page.kind === "loading" ? "loading" : whole ? "page" : "main");
 	const home = page.kind === "nothing" || (page.kind === "app" && page.target === undefined);
+	const own = narrow && page.kind === "app" && page.app.phoneBar === "own";
 	const bar = narrow ? (
 		<PhoneBar
 			chip={chip}
@@ -83,11 +86,13 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 	);
 	return (
 		<Layout.Root className={styles.frame} data-area={whole ? "page" : "main"} data-frame={page.kind}>
-			{whole ? null : bar}
+			{whole || own ? null : bar}
 			<Layout.Main className={styles.main} ref={main}>
-				<ViewBoundary code={[route, codeOf(page), components]} details={t("details")} title={t("stopped")}>
-					<Shown page={page} />
-				</ViewBoundary>
+				<OwnBar.Provider value={own ? { page, crumbs, menu, chip } : undefined}>
+					<ViewBoundary code={[route, codeOf(page), components]} details={t("details")} title={t("stopped")}>
+						<Shown page={page} />
+					</ViewBoundary>
+				</OwnBar.Provider>
 			</Layout.Main>
 			{whole ? (
 				narrow ? (

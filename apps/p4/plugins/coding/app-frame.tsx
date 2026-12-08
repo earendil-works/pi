@@ -7,7 +7,7 @@
 // tree across both forms, so what it shows (a session's frame, its side pane) stays mounted when the viewport crosses.
 
 import { Drawer, IconButton } from "@earendil-works/elanor-react";
-import { MenuIcon, useMessages, useNarrowViewport, useSheet } from "@earendil-works/p4/v1/web";
+import { ChromeMenu, MenuIcon, useMessages, useNarrowViewport, useSheet } from "@earendil-works/p4/v1/web";
 import { createContext, type ReactNode, useContext, useEffect } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
@@ -46,6 +46,7 @@ export function AppFrame({
 					<div className={styles.header}>
 						<span className={styles.title} />
 						{startActions}
+						<ChromeMenu />
 					</div>
 					{rail}
 				</main>
