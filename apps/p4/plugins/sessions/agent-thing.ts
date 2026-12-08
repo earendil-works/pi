@@ -2,19 +2,12 @@
 // its desired model and location and each conversation's own choices, read from the agent thing's store for whoever is
 // let in on it, people and agents alike; reading it never starts the worker. Configure gives the choices' writes, which
 // check a model the session's providers offer and a move the machine rule allows (`choice-checks.ts`); a person's move
-// is their recent folder there. Its `making` writes A's row at the start location the session's making resolved (a
-// person's make is their recent folder there) before the one commit of the session and A; its `deleted` (A went
+// is their recent folder there. Its `making` writes A's row at the start location the session's making resolved before
+// the one commit of the session and A; its `deleted` (A went
 // with its session, or the session's make was refused after A's `making`) stops the session's worker and deletes what
 // it kept, then A's rows.
 
-import {
-	type Caller,
-	type FacetHost,
-	type P4Principal,
-	type PersonId,
-	type Source,
-	sessionOf,
-} from "@earendil-works/p4/v1";
+import { type Caller, type FacetHost, type P4Principal, type PersonId, sessionOf } from "@earendil-works/p4/v1";
 import { ServerRuntime, thingServer } from "@earendil-works/p4/v1/server";
 import { checkModel, checkMove } from "./choice-checks.ts";
 import { AgentKind } from "./contract.ts";
@@ -46,14 +39,13 @@ export function serveAgentThing(host: FacetHost<P4Principal>): void {
 				setCompaction: (args, ctx) => store.setCompaction({ agentThing, ...args }, ctx),
 			};
 		},
-		making: async ({ thing: agentThing, workspace, input: { model, location }, by }, ctx) => {
+		making: async ({ thing: agentThing, workspace, input: { model, location } }, ctx) => {
 			await (await ctx.get(AgentStore, {})).insert(
 				{
 					agentThing,
 					session: sessionOf(workspace),
 					model,
 					location: location.kind === "at" ? location.location : null,
-					...personOf(by),
 				},
 				ctx,
 			);
@@ -66,7 +58,7 @@ export function serveAgentThing(host: FacetHost<P4Principal>): void {
 	});
 }
 
-/** The person whose recent folders an act of `who` writes: theirs when it is a person's, else none. */
-function personOf(who: Caller | Source): { readonly person?: PersonId } {
-	return who.kind === "person" ? { person: who.person } : {};
+/** The person whose recent folders a move by `caller` writes: theirs when it is a person's, else none. */
+function personOf(caller: Caller): { readonly person?: PersonId } {
+	return caller.kind === "person" ? { person: caller.person } : {};
 }

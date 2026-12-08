@@ -5,7 +5,8 @@
 // home. "May use" is the machine rule (`checkMachine`, `machineAvailable`: a person needs Use, an agent Work), judged
 // in the parent, and the make's commit checks it again (`requires`): a maker who lost it meanwhile makes nothing. The
 // home is the machine's own (`machineHome`, through the keeper's connection), resolved here, at the make: a connect
-// that fails refuses the make rather than start a session nowhere.
+// that fails refuses the make rather than start a session nowhere; This device's kind with no connector on the server
+// (no home to reach) starts it nowhere, as with no machine.
 
 import {
 	type Caller,

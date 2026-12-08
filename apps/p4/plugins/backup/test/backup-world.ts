@@ -152,11 +152,18 @@ export function folderChoice(world: BackupWorld, path = world.folder): TargetCho
 	return { type: "folder", settings: { machine: world.machine, path } };
 }
 
-/** Makes session `name` in Pi as server code does (no `make` rung checked); its id. */
+/** Makes session `name` in Pi as server code does (no `make` rung checked), its kind's `made` run; its id. */
 export async function newSession({ t, pi }: BackupWorld, name: string): Promise<SessionId> {
 	const store = await t.host.get(ThingsStore, {}, context);
 	const kind = ids.kind("p4.sessions.session");
-	return sessionOf(await store.makeWorkspace({ kind, workspace: pi, name, input: {}, by: BY }, context));
+	const session = sessionOf(await store.makeWorkspace({ kind, workspace: pi, name, input: {}, by: BY }, context));
+	// Until its `made` ran it can't be archived, as a session is once its maker sees it.
+	await until(
+		store.madePending,
+		(pending) => !pending.some(({ thing }) => thing === session),
+		within(`session ${name}'s made`, context),
+	);
+	return session;
 }
 
 /** The backup thing `thing` (the one of `BackupKind`, read through `OneThing`) as its kind's. */

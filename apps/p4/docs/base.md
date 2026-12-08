@@ -88,7 +88,7 @@ contribute(host, controlPlugin.id("stop"), (self) => {
 - **The worker** takes its session's `processLock` before it opens its store, so a successor waits for the previous
   worker's exit. It says `locked`, `ready`, `reloaded` (control messages beside the link's frames on IPC,
   `src/api/v1/control.ts`). Stopping, it closes its host, then its store, and exits within 3 s (`FORCED_EXIT_MS`, `src/worker.ts:27`).
-- **Idle:** the runner's worker facet calls `close` after `idleMs` (5 min, `src/server.ts:162`; 300 ms under
+- **Idle:** the runner's worker facet calls `close` after `idleMs` (5 min, `src/server.ts:175`; 300 ms under
   `testServer`) with no references, calls, jobs or lingering objects and a `WorkerBusy` sum of 0. `end()` runs the
   `atEnd` steps, then closes; an ending worker takes no reload.
 - **The exit counts** once its link closed and the commits its calls queued settled. Runners report each worker's
@@ -236,27 +236,27 @@ refused a hard link. A process says its state over IPC or a marker file; a priva
 
 Under `apps/p4/`:
 
-- `src/server.ts:583-608` `serverCoreFacet`: serving registries: one value, first wins with a reported conflict, a
+- `src/server.ts:612-637` `serverCoreFacet`: serving registries: one value, first wins with a reported conflict, a
   list in plugin order, keyed by name.
-- `src/server.ts:610-647` `linkOpened`, `disposerOf`, `isolated`: each plugin's hook on its own; a disposer that
+- `src/server.ts:643-676` `linkOpened`, `disposerOf`, `isolated`: each plugin's hook on its own; a disposer that
   keeps no request.
-- `src/server.ts:656-663` `admitRoute`; `src/api/v1/admit-by-session-access.ts:26-50` `admitBySessionAccess`: live
+- `src/server.ts:685-692` `admitRoute`; `src/api/v1/admit-by-session-access.ts:26-50` `admitBySessionAccess`: live
   admission over `SessionAccess`.
-- `src/server.ts:466-492` `usedRunner` (recomposed only on an identity change; `next` waits with `until`);
-  `:518-528` `closeAll` (last first, each runs, one `AggregateError`).
+- `src/server.ts:495-521` `usedRunner` (recomposed only on an identity change; `next` waits with `until`);
+  `:547-557` `closeAll` (last first, each runs, one `AggregateError`).
 - `src/worker.ts:175-186` `workerRuntime` (the process values with their ending); `:193-221` `workerEnding` (latch,
   `allSettled`, then `close`); `:236-241` `workerCoreFacet`.
 - `src/current-workers.ts`; `src/followed-value.ts` (a `self.follow` source); `src/app.ts:13-17`, `:75-84`.
 - `src/api/v1/index.ts:232-241` `contribute`, `:249-270` `until`.
-- Contracts to cite per field: `src/api/v1/server.ts:153-223` (`ServerRuntime`), `:285-373` (runner, wraps),
-  `:427-442` (tokens); `src/api/v1/worker.ts:132-185`; `src/api/v1/session-access.ts`, `check-value.ts`,
+- Contracts to cite per field: `src/api/v1/server.ts:184-258` (`ServerRuntime`), `:334-409` (runner, wraps),
+  `:457-472` (tokens); `src/api/v1/worker.ts:132-185`; `src/api/v1/session-access.ts`, `check-value.ts`,
   `chord-scope.ts`.
-- The server's start: `src/server.ts:305-329` (the route), `:353-377` (`ServerRuntime`), `:378-389` (core facets).
-- Tests: `test/until.ts`; `src/api/v1/testing.ts:93-145` (`testPlugin`), `:258-470` (`testServer`).
+- The server's start: `src/server.ts:322-345` (the route), `:370-395` (`ServerRuntime`), `:396-406` (core facets).
+- Tests: `test/until.ts`; `src/api/v1/testing.ts:93-147` (`testPlugin`), `:260-484` (`testServer`).
 
 ## Don't copy
 
-- `src/api/v1/testing.ts:173-207` and `test/topology.ts:168-188` build the server's runtime value `src/server.ts`
+- `src/api/v1/testing.ts:176-211` and `test/topology.ts:168-190` build the server's runtime value `src/server.ts`
   builds: the same lines three times. A worker's is `workerRuntime` (`src/worker.ts`).
 - `src/route-recovery.ts:28-35`: five booleans where a tagged state belongs.
 - `src/server.ts` `startServer` (230 lines): a map of the start, not a model of function size.

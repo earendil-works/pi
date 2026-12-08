@@ -90,7 +90,8 @@ describe("the plans of the agent thing's store's reads", () => {
 				[A1, S1],
 				[A2, S2],
 			] as const) {
-				await agents.insert({ agentThing, session, model: MODEL, location: AT, person: ANN }, context);
+				await agents.insert({ agentThing, session, model: MODEL, location: AT }, context);
+				await agents.remember({ session, person: ANN }, context);
 				current.set(session, "w1");
 				await agents.report(
 					{
@@ -197,20 +198,20 @@ describe("the plans of the agent thing's store's reads", () => {
 					shown,
 				);
 			}
-			// A person's make: their recent folders read by `by_used` (one page), the rest by key, nothing sorted.
-			const made = () =>
-				agents.insert(
-					{
-						agentThing: ids.thing("a3", AgentKind),
-						session: ids.session("s3"),
-						model: null,
-						location: { ...AT, folder: ids.folder("/w3") },
-						person: ANN,
-					},
-					context,
-				);
+			// A person's made session: A's row by `by_session`, their recent folders by `by_used` (one page), the rest by
+			// key, nothing sorted.
+			await agents.insert(
+				{
+					agentThing: ids.thing("a3", AgentKind),
+					session: ids.session("s3"),
+					model: null,
+					location: { ...AT, folder: ids.folder("/w3") },
+				},
+				context,
+			);
+			const made = () => agents.remember({ session: ids.session("s3"), person: ANN }, context);
 			for (const plan of await plansOf(made)) {
-				const shown = `insert: ${plan.join(" | ")}`;
+				const shown = `remember: ${plan.join(" | ")}`;
 				assert.ok(
 					plan.every((step) => /^SEARCH \S+ USING /.test(step) && !step.includes("TEMP B-TREE")),
 					shown,

@@ -29,10 +29,10 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { FileError, OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
-import { BY, type KindServer, kindServer, refused } from "../../things/test/kind-server.ts";
+import { BY, type KindServer, kindServer, refusalKey, refused } from "../../things/test/kind-server.ts";
 import environmentsServer from "../server.ts";
 import { BOX_HOME, BoxConnects, connectedBoxes, TestBox } from "./test-machine.ts";
 
@@ -150,6 +150,18 @@ describe("a page", () => {
 		assert.deepEqual(await list("~/link-to-data"), { kind: "failed", path: dataDir, reason: "hidden" });
 	});
 
+	// Astra, round 1: a page goes on strictly after its start, whatever changed in the folder between the two.
+	it("goes on after the cursor when the folder changed between pages", async () => {
+		for (let i = 0; i <= FOLDERS_PAGE; i++) await mkdir(join(home, `a${String(i).padStart(3, "0")}`));
+		const first = await list("~");
+		assert.ok(first.kind === "listed" && first.next === "a199");
+		await rm(join(home, "a199"), { recursive: true });
+		await mkdir(join(home, "a199a"));
+		await mkdir(join(home, "a000a"));
+		const second = await list("~", "a199");
+		assert.deepEqual(second.kind === "listed" ? [second.folders, second.next] : second, [["a199a", "a200"], null]);
+	});
+
 	it("pages by name: at most a page each, `next` where the next goes on, every folder once", async () => {
 		const total = FOLDERS_PAGE * 2 + 50;
 		const names = Array.from({ length: total }, (_, i) => `d${String(i).padStart(4, "0")}`);
@@ -175,6 +187,86 @@ describe("a page", () => {
 	});
 });
 
+describe("a link's target", () => {
+	/** The box made in Pi, held as Leo, its stand-in host's files replaced by `files` once it connected. */
+	async function onBox(
+		files: object,
+		fn: (folders: Reference<typeof Folders>, ctx: Ctx<P4Principal>) => Promise<void>,
+	) {
+		const box = ids.thing(
+			await n.things.make({ kind: TestBox.name, name: "Box", workspace: n.pi, input: {}, by: BY }, context),
+			MachineV1,
+		);
+		const leo = await n.person("Leo");
+		await browsing(leo, n.pi, box, async (folders, ctx) => {
+			const made = await eventually(
+				() => boxes.made[0],
+				(connection) => connection !== undefined,
+			);
+			Object.assign(made!.host.env, files);
+			await fn(folders, ctx);
+		});
+	}
+
+	/** A directory reader answering `entries` in one page. */
+	const reader = (entries: readonly object[]) => async () => ({
+		ok: true,
+		value: { next: async () => ({ ok: true, value: { done: true, entries } }), close: async () => {} },
+	});
+
+	// Astra, round 1: a failure reading a link's target answered a page as if the link were none.
+	it("fails the page when it can't be read for a reason other than its being gone or unreadable", async () => {
+		const link = { name: "docs-link", path: `${BOX_HOME}/docs-link`, kind: "symlink" };
+		await onBox(
+			{
+				canonicalPath: async (path: string) =>
+					path === link.path
+						? { ok: false, error: new FileError("unknown", "volume I/O failed", path) }
+						: { ok: true, value: path },
+				fileInfo: async (path: string) => ({
+					ok: true,
+					value: { name: "", path, kind: "directory", size: 0, mtimeMs: 0 },
+				}),
+				openDirReader: reader([link]),
+			},
+			async (folders, ctx) => {
+				const listed = await folders.list({ path: "~" }, ctx).then(
+					() => "listed",
+					(error: unknown) => String(error),
+				);
+				assert.match(listed, /volume I\/O failed/, "a failed link read fails the page");
+			},
+		);
+	});
+
+	// Astra, round 1: links past a full page were read though they could never be on it.
+	it("is never read for a link whose name falls past a full page", async () => {
+		let reads = 0;
+		const entries = Array.from({ length: FOLDERS_PAGE + 1 + 100 }, (_, i) => {
+			const name = `d${String(i).padStart(4, "0")}`;
+			return { name, path: `${BOX_HOME}/${name}`, kind: i <= FOLDERS_PAGE ? "directory" : "symlink" };
+		});
+		await onBox(
+			{
+				canonicalPath: async (path: string) => {
+					if (path !== BOX_HOME) reads++;
+					return { ok: true, value: path };
+				},
+				fileInfo: async (path: string) => {
+					if (path !== BOX_HOME) reads++;
+					return { ok: true, value: { name: "", path, kind: "directory", size: 0, mtimeMs: 0 } };
+				},
+				openDirReader: reader(entries),
+			},
+			async (folders, ctx) => {
+				const page = await folders.list({ path: "~" }, ctx);
+				assert.equal(page.kind === "listed" ? page.next : page.kind, "d0199");
+				assert.equal(reads, 0, "no link past the page read");
+			},
+		);
+	});
+});
+
 describe("who may hold it", () => {
 	it("a person with Use and an agent with Work there; a person without Use, anyone elsewhere and the server not", async () => {
 		const family = await n.workspace(ids.session("s1"));
@@ -188,10 +280,10 @@ describe("who may hold it", () => {
 			browsing(principal, family, device, async (folders, ctx) => (await folders.list({ path: "~" }, ctx)).kind);
 		assert.equal(await listed(leo), "listed");
 		assert.equal(await listed(agent), "listed");
-		assert.equal(await listed(kim).catch(() => "refused"), "refused", "a Viewer may not browse the machine");
-		await refused(listed(kim), "forbidden", "notHere");
-		await refused(listed(outsider), "forbidden", "notHere");
-		await refused(listed({ kind: "server" }), "forbidden", "notHere");
+		const refusal = (principal: P4Principal) => listed(principal).then(() => "listed", refusalKey);
+		assert.equal(await refusal(kim), "notHere", "a Viewer may not browse the machine");
+		assert.equal(await refusal(outsider), "notHere", "nobody from elsewhere");
+		assert.equal(await refusal({ kind: "server" }), "notHere", "never the server");
 	});
 
 	it("loses a person whose Use is taken while held", async () => {
@@ -225,8 +317,6 @@ describe("the machine's connection", () => {
 				(connects) => connects === 1,
 			);
 		});
-		// The box's host is a stand-in whose files no call reads: its home is what a listing resolves `~` against.
-		assert.equal(boxes.made[0]?.host.home, BOX_HOME);
 	});
 
 	it("a reload of the plugin keeps a held object: it lists again", async () => {

@@ -141,6 +141,8 @@ export {
 	Things,
 } from "../../../plugins/things/contract.server.ts";
 export { NEW_AGENTS } from "../../../plugins/things/contract.ts";
+// The lists' name folding, one rule for the server's orders and the page's `compareNames` (a machine's folders).
+export { foldName } from "../../../plugins/things/fold.ts";
 export type {
 	ServerHooks,
 	WorkspaceHooks,
@@ -313,7 +315,8 @@ export type WorkerPluginsReport =
 	| { readonly kind: "exited"; readonly incarnation: WorkerIncarnation };
 
 /** The server's process values (`ServerRuntime`), served by the base. */
-export const ServerRuntime = defineRegistry<never, ServerRuntime>("p4.server-runtime", { version: 1 });
+// 2: `home` replaced `workRoot`.
+export const ServerRuntime = defineRegistry<never, ServerRuntime>("p4.server-runtime", { version: 2 });
 
 /**
  * A started session worker as the route gets it: the link to its host, and what to do when the route does not take that

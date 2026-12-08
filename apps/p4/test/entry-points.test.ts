@@ -341,6 +341,7 @@ describe("the entry points", () => {
 			"crossed",
 			"crossedReport",
 			"findEnvKeys",
+			"foldName",
 			"givesTo",
 			"hashToken",
 			"isJsonValue",

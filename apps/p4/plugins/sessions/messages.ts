@@ -31,7 +31,7 @@ export const messages = sessionsPlugin.messages({
 		model: "Model",
 		noModel: "No model",
 		location: "Where new sessions work",
-		ownFolder: "A folder of its own on this device",
+		homeFolder: "This device's home folder",
 		folder: "Folder",
 		folderPlaceholder: "/home/you/project",
 		fullPath: "A full path, starting with /.",

@@ -1,35 +1,60 @@
 // The agent thing's store (target §9; ERNDL-1250 tests 6 and 7): A's row written by its `making` with the resolved
 // location (nothing made on disk; nowhere is none), a person's recent folders (the sessions they made or moved, per
-// machine, newest first, five kept), its removal with its
-// session through the hook, after the worker's data went (a failing removal keeps its rows, so the hook's retry finds
-// the session), and the worker's reports through the fence: an older worker's or an applied `seq` is stale (also when
-// the worker is replaced between the body and the commit's step), a new worker starts whole, the same one applies only
-// the next change, a whole report replaces what it no longer names, a report writes only the fence and the observed
-// columns (the worker's count as given; pending while at work or a wake is set), the times only move forward, an ended
-// conversation's row and choices go, and a report after A went is `gone`; the things a stored choice names (a
-// location's machine, a model's provider) follow every write of either and go with their rows, read by the thing and by
-// the session.
+// machine, newest first, five kept), its removal with its session through the hook, after the worker's data went (a
+// failing removal keeps its rows, so the hook's retry finds the session), and the worker's reports through the fence:
+// an older worker's or an applied `seq` is stale (also when the worker is replaced between the body and the commit's
+// step), a new worker starts whole, the same one applies only the next change, a whole report replaces what it no
+// longer names, a report writes only the fence and the observed columns (the worker's count as given; pending while at
+// work or a wake is set), the times only move forward, an ended conversation's row and choices go, and a report after A
+// went is `gone`; the things a stored choice names (a location's machine, a model's provider) follow every write of
+// either and go with their rows, read by the thing and by the session; a store written before home was the default
+// (frozen version 1 definitions of the defaults' and A's tables) opens with today's code, its rows read as written.
 
 import assert from "node:assert/strict";
-import { stat } from "node:fs/promises";
+import { mkdtemp, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StatementSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	AgentKind,
 	type AgentThingId,
+	bool,
 	type ConversationKey,
 	BACKGROUND_CONTEXT as context,
+	createHost,
+	defineFacet,
+	type Host,
+	int,
+	json,
 	MAIN_CONVERSATION,
 	MachineV1,
+	ModelChoice,
 	ModelProviderV1,
+	method,
+	nul,
+	obj,
+	openStore,
+	type P4Principal,
+	type PluginFacet,
+	Server,
+	SessionDefaultsKind,
 	type SessionId,
+	sqliteBackend,
+	str,
+	union,
+	ViewId,
 } from "@earendil-works/p4/v1";
+import { callerKey, openNodeSqliteDatabase, ServerRuntime, WorkerRunners } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import type { ConversationInfo, Report, RunState } from "../contract.ts";
-import { fence } from "../store.ts";
-import { type SessionsServer, sessionsServer } from "./sessions.ts";
+import { THINGS } from "../../things/test/world.ts";
+import { type ConversationInfo, type Report, type RunState, RunState as RunStateSchema } from "../contract.ts";
+import { DefaultsStore } from "../defaults.ts";
+import { sessionsPlugin } from "../plugin.ts";
+import sessionsFacet from "../server.ts";
+import { AgentStore, fence } from "../store.ts";
+import { SESSIONS, type SessionsServer, sessionsServer } from "./sessions.ts";
 
 let s: SessionsServer;
 
@@ -124,19 +149,14 @@ describe("a person's recent folders", () => {
 	/** `person`'s recent folders on `machine`, newest first. */
 	const recent = async (person = ANN, machine = M1) =>
 		(await s.store.recent.ofMachine.page({ person, machine }, 10, context)).items;
-	/** A's row for a session at `location`, made by `person` (none: an agent or server code). */
+	/** A's row for a session at `location`, then its `made` for `person` (none: an agent or server code made it). */
 	let made = 0;
-	const insert = (location: ReturnType<typeof at> | null, person?: typeof ANN) =>
-		s.store.insert(
-			{
-				agentThing: ids.thing(`r${++made}`, AgentKind),
-				session: ids.session(`r${made}`),
-				model: null,
-				location,
-				...(person === undefined ? {} : { person }),
-			},
-			context,
-		);
+	const insert = async (location: ReturnType<typeof at> | null, person?: typeof ANN) => {
+		const session = ids.session(`r${++made}`);
+		await s.store.insert({ agentThing: ids.thing(`r${made}`, AgentKind), session, model: null, location }, context);
+		// The session kind's `made`, after a person's make's commit.
+		if (person !== undefined) await s.store.remember({ session, person }, context);
+	};
 
 	it("are the folders of the sessions a person made, per machine, newest first; none for others' makes", async () => {
 		await insert(at("a"), ANN);
@@ -145,6 +165,7 @@ describe("a person's recent folders", () => {
 		await insert(at("d"), BOB);
 		await insert(at("e"));
 		await insert(null, ANN);
+		await s.store.remember({ session: ids.session("no-such-session"), person: ANN }, context);
 		assert.deepEqual(await recent(), ["/b", "/a"], "Ann's makes on m1, newest first");
 		assert.deepEqual(await recent(ANN, M2), ["/c"]);
 		assert.deepEqual(await recent(BOB), ["/d"]);
@@ -536,3 +557,172 @@ describe("the things a choice names", () => {
 		);
 	});
 });
+
+// Astra, round 1: a definition this item reads (the defaults' `location`, A's `location`) changed in place would refuse
+// a deployed store; the frozen copies below are the stored version 1 the deploy keeps.
+describe("a store written before home was the default", () => {
+	/** Version 1 of a location as stored: a machine and a full path, or none. */
+	const LocationV1 = union([
+		obj({ machine: str({ min: 1, max: 200 }), folder: str({ min: 1, max: 4096, pattern: "^/" }) }),
+		nul(),
+	]);
+	/** Version 1 of the session defaults' table, its `defaults` frozen as stored (`null`: then a folder of its own). */
+	const DefaultsV1 = sessionsPlugin.table("defaults", {
+		version: 1,
+		columns: {
+			sessionDefaults: str(),
+			defaults: json(
+				obj({
+					model: union([ModelChoice, nul()]),
+					location: LocationV1,
+					shared: bool(),
+					opensWith: union([ViewId, nul()]),
+				}),
+				{ version: 1 },
+			),
+			machine: str(),
+			provider: str(),
+		},
+		key: ["sessionDefaults"],
+		indexes: { by_machine: ["machine", "sessionDefaults"], by_provider: ["provider", "sessionDefaults"] },
+	});
+	/** Version 1 of A's table, its `location` frozen as stored (a session's own folder was a plain location). */
+	const AgentsV1 = sessionsPlugin.table("agents", {
+		version: 1,
+		columns: {
+			agentThing: str(),
+			session: str(),
+			createdAt: int(),
+			model: json(union([ModelChoice, nul()]), { version: 1 }),
+			location: json(LocationV1, { version: 1 }),
+			machine: str(),
+			provider: str(),
+			incarnation: str(),
+			seq: int(),
+			run: json(RunStateSchema, { version: 1 }),
+			busy: int(),
+			pending: int(),
+			lastMessageAt: int(),
+			answeredAt: int(),
+			wakeAt: int(),
+		},
+		key: ["agentThing"],
+		indexes: {
+			by_session: ["session", "agentThing"],
+			pending: ["pending", "agentThing"],
+			by_machine: ["machine", "session", "agentThing"],
+			by_provider: ["provider", "session", "agentThing"],
+		},
+	});
+	/** The old writers, at the stores' own object names, so the tables are the same ones. */
+	const OldDefaults = sessionsPlugin.local("defaults-store", {
+		version: 1,
+		params: {},
+		members: { put: method(obj({ sessionDefaults: str() })) },
+	});
+	const OldAgents = sessionsPlugin.local("store", {
+		version: 2,
+		params: {},
+		members: { put: method(obj({ agentThing: str(), session: str(), folder: str() })) },
+	});
+	const old = defineFacet((host) => {
+		host.serve(OldDefaults, (_params, self) => {
+			const rows = self.table(DefaultsV1);
+			return {
+				put: ({ sessionDefaults }, ctx) =>
+					self.tx(async (tx) => {
+						const defaults = { model: null, location: null, shared: false, opensWith: null };
+						tx.put(rows, { sessionDefaults, defaults, machine: "", provider: "" });
+						return null;
+					}, ctx),
+			};
+		});
+		host.serve(OldAgents, (_params, self) => {
+			const rows = self.table(AgentsV1);
+			return {
+				put: ({ agentThing, session, folder }, ctx) =>
+					self.tx(async (tx) => {
+						tx.put(rows, {
+							agentThing,
+							session,
+							createdAt: 1,
+							model: null,
+							location: { machine: "m1", folder },
+							machine: "m1",
+							provider: "",
+							incarnation: "",
+							seq: 0,
+							run: { kind: "idle" },
+							busy: 0,
+							pending: 0,
+							lastMessageAt: 0,
+							answeredAt: 0,
+							wakeAt: 0,
+						});
+						return null;
+					}, ctx),
+			};
+		});
+	});
+
+	it("opens with today's code: the defaults' null and A's own folder read as they were written", async (t) => {
+		const dir = await mkdtemp(join(tmpdir(), "p4-sessions-old-"));
+		t.after(() => rm(dir, { recursive: true, force: true }));
+		const path = join(dir, "store.sqlite");
+		const folder = "/home/ann/p4-work/pi/s-old";
+		await on(path, [{ name: SESSIONS, facet: old }], async (host) => {
+			await (await host.get(OldDefaults, {}, context)).put({ sessionDefaults: "d-old" }, context);
+			await (await host.get(OldAgents, {}, context)).put({ agentThing: "a-old", session: "s-old", folder }, context);
+		});
+		await on(path, [THINGS, RUNTIME_BASE, { name: SESSIONS, facet: sessionsFacet }], async (host) => {
+			const defaults = await host.get(DefaultsStore, {}, context);
+			const read = await defaults.defaults.ofSessionDefaults.page(
+				{ sessionDefaults: ids.thing("d-old", SessionDefaultsKind) },
+				1,
+				context,
+			);
+			assert.deepEqual(read.items, [{ model: null, location: null, shared: false, opensWith: null }]);
+			const agents = await host.get(AgentStore, {}, context);
+			const row = (await agents.agents.one.page({ agentThing: ids.thing("a-old", AgentKind) }, 1, context)).items[0];
+			assert.deepEqual(row?.location, { machine: "m1", folder }, "an old session keeps its own folder");
+		});
+	});
+});
+
+/** The base's runtime as the sessions plugin reads it here: no runner, so the start pass waits. */
+const RUNTIME_BASE = {
+	name: "p4.server",
+	facet: defineFacet((facet) => {
+		facet.serve(ServerRuntime, {
+			compose: () =>
+				({
+					machine: { user: "ann", hostname: "test" },
+					currentWorker: () => undefined,
+				}) as unknown as ServerRuntime,
+		});
+		facet.serve(WorkerRunners, { compose: () => undefined });
+	}),
+};
+
+/** A host on the store file at `path` with `facets` loaded, for `work`; closed after it. */
+async function on(
+	path: string,
+	facets: readonly PluginFacet<P4Principal>[],
+	work: (host: Host<P4Principal>) => Promise<void>,
+): Promise<void> {
+	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
+	const host = createHost<P4Principal>({
+		address: Server(),
+		principal: { kind: "server" },
+		principalKey: callerKey,
+		store,
+		onError: (error) => assert.fail(error.kind),
+	});
+	try {
+		await host.load(facets, context);
+		await work(host);
+	} finally {
+		await host.close(context);
+		await store.close(context);
+	}
+}

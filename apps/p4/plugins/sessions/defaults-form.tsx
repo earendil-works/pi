@@ -1,14 +1,14 @@
 // The session defaults' form (target §20, "Session defaults"; "Flat settings screens"): one whole thing, every field
 // set (`null` a value of each): the model new sessions start with (the model picker over the models a new session's
-// agents there are offered, or none), where they work (a folder of their own on This device, or a folder on a machine
-// the person may use there), and whether people from above see them; the view they open with is kept as it is (a new
-// one's from the nearest above). It shows the live value and keeps only what the person changed. The Settings part
-// saves only those fields (`setFields`, merged with the stored values in the store's commit), so another editor's
-// change to a field they left alone stays, also one saved at the same moment; the make form makes the person's changes
-// over the value it started from. The kind's make step (`DefaultsMake`: prefilled from the thing it overrides, else
-// the nearest defaults above, each start kept once read while the sheet is open; the sheet's name first and one Make)
-// and its Settings part (`DefaultsSettings`: shown to a reader, saved by an Edit holder unless shown read-only). One
-// column, desktop and phone alike.
+// agents there are offered, or none), where they work (This device's home, or a folder on a machine the person may use
+// there), and whether people from above see them; the view they open with is kept as it is (a new one's from the
+// nearest above). It shows the live value and keeps only what the person changed. The Settings part saves only those
+// fields (`setFields`, merged with the stored values in the store's commit), so another editor's change to a field they
+// left alone stays, also one saved at the same moment; the make form makes the person's changes over the value it
+// started from. The kind's make step (`DefaultsMake`: prefilled from the thing it overrides, else the nearest defaults
+// above, each start kept once read while the sheet is open; the sheet's name first and one Make) and its Settings part
+// (`DefaultsSettings`: shown to a reader, saved by an Edit holder unless shown read-only). One column, desktop and
+// phone alike.
 
 import {
 	Button,
@@ -155,8 +155,8 @@ export function DefaultsSettings({ workspace, ref, readOnly }: ThingSettingsProp
 	);
 }
 
-/** The location choice's value for a folder of its own (no machine has this id). */
-const OWN = "" as MachineId;
+/** The location choice's value for This device's home (`null`; no machine has this id). */
+const HOME = "" as MachineId;
 
 /** One edit of a field: its value, and its number (each edit of the form gets the next one). */
 type Edit<T> = { readonly value: T; readonly n: number };
@@ -217,17 +217,17 @@ function DefaultsForm({
 	const edit = <K extends keyof Edits>(field: K, changed: NonNullable<Edits[K]>["value"]) =>
 		setEdits((before) => ({ ...before, [field]: { value: changed, n: ++counted.current } }));
 	const model = edits.model === undefined ? value.model : edits.model.value;
-	const machine = edits.machine?.value ?? value.location?.machine ?? OWN;
+	const machine = edits.machine?.value ?? value.location?.machine ?? HOME;
 	const folder = edits.folder?.value ?? value.location?.folder ?? "";
 	const shared = edits.shared?.value ?? value.shared;
 	const readOnly = done === undefined;
 	// The machines the person may use here (the one chosen kept, so a saved choice still shows).
 	const usable = (machines ?? []).filter((row) => row.usable || row.machine === machine);
 	const items = [
-		{ value: OWN, label: t("ownFolder") },
+		{ value: HOME, label: t("homeFolder") },
 		...usable.map(({ machine, name }) => ({ value: machine, label: name })),
 	];
-	const complete = machine === OWN || folder.startsWith("/");
+	const complete = machine === HOME || folder.startsWith("/");
 	return (
 		<form
 			data-sessions-defaults
@@ -238,7 +238,7 @@ function DefaultsForm({
 				// The location, whole, when the person changed its machine or folder; the folder as typed: a full path
 				// (`complete`), checked again by `Location`'s schema at the wire.
 				const moved = edits.machine !== undefined || edits.folder !== undefined;
-				const location = machine === OWN ? null : { machine, folder: folder as FolderPath };
+				const location = machine === HOME ? null : { machine, folder: folder as FolderPath };
 				const changed: Partial<SessionDefaults> = {
 					...(edits.model === undefined ? {} : { model }),
 					...(moved ? { location } : {}),
@@ -272,8 +272,8 @@ function DefaultsForm({
 				<Dropdown.Root
 					disabled={readOnly}
 					items={items}
-					// An item's value: a listed machine's id, or `OWN`.
-					onValueChange={(next: string | null) => edit("machine", (next ?? OWN) as MachineId)}
+					// An item's value: a listed machine's id, or `HOME`.
+					onValueChange={(next: string | null) => edit("machine", (next ?? HOME) as MachineId)}
 					value={machine}
 				>
 					<Dropdown.Label>{t("location")}</Dropdown.Label>
@@ -299,7 +299,7 @@ function DefaultsForm({
 						</Dropdown.Positioner>
 					</Dropdown.Portal>
 				</Dropdown.Root>
-				{machine === OWN ? null : (
+				{machine === HOME ? null : (
 					<Field.Root>
 						<Field.Label>{t("folder")}</Field.Label>
 						<Input

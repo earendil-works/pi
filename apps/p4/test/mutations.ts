@@ -463,6 +463,30 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "if (signal === undefined) return host.hold(Type, params, context);",
 		tests: ["test/chord-scope.test.ts"],
 	},
+	{
+		rule: "ERNDL-1598: This device's home must be a folder",
+		file: "src/server.ts",
+		find: "if (!(await stat(real)).isDirectory()) throw",
+		replace: "if (false) throw",
+		tests: ["test/server-home.test.ts"],
+		fails: "a file as the home refuses the start",
+	},
+	{
+		rule: "ERNDL-1598: a test server's home is in its own root",
+		file: "src/api/v1/testing.ts",
+		find: "\t\t\t\thome,\n\t\t\t\troots:",
+		replace: "\t\t\t\troots:",
+		tests: ["test/testing-home.test.ts"],
+		fails: "a session made with no folder starts in the server's home",
+	},
+	{
+		rule: "ERNDL-1598: the server's runtime is version 2 (home replaced workRoot)",
+		file: "src/api/v1/server.ts",
+		find: '("p4.server-runtime", { version: 2 })',
+		replace: '("p4.server-runtime", { version: 1 })',
+		tests: ["test/server-home.test.ts"],
+		fails: "the old reader waiting",
+	},
 ];
 
 await mutate(MUTATIONS);

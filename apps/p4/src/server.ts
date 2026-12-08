@@ -7,7 +7,7 @@
 // last, after the store's close. The base's facet and the route's admission are exported for the test topology
 // (`test/topology.ts`).
 
-import { mkdir, readdir, readFile, realpath } from "node:fs/promises";
+import { mkdir, readdir, readFile, realpath, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir, hostname, userInfo } from "node:os";
 import { dirname, extname, join } from "node:path";
@@ -180,8 +180,7 @@ export const SERVER_MODULE = import.meta.filename;
 /** Starts the server: resolves once its plugins are loaded and it listens; a failure closes what it opened. */
 export async function startServer(options: ServerOptions, context: Context): Promise<RunningServer> {
 	const dataDir = await openDataDir(options.dataDir);
-	// A real path, as `ServerRuntime.home` promises (a home behind a link lists as its target): a full path.
-	const home = (await realpath(options.home ?? homedir())) as FolderPath;
+	const home = await homeFolder(options.home ?? homedir());
 	const answering: Answering = { status: { kind: "starting" }, host: undefined, runner: undefined };
 	const taken = await takeSocket(serverSocket(dataDir), context, (request) => answer(request, answering, context));
 	if (taken.kind === "held") throw new Error(`p4: another server runs on ${dataDir}`);
@@ -426,6 +425,17 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		await close(context);
 		throw error;
 	}
+}
+
+/**
+ * This device's home, `path` as a real full path (`ServerRuntime.home`: a home behind a link lists as its target), an
+ * existing folder; anything else refuses the start, once, rather than give every session an unusable folder.
+ */
+async function homeFolder(path: string): Promise<FolderPath> {
+	const real = await realpath(path);
+	if (!(await stat(real)).isDirectory()) throw new Error(`p4: the home ${path} is no folder`);
+	// `realpath` answers a full path.
+	return real as FolderPath;
 }
 
 /** The error of a listen on `address` that failed with `cause`: `EADDRINUSE` names the port. */

@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
 import { askServer } from "../../src/local-socket.ts";
-import { childrenOf, launch, PROBE } from "../support.ts";
+import { childrenOf, homeEnv, launch, PROBE } from "../support.ts";
 import { eventually } from "../until.ts";
 
 const run = promisify(execFile);
@@ -125,12 +125,12 @@ describe("the installed release", () => {
 		assert.equal((await p4("stop")).stdout.trim(), "stopped");
 	});
 
-	it("forks a session's worker from the release's own bundle, which fits an image, collects after it and runs a script", async () => {
+	it("forks a session's worker from the release's own bundle, which fits an image, collects after it and runs a script", async (t) => {
 		const dataDir = join(root, "workers");
 		// The probe from the Pi's user root: its command starts a session's worker as the server.
 		await mkdir(dataDir, { mode: 0o700 });
 		await cp(PROBE, join(dataDir, "plugins", "probe"), { recursive: true });
-		const server = await launch(P4, dataDir);
+		const server = await launch(P4, dataDir, await homeEnv(t));
 		try {
 			const started = await askServer(dataDir, { kind: "command", name: "probe.start" }, 60_000);
 			assert.ok(started.kind === "answered" && started.answer.kind === "answer", JSON.stringify(started));
@@ -162,7 +162,7 @@ describe("the installed release", () => {
 
 	// Astra, ERNDL-1252 review round 1: npm hoisted quickjs-wasi, and pi-images since ERNDL-1340; a nested install left
 	// the bundle's wasm unresolved.
-	it("fits an image and runs a script under a nested install too: each wasm is p4's own dependency", async () => {
+	it("fits an image and runs a script under a nested install too: each wasm is p4's own dependency", async (t) => {
 		const nested = join(root, "nested");
 		await mkdir(nested);
 		await cp(join(P4_RELEASE, "package.json"), join(nested, "package.json"));
@@ -180,7 +180,7 @@ describe("the installed release", () => {
 		const dataDir = join(root, "nested-data");
 		await mkdir(dataDir, { mode: 0o700 });
 		await cp(PROBE, join(dataDir, "plugins", "probe"), { recursive: true });
-		const server = await launch([join(installed, "dist", "p4.js")], dataDir);
+		const server = await launch([join(installed, "dist", "p4.js")], dataDir, await homeEnv(t));
 		try {
 			const started = await askServer(dataDir, { kind: "command", name: "probe.start" }, 60_000);
 			assert.ok(started.kind === "answered" && started.answer.kind === "answer", JSON.stringify(started));
@@ -197,9 +197,9 @@ describe("the installed release", () => {
 	});
 
 	// Astra M4, ERNDL-1295 review round 1: the case passed with no web step and no page entry.
-	it("builds the page's base bundle from the installed src/web and the compiled web API", async () => {
+	it("builds the page's base bundle from the installed src/web and the compiled web API", async (t) => {
 		const dataDir = join(root, "page");
-		const server = await launch(P4, dataDir);
+		const server = await launch(P4, dataDir, await homeEnv(t));
 		// A shipped base file edited after the start, to one that does not parse: a release compares no base (D210; Opus,
 		// review round 6), where a scan would answer it not compared. A comment would not tell the two apart: Chord drops
 		// recorded files under `node_modules`, the install's layout (Astra, review round 7). No case forks a worker
@@ -255,7 +255,7 @@ describe("the installed release", () => {
 		}
 	});
 
-	it("loads a third-party plugin written against the installed API alone, type-checked, tested and called", async () => {
+	it("loads a third-party plugin written against the installed API alone, type-checked, tested and called", async (t) => {
 		const dataDir = join(root, "third-party");
 		const plugin = join(dataDir, "plugins", "hello");
 		await mkdir(join(plugin, "test"), { recursive: true });
@@ -273,7 +273,7 @@ describe("the installed release", () => {
 			env,
 		}).catch((error: { stdout: string; stderr: string }) => assert.fail(`${error.stdout}\n${error.stderr}`));
 		assert.match(tested.stdout, /# pass 3\n/);
-		const server = await launch(P4, dataDir);
+		const server = await launch(P4, dataDir, await homeEnv(t));
 		try {
 			const said = await askServer(dataDir, { kind: "command", name: "hello.greet" }, 30_000);
 			assert.deepEqual(said, { kind: "answered", answer: { kind: "answer", value: "HELLO, P4" } });

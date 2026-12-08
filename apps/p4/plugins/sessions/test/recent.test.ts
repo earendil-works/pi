@@ -1,6 +1,6 @@
 // A person's recent folders (`recent.ts`, `RecentFolders { machine }`, the folder picker's Recent): the folders of the
-// sessions the person made on a machine, newest first, live while held (a new make shows at once), theirs only (another
-// person's makes never show), per machine; for a person only, never an agent or the server; a reload of the plugin
+// sessions the person made on a machine, newest first, live while held (a new make shows once its commit stands, a
+// refused one never), theirs only (another person's makes never show), per machine; for a person only, never an agent or the server; a reload of the plugin
 // keeps a held object. The store's rules (five kept, a move counts) are `store.test.ts`'s.
 
 import assert from "node:assert/strict";
@@ -8,9 +8,9 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	isChordError,
 	type MachineId,
 	MachineV1,
+	ModelProviderV1,
 	type P4Principal,
 	type Reference,
 	SessionWorkspace,
@@ -18,17 +18,17 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
-import { type Person, refused } from "../../things/test/kind-server.ts";
+import { type Person, refusalKey, refused } from "../../things/test/kind-server.ts";
 import { RecentFolders } from "../contract.ts";
-import { type SessionsServer, sessionsServer, WITH_MACHINES } from "./sessions.ts";
+import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "./sessions.ts";
 
 let s: SessionsServer;
 let device: MachineId;
 
 beforeEach(async () => {
-	s = await sessionsServer(context, WITH_MACHINES);
+	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS]);
 	const one = await s.n.host.get(OneThing, { kind: ThisDevice.name }, context);
 	device = ids.thing(await until(one.thing, (id) => id !== "", within("This device", context)), MachineV1);
 	one.release();
@@ -36,25 +36,22 @@ beforeEach(async () => {
 
 afterEach(() => s.close());
 
-/** Makes a session in Pi as `person` at folder `folder` on This device. */
-const make = (person: Person, folder: string) =>
+/** Makes a session in Pi as `person` at folder `folder` on This device, with `more` input. */
+const make = (person: Person, folder: string, more: object = {}) =>
 	s.n.things.makeWorkspace(
 		{
 			kind: SessionWorkspace.name,
 			workspace: s.n.pi,
 			name: folder,
-			input: { location: { machine: device, folder: ids.folder(folder) } },
+			input: { location: { machine: device, folder: ids.folder(folder) }, ...more },
 			by: { kind: "person", person: person.person },
 		},
 		context,
 	);
 
-/** A refusal's message key (`forbidden` only), else what failed. */
-function refusalKey(error: unknown): string {
-	if (!isChordError(error) || error.code !== "forbidden") return String(error);
-	// The details are the refusal's own: `{ message }` as the plugin built it (a message as data).
-	return String((error.details as { readonly message?: { readonly key?: string } } | undefined)?.message?.key);
-}
+/** Waits until `held`'s folders are `count` long (the session kind's `made` writes them after the make's commit). */
+const counted = (held: Reference<typeof RecentFolders>, count: number, ctx: Ctx<P4Principal>) =>
+	until(held.folders, (folders) => folders.length === count, within(`${count} recent folders`, ctx));
 
 /** Runs `fn` with `principal` holding `RecentFolders { machine }`. */
 function recent<T>(
@@ -71,13 +68,35 @@ describe("a person's recent folders", () => {
 		const bob = await s.n.person("Bob");
 		await make(ann, "/a");
 		await make(bob, "/b");
+		await recent(bob, device, (held, ctx) => counted(held, 1, ctx));
 		await recent(ann, device, async (held, ctx) => {
-			assert.deepEqual(held.folders.value, ["/a"]);
+			await counted(held, 1, ctx);
+			assert.deepEqual(held.folders.value, ["/a"], "Ann's own makes only");
 			await make(ann, "/c");
-			await until(held.folders, (folders) => folders.length === 2, within("the new make", ctx));
+			await counted(held, 2, ctx);
 			assert.deepEqual(held.folders.value, ["/c", "/a"]);
 		});
 		await recent(ann, ids.thing("box", MachineV1), async (held) => assert.deepEqual(held.folders.value, []));
+	});
+
+	// Astra, round 1: a refused make wrote its folder in the make's preparation, evicting a real one.
+	it("leave a refused make out: the maker's folders stay as they were", async () => {
+		const ann = await s.n.person("Ann");
+		const provider = ids.thing(
+			await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context),
+			ModelProviderV1,
+		);
+		for (const folder of ["/a", "/b", "/c", "/d", "/e"]) await make(ann, folder);
+		await refused(
+			make(ann, "/never-used", { model: { provider, model: ids.model("no-such-model"), thinking: "off" } }),
+			"forbidden",
+			"modelNotOffered",
+		);
+		await make(ann, "/f");
+		await recent(ann, device, async (held, ctx) => {
+			await until(held.folders, (folders) => folders[0] === "/f", within("the last make", ctx));
+			assert.deepEqual(held.folders.value, ["/f", "/e", "/d", "/c", "/b"], "the refused make's folder never kept");
+		});
 	});
 
 	it("are a person's only: never an agent's or the server's", async () => {
@@ -94,6 +113,7 @@ describe("a person's recent folders", () => {
 		const ann = await s.n.person("Ann");
 		await make(ann, "/a");
 		await recent(ann, device, async (held, ctx) => {
+			await counted(held, 1, ctx);
 			await s.n.reload();
 			await until(held.state, (state) => state.kind === "live", within("bound again", ctx));
 			assert.deepEqual(held.folders.value, ["/a"]);
