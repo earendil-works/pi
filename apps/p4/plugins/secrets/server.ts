@@ -15,7 +15,6 @@ import {
 	SecretRecords,
 	Secrets,
 	ServerRuntime,
-	ThingSecrets,
 	thingInterface,
 	thingServer,
 } from "@earendil-works/p4/v1/server";
@@ -30,8 +29,7 @@ const PUT_ATTEMPTS = 4;
 const CLEANUP_PAGE = 50;
 const RECOVERY_PAGE = 50;
 
-type ThingSecretStore = Reference<typeof ThingSecrets>;
-type SecretRecordStore = Pick<Reference<typeof SecretRecords>, "secrets" | "remove">;
+type SecretRecordStore = Reference<typeof SecretRecords>;
 type ValueStore = Reference<typeof EncryptedValueStore>;
 type BoundValue = Pick<ValueBinding, "token" | "thing">;
 
@@ -67,28 +65,10 @@ export default defineFacet((host) => {
 			},
 		};
 	});
-	host.serve(ThingSecrets, (_params, self) => {
-		const records = self.get(SecretRecords, {});
-		const values = self.get(EncryptedValueStore, {});
-		return {
-			secrets: records.secrets,
-			checkOwner: (args, ctx) => records.checkOwner(args, ctx),
-			reserve: (args, ctx) => records.reserve(args, ctx),
-			commit: (args, ctx) => records.commit(args, ctx),
-			pending: (args, ctx) => records.pending(args, ctx),
-			cancelPending: (args, ctx) => records.cancelPending(args, ctx),
-			isBound: (args, ctx) => records.isBound(args, ctx),
-			remove: (args, ctx) => records.remove(args, ctx),
-			retire: async ({ thing }, ctx) => {
-				await retireThingSecrets(records, values, thing, ctx);
-				return null;
-			},
-		};
-	});
 	host.serve(
 		Secrets,
 		(_params, self) => {
-			const things = self.get(ThingSecrets, {});
+			const things = self.get(SecretRecords, {});
 			const values = self.get(EncryptedValueStore, {});
 			const runtime = self.registry(ServerRuntime);
 			const custodian = new FileVaultCustodian(() => runtime.value.dataDir);
@@ -116,6 +96,10 @@ export default defineFacet((host) => {
 					if (binding !== undefined) await removeValue(things, values, binding, context);
 					return null;
 				},
+				retire: async ({ thing }, context) => {
+					await retireThingSecrets(things, values, thing, context);
+					return null;
+				},
 			};
 		},
 		{ untraced: true },
@@ -124,7 +108,7 @@ export default defineFacet((host) => {
 
 /** Ciphertext may outlive a failed put, but a Things row never points at a not-yet-written encrypted value. */
 async function put(
-	things: ThingSecretStore,
+	things: SecretRecordStore,
 	values: ValueStore,
 	custodian: FileVaultCustodian,
 	fileVault: () => ThingId,
@@ -187,7 +171,7 @@ async function put(
 }
 
 /** Removes abandoned writes before going live; Chord has sealed any previous Secrets attempt. */
-async function recoverWrites(things: ThingSecretStore, values: ValueStore, context: Context): Promise<void> {
+async function recoverWrites(things: SecretRecordStore, values: ValueStore, context: Context): Promise<void> {
 	for (;;) {
 		const pending = await things.pending({}, context);
 		if (pending === null) break;
@@ -208,7 +192,7 @@ async function recoverWrites(things: ThingSecretStore, values: ValueStore, conte
 
 /** Finds the Things row only when `token` belongs to `thing`; otherwise fails before any vault key lookup. */
 async function requiredBinding(
-	things: ThingSecretStore,
+	things: SecretRecordStore,
 	thing: ThingId,
 	token: string,
 	context: Context,
@@ -274,7 +258,7 @@ async function withVaultKey<T>(
 }
 
 /** One Thing's secret row by its opaque token. */
-async function bindingFor(things: ThingSecretStore, thing: ThingId, token: string, context: Context) {
+async function bindingFor(things: SecretRecordStore, thing: ThingId, token: string, context: Context) {
 	return (await things.secrets.one.page({ token, thing }, 1, context)).items[0];
 }
 

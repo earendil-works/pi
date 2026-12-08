@@ -35,7 +35,7 @@ import {
 	type Tx,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { checkValue, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { checkValue, Secrets as SecretsService, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ArchiveWrites } from "./archive.ts";
 import { archivedRows } from "./archived-lists.ts";
 import { openCaches } from "./caches.ts";
@@ -65,7 +65,6 @@ import {
 	ThingInterfaces,
 	ThingKinds,
 	ThingMarks,
-	ThingSecrets,
 	ThingsStore,
 	WorkspaceKinds,
 	type WorldFacts,
@@ -421,8 +420,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			retireThingSecrets: async (thing, ctx) => {
 				const found = await q.secrets.ofThing.page({ thing }, 1, ctx);
 				if (found.items.length === 0) return;
-				const records = await ctx.get(ThingSecrets, {});
-				await records.retire({ thing }, ctx);
+				const secrets = await ctx.get(SecretsService, {});
+				await secrets.retire({ thing }, ctx);
 			},
 			incarnation,
 		});

@@ -28,6 +28,8 @@ export const Secrets = secretsPlugin.local("secrets", {
 		replace: method(obj({ thing: ThingId, token: SecretToken, value: SecretBytes })),
 		/** Removes the value and its binding without a key lookup; safe to repeat. */
 		remove: method(obj({ thing: ThingId, token: SecretToken })),
+		/** Retires every secret controlled by a Thing after its kind's deleted hook, without a key lookup. */
+		retire: method(obj({ thing: ThingId })),
 	},
 });
 

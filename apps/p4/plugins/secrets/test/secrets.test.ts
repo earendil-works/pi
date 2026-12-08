@@ -25,9 +25,9 @@ import {
 import {
 	OneThing,
 	type ServerRuntime as Runtime,
+	SecretRecords,
 	Secrets,
 	ServerRuntime,
-	ThingSecrets,
 	thingServer,
 	workspaceServer,
 } from "@earendil-works/p4/v1/server";
@@ -138,7 +138,7 @@ async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] =
 	one.release();
 	const things = await running.host.get(ThingsStore, {}, context);
 	const secrets = await running.host.get(Secrets, {}, context);
-	const thingSecrets = await running.host.get(ThingSecrets, {}, context);
+	const thingSecrets = await running.host.get(SecretRecords, {}, context);
 	const values = await running.host.get(EncryptedValueStore, {}, context);
 	const pi = (await things.workspaces.children.page({ parent: ids.workspace("") }, 1, context)).items[0]!.workspace;
 	const parent = await things.makeWorkspace(
@@ -439,7 +439,7 @@ describe("Secrets operations", () => {
 		await making;
 
 		const next = await openAt(crashed);
-		const nextThingSecrets = await next.host.get(ThingSecrets, {}, context);
+		const nextThingSecrets = await next.host.get(SecretRecords, {}, context);
 		await eventually(
 			() => nextThingSecrets.secrets.ofThing.page({ thing }, 1, context),
 			(page) => page.items.length === 0,
@@ -1149,7 +1149,7 @@ describe("Secrets operations", () => {
 			(count) => count === 0,
 		);
 		const nextThings = await next.host.get(ThingsStore, {}, context);
-		const nextThingSecrets = await next.host.get(ThingSecrets, {}, context);
+		const nextThingSecrets = await next.host.get(SecretRecords, {}, context);
 		assert.equal((await nextThingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length, 0);
 		assert.equal(encryptedValueCount(next), 0);
 		assert.equal(probe.calls.length, calls, "resumed cleanup requested a vault key");

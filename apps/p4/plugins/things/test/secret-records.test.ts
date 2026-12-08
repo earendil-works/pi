@@ -10,7 +10,7 @@ import {
 	plugin,
 	type ThingId,
 } from "@earendil-works/p4/v1";
-import { SecretRecords, ThingSecrets, thingServer } from "@earendil-works/p4/v1/server";
+import { SecretRecords, thingServer } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../contract.server.ts";
 import { PendingMakesRun } from "../pending-makes.ts";
@@ -23,34 +23,8 @@ const testNames = plugin("test");
 
 const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 
-const TEST_SECRETS: PluginFacet<P4Principal> = {
-	name: "p4-test-secrets",
-	facet: defineFacet((host) =>
-		host.serve(ThingSecrets, (_params, self) => {
-			const records = self.get(SecretRecords, {});
-			return {
-				secrets: records.secrets,
-				checkOwner: (args, ctx) => records.checkOwner(args, ctx),
-				reserve: (args, ctx) => records.reserve(args, ctx),
-				commit: (args, ctx) => records.commit(args, ctx),
-				pending: (args, ctx) => records.pending(args, ctx),
-				cancelPending: (args, ctx) => records.cancelPending(args, ctx),
-				isBound: (args, ctx) => records.isBound(args, ctx),
-				remove: (args, ctx) => records.remove(args, ctx),
-				retire: async ({ thing }, ctx) => {
-					for (;;) {
-						const page = await records.secrets.ofThing.page({ thing }, 50, ctx);
-						if (page.items.length === 0) return null;
-						for (const row of page.items) await records.remove({ thing, token: row.token }, ctx);
-					}
-				},
-			};
-		}),
-	),
-};
-
 async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] = []) {
-	const running = await world(context, [TEST_SECRETS, ...more]);
+	const running = await world(context, more);
 	t.after(() => running.close(context));
 	const things = await running.host.get(ThingsStore, {}, context);
 	const secretRecords = await running.host.get(SecretRecords, {}, context);

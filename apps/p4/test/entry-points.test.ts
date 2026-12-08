@@ -315,7 +315,6 @@ describe("the entry points", () => {
 			"SignInProviders",
 			"SignIns",
 			"SignedOutPageScripts",
-			"ThingSecrets",
 			"Things",
 			"WorkerRunnerWraps",
 			"WorkerRunners",

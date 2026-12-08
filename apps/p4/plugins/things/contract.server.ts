@@ -4,10 +4,10 @@
 // ERNDL-1290; `OneThing`: a kind's seeded thing), `Gives` (what a workspace gives one caller, what every thing's admission
 // derives from), the registry the store hands its World to admissions through (`AccessHandles`, decision 84),
 // the kinds' and workspace kinds' data and their hooks (`ThingKinds`, `WorkspaceKinds`, `KindHooks`), the interfaces'
-// owner registrations (`ThingInterfaces`), Things-owned secret records and their Secrets integration (`SecretRecords`,
-// `ThingSecrets`), the sign-ins of removed persons (`SignOuts`), whether a
-// caller is an owner (`OwnerAccess`, behind `admitOwner`), and for kinds whose calls or streams name another thing
-// what a workspace gives a caller (`givesTo`) and a stream's hold on it (`abortWhen`, `abortWhenLost`).
+// owner registrations (`ThingInterfaces`), Things-owned secret records (`SecretRecords`), the sign-ins of removed
+// persons (`SignOuts`), whether a caller is an owner (`OwnerAccess`, behind `admitOwner`), and for kinds whose calls
+// or streams name another thing what a workspace gives a caller (`givesTo`) and a stream's hold on it (`abortWhen`,
+// `abortWhenLost`).
 
 import {
 	type AdmitSelf,
@@ -605,39 +605,26 @@ export const ThingsStore = thingsPlugin.local("store", {
 	},
 });
 
-const SECRET_RECORD_MEMBERS = {
-	secrets: queries(ThingSecretRow, SECRET_QUERIES),
-	/** Refuses unless `thing` can own a new secret. */
-	checkOwner: method(SECRET_OWNER_ARGS),
-	/** Persists pending metadata before encryption. */
-	reserve: method(ThingSecretRow, SecretReserveResult),
-	/** Promotes an exact pending write to its final record. */
-	commit: method(ThingSecretRow, SecretCommitResult),
-	/** Reads one pending write for startup recovery. */
-	pending: method(obj({}), union([ThingSecretRow, nul()])),
-	/** Releases one exact reservation. */
-	cancelPending: method(ThingSecretRow),
-	/** Checks whether this exact secret is bound after an ambiguous commit delivery. */
-	isBound: method(ThingSecretRow, bool()),
-	/** Removes one Thing's secret after its encrypted value is gone. */
-	remove: method(obj({ token: str(), thing: ThingId })),
-};
-
 /** The lifecycle records Things owns. Secret values never pass through this server-only facade. */
 export const SecretRecords = thingsPlugin.local("secret-records", {
 	version: 1,
 	params: {},
-	members: SECRET_RECORD_MEMBERS,
-});
-
-/** Secrets' integration over Things-owned records, including retirement after a Thing's `deleted` hook. */
-export const ThingSecrets = thingsPlugin.local("secrets", {
-	version: 1,
-	params: {},
 	members: {
-		...SECRET_RECORD_MEMBERS,
-		/** Retires every secret controlled by a Thing after its kind's `deleted` hook. */
-		retire: method(obj({ thing: ThingId })),
+		secrets: queries(ThingSecretRow, SECRET_QUERIES),
+		/** Refuses unless `thing` can own a new secret. */
+		checkOwner: method(SECRET_OWNER_ARGS),
+		/** Persists pending metadata before encryption. */
+		reserve: method(ThingSecretRow, SecretReserveResult),
+		/** Promotes an exact pending write to its final record. */
+		commit: method(ThingSecretRow, SecretCommitResult),
+		/** Reads one pending write for startup recovery. */
+		pending: method(obj({}), union([ThingSecretRow, nul()])),
+		/** Releases one exact reservation. */
+		cancelPending: method(ThingSecretRow),
+		/** Checks whether this exact secret is bound after an ambiguous commit delivery. */
+		isBound: method(ThingSecretRow, bool()),
+		/** Removes one Thing's secret after its encrypted value is gone. */
+		remove: method(obj({ token: str(), thing: ThingId })),
 	},
 });
 
