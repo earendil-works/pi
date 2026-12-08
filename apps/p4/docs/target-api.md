@@ -3149,8 +3149,10 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   coordinates concurrent replacements.
 - **Providers cross the boundary safely:** a model provider serializes its adopted credential into a temporary byte
   buffer, puts it in Secrets, clears the buffer, and stores only the opaque token and safe account metadata.
-  Signing in again commits a new token and its metadata together, then removes the displaced secret. Interrupted
-  writes or cleanup can retain unused secrets until the owning thing is retired. A refresh replaces its leased secret;
+  Signing in again commits a new token and its metadata together, then removes the displaced secret. A model
+  provider Thing owns only its credentials. Before its store goes live, Providers waits for earlier Things
+  transactions and removes any committed secret of a recorded provider that it no longer selects. This needs no
+  vault key; a cleanup failure delays activation. A refresh replaces its leased secret;
   metadata and lease updates apply only while that token is selected. An interruption between rotation and metadata
   can leave the previous model list until a successful rotation or sign-in. The public provider row exposes no token.
 - **Agents never get the stored value:** a worker cannot hold `Secrets`. Provider server code resolves the credential
