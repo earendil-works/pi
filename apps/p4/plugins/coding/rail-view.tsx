@@ -19,6 +19,7 @@ import { useState } from "react";
 import { messages } from "./messages.ts";
 import styles from "./rail.module.css";
 import type { RailModel } from "./rail-model.ts";
+import { useNewSession } from "./start.tsx";
 
 /** The rail over `model` (see the file's head). */
 export function RailViewImpl({ model }: { readonly model: RailModel }) {
@@ -29,6 +30,7 @@ export function RailViewImpl({ model }: { readonly model: RailModel }) {
 	const touch = narrow ? styles.touch : undefined;
 	// Whether the add sheet is open at the root.
 	const [adding, setAdding] = useState(false);
+	const newSession = useNewSession();
 	return (
 		<nav aria-label={t("rail")} className={styles.rail} data-coding-rail={model.root}>
 			<div className={styles.top}>
@@ -85,7 +87,13 @@ export function RailViewImpl({ model }: { readonly model: RailModel }) {
 				</section>
 			))}
 			{adding ? (
-				<AddThing onAdded={() => setAdding(false)} onClose={() => setAdding(false)} opens workspace={model.root} />
+				<AddThing
+					instead={newSession}
+					onAdded={() => setAdding(false)}
+					onClose={() => setAdding(false)}
+					opens
+					workspace={model.root}
+				/>
 			) : null}
 		</nav>
 	);

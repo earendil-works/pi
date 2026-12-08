@@ -1,5 +1,5 @@
-// Where one new session works (`StartLocationPicker`, `/v1/web`; the coding app's start composer): its words as a pill
-// ("📁 /home/you/pi · This device", "📁 A new folder for each session · This device") opening the one location
+// Where one new session works (`StartLocationPicker`, `/v1/web`; the coding app's start composer): its words as a
+// button ("📁 /home/you/pi · This device", "📁 A new folder for each session · This device") opening the one location
 // field (`location-field.tsx`, the session defaults' own) in a popover on a desktop, a sheet on a phone (Back closes
 // it first); Use hands the location on, for this session's make only (the Defaults stay as they are).
 

@@ -24,16 +24,6 @@
 	justify-content: flex-end;
 }
 
-/* The caller's items at the start of the field's bottom row (`ComposerProps.controls`): Send stays at its end. */
-.controlsStart {
-	display: flex;
-	flex: 1;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	min-inline-size: 0;
-}
-
 /*
  * A quote chip's lead: "Quote:" in a narrow composer (`.panel`), where "Quoted response:" would take half the chip. The
  * long lead stays in the accessibility tree, hidden only visually.

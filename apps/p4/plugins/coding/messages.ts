@@ -15,6 +15,8 @@ export const messages = codingPlugin.messages({
 		pick: "Pick a project or a session",
 		whatToDo: "What do you want to do?",
 		inPlace: (place: string) => `in ${place}`,
+		whereTitle: "Where the session is made",
+		findPlace: "Find a place",
 		sessionName: "Session",
 		cantStartHere: "A session can't be started here.",
 		chooseModelFirst: "Choose a model first.",

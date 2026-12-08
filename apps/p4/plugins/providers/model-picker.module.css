@@ -61,29 +61,13 @@
 	inline-size: auto;
 }
 
-/* Pills (a start composer's bottom row): small, rounded, on a quiet fill; the model by its name alone. */
-.picker[data-providers-variant="pill"] .model,
-.picker[data-providers-variant="pill"] .thinking {
-	border-radius: var(--semantic-dimension-radius-full);
-	background: var(--semantic-color-background-fill-ghost-neutral-hover);
-	font: var(--semantic-typography-ui-secondary);
-}
-
-.picker[data-providers-variant="pill"] .thinking {
-	color: var(--semantic-color-text-secondary);
-}
-
-.picker[data-providers-variant="pill"] .modelProvider {
-	display: none;
-}
-
 /*
  * A phone's touch targets: each trigger at least the page's minimum tall and wide (page.md, "Phone and desktop"), so a
  * short level ("off") is no narrower.
  */
 @media (width < 48rem) {
-	.picker[data-providers-picker="pick"]:not([data-providers-variant="pill"]) .model,
-	.picker[data-providers-picker="pick"]:not([data-providers-variant="pill"]) .thinking {
+	.picker[data-providers-picker="pick"] .model,
+	.picker[data-providers-picker="pick"] .thinking {
 		min-block-size: var(--semantic-dimension-size-x-large);
 		min-inline-size: var(--semantic-dimension-size-x-large);
 	}

@@ -1,23 +1,34 @@
-// The coding app's start (ERNDL-1275): the main area when the address ends at the rail's root with no other focus, at
-// both widths: the app's one header row (on a phone ☰, the root's name with ▾ for the chrome's sheet, its gear, the
-// chrome's menu; on a desktop the name and the gear), then the start composer at the root (`start-composer.tsx`). The
-// gear opens the root's settings sheet over it.
+// The coding app's start (ERNDL-1275): the main area when the address ends at the rail's root with no other focus, or
+// when "new session" asked for it at a place (`StartOpener`, the piece `~new/<workspace>`), at both widths: the app's
+// one header row (on a phone ☰, the place's name with ▾ for the chrome's sheet, its gear, the chrome's menu; on a
+// desktop the name and the gear), then the start composer with its Where preset to the place (`start-composer.tsx`),
+// the rail's root the top of the places Where offers. The gear opens the place's settings sheet over it.
 
 import { Heading } from "@earendil-works/elanor-react";
-import type { WorkspaceId } from "@earendil-works/p4/v1";
+import { SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
 import { ChromeMenu, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { createContext, useContext, useMemo } from "react";
 import { RailButton } from "./app-frame.tsx";
 import styles from "./coding.module.css";
 import { SettingsGear } from "./settings-gear.tsx";
 import { StartComposer } from "./start-composer.tsx";
 
-/** The start screen of the app rooted at `root`. */
-export function Start({ root }: { readonly root: WorkspaceId }) {
+/** Opens the start screen with its Where preset to a place: "new session" anywhere in the app. */
+export const StartOpener = createContext<(place: WorkspaceId) => void>(() => {});
+
+/** The add sheet's `instead` for a session: its pick opens the start screen at the sheet's place, no make form. */
+export function useNewSession() {
+	const open = useContext(StartOpener);
+	return useMemo(() => ({ kind: SessionWorkspace.name, choose: open }), [open]);
+}
+
+/** The start screen, its Where preset to `place`. */
+export function Start({ place }: { readonly place: WorkspaceId }) {
 	return (
 		<div className={styles.screen} data-coding-start="">
-			<PlaceHeader workspace={root} />
+			<PlaceHeader workspace={place} />
 			<div className={styles.hosted}>
-				<StartComposer place={root} />
+				<StartComposer place={place} />
 			</div>
 		</div>
 	);

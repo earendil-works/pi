@@ -1,15 +1,17 @@
-// The coding app's start at a place (target §20; Mario, 2026-12-08: "p2 shows 'what do you want to do' and lets me type
-// a message which starts a new session"): one block centred in the main area (at most 620 px wide): the Pi mark, "What
-// do you want to do?" and "in <place>" under it, the first-login ask while no model reaches a new session there, and
-// the composer of a session not made yet (its draft the place's own). In the composer's bottom row, as pills, what the
-// new session starts with: its model and thinking level (the picker over the models a new session there gets,
-// prefilled from the nearest Defaults the person reads, else the first model the nearest provider offers) and, when a
-// folder is set, where it works (the sessions plugin's `StartLocationPicker`, starting from the Defaults' location; a
-// pick is this session's only); Send at its end, nothing under it. Send makes the session at the place as the add sheet
-// makes one (the session kind's make with the model and
-// the privacy the Defaults give, named by the kind's default until sessions are named from their first message), then
-// sends the message as its first input through the new session's conversation, and opens the session in the app (a
-// push: Back returns to the start). A failed make or send gives the message back to the field with its reason.
+// The coding app's start (target §20; Mario, 2026-12-08: "p2 shows 'what do you want to do' and lets me type a message
+// which starts a new session"; the start screen mock 2): one block centred in the main area (at most 620 px wide): the
+// Pi mark, "What do you want to do?" and "in <place>" under it, the first-login ask while no model reaches a new
+// session there, and the session composer's own layout: the field (its draft the screen's own) and its footer with what
+// the new session starts with: its model and thinking level (the model picker, as in a session: the models a new
+// session there gets, prefilled from the nearest Defaults the person reads, else the first model the nearest provider
+// offers), Where (`PlacePicker`: the place it is made in, preset to the screen's place, any place at or below the
+// rail's root), and, when a folder is set, its machine and folder (the sessions plugin's `StartLocationPicker`,
+// starting from the Defaults in effect at the chosen place, again from them when the place changes; a pick is this
+// session's only). Nothing under it. Send makes the session in the chosen place as the session kind's make does (the
+// model, the privacy the Defaults there give, the location; named by the kind's default until sessions are named from
+// their first message), then sends the message as its first input through the new session's conversation, and opens the
+// session in the app (a push: Back returns to the start). A failed make or send gives the message back to the field
+// with its reason.
 
 import { Heading, Text } from "@earendil-works/elanor-react";
 import {
@@ -44,6 +46,8 @@ import { useEffect, useRef, useState } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 import { PiMark } from "./pi-mark.tsx";
+import { PlacePicker } from "./place-picker.tsx";
+import { useRail } from "./rail-data.tsx";
 
 /** A first message on its way into a session just made: its parts, the context of its send, and its outcome. */
 type FirstMessage = {
@@ -53,20 +57,25 @@ type FirstMessage = {
 	readonly done: (outcome: { readonly ok: true } | { readonly ok: false; readonly error: unknown }) => void;
 };
 
-/** The start composer at `place` (see the file's head). */
+/** The start composer, its Where preset to `place` (see the file's head). */
 export function StartComposer({ place }: { readonly place: WorkspaceId }) {
 	const { t } = useMessages(messages);
-	const held = useWorkspace(place);
+	const { root } = useRail();
+	// Where the session is made: the screen's place until the person picks another.
+	const [where, setWhere] = useState(place);
+	const held = useWorkspace(where);
 	const ref = held.kind === "ready" ? held.ref : undefined;
 	const info = useWatch(ref?.info);
-	const models = useNewSessionModels(place);
-	const { defaults, known } = useNearestDefaults(place);
+	const models = useNewSessionModels(where);
+	const { defaults, known } = useNearestDefaults(where);
 	// Untouched, the model shows the nearest readable Defaults' one, else the first one the nearest provider offers, and
 	// that is what the make sends.
 	const [model, setModel] = useState<ModelChoice | null | undefined>(undefined);
 	const shownModel = model === undefined ? (defaults?.model ?? firstOffered(models)) : model;
-	// Where it works: the Defaults' location until the person picks one for this session.
-	const [location, setLocation] = useState<Location | null | undefined>(undefined);
+	// Where it works: the location in effect at the chosen place (its Defaults') until the person picks one for this
+	// session there; another place starts again from its own.
+	const [picked, setPicked] = useState<{ readonly at: WorkspaceId; readonly location: Location | null }>();
+	const location = picked?.at === where ? picked.location : undefined;
 	const [first, setFirst] = useState<FirstMessage | undefined>(undefined);
 	const make = withTicks(ref, "make");
 	const send = async (parts: readonly SendPart[], context: Context) => {
@@ -92,15 +101,21 @@ export function StartComposer({ place }: { readonly place: WorkspaceId }) {
 		);
 		if (!outcome.ok) throw outcome.error;
 	};
-	// No folder set: no pill (the session gets a folder of its own; the machine's home becomes the default, ERNDL-1598).
+	// No folder set: no picker (the session gets a folder of its own; the machine's home becomes the default,
+	// ERNDL-1598).
 	const shownLocation = location === undefined ? defaults?.location : location;
-	const pills = (
-		<>
-			<ModelPicker addProvidersAt={place} models={models} onChange={setModel} value={shownModel} variant="pill" />
+	const footer = (
+		<span className={styles.startFooter}>
+			<ModelPicker addProvidersAt={where} models={models} onChange={setModel} value={shownModel} variant="ghost" />
+			<PlacePicker onChange={setWhere} root={root} value={where} />
 			{shownLocation === undefined || shownLocation === null ? null : (
-				<StartLocationPicker onChange={setLocation} value={shownLocation} workspace={place} />
+				<StartLocationPicker
+					onChange={(next) => setPicked({ at: where, location: next })}
+					value={shownLocation}
+					workspace={where}
+				/>
 			)}
-		</>
+		</span>
 	);
 	return (
 		<div className={styles.startComposer} data-coding-start-composer={place}>
@@ -109,8 +124,8 @@ export function StartComposer({ place }: { readonly place: WorkspaceId }) {
 				<Heading level={2}>{t("whatToDo")}</Heading>
 				<Text className={styles.quiet}>{info === undefined ? "" : t("inPlace", info.name)}</Text>
 			</div>
-			<FirstLogin workspace={place} />
-			<Composer controls={pills} draft={`start/${place}`} send={send} where={{ workspace: place }} />
+			<FirstLogin workspace={where} />
+			<Composer draft={`start/${place}`} footer={footer} send={send} where={{ workspace: where }} />
 			{first === undefined ? null : (
 				<FirstSend first={first} key={first.session} onEnd={() => setFirst(undefined)} />
 			)}

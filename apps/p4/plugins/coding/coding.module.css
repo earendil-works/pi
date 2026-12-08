@@ -245,6 +245,31 @@
 	text-align: center;
 }
 
+.startFooter {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
 .quiet {
 	color: var(--semantic-color-text-secondary);
+}
+
+/* The start screen's Where: its trigger in the model picker's text colour (a picker, not a link) */
+.startFooter .whereTrigger {
+	color: var(--semantic-color-text-primary);
+}
+
+/* The start screen's Where: its popover's width, and room for the search field's focus ring. */
+.wherePopup {
+	inline-size: min(22rem, 90vw);
+	max-block-size: min(28rem, 70vh);
+	overflow: auto;
+	padding: var(--semantic-dimension-space-padding-x-small);
+}
+
+.whereSearch {
+	padding: var(--semantic-dimension-border-width-focus-halo);
 }

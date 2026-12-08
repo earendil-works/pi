@@ -27,6 +27,7 @@ import { messages } from "./messages.ts";
 import styles from "./rail.module.css";
 import { RowActions, RowMenuModel } from "./rail-menu.tsx";
 import type { RailModel, RowLook } from "./rail-model.ts";
+import { useNewSession } from "./start.tsx";
 
 /** One rail row over `model` (see the file's head). */
 export function RailRowViewImpl({ row, model }: { readonly row: RailRow; readonly model: RailModel }) {
@@ -87,6 +88,7 @@ const RowLine = memo(function RowLine({
 	const narrow = useNarrowViewport();
 	const linkHref = useLinkHref();
 	const [adding, setAdding] = useState(false);
+	const newSession = useNewSession();
 	if (row.kind === "workspace" && row.presence.kind === "inert")
 		return (
 			<span className={styles.inert} data-coding-inert={row.workspace}>
@@ -143,6 +145,7 @@ const RowLine = memo(function RowLine({
 			{/* The sheet sits beside the row, not in it: its events never reach the row's menu triggers. */}
 			{adding && row.kind === "workspace" ? (
 				<AddThing
+					instead={newSession}
 					onAdded={() => setAdding(false)}
 					onClose={() => setAdding(false)}
 					opens

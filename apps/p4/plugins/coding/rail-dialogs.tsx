@@ -8,13 +8,17 @@ import { AddThing, ManageDialog, MoveDialog, useMessages } from "@earendil-works
 import { messages } from "./messages.ts";
 import { ConfirmDialog, NameDialog } from "./name-and-confirm.tsx";
 import type { RailDialog } from "./rail-model.ts";
+import { useNewSession } from "./start.tsx";
 
 /** The dialog `dialog` (see the file's head); `onClose` once it ended. */
 export function RailDialogView({ dialog, onClose }: { readonly dialog: RailDialog; readonly onClose: () => void }) {
 	const { t } = useMessages(messages);
+	const newSession = useNewSession();
 	switch (dialog.kind) {
 		case "new":
-			return <AddThing onAdded={onClose} onClose={onClose} opens workspace={dialog.workspace} />;
+			return (
+				<AddThing instead={newSession} onAdded={onClose} onClose={onClose} opens workspace={dialog.workspace} />
+			);
 		case "rename":
 			return <NameDialog initial={dialog.name} onClose={onClose} onSave={dialog.rename} />;
 		case "remove":

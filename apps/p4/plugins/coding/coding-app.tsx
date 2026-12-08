@@ -8,7 +8,9 @@
 // app's piece. With its piece `~settings` (`app-route.ts`) the settings sheet of the focused level (the rail's root at
 // the start), which every gear inside the app opens, is drawn over the main area, the focus kept behind it; a thing's
 // gear (one with a view of its own) shows its Settings face in the main area instead, in the app (Back returns to its
-// view); with `~side/<part>`, a session's side pane on that entry (any other focus falls back to the main area).
+// view); with `~new/<workspace>`, the start screen with its Where preset there (every "new session" in the app: the
+// add sheet's Session row opens it, `StartOpener`); with `~side/<part>`, a session's side pane on that entry (any other
+// focus falls back to the main area).
 
 import type { KindName, PathRow } from "@earendil-works/p4/v1";
 import { SessionWorkspace, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -39,7 +41,7 @@ import { SessionMarks } from "./session-rows.tsx";
 import { useSettingsModel } from "./settings-data.tsx";
 import { SettingsGear, SettingsOpener } from "./settings-gear.tsx";
 import { type SideWidth, useSideWidth } from "./side-width.ts";
-import { PlaceHeader, Start } from "./start.tsx";
+import { PlaceHeader, Start, StartOpener } from "./start.tsx";
 
 /** The coding app: its frame with the rail and the main area by focus (see the file's head). */
 export function CodingAppView({ root, path, focus, route }: AppProps<CodingRoute>) {
@@ -82,17 +84,19 @@ function Frame({
 				<SettingsOpener.Provider
 					value={(section) => route.go(section === undefined ? SETTINGS_LIST : { kind: "settings", section })}
 				>
-					<AppFrame rail={<Rail />}>
-						<Focus
-							focus={focus}
-							root={railRoot}
-							route={route}
-							sessionFocus={sessionFocus}
-							sideWidth={sideWidth}
-						/>
-					</AppFrame>
-					{/* Beside the frame, not in its main area: a phone's start draws the rail in the main area's place. */}
-					<SettingsOver focus={focus} path={path} root={railRoot} route={route} />
+					<StartOpener.Provider value={(place) => route.go({ kind: "start", place })}>
+						<AppFrame rail={<Rail />}>
+							<Focus
+								focus={focus}
+								root={railRoot}
+								route={route}
+								sessionFocus={sessionFocus}
+								sideWidth={sideWidth}
+							/>
+						</AppFrame>
+						{/* Beside the frame, not in its main area (a phone's start draws the rail there). */}
+						<SettingsOver focus={focus} path={path} root={railRoot} route={route} />
+					</StartOpener.Provider>
 				</SettingsOpener.Provider>
 			</SessionMarks.Provider>
 		</RailProvider>
@@ -148,7 +152,9 @@ function Focus({
 	readonly sessionFocus: boolean;
 	readonly sideWidth: SideWidth;
 }) {
-	if (focus === null) return <Start root={root} />;
+	// The start screen asked for ("New session" anywhere in the app), with its Where preset; else the app's own start.
+	if (route.value.kind === "start") return <Start key={route.value.place} place={route.value.place} />;
+	if (focus === null) return <Start place={root} />;
 	// A session draws in the app's own frame.
 	if (focus.kind === "workspace" && sessionFocus)
 		return (

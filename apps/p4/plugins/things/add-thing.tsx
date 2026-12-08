@@ -8,7 +8,8 @@
 // (`MakeProps`: the sheet's name field inside it, one Make; an override kind's form gets the thing it overrides) or,
 // for a kind without one, the name and Make; its back control returns to where it was picked (the list, "All kinds",
 // or the interface's step, its heading), or with `start` (opened on one kind's form: "+ New"'s menu, Override here)
-// closes the sheet. Done, with `opens` what was
+// closes the sheet. A kind the caller does otherwise (`instead`: the coding app's Session opens its start screen) does
+// that when picked, no make step. Done, with `opens` what was
 // made opens through the view host while the sheet is open (the page takes the sheet's entry, so Back lands where the
 // person was; a make answered after Back opens nothing), then `onAdded` gets it; without, the sheet closes and
 // `onAdded` gets it. The maker is Admin of what they made.
@@ -56,11 +57,15 @@ import { headingOf, InterfaceHeadings, PluginTitles, ThingPages, WorkspacePages 
 /** What the sheet starts on: one kind's make form, and the thing it overrides (Override here). */
 export type AddStart = { readonly kind: KindName; readonly overrides?: ThingId };
 
+/** A kind whose pick does `choose` at the sheet's place instead of its make step (the coding app's Session). */
+export type AddInstead = { readonly kind: KindName; readonly choose: (workspace: WorkspaceId) => void };
+
 /** The add sheet of `workspace` (see the file's head). */
 export function AddThing({
 	workspace,
 	kind,
 	start,
+	instead,
 	opens,
 	onAdded,
 	onClose,
@@ -68,6 +73,7 @@ export function AddThing({
 	readonly workspace: WorkspaceId;
 	readonly kind?: ListKind;
 	readonly start?: AddStart;
+	readonly instead?: AddInstead;
 	readonly opens?: boolean;
 	readonly onAdded: (added: Added) => void;
 	readonly onClose: () => void;
@@ -110,6 +116,7 @@ export function AddThing({
 					>
 						<Steps
 							close={sheet.close}
+							instead={instead}
 							kind={kind}
 							offers={offers}
 							onAdded={added}
@@ -132,6 +139,7 @@ function Steps({
 	kind,
 	offers,
 	start,
+	instead,
 	close,
 	onAdded,
 }: {
@@ -139,6 +147,7 @@ function Steps({
 	readonly kind: ListKind | undefined;
 	readonly offers: readonly Offer[] | undefined;
 	readonly start: AddStart | undefined;
+	readonly instead: AddInstead | undefined;
 	readonly close: () => void;
 	readonly onAdded: (added: Added) => void;
 }) {
@@ -148,6 +157,8 @@ function Steps({
 	// The kind being made, kept as it was chosen: a `makes` that drops it meanwhile (another page made the one override
 	// thing here first) leaves the form and the make's refusal in place.
 	const [chosen, setChosen] = useState<Offer | undefined>(undefined);
+	// A pick: the kind's make step, or what the caller does instead (the page takes the sheet's entry if it navigates).
+	const choose = (offer: Offer) => (offer.kind === instead?.kind ? instead.choose(workspace) : setChosen(offer));
 	// The interface row picked in More, its kinds the step shown (and the one a make step's back returns to).
 	const [group, setGroup] = useState<Extract<ThingChoice, { readonly kind: "interface" }> | undefined>(undefined);
 	// The search's words, kept across the steps.
@@ -184,12 +195,12 @@ function Steps({
 		);
 	// Not offered yet (`makes` and the kinds view come a moment after the sheet), or not to this reader here.
 	if (start !== undefined) return offers === undefined ? null : <p className={styles.faded}>{t("notOffered")}</p>;
-	if (group !== undefined) return <GroupStep back={() => setGroup(undefined)} group={group} onChoose={setChosen} />;
+	if (group !== undefined) return <GroupStep back={() => setGroup(undefined)} group={group} onChoose={choose} />;
 	return (
 		<Choices
 			kind={kind}
 			offers={offers}
-			onChoose={setChosen}
+			onChoose={choose}
 			onGroup={setGroup}
 			query={query}
 			setQuery={setQuery}
