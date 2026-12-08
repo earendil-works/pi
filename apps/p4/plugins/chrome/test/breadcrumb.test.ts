@@ -1,9 +1,10 @@
 // The breadcrumb (`breadcrumb.tsx`) in a browser: the address's path rows from Pi, each workspace the reader is present
 // in a button to its address, an inert one (above the reader's presence) named but never a button; while an app draws,
-// a crumb names the app the move goes to (`appOfMove`: the app its path picks through Opens with, else the app kept),
-// one push, Back returning, while the switcher's pick keeps the app it names whatever the place opens with; a person's
-// or a thing's page ends with its name; none at home; a deep chain of long names truncates each crumb on its own, every
-// one visible and clickable. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// a crumb names the app the move goes to (`appOfMove`: the app the rows below the app's root, none: Pi, pick through
+// Opens with, else the app kept), one push, Back returning, while the switcher's pick keeps the app it names whatever
+// the place opens with; a person's or a thing's page ends with its name; none at home; a deep chain of long names
+// truncates each crumb on its own, every one visible and clickable. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -24,8 +25,9 @@ describe("the breadcrumb", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	// ERNDL-1550: Opens with wins on moves inside any app.
-	it("goes to the app a crumb's path picks, else keeps the app, one push each, Back returning", async () => {
+	// ERNDL-1550 (Mario's rule): an app a place opens with hands over to the app the next place opens with; an app picked
+	// from the switcher stays until another is picked.
+	it("hands an app a place opens with over to the crumb's place's app, keeps a picked one, one push each, Back returning", async () => {
 		await chromePage("anna", async (page, tree, writes) => {
 			const { pi, A, N, M } = tree;
 			// Beside A a plain workspace Anna is in, with a child: nothing on their path opens with an app.
@@ -36,21 +38,21 @@ describe("the breadcrumb", { skip: BROWSER_SKIP }, () => {
 			await page.open(pathTo([pi, A, N, M], "?app=p4-test-app.nested"));
 			await page.browser.wait(`${CRUMBS} === "(Pi) / App / Nested / Inner"`);
 			const moves = (await historyMoves(page)).length;
-			// N picks the nested app itself: it stays.
+			// N is the nested app's root (its Opens with): it stays.
 			await page.browser.click(`[data-crumbs] [data-crumb="${N}"]`);
 			await at(page, pathTo([pi, A, N], "?app=p4-test-app.nested"));
-			// Above N, A picks its own app: the crumb names it.
+			// A opens with the test app: the nested app (N's Opens with) hands over to it.
 			await page.browser.click(`[data-crumbs] [data-crumb="${A}"]`);
 			await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
 			await page.browser.wait(`document.querySelector('[data-app="p4-test-app.app"]') !== null`);
 			assert.deepEqual((await historyMoves(page)).slice(moves), ["pushState", "pushState"]);
 			await page.browser.back();
 			await at(page, pathTo([pi, A, N], "?app=p4-test-app.nested"));
-			// A global app on M goes to the app A opens with too: Opens with wins inside any app.
+			// The global app picked on M (no root) stays, though A opens with the test app.
 			await page.open(pathTo([pi, A, N, M], "?app=p4-test-app.global"));
 			await page.browser.wait(`${CRUMBS} === "(Pi) / App / Nested / Inner"`);
 			await page.browser.click(`[data-crumbs] [data-crumb="${A}"]`);
-			await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
+			await at(page, pathTo([pi, A], "?app=p4-test-app.global"));
 			// Where nothing on the path opens with an app, the crumb keeps the app.
 			await page.open(pathTo([pi, plain, child], "?app=p4-test-app.global"));
 			await page.browser.wait(`${CRUMBS} === "(Pi) / Plain / Plain child"`);

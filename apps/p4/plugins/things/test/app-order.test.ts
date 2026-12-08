@@ -3,10 +3,10 @@
 // deepest row whose Opens with names a registered app, holding below (an inert row counting), an Opens with naming an
 // unregistered app passed over and a view Opens with never drawing, rooted at the top of the run naming it (a view or
 // an unregistered app passes, another registered app ends it). `?app=`'s root: that run's top where the path picks the
-// same app, else none. Where a move from an app goes (`appOfMove`): the app the target's path picks, else the app it
-// leaves; which rows it counts (the whole path) in one block. Home: `?app=` where registered, the install's default
-// where registered, the first app, else none; loading while the apps, or (with no registered `?app=`) the install's
-// default, are.
+// same app, else none. Where a move from an app goes (`appOfMove`): an app picked from the switcher (no root) stays; an
+// app a place opens with hands over to the app the target's path picks, else stays. Home: `?app=` where
+// registered, the install's default where registered, the first app, else none; loading while the apps, or (with no
+// registered `?app=`) the install's default, are.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -142,38 +142,41 @@ describe("which app draws a target", () => {
 });
 
 describe("where a move from an app goes", () => {
-	it("stays in the app where no place on the path picks one", () => {
-		assert.equal(appOfMove(ADMIN, [row("pi", PI), row("f", PLAIN)], APPS), ADMIN);
-		assert.equal(appOfMove(ADMIN, [row("pi", PI), opening(row("f", PLAIN), "p4.notes.notes", "view")], APPS), ADMIN);
-		assert.equal(appOfMove(ADMIN, [row("pi", PI), opening(row("f", PLAIN), "gone.app")], APPS), ADMIN);
+	const S2 = row("s2", SESSION);
+	const BLOG_BOARD = opening(row("blog", PLAIN), "acme.board.app");
+	const PI_CODING = opening(row("pi", PI), "p4.coding.app");
+	const PI_ADMIN = opening(row("pi", PI), "p4.admin.app");
+	const PICKED = null;
+
+	// Mario's rule (D924): an app picked from the switcher (no root) stays until another is picked; an app a place opens
+	// with (a root) hands over to the app the next place opens with.
+	it("Super Admin picked at Family, crumb Pi (Pi opens with the coding app): Super Admin stays", () => {
+		assert.equal(appOfMove(ADMIN, PICKED, [PI_CODING], APPS), ADMIN);
 	});
 
-	it("stays where the path picks the same app", () => {
-		assert.equal(appOfMove(CODING, PATH, APPS), CODING);
-		assert.equal(appOfMove(BOARD, BLOG, APPS), BOARD);
+	it("Coding picked while Pi opens with Super Admin, a rail click: Coding stays", () => {
+		assert.equal(appOfMove(CODING, PICKED, [PI_ADMIN, row("p3", PROJECT)], APPS), CODING);
 	});
 
-	it("goes to the app the path picks: blog's Board from the coding app, Pi's coding app from Board", () => {
-		assert.equal(appOfMove(CODING, BLOG.slice(0, 2), APPS), BOARD);
-		assert.equal(appOfMove(BOARD, BLOG.slice(0, 1), APPS), CODING);
+	it("Coding through Pi's Opens with, a click on blog (it opens with Board): Board", () => {
+		assert.equal(appOfMove(CODING, ids.workspace("pi"), [PI_CODING, BLOG_BOARD], APPS), BOARD);
 	});
 
-	// Which rows a move counts (Mario's open question, D924: (b), the whole path, decided; (a), only the rows below the
-	// root of the app it leaves, recommended). Every case that tells (a) and (b) apart is here.
-	describe("which rows it counts: the whole path", () => {
-		it("a place above the app's root opening with another app takes the move there", () => {
-			// Pi opens with Super Admin; the coding app picked from the switcher at Pi (its root none, its rail at Pi).
-			const piAdmin = [opening(row("pi", PI), "p4.admin.app"), row("p3", PROJECT), row("s", SESSION)];
-			assert.equal(appOfMove(CODING, piAdmin, APPS), ADMIN);
-			assert.equal(appOfMove(CODING, piAdmin.slice(0, 2), APPS), ADMIN);
-		});
+	it("Board through blog's Opens with, crumb Pi (it opens with the coding app): Coding, no \"can't show\"", () => {
+		assert.equal(appOfMove(BOARD, ids.workspace("blog"), [PI_CODING], APPS), CODING);
+	});
 
-		it("an inert row's Opens with counts", () => {
-			assert.equal(
-				appOfMove(CODING, [opening(row("pi", PI, false), "acme.board.app"), row("f", PLAIN)], APPS),
-				BOARD,
-			);
-		});
+	it("Coding picked at blog/S, its sibling S2: Coding stays", () => {
+		assert.equal(appOfMove(CODING, PICKED, [row("pi", PI), BLOG_BOARD, S2], APPS), CODING);
+	});
+
+	it("an app a place opens with stays where nothing on the path picks one (a view and an unregistered app pass)", () => {
+		const path = [
+			row("pi", PI),
+			opening(row("f", PLAIN), "p4.notes.notes", "view"),
+			opening(row("g", PLAIN), "gone.app"),
+		];
+		assert.equal(appOfMove(CODING, ids.workspace("pi"), path, APPS), CODING);
 	});
 });
 

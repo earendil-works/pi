@@ -3,10 +3,11 @@
 // apart; loading), sections (by `order`, ties in plugin order; Places left out with the tree hidden), the switches,
 // folds, looks, links under Opens with and their `href` under the link base (the base's `appOfMove` over the row's levels: a place opening with another app
 // links there with its icon, the rows below it too, a nested place opening with the coding app again links back, a view
-// Opens with and an unregistered app give the coding app, the rows counted start at the rail's root), the menu table
-// row by row (each item offered and not by its tick, Hide never on a shown override thing, Show on a hidden one,
-// nothing on an inert row, the root's own items, the plugins' items by order and `appliesTo`), `newIn` and
-// `settingsOf`, the blank rail, and its caches letting go of what the frame lets go of (GC).
+// Opens with and an unregistered app give the coding app, the walk stops at the rail's root; picked from the switcher,
+// every row stays in the coding app), the menu table row by row (each item offered and not by its tick, Hide never on a
+// shown override thing, Show on a hidden one, nothing on an inert row, the root's own items, the plugins' items by
+// order and `appliesTo`), `newIn` and `settingsOf`, the blank rail, and its caches letting go of what the frame lets go
+// of (GC).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -267,19 +268,27 @@ describe("the rail model's links under Opens with", () => {
 		}
 	});
 
-	it("the rows a link counts start at the rail's root: an app named above it isn't read", () => {
+	it("the walk stops at the rail's root: an app named above it isn't read", () => {
 		const fixture = railFixtures.tree();
 		const levels = new Map(fixture.inputs.levels);
 		levels.set(RAIL.project, { ...levels.get(RAIL.project)!, opensWith: { kind: "app", app: APPS.board } });
 		levels.set("above" as WorkspaceId, level("above" as WorkspaceId, ["above" as WorkspaceId], { opensWith: null }));
-		const rooted = railModelOf({ ...fixture.inputs, levels, root: RAIL.project });
+		const rooted = railModelOf({ ...fixture.inputs, levels, root: RAIL.project, appRoot: RAIL.project });
 		const row = rowAt(rooted, RAIL.project, RAIL.fixDeploy);
-		// The root names Board itself here: the rows counted start at the root, never above it.
+		// The root names Board itself here: the walk reads the root, never above it.
 		assert.ok(rooted.hrefOf(row)?.endsWith(`?app=${APPS.board}`));
 		const piBoard = new Map(fixture.inputs.levels);
 		piBoard.set(RAIL.pi, { ...piBoard.get(RAIL.pi)!, opensWith: { kind: "app", app: APPS.board } });
-		const below = railModelOf({ ...fixture.inputs, levels: piBoard, root: RAIL.project });
+		const below = railModelOf({ ...fixture.inputs, levels: piBoard, root: RAIL.project, appRoot: RAIL.project });
 		assert.ok(below.hrefOf(rowAt(below, RAIL.project, RAIL.fixDeploy))?.endsWith("?app=p4.coding.app"));
+	});
+
+	// ERNDL-1550: an app picked from the switcher stays until another is picked.
+	it("picked from the switcher (no root on the address), every row links in the coding app, no row's icon", () => {
+		const picked = modelOf("tree", { appRoot: null });
+		const experiments = rowAt(picked, RAIL.pi, RAIL.experiments);
+		assert.ok(picked.hrefOf(experiments)?.endsWith("?app=p4.coding.app"));
+		assert.equal(picked.opensIn(experiments), undefined);
 	});
 
 	it("a thing the reader only manages opens its Settings face; one let in opens in the app", () => {

@@ -13,10 +13,10 @@
 // screen. What shows, on every page (the chrome's own too), is what the page's view host navigates from, bound by one
 // owner (`PageHostBinding`, the things plugin's page hold); a target that host found denied shows as "Not available"
 // until the next move to another screen. A target the page already showed at the address's path follows its live path
-// when that differs (it moved; `shown-targets.ts`, ERNDL-1343): the address is replaced with its new path, `?view=` and
-// the piece kept, `?app=` and its piece kept while the move stays in the app (`appOfMove`; else the app the new path
-// picks, without the piece). That holds for the open page and for a Back or Forward to an entry from before the move.
-// Hooks only: the base bundle carries this file through `/v1/web`.
+// when that differs (it moved; `shown-targets.ts`, ERNDL-1343): the address is replaced with its new path, `?view=`,
+// `?app=` (a registered app's: an address can't tell how its app was chosen) and the piece kept. That holds for the
+// open page and for a Back or Forward to an entry from before the move. Hooks only: the base bundle carries this file
+// through `/v1/web`.
 
 import type { Contract, ParamsOf, PathRow, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
@@ -32,7 +32,7 @@ import {
 	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { useEffect } from "react";
-import { type AppPick, appOfMove, pickApp, pickHomeApp } from "./app-order.ts";
+import { type AppPick, pickApp, pickHomeApp } from "./app-order.ts";
 import { Apps, type RegisteredApp, type RegisteredApps } from "./apps.ts";
 import { DefaultApp } from "./default-app.ts";
 import { isPathOf, usePathRows } from "./path-rows.ts";
@@ -343,9 +343,9 @@ function namesView(face: Face, view: ViewId): boolean {
 }
 
 /**
- * The new address of a target the page follows to `rows` (see the file's head): `?view=` and the piece kept, `?app=`
- * and its piece kept while the move stays in the app (`appOfMove`); else the app the new path picks without the piece
- * (an app no longer registered: no choice, which the page host resolves on the new path).
+ * The new address of a target the page follows to `rows` (see the file's head): `?view=`, `?app=` and the piece kept,
+ * as nobody moved the page (an address can't tell how its app was chosen, so the app stays as a picked one does); an
+ * app no longer registered: no choice, which the page host resolves on the new path.
  */
 function followed(
 	route: Extract<Route, { readonly kind: "target" }>,
@@ -355,12 +355,9 @@ function followed(
 	if (apps === undefined) return WAIT;
 	const ids = rows.map(({ workspace }) => workspace);
 	const { target, face, piece } = route;
-	if (face.kind === "app") {
-		const asked = apps.byId.get(face.app)?.value;
-		if (asked === undefined) return { kind: "replace", path: targetPath(ids, target, NONE) };
-		const to = appOfMove(asked, rows, apps);
-		if (to !== asked) return { kind: "replace", path: targetPath(ids, target, { kind: "app", app: to.app }) };
-	}
+	// An app no longer registered: no choice, resolved on the new path.
+	if (face.kind === "app" && apps.byId.get(face.app) === undefined)
+		return { kind: "replace", path: targetPath(ids, target, NONE) };
 	return { kind: "replace", path: targetPath(ids, target, face, piece) };
 }
 

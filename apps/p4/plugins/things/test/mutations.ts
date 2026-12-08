@@ -263,7 +263,7 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1550 the view host moves to the app the target's path picks (in a browser)",
 		file: `${T}/view-host.ts`,
-		find: "const to = appOfMove(drawing.app, path, drawing.apps);",
+		find: "const to = appOfMove(drawing.app, drawing.root, path, drawing.apps);",
 		replace: "const to = drawing.app;",
 		tests: [`${T}/test/view-host.test.ts`],
 		fails: "location.pathname + location.search ===",
@@ -275,14 +275,6 @@ const APPS: readonly Mutation[] = [
 		replace: 'return { kind: "app", app: to.app };',
 		tests: [`${T}/test/view-host.test.ts`],
 		fails: "p4-test-app.wide",
-	},
-	{
-		rule: "ERNDL-1550 a followed move names the app the new path picks (in a browser)",
-		file: `${T}/page-view.ts`,
-		find: 'if (to !== asked) return { kind: "replace", path: targetPath(ids, target, { kind: "app", app: to.app }) };',
-		replace: "",
-		tests: [`${T}/test/page-follow.test.ts`],
-		fails: "p4-test-app.nested",
 	},
 	{
 		rule: "ERNDL-1550 an app that can't show a place: Open with its default replaces the address (in a browser)",
@@ -1412,10 +1404,17 @@ const MAKING_4A: readonly Mutation[] = [
 		tests: [`${T}/test/app-order.test.ts`],
 	},
 	{
-		rule: "ERNDL-1550 appOfMove: a move goes to the app the path picks",
+		rule: "ERNDL-1550 appOfMove: an app a place opens with hands over to the app the path picks",
 		file: `${T}/app-order.ts`,
 		find: "return pathApp(path, apps)?.app ?? from;",
 		replace: "return from;",
+		tests: [`${T}/test/app-order.test.ts`],
+	},
+	{
+		rule: "ERNDL-1550 appOfMove: an app picked from the switcher stays",
+		file: `${T}/app-order.ts`,
+		find: "\tif (root === null) return from;\n",
+		replace: "",
 		tests: [`${T}/test/app-order.test.ts`],
 	},
 	{

@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
-import { address, adminPage, adminRecord, at, PAINTED, piOpensWithNothing, press, shows } from "./admin-page.ts";
+import { address, adminPage, adminRecord, at, PAINTED, press, shows } from "./admin-page.ts";
 
 /**
  * A case whose wait a broken rule leaves hanging ends here (the mutation check runs the file without the suite's
@@ -27,8 +27,6 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 		async () => {
 			// Astra, ERNDL-1274 round 1, must 1: the grid's record was written over before it was read.
 			await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
-				// Pi opening with nothing: the crumb to Pi stays in Super Admin (else Pi's app takes the move).
-				await piOpensWithNothing(page, world.pi);
 				const path = `/w/${world.pi}/${world.family}`;
 				await page.open(`${path}?app=p4.admin.app`);
 				await at(page, `${path}/-/w.${world.family}~settings?app=p4.admin.app`);

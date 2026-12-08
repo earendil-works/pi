@@ -48,17 +48,19 @@ export function CodingAppView({ root, path, focus, route }: AppProps<CodingRoute
 	const piId = useWatch(home && pi.kind === "ready" ? pi.ref.info : undefined)?.workspace;
 	const railRoot = root ?? path[0]?.workspace ?? piId;
 	if (railRoot === undefined) return null;
-	return <Frame focus={focus} path={path} railRoot={railRoot} route={route} />;
+	return <Frame appRoot={root} focus={focus} path={path} railRoot={railRoot} route={route} />;
 }
 
-/** The app's frame, once its rail's root is known. */
+/** The app's frame, once its rail's root is known (`appRoot`: `AppProps.root`, what the rail's links move from). */
 function Frame({
 	railRoot,
+	appRoot,
 	path,
 	focus,
 	route,
 }: {
 	readonly railRoot: WorkspaceId;
+	readonly appRoot: WorkspaceId | null;
 	readonly path: readonly PathRow[];
 	readonly focus: Target | null;
 	readonly route: ViewRoute<CodingRoute>;
@@ -75,7 +77,7 @@ function Frame({
 	const sideWidth = useSideWidth();
 	return (
 		// One rail per root: another root starts it afresh.
-		<RailProvider focus={focus} key={railRoot} path={path} root={railRoot}>
+		<RailProvider appRoot={appRoot} focus={focus} key={railRoot} path={path} root={railRoot}>
 			<SessionMarks.Provider value={Mark}>
 				<SettingsOpener.Provider value={() => route.go(SETTINGS_LIST)}>
 					<AppFrame rail={<Rail />} start={focus === null} startActions={<StartGear root={railRoot} />}>

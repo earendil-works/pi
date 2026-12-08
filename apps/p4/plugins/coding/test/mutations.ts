@@ -550,10 +550,17 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: MODEL,
 	},
 	{
-		rule: "4b the rows a link counts start at the rail's root",
+		rule: "4b the walk stops at the rail's root",
 		file: `${C}/rail-model.ts`,
 		find: "for (let at = rootIndex; at <= own; at++) {",
 		replace: "for (let at = 0; at <= own; at++) {",
+		tests: MODEL,
+	},
+	{
+		rule: "ERNDL-1550 a row's link moves from the app's root on the address (picked: the coding app stays)",
+		file: `${C}/rail-model.ts`,
+		find: "return appOfMove(coding, inputs.appRoot, rows, inputs.apps);",
+		replace: "return appOfMove(coding, inputs.root, rows, inputs.apps);",
 		tests: MODEL,
 	},
 	{

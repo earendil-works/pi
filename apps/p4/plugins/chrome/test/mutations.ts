@@ -729,7 +729,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1550 a crumb names the app its move goes to (appOfMove)",
 		file: `${C}/breadcrumb.tsx`,
-		find: 'app === undefined ? NONE : { kind: "app", app: appOfMove(app.app, prefix, app.apps).app },',
+		find: 'app === undefined ? NONE : { kind: "app", app: appOfMove(app.app, app.root, prefix, app.apps).app },',
 		replace: 'app === undefined ? NONE : { kind: "app", app: app.app.app },',
 		tests: [`${C}/test/breadcrumb.test.ts`],
 		fails: "location.pathname + location.search ===",
@@ -737,7 +737,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1550 a crumb from an app names an app, not no choice",
 		file: `${C}/breadcrumb.tsx`,
-		find: 'app === undefined ? NONE : { kind: "app", app: appOfMove(app.app, prefix, app.apps).app },',
+		find: 'app === undefined ? NONE : { kind: "app", app: appOfMove(app.app, app.root, prefix, app.apps).app },',
 		replace: "NONE,",
 		tests: [`${C}/test/breadcrumb.test.ts`],
 		fails: "pushState",

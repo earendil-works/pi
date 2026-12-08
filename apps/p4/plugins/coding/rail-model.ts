@@ -5,9 +5,10 @@
 // - Levels: a held level's places (by name) and sessions (newest activity first); with things on, its things (living
 //   here, then from above, each by name; the hidden ones, a Hide holder's only, apart, folded by the view).
 // - Links (`hrefOf`): a row's full path with `?app=` naming the app a move from the coding app goes to there (the
-//   base's `appOfMove`: the app the row's path picks through Opens with, else the coding app), over the row's levels
-//   from the rail's root down (the row itself if it is a place, else its levels; a session's own Opens with never read,
-//   held or not). The root is the top of the run naming the coding app, or Pi, so no row above it changes the answer.
+//   base's `appOfMove` from the app's root on the address, `appRoot`): picked from the switcher (no root), the coding
+//   app; else the app the row's levels from the rail's root down pick through Opens with (the rail's root is the top of
+//   the run naming the coding app, so no row above it changes the answer), the row itself if it is a place, else its
+//   levels (a session's own Opens with never read, held or not), else the coding app.
 //   A level on the way that the frame holds, or that the tree is about to hold, whose Opens with isn't in yet gives no
 //   link yet (`undefined`), nor does a registry not in yet: a link given before would name the wrong app. A thing the
 //   reader only manages opens its Settings face. `linkOf` is the link's `href`, under the host's link base (`linkHref`). `opensIn` says which other app, and whether the row's own Opens with
@@ -100,6 +101,8 @@ export type RailActs = {
 /** What the model is computed from: the frame's holds, the composed registries, the page's lookups, the callbacks. */
 export type RailInputs = {
 	readonly root: WorkspaceId;
+	/** The app's root on the address (`AppProps.root`; `null`: picked from the switcher), what links move from. */
+	readonly appRoot: WorkspaceId | null;
 	readonly sections: readonly CodingRailSection[];
 	readonly rows: ReadonlyMap<KindName, CodingRailRow>;
 	readonly actions: readonly RailAction[];
@@ -416,7 +419,7 @@ function moveOf(row: RailRow, rootIndex: number, inputs: RailInputs): Registered
 		if (held.opensWith === undefined) return UNKNOWN;
 		rows.push({ workspace, opensWith: held.opensWith });
 	}
-	return appOfMove(coding, rows, inputs.apps);
+	return appOfMove(coding, inputs.appRoot, rows, inputs.apps);
 }
 
 /** A level on a row's path, or the registry, not known yet (see `moveOf`). */

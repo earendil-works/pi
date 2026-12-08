@@ -82,16 +82,19 @@ export function useRail(): RailModel {
 /** Holds the rail's data for the app rooted at `root` and provides its model to `children` (see the file's head). */
 export function RailProvider({
 	root,
+	appRoot,
 	path,
 	focus,
 	children,
 }: {
 	readonly root: WorkspaceId;
+	/** The app's root on the address (`AppProps.root`): where its rows' links count Opens with from. */
+	readonly appRoot: WorkspaceId | null;
 	readonly path: readonly PathRow[];
 	readonly focus: Target | null;
 	readonly children: ReactNode;
 }) {
-	const { model, holds } = useRailModel(root, path, focus);
+	const { model, holds } = useRailModel(root, appRoot, path, focus);
 	return (
 		<RailContext.Provider value={model}>
 			{holds}
@@ -113,11 +116,13 @@ type PublishThings = (workspace: WorkspaceId, things: WholeHold<ManagedRow> | un
 const APP_SCREEN = codingPlugin.id("app");
 
 /**
- * Gathers the rail's inputs at the frame (`root`, the address's `path` and `focus`) and computes its model; `holds` is
+ * Gathers the rail's inputs at the frame (`root`, the app's root on the address, the address's `path` and `focus`) and
+ * computes its model; `holds` is
  * what the frame renders to hold them.
  */
 export function useRailModel(
 	root: WorkspaceId,
+	appRoot: WorkspaceId | null,
 	path: readonly PathRow[],
 	focus: Target | null,
 ): { readonly model: RailModel; readonly holds: ReactNode } {
@@ -208,6 +213,7 @@ export function useRailModel(
 		() =>
 			railModelOf({
 				root,
+				appRoot,
 				sections,
 				rows,
 				actions,
@@ -226,6 +232,7 @@ export function useRailModel(
 			}),
 		[
 			root,
+			appRoot,
 			sections,
 			rows,
 			actions,

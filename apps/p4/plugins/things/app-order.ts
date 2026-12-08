@@ -3,12 +3,13 @@
 // `?app=` naming a registered app; the path's app (the deepest path row, present or inert, whose Opens with names a
 // registered app: an app Opens with holds below, a view Opens with is only its workspace's own); else no app (the view
 // order decides). An app's root is the top of the run of rows naming it that reaches down to the target (rows naming
-// nothing, a view or an unregistered app pass; a row naming another registered app ends it), so a place below that
-// also names it keeps the root; an app named only by `?app=`, with no such run, has none. An app no plugin registers,
-// in `?app=` or an Opens with, is passed over as if absent; the page host then writes what was picked into the
-// address. A move from a page an app draws (a crumb, `openTarget`, a moved target, an app's own links) goes to the app
-// the target's path picks, else stays in the app it leaves (`appOfMove`). Home: `?app=` naming a registered app, the
-// install's default where registered, the first app by plugin name, else none. Data only.
+// nothing, a view or an unregistered app pass; a row naming another registered app ends it), so a place below that also
+// names it keeps the root; an app named only by `?app=`, with no such run, has none. An app no plugin registers, in
+// `?app=` or an Opens with, is passed over as if absent; the page host then writes what was picked into the address. A
+// move from a page an app draws (a crumb, `openTarget`, an app's own links: `appOfMove`): an app picked from the
+// switcher (no root) stays until another is picked; an app a place opens with hands over to the app the target's path
+// picks, else stays. Home: `?app=` naming a registered app, the install's default where registered, the first app by
+// plugin name, else none. Data only.
 
 import type { PathRow, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Face } from "@earendil-works/p4/v1/web";
@@ -41,11 +42,17 @@ export function pickApp(
 }
 
 /**
- * The app a move from a page `from` draws goes to, at a target whose rows from Pi are `path`: the app the path picks
- * through Opens with (`pickApp` naming nothing), else `from` kept. The rows a move counts are the whole path, so a
- * place anywhere above the target that opens with another app takes the move there.
+ * The app a move from a page `from` draws, rooted at `root` (its `AppProps.root`), goes to, at a target whose rows from
+ * Pi are `path`. An app picked from the switcher (no root: no run on the path names it) stays until another is picked;
+ * an app a place opens with (a root) hands over to the app the target's path picks through Opens with, else stays.
  */
-export function appOfMove(from: RegisteredApp, path: readonly OpensWithRow[], apps: RegisteredApps): RegisteredApp {
+export function appOfMove(
+	from: RegisteredApp,
+	root: WorkspaceId | null,
+	path: readonly OpensWithRow[],
+	apps: RegisteredApps,
+): RegisteredApp {
+	if (root === null) return from;
 	return pathApp(path, apps)?.app ?? from;
 }
 
