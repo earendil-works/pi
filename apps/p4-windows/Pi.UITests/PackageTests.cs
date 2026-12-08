@@ -24,7 +24,7 @@ namespace Pi.UITests;
 [DoNotParallelize]
 public sealed class PackageTests
 {
-	/// <summary>The app's data folder's name (App.DataName), the package's name too.</summary>
+	/// <summary>The app's data folder's name (AppPackage.DataFolder), the package's name too.</summary>
 	const string DataName = "Earendil.PiDev";
 
 	static readonly PackageManager Packages = new();
