@@ -1,14 +1,14 @@
 // The sign-in form (target §7, §15): one flow's sign-in on the person's own page, over `CredentialSignIn`, as rows.
 // Each model provider kind's make step is this form for its flow (`signInMake`), and so is its Settings part's Sign in
-// again. It picks the method (a segmented control for two, a pick row for more), starts the person's attempt (or
-// resumes their running one of this flow and method, after a reload or on another device), and shows what the flow
-// sends in the order it sends it, its steps numbered as they come: an address to open (a row opening it in a new tab,
-// never navigating the page), a device code (its row with Copy, then the address), a question (a row with its field
-// typed in place: text, a secret masked with Show, a pasted code; a choice as rows), progress and notes (muted lines,
-// with their links). It hands the finished attempt's id on. An ended attempt shows its message with Try again. Leaving
-// the form while the attempt runs cancels it. The credential is never in the page.
+// again. It picks the method (a pick row: the flows' long method names never fit a segmented control on a phone),
+// starts the person's attempt (or resumes their running one of this flow and method, after a reload or on another
+// device), and shows what the flow sends in the order it sends it, its steps numbered as they come: an address to open
+// (a row opening it in a new tab, never navigating the page), a device code (its row with Copy, then the address), a
+// question (a row with its field typed in place: text, a secret masked with Show, a pasted code; a choice as rows),
+// progress and notes (muted lines, with their links). It hands the finished attempt's id on. An ended attempt shows
+// its message with Try again. Leaving the form while the attempt runs cancels it. The credential is never in the page.
 
-import { Button, CopyButton, SegmentedControl, Text } from "@earendil-works/elanor-react";
+import { Button, CopyButton, Text } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
@@ -116,26 +116,7 @@ export function SignInForm({ flow, providerName, onDone }: SignInFormProps) {
 	if (methods === undefined) return <Text>{flows === undefined ? t("working") : t("noSignIn")}</Text>;
 	return (
 		<div className={styles.form} data-providers-sign-in={flow}>
-			{methods.length === 2 && chosen !== undefined ? (
-				<div className={styles.methods}>
-					<SegmentedControl.Root
-						aria-label={t("method")}
-						data-providers-method
-						onValueChange={(values: string[]) => {
-							const next = values[0];
-							if (next !== undefined && next !== chosen) start(next);
-						}}
-						value={[chosen]}
-					>
-						{methods.map(({ method: id, label }) => (
-							<SegmentedControl.Item data-providers-method-item={id} key={id} value={id}>
-								{text(label)}
-							</SegmentedControl.Item>
-						))}
-					</SegmentedControl.Root>
-				</div>
-			) : null}
-			{methods.length > 2 && chosen !== undefined ? (
+			{methods.length > 1 && chosen !== undefined ? (
 				<RowList>
 					<PickRow
 						data={{ "data-providers-method": "" }}

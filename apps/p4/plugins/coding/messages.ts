@@ -16,7 +16,6 @@ export const messages = codingPlugin.messages({
 		whatToDo: "What do you want to do?",
 		startApp: "Start app",
 		startAppLine: "What everyone sees first, at home.",
-		inPlace: (place: string) => `in ${place}`,
 		whereTitle: "Where the session is made",
 		findPlace: "Find a place",
 		sessionName: "Session",

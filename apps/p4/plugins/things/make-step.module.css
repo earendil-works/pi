@@ -1,13 +1,18 @@
 /* A make step (add-thing.tsx's `MakeStep`): the thing's Settings face before it exists. The head as the face's (the
  * kind's icon in a soft square, the name as the title renamed in place, where it will live), the kind's rows, then the
- * foot: what is missing and Make, held at the sheet's bottom; on a phone Make takes the width, on a desktop it stands at
- * the end after the line. Elanor's tokens only. */
+ * foot: what is missing and Make, at the sheet's bottom (the step fills the sheet's body) and kept in view while the rows
+ * scroll; on a phone Make takes the width, on a desktop it stands at the end after the line. Elanor's tokens only. */
+
+/* The add sheet's fields holding a step: the sheet's whole body, so the step's Make stands at its bottom. */
+[data-things-add-thing]:has(> .step) {
+	min-block-size: 100%;
+}
 
 .step {
 	display: flex;
+	flex: 1;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-x-small);
-	min-block-size: 100%;
 }
 
 .head {
@@ -84,7 +89,7 @@
 	margin-block-start: auto;
 	padding-block: var(--semantic-dimension-space-padding-small);
 	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
-	background: var(--semantic-color-background-surface);
+	background: var(--semantic-color-background-canvas);
 }
 
 .foot > :first-child:empty {

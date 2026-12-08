@@ -1,6 +1,6 @@
 /*
- * The sign-in form as rows: the method's segmented control at the rows' inset, then the steps, each numbered in the
- * rows' icon column (a muted number), notes and progress as muted lines between them. Elanor's tokens only.
+ * The sign-in form as rows: the method's pick row, then the steps, each numbered in the rows' icon column (a muted
+ * number), notes and progress as muted lines between them. Elanor's tokens only.
  */
 
 .form {
@@ -8,15 +8,6 @@
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	min-inline-size: 0;
-}
-
-.methods {
-	padding-inline: var(--semantic-dimension-space-padding-small);
-	padding-block: var(--semantic-dimension-space-padding-x-small);
-}
-
-.methods > * {
-	inline-size: 100%;
 }
 
 /* A step's number, where a row's icon stands. */
