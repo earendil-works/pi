@@ -194,6 +194,10 @@
 	box-sizing: border-box;
 }
 
+.startField {
+	margin-inline: calc(-1 * var(--semantic-dimension-space-padding-large));
+}
+
 .startFooter {
 	display: flex;
 	flex-wrap: wrap;

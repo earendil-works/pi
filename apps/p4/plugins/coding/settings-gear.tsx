@@ -9,8 +9,8 @@ import { SettingsIcon, type Target, useMessages, useViewHost } from "@earendil-w
 import { createContext, useContext } from "react";
 import { messages } from "./messages.ts";
 
-/** Opens the settings sheet of the main area's level (the app's route). */
-export const SettingsOpener = createContext<() => void>(() => {});
+/** Opens the settings sheet of the main area's level (the app's route), on its list or on one section. */
+export const SettingsOpener = createContext<(section?: string) => void>(() => {});
 
 /** The gear of the main area's level, named for `name` (the level's name, once known). */
 export function SettingsGear({ name }: { readonly name: string | undefined }) {
@@ -20,7 +20,7 @@ export function SettingsGear({ name }: { readonly name: string | undefined }) {
 		<IconButton
 			aria-label={name === undefined ? t("settings") : t("settingsOf", name)}
 			data-coding-settings-gear=""
-			onClick={open}
+			onClick={() => open()}
 		>
 			<SettingsIcon />
 		</IconButton>

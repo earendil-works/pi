@@ -78,7 +78,9 @@ function Frame({
 		// One rail per root: another root starts it afresh.
 		<RailProvider focus={focus} key={railRoot} path={path} root={railRoot}>
 			<SessionMarks.Provider value={Mark}>
-				<SettingsOpener.Provider value={() => route.go(SETTINGS_LIST)}>
+				<SettingsOpener.Provider
+					value={(section) => route.go(section === undefined ? SETTINGS_LIST : { kind: "settings", section })}
+				>
 					<AppFrame rail={<Rail />}>
 						<Focus
 							focus={focus}

@@ -1,9 +1,9 @@
-// The owner's Plugins chip (target §21 "Super Admin", Plugins): a status in the top bar, its words shown at both widths
-// ("1 plugin changed", "Restart needed", "Apply failed"; its text is its accessible name), from the owner's
-// `p4.control.plugins`, in the state `chipState` says, inside a link to Super Admin's Plugins tab
-// (`/-/plugins?app=p4.admin.app`, the home form: whatever app home would draw for the reader). The chrome can't import
-// another plugin's files, so it builds the address from the app's id as data. A person who isn't an owner never holds
-// the object (the frame's page hold asks only for an owner).
+// The owner's Plugins chip (target §21 "Super Admin", Plugins): a status in the top bar, its words shown ("1 plugin
+// changed", "Restart needed", "Apply failed"; on a phone, compact, short ones: "1 change", "Restart", "Failed"; the
+// full words always its accessible name), from the owner's `p4.control.plugins`, in the state `chipState` says, inside
+// a link to Super Admin's Plugins tab (`/-/plugins?app=p4.admin.app`, the home form: whatever app home would draw for
+// the reader). The chrome can't import another plugin's files, so it builds the address from the app's id as data. A
+// person who isn't an owner never holds the object (the frame's page hold asks only for an owner).
 
 import { Chip, Link } from "@earendil-works/elanor-react";
 import { AdminApp, ControlPlugins, type Reference } from "@earendil-works/p4/v1";
@@ -50,8 +50,21 @@ const PLUGINS_TAB = homePath(["plugins"], AdminApp);
  * on both (a status takes its name from its label, not from its text, and the link around it takes the status's);
  * a click opens the Plugins tab (a history step).
  */
-export function PluginsChip({ state }: { readonly state: Exclude<ChipState, { readonly kind: "none" }> }) {
+export function PluginsChip({
+	state,
+	compact,
+}: {
+	readonly state: Exclude<ChipState, { readonly kind: "none" }>;
+	/** A phone's: its icon and a short word ("1 change", "Restart"); the full words stay its name. */
+	readonly compact: boolean;
+}) {
 	const { t } = useMessages(messages);
+	const short =
+		state.kind === "failed"
+			? t("applyFailedShort")
+			: state.kind === "restart"
+				? t("restartShort")
+				: t("changesShort", state.count);
 	const text =
 		state.kind === "failed"
 			? t("applyFailed")
@@ -72,7 +85,7 @@ export function PluginsChip({ state }: { readonly state: Exclude<ChipState, { re
 				<Chip.Icon>
 					<Icon />
 				</Chip.Icon>
-				<Chip.Label>{text}</Chip.Label>
+				<Chip.Label>{compact ? short : text}</Chip.Label>
 			</Chip.Root>
 		</Link>
 	);

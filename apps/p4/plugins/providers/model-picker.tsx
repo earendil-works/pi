@@ -253,7 +253,8 @@ function PickModel({
 					ref={focus.trigger}
 				>
 					<ModelLabel chosen={chosen} none={t("chooseModel")} value={value} />
-					{variant === "field" ? <SearchableDropdown.Icon /> : null}
+					{/* A ▾ in a toolbar too: a ghost trigger must read as a control, not as text. */}
+					<SearchableDropdown.Icon />
 				</SearchableDropdown.Trigger>
 				{inSheet ? null : (
 					<SearchableDropdown.Portal>
