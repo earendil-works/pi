@@ -125,9 +125,9 @@ describe("the main area's position over a replace", { skip: BROWSER_SKIP }, () =
 		);
 	});
 
-	// A view writing its route in place as it mounts (Super Admin's `useOpenFocus`, admin-app.tsx, with no tab named) is
-	// a replace keeping what draws the main area (the address but its piece): Back still puts it where it was left. A
-	// replace putting another view or target in place carries nothing (below).
+	// A view writing its route in place as it mounts is a replace keeping what draws the main area (the address but its
+	// piece): Back still puts it where it was left. A replace putting another view or target in place carries nothing
+	// (below).
 	it("carries a restore waiting over a view writing its piece in place", async () => {
 		await chromePage(
 			"anna",

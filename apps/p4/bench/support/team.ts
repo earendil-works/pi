@@ -1,4 +1,4 @@
-// The proof's team of 50, as the benches plant it (bench/lists.ts, bench/admin.ts): Coding right below Pi with 10
+// The proof's team of 50, as the benches plant it (bench/lists.ts): Coding right below Pi with 10
 // projects of 20 sessions each, and 50 teammates put into the first three projects. Written through the things
 // store as server code.
 

@@ -64,7 +64,7 @@ export default defineFacet((host, self) => {
 		{ place: Plain, app: CodingApp, kinds: [SessionWorkspace, Project] },
 		{ place: Project, kinds: [SessionWorkspace, NotesKind] },
 	]);
-	// A new session, wherever the page offers one outside Super Admin, starts on the app's start screen at its place.
+	// A new session, wherever the page offers one, starts on the app's start screen at its place.
 	self.contribute(MakeElsewhere, [
 		{
 			kind: SessionWorkspace.name,

@@ -1,6 +1,6 @@
 // A thing's or a workspace's Share as rows, the one Share there is (target §18 `Share`): the Settings faces draw it
 // (`thing-settings.tsx`, `workspace-settings.tsx`) and the `Share` token is it, in the sheet every other way in opens
-// (a rail row's ⋯ Share…, Super Admin: `ManageDialog`). Each party with a role on it (`usePeople`, owners first, then
+// (a rail row's ⋯ Share…, `ManageDialog`). Each party with a role on it (`usePeople`, owners first, then
 // by name: `shareOrder`; the people and agents before the groups) as one row, its kind's icon, its name, its role and
 // where it is set at the end ("Owner · from Pi", "Editor"); pressing it opens the party's sheet: its name (a link to its
 // page where that admits the reader), its role (the role menu for a Share holder, an owner's locked), where it is set,

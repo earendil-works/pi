@@ -41,8 +41,6 @@ function ownFiles(inputs: ReadonlyMap<string, string>): string[] {
  * kind, and the transcript plugin's contract (ERNDL-1267).
  */
 const PROMISED = [
-	"plugins/admin/contract.ts",
-	"plugins/admin/plugin.ts",
 	"plugins/backup/contract.ts",
 	"plugins/backup/messages.ts",
 	"plugins/backup/plugin.ts",
@@ -159,7 +157,6 @@ describe("the bases", () => {
 				"plugins/things/hosted-route.ts",
 				"plugins/things/hosted-view-scope.ts",
 				"plugins/things/lists-page.ts",
-				"plugins/things/long-press.ts",
 				"plugins/things/me.ts",
 				"plugins/things/move-drag.ts",
 				"plugins/things/move-drop.ts",

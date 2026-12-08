@@ -12,8 +12,8 @@
 // `useSessionSide` and `SessionSideProvider` in `/v1/web`; ERNDL-1503's making "+ New" (`NewButton`, `Recommended`,
 // `useDrawingApp`), the make forms' `PrivateChoice`, and the sessions plugin's `FirstLogin` and `useNearestDefaults`
 // to `/v1/web`, and the project kind's view token `ProjectView` to `/v1`; its coding app's registries, view tokens
-// and models' types, `PersonName`, the override rule set and the page helpers `useKindIcon`, `useDialog` and
-// `useLongPress` to `/v1/web`; ERNDL-1550 takes `DescendantsList` with its row and order from `/v1` and
+// and models' types, `PersonName`, the override rule set and the page helpers `useKindIcon` and `useDialog`
+// to `/v1/web`; ERNDL-1550 takes `DescendantsList` with its row and order from `/v1` and
 // `useDescendants` from `/v1/web`, replaces `keepsApp` with `appOfMove` (where a move from an app goes) and adds
 // `AppCannotShow`. `api.test.ts` pins the module graphs (`/v1` holds no Node module, a worker never reaches
 // `/v1/server`); the bases' file lists (`bases.test.ts`, with the base change detection) pin each base's files.
@@ -60,7 +60,6 @@ describe("the entry points", () => {
 		assert.equal(typeof v1.formatTime, "function");
 		assert.deepEqual(own(v1, chord), [
 			"ATTENTION",
-			"AdminApp",
 			"AgentConversation",
 			"AgentKind",
 			"AgentThingId",
@@ -618,7 +617,6 @@ describe("the entry points", () => {
 				"useKindIcon",
 				"useLinkHref",
 				"useLocate",
-				"useLongPress",
 				"useMachines",
 				"useMakeIn",
 				"useManagedThings",
@@ -684,9 +682,7 @@ describe("the entry points", () => {
 			"UploadFileIcon",
 		])
 			assert.ok(names.includes(icon), icon);
-		// ERNDL-1274's: Super Admin's icon.
-		assert.ok(names.includes("AccountTreeIcon"));
-		assert.equal(names.filter(isIcon).length, 68);
+		assert.equal(names.filter(isIcon).length, 67);
 	});
 
 	it("`/v1/testing`: plugin tier, test server, worker scripts, harness, browser driver, people, ids", () => {

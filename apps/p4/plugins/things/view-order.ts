@@ -1,7 +1,7 @@
 // Which view opens for a target when no app draws it (target §21, "Which view opens"): the order, first match wins, as
 // a pure function of what the hooks gathered (`use-view-order.ts`), so each rule is one test. A workspace: the asked
 // view, Opens with, its kind's own views, the all-workspace views offered on its kind (`workspaceView`'s `kinds`), the
-// all-workspace views offered on every kind, Settings. Inside a host that resolves by the order (a Super Admin tab,
+// all-workspace views offered on every kind, Settings. Inside a host that resolves by the order (`HostedView`,
 // which never applies an app) the same, a view registered `nests: false` skipped at every step. A thing: the asked
 // view, Opens with, its kind's first view, its interface's first view, Settings. A person or a group: the asked view,
 // its first view (no Settings face). The asked view counts only where it is offered to this reader: an id not
@@ -11,7 +11,7 @@ import type { KindName, OpensWith, ViewId } from "@earendil-works/p4/v1";
 import type { HostedThingProps } from "./thing-page.ts";
 import type { GroupEntry, HostedEntry, PersonEntry, RegisteredWorkspaceViews, WorkspaceEntry } from "./views.ts";
 
-/** Where a view opens: the page itself, or a host resolving by the order (a Super Admin tab). */
+/** Where a view opens: the page itself, or a host resolving by the order (`HostedView`). */
 export type Where = "page" | "tab";
 
 /** What the order picks for a workspace from. */

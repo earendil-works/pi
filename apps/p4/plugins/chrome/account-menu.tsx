@@ -1,8 +1,7 @@
 // The account menu (target §21 "The chrome"): who is signed in, their own page (`/me`) and Sign out: only what is
-// about the person (Pi's settings are reached as any place's; the start app is Pi's settings' own; no way into Super
-// Admin). Signing out ends the page's sign-in on the server and loads the page signed out (`signingOut`); a failure
-// (the server down or refusing) shows in the menu under Sign out, the page stays signed in and Sign out stays
-// offered. A wide viewport's: its trigger the person's name, at most a sidebar's width and truncating when the bar
+// about the person (Pi's settings are reached as any place's; the start app is Pi's settings' own). Signing out ends the
+// page's sign-in on the server and loads the page signed out (`signingOut`); a failure (the server down or refusing)
+// shows in the menu under Sign out, the page stays signed in and Sign out stays offered. A wide viewport's: its trigger the person's name, at most a sidebar's width and truncating when the bar
 // is short of room (a phone has the account sheet, `page-sheets.tsx`). `AccountItems` are its entries, which the
 // corner button's menu shows too.
 

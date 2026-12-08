@@ -58,7 +58,7 @@ async function overApply(viewport: Viewport, before: (browser: Browser) => Promi
 		filter: (source) => relative(plugin, source).split(sep)[0] !== "test",
 	});
 	const page = await openPage(
-		{ viewport, as: owner, leaveOut: ["chrome", "admin", "home"], plugins: [chrome, ...PLUGINS] },
+		{ viewport, as: owner, leaveOut: ["chrome", "home"], plugins: [chrome, ...PLUGINS] },
 		context,
 	);
 	try {

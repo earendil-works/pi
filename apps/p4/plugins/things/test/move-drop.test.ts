@@ -1,7 +1,7 @@
 // `useMoveDrop` (`move-drop.ts`; target §8 "Moving a workspace"), in a browser on the move probe's tree, over the
 // real things store: a drop whose report takes nothing and no option on by default moves at once, shows its notice,
-// and Undo moves it back; a drop an option is on for opens `MoveDialog` on that destination; a refused drop shows the
-// refusal. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// and Undo moves it back; a drop whose move takes something, or an option is on for, opens `MoveDialog` on that
+// destination; a refused drop shows the refusal. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -39,6 +39,27 @@ describe("useMoveDrop", { skip: BROWSER_SKIP }, () => {
 			);
 			await w.page.browser.wait(`document.querySelector("[data-things-moved]") === null`);
 			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("opens the dialog on the destination when the move takes something", async () => {
+		const w = await pageWorld({ as: "owner", plugins: PLUGINS });
+		try {
+			const a = await w.workspace("A", w.team);
+			const b = await w.workspace("B", w.team);
+			// Plan comes down to A from Team; B hides it, so A would lose it below B.
+			const plan = await w.thing("Plan");
+			await w.hide({ kind: "thing", thing: plan }, ids.workspace(b));
+			await w.probe("tree");
+			await w.page.browser.click(`[data-drop="A>B"]`);
+			await w.shows("[data-things-move], [data-things-moved]");
+			assert.ok(await w.gone("[data-things-moved]"), "a drop that takes something: the dialog, no move at once");
+			await w.page.browser.wait(
+				`document.querySelector("[data-things-move-lost]")?.textContent.includes("Plan") === true`,
+			);
+			assert.equal(await parentOf(w, ids.workspace(a)), w.team);
 		} finally {
 			await w.close();
 		}

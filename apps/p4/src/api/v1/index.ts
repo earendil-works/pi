@@ -793,8 +793,6 @@ function causeOf(error: Error): string {
 
 // The built-in kinds, last: their contracts call `defineThing` as they load, so the things layer's modules (re-exported
 // above) are evaluated first. A module's imports evaluate in the order they are written, wherever they stand.
-// Super Admin's app token.
-export { AdminApp } from "../../../plugins/admin/contract.ts";
 // The backup plugin's kind: the one backup thing in Pi, whose Settings part any app's settings screen embeds.
 export { BackupKind } from "../../../plugins/backup/contract.ts";
 // The coding app's token (from a module of its own: the coding plugin's contract reads the built-in kinds as it loads).

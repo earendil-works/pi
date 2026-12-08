@@ -35,9 +35,9 @@ const CASES: readonly Case[] = [
 	},
 	{
 		name: "home's piece on the origin",
-		url: `${ORIGIN}/-/plugins?app=p4.admin.app`,
+		url: `${ORIGIN}/-/~plugins?app=p4.coding.app`,
 		base: BASE,
-		expected: "/-/plugins?app=p4.admin.app",
+		expected: "/-/~plugins?app=p4.coding.app",
 	},
 	{ name: "the base is home", url: BASE, base: BASE, expected: "/" },
 	{ name: "the base with its slash is home", url: `${BASE}/`, base: BASE, expected: "/" },

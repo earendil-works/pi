@@ -19,7 +19,6 @@ export * from "@earendil-works/chord/react";
 // The icons p4 offers web facets, by name: Elanor's whole set would weigh 695 KB gzipped in every page, so a plugin
 // imports icons from here (one outside the set fails its type check) and a new one is an API addition.
 export {
-	AccountTreeIcon,
 	AddIcon,
 	AppsIcon,
 	ArchiveIcon,
@@ -338,7 +337,6 @@ export {
 	useInviteLinks,
 	useKindIcon,
 	useLocate,
-	useLongPress,
 	useMakeIn,
 	useManagedThings,
 	useMe,

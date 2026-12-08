@@ -1,6 +1,6 @@
 // The owner's Plugins page (`PluginsPage`'s component, target §21, "Plugins"): the plugins of the owner's
 // `p4.control.plugins` as one list on the thing Settings frame, opened by the Plugins chip and Pi's "This Pi → Plugins"
-// (the coding app hosts it under its own header; Super Admin's Plugins tab shows the same list).
+// (the coding app hosts it under its own header).
 // - The head: its icon, "Plugins", one status line (titled by its host: the status line alone): the failed plugins' count, else Restart needed and why (the base
 //   files changed), else the changes an Apply would take, else all running.
 // - One primary Apply row while there is something to apply ("Apply 1 change"), its refusal under it; while the base

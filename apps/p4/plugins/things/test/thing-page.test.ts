@@ -226,7 +226,7 @@ describe("the view and app registries", () => {
 		}
 	});
 
-	// ERNDL-1550: an app not listed (Super Admin) is kept, but the switcher, the tiles and home's first app pass it by.
+	// ERNDL-1550: an app not listed is kept, but the switcher, the tiles and home's first app pass it by.
 	it("keep an app not listed, home's first app being the first listed one", async () => {
 		const Other = () => null;
 		const admin = defineFacet((_host, self) => {
