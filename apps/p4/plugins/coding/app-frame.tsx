@@ -1,7 +1,8 @@
 // The coding app's frame (ERNDL-1277, "The frame"): on a desktop (from 48rem of the viewport) the rail is a fixed
 // sidebar beside the main area; on a phone it is a left drawer behind ☰, opened through `useSheet` so Back closes it
 // first, and a pick inside it navigates while it is open, which takes the sheet's history entry; the app's start too
-// (its start composer in the main area). Every main-area header starts with `RailButton`, the ☰
+// (its start composer in the main area). A swipe toward the inline end on the main area drags it open too
+// (`rail-swipe.ts`, p2's rules), through the same sheet. Every main-area header starts with `RailButton`, the ☰
 // (nothing on a desktop). Widening the viewport with the drawer open closes it. The main area keeps its place in the
 // tree across both forms, so what it shows (a session's frame, its side pane) stays mounted when the viewport crosses.
 
@@ -10,6 +11,7 @@ import { MenuIcon, useMessages, useNarrowViewport, useSheet } from "@earendil-wo
 import { createContext, type ReactNode, useContext, useEffect } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
+import { useRailSwipe } from "./rail-swipe.ts";
 
 /** Opens the phone's rail drawer; absent on a desktop (the sidebar is always there). */
 const RailOpener = createContext<(() => void) | undefined>(undefined);
@@ -25,6 +27,7 @@ export function AppFrame({ rail, children }: { readonly rail: ReactNode; readonl
 	useEffect(() => {
 		if (!narrow && drawerOpen) sheet.close();
 	}, [narrow, drawerOpen, sheet]);
+	const swipe = useRailSwipe({ enabled: narrow, open: drawerOpen, onOpen: () => sheet.open("rail") });
 	// One tree for both forms, the main area at the same place in it: a viewport crossing the phone's width keeps what
 	// the main area shows mounted (a session's frame and its side pane's sheet, which moves to the desktop's pane).
 	return (
@@ -35,14 +38,23 @@ export function AppFrame({ rail, children }: { readonly rail: ReactNode; readonl
 				</aside>
 			)}
 			<RailOpener.Provider value={narrow ? () => sheet.open("rail") : undefined}>
-				<main className={styles.main}>{children}</main>
+				<main className={styles.main} data-narrow={narrow ? "" : undefined} ref={swipe.main}>
+					{children}
+				</main>
 			</RailOpener.Provider>
-			{narrow && drawerOpen ? (
+			{narrow && (drawerOpen || swipe.swiping) ? (
 				<Drawer.Root onOpenChange={(open) => (open ? undefined : sheet.close())} open swipeDirection="left">
 					<Drawer.Portal>
-						<Drawer.Backdrop />
+						<Drawer.Backdrop ref={swipe.backdrop} />
 						<Drawer.Viewport>
-							<Drawer.Popup className={styles.drawer} data-coding-drawer="">
+							<Drawer.Popup
+								className={styles.drawer}
+								data-coding-drawer=""
+								// Opened by a swipe, the focus stays where it was (the swipe dropped the keyboard's): a
+								// focus moved after a touch with no click would draw the popup's focus halo.
+								initialFocus={swipe.swiping ? false : undefined}
+								ref={swipe.popup}
+							>
 								<Drawer.Title className={styles.drawerTitle}>{t("rail")}</Drawer.Title>
 								{rail}
 							</Drawer.Popup>

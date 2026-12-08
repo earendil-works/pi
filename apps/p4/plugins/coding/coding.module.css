@@ -28,6 +28,17 @@
 	gap: var(--semantic-dimension-space-gap-medium);
 }
 
+/* The rail's swipe (rail-swipe.ts): a mostly horizontal drag is the drawer's even when it cannot cancel the touch (one
+ * that interrupts a fling), so the browser must not pan it; horizontal scrollers inside keep their own panning. */
+.main[data-narrow] {
+	touch-action: pan-y pinch-zoom;
+}
+
+/* The browser's own history swipe (an overscroll sideways goes Back) never takes the rail's swipe on a phone. */
+:root:has(.main[data-narrow]) {
+	overscroll-behavior-x: none;
+}
+
 .screen {
 	display: flex;
 	flex-direction: column;
