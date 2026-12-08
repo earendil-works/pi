@@ -36,6 +36,11 @@ export const messages = chromePlugin.messages({
 		applyChanges: (count: number) => (count === 1 ? "Apply 1 change" : `Apply ${count} changes`),
 		applying: "Applying…",
 		restartFiles: "Base files changed since the server started; a restart applies them:",
+		restart: "Restart",
+		restarting: "Restarting…",
+		restartAsk: "Restart the server?",
+		restartWhat:
+			"It stops and starts again at once with the changed files. Running sessions pause and go on; open pages reload.",
 		restartFileCount: (count: number) => (count === 1 ? "1 file" : `${count} files`),
 		problems: "Plugins not loaded",
 		lastApply: (seq: number) => `Last apply #${seq}`,

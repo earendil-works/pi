@@ -4,7 +4,10 @@
 // - The head: its icon, "Plugins", one status line (titled by its host: the status line alone): the failed plugins' count, else Restart needed and why (the base
 //   files changed), else the changes an Apply would take, else all running.
 // - One primary Apply row while there is something to apply ("Apply 1 change"), its refusal under it; while the base
-//   changed, a Restart needed row naming the files (a restart applies them: the server has no restart of its own).
+//   changed, a Restart needed row naming the files (a restart applies them), and under it, where a supervisor runs the
+//   server (`p4 start`; `supervised`), a Restart button asking first in the one confirm (`ConfirmSheet`): the server
+//   answers, restarts, and the page comes back on the new base (Chord reloads a page whose base changed; else the link
+//   reconnects and the banner goes). A foreground server (`p4 server`) only stops on a restart: no button.
 // - One row per plugin: its icon and title (its `pluginTitle`, the built-ins' named `p4.<folder>`; one without a title
 //   its folder's name in words), and at the end its state only when it isn't simply running ("failed", "changed",
 //   "to install"), then ›. Failed and changed first, then by title. A press opens its sheet: its state, its facets,
@@ -19,6 +22,7 @@ import {
 	type ControlPlugins,
 	failingPlugins,
 	type HostFailures,
+	type PluginMarks,
 	type PluginPath,
 	type PluginRow,
 	type PluginState,
@@ -27,6 +31,7 @@ import {
 	type RunningHost,
 } from "@earendil-works/p4/v1";
 import {
+	ConfirmSheet,
 	ErrorLine,
 	navigate,
 	PluginTitles,
@@ -105,7 +110,13 @@ function Plugins({
 	const marks = useWatch(plugins.marks);
 	const failures = useWatch(plugins.failures);
 	const lastApply = useWatch(plugins.lastApply);
+	const supervised = useWatch(plugins.supervised);
 	const action = useAction();
+	// Whether the restart's confirm is open.
+	const [asking, setAsking] = useState(false);
+	// The marks when a restart answered: "Restarting…" until the server back sends its own (a page whose base changed
+	// reloads instead).
+	const [restartedAt, setRestartedAt] = useState<PluginMarks | undefined>(undefined);
 	const sheet = useSheet();
 	// The plugin whose sheet is open.
 	const [shown, setShown] = useState<PluginPath | undefined>(undefined);
@@ -177,6 +188,31 @@ function Plugins({
 					/>
 				</RowList>
 			)}
+			{marks.base.length === 0 || supervised !== true ? null : (
+				<div className={styles.apply}>
+					<Button
+						data-chrome-plugins-restart-go=""
+						disabled={asking || restartedAt === marks}
+						onClick={() => setAsking(true)}
+					>
+						{restartedAt === marks ? t("restarting") : t("restart")}
+					</Button>
+				</div>
+			)}
+			{asking ? (
+				<ConfirmSheet
+					act={t("restart")}
+					danger={false}
+					data={{ "data-chrome-plugins-restart-confirm": "" }}
+					onClose={() => setAsking(false)}
+					onConfirm={async (ctx) => {
+						await plugins.restart({}, ctx);
+						setRestartedAt(marks);
+					}}
+					text={t("restartWhat")}
+					title={t("restartAsk")}
+				/>
+			) : null}
 			<RowList data={{ "data-chrome-plugins-list": "" }}>
 				{listed.map(({ row, state, title, Icon }) => (
 					<ValueRow

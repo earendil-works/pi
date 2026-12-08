@@ -24,6 +24,7 @@ import { GroupView, PersonView } from "./contract.ts";
 import {
 	AddThing,
 	AppCannotShow,
+	ConfirmSheet,
 	FromLabel,
 	HereRows,
 	HostedView,
@@ -58,7 +59,7 @@ import { PlainMake } from "./plain-make.tsx";
 import { PrivateChoice as PrivateChoiceView } from "./private-choice.tsx";
 import { REMOVE_CARD, REMOVE_TOOL } from "./remove-card.ts";
 import { RENAME_CARD, RENAME_TOOL } from "./rename-card.ts";
-import { RowSheetView } from "./row-sheet.tsx";
+import { ConfirmSheet as ConfirmSheetView, RowSheetView } from "./row-sheet.tsx";
 import { Settings as SettingsView } from "./settings-view.tsx";
 import { ShareRows } from "./share-rows.tsx";
 import { FramedSheet } from "./sheet-frame.tsx";
@@ -69,6 +70,7 @@ export default defineFacet((host, self) => {
 	self.contribute(Components, [
 		componentOf(SheetFrame, FramedSheet),
 		componentOf(RowSheet, RowSheetView),
+		componentOf(ConfirmSheet, ConfirmSheetView),
 		componentOf(Settings, SettingsView),
 		componentOf(AppCannotShow, AppCannotShowView),
 		componentOf(AddThing, AddThingView),

@@ -158,6 +158,9 @@ async function serve(path: string, port: number | undefined): Promise<void> {
 			);
 	for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => end(0));
 	const kept = await keptPort(dataDir);
+	// A supervisor runs its server with an IPC channel (it hears that the server listens): only then does a restart start
+	// it again.
+	const supervised = process.send !== undefined;
 	const server = await startServer(
 		{
 			dataDir,
@@ -172,6 +175,7 @@ async function serve(path: string, port: number | undefined): Promise<void> {
 			version: version(),
 			worker: WORKER,
 			onStop: (why) => end(exitCodeOf(why)),
+			supervised,
 			onError: (error) => reportError(`p4: ${error.kind}`, error.error, context),
 		},
 		context,
@@ -181,7 +185,6 @@ async function serve(path: string, port: number | undefined): Promise<void> {
 	if (port === undefined && !kept.kept) await keepPort(dataDir, server.port);
 	else await keepConfig(dataDir);
 	// A supervisor hears that the server listens; its log gets no owner link (`p4` prints a fresh one).
-	const supervised = process.send !== undefined;
 	const link = supervised ? "" : await opening(dataDir);
 	console.log(`p4 on ${server.dataDir}, port ${server.port}${link}`);
 	process.send?.("listening");

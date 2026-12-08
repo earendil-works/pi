@@ -1760,6 +1760,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/home/test/home-app.test.ts"],
 		fails: "data-switcher-set-home",
 	},
+	{
+		rule: "the Plugins page offers Restart only where a supervisor runs the server (in a browser)",
+		file: `${C}/plugins-page.tsx`,
+		find: "{marks.base.length === 0 || supervised !== true ? null : (",
+		replace: "{marks.base.length === 0 ? null : (",
+		tests: [`${C}/test/plugins-restart.test.ts`],
+		fails: "no Restart without a supervisor",
+	},
 ];
 
 await mutate(MUTATIONS);

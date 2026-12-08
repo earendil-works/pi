@@ -52,11 +52,13 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
 - **`p4 stop`** asks `stop`; past `--wait` (10 s, `src/bin.ts:69`) it kills the server, supervisor and workers still running.
 - **Failures:** one nobody awaits goes to `reportError` (stderr; `logs/server.log` for a background server).
   `storage_failed` closes the server, which exits non-zero; the supervisor starts it again.
-- **A restart server code asks for** (`ServerRuntime.restart()`): the server closes and exits `RESTART_EXIT` (75);
-  the supervisor starts it again at once, logged "the server restarts", no crash's wait. A foreground `p4 server`
-  only stops. Each start first takes the data staged to replace the Pi's (`stagedDir`): once marked complete
-  (`completeStaged`, written last) each staged entry (`server/`, `workers/`) replaces its namesake; unmarked staged data
-  is dropped, so a restore cut off leaves the Pi as it was. The backup's restore uses it (`plugins/backup/onboarding.ts`).
+- **A restart server code asks for** (`ServerRuntime.restart()`): the server closes and exits `RESTART_EXIT` (75); the
+  supervisor starts it again at once, logged "the server restarts", no crash's wait. A foreground `p4 server` only
+  stops: `ServerRuntime.supervised` says which (the server has its supervisor's IPC channel), and the owner's Restart on
+  the Plugins page (`p4.control.plugins`' `restart()`) is offered and accepted only where it is true. Each start first
+  takes the data staged to replace the Pi's (`stagedDir`): once marked complete (`completeStaged`, written last) each
+  staged entry (`server/`, `workers/`) replaces its namesake; unmarked staged data is dropped, so a restore cut off
+  leaves the Pi as it was. The backup's restore uses it (`plugins/backup/onboarding.ts`).
 
 A command is a plugin's contribution, never the base's (the control plugin's):
 
@@ -99,7 +101,7 @@ contribute(host, controlPlugin.id("stop"), (self) => {
 | Changed | What happens |
 | --- | --- |
 | a plugin's files | **Live reload:** server, running workers (the runner's `reload` step), page. Running calls finish on the old code; tables stay; a plugin whose new code fails keeps its old code. Each apply also finds plugins added to or removed from a root. |
-| the base | **Restart needed:** the apply changes nothing of it and names the files. `p4 restart` applies them: workers resume through Durable, pages reload if the page base changed. |
+| the base | **Restart needed:** the apply changes nothing of it and names the files. `p4 restart`, or the Plugins page's Restart on a supervised server, applies them: workers resume through Durable, pages reload if the page base changed. |
 | a base file that won't resolve | **Base not compared**, with why; compared again next apply |
 | a release | shipped plugins are installed (never watched), no base is compared: only an upgrade changes them |
 

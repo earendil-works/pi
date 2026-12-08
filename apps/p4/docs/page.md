@@ -196,11 +196,13 @@ the function itself, which stays the same while the link base does, so they draw
   document's scrolling: on every page whose document scrolled before (all but a session's transcript, which scrolls in
   its own scroller), the browser's toolbar no longer shrinks as the page scrolls, and a tap on the status bar no longer
   scrolls to the top.
-- Sheets draw in `SheetFrame { title: string, onClose, children }` (modal from 48rem, drawer below); every
-  dismissal calls `onClose`, which is your `sheet.close()`, and its close button is `[data-sheet-close]`
-  (`plugins/things/sheet-frame.tsx`). Phone touch targets: at least
-  `var(--semantic-dimension-size-x-large)` (3rem, 48 px); Elanor's `Dropdown` and `SearchableDropdown` keep their own
-  trigger and row sizes (32 px field triggers and rows).
+- Sheets draw in `SheetFrame { title: string, onClose, children }` (modal from 48rem, drawer below); every dismissal
+  calls `onClose`, which is your `sheet.close()`, and its close button is `[data-sheet-close]`
+  (`plugins/things/sheet-frame.tsx`). A question before an act is the one confirm, `ConfirmSheet { title, text, act,
+  danger?, onConfirm, onClose }`, rendered while it asks (it opens as it mounts, its own history entry; Cancel
+  `[data-things-confirm-cancel]`, the act `[data-things-confirm-go]`; `plugins/things/row-sheet.tsx`). Phone touch
+  targets: at least `var(--semantic-dimension-size-x-large)` (3rem, 48 px); Elanor's `Dropdown` and `SearchableDropdown`
+  keep their own trigger and row sizes (32 px field triggers and rows).
 - The top view's controls go into `TopBarSlot` (the phone's View sheet, "This tab"); inside a hosted view it renders
   nothing.
 - A sheet shown at one width only (a phone drawer) is closed with `sheet.close()` when the viewport crosses, so no

@@ -234,6 +234,8 @@ export {
 	CheckRow,
 	ChoiceList,
 	ChoiceRow,
+	ConfirmSheet,
+	type ConfirmSheetProps,
 	compareNames,
 	type DraggedWorkspace,
 	type DragProps,

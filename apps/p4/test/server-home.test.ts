@@ -39,6 +39,7 @@ describe("This device's home (the server option `home`)", () => {
 				version: "test",
 				worker: WORKER,
 				onStop: () => {},
+				supervised: false,
 				onError: () => {},
 			},
 			context,
