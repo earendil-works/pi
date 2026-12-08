@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Checks that a packaged Pi.app runs its own Pi (ERNDL-1375), in a bare environment: no Node, npm or tools of the
-# builder on the PATH, a throwaway home. CI's verify job runs it on the signed app with the team it expects
-# (ERNDL-1089). It needs `swiftc` and the checkout installed (`npm ci --ignore-scripts`: the release test reads the
-# checkout's test support and TypeScript).
+# Checks that a packaged Pi.app runs its own Pi (ERNDL-1375): every p4 process runs in a bare environment (`env -i`: no
+# Node, npm or tools of the builder on the PATH, a throwaway home); the checks of steps 0 and 1 run in the builder's.
+# CI's verify job runs it on the signed app with the team it expects (ERNDL-1089). It needs `swiftc`, perl and the
+# checkout of the app's own commit, installed (`npm ci --ignore-scripts`): the probe, p4's socket client and the release
+# test come from the checkout, so a checkout of another commit (by build.json) is refused.
 #
 #   0. the app's seal is valid, its bundle id is Config/App.xcconfig's, and, given a team, the app is signed by it with
-#      the hardened runtime; the payload's code (scripts/payload-code.txt, exactly) is signed by sign-app.sh, as the app
+#      the hardened runtime and a Developer ID Application certificate of that team, as is every file of the payload's
+#      code; the payload's code (scripts/payload-code.txt, exactly) is signed by sign-app.sh, as the app
 #      is: each file valid, with its identifier, the app's Team ID, the hardened runtime when the app has a team, never
 #      the linker's signature alone; Node with exactly node.entitlements;
 #   1. the payload is copied out of the bundle by the app's own code (Runtime.swift's `copyRuntime`, compiled here), and
@@ -25,12 +27,16 @@ cd "$(dirname "$0")/.."
 scripts="$PWD/scripts"
 p4_dir="$(cd ../p4 && pwd)"
 runtime="$app/Contents/Resources/runtime"
+built="$(sed -n 's/.*"commit": "\([0-9a-f]*\)\(-dirty\)\{0,1\}".*/\1/p' "$runtime/build.json")"
+[ "$built" = "$(git rev-parse HEAD)" ] ||
+	{ echo "smoke: the app was built from ${built:-an unknown commit}, this checkout is $(git rev-parse HEAD)" >&2; exit 1; }
 # Short paths: a Pi's socket paths must fit macOS's 103 bytes, and the release test makes data directories in $TMPDIR.
 work="$(mktemp -d /tmp/p4s-XXXXXX)"
 bare=(env -i HOME="$work/home" PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR="$work/tmp")
 mkdir -p "$work/home" "$work/tmp"
 fail() { echo "smoke: $*" >&2; exit 1; }
-# Every step that runs something has a hard deadline: a hang fails the test (scripts/bounded).
+# What runs p4, its processes or the network has a hard deadline: a hang fails the test (scripts/bounded; curl's own
+# --max-time). The local checks of steps 0 and 1 (codesign, shasum) have none.
 bounded() { "$scripts/bounded" "$@"; }
 # The copy's p4, in the bare environment, bounded.
 p4() { bounded 120 "${bare[@]}" "$node" "$p4js" "$@"; }

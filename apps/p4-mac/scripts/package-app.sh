@@ -3,6 +3,9 @@
 # the smoke test, one script each, in the order CI's jobs run them (ERNDL-1089). scripts/dmg.sh packs the result.
 #
 #   ./scripts/package-app.sh [identity]   identity: "-" (default) for an ad-hoc build; a Developer ID for a release
+#
+# The smoke test runs without a team here, so a Developer ID build is not checked for its team and certificate: CI's
+# verify job passes the team (scripts/smoke-app.sh <app> <team>).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ./scripts/payload.sh

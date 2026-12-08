@@ -4,14 +4,22 @@
 #   build.json                    which build this is: the commit, its time (UTC) and Node's version, so a runtime
 #                                 copy, named by the manifest's hash, can say which build it holds (ERNDL-1197)
 #   node/bin/node, node/LICENSE   the official Node for darwin-arm64, checked against its pinned sha256
-#   p4/                           p4's release as an npm user gets it: `npm run release:p4:local`'s isolated install
-#                                 (node_modules/@earendil-works/p4/dist/p4.js, its dependencies, esbuild's binary)
+#   p4/node_modules               the `node_modules` of `npm run release:p4:local`'s isolated install: p4
+#                                 (@earendil-works/p4/dist/p4.js), its dependencies, esbuild's binary, and pi-env with
+#                                 every system's daemon (bin/pi-env-<system>/), less npm's `.bin` links and hidden lock
 #
 # The release is built and installed by that Node, so nothing of the builder's Node ends up in it. The checkout's
 # tracked files are left as they were (the release build replaces the ignored `dist/` folders of p4 and the workspace
 # packages it builds). Only the install's `node_modules` ships: its `package.json` and lock name this run's temporary
-# tarballs, which would change the manifest's key with every build. sign-app.sh writes the manifest after signing.
-# Needs the checkout installed (`npm ci --ignore-scripts`, then `npm run hydrate:model-data` at the root).
+# tarballs, which would change the manifest's key with every build (checked: no file names the release folder). No
+# link ships, and p4's command must be there. sign-app.sh writes the manifest after signing.
+#
+# Needs: the checkout installed (`npm ci --ignore-scripts`, then `npm run hydrate:model-data` at the root); the npm
+# registry (the release's third-party dependencies) and nodejs.org (Node's archive, kept in build/cache/); and every
+# system's prebuilt pi-env daemon in packages/env/bin/, which release:p4:local requires and ships (CI: env-daemons.yml's
+# artifacts of this commit; locally a released pi-env's bin/ of the same version, from `npm pack
+# @earendil-works/pi-env@<version>`; each a regular file, mode 0755). build.json's commit ends in `-dirty` when
+# `git status` shows anything, untracked files included.
 #
 #   ./scripts/payload.sh                 → build/runtime
 #

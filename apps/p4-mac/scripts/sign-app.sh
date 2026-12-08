@@ -48,7 +48,8 @@ fi
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-sign=(codesign --force --sign "$identity")
+# Bounded (scripts/bounded): with an identity each signature asks Apple's timestamp service.
+sign=(scripts/bounded 300 codesign --force --sign "$identity")
 if [ "$identity" != "-" ]; then sign+=(--options runtime --timestamp); fi
 
 ./scripts/payload-code.sh "$runtime" >"$work/code"

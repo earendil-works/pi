@@ -8,8 +8,8 @@
 // own staging folders and its key's folder.
 //
 // The copy is a clone of the payload's folder: one `clonefile`, under 1 s for p4's 28,000 files on an M2, where cloning
-// them one by one took 12 s. Across volumes, where APFS cannot clone, it is copied file by file instead (`copyItem`,
-// about as slow as cloning them one by one, or slower), and then every file's hash is checked too: a copy file by file
+// them one by one took 12 s. Across volumes, where APFS cannot clone, it is copied file by file instead (`copyItem`;
+// 97 s from the app's mounted, compressed DMG on an M2), and then every file's hash is checked too: a copy file by file
 // is no snapshot of a folder an update may replace meanwhile. It is made in a staging folder, checked (every file the
 // manifest lists, with its size, and nothing else) and renamed into place, under a lock (`<root>/.lock`, `flock`; the
 // updater's switch takes it too, `withRuntimeLock`), so two app instances make one copy, and a folder under a key is
@@ -45,7 +45,7 @@ public struct RuntimeCopy: Sendable, Equatable {
 
 /// Which build a payload is, as `scripts/payload.sh` writes it into its `build.json`.
 public struct RuntimeBuild: Sendable, Equatable, Decodable {
-	/// The commit the app and its p4 were built from.
+	/// The commit the app and its p4 were built from, with `-dirty` when the checkout had changes.
 	public let commit: String
 	/// When that commit was made, UTC.
 	public let committedAt: Date
