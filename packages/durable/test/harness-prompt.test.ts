@@ -1,6 +1,7 @@
 import type { SystemMessage, Tool } from "@earendil-works/pi-ai";
 import { declarationsEqual, getCurrentTools, toToolDeclaration } from "@earendil-works/pi-ai/utils/transcript";
 import {
+	type ContextView,
 	type Conversation,
 	createRegistry,
 	defineExtension,
@@ -15,7 +16,7 @@ import {
 import { obj } from "@earendil-works/pi-schema";
 import { describe, expect, it } from "vitest";
 import { resolveAgent, resolveSettings } from "../src/harness/agent.ts";
-import { planSystemEntries, renderSections, replaySections } from "../src/harness/prompt.ts";
+import { planSystemEntry, renderSections, replaySections } from "../src/harness/prompt.ts";
 import { addSection, openHarness, user } from "./harness-support.ts";
 import { context } from "./session-support.ts";
 
@@ -26,33 +27,47 @@ async function shownOrder(conversation: Conversation): Promise<string[]> {
 	return [...replaySections((await conversation.context(context)).messages).keys()];
 }
 
+/** Whether planning against `view` writes a baseline: a head marker with no `pi.system` entry after it. */
+function rebaselines(view: ContextView): boolean {
+	const head = view.head;
+	return head !== undefined && !view.entries.some((entry) => SystemEntry.is(entry) && entry.id > head.id);
+}
+
+/** Plans against `conversation`'s context and appends the entry, if any: the view planned against and the entry. */
+async function planAndAppend(
+	conversation: Conversation,
+	desired: Record<string, string>,
+	tools: readonly Tool[],
+): Promise<{ readonly view: ContextView; readonly draft: ReturnType<typeof planSystemEntry> }> {
+	const view = await conversation.context(context);
+	const draft = planSystemEntry(view, new Map(Object.entries(desired)), tools, 7);
+	if (draft !== undefined)
+		await conversation.commit((tx) => tx.appendEntry(SystemEntry, conversation.id, draft), context);
+	return { view, draft };
+}
+
 /**
  * Plan against the current context, append the plan, and check that replay then yields `desired`'s values: after a head
  * cut (a baseline) in `desired`'s order, otherwise with the sections shown before keeping their places and the new ones
- * after them.
+ * after them. The planned entry as a list (none or one).
  */
 async function apply(conversation: Conversation, desired: Record<string, string>): Promise<Planned[]> {
-	const before = await shownOrder(conversation);
-	const view = await conversation.context(context);
-	const head = view.head;
-	const baseline = head !== undefined && !view.entries.some((entry) => SystemEntry.is(entry) && entry.id > head.id);
-	const drafts = planSystemEntries(view, new Map(Object.entries(desired)), [], 7);
-	await conversation.commit(async (tx) => {
-		for (const draft of drafts) await tx.appendEntry(SystemEntry, conversation.id, draft);
-	}, context);
+	const { view, draft } = await planAndAppend(conversation, desired, []);
 	const replayed = replaySections((await conversation.context(context)).messages);
 	expect(Object.fromEntries(replayed)).toEqual(desired);
-	const kept = baseline ? Object.keys(desired) : before.filter((key) => key in desired);
-	expect([...replayed.keys()].slice(0, kept.length)).toEqual(kept);
-	return drafts.map((draft) => {
-		const message = draft.model![0] as SystemMessage;
-		expect(message).toMatchObject({ role: "system", content: "", timestamp: 7 });
-		const omit = draft.edits?.map((edit) => {
-			expect(edit.action).toBe("omit");
-			return edit.target;
-		});
-		return omit === undefined ? { sections: message.sections! } : { sections: message.sections!, omit };
+	if (rebaselines(view)) expect([...replayed.keys()]).toEqual(Object.keys(desired));
+	else {
+		const kept = [...replaySections(view.messages).keys()].filter((key) => key in desired);
+		expect([...replayed.keys()].slice(0, kept.length)).toEqual(kept);
+	}
+	if (draft === undefined) return [];
+	const message = draft.model![0] as SystemMessage;
+	expect(message).toMatchObject({ role: "system", content: "", timestamp: 7 });
+	const omit = draft.edits?.map((edit) => {
+		expect(edit.action).toBe("omit");
+		return edit.target;
 	});
+	return [omit === undefined ? { sections: message.sections! } : { sections: message.sections!, omit }];
 }
 
 async function root(): Promise<Conversation> {
@@ -165,7 +180,7 @@ describe("system prompt preparation", () => {
 		expect(await apply(conversation, {})).toEqual([{ sections: { a: null, c: null, d: null } }]);
 	});
 
-	it("patches order-only changes and re-additions as one entry, keeping the shown order", async () => {
+	it("sends nothing for order-only changes and patches new and returning sections as one key each, keeping the shown order", async () => {
 		const conversation = await root();
 		await apply(conversation, { a: "1", b: "2" });
 		// The same values in another order: nothing to send.
@@ -236,39 +251,36 @@ describe("tool loadout preparation", () => {
 	}
 
 	/**
-	 * Plan tools only, append the plan, check that replay offers `tools`' declarations (the ones offered before and
-	 * unchanged keeping their places, the rest after them), and return each message's changes.
+	 * Plan tools only, append the plan, check that replay offers `tools`' declarations (after a head cut, a baseline, in
+	 * `tools`' order; otherwise the ones offered before and unchanged keeping their places, the rest after them), and
+	 * return the planned entry's changes as a list (none or one).
 	 */
 	async function applyTools(
 		conversation: Conversation,
 		tools: readonly Tool[],
 		sections: Record<string, string> = {},
 	): Promise<{ removed?: string[]; added?: string[]; sections?: Record<string, string | null> }[]> {
-		const before = getCurrentTools((await conversation.context(context)).messages);
-		const drafts = planSystemEntries(
-			await conversation.context(context),
-			new Map(Object.entries(sections)),
-			tools,
-			7,
-		);
-		await conversation.commit(async (tx) => {
-			for (const draft of drafts) await tx.appendEntry(SystemEntry, conversation.id, draft);
-		}, context);
+		const { view, draft } = await planAndAppend(conversation, sections, tools);
 		const offered = getCurrentTools((await conversation.context(context)).messages);
 		const byName = (list: readonly Tool[]) => Object.fromEntries(list.map((tool) => [tool.name, tool]));
 		expect(byName(offered)).toEqual(byName(tools.map(toToolDeclaration)));
-		const unchanged = before
-			.filter((tool) => tools.some((next) => declarationsEqual(next, tool)))
-			.map((tool) => tool.name);
-		expect(offered.slice(0, unchanged.length).map((tool) => tool.name)).toEqual(unchanged);
-		return drafts.map((draft) => {
-			const message = draft.model![0] as SystemMessage;
-			return {
+		const names = (list: readonly Tool[]) => list.map((tool) => tool.name);
+		if (rebaselines(view)) expect(names(offered)).toEqual(names(tools));
+		else {
+			const unchanged = getCurrentTools(view.messages).filter((tool) =>
+				tools.some((next) => declarationsEqual(next, tool)),
+			);
+			expect(names(offered).slice(0, unchanged.length)).toEqual(names(unchanged));
+		}
+		if (draft === undefined) return [];
+		const message = draft.model![0] as SystemMessage;
+		return [
+			{
 				...(message.toolsRemoved === undefined ? {} : { removed: message.toolsRemoved.map((tool) => tool.name) }),
 				...(message.toolsAdded === undefined ? {} : { added: message.toolsAdded.map((tool) => tool.name) }),
 				...(message.sections === undefined ? {} : { sections: message.sections }),
-			};
-		});
+			},
+		];
 	}
 
 	it("adds, removes and replaces changed declarations, keeping the offered order", async () => {
@@ -290,12 +302,16 @@ describe("tool loadout preparation", () => {
 		expect(await applyTools(conversation, [])).toEqual([{ removed: ["c", "a", "b"] }]);
 	});
 
-	it("puts tool changes on the section entry and re-declares every tool after a head cut", async () => {
+	it("puts tool changes on the section entry and re-declares every tool in order after a head cut", async () => {
 		const conversation = await root();
 		const [a, b, c] = [declaration("a"), declaration("b"), declaration("c")];
 		expect(await applyTools(conversation, [a], { x: "1", y: "2" })).toEqual([
 			{ added: ["a"], sections: { x: "1", y: "2" } },
 		]);
+		const kept = await conversation.commit(
+			(tx) => tx.appendEntry(conversation.id, { kind: "pi.user", model: [user("keep")] }),
+			context,
+		);
 		// A section order change alone sends nothing: the tool change has an entry of its own.
 		expect(await applyTools(conversation, [a, b], { y: "2", x: "1" })).toEqual([{ added: ["b"] }]);
 		// A section and a tool change share one entry.
@@ -304,11 +320,17 @@ describe("tool loadout preparation", () => {
 		]);
 		// A tool order change alone sends nothing either.
 		expect(await applyTools(conversation, [c, b, a], { y: "2", x: "10" })).toEqual([]);
-		await marker(conversation, "self");
-		// The baseline after a head cut declares every tool in the desired order.
+		// A head keeping the deltas that declared `b` and `c` (offered as a, b, c): the baseline omits them and declares
+		// every tool in the desired order.
+		await marker(conversation, kept.id);
 		expect(await applyTools(conversation, [c, b, a], { y: "2", x: "10" })).toEqual([
 			{ added: ["c", "b", "a"], sections: { y: "2", x: "10" } },
 		]);
 		expect(await offeredOrder(conversation)).toEqual(["c", "b", "a"]);
+		// After a head that cuts everything, the same.
+		await marker(conversation, "self");
+		expect(await applyTools(conversation, [c, b, a], { y: "2", x: "10" })).toEqual([
+			{ added: ["c", "b", "a"], sections: { y: "2", x: "10" } },
+		]);
 	});
 });
