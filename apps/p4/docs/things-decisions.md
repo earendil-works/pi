@@ -2743,8 +2743,8 @@ builds it.
 
 231. DECIDED (Mario, 2026-12-07; [ERNDL-1550 Anchored apps go: every app is global, Opens with picks a place's app, an
      app that can't show a place says so](https://linear.app/earendil/issue/ERNDL-1550); supersedes 207's anchoring,
-     the switcher's reach and its move rule): **every app is global; Opens with picks a place's app; Opens with wins on
-     moves inside any app; an app that can't show a place says so.**
+     the switcher's reach and its move rule): **every app is global; Opens with picks a place's app; an app you pick
+     stays, an app a place opens with hands over; an app that can't show a place says so.**
      - **No anchoring** (Mario: "anchored apps probably need to go. if an app is used for a place it can't handle, it
        needs to just tell that to the user, i think."): `appView` takes no `root`; a place picks its app with Opens with
        (holding below), and a workspace kind that wants its workspaces in an app answers `opensWith` from its `making`.
@@ -2753,13 +2753,17 @@ builds it.
      - **Which app draws:** `?view=` (none), `?app=`, else the deepest path row whose Opens with names a registered app;
        an app's root is the top of the run naming it that reaches the target (a view or an unregistered app passes,
        another registered app ends it), the same for `?app=` where the path picks that app, else none.
-     - **Opens with wins on moves inside any app** (Mario: "b on app shit"): a move (a crumb, `openTarget`, a moved
-       target, an app's own links) goes to the app the target's path picks, else stays in the app (`appOfMove`, built
-       on the pick, so an unregistered app passes alike everywhere); the move names that app, one push, every href its
-       real destination. Rejected: every app keeping itself on every move (from Board at a board place, the crumb to Pi
-       would show "Board can't show Pi"); dropping `?app=` for the page to write the pick back (a push and a replace,
-       hrefs not the destination). The switcher's pick and the tiles stay the explicit override for the place the reader
-       is at.
+     - **Where a move inside an app goes** (Mario, 2026-12-08: "r1 for anchored apps ... let's just build it like
+       that"): an app you pick from the switcher (no root: no run on the path names it) stays until you pick another;
+       an app a place opens with (a root) hands over to the app the target's path picks through Opens with, else stays
+       (`appOfMove`, built on the pick, so an unregistered app passes alike everywhere). A move is a crumb,
+       `openTarget` or an app's own links; it names that app, one push, every href its real destination. A target the
+       page shows that moves keeps its `?app=` (an address can't tell how its app was chosen). Rejected: every app
+       keeping itself on every move (from Board at a board place, the crumb to Pi would show "Board can't show Pi");
+       every app following Opens with on every move (a picked Super Admin left for the coding app at every crumb on a
+       default Pi); counting only the rows below the app's root (a picked app's answer depended on where it was
+       picked); dropping `?app=` for the page to write the pick back (a push and a replace, hrefs not the
+       destination).
      - **The switcher:** Home, then every app in plugin order, named by its title (at home, not home's own); the
        trigger names the drawing app by its title. It reads page-wide holds only. `DescendantsList` and its World view
        go with the reach (no unused public API kept).

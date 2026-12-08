@@ -87,11 +87,10 @@ page.
   `route.go` (a history step) or `route.replace`, and hands `route.inner` to what it hosts. `parse` is a trust
   boundary: what it can't read is `undefined`, and the host falls back to the start. Prefix segments with `~`
   (`~settings`) so they never collide with an id that starts a hosted view's piece.
-- **Navigate by path; Opens with wins** ([page.md "The address and openTarget"](page.md#the-address-and-opentarget)).
-  A move from your app goes to the app the target's path picks through Opens with, else stays in yours:
-  `openTarget`, the crumbs and a moved target do it; a link your app builds names `appOfMove(yourApp, pathRows,
-  apps)` (`targetPath(ids, target, { kind: "app", app: appOfMove(...).app })`), as the coding rail's do. Only the
-  switcher and the tiles name an app whatever the path says.
+- **Navigate by path** ([page.md "The address and openTarget"](page.md#the-address-and-opentarget)). Where a move
+  from your app goes is one rule (`appOfMove`, below, "Where a move goes"): `openTarget` and the crumbs follow it; a
+  link your app builds names `appOfMove(yourApp, root, pathRows, apps)` (`root`: your `AppProps.root`), as the
+  coding rail's do. Only the switcher and the tiles name an app whatever the path says.
 - **Gears open the app's settings.** The coding app's workspace gear is `route.go(SETTINGS_LIST)` (`{ kind: "settings",
   section: undefined }`, the app's tagged piece: its settings sheet); the sheet's "All settings" and a hosted thing's
   gear open the Settings face with `openTarget(target, { kind: "settings" })`, leaving the app.
@@ -106,6 +105,21 @@ page.
 - **No app inside a tab.** A Super Admin tab shows the target's own view. Where an app would draw the target's full
   page (`pickApp` with no face over its path rows), the tab header offers **Open in {app}**, a push, so Back returns to
   the tab (`admin/admin-tabs.tsx`, `useAppOf`).
+
+### Where a move goes
+
+Two sentences:
+
+- **An app you pick from the switcher stays until you pick another.** Example: Super Admin picked at
+  `/w/<pi>/<family>`; the crumb Pi stays in Super Admin, though Pi opens with the coding app.
+- **An app a place opens with hands over to the app the next place opens with.** Example: the coding app, which Pi
+  opens with; a click on `blog`, which opens with Board, goes to Board (and from Board, the crumb Pi goes back to the
+  coding app).
+
+In code: a picked app has no root (`AppProps.root` is `null`: no run on the path names it), so
+`appOfMove(from, root, path, apps)` keeps it; an app with a root goes to the app the target's path picks through
+Opens with, else stays. Where nothing on the path opens with an app, every app stays. A target that moves under the
+page keeps its `?app=` (an address can't tell how its app was chosen).
 
 ### The switcher
 
