@@ -1,0 +1,192 @@
+// A stand-in Radius for the radius-machines plugin's tests (as p2's `radius-fixture.ts` and `radius-machine.ts`, in
+// one): an HTTP server on a loopback port answering the owner's API (list the machines of kind `env`, mint an
+// enrollment code with its install commands, remove a machine) for one bearer, and each owner's client channel
+// (`/v1/servers/<id>/connect`, `pi-server.client.v2`) of an online machine with a real `pi-env serve` of this machine's
+// daemon, after the head `{ type: "pi-env", token }`, as a machine running `pi-env agent` serves it. A refused channel
+// answers as Radius does: 401 for another bearer, 404 for a machine it doesn't list, 503 for one offline; every
+// refusal's body echoes the request's Authorization (as a careless gateway might), and the bearer is a sentinel, so a
+// case finds it wherever it leaks. A listing can be broken or down, and open channels dropped. What the cases check is
+// kept: the heads it saw, the channels open, the enrollments asked for.
+
+import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import { piEnvDaemons } from "@earendil-works/p4/v1/server";
+import { WebSocketServer } from "ws";
+
+/** Why the channel cases can't run here: no pi-env daemon for this machine; `false`: they run. */
+export const DAEMON_SKIP: string | false =
+	piEnvDaemons().local === undefined
+		? "no pi-env daemon for this machine (npm run build:daemon in packages/env, or P4_PI_ENV_DAEMONS)"
+		: false;
+
+/** The owner's organization at the stand-in. */
+export const ORGANIZATION = "org-1";
+
+/** The bearer the stand-in takes: a sentinel a case looks for wherever it must never show. */
+export const BEARER = "sentinel-bearer-7f3a9c";
+
+/** A machine at the stand-in. */
+export type StandInMachine = { serverId: string; name: string; status: "online" | "offline" };
+
+/** The stand-in: its gateway, its machines (change them freely), what it saw, and its end. */
+export type StandInRadius = {
+	readonly gateway: string;
+	readonly machines: StandInMachine[];
+	/** The heads the channels sent, in order. */
+	readonly heads: unknown[];
+	/** The enrollments asked for (their bodies). */
+	readonly enrollments: unknown[];
+	/** The channels open now. */
+	open(): number;
+	/** Answers the next listing with `body` instead (wire input a test breaks). */
+	breakListing(body: unknown): void;
+	/** Whether every listing fails (500, its body echoing the request's Authorization, as a careless gateway might). */
+	listingDown: boolean;
+	/** Ends every open channel, as Radius does when a machine's agent drops. */
+	drop(): void;
+	/** Adds an online machine named `name`: its server id. */
+	add(name: string, status?: "online" | "offline"): string;
+	close(): Promise<void>;
+};
+
+/** Starts the stand-in. */
+export async function startRadius(): Promise<StandInRadius> {
+	const machines: StandInMachine[] = [];
+	const heads: unknown[] = [];
+	const enrollments: unknown[] = [];
+	const children = new Set<ChildProcessWithoutNullStreams>();
+	let broken: { body: unknown } | undefined;
+	let open = 0;
+	const server: Server = createServer((request, response) => {
+		void api(request, response).catch((error: unknown) => {
+			response.writeHead(500).end(String(error));
+		});
+	});
+	const sockets = new WebSocketServer({ noServer: true, handleProtocols: (protocols) => [...protocols][0] ?? false });
+	const api = async (request: IncomingMessage, response: ServerResponse) => {
+		const echo = `you sent: ${request.headers.authorization ?? ""}`;
+		if (request.headers.authorization !== `Bearer ${BEARER}`) return answer(response, 401, { error: echo });
+		const url = new URL(request.url ?? "/", "http://radius");
+		if (request.method === "GET" && url.pathname === "/v1/pi/servers" && url.searchParams.get("kind") === "env") {
+			if (stand.listingDown) return answer(response, 500, { error: echo });
+			if (broken !== undefined) {
+				const { body } = broken;
+				broken = undefined;
+				return answer(response, 200, body);
+			}
+			return answer(response, 200, {
+				servers: machines.map((machine) => ({
+					serverId: machine.serverId,
+					kind: "env",
+					name: machine.name,
+					organization: { id: ORGANIZATION, name: "Org" },
+					status: machine.status,
+					lastSeenAt: "2026-12-01T10:00:00Z",
+				})),
+			});
+		}
+		if (request.method === "POST" && url.pathname === "/v1/pi/servers/enrollments") {
+			let text = "";
+			for await (const chunk of request) text += chunk;
+			enrollments.push(JSON.parse(text));
+			const code = `code-${enrollments.length}`;
+			return answer(response, 201, {
+				code,
+				expires_at: "2026-12-01T11:00:00Z",
+				gateway,
+				install: {
+					sh: `curl -fsSL ${gateway}/install.sh | sh -s -- ${code}`,
+					ps1: `iwr ${gateway}/install.ps1 | iex # ${code}`,
+				},
+			});
+		}
+		const removal = /^\/v1\/pi\/servers\/([^/]+)\/([^/]+)$/.exec(url.pathname);
+		if (request.method === "DELETE" && removal !== null && removal[1] === ORGANIZATION) {
+			const at = machines.findIndex((machine) => machine.serverId === removal[2]);
+			if (at < 0) return answer(response, 404, { error: "not_found" });
+			machines.splice(at, 1);
+			return answer(response, 204, undefined);
+		}
+		return answer(response, 404, { error: "not_found" });
+	};
+	server.on("upgrade", (request, socket, head) => {
+		// Every refusal echoes the request's Authorization, as a careless gateway might.
+		const refuse = (status: number, why: string) => {
+			const text = `${why}; you sent: ${request.headers.authorization ?? ""}`;
+			socket.end(
+				`HTTP/1.1 ${status} Refused\r\ncontent-type: text/plain\r\ncontent-length: ${Buffer.byteLength(text)}\r\n\r\n${text}`,
+			);
+		};
+		const match = /^\/v1\/servers\/([^/?]+)\/connect$/.exec(new URL(request.url ?? "/", "http://radius").pathname);
+		if (request.headers.authorization !== `Bearer ${BEARER}`) return refuse(401, "invalid_token");
+		if (request.headers["sec-websocket-protocol"] !== "pi-server.client.v2") return refuse(400, "subprotocol");
+		const machine = machines.find((one) => one.serverId === match?.[1]);
+		if (machine === undefined) return refuse(404, "server not found");
+		if (machine.status !== "online") return refuse(503, "server offline");
+		sockets.handleUpgrade(request, socket, head, (channel) => {
+			open++;
+			let child: ChildProcessWithoutNullStreams | undefined;
+			channel.on("message", (data: Buffer, binary) => {
+				if (child !== undefined) {
+					if (binary) child.stdin.write(data);
+					else channel.close(1008);
+					return;
+				}
+				const parsed = JSON.parse(data.toString("utf8")) as { type?: string; token?: string };
+				heads.push(parsed);
+				if (binary || parsed.type !== "pi-env" || !/^[0-9a-f]{1,64}$/.test(parsed.token ?? "")) {
+					channel.close(1008);
+					return;
+				}
+				child = spawn(piEnvDaemons().local!, ["serve", "--token", parsed.token!], { stdio: "pipe" });
+				children.add(child);
+				child.stdout.on("data", (chunk: Buffer) => channel.send(chunk, { binary: true }));
+				child.on("exit", () => {
+					children.delete(child!);
+					channel.close(1000);
+				});
+			});
+			channel.on("close", () => {
+				open--;
+				child?.stdin.end();
+				child?.kill();
+			});
+		});
+	});
+	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+	const gateway = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	const stand: StandInRadius = {
+		gateway,
+		machines,
+		heads,
+		enrollments,
+		open: () => open,
+		breakListing: (body) => {
+			broken = { body };
+		},
+		listingDown: false,
+		drop: () => {
+			for (const client of sockets.clients) client.terminate();
+		},
+		add: (name, status = "online") => {
+			const serverId = randomUUID();
+			machines.push({ serverId, name, status });
+			return serverId;
+		},
+		close: async () => {
+			for (const child of children) child.kill();
+			for (const client of sockets.clients) client.terminate();
+			server.closeAllConnections();
+			await new Promise<void>((resolve) => server.close(() => resolve()));
+		},
+	};
+	return stand;
+}
+
+/** Answers `response` with `status` and `body` as JSON (`undefined`: no body). */
+function answer(response: ServerResponse, status: number, body: unknown): void {
+	if (body === undefined) response.writeHead(status).end();
+	else response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+}
