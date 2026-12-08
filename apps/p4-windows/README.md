@@ -196,9 +196,12 @@ by Earendil Inc. Development builds stay unpackaged, with the same data folder.
   signatures).
 - `Package/sign.ps1`: signs the bundle, the one step that changes when Earendil Inc.'s certificate exists (ERNDL-1327:
   Artifact Signing). Today it signs with a certificate in the user's store.
-- `Package/appinstaller.ps1` with the template `Package/Pi.appinstaller`: a channel's App Installer file for a signed
-  bundle, the bundle's identity read from the bundle itself, and the addresses it is published at (pkg.earendil.com,
-  ERNDL-1608). No update settings in it: the app drives its updates (ERNDL-1388).
+- The channel's App Installer file (template `Package/Pi.appinstaller`): given the channel's addresses (`-FeedUri`,
+  where the file is published; `-BundleUri`, where this bundle is), `pack.ps1` writes it beside the bundle, naming
+  this bundle, to publish after it (pkg.earendil.com, ERNDL-1608), and puts the same file at each package's root,
+  where the app reads its channel's feed address (ERNDL-1388): the same package name serves nightly and stable, so
+  the channel comes with the build. Without them the package names no feed and never updates (a development
+  package). No update settings in it: the app drives its updates.
 - `Package/sdk.ps1`: makeappx, makepri and signtool come from the `Microsoft.Windows.SDK.BuildTools` package
   `Pi.csproj` pins, so every machine packs with the same tools, Windows SDK installed or not.
 - `Package/logos.sh` makes `Package/Assets` from p4-mac's logo: each logo at scale 100, 200 and 400, the app list's at

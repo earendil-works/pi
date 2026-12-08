@@ -18,12 +18,16 @@
 #   tools/vm dev                build + run
 #   tools/vm stop               stop the app (the Debug build)
 #   tools/vm publish [rid]      Release, Native AOT, to C:\dev\p4-windows-publish\<rid> (setup --native-aot)
-#   tools/vm package [version]  publish x64 and ARM64, pack them into a bundle (Package/pack.ps1) signed with the VM's
+#   tools/vm package [--feed <https://host/dir/>] [version]
+#                               publish x64 and ARM64, pack them into a bundle (Package/pack.ps1) signed with the VM's
 #                               test certificate (made and trusted in the VM at the first run), in
 #                               C:\dev\p4-windows-package, and install it in the desktop session, for checking what
 #                               needs package identity; the version (YYYY.MMDD.HHMM.0) is HEAD's commit's UTC minute, or
-#                               now's when the app's files differ from HEAD's
-#   tools/vm package-test       package, then the package's tests (Pi.UITests, category Package), which install the
+#                               now's when the app's files differ from HEAD's; with --feed, the package's channel feed
+#                               is <dir>Pi.appinstaller and its bundle <dir>Pi_<version>.msixbundle (the channel file is
+#                               written beside the bundle, to serve there), else it names none and never updates
+#   tools/vm package-test [--feed <https://host/dir/>] [version]
+#                               package, then the package's tests (Pi.UITests, category Package), which install the
 #                               bundle and remove it at their end
 #   tools/vm measure [rid] [n]  publish, then size, and on the stand-in's page and on a blank page (tools/blank.html)
 #                               time to the page shown and settled memory of the published app (n launches after a
@@ -468,9 +472,20 @@ package_version() {
 }
 
 # Publishes both architectures and packs them into the bundle $PACKAGE\Pi_<version>.msixbundle, signed with the VM's
-# test certificate; leaves BUNDLE naming it. Run while this run holds the lock.
+# test certificate, with the channel feed --feed names; leaves BUNDLE naming it. Run while this run holds the lock.
 package() {
-	local version=${1:-}
+	local version='' feed=''
+	while [ $# -gt 0 ]; do
+		case $1 in
+			--feed) feed=${2:-}; shift 2 || { echo "package: --feed needs an address" >&2; exit 2; } ;;
+			*) version=$1; shift ;;
+		esac
+	done
+	# Into PowerShell's single quotes: no quote, no space.
+	if [ -n "$feed" ] && ! [[ $feed =~ ^https://[^\'[:space:]]+/$ ]]; then
+		echo "package: --feed is an HTTPS address ending in /" >&2
+		exit 2
+	fi
 	if [ -z "$version" ]; then
 		version=$(package_version)
 	elif ! [[ $version =~ ^[0-9]+(\.[0-9]+){3}$ ]]; then
@@ -482,8 +497,10 @@ package() {
 	publish_synced win-arm64
 	publish_synced win-x64
 	BUNDLE="$PACKAGE\\Pi_$version.msixbundle"
+	local channel=''
+	[ -z "$feed" ] || channel=" -FeedUri '${feed}Pi.appinstaller' -BundleUri '${feed}Pi_$version.msixbundle'"
 	ps "$TEST_CERTIFICATE
-& '$REMOTE\\Package\\pack.ps1' -Publish '$PUBLISH\\win-arm64', '$PUBLISH\\win-x64' -Version '$version' -Publisher \$cert.Subject -Out '$PACKAGE'
+& '$REMOTE\\Package\\pack.ps1' -Publish '$PUBLISH\\win-arm64', '$PUBLISH\\win-x64' -Version '$version' -Publisher \$cert.Subject -Out '$PACKAGE'$channel
 & '$REMOTE\\Package\\sign.ps1' -Bundle '$BUNDLE' -Thumbprint \$cert.Thumbprint"
 }
 
@@ -608,7 +625,7 @@ tunnel_up() {
 cmd=${1:-}
 shift || true
 case "$cmd" in
-	""|help|-h|--help) sed -n '2,52p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	""|help|-h|--help) sed -n '2,56p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	format) [ $# -eq 0 ] || [ "$*" = "--check" ] || { echo "usage: tools/vm format [--check]" >&2; exit 2; } ;;
 esac
 resolve_target
@@ -624,8 +641,8 @@ case "$cmd" in
 	dev) build; run ;;
 	stop) stop ;;
 	publish) check_rid "${1:-}"; lock publish; publish "${1:-}"; unlock ;;
-	package) lock package; package "${1:-}"; install_package; unlock ;;
-	package-test) lock package-test; package; run_ui_tests "TestCategory=Package" "'PI_BUNDLE=$BUNDLE'" ;;
+	package) lock package; package "$@"; install_package; unlock ;;
+	package-test) lock package-test; package "$@"; run_ui_tests "TestCategory=Package" "'PI_BUNDLE=$BUNDLE'" ;;
 	measure) measure "${1:-}" "${2:-}" ;;
 	shot) shot "${1:-}" ;;
 	page-shot) tunnel; node "$HERE/cdp.mjs" "$DEVTOOLS_MAC" screenshot "${1:-/tmp/win11-page.png}" ;;
