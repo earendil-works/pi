@@ -113,14 +113,18 @@ thingServer(host, NoteKind, {
   arguments old to current, a removed method's `{ call }`), or `"refuse"`s that version.
 - A plain member becoming given (or the reverse), or a params change, is a new history base: holders of the old one
   wait `contract_mismatch`. Decide in version 1 what each tick gives ([plugins.md](plugins.md) §2).
-- A new `input` must still accept pending makes' stored input (new fields optional).
+- A new `input` must still accept pending makes' stored input (new fields optional). Only a kind with a `made`
+  stores its input (with each pending make, for the `made` job); one gaining a `made` starts storing it from that
+  version on (the session's agent kind at version 2: its version 1 stored none, so nothing migrated).
 - Rules: [target-api.md](target-api.md) §4 "Older holders" and §23; Chord `design.md` §27.
 
 ## A contract's version
 
 A `local` or `remote` contract's `version` is the wire's: a member change bumps it (or `evolve`s it, with
 `accepts`); holders of the old one wait `contract_mismatch`. Nothing stored migrates with it: bumping `NotesStore`
-migrates no note, and a table changed beside it still needs `evolveTable`.
+migrates no note, and a table changed beside it still needs `evolveTable`. A registry's `version` is the same kind of
+bump: a value whose shape changes (`p4.server-runtime`'s `home` replacing `workRoot`, a machine kind's connector giving
+its `home`) is a new version, so a reader or contributor built against the old one is never bound.
 
 ## The test every change needs
 
