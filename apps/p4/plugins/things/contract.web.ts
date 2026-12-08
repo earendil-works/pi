@@ -62,6 +62,7 @@ export {
 	useManagedThings,
 	usePeople,
 	usePicker,
+	useRolePlaces,
 	useSelection,
 	useThings,
 	type WholeHold,

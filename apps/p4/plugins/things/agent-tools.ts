@@ -229,7 +229,7 @@ async function placesBelow(
 	ctx: Ctx<P4Principal>,
 ): Promise<PlaceRow[]> {
 	const kinds = kind === undefined ? "" : await workspaceKindNamed(kind, ctx);
-	const list = await unlessNotGiven(ctx.get(RolePlaces, { under: under ?? PI_WORKSPACE, kinds }));
+	const list = await unlessNotGiven(ctx.get(RolePlaces, { under: under ?? PI_WORKSPACE, kinds, makes: "" }));
 	if (list === undefined) throw noPlace(under ?? PI_WORKSPACE);
 	return byPath(await readOnce(list.list, ctx)).map((row) => ({ ...row, kind: agentKind(row.kind) }));
 }

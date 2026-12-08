@@ -336,6 +336,7 @@ export {
 	usePeople,
 	usePerson,
 	usePicker,
+	useRolePlaces,
 	useSelection,
 	useThing,
 	useThingAs,

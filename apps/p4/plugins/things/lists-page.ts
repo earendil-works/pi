@@ -39,6 +39,8 @@ import {
 	ManagedThingsList,
 	PickerList,
 	type PickerRow,
+	type RolePlaceRow,
+	RolePlaces,
 	SelectionList,
 	ShareList,
 	type ShareRow,
@@ -151,6 +153,27 @@ export function useDescendants(
 		[filter.kinds],
 	);
 	return useWhole<DescendantRow, typeof DescendantsList>(DescendantsList, { workspace, kinds });
+}
+
+/**
+ * The live workspaces at or below `under` where the caller has a role (`RolePlaces`), of `kinds` (none: any), and with
+ * `makes` only where they may make that kind (its make rule over their role there, inherited or their own), whole, by
+ * key (a page sorts them by path): the start screen's Where, the places a session can be made in.
+ */
+export function useRolePlaces(
+	under: WorkspaceId,
+	filter: { readonly kinds?: readonly Pick<WorkspaceKind, "name">[]; readonly makes?: { readonly name: KindName } },
+): WholeHold<RolePlaceRow> {
+	// One text for the set, as `useDescendants`'.
+	const kinds = useMemo(
+		() =>
+			(filter.kinds ?? [])
+				.map(({ name }) => name)
+				.sort()
+				.join(","),
+		[filter.kinds],
+	);
+	return useWhole<RolePlaceRow, typeof RolePlaces>(RolePlaces, { under, kinds, makes: filter.makes?.name ?? "" });
 }
 
 /**

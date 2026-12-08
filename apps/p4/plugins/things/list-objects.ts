@@ -127,8 +127,8 @@ const DescendantRows = thingsPlugin.local("descendant-rows", {
 
 /** The workspaces at or below one where one caller has a role, of some kinds (`RolePlaces`). */
 const RolePlaceRows = thingsPlugin.local("role-place-rows", {
-	version: 1,
-	params: { under: WorkspaceId, callerKey: CallerKey, kinds: str() },
+	version: 2,
+	params: { under: WorkspaceId, callerKey: CallerKey, kinds: str(), makes: str() },
 	members: { rows: RolePlaceRowOrder },
 });
 
@@ -291,7 +291,7 @@ function serveDescendants(host: FacetHost<P4Principal>): void {
  * (a person or a session's agents).
  */
 function serveRolePlaces(host: FacetHost<P4Principal>): void {
-	host.serve(RolePlaceRows, ({ under, callerKey: caller, kinds }, self) => {
+	host.serve(RolePlaceRows, ({ under, callerKey: caller, kinds, makes }, self) => {
 		const handles = self.registry(AccessHandles);
 		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
 		self.retryOn(handles);
@@ -300,6 +300,8 @@ function serveRolePlaces(host: FacetHost<P4Principal>): void {
 			under,
 			asker: callerOfKey(caller) as PathAsker,
 			kinds: kinds === "" ? [] : (kinds.split(",") as KindName[]),
+			// The kind's name the caller sent: checked against the catalog where the rows are built.
+			makes: makes === "" ? undefined : (makes as KindName),
 		};
 		return {
 			rows: self.ordered<RolePlaceRow>((observer, ctx) =>
@@ -315,8 +317,9 @@ function serveRolePlaces(host: FacetHost<P4Principal>): void {
 	});
 	host.serve(
 		RolePlaces,
-		({ under, kinds }, principal, _admitted, self) => ({
-			list: self.list("rows", self.get(RolePlaceRows, { under, callerKey: callerKey(principal), kinds }).rows).value,
+		({ under, kinds, makes }, principal, _admitted, self) => ({
+			list: self.list("rows", self.get(RolePlaceRows, { under, callerKey: callerKey(principal), kinds, makes }).rows)
+				.value,
 		}),
 		{
 			admit: ({ under }, principal, self) =>

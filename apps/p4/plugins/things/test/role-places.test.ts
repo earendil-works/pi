@@ -3,7 +3,8 @@
 // thing-only role gives no root; a Private place drops its part of a subtree and an explicit role beneath brings its
 // place back; the roots below an `under` without a role come from the caller's places below it first, then the topmost
 // (P › Q Private › R); a change of the caller's groups, of role rows, a rename or a move in, out of or above a root's
-// subtree keeps the held rows as a fresh read has them (every path patched); `kinds` filters; rows by key. Cost in
+// subtree keeps the held rows as a fresh read has them (every path patched); `kinds` filters, and `makes` keeps the
+// places the caller may make a kind in (an inherited role's too); rows by key. Cost in
 // three parts, counted apart: 201 grants read and only R's subtree under Q; a role change at P builds P's rows again,
 // never an unchanged root Q's. Through the object: admitted while the caller is present or inert at `under`, denied
 // when their last presence there goes, admitted again with it.
@@ -29,7 +30,7 @@ import type { RolePlaceRow } from "../lists.ts";
 import type { PathAsker } from "../presence-paths.ts";
 import { ROLE_PLACES_GRANTS, ROLE_PLACES_LINES, ROLE_PLACES_PATHS } from "../role-places.ts";
 import { NO_PARENT } from "../tables.ts";
-import { TestArea } from "./kinds.ts";
+import { Board, TestArea } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 import { probe, probeKinds } from "./world-probe.ts";
 
@@ -57,7 +58,7 @@ async function places(t: TestContext, tree: readonly [string, string][], more = 
 	const role = (at: string, party: Party, given: Role) => p.write((tx) => p.put.role(tx, id(at), party, given));
 	const unset = (at: string, party: Party) =>
 		p.write((tx) => tx.delete(p.tables.roles, { at: id(at), partyKey: partyKey(party) }));
-	async function held(under: string, asker: PathAsker = ADA, kinds: readonly string[] = []) {
+	async function held(under: string, asker: PathAsker = ADA, kinds: readonly string[] = [], makes?: string) {
 		let rows: readonly RolePlaceRow[] = [];
 		const observer = {
 			advance: (call: { readonly kind: string; readonly value?: unknown }) => {
@@ -66,7 +67,12 @@ async function places(t: TestContext, tree: readonly [string, string][], more = 
 			end: () => {},
 		} as FollowObserver<unknown>;
 		const attached = (await p.world.attachRolePlaces(
-			{ under: id(under), asker, kinds: kinds.map((kind) => ids.kind(kind)) },
+			{
+				under: id(under),
+				asker,
+				kinds: kinds.map((kind) => ids.kind(kind)),
+				makes: makes === undefined ? undefined : ids.kind(makes),
+			},
 			observer,
 		))!;
 		rows = attached.value;
@@ -169,6 +175,26 @@ describe("RolePlaces' rows", () => {
 		assert.deepEqual(areas.rows(), ["a:viewer pi=pi/a=a", "c:viewer pi=pi/b=b/c=c"]);
 		all.detach();
 		areas.detach();
+	});
+
+	it("with `makes`, keep only the places the caller may make that kind in, an inherited role's too", async (t) => {
+		const { role, held } = await places(t, [
+			["p", "pi"],
+			["q", "p"],
+			["r", "pi"],
+		]);
+		// Editor at p (and so at q, inherited) may make a board (at least Editor); a Viewer at r may not.
+		await role("p", ADA, "editor");
+		await role("r", ADA, "viewer");
+		const makers = await held("pi", ADA, [], Board.name);
+		assert.deepEqual(makers.rows(), ["p:editor pi=pi/p=p", "q:editor pi=pi/p=p/q=q"]);
+		const all = await held("pi");
+		assert.deepEqual(
+			all.rows().map((row) => row.split(":")[0]),
+			["p", "q", "r"],
+		);
+		makers.detach();
+		all.detach();
 	});
 });
 
@@ -366,7 +392,7 @@ describe("RolePlaces, the object", () => {
 		await give(r);
 		await w.host.root(
 			async (ctx) => {
-				const ref = await ctx.get(RolePlaces, { under: q, kinds: "" }, { readyTimeout: 500 });
+				const ref = await ctx.get(RolePlaces, { under: q, kinds: "", makes: "" }, { readyTimeout: 500 });
 				(await ref.list.watch(ctx)).start(async () => {});
 				const names = () => (ref.list.value?.rows ?? []).map(({ name, role }) => `${name}:${role}`);
 				await until(ref.list, (list) => list !== undefined, within("the list", ctx));
@@ -388,7 +414,11 @@ describe("RolePlaces, the object", () => {
 		// Pi itself, for a person present only below it: inert there, admitted.
 		const rows = await w.host.root(
 			async (ctx) => {
-				const ref = await ctx.get(RolePlaces, { under: ids.workspace(""), kinds: "" }, { readyTimeout: 500 });
+				const ref = await ctx.get(
+					RolePlaces,
+					{ under: ids.workspace(""), kinds: "", makes: "" },
+					{ readyTimeout: 500 },
+				);
 				(await ref.list.watch(ctx)).start(async () => {});
 				await until(ref.list, (list) => list !== undefined, within("the list", ctx));
 				return ref.list.value!.rows.map(({ name }) => name).sort();

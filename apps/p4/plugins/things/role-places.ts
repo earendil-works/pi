@@ -4,7 +4,8 @@
 // the topmost of the places the caller's role rows make them present at (`AccessRules.offering`'s places), kept below
 // `under` first: `offering`'s own roots prune over the whole tree, so a place between without a role (Private) would
 // lose a grant below it. Each root's subtree is read from the workspaces' cached lines; a line is a row when the
-// caller's `roleAt` there (memoized) is a rung and its kind is asked for. A Private place or a None row below a root
+// caller's `roleAt` there (memoized) is a rung, its kind is asked for and, with `makes`, the caller may make that kind
+// there with that role (`mayMakeKind`, the make rule but the one-per-place check: no read). A Private place or a None row below a root
 // drops that part; an explicit role beneath it brings its place back. Each row's path from Pi comes from the lines
 // above it, a root's prefix built once.
 //
@@ -21,8 +22,10 @@ import type { Who } from "./access-rules.ts";
 import type { WorkspaceLine } from "./caches.ts";
 import type { ListReads } from "./list-rows.ts";
 import { type RolePlaceRow, RolePlaceRowOrder } from "./lists.ts";
+import { mayMakeKind } from "./makes.ts";
 import { thingsPlugin } from "./plugin.ts";
 import type { PathAsker } from "./presence-paths.ts";
+import type { Role } from "./rungs.ts";
 import { pathOf } from "./tables.ts";
 import { RowsSource } from "./world-rows.ts";
 
@@ -31,11 +34,15 @@ export const ROLE_PLACES_GRANTS = thingsPlugin.id("role-places-grants");
 export const ROLE_PLACES_LINES = thingsPlugin.id("role-places-lines");
 export const ROLE_PLACES_PATHS = thingsPlugin.id("role-places-paths");
 
-/** Which places a `RolePlaces` asks for: at or below `under` (resolved: never `""`), for `asker`, of `kinds` (none: any). */
+/**
+ * Which places a `RolePlaces` asks for: at or below `under` (resolved: never `""`), for `asker`, of `kinds` (none:
+ * any), and with `makes` only where the asker may make that kind.
+ */
 export type RolePlacesSource = {
 	readonly under: WorkspaceId;
 	readonly asker: PathAsker;
 	readonly kinds: readonly KindName[];
+	readonly makes?: KindName | undefined;
 };
 
 /** What one commit changed for a held `RolePlaces` (the World finds the views it reaches by key). */
@@ -158,7 +165,7 @@ export class RolePlacesView {
 			this.#count(ROLE_PLACES_LINES, 1);
 			path.push({ workspace: line.workspace, name: line.name });
 			const { role } = rules.roleAt(this.#who, line.workspace);
-			if (role !== "none" && this.#asked(line.kind)) {
+			if (role !== "none" && this.#asked(line.kind) && this.#makes(line, role)) {
 				this.#count(ROLE_PLACES_PATHS, path.length);
 				const row = { workspace: line.workspace, kind: line.kind, name: line.name, role, path: [...path] };
 				this.#rows.set(line.workspace, row);
@@ -209,6 +216,21 @@ export class RolePlacesView {
 				for (const id of this.#byRoot.get(root.workspace) ?? []) patch(id);
 			else if (line.pathText.startsWith(root.pathText)) below(workspace);
 		}
+	}
+
+	/**
+	 * Whether the asker may make the kind asked (`makes`) at `line` with role `role` (none asked: every place): the make
+	 * rule over the role the row has (`mayMakeKind`), no read; a kind no plugin registers, nowhere.
+	 */
+	#makes(line: WorkspaceLine, role: Role): boolean {
+		const { makes } = this.source;
+		if (makes === undefined) return true;
+		const catalog = this.#r.rules.catalog();
+		const kind = catalog.kind(makes);
+		return (
+			kind !== undefined &&
+			mayMakeKind(kind, role, this.#who.audience, catalog.workspaceKind(line.kind)?.leaf === false)
+		);
 	}
 
 	/** Whether a workspace of `kind` is asked for. */
