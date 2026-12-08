@@ -59,8 +59,9 @@ export function serveFiles(host: FacetHost<P4Principal>): void {
 			return {
 				home: async (_args, ctx) => {
 					const at = await reach(ctx);
-					// The machine's own spelling of its home folder, placed: a full path, so a folder path.
-					return (await placed(at, must(await at.env.absolutePath("~", ctx)), ctx)) as FolderPath;
+					// The machine's home as its host gives it (`MachineHost.home`: This device's is the server option
+					// `home`, where a session with no folder starts), placed: a full path, so a folder path.
+					return (await placed(at, at.home, ctx)) as FolderPath;
 				},
 				info: async ({ path }, ctx) => {
 					const at = await reach(ctx);
