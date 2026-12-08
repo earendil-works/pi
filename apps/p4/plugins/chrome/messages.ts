@@ -8,6 +8,9 @@ import { chromePlugin } from "./plugin.ts";
 /** How a sign-in's times show: one options object, so Chord keeps one formatter for it per reader's language. */
 const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
+/** A sign-in row's last use, short enough for a phone's row end: the day and the time, no year. */
+const SHORT: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
+
 /** The chrome's messages, by key. */
 export const messages = chromePlugin.messages({
 	en: {
@@ -76,12 +79,11 @@ export const messages = chromePlugin.messages({
 		thisBrowser: "This browser",
 		aBrowser: "A browser",
 		end: "End",
-		since: (time: number) => `since ${formatTime(time, WHEN)}`,
-		lastUsedAt: (time: number) => `last used ${formatTime(time, WHEN)}`,
 		// A sign-in's sheet: its rows' labels and their times.
 		via: "Signed in with",
 		sinceLabel: "Since",
 		lastUsedLabel: "Last used",
 		when: (time: number) => formatTime(time, WHEN),
+		whenShort: (time: number) => formatTime(time, SHORT),
 	},
 });
