@@ -11,7 +11,7 @@ import { useState } from "react";
 import { messages } from "./messages.ts";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
-import { roleText } from "./role-menu.tsx";
+import { roleText } from "./share.ts";
 import { useThingHold } from "./thing-page.ts";
 import { Workspace } from "./workspace.ts";
 

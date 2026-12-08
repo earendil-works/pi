@@ -139,8 +139,9 @@ export const page = thingsPlugin.messages(
 			addPeoplePeople: "People and groups",
 			addPeopleAgents: "Agents",
 			addPeopleFind: "Find",
+			addPeopleAmong: "Who",
 			addPeopleRole: "Their role",
-			addPeopleChosen: (name: string) => `Adding ${name}`,
+			addPeopleMissing: "Pick someone first.",
 			addPeopleGo: "Add",
 			addAgentPrivate: (name: string) =>
 				`${name} becomes Private: people who reach it from above, but Admins, no longer see it.`,

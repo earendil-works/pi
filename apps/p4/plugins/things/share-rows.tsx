@@ -8,7 +8,7 @@
 // Private switch, then the open invite links (`LinkRows`), only when there are some.
 
 import { Input, Stack } from "@earendil-works/elanor-react";
-import { type Party, QUERY_MAX, type Rung, type ShareRow, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
+import { QUERY_MAX, type Rung, type ShareRow, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	AddIcon,
@@ -17,14 +17,12 @@ import {
 	GroupIcon,
 	Invite,
 	LinkIcon,
-	PersonIcon,
 	PickRow,
 	RowHeading,
 	RowList,
 	RowNote,
 	RowSheet,
 	SheetFrame,
-	SmartToyIcon,
 	useAction,
 	useLocate,
 	useMessages,
@@ -44,11 +42,11 @@ import { useFromText } from "./from-label.tsx";
 import { LinkRows } from "./link-rows.tsx";
 import { MakeGroup } from "./make-group.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
-import { usePartyLabel } from "./party-label.ts";
+import { partyIcon, usePartyLabel } from "./party-label.ts";
 import { PrivateSwitch } from "./private-switch.tsx";
-import { type RoleChoice, roleText } from "./role-menu.tsx";
+
 import { RUNGS } from "./rungs.ts";
-import { labelsOf, targetOf, write } from "./share.ts";
+import { labelsOf, type RoleChoice, roleText, targetOf, write } from "./share.ts";
 import { inheritedChoice, shareOrder } from "./share-order.ts";
 import { type ShareTicks, usePluginRoles, useShareTicks } from "./share-ticks.ts";
 import { WhyLine } from "./share-why.tsx";
@@ -242,18 +240,6 @@ function PartyList({
 			</RowList>
 		</Stack>
 	);
-}
-
-/** A party's icon: a person's, a group's, an agent's. */
-function partyIcon(party: Party) {
-	switch (party.kind) {
-		case "person":
-			return PersonIcon;
-		case "group":
-			return GroupIcon;
-		case "agent":
-			return SmartToyIcon;
-	}
 }
 
 /** One party's row: its icon, its name, its role and where it is set; pressing it opens its sheet. */
