@@ -247,6 +247,7 @@ function Make({ kind, w }: { readonly kind: KindName; readonly w: WorkspaceId })
 				name={<span data-make-name="" />}
 				onReady={setInput}
 				submit="Make"
+				suggestName={() => {}}
 				workspace={w}
 			/>
 			<p data-ready>{input === undefined ? "" : JSON.stringify(input)}</p>

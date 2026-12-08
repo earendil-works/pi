@@ -95,6 +95,7 @@ export {
 	type SshConnectOptions,
 	type SshTarget,
 	scanHostKey,
+	sshArguments,
 	sshConnection,
 } from "@earendil-works/pi-env";
 // The machine rule, the machine kinds' connectors, and the keeper of their connections, for server code that works with

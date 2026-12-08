@@ -158,4 +158,9 @@ export type MakeProps<Input> = {
 	readonly submit: string;
 	readonly blocked: boolean;
 	readonly onReady: (input: Input, things?: readonly StarterThing[]) => void;
+	/**
+	 * Proposes a name from the form's own fields (an SSH host's `user@host`): the sheet's name field shows it while the
+	 * person hasn't edited the name; `""` goes back to the kind's title.
+	 */
+	readonly suggestName: (name: string) => void;
 };

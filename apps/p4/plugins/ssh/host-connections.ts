@@ -1,6 +1,6 @@
 // A session's worker's SSH connections (its `MachineEnvs` entry, `worker.ts`): one pi-env connection per host, made by
 // the worker itself for the target the server answers (`SshTargets`), kept while that target stays the same and
-// replaced when it changed (a new address, route, or revision: a change of the host's trust or key), the old one
+// replaced when it changed (a new address, route, master, or revision: a change of the host's trust or sign-in), the old one
 // closed. Closing latches first: a lookup still waiting when the entry's object ends opens nothing afterwards.
 
 import type { Context, WorkspaceId } from "@earendil-works/p4/v1";
@@ -68,6 +68,7 @@ function sameTarget(a: SshTarget, b: SshTarget): boolean {
 		a.identityFile === b.identityFile &&
 		a.identityAgent === b.identityAgent &&
 		a.configFile === b.configFile &&
+		a.controlPath === b.controlPath &&
 		a.knownHostsFile === b.knownHostsFile &&
 		a.hostKeyAlias === b.hostKeyAlias &&
 		a.revision === b.revision

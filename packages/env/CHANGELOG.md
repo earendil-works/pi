@@ -6,6 +6,7 @@
 
 - `SshTarget.identityAgent`: the agent socket keys come from (`IdentityAgent`), such as an application's own `ssh-agent`; with `identityFile` naming the public key, only that agent key is offered.
 - `SshConnectOptions.binary` may be a function of the detected remote system, so an application carrying daemons of its own picks the remote's after detection.
+- `SshTarget.controlPath`: the socket of a master connection the application keeps; the connection runs over it (`ControlMaster=no`) and needs no credentials of its own, such as a password only the application's server holds.
 
 ### Changed
 

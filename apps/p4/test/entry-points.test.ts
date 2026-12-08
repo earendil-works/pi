@@ -371,6 +371,7 @@ describe("the entry points", () => {
 			"serveSelections",
 			"serveThingReferences",
 			"setRowFacts",
+			"sshArguments",
 			"sshConnection",
 			"stagedDir",
 			"startSetOf",

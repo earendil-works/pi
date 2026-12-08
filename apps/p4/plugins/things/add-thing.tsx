@@ -358,6 +358,11 @@ function MakeStep({
 	const workspaces = useRegistry(WorkspacePages);
 	const hasForm = (things?.get(offer.kind)?.value.Make ?? workspaces?.get(offer.kind)?.value.Make) !== undefined;
 	const [name, setName] = useState(offer.title);
+	// Once the person edits the name, a form's proposals no longer replace it.
+	const [named, setNamed] = useState(false);
+	const suggestName = (proposed: string) => {
+		if (!named) setName(proposed === "" ? offer.title : proposed);
+	};
 	const blocked = make === undefined || name.trim() === "" || action.pending || madeAlready;
 	const run = (input: unknown, starters: readonly StarterThing[] | undefined) =>
 		action.run(async (ctx) => {
@@ -375,7 +380,14 @@ function MakeStep({
 	const nameField = (
 		<Field.Root>
 			<Field.Label>{t("name")}</Field.Label>
-			<Input data-things-make-name="" onValueChange={(value: string) => setName(value)} value={name} />
+			<Input
+				data-things-make-name=""
+				onValueChange={(value: string) => {
+					setNamed(true);
+					setName(value);
+				}}
+				value={name}
+			/>
 		</Field.Root>
 	);
 	return (
@@ -392,6 +404,7 @@ function MakeStep({
 					name={nameField}
 					onReady={run}
 					overrides={overrides}
+					suggestName={suggestName}
 					submit={t("make")}
 					workspace={workspace}
 				/>

@@ -6,13 +6,15 @@
 // path is short (about 100 bytes, less on macOS), and goes when the agent exits. A key leaves it only confirmed: a
 // removal is checked against the agent's list, and one that can't be confirmed stops the agent, every key with it.
 
-import { type ChildProcess, execFile, spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import type { AskpassEnv } from "./askpass.ts";
 import type { SshHostId } from "./contract.ts";
+import { readPid, stopStale } from "./stale.ts";
 
 /** Where an agent of the Pi at a data directory keeps its pid and its socket. */
 export type AgentPaths = { readonly pidFile: string; readonly dir: string; readonly socket: string };
@@ -58,25 +60,34 @@ export class Agent {
 		return (await this.#runningAgent()).loaded.get(machine) === publicKey;
 	}
 
-	/** Puts host `machine`'s private key `key` (public key `publicKey`) into the agent, over `ssh-add`'s stdin. */
-	async load(machine: SshHostId, publicKey: string, key: Uint8Array): Promise<void> {
+	/**
+	 * Puts host `machine`'s private key `key` (public key `publicKey`) into the agent, over `ssh-add`'s stdin; a key with
+	 * a passphrase gets it through `askpass` (the broker's grant), never on a command line.
+	 */
+	async load(machine: SshHostId, publicKey: string, key: Uint8Array, askpass?: AskpassEnv): Promise<void> {
 		const running = await this.#runningAgent();
-		await sshAdd(running.socket, ["-q", "-"], key);
+		await sshAdd(running.socket, ["-q", "-"], key, askpass);
 		running.loaded.set(machine, publicKey);
+	}
+
+	/** The public keys the agent holds, as `authorized_keys` lines. */
+	async publicKeys(): Promise<readonly string[]> {
+		return listLines((await this.#runningAgent()).socket);
 	}
 
 	/**
 	 * Takes the key with public key `publicKey` out of the agent, confirmed by the agent's list; a removal that can't be
 	 * confirmed stops the agent (the next need starts a new one). No agent running holds no key.
 	 */
-	async remove(machine: SshHostId, publicKey: string): Promise<void> {
+	async remove(publicKey: string): Promise<void> {
 		const running = await this.#running?.catch(() => undefined);
 		if (running === undefined) return;
 		// The removal's own failure (a key already gone) is judged by the list below.
 		await sshAdd(running.socket, ["-q", "-d", "-"], new TextEncoder().encode(`${publicKey}\n`)).catch(() => {});
 		const listed = await listKeys(running.socket).catch(() => undefined);
 		if (listed !== undefined && !listed.includes(blobOf(publicKey))) {
-			if (running.loaded.get(machine) === publicKey) running.loaded.delete(machine);
+			// Gone for every host using it (one pasted key may sign in to several): each loads it again when it needs it.
+			for (const [host, loaded] of running.loaded) if (loaded === publicKey) running.loaded.delete(host);
 			return;
 		}
 		await this.#stop(running);
@@ -116,7 +127,7 @@ export class Agent {
 
 /** Starts an agent at `paths`, after stopping one a crashed server left there. */
 async function startAgent(paths: AgentPaths): Promise<Running> {
-	await stopStale(paths.pidFile);
+	await stopStale(paths.pidFile, "ssh-agent");
 	await rm(paths.dir, { recursive: true, force: true });
 	// Not recursive: the folder is made new, private, by this process (one left in its place fails the start).
 	await mkdir(paths.dir, { mode: 0o700 });
@@ -141,7 +152,10 @@ async function startAgent(paths: AgentPaths): Promise<Running> {
 	try {
 		await new Promise<void>((resolve, reject) => {
 			child.once("error", (error) => reject(new Error(NO_AGENT, { cause: error })));
-			child.once("exit", () => reject(new Error(`${NO_AGENT} (it exited: ${stderr.trim()})`)));
+			// `close`, not `exit`: stderr is read to its end only then.
+			child.once("close", (code, signal) =>
+				reject(new Error(`${NO_AGENT} (it exited: ${stderr.trim() || (code ?? signal)})`)),
+			);
 			const started = Date.now();
 			// The agent makes its socket at once and tells no other sign of being ready.
 			const poll = () => {
@@ -163,64 +177,31 @@ async function startAgent(paths: AgentPaths): Promise<Running> {
 	return { process: child, socket: paths.socket, loaded: new Map(), exited };
 }
 
-/** Stops the agent `pidFile` names, if it still runs as an ssh-agent (a pid used again by another program is left). */
-async function stopStale(pidFile: string): Promise<void> {
-	const pid = await readPid(pidFile);
-	if (pid === undefined) return;
-	if ((await commandOf(pid))?.endsWith("ssh-agent") === true) {
-		process.kill(pid, "SIGTERM");
-		const started = Date.now();
-		while (alive(pid)) {
-			if (Date.now() - started > START_MS) throw new Error(`ssh: the agent ${pid} a server left doesn't stop`);
-			await new Promise((resolve) => setTimeout(resolve, 10));
-		}
-	}
-	await rm(pidFile, { force: true });
-}
-
-/** The pid in `pidFile`; none when there is no file or no number in it. */
-async function readPid(pidFile: string): Promise<number | undefined> {
-	const text = await readFile(pidFile, "utf8").catch(() => "");
-	const pid = Number.parseInt(text.trim(), 10);
-	return Number.isInteger(pid) && pid > 0 ? pid : undefined;
-}
-
-/** The command process `pid` runs; none when no such process runs. */
-function commandOf(pid: number): Promise<string | undefined> {
-	return new Promise((resolve) => {
-		execFile("ps", ["-p", String(pid), "-o", "comm="], (error, stdout) =>
-			resolve(error === null ? stdout.trim() : undefined),
-		);
-	});
-}
-
-/** Whether process `pid` still runs. */
-function alive(pid: number): boolean {
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch {
-		return false;
-	}
-}
-
 /** A public key's type and key, without its comment: how the agent lists it. */
 function blobOf(publicKey: string): string {
 	return publicKey.split(" ").slice(0, 2).join(" ");
 }
 
-/** The public keys the agent at `socket` holds (`ssh-add -L`). */
-async function listKeys(socket: string): Promise<readonly string[]> {
+/** The public keys the agent at `socket` holds, as `authorized_keys` lines (`ssh-add -L`). */
+async function listLines(socket: string): Promise<readonly string[]> {
 	const { code, stdout, stderr } = await run("ssh-add", ["-L"], socket, new Uint8Array(0));
 	// `ssh-add -L` exits 1 when the agent holds no key.
 	if (code === 1 && /no identities/i.test(stdout + stderr)) return [];
 	if (code !== 0) throw new Error(`ssh: ssh-add -L failed (${code})`);
-	return stdout.split("\n").map((line) => blobOf(line.trim()));
+	return stdout.split("\n").filter((line) => line.trim() !== "");
 }
 
-/** Runs `ssh-add` against the agent at `socket` with `args`, `input` on its stdin; fails unless it succeeds. */
-async function sshAdd(socket: string, args: readonly string[], input: Uint8Array): Promise<void> {
-	const { code, stderr } = await run("ssh-add", args, socket, input);
+/** The public keys (type and key) the agent at `socket` holds. */
+async function listKeys(socket: string): Promise<readonly string[]> {
+	return (await listLines(socket)).map((line) => blobOf(line.trim()));
+}
+
+/**
+ * Runs `ssh-add` against the agent at `socket` with `args`, `input` on its stdin (and `askpass`'s grant in its
+ * environment); fails unless it succeeds.
+ */
+async function sshAdd(socket: string, args: readonly string[], input: Uint8Array, askpass?: AskpassEnv): Promise<void> {
+	const { code, stderr } = await run("ssh-add", args, socket, input, askpass);
 	if (code !== 0) throw new Error(`ssh: ssh-add failed (${code}): ${stderr.trim()}`);
 }
 
@@ -230,11 +211,12 @@ function run(
 	args: readonly string[],
 	socket: string,
 	input: Uint8Array,
+	askpass?: AskpassEnv,
 ): Promise<{ readonly code: number | null; readonly stdout: string; readonly stderr: string }> {
 	return new Promise((resolve, reject) => {
 		const child = spawn(program, args, {
 			stdio: ["pipe", "pipe", "pipe"],
-			env: { ...process.env, SSH_AUTH_SOCK: socket },
+			env: { ...process.env, ...askpass, SSH_AUTH_SOCK: socket },
 		});
 		let stdout = "";
 		let stderr = "";
