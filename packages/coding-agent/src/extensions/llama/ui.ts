@@ -20,6 +20,13 @@ import { keyHint } from "../../modes/interactive/components/keybinding-hints.ts"
 import type { Theme } from "../../modes/interactive/theme/theme.ts";
 import type { LlamaModelInfo, LlamaProgress } from "./client.ts";
 import type { HuggingFaceModel } from "./huggingface.ts";
+import {
+	classifyLlamaModels,
+	compareLlamaEntries,
+	type LlamaCatalogEntry,
+	llamaModelIsLoaded,
+	llamaModelLabel,
+} from "./model-kind.ts";
 
 const DOWNLOAD_VALUE = "\0download";
 const SEARCH_MAX_VISIBLE = 10;
@@ -45,9 +52,11 @@ function contextLabel(model: LlamaModelInfo): string | undefined {
 	return undefined;
 }
 
-function modelDescription(model: LlamaModelInfo): string {
+function modelDescription({ model, kind }: LlamaCatalogEntry): string {
 	const details: string[] = [];
-	const loaded = model.status.value === "loaded" || model.status.value === "sleeping";
+	const label = llamaModelLabel(kind);
+	if (label) details.push(label);
+	const loaded = llamaModelIsLoaded(model);
 	if (loaded) details.push("loaded");
 	else if (model.status.value !== "unloaded") details.push(model.status.value);
 	const context = loaded ? contextLabel(model) : undefined;
@@ -352,16 +361,13 @@ class LlamaView implements LlamaUi, Focusable {
 	}
 
 	showModels(serverUrl: string, models: LlamaModelInfo[]): Promise<LlamaManagerAction> {
-		const sorted = [...models].sort((left, right) => {
-			const loaded = Number(right.status.value === "loaded") - Number(left.status.value === "loaded");
-			return loaded || left.id.localeCompare(right.id);
-		});
-		const byId = new Map(sorted.map((model) => [model.id, model]));
+		const sorted = classifyLlamaModels(models).sort(compareLlamaEntries);
+		const byId = new Map(sorted.map((entry) => [entry.model.id, entry.model]));
 		const items: SelectItem[] = [
-			...sorted.map((model) => ({
-				value: model.id,
-				label: model.id,
-				description: modelDescription(model),
+			...sorted.map((entry) => ({
+				value: entry.model.id,
+				label: entry.model.id,
+				description: modelDescription(entry),
 			})),
 			{ value: DOWNLOAD_VALUE, label: "Download model…", description: "Hugging Face owner/repository[:quant]" },
 		];

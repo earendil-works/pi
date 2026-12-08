@@ -7,12 +7,14 @@
 - `pi.getAllTools()` reports each tool's `outputSchema`
 - Codemode scripts can call `api(...)`: a namespace's signatures (an index of its tools when large), tools by name in any spelling (`github`, `mcp__github__get_me`, `github.get_me`), or a search (`{ query, namespace? }`), as compact TypeScript
 - `models.json` `compat.supportsTemperature` accepts `"effort-none"`, which sends `temperature` only when the request's reasoning effort is `none` on `openai-completions`, `openai-responses`, and `azure-openai-responses`, and means `false` on other APIs. See [models-configuration.md](docs/models-configuration.md)
+- `/model` and `/scoped-models` show a model's `label` and match it in search, and rank search matches by the model's `rank` among similar matches; `--list-models` sorts by rank within a provider, and a fuzzy `--model` pattern picks the lowest rank first. Extension providers can set both fields. See [custom-provider.md](docs/custom-provider.md#supply-and-refresh-models) ([#12926](https://github.com/earendil-works/pi/pull/12926))
 
 ### Changed
 
 - The `codemode` description is about a third as long, the same in every session, and tells the model to look up APIs with `api()` before first use. The tools scripts can call move to a `codemode` system prompt section, which names them and lists their namespaces one line each, including the namespaces of deferred tools; connected MCP servers are listed there with their summary instead of in `mcp_servers`. `codemode.inlineBudget` defaults to 0 (was 3000); tools that `"mode": "only"` hides from the model are still listed with their declarations and guidelines. See [Find tools](docs/codemode.md#find-tools)
 - With `codemode.mode` `on`, only declared tools that resolve to a value end their description with what a script call resolves to; tools that resolve to their text (`edit`, `write`, `grep`, ...) no longer say "resolves to a string" (about 13 tokens per tool)
 - Codemode scripts that write a tool's name in another case or punctuation (`tools.Bash`, `tools.MCP__Docs__search`) call the one tool it names, and wait for its MCP server like the exact name, instead of failing with "Did you mean"
+- `/model` and `/llama` label llama.cpp models `preset`, `models-dir`, or `hf cache`, and list loaded models first, then presets and `--models-dir` models, other downloads, the downloads a preset loads (`same repo as <preset>`), and its draft models (`draft for <preset>`). Before, `/model` listed the router's order and `/llama` sorted loaded models first, then by ID; a fuzzy `--model qwen3.8` could pick a preset's draft model. See [llama-cpp.md](docs/llama-cpp.md#manage-models) ([#12926](https://github.com/earendil-works/pi/pull/12926))
 
 ### Fixed
 

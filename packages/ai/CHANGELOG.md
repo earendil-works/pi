@@ -5,6 +5,7 @@
 ### Added
 
 - Added `compat.supportsTemperature` to `openai-completions`, `openai-responses`, `azure-openai-responses`, `google-generative-ai`, `google-vertex`, `mistral-conversations`, and `bedrock-converse-stream` (matching `anthropic-messages`), populated from OpenRouter's `supported_parameters` and OpenAI/Anthropic family rules (which match OpenAI model IDs with provider prefixes such as `openai/` and Bedrock `*.openai.`) so unsupported models omit `temperature` consistently across native and gateway hosts. On the OpenAI Completions and Responses APIs it also accepts `"effort-none"`, which sends `temperature` only when the request's reasoning effort is `none`; the catalog sets it for OpenAI GPT-5.1+ and GPT-6 models, which accept `temperature` only then, and `false` for the first GPT-5 models and o-series models
+- Added optional `rank` and `label` model fields: a provider ranks secondary entries below similar ones and labels where a model comes from; the faux provider accepts both ([#12926](https://github.com/earendil-works/pi/pull/12926))
 
 ### Fixed
 

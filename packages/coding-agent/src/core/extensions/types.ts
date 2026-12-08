@@ -2067,6 +2067,10 @@ interface ProviderModelConfigBase {
 	cost: AnyModel["cost"];
 	/** Custom headers for this model. */
 	headers?: Record<string, string>;
+	/** Place among similar matches in model lists and fuzzy lookups. Lower sorts first; unset is 0. */
+	rank?: number;
+	/** Short note that model lists show next to the model and search. */
+	label?: string;
 }
 
 /** Chat model configuration. Omitted `type` is normalized to `"chat"`. */

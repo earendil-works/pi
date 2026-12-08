@@ -6,6 +6,7 @@ import type { HuggingFaceModel } from "../src/extensions/llama/huggingface.ts";
 import { type LlamaUi, showLlamaUi } from "../src/extensions/llama/ui.ts";
 import { initTheme, theme } from "../src/modes/interactive/theme/theme.ts";
 import { stripAnsi } from "../src/utils/ansi.ts";
+import { routerCatalog } from "./fixtures/llama-router-catalog.ts";
 
 const DOWN = "\x1b[B";
 const ENTER = "\r";
@@ -21,6 +22,23 @@ function selectedId(view: Component): string | undefined {
 	return row?.split("→ ")[1]?.split(" ")[0];
 }
 
+// Shows the /llama view and runs `run` against it.
+function showView(run: (ui: LlamaUi) => Promise<void>): Component {
+	let view: Component | undefined;
+	const ctx = {
+		ui: {
+			custom: (factory: (tui: TUI, th: typeof theme, kb: KeybindingsManager, done: () => void) => Component) => {
+				view = factory({ requestRender: () => {} } as unknown as TUI, theme, new KeybindingsManager(), () => {});
+				return Promise.resolve();
+			},
+			notify: () => {},
+		},
+	} as unknown as ExtensionCommandContext;
+	void showLlamaUi(ctx, run);
+	if (!view) throw new Error("llama UI was not shown");
+	return view;
+}
+
 // Opens the Hugging Face search with each query's results held until the test resolves them.
 async function openSearch(): Promise<{
 	view: Component;
@@ -33,25 +51,13 @@ async function openSearch(): Promise<{
 		new Promise<HuggingFaceModel[]>((resolve) => {
 			pending.set(query, resolve);
 		});
-	let view: Component | undefined;
 	let resolveSelected: (model: string | undefined) => void = () => {};
 	const selected = new Promise<string | undefined>((resolve) => {
 		resolveSelected = resolve;
 	});
-	const ctx = {
-		ui: {
-			custom: (factory: (tui: TUI, th: typeof theme, kb: KeybindingsManager, done: () => void) => Component) => {
-				view = factory({ requestRender: () => {} } as unknown as TUI, theme, new KeybindingsManager(), () => {});
-				return Promise.resolve();
-			},
-			notify: () => {},
-		},
-	} as unknown as ExtensionCommandContext;
-	void showLlamaUi(ctx, async (ui: LlamaUi) => {
+	const shown = showView(async (ui) => {
 		resolveSelected(await ui.searchModels(search));
 	});
-	if (!view) throw new Error("llama UI was not shown");
-	const shown = view;
 	const type = async (text: string) => {
 		for (const char of text) shown.handleInput?.(char);
 		await vi.advanceTimersByTimeAsync(500);
@@ -139,5 +145,38 @@ describe("llama.cpp Hugging Face search", () => {
 		view.handleInput?.(ENTER);
 
 		await expect(selected).resolves.toBe("bartowski/Orn");
+	});
+});
+
+describe("llama.cpp model list", () => {
+	beforeAll(() => {
+		initTheme("dark");
+	});
+
+	it("lists loaded models first, then by rank and ID, with each model's kind", () => {
+		const view = showView(async (ui) => {
+			await ui.showModels("http://127.0.0.1:9931", routerCatalog);
+		});
+
+		// Model rows: an ID, two or more spaces, then the description.
+		const rows = stripAnsi(view.render(140).join("\n"))
+			.split("\n")
+			.filter((line) => /^\s*(→ )?\S+\s{2,}\S/.test(line) && !line.includes("http://"))
+			.map((line) =>
+				line
+					.replace(/^\s*(→ )?/, "")
+					.replace(/\s{2,}/, " | ")
+					.trimEnd(),
+			);
+		expect(rows).toEqual([
+			"gemma-3-12b | preset · loaded",
+			"bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M | hf cache · loaded",
+			"my-finetune | models-dir",
+			"qwen3.8-27b | preset",
+			"ggml-org/gemma-3-12b-it-GGUF:Q4_K_M | hf cache · same repo as gemma-3-12b",
+			"ggml-org/gemma-3-12b-it-GGUF:Q8_0 | hf cache · same repo as gemma-3-12b",
+			"unsloth/Qwen3.8-27B-GGUF:Q4_K_M | hf cache · same repo as qwen3.8-27b",
+			"z-lab/Qwen3.8-27B-DFlash2-GGUF:Q4_K_M | hf cache · draft for qwen3.8-27b",
+		]);
 	});
 });

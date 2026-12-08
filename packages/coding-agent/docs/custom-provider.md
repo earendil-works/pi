@@ -148,6 +148,8 @@ Every model needs an ID, display name, input capabilities, and cost metadata. Ch
 
 Set `promptCache.short` or `promptCache.long` to the provider's best-effort cache lifetime in seconds when Pi should keep an idle prompt cache warm. Leave them unset to disable cache warming for that retention tier.
 
+Set `rank` and `label` when a catalog lists the same model more than once, or lists entries users rarely want. `/model` and `/scoped-models` show `label` next to the model ID, and model search matches it. A higher `rank` (default 0) moves the model below similar search matches, while a clearly better match still wins. `--list-models` sorts by rank within each provider, and a fuzzy `--model` pattern that matches several models picks the lowest rank first. Pi's llama.cpp provider, for example, labels its entries `preset` and `hf cache` and ranks the cached copy of a preset's model file below the preset.
+
 Compatibility flags describe verified differences in an otherwise supported API. Do not enable them based only on an endpoint claiming compatibility.
 
 Confirm the request fields and response behavior against the actual server.
