@@ -19,11 +19,8 @@ import * as BaseUiAccordion from "@base-ui/react/accordion";
 import * as BaseUiButton from "@base-ui/react/button";
 import * as BaseUiCollapsible from "@base-ui/react/collapsible";
 import * as BaseUiContextMenu from "@base-ui/react/context-menu";
-import { CSPProvider } from "@base-ui/react/csp-provider";
-import * as BaseUiMergeProps from "@base-ui/react/merge-props";
 import * as BaseUiPopover from "@base-ui/react/popover";
 import * as BaseUiTooltip from "@base-ui/react/tooltip";
-import * as BaseUiUseRender from "@base-ui/react/use-render";
 import { startPage } from "@earendil-works/chord/web";
 import * as Elanor from "@earendil-works/elanor-react";
 import * as v1 from "@earendil-works/p4/v1";
@@ -100,12 +97,12 @@ const root = createRoot(document.getElementById("root")!);
 
 /**
  * Renders `page` into the page's root. The page's CSP (`style-src 'self'`) blocks the inline `<style>` Base UI renders
- * to hide native scrollbars, so it renders none and reset.css carries those rules. One provider here covers every
- * plugin: the Base UI parts on the page are the page bundle's (Elanor's and the host packages), one instance with one
- * context.
+ * to hide native scrollbars, so it renders none: Elanor's own CSS carries those rules for its parts (only Elanor's
+ * scroll area and dropdown use them). One provider here covers every plugin: the Base UI parts on the page are the page
+ * bundle's (Elanor's and the host packages), one instance with one context.
  */
 function show(page: React.ReactNode): void {
-	root.render(<CSPProvider disableStyleElements>{page}</CSPProvider>);
+	root.render(<Elanor.CSPProvider disableStyleElements>{page}</Elanor.CSPProvider>);
 }
 
 /**
@@ -180,10 +177,8 @@ function start(token: string): void {
 			"@base-ui/react/button": BaseUiButton,
 			"@base-ui/react/collapsible": BaseUiCollapsible,
 			"@base-ui/react/context-menu": BaseUiContextMenu,
-			"@base-ui/react/merge-props": BaseUiMergeProps,
 			"@base-ui/react/popover": BaseUiPopover,
 			"@base-ui/react/tooltip": BaseUiTooltip,
-			"@base-ui/react/use-render": BaseUiUseRender,
 		} satisfies Record<(typeof KINDS.web.hostPackages)[number], object>,
 		core: [{ name: "p4.page", facet: pageFacet }],
 		themes: false,

@@ -7,6 +7,7 @@
 // view writes the reader's `ReadAt` with the newest answer the transcript reports shown (`onShown`), as target §20's
 // frame does.
 
+import { Notice } from "@earendil-works/elanor-react";
 import {
 	AgentConversation,
 	type EpochMs,
@@ -21,7 +22,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { type ComposerHandle, SessionComposer, Transcript } from "./contract.web.ts";
 import { markRead } from "./mark-read.ts";
 import styles from "./session-view.module.css";
-import { Notice } from "./stand-ins/notice.tsx";
 
 /**
  * A session's own view: its main conversation and the composer. The page keeps a view it showed when it shows another
@@ -43,7 +43,12 @@ function SessionContents({ workspace }: WorkspaceViewProps) {
 	const { onShown, error } = useMarkRead(session);
 	return (
 		<div className={styles.view} data-transcript-session={session}>
-			{error === undefined ? null : <Notice notice={{ kind: "state", text: error }} />}
+			{error === undefined ? null : (
+				<Notice.Root data-notice="warning" semantic="warning">
+					<Notice.Icon />
+					<Notice.Title>{error}</Notice.Title>
+				</Notice.Root>
+			)}
 			<Transcript
 				session={session}
 				conversation={MAIN_CONVERSATION}

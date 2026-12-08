@@ -40,13 +40,18 @@ export const messages = providersPlugin.messages({
 		noModels: "No models for this account.",
 		// The model picker.
 		model: "Model",
-		loadingModels: "Loading models",
+		/** A model's name as its skeleton's size while the models load; never shown. */
+		modelSkeleton: "Model name",
 		chooseModel: "Choose a model",
 		noModel: "No model chosen",
 		search: "Search models",
-		noneFound: "No model matches.",
+		noneFound: "No models found.",
 		notAvailable: "Not available here",
 		noProviders: "No models here: a model provider in this workspace or above gives them",
+		/** `noProviders` above a composer's field, and why sending doesn't help. */
+		noModelsNotice: (noProviders: string) => `${noProviders}. Messages get no answer until one does.`,
+		modelGone: (model: string) =>
+			`${model} isn't offered here any more: messages get no answer until another model is chosen.`,
 		thinkingLevel: "Thinking level",
 		pickedModel: (name: string, provider: string) => `Model: ${name} (${provider})`,
 		pickedLevel: (level: string) => `Thinking level: ${level}`,

@@ -2,7 +2,7 @@
 // ended without an answer (a notice with its reason), the thinking of a step in an opened activity, and an answer that
 // failed.
 
-import { Text } from "@earendil-works/elanor-react";
+import { Notice, Text } from "@earendil-works/elanor-react";
 import { inputAuthor } from "@earendil-works/p4/v1";
 import { type AssistantMessage, type EntryRecord, useMessages } from "@earendil-works/p4/v1/web";
 import { use } from "react";
@@ -11,7 +11,6 @@ import type { QueuedInput } from "../live-store.ts";
 import { useMessageLabels } from "../message-labels.ts";
 import { messages } from "../messages.ts";
 import { SendersContext, SOMEONE, sameAuthor, senderOf } from "../senders.ts";
-import { Notice } from "../stand-ins/notice.tsx";
 import { useLiveSlice } from "../transcript-context.ts";
 import { Images } from "./images.tsx";
 import styles from "./rows.module.css";
@@ -53,14 +52,28 @@ export function RunFailedRow() {
 	const { t } = useMessages(messages);
 	const failure = useLiveSlice("failure");
 	if (failure === undefined) return null;
-	return <Notice notice={{ kind: "failure", text: t("runFailed"), detail: failure.detail ?? failure.reason }} />;
+	return <FailureNotice detail={failure.detail ?? failure.reason} text={t("runFailed")} />;
 }
 
 /** An answer that failed: its error. */
 export function FailedRow({ entry }: { readonly entry: EntryRecord }) {
 	const { t } = useMessages(messages);
 	const message = entry.model![0] as AssistantMessage;
-	return <Notice notice={{ kind: "failure", text: t("answerFailed"), detail: message.errorMessage }} />;
+	return <FailureNotice detail={message.errorMessage} text={t("answerFailed")} />;
+}
+
+/**
+ * A row's failure: negative, its detail shown below it. Never live: rows mount and unmount as the reader scrolls, and
+ * each would be announced again.
+ */
+function FailureNotice({ text, detail }: { readonly text: string; readonly detail: string | undefined }) {
+	return (
+		<Notice.Root data-notice="negative" defaultOpen live={false} semantic="negative">
+			<Notice.Icon />
+			<Notice.Title>{text}</Notice.Title>
+			{detail === undefined ? null : <Notice.Detail>{detail}</Notice.Detail>}
+		</Notice.Root>
+	);
 }
 
 /** The thinking of a step that wrote no text. */

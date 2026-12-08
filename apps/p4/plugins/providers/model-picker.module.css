@@ -1,10 +1,10 @@
 /*
- * The model picker's triggers and texts (`model-picker.tsx`; the lists' look is `dropdown.module.css`). The two
- * triggers sit in one row; where the row is too narrow for both (a phone's composer), the model's name gives way first,
- * cut short, and the thinking level, one short word, keeps its width. Both looks' triggers are as wide as their values.
+ * The model picker's triggers and texts (`model-picker.tsx`; the lists are Elanor's as they are). The two triggers sit
+ * in one row; where the row is too narrow for both (a phone's composer), the model's name gives way first, cut short,
+ * then the thinking level. Both looks' triggers are as wide as their values.
  */
 
-/* A `fieldset` (the picker's group) without a fieldset's own border, margin and padding. */
+/* A `fieldset` (the picker's group in a form) without a fieldset's own border, margin and padding. */
 .picker {
 	display: inline-flex;
 	margin: 0;
@@ -17,9 +17,34 @@
 	max-inline-size: 100%;
 }
 
+/* Shrinks far ahead of the thinking level, which gives way only once the model's name is gone. */
 .model {
+	flex: 0 1000 auto;
+	min-inline-size: 0;
+}
+
+.thinking {
 	flex: 0 1 auto;
 	min-inline-size: 0;
+}
+
+/* Elanor's field trigger fills its container: here, as wide as its value. */
+.field {
+	inline-size: auto;
+}
+
+/* A toolbar's parts read in its secondary text (Max's Composer spec: the footer's pickers, 14px/20px). */
+.ghost {
+	font: var(--semantic-typography-ui-secondary);
+	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
+}
+
+/*
+ * A toolbar's choice as plain text (read-only) stands where a trigger's text does: a small control's padding inside, as
+ * Elanor's composer example sets its footer's figures, so the footer's edge and its gaps between texts hold for it too.
+ */
+.ghost.text {
+	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
 }
 
 /* The model's name and its provider in brackets after it; the provider is cut short first. */
@@ -37,7 +62,9 @@
 	white-space: nowrap;
 }
 
-.modelProvider {
+/* The provider, and the mark of a model no longer offered. */
+.modelProvider,
+.notAvailable {
 	flex: 0 1000 auto;
 	min-inline-size: 0;
 	overflow: hidden;
@@ -46,37 +73,18 @@
 	white-space: nowrap;
 }
 
-/* A found model's provider, after its name. */
-.provider {
-	color: var(--semantic-color-text-secondary);
-}
-
-.thinking {
-	flex: none;
-}
-
-/* Elanor's field trigger fills its container: here, as wide as its value. */
-.picker[data-providers-variant="field"] .model,
-.picker[data-providers-variant="field"] .thinking {
-	inline-size: auto;
-}
-
 /*
- * A phone's touch targets: each trigger at least the page's minimum tall and wide (page.md, "Phone and desktop"), so a
- * short level ("off") is no narrower.
+ * A toolbar's picker in a narrow container (the composer, whose panel is the nearest container, up to the 40rem at
+ * which Elanor keeps its footer on one line) leaves the provider out: the list shows it. Unnamed: CSS modules would
+ * rename Elanor's container name `composer`.
  */
-@media (width < 48rem) {
-	.picker[data-providers-picker="pick"] .model,
-	.picker[data-providers-picker="pick"] .thinking {
-		min-block-size: var(--semantic-dimension-size-x-large);
-		min-inline-size: var(--semantic-dimension-size-x-large);
+@container (inline-size <= 40rem) {
+	.ghost .modelProvider {
+		display: none;
 	}
 }
 
-/* The phone's sheet: the search stays on top, the list takes the rest of the frame's body and scrolls under it. */
-.sheet {
-	display: flex;
-	flex-direction: column;
-	block-size: 100%;
-	min-block-size: 0;
+/* A found model's provider, after its name. */
+.provider {
+	color: var(--semantic-color-text-secondary);
 }

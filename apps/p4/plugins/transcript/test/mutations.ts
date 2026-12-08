@@ -290,14 +290,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/cards.test.ts`],
 	},
 	{
-		rule: "a row's failure is no alert",
-		file: `${T}/stand-ins/notice.tsx`,
-		find: 'role={kind === "event" ? "alert" : undefined}',
-		replace: 'role={kind !== "state" ? "alert" : undefined}',
-		tests: PAGE,
-		fails: "no alert inside the transcript",
-	},
-	{
 		rule: "a fence right after a quote opens the message's own code",
 		file: `${T}/quote-text.ts`,
 		find: "if (fence === undefined && marker !== undefined) fence = marker;",

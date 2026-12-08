@@ -1,8 +1,8 @@
 /*
  * The composer's rules over Elanor's field (its fill, frame and buttons stay Elanor's), ported from p3's transcript
  * plugin: its place in the transcript's column, the hang (`--transcript-composer-hang`, contract.web.ts), the chips,
- * the suggestions, a phone's More for the composer's buttons; and the model and thinking pickers in the footer (Ramiz's, from p3's max-roam `chat.module.css`).
- * The notices above the field are the Notice stand-in's (`stand-ins/stand-ins.module.css`). Elanor's tokens only.
+ * the suggestions, a phone's More for the composer's buttons. The notices above the field are Elanor's `Notice`.
+ * Elanor's tokens only.
  */
 
 /*

@@ -193,6 +193,7 @@ export { type ThingMentionPage, thingMention } from "../../../plugins/mentions/t
 export {
 	ModelPicker,
 	type ModelPickerProps,
+	useModelNotice,
 	useNewSessionModels,
 	useSessionModels,
 } from "../../../plugins/providers/contract.web.ts";

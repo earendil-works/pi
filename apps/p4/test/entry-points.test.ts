@@ -605,6 +605,7 @@ describe("the entry points", () => {
 				"useMe",
 				"useMentionSearch",
 				"useMessageText",
+				"useModelNotice",
 				"useMoveDrop",
 				"useNames",
 				"useNarrowViewport",
