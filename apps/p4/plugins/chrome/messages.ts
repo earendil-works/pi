@@ -78,5 +78,10 @@ export const messages = chromePlugin.messages({
 		end: "End",
 		since: (time: number) => `since ${formatTime(time, WHEN)}`,
 		lastUsedAt: (time: number) => `last used ${formatTime(time, WHEN)}`,
+		// A sign-in's sheet: its rows' labels and their times.
+		via: "Signed in with",
+		sinceLabel: "Since",
+		lastUsedLabel: "Last used",
+		when: (time: number) => formatTime(time, WHEN),
 	},
 });
