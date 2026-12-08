@@ -4993,6 +4993,15 @@ saying it runs that digest got nothing shipped.
   keeping the first directory registered while any facet of that key lives, so a facet evaluated again for the new
   directory maps its frames with the old one's folder name, the same name unless a link renamed it.
 
+## Every file a build reads is an input (ERNDL-1586, 2026-12-07; the owner: "fix the build.ts bug seems small")
+
+A facet's source file of an extension `LOADERS` doesn't name (`.txt`, which esbuild loads as text by default) was
+handed to esbuild unread: `server.ts` imports `./message.txt`, the build records only `server.ts`, and an edit of the
+text whose event is lost (the sweep compares only recorded files) leaves the old script running. The build reads every
+own or copied file it lets esbuild load, records its hash, and hands it over with esbuild's own loader for its
+extension (`loader: "default"`, as base bundles' `recordedSources` does). Packages stay unread (an install rebuilds
+them).
+
 ## A build memo for test harnesses (ERNDL-1586, 2026-12-07; the owner: "yes on test build cache go")
 
 A test process starts hundreds of servers, and each builds every plugin from cold with the same inputs: in p4's gates,

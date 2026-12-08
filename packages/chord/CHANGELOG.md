@@ -26,6 +26,8 @@
 
 ### Fixed
 
+- A plugin's source file of an extension Chord has no loader of its own for (`.txt`, built with esbuild's default loader) is read by the build and recorded as an input: it was handed to esbuild unread, so an edit of it whose file event was lost went unseen by an apply's sweep and the plugin kept its old script ([ERNDL-1586 Chord: a build memo for test servers (BuildMemo): one build per plugin facet per test process](https://linear.app/earendil/issue/ERNDL-1586)).
+
 - An archive or a batch holding a table whose index has a `bool()` column (what `defineTable` declares since ERNDL-1317) was refused by `importStore`, `pullSession` and `applyBatch` ("not a non-opt str or int column"): the applier checks an index's columns as `defineTable` does, by the column-type sets `table.ts` defines once ([ERNDL-1269 p4: backup reimplemented](https://linear.app/earendil/issue/ERNDL-1269)).
 - A relay forwards a `bound` or `state` it filtered down to no entry (its holds released or not relayed over that link) empty, as it forwards a filtered `event`, instead of acknowledging it upstream at once: behind another relay that `ack` credited the oldest message of the origin there, another provider's, which then pushed past its window ([ERNDL-1477 Chord: a hold's first answer goes past the flow-control window](https://linear.app/earendil/issue/ERNDL-1477)).
 - A hold bound to a restart's old instance, still draining, sends what its version reads there (the instance's mapping for an older version), not that instance's own member: a consumer of an older version read the draining provider's raw value ([ERNDL-1476 Open latency](https://linear.app/earendil/issue/ERNDL-1476)).

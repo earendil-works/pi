@@ -585,6 +585,29 @@ describe("an apply's sweep and its base answer (D136, D172; ERNDL-1294 rounds 2 
 		plugins.close();
 	});
 
+	it("rebuilds a plugin whose .txt file (esbuild's default loader) changed with no event: the sweep reads it", async () => {
+		await deaf(async () => {
+			const root = await tempRoot();
+			await writePlugin(root, "a", {
+				"web.ts": 'import message from "./message.txt";\nexport const shown = message;',
+				"message.txt": "first_message",
+			});
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			const code = async () => {
+				const built = (await plugins.scripts("web", context))[0]!.built;
+				return built.kind === "script" ? built.source : built.errors.join("; ");
+			};
+			expect(await code()).toContain("first_message");
+			await writeFile(join(root, "a", "message.txt"), "other_message");
+			await plugins.apply([NO_PAGES], context);
+			expect(await code()).toContain("other_message");
+			plugins.close();
+		});
+	});
+
 	it("answers a base file saved just before the apply, with no event-loop turn between", async () => {
 		const root = await tempRoot();
 		const base = await realpath(await tempRoot());
