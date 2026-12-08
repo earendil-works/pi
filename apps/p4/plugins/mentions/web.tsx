@@ -5,7 +5,7 @@
 // it is Mario's to decide).
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { composerPart } from "@earendil-works/p4/v1/web";
+import { composerPart, ForumIcon, pluginTitle } from "@earendil-works/p4/v1/web";
 import { collectedByKey } from "../things/collect.ts";
 import { type MentionTypeEntry, MentionTypes } from "./contract.web.ts";
 import { messages } from "./messages.ts";
@@ -13,6 +13,7 @@ import { partyPage } from "./party-web.tsx";
 import { mentionsPlugin } from "./plugin.ts";
 
 export default defineFacet((host, self) => {
+	pluginTitle(self, { plugin: mentionsPlugin.name, title: messages.message("plugin"), Icon: ForumIcon });
 	host.serve(MentionTypes, {
 		compose: (table, { report }) => collectedByKey<MentionTypeEntry>(table, (entry) => entry.type.name, report),
 	});

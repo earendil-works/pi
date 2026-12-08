@@ -31,6 +31,7 @@ export const messages = codingPlugin.messages({
 		folderOnMachine: (folder: string, machine: string) => `${folder} · ${machine}`,
 		folderOn: (machine: string) => `Folder on ${machine}`,
 		whereItWorks: "Where it works",
+		plugins: "Plugins",
 		model: "Model",
 		machine: "Machine",
 		thisDevice: "This device",

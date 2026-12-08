@@ -4,7 +4,7 @@
 // tiles, for a launcher (the home app). `TopBarSlot`: where the page's top view
 // puts controls of its own into the top bar (on a phone, the View sheet's "This tab"; Super Admin's focused tab's View
 // | Settings and View ▾). `ChromeMenu`: the chrome's way in for an app that draws a phone's one bar itself
-// (`appView`'s `phoneBar: "own"`).
+// (`appView`'s `phoneBar: "own"`). `PluginsPage`: the owner's Plugins page, for an app to host.
 
 import { type PageShown, plugin } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
@@ -38,3 +38,14 @@ export const TopBarSlot = chromeWeb.component<{ readonly children: ReactNode }>(
  * (a desktop, another app) the children alone, or nothing. Its sheet is a history entry: Back closes it.
  */
 export const ChromeMenu = chromeWeb.component<{ readonly children?: ReactNode }>("chrome-menu");
+
+/**
+ * The owner's Plugins page (target §21, "Plugins"): its status, Apply, Restart needed, one row per plugin by title
+ * (its state at the end only when it isn't simply running), each opening its sheet (where it is, what fails of it on
+ * each host). Nothing for anyone but an owner. The coding app hosts it under its own header; Super Admin's Plugins tab
+ * shows it too.
+ */
+export const PluginsPage = chromeWeb.component<{
+	/** `"host"`: the host's header names the page; it draws only its status line over the rows. */
+	readonly titled?: "host";
+}>("plugins-page");

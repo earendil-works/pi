@@ -6,10 +6,11 @@
 
 import { Heading } from "@earendil-works/elanor-react";
 import { type KindName, SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
-import { ChromeMenu, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { ChromeMenu, PluginsPage, useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { createContext, useContext, useMemo } from "react";
 import { RailButton } from "./app-frame.tsx";
 import styles from "./coding.module.css";
+import { messages } from "./messages.ts";
 import { SettingsGear } from "./settings-gear.tsx";
 import { StartComposer } from "./start-composer.tsx";
 
@@ -29,6 +30,30 @@ export function Start({ place }: { readonly place: WorkspaceId }) {
 			<PlaceHeader workspace={place} />
 			<div className={styles.hosted}>
 				<StartComposer place={place} />
+			</div>
+		</div>
+	);
+}
+
+/** The owner's Plugins page in the main area, under a header naming it (the page draws no title of its own). */
+export function PluginsScreen() {
+	const { t } = useMessages(messages);
+	return (
+		<div className={styles.screen} data-coding-plugins="">
+			<div className={styles.header}>
+				<RailButton />
+				<ChromeMenu>
+					<span className={styles.titleLine}>
+						<Heading className={styles.title} level={2}>
+							{t("plugins")}
+						</Heading>
+					</span>
+				</ChromeMenu>
+				<span className={styles.fill} />
+				<ChromeMenu />
+			</div>
+			<div className={styles.hosted}>
+				<PluginsPage titled="host" />
 			</div>
 		</div>
 	);

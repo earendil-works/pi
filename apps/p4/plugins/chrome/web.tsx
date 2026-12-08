@@ -4,24 +4,37 @@
 // it) and the owner's `p4.control.plugins` (the Plugins chip), held from the page's start for its life.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { Components, componentOf, PageRoot, pageHold, useMe, useWorkspace } from "@earendil-works/p4/v1/web";
+import {
+	Components,
+	componentOf,
+	MenuIcon,
+	PageRoot,
+	pageHold,
+	pluginTitle,
+	useMe,
+	useWorkspace,
+} from "@earendil-works/p4/v1/web";
 import { AppReach } from "./app-reach.tsx";
 import { AppTilesPart } from "./app-tiles.tsx";
 import { ChromeMenuPart } from "./chrome-menu.tsx";
-import { AppTiles, ChromeMenu, TopBarSlot, WorkspaceSwitcher } from "./contract.web.ts";
+import { AppTiles, ChromeMenu, PluginsPage, TopBarSlot, WorkspaceSwitcher } from "./contract.web.ts";
 import { Frame } from "./frame.tsx";
 import { messages } from "./messages.ts";
+import { chromePlugin } from "./plugin.ts";
 import { OwnerPluginsHold } from "./plugins-chip.tsx";
+import { PluginsPage as PluginsPagePart } from "./plugins-page.tsx";
 import { TopBarSlotPart } from "./top-bar-slot.tsx";
 import { WorkspaceSwitcherPart } from "./workspace-switcher.tsx";
 
 export default defineFacet((_host, self) => {
+	pluginTitle(self, { plugin: chromePlugin.name, title: messages.message("plugin"), Icon: MenuIcon });
 	self.contribute(PageRoot, Frame);
 	self.contribute(Components, [
 		componentOf(WorkspaceSwitcher, WorkspaceSwitcherPart),
 		componentOf(TopBarSlot, TopBarSlotPart),
 		componentOf(AppTiles, AppTilesPart),
 		componentOf(ChromeMenu, ChromeMenuPart),
+		componentOf(PluginsPage, PluginsPagePart),
 	]);
 	self.contribute(Translations, messages.translations);
 	pageHold(self, MeHold);

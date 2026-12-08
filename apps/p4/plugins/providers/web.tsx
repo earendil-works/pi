@@ -10,6 +10,7 @@ import {
 	componentOf,
 	interfaceHeading,
 	KeyIcon,
+	pluginTitle,
 	thingPage,
 } from "@earendil-works/p4/v1/web";
 import { BUILT_IN_MODEL_PROVIDERS, flowOf, ModelProviderV1 } from "./contract.ts";
@@ -22,6 +23,7 @@ import { providersPlugin } from "./plugin.ts";
 import { signInMake } from "./sign-in-form.tsx";
 
 export default defineFacet((_host, self) => {
+	pluginTitle(self, { plugin: providersPlugin.name, title: messages.message("plugin"), Icon: KeyIcon });
 	interfaceHeading(self, ModelProviderV1, { title: messages.message("modelProvider"), Icon: KeyIcon });
 	for (const [at, Kind] of BUILT_IN_MODEL_PROVIDERS.entries()) {
 		// The kinds are declared from `BUILT_IN_PROVIDERS`, in its order.

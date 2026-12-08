@@ -3,12 +3,20 @@
 // app's Machines settings section, and the plugin's texts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { BuildIcon, CodingSettings, ComputerIcon, interfaceHeading, thingPage } from "@earendil-works/p4/v1/web";
+import {
+	BuildIcon,
+	CodingSettings,
+	ComputerIcon,
+	interfaceHeading,
+	pluginTitle,
+	thingPage,
+} from "@earendil-works/p4/v1/web";
 import { MachineV1, ThisDevice } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { environmentsPlugin } from "./plugin.ts";
 
 export default defineFacet((_host, self) => {
+	pluginTitle(self, { plugin: environmentsPlugin.name, title: messages.message("plugin"), Icon: ComputerIcon });
 	interfaceHeading(self, MachineV1, { title: messages.message("machines"), Icon: BuildIcon });
 	thingPage(self, ThisDevice, { title: messages.message("thisDevice"), Icon: ComputerIcon, views: [] });
 	self.contribute(CodingSettings, [

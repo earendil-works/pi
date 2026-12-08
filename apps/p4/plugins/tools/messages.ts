@@ -6,6 +6,8 @@ import { toolsPlugin } from "./plugin.ts";
 /** The tools plugin's texts, by key. */
 export const messages = toolsPlugin.messages({
 	en: {
+		// The plugin's title (its `pluginTitle`: the Plugins page, the add sheet's rows).
+		plugin: "Coding tools",
 		kindTitle: "Coding tools",
 		tickRead: "See which tools are on",
 		tickUse: "Use the tools switched on",
