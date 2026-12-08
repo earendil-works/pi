@@ -2441,6 +2441,11 @@ import { messages } from "./messages.ts";
   `interrupted` (a restart cut it) counts as an error. `call.session` is the session, for `useThing` in a card.
 - The first card in plugin order wins a tool name; a second is reported.
 - The transcript draws `Result` and `Detail` only when the call's activity row is open; keep them cheap.
+- A call people should see without opening anything: `standalone: true`. A script's call of the tool is then also a
+  row of its own right after the script's, drawn by `CallDetail`; a top-level call is a card row outside the activity.
+- To react when a call ends while someone watches (not on a reload): `arrived(call, { reader, side })`, once per call
+  that ends without error; the agents' `open` opens its thing for the person it was shown to there
+  (`apps/p4/plugins/things/open-card.tsx`).
 
 Test: `apps/p4/plugins/transcript/test/transcript-view.test.ts`, "tool cards", with the probe's card
 (`apps/p4/test/plugins/transcript-probe/web.tsx`). See: target [§18](target-api.md#tool-cards).
