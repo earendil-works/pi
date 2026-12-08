@@ -130,7 +130,7 @@ plugin makes its ids where they come in (the page's address, a command's text), 
 11. **A reviewer's reproduction becomes a test.**
 12. **The mutation check** over the rules you added or changed (about 10 minutes, never holding up a report):
     - Add a `Mutation` (`{ rule, file, find, replace, tests, fails, types? }`) to your plugin's `test/mutations.ts`
-      (model: `plugins/admin/test/mutations.ts`) on the shared runner `test/mutate.ts`. Each `--rule=<rule>` runs in
+      (model: `plugins/things/test/mutations.ts`) on the shared runner `test/mutate.ts`. Each `--rule=<rule>` runs in
       its own copy of p4, so several run side by side.
     - The runner applies it in the copy (`find` exactly once) and runs `tests` (type-checks them for `types: true`);
       one must fail and print `fails`, the rule's own assertion message (`"the workspace's Settings shows its
@@ -259,8 +259,8 @@ afterEach(() => n.close());
   release; assert `sentFrames` has no `follow` for those hold ids.
 - **An app from the switcher:** `openPage` with `plugins: []` for a built-in app, its rows made in `as(server, ctx)`;
   open `/me`; click `[data-switcher]` (desktop) or `[data-place]` (phone), then `[data-switcher-app="<app>"]` (also
-  `-home`, `-pi`); assert what opened is visible. An app not listed (`listed: false`, Super Admin) has no entry: open
-  its address, or for Super Admin the owner's account menu, `[data-account-admin]`.
+  `-home`, `-pi`); assert what opened is visible. An app not listed (`listed: false`) has no entry: open
+  its address.
 - **Switching sessions in one document:** a second `page.open` reloads and can't catch state kept across a switch.
   Go with `history.pushState({ p4entry: crypto.randomUUID() }, "", path)` in `evaluate`
   (`plugins/transcript/test/session-view.test.ts:188-196`), or `test/plugins/page-opener` (`openTarget`); entries at
@@ -334,7 +334,6 @@ await browser.click("[data-tab-close]");
 - `readyTimeout` on holds (`plugins/things/test/kind-server.ts:110`, `plugins/things/test/world.ts:129`,
   `test/topology.ts:47`, `plugins/things/test/make.test.ts:138`, and per-test ones in sessions, backup, coding,
   environments, control): deadlines.
-- `plugins/admin/test/admin-page.ts:148-151` (`press`): `element.click()` after a presence check, no real input.
 - `plugins/notes/test/notes-view.test.ts:26-83`: the page API stubbed in a `vm`; a stand-in, not the page.
 - `plugins/coding/test/server.test.ts:28-40`: asserts on the things store's SQLite tables, not its API.
 - `plugins/transcript/test/transcript-view.test.ts:140-198`: one world shared by about 40 cases in `before`.

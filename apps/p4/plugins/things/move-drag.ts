@@ -1,5 +1,5 @@
 // Dragging a workspace onto another (target §8 "Moving a workspace", §21): the drag source and drop target helper,
-// shared through `/v1/web` so every app that drags workspace rows (Super Admin's tree; later the coding rail) drags
+// shared through `/v1/web` so every app that drags workspace rows (later the coding rail) drags
 // alike, beside the layout plugin's `startPaneDrag`. One hook per tree (`useWorkspaceDrag`): its rows spread
 // `source(item)` and `target(target)` on their elements; a drag starts once the pointer moved a few pixels with its
 // button down (pointer events: mouse and pen; the phone moves through Move to), a target under the pointer is

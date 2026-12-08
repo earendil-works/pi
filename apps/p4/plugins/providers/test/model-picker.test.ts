@@ -84,11 +84,11 @@ async function backspace(page: OpenedPage, times: number): Promise<void> {
 /** The picker page as Ann, at `look`, its history recorded. */
 async function pickerPage(look: (typeof LOOKS)[number]): Promise<OpenedPage> {
 	const page = await openPage(
-		// Super Admin and Home left out; the picker page named by `?app=` (the coding app, a global app first in plugin
+		// Home left out; the picker page named by `?app=` (the coding app, a global app first in plugin
 		// order, is home's where no default is set).
 		{
 			plugins: [PICKER_PAGE],
-			leaveOut: ["admin", "home"],
+			leaveOut: ["home"],
 			as: { kind: "person", person: ids.person("ann"), name: "Ann" },
 			...look,
 		},

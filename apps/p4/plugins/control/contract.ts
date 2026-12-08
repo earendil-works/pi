@@ -1,6 +1,6 @@
 // The owner's live view of plugins and Apply (`p4.control.plugins`, target §21): what every plugin is,
 // what is changed, what fails now on each host that runs, the last apply as the base recorded it (history), and
-// `apply()`. Data only, promised through `/v1`: the chrome's Plugins chip and Super Admin's Plugins tab hold it, and
+// `apply()`. Data only, promised through `/v1`: the chrome's Plugins chip and Plugins page hold it, and
 // read a plugin's state with `failingPlugins` and `pluginState`, so the one rule (failed wins over changed; a failure
 // counts only while it is a running host's current one) is written once.
 

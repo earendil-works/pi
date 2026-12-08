@@ -69,7 +69,6 @@ export {
 	useThings,
 	type WholeHold,
 } from "./lists-page.ts";
-export { useLongPress } from "./long-press.ts";
 export { MakeElsewhere, type MakeElsewhereEntry } from "./make-elsewhere.ts";
 export { useMakeState } from "./make-state.ts";
 export {

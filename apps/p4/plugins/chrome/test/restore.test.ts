@@ -287,7 +287,7 @@ describe("the restore's quiet time", () => {
 		assert.equal(at.ended(), true);
 	});
 
-	// Astra, review round 16: Super Admin's phone tree drew its root empty, then a short level, then the level's things.
+	// Astra, review round 16: a view's phone tree drew its root empty, then a short level, then the level's things.
 	it("counts the first rows of a view root as high as the scroller, drawn empty, as a growth", () => {
 		const scroller = new FakeScroller(500);
 		const at = restoring(scroller);
@@ -380,7 +380,7 @@ describe("the restore's quiet time", () => {
 		assert.equal(at.ended(), false, "the list's growth below a header");
 	});
 
-	// Opus, review round 18: Super Admin's `min-block-size: 24rem` holds its root lower than a short main area's end.
+	// Opus, review round 18: a view's `min-block-size: 24rem` holds its root lower than a short main area's end.
 	it("counts content growing in a root held lower than the scroller's end, drawn empty", () => {
 		const scroller = new FakeScroller(600, 600);
 		const at = restoring(scroller);
@@ -459,8 +459,8 @@ describe("the restore's quiet time", () => {
 		assert.equal(at.ended(), false, "the sideways growth started the quiet time again");
 	});
 
-	// Astra, review round 20: the content was measured though the retry had reached the position (52 rows of Super
-	// Admin's tree read for nothing).
+	// Astra, review round 20: the content was measured though the retry had reached the position (52 rows of a
+	// tree read for nothing).
 	it("reads no box once a growth lets the position be reached", () => {
 		const scroller = new FakeScroller(1000);
 		const at = restoring(scroller);

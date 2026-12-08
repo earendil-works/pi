@@ -1,8 +1,8 @@
 // The view host a component asks to show another target (target §18, §21): `useViewHost().openTarget(target, face?)`,
 // in a face as an address names one (`Face`): none (the host resolves what draws it), a view by id (an opener that
 // knows the thing's row names the view the order picks from it, so the address names it), an app, or its Settings face.
-// A view never writes the address itself; whoever shows it does: the page navigates to the target's address, Super
-// Admin opens or focuses a tab. A host showing its own parts provides its own (`ViewHostProvider`); with none above,
+// A view never writes the address itself; whoever shows it does: the page navigates to the target's address, an app
+// with its own panes opens or focuses one. A host showing its own parts provides its own (`ViewHostProvider`); with none above,
 // the page's host answers: one per Chord host, navigating from what the page shows (`PageHostBinding`, a page hold,
 // binds it). It goes to the target's full path from Pi: a prefix of the shown path where the target's workspace is on
 // it, at once; otherwise the path `Locate` answers for it (one hold for the call, released at once). One open is
@@ -46,7 +46,7 @@ export type ViewHost = {
 
 const ViewHostContext = createContext<ViewHost | undefined>(undefined);
 
-/** Provides a view host to the parts below it (Super Admin's tabs, an app's own parts). */
+/** Provides a view host to the parts below it (an app's own parts). */
 export const ViewHostProvider = ViewHostContext.Provider;
 
 /** The nearest view host: a provider's above, else the page's own. */
@@ -91,8 +91,7 @@ export function useDrawingApp(): ViewId | undefined {
 
 /**
  * Opens a workspace at its own address (a history step): `open(workspace)` (target §18, §20). It names no app or view,
- * so the page resolves it in place (an app Opens with on the path, else the view order), as Super Admin's Go to
- * does; a workspace denied or gone moves nothing and shows "Not available" in place. Inside an app, the app opens what
+ * so the page resolves it in place (an app Opens with on the path, else the view order); a workspace denied or gone moves nothing and shows "Not available" in place. Inside an app, the app opens what
  * it shows with `useViewHost().openTarget`, which keeps it.
  */
 export function useOpenWorkspace(): (workspace: WorkspaceId) => void {

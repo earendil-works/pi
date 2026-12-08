@@ -1005,7 +1005,7 @@ problem and recommendation.
 
 175. Its family parts are superseded by 184 and 185, its one home view by 189, the lists' `archived` filter by 206 (the
      archived fold its own list, `useArchived`), "no launcher; Super Admin is home" by 217 (home is the home app's
-     launcher). DECIDED (Mario, 2026-11-29 and 30, his
+     launcher), and Super Admin itself by 232 (removed). DECIDED (Mario, 2026-11-29 and 30, his
      answers on the design; the designer's answers to the design's questions taken for him; the issues approved by three
      reviewers; the main session's on the archived lists):
      - **No launcher; Super Admin is home and Pi's view** (Mario: "don't think we need the launcher, just the super
@@ -2774,8 +2774,8 @@ builds it.
      - **The switcher:** Home, then every listed app in plugin order, named by its title (at home, not home's own); the
        trigger names the drawing app by its title. It reads page-wide holds only. `DescendantsList` and its World view
        go with the reach (no unused public API kept).
-     - **Super Admin is no app anyone picks** (Mario, 2026-12-08: "removing super admin app registration? includes the
-       tile on the home screen"): `appView`'s `listed: false` leaves an app out of the switcher, the app tiles and
+     - **Super Admin is no app anyone picks** (superseded by 232: Super Admin removed; `listed: false` stays) (Mario,
+       2026-12-08: "removing super admin app registration? includes the tile on the home screen"): `appView`'s `listed: false` leaves an app out of the switcher, the app tiles and
        Opens with (and home's first app), its addresses working as before; the owner reaches Super Admin from the
        account menu's Admin and the Plugins chip (`/?app=p4.admin.app`), a non-owner never sees it. Rejected: a second
        kind of registration for apps reached otherwise (two registries the page host reads alike).
@@ -2783,3 +2783,18 @@ builds it.
        show <place>.", Open with its default (the target's own view, a replace: without `?app=` the path's Opens with
        may name the same app again, a loop) and the other apps as tiles. Rejected: a `handles` predicate on `appView`
        the page host checks (the app knows best: it has its props and may hold data).
+
+## Super Admin removed (2026-12-08)
+
+232. DECIDED (Mario, 2026-12-08: first "super admin is in my avatar page ... get rid of it", then on removing the plugin
+     itself "yes, kill"; supersedes 175's Super Admin, its Plugins node and tab, and 231's way in to Super Admin):
+     **the Super Admin plugin is removed.** `plugins/admin`, its app token `AdminApp` (`/v1`), its tests and bench, and
+     the page helpers only it used (`AccountTreeIcon`, `useLongPress`, `/v1/web`) go. Nothing in the UI led to it any
+     more (no switcher entry, tile, Opens with or account menu item). The owner's Plugins page is the chrome's
+     `PluginsPage`, which the coding app hosts (`~plugins`) and the Plugins chip and Pi's Settings open. Kept as
+     extension points for other apps: the layout plugin's pane grid (`PaneLayout`, `useStoredGrid`, the tree helpers,
+     `startPaneDrag`), `HostedView` and `ViewHostProvider`, `useWorkspaceDrag` and `useMoveDrop`, `appView`'s
+     `listed: false`, and the owner flag on Pi's owner row (the control plugin's admission). Stored data: none on the
+     server (the plugin had no server facet or table); its grids in the browser (`useStoredGrid` records under its
+     name) stay, evicted least recently used first when storage runs short; an install default naming its app is passed over (home draws
+     the first listed app).

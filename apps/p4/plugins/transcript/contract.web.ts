@@ -404,7 +404,7 @@ export const SessionSideProvider = SessionSideContext.Provider;
 
 /**
  * The side pane of the session frame around the caller (a tool card's "open beside"): `undefined` outside one, where a
- * session shows without a side pane (its own view, a Super Admin tab), so the caller offers no opening.
+ * session shows without a side pane (its own view, a hosted view), so the caller offers no opening.
  */
 export function useSessionSide(): SessionSide | undefined {
 	return useContext(SessionSideContext);

@@ -28,14 +28,14 @@ function pathOf(route: Route): string {
 describe("routeOf", () => {
 	it("reads home with the app `?app=` or `?pick=` names and its piece after `-`", () => {
 		assert.deepEqual(routeOf("/"), { kind: "home", app: undefined, piece: [] });
-		assert.deepEqual(routeOf("/?app=p4.admin.app"), {
+		assert.deepEqual(routeOf("/?app=acme.board.app"), {
 			kind: "home",
-			app: { kind: "app", app: "p4.admin.app" },
+			app: { kind: "app", app: "acme.board.app" },
 			piece: [],
 		});
-		assert.deepEqual(routeOf("/-/w.coding~v.notes.notes/n1?app=p4.admin.app"), {
+		assert.deepEqual(routeOf("/-/w.coding~v.notes.notes/n1?app=acme.board.app"), {
 			kind: "home",
-			app: { kind: "app", app: "p4.admin.app" },
+			app: { kind: "app", app: "acme.board.app" },
 			piece: ["w.coding~v.notes.notes", "n1"],
 		});
 		assert.deepEqual(routeOf("/-/x?pick=p4.coding.app"), {
@@ -143,14 +143,14 @@ describe("routeOf", () => {
 	it("round-trips every address the formatters write, ids with any characters", () => {
 		for (const path of [
 			"/",
-			"/?app=p4.admin.app",
-			"/-/w.coding~v.p4.notes.notes?app=p4.admin.app",
+			"/?app=acme.board.app",
+			"/-/w.coding~v.p4.notes.notes?app=acme.board.app",
 			"/me",
-			"/w/pi?app=p4.admin.app",
+			"/w/pi?app=acme.board.app",
 			"/w/pi/coding/p3/deploy-fix?app=p4.coding.app",
 			"/w/pi/coding/p3/deploy-fix/-/checklist/item-4?app=p4.coding.app",
 			"/?pick=p4.coding.app",
-			"/-/w.coding?pick=p4.admin.app",
+			"/-/w.coding?pick=acme.board.app",
 			"/w/pi/blog/s/-/checklist?pick=p4.coding.app",
 			"/w/pi/f/settings",
 			"/w/pi/f/t/n?view=p4.notes.notes",

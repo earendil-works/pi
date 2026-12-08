@@ -26,8 +26,8 @@ const CHIP = `document.querySelector("[data-plugins-chip]")`;
 /** A framing host's link base (`LINK_BASE`), as the host bridge gives one. */
 const FRAMING_HOST = fileURLToPath(new URL("../../../test/plugins/framing-host/", import.meta.url));
 
-/** Super Admin's Plugins tab, where the chip links. */
-const PLUGINS_TAB = "/-/plugins?app=p4.admin.app";
+/** The Plugins page in the coding app, where the chip links. */
+const PLUGINS_TAB = "/-/~plugins?app=p4.coding.app";
 
 /** Whether the page's links sent a hold of `p4.control.plugins` (since `recordFrames`). */
 const heldPlugins = async (page: OpenedPage) =>
@@ -77,7 +77,7 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 
 	it("is not shown to a person who isn't an owner, who never holds p4.control.plugins", async () => {
 		const page = await openPage(
-			// The built-in apps left out: home has nothing to show (its own case is Super Admin's Plugins tab's).
+			// The built-in apps left out: home has nothing to show (its own case is the Plugins page's).
 			{
 				plugins: [],
 				leaveOut: WITHOUT_APPS,
@@ -102,7 +102,7 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("links to the Plugins tab under a framing host's link base", async () => {
+	it("links to the Plugins page under a framing host's link base", async () => {
 		const page = await openPage({ plugins: [FRAMING_HOST], as: owner, viewport: DESKTOP }, context);
 		try {
 			await mkdir(page.server.userRoot, { recursive: true });
