@@ -100,7 +100,7 @@ import { readAll } from "./read-all.ts";
 import { serveRemoval } from "./removal.ts";
 import { openRefusal, RoleWrites, type RowAt, roleRowRefusal } from "./role-rows.ts";
 import { RowFacts } from "./row-facts.ts";
-import { refusedSecretWrite, SecretRecordWrites } from "./secret-records.ts";
+import { movePendingSecrets, refusedSecretWrite, SecretRecordWrites } from "./secret-records.ts";
 import { serveSignOuts } from "./sign-outs.ts";
 import { Summaries } from "./summaries.ts";
 import type { SummaryDeclaration } from "./summary.ts";
@@ -112,6 +112,7 @@ import {
 	Marks,
 	NOT_ARCHIVED,
 	opensWithOf,
+	PendingSecretsV1,
 	Places,
 	pathOf,
 	type Retired,
@@ -172,6 +173,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			home: self.table(HomeMark),
 			...openPeopleTables(self),
 		};
+		// Version 1's uncommitted secret writes: read once, as the store goes live (`movePendingSecrets`).
+		const pendingSecretsV1 = self.table(PendingSecretsV1);
 		const kinds = self.registry(ThingKinds);
 		const hooks = self.registry(KindHooks);
 		const workspaceKinds = self.registry(WorkspaceKinds);
@@ -455,6 +458,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		});
 		const signOuts = serveSignOuts(self, { signOuts: signOutsRegistry, incarnation });
 		self.onLive(async (ctx) => {
+			// A version 1 store's uncommitted secret writes, into `secrets` as uncommitted ones (tables.ts).
+			await self.tx((tx) => movePendingSecrets(t.secrets, pendingSecretsV1, tx), ctx);
 			live = ctx;
 			world?.views.redeclaredFor(notifySummaries(ctx));
 			await seeding.all(ctx);

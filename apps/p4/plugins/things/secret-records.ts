@@ -7,6 +7,7 @@ import {
 	type P4Principal,
 	query,
 	type Static,
+	type TableOf,
 	type ThingId,
 	type Tx,
 } from "@earendil-works/p4/v1";
@@ -17,7 +18,7 @@ import {
 	type ThingSecretRow,
 	ThingsStore,
 } from "./contract.server.ts";
-import { NOT_ARCHIVED, Secrets, type Tables } from "./tables.ts";
+import { NOT_ARCHIVED, PendingSecretsV1, Secrets, type Tables } from "./tables.ts";
 
 type SecretBinding = Static<typeof ThingSecretRow>;
 type CommitResult = Static<typeof SecretCommitResult>;
@@ -141,4 +142,21 @@ class SecretWriteChanged extends Error {}
 export function refusedSecretWrite(error: unknown): typeof CHANGED {
 	if (error instanceof SecretWriteChanged) return CHANGED;
 	throw error;
+}
+
+/**
+ * Moves version 1's uncommitted secret writes (`PendingSecretsV1`) into `secrets` as uncommitted (`committed: false`),
+ * where version 2 keeps them, in `tx`; none after the first run (nothing writes the old table).
+ */
+export async function movePendingSecrets(
+	secrets: Tables["secrets"],
+	pendingV1: TableOf<typeof PendingSecretsV1>,
+	tx: Tx,
+): Promise<void> {
+	const pending: { token: string; thing: ThingId }[] = [];
+	for await (const { token, thing } of tx.rows(pendingV1, query(PendingSecretsV1))) pending.push({ token, thing });
+	for (const { token, thing } of pending) {
+		tx.put(secrets, { token, thing, committed: false });
+		tx.delete(pendingV1, { token });
+	}
 }

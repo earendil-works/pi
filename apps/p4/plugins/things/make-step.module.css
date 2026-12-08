@@ -69,8 +69,20 @@
 	white-space: nowrap;
 }
 
+/* Renamed in place: the title's own type and box (no field's box), the dashed line now a solid one in the accent
+ * colour, so nothing moves when the press makes it a field. */
 .titleInput {
-	font: var(--semantic-typography-heading-app-4);
+	inline-size: 100%;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-focus-ring);
+	border-radius: 0;
+	outline: none;
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-heading-app-6);
+	box-sizing: content-box;
 }
 
 .line {

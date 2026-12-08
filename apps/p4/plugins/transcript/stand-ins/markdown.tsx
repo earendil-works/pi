@@ -1,12 +1,13 @@
-// STAND-IN for Elanor's Markdown (Max's Markdown spec; replaced by Elanor's component once it has one, which must take
-// one block at a time with the same memo: the transcript's streaming rule). A thin mapping of Marked's tokens onto
-// Elanor's parts: the text in `Prose`; headings a level down (`#` a second-level heading at size 4, the Answer spec),
-// paragraphs as `Text` with `Strong`, `Emphasis`, `InlineCode`, struck text and links; lists, quotes, code blocks,
-// tables and rules as Elanor's `List`, `Blockquote`, `CodeSnippet`, `Table`, `Separator`. Not here (the spec's later
-// parts): maths, diagrams, task lists' checkboxes, highlighting. HTML stays text as written; only web and mail
-// addresses are links (a new tab; one to a page of this Pi's own under the host's link base); a picture is a link
-// named by its description (pictures from other sites are not drawn). Each block is drawn by a component memoized by
-// its source, so a settled block of a streaming answer draws once.
+// STAND-IN for Elanor's Markdown (Max's Markdown spec; replaced by Elanor's component once it has one, which must
+// take one block at a time with the same memo: the transcript's streaming rule). A thin mapping of Marked's tokens
+// onto Elanor's parts: the text in `Prose` (in the UI font family, not the prose serif); headings a level down (`#`
+// a second-level heading at size 4, the Answer spec), paragraphs as `Text` with `Strong`, `Emphasis`, `InlineCode`,
+// struck text and links; lists, quotes, code blocks, tables and rules as Elanor's `List`, `Blockquote`,
+// `CodeSnippet`, `Table`, `Separator`. Not here (the spec's later parts): maths, diagrams, task lists' checkboxes,
+// highlighting. HTML stays text as written; only web and mail addresses are links (a new tab; one to a page of this
+// Pi's own under the host's link base); a picture is a link named by its description (pictures from other sites are
+// not drawn). Each block is drawn by a component memoized by its source, so a settled block of a streaming answer
+// draws once.
 
 import {
 	Blockquote,
@@ -26,12 +27,13 @@ import { useLinkHref } from "@earendil-works/p4/v1/web";
 import type { Token, Tokens } from "marked";
 import { Fragment, memo, type ReactNode } from "react";
 import type { Block } from "../blocks.ts";
+import styles from "./stand-ins.module.css";
 
 /** Draws Markdown `blocks` (`blocks.ts`: settled ones keep their objects, and their source keeps them drawn once). */
 export function Markdown({ blocks }: { readonly blocks: readonly Block[] }) {
 	const href = useLinkHref();
 	return (
-		<Prose data-transcript-markdown="">
+		<Prose className={styles.markdown} data-transcript-markdown="">
 			{blocks.map((block, index) => (
 				// biome-ignore lint/suspicious/noArrayIndexKey: one source's tokens keep their places.
 				<BlockView block={block} href={href} key={index} />

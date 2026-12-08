@@ -79,3 +79,10 @@
 .tickerFailures {
 	color: var(--semantic-color-text-negative);
 }
+
+/* The Markdown's text in the page's sans (Mario, 2026-12-08): Elanor's Prose sets the prose text context, whose font is
+ * the serif; the answer keeps that context (its block spacing, its sizes) with the UI font family. */
+.markdown {
+	--semantic-typography-prose-primary-font-family: var(--semantic-typography-ui-primary-font-family);
+	--semantic-typography-prose-secondary-font-family: var(--semantic-typography-ui-secondary-font-family);
+}
