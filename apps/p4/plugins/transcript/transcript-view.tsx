@@ -22,11 +22,14 @@ import {
 	usePageState,
 	useRefState,
 	useRegistry,
+	// Through `/v1/web`: the frame provides the base bundle's context, which this plugin's own copy of the contract
+	// would not see.
+	useSessionSide,
 } from "@earendil-works/p4/v1/web";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { Arrivals } from "./arrivals.ts";
 import { answerOf, contentOf, imagesOf, saidOf, textOf } from "./content.ts";
-import { type Quote, type ToolCardEntry, ToolCards, type TranscriptProps, useSessionSide } from "./contract.web.ts";
+import { type Quote, type ToolCardEntry, ToolCards, type TranscriptProps } from "./contract.web.ts";
 import type { ConversationModel, ConversationModels, FeedRef } from "./conversation-model.ts";
 import type { Estimable, RowEstimator } from "./list/estimate.ts";
 import type { KeptHeights } from "./list/heights.ts";
