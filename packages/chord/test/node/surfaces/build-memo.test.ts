@@ -18,7 +18,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
 import { ContentReads } from "../../../src/node/plugins/content-reads.ts";
-import { type BaseRequest, BuildMemo } from "../../../src/node/surfaces/build-memo.ts";
+import { BuildMemo, type BundleRequest } from "../../../src/node/surfaces/build-memo.ts";
 import { buildBase } from "../../../src/node/surfaces/bundle.ts";
 import { WEB_PREFIX } from "../../../src/node/surfaces/index.ts";
 import { expectCollected } from "../../support.ts";
@@ -32,16 +32,16 @@ async function baseOver(files: Readonly<Record<string, string>>, options: { unde
 	const root = await tempRoot();
 	await writeFiles(root, files);
 	const memo = new BuildMemo({ under: [join(root, options.under ?? "")] });
-	const request: BaseRequest = {
+	const request: BundleRequest = {
 		entry: join(root, options.entry ?? "page.ts"),
 		platform: "browser",
 		prefix: WEB_PREFIX,
 		resolution: { conditions: [] },
 	};
 	let builds = 0;
-	const fresh = (asked: BaseRequest = request) =>
+	const fresh = (asked: BundleRequest = request) =>
 		buildBase(asked.entry, asked.platform, asked.prefix, asked.resolution, context);
-	const base = (asked: BaseRequest = request) =>
+	const base = (asked: BundleRequest = request) =>
 		memo.base(
 			asked,
 			() => {
@@ -60,7 +60,7 @@ async function readingBuild(file: string) {
 }
 
 /** A request for the entry `entry`. */
-const requestOf = (entry: string): BaseRequest => ({
+const requestOf = (entry: string): BundleRequest => ({
 	entry,
 	platform: "browser",
 	prefix: WEB_PREFIX,
@@ -241,7 +241,7 @@ describe("the world above the memo's directories", () => {
 describe("the request", () => {
 	it("keeps each prefix and platform apart", async () => {
 		const t = await baseOver({ "page.ts": "console.log(1);" });
-		const requests: BaseRequest[] = [
+		const requests: BundleRequest[] = [
 			t.request,
 			{ ...t.request, prefix: "/elsewhere/" },
 			{ ...t.request, platform: "sandbox" },

@@ -32,7 +32,10 @@ export type WebSurfaceOptions = {
 	readonly conditions?: readonly string[];
 	/** A tsconfig.json whose `paths` the base bundle's packages resolve through, as the server's loader does (`BaseResolution`). */
 	readonly tsconfig?: string;
-	/** Base bundles kept across the surfaces of the process: a test harness's (decision "A build memo for test harnesses"). */
+	/**
+	 * Base bundles kept across the surfaces of the process: a test harness's (decision "A build memo for test
+	 * harnesses").
+	 */
 	readonly memo?: BuildMemo;
 } & (WebRoutesOptions | { readonly routes: false });
 

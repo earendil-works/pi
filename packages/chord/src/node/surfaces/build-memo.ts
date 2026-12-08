@@ -1,15 +1,14 @@
-// A build memo for a test harness (ERNDL-1586; decision "A build memo for test harnesses"): a surface's base bundle kept
-// across the surfaces of one process, for base entries under the directories the harness names (a checkout, which
-// tests never write: they edit copies). Production passes none: a server builds its base once per start. A kept base
-// is handed out only while the closed world esbuild could consult resolving it is as a walk found it before it was
-// built, read the watcher's way (`ContentReads`): every directory under `under` by identity and entries (kind, link
-// target); above `under` up to the file system's top, each directory's entries a resolution looks for there (a
-// `package.json`, a `node_modules`, Yarn's PnP manifests); every `package.json` in those; each install top's
-// `node_modules` layer (its listing and its scopes', the workspace links) and npm lockfile; and the base's inputs'
-// bytes. A base that read anything outside that world, or one built through a tsconfig, is not kept. Two edits within
-// one build that leave the world as it was (a save and its revert) are not seen; nor is a package edited by hand under
-// `node_modules` without an install, as the watcher never reads it. One build per slot at a time; failures never kept;
-// one kept base per slot.
+// A build memo for a test harness (ERNDL-1586; decision "A build memo for test harnesses"): a surface's base bundle
+// kept across the surfaces of one process, for base entries under the directories the harness names (a checkout, which
+// tests never write: they edit copies). Production passes none: a server builds its base once per start. A kept base is
+// handed out only while the closed world esbuild could consult resolving it is as a walk found it before it was built,
+// read the watcher's way (`ContentReads`): every directory under `under` by identity and entries (kind, link target);
+// above `under` up to the file system's top, each directory's entries a resolution looks for there (a `package.json`, a
+// `node_modules`, Yarn's PnP manifests); every `package.json` in those; each install top's `node_modules` layer (its
+// listing and its scopes', the workspace links) and npm lockfile; and the base's inputs' bytes. A base that read
+// anything outside that world, or one built through a tsconfig, is not kept. Two edits within one build that leave the
+// world as it was (a save and its revert) are not seen; nor is a package edited by hand under `node_modules` without an
+// install, as the watcher never reads it. One build per slot at a time; failures never kept; one kept base per slot.
 
 import { dirname, join, sep } from "node:path";
 import { awaitWithContext, BACKGROUND_CONTEXT, type Context } from "../../context/index.ts";
@@ -22,8 +21,11 @@ import type { BasePlatform } from "./bundle.ts";
 /** What a build memo serves: base entries under these directories (real paths). */
 export type BuildMemoOptions = { readonly under: readonly string[] };
 
-/** A base bundle's request as `buildBase` takes it, its conditions resolved (the surface's, or its process's). */
-export type BaseRequest = {
+/**
+ * A base bundle's request as `buildBase` takes it, its conditions resolved (the surface's, or its process's): what a
+ * kept base is kept for (the base child's own request is `base-process.ts`' `BaseRequest`).
+ */
+export type BundleRequest = {
 	readonly entry: string;
 	readonly platform: BasePlatform;
 	readonly prefix: string;
@@ -51,7 +53,7 @@ export class BuildMemo {
 	 * built through a tsconfig is never kept: its `paths` and `extends` are nothing the memo compares.
 	 */
 	async base<B extends { readonly inputs: BaseInputs }>(
-		request: BaseRequest,
+		request: BundleRequest,
 		build: () => Promise<B>,
 		context: Context,
 	): Promise<B> {

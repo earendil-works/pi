@@ -386,9 +386,9 @@ class ImportRules {
 					if (args.namespace !== "file") return undefined;
 					if (this.#place(args.path).kind === "package") return undefined;
 					const asset = args.pluginData === ASSET;
-					// A source file of an extension `LOADERS` doesn't name (`.txt`) takes esbuild's own loader for it, read here
-					// all the same: every file the build reads is an input (handed to esbuild unread, an edit of it went unseen
-					// by the sweep when its event was lost).
+					// A source file of an extension `LOADERS` doesn't name (`.txt`) takes esbuild's own loader for it, read
+					// here all the same: every file the build reads is an input (handed to esbuild unread, an edit of it
+					// went unseen by the sweep when its event was lost).
 					const loader = asset ? "file" : (LOADERS[extname(args.path)] ?? "default");
 					const contents = await readFile(args.path);
 					this.#inputs.set(args.path, createHash("sha256").update(contents).digest("hex"));

@@ -6,8 +6,8 @@
 // once and closes the server also when a client's close failed; `restart` starts on it again and hands it over;
 // `close` removes it; the roots of links it loads the tested plugins and the kept built-ins through are its own,
 // removed at its stop, and a start that failed leaves none (a child process with a `TMPDIR` of its own: other test
-// files make such roots too); a `builtIn` copy is discovered again by each server. `workerScripts`: a root's worker facets built as a Pi builds them, a failed build among them; a
-// root discovery refuses rejects.
+// files make such roots too); a `builtIn` copy is discovered again by each server. `workerScripts`: a root's worker
+// facets built as a Pi builds them, a failed build among them; a root discovery refuses rejects.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
