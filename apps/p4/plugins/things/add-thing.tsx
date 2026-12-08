@@ -34,7 +34,6 @@ import {
 	useHeld,
 	useMessages,
 	useMessageText,
-	useNarrowViewport,
 	useRegistry,
 	useViewHost,
 	useWatch,
@@ -43,11 +42,12 @@ import {
 import { type ComponentType, useRef, useState } from "react";
 import { ActionError } from "./action-error.tsx";
 import { type Offer, offersOf, type ThingChoice } from "./add-offers.ts";
+import { ChoiceList, ChoiceRow } from "./choice-row.tsx";
 import type { Added } from "./contract.web.ts";
 import { useDialog } from "./dialog.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { useKindIcon } from "./names.ts";
-import { OffersHold, offerLabel } from "./offers-hold.tsx";
+import { OffersHold } from "./offers-hold.tsx";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { Recommended, recommendedAt } from "./recommended.ts";
@@ -218,7 +218,6 @@ function Choices({
 }) {
 	const { t } = useMessages(page);
 	const text = useMessageText();
-	const narrow = useNarrowViewport();
 	const recommended = useRecommended(workspace, kind);
 	// Read once for the list, not per row: each registry read is a subscription of its own.
 	const titles = useRegistry(PluginTitles);
@@ -242,8 +241,6 @@ function Choices({
 			<OfferRow
 				Icon={icon(offer.kind)}
 				key={offer.kind}
-				label={offerLabel(offer, t)}
-				narrow={narrow}
 				offer={offer}
 				onChoose={onChoose}
 				plugin={plugin === undefined ? undefined : text(plugin)}
@@ -253,16 +250,15 @@ function Choices({
 	const empty = shown.recommended.length === 0 && shown.places.length === 0 && shown.things.length === 0;
 	return (
 		<>
-			<Field.Root>
-				<Field.Label>{t("search")}</Field.Label>
-				<Input
-					autoFocus
-					data-things-add-query=""
-					maxLength={QUERY_MAX}
-					onValueChange={(value: string) => setQuery(value)}
-					value={query}
-				/>
-			</Field.Root>
+			<Input
+				aria-label={t("search")}
+				autoFocus
+				data-things-add-query=""
+				maxLength={QUERY_MAX}
+				onValueChange={(value: string) => setQuery(value)}
+				placeholder={t("search")}
+				value={query}
+			/>
 			{!known ? null : empty ? (
 				<p className={styles.faded}>{t("nothingToAdd")}</p>
 			) : (
@@ -270,19 +266,19 @@ function Choices({
 					{shown.recommended.length === 0 ? null : (
 						<Stack data-things-recommended="" gap="xSmall">
 							<Heading level={4}>{t("recommendedHere")}</Heading>
-							<ul className={styles.rows}>{shown.recommended.map(row)}</ul>
+							<ChoiceList>{shown.recommended.map(row)}</ChoiceList>
 						</Stack>
 					)}
 					{shown.places.length === 0 ? null : (
 						<Stack data-things-places="" gap="xSmall">
 							<Heading level={4}>{t("places")}</Heading>
-							<ul className={styles.rows}>{shown.places.map(row)}</ul>
+							<ChoiceList>{shown.places.map(row)}</ChoiceList>
 						</Stack>
 					)}
 					{shown.things.length === 0 ? null : (
 						<Stack data-things-things="" gap="xSmall">
 							<Heading level={4}>{t("things")}</Heading>
-							<ul className={styles.rows}>
+							<ChoiceList>
 								{shown.things.map((choice) =>
 									choice.kind === "offer" ? (
 										row(choice.offer)
@@ -291,12 +287,11 @@ function Choices({
 											Icon={headingFor(choice.name)?.Icon ?? icon(choice.name)}
 											group={choice}
 											key={choice.name}
-											narrow={narrow}
 											onGroup={onGroup}
 										/>
 									),
 								)}
-							</ul>
+							</ChoiceList>
 						</Stack>
 					)}
 				</Stack>
@@ -305,32 +300,24 @@ function Choices({
 	);
 }
 
-/** An interface implemented by more than one offered kind: its icon and heading; its pick shows its kinds' step. */
+/** An interface implemented by more than one offered kind: its icon and heading, ›; its pick shows its kinds' step. */
 function GroupRow({
 	group,
 	Icon,
-	narrow,
 	onGroup,
 }: {
 	readonly group: Extract<ThingChoice, { readonly kind: "interface" }>;
 	readonly Icon: ComponentType;
-	readonly narrow: boolean;
 	readonly onGroup: (group: Extract<ThingChoice, { readonly kind: "interface" }>) => void;
 }) {
 	return (
-		<li className={styles.row}>
-			<Button
-				className={styles.offer}
-				data-narrow={narrow ? "" : undefined}
-				data-things-interface={group.name}
-				hierarchy="tertiary"
-				iconEnd={<ChevronRightIcon />}
-				iconStart={<Icon />}
-				onClick={() => onGroup(group)}
-			>
-				<span className={styles.name}>{group.title}</span>
-			</Button>
-		</li>
+		<ChoiceRow
+			data={{ "data-things-interface": group.name }}
+			end={<ChevronRightIcon />}
+			Icon={Icon}
+			name={group.title}
+			onChoose={() => onGroup(group)}
+		/>
 	);
 }
 
@@ -346,7 +333,6 @@ function GroupStep({
 }) {
 	const { t } = useMessages(page);
 	const text = useMessageText();
-	const narrow = useNarrowViewport();
 	const titles = useRegistry(PluginTitles);
 	const icon = useKindIcon();
 	return (
@@ -357,22 +343,20 @@ function GroupStep({
 				</Button>
 			</div>
 			<Heading level={4}>{group.title}</Heading>
-			<ul className={styles.rows}>
+			<ChoiceList>
 				{group.offers.map((offer) => {
 					const plugin = titles?.get(offer.plugin)?.title;
 					return (
 						<OfferRow
 							Icon={icon(offer.kind)}
 							key={offer.kind}
-							label={offerLabel(offer, t)}
-							narrow={narrow}
 							offer={offer}
 							onChoose={onChoose}
 							plugin={plugin === undefined ? undefined : text(plugin)}
 						/>
 					);
 				})}
-			</ul>
+			</ChoiceList>
 		</Stack>
 	);
 }
@@ -397,37 +381,27 @@ export function useRecommended(workspace: WorkspaceId, kind: ListKind | undefine
 		: recommended.filter((name) => name === kind.name || kinds[name]?.implements === kind.name);
 }
 
-/** One kind offered: its icon, its label (with "Override here" where one from above applies), its plugin's title. */
+/** One kind offered: its icon, its title, and at the end "Override here" where one from above applies, else its plugin. */
 function OfferRow({
 	offer,
 	Icon,
-	label,
 	plugin,
-	narrow,
 	onChoose,
 }: {
 	readonly offer: Offer;
 	readonly Icon: ComponentType;
-	readonly label: string;
 	readonly plugin: string | undefined;
-	readonly narrow: boolean;
 	readonly onChoose: (offer: Offer) => void;
 }) {
+	const { t } = useMessages(page);
 	return (
-		<li className={styles.row}>
-			<Button
-				className={styles.offer}
-				data-narrow={narrow ? "" : undefined}
-				data-things-make={offer.kind}
-				data-things-overriding={offer.overriding ? "" : undefined}
-				hierarchy="tertiary"
-				iconStart={<Icon />}
-				onClick={() => onChoose(offer)}
-			>
-				<span className={styles.name}>{label}</span>
-				{plugin === undefined ? null : <span className={styles.from}>{plugin}</span>}
-			</Button>
-		</li>
+		<ChoiceRow
+			data={{ "data-things-make": offer.kind, "data-things-overriding": offer.overriding ? "" : undefined }}
+			end={offer.overriding ? t("overrideHere") : plugin}
+			Icon={Icon}
+			name={offer.title}
+			onChoose={() => onChoose(offer)}
+		/>
 	);
 }
 
