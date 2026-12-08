@@ -6,7 +6,8 @@
 //   interface: every kind implementing it): an override kind's section is the one in effect (`overrideStateOf`), a
 //   one-per-place kind's the stacked ones (`onePerPlaceStateOf`), any other's (and an interface's) the list here and
 //   from above, the hidden ones apart. A custom section is its component. Without a tick a section is read only, never
-//   left out: the person sees what applies.
+//   left out: the person sees what applies; a section for the install's owners (`owners`: the start app) shows to them
+//   alone.
 // - Then the sheet's own: Other things here (the things living here no section shown here claims), From above (the
 //   unclaimed things coming down, the hidden ones apart, and the level's "Show things from above"), People, You.
 // - Summaries, the phone list's line: an override kind's where the one in effect comes from (none: "None"), an
@@ -84,6 +85,8 @@ export type SettingsInputs = {
 	readonly iconOf: (kind: KindName) => ComponentType;
 	/** A thing's name as the reader sees it (a nameless thing: its kind's title). */
 	readonly thingName: (kind: KindName, name: string) => string;
+	/** Whether the reader is the install's owner (an `owners` section shows to them alone). */
+	readonly owner: boolean;
 	/** The section the route names (checked here: an unknown one reads as the list). */
 	readonly shown: string | undefined;
 	readonly act: SettingsActs;
@@ -208,7 +211,9 @@ export function settingsModelOf(inputs: SettingsInputs): SettingsModel {
 	const { level, at, kinds, makes, may, act } = inputs;
 	const rows = inputs.rows.kind === "ready" ? inputs.rows.rows : undefined;
 	const ready = rows !== undefined && kinds !== undefined && makes !== undefined && may !== undefined;
-	const registry = inputs.sections.filter((section) => section.levels.includes(at));
+	const registry = inputs.sections.filter(
+		(section) => section.levels.includes(at) && (section.owners !== true || inputs.owner),
+	);
 	const sections = registry.map((section) =>
 		ready ? sectionOf(section, rows, kinds, makes, may) : loadingSection(section),
 	);

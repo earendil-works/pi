@@ -71,7 +71,7 @@ export function ChromeMenuPart({ children }: { readonly children?: ReactNode }) 
 					title={(own.crumbs === undefined ? undefined : ownerName(own.crumbs)) ?? t("menu")}
 				/>
 			) : null}
-			{sheet.isOpen("account") ? <AccountSheet chip={own.chip} page={own.page} sheet={sheet} /> : null}
+			{sheet.isOpen("account") ? <AccountSheet chip={own.chip} sheet={sheet} /> : null}
 		</>
 	);
 }

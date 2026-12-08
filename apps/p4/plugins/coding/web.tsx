@@ -1,10 +1,10 @@
 // The coding plugin's web facet (target §5, §20): the project kind's look (its make step `ProjectMake`, its view
 // `ProjectView`); the coding app, a global app (`appView` with no root; Pi opens with it from the plugin's starter
 // pass), its piece `codingRoute`; the app's own registries (`CodingRailSections`, `CodingRailRows`,
-// `CodingRailActions`, `CodingSettings`), composed (`registries.ts`), with the plugin's own
-// contributions: Places in the rail (no title), the session rows' look; the default views of the rail and the settings
-// sheet as the four component tokens' implementations; what "+ New" recommends; a new session's start elsewhere (the
-// app's start screen at the place, `MakeElsewhere`); its texts.
+// `CodingRailActions`, `CodingSettings`), composed (`registries.ts`), with the plugin's own contributions: Places in
+// the rail (no title), the session rows' look; the default views of the rail and the settings sheet as the four
+// component tokens' implementations; the root's Start app section (owners); what "+ New" recommends; a new session's
+// start elsewhere (the app's start screen at the place, `MakeElsewhere`); its texts.
 
 import { defineFacet, NotesKind, Pi, Plain, SessionWorkspace, Translations } from "@earendil-works/p4/v1";
 import {
@@ -44,6 +44,7 @@ import { composeActions, composeRows, composeSections, composeSettings } from ".
 import { SessionMarkIcon, SessionTime } from "./session-rows.tsx";
 import { SettingsSectionViewImpl } from "./settings-section-view.tsx";
 import { SettingsSheetImpl } from "./settings-sheet.tsx";
+import { StartAppSection, StartAppSummary } from "./start-app.tsx";
 
 export default defineFacet((host, self) => {
 	host.serve(CodingRailSections, { compose: composeSections });
@@ -84,6 +85,20 @@ export default defineFacet((host, self) => {
 	// A new session, wherever the page offers one outside Super Admin, starts on the app's start screen at its place.
 	self.contribute(MakeElsewhere, [
 		{ kind: SessionWorkspace.name, open: (place) => navigate(homePath(["~new", place], CodingApp)) },
+	]);
+	// The start app at the root, for the install's owners alone.
+	self.contribute(CodingSettings, [
+		{
+			id: codingPlugin.id("start-app"),
+			title: messages.message("startApp"),
+			description: messages.message("startAppLine"),
+			order: 90,
+			levels: ["root"],
+			owners: true,
+			type: "custom",
+			Section: StartAppSection,
+			Summary: StartAppSummary,
+		},
 	]);
 	self.contribute(Translations, messages.translations);
 });

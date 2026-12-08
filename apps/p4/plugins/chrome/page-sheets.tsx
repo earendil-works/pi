@@ -2,8 +2,8 @@
 // (the place's ▾: Where you are, the path, each row its kind's icon, a step in per level, the current one marked ✓, an
 // inert one not a link; View, the View menu's choices as one segmented control; Apps, every app the reader can reach
 // once, the drawing one ✓; and from the corner button, its one way in, the account's rows too), the account sheet (the
-// account button: the Plugins chip and the connection when there is something to say, the person's own page, "Pi
-// settings" for a reader present at Pi, at home an owner's "Use as home for everyone", Sign out) and the View sheet
+// account button: the Plugins chip and the connection when there is something to say, the person's own page, Sign
+// out) and the View sheet
 // ("This tab", what the top view put into `TopBarSlot`; "This workspace", the View menu's choices). No entry is in two
 // sheets. Each opens through `useSheet`, so Back closes it first; a pick navigates, the new page taking the sheet's
 // entry.
@@ -11,7 +11,6 @@
 import { SegmentedControl, SideNavigation, Text } from "@earendil-works/elanor-react";
 import {
 	type Action,
-	AppsIcon,
 	CheckIcon,
 	ChoiceList,
 	ChoiceRow,
@@ -20,7 +19,6 @@ import {
 	navigate,
 	type PageShown,
 	PersonIcon,
-	SettingsIcon,
 	type Sheet,
 	SheetFrame,
 	useAction,
@@ -129,7 +127,7 @@ export function PlacesSheet(props: {
 						)}
 					</ChoiceList>
 				</section>
-				{props.account === true ? <AccountRows action={action} page={page} /> : null}
+				{props.account === true ? <AccountRows action={action} /> : null}
 				<ErrorLine text={action.error} />
 			</div>
 		</SheetFrame>
@@ -162,18 +160,10 @@ function ViewChoices({ menu }: { readonly menu: ViewMenuChoices }) {
 
 /**
  * The account sheet (the phone's account button, an app's own bar's 👤): who is signed in as its title; the Plugins
- * chip and the connection when there is something to say; their own page, Pi settings and "Use as home for everyone"
- * where the page offers them, and Sign out; a failure under them (the page stays signed in, Sign out offered again).
+ * chip and the connection when there is something to say; their own page and Sign out; a failure under them (the page
+ * stays signed in, Sign out offered again).
  */
-export function AccountSheet({
-	sheet,
-	page,
-	chip,
-}: {
-	readonly sheet: Sheet;
-	readonly page: PageShown;
-	readonly chip: ChipState;
-}) {
+export function AccountSheet({ sheet, chip }: { readonly sheet: Sheet; readonly chip: ChipState }) {
 	const { t } = useMessages(messages);
 	const me = useMe();
 	const action = useAction();
@@ -184,41 +174,20 @@ export function AccountSheet({
 					{chip.kind === "none" ? null : <PluginsChip compact={false} state={chip} />}
 					<ConnectionStatus narrow />
 				</div>
-				<AccountRows action={action} page={page} />
+				<AccountRows action={action} />
 				<ErrorLine text={action.error} />
 			</div>
 		</SheetFrame>
 	);
 }
 
-/** The account's rows: the person's own page, Pi settings and "Use as home for everyone" where offered, Sign out. */
-function AccountRows({ action, page }: { readonly action: Action; readonly page: PageShown }) {
+/** The account's rows: the person's own page and Sign out (only what is about the person). */
+function AccountRows({ action }: { readonly action: Action }) {
 	const { t } = useMessages(messages);
-	const switcher = useSwitcher(page);
 	return (
 		<section className={styles.group}>
 			<ChoiceList>
 				<ChoiceRow data={{ "data-account-me": "" }} href="/me" Icon={PersonIcon} name={t("me")} />
-				{switcher.piSettings === undefined ? null : (
-					<ChoiceRow
-						data={{ "data-switcher-pi": "" }}
-						href={switcher.piSettings}
-						Icon={SettingsIcon}
-						name={t("piSettings")}
-					/>
-				)}
-				{switcher.setHome === undefined ? null : (
-					<ChoiceRow
-						data={{ "data-switcher-set-home": "" }}
-						Icon={AppsIcon}
-						name={t("useAsHome")}
-						// The owner's call; a refusal shows under the list.
-						onChoose={() => {
-							const setHome = switcher.setHome;
-							if (setHome !== undefined && !action.pending) action.run(setHome);
-						}}
-					/>
-				)}
 				<ChoiceRow
 					data={{ "data-account-sign-out": "" }}
 					Icon={LogoutIcon}

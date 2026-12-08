@@ -43,7 +43,7 @@ export function TopBar({ page, crumbs, menu, chip }: BarProps) {
 			<TopNavigation.Actions className={`${styles.actions} ${styles.boundedActions}`}>
 				{chip.kind === "none" ? null : <PluginsChip compact={false} state={chip} />}
 				<ConnectionStatus narrow={false} />
-				<AccountMenu page={page} />
+				<AccountMenu />
 			</TopNavigation.Actions>
 		</Layout.Header>
 	);

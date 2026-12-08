@@ -298,6 +298,7 @@ function fixture(state: State): SettingsFixture {
 		kinds: KIND_VIEWS,
 		showsThings: state.showsThings ?? true,
 		person: "person-anna" as never,
+		owner: true,
 		iconOf: () => Stub,
 		thingName: (_kind, name) => name,
 		shown: state.shown,

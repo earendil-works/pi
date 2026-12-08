@@ -1,7 +1,6 @@
 // The app switcher's entries (target §21 "The chrome"; Mario's rule: every app the reader can reach, the path's first):
-// the apps, grouped, and, for a reader present at Pi (an owner, anyone put in there), "Pi settings", a link to Pi's
-// Settings face (`/w/<pi>/settings`; on a fresh Pi, with no app to reach yet, the one way to Pi from the page), which
-// the menu shows at its bottom. An anchored app reaching two or more workspaces of its root kind has a group of its own
+// the apps, grouped (Pi's settings are reached as any place's: its gear; the start app is Pi's settings' own). An
+// anchored app reaching two or more workspaces of its root kind has a group of its own
 // under its title, an entry per workspace, named by the workspace (those on the current path first, then the rest from
 // `app-reach.tsx`); one reaching exactly one is an entry under Apps, named by the app, opening that workspace. Apps
 // holds, in order, those one-place apps whose workspace is on the current path, the global apps, and the other
@@ -19,18 +18,10 @@
 // - an anchored app at a root reached elsewhere: where that root opens (its address, or the reader's own root below an
 //   inert one), with `?app=`.
 // The trigger names the app drawing the page (an anchored one by its root's name, a global one by its title), else the
-// highest workspace of the path the reader is present in, Home at home with no app, else "Apps". At home an owner
-// (`DefaultApp`'s `set`) gets "Use as home for everyone" for the global app home shows, while another one, or none, is
-// the default. `useSwitcherGroups` is the groups alone (the app tiles' too).
+// highest workspace of the path the reader is present in, Home at home with no app, else "Apps".
+// `useSwitcherGroups` is the groups alone (the app tiles' too).
 
-import {
-	type Context,
-	DefaultApp,
-	type PathRow,
-	type ViewId,
-	type WorkspaceId,
-	withTicks,
-} from "@earendil-works/p4/v1";
+import { DefaultApp, type PathRow, type ViewId, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	Apps,
 	homePath,
@@ -41,12 +32,10 @@ import {
 	type Target,
 	targetPath,
 	useHeld,
-	useLive,
 	useMessages,
 	useMessageText,
 	useRegistry,
 	useWatch,
-	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 import { useReached } from "./app-reach.tsx";
@@ -86,9 +75,7 @@ export type SwitcherGroup =
  */
 export type Switcher = {
 	readonly current: string;
-	readonly piSettings: string | undefined;
 	readonly groups: readonly SwitcherGroup[];
-	readonly setHome: ((context: Context) => Promise<null>) | undefined;
 };
 
 /** The switcher of `page` (see the file's head). */
@@ -97,9 +84,7 @@ export function useSwitcher(page: PageShown): Switcher {
 	const text = useMessageText();
 	return {
 		current: currentOf(page, t("home"), t("apps"), text),
-		piSettings: usePiSettings(),
 		groups: useSwitcherGroups(page),
-		setHome: useSetHome(page),
 	};
 }
 
@@ -136,20 +121,6 @@ function homeApp(apps: RegisteredApps | undefined, installDefault: ViewId | null
 }
 
 const NO_PATH: readonly never[] = [];
-
-/** The address of Pi's Settings face for a reader present at Pi; none while Pi's hold loads, and for one inert. */
-function usePiSettings(): string | undefined {
-	// The chrome's `PiHold` (`web.tsx`) holds Pi for the page's life: this is that reference.
-	const held = useWorkspace();
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
-	return useMemo(
-		() =>
-			info?.present === true
-				? targetPath([info.workspace], { kind: "workspace", workspace: info.workspace }, { kind: "settings" })
-				: undefined,
-		[info],
-	);
-}
 
 /**
  * The groups for `apps` (in plugin order) at `path` showing `target` (none: no path), with what is `reached`; with no
@@ -239,21 +210,4 @@ function currentOf(page: PageShown, home: string, apps: string, text: ReturnType
 		default:
 			return apps;
 	}
-}
-
-/**
- * At home, the call that makes the global app home shows the install's default: only for a holder of `DefaultApp`'s
- * `set` (an owner), and only while another app, or none, is the default.
- */
-function useSetHome(page: PageShown): Switcher["setHome"] {
-	const app =
-		page.kind === "app" && page.target === undefined && page.app.root === undefined ? page.app.app : undefined;
-	// The things plugin holds `DefaultApp` for the page's life: this is that reference.
-	const held = useHeld(DefaultApp, app === undefined ? undefined : {});
-	// Live while its grant stands, a new grant rendering again (the owner flag given or taken).
-	const live = useLive(held);
-	const current = useWatch(held?.app);
-	const setter = held !== undefined && live !== undefined ? withTicks(held, "set") : undefined;
-	if (setter === undefined || app === undefined || current === undefined || current === app) return undefined;
-	return (context) => setter.setApp({ app }, context);
 }

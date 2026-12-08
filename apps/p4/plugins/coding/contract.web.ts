@@ -120,6 +120,8 @@ export type CodingSettingsSection = {
 	readonly description?: MessageData;
 	readonly order: number;
 	readonly levels: readonly SettingsLevel[];
+	/** Shown to the install's owners alone (the start app). */
+	readonly owners?: boolean;
 } & (
 	| {
 			/**

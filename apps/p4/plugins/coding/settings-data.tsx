@@ -73,6 +73,7 @@ export function useSettingsModel(
 	const name = info?.name;
 	const showsThings = info?.present === true ? info.showsThings : undefined;
 	const person = me?.kind === "person" ? me.person : undefined;
+	const owner = me?.kind === "person" && me.owner;
 	return useMemo(
 		() =>
 			settingsModelOf({
@@ -88,10 +89,28 @@ export function useSettingsModel(
 				person,
 				iconOf,
 				thingName: names.thing,
+				owner,
 				shown: section,
 				act,
 			}),
-		[level, at, name, sections, held.kind, rows, makes, may, kinds, showsThings, person, iconOf, names, section, act],
+		[
+			level,
+			at,
+			name,
+			sections,
+			held.kind,
+			rows,
+			makes,
+			may,
+			kinds,
+			showsThings,
+			person,
+			owner,
+			iconOf,
+			names,
+			section,
+			act,
+		],
 	);
 }
 
