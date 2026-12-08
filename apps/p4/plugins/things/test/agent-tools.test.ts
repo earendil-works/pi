@@ -1,14 +1,15 @@
 // The things plugin's extension for the agents (`agent-tools.ts`). The override marks from a things list's order (the
 // nearest not hidden in effect over the one before it, a hidden row never in effect, none in a place with none shown);
 // `workspaces`' order by path, a parent before its children though their ids sort otherwise; the `where` line (a plain
-// parent, a project's word, right below Pi), silent on a cold worker until the session's path has come. Through a real
-// session's worker on a faux model: `things` lists what is in the session and comes down to it with what the agents may
+// parent, a project's word, right below Pi), on a cold worker the line shown last (none at first) until the session's
+// path has come. Through a real session's worker on a faux model: `things` lists what is in the session and comes down to it with what the agents may
 // do and where each lives, named; `kind` takes a row's kind or an interface's (every machine) and refuses a name of
 // none with its fix; a place without a role is refused alike whether it exists or not, and so is one whose path denies
 // after the list; a move between the list and the path fails the call with "try again", never a home without its name;
 // on a cold worker each call takes each list once (the session's path shared with `where`) and follows nothing after
 // it. `workspaces` lists the session, filters by a workspace kind and refuses another kind with its fix, and without a
-// `kind` reads only the places; the `where` section follows a move of the session and a rename of its parent.
+// `kind` reads only the places; the `where` section follows a move of the session and a rename of its parent, and on a
+// cold worker keeps the line the model read last until the session's path has come.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -176,7 +177,7 @@ describe("the where section on a cold worker", () => {
 		await host?.close(context);
 	});
 
-	it("is silent until the session's path has come: no render error", async () => {
+	it("keeps the line shown last until the session's path has come (a cold worker's first request): no null patch", async () => {
 		// No server: the session's `Locate` never comes.
 		const errors: unknown[] = [];
 		host = createHost<P4Principal>({ readyTimeout: 2000, onError: (error) => errors.push(error) });
@@ -184,7 +185,13 @@ describe("the where section on a cold worker", () => {
 		assert.deepEqual(loaded.failed, []);
 		const extension = (await host.registry(HarnessPlugins, context)).value.get(thingsPlugin.id("agent"))!.value;
 		const where = extension.sections!.find(({ key }) => key === "where")!;
-		assert.deepEqual([await where.render({} as never, context), errors], [undefined, []]);
+		const line = 'You are in session "Fix deploy" (s1), right below Pi.';
+		// Only the shown sections of Durable's prompt input are read while the path hasn't come.
+		const render = (shown: Record<string, string>) => where.render({ shown } as never, context);
+		assert.deepEqual(
+			[await render({ where: `<where>\n${line}\n</where>` }), await render({}), errors],
+			[line, undefined, []],
+		);
 	});
 });
 

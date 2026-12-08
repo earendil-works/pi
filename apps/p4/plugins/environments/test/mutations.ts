@@ -390,6 +390,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: RULE,
 		fails: "the reader waiting",
 	},
+	{
+		rule: "the machine line shown last stays while the conversation's machine still loads (kv-audit F3)",
+		file: `${E}/worker.ts`,
+		find: '? shownText(shown, "machine") : undefined',
+		replace: "? undefined : undefined",
+		tests: [`${E}/test/worker.test.ts`],
+	},
 ];
 
 await mutate(MUTATIONS);

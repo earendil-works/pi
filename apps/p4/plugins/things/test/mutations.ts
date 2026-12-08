@@ -5251,6 +5251,13 @@ const MUTATIONS: readonly Mutation[] = [
 	...OPEN,
 	...RENAME,
 	{
+		rule: "the where line shown last stays on a cold worker (kv-audit F3)",
+		file: `${T}/agent-tools.ts`,
+		find: ': shownText(shown, "where"),',
+		replace: ": undefined,",
+		tests: [`${T}/test/agent-tools.test.ts`],
+	},
+	{
 		rule: "ERNDL-1593: a workspace kind's making gets the make's own name",
 		file: `${T}/make.ts`,
 		find: "name: request.name,\n",
