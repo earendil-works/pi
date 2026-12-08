@@ -125,7 +125,13 @@ function Choose({
 }
 
 /** Where a new session works, in plain words: its folder and machine, or a new folder for each on this device. */
-function LocationWords({ value, workspace }: { readonly value: Location | null; readonly workspace: WorkspaceId }) {
+export function LocationWords({
+	value,
+	workspace,
+}: {
+	readonly value: Location | null;
+	readonly workspace: WorkspaceId;
+}) {
 	const { t } = useMessages(messages);
 	const machines = useMachines(workspace);
 	if (value === null) return <>{t("newFolderEach")}</>;

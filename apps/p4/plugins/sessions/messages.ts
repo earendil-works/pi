@@ -30,6 +30,8 @@ export const messages = sessionsPlugin.messages({
 		model: "Model",
 		noModel: "No model",
 		location: "Where new sessions work",
+		defaultsNote: "What new sessions here start with.",
+		folderRow: "Folder",
 		ownFolder: "A folder of its own on this device",
 		whereItWorks: "Where it works",
 		newFolderEach: "A new folder for each session · This device",

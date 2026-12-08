@@ -25,18 +25,23 @@ import {
 	ModelPicker,
 	type OverriddenStart,
 	type ReadOf,
+	RowList,
+	RowNote,
+	SwitchRow,
 	type ThingSettingsProps,
 	useAction,
 	useMessages,
 	useNewSessionModels,
 	useOverriddenStart,
 	useWatch,
+	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useRef, useState } from "react";
 import { FIRST_DEFAULTS, type SessionDefaults } from "./contract.ts";
 import { LocationField, OWN } from "./location-field.tsx";
 import { messages } from "./messages.ts";
 import { useNearestDefaults } from "./nearest-defaults.ts";
+import { LocationWords, StartLocationPickerView } from "./start-location-picker.tsx";
 
 /** How a make form's hold of the thing it overrides stands, for a page test. */
 type Source = OverriddenStart<unknown>["source"];
@@ -114,32 +119,60 @@ function MakeForm({
 }
 
 /**
- * The Settings part: the defaults, shown to a reader (Read) and saved by a caller with Edit, unless the screen showing
- * them writes elsewhere (`readOnly`: a level's settings screen showing defaults from above).
+ * The Settings part: the defaults as rows under their note, shown to a reader (Read) and changed by a caller with Edit
+ * at once, each row only its own field (`setFields`: another editor's change to the others stays), unless the screen
+ * showing them writes elsewhere (`readOnly`: defaults from above): the model and thinking level (the model picker),
+ * where new sessions work (the location picker: a new folder each, or a folder on a machine), and whether people from
+ * above see them. No Save.
  */
 export function DefaultsSettings({ workspace, ref, readOnly }: ThingSettingsProps<typeof SessionDefaultsKind>) {
 	const value = useWatch(withTicks(ref, "read")?.defaults);
 	const edit = readOnly ? undefined : withTicks(ref, "edit");
+	const models = useNewSessionModels(workspace);
 	const action = useAction();
 	const { t } = useMessages(messages);
 	if (value === undefined) return null;
+	const set =
+		edit === undefined
+			? undefined
+			: (changed: Partial<SessionDefaults>) => action.run((ctx) => edit.setFields(changed, ctx));
 	return (
-		<Stack gap="xSmall">
-			<DefaultsForm
-				done={edit === undefined ? undefined : t("save")}
-				// A form that turns read-only (Edit revoked, the thing now from above) drops the person's unsaved edits:
-				// it shows the stored value. Keyed by the mode only, so edits survive the value's live updates.
-				key={edit === undefined ? "read" : "edit"}
-				onDone={(changed, saved) =>
-					action.run(async (ctx) => {
-						// `done` is given only with Edit. Only the fields changed: another editor's save of others stays.
-						await edit!.setFields(changed, ctx);
-						saved();
-					})
-				}
-				value={value}
-				workspace={workspace}
-			/>
+		<Stack gap="xxSmall">
+			<RowNote>{t("defaultsNote")}</RowNote>
+			<RowList data={{ "data-sessions-defaults": "" }}>
+				<ValueRow
+					control={
+						<ModelPicker
+							models={models}
+							onChange={set === undefined ? undefined : (model) => set({ model })}
+							value={value.model}
+							variant="ghost"
+						/>
+					}
+					label={t("model")}
+				/>
+				<ValueRow
+					control={
+						set === undefined ? (
+							<LocationWords value={value.location} workspace={workspace} />
+						) : (
+							<StartLocationPickerView
+								onChange={(location) => set({ location })}
+								value={value.location}
+								workspace={workspace}
+							/>
+						)
+					}
+					label={t("folderRow")}
+				/>
+				<SwitchRow
+					checked={value.shared}
+					data={{ "data-sessions-shared": "" }}
+					disabled={action.pending}
+					label={t("shared")}
+					onChange={set === undefined ? undefined : (shared) => set({ shared })}
+				/>
+			</RowList>
 			{action.error === undefined ? null : <Text role="alert">{action.error}</Text>}
 		</Stack>
 	);
