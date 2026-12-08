@@ -151,8 +151,6 @@ export {
 	Things,
 } from "../../../plugins/things/contract.server.ts";
 export { NEW_AGENTS } from "../../../plugins/things/contract.ts";
-// The lists' name folding, one rule for the server's orders and the page's `compareNames` (a machine's folders).
-export { foldName } from "../../../plugins/things/fold.ts";
 export type {
 	ServerHooks,
 	WorkspaceHooks,

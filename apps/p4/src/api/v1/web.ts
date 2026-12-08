@@ -344,6 +344,7 @@ export {
 	useLocate,
 	useLongPress,
 	useMakeIn,
+	useMakeState,
 	useManagedThings,
 	useMe,
 	useMessageText,

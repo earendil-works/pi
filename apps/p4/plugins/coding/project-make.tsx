@@ -13,12 +13,13 @@ import {
 	ModelPicker,
 	PrivateChoice,
 	RowList,
+	useMakeState,
 	useMessages,
 	useNearestDefaults,
 	useNewSessionModels,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { ProjectInput } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -32,22 +33,21 @@ export function ProjectMake({ workspace, onState }: MakeProps<ProjectInput>) {
 	const [model, setModel] = useState<ModelChoice | null | undefined>(undefined);
 	const shownModel = model === undefined ? (defaults?.model ?? null) : model;
 	const [priv, setPrivate] = useState(false);
-	useEffect(() =>
-		onState(
-			!known
-				? { kind: "waiting" }
-				: location === null
-					? { kind: "missing", line: t("chooseFolder") }
-					: {
-							kind: "ready",
-							input: {
-								folder: location.folder,
-								machine: location.machine,
-								model: shownModel,
-								...(priv ? { private: true } : {}),
-							},
+	useMakeState(
+		onState,
+		!known
+			? { kind: "waiting" }
+			: location === null
+				? { kind: "missing", line: t("chooseFolder") }
+				: {
+						kind: "ready",
+						input: {
+							folder: location.folder,
+							machine: location.machine,
+							model: shownModel,
+							...(priv ? { private: true } : {}),
 						},
-		),
+					},
 	);
 	return (
 		<div data-coding-project-make="">

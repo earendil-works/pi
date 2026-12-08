@@ -234,8 +234,10 @@ function WorkspaceName({ workspace }: { readonly workspace: WorkspaceId }) {
 	};
 	return (
 		<Stack gap="xxSmall">
-			<Input
+			<input
 				aria-label={name}
+				autoComplete="off"
+				// biome-ignore lint/a11y/noAutofocus: the press that asked to rename puts the cursor in the name.
 				autoFocus
 				className={titles.titleInput}
 				data-things-rename=""

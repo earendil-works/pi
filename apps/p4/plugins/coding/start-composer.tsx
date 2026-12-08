@@ -9,10 +9,10 @@
 // and its footer with the model and thinking level (the model picker, as in a session: the models a new session there
 // gets, prefilled from the nearest Defaults the person reads, else the first model the nearest provider offers).
 // Nothing under it. Send makes the session in the chosen place as the session kind's make does (the model, the privacy
-// the Defaults there give, the location; named by the kind's default until sessions are named from their first
-// message), then sends the message as its first input through the new session's conversation, and opens the session in
-// the app (a push: Back returns to the start). A failed make or send gives the message back to the field with its
-// reason.
+// the Defaults there give, the location; named by the kind's title, a stand-in its first message replaces:
+// `nameFromFirstMessage`), then sends the message as its first input through the new session's conversation, and opens
+// the session in the app (a push: Back returns to the start). A failed make or send gives the message back to the
+// field with its reason.
 
 import { Heading } from "@earendil-works/elanor-react";
 import {
@@ -91,6 +91,8 @@ export function StartComposer({ place }: { readonly place: WorkspaceId }) {
 					shared: defaults?.shared !== false,
 					// Left out while untouched: the server then takes the Defaults' preset, as the add sheet's make does.
 					...(location === undefined ? {} : { location }),
+					// The message about to be sent names the session (target §9, "A session's name").
+					nameFromFirstMessage: true,
 				},
 			},
 			context,

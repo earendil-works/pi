@@ -2,13 +2,12 @@
 // Choosing: the machines the person may use where it is used (This device first, then the others by name; an offline
 // one greyed and not offered), a tap only showing that machine's folders below; then on the chosen machine its home,
 // the person's recent folders there (`RecentFolders`, up to five, newest first) and Browse…; a tap on a folder picks it.
-// Browsing (Browse…): the machine's folders a level at a time (`useFolderListing`), the path as crumbs (from `~` below
-// the home, else from `/`) that jump back up, a filter over the names shown, "Use <folder>" first (it picks the folder
-// shown), each folder going a level down, More while the listing has another page; a folder that can't be listed says
-// why, a machine that can't be reached too, each with Retry. Browsing is a state of the sheet, not a history step: its
-// Back returns to the choosing state, the page's Back closes the sheet.
+// Browsing (Browse…): the files plugin's folder picker (`FolderPicker`, `/v1/web`) drawn inline here, on the chosen
+// machine, opening at the folder shown (the value's on that machine, else the home), under a bar with Back and the
+// machine's name; its "Use …" picks the folder it shows. Without the files plugin there is no Browse…. Browsing is a
+// state of the sheet, not a history step: its Back returns to the choosing state, the page's Back closes the sheet.
 
-import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import { type FolderPath, type Location, type MachineId, ThisDevice, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	CheckIcon,
@@ -17,12 +16,12 @@ import {
 	ChoiceList,
 	ChoiceRow,
 	ComputerIcon,
-	FolderIcon,
 	FolderOpenIcon,
+	FolderPicker,
 	HistoryIcon,
 	HomeIcon,
-	matchesWords,
 	RowHeading,
+	useComponent,
 	useHeld,
 	useLive,
 	useMachines,
@@ -30,11 +29,10 @@ import {
 	useThings,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { RecentFolders } from "./contract.ts";
-import { type Listing, useFolderListing } from "./folder-listing.ts";
 import styles from "./location-picker.module.css";
-import { HOME, shortened, useHome } from "./location-words.tsx";
+import { shortened, useHome } from "./location-words.tsx";
 import { messages } from "./messages.ts";
 
 /**
@@ -56,16 +54,16 @@ export function LocationChoices({
 	const device = devices.kind === "ready" ? (devices.rows[0]?.thing as MachineId | undefined) : undefined;
 	const [chosen, setChosen] = useState<MachineId | undefined>(value?.machine);
 	const machine = chosen ?? device;
-	const [browsing, setBrowsing] = useState<string | undefined>(undefined);
+	// Browsing from a folder (`null`: the machine's home); `undefined` while choosing.
+	const [browsing, setBrowsing] = useState<FolderPath | null | undefined>(undefined);
 	if (machine === undefined) return null;
 	if (browsing !== undefined)
 		return (
 			<Browse
 				machine={machine}
 				onBack={() => setBrowsing(undefined)}
-				onBrowse={setBrowsing}
 				onPick={(folder) => onPick({ machine, folder })}
-				path={browsing}
+				start={browsing}
 				workspace={workspace}
 			/>
 		);
@@ -101,7 +99,7 @@ function Choose({
 	readonly nullIsHome: boolean;
 	readonly onMachine: (machine: MachineId) => void;
 	readonly onPick: (folder: FolderPath) => void;
-	readonly onBrowse: (path: string) => void;
+	readonly onBrowse: (start: FolderPath | null) => void;
 }) {
 	const { t } = useMessages(messages);
 	const machines = useMachines(workspace);
@@ -116,6 +114,8 @@ function Choose({
 			: value.machine === machine && value.folder === folder;
 	const name = rows.find((row) => row.machine === machine)?.name ?? t("thisDevice");
 	const shownFolder = value !== null && value.machine === machine ? value.folder : home;
+	// Browse… is the files plugin's folder picker: none without it.
+	const browsable = useComponent(FolderPicker) !== undefined;
 	return (
 		<Stack data-sessions-location-choose="" gap="xxSmall">
 			<RowHeading>{t("machineHeading")}</RowHeading>
@@ -160,44 +160,41 @@ function Choose({
 							onChoose={() => onPick(folder)}
 						/>
 					))}
-				<ChoiceRow
-					data={{ "data-sessions-location-browse": "" }}
-					end={<ChevronRightIcon />}
-					Icon={FolderOpenIcon}
-					name={t("browse")}
-					onChoose={() => onBrowse(shownFolder ?? HOME)}
-				/>
+				{browsable ? (
+					<ChoiceRow
+						data={{ "data-sessions-location-browse": "" }}
+						end={<ChevronRightIcon />}
+						Icon={FolderOpenIcon}
+						name={t("browse")}
+						onChoose={() => onBrowse(shownFolder)}
+					/>
+				) : null}
 			</ChoiceList>
 		</Stack>
 	);
 }
 
-/** The browsing state: one folder of `machine` at `path` (see the file's head). */
+/** The browsing state: the files plugin's folder picker on `machine`, inline, at `start` (see the file's head). */
 function Browse({
 	workspace,
 	machine,
-	path,
+	start,
 	onBack,
-	onBrowse,
 	onPick,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly machine: MachineId;
-	readonly path: string;
+	readonly start: FolderPath | null;
 	readonly onBack: () => void;
-	readonly onBrowse: (path: string) => void;
 	readonly onPick: (folder: FolderPath) => void;
 }) {
 	const { t } = useMessages(messages);
 	const machines = useMachines(workspace);
+	const Picker = useComponent(FolderPicker);
 	const name = machines?.find((row) => row.machine === machine)?.name ?? t("thisDevice");
-	const { listing, retry } = useFolderListing(workspace, machine, path);
+	if (Picker === undefined) return null;
 	return (
-		<Stack
-			data-sessions-location-browse-at={listing.kind === "listed" ? listing.path : path}
-			data-sessions-location-listed={listing.kind === "listed" ? "" : undefined}
-			gap="xxSmall"
-		>
+		<Stack align="stretch" data-sessions-location-browsing="" gap="xxSmall">
 			<div className={styles.bar}>
 				<Button
 					data-sessions-location-back=""
@@ -210,150 +207,15 @@ function Browse({
 				</Button>
 				<Text className={styles.barTitle}>{name}</Text>
 			</div>
-			<Shown listing={listing} name={name} onBrowse={onBrowse} onPick={onPick} retry={retry} />
+			<Picker
+				frame="inline"
+				machine={machine}
+				onClose={onBack}
+				// The picker hands back a resolved full path: a folder path.
+				onPick={(path) => onPick(path as FolderPath)}
+				workspace={workspace}
+				{...(start === null ? {} : { start })}
+			/>
 		</Stack>
 	);
-}
-
-/** What a browsed folder shows: its crumbs, filter, Use and folders; or while loading, or why it can't. */
-function Shown({
-	listing,
-	name,
-	onBrowse,
-	onPick,
-	retry,
-}: {
-	readonly listing: Listing;
-	readonly name: string;
-	readonly onBrowse: (path: string) => void;
-	readonly onPick: (folder: FolderPath) => void;
-	readonly retry: () => void;
-}) {
-	const { t } = useMessages(messages);
-	const [filter, setFilter] = useState("");
-	const words = useMemo(() => filter.trim(), [filter]);
-	switch (listing.kind) {
-		case "loading":
-			return <Text className={styles.note}>{t("loadingFolders")}</Text>;
-		case "unreachable":
-		case "failed":
-			return (
-				<Stack className={styles.note} data-sessions-location-failed="" gap="xxSmall">
-					<Text role="alert">
-						{listing.kind === "unreachable" ? t("unreachable", name) : t(FAILED[listing.page.reason])}
-					</Text>
-					<div>
-						<Button density="compact" hierarchy="secondary" onClick={retry}>
-							{t("retry")}
-						</Button>
-					</div>
-				</Stack>
-			);
-		case "listed": {
-			const shown = words === "" ? listing.folders : listing.folders.filter((folder) => matchesWords(folder, words));
-			const here = shortened(listing.path, listing.home);
-			return (
-				<>
-					<Crumbs home={listing.home} onBrowse={onBrowse} path={listing.path} />
-					<Input
-						aria-label={t("filterFolders")}
-						data-sessions-location-filter=""
-						onChange={(event) => setFilter(event.currentTarget.value)}
-						placeholder={t("filterFolders")}
-						value={filter}
-					/>
-					<ChoiceList>
-						<ChoiceRow
-							data={{ "data-sessions-location-use": listing.path }}
-							Icon={CheckIcon}
-							name={t("useFolder", here)}
-							onChoose={() => onPick(listing.path)}
-						/>
-						{shown.map((folder) => (
-							<ChoiceRow
-								data={{ "data-sessions-location-folder": folder }}
-								end={<ChevronRightIcon />}
-								Icon={FolderIcon}
-								key={folder}
-								name={folder}
-								onChoose={() => onBrowse(childOf(listing.path, folder))}
-							/>
-						))}
-						{listing.more === undefined ? null : (
-							<ChoiceRow
-								data={{ "data-sessions-location-more": "" }}
-								Icon={undefined}
-								name={t("moreFolders")}
-								onChoose={listing.more}
-							/>
-						)}
-					</ChoiceList>
-					{listing.folders.length === 0 ? <Text className={styles.note}>{t("noFolders")}</Text> : null}
-				</>
-			);
-		}
-	}
-}
-
-/** Why a folder can't be listed, as the person reads it. */
-const FAILED = {
-	missing: "folderMissing",
-	notFolder: "folderNotFolder",
-	denied: "folderDenied",
-	hidden: "folderHidden",
-} as const;
-
-/** `folder` in `parent` (a full path). */
-function childOf(parent: FolderPath, folder: string): string {
-	return parent === "/" ? `/${folder}` : `${parent}/${folder}`;
-}
-
-/** `path` as steps to tap: `~` and the folders below the home, else `/` and each folder; the last one is where it is. */
-function Crumbs({
-	path,
-	home,
-	onBrowse,
-}: {
-	readonly path: FolderPath;
-	readonly home: FolderPath;
-	readonly onBrowse: (path: string) => void;
-}) {
-	const steps = crumbsOf(path, home);
-	return (
-		<nav aria-label={path} className={styles.crumbs} data-sessions-location-crumbs="">
-			{steps.map((step, index) =>
-				index === steps.length - 1 ? (
-					<span aria-current="location" className={styles.crumbHere} key={step.path}>
-						{step.label}
-					</span>
-				) : (
-					<span className={styles.crumbStep} key={step.path}>
-						<Button
-							data-sessions-location-crumb={step.path}
-							density="compact"
-							hierarchy="tertiary"
-							onClick={() => onBrowse(step.path)}
-						>
-							{step.label}
-						</Button>
-						<ChevronRightIcon className={styles.crumbGap} />
-					</span>
-				),
-			)}
-		</nav>
-	);
-}
-
-/** `path`'s steps (see `Crumbs`). */
-function crumbsOf(path: string, home: string): readonly { readonly label: string; readonly path: string }[] {
-	const below = path === home || path.startsWith(`${home}/`);
-	const first = below ? { label: HOME, path: home } : { label: "/", path: "/" };
-	const rest = (below ? path.slice(home.length) : path).split("/").filter((part) => part !== "");
-	const steps = [first];
-	let at = first.path;
-	for (const part of rest) {
-		at = at === "/" ? `/${part}` : `${at}/${part}`;
-		steps.push({ label: part, path: at });
-	}
-	return steps;
 }

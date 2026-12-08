@@ -133,7 +133,7 @@ describe("A's row", () => {
 
 	it("writes the location as resolved; nothing is made on disk", async () => {
 		const location = { machine: ids.thing("m1", MachineV1), folder: ids.folder(join(s.home, "not-made")) };
-		await s.store.insert({ agentThing: A1, session: S1, model: null, location }, context);
+		await s.store.insert({ agentThing: A1, session: S1, model: null, location, standIn: "" }, context);
 		assert.deepEqual((await row(A1))?.location, location);
 		await assert.rejects(stat(location.folder), { code: "ENOENT" });
 	});
@@ -158,7 +158,10 @@ describe("a person's recent folders", () => {
 	const insert = async (location: ReturnType<typeof at> | null, person?: typeof ANN, held = false) => {
 		const agentThing = ids.thing(`r${++made}`, AgentKind);
 		mock.timers.tick(1);
-		await s.store.insert({ agentThing, session: ids.session(`r${made}`), model: null, location }, context);
+		await s.store.insert(
+			{ agentThing, session: ids.session(`r${made}`), model: null, location, standIn: "" },
+			context,
+		);
 		const remember = async () => {
 			if (person !== undefined && location !== null)
 				await s.store.remember({ agentThing, person, location }, context);
@@ -221,7 +224,7 @@ describe("a person's recent folders", () => {
 	});
 
 	it("follow a person's move of a session or a conversation, never an agent's", async () => {
-		await s.store.insert({ agentThing: A1, session: S1, model: null, location: null }, context);
+		await s.store.insert({ agentThing: A1, session: S1, model: null, location: null, standIn: "" }, context);
 		mock.timers.tick(1);
 		await s.store.moveLocation({ agentThing: A1, location: at("moved"), person: ANN }, context);
 		mock.timers.tick(1);
@@ -266,7 +269,7 @@ describe("removing A", () => {
 	});
 
 	it("removes the worker's data first, then A's rows; a failing removal keeps them for the retry", async () => {
-		await s.store.insert({ agentThing: A1, session: S1, model: null, location: null }, context);
+		await s.store.insert({ agentThing: A1, session: S1, model: null, location: null, standIn: "" }, context);
 		const runner = s.runners.at(-1)!;
 		runner.failing.add(ids.session("s1"));
 		await assert.rejects(s.store.remove({ agentThing: A1 }, context));
@@ -280,7 +283,7 @@ describe("removing A", () => {
 	});
 
 	it("leaves nothing a late report or choice could write", async () => {
-		await s.store.insert({ agentThing: A1, session: S1, model: null, location: null }, context);
+		await s.store.insert({ agentThing: A1, session: S1, model: null, location: null, standIn: "" }, context);
 		await s.store.remove({ agentThing: A1 }, context);
 		s.current.set(S1, "w1");
 		assert.equal(await report(S1, "w1", whole(1)), "gone");
@@ -534,7 +537,10 @@ describe("the things a choice names", () => {
 	};
 
 	it("follow every write of a model or a location: A's insert, the defaults, a conversation's own, a drop", async () => {
-		await s.store.insert({ agentThing: A1, session: S1, model: model("p1"), location: at("m1") }, context);
+		await s.store.insert(
+			{ agentThing: A1, session: S1, model: model("p1"), location: at("m1"), standIn: "" },
+			context,
+		);
 		assert.deepEqual(await naming(["m1", "p1"]), ["a s1 location m1", "a s1 model p1"]);
 		await s.store.setModel({ agentThing: A1, model: model("p2") }, context);
 		await s.store.moveLocation({ agentThing: A1, location: at("m2") }, context);
@@ -580,8 +586,14 @@ describe("the things a choice names", () => {
 	});
 
 	it("are read by session too: A's rows of sessions, their conversations' choices by agent", async () => {
-		await s.store.insert({ agentThing: A1, session: S1, model: model("p1"), location: at("m1") }, context);
-		await s.store.insert({ agentThing: A2, session: S2, model: model("p1"), location: at("m2") }, context);
+		await s.store.insert(
+			{ agentThing: A1, session: S1, model: model("p1"), location: at("m1"), standIn: "" },
+			context,
+		);
+		await s.store.insert(
+			{ agentThing: A2, session: S2, model: model("p1"), location: at("m2"), standIn: "" },
+			context,
+		);
 		await s.store.moveLocation({ agentThing: A1, conversation: MAIN_CONVERSATION, location: at("m1") }, context);
 		const workspaces = [S1, S2, ids.workspace("elsewhere")];
 		const rows = await s.store.agentChoices.ofWorkspaces.page({ workspaces }, 10, context);

@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
@@ -260,7 +260,8 @@ describe("the Files pane's start without a location", { skip: BROWSER_SKIP }, ()
 		const w = await filesWorld(DESKTOP, "nowhere");
 		try {
 			await w.page.open(address(w.path, ["~side", FilesPane.part]));
-			await showing(w, await realpath(homedir()));
+			// The machine's home as its host gives it: the server's `home` (a folder in the test's own root).
+			await showing(w, await realpath(w.page.server.home));
 			noErrors(w);
 		} finally {
 			await w.close();

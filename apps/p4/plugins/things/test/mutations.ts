@@ -5224,6 +5224,13 @@ const MUTATIONS: readonly Mutation[] = [
 	...AGENT_MAKE,
 	...AGENT_TOOLS,
 	...OPEN,
+	{
+		rule: "ERNDL-1593: a workspace kind's making gets the make's own name",
+		file: `${T}/make.ts`,
+		find: "name: request.name,\n",
+		replace: 'name: "",\n',
+		tests: [`${T}/test/thing-server.test.ts`],
+	},
 ];
 
 await mutate(MUTATIONS);

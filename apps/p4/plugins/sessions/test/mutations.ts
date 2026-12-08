@@ -5,7 +5,7 @@
 // from its header (ERNDL-1267), and who sends (ERNDL-1485); sessions and agents on roles (ERNDL-1503): the agent
 // thing's and the place's ticks from the rung, a private make's one commit, own agents and a setup agent, the machine's
 // Use under the rule for a thing from above; This device's home as the default start, and a person's recent folders
-// (ERNDL-1598).
+// (ERNDL-1598); a session's name from its first message (ERNDL-1593).
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/sessions/test/mutations.ts
 
@@ -22,6 +22,7 @@ const HOLDING = [`${S}/test/holding.test.ts`];
 const MAKE_FORMS = [`${S}/test/session-make.test.ts`];
 const ACCESS = [`${S}/test/session-access.test.ts`];
 const RECENT = [`${S}/test/recent.test.ts`];
+const NAMING = [`${S}/test/naming.test.ts`];
 const THINGS = "plugins/things";
 
 /** The mutations, one per rule. */
@@ -646,10 +647,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the agent kind serves a holder of version 1 through accepts",
 		file: `${S}/agent-thing.ts`,
-		find: "accepts: { 1: {} },",
+		find: "accepts: { 1: {}, 2: {} },",
 		replace: "",
 		tests: THING,
-		fails: "does not match the served v2",
+		fails: "does not match the served v3",
 	},
 	{
 		rule: "the session defaults' stored definition is not edited in place",
@@ -682,6 +683,110 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "constant(PERSON)",
 		tests: RECENT,
 		fails: "an agent has no recent folders",
+	},
+	{
+		rule: "ERNDL-1593: the making keeps the make's name as the stand-in only when its first message is to name it",
+		file: `${S}/session.ts`,
+		find: 'standIn: input.nameFromFirstMessage === true ? name : ""',
+		replace: "standIn: name",
+		tests: SESSION,
+		fails: "a name someone chose has no stand-in",
+	},
+	{
+		rule: "ERNDL-1593: version 1's agents read with no stand-in name",
+		file: `${S}/tables.ts`,
+		find: 't.add("standIn", str({ default: "" }))',
+		replace: 't.add("standIn", str({ default: "Session" }))',
+		tests: [`${S}/test/tables.test.ts`],
+		fails: "a session made before has no stand-in name",
+	},
+	{
+		rule: "ERNDL-1593: the server renames only while the name is still the stand-in",
+		file: `${S}/first-message-name.ts`,
+		find: "if (ref.info.value.name === row.standIn) await",
+		replace: "await",
+		tests: OWN,
+		fails: "the person's name stays",
+	},
+	{
+		rule: "ERNDL-1593: the stand-in is cleared once the first message named the session",
+		file: `${S}/first-message-name.ts`,
+		find: "await store.named({ agentThing: row.agentThing }, ctx);",
+		replace: "",
+		tests: OWN,
+		fails: "no more naming",
+	},
+	{
+		rule: "ERNDL-1593: the worker names the session from its first input, not a later one",
+		file: `${S}/naming.ts`,
+		find: 'conversation.entries({ order: "ascending", ...from }, PAGE, cursor, ctx)',
+		replace: 'conversation.entries({ order: "descending", ...from }, PAGE, cursor, ctx)',
+		tests: NAMING,
+		fails: "the session named the first",
+	},
+	{
+		rule: "ERNDL-1593: a name from a first message: each run of whitespace one space",
+		file: `${S}/naming.ts`,
+		find: 'said.replace(/[\\s\\p{Cc}]+/gu, " ")',
+		replace: 'said.replace(/\\p{Cc}/gu, " ")',
+		tests: NAMING,
+		fails: "whitespace runs collapsed and the ends trimmed",
+	},
+	{
+		rule: "ERNDL-1593: a name from a first message: control characters a space (stored text refuses NUL)",
+		file: `${S}/naming.ts`,
+		find: 'said.replace(/[\\s\\p{Cc}]+/gu, " ")',
+		replace: 'said.replace(/\\s+/g, " ")',
+		tests: NAMING,
+		fails: "control characters a space",
+	},
+	{
+		rule: "ERNDL-1593: a name from a first message never ends in half a surrogate pair",
+		file: `${S}/naming.ts`,
+		find: "? NAME_MAX - 1 : NAME_MAX;",
+		replace: "? NAME_MAX : NAME_MAX;",
+		tests: NAMING,
+		fails: "no half a pair left at the cut",
+	},
+	{
+		rule: "ERNDL-1593: the session's make form asks its first message to name the session",
+		file: `${S}/session-make.tsx`,
+		find: "input: { model: shownModel, shared: !shownPrivate, nameFromFirstMessage: true }",
+		replace: "input: { model: shownModel, shared: !shownPrivate, nameFromFirstMessage: false as true }",
+		tests: MAKE_FORMS,
+		fails: "the add sheet's session keeps the kind's title as its stand-in",
+	},
+	{
+		rule: "ERNDL-1593: the make step asks no name for a kind whose make names it later",
+		file: `${S}/web.tsx`,
+		find: "namedLater: true,",
+		replace: "",
+		tests: MAKE_FORMS,
+		fails: "no name asked: the first message names the session",
+	},
+	{
+		rule: "ERNDL-1593: the start screen's make names the session from its first message",
+		file: "plugins/coding/start-composer.tsx",
+		find: "nameFromFirstMessage: true,",
+		replace: "",
+		tests: NAMING,
+		fails: "the start screen's session named",
+	},
+	{
+		rule: "D965: the folder picker's words read the machine's home from Files",
+		file: `${S}/location-words.tsx`,
+		find: "return known !== undefined && known.of === files ? known.home : null;",
+		replace: "return null;",
+		tests: ["plugins/sessions/test/location-picker.test.ts"],
+		fails: "Home with the home's full path",
+	},
+	{
+		rule: "D965: Browse… opens the folder picker at the folder shown",
+		file: `${S}/location-sheet.tsx`,
+		find: "onChoose={() => onBrowse(shownFolder)}",
+		replace: "onChoose={() => onBrowse(null)}",
+		tests: ["plugins/sessions/test/location-picker.test.ts"],
+		fails: "the folder picker opens at the folder shown",
 	},
 ];
 
