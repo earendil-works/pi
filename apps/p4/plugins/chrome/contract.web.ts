@@ -35,6 +35,6 @@ export const TopBarSlot = chromeWeb.component<{ readonly children: ReactNode }>(
  * The chrome's menu in an app's own phone bar (`phoneBar: "own"`): the places sheet (the app switcher, the way up, the
  * View menu's choices, the account's entries). Without children one icon, with the connection beside it while not
  * connected and the owner's Plugins chip; with children those as a button with ▾. Where the chrome draws its own bar
- * (a desktop, another app) the children alone, or nothing.
+ * (a desktop, another app) the children alone, or nothing. Its sheet is a history entry: Back closes it.
  */
 export const ChromeMenu = chromeWeb.component<{ readonly children?: ReactNode }>("chrome-menu");
