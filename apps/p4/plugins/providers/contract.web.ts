@@ -41,6 +41,11 @@ export type ModelPickerProps = {
 	readonly returnFocus?: () => void;
 	/** `"field"` (the default) in a form, `"ghost"` in a toolbar (the composer's footer). */
 	readonly variant?: ModelPickerVariant;
+	/**
+	 * Where a list with no models offers "Add a model provider" (the add sheet there, narrowed to model providers);
+	 * without it that list only says there are none.
+	 */
+	readonly addProvidersAt?: WorkspaceId;
 };
 
 /**

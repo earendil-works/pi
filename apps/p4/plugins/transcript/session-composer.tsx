@@ -21,6 +21,7 @@ import {
 	type ModelChoice,
 	type ProviderRows,
 	type SendPart,
+	type SessionId,
 	type WithTicks,
 	withTicks,
 } from "@earendil-works/p4/v1";
@@ -85,10 +86,11 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 				// The choice loads with the agent thing: until then, as the models loading.
 				models={saved === undefined ? undefined : models}
 				onChange={setter === undefined ? undefined : choice.choose}
+				session={session}
 				value={choice.chosen ?? null}
 			/>
 		),
-		[saved, models, setter, choice.chosen, choice.choose],
+		[saved, models, setter, choice.chosen, choice.choose, session],
 	);
 	const send = useCallback(
 		(parts: readonly SendPart[], ctx: Context) =>
@@ -122,6 +124,8 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
  * the focus back in its text at the caret; not on a touch screen, where that would raise the keyboard.
  */
 function FooterPicker(props: {
+	/** Where its empty list adds a model provider: the session. */
+	readonly session: SessionId;
 	readonly models: readonly ProviderRows[] | undefined;
 	readonly value: ModelChoice | null;
 	readonly onChange: ((choice: ModelChoice) => void) | undefined;
@@ -131,6 +135,7 @@ function FooterPicker(props: {
 	const returnFocus = useCallback(() => actions.focus({ at: "caret" }), [actions]);
 	return (
 		<ModelPicker
+			addProvidersAt={props.session}
 			models={props.models}
 			onChange={props.onChange}
 			returnFocus={touch ? undefined : returnFocus}

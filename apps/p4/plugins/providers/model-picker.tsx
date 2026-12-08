@@ -9,9 +9,17 @@
 // and no choice: the no-models line. The model trigger owns its sheet, so the sheet and its history entry go with it
 // when nothing is left to pick.
 
-import { Dropdown, SearchableDropdown, Skeleton, Text } from "@earendil-works/elanor-react";
-import { type ModelChoice, THINKING_LEVELS } from "@earendil-works/p4/v1";
-import { SheetFrame, useMessages, useNarrowViewport, usePopup, useSheet, WarningIcon } from "@earendil-works/p4/v1/web";
+import { Button, Dropdown, SearchableDropdown, Skeleton, Text } from "@earendil-works/elanor-react";
+import { type ModelChoice, ModelProviderV1, THINKING_LEVELS, type WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	AddThing,
+	SheetFrame,
+	useMessages,
+	useNarrowViewport,
+	usePopup,
+	useSheet,
+	WarningIcon,
+} from "@earendil-works/p4/v1/web";
 import { memo, type ReactNode, useMemo, useState } from "react";
 import type { ModelInfo, ProviderRows } from "./contract.ts";
 import type { ModelPickerProps, ModelPickerVariant } from "./contract.web.ts";
@@ -41,7 +49,14 @@ const DEFAULT_LEVEL: ThinkingLevel = "medium";
 type Chosen = { readonly providerName: string; readonly model: ModelInfo };
 
 /** The picker: see the file's head (the component behind `ModelPicker`'s token). */
-export function ModelPickerView({ models, value, onChange, returnFocus, variant = "field" }: ModelPickerProps) {
+export function ModelPickerView({
+	models,
+	value,
+	onChange,
+	returnFocus,
+	variant = "field",
+	addProvidersAt,
+}: ModelPickerProps) {
 	const { t } = useMessages(messages);
 	if (models === undefined) {
 		return (
@@ -50,12 +65,14 @@ export function ModelPickerView({ models, value, onChange, returnFocus, variant 
 			</Group>
 		);
 	}
-	// No models (no providers, or providers whose accounts offer none): an empty choice says so; a choice made still
-	// shows, marked not available, with nothing to pick from.
+	// No models (no providers, or providers whose accounts offer none): read only, an empty choice says so and a choice
+	// made still shows, marked not available; a picker that can change opens all the same, its list saying there are
+	// none, with the way to add a model provider.
 	const offered = models.some((row) => row.models.length !== 0);
-	if (!offered && value === null) return <Text data-providers-picker="none">{t("noProviders")}</Text>;
+	if (!offered && value === null && onChange === undefined)
+		return <Text data-providers-picker="none">{t("noProviders")}</Text>;
 	const chosen = value === null ? undefined : find(models, value);
-	if (onChange === undefined || !offered) {
+	if (onChange === undefined) {
 		return (
 			<Group state="read" variant={variant}>
 				<span className={styles.model}>
@@ -68,6 +85,7 @@ export function ModelPickerView({ models, value, onChange, returnFocus, variant 
 	return (
 		<Group state="pick" variant={variant}>
 			<PickModel
+				addProvidersAt={addProvidersAt}
 				chosen={chosen}
 				models={models}
 				onChange={onChange}
@@ -172,7 +190,9 @@ function PickModel({
 	onChange,
 	returnFocus,
 	variant,
+	addProvidersAt,
 }: {
+	readonly addProvidersAt: WorkspaceId | undefined;
 	readonly models: readonly ProviderRows[];
 	readonly value: ModelChoice | null;
 	readonly chosen: Chosen | undefined;
@@ -198,6 +218,17 @@ function PickModel({
 	});
 	// An open sheet stays a sheet across a rotation: its entry is in the history, so Back must find it shown.
 	const inSheet = narrow || sheetOpen;
+	// The add sheet for a model provider, asked from an empty list: the list closes first (its sheet's entry goes back).
+	const [adding, setAdding] = useState(false);
+	const offered = models.some((row) => row.models.length !== 0);
+	const add =
+		offered || addProvidersAt === undefined
+			? undefined
+			: () => {
+					if (sheet.isOpen(MODELS_SHEET)) sheet.close();
+					popup.onOpenChange(false);
+					setAdding(true);
+				};
 	return (
 		<>
 			<SearchableDropdown.Root
@@ -233,7 +264,7 @@ function PickModel({
 								finalFocus={focus.finalFocus}
 								ref={focus.popup}
 							>
-								<ModelList {...shown} />
+								<ModelList {...shown} add={add} offered={offered} />
 							</Search.Popup>
 						</Search.Positioner>
 					</SearchableDropdown.Portal>
@@ -250,10 +281,18 @@ function PickModel({
 						}}
 					>
 						<div className={styles.sheet} data-providers-models="">
-							<ModelList {...shown} />
+							<ModelList {...shown} add={add} offered={offered} />
 						</div>
 					</SearchableDropdown.Root>
 				</SheetFrame>
+			) : null}
+			{adding && addProvidersAt !== undefined ? (
+				<AddThing
+					kind={ModelProviderV1}
+					onAdded={() => setAdding(false)}
+					onClose={() => setAdding(false)}
+					workspace={addProvidersAt}
+				/>
 			) : null}
 		</>
 	);
@@ -326,8 +365,25 @@ function nameOf(item: ListedModel): string {
 }
 
 /** The search, and the models: grouped before anything is typed, ranked with their provider's name while searching. */
-function ModelList({ groups, found, searching }: Shown) {
+function ModelList({
+	groups,
+	found,
+	searching,
+	offered,
+	add,
+}: Shown & { readonly offered: boolean; readonly add: (() => void) | undefined }) {
 	const { t } = useMessages(messages);
+	if (!offered)
+		return (
+			<div className={styles.none} data-providers-no-models="">
+				<Text>{t("noModelsHere")}</Text>
+				{add === undefined ? null : (
+					<Button data-providers-add-provider="" hierarchy="secondary" onClick={add}>
+						{t("addProvider")}
+					</Button>
+				)}
+			</div>
+		);
 	return (
 		<>
 			<Search.InputGroup>

@@ -47,6 +47,8 @@ export const messages = providersPlugin.messages({
 		noneFound: "No model matches.",
 		notAvailable: "Not available here",
 		noProviders: "No models here: a model provider in this workspace or above gives them",
+		noModelsHere: "No models here: a model provider in this place or above gives them.",
+		addProvider: "Add a model provider",
 		thinkingLevel: "Thinking level",
 		pickedModel: (name: string, provider: string) => `Model: ${name} (${provider})`,
 		pickedLevel: (level: string) => `Thinking level: ${level}`,
