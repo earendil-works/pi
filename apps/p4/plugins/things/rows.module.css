@@ -1,0 +1,188 @@
+/* The settings rows (rows.tsx), on ChoiceRow's grid: the icon column, the label at the start, the end; 40 px tall on a
+ * desktop, 48 px on a phone; a full-width separator under each row. Elanor's tokens only. */
+
+.list {
+	display: flex;
+	flex-direction: column;
+	align-self: stretch;
+	inline-size: 100%;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.item {
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.heading {
+	margin: 0;
+	padding-block: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-x-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.row {
+	display: grid;
+	grid-template-columns: var(--semantic-dimension-size-icon) minmax(40%, 1fr) minmax(0, max-content);
+	align-items: center;
+	column-gap: var(--semantic-dimension-space-gap-medium);
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-large);
+	padding-block: 0;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	text-align: start;
+	box-sizing: border-box;
+}
+
+.row[data-iconless] {
+	grid-template-columns: minmax(40%, 1fr) minmax(0, max-content);
+}
+
+.row[data-narrow] {
+	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+button.row {
+	cursor: pointer;
+}
+
+button.row:hover:not(:disabled) {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.row:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+.row:disabled,
+.row[data-disabled] {
+	opacity: var(--semantic-number-opacity-disabled);
+	cursor: default;
+}
+
+.row[data-tone="action"] {
+	color: var(--semantic-color-text-link);
+}
+
+.row[data-tone="danger"] {
+	color: var(--semantic-color-text-negative);
+}
+
+.icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.icon > svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.row[data-tone] .icon {
+	color: inherit;
+}
+
+.label {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A switch row's label spans the label and the end, so a press anywhere on the row turns the switch. */
+.switchLabel {
+	display: flex;
+	grid-column: 1 / -1;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+	cursor: pointer;
+}
+
+.row:not([data-iconless]) .switchLabel {
+	grid-column: 2 / -1;
+}
+
+.end {
+	display: inline-flex;
+	justify-content: flex-end;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.end > svg,
+.chevron {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.value {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A text row's text: muted, up to two lines. */
+.text {
+	display: -webkit-box;
+	min-inline-size: 0;
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	color: var(--semantic-color-text-secondary);
+	white-space: normal;
+}
+
+.note {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.note[data-end] {
+	min-block-size: var(--semantic-dimension-size-large);
+}
+
+.noteIcon {
+	display: inline-flex;
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+}
+
+.noteIcon > svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.noteText {
+	flex: 1;
+	min-inline-size: 0;
+}

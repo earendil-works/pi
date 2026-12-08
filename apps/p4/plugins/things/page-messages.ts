@@ -183,6 +183,15 @@ export const page = thingsPlugin.messages(
 			previewAgentMachines: (names: string) => `This session's agent works on: ${names}`,
 			// A thing's Settings face for a reader who manages it but isn't let in on it (target §18, §21).
 			livesHere: "Lives here",
+			// A thing's Settings face: its head's line, an inherited part's line, its groups.
+			kindIn: (kind: string, place: string) => `${kind} · in ${place}`,
+			kindFrom: (kind: string, place: string) => `${kind} · from ${place}`,
+			readOnlyFrom: (place: string) => `From ${place} · read only here`,
+			hideFrom: (place: string) => `From ${place} · Hide here`,
+			manage: "Manage",
+			moveOpen: "Move…",
+			partyWhy: "Why this role",
+			roleFrom: (role: string, place: string) => `${role} · from ${place}`,
 			move: "Move",
 			// The person and group pages (target §10) and `/me`'s details.
 			personView: "Person",

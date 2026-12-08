@@ -21,8 +21,8 @@ export type ThingPartProps<K extends AnyKind = AnyKind> = {
 	readonly kind?: K;
 	readonly workspace: WorkspaceId;
 	readonly thing: ThingId;
-	/** `"Settings"`, or one of the kind's view ids. */
-	readonly part: "Settings" | ViewIdsOf<K>[number];
+	/** `"Settings"`, its `"Status"` line, or one of the kind's view ids. */
+	readonly part: "Settings" | "Status" | ViewIdsOf<K>[number];
 	/** The Settings part shows its values and offers no write (a level's settings screen showing a thing from above). */
 	readonly readOnly?: boolean;
 };
@@ -38,10 +38,10 @@ export function ThingPart<K extends AnyKind>({ workspace, thing, part, readOnly 
 	if (located.kind !== "ready" || located.placement === "people" || located.placement === "workspace") return null;
 	if (!located.row.letIn) return null;
 	const entry = pages?.get(located.row.kind)?.value;
-	if (part === "Settings")
-		return entry?.Settings === undefined
-			? null
-			: createElement(entry.Settings, { workspace, thing, readOnly: readOnly === true });
+	if (part === "Settings" || part === "Status") {
+		const Part = part === "Settings" ? entry?.Settings : entry?.Status;
+		return Part === undefined ? null : createElement(Part, { workspace, thing, readOnly: readOnly === true });
+	}
 	const view = entry?.views.find((candidate) => candidate.view === part);
 	return view === undefined ? null : createElement(EmbeddedView, { view, workspace, thing });
 }

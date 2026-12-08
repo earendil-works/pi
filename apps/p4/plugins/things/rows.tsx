@@ -1,0 +1,290 @@
+// The rows a settings list is made of (`/v1/web`, beside `ChoiceRow`, on its grid: the icon column, the label at the
+// start, the end): a thing's Settings face and every kind's Settings part draw only these, so they all look alike, a
+// row 48 px tall on a phone, a full-width separator under each.
+// - `RowList`: the list a group of rows sits in; `RowHeading`, a group's small heading ("Share", "Manage").
+// - `SwitchRow`: a label and a switch at the end; read only without `onChange`.
+// - `ValueRow`: a label and its value at the end; with `onChoose`, the whole row its button with a › (it opens a
+//   picker, a sheet); with `control`, a control of the caller's at the end instead (a model picker's trigger).
+// - `PickRow`: a `ValueRow` whose press opens a menu of the values (the chosen one checked); `onPick` applies one.
+// - `TextRow`: a text of up to two lines, muted, the whole row opening its editor (›).
+// - `ActionRow`: an action with its icon, in the link colour (`danger`: the danger colour), the whole row its button.
+// - `RowNote`: a muted line between rows: a part's description, a fixed thing's 🔒 line, an inherited part's line.
+
+import { Menu, Switch } from "@earendil-works/elanor-react";
+import { CheckIcon, ChevronRightIcon, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
+import { type ComponentType, type ReactNode, useId } from "react";
+import styles from "./rows.module.css";
+
+/** Test and probe hooks a row carries. */
+type Data = Readonly<Record<`data-${string}`, string | undefined>>;
+
+/** A list of rows. */
+export function RowList({ children, data }: { readonly children: ReactNode; readonly data?: Data }) {
+	return (
+		<ul className={styles.list} {...data}>
+			{children}
+		</ul>
+	);
+}
+
+/** A group's heading, above its `RowList`. */
+export function RowHeading({ children }: { readonly children: ReactNode }) {
+	return <h3 className={styles.heading}>{children}</h3>;
+}
+
+/** A muted line: a description above a part's rows, or a line of its own (`Icon` before it: the fixed line's lock). */
+export function RowNote({
+	children,
+	Icon,
+	end,
+	data,
+}: {
+	readonly children: ReactNode;
+	readonly Icon?: ComponentType;
+	/** A control at its end (an inherited part's Override here or Hide switch). */
+	readonly end?: ReactNode;
+	readonly data?: Data;
+}) {
+	return (
+		<div className={styles.note} data-end={end === undefined ? undefined : ""} {...data}>
+			{Icon === undefined ? null : (
+				<span className={styles.noteIcon}>
+					<Icon />
+				</span>
+			)}
+			<span className={styles.noteText}>{children}</span>
+			{end}
+		</div>
+	);
+}
+
+/** One row's item and its grid (the icon column only with `Icon`). */
+function Item({
+	Icon,
+	children,
+	as,
+	onClick,
+	disabled,
+	tone,
+	data,
+}: {
+	readonly Icon: ComponentType | undefined;
+	readonly children: ReactNode;
+	readonly as: "div" | "button";
+	readonly onClick?: () => void;
+	readonly disabled?: boolean;
+	readonly tone?: "action" | "danger";
+	readonly data?: Data;
+}) {
+	const narrow = useNarrowViewport();
+	const shared = {
+		className: styles.row,
+		"data-narrow": narrow ? "" : undefined,
+		"data-iconless": Icon === undefined ? "" : undefined,
+		"data-tone": tone,
+		...data,
+	};
+	const content = (
+		<>
+			{Icon === undefined ? null : (
+				<span className={styles.icon}>
+					<Icon />
+				</span>
+			)}
+			{children}
+		</>
+	);
+	return (
+		<li className={styles.item}>
+			{as === "button" ? (
+				<button {...shared} disabled={disabled} onClick={onClick} type="button">
+					{content}
+				</button>
+			) : (
+				<div {...shared} data-disabled={disabled === true ? "" : undefined}>
+					{content}
+				</div>
+			)}
+		</li>
+	);
+}
+
+/** A label and a switch; read only without `onChange` (or while `disabled`: a write out). */
+export function SwitchRow({
+	label,
+	checked,
+	onChange,
+	disabled,
+	Icon,
+	data,
+}: {
+	readonly label: ReactNode;
+	readonly checked: boolean;
+	readonly onChange?: (checked: boolean) => void;
+	readonly disabled?: boolean;
+	readonly Icon?: ComponentType;
+	readonly data?: Data;
+}) {
+	const off = onChange === undefined || disabled === true;
+	const id = useId();
+	return (
+		// The whole row is the switch's label: a press anywhere on it turns it.
+		<Item as="div" disabled={onChange === undefined} Icon={Icon}>
+			<label className={styles.switchLabel} htmlFor={id}>
+				<span className={styles.label}>{label}</span>
+				<Switch.Root checked={checked} disabled={off} id={id} onCheckedChange={(on) => onChange?.(on)} {...data}>
+					<Switch.Thumb />
+				</Switch.Root>
+			</label>
+		</Item>
+	);
+}
+
+/**
+ * A label and its value: with `onChoose` the whole row is its button and ends with ›; with `control`, the caller's
+ * control stands at its end in the value's place.
+ */
+export function ValueRow({
+	label,
+	value,
+	control,
+	onChoose,
+	Icon,
+	data,
+}: {
+	readonly label: ReactNode;
+	readonly value?: ReactNode;
+	readonly control?: ReactNode;
+	readonly onChoose?: () => void;
+	readonly Icon?: ComponentType;
+	readonly data?: Data;
+}) {
+	const end = (
+		<span className={styles.end}>
+			{control ?? <span className={styles.value}>{value}</span>}
+			{onChoose === undefined ? null : <ChevronRightIcon />}
+		</span>
+	);
+	return (
+		<Item as={onChoose === undefined ? "div" : "button"} data={data} Icon={Icon} onClick={onChoose}>
+			<span className={styles.label}>{label}</span>
+			{end}
+		</Item>
+	);
+}
+
+/** One value a `PickRow` offers. */
+export type PickOption<V extends string> = { readonly value: V; readonly label: string };
+
+/**
+ * A label and the chosen value's label; a press opens a menu of `options` (the chosen one checked), a pick applies it
+ * at once (`onPick`). Read only without `onPick`.
+ */
+export function PickRow<V extends string>({
+	label,
+	options,
+	value,
+	onPick,
+	data,
+}: {
+	readonly label: ReactNode;
+	readonly options: readonly PickOption<V>[];
+	readonly value: V;
+	readonly onPick?: (value: V) => void;
+	readonly data?: Data;
+}) {
+	const narrow = useNarrowViewport();
+	const popup = usePopup();
+	const shown = options.find((option) => option.value === value)?.label ?? "";
+	if (onPick === undefined) return <ValueRow data={data} label={label} value={shown} />;
+	return (
+		<li className={styles.item}>
+			<Menu.Root {...popup}>
+				<Menu.Trigger
+					render={
+						<button
+							className={styles.row}
+							data-iconless=""
+							data-narrow={narrow ? "" : undefined}
+							type="button"
+							{...data}
+						/>
+					}
+				>
+					<span className={styles.label}>{label}</span>
+					<span className={styles.end}>
+						<span className={styles.value}>{shown}</span>
+						<ChevronRightIcon />
+					</span>
+				</Menu.Trigger>
+				<Menu.Portal>
+					<Menu.Positioner align="end" sideOffset={4}>
+						<Menu.Popup>
+							{options.map((option) => (
+								<Menu.Item
+									data-pick-option={option.value}
+									endAdornment={option.value === value ? <CheckIcon /> : undefined}
+									key={option.value}
+									onClick={() => onPick(option.value)}
+								>
+									{option.label}
+								</Menu.Item>
+							))}
+						</Menu.Popup>
+					</Menu.Positioner>
+				</Menu.Portal>
+			</Menu.Root>
+		</li>
+	);
+}
+
+/** A text of up to two lines, muted (`empty` while there is none), the whole row opening its editor. */
+export function TextRow({
+	text,
+	empty,
+	onChoose,
+	data,
+}: {
+	readonly text: string;
+	readonly empty: string;
+	readonly onChoose?: () => void;
+	readonly data?: Data;
+}) {
+	return (
+		<Item as={onChoose === undefined ? "div" : "button"} data={data} Icon={undefined} onClick={onChoose}>
+			<span className={styles.text}>{text === "" ? empty : text}</span>
+			{onChoose === undefined ? <span /> : <ChevronRightIcon className={styles.chevron} />}
+		</Item>
+	);
+}
+
+/** An action: its icon, its label in the link colour (the danger colour with `danger`); the whole row its button. */
+export function ActionRow({
+	label,
+	Icon,
+	onChoose,
+	danger,
+	disabled,
+	data,
+}: {
+	readonly label: ReactNode;
+	readonly Icon?: ComponentType;
+	readonly onChoose: () => void;
+	readonly danger?: boolean;
+	readonly disabled?: boolean;
+	readonly data?: Data;
+}) {
+	return (
+		<Item
+			as="button"
+			data={data}
+			disabled={disabled}
+			Icon={Icon}
+			onClick={onChoose}
+			tone={danger === true ? "danger" : "action"}
+		>
+			<span className={styles.label}>{label}</span>
+			<span />
+		</Item>
+	);
+}

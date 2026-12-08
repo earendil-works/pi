@@ -85,6 +85,17 @@ export { type PageContent, PageHostBinding, type PageShown, usePageView } from "
 export { type PathRows, usePathRows } from "./path-rows.ts";
 export { useGroup, useMe, usePerson } from "./people-page.ts";
 export { Recommended, type RecommendedByPlace, type RecommendedEntry } from "./recommended.ts";
+export {
+	ActionRow,
+	type PickOption,
+	PickRow,
+	RowHeading,
+	RowList,
+	RowNote,
+	SwitchRow,
+	TextRow,
+	ValueRow,
+} from "./rows.tsx";
 export { shareOrder } from "./share-order.ts";
 export { messageOf, useErrorText, useMessageText } from "./texts.ts";
 export { type InterfaceHold, useThingAs } from "./thing-as-page.ts";

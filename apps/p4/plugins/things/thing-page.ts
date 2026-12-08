@@ -99,6 +99,8 @@ export type ThingPageParts<K extends AnyKind, Rs extends readonly unknown[] = re
 	readonly Icon: ComponentType;
 	readonly views: ThingViews<K, Rs>;
 	readonly Settings?: ComponentType<ThingSettingsProps<K>>;
+	/** A one-line status under the thing's name on its Settings face ("Signed in", "Last backup 5 min ago"). */
+	readonly Status?: ComponentType<ThingSettingsProps<K>>;
 	readonly Make?: ComponentType<MakeProps<InputOf<K>>>;
 };
 
@@ -130,6 +132,7 @@ export type ThingPage = {
 	readonly Icon?: ComponentType;
 	readonly views: readonly HostedEntry<HostedThingProps>[];
 	readonly Settings?: ComponentType<SettingsPartTarget>;
+	readonly Status?: ComponentType<SettingsPartTarget>;
 	readonly Make?: ComponentType<MakeProps<unknown>>;
 };
 
@@ -162,7 +165,7 @@ export function thingPage<K extends AnyKind, const Rs extends readonly unknown[]
 		]);
 		return;
 	}
-	const { title, Icon, Settings, Make } = parts;
+	const { title, Icon, Settings, Status, Make } = parts;
 	// The tuple type is the declaration's ids, one view each.
 	const views = parts.views as readonly ThingView<K>[];
 	checkViews(Kind.name, "thingPage", Kind.info.views, views);
@@ -179,6 +182,7 @@ export function thingPage<K extends AnyKind, const Rs extends readonly unknown[]
 			hostedEntry({ ...view, View: holding(Kind, view.View, view.follow) }),
 		),
 		...(Settings === undefined ? {} : { Settings: holdingSettings(Kind, Settings) }),
+		...(Status === undefined ? {} : { Status: holdingSettings(Kind, Status) }),
 		// The page hands a kind's make step only input of the kind's own schema.
 		...(Make === undefined ? {} : { Make: Make as ComponentType<MakeProps<unknown>> }),
 	};
