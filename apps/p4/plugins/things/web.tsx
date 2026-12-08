@@ -4,7 +4,7 @@
 // sheet frame, a person's details, and the views' hosts `PageView` and `HostedView`), the views of persons and groups
 // (`p4.things.person`, `p4.things.group`: the person and group pages, target §10), and two page holds: the install's
 // default app (`DefaultApp`) held for the page's life, so home reads it without a fetch, and the page's view host bound
-// to what the page shows (`PageHostBinding`).
+// to what the page shows (`PageHostBinding`); and the card of the agents' `open` tool (`open-card.tsx`).
 
 import { DefaultApp, defineFacet, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 // `PageHostBinding` through `/v1/web`, not by path: the page's one view host, which every part's `useViewHost` reaches.
@@ -15,6 +15,7 @@ import {
 	PageHostBinding,
 	pageHold,
 	personView,
+	toolCard,
 	useHeld,
 } from "@earendil-works/p4/v1/web";
 import { AddThing as AddThingView } from "./add-thing.tsx";
@@ -48,6 +49,8 @@ import { ManageDialog as ManageDialogView } from "./manage-dialog.tsx";
 import { MoveDialog as MoveDialogView } from "./move-dialog.tsx";
 import { MovedNotice as MovedNoticeView } from "./moved-notice.tsx";
 import { NewButton as NewButtonView } from "./new-button.tsx";
+import { OPEN_CARD } from "./open-card.tsx";
+import { OPEN_TOOL } from "./open-shown.ts";
 import { page } from "./page-messages.ts";
 import { servePageRegistries } from "./page-registries.ts";
 import { PageViewPart } from "./page-view.tsx";
@@ -86,6 +89,7 @@ export default defineFacet((host, self) => {
 	]);
 	personView(self, { view: PersonView, title: page.message("personView"), View: PersonScreen });
 	groupView(self, { view: GroupView, title: page.message("groupView"), View: GroupScreen });
+	toolCard(self, OPEN_TOOL, OPEN_CARD);
 	pageHold(self, DefaultAppHold);
 	pageHold(self, PageHostBinding);
 });

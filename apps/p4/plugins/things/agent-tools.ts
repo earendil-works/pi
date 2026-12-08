@@ -47,6 +47,7 @@ import { unlessNotGiven } from "./get-thing.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { type LocateAnswer, NOT_ASKED } from "./locate.ts";
 import { messages } from "./messages.ts";
+import { openTool } from "./open-tool.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { Workspace } from "./workspace.ts";
 
@@ -105,9 +106,15 @@ export function serveAgentTools(host: FacetHost<P4Principal>): void {
 				name: thingsPlugin.id("agent"),
 				namespace: {
 					name: WORKSPACE_TOOLS,
-					description: "What you can reach: things here and from above, and the workspaces you have a role in.",
+					description:
+						"What you can reach: things here and from above, and the workspaces you have a role in; and " +
+						"showing a thing to the person you work for.",
 				},
-				tools: [things(sessionWorkspace(runtime.value.session)), workspaces()],
+				tools: [
+					things(sessionWorkspace(runtime.value.session)),
+					workspaces(),
+					openTool(sessionWorkspace(runtime.value.session)),
+				],
 				// Silent until the session's path has come (the worker's first moments): never a render error.
 				sections: [
 					section("where", () =>
