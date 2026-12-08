@@ -164,6 +164,8 @@ describe("the session's make form", { skip: BROWSER_SKIP }, () => {
 					"false",
 				);
 				await browser.click("[data-things-private-choice]");
+				// The form tells the frame after its render: Make sends what the form shows once it shows it.
+				await w.shows('[data-things-private-choice][aria-checked="true"]');
 				await w.shows("[data-things-make-go]:not([disabled])");
 				await browser.click("[data-things-make-go]");
 				await browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
