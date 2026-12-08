@@ -28,6 +28,8 @@ import type {
 	SendPart,
 	SessionId,
 	TableItem,
+	ThingId,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import {
 	type EntryRecord,
@@ -393,18 +395,42 @@ export const SessionParts = transcriptPlugin.registry<readonly SessionPart[], re
 	version: 1,
 });
 
-/** What a session frame with a side pane offers what it shows: open side entry `part` at `piece` (its start: none). */
-export type SessionSide = { readonly open: (part: string, piece?: readonly string[]) => void };
+/**
+ * What a session area opens as a view: a side entry of `SessionParts` at a piece of its own (none: its start), or a
+ * thing as seen from a workspace (where it lives, as the agent's `open` names it).
+ */
+export type SideTarget =
+	| { readonly kind: "part"; readonly part: string; readonly piece?: readonly string[] }
+	| { readonly kind: "thing"; readonly workspace: WorkspaceId; readonly thing: ThingId };
 
-/** The side pane's opener of the session frame around a component; none outside one. */
+/**
+ * How a view opens: `focus` (the default) makes it the focused view, named by the address (a history step); `false`
+ * leaves the focus and the address alone: the view is placed, active only in a pane other than the focused one, and
+ * marked unseen until it is first shown (the phone's strip: a dot).
+ */
+export type SideOpenOptions = { readonly focus?: boolean };
+
+/**
+ * What a session area offers what it shows: open a view in it. A view open already stays where it is; else it goes as
+ * a tab into the pane that last took a view other than the transcript, else beside the transcript (a split to its right
+ * the first time). `open(part, piece?)` is `open({ kind: "part", part, piece })`.
+ */
+export type SessionSide = {
+	readonly open: {
+		(part: string, piece?: readonly string[]): void;
+		(target: SideTarget, options?: SideOpenOptions): void;
+	};
+};
+
+/** The session area's opener around a component; none outside one. */
 const SessionSideContext = createContext<SessionSide | undefined>(undefined);
 
-/** Provides a session frame's side pane to what it shows (the frame that draws the pane). */
+/** Provides a session area's opener to what it shows (the frame that draws the area). */
 export const SessionSideProvider = SessionSideContext.Provider;
 
 /**
- * The side pane of the session frame around the caller (a tool card's "open beside"): `undefined` outside one, where a
- * session shows without a side pane (its own view, a Super Admin tab), so the caller offers no opening.
+ * The session area around the caller (a tool card's "open beside", the agent's `open`): `undefined` outside one, where
+ * a session shows without an area (its own view, a Super Admin tab), so the caller offers no opening.
  */
 export function useSessionSide(): SessionSide | undefined {
 	return useContext(SessionSideContext);

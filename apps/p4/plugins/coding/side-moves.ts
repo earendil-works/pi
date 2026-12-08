@@ -19,6 +19,8 @@ import {
 	type OnPiece,
 	type SessionSide,
 	type Sheet,
+	type SideOpenOptions,
+	type SideTarget,
 	useNarrowViewport,
 	useSheet,
 	type ViewRoute,
@@ -68,7 +70,16 @@ export function useSideMoves(route: ViewRoute<CodingRoute>, entries: readonly Si
 	// The opener the frame provides keeps its identity: what reads it (a tool card) renders once, and calls the latest.
 	const latestOpen = useRef(open);
 	latestOpen.current = open;
-	const side = useMemo<SessionSide>(() => ({ open: (part, piece = []) => latestOpen.current(part, piece) }), []);
+	const side = useMemo<SessionSide>(
+		() => ({
+			open: (target: string | SideTarget, more?: readonly string[] | SideOpenOptions) => {
+				// The overloads' two forms: a part's name with its piece, or a target with its options.
+				if (typeof target === "string") latestOpen.current(target, (more as readonly string[] | undefined) ?? []);
+				else if (target.kind === "part") latestOpen.current(target.part, target.piece ?? []);
+			},
+		}),
+		[],
+	);
 	useGoneEntry(route, entries, asked !== undefined && entry === undefined ? asked : undefined, kept, sheet);
 	usePastedLink(route, entries, narrow, sheet, openSheet);
 	useWidening(route, narrow, sheet);
