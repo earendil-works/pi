@@ -73,5 +73,5 @@ export function decrypt(row: ValueBinding & ReturnType<typeof encrypt>, key: Uin
 
 /** The order and UTF-8 JSON encoding of this tuple are part of the at-rest format. */
 function associatedData({ token, thing, vault }: ValueBinding): Buffer {
-	return Buffer.from(JSON.stringify(["p4.secrets.v1", token, thing, vault]), "utf8");
+	return Buffer.from(JSON.stringify(["pi.secrets.v1", token, thing, vault]), "utf8");
 }

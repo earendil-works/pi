@@ -1,4 +1,4 @@
-// The models tool on a session's worker (`p4__providers__model_provider__models`, in the model provider interface's
+// The models tool on a session's worker (`pi__providers__model_provider__models`, in the model provider interface's
 // namespace, behind code mode): the models the session's agent may use, as `SessionModels.list` answers them (merged
 // and filtered on the server). One tool whatever the number of model provider kinds.
 

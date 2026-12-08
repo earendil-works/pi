@@ -1,5 +1,5 @@
 // The width of a session's side pane on a desktop (target §20, "The session frame"): a fraction of the frame's body,
-// the device's own (one record in `localStorage` under the coding plugin's name, `p4.coding.side-width`; not per
+// the device's own (one record in `localStorage` under the coding plugin's name, `pi.coding.side-width`; not per
 // person: a width belongs to the screen), read once when the app mounts and written once per change the person ends (a
 // drag let go, an arrow key). The app holds it for its life (`useSideWidth`, called by the app, not by each frame), so
 // where the browser refuses storage, or is full, the width still holds across the sessions the person moves between. A

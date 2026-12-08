@@ -1,8 +1,8 @@
 // The model provider interface and its built-in kinds (`contract.ts`; target §7): one kind per built-in provider,
-// `p4.providers.<id>`, each implementing `p4.providers.model-provider` with the
+// `pi.providers.<id>`, each implementing `pi.providers.model-provider` with the
 // interface's members and ticks only (`info` plain; Use for agents giving `authorize`, Manage for people giving
 // `signInAgain`), made by people only, with the make input `{ attempt }`; no kind is named like the interface. The
-// plugin's own ids are brands named `p4.providers.<noun>`, so another plugin's id of the same noun
+// plugin's own ids are brands named `pi.providers.<noun>`, so another plugin's id of the same noun
 // (backup's device id) never passes for one of them.
 
 import assert from "node:assert/strict";
@@ -22,10 +22,10 @@ import {
 import { BUILT_IN_PROVIDERS } from "../kinds.ts";
 
 describe("the built-in kinds", () => {
-	it("are one per built-in provider, named p4.providers.<id>, none named like the interface", () => {
+	it("are one per built-in provider, named pi.providers.<id>, none named like the interface", () => {
 		assert.deepEqual(
 			BUILT_IN_MODEL_PROVIDERS.map(({ name }) => name),
-			BUILT_IN_PROVIDERS.map(({ providerType }) => `p4.providers.${providerType}`),
+			BUILT_IN_PROVIDERS.map(({ providerType }) => `pi.providers.${providerType}`),
 		);
 		assert.ok(BUILT_IN_MODEL_PROVIDERS.every(({ name }) => name !== ModelProviderV1.name));
 	});
@@ -49,7 +49,7 @@ describe("the built-in kinds", () => {
 });
 
 describe("the plugin's own ids", () => {
-	it("are brands of their own, named p4.providers.<noun>: another plugin's id of the same noun passes for none (type checks; never run)", () => {
+	it("are brands of their own, named pi.providers.<noun>: another plugin's id of the same noun passes for none (type checks; never run)", () => {
 		const check = (device: DeviceId, backup: BackupDeviceId, other: Brand<string, "note">) => {
 			// @ts-expect-error the providers' device id is no backup device id
 			const asBackup: BackupDeviceId = device;

@@ -11,7 +11,7 @@ import { HomeApp } from "../contract.ts";
 import homeServer from "../server.ts";
 
 /** The home plugin. */
-const HOME = { name: "p4.home", facet: homeServer };
+const HOME = { name: "pi.home", facet: homeServer };
 
 let w: World | undefined;
 

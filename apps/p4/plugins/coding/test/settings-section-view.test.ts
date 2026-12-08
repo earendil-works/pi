@@ -18,10 +18,10 @@ import { BY, type CodingWorld, codingWorld } from "./world.ts";
 
 /** The settings sheet's address of the workspace at the end of `path`, on `section` (none: the list). */
 const settingsAt = (path: readonly string[], section = DEFAULTS_SECTION) =>
-	pathTo(path, `/-/~settings/${section}?app=p4.coding.app`);
+	pathTo(path, `/-/~settings/${section}?app=pi.coding.app`);
 
 /** The Model and folder section's id. */
-const DEFAULTS_SECTION = "p4.sessions.defaults";
+const DEFAULTS_SECTION = "pi.sessions.defaults";
 
 /** The one in effect in the Model and folder section. */
 const DEFAULTS = `[data-coding-settings-section="${DEFAULTS_SECTION}"] [data-coding-override="${SessionDefaultsKind.name}"]`;
@@ -162,7 +162,7 @@ describe("a section's Settings part, read only and its picker", { skip: BROWSER_
 				`document.querySelector('${DEFAULTS} [data-providers-picker]')?.textContent.includes("faux-1")`,
 			);
 			// Hidden here in From above (a session has no Model providers section).
-			await pick(w, "p4.coding.from-above");
+			await pick(w, "pi.coding.from-above");
 			await browser.click(`[data-coding-hide="${provider}"]`);
 			// Hidden here: it folds away with the other hidden ones.
 			await browser.wait(`!document.querySelector('[data-coding-hide="${provider}"]')`);
@@ -233,7 +233,7 @@ describe("a section's Settings part, read only and its picker", { skip: BROWSER_
 			const person = w.page.as.person;
 			// A real provider kind's account (a test credential: no network, no model use), in Coding.
 			const providerType = own.providerType("github-copilot");
-			const Kind = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === `p4.providers.${providerType}`)!;
+			const Kind = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === `pi.providers.${providerType}`)!;
 			const made = await w.page.server.host.root(async (ctx) => {
 				const signIns = await ctx.get(CredentialSignIns, { person });
 				const attempt = await signIns.hold(

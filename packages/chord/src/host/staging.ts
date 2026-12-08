@@ -78,12 +78,17 @@ export type Staged = {
 	readonly plugins: Map<string, StagedPlugin>;
 };
 
-/** What staging needs of its host: whom it acts as, where it lives, and its presence lists and keys for setups. */
+/**
+ * What staging needs of its host: whom it acts as, where it lives, its presence lists and keys for setups, and which
+ * names a plugin may serve.
+ */
 export type StagingHost = {
 	readonly principal: Principal | undefined;
 	readonly address: unknown;
 	references<C extends Contract>(Type: C): Watchable<readonly Presence<C, Principal>[]>;
 	principalKey(principal: Principal, context: Context): string;
+	/** The app's `mayServe` (`HostOptions`): whether a plugin may serve a name; none lets every plugin serve every name. */
+	readonly mayServe: ((plugin: string, name: string) => boolean) | undefined;
 };
 
 /** One segment of a plugin's name: a folder's name of letters, digits, `.`, `_` and `-`. */
@@ -116,8 +121,9 @@ export function emptyStaged(): Staged {
 
 /**
  * Runs one plugin's setup (its name checked by `checkPluginNames` before) and checks what it declared: a type or
- * registry it serves twice, a remote type on a host without a principal or address, every provider's `accepts`
- * (`checkAccepts`) and every registry provider's shape. Throws the first error, naming the plugin.
+ * registry it serves twice or may not serve (`mayServe`), a remote type on a host without a principal or address,
+ * every provider's `accepts` (`checkAccepts`) and every registry provider's shape. Throws the first error, naming the
+ * plugin.
  */
 export function stagePlugin<P extends Principal>({ name, facet }: PluginFacet<P>, host: StagingHost): StagedPlugin {
 	// The host's presence lists are typed for its `P`.
@@ -166,12 +172,14 @@ function stageEntry(
 	if (entry.kind === "registry") {
 		const { registry, provider } = entry;
 		if (registries.has(registry.name)) throw new Error(`registry ${registry.name} is served twice`);
+		checkMayServe(plugin, `registry ${registry.name}`, registry.name, host);
 		checkProvider(registry.name, provider);
 		registries.set(registry.name, { plugin, registry, provider });
 		return;
 	}
 	const { contract, factory, options } = entry;
 	if (types.has(contract.name)) throw new Error(`${contract.name} is served twice`);
+	checkMayServe(plugin, contract.name, contract.name, host);
 	// A client serves only local types (§3): a remote object is owned by a principal of the host serving it.
 	if (contract.kind === "remote" && host.principal === undefined) {
 		throw new Error(`${contract.name}: a host without a principal serves only local types`);
@@ -201,6 +209,12 @@ function stageEntry(
 					admission,
 				};
 	types.set(contract.name, served);
+}
+
+/** Throws when the app keeps `name` (shown as `what`) from `plugin` (`HostOptions.mayServe`). */
+function checkMayServe(plugin: string, what: string, name: string, host: StagingHost): void {
+	if (host.mayServe !== undefined && !host.mayServe(plugin, name))
+		throw new Error(`${what} is not this plugin's to serve`);
 }
 
 /**

@@ -11,14 +11,14 @@ import { HarnessPlugins, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 export function workerBase(host: () => Host<P4Principal>): readonly PluginFacet<P4Principal>[] {
 	return [
 		{
-			name: "p4.base",
+			name: "pi.base",
 			facet: defineFacet((h) =>
 				// Only `session` and `host` are read on such a host.
 				h.serve(WorkerRuntime, { compose: () => ({ session: ids.session("s0"), host: host() }) as WorkerRuntime }),
 			),
 		},
 		{
-			name: "p4.harness",
+			name: "pi.harness",
 			facet: defineFacet((h) =>
 				h.serve(HarnessPlugins, {
 					compose: (table) =>

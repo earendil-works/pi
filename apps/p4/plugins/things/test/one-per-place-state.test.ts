@@ -8,8 +8,8 @@ import type { KindName, ThingListRow } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { onePerPlaceStateOf } from "../one-per-place-state.ts";
 
-const RULES = ids.kind("p4.prompt.instructions");
-const NOTES = ids.kind("p4.notes.notes");
+const RULES = ids.kind("pi.prompt.instructions");
+const NOTES = ids.kind("pi.notes.notes");
 
 /** A row of the place's things list: `from` null lives here. */
 function row(thing: string, from: string | null, hidden = false, kind: KindName = RULES): ThingListRow {

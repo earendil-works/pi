@@ -41,7 +41,7 @@ function make(here: SessionObjects["here"]) {
 		description:
 			`Makes a project right below a place (${WORKSPACE_FROM}): ` +
 			"`folder` its start folder (a full path), `machine` the machine it is on (a row's `thing` from " +
-			`${agentTool(Workspace.name, "things")}({ kind: "p4__environments__machine" }); this device when left out), ` +
+			`${agentTool(Workspace.name, "things")}({ kind: "pi__environments__machine" }); this device when left out), ` +
 			"`model` what its sessions start with (the nearest session defaults' when left out); `private: true` makes it " +
 			`Private: people from above don't see it. Answers \`{ workspace }\`. ${MAKER_NOTE}`,
 		parameters: obj({

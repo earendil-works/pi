@@ -389,7 +389,7 @@ function LinksProbe() {
 				</a>
 			</li>
 			<li>
-				<a data-link="plugin" href="/x/p4.notes/export">
+				<a data-link="plugin" href="/x/pi.notes/export">
 					a plugin's route
 				</a>
 			</li>

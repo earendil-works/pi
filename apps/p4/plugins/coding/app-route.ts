@@ -1,7 +1,7 @@
 // The coding app's piece of the address (target §21, the pieces of the built-in views): none is the main area by the
 // focus, whose hosted view gets every segment; `~settings` is the settings sheet of the focused level (the rail's root
 // at the app's start) on its list (a phone) or its first section (a desktop), `~settings/<id>` on one section (a
-// section id is a plugin name's characters, `p4.tools.tools`: the sheet checks it against the sections it has and
+// section id is a plugin name's characters, `pi.tools.tools`: the sheet checks it against the sections it has and
 // replaces an unknown one with the list, in place), with nothing after it; `~side/<part>` is a session's side pane on
 // its entry `part` (a name of `SessionParts`, read back as it is: the frame checks it against the registry), and what
 // follows is that entry's own piece. Anything else starting with `~settings` or `~side` is malformed: the page replaces

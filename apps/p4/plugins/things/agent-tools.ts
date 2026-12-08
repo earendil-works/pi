@@ -1,5 +1,5 @@
 // The things plugin's extension on a session's worker (target §6): installed in every conversation, its namespace
-// `p4__things__workspace` (the `Workspace` contract's agent form), what lets the agents look around before they act.
+// `pi__things__workspace` (the `Workspace` contract's agent form), what lets the agents look around before they act.
 // `things` lists what lives at a place (the session by default) and comes down to it, as the agents see it, with the
 // override marks; `workspaces` the places they have a role in, each with that role and its path; the section `where`
 // says in one line where the session is. Each tool reads its lists once, as the agents, in its call scope (`chord`):
@@ -130,7 +130,7 @@ function things(session: WorkspaceId) {
 			"with it there. For a kind where only the nearest applies (session defaults, coding tools), `inEffect` " +
 			"says whether a row applies there and `overrides` names the one it replaces; a `hidden` row is hidden " +
 			"there (you see it because you may show it). `kind` filters by a row's `kind`, or by an interface " +
-			"(`p4__environments__machine`: every machine).",
+			"(`pi__environments__machine`: every machine).",
 		parameters: obj({ workspace: opt(WorkspaceId), kind: opt(str()) }),
 		structuredOutputSchema: arr(ThingRow),
 		replay: "safe",

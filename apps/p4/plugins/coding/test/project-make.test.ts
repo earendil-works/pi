@@ -38,7 +38,7 @@ describe("a project's machine", { skip: BROWSER_SKIP }, () => {
 			const open = "[data-coding-start] [data-things-new]";
 			await browser.wait(`document.querySelector(${JSON.stringify(open)}) !== null`);
 			await browser.click(open);
-			await browser.click('[data-things-new-pick="p4.coding.project"]');
+			await browser.click('[data-things-new-pick="pi.coding.project"]');
 			await browser.wait(`document.querySelector("[data-coding-folder]") !== null`);
 			await browser.type("[data-coding-folder]", "/build");
 			await browser.click("[data-coding-machine]");
@@ -118,7 +118,7 @@ describe("a project's model", { skip: BROWSER_SKIP }, () => {
 				);
 				await w.role(w.party, "none", { workspace: nested, thing: unreadable });
 				await w.recordFrames();
-				await w.probe("add-start", { w: nested, start: "p4.coding.project" });
+				await w.probe("add-start", { w: nested, start: "pi.coding.project" });
 				await browser.wait(`document.querySelector("[data-coding-folder]") !== null`);
 				await browser.type("[data-coding-folder]", "/build");
 				await browser.wait(`document.querySelector("[data-coding-project-next]:not([disabled])") !== null`);
@@ -172,8 +172,8 @@ async function projectForm(w: CodingWorld, viewport: Viewport): Promise<void> {
 	// On a desktop the menu's Project opens its form; on a phone the sheet lists it among the recommended.
 	await browser.click(
 		viewport.phone
-			? '[data-things-recommended] [data-things-make="p4.coding.project"]'
-			: '[data-things-new-pick="p4.coding.project"]',
+			? '[data-things-recommended] [data-things-make="pi.coding.project"]'
+			: '[data-things-new-pick="pi.coding.project"]',
 	);
 	// The model line past loading: its final text moves the controls below it on a phone.
 	await browser.wait(
@@ -256,7 +256,7 @@ describe("a project's folder picked", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`document.querySelector("[data-coding-project]") !== null`);
 				// The make's call, as the page sent it: the input names the folder and no machine.
 				const sent = await browser.evaluate<readonly string[]>(
-					`(window.sentFrames ?? []).map((bytes) => new TextDecoder().decode(new Uint8Array(bytes))).filter((text) => text.includes("p4.coding.project") && text.includes(${JSON.stringify(join(root, "webshop"))}))`,
+					`(window.sentFrames ?? []).map((bytes) => new TextDecoder().decode(new Uint8Array(bytes))).filter((text) => text.includes("pi.coding.project") && text.includes(${JSON.stringify(join(root, "webshop"))}))`,
 				);
 				assert.equal(sent.length, 1, "one make call with the folder picked");
 				assert.ok(!sent[0]!.includes('"machine"'), "no machine in the make's input");

@@ -28,7 +28,7 @@ describe("the main area's position per history entry", { skip: BROWSER_SKIP }, (
 				await drawn(browser, A);
 				await scroll(browser, 1000);
 				await browser.wait(LISTENING);
-				await gateFrames(page, "p4.things.locate");
+				await gateFrames(page, "pi.things.locate");
 				await browser.evaluate(goTo(tall([pi, A, C])));
 				await gatedFrames(page);
 				await browser.wait(`document.querySelector("[data-frame]").dataset.frame === "loading"`);

@@ -30,7 +30,7 @@ import promptServer from "../server.ts";
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 /** The prompt plugin's name. */
-const PROMPT = ids.plugin("p4.prompt");
+const PROMPT = ids.plugin("pi.prompt");
 
 /** The session's agent of workspace `s1`. */
 const AGENT: P4Principal = { kind: "worker", session: ids.session("s1") };

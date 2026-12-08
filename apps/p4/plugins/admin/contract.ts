@@ -3,5 +3,5 @@
 
 import { adminPlugin } from "./plugin.ts";
 
-/** Super Admin (`p4.admin.app`), a global app over the whole tree. */
+/** Super Admin (`pi.admin.app`), a global app over the whole tree. */
 export const AdminApp = adminPlugin.app("app");

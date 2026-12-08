@@ -112,30 +112,30 @@ describe("the coding tools' tools", () => {
 	it("let a session's own agents read the coding tools in effect, never switch or make them", async () => {
 		await fresh("editor");
 		const [pis] = (await script(
-			'return (await tools.p4__things__workspace__things({ kind: "p4__tools__coding" })).filter((r) => r.inEffect);',
+			'return (await tools.pi__things__workspace__things({ kind: "pi__tools__coding" })).filter((r) => r.inEffect);',
 		)) as { thing: string }[];
 		assert.ok(pis !== undefined);
-		assert.deepEqual(await script(`return await tools.p4__tools__coding__read({ codingTools: "${pis.thing}" });`), {
+		assert.deepEqual(await script(`return await tools.pi__tools__coding__read({ codingTools: "${pis.thing}" });`), {
 			disabled: [],
 		});
 		assert.deepEqual(
 			[
 				await script(
-					`return await tools.p4__tools__coding__switch({
+					`return await tools.pi__tools__coding__switch({
 						codingTools: "${pis.thing}",
 						tool: "bash",
 						on: false,
 					});`,
 				),
-				await script('return await tools.p4__tools__coding__make({ disabled: ["bash"] });'),
+				await script('return await tools.pi__tools__coding__make({ disabled: ["bash"] });'),
 			],
 			[
 				{ error: `Error: you may read ${pis.thing} but not edit it (ask a person for a role there)` },
 				{
 					error:
-						`Error: you may not make p4__tools__coding in ${h.workspace}: making it needs Admin there ` +
+						`Error: you may not make pi__tools__coding in ${h.workspace}: making it needs Admin there ` +
 						`(agents); if one lives there already, change that one (find it with ` +
-						`p4__things__workspace__things; api("p4__tools__coding") lists its tools)`,
+						`pi__things__workspace__things; api("pi__tools__coding") lists its tools)`,
 				},
 			],
 		);
@@ -143,7 +143,7 @@ describe("the coding tools' tools", () => {
 
 	it("make their own as Admins: in effect at once, switched back on; elsewhere off the path", async () => {
 		await fresh("admin");
-		const made = (await script('return await tools.p4__tools__coding__make({ disabled: ["bash"] });')) as {
+		const made = (await script('return await tools.pi__tools__coding__make({ disabled: ["bash"] });')) as {
 			codingTools: string;
 			applies: string;
 		};
@@ -151,7 +151,7 @@ describe("the coding tools' tools", () => {
 		assert.deepEqual(await offered(), ["edit", "read", "write"]);
 		assert.deepEqual(
 			await script(
-				`return await tools.p4__tools__coding__switch({
+				`return await tools.pi__tools__coding__switch({
 					codingTools: "${made.codingTools}",
 					tool: "bash",
 					on: true,
@@ -163,7 +163,7 @@ describe("the coding tools' tools", () => {
 		// Off the session's path: no wait.
 		const off = await placeBelow(pi, "Off");
 		await store.setRole({ workspace: off, party: agents(), role: "admin", source: by, by }, context);
-		const elsewhere = (await script(`return await tools.p4__tools__coding__make({ workspace: "${off}" });`)) as {
+		const elsewhere = (await script(`return await tools.pi__tools__coding__make({ workspace: "${off}" });`)) as {
 			applies: string;
 		};
 		assert.equal(elsewhere.applies, "elsewhere");
@@ -174,13 +174,13 @@ describe("the coding tools' tools", () => {
 		const off = await placeBelow(pi, "Four switches");
 		await store.setRole({ workspace: off, party: agents(), role: "admin", source: by, by }, context);
 		const read = await script(`
-			const { codingTools } = await tools.p4__tools__coding__make({ workspace: "${off}" });
+			const { codingTools } = await tools.pi__tools__coding__make({ workspace: "${off}" });
 			await Promise.all(
 				["read", "write", "edit", "bash"].map((tool) =>
-					tools.p4__tools__coding__switch({ codingTools, tool, on: false }),
+					tools.pi__tools__coding__switch({ codingTools, tool, on: false }),
 				),
 			);
-			return await tools.p4__tools__coding__read({ codingTools });
+			return await tools.pi__tools__coding__read({ codingTools });
 		`);
 		assert.deepEqual(read, { disabled: ["read", "write", "edit", "bash"] });
 	});
@@ -203,11 +203,11 @@ describe("the coding tools' tools", () => {
 		for (const at of [kept, given])
 			await store.setRole({ workspace: at, party: agents(), role: "admin", source: by, by }, context);
 		const read = await script(`
-			const a = await tools.p4__tools__coding__make({ workspace: "${kept}" });
-			const b = await tools.p4__tools__coding__make({ workspace: "${given}", disabled: ["read"] });
+			const a = await tools.pi__tools__coding__make({ workspace: "${kept}" });
+			const b = await tools.pi__tools__coding__make({ workspace: "${given}", disabled: ["read"] });
 			return {
-				kept: await tools.p4__tools__coding__read({ codingTools: a.codingTools }),
-				given: await tools.p4__tools__coding__read({ codingTools: b.codingTools }),
+				kept: await tools.pi__tools__coding__read({ codingTools: a.codingTools }),
+				given: await tools.pi__tools__coding__read({ codingTools: b.codingTools }),
 			};
 		`);
 		assert.deepEqual(read, { kept: { disabled: ["edit", "bash"] }, given: { disabled: ["read"] } });
@@ -216,12 +216,12 @@ describe("the coding tools' tools", () => {
 	it("open the coding tools the holding holds through its own hold: no new wire hold for the call", async () => {
 		await fresh("editor");
 		const [pis] = (await script(
-			'return (await tools.p4__things__workspace__things({ kind: "p4__tools__coding" })).filter((r) => r.from === ' +
+			'return (await tools.pi__things__workspace__things({ kind: "pi__tools__coding" })).filter((r) => r.from === ' +
 				'"above");',
 		)) as { thing: string }[];
 		let read: unknown;
 		const { max, after } = await holdsOf(CodingToolsKind.contract, pis!.thing, async () => {
-			read = await script(`return await tools.p4__tools__coding__read({ codingTools: "${pis!.thing}" });`);
+			read = await script(`return await tools.pi__tools__coding__read({ codingTools: "${pis!.thing}" });`);
 		});
 		// The read answered; the holding's one hold (Pi's coding tools come down to the session), shared by its
 		// reference.
@@ -247,13 +247,13 @@ describe("the coding tools' tools", () => {
 		for (const at of [p, q])
 			await store.setRole({ workspace: at, party: agents(), role: "admin", source: by, by }, context);
 		// The session's own coding tools are nearer than P's.
-		const overridden = (await script(`return await tools.p4__tools__coding__make({ workspace: "${p}" });`)) as {
+		const overridden = (await script(`return await tools.pi__tools__coding__make({ workspace: "${p}" });`)) as {
 			applies: string;
 		};
 		assert.equal(overridden.applies, "overridden");
 		// A quiet session: nothing from above shows, Q's never given (the harness's bound passes).
 		await store.setDefaults({ workspace: h.workspace, showsThings: false }, context);
-		const notYet = (await script(`return await tools.p4__tools__coding__make({ workspace: "${q}" });`)) as {
+		const notYet = (await script(`return await tools.pi__tools__coding__make({ workspace: "${q}" });`)) as {
 			applies: string;
 		};
 		assert.equal(notYet.applies, "not-yet");
@@ -261,7 +261,7 @@ describe("the coding tools' tools", () => {
 
 	it("keep a make whole across a reload of the tools plugin started with it: in effect, made once", async () => {
 		await fresh("admin");
-		const made = script('return await tools.p4__tools__coding__make({ disabled: ["edit"] });');
+		const made = script('return await tools.pi__tools__coding__make({ disabled: ["edit"] });');
 		await h.reload(context);
 		assert.equal(((await made) as { applies: string }).applies, "in-effect");
 		assert.equal((await ownCodingTools()).length, 1, "made once");
@@ -368,7 +368,7 @@ describe("the coding tools make's faults mid-call", () => {
 		const denied = stubbed("denied", async () => "last");
 		await assert.rejects(
 			denied.run(context),
-			/s1 is no place you have a role in \(p4__things__workspace__workspaces lists them\)/,
+			/s1 is no place you have a role in \(pi__things__workspace__workspaces lists them\)/,
 		);
 		assert.deepEqual([failed.made, denied.made], [[], []]);
 	});

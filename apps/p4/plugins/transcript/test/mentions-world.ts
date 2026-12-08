@@ -68,7 +68,7 @@ export async function mentionsWorld(look: Look) {
 		 */
 		showDraft: async (draft: unknown, query = "", name = `${session}/1`) => {
 			await world.page.open(`${at}${query}`);
-			const key = JSON.stringify(`p4.transcript.composer:${person}:${name}`);
+			const key = JSON.stringify(`pi.transcript.composer:${person}:${name}`);
 			await world.page.browser.evaluate(`localStorage.setItem(${key}, ${JSON.stringify(JSON.stringify(draft))})`);
 			await world.page.open(`${at}${query}`);
 			await world.shows("[data-composer] [data-message]");

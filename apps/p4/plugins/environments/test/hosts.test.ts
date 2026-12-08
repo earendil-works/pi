@@ -40,7 +40,7 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const LATER = {
 	name: "zz-hosts",
 	facet: defineFacet((host) =>
-		contribute(host, plugin("p4.zz-hosts").id("hosts"), (self) =>
+		contribute(host, plugin("pi.zz-hosts").id("hosts"), (self) =>
 			self.contribute(MachineHosts, {
 				kind: ThisDevice.name,
 				connect: () => Promise.reject(new Error("never asked: the first by plugin name keeps the kind")),
@@ -51,7 +51,7 @@ const LATER = {
 
 /** Runs `test` on the environments plugin's server facet with the things and notes plugins. */
 async function withHosts(test: (t: Awaited<ReturnType<typeof testPlugin>>, pi: WorkspaceId) => Promise<void>) {
-	const stubs = [{ name: "p4.things", facet: thingsServer }, { name: "p4.notes", facet: notesServer }, LATER];
+	const stubs = [{ name: "pi.things", facet: thingsServer }, { name: "pi.notes", facet: notesServer }, LATER];
 	const t = await testPlugin(ROOT, { kind: "server", stubs }, context);
 	try {
 		await test(t, await (await t.host.get(Things, {}, context)).pi({}, context));

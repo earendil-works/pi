@@ -22,6 +22,7 @@ import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/
 import { type FromWorker, type ToWorker, workerControl, workerMessage } from "./api/v1/control.ts";
 import type { SessionId } from "./api/v1/ids.ts";
 import { callerKey, type P4Principal, SERVER, workerPrincipal } from "./app.ts";
+import { mayServeCore } from "./core-names.ts";
 import { openPrivateStore, privateDirectory } from "./files.ts";
 
 /** How long a shutdown's closes get before the worker exits anyway. */
@@ -38,6 +39,8 @@ function runWorker(): void {
 	// A forked process is an IPC port.
 	const parent = ipcLink(process as unknown as IpcPort);
 	const runtime = createPluginRuntime();
+	/** The scripts last given (a start's, a reload's): the plugins `mayServe` judges. */
+	let scripts: readonly PluginScript[] = [];
 	let started: WorkerRuntime | undefined;
 	let stopping = false;
 	/** Sends `message` to the server; resolves once it was sent (at once when the channel is gone). */
@@ -85,12 +88,14 @@ function runWorker(): void {
 		// and names the lock when it never said `locked`.
 		await processLock(message.lock, context);
 		void sent({ kind: "locked" });
-		started = await open(message, parent, () => void leave());
+		scripts = message.scripts;
+		const mayServe = mayServeCore((name) => scripts.find((script) => script.plugin.name === name)?.plugin);
+		started = await open(message, parent, mayServe, () => void leave());
 		const report = await runtime.load(
 			started.host,
 			{
 				kind: "worker",
-				core: [{ name: "p4.worker", facet: workerCoreFacet(started) }],
+				core: [{ name: "pi.worker", facet: workerCoreFacet(started) }],
 				scripts: message.scripts,
 				modules: WORKER_MODULES,
 			},
@@ -109,11 +114,12 @@ function runWorker(): void {
 		void sent({ kind: "ready", report: crossedReport(loaded), runs });
 	};
 	// The runner sends a reload only once the previous one was answered, and the plugin runtime queues a host's reloads.
-	const reload = async (scripts: readonly PluginScript[]): Promise<void> => {
+	const reload = async (given: readonly PluginScript[]): Promise<void> => {
 		// An ending worker takes no reload: its session's next worker runs the new code.
 		if (started === undefined || stopping || started.ending) return;
+		scripts = given;
 		try {
-			const report = await runtime.reload(started.host, scripts, context);
+			const report = await runtime.reload(started.host, given, context);
 			void sent({ kind: "reloaded", report: crossedReport(report), runs: runtime.runs(started.host) });
 		} catch (error) {
 			void sent({ kind: "reload_failed", error: crossed(error), runs: runtime.runs(started.host) });
@@ -138,10 +144,15 @@ function runWorker(): void {
 const CODEMODE_WORKER = import.meta.url.endsWith(".ts") ? undefined : new URL("./codemode-worker.js", import.meta.url);
 
 /**
- * Opens the session's store (its lock is held) and host, connected to the server over `parent`; `close` is what
- * `WorkerRuntime.close` does.
+ * Opens the session's store (its lock is held) and host, connected to the server over `parent`, with `mayServe` the
+ * host's (`mayServeCore`); `close` is what `WorkerRuntime.close` does.
  */
-async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: () => void): Promise<WorkerRuntime> {
+async function open(
+	message: Start,
+	parent: ReturnType<typeof ipcLink>,
+	mayServe: (plugin: string, name: string) => boolean,
+	close: () => void,
+): Promise<WorkerRuntime> {
 	// The store's outbox keeps its persisted setting: the backup plugin switches it (`store.setOutbox`) as backup is
 	// turned on or off for the session.
 	const store = await openPrivateStore(join(message.dir, "store.sqlite"), context);
@@ -151,6 +162,7 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
 		// Every host keys principals alike (Chord's rule): as the server does.
 		principalKey: callerKey,
 		store,
+		mayServe,
 		onError: (error) => reportError(`p4 worker ${message.session}`, error, context),
 	});
 	host.connect(parent, { principal: SERVER, trusted: true }, context);

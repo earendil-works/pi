@@ -1,4 +1,4 @@
-// The coding tools' harness part (target §6), as the worker facet contributes it to `p4.things.harness-parts`, given
+// The coding tools' harness part (target §6), as the worker facet contributes it to `pi.things.harness-parts`, given
 // the coding tools an agent holds (real references, held as the session's worker on a server with the things plugin,
 // `kindServer`): nothing held gives nothing; the nearest held gives exactly Durable's tools it doesn't switch off, each
 // `direct`, with Durable's fields unchanged and no `scope`; a nearer one (Override here) replaces Pi's whole, and a

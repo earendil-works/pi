@@ -1,4 +1,4 @@
-// The upload route (`PUT /x/p4.files/upload/<workspace>/<machine>/<path…>`, `uploadPath`, the bytes as the body, at
+// The upload route (`PUT /x/pi.files/upload/<workspace>/<machine>/<path…>`, `uploadPath`, the bytes as the body, at
 // most `FILES_UPLOAD_MAX`): a file landed whole in a folder, for the person the request is signed in as (the single-use
 // URL `Files.upload` answers, or a bearer token). It starts as every transfer does (`transfer.ts`: Files held as that
 // person, 403 when refused), places the folder and the new entry (the address's last name) as `upload` does, and lands

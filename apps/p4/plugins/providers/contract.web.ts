@@ -21,7 +21,7 @@ import {
 import { messages } from "./messages.ts";
 
 /** The plugin's names on the page: its component tokens. */
-const providersWeb = plugin("p4.providers");
+const providersWeb = plugin("pi.providers");
 
 /**
  * The model picker's look: `"field"`, Elanor's field triggers in a group, for a form; `"ghost"`, compact ghost triggers

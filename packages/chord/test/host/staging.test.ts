@@ -621,3 +621,54 @@ describe("staging per plugin (slice 7c §4)", () => {
 		await host.close(context);
 	});
 });
+
+describe("staging: names an app keeps from a plugin (mayServe)", () => {
+	const Kept = local("core.store", { version: 1, params: {}, members: { n: int() } });
+	const Own = local("app.own", { version: 1, params: {}, members: { n: int() } });
+	const KeptNames = defineRegistry<string, number>("core.names", { version: 1 });
+	/** `core.` names only from `@app/core`, every other name from any plugin. */
+	const mayServe = (plugin: string, name: string) => !name.startsWith("core.") || plugin === "@app/core";
+	const serveKept = defineFacet((h) => h.serve(Kept, () => ({ n: constant(1) })));
+	const serveOwn = defineFacet((h) => h.serve(Own, () => ({ n: constant(2) })));
+	const serveKeptNames = defineFacet((h) => h.serve(KeptNames, { compose: (table) => table.length }));
+
+	it("leaves a plugin out at load that serves a kept type or registry, reported; the keeper and the rest load", async () => {
+		const host = createHost({ onError: () => {}, mayServe });
+		const { failed } = await host.load(
+			[
+				{ name: "@app/core", facet: serveKept },
+				{ name: "@app/own", facet: serveOwn },
+				{ name: "@app/type", facet: defineFacet((h) => h.serve(Kept, () => ({ n: constant(3) }))) },
+				{ name: "@app/registry", facet: serveKeptNames },
+			],
+			context,
+		);
+		expect(failed.map(({ plugin, error }) => [plugin, (error as Error).message])).toEqual([
+			["@app/type", 'plugin "@app/type": core.store is not this plugin\'s to serve'],
+			["@app/registry", 'plugin "@app/registry": registry core.names is not this plugin\'s to serve'],
+		]);
+		expect((await host.get(Kept, {}, context)).n.value).toBe(1);
+		expect((await host.get(Own, {}, context)).n.value).toBe(2);
+		await host.close(context);
+	});
+
+	it("keeps a plugin on its old code at a reload that would serve a kept name", async () => {
+		const host = createHost({ onError: () => {}, mayServe });
+		await host.load([{ name: "@app/own", facet: serveOwn }], context);
+		const both = defineFacet((h) => {
+			h.serve(Own, () => ({ n: constant(4) }));
+			h.serve(Kept, () => ({ n: constant(5) }));
+		});
+		const error = await failedReload(host, [{ name: "@app/own", facet: both }]);
+		expect(error.message).toBe('plugin "@app/own": core.store is not this plugin\'s to serve');
+		expect((await host.get(Own, {}, context)).n.value).toBe(2);
+		await host.close(context);
+	});
+
+	it("lets every plugin serve every name without one", async () => {
+		const host = createHost({ onError: () => {} });
+		const { failed } = await host.load([{ name: "@app/registry", facet: serveKeptNames }], context);
+		expect(failed).toEqual([]);
+		await host.close(context);
+	});
+});

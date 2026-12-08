@@ -43,7 +43,7 @@ describe("the harness core", () => {
 			for (const [, short] of text.matchAll(/\b\w+Plugin\.(?:thing|interface|workspace)(?:<[^>]*>)?\(\s*"([^"]+)"/g))
 				kinds.add(`${pkg}.${short}`);
 		}
-		assert.ok(kinds.has("p4.notes.notes"), "the scan finds the plugins' kinds");
+		assert.ok(kinds.has("pi.notes.notes"), "the scan finds the plugins' kinds");
 		for (const { path, text } of await sources(HARNESS)) {
 			for (const kind of kinds) assert.ok(!text.includes(`"${kind}"`), `${path} names the kind ${kind}`);
 			for (const [, from] of text.matchAll(/^import[^;]*?from "([^"]+)";/gms)) {

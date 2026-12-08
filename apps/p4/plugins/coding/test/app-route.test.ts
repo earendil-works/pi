@@ -14,8 +14,8 @@ describe("the coding app's route", () => {
 		assert.deepEqual(codingRoute.parse([]), { value: MAIN, inner: [] });
 		assert.deepEqual(codingRoute.parse(["checklist", "x"]), { value: MAIN, inner: ["checklist", "x"] });
 		assert.deepEqual(codingRoute.parse(["~settings"]), { value: SETTINGS_LIST, inner: [] });
-		assert.deepEqual(codingRoute.parse(["~settings", "p4.tools.tools"]), {
-			value: { kind: "settings", section: "p4.tools.tools" },
+		assert.deepEqual(codingRoute.parse(["~settings", "pi.tools.tools"]), {
+			value: { kind: "settings", section: "pi.tools.tools" },
 			inner: [],
 		});
 		assert.deepEqual(codingRoute.format(MAIN), []);
@@ -32,21 +32,21 @@ describe("the coding app's route", () => {
 			["~settings", "a/b"],
 			["~settings", "a~b"],
 			["~settings", ""],
-			["~settings", "p4.tools.tools", "x"],
+			["~settings", "pi.tools.tools", "x"],
 		])
 			assert.equal(codingRoute.parse(segments), undefined, segments.join("/"));
 	});
 
 	it("parses a side entry with its own piece after it; `~side` alone is malformed; formats it back", () => {
-		assert.deepEqual(codingRoute.parse(["~side", "p4.files.pane", "m1", "src", "app.ts"]), {
-			value: { kind: "side", part: "p4.files.pane" },
+		assert.deepEqual(codingRoute.parse(["~side", "pi.files.pane", "m1", "src", "app.ts"]), {
+			value: { kind: "side", part: "pi.files.pane" },
 			inner: ["m1", "src", "app.ts"],
 		});
-		assert.deepEqual(codingRoute.parse(["~side", "p4.files.pane"]), {
-			value: { kind: "side", part: "p4.files.pane" },
+		assert.deepEqual(codingRoute.parse(["~side", "pi.files.pane"]), {
+			value: { kind: "side", part: "pi.files.pane" },
 			inner: [],
 		});
 		assert.equal(codingRoute.parse(["~side"]), undefined);
-		assert.deepEqual(codingRoute.format({ kind: "side", part: "p4.files.pane" }), ["~side", "p4.files.pane"]);
+		assert.deepEqual(codingRoute.format({ kind: "side", part: "pi.files.pane" }), ["~side", "pi.files.pane"]);
 	});
 });

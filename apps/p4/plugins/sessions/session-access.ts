@@ -1,6 +1,6 @@
 // `SessionAccess` served (target §9, "Reaching the worker"): a caller's answer on a session's agent thing, the contract
 // the base declares and its route to session workers holds per caller before it starts or reaches a worker. A session
-// S is found once for all its callers (`SessionOf`: S a `p4.sessions.session`, and its agent thing A by
+// S is found once for all its callers (`SessionOf`: S a `pi.sessions.session`, and its agent thing A by
 // the store's keyed read), and each caller's answer is `Gives { S, caller }`'s on A (living in S, of the agent kind):
 // the ticks the caller's rung in S gives on the agent kind (target §11; a session's own agents are its Editors), each
 // with every tick it gives (the things layer's answers carry their closure). It reads only the World and the stores:

@@ -1,5 +1,5 @@
-// The SSH host (target §7): the ssh plugin's kind `p4.ssh.host`, a machine reached over SSH, implementing
-// `p4.environments.machine`. Its address (host, port, user) and its sign-in (a password, Pi's key, a pasted private key,
+// The SSH host (target §7): the ssh plugin's kind `pi.ssh.host`, a machine reached over SSH, implementing
+// `pi.environments.machine`. Its address (host, port, user) and its sign-in (a password, Pi's key, a pasted private key,
 // or the server machine's own SSH setup, an owner's to hand out) are its own data, which Edit gives with `setAddress`
 // and `setSignIn`, people only; the interface gives `status`, Read, Use and Work. People make hosts and change them as
 // Editors. A make hands over the address, the host keys the maker trusted and the sign-in chosen: a secret (a password,

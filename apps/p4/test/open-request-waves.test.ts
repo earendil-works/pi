@@ -113,7 +113,7 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 					const make = (workspace: string, name: string) =>
 						store.makeWorkspace(
 							{
-								kind: ids.kind("p4.things.plain"),
+								kind: ids.kind("pi.things.plain"),
 								workspace: ids.workspace(workspace),
 								name,
 								input: {},
@@ -129,7 +129,7 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 						notes.push(
 							await store.make(
 								{
-									kind: ids.kind("p4.notes.notes"),
+									kind: ids.kind("pi.notes.notes"),
 									workspace: team,
 									name: `Notebook ${i}`,
 									input: {},
@@ -140,7 +140,7 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 						);
 						await store.make(
 							{
-								kind: ids.kind("p4.notes.notes"),
+								kind: ids.kind("pi.notes.notes"),
 								workspace: team2,
 								name: `Other ${i}`,
 								input: {},
@@ -234,7 +234,7 @@ function counted(frames: readonly { readonly dir: string; readonly kind: string 
 	return count;
 }
 
-/** The contracts `frames` held, wave by wave (see `counted`), as `p4.<plugin>.<name>` names. */
+/** The contracts `frames` held, wave by wave (see `counted`), as `pi.<plugin>.<name>` names. */
 function heldPerWave(
 	frames: readonly { readonly dir: string; readonly kind: string; readonly text?: string }[],
 ): string[][] {
@@ -245,7 +245,7 @@ function heldPerWave(
 		else if (frame.kind === "hold" || frame.kind === "follow" || frame.kind === "call") {
 			if (result.length === 0 || arrived) result.push([]);
 			arrived = false;
-			const contract = frame.kind === "hold" ? /p4\.[a-z-]+\.[a-z.-]+/.exec(frame.text ?? "")?.[0] : undefined;
+			const contract = frame.kind === "hold" ? /pi\.[a-z-]+\.[a-z.-]+/.exec(frame.text ?? "")?.[0] : undefined;
 			result.at(-1)!.push(contract ?? frame.kind);
 		}
 	}
@@ -403,14 +403,14 @@ describe("request waves of the coding app's settings sheet", { skip: BROWSER_SKI
 				const held = heldPerWave(await b.evaluate(`window.__frames.slice(${mark})`));
 				const level = (wave: readonly string[]) =>
 					wave.filter(
-						(contract) => contract === "p4.things.managed-things-list" || contract === "p4.things.kinds",
+						(contract) => contract === "pi.things.managed-things-list" || contract === "pi.things.kinds",
 					);
 				if (form === "desktop") {
 					// The place's view behind the modal holds its list and the kinds view already: the sheet adds none.
 					assert.deepEqual(held.flatMap(level), []);
 				} else {
 					// The level's list and the kinds view together, in the first wave (its Workspace is the rail's).
-					assert.deepEqual([...level(held[0] ?? [])].sort(), ["p4.things.kinds", "p4.things.managed-things-list"]);
+					assert.deepEqual([...level(held[0] ?? [])].sort(), ["pi.things.kinds", "pi.things.managed-things-list"]);
 				}
 				// Then what the shown part or the list's summaries read: the Defaults' row, the thing, its models and
 				// machines (desktop); a summary's lists, then the Defaults (phone).

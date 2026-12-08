@@ -51,8 +51,8 @@ type Plugin = { readonly name: string; readonly facet: Facet<P4Principal> };
 
 /** The server's plugins, by name: the base's own and the probe. */
 const SERVER_PLUGINS: readonly Plugin[] = [
-	{ name: "p4.control", facet: controlServer },
-	{ name: "p4.runner", facet: runnerServer },
+	{ name: "pi.control", facet: controlServer },
+	{ name: "pi.runner", facet: runnerServer },
 	{ name: "p4-test-probe", facet: probeServer },
 ];
 
@@ -66,14 +66,14 @@ export type Agents = "probe" | "sessions";
 const AGENTS: Readonly<Record<Agents, readonly Plugin[]>> = {
 	probe: [{ name: "p4-test-agents-probe", facet: agentsProbeServer }],
 	sessions: [
-		{ name: "p4.things", facet: thingsServer },
-		{ name: "p4.sessions", facet: sessionsServer },
+		{ name: "pi.things", facet: thingsServer },
+		{ name: "pi.sessions", facet: sessionsServer },
 	],
 };
 
 /** A worker's plugins, by name. */
 const WORKER_PLUGINS: readonly Plugin[] = [
-	{ name: "p4.runner", facet: runnerWorker },
+	{ name: "pi.runner", facet: runnerWorker },
 	{ name: "p4-test-probe", facet: probeWorker },
 ];
 
@@ -151,7 +151,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 			codemode: { worker: undefined },
 			close: () => void closed.push(session),
 		});
-		const facets = [{ name: "p4.worker", facet: workerCoreFacet(runtime) }, ...WORKER_PLUGINS];
+		const facets = [{ name: "pi.worker", facet: workerCoreFacet(runtime) }, ...WORKER_PLUGINS];
 		workers.set(session, { host, store: workerStore, facets });
 		const [up, down] = memoryLinkPair();
 		host.connect(up, { principal: SERVER, trusted: true }, context);
@@ -191,7 +191,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 	const http = createHttp(server, { onError: (error) => errors.push({ kind: "http", error }) }, context);
 	let serverFacets: readonly Plugin[] = [
 		{ name: "chord.http", facet: http.facet },
-		{ name: "p4.server", facet: serverCoreFacet(runtime) },
+		{ name: "pi.server", facet: serverCoreFacet(runtime) },
 		...SERVER_PLUGINS,
 		...AGENTS[agents],
 	];

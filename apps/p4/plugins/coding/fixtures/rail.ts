@@ -44,18 +44,18 @@ export const RAIL = {
 /** The kinds the fixtures name. */
 export const KINDS = {
 	plain: Plain.name,
-	project: "p4.coding.project" as KindName,
+	project: "pi.coding.project" as KindName,
 	session: SessionWorkspace.name,
 	defaults: SessionDefaultsKind.name,
 	tools: CodingToolsKind.name,
 	notes: NotesKind.name,
-	provider: "p4.providers.anthropic" as KindName,
+	provider: "pi.providers.anthropic" as KindName,
 	agent: AgentKind.name,
 	board: "acme.boards.board" as KindName,
 } as const;
 
 /** The apps the fixtures name: the coding app and a board app. */
-export const APPS = { coding: "p4.coding.app" as ViewId, board: "acme.boards.app" as ViewId } as const;
+export const APPS = { coding: "pi.coding.app" as ViewId, board: "acme.boards.app" as ViewId } as const;
 
 /** A recorded call of the rail's (`RailActs`), by name and its first argument. */
 export type Call = { readonly act: keyof RailActs; readonly arg: unknown };
@@ -186,8 +186,8 @@ const Stub: ComponentType<object> = () => null;
 
 /** The coding plugin's own sections, as its web facet contributes them (their components stand-ins). */
 export const BUILT_IN_SECTIONS: readonly CodingRailSection[] = [
-	{ id: "p4.coding.active", order: 10, Section: Stub },
-	{ id: "p4.coding.places", title: messages.message("places"), order: 50, Section: Stub },
+	{ id: "pi.coding.active", order: 10, Section: Stub },
+	{ id: "pi.coding.places", title: messages.message("places"), order: 50, Section: Stub },
 ];
 
 /** A plugin's section, Pinned, between Active and Places. */
@@ -247,7 +247,7 @@ const ALL: LevelMay = { rename: true, move: true, hide: true, share: true };
 export function level(workspace: WorkspaceId, path: readonly WorkspaceId[], over: Partial<HeldLevel> = {}): HeldLevel {
 	return {
 		path,
-		kind: workspace === RAIL.pi ? ("p4.things.pi" as KindName) : KINDS.project,
+		kind: workspace === RAIL.pi ? ("pi.things.pi" as KindName) : KINDS.project,
 		name: workspace,
 		opensWith: null,
 		present: true,

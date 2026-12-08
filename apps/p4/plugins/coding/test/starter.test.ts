@@ -25,16 +25,16 @@ import { StarterStore, starterPass } from "../starter.ts";
 import { opensWithOf, starterOpensWith } from "./starter-coding.ts";
 
 /** The coding plugin's name. */
-const NAME = ids.plugin("p4.coding");
+const NAME = ids.plugin("pi.coding");
 
 /** The tools plugin: Pi's seeded coding tools are its kind. */
-const TOOLS = { name: "p4.tools", facet: toolsServer };
+const TOOLS = { name: "pi.tools", facet: toolsServer };
 
 /** The coding plugin's facet without its starter: its kind alone, as before the plugin first started in this Pi. */
 const KINDS_ONLY: Facet<P4Principal> = defineFacet((host) => serveProject(host));
 
 /** The coding app, as an Opens with names it. */
-const CODING: OpensWith = { kind: "app", app: ids.view("p4.coding.app") };
+const CODING: OpensWith = { kind: "app", app: ids.view("pi.coding.app") };
 
 let s: SessionsServer | undefined;
 
@@ -94,8 +94,8 @@ describe("Pi opening with the coding app", () => {
 
 	it("keeps another view or app a Pi in use opens with, the record written all the same", async () => {
 		for (const mine of [
-			{ kind: "view", view: ids.view("p4.notes.notes") },
-			{ kind: "app", app: ids.view("p4.admin.app") },
+			{ kind: "view", view: ids.view("pi.notes.notes") },
+			{ kind: "app", app: ids.view("pi.admin.app") },
 		] as const) {
 			const server = await serverWith(KINDS_ONLY);
 			await server.n.things.setOpensWith({ workspace: server.n.pi, opensWith: mine }, context);
@@ -136,11 +136,11 @@ describe("a fresh Pi's coding app on the page", { skip: BROWSER_SKIP }, () => {
 				const opener = viewport.phone ? "[data-place]" : "[data-switcher]";
 				await browser.wait(`document.querySelector(${JSON.stringify(opener)}) !== null`);
 				await browser.click(opener);
-				const entry = `[data-switcher-group="group:apps"] [data-switcher-app="p4.coding.app"]`;
+				const entry = `[data-switcher-group="group:apps"] [data-switcher-app="pi.coding.app"]`;
 				await browser.wait(`document.querySelector(${JSON.stringify(entry)}) !== null`);
 				await browser.click(entry);
 				await browser.wait(`document.querySelector("[data-coding-rail='${pi}']") !== null`);
-				assert.equal(await browser.evaluate("location.pathname + location.search"), "/?app=p4.coding.app");
+				assert.equal(await browser.evaluate("location.pathname + location.search"), "/?app=pi.coding.app");
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {

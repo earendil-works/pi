@@ -43,7 +43,7 @@ describe("the positions per entry", () => {
 		assert.deepEqual(one.get("b"), [350, 20], "one frame reads another's");
 		assert.deepEqual(two.get("a"), [800, 0], "another frame's write keeps the first frame's entry");
 		// Adaptation review round 1: a name in the space plugins share is the plugin's own (names.md).
-		assert.deepEqual([...storage.items.keys()], ["p4.chrome.scroll"], "the record under the chrome's name");
+		assert.deepEqual([...storage.items.keys()], ["pi.chrome.scroll"], "the record under the chrome's name");
 		assert.equal(one.get("c"), undefined);
 	});
 

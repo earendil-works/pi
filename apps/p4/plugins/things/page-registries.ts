@@ -1,9 +1,9 @@
 // The things plugin's page registries, the part of its web facet (`web.tsx`) that holds no component, so a Node test
-// loads it on a host of its own: the registries every kind's plugin contributes to (`p4.things.pages`,
-// each kind's page entry; `p4.things.workspace-pages`, each workspace kind's;
-// `p4.things.plugin-titles`, the add dialog's headings; `p4.things.interface-headings`
-// and `p4.things.interface-views`, each plugin's per interface; `p4.things.page-holds`,
-// the page's holds; `p4.things.apps`, every app; `p4.things.recommended`, what "+ New" puts first, by place kind), its
+// loads it on a host of its own: the registries every kind's plugin contributes to (`pi.things.pages`,
+// each kind's page entry; `pi.things.workspace-pages`, each workspace kind's;
+// `pi.things.plugin-titles`, the add dialog's headings; `pi.things.interface-headings`
+// and `pi.things.interface-views`, each plugin's per interface; `pi.things.page-holds`,
+// the page's holds; `pi.things.apps`, every app; `pi.things.recommended`, what "+ New" puts first, by place kind), its
 // own texts, its heading, the look of its workspace kinds (Pi and a plain workspace) and its recommendations.
 
 import { type FacetHost, type FacetSelf, type P4Principal, Translations } from "@earendil-works/p4/v1";

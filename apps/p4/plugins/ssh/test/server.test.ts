@@ -62,7 +62,7 @@ beforeEach(async () => {
 	dataDir = join(dir, "data");
 	await mkdir(dataDir, { mode: 0o700 });
 	const runtime: PluginFacet<P4Principal> = {
-		name: "p4.server",
+		name: "pi.server",
 		facet: defineFacet((host) =>
 			host.serve(ServerRuntime, {
 				// The things plugin reads the machine, Secrets and the ssh plugin the data directory.
@@ -72,8 +72,8 @@ beforeEach(async () => {
 	};
 	k = await kindServer({ name: sshPlugin.name, root: ROOT, server: sshServer }, SshHost, context, [
 		runtime,
-		{ name: "p4.secrets", facet: secretsServer },
-		{ name: "p4.environments", facet: environmentsServer },
+		{ name: "pi.secrets", facet: secretsServer },
+		{ name: "pi.environments", facet: environmentsServer },
 	]);
 	const vault = await k.host.get(OneThing, { kind: FileVaultKind.name }, context);
 	await until(vault.thing, (thing) => thing !== "", within("the file vault", context));

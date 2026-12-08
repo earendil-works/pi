@@ -322,7 +322,7 @@ export type WorkerPluginsReport =
 	| { readonly kind: "exited"; readonly incarnation: WorkerIncarnation };
 
 /** The server's process values (`ServerRuntime`), served by the base. */
-export const ServerRuntime = defineRegistry<never, ServerRuntime>("p4.server-runtime", { version: 1 });
+export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 1 });
 
 /**
  * A started session worker as the route gets it: the link to its host, and what to do when the route does not take that
@@ -389,7 +389,7 @@ export type WorkerState =
  * contribution is a misconfiguration: reported as a conflict naming both plugins, and not used (the first by plugin
  * name is). To change how workers run, contribute a wrap, never a second runner.
  */
-export const WorkerRunners = defineRegistry<WorkerRunner, WorkerRunner | undefined>("p4.worker-runners", {
+export const WorkerRunners = defineRegistry<WorkerRunner, WorkerRunner | undefined>("pi.worker-runners", {
 	version: 1,
 });
 
@@ -410,7 +410,7 @@ export type WorkerRunnerWrap = (inner: WorkerRunner) => WorkerRunner;
  * status's pids (`p4 stop`) and the apply's workers step use the composed runner.
  */
 export const WorkerRunnerWraps = defineRegistry<WorkerRunnerWrap, readonly WorkerRunnerWrap[]>(
-	"p4.worker-runner-wraps",
+	"pi.worker-runner-wraps",
 	{ version: 1 },
 );
 
@@ -422,7 +422,7 @@ export const WorkerRunnerWraps = defineRegistry<WorkerRunnerWrap, readonly Worke
 export type LinkOpenedHook = (request: HttpRequest, close: () => void) => (() => void) | undefined;
 
 /** The hooks on accepted links, every contribution called. */
-export const LinkOpened = defineRegistry<LinkOpenedHook, LinkOpenedHook>("p4.link-opened", { version: 1 });
+export const LinkOpened = defineRegistry<LinkOpenedHook, LinkOpenedHook>("pi.link-opened", { version: 1 });
 
 /**
  * Plain script a page runs while it holds no sign-in, where no plugin runs (the host bridge's, so the page's host
@@ -437,7 +437,7 @@ export type SignedOutPageScript = { readonly source: string };
  * The scripts of a page with no sign-in, in plugin order, composed into the body of the inline script the base puts
  * into every page's head (`src/server.ts`): once when the contributions change.
  */
-export const SignedOutPageScripts = defineRegistry<SignedOutPageScript, string>("p4.signed-out-page-scripts", {
+export const SignedOutPageScripts = defineRegistry<SignedOutPageScript, string>("pi.signed-out-page-scripts", {
 	version: 1,
 });
 
@@ -450,7 +450,7 @@ export const SignedOutPageScripts = defineRegistry<SignedOutPageScript, string>(
 export type ServerCommand = { readonly name: string; run(context: Context): Promise<JsonValue> };
 
 /** The server's commands by name: the first contribution of a name by plugin name; a second is reported. */
-export const ServerCommands = defineRegistry<ServerCommand, ReadonlyMap<string, ServerCommand>>("p4.server-commands", {
+export const ServerCommands = defineRegistry<ServerCommand, ReadonlyMap<string, ServerCommand>>("pi.server-commands", {
 	version: 1,
 });
 

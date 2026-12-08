@@ -2,7 +2,7 @@
 // machine kind's plugin, `test.box`), target §3 (`one`), §7: This device is made in Pi at the first
 // start, found again after a restart and fixed there: its last link can't be removed (`OneThing`); its status is
 // `ready` while its plugin serves it; who gets what (a person present and the owner Use, the agents Work, a share's
-// guest nothing); `@make:p4.environments.machine` offers every machine kind people may make, never This
+// guest nothing); `@make:pi.environments.machine` offers every machine kind people may make, never This
 // device; uninstalled, its holders wait and the interface's holders are refused `UNINSTALLED` (the things layer's
 // code), reinstalled it is back as it was.
 
@@ -43,7 +43,7 @@ const testNames = plugin("test");
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 /** The environments plugin's name. */
-const ENVIRONMENTS = "p4.environments";
+const ENVIRONMENTS = "pi.environments";
 
 /** The environments plugin as a test host loads it. */
 const PLUGIN = { name: ENVIRONMENTS, facet: environmentsServer };

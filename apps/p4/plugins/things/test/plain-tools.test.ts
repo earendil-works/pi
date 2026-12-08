@@ -75,7 +75,7 @@ describe("Plain's make", () => {
 		const [team, none] = [await place("Team"), await place("None")];
 		await store.setRole({ workspace: team, party: agents, role: "editor", source: by, by }, context);
 		const { workspace } = (await script(
-			`return await tools.p4__things__plain__make({ workspace: "${team}", name: "Docs" });`,
+			`return await tools.pi__things__plain__make({ workspace: "${team}", name: "Docs" });`,
 		)) as { workspace: WorkspaceId };
 		const line = (await store.workspaces.one.page({ workspace }, 1, context)).items[0]!;
 		const rows = await store.roles.at.page({ at: workspace }, 10, context);
@@ -85,14 +85,14 @@ describe("Plain's make", () => {
 		);
 		assert.deepEqual(
 			[
-				await script(`return await tools.p4__things__plain__make({ workspace: "${none}", name: "x" });`),
-				await script(`return await tools.p4__things__plain__make({ workspace: "${h.workspace}", name: "x" });`),
+				await script(`return await tools.pi__things__plain__make({ workspace: "${none}", name: "x" });`),
+				await script(`return await tools.pi__things__plain__make({ workspace: "${h.workspace}", name: "x" });`),
 			],
 			[
-				{ error: `Error: ${none} is no place you have a role in (p4__things__workspace__workspaces lists them)` },
+				{ error: `Error: ${none} is no place you have a role in (pi__things__workspace__workspaces lists them)` },
 				{
 					error:
-						`Error: you may not make p4__things__plain in ${h.workspace}: ${h.workspace} is a session, which ` +
+						`Error: you may not make pi__things__plain in ${h.workspace}: ${h.workspace} is a session, which ` +
 						`holds no workspaces`,
 				},
 			],
@@ -122,9 +122,9 @@ describe("Plain's make", () => {
 		assert.deepEqual(
 			[
 				await made(
-					`return await tools.p4__things__plain__make({ workspace: "${team}", name: "Secret", private: true });`,
+					`return await tools.pi__things__plain__make({ workspace: "${team}", name: "Secret", private: true });`,
 				),
-				await made(`return await tools.p4__things__plain__make({ workspace: "${team}", name: "Open" });`),
+				await made(`return await tools.pi__things__plain__make({ workspace: "${team}", name: "Open" });`),
 			],
 			[true, false],
 			"made Private in its make's commit when asked",

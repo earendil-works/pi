@@ -234,7 +234,7 @@ describe("the installed release", () => {
 			const copies = { history: 0, sheets: 0 };
 			for (const src of scripts) {
 				const code = await (await fetch(`http://127.0.0.1:${server.port}${src}`)).text();
-				copies.history += code.match(/["']p4\.history["']/g)?.length ?? 0;
+				copies.history += code.match(/["']pi\.history["']/g)?.length ?? 0;
 				copies.sheets += code.match(/["']p4sheet["']/g)?.length ?? 0;
 			}
 			assert.deepEqual(copies, { history: 1, sheets: 1 }, `each module once in ${scripts.join(", ")}`);

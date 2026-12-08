@@ -88,6 +88,7 @@ import {
 import { ApplyRecords } from "./apply-records.ts";
 import { Applying } from "./applying.ts";
 import { BaseRecords, type Bases, INSTALLED_BASES } from "./base-code.ts";
+import { mayServeCore } from "./core-names.ts";
 import { CurrentWorkers } from "./current-workers.ts";
 import { openDataDir, openPrivateStore, privateDirectory, takeStaged } from "./files.ts";
 import { WEB_ENTRY } from "./install.ts";
@@ -104,7 +105,8 @@ export type ServerOptions = {
 	readonly workRoot?: string;
 	/**
 	 * The plugin roots: p4's built-in one first (`required`: a plugin of it failing fails the start; `installed` in a
-	 * release: listed once, never watched: the app says which roots are installed, Chord infers nothing).
+	 * release: listed once, never watched: the app says which roots are installed, Chord infers nothing). A required
+	 * root's plugins are p4's own: only they serve `pi.` names (`core-names.ts`); the user's root is not required.
 	 */
 	readonly roots: readonly { readonly path: string; readonly required: boolean; readonly installed?: true }[];
 	/**
@@ -212,6 +214,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			// One person, one caller on every device.
 			principalKey: callerKey,
 			store,
+			// Staging runs inside the plugins' calls below, after `plugins` is made: its discovery names every plugin loaded.
+			mayServe: mayServeCore((name) => plugins.discovery.plugins.find((plugin) => plugin.name === name)),
 			onError: (error) => {
 				if (starting && error.kind === "activation_failed" && error.object === HttpListener.name) {
 					unheard.reject(listenFailed(listen, error.failure.error.cause));
@@ -397,9 +401,9 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			// Every page holds the caller's language choice (`LocaleChoice`) on the server: Chord's `startPage` follows it
 			// for the page's language. Without this facet each page load leaves a hold nobody serves (`unbound_long`).
 			{ name: "chord.locale.choice", facet: localeChoiceFacet<P4Principal>() },
-			{ name: "p4.page", facet: pageFacet(await pageAssets()) },
-			{ name: "p4.server", facet: serverCoreFacet(runtime) },
-			{ name: "p4.signed-in", facet: SIGNED_IN },
+			{ name: "pi.page", facet: pageFacet(await pageAssets()) },
+			{ name: "pi.server", facet: serverCoreFacet(runtime) },
+			{ name: "pi.signed-in", facet: SIGNED_IN },
 			...(options.facets ?? []),
 		];
 		const loaded = await plugins.load(host, { kind: "server", core, modules: SERVER_MODULES }, context);

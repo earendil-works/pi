@@ -13,8 +13,8 @@ import { BUILT_IN_MODEL_PROVIDERS, flowOf, SessionModels } from "../contract.ts"
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer, storedProvider } from "./server-world.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "p4.providers.anthropic")!;
-const PLUGIN = "p4.providers";
+const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
+const PLUGIN = "pi.providers";
 
 let s: ProvidersServer | undefined;
 

@@ -30,12 +30,12 @@ import { secretsPlugin } from "../plugin.ts";
 import secretsServer from "../server.ts";
 import { SECRET_KEY_BYTES } from "../vault-backends.ts";
 
-const SECRETS: PluginFacet<P4Principal> = { name: "p4.secrets", facet: secretsServer };
+const SECRETS: PluginFacet<P4Principal> = { name: "pi.secrets", facet: secretsServer };
 const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 
 function runtime(dataDir: () => string): PluginFacet<P4Principal> {
 	return {
-		name: "p4.server",
+		name: "pi.server",
 		facet: defineFacet((host) =>
 			host.serve(ServerRuntime, {
 				compose: () =>
@@ -112,13 +112,13 @@ describe("the secrets server facet", () => {
 			using database = new DatabaseSync(path, { readOnly: true });
 			const custody = database
 				.prepare(
-					"SELECT 1 FROM chord_documents WHERE owner = 'p4.secrets.encrypted-value-store' AND kind = 'p4.secrets.vault-custody'",
+					"SELECT 1 FROM chord_documents WHERE owner = 'pi.secrets.encrypted-value-store' AND kind = 'pi.secrets.vault-custody'",
 				)
 				.get();
 			if (custody === undefined) return;
 			gate.mock.restore();
 			assert.equal(
-				database.prepare('SELECT 1 FROM "p4.things.store:p4.things.things" WHERE kind = ?').get(FileVaultKind.name),
+				database.prepare('SELECT 1 FROM "pi.things.store:pi.things.things" WHERE kind = ?').get(FileVaultKind.name),
 				undefined,
 			);
 			database.exec(`VACUUM INTO '${crashed.replaceAll("'", "''")}'`);

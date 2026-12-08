@@ -1,5 +1,5 @@
 // The names the harness installs tools under (target §6, "Names"): each must be what a code-mode script calls, as it is
-// (a fixed point of pi-codemode's `toCodemodeIdentifier`: `p4__x__y__a-b` would alias `p4__x__y__a_b`); a tool behind
+// (a fixed point of pi-codemode's `toCodemodeIdentifier`: `pi__x__y__a-b` would alias `pi__x__y__a_b`); a tool behind
 // code mode that a part gives is named under its kind's or interface's agent form, one kebab-case verb after it; a
 // kind's tool (`thingTools`) gives a kebab-case verb, which the harness installs under the kind's agent form. Direct
 // tools (Durable's `read`, `bash`) and an always-installed extension's keep their names, checked by the first rule

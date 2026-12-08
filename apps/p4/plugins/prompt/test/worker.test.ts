@@ -34,7 +34,7 @@ let n: KindServer<typeof InstructionsKind>;
 let s1: WorkspaceId;
 
 beforeEach(async () => {
-	n = await kindServer({ name: "p4.prompt", root: ROOT, server: promptServer }, InstructionsKind, context);
+	n = await kindServer({ name: "pi.prompt", root: ROOT, server: promptServer }, InstructionsKind, context);
 	s1 = await n.workspace(S1);
 });
 
@@ -73,7 +73,7 @@ describe("the instructions kind's harness part", () => {
 		// One per place: Pi's, s1's and those of a workspace below s1, where s1's agents are Editors too (s1 stands in
 		// for a session: a plain workspace where its agents are Editors).
 		const inner = await n.things.makeWorkspace(
-			{ kind: ids.kind("p4.things.plain"), workspace: s1, name: "Inner", input: {}, by: BY },
+			{ kind: ids.kind("pi.things.plain"), workspace: s1, name: "Inner", input: {}, by: BY },
 			context,
 		);
 		const base = await n.thingIn(n.pi, "Base instructions", { text: "Run the tests first." });

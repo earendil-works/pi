@@ -62,7 +62,7 @@ import {
 let s: SessionsServer;
 
 beforeEach(async () => {
-	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS, { name: "p4.notes", facet: notesServer }]);
+	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS, { name: "pi.notes", facet: notesServer }]);
 });
 
 afterEach(() => s.close());
@@ -98,7 +98,7 @@ describe("making a session", () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		const [thing] = s.n.world.rows("things").filter((row) => row.thing === agent);
-		assert.deepEqual([thing?.kind, thing?.fixed], ["p4.sessions.agent", 1]);
+		assert.deepEqual([thing?.kind, thing?.fixed], ["pi.sessions.agent", 1]);
 		const links = s.n.world.rows("places").filter((row) => row.thing === agent);
 		assert.deepEqual(
 			links.map((row) => row.workspace),
@@ -150,7 +150,7 @@ describe("making a session", () => {
 		assert.deepEqual((await rowOf(await s.session("In Pi")))?.model, far);
 		const plain = (parent: WorkspaceId, name: string) =>
 			s.n.things.makeWorkspace(
-				{ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY },
+				{ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY },
 				context,
 			);
 		const project = await plain(s.n.pi, "Project");
@@ -471,7 +471,7 @@ describe("the defaults kind", () => {
 	it("sets only the fields given, in its commit: two at once both hold, each answering what it wrote", async () => {
 		const sessionDefaults = await piDefaults(FIRST_DEFAULTS);
 		const store = await s.n.host.get(DefaultsStore, {}, context);
-		const settings = "p4.things.settings" as ViewId;
+		const settings = "pi.things.settings" as ViewId;
 		const answers = await Promise.all([
 			store.setFields({ sessionDefaults, fields: { shared: false } }, context),
 			store.setFields({ sessionDefaults, fields: { opensWith: settings } }, context),

@@ -43,7 +43,7 @@ async function removedGuest() {
 describe("the sign-outs of removed persons", () => {
 	it("wait for the sign-in plugin's `SignOuts`, and end once it arrives", async () => {
 		const guest = await removedGuest();
-		assert.equal(w.runs("p4.things.sign-out"), 1);
+		assert.equal(w.runs("pi.things.sign-out"), 1);
 		const ended: string[] = [];
 		await w.reload(
 			PLUGIN,
@@ -51,7 +51,7 @@ describe("the sign-outs of removed persons", () => {
 			defineFacet((_host, self) => self.contribute(SignOuts, async (persons) => void ended.push(...persons))),
 		);
 		await eventually(
-			() => w.runs("p4.things.sign-out"),
+			() => w.runs("pi.things.sign-out"),
 			(count) => count === 0,
 		);
 		assert.deepEqual(ended, [guest]);
@@ -76,10 +76,10 @@ describe("the sign-outs of removed persons", () => {
 			() => reported.mock.calls.map((call) => String(call.arguments[0])).join("\n"),
 			(lines) => lines.includes("things: the sign-ins of removed persons"),
 		);
-		assert.equal(w.runs("p4.things.sign-out"), 1);
+		assert.equal(w.runs("pi.things.sign-out"), 1);
 		failing = false;
 		await eventually(
-			() => w.runs("p4.things.sign-out"),
+			() => w.runs("pi.things.sign-out"),
 			(count) => count === 0,
 		);
 		assert.deepEqual(ended, [guest]);

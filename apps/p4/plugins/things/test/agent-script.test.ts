@@ -64,10 +64,10 @@ async function script(code: string): Promise<string> {
 describe("a script with the agents' tools", () => {
 	it("looks, makes, adds and reads; the notebook the agents', none held; read again after a restart", async () => {
 		const text = await script(`
-			const before = await tools.p4__things__workspace__things({ kind: "p4__notes__notes" });
-			const { notebook } = await tools.p4__notes__notes__make({ name: "Plan" });
-			await tools.p4__notes__notes__add({ notebook, text: "1. rate-limit" });
-			const page = await tools.p4__notes__notes__read({ notebook });
+			const before = await tools.pi__things__workspace__things({ kind: "pi__notes__notes" });
+			const { notebook } = await tools.pi__notes__notes__make({ name: "Plan" });
+			await tools.pi__notes__notes__add({ notebook, text: "1. rate-limit" });
+			const page = await tools.pi__notes__notes__read({ notebook });
 			return { before: before.length, notebook, notes: page.rows.map((row) => row.text) };
 		`);
 		const result = JSON.parse(text.slice(text.indexOf("{")));
@@ -82,7 +82,7 @@ describe("a script with the agents' tools", () => {
 		assert.equal(held?.things.has(NotesKind.name), false, "notes are never held");
 		await h.restart(context);
 		assert.match(
-			await script(`return await tools.p4__notes__notes__read({ notebook: "${result.notebook}" });`),
+			await script(`return await tools.pi__notes__notes__read({ notebook: "${result.notebook}" });`),
 			/"text":"1\. rate-limit"/,
 		);
 	});
@@ -99,16 +99,16 @@ describe("a script with the agents' tools", () => {
 			return made.workspace;
 		}, context);
 		const text = await script(`
-			const made = await tools.p4__notes__notes__make({ workspace: "${elsewhere}", name: "x" })
+			const made = await tools.pi__notes__notes__make({ workspace: "${elsewhere}", name: "x" })
 				.catch((e) => e.message);
-			const read = await tools.p4__notes__notes__read({ notebook: "nothing" }).catch((e) => e.message);
+			const read = await tools.pi__notes__notes__read({ notebook: "nothing" }).catch((e) => e.message);
 			return { made, read };
 		`);
 		const { made, read } = JSON.parse(text.slice(text.indexOf("{")));
-		assert.equal(made, `${elsewhere} is no place you have a role in (p4__things__workspace__workspaces lists them)`);
+		assert.equal(made, `${elsewhere} is no place you have a role in (pi__things__workspace__workspaces lists them)`);
 		assert.match(
 			read,
-			/^nothing is no p4__notes__notes you can reach: it is gone, of another kind, or you have no role/,
+			/^nothing is no pi__notes__notes you can reach: it is gone, of another kind, or you have no role/,
 		);
 	});
 });

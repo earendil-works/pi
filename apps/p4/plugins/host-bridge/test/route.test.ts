@@ -84,7 +84,7 @@ describe("the page's route", { skip: BROWSER_SKIP }, () => {
 			await shell.frameWait(`document.querySelector("[data-switcher-home]") !== null`);
 			await shell.inFrame(`document.querySelector("[data-switcher-home]").click()`);
 			// Home names its app in place (the home app, a fresh Pi's default): a replace before Back.
-			await shell.frameWait(`location.pathname + location.search === "/?app=p4.home.app"`);
+			await shell.frameWait(`location.pathname + location.search === "/?app=pi.home.app"`);
 			await shell.inFrame("history.back()");
 			await shell.frameWait(`location.search === "?tab=1"`);
 			// A later move's report comes after any second report of these.
@@ -97,7 +97,7 @@ describe("the page's route", { skip: BROWSER_SKIP }, () => {
 				"/me replace",
 				"/me?tab=1 push",
 				"/ push",
-				"/?app=p4.home.app replace",
+				"/?app=pi.home.app replace",
 				"/me?tab=1 replace",
 				"/me?tab=2 push",
 			]);

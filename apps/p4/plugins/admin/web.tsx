@@ -1,4 +1,4 @@
-// The admin plugin's web facet: Super Admin, the global app `p4.admin.app` (target §21, "Super Admin"),
+// The admin plugin's web facet: Super Admin, the global app `pi.admin.app` (target §21, "Super Admin"),
 // and its texts. A plugin of its own, built only on `/v1` and `/v1/web` as any third party's app is: the proof that a
 // global app builds from the API alone. Home shows it while no other global app or install default is set.
 

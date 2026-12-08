@@ -9,7 +9,7 @@ import { type World, world } from "../../things/test/world.ts";
 import signInServer from "../server.ts";
 
 /** The sign-in plugin as a host loads it. */
-export const SIGN_IN: PluginFacet<P4Principal> = { name: "p4.sign-in", facet: signInServer };
+export const SIGN_IN: PluginFacet<P4Principal> = { name: "pi.sign-in", facet: signInServer };
 
 /** A world with the sign-in plugin: the sign-ins whose links the base was asked to close, in order. */
 export type SignInWorld = World & { readonly closed: SignInId[] };
@@ -27,7 +27,7 @@ export async function signInWorld(
 	const base = serverCoreFacet(runtime(closed, listening));
 	const w = await world(
 		context,
-		[{ name: "p4.server", facet: base }, { name: "p4.signed-in", facet: SIGNED_IN }, SIGN_IN, ...more],
+		[{ name: "pi.server", facet: base }, { name: "pi.signed-in", facet: SIGNED_IN }, SIGN_IN, ...more],
 		{ http: true, ...(at === undefined ? {} : { at }) },
 	);
 	return Object.assign(w, { closed });
@@ -58,7 +58,7 @@ export function request(
 	// A listener knows a request's `Host`; a Web request built here names it itself.
 	const headers = new Headers({ host: "127.0.0.1" });
 	if (token !== undefined && carried === "bearer") headers.set("authorization", `Bearer ${token}`);
-	if (token !== undefined && carried === "subprotocol") headers.set("sec-websocket-protocol", `p4, p4.token.${token}`);
+	if (token !== undefined && carried === "subprotocol") headers.set("sec-websocket-protocol", `p4, pi.token.${token}`);
 	if (body !== undefined) headers.set("content-type", "application/json");
 	return new Request(`http://127.0.0.1${path}`, {
 		method,

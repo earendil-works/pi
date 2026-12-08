@@ -11,7 +11,7 @@ import { type Context, createContextKey, withContextValue } from "@earendil-work
 import type { P4Principal } from "../../app.ts";
 
 /** The key under which a Durable context carries the session worker's host. */
-const ChordHostKey = createContextKey<Host<P4Principal>>("p4.chord-host");
+const ChordHostKey = createContextKey<Host<P4Principal>>("pi.chord-host");
 
 /** `context` carrying `host`, for `chord()` in every context derived from it (the harness's base context). */
 export function withChordHost(host: Host<P4Principal>, context: Context): Context {

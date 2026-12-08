@@ -99,11 +99,11 @@ export async function workerWorld(
 		}),
 	);
 	let facets: readonly PluginFacet<P4Principal>[] = [
-		{ name: "p4.worker", facet: base },
-		{ name: "p4.things", facet: thingsWorker },
+		{ name: "pi.worker", facet: base },
+		{ name: "pi.things", facet: thingsWorker },
 		HARNESS,
-		{ name: "p4.providers", facet: providersWorker },
-		{ name: "p4.test-model-provider", facet: fauxWorker },
+		{ name: "pi.providers", facet: providersWorker },
+		{ name: "pi.test-model-provider", facet: fauxWorker },
 		{ name: "test.session", facet: fixture },
 	];
 	const loaded = await host.load(facets, context);

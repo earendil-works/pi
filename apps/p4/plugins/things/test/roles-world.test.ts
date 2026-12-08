@@ -245,7 +245,7 @@ describe("through the store", () => {
 	}
 
 	const plain = (parent: WorkspaceId, name: string) =>
-		store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+		store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 	const make = (workspace: WorkspaceId, name: string, kind = Board.name) =>
 		store.make({ kind, workspace, name, input: {}, by: BY }, context);
 	const role = (

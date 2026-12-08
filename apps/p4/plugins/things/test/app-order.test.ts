@@ -48,19 +48,19 @@ const row = (id: string, kind: KindName, present = true): PathRow => ({
 	opensWith: null,
 });
 
-const CODING = app("p4.coding.app", ids.kind("p4.coding.coding"));
-const SECOND = app("other.coding", ids.kind("p4.coding.coding"));
+const CODING = app("pi.coding.app", ids.kind("pi.coding.coding"));
+const SECOND = app("other.coding", ids.kind("pi.coding.coding"));
 const NESTED = app("nested.app", ids.kind("nested.kind"));
-const ADMIN = app("p4.admin.app");
+const ADMIN = app("pi.admin.app");
 const LAUNCHER = app("test.launcher");
 const APPS = registered(ADMIN, CODING, SECOND, NESTED, LAUNCHER);
 
 /** Kim's path: Pi and Coding inert, a project, her session. */
 const PATH = [
-	row("pi", ids.kind("p4.things.pi"), false),
-	row("coding", ids.kind("p4.coding.coding"), false),
-	row("p3", ids.kind("p4.coding.project")),
-	row("s", ids.kind("p4.sessions.session")),
+	row("pi", ids.kind("pi.things.pi"), false),
+	row("coding", ids.kind("pi.coding.coding"), false),
+	row("p3", ids.kind("pi.coding.project")),
+	row("s", ids.kind("pi.sessions.session")),
 ];
 
 /** `at` with its Opens with naming the app `app` (`view`: naming a view instead). */
@@ -71,10 +71,10 @@ const opening = (at: PathRow, app: string, kind: "app" | "view" = "app"): PathRo
 
 const GLOBAL = app("global.app");
 const WITH_GLOBAL = registered(ADMIN, CODING, SECOND, NESTED, LAUNCHER, GLOBAL);
-const PI = ids.kind("p4.things.pi");
-const PLAIN = ids.kind("p4.things.plain");
-const PROJECT = ids.kind("p4.coding.project");
-const SESSION = ids.kind("p4.sessions.session");
+const PI = ids.kind("pi.things.pi");
+const PLAIN = ids.kind("pi.things.plain");
+const PROJECT = ids.kind("pi.coding.project");
+const SESSION = ids.kind("pi.sessions.session");
 
 /** What a pick names: an app with its root, `none` or `loading`. */
 function named(pick: ReturnType<typeof pickApp>): string {
@@ -83,14 +83,14 @@ function named(pick: ReturnType<typeof pickApp>): string {
 
 describe("which app draws a target", () => {
 	it("takes each step over the ones after it", () => {
-		assert.equal(named(pickApp({ kind: "app", app: ids.view("p4.admin.app") }, PATH, APPS)), "p4.admin.app@-");
-		assert.equal(named(pickApp({ kind: "view", view: ids.view("p4.notes.notes") }, PATH, APPS)), "none");
-		assert.equal(named(pickApp({ kind: "none" }, PATH, APPS)), "p4.coding.app@coding");
+		assert.equal(named(pickApp({ kind: "app", app: ids.view("pi.admin.app") }, PATH, APPS)), "pi.admin.app@-");
+		assert.equal(named(pickApp({ kind: "view", view: ids.view("pi.notes.notes") }, PATH, APPS)), "none");
+		assert.equal(named(pickApp({ kind: "none" }, PATH, APPS)), "pi.coding.app@coding");
 		assert.equal(
 			named(
 				pickApp(
 					{ kind: "none" },
-					[row("pi", ids.kind("p4.things.pi")), row("f", ids.kind("p4.things.plain"))],
+					[row("pi", ids.kind("pi.things.pi")), row("f", ids.kind("pi.things.plain"))],
 					APPS,
 				),
 			),
@@ -99,7 +99,7 @@ describe("which app draws a target", () => {
 	});
 
 	it("passes over an unregistered `?app=` as if absent", () => {
-		assert.equal(named(pickApp({ kind: "app", app: ids.view("gone.app") }, PATH, APPS)), "p4.coding.app@coding");
+		assert.equal(named(pickApp({ kind: "app", app: ids.view("gone.app") }, PATH, APPS)), "pi.coding.app@coding");
 	});
 
 	it("gives an anchored `?app=` the nearest row of its root kind, none when its kind isn't on the path", () => {
@@ -111,10 +111,10 @@ describe("which app draws a target", () => {
 		const nested = [
 			...PATH.slice(0, 3),
 			row("n", ids.kind("nested.kind"), false),
-			row("s", ids.kind("p4.sessions.session")),
+			row("s", ids.kind("pi.sessions.session")),
 		];
 		assert.equal(named(pickApp({ kind: "none" }, nested, APPS)), "nested.app@n");
-		assert.equal(named(pickApp({ kind: "none" }, PATH.slice(0, 2), APPS)), "p4.coding.app@coding");
+		assert.equal(named(pickApp({ kind: "none" }, PATH.slice(0, 2), APPS)), "pi.coding.app@coding");
 	});
 
 	it("an Opens with naming an app on the target, or on an ancestor (holding below), an inert one counting", () => {
@@ -125,7 +125,7 @@ describe("which app draws a target", () => {
 	});
 
 	it("on one row an Opens with naming an app wins over its kind's anchoring", () => {
-		const both = [row("pi", PI), opening(row("coding", ids.kind("p4.coding.coding")), "global.app")];
+		const both = [row("pi", PI), opening(row("coding", ids.kind("pi.coding.coding")), "global.app")];
 		assert.equal(named(pickApp({ kind: "none" }, both, WITH_GLOBAL)), "global.app@coding");
 	});
 
@@ -139,14 +139,14 @@ describe("which app draws a target", () => {
 	it("passes over an Opens with naming an unregistered app, and never draws by a view Opens with", () => {
 		const gone = [opening(row("pi", PI), "global.app"), opening(row("f", PLAIN), "gone.app"), row("s", SESSION)];
 		assert.equal(named(pickApp({ kind: "none" }, gone, WITH_GLOBAL)), "global.app@pi");
-		const view = [row("pi", PI), opening(row("f", PLAIN), "p4.notes.notes", "view")];
+		const view = [row("pi", PI), opening(row("f", PLAIN), "pi.notes.notes", "view")];
 		assert.equal(named(pickApp({ kind: "none" }, view, WITH_GLOBAL)), "none");
 	});
 
 	it("roots an app picked by Opens with at the top of the run naming it: a view passes, another app ends it", () => {
 		const run = [
 			opening(row("pi", PI), "global.app"),
-			opening(row("f", PLAIN), "p4.notes.notes", "view"),
+			opening(row("f", PLAIN), "pi.notes.notes", "view"),
 			opening(row("w", PROJECT), "global.app"),
 			row("s", SESSION),
 		];
@@ -168,12 +168,12 @@ describe("which app draws a target", () => {
 		);
 		const opened = [
 			row("pi", PI),
-			opening(row("coding", PLAIN), "p4.coding.app"),
-			row("n", ids.kind("p4.coding.coding")),
+			opening(row("coding", PLAIN), "pi.coding.app"),
+			row("n", ids.kind("pi.coding.coding")),
 		];
 		assert.equal(
-			named(pickApp({ kind: "app", app: ids.view("p4.coding.app") }, opened, WITH_GLOBAL)),
-			"p4.coding.app@n",
+			named(pickApp({ kind: "app", app: ids.view("pi.coding.app") }, opened, WITH_GLOBAL)),
+			"pi.coding.app@n",
 		);
 	});
 
@@ -191,10 +191,10 @@ describe("which app draws a target", () => {
 
 describe("which app draws home", () => {
 	it("takes `?app=`, then the install's default, then the first global app, each where registered", () => {
-		assert.equal(named(pickHomeApp("test.launcher", "p4.coding.app", APPS)), "test.launcher@-");
+		assert.equal(named(pickHomeApp("test.launcher", "pi.coding.app", APPS)), "test.launcher@-");
 		assert.equal(named(pickHomeApp(undefined, "test.launcher", APPS)), "test.launcher@-");
-		assert.equal(named(pickHomeApp("gone.app", "gone.too", APPS)), "p4.admin.app@-");
-		assert.equal(named(pickHomeApp(undefined, null, APPS)), "p4.admin.app@-");
+		assert.equal(named(pickHomeApp("gone.app", "gone.too", APPS)), "pi.admin.app@-");
+		assert.equal(named(pickHomeApp(undefined, null, APPS)), "pi.admin.app@-");
 		assert.equal(named(pickHomeApp(undefined, null, registered(CODING))), "none");
 	});
 

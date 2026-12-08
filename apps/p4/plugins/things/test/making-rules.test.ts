@@ -544,7 +544,7 @@ describe("a kind one per place (`onePerPlace`)", () => {
 
 	it("lists every one on the path, Pi's first and the nearest last; each hideable, all hidden by a quiet place", async () => {
 		const q = await store.makeWorkspace(
-			{ kind: ids.kind("p4.things.plain"), workspace: p, name: "Q", input: {}, by: BY },
+			{ kind: ids.kind("pi.things.plain"), workspace: p, name: "Q", input: {}, by: BY },
 			context,
 		);
 		const ones = [await guide(pi), await guide(p), await guide(q)];

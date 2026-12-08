@@ -110,15 +110,15 @@ describe("the rail model's sections and switches", () => {
 	it("keeps the registry's order; Places goes with the tree, its things switch with it", () => {
 		assert.deepEqual(
 			modelOf("pluginSection").sections.map((section) => section.id),
-			["p4.coding.active", PINNED.id, "p4.coding.places"],
+			["pi.coding.active", PINNED.id, "pi.coding.places"],
 		);
 		assert.deepEqual(
 			modelOf("treeHidden").sections.map((section) => section.id),
-			["p4.coding.active", PINNED.id],
+			["pi.coding.active", PINNED.id],
 		);
 		assert.deepEqual(
 			modelOf("treeHiddenAlone").sections.map((section) => section.id),
-			["p4.coding.active"],
+			["pi.coding.active"],
 		);
 		assert.deepEqual(modelOf("noSections").sections, []);
 	});
@@ -181,7 +181,7 @@ describe("the rail model's links under Opens with", () => {
 		assert.equal(coming.hrefOf(rowAt(coming, RAIL.pi, RAIL.experiments)), undefined);
 		// The tree hidden holds no level but the root: a plugin's row links as the rail knows it.
 		const hidden = railModelOf({ ...fixture.inputs, levels, switches: { showTree: false, showThings: false } });
-		assert.ok(hidden.hrefOf(experiments)?.endsWith("?app=p4.coding.app"));
+		assert.ok(hidden.hrefOf(experiments)?.endsWith("?app=pi.coding.app"));
 	});
 
 	// Astra, 4b round 1 recheck: a thing in a session the tree lists but never holds while folded waited for it.
@@ -249,20 +249,20 @@ describe("the rail model's links under Opens with", () => {
 			path: [RAIL.pi, RAIL.experiments, nested, "ws-deep" as WorkspaceId],
 			presence: { kind: "inert" },
 		};
-		assert.ok(inner.hrefOf(row)?.endsWith("?app=p4.coding.app"));
+		assert.ok(inner.hrefOf(row)?.endsWith("?app=pi.coding.app"));
 		assert.equal(inner.opensIn(row), undefined);
 	});
 
 	it("a place opening with a view, or naming an unregistered app, gives the coding app", () => {
 		for (const opensWith of [
-			{ kind: "view", view: "p4.notes.notes" },
+			{ kind: "view", view: "pi.notes.notes" },
 			{ kind: "app", app: "gone.app" },
 		] as const) {
 			const fixture = railFixtures.tree();
 			const levels = new Map(fixture.inputs.levels);
 			levels.set(RAIL.experiments, { ...levels.get(RAIL.experiments)!, opensWith: opensWith as never });
 			const other = railModelOf({ ...fixture.inputs, levels });
-			assert.ok(other.hrefOf(experiments)?.endsWith("?app=p4.coding.app"), JSON.stringify(opensWith));
+			assert.ok(other.hrefOf(experiments)?.endsWith("?app=pi.coding.app"), JSON.stringify(opensWith));
 			assert.equal(other.opensIn(experiments), undefined);
 		}
 	});
@@ -279,7 +279,7 @@ describe("the rail model's links under Opens with", () => {
 		const piBoard = new Map(fixture.inputs.levels);
 		piBoard.set(RAIL.pi, { ...piBoard.get(RAIL.pi)!, opensWith: { kind: "app", app: APPS.board } });
 		const below = railModelOf({ ...fixture.inputs, levels: piBoard, root: RAIL.project });
-		assert.ok(below.hrefOf(rowAt(below, RAIL.project, RAIL.fixDeploy))?.endsWith("?app=p4.coding.app"));
+		assert.ok(below.hrefOf(rowAt(below, RAIL.project, RAIL.fixDeploy))?.endsWith("?app=pi.coding.app"));
 	});
 
 	it("a thing the reader only manages opens its Settings face; one let in opens in the app", () => {
@@ -292,22 +292,22 @@ describe("the rail model's links under Opens with", () => {
 		if (open?.kind !== "ready") return;
 		assert.equal(
 			modelOf("things").hrefOf(open.here[1]!),
-			`/w/${RAIL.pi}/${RAIL.project}/t/${RAIL.plan}?app=p4.coding.app`,
+			`/w/${RAIL.pi}/${RAIL.project}/t/${RAIL.plan}?app=pi.coding.app`,
 		);
 	});
 });
 
 describe("the rail model's menus", () => {
 	const all = [
-		"p4.coding.open",
-		"p4.coding.new",
-		"p4.coding.settings",
-		"p4.coding.rename",
-		"p4.coding.copy-link",
-		"p4.coding.share",
-		"p4.coding.move",
-		"p4.coding.archive",
-		"p4.coding.remove",
+		"pi.coding.open",
+		"pi.coding.new",
+		"pi.coding.settings",
+		"pi.coding.rename",
+		"pi.coding.copy-link",
+		"pi.coding.share",
+		"pi.coding.move",
+		"pi.coding.archive",
+		"pi.coding.remove",
 	];
 
 	it("a place with every tick: every base item, by order", () => {
@@ -326,9 +326,9 @@ describe("the rail model's menus", () => {
 		levels.set(RAIL.pi, { ...levels.get(RAIL.pi)!, may: { rename: true, move: false, hide: true, share: true } });
 		const model = railModelOf({ ...fixture.inputs, levels });
 		assert.deepEqual(menuOf(model, rowAt(model, RAIL.pi, RAIL.project)), [
-			"p4.coding.open",
-			"p4.coding.settings",
-			"p4.coding.copy-link",
+			"pi.coding.open",
+			"pi.coding.settings",
+			"pi.coding.copy-link",
 		]);
 	});
 
@@ -342,14 +342,14 @@ describe("the rail model's menus", () => {
 		const held = level(RAIL.fixDeploy, [RAIL.pi, RAIL.project, RAIL.fixDeploy], { kind: KINDS.session, makes: [] });
 		const open = railModelOf({ ...fixture.inputs, menuLevels: new Map([[RAIL.fixDeploy, held]]) });
 		assert.deepEqual(menuOf(open, row), [
-			"p4.coding.open",
-			"p4.coding.settings",
-			"p4.coding.rename",
-			"p4.coding.copy-link",
-			"p4.coding.share",
-			"p4.coding.move",
-			"p4.coding.archive",
-			"p4.coding.remove",
+			"pi.coding.open",
+			"pi.coding.settings",
+			"pi.coding.rename",
+			"pi.coding.copy-link",
+			"pi.coding.share",
+			"pi.coding.move",
+			"pi.coding.archive",
+			"pi.coding.remove",
 		]);
 	});
 
@@ -358,17 +358,17 @@ describe("the rail model's menus", () => {
 		const root: RailRow = {
 			kind: "workspace",
 			workspace: RAIL.pi,
-			workspaceKind: "p4.things.pi" as never,
+			workspaceKind: "pi.things.pi" as never,
 			name: "Pi",
 			path: [RAIL.pi],
 			presence: { kind: "present", touchedAt: 0 as never, attention: "none", summary: null, marks: {} },
 		};
 		assert.deepEqual(menuOf(model, root), [
-			"p4.coding.open",
-			"p4.coding.new",
-			"p4.coding.settings",
-			"p4.coding.rename",
-			"p4.coding.copy-link",
+			"pi.coding.open",
+			"pi.coding.new",
+			"pi.coding.settings",
+			"pi.coding.rename",
+			"pi.coding.copy-link",
 		]);
 	});
 
@@ -393,7 +393,7 @@ describe("the rail model's menus", () => {
 		const row = before.here[1]!;
 		assert.equal(menuOf(railModelOf({ ...fixture.inputs, levels }), row), "loading");
 		const held = railModelOf({ ...fixture.inputs, levels, menuLevels: new Map([[RAIL.project, project]]) });
-		assert.ok(menuOf(held, row).includes("p4.coding.rename"));
+		assert.ok(menuOf(held, row).includes("pi.coding.rename"));
 	});
 
 	it("things: Rename, Share, Move, Remove living here; Hide from above, never on a shown override thing; Show on a hidden one", () => {
@@ -404,31 +404,31 @@ describe("the rail model's menus", () => {
 		const [anthropic, tools] = things.above;
 		const [hidden] = things.hidden;
 		assert.deepEqual(menuOf(model, plan!), [
-			"p4.coding.open",
-			"p4.coding.settings",
-			"p4.coding.rename",
-			"p4.coding.copy-link",
-			"p4.coding.share",
-			"p4.coding.move",
-			"p4.coding.remove",
+			"pi.coding.open",
+			"pi.coding.settings",
+			"pi.coding.rename",
+			"pi.coding.copy-link",
+			"pi.coding.share",
+			"pi.coding.move",
+			"pi.coding.remove",
 		]);
 		// A fixed one: no Move, no Remove.
 		assert.deepEqual(menuOf(model, defaults!), [
-			"p4.coding.open",
-			"p4.coding.settings",
-			"p4.coding.rename",
-			"p4.coding.copy-link",
-			"p4.coding.share",
+			"pi.coding.open",
+			"pi.coding.settings",
+			"pi.coding.rename",
+			"pi.coding.copy-link",
+			"pi.coding.share",
 		]);
 		assert.deepEqual(menuOf(model, anthropic!), [
-			"p4.coding.open",
-			"p4.coding.settings",
-			"p4.coding.copy-link",
-			"p4.coding.hide",
+			"pi.coding.open",
+			"pi.coding.settings",
+			"pi.coding.copy-link",
+			"pi.coding.hide",
 		]);
-		assert.deepEqual(menuOf(model, tools!), ["p4.coding.open", "p4.coding.settings", "p4.coding.copy-link"]);
+		assert.deepEqual(menuOf(model, tools!), ["pi.coding.open", "pi.coding.settings", "pi.coding.copy-link"]);
 		const show = model.menu(hidden!);
-		assert.equal(show.kind === "ready" && show.items.find((item) => item.id === "p4.coding.hide")?.title.key, "show");
+		assert.equal(show.kind === "ready" && show.items.find((item) => item.id === "pi.coding.hide")?.title.key, "show");
 	});
 
 	it("a thing the reader only manages is never moved, still removed", () => {
@@ -436,7 +436,7 @@ describe("the rail model's menus", () => {
 		const things = model.level(RAIL.project)!.things;
 		if (things?.kind !== "ready") assert.fail("things not ready");
 		const items = menuOf(model, things.here[0]!);
-		assert.ok(Array.isArray(items) && !items.includes("p4.coding.move") && items.includes("p4.coding.remove"));
+		assert.ok(Array.isArray(items) && !items.includes("pi.coding.move") && items.includes("pi.coding.remove"));
 	});
 
 	it("plugin items by order, the kind's own and those that apply, between the base's", () => {
@@ -448,7 +448,7 @@ describe("the rail model's menus", () => {
 		const open = railModelOf({ ...fixture.inputs, levels, menuLevels: new Map([[RAIL.fixDeploy, held]]) });
 		const items = menuOf(open, row);
 		assert.ok(Array.isArray(items));
-		assert.deepEqual(items.slice(3, 5), ["p4.coding.copy-link", SEND_TO_BOARD.id]);
+		assert.deepEqual(items.slice(3, 5), ["pi.coding.copy-link", SEND_TO_BOARD.id]);
 		assert.ok(!menuOf(open, rowAt(open, RAIL.pi, RAIL.project)).includes(SEND_TO_BOARD.id));
 	});
 
@@ -457,16 +457,16 @@ describe("the rail model's menus", () => {
 		const model = railModelOf(fixture.inputs);
 		const menu = model.menu(rowAt(model, RAIL.pi, RAIL.project));
 		if (menu.kind !== "ready") assert.fail("menu not ready");
-		const archive = menu.items.find((item) => item.id === "p4.coding.archive")!;
+		const archive = menu.items.find((item) => item.id === "pi.coding.archive")!;
 		assert.equal(archive.kind, "run");
 		if (archive.kind === "run") await archive.run(undefined as never);
-		const settings = menu.items.find((item) => item.id === "p4.coding.settings")!;
+		const settings = menu.items.find((item) => item.id === "pi.coding.settings")!;
 		if (settings.kind === "run") await settings.run(undefined as never);
 		assert.deepEqual(
 			fixture.calls.map((call) => call.act),
 			["archive", "navigate"],
 		);
-		assert.equal(fixture.calls[1]!.arg, `/w/${RAIL.pi}/${RAIL.project}/-/~settings?app=p4.coding.app`);
+		assert.equal(fixture.calls[1]!.arg, `/w/${RAIL.pi}/${RAIL.project}/-/~settings?app=pi.coding.app`);
 	});
 });
 
@@ -477,7 +477,7 @@ describe("the rail model's + New and ⚙", () => {
 		assert.equal(model.newIn(rowAt(model, RAIL.project, RAIL.fixDeploy)), false);
 		assert.equal(
 			model.settingsOf(rowAt(model, RAIL.pi, RAIL.project)),
-			`/w/${RAIL.pi}/${RAIL.project}/-/~settings?app=p4.coding.app`,
+			`/w/${RAIL.pi}/${RAIL.project}/-/~settings?app=pi.coding.app`,
 		);
 		assert.equal(model.settingsOf(rowAt(model, RAIL.project, RAIL.fixDeploy)), undefined);
 	});

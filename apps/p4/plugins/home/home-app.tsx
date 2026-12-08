@@ -3,7 +3,7 @@
 // `ImportLogins`), then the About Radius card; then every app the reader can
 // reach as tiles: the chrome's `AppTiles`, the app switcher's own entries, so new apps show up by themselves and the
 // set and order are the switcher's. Its piece is none (`appView` without `route`); it reads no path or focus: at home
-// both are empty, and named on a workspace (`?app=p4.home.app`) it draws the same launcher, its tiles
+// both are empty, and named on a workspace (`?app=pi.home.app`) it draws the same launcher, its tiles
 // keeping that path.
 
 import { Container, Heading, Stack } from "@earendil-works/elanor-react";

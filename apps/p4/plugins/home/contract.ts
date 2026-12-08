@@ -4,5 +4,5 @@
 
 import { homePlugin } from "./plugin.ts";
 
-/** The home app (`p4.home.app`), a global app drawing home as a launcher. */
+/** The home app (`pi.home.app`), a global app drawing home as a launcher. */
 export const HomeApp = homePlugin.app("app");

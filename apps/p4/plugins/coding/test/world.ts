@@ -98,7 +98,7 @@ export async function codingWorld(
 		page,
 		...made,
 		store: (write) => page.server.host.root(async (ctx) => write(await ctx.get(ThingsStore, {}), ctx), context),
-		at: (path) => pathTo(path, "?app=p4.coding.app"),
+		at: (path) => pathTo(path, "?app=pi.coding.app"),
 		close: () => page.close(context),
 	};
 }

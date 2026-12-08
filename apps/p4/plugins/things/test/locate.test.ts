@@ -47,7 +47,7 @@ const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 const managed = {
 	thing: ids.thing("t"),
-	kind: ids.kind("p4.notes.notes"),
+	kind: ids.kind("pi.notes.notes"),
 	implements: "",
 	name: "T",
 	view: null,
@@ -62,7 +62,7 @@ const managed = {
 };
 const step = {
 	workspace: ids.workspace("w"),
-	kind: ids.kind("p4.things.plain"),
+	kind: ids.kind("pi.things.plain"),
 	name: "W",
 	present: true,
 	opensWith: { kind: "app", app: ids.view("test.app") },
@@ -116,7 +116,7 @@ describe("Locate, served by the World", () => {
 	afterEach(() => w.close(context));
 
 	const plain = (parent: WorkspaceId, name: string) =>
-		store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+		store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 	const board = (workspace: WorkspaceId, name: string) =>
 		store.make({ kind: Board.name, workspace, name, input: {}, by: BY }, context);
 
@@ -672,7 +672,7 @@ describe("Locate, served by the World", () => {
 			return group;
 		});
 		const lab = await s.makeWorkspace(
-			{ kind: ids.kind("p4.things.plain"), workspace: root, name: "Lab", input: {}, by: BY },
+			{ kind: ids.kind("pi.things.plain"), workspace: root, name: "Lab", input: {}, by: BY },
 			context,
 		);
 		const agent: Party = { kind: "agent", session: sessionOf(lab) };
@@ -722,7 +722,7 @@ describe("Locate, served by the World", () => {
 		let leaf = root;
 		for (const name of ["Org", "Team", "Subteam", "Project"])
 			leaf = await s.makeWorkspace(
-				{ workspace: leaf, kind: ids.kind("p4.things.plain"), name, input: {}, by: BY },
+				{ workspace: leaf, kind: ids.kind("pi.things.plain"), name, input: {}, by: BY },
 				context,
 			);
 		const reader = (await s.machineOwner({}, context)).person;

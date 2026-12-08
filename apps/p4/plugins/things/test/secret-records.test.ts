@@ -30,7 +30,7 @@ async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] =
 	const secretRecords = await running.host.get(SecretRecords, {}, context);
 	const pi = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	const workspace = await things.makeWorkspace(
-		{ kind: ids.kind("p4.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
+		{ kind: ids.kind("pi.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
 		context,
 	);
 	const thing = await things.make({ kind: Board.name, workspace, name: "Thing", input: {}, by: BY }, context);

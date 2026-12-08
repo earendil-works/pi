@@ -44,7 +44,7 @@ import environmentsServer from "../server.ts";
 import { BoxConnects, connectedBoxes, TestBox } from "./test-machine.ts";
 
 /** The environments plugin as a test host loads it. */
-const ENVIRONMENTS = { name: "p4.environments", facet: environmentsServer };
+const ENVIRONMENTS = { name: "pi.environments", facet: environmentsServer };
 
 /** A plugin contributing a connector for a kind of its own, which a test reloads to change another kind's connector. */
 const OTHER_HOSTS = {

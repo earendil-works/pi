@@ -1,4 +1,4 @@
-// `p4.control.plugins` on the server (target §21): the owner's live view of plugins and Apply, admitted
+// `pi.control.plugins` on the server (target §21): the owner's live view of plugins and Apply, admitted
 // for the owner only (the things plugin's `admitOwner`). Each member follows a value the base keeps
 // (`ServerRuntime.plugins`), so nothing is copied per holder and nothing runs while nobody holds the object: it ends
 // with its last holder and detaches its observers. Its activation starts the bases' recording, so "restart needed"
@@ -7,7 +7,7 @@
 import { ControlPlugins, type FacetHost, type P4Principal } from "@earendil-works/p4/v1";
 import { admitOwner, ServerRuntime } from "@earendil-works/p4/v1/server";
 
-/** Serves `p4.control.plugins` on `host`. */
+/** Serves `pi.control.plugins` on `host`. */
 export function servePluginsObject(host: FacetHost<P4Principal>): void {
 	host.serve(
 		ControlPlugins,

@@ -37,10 +37,10 @@ import { messages } from "./messages.ts";
 import { APP, CodingApp } from "./plugin.ts";
 
 /** The coding plugin's Places section's id: the tree, which the tree switch hides. */
-export const PLACES_SECTION = "p4.coding.places";
+export const PLACES_SECTION = "pi.coding.places";
 
 /** The coding plugin's Active section's id. */
-const ACTIVE_SECTION = "p4.coding.active";
+const ACTIVE_SECTION = "pi.coding.active";
 
 /** The rail's two switches, stored per person on this device (`rail-switches.ts`). */
 export type RailSwitches = { readonly showTree: boolean; readonly showThings: boolean };
@@ -497,7 +497,7 @@ function menuOf(
 	if (href === undefined) return LOADING;
 	const ordered: Ordered[] = [];
 	ordered.push({
-		id: "p4.coding.open",
+		id: "pi.coding.open",
 		title: m("open"),
 		group: "open",
 		order: 10,
@@ -505,7 +505,7 @@ function menuOf(
 		run: async () => act.navigate(href),
 	});
 	ordered.push({
-		id: "p4.coding.copy-link",
+		id: "pi.coding.copy-link",
 		title: m("copyLink"),
 		group: "open",
 		order: 45,
@@ -521,7 +521,7 @@ function menuOf(
 		if (!isRoot && parent?.may === undefined) return LOADING;
 		if (own.makes.length > 0)
 			ordered.push({
-				id: "p4.coding.new",
+				id: "pi.coding.new",
 				title: m("newIn", row.name),
 				group: "open",
 				order: 20,
@@ -529,7 +529,7 @@ function menuOf(
 				dialog: { kind: "new", workspace: row.workspace },
 			});
 		ordered.push({
-			id: "p4.coding.settings",
+			id: "pi.coding.settings",
 			title: m("settings"),
 			group: "open",
 			order: 30,
@@ -538,7 +538,7 @@ function menuOf(
 		});
 		if (own.may.rename)
 			ordered.push({
-				id: "p4.coding.rename",
+				id: "pi.coding.rename",
 				title: m("rename"),
 				group: "change",
 				order: 40,
@@ -547,7 +547,7 @@ function menuOf(
 			});
 		if (!isRoot && own.may.share)
 			ordered.push({
-				id: "p4.coding.share",
+				id: "pi.coding.share",
 				title: m("share"),
 				group: "manage",
 				order: 91,
@@ -556,7 +556,7 @@ function menuOf(
 			});
 		if (!isRoot && parent!.may!.move) {
 			ordered.push({
-				id: "p4.coding.move",
+				id: "pi.coding.move",
 				title: m("move"),
 				group: "manage",
 				order: 92,
@@ -570,7 +570,7 @@ function menuOf(
 				},
 			});
 			ordered.push({
-				id: "p4.coding.archive",
+				id: "pi.coding.archive",
 				title: m("archive"),
 				group: "danger",
 				order: 93,
@@ -578,7 +578,7 @@ function menuOf(
 				run: (ctx) => act.archive(row, ctx),
 			});
 			ordered.push({
-				id: "p4.coding.remove",
+				id: "pi.coding.remove",
 				title: m("remove"),
 				group: "danger",
 				order: 99,
@@ -592,7 +592,7 @@ function menuOf(
 		const may = level.may;
 		const here = row.from === null;
 		ordered.push({
-			id: "p4.coding.settings",
+			id: "pi.coding.settings",
 			title: m("settings"),
 			group: "open",
 			order: 30,
@@ -604,7 +604,7 @@ function menuOf(
 		});
 		if (here && may.rename)
 			ordered.push({
-				id: "p4.coding.rename",
+				id: "pi.coding.rename",
 				title: m("rename"),
 				group: "change",
 				order: 40,
@@ -616,7 +616,7 @@ function menuOf(
 		if (override === undefined) return LOADING;
 		if (!here && may.hide && (row.hidden || !override))
 			ordered.push({
-				id: "p4.coding.hide",
+				id: "pi.coding.hide",
 				title: m(row.hidden ? "show" : "hide"),
 				group: "manage",
 				order: 90,
@@ -625,7 +625,7 @@ function menuOf(
 			});
 		if (here && may.share)
 			ordered.push({
-				id: "p4.coding.share",
+				id: "pi.coding.share",
 				title: m("share"),
 				group: "manage",
 				order: 91,
@@ -635,7 +635,7 @@ function menuOf(
 		// A thing the reader isn't let in on is never moved (it would escape a None row by its destination).
 		if (here && may.move && !row.fixed && row.letIn)
 			ordered.push({
-				id: "p4.coding.move",
+				id: "pi.coding.move",
 				title: m("move"),
 				group: "manage",
 				order: 92,
@@ -644,7 +644,7 @@ function menuOf(
 			});
 		if (here && may.move && !row.fixed)
 			ordered.push({
-				id: "p4.coding.remove",
+				id: "pi.coding.remove",
 				title: m("remove"),
 				group: "danger",
 				order: 99,

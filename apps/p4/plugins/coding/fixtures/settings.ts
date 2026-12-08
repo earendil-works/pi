@@ -46,8 +46,8 @@ export const SET = {
 export const SETTING_KINDS = {
 	defaults: SessionDefaultsKind.name,
 	tools: CodingToolsKind.name,
-	anthropic: "p4.providers.anthropic" as KindName,
-	openai: "p4.providers.openai" as KindName,
+	anthropic: "pi.providers.anthropic" as KindName,
+	openai: "pi.providers.openai" as KindName,
 	providers: ModelProviderV1.name,
 	machines: MachineV1.name,
 	instructions: InstructionsKind.name,
@@ -60,11 +60,11 @@ const Stub: ComponentType<object> = () => null;
 
 /** The sections: the built-ins', Instructions, and a plugin's Ports at the root only. */
 export const SECTIONS: readonly CodingSettingsSection[] = [
-	section("p4.sessions.defaults", 10, ["root", "place", "session"], { kind: "thing", name: SETTING_KINDS.defaults }),
-	section("p4.tools.tools", 20, ["root", "place", "session"], { kind: "thing", name: SETTING_KINDS.tools }),
-	section("p4.providers.providers", 30, ["root", "place"], { kind: "interface", name: SETTING_KINDS.providers }),
-	section("p4.environments.machines", 40, ["root", "place"], { kind: "interface", name: SETTING_KINDS.machines }),
-	section("p4.prompt.instructions", 50, ["root", "place", "session"], {
+	section("pi.sessions.defaults", 10, ["root", "place", "session"], { kind: "thing", name: SETTING_KINDS.defaults }),
+	section("pi.tools.tools", 20, ["root", "place", "session"], { kind: "thing", name: SETTING_KINDS.tools }),
+	section("pi.providers.providers", 30, ["root", "place"], { kind: "interface", name: SETTING_KINDS.providers }),
+	section("pi.environments.machines", 40, ["root", "place"], { kind: "interface", name: SETTING_KINDS.machines }),
+	section("pi.prompt.instructions", 50, ["root", "place", "session"], {
 		kind: "thing",
 		name: SETTING_KINDS.instructions,
 	}),

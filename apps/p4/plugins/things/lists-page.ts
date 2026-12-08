@@ -83,7 +83,7 @@ export type ListFrom = "here" | "above";
 
 /**
  * Which screen a paged list belongs to (its list object's `screen`): the history entry's by default (`useScreenId`); a
- * page-wide caller names a fixed one (`"p4.page"`), so its list is the page's and one hold serves it across
+ * page-wide caller names a fixed one (`"pi.page"`), so its list is the page's and one hold serves it across
  * navigations.
  */
 export type ListScreen = { readonly screen?: string };

@@ -73,7 +73,7 @@ function read() {
 
 function add() {
 	return defineTool({
-		name: "add", // its verb: installed as `p4__notes__notes__add`
+		name: "add", // its verb: installed as `pi__notes__notes__add`
 		description: `Adds a note to a notebook you may write (${NOTEBOOK_FROM}). Answers \`{ note }\`.`,
 		parameters: obj({ notebook: NotebookId, text: NoteText }),
 		structuredOutputSchema: obj({ note: NoteId }),
@@ -120,22 +120,22 @@ function add() {
   tool's `chord` scope) make as the agents through the place's `Workspace`; refusals say only what the agents can see:
   no role there (`noPlace`), the kind's own `make` ("making it needs Admin there (agents)", "people only: ask a
   person", "s1 is a session, which holds no workspaces"), and for a kind one per place "if one lives there already,
-  change that one (find it with p4__things__workspace__things; api("<kind>") lists its tools)". End every make tool's
+  change that one (find it with pi__things__workspace__things; api("<kind>") lists its tools)". End every make tool's
   description with `MAKER_NOTE` (the maker is Admin of what it makes), and say where a `workspace` comes from with
   `WORKSPACE_FROM`. `inEffectAt(here, workspace, Kind, ctx)` opens
   the one in effect at a place (an Override here's prefill: what the tool is not given comes from it, the kind's first
   values where none is).
 - **Arguments are parsed JSON:** one left out is absent, never `undefined`. A make passes its input on by rest-spread
   (`execute: async ({ workspace, name, ...input }) => …`); an Override here merges `{ ...from, ...given }`.
-- **No list tool:** the agent finds things with `p4__things__workspace__things` and places with `__workspaces`.
+- **No list tool:** the agent finds things with `pi__things__workspace__things` and places with `__workspaces`.
 - **Every id parameter says where it comes from**, once in each description (one constant per file keeps the wording):
 
   | Parameter | Source |
   |---|---|
-  | `workspace` (a make's place, `things`' place) | `p4__things__workspace__workspaces` (a row's `workspace`) |
-  | a thing's id (`notebook`, `defaults`, `codingTools`, `tally`) | `p4__things__workspace__things` (a row's `thing`) or a make's answer |
+  | `workspace` (a make's place, `things`' place) | `pi__things__workspace__workspaces` (a row's `workspace`) |
+  | a thing's id (`notebook`, `defaults`, `codingTools`, `tally`) | `pi__things__workspace__things` (a row's `thing`) or a make's answer |
   | a note's `note` | the kind's `__read` |
-  | `machine` (a project's) | a row's `thing` from `p4__things__workspace__things({ kind: "p4__environments__machine" })` |
+  | `machine` (a project's) | a row's `thing` from `pi__things__workspace__things({ kind: "pi__environments__machine" })` |
   | `under` (`workspaces`) | a row's `workspace` |
 
 ### A part (shaping)
@@ -210,12 +210,12 @@ with a note after it.
 ### Tools
 
 - **Names:** a kind's tool is named by its verb (kebab case) and installed under the kind's agent form
-  (`p4.notes.notes` reads `p4__notes__notes`, the tool `p4__notes__notes__add`; scripts may also write
-  `tools.p4.notes.notes.add(...)`). A part's own tools behind code mode carry their full name under the form
-  (`p4__providers__model_provider__models`); direct tools keep theirs; other always-installed tools are
+  (`pi.notes.notes` reads `pi__notes__notes`, the tool `pi__notes__notes__add`; scripts may also write
+  `tools.pi.notes.notes.add(...)`). A part's own tools behind code mode carry their full name under the form
+  (`pi__providers__model_provider__models`); direct tools keep theirs; other always-installed tools are
   `<noun>__<verb>` ([names.md](names.md)). A name that fails the harness's checks is left out and reported once; the
   first extension with a tool name keeps it. Many actions: one tool per verb, never a flag parameter.
-- **Ids** come from `p4__things__workspace__things`, `__workspaces` or a make's answer; each description names the
+- **Ids** come from `pi__things__workspace__things`, `__workspaces` or a make's answer; each description names the
   source of every id it takes (the table above).
 - **Values for scripts.** A tool behind code mode declares `structuredOutputSchema` and returns `structuredOutput`
   (`answered(value)` gives both; `HarnessTool`'s type requires the schema, not the value); `output` is the model's text.
@@ -297,8 +297,8 @@ run settings (`retry`, `compaction`, ...): each top-level field has one owner, a
 
 The harness installs Durable's code mode first, with `models: false` (models come only through the session's model
 providers) and no `tool_search`. Tools behind code mode are deferred: the `codemode` section lists each namespace in one
-line, the model looks up its tools with `api("p4__notes__notes")` and calls them from scripts
-(`await tools.p4__notes__notes__read({ notebook })`, or dotted, `tools.p4.notes.notes.read(...)`).
+line, the model looks up its tools with `api("pi__notes__notes")` and calls them from scripts
+(`await tools.pi__notes__notes__read({ notebook })`, or dotted, `tools.pi.notes.notes.read(...)`).
 Often only a description's first sentence shows (larger namespaces, search results), so write it to stand alone, and
 word errors so they say the fix (`invalid(...)`).
 
@@ -475,7 +475,7 @@ Paths under `apps/p4/plugins/`.
 
 ## Planned (target-api §6, §13)
 
-- `p4__things__workspace__request` (target §13, [ERNDL-1280 Inbox: requests](https://linear.app/earendil/issue/ERNDL-1280)) and `__ask_role` ([ERNDL-1551 Agents ask for a role](https://linear.app/earendil/issue/ERNDL-1551)) in the things plugin's namespace; the agent thing's `location_move`
+- `pi__things__workspace__request` (target §13, [ERNDL-1280 Inbox: requests](https://linear.app/earendil/issue/ERNDL-1280)) and `__ask_role` ([ERNDL-1551 Agents ask for a role](https://linear.app/earendil/issue/ERNDL-1551)) in the things plugin's namespace; the agent thing's `location_move`
   ([ERNDL-1417 location_move, the agent's tool to move its conversation](https://linear.app/earendil/issue/ERNDL-1417)).
   Once they land, `getThingWith`'s refusal names them as its fix (today "ask a person for a role there"), one place for
   every kind's tools.

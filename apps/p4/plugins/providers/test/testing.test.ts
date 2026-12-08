@@ -20,7 +20,7 @@ import { type ProvidersServer, providersServer } from "./server-world.ts";
 let s: ProvidersServer;
 
 beforeEach(async () => {
-	s = await providersServer([], [{ name: "p4.test-model-provider", facet: fauxServer }]);
+	s = await providersServer([], [{ name: "pi.test-model-provider", facet: fauxServer }]);
 });
 
 afterEach(() => s.close());
@@ -46,7 +46,7 @@ describe("testModelProvider", () => {
 					workspace: session,
 					depth: 0,
 					kind: FauxModelProvider.name,
-					implements: "p4.providers.model-provider",
+					implements: "pi.providers.model-provider",
 					ref,
 					granted: ref.granted,
 				} as unknown as InterfaceHeld<typeof ModelProviderV1>;

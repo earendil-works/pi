@@ -67,7 +67,7 @@ export const ModelProviderRow = obj({
 export type ModelProviderRow = Static<typeof ModelProviderRow>;
 
 /** This Pi's device id, which some providers' OAuth sign-ins send: made by the store at its first use. */
-export type DeviceId = Brand<string, "p4.providers.device">;
+export type DeviceId = Brand<string, "pi.providers.device">;
 export const DeviceId = str<DeviceId>();
 
 /** Provider metadata that may be updated while the row still selects the writer's Secrets token. */

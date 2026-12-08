@@ -40,15 +40,15 @@ import { messages } from "./messages.ts";
 import { backupPlugin } from "./plugin.ts";
 
 /** A backup target's own id: made when the owner chooses a target of another place (`store.ts`'s `setTarget`). */
-export type BackupTargetId = Brand<string, "p4.backup.target">;
+export type BackupTargetId = Brand<string, "pi.backup.target">;
 export const BackupTargetId = str<BackupTargetId>();
 
 /** A Pi server's device id, as its backup slots name it: made once per installation (`device.ts`). */
-export type DeviceId = Brand<string, "p4.backup.device">;
+export type DeviceId = Brand<string, "pi.backup.device">;
 export const DeviceId = str<DeviceId>();
 
 /** An upload's id, a slot's body under way: made by `begin` (`uploads.ts`). */
-export type UploadId = Brand<string, "p4.backup.upload">;
+export type UploadId = Brand<string, "pi.backup.upload">;
 export const UploadId = str<UploadId>();
 
 /**
@@ -221,7 +221,7 @@ export type Begun = Static<typeof Begun>;
  * A copy's id: a session continued on two Pis diverges, and the one finding the target's history is not its own uploads
  * its whole store as a copy, under the name `<session>.<copy>` (`copyName`), like a conflicted copy.
  */
-export type CopyId = Brand<string, "p4.backup.copy">;
+export type CopyId = Brand<string, "pi.backup.copy">;
 export const CopyId = str<CopyId>({ pattern: "^[0-9a-f]{8}$" });
 
 /** Where a copy came from, as the target keeps it in the copy's metadata. */

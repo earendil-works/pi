@@ -50,7 +50,7 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 			const inner = await w.store((store, ctx) =>
 				store.makeWorkspace(
 					{
-						kind: ids.kind("p4.things.plain"),
+						kind: ids.kind("pi.things.plain"),
 						workspace: w.team,
 						name: "Inner",
 						input: {},
@@ -236,23 +236,23 @@ describe("what the Settings view holds (counted from the frames the page sends)"
 			await w.probe("settings");
 			await w.shows(`[data-things-section="share"] [data-things-share-ready]`);
 			await w.shows("[data-things-what-is-here]");
-			const holds = (await w.holds()).filter(({ contract }) => contract.startsWith("p4.things."));
+			const holds = (await w.holds()).filter(({ contract }) => contract.startsWith("pi.things."));
 			const named = holds.map(({ contract, params }) => `${contract} ${params}`);
 			assert.equal(new Set(named).size, named.length, `no object held twice: ${named.join(" | ")}`);
 			const contracts = holds.map(({ contract }) => contract).sort();
 			assert.deepEqual(contracts, [
 				// What is here's parts tell override and one-per-place kinds from the rest by the kinds view.
-				"p4.things.kinds",
+				"pi.things.kinds",
 				// General's Opens with reads the path's rows ("As above"); Applies here's things' parts wait for their
 				// disclosures.
-				"p4.things.locate",
+				"pi.things.locate",
 				// What is here's one listing: Here, Applies here and From above are its parts.
-				"p4.things.managed-things-list",
+				"pi.things.managed-things-list",
 				// Share's people (a reader without Share holds nothing else of it).
-				"p4.things.share-list",
+				"pi.things.share-list",
 				// The workspace itself, and its parent (General's archive is its parent's method).
-				"p4.things.workspace",
-				"p4.things.workspace",
+				"pi.things.workspace",
+				"pi.things.workspace",
 			]);
 		} finally {
 			await w.close();
@@ -274,7 +274,7 @@ describe("what the Settings view holds (counted from the frames the page sends)"
 				async () => (await lists()).map(({ contract }) => contract),
 				(contracts) => contracts.length === 1,
 			);
-			assert.deepEqual(opened, ["p4.things.managed-things-list"]);
+			assert.deepEqual(opened, ["pi.things.managed-things-list"]);
 		} finally {
 			await w.close();
 		}

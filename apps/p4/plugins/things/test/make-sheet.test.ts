@@ -16,8 +16,8 @@ import { eventually } from "../../../test/until.ts";
 import { BY } from "./kind-server.ts";
 import { gatedFrames, gateFrames, heldFrames, type PageWorld, pageWorld, releaseFrames } from "./page-world.ts";
 
-const NOTES = "p4.notes.notes";
-const PLAIN = "p4.things.plain";
+const NOTES = "pi.notes.notes";
+const PLAIN = "pi.things.plain";
 
 /** Session defaults made in `workspace` (Team unless named) as the store (`name`). */
 function makeDefaults(w: PageWorld, name: string, workspace: WorkspaceId = w.team) {
@@ -90,7 +90,7 @@ describe("the add sheet makes once", { skip: BROWSER_SKIP }, () => {
 						: `[data-things-new-pick="${PLAIN}"]`,
 				);
 				await w.shows("[data-things-plain-make-go]:not([disabled])");
-				await gateFrames(w.page, "p4.things.locate");
+				await gateFrames(w.page, "pi.things.locate");
 				try {
 					await browser.click("[data-things-plain-make-go]");
 					await gatedFrames(w.page);
@@ -123,7 +123,7 @@ describe("an override kind's offer", { skip: BROWSER_SKIP }, () => {
 				await w.recordFrames();
 				await w.probe("new", { w: inner });
 				await w.shows("[data-things-new]");
-				await gateFrames(w.page, "p4.things.things-list");
+				await gateFrames(w.page, "pi.things.things-list");
 				try {
 					await browser.click("[data-things-new]");
 					await gatedFrames(w.page);
@@ -287,7 +287,7 @@ describe("+ New's list", { skip: BROWSER_SKIP }, () => {
 			await w.recordFrames();
 			await w.probe("new");
 			await w.shows("[data-things-new]");
-			await gateFrames(w.page, "p4.things.things-list");
+			await gateFrames(w.page, "pi.things.things-list");
 			try {
 				await browser.click("[data-things-new]");
 				await gatedFrames(w.page);

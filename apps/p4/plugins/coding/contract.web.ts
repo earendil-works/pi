@@ -50,7 +50,7 @@ export type RailRow =
  * section holds through `useHeld` stays held while the drawer is closed and reopens with nothing sent.
  */
 export type CodingRailSection = {
-	/** Its id: `<plugin>.<name>` (`p4.coding.active`, `p4.coding.places`, `acme.pins.pinned`). */
+	/** Its id: `<plugin>.<name>` (`pi.coding.active`, `pi.coding.places`, `acme.pins.pinned`). */
 	readonly id: string;
 	/** Its heading; none: no heading. */
 	readonly title?: MessageData;
@@ -111,7 +111,7 @@ export type SectionKind = { readonly kind: "thing" | "interface"; readonly name:
 
 /** A section of the coding app's settings sheet. */
 export type CodingSettingsSection = {
-	/** Its id: `<plugin>.<name>` (`p4.sessions.defaults`, `acme.ports.ports`); the route names it. */
+	/** Its id: `<plugin>.<name>` (`pi.sessions.defaults`, `acme.ports.ports`); the route names it. */
 	readonly id: string;
 	readonly title: MessageData;
 	/** The line under the title ("What new sessions here start with."). */
@@ -144,7 +144,7 @@ export const CodingSettings = codingPlugin.registry<readonly CodingSettingsSecti
 );
 
 /** The coding app's web maker: its component tokens. */
-const codingWeb = plugin("p4.coding");
+const codingWeb = plugin("pi.coding");
 
 /** The rail: the sections its model gives, the switches, "+ New" at its root; desktop sidebar or phone drawer. */
 export const RailView = codingWeb.component<{ readonly model: RailModel }>("rail-view");

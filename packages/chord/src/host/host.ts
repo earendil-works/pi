@@ -165,6 +165,12 @@ export type HostOptions<P extends Principal = Principal, R extends JsonValue = J
 	 * One open host per store. A `storage_failed` of the store is reported once and closes the host.
 	 */
 	readonly store?: Store;
+	/**
+	 * Whether plugin `plugin` may serve the type or registry `name`: an app's claim on part of the name space (its
+	 * prefix kept for its own plugins). Staging refuses a plugin serving a name it may not, as it refuses one serving a
+	 * name twice. Called once per served name at each staging. Every name by default.
+	 */
+	readonly mayServe?: (plugin: string, name: string) => boolean;
 };
 
 /** The span attributes recorded for a principal (`HostOptions.principalAttributes`): none, its key, or more. */
@@ -629,6 +635,7 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 	readonly #counting: TelemetrySpan | undefined;
 	readonly #activity: Activity;
 	readonly #principalKey: PrincipalKeyFunction<P> | undefined;
+	readonly #mayServe: ((plugin: string, name: string) => boolean) | undefined;
 	readonly #principalAttributes: PrincipalAttributes<P> | undefined;
 	readonly #revocationKeys: RevocationKeys;
 	/** The presence list of each type someone asked about (`references`), by type name. */
@@ -686,6 +693,7 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 		this.address = options.address;
 		this.principal = options.principal;
 		this.#principalKey = options.principalKey;
+		this.#mayServe = options.mayServe;
 		this.#principalAttributes = options.principalAttributes;
 		this.#onError = options.onError;
 		this.telemetry = options.telemetry ?? NOOP_TELEMETRY_CONTEXT;
@@ -1117,6 +1125,7 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 			address: this.address,
 			references: references as StagingHost["references"],
 			principalKey: (principal, context) => this.principalKeyOf(principal, context),
+			mayServe: this.#mayServe,
 		};
 	}
 

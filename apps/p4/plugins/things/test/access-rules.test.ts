@@ -38,7 +38,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 
 const board = (workspace: WorkspaceId, name: string) =>
 	store.make({ kind: Board.name, workspace, name, input: {}, by: BY }, context);
@@ -103,7 +103,7 @@ describe("a checked write decides the caller's permission before its target", ()
 				() =>
 					store.makeWorkspace(
 						{
-							kind: ids.kind("p4.things.plain"),
+							kind: ids.kind("pi.things.plain"),
 							workspace: ids.workspace("missing"),
 							name: "x",
 							input: {},

@@ -62,6 +62,7 @@ import { serveHolding } from "../../../plugins/sessions/holding.ts";
 import { sessionTools } from "../../../plugins/sessions/tools.ts";
 import thingsWorker from "../../../plugins/things/worker.ts";
 import { callerKey, type P4Principal, SERVER, workerPrincipal } from "../../app.ts";
+import { mayServeCore } from "../../core-names.ts";
 import { openPrivateStore, privateDirectory } from "../../files.ts";
 import { IDLE_MS } from "../../server.ts";
 import { WORKER_MODULES, workerCoreFacet, workerRuntime } from "../../worker.ts";
@@ -437,6 +438,8 @@ async function startWorker(
 		principal: workerPrincipal(session),
 		principalKey: callerKey,
 		store,
+		// As a session's worker judges its scripts (`worker.ts`).
+		mayServe: mayServeCore((name) => scripts.find((script) => script.plugin.name === name)?.plugin),
 		onError: (error) => errors.push(error),
 	});
 	let stopped: Promise<void> | undefined;
@@ -469,10 +472,10 @@ async function startWorker(
 			{
 				kind: "worker",
 				core: [
-					{ name: "p4.worker", facet: workerCoreFacet(runtime) },
-					{ name: "p4.things", facet: thingsWorker },
-					{ name: "p4.harness", facet: harnessWorker },
-					{ name: "p4.test-harness", facet: fixture },
+					{ name: "pi.worker", facet: workerCoreFacet(runtime) },
+					{ name: "pi.things", facet: thingsWorker },
+					{ name: "pi.harness", facet: harnessWorker },
+					{ name: "pi.test-harness", facet: fixture },
 				],
 				scripts,
 				modules: WORKER_MODULES,

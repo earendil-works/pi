@@ -31,7 +31,7 @@ exceptions were two renames of every built-in name in place, each deploy startin
 names): [ERNDL-1539 Names: every declared name is `<package>.<name>`, checked at
 registration](https://linear.app/earendil/issue/ERNDL-1539) (`notes.notes` to `@earendil-works/p4-notes.notes`) and
 [ERNDL-1542 Plain plugin names and Chord's plugin layout (several plugins per repo, shared
-package.json)](https://linear.app/earendil/issue/ERNDL-1542) (to `p4.notes.notes`; [target-api.md](target-api.md) §2
+package.json)](https://linear.app/earendil/issue/ERNDL-1542) (to `pi.notes.notes`; [target-api.md](target-api.md) §2
 "Names", §23). Since then every stored change bumps its version again.
 
 ## A table: `evolveTable`
@@ -126,7 +126,7 @@ migrates no note, and a table changed beside it still needs `evolveTable`.
 
 Write rows with the old definition, close the store, open it with the new code, and read them back. Here notes'
 version 2 adds `pinned` (`evolveTable(RowsV1, (t) => t.add("pinned", bool({ default: false })))`); this one
-type-checks and passes (on main, the things store's `p4.things.invites` version 2 has one:
+type-checks and passes (on main, the things store's `pi.things.invites` version 2 has one:
 `plugins/things/test/people.test.ts`, "an old store's invite links"):
 
 ```ts

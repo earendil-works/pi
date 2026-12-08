@@ -3,7 +3,7 @@
 // dialog, and `useThing`/`useWorkspace` hold one thing or workspace by id. A kind's views and its Settings part get the
 // live reference as the person (`ThingViewProps`): `thingPage` holds it and draws loading and denied itself, so a view
 // always has a held reference. Every call of a facet's setup goes into the facet's one contribution to
-// `p4.things.pages` (the collector, target §19); the first by plugin name wins a kind, a second is
+// `pi.things.pages` (the collector, target §19); the first by plugin name wins a kind, a second is
 // reported. Tokens, data and hooks: the base bundle carries this file through `/v1/web`.
 
 import {
@@ -115,7 +115,7 @@ export type SettingsPartTarget = ThingTarget & { readonly readOnly: boolean };
 export type HostedThingProps = ThingTarget & { readonly route: ViewRoute<unknown> };
 
 /**
- * A kind's page entry as `p4.things.pages` holds it: the kind's data with its version chain (what a
+ * A kind's page entry as `pi.things.pages` holds it: the kind's data with its version chain (what a
  * holder through an interface selects a binding from), its contract and, where it gives a look, its title, icon, views
  * and Settings (holding the thing themselves) with what each view's hold follows (`follows`, by view id), and its make
  * step.
@@ -410,7 +410,7 @@ export type OwnView =
 	| { readonly kind: "own"; readonly entry: WorkspaceEntry }
 	| { readonly kind: "named"; readonly view: ViewId };
 
-/** A workspace kind's page entry as `p4.things.workspace-pages` holds it. */
+/** A workspace kind's page entry as `pi.things.workspace-pages` holds it. */
 export type WorkspacePage = {
 	readonly kind: KindName;
 	readonly title: MessageData;
@@ -525,7 +525,7 @@ type InterfaceViewList<I extends ThingInterface, Rs extends readonly unknown[]> 
 };
 
 /**
- * A plugin's interface-wide views as `p4.things.interface-views` holds them: the interface version they
+ * A plugin's interface-wide views as `pi.things.interface-views` holds them: the interface version they
  * were built for, each view holding the thing as that interface (`useThingAs`) for its component.
  */
 export type InterfaceViewSet = {

@@ -1,7 +1,7 @@
-// The maker of the ssh plugin's names (target §2, "Names"): each is `p4.ssh.<short>`.
+// The maker of the ssh plugin's names (target §2, "Names"): each is `pi.ssh.<short>`.
 // A module of its own that imports nothing of the plugin's, so every file declaring a name imports it without a cycle.
 
 import { plugin } from "@earendil-works/p4/v1";
 
 /** The maker of the plugin's names. */
-export const sshPlugin = plugin("p4.ssh");
+export const sshPlugin = plugin("pi.ssh");

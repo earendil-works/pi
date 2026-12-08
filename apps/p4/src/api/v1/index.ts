@@ -30,7 +30,7 @@ import { SessionId } from "./ids.ts";
 
 // Chord's root, less its definers of names (`local`, `remote`, `defineRegistry`, `defineTable`, `defineDocument`,
 // `defineJob`, `defineMessages`, `defineColumns`, `hostKind`): a plugin names what it declares through `plugin()`
-// ("Names", target §2); the base declares its own `p4.` names with Chord's definers directly. `defineFacet` is this
+// ("Names", target §2); the base declares its own `pi.` names with Chord's definers directly. `defineFacet` is this
 // module's own, `RunState` the sessions plugin's.
 export {
 	type AcceptsTable,

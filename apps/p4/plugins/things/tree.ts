@@ -138,7 +138,7 @@ export class TreeWrites {
 	}
 
 	/**
-	 * Pi, the root workspace, unless it exists: its line (workspace kind `p4.things.pi`), by the plugin. Answers Pi's id
+	 * Pi, the root workspace, unless it exists: its line (workspace kind `pi.things.pi`), by the plugin. Answers Pi's id
 	 * (a query in the same write would not see the new line).
 	 */
 	async ensurePi(tx: Tx): Promise<WorkspaceId> {

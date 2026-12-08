@@ -10,7 +10,7 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { Project } from "../../coding/contract.ts";
 import { byPlace, type RecommendedEntry, recommendedAt } from "../recommended.ts";
 
-const CODING = ids.view("p4.coding.app");
+const CODING = ids.view("pi.coding.app");
 const OTHER = ids.view("acme.boards.app");
 
 /** The built-ins' contributions in plugin order (coding < notes < sessions < things), as their facets give them. */

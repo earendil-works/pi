@@ -35,7 +35,7 @@ beforeEach(async () => {
 	store = await w.host.get(ThingsStore, {}, context);
 	pi = (await store.workspaces.children.page({ parent: ids.workspace("") }, 1, context)).items[0]!.workspace;
 	family = await store.makeWorkspace(
-		{ kind: ids.kind("p4.things.plain"), workspace: pi, name: "Family", input: {}, by: BY },
+		{ kind: ids.kind("pi.things.plain"), workspace: pi, name: "Family", input: {}, by: BY },
 		context,
 	);
 	anna = await store.createPerson({ name: "Anna", madeBy: BY }, context);
@@ -47,7 +47,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 /** A trigger failing every new sign-in's row: a sign-in that can't be issued (a full disk, say). */
-const FAIL_SIGN_INS = `CREATE TRIGGER fail_sign_ins BEFORE INSERT ON "p4.sign-in.sign-ins:p4.sign-in.sign-ins"
+const FAIL_SIGN_INS = `CREATE TRIGGER fail_sign_ins BEFORE INSERT ON "pi.sign-in.sign-ins:pi.sign-in.sign-ins"
 	BEGIN SELECT RAISE(ABORT, 'no sign-in'); END`;
 
 /** A one-use member link into Family, made by Anna with the note "for Leo": its token. */
@@ -277,7 +277,7 @@ describe("redeeming through the provider", () => {
 		const database = new DatabaseSync(w.path);
 		try {
 			database.exec(
-				`CREATE TRIGGER fail_spend BEFORE DELETE ON "p4.things.store:p4.things.invites"
+				`CREATE TRIGGER fail_spend BEFORE DELETE ON "pi.things.store:pi.things.invites"
 				BEGIN SELECT RAISE(ABORT, 'no spend'); END`,
 			);
 			assert.equal(
@@ -372,7 +372,7 @@ describe("a link to one thing", () => {
 		assert.equal(await opened(link), `/w/${pi}/${family}/t/${plan}`);
 		// Made from a workspace below the thing's home: it opens at the home all the same.
 		const kids = await store.makeWorkspace(
-			{ kind: ids.kind("p4.things.plain"), workspace: family, name: "Kids", input: {}, by: BY },
+			{ kind: ids.kind("pi.things.plain"), workspace: family, name: "Kids", input: {}, by: BY },
 			context,
 		);
 		const below = await store.createInvite({ workspace: kids, target: plan, role: "viewer", uses: 3, by }, context);

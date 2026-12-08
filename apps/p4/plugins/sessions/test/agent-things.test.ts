@@ -32,16 +32,16 @@ describe("AgentThings", () => {
 					within("the device", ctx),
 				);
 				const device = local.find(({ kind }) => kind === Local.name)!;
-				const defaults = local.find(({ kind }) => kind === "p4.sessions.defaults")!;
+				const defaults = local.find(({ kind }) => kind === "pi.sessions.defaults")!;
 				// Pi's (depth 1, by id), then the session's own agent thing (depth 0).
 				assert.deepEqual(
 					local.map(({ thing, kind, implements: face, depth }) => [thing, kind, face, depth]),
 					[
 						...[
 							[device.thing, Local.name, Device.name, 1],
-							[defaults.thing, "p4.sessions.defaults", "", 1],
+							[defaults.thing, "pi.sessions.defaults", "", 1],
 						].sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
-						[agent, "p4.sessions.agent", "", 0],
+						[agent, "pi.sessions.agent", "", 0],
 					],
 				);
 				// Hidden in the session: the device is no longer there for its agents.

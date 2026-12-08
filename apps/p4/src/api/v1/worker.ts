@@ -221,11 +221,11 @@ export type WorkerRuntime = {
 };
 
 /** The worker's process values (`WorkerRuntime`), served by the base. */
-export const WorkerRuntime = defineRegistry<never, WorkerRuntime>("p4.worker-runtime", { version: 1 });
+export const WorkerRuntime = defineRegistry<never, WorkerRuntime>("pi.worker-runtime", { version: 1 });
 
 /**
  * Work that keeps the worker alive besides holds, calls and jobs: each plugin contributes a count, fixed or a
  * watchable (the harness: 1 while a run is active). The runner's worker facet stops the worker once every count and
  * its host's activity stayed 0 for its idle time. The composed value is the sum.
  */
-export const WorkerBusy = defineRegistry<number, number>("p4.worker-busy", { version: 1 });
+export const WorkerBusy = defineRegistry<number, number>("pi.worker-busy", { version: 1 });

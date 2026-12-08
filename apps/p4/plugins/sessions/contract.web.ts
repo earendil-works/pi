@@ -12,7 +12,7 @@ import type { RowStatus } from "./status.ts";
 export { useNearestDefaults } from "./nearest-defaults.ts";
 
 /** The plugin's names on the page: its component tokens. */
-const sessionsWeb = plugin("p4.sessions");
+const sessionsWeb = plugin("pi.sessions");
 
 /** What `SessionMark` takes: the row (see `RowStatus`). */
 export type SessionMarkProps = { readonly row: RowStatus };

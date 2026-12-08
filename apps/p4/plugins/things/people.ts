@@ -3,7 +3,7 @@
 // source, and the invite links that bring people in (their writes are `invites.ts`'s). The tables, and the writes on
 // persons and groups the store runs inside its transactions (`PeopleWrites`); what goes with a source when it goes is
 // the cleanup's (`cleanup.ts`). The machine owner's person is made at the store's first start and marked
-// (`p4.things.owner`): the person the owner link signs in as.
+// (`pi.things.owner`): the person the owner link signs in as.
 
 import {
 	and,
@@ -150,7 +150,7 @@ export const Invites = thingsPlugin.table("invites", {
 export const NO_TARGET = "" as ThingId;
 
 /** An invite link's id (`<invite>.<secret>` is the link): made by `InviteWrites.create`. */
-export type InviteId = Brand<string, "p4.things.invite">;
+export type InviteId = Brand<string, "pi.things.invite">;
 
 /** A new person's id: the one place a person's id is made. */
 function newPerson(): PersonId {

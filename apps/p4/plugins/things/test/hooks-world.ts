@@ -146,7 +146,7 @@ export async function hooksWorld(
 					const make = (name: string) =>
 						store.makeWorkspace(
 							{
-								kind: ids.kind("p4.things.plain"),
+								kind: ids.kind("pi.things.plain"),
 								workspace: ids.workspace(pi),
 								name,
 								input: {},

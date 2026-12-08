@@ -59,7 +59,7 @@ after(async () => {
 const agents = (): Party => ({ kind: "agent", session: sessionOf(h.workspace) });
 
 /** A view's id a Defaults may open sessions with: not the first value (`null`). */
-const SETTINGS = "p4.things.settings" as ViewId;
+const SETTINGS = "pi.things.settings" as ViewId;
 
 /** A plain workspace below `parent` (Pi when left out) where the session's agents have `role` (none: no row). */
 async function place(name: string, role?: Role, parent?: WorkspaceId): Promise<WorkspaceId> {
@@ -111,21 +111,21 @@ const defaultsAt = (workspace: WorkspaceId, name: string, values: SessionDefault
 
 describe("session defaults' tools", () => {
 	it("refuse a make for a session's own agents; make one for Admins of a place, from those in effect", async () => {
-		assert.deepEqual(await script("return await tools.p4__sessions__defaults__make({ shared: false });"), {
+		assert.deepEqual(await script("return await tools.pi__sessions__defaults__make({ shared: false });"), {
 			error:
-				`Error: you may not make p4__sessions__defaults in ${h.workspace}: making it needs Admin there (agents); ` +
-				`if one lives there already, change that one (find it with p4__things__workspace__things; ` +
-				`api("p4__sessions__defaults") lists its tools)`,
+				`Error: you may not make pi__sessions__defaults in ${h.workspace}: making it needs Admin there (agents); ` +
+				`if one lives there already, change that one (find it with pi__things__workspace__things; ` +
+				`api("pi__sessions__defaults") lists its tools)`,
 		});
 		const admin = await place("Admin", "admin");
 		const made = (await script(`
-			const { defaults } = await tools.p4__sessions__defaults__make({ workspace: "${admin}", shared: false });
-			return { defaults, read: await tools.p4__sessions__defaults__read({ defaults }) };
+			const { defaults } = await tools.pi__sessions__defaults__make({ workspace: "${admin}", shared: false });
+			return { defaults, read: await tools.pi__sessions__defaults__read({ defaults }) };
 		`)) as { defaults: string; read: object };
 		// From Pi's (the first values), `shared` given.
 		assert.deepEqual(made.read, { model: null, location: null, shared: false, opensWith: null });
 		const edited = await script(
-			`return await tools.p4__sessions__defaults__edit({ defaults: "${made.defaults}", shared: true });`,
+			`return await tools.pi__sessions__defaults__edit({ defaults: "${made.defaults}", shared: true });`,
 		);
 		assert.deepEqual(edited, { model: null, location: null, shared: true, opensWith: null });
 	});
@@ -136,8 +136,8 @@ describe("session defaults' tools", () => {
 		await defaultsAt(p, "P's", { model: null, location: null, shared: false, opensWith: SETTINGS });
 		const q = await place("Below", "admin", p);
 		const made = (await script(`
-			const { defaults } = await tools.p4__sessions__defaults__make({ workspace: "${q}", shared: true });
-			return await tools.p4__sessions__defaults__read({ defaults });
+			const { defaults } = await tools.pi__sessions__defaults__make({ workspace: "${q}", shared: true });
+			return await tools.pi__sessions__defaults__read({ defaults });
 		`)) as SessionDefaults;
 		assert.deepEqual(made, { model: null, location: null, shared: true, opensWith: SETTINGS });
 	});
@@ -145,12 +145,12 @@ describe("session defaults' tools", () => {
 	it("keep both of two edits of one script at once: each changes only its fields", async () => {
 		const workspace = await place("Two edits", "admin");
 		const read = await script(`
-			const { defaults } = await tools.p4__sessions__defaults__make({ workspace: "${workspace}" });
+			const { defaults } = await tools.pi__sessions__defaults__make({ workspace: "${workspace}" });
 			await Promise.all([
-				tools.p4__sessions__defaults__edit({ defaults, shared: false }),
-				tools.p4__sessions__defaults__edit({ defaults, opensWith: "${SETTINGS}" }),
+				tools.pi__sessions__defaults__edit({ defaults, shared: false }),
+				tools.pi__sessions__defaults__edit({ defaults, opensWith: "${SETTINGS}" }),
 			]);
-			return await tools.p4__sessions__defaults__read({ defaults });
+			return await tools.pi__sessions__defaults__read({ defaults });
 		`);
 		assert.deepEqual(read, { model: null, location: null, shared: false, opensWith: SETTINGS });
 	});
@@ -159,7 +159,7 @@ describe("session defaults' tools", () => {
 		const editor = await place("Editor", "editor");
 		const defaults = await defaultsAt(editor, "Theirs", FIRST_DEFAULTS);
 		assert.deepEqual(
-			await script(`return await tools.p4__sessions__defaults__edit({ defaults: "${defaults}", shared: false });`),
+			await script(`return await tools.pi__sessions__defaults__edit({ defaults: "${defaults}", shared: false });`),
 			{ error: `Error: you may read ${defaults} but not edit it (ask a person for a role there)` },
 		);
 	});
@@ -169,12 +169,12 @@ describe("the session make", () => {
 	it("refuses a place without a role; makes one: its agents Editor, the maker Admin, Private unshared", async () => {
 		const none = await place("Nothing");
 		assert.deepEqual(
-			await script(`return await tools.p4__sessions__session__make({ workspace: "${none}", name: "x" });`),
-			{ error: `Error: ${none} is no place you have a role in (p4__things__workspace__workspaces lists them)` },
+			await script(`return await tools.pi__sessions__session__make({ workspace: "${none}", name: "x" });`),
+			{ error: `Error: ${none} is no place you have a role in (pi__things__workspace__workspaces lists them)` },
 		);
 		const project = await place("Project", "editor");
 		const { session } = (await script(
-			`return await tools.p4__sessions__session__make({
+			`return await tools.pi__sessions__session__make({
 				workspace: "${project}",
 				name: "Login work",
 				shared: false,

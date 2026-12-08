@@ -281,7 +281,9 @@ host). The workers component (§23) does this.
 call window it announces on untrusted links, 10,000) and `eventWindow` (its own `event` messages unacknowledged per link
 and origin, 32; below, "Flow control"); later `revokedBy`
 (section 4, slice 4b) and `store` (section 10, slice 6a: the store, opened by the app with `openStore(backend, ctx)`
-and closed by the app with `store.close(ctx)` after `host.close`; the host never closes it). **`onError`** receives everything that fails in the
+and closed by the app with `store.close(ctx)` after `host.close`; the host never closes it), and `mayServe(plugin,
+name)` (an app's claim on part of the name space: staging refuses a plugin serving a type or registry it may not, as
+it refuses one served twice; every name by default). **`onError`** receives everything that fails in the
 background, as a tagged `HostError`: `listener_error` (a watch listener threw), `delivery_failed` (a frame delivery
 threw), `activation_failed { object, failure }`, `close_failed { object, native, error }`, `close_timeout { object,
 native }`, `drain_timeout { object }`, `protocol_error { error }`, `link_closed { reason: "heartbeat", role }` (slice 15
@@ -3572,7 +3574,7 @@ type ReloadReport = {
 
 - **Per plugin, never all or nothing** (owner, 2026-10-30, decision "Per plugin at startup and reload"; supersedes 7b's
   rollback per host): a plugin whose new code fails at a reload (its build or evaluation, a setup's or factory's throw
-  in staging, a declaration error, `checkAccepts`, a type or registry served twice, a remote type on a host without
+  in staging, a declaration error, `checkAccepts`, a type or registry served twice or kept from it by `mayServe`, a remote type on a host without
   principal or address) keeps its old code (its loaded facet, unchanged) and is reported in the reload's report
   (`failed: [{ plugin, error }]`, the same list `load`'s report has; an added plugin that fails is left out); staging runs again without it, and every other plugin of the reload applies. **The
   closure rule:** a changed plugin whose recorded requests would not bind because the plugin they need was kept old (or

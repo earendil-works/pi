@@ -6,7 +6,7 @@
 import { plugin } from "@earendil-works/p4/v1/web";
 
 /** The plugin's names on the page: its component token. */
-const loginImportWeb = plugin("p4.login-import");
+const loginImportWeb = plugin("pi.login-import");
 
 /** The owner's import of logins found on the Pi's machines; nothing for anyone else. */
 export const ImportLogins = loginImportWeb.component<Record<never, never>>("import-logins");

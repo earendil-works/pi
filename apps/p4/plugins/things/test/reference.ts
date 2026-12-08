@@ -174,11 +174,11 @@ function keyOf(party: Json): string {
 }
 
 /** Reads every live row of every table of the store in `path` (its tables' owner object `owner`). */
-export function readEverything(path: string, owner = "p4.things.store"): Everything {
+export function readEverything(path: string, owner = "pi.things.store"): Everything {
 	const db = new DatabaseSync(path, { readOnly: true });
-	const all = (table: string) => db.prepare(`SELECT * FROM "${owner}:p4.things.${table}"`).all();
+	const all = (table: string) => db.prepare(`SELECT * FROM "${owner}:pi.things.${table}"`).all();
 	const live = (table: string) =>
-		db.prepare(`SELECT * FROM "${owner}:p4.things.${table}" WHERE "archivedAt" = 0`).all();
+		db.prepare(`SELECT * FROM "${owner}:pi.things.${table}" WHERE "archivedAt" = 0`).all();
 	const parsed = (value: unknown) => JSON.parse(String(value)) as Json;
 	const everything: Everything = {
 		workspaces: live("workspaces").map((r) => ({
@@ -424,7 +424,7 @@ export function ownFrom(
 	const held = roleAtPlace(all, caller, workspace);
 	if (held.role === "none") return undefined;
 	const audience = caller.kind === "person" ? "people" : "agents";
-	const kind = "p4.things.workspace";
+	const kind = "pi.things.workspace";
 	const here = way[0]!.kind;
 	const makes = makesFrom(all, makeKinds, workspace, here, held.role, audience);
 	const ticks = ticksFor(kinds, kind, held.role, audience, held.extras).filter((tick) => !INTERNAL.includes(tick));
@@ -492,7 +492,7 @@ export function roleAtFrom(all: Everything, caller: Caller, workspace: string): 
 /** The workspace ticks the caller holds at `workspace` by their rung there. */
 function workspaceTicks(all: Everything, kinds: KindTicks, caller: Caller, workspace: string): string[] {
 	const held = roleAtPlace(all, caller, workspace);
-	return ticksFor(kinds, "p4.things.workspace", held.role, audienceOf(caller), held.extras);
+	return ticksFor(kinds, "pi.things.workspace", held.role, audienceOf(caller), held.extras);
 }
 
 /** What `caller` would get on `thing` living at `at` opened at `workspace`, shown there (hidden or not). */

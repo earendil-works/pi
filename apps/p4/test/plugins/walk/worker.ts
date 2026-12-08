@@ -20,9 +20,9 @@ import { Walk, WalkGate, WalkProvider } from "./contract.ts";
 /** The notes tools' script for notebook `notebook`, waiting at the gate between its two writes. */
 const script = (notebook: NotebookId) =>
 	[
-		`await tools.p4__notes__notes__add({ notebook: ${JSON.stringify(notebook)}, text: "Eggs" });`,
+		`await tools.pi__notes__notes__add({ notebook: ${JSON.stringify(notebook)}, text: "Eggs" });`,
 		"await tools.walk__wait({});",
-		`await tools.p4__notes__notes__add({ notebook: ${JSON.stringify(notebook)}, text: "Coffee" });`,
+		`await tools.pi__notes__notes__add({ notebook: ${JSON.stringify(notebook)}, text: "Coffee" });`,
 	].join("\n");
 
 /** The notebook the next send names (the script is the provider's next answer, asked only after a send). */
@@ -103,7 +103,7 @@ export default defineFacet((host, self) => {
 					const harness = (await until(harnesses, (value) => value !== undefined, ctx))!;
 					return (await (await harness.durable.root(ctx)).agent(ctx)).extensions
 						.flatMap(({ tools }) => (tools ?? []).map(({ name }) => name))
-						.filter((name) => name.startsWith("p4__notes__notes__"))
+						.filter((name) => name.startsWith("pi__notes__notes__"))
 						.sort();
 				},
 			};

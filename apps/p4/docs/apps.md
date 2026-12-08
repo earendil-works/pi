@@ -11,8 +11,8 @@ Apps are page data: the server never reads which workspace kind roots which app.
 | `things/default-app.ts` | `DefaultApp`: the install's home app, set by an owner |
 | `things/page-view.ts` | the page host: resolves the address, writes what draws into it |
 | `chrome/switcher.ts`, `chrome/app-reach.tsx` | the app switcher, and the page hold finding the roots it lists |
-| `coding/` | the global app `p4.coding.app`, which Pi opens with (its starter pass) |
-| `admin/` | the global app `p4.admin.app` (Super Admin), built only on `/v1` and `/v1/web` |
+| `coding/` | the global app `pi.coding.app`, which Pi opens with (its starter pass) |
+| `admin/` | the global app `pi.admin.app` (Super Admin), built only on `/v1` and `/v1/web` |
 
 With `root` an app is **anchored** to a workspace kind; without, it is **global** (every built-in app is):
 
@@ -31,7 +31,7 @@ type AppProps<R = undefined> = {
 ```
 
 The root kind is an ordinary workspace kind: `<plugin>Plugin.workspace`, served with `workspaceServer` even without
-hooks (else it can't be made). An app id is made by `<plugin>Plugin.app(name)` (`p4.coding.app`); a
+hooks (else it can't be made). An app id is made by `<plugin>Plugin.app(name)` (`pi.coding.app`); a
 duplicate id is reported and stays with the first plugin by name (`things/apps.ts`; no registration checks whose
 name an id is: make yours unique with your plugin name), and the address carries it as page.md "The address and
 openTarget" says.
@@ -49,10 +49,10 @@ First match (`pickApp`):
    only).
 
 ```text
-/w/<pi>/<project>/<deploy-fix>?app=p4.coding.app                        the coding app on Deploy fix
-/w/<pi>/<project>/<deploy-fix>/-/~settings?app=p4.coding.app             the app's piece: Deploy fix's settings sheet
-/w/<pi>/<project>/<deploy-fix>/-/~settings/p4.tools.tools?app=p4.coding.app   one section of it
-/w/<pi>/<project>/<deploy-fix>?view=p4.transcript.session                the session's own view, no app
+/w/<pi>/<project>/<deploy-fix>?app=pi.coding.app                        the coding app on Deploy fix
+/w/<pi>/<project>/<deploy-fix>/-/~settings?app=pi.coding.app             the app's piece: Deploy fix's settings sheet
+/w/<pi>/<project>/<deploy-fix>/-/~settings/pi.tools.tools?app=pi.coding.app   one section of it
+/w/<pi>/<project>/<deploy-fix>?view=pi.transcript.session                the session's own view, no app
 /w/<pi>/<project>/<deploy-fix>/settings                                  the base's Settings face: never an app
 ```
 
@@ -62,7 +62,7 @@ the app drawn last stays mounted, so its frame survives every move inside it.
 
 **Home** (`/`) is drawn by an app with no path and no focus: `?app=`, else `DefaultApp` where registered, else the first
 global app in plugin order (`pickHomeApp`; Chord's plugin order, by `PluginPath`, the folder path). A fresh Pi's default
-is the home plugin's global app `p4.home.app`: its server calls `Things.offerDefaultApp({ app })` at start, which sets
+is the home plugin's global app `pi.home.app`: its server calls `Things.offerDefaultApp({ app })` at start, which sets
 the default only while none is set, so an owner's choice ("Use as home for everyone" in the switcher) is never replaced.
 It draws every app the reader reaches as tiles (`AppTiles`, `/v1/web`: the switcher's entries). At home the switcher
 leaves out the app home resolves to without `?app=` (`chrome/switcher.ts:106-136`); the tiles also leave out the app

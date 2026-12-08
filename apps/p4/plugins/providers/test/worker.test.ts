@@ -25,9 +25,9 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 /** What the worker's other plugins give: the things plugin's registries, the session's settings (none). */
 const STUBS: readonly PluginFacet<P4Principal>[] = [
-	{ name: "p4.things", facet: thingsWorker },
+	{ name: "pi.things", facet: thingsWorker },
 	{
-		name: "p4.harness",
+		name: "pi.harness",
 		facet: defineFacet((host) => host.serve(SessionSettings, { compose: () => null })),
 	},
 ];
@@ -74,8 +74,8 @@ describe("the providers plugin on a worker", () => {
 		assert.equal(parts?.length, 1);
 		const part = parts![0]!.value.part;
 		const things = [
-			held("with-use", "p4.providers.anthropic", ["use"]),
-			held("without-use", "p4.providers.anthropic", []),
+			held("with-use", "pi.providers.anthropic", ["use"]),
+			held("without-use", "pi.providers.anthropic", []),
 			held("no-code", "other.kind", ["use"]),
 		];
 		// The interface's part takes the things held as the interface: these stand in for them.
@@ -87,7 +87,7 @@ describe("the providers plugin on a worker", () => {
 		assert.equal(first.description, "The models this session's agents may use, with each one's provider and id.");
 		assert.deepEqual(
 			first.tools?.map(({ name }) => name),
-			["p4__providers__model_provider__models"],
+			["pi__providers__model_provider__models"],
 		);
 		assert.ok(first.again !== undefined && first.effect !== undefined && first.ready !== undefined);
 		const second = part(things as never, OBJECTS);

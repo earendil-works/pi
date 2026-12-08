@@ -377,7 +377,7 @@ type SubmissionDraft = {
       readonly whenIdle?: "reject";
       /** `keep`: a conversation abort or abort cascade leaves the input queued (section 6). */
       readonly onAbort?: "withdraw" | "keep";
-      /** Place the input as this entry (`{ kind, data? }`); default `pi.user` without data; the kind must not start with `pi.`. */
+      /** Place the input as this entry (`{ kind, data? }`); default `pi.user` without data; the kind must not be one of Durable's own entry kinds. */
       readonly entry?: InputEntry;
     }
   | {
@@ -3014,7 +3014,7 @@ of its own (section 2.2). Neither checks who calls it.
 **Storage.** A key's state lives in the task's memos (section 5.2) under
 `pi.signal.<signal name>/<key>`: `{ version, value }`, with `consumed: true`
 once a wake used it, or `{ expired: true }`. Signal names contain no `/`, so
-names never collide; the `pi.` memo prefix belongs to the Harness. Memos have
+names never collide; the `pi.` memo prefix belongs to pi core (section 12, "Reserved `pi.` names"). Memos have
 the lifetime a signal needs: kept through checkpoints, reconciliation,
 handover, and migration, dropped with the terminal or `completing` state.
 Within one transaction every write to a task record (a delivery, the consumed
@@ -3123,7 +3123,9 @@ and data; its entry gets the Harness clock's timestamp at placement.
 An input is placed as one entry whose `model` is the user message of its
 `content`: a `pi.user` entry, or, with `entry: { kind, data }`, an entry of that
 kind carrying that data. Only `kind` and `data` are taken from `entry`; admission
-rejects a kind that is not a non-empty string or starts with `pi.`. Nothing in
+rejects a kind that is not a non-empty string or is one of Durable's own entry
+kinds (`pi.user`, `pi.assistant`, `pi.system`, `pi.tool-result`, `pi.reset`,
+`pi.compaction`). Nothing in
 the Harness reads input entries by kind; context, compaction, and run
 accounting go by `model` and the submission records.
 
@@ -7226,7 +7228,7 @@ These are contracts, not invitations to add defensive machinery:
   `admit(tx, draft)`, before its table writes; one submitted outside a commit
   should carry a stable `requestId`, as a rerun after a crash submits it again.
 - **Hook memo names:** hooks share the asking task's memo namespace with the
-  task and other hooks. Prefix memo names; `pi.` is the Harness's.
+  task and other hooks. Prefix memo names; `pi.` is pi core's.
 - **Work before a park:** a crash after a tool's external call and before its
   park is stored reruns a replay-safe `execute()`. Use an idempotency key the
   tool owns, memoized before the call.
@@ -7298,10 +7300,13 @@ These are contracts, not invitations to add defensive machinery:
   outcome. Never reference a task-scoped document retired by that same outcome.
 - **Raw transcript:** view entries are not model context. Rendering edits,
   display-only entries, and model filtering require the appropriate reducer.
-- **Reserved `pi.` names:** task names, document kinds, and entry kinds starting
-  with `pi.` belong to built-ins by convention. Nothing enforces it; reusing one
-  collides with Harness behavior, such as `pi.system` entries being replayed as
-  system messages.
+- **Reserved `pi.` names:** task names, document kinds, entry kinds, and memo
+  names starting with `pi.` belong to pi core: the Harness's built-ins and the
+  app built on Durable (pi's own plugins name their entry kinds
+  `pi.<plugin>.<name>`). Others name theirs under a prefix of their own. Durable
+  enforces only its own names where an untyped caller passes one (an input
+  entry's kind, a task a hook starts); reusing one collides with Harness
+  behavior, such as `pi.system` entries being replayed as system messages.
 - **Early resource disposal:** uninstalling or replacing an extension only stops
   new use. Freeing resources immediately can fail calls that are still running.
 - **Guards left out of a selection:** a conversation with an array selection

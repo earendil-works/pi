@@ -8,7 +8,7 @@
 // and keeps no plugin code for it. What its plugins did goes to the base (`ServerRuntime.workerReported`), each report
 // naming this process by its number (the server's clock at its fork): its `ready` report, each reload's, a reload it
 // skips once ready because it runs the set (nothing fails there), and its exit, so the owner's
-// `p4.control.plugins` shows each running worker's failures.
+// `pi.control.plugins` shows each running worker's failures.
 
 import { type ChildProcess, type ForkOptions, fork, type SpawnOptions } from "node:child_process";
 import { join } from "node:path";

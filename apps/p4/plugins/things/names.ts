@@ -1,4 +1,4 @@
-// How the page names things and agents (decision 65: never by an id): a kind by its title (`p4.things.pages`), a thing
+// How the page names things and agents (decision 65: never by an id): a kind by its title (`pi.things.pages`), a thing
 // by its name (`useNames`), a kind's icon (`useKindIcon`, its page entry's), and a session's agent by the session's
 // name under the hidden-names rule (decision 96): only a reader present in that session learns it, everyone else reads
 // "an agent" (`useAgentName`). That rule is `Workspace`'s admission, so an agent is named through a hold of the

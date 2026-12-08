@@ -72,7 +72,7 @@ beforeEach(() => openWorld());
 afterEach(() => w.close(context));
 
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 
 const board = (workspace: WorkspaceId, name: string, kind = Board.name) =>
 	store.make({ kind, workspace, name, input: {}, by: BY }, context);
@@ -1699,7 +1699,7 @@ describe("Share's answers from the World, round 2", () => {
 		for (let i = 0; i < 24; i++) boards.push(await board(pi, `Board ${i}`));
 		const answers = t.mock.method(engine.rules, "thingAnswer");
 		const value = await store.invitePreview(
-			{ workspace: pi, target: boards[0], role: "viewer", agentsOn: ids.kind("p4.environments.machine") },
+			{ workspace: pi, target: boards[0], role: "viewer", agentsOn: ids.kind("pi.environments.machine") },
 			context,
 		);
 		assert.equal(value.things.length, 1);

@@ -1,7 +1,7 @@
-// The owner's Plugins chip (`plugins-chip.tsx`) in a browser, on p4's real `p4.control.plugins`: a
+// The owner's Plugins chip (`plugins-chip.tsx`) in a browser, on p4's real `pi.control.plugins`: a
 // loaded plugin of the user root edited shows "1 plugin changed" to the owner, an apply that builds it clears the chip,
 // a failed build shows "Apply failed", its accessible name; a person who isn't an owner sees no chip and never holds
-// `p4.control.plugins` (the page's link frames); under a framing host's link base the chip's `href` is under it.
+// `pi.control.plugins` (the page's link frames); under a framing host's link base the chip's `href` is under it.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -27,11 +27,11 @@ const CHIP = `document.querySelector("[data-plugins-chip]")`;
 const FRAMING_HOST = fileURLToPath(new URL("../../../test/plugins/framing-host/", import.meta.url));
 
 /** Super Admin's Plugins tab, where the chip links. */
-const PLUGINS_TAB = "/-/plugins?app=p4.admin.app";
+const PLUGINS_TAB = "/-/plugins?app=pi.admin.app";
 
-/** Whether the page's links sent a hold of `p4.control.plugins` (since `recordFrames`). */
+/** Whether the page's links sent a hold of `pi.control.plugins` (since `recordFrames`). */
 const heldPlugins = async (page: OpenedPage) =>
-	(await sentHolds(page)).some(({ contract }) => contract === "p4.control.plugins");
+	(await sentHolds(page)).some(({ contract }) => contract === "pi.control.plugins");
 
 describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 	it("shows the owner what changed and what failed, and goes once applied", async () => {
@@ -75,7 +75,7 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("is not shown to a person who isn't an owner, who never holds p4.control.plugins", async () => {
+	it("is not shown to a person who isn't an owner, who never holds pi.control.plugins", async () => {
 		const page = await openPage(
 			// The built-in apps left out: home has nothing to show (its own case is Super Admin's Plugins tab's).
 			{
@@ -94,7 +94,7 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(`document.querySelector("[data-account-menu]") !== null`);
 			await page.browser.wait(`document.querySelector("[data-note='nothingToShow']") !== null`);
 			assert.equal(await page.browser.evaluate(`${CHIP} === null`), true);
-			// Me is in (the account menu shows): the page decided, and asked for no p4.control.plugins.
+			// Me is in (the account menu shows): the page decided, and asked for no pi.control.plugins.
 			assert.equal(await heldPlugins(page), false);
 			assert.deepEqual(page.browser.errors, []);
 		} finally {

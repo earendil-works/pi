@@ -1,4 +1,4 @@
-// `p4.control.plugins` end to end (p4's real server, its built-in plugins a copy a case may edit, the
+// `pi.control.plugins` end to end (p4's real server, its built-in plugins a copy a case may edit, the
 // probe, the owner's client over `/chord`): what the owner sees from a cold boot (every plugin with its root, a
 // web-only one included, discovery's problems, no apply yet, the running hosts), a plugin file saved turning it
 // changed, a failing build recorded with Chord's located lines and kept failing and changed until a good apply, the
@@ -73,7 +73,7 @@ async function serverWith(files: Readonly<Record<string, string>>) {
 	return { t: running, builtIn, userRoot: await realpath(userRoot) };
 }
 
-/** The owner's `p4.control.plugins` on `t`, its lists followed as the Plugins tab follows them. */
+/** The owner's `pi.control.plugins` on `t`, its lists followed as the Plugins tab follows them. */
 async function ownersView(t: TestServer): Promise<Reference<typeof ControlPlugins>> {
 	const client = await t.client(await machineOwner(t, context), context);
 	const view = await client.get(ControlPlugins, {}, context);
@@ -121,7 +121,7 @@ const failingIn = (view: Reference<typeof ControlPlugins>, plugin: PluginPath) =
 		)
 		.sort();
 
-describe("p4.control.plugins end to end", () => {
+describe("pi.control.plugins end to end", () => {
 	it(
 		"shows a cold boot, a saved plugin as changed, a failing build with its lines until a good apply, and the command's same record",
 		BUILDS,
@@ -597,7 +597,7 @@ export default defineFacet(() => {
 			const cut = (error: (typeof t.errors)[number]) =>
 				error.kind === "host" &&
 				error.error.kind === "drain_timeout" &&
-				error.error.object === "p4.control.plugins";
+				error.error.object === "pi.control.plugins";
 			assert.deepEqual(
 				t.errors.filter((error) => !cut(error)),
 				[],

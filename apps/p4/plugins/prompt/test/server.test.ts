@@ -23,7 +23,7 @@ import { PromptStore } from "../store.ts";
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 /** The prompt plugin's name. */
-const PROMPT = "p4.prompt";
+const PROMPT = "pi.prompt";
 
 /** The session's agent of workspace `s1`. */
 const AGENT: P4Principal = { kind: "worker", session: ids.session("s1") };

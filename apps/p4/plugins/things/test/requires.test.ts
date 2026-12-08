@@ -43,7 +43,7 @@ beforeEach(async () => {
 	await until(await w.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(TestRoom.name), context);
 	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	team = await store.makeWorkspace(
-		{ kind: ids.kind("p4.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
+		{ kind: ids.kind("pi.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
 		context,
 	);
 	const person = await store.createPerson({ name: "Ada", madeBy: BY }, context);
@@ -163,12 +163,12 @@ describe("a `model` requirement (ERNDL-1260)", () => {
 	 * The providers plugin and the test model provider beside the fixed kinds; Ada in Pi; a room made below `parent`.
 	 */
 	async function models() {
-		const p = await providersServer([], [FIXED_FACET, { name: "p4.test-model-provider", facet: fauxServer }]);
+		const p = await providersServer([], [FIXED_FACET, { name: "pi.test-model-provider", facet: fauxServer }]);
 		await until(await p.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(TestRoom.name), context);
 		const ada = await p.person("Ada");
 		const space = await p.things.makeWorkspace(
 			{
-				kind: ids.kind("p4.things.plain"),
+				kind: ids.kind("pi.things.plain"),
 				workspace: ids.workspace(p.pi),
 				name: "Space",
 				input: {},

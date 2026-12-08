@@ -37,7 +37,7 @@ const BUILDS = { timeout: 600_000 };
 
 /** A WebSocket to the server's links endpoint signed in with `token`, once it opened. */
 async function linked(port: number, token: string): Promise<WebSocket> {
-	const socket = new WebSocket(`ws://127.0.0.1:${port}/chord`, ["p4", `p4.token.${token}`]);
+	const socket = new WebSocket(`ws://127.0.0.1:${port}/chord`, ["p4", `pi.token.${token}`]);
 	await new Promise<void>((resolve, reject) => {
 		socket.addEventListener("open", () => resolve(), { once: true });
 		socket.addEventListener("error", () => reject(new Error("the link did not open")), { once: true });

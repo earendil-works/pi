@@ -1,5 +1,5 @@
 // Super Admin as a global app (admin-app.tsx): home draws it by its tile's address
-// (`/?app=p4.admin.app`), `?app=p4.admin.app` opens it on any path with its `AppProps`,
+// (`/?app=pi.admin.app`), `?app=pi.admin.app` opens it on any path with its `AppProps`,
 // the app switcher lists it under Apps (its pick keeping the path), opened on a path it opens the path's nodes and the
 // focus's tab with its face written in place, and on a phone it shows one tree level or one tab at a time. It fills the
 // page's main area below the bar, in a browser and in an app's titlebar area (ERNDL-1186).
@@ -16,7 +16,7 @@ describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
 		const form = viewport.phone ? "phone" : "desktop";
 		it(`fills the page's main area below the bar, in a browser and in an app's window (${form})`, async () => {
 			await adminPage("anna", { viewport }, async (page) => {
-				await page.open("/?app=p4.admin.app");
+				await page.open("/?app=pi.admin.app");
 				await shows(page, `[data-admin-app='${form}']`);
 				for (const area of [undefined, ...titlebarAreas(viewport.width)]) {
 					await setTitlebarArea(page.browser, area);
@@ -35,7 +35,7 @@ describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
 			// Thirty workspaces in Pi make its level longer than a phone's screen.
 			let last = world.pi;
 			for (let n = 1; n <= 30; n++) last = await writes.workspace(`Extra ${n}`, world.pi);
-			await page.open("/?app=p4.admin.app");
+			await page.open("/?app=pi.admin.app");
 			await shows(page, `[data-admin-node='${last}']`);
 			assert.deepEqual(await page.browser.evaluate(fills("[data-admin-app]")), { scrolls: 0, gap: 0 });
 			const level = `document.querySelector("[data-admin-level]")`;
@@ -49,12 +49,12 @@ describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			{ viewport: DESKTOP },
 			async (page, world) => {
-				await page.open("/?app=p4.admin.app");
+				await page.open("/?app=pi.admin.app");
 				await shows(page, "[data-admin-app='desktop']");
 				await shows(page, `[data-admin-node='${world.coding}']`);
 				await press(page, `[data-admin-node='${world.coding}']`);
 				await shows(page, `[data-admin-tab-settings]`);
-				await at(page, `/-/w.${world.coding}~settings?app=p4.admin.app`);
+				await at(page, `/-/w.${world.coding}~settings?app=pi.admin.app`);
 			},
 			"home-owner-desktop",
 		);
@@ -65,14 +65,14 @@ describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
 			await page.open(`/w/${world.pi}`);
 			await page.browser.wait(`location.pathname + location.search !== "/w/${world.pi}"`);
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-admin-app]")`), null);
-			assert.doesNotMatch(await page.browser.evaluate<string>("location.search"), /app=p4\.admin\.app/);
+			assert.doesNotMatch(await page.browser.evaluate<string>("location.search"), /app=pi\.admin\.app/);
 		});
 	});
 
 	it("falls back to no tab, in place, from a malformed piece (desktop)", async () => {
 		await adminPage("anna", { viewport: DESKTOP }, async (page) => {
-			await page.open("/-/nonsense~x?app=p4.admin.app");
-			await at(page, "/?app=p4.admin.app");
+			await page.open("/-/nonsense~x?app=pi.admin.app");
+			await at(page, "/?app=pi.admin.app");
 			await shows(page, "[data-admin-app='desktop']");
 		});
 	});
@@ -86,14 +86,14 @@ describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
 				await page.open(`/w/${world.pi}/${world.coding}`);
 				await press(page, "[data-switcher]");
 				// The entry links to its destination once the switcher knows the page's path (its page hold).
-				const entry = "[data-switcher-popup] [data-switcher-app='p4.admin.app']";
+				const entry = "[data-switcher-popup] [data-switcher-app='pi.admin.app']";
 				await page.browser.wait(
 					`document.querySelector(${JSON.stringify(entry)})?.getAttribute("href")
 						?.startsWith("/w/${world.pi}/${world.coding}") === true`,
 				);
 				await press(page, entry);
 				await page.browser.wait(
-					`location.pathname.startsWith("/w/${world.pi}/${world.coding}") && location.search === "?app=p4.admin.app"`,
+					`location.pathname.startsWith("/w/${world.pi}/${world.coding}") && location.search === "?app=pi.admin.app"`,
 				);
 				await shows(page, "[data-admin-app='desktop']");
 			},
@@ -106,8 +106,8 @@ describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			{ viewport: DESKTOP },
 			async (page, world) => {
-				await page.open(`/w/${world.pi}/${world.coding}/${world.p3}?app=p4.admin.app`);
-				await at(page, `/w/${world.pi}/${world.coding}/${world.p3}/-/w.${world.p3}~settings?app=p4.admin.app`);
+				await page.open(`/w/${world.pi}/${world.coding}/${world.p3}?app=pi.admin.app`);
+				await at(page, `/w/${world.pi}/${world.coding}/${world.p3}/-/w.${world.p3}~settings?app=pi.admin.app`);
 				await shows(page, `[data-admin-node='${world.deploy}']`);
 				await shows(page, `[data-admin-focused][data-admin-node='${world.p3}']`);
 			},
@@ -120,7 +120,7 @@ describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
 			"kim",
 			{ viewport: DESKTOP },
 			async (page, world) => {
-				await page.open(`/w/${world.pi}/${world.coding}/${world.p3}/${world.deploy}?app=p4.admin.app`);
+				await page.open(`/w/${world.pi}/${world.coding}/${world.p3}/${world.deploy}?app=pi.admin.app`);
 				await shows(page, `[data-admin-node='${world.deploy}']`);
 				for (const inert of [world.pi, world.coding, world.p3])
 					await shows(page, `[data-admin-inert][data-admin-node='${inert}']`);
@@ -138,11 +138,11 @@ describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			{ viewport: PHONE },
 			async (page, world) => {
-				await page.open("/?app=p4.admin.app");
+				await page.open("/?app=pi.admin.app");
 				await shows(page, "[data-admin-app='phone']");
 				await shows(page, `[data-admin-node='${world.coding}']`);
 				await press(page, `[data-admin-node='${world.coding}']`);
-				await at(page, `/-/w.${world.coding}~tree?app=p4.admin.app`);
+				await at(page, `/-/w.${world.coding}~tree?app=pi.admin.app`);
 				await shows(page, `[data-admin-open-level='${world.coding}']`);
 				await press(page, `[data-admin-open-level='${world.coding}']`);
 				await shows(page, "[data-admin-tab-settings]");

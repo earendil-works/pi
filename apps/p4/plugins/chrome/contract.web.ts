@@ -9,7 +9,7 @@ import { type PageShown, plugin } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
 
 /** The plugin's names on the page: its component tokens. */
-const chromeWeb = plugin("p4.chrome");
+const chromeWeb = plugin("pi.chrome");
 
 /**
  * The app switcher of `page` (what `usePageView()` answers): Home and every app the reader can reach, those on the

@@ -496,7 +496,7 @@ describe("the always-installed extensions", () => {
 		// fitting; one added later appends, image fitting moving back behind it.
 		assert.deepEqual(
 			(await extensions(harness)).map(({ name }) => name),
-			["codemode", "p4.harness.inputs", "p4.things.agent", "test.first", "test.later", "fit-images"],
+			["codemode", "pi.harness.inputs", "pi.things.agent", "test.first", "test.later", "fit-images"],
 		);
 		given!.set([]);
 		await eventually(
@@ -1723,7 +1723,7 @@ describe("reloads while in use", () => {
 		world = await toolsWorld({ waits: false });
 		const harness = await world.harness(context);
 		const before = (await extensions(harness)).map(({ name }) => name).sort();
-		await world.reload("p4.things", context);
+		await world.reload("pi.things", context);
 		const id = await submitRun(harness, "r-things");
 		assert.equal(await settled(harness, id), "done");
 		// The same extensions (the things plugin's own contributed anew by its reload, so installed in a new place).
@@ -2047,7 +2047,7 @@ describe("the ready bound", () => {
 });
 
 /** The runner plugin on the worker: it stops the worker once idle for its idle time. */
-const RUNNER = { name: "p4.runner", facet: runnerWorker };
+const RUNNER = { name: "pi.runner", facet: runnerWorker };
 
 /** A task that sleeps until its input (an epoch time), then ends. */
 const SleepUntil = defineTask<number, { phase: "sleep" } | { phase: "end" }, null>({
@@ -3120,7 +3120,7 @@ describe("the pair across a hand-over (Unit A review r1547a)", () => {
 		watch.start(async (call) => {
 			if (call.kind === "value") states.push(call.value.kind);
 		});
-		const reloading = world.sessions!.n.world.reload("p4.things", context);
+		const reloading = world.sessions!.n.world.reload("pi.things", context);
 		await until(world.pair!.here.state, (state) => state.kind !== "live", within("the pair loading", context));
 		// The parts are withdrawn while the pair is loading; a submit now waits until they are given again (the settings'
 		// model waits for its provider, a part's).
@@ -3215,7 +3215,7 @@ describe("a pair only loading keeps its give, for a bounded time", () => {
 		const id = await w.run("r-reload");
 		await w.entered();
 		// The things plugin reloads on the server: `here` goes `loading`, the tool returns, the next request follows.
-		const reloading = world!.sessions!.n.world.reload("p4.things", context);
+		const reloading = world!.sessions!.n.world.reload("pi.things", context);
 		assert.equal(await settled(w.harness, id), "done", "the run's next request had its model");
 		await reloading;
 		assert.ok(

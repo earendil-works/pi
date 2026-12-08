@@ -22,7 +22,7 @@ export function owner(server: Pick<TestServer, "host">, context: Context): Promi
 const MANUAL = { kind: "manual" } as const;
 
 /** Who sets a test person's roles, as Share's "Why?" names it: the test harness, a plugin. */
-const TEST = { kind: "plugin", plugin: "p4.testing" as PluginName } as const;
+const TEST = { kind: "plugin", plugin: "pi.testing" as PluginName } as const;
 
 /**
  * A new person named `name`, given `role` (Editor by default) in each workspace of `in` (none by default), as the owner

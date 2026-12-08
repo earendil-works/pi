@@ -16,7 +16,7 @@ import {
 } from "@earendil-works/p4/v1";
 
 /** The maker of the test model provider's names (its plugin name, target §2 "Names"). */
-export const fauxPlugin = plugin("p4.test-model-provider");
+export const fauxPlugin = plugin("pi.test-model-provider");
 
 /** The test model provider kind. */
 export const FauxModelProvider = fauxPlugin.thing("faux", {

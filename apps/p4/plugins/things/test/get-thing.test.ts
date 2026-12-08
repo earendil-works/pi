@@ -51,7 +51,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 const board = (workspace: WorkspaceId, name = "Plan") =>
 	store.make({ kind: Board.name, workspace, name, input: {}, by: BY }, context) as Promise<IdOf<typeof Board>>;
 const give = (workspace: WorkspaceId, party: Party, role: Role, thing?: ThingId) =>
@@ -121,7 +121,7 @@ describe("getThing", () => {
 		await asAgents(s2, async (ctx, gets) => {
 			const sibling = await getThing(Board, here, ctx);
 			assert.ok(sibling.doModerate !== undefined, "Admin at the project: Admin on S1's board at S1");
-			assert.deepEqual(gets, [`${Board.name}@${s2}`, "p4.things.thing-place@-", `${Board.name}@${s1}`]);
+			assert.deepEqual(gets, [`${Board.name}@${s2}`, "pi.things.thing-place@-", `${Board.name}@${s1}`]);
 		});
 	});
 

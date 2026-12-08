@@ -1,6 +1,6 @@
-// The things plugin on a session's worker: the registries the harness reads there, `p4.things.harness-parts` (each
-// kind, with its part, by kind name), `p4.things.interface-harness-parts` (the interface-wide parts, by interface name)
-// and `p4.things.kind-tools` (each acting kind's tools, by kind name); and its own extension, installed in every
+// The things plugin on a session's worker: the registries the harness reads there, `pi.things.harness-parts` (each
+// kind, with its part, by kind name), `pi.things.interface-harness-parts` (the interface-wide parts, by interface name)
+// and `pi.things.kind-tools` (each acting kind's tools, by kind name); and its own extension, installed in every
 // conversation: `things`, `workspaces` and where the session is (`agent-tools.ts`); Plain's tools (`plain-tools.ts`).
 
 import { defineFacet } from "@earendil-works/p4/v1";

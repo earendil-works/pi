@@ -38,7 +38,7 @@ function workspaceInPi(name: string): Promise<WorkspaceId> {
 	return t.host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
 		const args = {
-			kind: ids.kind("p4.things.plain"),
+			kind: ids.kind("pi.things.plain"),
 			workspace: pi,
 			name,
 			input: {},
