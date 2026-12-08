@@ -415,7 +415,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1417: a load reads nothing while nothing changed",
 		file: "plugins/prompt/loads.ts",
-		find: "if (watching && !this.#dirty && last !== undefined && sameSwitches(last.switches, switches)) return last.text;",
+		find: "if (watching && !this.#dirty && last !== undefined && sameSwitches(last.switches, switches)) return last.files;",
 		replace: "",
 		tests: ["plugins/prompt/test/loads.test.ts"],
 		fails: "no file read on the second request",
@@ -427,6 +427,22 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: ["plugins/prompt/test/loads.test.ts"],
 		fails: "no watcher left",
+	},
+	{
+		rule: "ERNDL-1417: the AGENTS.md sections stay where no file applies",
+		file: "plugins/prompt/project-context.ts",
+		find: "if (index === 0) return file === undefined ? NONE :",
+		replace: "if (index === 0) return file === undefined ? undefined :",
+		tests: ["plugins/prompt/test/e2e.test.ts"],
+		fails: "no section removed",
+	},
+	{
+		rule: "ERNDL-1417: the instructions section stays with none",
+		file: "plugins/prompt/worker.ts",
+		find: "texts.length === 0 ? NO_INSTRUCTIONS :",
+		replace: "texts.length === 0 ? undefined :",
+		tests: ["plugins/prompt/test/worker.test.ts"],
+		fails: "No project specific instructions here.",
 	},
 ];
 

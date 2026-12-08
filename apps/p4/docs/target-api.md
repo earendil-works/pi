@@ -3435,11 +3435,13 @@ Imported from `/v1` (section 2), made with `makeThing` (server) or `makeIn` (pag
 Instructions' `text` is given by their one Read tick (`for: "all"`), so people present read it in the kind's Settings
 part (its only page part: no views) and an agent holding Read gets it in its prompt. The prompt plugin's worker gives
 one section, key `workspace_instructions` (Durable reserves `instructions`): the line "Project specific instructions:",
-then each non-empty text as `<instructions id="<thing id>" name="<name, escaped>">…</instructions>`, nearest last; no
-section when no text is left. A thing that goes away keeps its last text there until the harness gives the part again
+then each non-empty text as `<instructions id="<thing id>" name="<name, escaped>">…</instructions>`, nearest last;
+with no text left (none held too) the one line "No project specific instructions here.": the section stays, as one
+coming back out of order makes Durable re-send the whole prompt. A thing that goes away keeps its last text there until the harness gives the part again
 without it. AGENTS.md files' switches are given by their Read tick too: people see them in the kind's Settings part (a
 short note and the switches, each turn saved at once with Edit; no views), and the nearest one an agent holds gives
-the section `project_context`, its files kept per location by the worker (the prompt plugin's loads,
+one section per file (`project_context_<n>`, `tag: false`, in file order; as many as the most files the worker has
+seen in one place, so an edit re-sends one file's section), its files kept per location by the worker (the prompt plugin's loads,
 `loads.ts`: one load per place a conversation works at now, `OpenHarness.locations`, opened as a place appears (a move
 warms it) and closed as it goes; each watches the candidate files before it reads, reads once, and again at the first
 request after its watcher reported a change or the switches changed; where the environment can't watch, at every
@@ -3450,7 +3452,10 @@ another machine (on This device it is the server's file, which `serverGlobal` al
 `/` down to the working folder, in each folder `AGENTS.override.md`, else `AGENTS.md`. The text is pi's own: the line
 "Project-specific instructions and guidelines:", then each file as
 `<project_instructions path="…">…</project_instructions>`, globals first, nearest last, no size limit; a folder
-reached twice is read once; no file, no section. Skills' `skills`, `folder` are given by each of their three ticks, so
+reached twice is read once. The first section carries the heading line before its file; a place with fewer files
+renders the first as the one line "No AGENTS.md files apply here." and the rest empty, so the sections stay (a move to
+a folder without AGENTS.md and back patches them); the part is ready once the places' files are counted, so a
+session's first request has every section. Skills' `skills`, `folder` are given by each of their three ticks, so
 people present see them through Read and agents through Use. A skill's text is the method `readSkill`, which only Use
 gives; it isn't named `read`, so that name means only the people tick in `withTicks`. Coding tools, subagents and
 AGENTS.md files `override`; instructions and skills add up. Which coding tools are on is the coding tools thing's state (`disabled`, the tool names

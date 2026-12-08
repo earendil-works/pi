@@ -7,9 +7,12 @@
 // opening, and again at the first request after a change (a watcher's report marks it dirty), or after the switches
 // it last read with changed; between them a request reads nothing. Where an environment can't watch (or its watcher
 // failed), the load reads at every request instead (no timers). A request of a conversation whose location is not
-// known (no harness yet) or nowhere reads through the request's environment, as before the loads.
+// known (no harness yet) or nowhere reads through the request's environment, as before the loads. The loads count the
+// most files one read gave (`count`, the AGENTS.md sections' number): it only grows, each growth told (`onGrow`), so
+// the part is given again with one more section.
 
 import {
+	awaitWithContext,
 	BACKGROUND_CONTEXT,
 	type Context,
 	type ConversationKey,
@@ -19,7 +22,7 @@ import {
 } from "@earendil-works/p4/v1";
 import type { ConversationId, ExecutionEnv, OpenHarness } from "@earendil-works/p4/v1/worker";
 import type { AgentsFilesSwitches } from "./contract.ts";
-import { projectContext, type WatchTarget, watchTargets } from "./project-context.ts";
+import { projectContextFiles, type WatchTarget, watchTargets } from "./project-context.ts";
 
 /** A running watcher (Durable's `FileWatcher`). */
 type Watcher = Extract<Awaited<ReturnType<ExecutionEnv["watch"]>>, { ok: true }>["value"];
@@ -29,6 +32,11 @@ export class AgentsLoads {
 	readonly #server: ExecutionEnv;
 	readonly #loads = new Map<string, Load>();
 	#harness: OpenHarness | undefined;
+	/** The most files one read gave, at least one (the first section stays where there are none). */
+	#count = 1;
+	readonly #grown = new Set<() => void>();
+	/** Settles at the first sync: the conversations' locations known once. */
+	readonly #synced = Promise.withResolvers<void>();
 
 	constructor(server: ExecutionEnv) {
 		this.#server = server;
@@ -49,28 +57,62 @@ export class AgentsLoads {
 			void load.close();
 		}
 		for (const [key, location] of wanted) if (!this.#loads.has(key)) this.#open(key, location);
+		this.#synced.resolve();
 	}
 
 	/**
-	 * The section's text for a request of `conversation` (its environment `env`) by `switches`: its location's load's,
-	 * read again only when dirty; read now through `env` when its location is not known or nowhere.
+	 * Resolves once the conversations' locations were synced once and every load opened then read its files once (the
+	 * part's readiness: the sections it gives counted before the first request, so a session's first request never
+	 * meets one more section later, which would make Durable re-send the whole prompt); rejects when `context` ends.
 	 */
-	async text(
+	async ready(context: Context): Promise<void> {
+		await awaitWithContext(this.#synced.promise, context);
+		// A load warmed before the parts gave its environment (the worker's start) warms again now that they have.
+		const warmed = [...this.#loads.values()].map((load) => load.warmedWithEnv());
+		await awaitWithContext(Promise.all(warmed), context);
+	}
+
+	/** The most files one read gave, at least one: how many AGENTS.md sections the part gives. */
+	get count(): number {
+		return this.#count;
+	}
+
+	/** Calls `grown` at each growth of `count`; answers the stop. */
+	onGrow(grown: () => void): () => void {
+		this.#grown.add(grown);
+		return () => this.#grown.delete(grown);
+	}
+
+	/**
+	 * The files (each tagged) for a request of `conversation` (its environment `env`) by `switches`: its location's
+	 * load's, read again only when dirty; read now through `env` when its location is not known or nowhere.
+	 */
+	async files(
 		conversation: ConversationId | undefined,
 		env: ExecutionEnv | undefined,
 		switches: AgentsFilesSwitches,
 		context: Context,
-	): Promise<string | undefined> {
+	): Promise<readonly string[]> {
 		const harness = this.#harness;
 		const location =
 			harness === undefined || conversation === undefined
 				? undefined
 				: await harness.location(conversationKey(conversation), context);
-		if (location === undefined) return projectContext(switches, this.#server, env, context);
+		if (location === undefined) return this.#counted(await projectContextFiles(switches, this.#server, env, context));
 		const key = keyOf(location);
 		// A location the loads haven't heard of yet (`locations` comes after a run's pin): opened now, kept by the next sync.
 		const load = this.#loads.get(key) ?? this.#open(key, location);
-		return load.text(switches, env, context);
+		return this.#counted(await load.files(switches, env, context));
+	}
+
+	/** `files`, with `count` grown to their number (told) when they are more. */
+	#counted(files: readonly string[]): readonly string[] {
+		if (files.length > this.#count) {
+			this.#count = files.length;
+			// A copy: a part given again at once subscribes anew, which the walk must not reach.
+			for (const grown of [...this.#grown]) grown();
+		}
+		return files;
 	}
 
 	/** Lets go of the harness and closes every load (the worker's end, the object's): their watchers stop. */
@@ -83,7 +125,11 @@ export class AgentsLoads {
 
 	/** Opens the load of `location` under `key`: it watches, then reads (warming the folder). */
 	#open(key: string, location: Location): Load {
-		const load = new Load(this.#server, async (context) => this.#harness?.env(location, context));
+		const load = new Load(
+			this.#server,
+			async (context) => this.#harness?.env(location, context),
+			(files) => this.#counted(files),
+		);
 		this.#loads.set(key, load);
 		load.warm();
 		return load;
@@ -95,8 +141,8 @@ function keyOf({ machine, folder }: Location): string {
 	return `${machine}\n${folder}`;
 }
 
-/** What a load read last: its text and the switches it read with. */
-type Read = { readonly switches: AgentsFilesSwitches; readonly text: string | undefined };
+/** What a load read last: its files (each tagged) and the switches it read with. */
+type Read = { readonly switches: AgentsFilesSwitches; readonly files: readonly string[] };
 
 /** One location's load (see the file's head). */
 class Load {
@@ -117,31 +163,51 @@ class Load {
 	#reading: Promise<Read> | undefined;
 	#closed = false;
 
-	constructor(server: ExecutionEnv, envOf: (context: Context) => Promise<ExecutionEnv | undefined>) {
+	/** Tells the loads what a read gave (they count the files). */
+	readonly #told: (files: readonly string[]) => void;
+
+	constructor(
+		server: ExecutionEnv,
+		envOf: (context: Context) => Promise<ExecutionEnv | undefined>,
+		told: (files: readonly string[]) => void,
+	) {
 		this.#server = server;
 		this.#envOf = envOf;
+		this.#told = told;
+	}
+
+	/** Settles once the warming read ended (also failed: the first request reads then). */
+	warmed: Promise<void> = Promise.resolve();
+
+	/** Settles once a warming read with the location's environment ended (warming again when the last had none). */
+	warmedWithEnv(): Promise<void> {
+		if (this.#env === undefined && !this.#closed) this.warm();
+		return this.warmed;
 	}
 
 	/** Watches, then reads with every switch on (the first request reads again only when its switches differ). */
 	warm(): void {
-		this.text(ALL_ON, undefined, BACKGROUND_CONTEXT).catch((error: unknown) => {
-			if (!this.#closed) reportError("p4 prompt: an AGENTS.md load could not warm", error, BACKGROUND_CONTEXT);
-		});
+		this.warmed = this.files(ALL_ON, undefined, BACKGROUND_CONTEXT).then(
+			() => undefined,
+			(error: unknown) => {
+				if (!this.#closed) reportError("p4 prompt: an AGENTS.md load could not warm", error, BACKGROUND_CONTEXT);
+			},
+		);
 	}
 
 	/**
-	 * The text by `switches`: what the last read gave, unless something changed since or a watch is missing (then read
+	 * The files by `switches`: what the last read gave, unless something changed since or a watch is missing (then read
 	 * now); `requestEnv`, a request's environment at the location, stands in for the harness's until it has one.
 	 */
-	async text(
+	async files(
 		switches: AgentsFilesSwitches,
 		requestEnv: ExecutionEnv | undefined,
 		context: Context,
-	): Promise<string | undefined> {
+	): Promise<readonly string[]> {
 		const watching = await this.#watched(requestEnv, context);
 		const last = this.#reading === undefined ? this.#read : await this.#reading;
-		if (watching && !this.#dirty && last !== undefined && sameSwitches(last.switches, switches)) return last.text;
-		return (await this.#readNow(switches, context)).text;
+		if (watching && !this.#dirty && last !== undefined && sameSwitches(last.switches, switches)) return last.files;
+		return (await this.#readNow(switches, context)).files;
 	}
 
 	/** Stops the watchers; no watch starts after it. */
@@ -174,7 +240,11 @@ class Load {
 	/** One read round: the change flag cleared before it, so a change during it makes the next request read again. */
 	#readNow(switches: AgentsFilesSwitches, context: Context): Promise<Read> {
 		this.#dirty = false;
-		const reading = projectContext(switches, this.#server, this.#env, context).then((text) => ({ switches, text }));
+		const reading = projectContextFiles(switches, this.#server, this.#env, context).then((files) => {
+			// The warming read too counts the sections a place needs.
+			this.#told(files);
+			return { switches, files };
+		});
 		this.#reading = reading;
 		return reading.then(
 			(read) => {

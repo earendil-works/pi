@@ -4,12 +4,13 @@
 // text changed between two requests sends that section again at the second; a thing the holding no longer lists is gone
 // from the next request. AGENTS.md files, on This device in a temporary folder with a home of its own there (the
 // environments plugin's worker facet gives the environment; the worker's machine, the server's, is the same one): the
-// global file first and once, the working folder's last (folders above the test's folder may add theirs between), reach
-// the request in their own section, before the instructions' (registration order until ERNDL-1532 decides it); a
-// request with nothing changed sends no system message; a file edited sends that section again at the first request
-// after the load's watcher reported it (`loads.ts`); the thing no longer held, the next request drops the section. The held things are the fixture's, their
-// references stand-ins with a live state, Read, a name and (instructions) a text the test sets; their depths count from
-// the session, as the holding's do (Coding 2, the project 1).
+// global file first and once, the working folder's last (folders above the test's folder may add theirs between),
+// reach the request in their own sections, one per file, before the instructions' (registration order until ERNDL-1532
+// decides it); a request with nothing changed sends no system message; a file edited sends only that file's section
+// again, at the first request after the load's watcher reported it (`loads.ts`); the thing no longer held, the next
+// request patches the first section to say no file applies (the sections stay, ERNDL-1417). The held things are the
+// fixture's, their references stand-ins with a live state, Read, a name and (instructions) a text the test sets; their
+// depths count from the session, as the holding's do (Coding 2, the project 1).
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -203,25 +204,25 @@ describe("AGENTS.md files in the harness", () => {
 		await ask(harness, "unchanged");
 		const [first, ...more] = await systemSections(harness);
 		assert.equal(more.length, 0, "no new system message while the files stay as they are");
-		assert.deepEqual(
-			Object.keys(first ?? {}).filter((key) =>
-				["senders", "project_context", "workspace_instructions"].includes(key),
-			),
-			["senders", "project_context", "workspace_instructions"],
+		const keys = Object.keys(first ?? {}).filter(
+			(key) => key === "senders" || key.startsWith("project_context_") || key === "workspace_instructions",
 		);
+		// One section per file, in file order (ERNDL-1417).
+		const files = keys.filter((key) => key.startsWith("project_context_"));
+		assert.deepEqual(keys, [
+			"senders",
+			...files.map((_, index) => `project_context_${index}`),
+			"workspace_instructions",
+		]);
 		// The walk goes up to `/` on This device: files in the folders above the test's folder may come between.
-		const section = first!.project_context ?? "";
+		const section = files.map((key) => first![key]).join("\n\n");
 		const globalFile = `<project_instructions path="${join(folder, "home/.pi/p4/AGENTS.md")}">\nAnswer briefly.\n</project_instructions>`;
 		assert.ok(
-			section.startsWith(`<project_context>\nProject-specific instructions and guidelines:\n\n${globalFile}\n\n`),
+			section.startsWith(`Project-specific instructions and guidelines:\n\n${globalFile}\n\n`),
 			"the global file first, once",
 		);
-		assert.ok(
-			section.endsWith(
-				`<project_instructions path="${join(work, "AGENTS.md")}">\nUse npm.\n</project_instructions>\n</project_context>`,
-			),
-			"the working folder's file last",
-		);
+		const workFile = `<project_instructions path="${join(work, "AGENTS.md")}">\nUse npm.\n</project_instructions>`;
+		assert.ok(section.endsWith(workFile), "the working folder's file last");
 		assert.equal(section.split(globalFile).length, 2, "the global file once");
 
 		await writeFile(join(work, "AGENTS.md"), "Use pnpm.");
@@ -236,14 +237,67 @@ describe("AGENTS.md files in the harness", () => {
 			(sections) => sections.length > 1,
 		);
 		assert.equal(all.length, 2, "a second system message for the changed file");
-		assert.deepEqual(Object.keys(all[1]!), ["project_context"]);
-		assert.match(all[1]!.project_context ?? "", /\nUse pnpm\.\n/);
+		assert.deepEqual(Object.keys(all[1]!), [files.at(-1)], "one file's section patched, the others not sent again");
+		assert.match(all[1]![files.at(-1)!] ?? "", /\nUse pnpm\.\n/);
 
-		// The thing goes (removed, hidden, Read withheld): the holding publishes without it, and the section goes.
+		// The thing goes (removed, hidden, Read withheld): the sections stay, the first saying no file applies.
 		world.hold(holding([]));
 		await ask(harness, "three");
 		const last = (await systemSections(harness)).at(-1)!;
-		assert.deepEqual(Object.entries(last), [["project_context", null]]);
+		assert.equal(last.project_context_0, "No AGENTS.md files apply here.");
+		assert.ok(
+			Object.values(last).every((text) => text !== null),
+			"patched, never removed",
+		);
+		assert.deepEqual(world.errors, []);
+	});
+
+	// kv-audit F2: a section that comes back out of order made Durable re-send the whole prompt.
+	it("a move to a folder without AGENTS.md and back patches the sections, never removes and re-adds them all", async () => {
+		folder = await realpath(await mkdtemp(join(tmpdir(), "p4-prompt-e2e-")));
+		home = process.env.HOME;
+		process.env.HOME = join(folder, "home");
+		const work = join(folder, "work");
+		const bare = join(folder, "bare");
+		await mkdir(join(folder, "home"), { recursive: true });
+		await mkdir(work);
+		await mkdir(bare);
+		await writeFile(join(work, "AGENTS.md"), "Use npm.");
+		const at = (path: string) => ({ ...SETTINGS, location: { machine: DEVICE, folder: ids.folder(path) } });
+		world = await harnessWorld(context, {
+			settings: at(work),
+			facets: [
+				{ name: "p4.environments", facet: environmentsWorker },
+				{ name: "p4.prompt", facet: promptWorker },
+			],
+		});
+		world.hold(
+			holdingOf({
+				[ModelProviderKind.name]: [PROVIDER],
+				[ThisDevice.name]: [DEVICE_HELD],
+				[MACHINES_SLOT]: [DEVICE_HELD],
+				[AgentsFilesKind.name]: [AGENTS_FILES],
+				[InstructionsKind.name]: [held("project-rules", 1, { text: { value: "Write tests." } })],
+			}),
+		);
+		const harness = await world.harness(context);
+		await ask(harness, "in work");
+		// Each move applies from the next run: every ask is one.
+		world.settle(at(bare));
+		await ask(harness, "in bare");
+		world.settle(at(work));
+		await ask(harness, "back in work");
+		const [first, ...later] = await systemSections(harness);
+		assert.ok(first?.senders !== undefined);
+		assert.ok(later.length >= 2, "a patch for each move");
+		for (const patch of later) {
+			assert.ok(!("senders" in patch), "a patch, never the whole prompt again");
+			assert.ok(
+				Object.values(patch).every((text) => text !== null),
+				"no section removed",
+			);
+		}
+		assert.match(String(later.at(-1)!.project_context_0), /Use npm\./, "back with its file");
 		assert.deepEqual(world.errors, []);
 	});
 });
