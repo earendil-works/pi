@@ -18,14 +18,7 @@ import {
 	Session,
 	type SessionId,
 } from "@earendil-works/p4/v1";
-import {
-	clearStaleLock,
-	type PluginScript,
-	type RolloutHost,
-	type StartedWorker,
-	type WorkerRunner,
-	type WorkerState,
-} from "@earendil-works/p4/v1/server";
+import type { PluginScript, RolloutHost, StartedWorker, WorkerRunner, WorkerState } from "@earendil-works/p4/v1/server";
 import { type RunnerRuntime, WorkerProcess } from "./worker-process.ts";
 
 /**
@@ -199,9 +192,6 @@ export class LocalRunner implements WorkerRunner {
 		const runtime = this.#runtime();
 		const dir = this.#dirOf(session);
 		const lock = `p4-session:${dir}`;
-		// Where the lock is a file (macOS, the BSDs), one a killed worker left fails closed: the runner, the one starter of
-		// a session's workers, one start at a time, clears it.
-		await clearStaleLock(lock, context);
 		const scripts = await runtime.workerScripts(context);
 		// After the last wait, in the step that forks: a close that started meanwhile found no worker to stop.
 		if (this.#closing) throw closed();
