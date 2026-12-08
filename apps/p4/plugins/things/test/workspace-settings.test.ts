@@ -38,7 +38,7 @@ for (const [form, viewport] of [
 				assert.equal(
 					await w.page.browser.evaluate<string>(`document.querySelector(${JSON.stringify(MACHINES)}).innerText`),
 					"Machines\n3",
-					"one group for the interface, with its count",
+					"one group for the interface: its heading as is, the count as the row's value",
 				);
 				assert.ok(await w.gone(`[data-things-kind-group="${EditBox.name}"]`), "no group of the kind of its own");
 				await w.page.browser.screenshot(`${SHOTS}/settings-machines-${viewport.width}.png`);
