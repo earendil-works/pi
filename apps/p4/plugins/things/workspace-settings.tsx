@@ -462,8 +462,8 @@ function StartAppRow() {
 	const setter = live === undefined ? undefined : withTicks(live, "set");
 	const action = useAction();
 	const sheet = useSheet();
-	const global = [...(apps?.byId.values() ?? [])].map(({ value }) => value).filter((app) => app.root === undefined);
-	const app = global.find((each) => each.app === current);
+	const listed = [...(apps?.byId.values() ?? [])].map(({ value }) => value).filter((app) => app.listed);
+	const app = listed.find((each) => each.app === current);
 	return (
 		<>
 			<ValueRow
@@ -477,7 +477,7 @@ function StartAppRow() {
 					<Stack gap="small">
 						<Text>{t("startAppLine")}</Text>
 						<ChoiceList>
-							{global.map((each) => (
+							{listed.map((each) => (
 								<ChoiceRow
 									current={each.app === current}
 									data={{ "data-things-start-app-choice": each.app }}

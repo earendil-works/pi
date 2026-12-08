@@ -4,14 +4,7 @@
 // app's Model providers settings section, and its texts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import {
-	Components,
-	componentOf,
-	interfaceHeading,
-	KeyIcon,
-	pluginTitle,
-	thingPage,
-} from "@earendil-works/p4/v1/web";
+import { Components, componentOf, interfaceHeading, KeyIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
 import { BUILT_IN_MODEL_PROVIDERS, flowOf, ModelProviderV1 } from "./contract.ts";
 import { ModelPicker } from "./contract.web.ts";
 import { BUILT_IN_PROVIDERS } from "./kinds.ts";

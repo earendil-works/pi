@@ -13,7 +13,7 @@
 // Session row opens it, `StartOpener`); with `~side/<part>`, a session's side pane on that entry (any other focus falls
 // back to the main area).
 
-import type { KindName, PathRow } from "@earendil-works/p4/v1";
+import type { PathRow } from "@earendil-works/p4/v1";
 import { SessionWorkspace, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type AppChoice,

@@ -18,7 +18,7 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { BoardView, MotdKind, Team } from "./contract.ts";
+import { BoardView, Team } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { teamPlugin } from "./plugin.ts";
 

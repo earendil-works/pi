@@ -3,13 +3,7 @@
 // app's Machines settings section, and the plugin's texts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import {
-	BuildIcon,
-	ComputerIcon,
-	interfaceHeading,
-	pluginTitle,
-	thingPage,
-} from "@earendil-works/p4/v1/web";
+import { BuildIcon, ComputerIcon, interfaceHeading, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
 import { MachineV1, ThisDevice } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { environmentsPlugin } from "./plugin.ts";
