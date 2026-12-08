@@ -517,7 +517,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "|me\\/*|",
 		replace: "|me|",
 		tests: ["test/service-worker.test.ts"],
-		fails: "/me/ is the person's own page",
+		fails: "/me/ is an app page",
 	},
 	{
 		rule: "ERNDL-1599: a bare /w names no workspace",
@@ -525,7 +525,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "|w\\/+[^/].*)",
 		replace: "|w(?:\\/.*)?)",
 		tests: ["test/service-worker.test.ts"],
-		fails: "a bare /w names no workspace",
+		fails: "/w is not an app page",
 	},
 	{
 		rule: "ERNDL-1599: a non-HTML answer is not kept",
@@ -558,14 +558,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "keepPage(response)",
 		tests: ["test/service-worker.test.ts"],
 		fails: "the tokens kept at the install",
-	},
-	{
-		rule: "ERNDL-1599: one visit starts offline with the page's colours",
-		file: "src/web/public/sw.js",
-		find: "Promise.all([keepPage(response), keepStyles(response)])",
-		replace: "keepPage(response)",
-		tests: ["test/installable-page.test.ts"],
-		fails: "the tokens apply offline after one visit",
 	},
 	{
 		rule: "ERNDL-1599: a failed write of a stylesheet's copy changes no answer",

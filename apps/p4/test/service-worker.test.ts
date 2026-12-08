@@ -240,8 +240,9 @@ describe("the page's own stylesheets and fonts (p4 only)", () => {
 			throw new DOMException("storage quota exceeded", "QuotaExceededError");
 		};
 		sw.answer("/tokens.css", file(":root { --ink: green }", "text/css"));
+		const answer = sw.fetch(subresource("/tokens.css", "style")).answer!;
 		assert.equal(
-			await (await sw.fetch(subresource("/tokens.css", "style")).answer!).text(),
+			await answer.then((response) => response.text(), String),
 			":root { --ink: green }",
 			"the network's answer despite a full cache",
 		);
