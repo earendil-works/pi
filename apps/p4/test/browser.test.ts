@@ -133,8 +133,9 @@ describe("the browser driver", { skip: BROWSER_SKIP }, () => {
 
 /**
  * Runs `script` of `test/process-chromium/` in its own process: under its own `node --test` as the gates run a file
- * (`--test-force-exit`; 60 s a case: its report comes before this case's timeout) or as a plain script, with `chromium.sh` as CHROMIUM_BIN recording each launch in
- * `launches`. Killed when `signal` aborts (this case timed out). Its exit code and output.
+ * (`--test-force-exit`; 60 s a case: its report comes before this case's timeout) or as a plain script, with
+ * `chromium.sh` as CHROMIUM_BIN recording each launch in `launches`. Killed when `signal` aborts (this case timed out).
+ * Its exit code and output.
  */
 async function alone(
 	script: string,
@@ -165,6 +166,8 @@ async function alone(
 	};
 	run.stdout.on("data", keep);
 	run.stderr.on("data", keep);
+	// The kill at `signal`'s abort comes as an `error` event (an AbortError): handled, so it is no unhandled event; the
+	// exit that follows ends the wait below.
 	run.on("error", () => {});
 	const [code] = (await once(run, "exit")) as [number | null];
 	return { code, output };

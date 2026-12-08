@@ -1,14 +1,14 @@
 // p4's browser driver for page tests (`/v1/testing`): a headless Chromium (`CHROMIUM_BIN`; on slayer the Playwright
 // image's through `chromium-docker`) driven over the DevTools protocol, one per test process, each page (`Browser`) in
 // a browser context and window of its own: a page's start costs a context, not a Chromium (about 60 ms against 300 ms
-// for a Chromium's start and 100 ms to 900 ms for its stop). Outside the test runner a Chromium lives while a page of it
-// is open, so a script that closed its pages exits. It opens a URL, sizes the viewport (a phone with touch, or a
+// for a Chromium's start and 100 ms to 900 ms for its stop). Outside the test runner a Chromium lives while a page of
+// it is open, so a script that closed its pages exits. It opens a URL, sizes the viewport (a phone with touch, or a
 // desktop), waits for an expression, clicks and types as a person would (real input events), steps through the history
-// as the browser's buttons do, and takes screenshots. The page's console and uncaught errors are kept. Browser tests run only when asked (`P4_BROWSER_TESTS=1` with `CHROMIUM_BIN`), never in a
-// plain `npm test`. Its waits have no deadline of their own (a deadline races the machine's speed, ERNDL-1412): the
-// case's timeout is the hang guard, and a case that times out names the wait it stopped in, with the page's address, its
-// console and a screenshot. A DevTools call is such a wait too (a navigation answers once the server did); a closed
-// socket fails every call waiting.
+// as the browser's buttons do, and takes screenshots. The page's console and uncaught errors are kept. Browser tests
+// run only when asked (`P4_BROWSER_TESTS=1` with `CHROMIUM_BIN`), never in a plain `npm test`. Its waits have no
+// deadline of their own (a deadline races the machine's speed, ERNDL-1412): the case's timeout is the hang guard, and a
+// case that times out names the wait it stopped in, with the page's address, its console and a screenshot. A DevTools
+// call is such a wait too (a navigation answers once the server did); a closed socket fails every call waiting.
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -108,10 +108,7 @@ export class Browser {
 
 	/** A page in a new browser context of `chromium`; the context disposed again when the page fails to start. */
 	static async #startIn(chromium: Chromium): Promise<Browser> {
-		const { browserContextId } = (await chromium.devtools.call("Target.createBrowserContext", {})) as {
-			readonly browserContextId: string;
-		};
-		chromium.pages++;
+		const browserContextId = await chromium.context();
 		try {
 			const { targetId } = (await chromium.devtools.call("Target.createTarget", {
 				url: "about:blank",
@@ -502,7 +499,7 @@ class Chromium {
 	/** Its DevTools port: a page's own socket is on it. */
 	readonly port: string;
 	/** How many pages are open in it (their contexts not disposed yet). */
-	pages = 0;
+	#pages = 0;
 	readonly #child: ChildProcess;
 	readonly #profile: string;
 	/** Its close, once begun: when the file's tests end, its last page closed outside the runner, or it died. */
@@ -563,6 +560,15 @@ class Chromium {
 		}
 	}
 
+	/** A new browser context for a page; counted until `closed` disposes it. */
+	async context(): Promise<string> {
+		const { browserContextId } = (await this.devtools.call("Target.createBrowserContext", {})) as {
+			readonly browserContextId: string;
+		};
+		this.#pages++;
+		return browserContextId;
+	}
+
 	/** Whether a page can start in it: its socket answers and its close has not begun. */
 	get usable(): boolean {
 		return this.devtools.open && this.#closing === undefined;
@@ -573,9 +579,9 @@ class Chromium {
 	 * page's close closes Chromium. A Chromium that died took the context with it: nothing is left to dispose.
 	 */
 	async closed(context: string): Promise<void> {
-		this.pages--;
+		this.#pages--;
 		if (this.devtools.open) await this.devtools.call("Target.disposeBrowserContext", { browserContextId: context });
-		if (this.pages === 0 && process.env.NODE_TEST_CONTEXT === undefined) await this.close();
+		if (this.#pages === 0 && process.env.NODE_TEST_CONTEXT === undefined) await this.close();
 	}
 
 	/**
