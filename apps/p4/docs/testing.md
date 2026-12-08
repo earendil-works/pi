@@ -60,7 +60,9 @@ base after the file's first; plugin facets build per server, as before. The cont
 checkout (a test edits a copy). The harness checks it at the process's exit: a kept base's input outside
 `node_modules` that changed or is gone fails the process, naming the files. So a developer's edit made during a run
 reaches the test processes started after it, and fails the test processes then running whose base read the file (at
-their exit, though their tests passed: their results may come from the old base); rerun those files.
+their exit, though their tests passed: their results may come from the old base); rerun those files. The check sees
+only those inputs: an install, a changed `package.json`, tsconfig or link, or an edit undone before the exit goes
+unseen, so a run leaves the checkout's dependencies as they are too.
 
 **People in a test.** On `testServer` or `openPage`, `person(server, { name, in?, role? }, ctx)` (`/v1/testing`) makes
 a person, given `role` (Editor by default) in each workspace of `in` as the owner would by hand, and

@@ -341,8 +341,10 @@ export function testServer(options: TestServerOptions, context: Context): Promis
  */
 const MEMO = INSTALLED ? undefined : new BuildMemo({ under: [resolve(ROOT, "..", "..")] });
 
-// The contract's guard: a kept base's input (outside node_modules) that changed during the process fails it loudly,
-// so a test that edited the checkout, or a result that may come from a stale base, is never taken as a pass.
+// The contract's tripwire: a kept base's recorded input outside node_modules that changed or is gone at the process's
+// exit fails it, naming the files (a test or a person edited a page source in the checkout). It checks those inputs
+// only: an edit restored before the exit, a new file resolution would prefer, a package.json, tsconfig or link change
+// and an install go unseen; a run relying on the memo leaves the checkout and its dependencies as they were.
 process.once("exit", () => {
 	const changed = MEMO?.changedInputs() ?? [];
 	if (changed.length === 0) return;

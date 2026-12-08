@@ -1,8 +1,9 @@
 // Tests of the build memo for test harnesses (ERNDL-1586, `src/node/surfaces/build-memo.ts`): a base bundle kept for
 // the life of the process by its request, under the harness's contract that the memo's directories do not change
 // meanwhile:
-// - what it keeps: one build for repeated lookups; an entry outside its directories built every time; each part of
-//   the request (prefix, platform, conditions, tsconfig) kept apart;
+// - what it keeps: one build for repeated lookups; an entry outside its directories built every time, one under a
+//   directory whose name begins with two dots kept and guarded; a base bundle's type whichever build made it; each
+//   part of the request (prefix, platform, conditions, tsconfig) kept apart;
 // - the contract: an edit to an input during the process is not seen (the kept base comes back, by design), and
 //   `changedInputs` names the edited file (a gone one too; nothing under node_modules; nothing when nothing changed);
 // - builds under way: one build for concurrent lookups, one for the joiners of a rejected build, failures never kept,
@@ -12,16 +13,16 @@
 import { createHash } from "node:crypto";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
 import { BuildMemo, type BundleRequest } from "../../../src/node/surfaces/build-memo.ts";
-import { buildBase } from "../../../src/node/surfaces/bundle.ts";
+import { type BaseBundle, buildBase } from "../../../src/node/surfaces/bundle.ts";
 import { WEB_PREFIX } from "../../../src/node/surfaces/index.ts";
 import { expectCollected } from "../../support.ts";
 import { tempRoot, writeFiles } from "../plugins/support.ts";
 
-/** A bundle of `files`' texts as they are now, each recorded as an input it read: a build without esbuild. */
-async function readingBuild(...files: string[]) {
+/** A base bundle of `files`' texts as they are now, each recorded as an input it read: a build without esbuild. */
+async function readingBuild(...files: string[]): Promise<BaseBundle> {
 	const texts: string[] = [];
 	const inputs = new Map<string, string>();
 	for (const file of files) {
@@ -29,7 +30,14 @@ async function readingBuild(...files: string[]) {
 		texts.push(text);
 		inputs.set(file, createHash("sha256").update(text).digest("hex"));
 	}
-	return { text: texts.join("\n"), inputs };
+	const script = texts.join("\n");
+	return {
+		hash: createHash("sha256").update(script).digest("hex"),
+		script,
+		style: undefined,
+		files: new Map(),
+		inputs,
+	};
 }
 
 /** A request for the entry `entry`. */
@@ -79,6 +87,28 @@ describe("what the memo keeps", () => {
 		await memo.base(requestOf(join(root, "page.ts")), build, context);
 		await memo.base(requestOf(join(root, "page.ts")), build, context);
 		expect(builds).toBe(2);
+	});
+
+	it("keeps an entry under a directory whose name begins with two dots (a name, not a `..` component)", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, { "..generated/page.ts": "one" });
+		const memo = new BuildMemo({ under: [root] });
+		const entry = join(root, "..generated", "page.ts");
+		let builds = 0;
+		const build = () => {
+			builds++;
+			return readingBuild(entry);
+		};
+		const first = await memo.base(requestOf(entry), build, context);
+		expect(await memo.base(requestOf(entry), build, context)).toBe(first);
+		expect(builds).toBe(1);
+		await writeFile(entry, "two");
+		expect(memo.changedInputs()).toEqual([entry]);
+	});
+
+	it("types a lookup's result as a base bundle, whichever caller's build made it", () => {
+		expectTypeOf<BuildMemo["base"]>().returns.toEqualTypeOf<Promise<BaseBundle>>();
+		expectTypeOf<BuildMemo["base"]>().parameter(1).toEqualTypeOf<() => Promise<BaseBundle>>();
 	});
 
 	it("keeps each prefix, platform, set of conditions and tsconfig apart", async () => {
