@@ -846,12 +846,12 @@ export {
 	NewSessionModels,
 	type ProviderId,
 	ProviderRows,
-	type ProviderTypeId,
+	ProviderTypeId,
 	SessionModels,
 } from "../../../plugins/providers/contract.ts";
-// The built-in providers' pi-ai ids and names, in `BUILT_IN_MODEL_PROVIDERS`' order (the login import maps a found
-// key's provider to its kind).
-export { BUILT_IN_PROVIDERS } from "../../../plugins/providers/kinds.ts";
+// The built-in providers' pi-ai ids and names, in `BUILT_IN_MODEL_PROVIDERS`' order, and the one maker of their
+// `ProviderTypeId` (the login import maps a found key's provider to its kind).
+export { BUILT_IN_PROVIDERS, providerTypeOf } from "../../../plugins/providers/kinds.ts";
 export { FileVaultKind, VaultV1 } from "../../../plugins/secrets/contract.ts";
 // The sessions plugin's shared names (target §9, §20): the agent thing, the session workspace kind, its summary and
 // its readers' read mark, the session defaults, a conversation's run, where a session starts, the nullable choices,

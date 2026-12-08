@@ -9,13 +9,15 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BUILT_IN_PROVIDERS, BACKGROUND_CONTEXT as context, providerTypeOf } from "@earendil-works/p4/v1";
 import { NodeExecutionEnv } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { readMachine } from "../sources.ts";
 
 const MACHINE = ids.thing("this-device");
-const PROVIDERS = ["anthropic", "openai", "google"];
+const PROVIDERS = BUILT_IN_PROVIDERS.filter(({ providerType }) =>
+	["anthropic", "openai", "google"].includes(providerType),
+).map(providerTypeOf);
 
 let dir: string;
 let home: string;

@@ -10,6 +10,8 @@ import {
 	defineFacet,
 	flowOf,
 	type P4Principal,
+	type ProviderTypeId,
+	providerTypeOf,
 	type ThingId,
 	ThisDevice,
 } from "@earendil-works/p4/v1";
@@ -32,7 +34,7 @@ import { readMachine } from "./sources.ts";
 const KEPT_MS = 10 * 60_000;
 
 /** The providers' pi-ai ids, and each one's kind (`BUILT_IN_MODEL_PROVIDERS` is in `BUILT_IN_PROVIDERS`' order). */
-const PROVIDER_TYPES: readonly string[] = BUILT_IN_PROVIDERS.map(({ providerType }) => providerType);
+const PROVIDER_TYPES = BUILT_IN_PROVIDERS.map(providerTypeOf);
 
 export default defineFacet((host) => {
 	host.serve(
@@ -90,7 +92,7 @@ export default defineFacet((host) => {
 });
 
 /** The built-in model provider kind of pi-ai provider `providerType` (one of `PROVIDER_TYPES`). */
-function kindOf(providerType: string): (typeof BUILT_IN_MODEL_PROVIDERS)[number] {
+function kindOf(providerType: ProviderTypeId): (typeof BUILT_IN_MODEL_PROVIDERS)[number] {
 	// The rows' providers are `PROVIDER_TYPES`' own: `readMachine` reads no other.
 	return BUILT_IN_MODEL_PROVIDERS[PROVIDER_TYPES.indexOf(providerType)]!;
 }

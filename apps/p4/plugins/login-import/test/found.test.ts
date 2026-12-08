@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { ThingId } from "@earendil-works/p4/v1";
+import { BUILT_IN_PROVIDERS, providerTypeOf, type ThingId } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { FoundSource } from "../contract.ts";
 import { type Candidate, dedupe } from "../found.ts";
@@ -13,9 +13,16 @@ import { type Candidate, dedupe } from "../found.ts";
 const HERE = ids.thing("this-device");
 const BOX = ids.thing("build-box");
 
-/** An API key `key` of `providerType` found at `source`. */
-function key(providerType: string, key: string, source: FoundSource): Candidate {
-	return { providerType, source, key };
+/** An API key `key` of the built-in provider `id` found at `source`. */
+function key(id: string, key: string, source: FoundSource): Candidate {
+	return { providerType: builtIn(id), source, key };
+}
+
+/** The built-in provider `id`'s `ProviderTypeId`, made by its one maker. */
+function builtIn(id: string) {
+	const provider = BUILT_IN_PROVIDERS.find(({ providerType }) => providerType === id);
+	assert.ok(provider !== undefined, id);
+	return providerTypeOf(provider);
 }
 
 const env = (machine: ThingId, variable: string): FoundSource => ({ kind: "env", machine, variable });

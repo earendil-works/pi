@@ -4,17 +4,17 @@
 // then an environment variable before pi 1.0's `auth.json` on one machine, then the machines' order. The credentials
 // stay beside the rows, by row, for `hold`.
 
-import type { JsonValue, ThingId } from "@earendil-works/p4/v1";
+import type { JsonValue, ProviderTypeId, ThingId } from "@earendil-works/p4/v1";
 import type { FoundRow, FoundSource } from "./contract.ts";
 
 /** An API key read on a machine: its provider, where it was, and the key. */
-export type Candidate = { readonly providerType: string; readonly source: FoundSource; readonly key: string };
+export type Candidate = { readonly providerType: ProviderTypeId; readonly source: FoundSource; readonly key: string };
 
 /** The rows, and each row's credential by its id. */
 export type Deduped = { readonly rows: readonly FoundRow[]; readonly credentials: ReadonlyMap<string, JsonValue> };
 
 /** One distinct key, while rows are built. */
-type Row = { readonly providerType: string; readonly key: string; readonly sources: FoundSource[] };
+type Row = { readonly providerType: ProviderTypeId; readonly key: string; readonly sources: FoundSource[] };
 
 /**
  * Deduplicates `candidates` into rows: one per provider and distinct key; sorted by authority, with

@@ -9,6 +9,7 @@ import {
 	method,
 	obj,
 	oneOf,
+	ProviderTypeId,
 	Server,
 	type Static,
 	str,
@@ -31,7 +32,7 @@ export type FoundSource = Static<typeof FoundSource>;
  * first (this device before another machine, an environment variable before `auth.json` on one machine). Two
  * different keys of one provider are two rows.
  */
-export const FoundRow = obj({ row: str(), providerType: str(), last4: str(), sources: arr(FoundSource) });
+export const FoundRow = obj({ row: str(), providerType: ProviderTypeId, last4: str(), sources: arr(FoundSource) });
 
 /** One API key found (see `FoundRow`). */
 export type FoundRow = Static<typeof FoundRow>;

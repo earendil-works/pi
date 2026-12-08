@@ -8,7 +8,7 @@
 // neither, so it gives nothing until a Windows machine kind brings one: its user and system variables (PowerShell's
 // `[Environment]::GetEnvironmentVariables`) and `%USERPROFILE%\.pi\agent\auth.json`.
 
-import type { Context, ThingId } from "@earendil-works/p4/v1";
+import type { Context, ProviderTypeId, ThingId } from "@earendil-works/p4/v1";
 import { type ExecutionEnv, findEnvKeys } from "@earendil-works/p4/v1/server";
 import type { Candidate } from "./found.ts";
 
@@ -22,7 +22,7 @@ const SHELL_MS = 10_000;
 export async function readMachine(
 	env: ExecutionEnv,
 	machine: ThingId,
-	providerTypes: readonly string[],
+	providerTypes: readonly ProviderTypeId[],
 	context: Context,
 ): Promise<Candidate[]> {
 	const variables = await shellEnvironment(env, context);
@@ -91,7 +91,7 @@ async function piLogins(
 	env: ExecutionEnv,
 	machine: ThingId,
 	path: string,
-	providerTypes: readonly string[],
+	providerTypes: readonly ProviderTypeId[],
 	context: Context,
 ): Promise<Candidate[]> {
 	const read = await env.readTextFile(path, context);
@@ -105,8 +105,10 @@ async function piLogins(
 	// A trust boundary: a file people and pi 1.0 write.
 	if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return [];
 	const found: Candidate[] = [];
-	for (const [providerType, entry] of Object.entries(parsed)) {
-		if (!providerTypes.includes(providerType) || typeof entry !== "object" || entry === null) continue;
+	for (const [name, entry] of Object.entries(parsed)) {
+		// The file's provider names are text: only one of p4's own (branded) ids counts.
+		const providerType = providerTypes.find((known) => known === name);
+		if (providerType === undefined || typeof entry !== "object" || entry === null) continue;
 		const value = entry as Record<string, unknown>;
 		if (value.type !== "api_key" || typeof value.key !== "string" || value.key === "") continue;
 		found.push({ providerType, source: { kind: "pi", machine }, key: value.key });
