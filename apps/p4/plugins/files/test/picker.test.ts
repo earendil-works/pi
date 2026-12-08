@@ -1,13 +1,15 @@
 // The folder and file pickers (`picker.tsx`, ERNDL-1438) in a browser on a real server, through the picker probe (a
 // form's caller of the `FolderPicker` and `FilePicker` tokens): the folder picker lists only folders, a page at a time
 // (More), and reads no page past them; it picks the folder shown; the file picker lists folders and files and picks a file by
-// a tap; Up and the path line go to any folder above; without a start the picker opens at the machine's home; a start
+// a tap; the path line (crumbs) goes to any folder above; without a start the picker opens at the machine's home (the
+// server's `home`, the folder a session with none starts in); a start
 // is resolved first (a link, a trailing `/`), so the folder picked is; an answer that comes after the picker closed is
-// dropped; a person without Use on the machine there is refused in the picker. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// dropped; a person without Use on the machine there is refused in the picker; a folder that can't be listed says why,
+// Retry listing it again; a filter narrows the folders loaded. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
@@ -184,6 +186,47 @@ describe("the pickers", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 
+	for (const viewport of [DESKTOP, PHONE]) {
+		const form = viewport.phone ? "phone" : "desktop";
+		it(`a folder that can't be listed says why, and Retry lists it once it can be (${form})`, async () => {
+			const locked = join(root, "locked");
+			await mkdir(locked);
+			await chmod(locked, 0o000);
+			const w = await pickerWorld(viewport);
+			try {
+				await w.open("folder", { start: root });
+				await w.at(root);
+				await enter(w, "locked");
+				await w.page.browser.wait(`document.querySelector("[data-files-failed] [role=alert]") !== null`);
+				await w.page.browser.screenshot(join(SHOTS, `files-folder-picker-failed-${form}.png`));
+				await chmod(locked, 0o755);
+				await w.page.browser.click("[data-files-retry]");
+				await w.at(locked);
+				assert.deepEqual(await listed(w), [], "listed once it can be read");
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await chmod(locked, 0o755);
+				await w.close();
+			}
+		});
+	}
+
+	it("the folder picker filters the folders loaded by words", async () => {
+		await mkdir(join(root, "website"));
+		const w = await pickerWorld(DESKTOP);
+		try {
+			await w.open("folder", { start: root });
+			await w.at(root);
+			assert.deepEqual(await listed(w), ["webshop", "website"]);
+			await w.page.browser.type("[data-files-filter]", "websi");
+			await w.page.browser.wait(`document.querySelectorAll("[data-files-entry]").length === 1`);
+			assert.deepEqual(await listed(w), ["website"]);
+			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
 	it("the folder picker reads the folders a page at a time", async () => {
 		// One page and one more of folders: More shows the rest.
 		const many = join(root, "many");
@@ -224,25 +267,33 @@ describe("the pickers", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("the file picker lists folders and files and picks a file by a tap", async () => {
-		const w = await pickerWorld(DESKTOP);
-		try {
-			await w.open("file", { start: root });
-			await w.at(root);
-			assert.deepEqual(
-				await listed(w),
-				["webshop", "link-to-notes", "link-to-webshop", "notes.txt"],
-				"folders first, then files and links",
-			);
-			await enter(w, "webshop");
-			await w.at(join(root, "webshop"));
-			await enter(w, "package.json");
-			assert.equal(await w.picked(), join(root, "webshop", "package.json"), "the file picker picks a file by a tap");
-			assert.deepEqual(w.page.browser.errors, []);
-		} finally {
-			await w.close();
-		}
-	});
+	for (const viewport of [DESKTOP, PHONE]) {
+		const form = viewport.phone ? "phone" : "desktop";
+		it(`the file picker lists folders and files and picks a file by a tap (${form})`, async () => {
+			const w = await pickerWorld(viewport);
+			try {
+				await w.open("file", { start: root });
+				await w.at(root);
+				assert.deepEqual(
+					await listed(w),
+					["webshop", "link-to-notes", "link-to-webshop", "notes.txt"],
+					"folders first, then files and links",
+				);
+				await w.page.browser.screenshot(join(SHOTS, `files-file-picker-${form}.png`));
+				await enter(w, "webshop");
+				await w.at(join(root, "webshop"));
+				await enter(w, "package.json");
+				assert.equal(
+					await w.picked(),
+					join(root, "webshop", "package.json"),
+					"the file picker picks a file by a tap",
+				);
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
 
 	it("a start is resolved first, so the folder picked is", async () => {
 		const w = await pickerWorld(DESKTOP);
@@ -290,12 +341,12 @@ describe("the pickers", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("Up and the path line go to the folders above", async () => {
+	it("the path line goes to the folders above", async () => {
 		const w = await pickerWorld(DESKTOP);
 		try {
 			await w.open("folder", { start: join(root, "webshop", "src") });
 			await w.at(join(root, "webshop", "src"));
-			await w.page.browser.click("[data-files-up]");
+			await w.page.browser.click(`[data-files-crumb=${JSON.stringify(join(root, "webshop"))}]`);
 			await w.at(join(root, "webshop"));
 			await w.page.browser.click(`[data-files-crumb=${JSON.stringify(root)}]`);
 			await w.at(root);
@@ -310,7 +361,7 @@ describe("the pickers", { skip: BROWSER_SKIP }, () => {
 		const w = await pickerWorld(DESKTOP);
 		try {
 			await w.open("folder");
-			await w.at(await realpath(homedir()));
+			await w.at(await realpath(w.page.server.home));
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();

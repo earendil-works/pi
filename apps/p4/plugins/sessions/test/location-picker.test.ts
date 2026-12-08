@@ -1,9 +1,10 @@
 // The folder picker (`location-picker.tsx`, `location-sheet.tsx`) in a browser on the real server, at the phone's and
 // the desktop's widths, light and dark: the start screen's pill reads This device's home ("This device · ~"); a press
 // opens the choices (a sheet on a phone, its one history entry; a popover on a desktop, none): This device with its
-// check, Home with the home's full path, the person's recent folders there and Browse…; Browse… lists the home's folders
-// a level at a time (crumbs from `~`, a filter over the names), "Use ~/code" picks the folder shown and closes (the
-// sheet's entry traversed back), the pill then reading "This device · ~/code"; a recent folder picks at a tap; on a
+// check, Home with the home's full path, the person's recent folders there and Browse…; Browse… is the files plugin's
+// folder picker inline, listing the home's folders a level at a time (crumbs from `~`, a filter over the names), "Use
+// ~/code" picks the folder shown and closes (the sheet's entry traversed back), the pill then reading "This device ·
+// ~/code"; Browse… then opens at that folder, its Back returning to the choices; a recent folder picks at a tap; on a
 // phone Back closes the sheet, the address kept. Screenshots of each state go to `SHOTS`. Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -53,10 +54,9 @@ async function picking(viewport: Viewport, scheme: "light" | "dark", test: (page
 	}
 }
 
-/** An expression for `Browser.wait`: the picker shows the listing of `path`, drawn. */
+/** An expression for `Browser.wait`: the folder picker shows the listing of `path`, drawn. */
 function listed(path: string): string {
-	const at = `document.querySelector("[data-sessions-location-listed]")?.getAttribute("data-sessions-location-browse-at")`;
-	return `${at} === ${JSON.stringify(path)}`;
+	return `document.querySelector('[data-files-picker-at=${JSON.stringify(path)}] [data-files-rows]') !== null`;
 }
 
 /** The text of the first element `selector` finds, once it is there. */
@@ -108,7 +108,11 @@ describe("the folder picker", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`document.querySelector("[data-sessions-location-choose]") !== null`);
 				await browser.wait(`document.querySelector("[data-sessions-location-recent]") !== null`);
 				seen = await moved(page, seen, viewport.phone ? ["pushState"] : [], "the picker opened");
-				assert.match(await textOf(page, "[data-sessions-location-home]"), new RegExp(`Home${home}`));
+				assert.match(
+					await textOf(page, "[data-sessions-location-home]"),
+					new RegExp(`Home${home}`),
+					"Home with the home's full path",
+				);
 				assert.equal(
 					await textOf(page, "[data-sessions-location-recent]"),
 					"~/code/webshop",
@@ -118,22 +122,32 @@ describe("the folder picker", { skip: BROWSER_SKIP }, () => {
 				await browser.click("[data-sessions-location-browse]");
 				// Each listing drawn whole before a row of it is clicked (a row drawn later would move it).
 				await browser.wait(listed(home));
-				await browser.click('[data-sessions-location-folder="code"]');
+				await browser.click('[data-files-entry="code"]');
 				await browser.wait(listed(join(home, "code")));
-				assert.equal(await textOf(page, "[data-sessions-location-crumbs]"), "~code", "the crumbs from ~");
-				await browser.type("[data-sessions-location-filter]", "web");
-				await browser.wait(`document.querySelector('[data-sessions-location-folder="pi"]') === null`);
+				assert.equal(await textOf(page, "[data-files-crumbs]"), "~code", "the crumbs from ~");
+				await browser.type("[data-files-filter]", "web");
+				await browser.wait(`document.querySelector('[data-files-entry="pi"]') === null`);
 				await browser.screenshot(join(SHOTS, `location-${name}-3-browse.png`));
 				seen = await moved(page, seen, [], "browsing moves nothing");
-				assert.equal(await textOf(page, "[data-sessions-location-use]"), "Use ~/code");
-				await browser.click("[data-sessions-location-use]");
+				assert.equal(await textOf(page, "[data-files-use]"), "Use ~/code");
+				await browser.click("[data-files-use]");
 				await browser.wait(
-					`document.querySelector("[data-sessions-location-choose], [data-sessions-location-browse-at]") === null`,
+					`document.querySelector("[data-sessions-location-choose], [data-files-picker]") === null`,
 				);
 				seen = await moved(page, seen, viewport.phone ? ["traverseTo"] : [], "a pick closes the picker");
 				assert.equal(await textOf(page, PILL), "This device · ~/code", "the pill reads the folder picked");
 				await browser.screenshot(join(SHOTS, `location-${name}-4-picked.png`));
+				// Browse… opens the folder picker at the folder shown; its Back returns to the choices.
 				await browser.click(PILL);
+				await browser.click("[data-sessions-location-browse]");
+				await browser.wait(`document.querySelector("[data-files-rows]") !== null`);
+				assert.equal(
+					await browser.evaluate<string>(`document.querySelector("[data-files-picker]").dataset.filesPickerAt`),
+					join(home, "code"),
+					"the folder picker opens at the folder shown",
+				);
+				await browser.click("[data-sessions-location-back]");
+				await browser.wait(`document.querySelector("[data-sessions-location-recent]") !== null`);
 				await browser.click("[data-sessions-location-recent]");
 				await browser.wait(`document.querySelector("[data-sessions-location-choose]") === null`);
 				assert.equal(await textOf(page, PILL), "This device · ~/code/webshop", "a recent folder picked at a tap");
