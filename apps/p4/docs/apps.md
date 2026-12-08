@@ -15,7 +15,8 @@ Apps are page data: the server never reads them. Every app is global; a place pi
 | `coding/` | the app `p4.coding.app`, which Pi opens with (its starter pass) |
 | `admin/` | the app `p4.admin.app` (Super Admin), built only on `/v1` and `/v1/web` |
 
-An app draws where the address names it (`?app=`), where a place on the path opens with it, and at home:
+An app draws where the address names it (`?app=`, or `?pick=` for one picked from the switcher), where a place on the
+path opens with it, and at home:
 
 ```tsx
 // coding/web.tsx: Pi opens with it (its starter pass sets Pi's Opens with once), so it draws Pi and below
@@ -24,6 +25,7 @@ appView(self, { app: CodingApp, title: messages.message("app"), Icon: CodeIcon, 
 
 // apps.ts: what the app gets
 type AppProps<R = undefined> = {
+  readonly choice: AppChoice;         // how the address names it: { kind: "app", app } or { kind: "pick", app }
   readonly root: WorkspaceId | null;  // the top of the run naming it in Opens with that reaches the target; else null
   readonly path: readonly PathRow[];  // Pi down to the address's workspace: { workspace, kind, name, present }
   readonly focus: Target | null;      // what the address names; null at home and at the app's start (its root)
@@ -48,8 +50,8 @@ openTarget" says.
 
 First match (`pickApp`):
 1. `?view=<id>`: no app; the target's view by the order.
-2. `?app=<id>` naming a registered app; its `root` is the top of the run naming it (below) where the path picks the
-   same app, else `null`.
+2. `?app=<id>` or `?pick=<id>` naming a registered app; its `root` is the top of the run naming it (below) where the
+   path picks the same app, else `null`.
 3. The path's app: the deepest path row, present or inert, whose Opens with names a registered app (it holds below).
    It is rooted at the highest row of the run naming it (a view or an unregistered app passes, another app ends it).
 4. No app: the target's view by the order, ending at Settings (a view Opens with is read there, for its workspace
@@ -59,6 +61,7 @@ First match (`pickApp`):
 /w/<pi>/<project>/<deploy-fix>?app=p4.coding.app                        the coding app on Deploy fix
 /w/<pi>/<project>/<deploy-fix>/-/~settings?app=p4.coding.app             the app's piece: Deploy fix's settings sheet
 /w/<pi>/<project>/<deploy-fix>/-/~settings/p4.tools.tools?app=p4.coding.app   one section of it
+/w/<pi>/<project>/<deploy-fix>?pick=p4.admin.app                        Super Admin, picked from the switcher there
 /w/<pi>/<project>/<deploy-fix>?view=p4.transcript.session                the session's own view, no app
 /w/<pi>/<project>/<deploy-fix>/settings                                  the base's Settings face: never an app
 ```
@@ -67,12 +70,12 @@ The page host writes its pick into the address in place (no history step). Inert
 fix only, gets the coding app rooted at Pi (Pi's Opens with, carried on her inert row). While the next address loads,
 the app drawn last stays mounted, so its frame survives every move inside it.
 
-**Home** (`/`) is drawn by an app with no path and no focus: `?app=`, else `DefaultApp` where registered, else the first
-app in plugin order (`pickHomeApp`; Chord's plugin order, by `PluginPath`, the folder path). A fresh Pi's default
+**Home** (`/`) is drawn by an app with no path and no focus: `?app=` or `?pick=`, else `DefaultApp` where registered,
+else the first app in plugin order (`pickHomeApp`; Chord's plugin order, by `PluginPath`, the folder path). A fresh Pi's default
 is the home plugin's app `p4.home.app`: its server calls `Things.offerDefaultApp({ app })` at start, which sets
 the default only while none is set, so an owner's choice ("Use as home for everyone" in the switcher) is never replaced.
 It draws every app as tiles (`AppTiles`, `/v1/web`: the switcher's entries). At home the switcher leaves out the app
-home resolves to without `?app=` (`chrome/switcher.ts`, `entriesOf`); the tiles also leave out the app drawing the
+home resolves to without a choice (`chrome/switcher.ts`, `entriesOf`); the tiles also leave out the app drawing the
 page.
 
 ## Rules
@@ -89,8 +92,9 @@ page.
   (`~settings`) so they never collide with an id that starts a hosted view's piece.
 - **Navigate by path** ([page.md "The address and openTarget"](page.md#the-address-and-opentarget)). Where a move
   from your app goes is one rule (`appOfMove`, below, "Where a move goes"): `openTarget` and the crumbs follow it; a
-  link your app builds names `appOfMove(yourApp, root, pathRows, apps)` (`root`: your `AppProps.root`), as the
-  coding rail's do. Only the switcher and the tiles name an app whatever the path says.
+  link your app builds to another place names `appOfMove(choice, pathRows, apps)` (`choice`: your `AppProps.choice`),
+  as the coding rail's do, and a link inside your app at the same place names `choice` itself, so a pick stays. Only
+  the switcher and the tiles name an app whatever the path says.
 - **Gears open the app's settings.** The coding app's workspace gear is `route.go(SETTINGS_LIST)` (`{ kind: "settings",
   section: undefined }`, the app's tagged piece: its settings sheet); the sheet's "All settings" and a hosted thing's
   gear open the Settings face with `openTarget(target, { kind: "settings" })`, leaving the app.
@@ -116,16 +120,20 @@ Two sentences:
   opens with; a click on `blog`, which opens with Board, goes to Board (and from Board, the crumb Pi goes back to the
   coding app).
 
-In code: a picked app has no root (`AppProps.root` is `null`: no run on the path names it), so
-`appOfMove(from, root, path, apps)` keeps it; an app with a root goes to the app the target's path picks through
-Opens with, else stays. Where nothing on the path opens with an app, every app stays. A target that moves under the
-page keeps its `?app=` (an address can't tell how its app was chosen).
+Your pick is in the address, so Back, reload and a copied link keep it.
+
+In code: the switcher and the tiles name a pick with `?pick=<app>` (`AppProps.choice` `{ kind: "pick", app }`), and
+`appOfMove(choice, path, apps)` returns it as is, so every move keeps it; picking Home ends it, and so does picking
+the app the place itself opens with (that entry names it with `?app=`); a crumb never does. An app named by `?app=`
+goes to the app the target's path picks through Opens with, else stays. A target that moves under the page keeps its
+`?app=` or `?pick=` (nobody moved the page).
 
 ### The switcher
 
 Home, then "Apps": every registered app in plugin order, named by its title (`switcher.ts`); at home not the app home
-resolves to. A pick keeps the current path with `?app=` (at home, `/?app=<app>`), whatever Opens with says there: the
-explicit choice for the place the reader is at. At the bottom, for a reader present at Pi, "Pi settings"
+resolves to. A pick keeps the current path with `?pick=` (at home, `/?pick=<app>`), whatever Opens with says there:
+the explicit choice of an app, which every move keeps; the entry of the app the place itself opens with names it with
+`?app=`, ending a pick, as Home does. At the bottom, for a reader present at Pi, "Pi settings"
 (`/w/<pi>/settings`) and an owner's "Use as home for everyone". It reads only page-wide holds, so it costs a page no
 wave.
 

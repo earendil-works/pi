@@ -2750,20 +2750,25 @@ builds it.
        (holding below), and a workspace kind that wants its workspaces in an app answers `opensWith` from its `making`.
        Rejected: `root` beside Opens with (two ways to say one thing, and the switcher's reach walking the reader's
        places, a request wave on every reload).
-     - **Which app draws:** `?view=` (none), `?app=`, else the deepest path row whose Opens with names a registered app;
-       an app's root is the top of the run naming it that reaches the target (a view or an unregistered app passes,
-       another registered app ends it), the same for `?app=` where the path picks that app, else none.
+     - **Which app draws:** `?view=` (none), `?app=` or `?pick=`, else the deepest path row whose Opens with names a
+       registered app; an app's root is the top of the run naming it that reaches the target (a view or an
+       unregistered app passes, another registered app ends it), the same for `?app=` or `?pick=` where the path picks
+       that app, else none.
      - **Where a move inside an app goes** (Mario, 2026-12-08: "r1 for anchored apps ... let's just build it like
-       that"): an app you pick from the switcher (no root: no run on the path names it) stays until you pick another;
-       an app a place opens with (a root) hands over to the app the target's path picks through Opens with, else stays
-       (`appOfMove`, built on the pick, so an unregistered app passes alike everywhere). A move is a crumb,
-       `openTarget` or an app's own links; it names that app, one push, every href its real destination. A target the
-       page shows that moves keeps its `?app=` (an address can't tell how its app was chosen). Rejected: every app
-       keeping itself on every move (from Board at a board place, the crumb to Pi would show "Board can't show Pi");
-       every app following Opens with on every move (a picked Super Admin left for the coding app at every crumb on a
-       default Pi); counting only the rows below the app's root (a picked app's answer depended on where it was
-       picked); dropping `?app=` for the page to write the pick back (a push and a replace, hrefs not the
-       destination).
+       that"; then "yeah fix 1550": the pick lives in the address): an app you pick from the switcher stays until you
+       pick another; an app a place opens with hands over to the app the target's path picks through Opens with, else
+       stays (`appOfMove`, built on the pick, so an unregistered app passes alike everywhere). The switcher and the
+       tiles name a pick with `?pick=<app>`, and every move keeps it; any other app is named by `?app=`. Your pick is
+       in the address, so Back, reload and a copied link keep it. Home ends it, and so does picking the app the place
+       itself opens with (its entry names `?app=`); a crumb never does. A move is a crumb, `openTarget` or an app's own
+       links (`AppProps.choice` tells the app how the address names it); it names its app, one push, every href its
+       real destination. A target the page shows that moves keeps its `?app=` or `?pick=`. Rejected: every app keeping
+       itself on every move (from Board at a board place, the crumb to Pi would show "Board can't show Pi"); every app
+       following Opens with on every move (a picked Super Admin left for the coding app at every crumb on a default
+       Pi); counting only the rows below the app's root (a picked app's answer depended on where it was picked);
+       telling a pick by the app's root alone (no root: picked), the build's first take: a move to a place opening
+       with the picked app gave it a root, and the next move handed it over though nobody picked another; dropping
+       `?app=` for the page to write the pick back (a push and a replace, hrefs not the destination).
      - **The switcher:** Home, then every app in plugin order, named by its title (at home, not home's own); the
        trigger names the drawing app by its title. It reads page-wide holds only. `DescendantsList` and its World view
        go with the reach (no unused public API kept).

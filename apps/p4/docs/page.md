@@ -237,16 +237,20 @@ const sheet = useSheet();
 ## The address and openTarget
 
 ```text
-/w/<pi>/<…>/<ws>[/t/<thing> | /p/<person> | /g/<group>][/settings][/-/<piece>][?app=<app> | ?view=<view>]
+/w/<pi>/<…>/<ws>[/t/<thing> | /p/<person> | /g/<group>][/settings][/-/<piece>][?app=<app> | ?pick=<app> | ?view=<view>]
 ```
 
+`?pick=` names an app picked from the switcher or a tile, which every move keeps (target §21, "Where a move inside an
+app goes"); `?app=` any other app.
+
 - **The path is every workspace id from Pi down**; any other path is "Not available". Never `/w/<id>` for anything below Pi (`/w/<pi>` is Pi's own path).
-- Code holding only ids (a tool card, a notification) calls `useViewHost().openTarget(target, face?)`: it looks up
-  the path, keeps an app where that app draws the target, and inside a host (a Super Admin tab) opens it there.
+- Code holding only ids (a tool card, a notification) calls `useViewHost().openTarget(target, face?)`: it looks up the
+  path, names the app a move from the drawing app goes to (`appOfMove`: a pick stays), and inside a host (a Super Admin
+  tab) opens it there.
 - Code holding the full path links to `targetPath(path, target, face?, piece?)` or `homePath(piece, app?)`: one push,
   no lookup; its `href` from `useLinkHref()` (see "Back and history").
 - **Ids in the address** ([target-api.md](target-api.md) §2, "Names"): view and app ids are full names
-  (`p4.transcript.session`), as they are, in a query value (`?view=`, `?app=`) and inside a path segment (a piece, a
+  (`p4.transcript.session`), as they are, in a query value (`?view=`, `?app=`, `?pick=`) and inside a path segment (a piece, a
   tab key: `~v.p4.transcript.session`): no name holds `/` or `~`. A segment read back is checked against its brand's
   schema (`checkValue(ViewId, segment)`) before it is taken as one.
 - **A view never writes the address.** Its host hands it its piece (after `-`) as `route: ViewRoute<R>`, parsed by

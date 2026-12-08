@@ -54,6 +54,7 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | location | where a conversation works: a machine and a full folder path on it | place |
 | view | one way to show a target (thing, workspace, person, group); a kind has 0 to n | pane, panel |
 | app | draws the whole main area (`appView`) where the address names it or a place opens with it | view |
+| pick | an app the reader picked from the switcher or a tile, named in the address by `?pick=<app>` (any other app by `?app=`); every move keeps it until another pick or Home | override, choice |
 | piece | a view's or app's own part of the address, after `/-/` | route state |
 | view host | the page part that resolves and draws a target's view (`useViewHost`, `HostedView`) | router |
 | component | a React component offered to others (`<plugin>Web.component`), no `View` suffix (`PaneLayout`) | widget |
@@ -84,7 +85,7 @@ table gives the short names; `<name>` is the plugin name.
 Chord names a plugin otherwise, by its folder's path in its root (`notes`, `acme-suite/polls`; `PluginPath`): what the
 Plugins tab, marks and reload reports show. It is the host's alone and never stored; stored rows naming a plugin
 (`madeBy`, `managedBy`, a source) hold its plugin name (`PluginName`), taken from a kind's name. Orders across plugins
-(a registry's first contribution winning, the View menu's views, apps, home's first global app) follow Chord's plugin
+(a registry's first contribution winning, the View menu's views, apps, home's first app) follow Chord's plugin
 order, by `PluginPath`.
 
 | What | Its name | Example |
