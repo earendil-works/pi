@@ -1,7 +1,8 @@
 // The desktop's top bar (target §21 "The chrome"), Elanor's `Layout.Header` with `TopNavigation`: the app switcher
 // (`AppSwitcher`: π Home and "<App> ▾") on the left; the owner's Plugins chip, the connection and the account menu on
-// the right (no account menu while an app places the account itself: `useOwnAccount`). The bar names only the app: what the page shows says itself in the main area (an app's header, a view's
-// title row), and where it is, the app's own rail.
+// the right (no account menu while an app places the account itself: `useOwnAccount`). The bar names only the app:
+// what the page shows says itself in the main area (an app's header, a view's title row), and where it is, the app's
+// own rail.
 
 import { Layout, TopNavigation } from "@earendil-works/elanor-react";
 import { AccountMenu } from "./account-menu.tsx";

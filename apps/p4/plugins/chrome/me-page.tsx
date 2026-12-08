@@ -2,10 +2,11 @@
 // place, `PersonName`; "Owner" for an owner and that only they see it), their groups (`PersonDetails`, the things
 // plugin's), then their sign-ins (`MySignIns`), one row each, the same at any width: the browser or device it was made
 // on ("A browser" in the reader's language when it named neither), at its end "This browser" for this page's own (the
-// sign-in of the token the page started with, wherever it falls), else when it was last used (day and time); in the server's order
-// (the latest used first), More while the server has more. A row opens its sheet (the one rule for every row): how it
-// signed in (the provider's title), since when and when last used, and last in the danger colour Sign out for this
-// browser's, End for another's (that sign-in's links close). Only they see it; preferences come with the preferences.
+// sign-in of the token the page started with, wherever it falls), else the day and time it was last used; in the
+// server's order (the latest used first), More while the server has more. A row opens its sheet (the one rule for
+// every row): how it signed in (the provider's title), since when and when last used, and last in the danger colour
+// Sign out for this browser's, End for another's (that sign-in's links close). Only they see it; preferences come with
+// the preferences.
 
 import { type Context, type MySignIn, MySignIns } from "@earendil-works/p4/v1";
 import {

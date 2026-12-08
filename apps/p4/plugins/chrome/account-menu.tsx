@@ -1,11 +1,11 @@
 // The account menu (target §21 "The chrome"): who is signed in, their own page (`/me`) and Sign out: only what is
-// about the person (Pi's settings are reached as any place's; the start app is Pi's settings' own). Signing out ends the
-// page's sign-in on the server and loads the page signed out (`signingOut`); a failure (the server down or refusing)
-// shows in the menu under Sign out, the page stays signed in and Sign out stays offered. A wide viewport's bar: its
-// trigger the person's name, at most a sidebar's width and truncating when the bar is short of room (a phone has the
-// account sheet, `page-sheets.tsx`). `Account` (`AccountPart`) is the person for an app that places the account itself
-// (the coding app's rail foot): their initial and name, the menu opening upward on a desktop, the account sheet on a
-// phone. `AccountItems` are the menu's entries, which the corner button's menu shows too.
+// about the person (Pi's settings are reached as any place's; the start app is Pi's settings' own). Signing out ends
+// the page's sign-in on the server and loads the page signed out (`signingOut`); a failure (the server down or
+// refusing) shows in the menu under Sign out, the page stays signed in and Sign out stays offered. A wide viewport's
+// bar: its trigger the person's name, at most a sidebar's width and truncating when the bar is short of room (a phone
+// has the account sheet, `page-sheets.tsx`). `Account` (`AccountPart`) is the person for an app that places the
+// account itself (the coding app's rail foot): their initial and name, the menu opening upward on a desktop, the
+// account sheet on a phone. `AccountItems` are the menu's entries, which the corner button's menu shows too.
 
 import { Button, Menu } from "@earendil-works/elanor-react";
 import {
