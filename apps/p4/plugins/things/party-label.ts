@@ -1,6 +1,6 @@
-// How the page labels a party a list row names (target §14): the label the server sent, else the page's own words. The
-// server sends none only for an agent the reader may not name (the hidden-names rule: "an agent"), so that label, in the
-// reader's language, is the page's. And its icon (`partyIcon`): a person's, a group's, an agent's.
+// How the page labels a party a list row names (target §14): the label the server sent, else the page's own words.
+// The server sends none only for an agent the reader may not name (the hidden-names rule: "an agent"), so that label,
+// in the reader's language, is the page's. And its icon (`partyIcon`): a person's, a group's, an agent's.
 
 import type { Party } from "@earendil-works/p4/v1";
 import { GroupIcon, PersonIcon, SmartToyIcon, useMessages } from "@earendil-works/p4/v1/web";

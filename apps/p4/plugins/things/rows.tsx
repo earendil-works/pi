@@ -17,8 +17,8 @@
 // - `RowNote`: a muted line between rows: a part's description, a fixed thing's 🔒 line, an inherited part's line.
 // - `ChoiceRow` in a `ChoiceList`: a choice among others (the add sheet's kinds, a picker's places, a sheet's entries):
 //   the whole row its control, its name at the start, a muted end (a plugin, "Override here", ✓); `href` makes it a
-//   link (the base's listener follows a plain click on the page, a modified one is the browser's), `current` marks where
-//   the person is, `depth` indents it a step per level (a path), `disabled` holds a button.
+//   link (the base's listener follows a plain click on the page, a modified one is the browser's), `current` marks
+//   where the person is, `depth` indents it a step per level (a path), `disabled` holds a button.
 
 import { Checkbox, Menu, Switch } from "@earendil-works/elanor-react";
 import { CheckIcon, ChevronRightIcon, useLinkHref, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";

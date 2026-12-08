@@ -122,7 +122,7 @@ function AgentRows({
 	return <Rows hold={agents} more={agents.kind === "ready" ? agents : undefined} render={render} />;
 }
 
-/** `hold`'s rows as choices, More while a paged list's rows follow, a failed list's reason, "Nothing matches." for none. */
+/** `hold`'s rows as choices, More while a paged list's rows follow, a failed list's reason, or "Nothing matches.". */
 function Rows({
 	hold,
 	more,

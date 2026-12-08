@@ -27,7 +27,7 @@ export function roleText(
 	return [rung, ...extras].join(", ");
 }
 
-/** Writes a role choice for `row` (on `thing` when given): a rung or a plugin role set here, the row here unset, or None. */
+/** Writes a role choice for `row` (on `thing` when given): a rung or a plugin role set here, the row unset, or None. */
 export function write(
 	share: ShareTicks,
 	row: ShareRow,
