@@ -258,8 +258,8 @@ afterEach(() => n.close());
   `p4.things.locate` and the thing's hold, sent before any answer (`gatedFrames` returns too early);
   release; assert `sentFrames` has no `follow` for those hold ids.
 - **An app from the switcher:** `openPage` with `plugins: []` for a built-in app, its rows made in `as(server, ctx)`;
-  open `/me`; click `[data-switcher]` (desktop) or `[data-place]` (phone), then `[data-switcher-root="<id>"]` (also
-  `-app`, `-home`, `-pi`); assert what opened is visible.
+  open `/me`; click `[data-switcher]` (desktop) or `[data-place]` (phone), then `[data-switcher-app="<app>"]` (also
+  `-home`, `-pi`); assert what opened is visible.
 - **Switching sessions in one document:** a second `page.open` reloads and can't catch state kept across a switch.
   Go with `history.pushState({ p4entry: crypto.randomUUID() }, "", path)` in `evaluate`
   (`plugins/transcript/test/session-view.test.ts:188-196`), or `test/plugins/page-opener` (`openTarget`); entries at

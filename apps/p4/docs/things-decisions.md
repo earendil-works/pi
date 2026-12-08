@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 230, newest last, with who decided
+The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 231, newest last, with who decided
 and why. Later items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items
 marked RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. Items
 228 and 229 (roles, making) list the items they supersede in their own text; of those, only the newest two (225, 227)
@@ -1917,8 +1917,10 @@ builds it.
 
 ## Apps chosen by the address (ERNDL-1409, 2026-12-02)
 
-207. DECIDED (Mario, 2026-12-02, with api-guide's write-up; supersedes 175's and 189's home views, the inherited app of
-     175 and its App addresses; amends 96): **apps are chosen by the address, and each app owns its presentation.**
+207. DECIDED (Mario, 2026-12-02, with api-guide's write-up; anchoring an app to a workspace kind (`root`), the
+     switcher's reach of anchored roots and a move's root-kind rule superseded by 231; supersedes 175's and 189's home
+     views, the inherited app of 175 and its App addresses; amends 96): **apps are chosen by the address, and each app
+     owns its presentation.**
      - **Apps.** `appView(self, { app, title, Icon, View, root?, route? })` registers an app, a component drawing the
        whole main area for a path and a focus; `root: Coding` anchors it to a workspace kind, without it it is global
        (Super Admin). Which kind roots which app is the page's data: `app` leaves `defineWorkspace`, `info.app` goes,
@@ -2736,3 +2738,32 @@ builds it.
        mention reads exactly what a tool could; nothing is held for a mentionable kind (no `holdKind`); a kind's own
        expansion gets the call's reference. The composer asks only about the mentions in its draft it has no answer for
        yet (an answer goes with its mention's leaving the draft, a sent draft's too), and about every one again on focus.
+
+## Every app global (ERNDL-1550, 2026-12-08)
+
+231. DECIDED (Mario, 2026-12-07; [ERNDL-1550 Anchored apps go: every app is global, Opens with picks a place's app, an
+     app that can't show a place says so](https://linear.app/earendil/issue/ERNDL-1550); supersedes 207's anchoring,
+     the switcher's reach and its move rule): **every app is global; Opens with picks a place's app; Opens with wins on
+     moves inside any app; an app that can't show a place says so.**
+     - **No anchoring** (Mario: "anchored apps probably need to go. if an app is used for a place it can't handle, it
+       needs to just tell that to the user, i think."): `appView` takes no `root`; a place picks its app with Opens with
+       (holding below), and a workspace kind that wants its workspaces in an app answers `opensWith` from its `making`.
+       Rejected: `root` beside Opens with (two ways to say one thing, and the switcher's reach walking the reader's
+       places, a request wave on every reload).
+     - **Which app draws:** `?view=` (none), `?app=`, else the deepest path row whose Opens with names a registered app;
+       an app's root is the top of the run naming it that reaches the target (a view or an unregistered app passes,
+       another registered app ends it), the same for `?app=` where the path picks that app, else none.
+     - **Opens with wins on moves inside any app** (Mario: "b on app shit"): a move (a crumb, `openTarget`, a moved
+       target, an app's own links) goes to the app the target's path picks, else stays in the app (`appOfMove`, built
+       on the pick, so an unregistered app passes alike everywhere); the move names that app, one push, every href its
+       real destination. Rejected: every app keeping itself on every move (from Board at a board place, the crumb to Pi
+       would show "Board can't show Pi"); dropping `?app=` for the page to write the pick back (a push and a replace,
+       hrefs not the destination). The switcher's pick and the tiles stay the explicit override for the place the reader
+       is at.
+     - **The switcher:** Home, then every app in plugin order, named by its title (at home, not home's own); the
+       trigger names the drawing app by its title. It reads page-wide holds only. `DescendantsList` and its World view
+       go with the reach (no unused public API kept).
+     - **An app that can't show a place says so** in its own `View` with the base's `AppCannotShow`: "<App> can't
+       show <place>.", Open with its default (the target's own view, a replace: without `?app=` the path's Opens with
+       may name the same app again, a loop) and the other apps as tiles. Rejected: a `handles` predicate on `appView`
+       the page host checks (the app knows best: it has its props and may hold data).

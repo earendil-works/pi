@@ -2,36 +2,44 @@
 
 ## What runs where
 
-Apps are page data: the server never reads which workspace kind roots which app.
+Apps are page data: the server never reads them. Every app is global; a place picks its app with Opens with.
 
 | File (`apps/p4/plugins/`) | What it holds |
 | --- | --- |
 | `things/apps.ts` | `appView`, `AppProps`, the `Apps` registry |
-| `things/app-order.ts` | `pickApp`, `pickHomeApp`, `keepsApp`: which app draws, pure functions |
+| `things/app-order.ts` | `pickApp`, `pickHomeApp`, `appOfMove`: which app draws and where a move goes, pure functions |
 | `things/default-app.ts` | `DefaultApp`: the install's home app, set by an owner |
 | `things/page-view.ts` | the page host: resolves the address, writes what draws into it |
-| `chrome/switcher.ts`, `chrome/app-reach.tsx` | the app switcher, and the page hold finding the roots it lists |
-| `coding/` | the global app `p4.coding.app`, which Pi opens with (its starter pass) |
-| `admin/` | the global app `p4.admin.app` (Super Admin), built only on `/v1` and `/v1/web` |
+| `chrome/switcher.ts` | the app switcher: Home and every app |
+| `things/app-cannot-show.tsx` | `AppCannotShow`: what an app shows for a place it can't show |
+| `coding/` | the app `p4.coding.app`, which Pi opens with (its starter pass) |
+| `admin/` | the app `p4.admin.app` (Super Admin), built only on `/v1` and `/v1/web` |
 
-With `root` an app is **anchored** to a workspace kind; without, it is **global** (every built-in app is):
+An app draws where the address names it (`?app=`), where a place on the path opens with it, and at home:
 
 ```tsx
-// coding/web.tsx: global; Pi opens with it (its starter pass sets Pi's Opens with once), so it draws Pi and below
+// coding/web.tsx: Pi opens with it (its starter pass sets Pi's Opens with once), so it draws Pi and below
 appView(self, { app: CodingApp, title: messages.message("app"), Icon: CodeIcon, View: CodingAppView,
   route: codingRoute });
 
 // apps.ts: what the app gets
 type AppProps<R = undefined> = {
-  readonly root: WorkspaceId | null;  // nearest root-kind row, or the top of the run naming it in Opens with; else null
+  readonly root: WorkspaceId | null;  // the top of the run naming it in Opens with that reaches the target; else null
   readonly path: readonly PathRow[];  // Pi down to the address's workspace: { workspace, kind, name, present }
   readonly focus: Target | null;      // what the address names; null at home and at the app's start (its root)
   readonly route: ViewRoute<R>;       // its own piece of the address, after "-"
 };
 ```
 
-The root kind is an ordinary workspace kind: `<plugin>Plugin.workspace`, served with `workspaceServer` even without
-hooks (else it can't be made). An app id is made by `<plugin>Plugin.app(name)` (`p4.coding.app`); a
+A workspace kind whose workspaces should open in an app answers `opensWith` from its `making` (written in the make's
+commit; the people there may change it in Settings):
+
+```ts
+// rc-team/server.ts
+workspaceServer(host, Hub, { making: async () => ({ opensWith: { kind: "app", app: HubApp } }) });
+```
+
+An app id is made by `<plugin>Plugin.app(name)` (`p4.coding.app`); a
 duplicate id is reported and stays with the first plugin by name (`things/apps.ts`; no registration checks whose
 name an id is: make yours unique with your plugin name), and the address carries it as page.md "The address and
 openTarget" says.
@@ -39,12 +47,11 @@ openTarget" says.
 ## Which app draws
 
 First match (`pickApp`):
-1. `?app=<id>` naming a registered app; its `root` is the nearest path row of its root kind or naming it in Opens with,
-   else `null`.
-2. `?view=<id>`: no app; the target's view by the order.
-3. The path's nearest app: the deepest path row, present or inert, whose Opens with names a registered app (it holds
-   below; on one row it wins over the kind's anchoring) or whose kind roots an app. An app picked by an Opens with is
-   rooted at the highest row of the run naming it (a view Opens with passes, another app ends the run).
+1. `?view=<id>`: no app; the target's view by the order.
+2. `?app=<id>` naming a registered app; its `root` is the top of the run naming it (below) where the path picks the
+   same app, else `null`.
+3. The path's app: the deepest path row, present or inert, whose Opens with names a registered app (it holds below).
+   It is rooted at the highest row of the run naming it (a view or an unregistered app passes, another app ends it).
 4. No app: the target's view by the order, ending at Settings (a view Opens with is read there, for its workspace
    only).
 
@@ -61,12 +68,12 @@ fix only, gets the coding app rooted at Pi (Pi's Opens with, carried on her iner
 the app drawn last stays mounted, so its frame survives every move inside it.
 
 **Home** (`/`) is drawn by an app with no path and no focus: `?app=`, else `DefaultApp` where registered, else the first
-global app in plugin order (`pickHomeApp`; Chord's plugin order, by `PluginPath`, the folder path). A fresh Pi's default
-is the home plugin's global app `p4.home.app`: its server calls `Things.offerDefaultApp({ app })` at start, which sets
+app in plugin order (`pickHomeApp`; Chord's plugin order, by `PluginPath`, the folder path). A fresh Pi's default
+is the home plugin's app `p4.home.app`: its server calls `Things.offerDefaultApp({ app })` at start, which sets
 the default only while none is set, so an owner's choice ("Use as home for everyone" in the switcher) is never replaced.
-It draws every app the reader reaches as tiles (`AppTiles`, `/v1/web`: the switcher's entries). At home the switcher
-leaves out the app home resolves to without `?app=` (`chrome/switcher.ts:106-136`); the tiles also leave out the app
-drawing the page.
+It draws every app as tiles (`AppTiles`, `/v1/web`: the switcher's entries). At home the switcher leaves out the app
+home resolves to without `?app=` (`chrome/switcher.ts`, `entriesOf`); the tiles also leave out the app drawing the
+page.
 
 ## Rules
 
@@ -80,9 +87,11 @@ drawing the page.
   `route.go` (a history step) or `route.replace`, and hands `route.inner` to what it hosts. `parse` is a trust
   boundary: what it can't read is `undefined`, and the host falls back to the start. Prefix segments with `~`
   (`~settings`) so they never collide with an id that starts a hosted view's piece.
-- **Navigate by path, keep the app** ([page.md "The address and openTarget"](page.md#the-address-and-opentarget)).
-  A link names the app: `targetPath(ids, target, { kind: "app", app })`. `openTarget` keeps `?app=` while `keepsApp`
-  holds (the path still has the root kind; a global app always).
+- **Navigate by path; Opens with wins** ([page.md "The address and openTarget"](page.md#the-address-and-opentarget)).
+  A move from your app goes to the app the target's path picks through Opens with, else stays in yours:
+  `openTarget`, the crumbs and a moved target do it; a link your app builds names `appOfMove(yourApp, pathRows,
+  apps)` (`targetPath(ids, target, { kind: "app", app: appOfMove(...).app })`), as the coding rail's do. Only the
+  switcher and the tiles name an app whatever the path says.
 - **Gears open the app's settings.** The coding app's workspace gear is `route.go(SETTINGS_LIST)` (`{ kind: "settings",
   section: undefined }`, the app's tagged piece: its settings sheet); the sheet's "All settings" and a hosted thing's
   gear open the Settings face with `openTarget(target, { kind: "settings" })`, leaving the app.
@@ -100,25 +109,30 @@ drawing the page.
 
 ### The switcher
 
-Home, then the apps (`switcher.ts`). An anchored app reaching two or more workspaces of its root kind gets a group
-under its title, an entry per workspace; one reaching exactly one is an entry under "Apps", named by the app. Order:
-groups with a root on the current path, Apps (one-place apps on the path, global apps, other one-place apps), other
-groups. Entries link to their real destination; for a root the reader holds inert, the reader's own place below it.
-At the bottom, for a reader present at Pi, "Pi settings" (`/w/<pi>/settings`) and an owner's "Use as home for
-everyone".
+Home, then "Apps": every registered app in plugin order, named by its title (`switcher.ts`); at home not the app home
+resolves to. A pick keeps the current path with `?app=` (at home, `/?app=<app>`), whatever Opens with says there: the
+explicit choice for the place the reader is at. At the bottom, for a reader present at Pi, "Pi settings"
+(`/w/<pi>/settings`) and an owner's "Use as home for everyone". It reads only page-wide holds, so it costs a page no
+wave.
 
-Its test hooks: [testing.md "UI tests"](testing.md#ui-tests); groups are `[data-switcher-group="group:apps"]` or
-`"group:<app>"`.
+Its test hooks: [testing.md "UI tests"](testing.md#ui-tests); the group is `[data-switcher-group="group:apps"]`, an
+entry `[data-switcher-app="<app>"]`.
 
-### An anchored app with no root
+### An app that can't show a place
 
-Named where no workspace of its root kind is on the path (`/?app=acme.reading.app`), the app gets `root: null`. To
-list the roots the reader reaches, walk as the switcher does (`chrome/app-reach.tsx:35-110`):
-1. Pi's `children` (`useWorkspace(undefined, { follow: ["children"] })`); an inert row is a level on the way, walked
-   the same way; a row the reader is present in is a place.
-2. Per place, both halves of `PlaceReach`: the rows of its own path of the root kind (`useLocate({ workspace: place
-   })`: the place itself and its ancestors, which `useDescendants` never lists), and
-   `useDescendants(place, { kinds: [Root] })` below it (it admits only readers present there).
+Any app may draw any place (the switcher's pick, a place opening with it). Decide in your `View` what you handle and
+render the base's `AppCannotShow` for anything else: "<App> can't show <place>.", **Open with its default** (the
+target's own view, a replace) and the other apps as tiles.
+
+```tsx
+// rc-team/hub-app.tsx: the hub app shows what is below a place opening with it
+export function HubAppView({ root, path, focus, route }: AppProps<HubMode>) {
+  if (root === null) return focus === null ? <Text>{t("noHub")}</Text> : <AppCannotShow app={HubApp} target={focus} />;
+  ...
+}
+```
+
+Never send the reader to the address without `?app=` yourself: the path's Opens with may name your app again.
 
 ### Settings screens
 
@@ -207,10 +221,8 @@ redesign (Max's and Ramiz's) changes views and CSS only, never the rules, the da
   rail level once opened keeps following while the frame holds it, so it reopens at once.
 - **Paged lists in chrome take the app's screen:** `useSelection(ActiveSessions, { workspace: root, screen:
   codingPlugin.id("app") })` is one list for the app's life; without `screen` it belongs to the history entry.
-- **An anchored app costs every page.** The chrome's `AppReach` page hold walks the reader's places for the switcher,
-  adding a request wave to a reload
-  ([ERNDL-1510 The switcher's app reach adds a request wave to every reload once an anchored app is installed](https://linear.app/earendil/issue/ERNDL-1510)).
-  Page-wide holds belong in the first wave.
+- **Page-wide holds belong in the first wave.** A page hold that walks levels adds a wave per level to every reload;
+  the switcher reads only the `Apps` registry, Pi and `DefaultApp`.
 
 ## Footguns
 
@@ -258,7 +270,7 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
 
 ## Reference code
 
-- Registration: `admin/web.tsx:12-21` (global), `coding/web.tsx` (global, its own registries served by `compose` from
+- Registration: `admin/web.tsx:12-21`, `coding/web.tsx` (its own registries served by `compose` from
   `coding/registries.ts`, its own entries contributed like any plugin's).
 - `AppProps` dispatch: `coding/coding-app.tsx` (`CodingAppView`: the rail's root from `root`, the path or Pi's hold;
   `Frame`: one provider keyed by root; `Main`: the focus, and the settings sheet over it; `HostedFocus`: the order's
@@ -298,10 +310,11 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
 
 ## Where to read next
 
-- [target-api](target-api.md), by need: §21 "Which app or view draws", "The address", "Home", "Super Admin",
+- [target-api](target-api.md), by need: §21 "Which app or view draws", "An app that can't show a place", "The
+  address", "Home", "Super Admin",
   and only the switcher paragraph of "The chrome"; §20 "The settings sheet". "(planned)" marks unbuilt parts.
 - [recipes.md](recipes.md): "I want an app", "I want my app's sidebar to stay loaded", the coding app's extension
   points ("I want a section in the coding app's settings", "I want my own group in the coding rail", …), "I want a
-  settings screen per level in my app", "I want a global app (home)".
+  settings screen per level in my app", "I want an app for home".
 - Source: `things/page-view.ts`, `view-host.ts`, `use-view-order.ts`; tests `things/test/app-order.test.ts`,
   `coding/test/`, `chrome/test/workspace-switcher.test.ts`.

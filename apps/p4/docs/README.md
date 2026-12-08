@@ -101,12 +101,12 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 ### An app
 - **Docs:** core, `page.md`, `apps.md`; about 25k.
 - **Recipes:** "I want an app" (the template), "I want my app's sidebar to stay loaded"; "I want a settings screen per
-  level in my app", "I want a global app (home)" or "I want a header item or a side pane in a session" only when you
+  level in my app", "I want an app for home" or "I want a header item or a side pane in a session" only when you
   build that; for the coding app's extension points "I want a section in the coding app's settings", "I want my
   workspace kind's rows to look different in the rail", "I want a menu item on the coding rail's rows", "I want my own
   group in the coding rail".
-- **target-api:** §20 up to "Sessions in lists", "The view" and "The settings sheet"; §21 "Views and apps", "Which app
-  or view draws", "The address", "Back, reload, links".
+- **target-api:** §20 up to "Sessions in lists", "The view" and "The settings sheet"; §21 "Views and apps", "An app
+  that can't show a place", "Which app or view draws", "The address", "Back, reload, links".
 - **Source:** `plugins/admin/web.tsx` (global) and `admin-route.ts`; `plugins/coding/web.tsx` (global, its own
   registries), `coding-app.tsx`, `app-frame.tsx`, `app-route.ts`, `rail-model.ts`, `settings-model.ts` (`apps.md`
   "Reference code").

@@ -53,7 +53,7 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | environment | where the agent's tools run: Durable's `ExecutionEnv`, from `MachineEnvs` | env, hands |
 | location | where a conversation works: a machine and a full folder path on it | place |
 | view | one way to show a target (thing, workspace, person, group); a kind has 0 to n | pane, panel |
-| app | draws the whole main area (`appView`): anchored to a root workspace kind, or global | view |
+| app | draws the whole main area (`appView`) where the address names it or a place opens with it | view |
 | piece | a view's or app's own part of the address, after `/-/` | route state |
 | view host | the page part that resolves and draws a target's view (`useViewHost`, `HostedView`) | router |
 | component | a React component offered to others (`<plugin>Web.component`), no `View` suffix (`PaneLayout`) | widget |

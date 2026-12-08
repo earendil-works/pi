@@ -77,7 +77,9 @@ linger 0.
 - An app's persistent chrome (rail, header data) is held at the app's frame for its whole life, passed down by
   context; a drawer holding its own lists fetches again on an open after the linger let them go
   ([apps.md](apps.md)).
-- A page hold that walks levels (the anchored apps' reach) adds a wave per level: keep chains out of page holds.
+- A page hold that walks levels (one hold per level, each from the last one's answer) adds a wave per level to every
+  reload: keep chains out of page holds; hold page-wide objects there (the app switcher reads only `Apps`, Pi and
+  `DefaultApp`).
 
 ## A thing that goes away, optimistic UI
 
@@ -114,7 +116,7 @@ const remove = (note: NoteId) =>
 
 The rules (whole or paged, no caps, `more`): [plugins.md](plugins.md) §7. On the page:
 
-- Whole lists (`useThings`, `usePeople`, `useManagedThings`, `useDescendants`, `usePicker`) are sorted and filtered
+- Whole lists (`useThings`, `usePeople`, `useManagedThings`, `usePicker`) are sorted and filtered
   on the page (`compareNames`, `matchesWords`).
 - Paged lists (`useArchived`, `useSelection`, a kind's `listOf`) answer `{ rows, moreAfter }`; More calls `more`.
 - The paged World hooks (`useArchived`, `useSelection`) keep one list per screen: `screen` defaults to the history
