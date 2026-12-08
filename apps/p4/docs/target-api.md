@@ -2154,8 +2154,9 @@ A name someone chose (the agents' make tool, server code, a person's rename afte
 - **The worker** follows the main conversation (the one follow its readers share) while `OwnAgent.naming` is true and
   finds its first input in Durable (`p4.harness.input`, reading entries oldest first, each once), whoever sent it and
   however; an input committed before a crash names the session at the next start. It calls
-  `OwnAgent.name({ name })`: the said text (mentions as their words), each run of whitespace one space, trimmed, its
-  first 100 characters, never half a surrogate pair (`""`: it gives none, and the stand-in stays).
+  `OwnAgent.name({ name })`: the said text (mentions as their words), each run of whitespace and control characters
+  one space (a name is stored text, which refuses NUL), trimmed, its first 100 characters, never half a surrogate pair
+  (`""`: it gives none, and the stand-in stays).
 - **The server** (`OwnAgent.name`) renames S, as the server, if its name is still the stand-in, then clears
   `standIn` either way (`naming` turns false). A person's rename before the first message differs from the stand-in
   and stays. Safe to repeat. The read of the name and the rename are two steps: a rename landing between them is
