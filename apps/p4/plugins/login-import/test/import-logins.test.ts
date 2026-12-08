@@ -1,9 +1,8 @@
 // The login import card (`import-logins.tsx`) in a browser, on the home app of a fresh Pi with every built-in plugin,
 // this device's login shell a stand-in (two keys in its environment, one in pi 1.0's auth.json): the owner looks, gets
-// a row per distinct key with where it was and its last four characters, never a key, the most authoritative key of
-// each provider ticked (two different OpenAI keys are two rows, the second unticked); imports them, and
-// Pi has a login of each, so the first-login card goes; looking again offers the same rows, none disabled, those Pi
-// now has a login of unticked; a member present in Pi gets no card. Desktop and phone.
+// a row per distinct key with where it was and its last four characters, never a key, every row ticked (two
+// different OpenAI keys are two rows); imports them, and Pi has a login of each, so the first-login card goes; looking
+// again offers the same rows ticked again; a member present in Pi gets no card. Desktop and phone.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -99,16 +98,16 @@ describe("the login import card", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(
 					`${present('[data-login-import-row="anthropic"]')} && ${present('[data-login-import-row="openai"]')}`,
 				);
-				// Two different OpenAI keys are two rows; only the most authoritative (this device's environment) is ticked.
+				// Two different OpenAI keys are two rows, both ticked: every row comes ticked.
 				assert.deepEqual(
 					await browser.evaluate(
 						`[...document.querySelectorAll('[data-login-import-row="openai"]')].map((row) => [row.innerText.includes("9999"), row.querySelector('[role="checkbox"]')?.getAttribute("aria-checked")])`,
 					),
 					[
 						[true, "true"],
-						[false, "false"],
+						[false, "true"],
 					],
-					"two OpenAI rows, the environment's key ticked, pi 1.0's not",
+					"two OpenAI rows, both ticked",
 				);
 				const text = String(await browser.evaluate("document.body.innerText"));
 				assert.equal(text.includes("ANTHROPIC_API_KEY"), true, "a row names the variable its key was in");
@@ -124,8 +123,8 @@ describe("the login import card", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(present("[data-login-import-done]"));
 				assert.match(
 					String(await browser.evaluate(`document.querySelector("[data-login-import-done]").textContent`)),
-					/2 logins imported/,
-					"both API keys imported",
+					/3 logins imported/,
+					"every key imported",
 				);
 				const kinds = await page.server.host.root(async (ctx) => {
 					const store = await ctx.get(ThingsStore, {});
@@ -136,7 +135,7 @@ describe("the login import card", { skip: BROWSER_SKIP }, () => {
 					"a login of each in Pi",
 				);
 				await browser.wait(`!${present("[data-home-first-login]")}`);
-				// Looking again shows what is found again: no row disabled, those Pi now has a login of unticked.
+				// Looking again shows what is found again, the same way: every row offered and ticked.
 				await browser.click("[data-login-import-look]");
 				await browser.wait(present('[data-login-import-row="anthropic"]'));
 				assert.deepEqual(
@@ -144,11 +143,11 @@ describe("the login import card", { skip: BROWSER_SKIP }, () => {
 						`[...document.querySelectorAll('[data-login-import-row] [role="checkbox"]')].map((box) => [box.getAttribute("aria-checked"), box.hasAttribute("disabled") || box.getAttribute("aria-disabled") === "true"])`,
 					),
 					[
-						["false", false],
-						["false", false],
-						["false", false],
+						["true", false],
+						["true", false],
+						["true", false],
 					],
-					"looking again: every row offered, none ticked, as Pi has a login of each provider",
+					"looking again: every row offered and ticked, as the first time",
 				);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);

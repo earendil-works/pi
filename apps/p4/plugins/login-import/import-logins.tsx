@@ -1,19 +1,12 @@
 // The owner's login import card (`ImportLogins`): "Look for logins" asks the server to read every machine in Pi
 // (`LoginImport.find`); it answers rows naming where each API key was, never a key. The owner ticks the ones to use
-// (the most authoritative key of each provider comes ticked); "Import selected" holds the picks as the owner's finished
-// sign-ins (`hold`) and makes each login with its attempt, as the add dialog does after a sign-in. A provider Pi has a
-// login of comes unticked, offered all the same (another login). Looking again shows what is found again, the defaults
-// ticked. Nothing for anyone else.
+// (every row comes ticked, each look the same); "Import selected" holds the picks as the owner's finished sign-ins
+// (`hold`) and makes each login with its attempt, as the add dialog does after a sign-in. A key imported before is
+// offered again (the card can't tell a key in Pi's vault without opening it): importing it twice makes a second login.
+// Nothing for anyone else.
 
 import { Button, Card, Checkbox, Heading, SelectionControlAndLabel, Stack, Text } from "@earendil-works/elanor-react";
-import {
-	BUILT_IN_MODEL_PROVIDERS,
-	BUILT_IN_PROVIDERS,
-	type KindName,
-	ModelProviderV1,
-	type ThingId,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { BUILT_IN_MODEL_PROVIDERS, BUILT_IN_PROVIDERS, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	useAction,
 	useHeld,
@@ -21,7 +14,6 @@ import {
 	useMakeIn,
 	useMe,
 	useMessages,
-	useThings,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
@@ -50,16 +42,11 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 	const importer = useHeld(LoginImport, {});
 	const makeIn = useMakeIn();
 	const machines = useMachines(pi);
-	const providers = useThings(pi, { kind: ModelProviderV1 });
 	const [found, setFound] = useState<Found>();
-	// The owner's changes to each row's tick (`tickedFirst` before them), by row.
+	// The owner's changes to each row's tick, by row: every row comes ticked.
 	const [changed, setChanged] = useState<ReadonlyMap<string, boolean>>(new Map());
 	const [outcome, setOutcome] = useState<Outcome>();
 	const names = useMemo(() => new Map<ThingId, string>((machines ?? []).map((m) => [m.machine, m.name])), [machines]);
-	const signedIn = useMemo(
-		() => new Set<KindName>(providers.kind === "ready" ? providers.rows.map(({ kind }) => kind) : []),
-		[providers],
-	);
 	const place = useCallback(
 		(source: FoundSource) => {
 			const machine = names.get(source.machine) ?? t("thisDevice");
@@ -68,8 +55,7 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 		[names, t],
 	);
 	const onTick = useCallback((row: string, ticked: boolean) => setChanged((now) => new Map(now).set(row, ticked)), []);
-	const first = useMemo(() => tickedFirst(found?.rows ?? [], signedIn), [found, signedIn]);
-	const tickedOf = (row: FoundRow) => changed.get(row.row) ?? first.has(row.row);
+	const tickedOf = (row: FoundRow) => changed.get(row.row) ?? true;
 	const picked = (found?.rows ?? []).filter(tickedOf);
 	const look = () =>
 		action.run(async (ctx) => {
@@ -133,28 +119,6 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 			</Stack>
 		</Card>
 	);
-}
-
-/**
- * The rows ticked before the owner changes anything: per provider, its most authoritative key (the rows come in that
- * order) unless Pi has a login of it.
- */
-function tickedFirst(rows: readonly FoundRow[], signedIn: ReadonlySet<KindName>): ReadonlySet<string> {
-	const seen = new Set<string>();
-	const ticked = new Set<string>();
-	for (const row of rows) {
-		if (providerOf(row) === undefined || isSignedIn(row, signedIn)) continue;
-		if (seen.has(row.providerType)) continue;
-		seen.add(row.providerType);
-		ticked.add(row.row);
-	}
-	return ticked;
-}
-
-/** Whether Pi has a login of row `row`'s provider (`signedIn`: the kinds of Pi's logins). */
-function isSignedIn(row: FoundRow, signedIn: ReadonlySet<KindName>): boolean {
-	const kind = providerOf(row)?.kind.name;
-	return kind !== undefined && signedIn.has(kind);
 }
 
 /**
