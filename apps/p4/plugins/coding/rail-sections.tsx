@@ -3,11 +3,22 @@
 // model's first few, "N older" opens the rest in place, open by itself while the selected session is among them), then
 // its places by name, each with its level below while expanded; then with things on its things (living here, then from
 // above, greyed; the hidden ones folded for a Hide holder, "2 hidden"; with things on a session folds, its things below
-// it). Rows draw through `RailRowView`, so a replaced row look applies here too.
+// it); at the end the root's Archive, a fold opening its archived places and sessions in place (each with Restore for
+// a Move holder), read only while open. Rows draw through `RailRowView`, so a replaced row look applies here too.
 
-import { Button, SideNavigation, Text } from "@earendil-works/elanor-react";
-import { SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
-import { useErrorText, useMessages } from "@earendil-works/p4/v1/web";
+import { Button, IconButton, SideNavigation, Text } from "@earendil-works/elanor-react";
+import { SessionWorkspace, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import {
+	ExpandLessIcon,
+	ExpandMoreIcon,
+	UnarchiveIcon,
+	useAction,
+	useArchived,
+	useErrorText,
+	useMessages,
+	useNarrowViewport,
+	useWorkspace,
+} from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { type RailRow, RailRowView } from "./contract.web.ts";
 import { messages } from "./messages.ts";
@@ -19,7 +30,82 @@ export function PlacesSection({ root, model }: { readonly root: WorkspaceId; rea
 	return (
 		<nav data-coding-places={root}>
 			<LevelView model={model} workspace={root} />
+			<ArchiveFold root={root} />
 		</nav>
+	);
+}
+
+/** The root's Archive: a fold that opens its archived places and sessions in place, read only while open. */
+function ArchiveFold({ root }: { readonly root: WorkspaceId }) {
+	const { t } = useMessages(messages);
+	const narrow = useNarrowViewport();
+	const [open, setOpen] = useState(false);
+	return (
+		<div data-coding-archive={open ? "open" : "folded"}>
+			<Button
+				aria-expanded={open}
+				className={`${styles.foldButton} ${narrow ? styles.touch : ""}`}
+				data-coding-archive-fold=""
+				hierarchy="tertiary"
+				iconEnd={open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+				onClick={() => setOpen(!open)}
+			>
+				{t("archive")}
+			</Button>
+			{open ? <ArchivedRows root={root} /> : null}
+		</div>
+	);
+}
+
+/** The archived workspaces right below the root, by name, a page at a time; each with Restore for a Move holder. */
+function ArchivedRows({ root }: { readonly root: WorkspaceId }) {
+	const { t } = useMessages(messages);
+	const narrow = useNarrowViewport();
+	const action = useAction();
+	const archived = useArchived(root);
+	const held = useWorkspace(root);
+	const move = withTicks(held.kind === "ready" ? held.ref : undefined, "move");
+	if (archived.kind !== "ready") return null;
+	if (archived.rows.length === 0) return <Text className={styles.quiet}>{t("nothingArchived")}</Text>;
+	return (
+		<SideNavigation.Root data-coding-archived={root}>
+			<SideNavigation.List>
+				{archived.rows.map((row) => (
+					<SideNavigation.Item data-coding-archived-row={row.workspace} key={row.workspace}>
+						<div className={styles.line}>
+							<span className={`${styles.archived} ${styles.name}`}>{row.name}</span>
+							{move === undefined ? null : (
+								<IconButton
+									aria-label={t("restore", row.name)}
+									className={narrow ? styles.touch : undefined}
+									data-coding-restore={row.workspace}
+									density="compact"
+									hierarchy="tertiary"
+									onClick={() =>
+										action.run((ctx) =>
+											move.archiveWorkspace({ workspace: row.workspace, archived: false }, ctx),
+										)
+									}
+								>
+									<UnarchiveIcon />
+								</IconButton>
+							)}
+						</div>
+					</SideNavigation.Item>
+				))}
+				{archived.moreAfter ? (
+					<SideNavigation.Item>
+						<Button
+							className={styles.foldButton}
+							hierarchy="tertiary"
+							onClick={() => action.run((ctx) => archived.more(ctx))}
+						>
+							{t("moreArchived")}
+						</Button>
+					</SideNavigation.Item>
+				) : null}
+			</SideNavigation.List>
+		</SideNavigation.Root>
 	);
 }
 

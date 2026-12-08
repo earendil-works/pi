@@ -60,6 +60,12 @@
 	white-space: nowrap;
 }
 
+/* An archived place or session: greyed, its name only. */
+.archived {
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+	color: var(--semantic-color-text-secondary);
+}
+
 /* A thing from above: greyed. */
 .fromAbove {
 	min-inline-size: 0;
