@@ -56,9 +56,6 @@ export const messages = sessionsPlugin.messages({
 		retry: "Retry",
 		// Where a session runs (`session-location.tsx`).
 		whereItRuns: "Where it runs",
-		machine: "Machine",
-		folder: "Folder",
-		folderOn: (machine: string, folder: string) => `${machine} · ${folder}`,
 		modelAndWhere: (model: string, where: string) => `${model} · ${where}`,
 		shared: "Shared with people here",
 		markFailed: "Failed",
