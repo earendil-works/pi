@@ -401,12 +401,23 @@ describe("discovery: repositories of several plugins (chord.plugins)", () => {
 		expect(problems.map(({ error }) => error)).toEqual(['package.json: chord.plugins "../a" leaves the repository']);
 		expect(plugins.map(({ name }) => name)).toEqual(["a"]);
 		await writeFiles(join(root, "bob"), { "package.json": JSON.stringify({ chord: { plugins: ["..generated"] } }) });
+		// A repository whose workspaces name its `..x` folder: that folder's package installs at the repository's top.
+		await writeFiles(join(root, "sue"), {
+			"package.json": JSON.stringify({ chord: { plugins: ["..generated"] }, workspaces: ["..generated"] }),
+			"..generated/package.json": JSON.stringify({ dependencies: {} }),
+			"..generated/worker.ts": "",
+		});
 		const again = await discoverPlugins([root], { kinds: KINDS }, context);
 		expect(again.problems).toEqual([]);
 		expect(named(again.plugins, real)).toEqual([
 			["a", "a"],
 			["bob/..generated", "bob/..generated"],
+			["sue/..generated", "sue/..generated"],
 		]);
+		const [, bob, sue] = again.plugins;
+		// Its package is the repository's (the nearest package.json above it, inside the repository).
+		expect(bob!.package?.dir).toBe(join(real, "bob"));
+		expect(sue!.package).toMatchObject({ dir: join(real, "sue", "..generated"), top: join(real, "sue") });
 	});
 
 	it("finds a member's install top as npm's workspaces match it: braces and `!` exclusions", async () => {

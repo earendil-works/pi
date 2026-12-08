@@ -692,7 +692,7 @@ class ImportRules {
 /** `found` as an owner: its file, dependencies and `node_modules` directories, its directory's up to its top's. */
 function ownerOf(found: PluginPackage): Owner {
 	const modules = [join(found.dir, "node_modules")];
-	for (let at = found.dir; at !== found.top && inside(found.top, at); ) {
+	for (let at = found.dir; inside(found.top, at); ) {
 		at = dirname(at);
 		modules.push(join(at, "node_modules"));
 	}

@@ -11,7 +11,7 @@ import type { Principal } from "../../data/index.ts";
 import type { Facet } from "../../host/index.ts";
 import { interop } from "../../surfaces/registered.ts";
 import type { BuiltFacet } from "./build.ts";
-import { inside, type Plugin } from "./discover.ts";
+import { type Plugin, within } from "./discover.ts";
 import { registerScript } from "./stack.ts";
 
 /**
@@ -141,7 +141,7 @@ function fileOf(plugin: Plugin, path: string): string {
 		throw new Error(`pluginFile("${path}"): single-file plugin "${plugin.name}" has no directory of its own`);
 	}
 	const file = resolve(plugin.dir, path);
-	if (file !== plugin.dir && !inside(plugin.dir, file)) {
+	if (!within(plugin.dir, file)) {
 		throw new Error(`pluginFile("${path}"): outside the directory of plugin "${plugin.name}"`);
 	}
 	return file;
