@@ -5498,7 +5498,7 @@ The run's inputs live in `pi.live.run`, not in the task input.
   sent. Only roles count: a `length` answer with only text ends the context,
   while one with tool calls is followed by the error results synthesized for
   its calls (section 2.1), so a continue answers those. Otherwise one commit appends
-  the planned `pi.system` entries and moves to `request` with the new tail as
+  the planned `pi.system` entry, if any, and moves to `request` with the new tail as
   `cutoff`, the agent's model and thinking level, and the settings' stream
   options. These stay fixed for this request attempt; a retry prepares again. `compacted` carries over to
   `request`, `retry`, `poll`, and the next `prepare`.
@@ -5509,7 +5509,7 @@ The run's inputs live in `pi.live.run`, not in the task input.
   appended after the head marker (all qualify without one) and whose usage is
   nonzero: pi-ai `calculateContextTokens()` of its usage, plus pi-ai
   `estimateMessageTokens()` of every context message after it and of the planned
-  system messages. Its request included the marker, because a head is placed
+  system message. Its request included the marker, because a head is placed
   only while no request is in flight. Without such a message, every message is
   estimated. Both thresholds apply only when range selection finds a cut.
   - Above `contextWindow - reserveTokens`, the blocking threshold: instead of
