@@ -24,6 +24,9 @@ export function thisDeviceConnector(mode: LocalMode, dataDir: () => string): Mac
 /** Where This device's host starts: the whole machine (Files places every path itself). */
 const ROOT = "/";
 
+/** This device's operating system: the server's own, whether it runs commands itself or through its daemon. */
+const PLATFORM = process.platform === "win32" ? "windows" : "posix";
+
 /** This device's connection in `mode`: its host, ready to use, and the end of its daemon if it has one. */
 async function connectThisDevice(
 	mode: LocalMode,
@@ -37,5 +40,5 @@ async function connectThisDevice(
 		envs.close();
 		throw error;
 	}
-	return { host: { env: envs.at(ROOT), hidden }, close: () => envs.close() };
+	return { host: { env: envs.at(ROOT), hidden, platform: PLATFORM }, close: () => envs.close() };
 }

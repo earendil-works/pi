@@ -96,7 +96,12 @@ export type MachineHost = {
 	readonly env: ExecutionEnv;
 	/** Full paths, resolved: a path at or below one of them is the machine's own, never another plugin's to use. */
 	readonly hidden: readonly string[];
+	/** The machine's operating system, as its commands and paths need it: its kind's connector knows it. */
+	readonly platform: MachinePlatform;
 };
+
+/** A machine's operating system family: POSIX (macOS, Linux, Android: `/bin/sh`, `/` paths) or Windows. */
+export type MachinePlatform = "posix" | "windows";
 
 /** A machine's open connection as its kind's connector made it: the host callers use, and its end. */
 export type MachineConnection = {

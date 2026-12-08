@@ -124,7 +124,7 @@ export class BoxConnects {
 		await this.#gate?.promise;
 		if (failing) throw new Error("test: the box can't be reached");
 		// A stand-in: the keeper hands the host on, no member of `ExecutionEnv` is called.
-		const host: MachineHost = { env: { box: machine } as unknown as ExecutionEnv, hidden: [] };
+		const host: MachineHost = { env: { box: machine } as unknown as ExecutionEnv, hidden: [], platform: "posix" };
 		const connection: BoxConnection = { machine, host, closes: 0 };
 		this.made.push(connection);
 		return {

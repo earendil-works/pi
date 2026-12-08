@@ -102,6 +102,7 @@ export {
 	type MachineHost,
 	MachineHosts,
 	type MachineKeep,
+	type MachinePlatform,
 	machineAnswer,
 	machineAvailable,
 	machineGone,

@@ -2,7 +2,8 @@
 // a script that sets the variables a profile would and runs what it is asked) and a temporary home: the environment's
 // key as pi takes it, named by its variable; pi 1.0's API keys, never its subscriptions, `$PI_CODING_AGENT_DIR` before
 // `~/.pi/agent`; an entry naming only environment variables, a missing file, a malformed one and a shell that fails
-// giving nothing; never a key only the server's own process has; no proxy's bearer token taken for Anthropic's key.
+// giving nothing; never a key only the server's own process has; no proxy's bearer token taken for Anthropic's key. A
+// Windows machine (a stand-in: PowerShell runs on Windows only) is asked through PowerShell, its paths its own.
 
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -10,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BUILT_IN_PROVIDERS, BACKGROUND_CONTEXT as context, providerTypeOf } from "@earendil-works/p4/v1";
-import { NodeExecutionEnv } from "@earendil-works/p4/v1/server";
+import { type ExecutionEnv, NodeExecutionEnv } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { readMachine } from "../sources.ts";
 
@@ -60,7 +61,7 @@ async function authJson(entries: object, agentDir = join(home, ".pi", "agent")):
 	await writeFile(join(agentDir, "auth.json"), JSON.stringify(entries));
 }
 
-const read = () => readMachine(new NodeExecutionEnv({ cwd: dir }), MACHINE, PROVIDERS, context);
+const read = () => readMachine(new NodeExecutionEnv({ cwd: dir }), "posix", MACHINE, PROVIDERS, context);
 
 describe("a machine's environment", () => {
 	it("gives each provider's key as pi takes it, named by its variable", async () => {
@@ -170,5 +171,68 @@ describe("pi 1.0's auth.json", () => {
 		assert.deepEqual(await read(), [], "no auth.json");
 		await writeFile(join(home, ".pi", "agent", "auth.json"), "{ not json");
 		assert.deepEqual(await read(), [], "a malformed auth.json");
+	});
+});
+
+/**
+ * A stand-in Windows machine: PowerShell prints `variables` as the script does, and `files` are its files by path; the
+ * paths it was asked for are kept in `asked`.
+ */
+function windows(variables: Record<string, string>, files: Record<string, string>) {
+	const asked: string[] = [];
+	const stand = {
+		exec: async (
+			command: string | readonly string[],
+			options: { onOutput?: (...args: never[]) => void } | undefined,
+		) => {
+			assert.equal(command[0], "powershell.exe", "Windows asks PowerShell");
+			const pairs = Object.entries(variables).map(([name, value]) => `${name}=${value}\0`);
+			const print = options?.onOutput as
+				| ((text: string, ctx: unknown, info: { stream: string }) => void)
+				| undefined;
+			print?.(`banner\u001eP4ENV\u001e${pairs.join("")}\u001eP4END\u001e`, context, { stream: "stdout" });
+			return { ok: true, value: { exitCode: 0 } };
+		},
+		readTextFile: async (path: string) => {
+			asked.push(path);
+			const text = files[path];
+			return text === undefined ? { ok: false, error: new Error("missing") } : { ok: true, value: text };
+		},
+	};
+	// A stand-in: `readMachine` uses `exec` and `readTextFile` only.
+	return { env: stand as unknown as ExecutionEnv, asked };
+}
+
+describe("a Windows machine", () => {
+	const AUTH = JSON.stringify({ openai: { type: "api_key", key: "sk-win-pi-0000" } });
+
+	it("gives the environment's keys and pi's, at %USERPROFILE%\\.pi\\agent", async () => {
+		const machine = windows(
+			{ USERPROFILE: "C:\\Users\\anna", ANTHROPIC_API_KEY: "sk-ant-win-1234" },
+			{ "C:\\Users\\anna\\.pi\\agent\\auth.json": AUTH },
+		);
+		const found = await readMachine(machine.env, "windows", MACHINE, PROVIDERS, context);
+		assert.deepEqual(
+			found.map(({ providerType, key }) => [providerType, key]),
+			[
+				["anthropic", "sk-ant-win-1234"],
+				["openai", "sk-win-pi-0000"],
+			],
+			"the environment's key, then pi's",
+		);
+		assert.deepEqual(machine.asked, ["C:\\Users\\anna\\.pi\\agent\\auth.json"], "the Windows path");
+	});
+
+	it("takes $PI_CODING_AGENT_DIR with ~\\ under %USERPROFILE%", async () => {
+		const machine = windows(
+			{ USERPROFILE: "C:\\Users\\anna", PI_CODING_AGENT_DIR: "~\\work-pi" },
+			{ "C:\\Users\\anna\\work-pi\\auth.json": AUTH },
+		);
+		const found = await readMachine(machine.env, "windows", MACHINE, PROVIDERS, context);
+		assert.deepEqual(
+			found.map(({ key }) => key),
+			["sk-win-pi-0000"],
+			"the directory its variables name",
+		);
 	});
 });

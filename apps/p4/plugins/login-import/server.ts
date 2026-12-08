@@ -59,7 +59,7 @@ export default defineFacet((host) => {
 							unreachable.push(machine);
 							continue;
 						}
-						candidates.push(...(await readMachine(reached.env, machine, PROVIDER_TYPES, ctx)));
+						candidates.push(...(await readMachine(reached.env, reached.platform, machine, PROVIDER_TYPES, ctx)));
 					}
 					const found = dedupe(candidates, thisDevice.thing.value, machines);
 					kept = { ...found, at: Date.now() };
