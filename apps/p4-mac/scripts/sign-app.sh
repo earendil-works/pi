@@ -5,11 +5,12 @@
 # and folders in the bundle, so no write lands outside it; the app's bundle id is Config/App.xcconfig's; Node is the
 # pinned official binary (scripts/node.env), since it is the file that gets the JIT entitlements. Then:
 #
-#   1. the payload's code, by name, and nothing else (scripts/payload-code.txt): Node with node.entitlements (V8's JIT
-#      under the hardened runtime) and esbuild, each with its identifier. Any other Mach-O file in the payload, found
-#      by content whatever its mode or name, fails the script (scripts/payload-code.sh): this is the allowlist of CI's
-#      sign job (ERNDL-1089), so a build job that planted a binary gets nothing signed, and native code nobody listed
-#      is never shipped unsigned;
+#   1. the payload's code, by name, and nothing else: the files of scripts/payload-code.txt, each with its identifier,
+#      Node alone with entitlements (node.entitlements: V8's JIT under the hardened runtime). scripts/payload-code.sh
+#      checks first that each listed file is a Mach-O file of its architecture and that no other Mach-O file is in the
+#      payload, found by content whatever its mode or name: this is the allowlist of CI's sign job (ERNDL-1089), so a
+#      build job that added a binary gets nothing signed, and native code nobody listed is never shipped unsigned. A
+#      listed file's bytes are checked only for Node (pinned); the others are signed as the build made them;
 #   2. runtime/MANIFEST: every payload file's sha256 and size, after its signature. Its own sha256 names the copy the
 #      app makes out of its bundle (Runtime.swift), which checks every file's size against it; the smoke test checks
 #      the hashes too;
@@ -60,15 +61,11 @@ while IFS=$'\t' read -r path suffix; do
 done <"$work/code"
 
 # The manifest, one line per payload file in byte order of its path: `<sha256> <size> <path>`. Written outside the
-# payload first, so the listing never meets its own output; a path shasum would escape (a backslash or a newline in it)
-# fails the hash column's check.
+# payload first, so the listing never meets its own output. No path holds a newline or a backslash, which the lines
+# could not hold: payload-code.sh refused them above.
 (cd "$runtime" && rm -f MANIFEST && find . -type f -print0 | LC_ALL=C sort -z >"$work/list")
 (cd "$runtime" && xargs -0 shasum -a 256 <"$work/list" | cut -c1-64 >"$work/hashes")
 (cd "$runtime" && xargs -0 stat -f '%z %N' <"$work/list" | sed 's| \./| |' >"$work/sizes")
-if grep -Evq '^[0-9a-f]{64}$' "$work/hashes" || [ "$(wc -l <"$work/hashes")" != "$(wc -l <"$work/sizes")" ]; then
-	echo "sign-app: a payload path the manifest cannot hold (a backslash or a newline in it)" >&2
-	exit 1
-fi
 paste -d' ' "$work/hashes" "$work/sizes" >"$runtime/MANIFEST"
 chmod 644 "$runtime/MANIFEST"
 
@@ -77,5 +74,5 @@ if [ -f App/Pi.entitlements ]; then
 else
 	"${sign[@]}" "$app"
 fi
-codesign --verify --deep --strict "$app"
+scripts/bounded 600 codesign --verify --deep --strict "$app"
 echo "signed $app ($identity)"

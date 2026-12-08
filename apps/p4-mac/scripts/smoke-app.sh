@@ -3,13 +3,14 @@
 # Node, npm or tools of the builder on the PATH, a throwaway home); the checks of steps 0 and 1 run in the builder's.
 # CI's verify job runs it on the signed app with the team it expects (ERNDL-1089). It needs `swiftc`, perl and the
 # checkout of the app's own commit, installed (`npm ci --ignore-scripts`): the probe, p4's socket client and the release
-# test come from the checkout, so a checkout of another commit (by build.json) is refused.
+# test come from the checkout, so a checkout of another commit (by build.json) is refused, and for a release (a team)
+# also one with changes, or an app built with them.
 #
-#   0. the app's seal is valid, its bundle id is Config/App.xcconfig's, and, given a team, the app is signed by it with
-#      the hardened runtime and a Developer ID Application certificate of that team, as is every file of the payload's
-#      code; the payload's code (scripts/payload-code.txt, exactly) is signed by sign-app.sh, as the app
-#      is: each file valid, with its identifier, the app's Team ID, the hardened runtime when the app has a team, never
-#      the linker's signature alone; Node with exactly node.entitlements;
+#   0. the app's seal is valid and its bundle id is Config/App.xcconfig's; each file of the payload's code
+#      (scripts/payload-code.txt, exactly) is valid, with sign-app.sh's identifier and the app's Team ID, never the
+#      linker's signature alone, Node with exactly node.entitlements; when the app has a team, it and every such file
+#      have the hardened runtime; given a team (a release), that is the app's team and every signature is its
+#      Developer ID Application certificate's;
 #   1. the payload is copied out of the bundle by the app's own code (Runtime.swift's `copyRuntime`, compiled here), and
 #      the copy is checked against every hash of its manifest;
 #   2. the copy's Node starts the copy's p4 in the background on a throwaway data directory, twice (cold and warm):
@@ -27,9 +28,17 @@ cd "$(dirname "$0")/.."
 scripts="$PWD/scripts"
 p4_dir="$(cd ../p4 && pwd)"
 runtime="$app/Contents/Resources/runtime"
-built="$(sed -n 's/.*"commit": "\([0-9a-f]*\)\(-dirty\)\{0,1\}".*/\1/p' "$runtime/build.json")"
-[ "$built" = "$(git rev-parse HEAD)" ] ||
-	{ echo "smoke: the app was built from ${built:-an unknown commit}, this checkout is $(git rev-parse HEAD)" >&2; exit 1; }
+# The checkout is the app's own: a release (a team) was built from this commit with no changes and is tested from a
+# checkout with none; a local build may carry changes (`-dirty`) of its commit.
+built="$(plutil -extract commit raw -o - "$runtime/build.json")"
+head="$(git rev-parse --verify HEAD)"
+if [ -n "$expected_team" ]; then
+	[ "$built" = "$head" ] && [ -z "$(git status --porcelain)" ] ||
+		{ echo "smoke: a release is tested from a clean checkout of its commit: built $built, checkout $head" >&2; exit 1; }
+else
+	[ "${built%-dirty}" = "$head" ] ||
+		{ echo "smoke: the app was built from $built, this checkout is $head" >&2; exit 1; }
+fi
 # Short paths: a Pi's socket paths must fit macOS's 103 bytes, and the release test makes data directories in $TMPDIR.
 work="$(mktemp -d /tmp/p4s-XXXXXX)"
 bare=(env -i HOME="$work/home" PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR="$work/tmp")

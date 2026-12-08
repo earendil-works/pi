@@ -14,12 +14,9 @@
 # tarballs, which would change the manifest's key with every build (checked: no file names the release folder). No
 # link ships, and p4's command must be there. sign-app.sh writes the manifest after signing.
 #
-# Needs: the checkout installed (`npm ci --ignore-scripts`, then `npm run hydrate:model-data` at the root); the npm
-# registry (the release's third-party dependencies) and nodejs.org (Node's archive, kept in build/cache/); and every
-# system's prebuilt pi-env daemon in packages/env/bin/, which release:p4:local requires and ships (CI: env-daemons.yml's
-# artifacts of this commit; locally a released pi-env's bin/ of the same version, from `npm pack
-# @earendil-works/pi-env@<version>`; each a regular file, mode 0755). build.json's commit ends in `-dirty` when
-# `git status` shows anything, untracked files included.
+# Needs what the README's "Package" names: the checkout installed, the npm registry, nodejs.org (Node's archive, kept
+# in build/cache/) and every system's prebuilt pi-env daemon in packages/env/bin/ (release:p4:local's requirement).
+# build.json's commit ends in `-dirty` when `git status` shows anything, untracked files included.
 #
 #   ./scripts/payload.sh                 → build/runtime
 #

@@ -2,8 +2,8 @@
 # The payload's code (ERNDL-1375): prints `<path>\t<identifier suffix>` for each file of scripts/payload-code.txt, and
 # fails unless the payload's Mach-O files are exactly those: each listed one there, a Mach-O file of its one
 # architecture, and no other Mach-O file. A payload path with a newline or a backslash is refused too: the manifest's
-# lines cannot hold it. sign-app.sh signs by this list (CI's allowlist, ERNDL-1089); smoke-app.sh
-# checks each signature on it.
+# lines cannot hold it. sign-app.sh signs by this list (CI's allowlist, ERNDL-1089); smoke-app.sh checks each
+# signature on it.
 #
 #   ./scripts/payload-code.sh <runtime folder>
 set -euo pipefail
