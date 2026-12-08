@@ -1,12 +1,21 @@
 // The coding app's start (ERNDL-1275): the main area when the address ends at the rail's root with no other focus, or
-// when "new session" asked for it at a place (`StartOpener`, the piece `~new/<workspace>`), at both widths: the app's
-// one header row (`MainHeader`: the place's name and its gear), then the start composer with its Where preset to the
-// place (`start-composer.tsx`), the rail's root the top of the places Where offers. The gear opens the place's settings
-// sheet over it.
+// when "new session" asked for it at a place (`StartOpener`, the piece `~new/<workspace>`), at both widths: the start
+// composer with its Where preset to the place (`start-composer.tsx`), the rail's root the top of the places Where
+// offers. No title and no gear: the place is the Where pill already, Pi's Settings the rail foot's ⚙, a place's its
+// row's ⋯; on a phone only the ☰ opening the rail stands above it.
 
 import { type KindName, SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
-import { PluginsPage, Settings, useMessages, useWatch, useWorkspace, WorkspaceTitle } from "@earendil-works/p4/v1/web";
+import {
+	PluginsPage,
+	Settings,
+	useMessages,
+	useNarrowViewport,
+	useWatch,
+	useWorkspace,
+	WorkspaceTitle,
+} from "@earendil-works/p4/v1/web";
 import { createContext, useContext, useMemo } from "react";
+import { RailButton } from "./app-frame.tsx";
 import styles from "./coding.module.css";
 import { MainHeader } from "./main-header.tsx";
 import { messages } from "./messages.ts";
@@ -24,9 +33,14 @@ export function useNewSession(): ReadonlyMap<KindName, (place: WorkspaceId) => v
 
 /** The start screen, its Where preset to `place`. */
 export function Start({ place }: { readonly place: WorkspaceId }) {
+	const narrow = useNarrowViewport();
 	return (
 		<div className={styles.screen} data-coding-start="">
-			<PlaceHeader workspace={place} />
+			{narrow ? (
+				<div className={styles.startBar}>
+					<RailButton />
+				</div>
+			) : null}
 			<div className={styles.hosted}>
 				<StartComposer place={place} />
 			</div>
