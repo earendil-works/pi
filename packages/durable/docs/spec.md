@@ -4884,12 +4884,20 @@ existing section; `null` removes it, and a later re-addition appends it to the
 ordered section map. Within one message, tool removals happen before additions,
 so a same-name replacement gets the new declaration and position.
 
-Preparation compares both values and order. If values can be patched without
-changing order, it emits the minimal patch. If shown and desired section order
-differ, one commit appends two `pi.system` entries: the first removes every
-shown section with `null`, and the second re-adds every desired section in
-desired order. This makes order-only changes and deletion/re-addition between
-requests replay exactly; merely restating equal values is insufficient.
+Preparation compares section values, not their order. It emits the minimal
+patch: each changed or new section's text and `null` for each section gone, in
+one `pi.system` entry, or nothing when the values are equal. A section keeps the
+place the model has it in; one that is new, or comes back after a removal,
+appends. So between baselines the model may see the sections in the order they
+appeared rather than in the agent's order. Restoring that order would take
+removing every section and re-adding all of them, which re-sends the whole
+prompt (thousands of tokens kept in context until the next compaction) for no
+change in meaning; the next baseline restores it.
+
+```ts
+// shown: { a, c }; desired, in the agent's order: { a, b, c }
+{ sections: { b: "<b>…</b>" } } // one patch; replay shows a, c, b
+```
 
 A PR #9548 `SystemMessage` is always a patch, not a reset: it cannot remove
 previous `content` or restore section order merely by restating current values.
@@ -4902,19 +4910,20 @@ containing every desired section in order and every effective tool declaration.
 Model-context replay sees the new baseline instead of the omitted retained
 deltas. Preparation writes this baseline even when it restates the replayed
 values, so every later preparation finds a `pi.system` entry after the marker.
-Head rebaselining takes precedence over ordinary order/value patching.
-Without a head cut, an order mismatch uses the two-entry remove/re-add sequence
-above; only when order already matches does preparation emit the minimal changed
-values and `null` removals.
+Head rebaselining takes precedence over the minimal patch, and its baseline
+lists the sections in the agent's order.
 
-Tool changes are planned separately and ride on the last planned entry, or on
-one entry of their own when sections are unchanged. Declarations are compared
-with pi-ai `declarationsEqual()` and written with `toToolDeclaration()`, so
-application metadata never enters the transcript. A changed declaration is
-removed and re-added in the same message. Replay keeps retained tools in place
-and appends additions; when that would not yield the desired order, the message
-removes every offered tool and re-adds the desired tools in order. A head
-rebaseline adds every desired tool.
+Tool changes ride on the section patch's entry, or on one entry of their own
+when sections are unchanged. They are pi-ai's `getToolStateChanges()` between
+the offered tools and the desired ones, as the coding agent declares them:
+declarations are compared with `declarationsEqual()` and written with
+`toToolDeclaration()`, so application metadata never enters the transcript; a
+new declaration is added, a gone one removed, and a changed one removed and
+re-added in the same message. Order is not compared either: replay keeps the
+offered tools in place and appends additions (a changed declaration moves to
+the end), so the same tools in another order send nothing, and the offered
+order may differ from the agent's until the next baseline. A head rebaseline
+adds every desired tool in the agent's order.
 
 The rendered strings stored in historical `SystemMessage.sections` remain
 authoritative even if the current renderer changes. Pi-ai decides whether to
