@@ -28,8 +28,8 @@ web.close(); tui.close();             // at the server's close, before HTTP drai
   A surface given a `memo` (`BuildMemo`, `build-memo.ts`: a test harness's, decision "A build memo for test
   harnesses") takes a base bundle another surface of the process built for the same request while the closed world its
   resolution could consult is as a walk found it before that build (every directory under the memo's, the resolution
-  entries above them, `package.json` files, install tops' `node_modules` layers and lockfiles, the inputs), and forks no
-  child; its conditions are resolved once, for the key and the build alike, and its wait for another surface's build
+  paths above them, `package.json` files, install tops' `node_modules` layers and lockfiles, the inputs; none kept when
+  a link or one of the bundle's `lookups` leaves the memo's directories), and forks no child; its conditions are resolved once, for the key and the build alike, and its wait for another surface's build
   ends at its own close.
   Packages resolve with `conditions` (the
   surface's option), by default the server process's (`processConditions(process.execArgv, NODE_OPTIONS)`: the

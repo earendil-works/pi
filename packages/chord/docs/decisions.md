@@ -5022,16 +5022,30 @@ stays current.
   found it before the build:
   - every directory under the memo's directories, by identity and entries (kind, link target: the watcher's
     `changedEntries`);
-  - above them, up to the file system's top, each directory's entries a resolution looks for (`package.json`,
-    `node_modules`, Yarn's PnP manifests), the rest left out so a home directory's churn changes nothing;
+  - above them, up to the file system's top, only the paths a resolution looks for there (`package.json`,
+    `node_modules`, Yarn's PnP manifests), each probed (none, a file, a directory, a link and its target) without
+    listing the directory, whose other entries (a home directory's, `/tmp`'s) change no build;
   - every `package.json` and PnP manifest in those;
   - each install top's `node_modules` layer (its listing and its scopes', the workspace links) and npm lockfile;
   - the inputs' bytes.
 
-  An input outside that world means the base is not kept. A file under an install top's `node_modules` is compared by
-  that top's layer and lockfile only, as the watcher never reads `node_modules`: a package edited by hand without an
-  install is not seen, the same as in an app. A base built through a tsconfig is never kept (its `paths` and `extends`
-  are nothing the memo compares). A walk that found no descriptor for a listing or a read keeps nothing.
+  The world is closed by two conservative rules rather than by modelling resolution (round 3, Astra's option-(c)
+  findings):
+  - **A link leaving the memo's directories keeps nothing:** in any listing, layer or probe, a link whose target
+    lies outside them (a symlinked `node_modules`, a generated directory linked from elsewhere) means the walk never
+    saw where resolution may go.
+  - **A lookup leaving them keeps nothing:** the base build records the directory of every relative or absolute
+    specifier's target, resolved or not (`BaseBundle.lookups`: an optional `require` in a `try` that found nothing
+    included). A base that looked outside the memo's directories, or read a file above them, is not kept: there a
+    preferred candidate could arrive unseen.
+
+  p4's checkout has no link leaving it (its workspace links point into its own `packages/`), so its runs keep their
+  base. A worktree whose `node_modules` is a link into another checkout keeps nothing, and builds as it would without
+  a memo. An input under an install top's `node_modules` is compared by that top's layer and lockfile only, as the
+  watcher never reads `node_modules`: a package edited by hand without an install is not seen, the same as in an app.
+  A base built through a tsconfig is never kept (its `paths` and `extends` are nothing the memo compares). A walk that
+  found no descriptor for a listing, probe or read keeps nothing. Directories inside another of the memo's are walked
+  once.
 - **The request:** a base's slot is its entry, platform and prefix, one kept base each. Its identity is its
   conditions, resolved once by the surface for the key and the build alike (`NODE_OPTIONS` may change).
 - **No timestamps:** the walk runs before the build, so a change made during the build differs at the next check.

@@ -4,7 +4,10 @@
 // - the world under the memo's directories: an edited input, a new file beside one, an entry's kind, a directory
 //   replaced in place, a link in a directory holding no input, a workspace relinked (by an install, by hand), an
 //   install, a nested npm dependency (kept);
-// - above them: a package.json's browser mapping; a change there no resolution looks at (kept);
+// - above them: a package.json's browser mapping; a change there no resolution looks at (kept), probed without
+//   listing the directory; a relative lookup there, resolved or not (an optional require), keeps nothing;
+// - links: one leading out of the memo's directories keeps nothing (a symlinked node_modules, a generated directory
+//   linked from elsewhere); one inside them is compared and keeps;
 // - the request: prefix and platform kept apart, the conditions, a tsconfig (never kept);
 // - builds under way: one build per slot after an edit and after a rejection, a joiner never taking an unchecked base,
 //   failures never kept, a change during the build;
@@ -13,7 +16,7 @@
 // package edited by hand under node_modules without an install.
 
 import { createHash } from "node:crypto";
-import { cp, mkdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
@@ -56,7 +59,7 @@ async function baseOver(files: Readonly<Record<string, string>>, options: { unde
 /** A bundle of `file`'s text as it is now, recorded as the input it read: a build without esbuild. */
 async function readingBuild(file: string) {
 	const text = await readFile(file, "utf8");
-	return { text, inputs: new Map([[file, createHash("sha256").update(text).digest("hex")]]) };
+	return { text, inputs: new Map([[file, createHash("sha256").update(text).digest("hex")]]), lookups: [] };
 }
 
 /** A request for the entry `entry`. */
@@ -227,6 +230,25 @@ describe("the world above the memo's directories", () => {
 		expect((await t.base()).hash).toBe(want);
 	});
 
+	it("builds again when a package.json appears above them (a resolution looks for one there)", async () => {
+		const t = await baseOver(
+			{
+				"src/page.ts": 'import { v } from "./value.js"; console.log(v);',
+				"src/value.js": 'export const v = "fallback";',
+				"src/two.js": 'export const v = "bravo";',
+			},
+			{ under: "src", entry: "src/page.ts" },
+		);
+		const before = (await t.base()).hash;
+		await writeFile(
+			join(t.root, "package.json"),
+			JSON.stringify({ name: "x", browser: { "./src/value.js": "./src/two.js" } }),
+		);
+		const want = (await t.fresh()).hash;
+		expect(want).not.toBe(before);
+		expect((await t.base()).hash).toBe(want);
+	});
+
 	it("keeps a base when a directory above them gains an entry no resolution looks at", async () => {
 		const t = await baseOver({ "src/page.ts": "console.log(1);" }, { under: "src", entry: "src/page.ts" });
 		await t.base();
@@ -235,6 +257,150 @@ describe("the world above the memo's directories", () => {
 		await t.base();
 		expect(t.builds()).toBe(1);
 		await rm(join(dirname(t.root), `${t.root.split("/").at(-1)}-sibling`), { recursive: true });
+	});
+});
+
+describe("lookups and links that leave the memo's directories", () => {
+	it("keeps no base whose relative import resolved in a directory above them (a preferred candidate may arrive there)", async () => {
+		const t = await baseOver(
+			{ "repo/page.ts": 'import { v } from "../shared"; console.log(v);', "shared.js": 'export const v = "alpha";' },
+			{ under: "repo", entry: "repo/page.ts" },
+		);
+		const first = await t.base();
+		await writeFile(join(t.root, "shared.ts"), 'export const v = "bravo";');
+		const want = (await t.fresh()).hash;
+		expect(want).not.toBe(first.hash);
+		expect((await t.base()).hash).toBe(want);
+		expect(t.builds()).toBe(2);
+	});
+
+	it("keeps no base whose optional relative require looked above them and found nothing (it may appear)", async () => {
+		const t = await baseOver(
+			{ "repo/page.ts": 'try { console.log(require("../generated").v); } catch { console.log("none"); }' },
+			{ under: "repo", entry: "repo/page.ts" },
+		);
+		const first = await t.base();
+		expect([...first.inputs.keys()]).toEqual([join(t.root, "repo", "page.ts")]);
+		await writeFile(join(t.root, "generated.ts"), 'export const v = "bravo";');
+		const want = (await t.fresh()).hash;
+		expect(want).not.toBe(first.hash);
+		expect((await t.base()).hash).toBe(want);
+		expect(t.builds()).toBe(2);
+	});
+
+	it("keeps no base when node_modules is a link out of them (an install elsewhere relinking a workspace)", async () => {
+		const deps = await tempRoot();
+		const t = await baseOver({
+			"page.ts": 'import { v } from "dep"; console.log(v);',
+			"a/package.json": '{"main":"index.js"}',
+			"a/index.js": 'export const v = "alpha";',
+			"b/package.json": '{"main":"index.js"}',
+			"b/index.js": 'export const v = "bravo";',
+		});
+		await symlink(deps, join(t.root, "node_modules"));
+		await symlink(join(t.root, "a"), join(deps, "dep"));
+		await writeFile(join(deps, ".package-lock.json"), "old");
+		const first = await t.base();
+		await rm(join(deps, "dep"));
+		await symlink(join(t.root, "b"), join(deps, "dep"));
+		await writeFile(join(deps, ".package-lock.json"), "new");
+		const want = (await t.fresh()).hash;
+		expect(want).not.toBe(first.hash);
+		expect((await t.base()).hash).toBe(want);
+		expect(t.builds()).toBe(2);
+	});
+
+	it("keeps no base resolving through a directory linked from elsewhere, though every source lies inside", async () => {
+		const generated = await tempRoot();
+		const t = await baseOver({
+			"page.ts": 'import { v } from "./generated/chosen"; console.log(v);',
+			"one.js": 'export const v = "alpha";',
+			"two.js": 'export const v = "bravo";',
+		});
+		await symlink(generated, join(t.root, "generated"));
+		await symlink(join(t.root, "one.js"), join(generated, "chosen.js"));
+		const first = await t.base();
+		await rm(join(generated, "chosen.js"));
+		await symlink(join(t.root, "two.js"), join(generated, "chosen.js"));
+		const want = (await t.fresh()).hash;
+		expect(want).not.toBe(first.hash);
+		expect((await t.base()).hash).toBe(want);
+		expect(t.builds()).toBe(2);
+	});
+
+	it("keeps a base whose links all stay inside them", async () => {
+		const t = await baseOver({
+			"page.ts": 'import { v } from "./links/shared"; console.log(v);',
+			"one.ts": 'export const v = "one";',
+		});
+		await mkdir(join(t.root, "links"));
+		await symlink("../one.ts", join(t.root, "links", "shared.ts"));
+		await t.base();
+		await t.base();
+		expect(t.builds()).toBe(1);
+	});
+
+	it("keeps no base whose import could not be read (the build fails) and keeps the next one", async () => {
+		const t = await baseOver({
+			"page.ts": 'try { console.log(require("./generated/value").v); } catch { console.log("none"); }',
+			"generated/value.js": 'export const v = "bravo";',
+		});
+		const dir = join(t.root, "generated");
+		try {
+			await chmod(dir, 0);
+			await expect(t.base()).rejects.toThrow("permission denied");
+			await chmod(dir, 0o700);
+			expect((await t.base()).hash).toBe((await t.fresh()).hash);
+			await t.base();
+			expect(t.builds()).toBe(2);
+		} finally {
+			await chmod(dir, 0o700);
+		}
+	});
+});
+
+describe("the walk's cost", () => {
+	it("probes the resolution names above the memo's directories without listing those directories' other entries", async () => {
+		const t = await baseOver({ "repo/page.ts": "console.log(1);" }, { under: "repo", entry: "repo/page.ts" });
+		for (let n = 0; n < 64; n++) await writeFile(join(t.root, `unrelated-${n}`), "");
+		const list = ContentReads.prototype.list;
+		let listed = 0;
+		try {
+			ContentReads.prototype.list = async function (path, listContext) {
+				if (path === t.root) listed++;
+				return list.call(this, path, listContext);
+			};
+			const first = await t.base();
+			expect(await t.base()).toBe(first);
+		} finally {
+			ContentReads.prototype.list = list;
+		}
+		expect(listed).toBe(0);
+	});
+
+	it("walks overlapping directories once: one inside another is listed once and kept", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, { "page.ts": "console.log(1);", "one/two/file.ts": "// x" });
+		const memo = new BuildMemo({ under: [root, join(root, "one", "two")] });
+		let builds = 0;
+		const build = () => {
+			builds++;
+			return buildBase(join(root, "page.ts"), "browser", WEB_PREFIX, { conditions: [] }, context);
+		};
+		const list = ContentReads.prototype.list;
+		let inner = 0;
+		try {
+			ContentReads.prototype.list = async function (path, listContext) {
+				if (path === join(root, "one", "two")) inner++;
+				return list.call(this, path, listContext);
+			};
+			await memo.base(requestOf(join(root, "page.ts")), build, context);
+		} finally {
+			ContentReads.prototype.list = list;
+		}
+		expect(inner).toBe(1);
+		await memo.base(requestOf(join(root, "page.ts")), build, context);
+		expect(builds).toBe(1);
 	});
 });
 
