@@ -1,4 +1,4 @@
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 
 /** Result of a fallible operation. Expected failures are returned instead of thrown. */
 export type Result<TValue, TError> = { ok: true; value: TValue } | { ok: false; error: TError };
@@ -117,14 +117,17 @@ export interface WatchTarget {
 }
 
 /**
- * What changed:
+ * What changed, tagged by `kind`:
  * - `paths`: something at or below each path may have changed (a directory path covers its whole subtree). Calls may be
  *   spurious; a change is never missed while the watcher is healthy.
  * - `overflow`: coverage was uncertain for a while (lost events, reconnect); rescan everything that is watched.
- * - `error`: the watcher stopped, for example because the watched tree grew past the environment's limit; no calls
- *   follow.
+ * - `failed`: the watcher stopped with `error`, for example because the watched tree grew past the environment's limit;
+ *   no calls follow.
  */
-export type WatchChange = { paths: string[] } | { overflow: true } | { error: FileError };
+export type FileChange =
+	| { readonly kind: "paths"; readonly paths: string[] }
+	| { readonly kind: "overflow" }
+	| { readonly kind: "failed"; readonly error: FileError };
 
 export interface FileWatcher {
 	/**
@@ -134,7 +137,7 @@ export interface FileWatcher {
 	 */
 	readonly mode: "native" | "polling";
 	/** Stop watching; no `onChange` call starts after this resolves. Idempotent. */
-	close(context: Context): Promise<void>;
+	stop(context: Context): Promise<void>;
 }
 
 /** Where lines of a file are, as `BinaryReader.scanLines` found them. */
@@ -239,6 +242,17 @@ export interface FileSystem {
 	truncateFile(path: string, size: number, context: Context): Promise<Result<void, FileError>>;
 	/** Flush file contents and metadata needed to retrieve them from an open file handle. */
 	flushFile(path: string, context: Context): Promise<Result<void, FileError>>;
+	/**
+	 * Flush a directory's list of names to disk: files created, renamed or removed in it, and directories created in
+	 * it, survive a power loss or an OS crash once this returns. This directory only, not its parents: a directory's
+	 * own name lives in its parent, so a caller that created directories flushes each new one's parent too.
+	 * `createDir` flushes nothing. A path that is no directory fails with `not_directory`.
+	 *
+	 * POSIX: the directory is opened read-only (with `O_DIRECTORY`) and fsynced. Windows: it is opened with write
+	 * access (Windows flushes a handle only so) and flushed with `FlushFileBuffers`; CI showed this succeeds on NTFS,
+	 * but no test there can show that a rename then survives a power loss.
+	 */
+	flushDir(path: string, context: Context): Promise<Result<void, FileError>>;
 	renameFile(sourcePath: string, destinationPath: string, context: Context): Promise<Result<void, FileError>>;
 	fileInfo(path: string, context: Context): Promise<Result<FileInfo, FileError>>;
 	listDir(path: string, context: Context): Promise<Result<FileInfo[], FileError>>;
@@ -257,11 +271,11 @@ export interface FileSystem {
 	/**
 	 * Report changes to files and directories, for hosts that load resources from the environment. When the returned
 	 * watcher exists, coverage is established: a host that watches before it loads cannot miss a change made during the
-	 * load. See `WatchChange` for what is reported and `FileWatcher.mode` for how reliably.
+	 * load. See `FileChange` for what is reported and `FileWatcher.mode` for how reliably.
 	 */
 	watch(
 		targets: readonly WatchTarget[],
-		onChange: (change: WatchChange) => void,
+		onChange: (change: FileChange) => void,
 		context: Context,
 	): Promise<Result<FileWatcher, FileError>>;
 	canonicalPath(path: string, context: Context): Promise<Result<string, FileError>>;

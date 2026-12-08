@@ -1,8 +1,10 @@
-import type { Context, JsonValue } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
+import type { JsonValue } from "@earendil-works/chord/json";
 import type { FileError, FileSystem } from "../../env/index.ts";
 import { StorageRequestError } from "../../errors.ts";
 import { idFromNumber, seqFromNumber } from "../../ids.ts";
 import type {
+	CommitResult,
 	ConversationId,
 	ConversationQuery,
 	Cursor,
@@ -29,6 +31,8 @@ import { MemoryStorage } from "../memory.ts";
 const FORMAT_VERSION = 1;
 const MAIN_FILE = "main.jsonl";
 const RECLAIM_SUFFIX = ".reclaim";
+/** Read-only opens retried after racing a writer's commits; each retry means another commit landed meanwhile. */
+const READ_ONLY_OPEN_ATTEMPTS = 5;
 const textDecoder = new TextDecoder("utf-8", { fatal: true });
 
 type StoredTask = TaskRecord<JsonValue, JsonValue, JsonValue>;
@@ -67,6 +71,8 @@ type ParsedLine<T> = {
 type ParsedFile<T> = {
 	readonly path: string;
 	readonly lines: readonly ParsedLine<T>[];
+	/** Bytes read, a torn final line included; 0 for a missing file. */
+	readonly size: number;
 };
 
 type EncodedCommit = {
@@ -77,12 +83,26 @@ type EncodedCommit = {
 export type JsonlStorageOptions = {
 	/** Flush every affected sidecar before appending the main marker. Defaults to false. */
 	readonly fsync?: boolean;
+	/**
+	 * Open without writing, for a viewer of a directory another process may be writing: recovery skips torn final lines
+	 * and unconfirmed sidecar tails in memory instead of truncating them, reclaims nothing, and creates no directory.
+	 * The storage holds the state committed at open and `commit()` rejects. Defaults to false.
+	 */
+	readonly readOnly?: boolean;
 };
 
 export class JsonlCorruptionError extends Error {
 	constructor(message: string, cause?: Error) {
 		super(message, cause === undefined ? undefined : { cause });
 		this.name = "JsonlCorruptionError";
+	}
+}
+
+/** `commit()` on a storage opened with `readOnly: true`. Nothing was written. */
+export class JsonlStorageReadOnlyError extends Error {
+	constructor() {
+		super("JSONL storage is open read-only");
+		this.name = "JsonlStorageReadOnlyError";
 	}
 }
 
@@ -244,20 +264,35 @@ export class JsonlStorage implements Storage {
 	private readonly directory: string;
 	private readonly mainPath: string;
 	private readonly fsync: boolean;
+	private readonly readOnly: boolean;
 	private readonly memory = new MemoryStorage();
 	private readonly currentOnlyDocuments = new Set<DocumentId>();
 	private readonly liveTaskSidecars = new Set<TaskId>();
+	/**
+	 * The sidecar files whose names are on disk with `fsync`: listed at open, or created by a commit that flushed the
+	 * directory. A file a reclamation renamed or removed leaves it, so the next commit that appends to it flushes the
+	 * directory before its marker.
+	 */
+	private readonly durableSidecars = new Set<string>();
 	private closed = false;
+	/** Bytes of `main.jsonl` recovery read (`mainChanged()`). */
+	private mainSize = 0;
 	private poisonError: JsonlStoragePoisonedError | undefined;
+	/** Settles once the batch being appended is; its batches are in memory already (`commit()`). */
+	private writing: Promise<void> | undefined;
 
 	private constructor(fs: FileSystem, directory: string, mainPath: string, options: JsonlStorageOptions) {
 		this.fs = fs;
 		this.directory = directory;
 		this.mainPath = mainPath;
 		this.fsync = options.fsync ?? false;
+		this.readOnly = options.readOnly ?? false;
 	}
 
-	/** Open or create a JSONL storage directory using the supplied filesystem. */
+	/**
+	 * Open or create a JSONL storage directory using the supplied filesystem. With `readOnly`, open an existing one
+	 * without writing; a recovery that fails while `main.jsonl` changes raced a writer's commit and is retried.
+	 */
 	static async open(
 		directory: string,
 		fs: FileSystem,
@@ -266,28 +301,108 @@ export class JsonlStorage implements Storage {
 	): Promise<JsonlStorage> {
 		const absolute = await fs.absolutePath(directory, context);
 		if (!absolute.ok) throw errorFromFile("path resolution", absolute.error);
-		const created = await fs.createDir(absolute.value, { recursive: true }, context);
-		if (!created.ok) throw errorFromFile("directory creation", created.error);
+		if (options.readOnly !== true) {
+			const made = options.fsync === true ? await missingDirectories(fs, absolute.value, context) : [];
+			const created = await fs.createDir(absolute.value, { recursive: true }, context);
+			if (!created.ok) throw errorFromFile("directory creation", created.error);
+			// A directory the open made has its name in its parent, which only a flush of the parent puts on disk. An open
+			// that stopped between creating and flushing leaves those names to the system's own write-back.
+			for (const dir of made) {
+				const flushed = await fs.flushDir(await parentOf(fs, dir, context), context);
+				if (!flushed.ok) throw errorFromFile("flush of a new directory's parent", flushed.error);
+			}
+		}
 		const mainPathResult = await fs.joinPath([absolute.value, MAIN_FILE], context);
 		if (!mainPathResult.ok) throw errorFromFile("path join", mainPathResult.error);
-		const storage = new JsonlStorage(fs, absolute.value, mainPathResult.value, options);
-		await storage.recover(context);
-		return storage;
+		for (let attempt = 1; ; attempt++) {
+			const storage = new JsonlStorage(fs, absolute.value, mainPathResult.value, options);
+			try {
+				await storage.recover(context);
+				return storage;
+			} catch (error) {
+				if (
+					!storage.readOnly ||
+					attempt === READ_ONLY_OPEN_ATTEMPTS ||
+					!(error instanceof JsonlCorruptionError) ||
+					!(await storage.mainChanged(context))
+				) {
+					throw error;
+				}
+			}
+		}
 	}
 
-	async commit(writes: readonly StorageWrite[], adopt: (seq: Seq) => void, context: Context): Promise<Seq> {
+	/**
+	 * Commit `batches` with one append per affected file: every batch's sidecar records first, then their markers in one
+	 * write of `main.jsonl`. Each batch is checked against the state the earlier ones left, so memory applies each one
+	 * as it passes, and reads wait until the appends are done; the first batch refused ends the batch. A torn append of
+	 * the markers recovers a shorter complete prefix; any failure once a batch applied poisons the storage.
+	 */
+	async commit(
+		batches: readonly (readonly StorageWrite[])[],
+		receive: (index: number, seq: Seq) => void,
+		context: Context,
+	): Promise<CommitResult> {
 		this.assertUsable();
-		const prepared = this.memory.prepareCommit(writes);
-		const encoded = this.encodeCommit(prepared.seq, prepared.writes);
-		const reclamations = this.planReclamations(prepared.writes, encoded);
+		if (this.readOnly) throw new JsonlStorageReadOnlyError();
+		const seqs: Seq[] = [];
+		const encoded: EncodedCommit[] = [];
+		const reclamations = new Map<string, string>();
+		let refused: { readonly error: unknown } | undefined;
+		const writing = Promise.withResolvers<void>();
+		this.writing = writing.promise;
+		try {
+			for (const writes of batches) {
+				let prepared: ReturnType<MemoryStorage["prepareCommit"]>;
+				try {
+					prepared = this.memory.prepareCommit(writes);
+				} catch (error) {
+					refused = { error };
+					break;
+				}
+				const commit = this.encodeCommit(prepared.seq, prepared.writes);
+				// A sidecar an earlier batch replaces keeps what the later ones append, unless they replace it again.
+				for (const [file, content] of commit.sidecars) {
+					const replacement = reclamations.get(file);
+					if (replacement !== undefined) reclamations.set(file, replacement + content);
+				}
+				for (const [file, content] of this.planReclamations(prepared.writes, commit))
+					reclamations.set(file, content);
+				seqs.push(prepared.apply());
+				this.adoptSidecarState(prepared.writes);
+				encoded.push(commit);
+			}
+			if (encoded.length > 0) await this.append(encoded, context);
+		} catch (error) {
+			// Memory runs ahead of the file: once a batch applied, any failure poisons the storage before the reads
+			// waiting on the append go on, so none of them returns what is not stored.
+			if (seqs.length === 0) throw error;
+			throw this.poison(error instanceof Error ? error : new Error("JSONL commit failed", { cause: error }));
+		} finally {
+			this.writing = undefined;
+			writing.resolve();
+		}
+		// The markers are appended: the batches are durable. Reclaiming sidecars comes after the receipts.
+		for (const [index, seq] of seqs.entries()) receive(index, seq);
+		await this.reclaimSidecars(reclamations, context);
+		return refused === undefined
+			? { kind: "stored", stored: seqs.length }
+			: { kind: "refused", stored: seqs.length, refused: refused.error };
+	}
+
+	/** Append the sidecar records of `commits`, flushed with `fsync`, then their markers in one write of `main.jsonl`. */
+	private async append(commits: readonly EncodedCommit[], context: Context): Promise<void> {
+		const contents = new Map<string, string>();
+		for (const commit of commits) {
+			for (const [file, content] of commit.sidecars) contents.set(file, (contents.get(file) ?? "") + content);
+		}
 		const sidecars = await Promise.all(
-			[...encoded.sidecars].map(async ([file, content]) => ({
+			[...contents].map(async ([file, content]) => ({
 				file,
 				content,
 				path: await this.resolveFile(file, context),
 			})),
 		);
-
 		for (const sidecar of sidecars) {
 			const result = await this.fs.appendFile(sidecar.path, sidecar.content, context);
 			if (!result.ok) throw this.poison(errorFromFile(`append to ${sidecar.file}`, result.error));
@@ -297,15 +412,17 @@ export class JsonlStorage implements Storage {
 				const result = await this.fs.flushFile(sidecar.path, context);
 				if (!result.ok) throw this.poison(errorFromFile(`flush of ${sidecar.file}`, result.error));
 			}
+			// A sidecar this commit created (or one a reclamation replaced) has its content on disk, its name not yet:
+			// a marker that survived it would make the next open fail as corrupt.
+			if (sidecars.some((sidecar) => !this.durableSidecars.has(sidecar.file))) {
+				const result = await this.fs.flushDir(this.directory, context);
+				if (!result.ok) throw this.poison(errorFromFile("flush of the storage directory", result.error));
+				for (const sidecar of sidecars) this.durableSidecars.add(sidecar.file);
+			}
 		}
-		const marker = await this.fs.appendFile(this.mainPath, encoded.marker, context);
+		const markers = commits.length === 1 ? commits[0]!.marker : commits.map((commit) => commit.marker).join("");
+		const marker = await this.fs.appendFile(this.mainPath, markers, context);
 		if (!marker.ok) throw this.poison(errorFromFile(`append to ${MAIN_FILE}`, marker.error));
-		const seq = prepared.apply();
-		this.adoptSidecarState(prepared.writes);
-		// The marker is appended: the batch is durable. Reclaiming sidecars comes after adoption.
-		adopt(seq);
-		await this.reclaimSidecars(reclamations, context);
-		return seq;
 	}
 
 	async mintId<I extends Id<string>>(): Promise<I> {
@@ -313,20 +430,20 @@ export class JsonlStorage implements Storage {
 	}
 
 	async conversation(id: ConversationId, context: Context) {
-		return this.store.conversation(id, context);
+		return (await this.readable()).conversation(id, context);
 	}
 
 	async scanConversations(query: ConversationQuery, limit: number, cursor: Cursor | undefined, context: Context) {
-		return this.store.scanConversations(query, limit, cursor, context);
+		return (await this.readable()).scanConversations(query, limit, cursor, context);
 	}
 
 	entry(id: EntryId, context: Context): ReturnType<Storage["entry"]>;
 	entry(conversationId: ConversationId, id: EntryId, context: Context): ReturnType<Storage["entry"]>;
 	async entry(idOrConversationId: EntryId | ConversationId, idOrContext: EntryId | Context, context?: Context) {
 		if (context === undefined)
-			return this.store.entry(idFromNumber<EntryId>(idOrConversationId), idOrContext as Context);
+			return (await this.readable()).entry(idFromNumber<EntryId>(idOrConversationId), idOrContext as Context);
 		if (typeof idOrContext !== "number") throw new StorageRequestError("Storage.entry() requires an entry ID");
-		return this.store.entry(
+		return (await this.readable()).entry(
 			idFromNumber<ConversationId>(idOrConversationId),
 			idFromNumber<EntryId>(idOrContext),
 			context,
@@ -338,43 +455,43 @@ export class JsonlStorage implements Storage {
 		atOrBeforeEntryId: EntryId | undefined,
 		context: Context,
 	) {
-		return this.store.findLatestHeadMarker(conversationId, atOrBeforeEntryId, context);
+		return (await this.readable()).findLatestHeadMarker(conversationId, atOrBeforeEntryId, context);
 	}
 
 	async scanEntries(query: EntryQuery, limit: number, cursor: Cursor | undefined, context: Context) {
-		return this.store.scanEntries(query, limit, cursor, context);
+		return (await this.readable()).scanEntries(query, limit, cursor, context);
 	}
 
 	async task(id: TaskId, context: Context) {
-		return this.store.task(id, context);
+		return (await this.readable()).task(id, context);
 	}
 
 	async scanTasks(query: TaskQuery, limit: number, cursor: Cursor | undefined, context: Context) {
-		return this.store.scanTasks(query, limit, cursor, context);
+		return (await this.readable()).scanTasks(query, limit, cursor, context);
 	}
 
 	async submission(id: SubmissionId, context: Context) {
-		return this.store.submission(id, context);
+		return (await this.readable()).submission(id, context);
 	}
 
 	async scanSubmissions(query: SubmissionQuery, limit: number, cursor: Cursor | undefined, context: Context) {
-		return this.store.scanSubmissions(query, limit, cursor, context);
+		return (await this.readable()).scanSubmissions(query, limit, cursor, context);
 	}
 
 	async submissionByRequest(conversationId: ConversationId, requestId: string, context: Context) {
-		return this.store.submissionByRequest(conversationId, requestId, context);
+		return (await this.readable()).submissionByRequest(conversationId, requestId, context);
 	}
 
 	async findDocument(address: DocumentAddress, at: DocumentPoint, context: Context) {
-		return this.store.findDocument(address, at, context);
+		return (await this.readable()).findDocument(address, at, context);
 	}
 
 	async document(id: DocumentId, at: DocumentPoint, context: Context) {
-		return this.store.document(id, at, context);
+		return (await this.readable()).document(id, at, context);
 	}
 
 	async scanDocuments(query: DocumentQuery, limit: number, cursor: Cursor | undefined, context: Context) {
-		return this.store.scanDocuments(query, limit, cursor, context);
+		return (await this.readable()).scanDocuments(query, limit, cursor, context);
 	}
 
 	async close(context: Context): Promise<void> {
@@ -519,6 +636,8 @@ export class JsonlStorage implements Storage {
 	private async replaceSidecar(file: string, content: string, context: Context): Promise<void> {
 		const path = await this.fs.joinPath([this.directory, file], context);
 		if (!path.ok) return;
+		// Its name on disk may be the old one after a power loss until the directory is flushed again.
+		this.durableSidecars.delete(file);
 		if (content === "") {
 			await this.fs.remove(path.value, { force: true }, context);
 			return;
@@ -534,13 +653,17 @@ export class JsonlStorage implements Storage {
 		await this.fs.renameFile(temporaryPath.value, path.value, context);
 	}
 
+	/**
+	 * Load the confirmed state. A writable open also repairs the files: it truncates torn lines and unconfirmed sidecar
+	 * tails, removes leftover reclaim files, and reclaims sidecar records later commits made unnecessary. A read-only
+	 * open skips the same records in memory only.
+	 */
 	private async recover(context: Context): Promise<void> {
 		const fs = this.fs;
 		const directory = this.directory;
 		const memory = this.memory;
-		const main = await JsonlStorage.readLines(fs, this.mainPath, MAIN_FILE, context, (text, line) =>
-			parseMainMarker(text, line),
-		);
+		const main = await this.readLines(this.mainPath, MAIN_FILE, context, (text, line) => parseMainMarker(text, line));
+		this.mainSize = main.size;
 		let previousSeq = 0;
 		for (const marker of main.lines) {
 			if (marker.value.seq <= previousSeq) {
@@ -552,7 +675,7 @@ export class JsonlStorage implements Storage {
 		const listed = await fs.listDir(directory, context);
 		if (!listed.ok) throw errorFromFile("directory listing", listed.error);
 		for (const info of listed.value) {
-			if (info.kind === "file" && isReclaimFileName(info.name)) {
+			if (!this.readOnly && info.kind === "file" && isReclaimFileName(info.name)) {
 				await fs.remove(info.path, { force: true }, context);
 			}
 		}
@@ -560,12 +683,23 @@ export class JsonlStorage implements Storage {
 			.filter((info) => info.kind === "file" && isSidecarFileName(info.name))
 			.map((info) => info.name)
 			.sort();
+		if (this.fsync && !this.readOnly) {
+			// `main.jsonl` made now, before the flush below, so its name is on disk before any marker: a reclamation
+			// destroys records on the strength of markers in it.
+			const made = await fs.appendFile(this.mainPath, "", context);
+			if (!made.ok) throw errorFromFile(`creation of ${MAIN_FILE}`, made.error);
+			// A name listed here may be only in memory (a process crash before a commit flushed the directory): one
+			// flush now puts every listed name on disk, after recovery's removals above.
+			const flushed = await fs.flushDir(directory, context);
+			if (!flushed.ok) throw errorFromFile("flush of the storage directory", flushed.error);
+			for (const file of sidecarFiles) this.durableSidecars.add(file);
+		}
 		const parsedFiles = new Map<string, ParsedFile<SidecarRecord>>();
 		const recordByKey = new Map<string, ParsedLine<SidecarRecord>>();
 		for (const file of sidecarFiles) {
 			const pathResult = await fs.joinPath([directory, file], context);
 			if (!pathResult.ok) throw errorFromFile("path join", pathResult.error);
-			const parsed = await JsonlStorage.readLines(fs, pathResult.value, file, context, (text, line) =>
+			const parsed = await this.readLines(pathResult.value, file, context, (text, line) =>
 				parseSidecarRecord(text, file, line),
 			);
 			parsedFiles.set(file, parsed);
@@ -729,7 +863,7 @@ export class JsonlStorage implements Storage {
 					unconfirmedAt = line.start;
 				}
 			}
-			if (unconfirmedAt !== undefined) {
+			if (unconfirmedAt !== undefined && !this.readOnly) {
 				const truncated = await fs.truncateFile(parsed.path, unconfirmedAt, context);
 				if (!truncated.ok) throw errorFromFile(`tail truncation of ${file}`, truncated.error);
 			}
@@ -758,7 +892,7 @@ export class JsonlStorage implements Storage {
 				reclamations.set(file, retainedLines.map((line) => jsonLine(line.value)).join(""));
 			}
 		}
-		await this.reclaimSidecars(reclamations, context);
+		if (!this.readOnly) await this.reclaimSidecars(reclamations, context);
 
 		for (const id of currentOnlyDocuments) this.currentOnlyDocuments.add(id);
 		for (const [id, live] of finalTaskIsLive) {
@@ -785,24 +919,26 @@ export class JsonlStorage implements Storage {
 		return line.value;
 	}
 
-	private static async readLines<T>(
-		fs: FileSystem,
+	/** Parse the complete lines of `path`; a torn final line is truncated, or only skipped when read-only. */
+	private async readLines<T>(
 		path: string,
 		name: string,
 		context: Context,
 		parse: (text: string, line: number) => T,
 	): Promise<ParsedFile<T>> {
-		const read = await fs.readBinaryFile(path, context);
+		const read = await this.fs.readBinaryFile(path, context);
 		if (!read.ok) {
-			if (read.error.code === "not_found") return { path, lines: [] };
+			if (read.error.code === "not_found") return { path, lines: [], size: 0 };
 			throw errorFromFile(`read of ${name}`, read.error);
 		}
 		const bytes = read.value;
 		let completeSize = bytes.length;
 		if (completeSize > 0 && bytes[completeSize - 1] !== 0x0a) {
 			completeSize = bytes.lastIndexOf(0x0a) + 1;
-			const truncated = await fs.truncateFile(path, completeSize, context);
-			if (!truncated.ok) throw errorFromFile(`torn-line truncation of ${name}`, truncated.error);
+			if (!this.readOnly) {
+				const truncated = await this.fs.truncateFile(path, completeSize, context);
+				if (!truncated.ok) throw errorFromFile(`torn-line truncation of ${name}`, truncated.error);
+			}
 		}
 		const lines: ParsedLine<T>[] = [];
 		let start = 0;
@@ -822,7 +958,17 @@ export class JsonlStorage implements Storage {
 			start = end + 1;
 			lineNumber++;
 		}
-		return { path, lines };
+		return { path, lines, size: bytes.length };
+	}
+
+	/**
+	 * Whether `main.jsonl` changed size since recovery read it. A writer reclaims a sidecar only after appending the
+	 * marker that allows it, so sidecars read while `main.jsonl` stayed the same match its markers; a recovery that
+	 * failed while it changed may have read a sidecar a newer commit reclaimed.
+	 */
+	private async mainChanged(context: Context): Promise<boolean> {
+		const info = await this.fs.fileInfo(this.mainPath, context);
+		return info.ok && info.value.size !== this.mainSize;
 	}
 
 	private async resolveFile(file: string, context: Context): Promise<string> {
@@ -836,6 +982,12 @@ export class JsonlStorage implements Storage {
 		return this.memory;
 	}
 
+	/** The state to read once no batch is being appended: memory runs ahead of the file while one is. */
+	private async readable(): Promise<MemoryStorage> {
+		while (this.writing !== undefined) await this.writing;
+		return this.store;
+	}
+
 	private poison(cause: Error): JsonlStoragePoisonedError {
 		this.poisonError ??= new JsonlStoragePoisonedError(cause);
 		return this.poisonError;
@@ -845,4 +997,27 @@ export class JsonlStorage implements Storage {
 		if (this.closed) throw new Error("JsonlStorage is closed");
 		if (this.poisonError !== undefined) throw this.poisonError;
 	}
+}
+
+/** The directories from `path` up that do not exist yet, deepest first. */
+async function missingDirectories(fs: FileSystem, path: string, context: Context): Promise<string[]> {
+	const missing: string[] = [];
+	for (let dir = path; ; ) {
+		const exists = await fs.exists(dir, context);
+		if (!exists.ok) throw errorFromFile("directory check", exists.error);
+		if (exists.value) return missing;
+		missing.push(dir);
+		const parent = await parentOf(fs, dir, context);
+		if (parent === dir) return missing;
+		dir = parent;
+	}
+}
+
+/** The absolute path of `dir`'s parent (`dir` itself at a root). */
+async function parentOf(fs: FileSystem, dir: string, context: Context): Promise<string> {
+	const joined = await fs.joinPath([dir, ".."], context);
+	if (!joined.ok) throw errorFromFile("path join", joined.error);
+	const absolute = await fs.absolutePath(joined.value, context);
+	if (!absolute.ok) throw errorFromFile("path resolution", absolute.error);
+	return absolute.value;
 }

@@ -1,0 +1,233 @@
+// The mutation check (testing.md rule 12; `test/mutate.ts`) for the mentions plugin's rules (ERNDL-1496, ERNDL-1547): a
+// mention the agents can't open carries no id; the check opens the thing as the agents, a refusal is no error; the
+// session's own agent from its workspace; the composer asks per subject without an answer, a recheck about every chip
+// and owed when cut short, an answer dropped with its subject's leaving the draft; Things here without a thing hidden
+// here; a notebook's expansion says what it left; the input's mention count bound; each mention's share of the input's
+// bytes, the blocks' own text counted; a type's error gives a fixed reason, its forbidden unavailable; a subject
+// nothing checked is not stored; no lines left keeps nothing; the composer's check is a person's; the feed empties the
+// expansions; on the page, obsolete reports are dropped, a late check rechecks, a draft's subject is checked, the
+// groups keep their fixed order, the things list is split once, punctuation matches no words. Run by hand (through
+// `heavy.sh test`), not by `npm test`:
+//   node --conditions=source --disable-warning=ExperimentalWarning plugins/mentions/test/mutations.ts
+
+import { type Mutation, mutate } from "../../../test/mutate.ts";
+
+const M = "plugins/mentions";
+const WORKER = [`${M}/test/worker.test.ts`];
+const THINGS = [`${M}/test/things-type.test.ts`];
+const PAGE = [`${M}/test/web.test.ts`];
+const MARKS = ["plugins/transcript/test/mention-marks.test.ts"];
+
+/** The mutations, one per rule. */
+const MUTATIONS: readonly Mutation[] = [
+	{
+		rule: "a thing the agents can't open is unavailable: no id, no content",
+		file: `${M}/things-type.ts`,
+		find: 'if (ref === undefined) return { kind: "unavailable" };',
+		replace: "",
+		tests: THINGS,
+		fails: "the missing thing's id stays out",
+	},
+	{
+		rule: "the check opens the thing as the agents: unavailable once they are taken out",
+		file: `${M}/things-type.ts`,
+		find: "available: async (subject, _at, ctx) => ((await opened(subject, ctx)) === undefined ? UNAVAILABLE : READABLE),",
+		replace: "available: async () => READABLE,",
+		tests: THINGS,
+		fails: "the check: unavailable once taken out",
+	},
+	{
+		rule: "a thing out of the agents' reach is no error: its refusal is not reported",
+		file: `${M}/things-type.ts`,
+		find: 'if (isChordError(error, "forbidden")) return undefined;',
+		replace: "",
+		tests: THINGS,
+		fails: "a thing out of reach is no error",
+	},
+	{
+		rule: "the session's own agent is told it is the one meant (the session from its workspace)",
+		file: `${M}/party.ts`,
+		find: "const own = subject.session === sessionOf(at.objects.here.info.value.workspace);",
+		replace: "const own = subject.session === at.conversation;",
+		tests: WORKER,
+		fails: "You: this session's agent.",
+	},
+	{
+		rule: "the composer asks only about the subjects with no answer, once per subject",
+		file: "plugins/transcript/mention-marks.ts",
+		find: "if (all || !known.has(key)) questions.set(key, chip);",
+		replace: "questions.set(key, chip);",
+		tests: MARKS,
+		fails: "the new subject alone, once",
+	},
+	{
+		rule: "the composer's recheck asks about every chip",
+		file: "plugins/transcript/mention-marks.ts",
+		find: "everyChip = true;\n\t\t\task();",
+		replace: "ask();",
+		tests: MARKS,
+		fails: "the focus asks about every chip",
+	},
+	{
+		rule: "a recheck cut short by a newer ask is owed to it",
+		file: "plugins/transcript/mention-marks.ts",
+		find: "const all = everyChip;",
+		replace: "const all = everyChip;\n\t\teveryChip = false;",
+		tests: MARKS,
+		fails: "the cut-short recheck is owed",
+	},
+	{
+		rule: "the composer drops the answers of subjects that leave the draft (a chip deleted, the draft sent)",
+		file: "plugins/transcript/mention-marks.ts",
+		find: "\t\t\t// A subject that left the draft (a chip deleted, the draft sent) is asked about again when it comes back.\n\t\t\tkeep();\n",
+		replace: "",
+		tests: MARKS,
+		fails: "a deleted chip's subject asked again",
+	},
+	{
+		rule: "an ask under way is dropped when the chips change (a chip removed and put back is asked about again)",
+		file: "plugins/transcript/mention-marks.ts",
+		find: "\t\t\t// meanwhile is asked about again): the ask under way is dropped at once, not at the next ask.\n\t\t\tasking?.cancel();",
+		replace: "\t\t\t// meanwhile is asked about again): the ask under way is dropped at once, not at the next ask.",
+		tests: MARKS,
+		fails: "an answer about the chips before the change answers none now",
+	},
+	{
+		rule: "Things here leaves out a thing hidden here (a Hide holder's row of it)",
+		file: `${M}/things-web.ts`,
+		find: 'if (!row.letIn || row.hidden || row.name === "") continue;',
+		replace: 'if (!row.letIn || row.name === "") continue;',
+		tests: [`${M}/test/things-web.test.ts`],
+		fails: "a thing hidden here is not offered",
+	},
+	{
+		rule: "a mentioned notebook says what it left past its first page",
+		file: "plugins/notes/worker.ts",
+		find: "if (left === 0 && page.next === undefined) return",
+		replace: "if (left === 0) return",
+		tests: ["plugins/notes/test/worker.test.ts"],
+		fails: "past the first page: cut",
+	},
+	{
+		rule: "an input expands 20 mentions, the rest are over",
+		file: `${M}/expansion.ts`,
+		find: "const read = Math.min(mentions.length, INPUT_BUDGET.mentions);",
+		replace: "const read = mentions.length;",
+		tests: WORKER,
+		fails: "the 21st not read",
+	},
+	{
+		rule: "each mention read gets its share of the input's bytes",
+		file: `${M}/expansion.ts`,
+		find: "bytes: Math.min(MENTION_BUDGET.bytes, Math.floor(INPUT_BUDGET.bytes / read)),",
+		replace: "bytes: MENTION_BUDGET.bytes,",
+		tests: WORKER,
+		fails: "within its share",
+	},
+	{
+		rule: "a mention's own block text counts in the input's bytes",
+		file: `${M}/expansion.ts`,
+		find: "Math.max(head(result.cut), head(TEXT_CUT))",
+		replace: "0",
+		tests: WORKER,
+		fails: "inside the input's budget",
+	},
+	{
+		rule: "a type's error gives the model a fixed reason, never its words",
+		file: `${M}/expansion.ts`,
+		find: 'return { kind: "failed", reason: BROKEN };',
+		replace: 'return { kind: "failed", reason: String(error) };',
+		tests: WORKER,
+		fails: "an error: a fixed reason",
+	},
+	{
+		rule: "a type's forbidden is unavailable, not a failure",
+		file: `${M}/expansion.ts`,
+		find: 'if (isChordError(error, "forbidden")) return { kind: "unavailable" };',
+		replace: "",
+		tests: WORKER,
+		fails: "a forbidden: unavailable",
+	},
+	{
+		rule: "a subject of a type the worker doesn't have is not stored",
+		file: `${M}/expansion.ts`,
+		find: "const sent = entries[index] === undefined ? { ...mention, subject: null } : mention;",
+		replace: "const sent = mention;",
+		tests: WORKER,
+		fails: "a subject nothing checked is not stored",
+	},
+	{
+		rule: "no lines left keeps nothing of a text",
+		file: `${M}/expansion.ts`,
+		find: 'if (lines <= 0) return { text: "", bytes: 0, lines: 0 };',
+		replace: "",
+		tests: WORKER,
+		fails: "no lines: nothing",
+	},
+	{
+		rule: "the composer's check is a person's",
+		file: `${M}/mentions-object.ts`,
+		find: 'if (ctx.principal?.kind !== "person")',
+		replace: "if (false)",
+		tests: WORKER,
+		fails: "a worker refused",
+	},
+	{
+		rule: "the feed empties an input's expansion blocks in place",
+		file: "plugins/sessions/image-references.ts",
+		find: "const emptied = expansions(entry);",
+		replace: "const emptied = 0;",
+		tests: ["plugins/sessions/test/image-references.test.ts"],
+		fails: "the expansion's blocks, image included, emptied",
+	},
+	{
+		rule: "a late report for an older query, or from a retired source, is dropped",
+		file: "plugins/transcript/suggestions.tsx",
+		find: "if (found.query !== match.query || !sources.includes(source)) return before;",
+		replace: "",
+		tests: PAGE,
+		fails: '[data-suggestion="X now"]',
+	},
+	{
+		rule: "a composer whose check comes or changes checks its chips again",
+		file: "plugins/transcript/composer.tsx",
+		find: "if (check !== undefined) marks.recheck();",
+		replace: "",
+		tests: PAGE,
+		fails: "[data-message] [data-mention-unavailable]",
+	},
+	{
+		rule: "a draft's subject is checked before its type's describe",
+		file: "plugins/transcript/composer.tsx",
+		find: "if (entry === undefined || checkValue(entry.type.subject, chip.subject) !== undefined) return chip.label;",
+		replace: "if (entry === undefined) return chip.label;",
+		tests: PAGE,
+		fails: "reading 'kind'",
+	},
+	{
+		rule: "a source whose list loads reports nothing yet: the groups keep their fixed order",
+		file: `${M}/things-web.ts`,
+		find: 'if (list.kind !== "loading") report({ query, items: [], done: true });',
+		replace: "report({ query, items: [], done: true });",
+		tests: PAGE,
+		fails: "in the fixed order",
+	},
+	{
+		rule: "the things list is split by kind once per list value",
+		file: `${M}/things-web.ts`,
+		find: "byKind.set(rows, split);",
+		replace: "",
+		tests: [`${M}/test/things-web.test.ts`],
+		fails: "the same split for the same list",
+	},
+	{
+		rule: "a query of punctuation alone matches no label's words",
+		file: `${M}/rank.ts`,
+		find: "WORDY.test(wanted) && ",
+		replace: "",
+		tests: [`${M}/test/rank.test.ts`],
+		fails: "no words: no word match",
+	},
+];
+
+await mutate(MUTATIONS);

@@ -1,5 +1,12 @@
-import { type Context, copyJson, type JsonValue } from "@earendil-works/chord";
-import { awaitWithContext, withAbortSignal, withoutAbortSignal, withTelemetry } from "@earendil-works/chord/context";
+import {
+	awaitWithContext,
+	type Context,
+	withAbortSignal,
+	withoutAbortSignal,
+	withTelemetry,
+} from "@earendil-works/chord/context";
+import { ownedSlice } from "@earendil-works/chord/delta";
+import { copyJson, type JsonValue } from "@earendil-works/chord/json";
 import type { Models } from "@earendil-works/pi-ai";
 import {
 	createTypedMetrics,
@@ -10,12 +17,15 @@ import {
 } from "@earendil-works/pi-telemetry";
 import type { ExecutionEnv } from "../env/index.ts";
 import { errorMessage, ReadOnlySession } from "../errors.ts";
-import type { SessionImpl } from "../session/session.ts";
+import { ALL_KEYS, conversationKey, INTENT_KEY, ownedKey, ROOTS_KEY, taskKey } from "../session/keys.ts";
+import type { ObservedCommit, SessionImpl } from "../session/session.ts";
 import type { Transaction } from "../session/transaction.ts";
+import { checkSleep, readSignal, type SignalToken, sleepDue, sleepWake } from "../signals.ts";
 import type { Timers } from "../timers.ts";
 import type {
-	CommitPublication,
+	CommitOptions,
 	ConversationId,
+	ConversationRecord,
 	DocumentWatch,
 	EntryId,
 	EntryRecord,
@@ -30,12 +40,15 @@ import type {
 	TaskDefinition,
 	TaskId,
 	TaskOutcome,
+	TaskOutcomeError,
 	TaskRecord,
 	TaskRuntime,
 	TaskState,
+	WakeReason,
 } from "../types.ts";
 import { agentHooks, DEFAULT_RESTART_LIMIT } from "./agent.ts";
-import { type ContextRange, readContextFrom } from "./context.ts";
+import { advanceRange, type ContextRange, rangeEntry, readContextFrom } from "./context.ts";
+import { providerSessionsByRuntime } from "./provider.ts";
 import { DURABLE_TELEMETRY_SCHEMA } from "./telemetry.ts";
 import type {
 	Agent,
@@ -50,7 +63,7 @@ import type {
 	TaskInspection,
 	Wake,
 } from "./types.ts";
-import { closedError, optionalExtension, scanAll, Waiters } from "./util.ts";
+import { closedError, conversationEntries, optionalExtension, scanAll, Waiters } from "./util.ts";
 
 type AnyTaskRecord = TaskRecord<JsonValue, JsonValue, JsonValue>;
 /** A record that can still run code: pending, running, waiting, or sleeping. */
@@ -64,13 +77,11 @@ type ErasedRuntime = TaskRuntime<JsonValue, Checkpoint, JsonValue, object>;
 type ErasedRunningTask = RunningTask<JsonValue, Checkpoint, JsonValue>;
 
 const SCAN_PAGE_SIZE = 256;
+const NO_KEYS: readonly string[] = [];
 const LIVE_STATUSES = ["pending", "running", "waiting", "sleeping", "completing"] as const;
 
 /** What `blockedReason()` reads of a task: the task graph keeps only this of each record. */
-export type BlockedSubject = Pick<
-	AnyTaskRecord,
-	"id" | "kind" | "version" | "abortRequested" | "abortReason" | "restarts"
-> & {
+export type BlockedSubject = Pick<AnyTaskRecord, "id" | "kind" | "version" | "abortRequested" | "abortReason"> & {
 	readonly status: TaskState<JsonValue, JsonValue>["status"];
 };
 
@@ -82,16 +93,12 @@ export function blockedSubject(record: AnyTaskRecord): BlockedSubject {
 		version: record.version,
 		abortRequested: record.abortRequested,
 		...(record.abortReason === undefined ? {} : { abortReason: record.abortReason }),
-		...(record.restarts === undefined ? {} : { restarts: record.restarts }),
 		status: record.state.status,
 	};
 }
 
-/**
- * Why a task cannot be reserved: no registered definition can take it, or it was cut off `restartLimit` times in a row.
- * Derived from the registry, the settings, and the record's `restarts`.
- */
-export type BlockedReason = "missing_task" | "task_too_old" | "migration_failed" | "restart_limit";
+/** Why a task cannot be reserved: no registered definition can take it. Derived from the registry. */
+export type BlockedReason = "missing_task" | "task_too_old" | "migration_failed";
 
 type Resolution =
 	| { readonly kind: "ready"; readonly task: AnyTask; readonly record: RunnableTaskRecord }
@@ -99,8 +106,8 @@ type Resolution =
 
 /** A definition that can take a record, or why none can; deciding it runs no task code. */
 type Fit =
-	| { readonly task: AnyTask; readonly migrates: boolean }
-	| { readonly reason: BlockedReason; readonly error?: unknown };
+	| { readonly kind: "fits"; readonly task: AnyTask; readonly migrates: boolean }
+	| { readonly kind: "blocked"; readonly reason: BlockedReason; readonly error?: unknown };
 
 /** One in-memory execution of a task in run or abort mode. */
 type Invocation = {
@@ -137,6 +144,8 @@ type Reservation = {
 	readonly invocation: Invocation;
 	readonly task: AnyTask;
 	readonly snapshot: RegistrySnapshot;
+	/** Registry publications seen when `snapshot` was taken (`#publications`). */
+	readonly publication: number;
 };
 
 /** Replacement definition already reported as unable to take over, per invocation. */
@@ -145,8 +154,22 @@ type ReportedTask = { readonly task: AnyTask | undefined } | undefined;
 /** Outcome of the phase that just returned, judged by the next step. */
 type PhaseResult = { readonly checkpoint: Checkpoint; readonly failure?: { readonly error: unknown } };
 
-/** Step decision: continue with the next phase, end the invocation, or end it by writing `faulted`. */
-type Decision = boolean | { readonly fault: unknown };
+/**
+ * Step decision, made in a decision region: continue with the next phase, end the invocation, or end it by writing
+ * `faulted`.
+ */
+type StepPlan =
+	| { readonly kind: "continue" | "progress" | "end" | "cascade" }
+	| { readonly kind: "fault"; readonly error: unknown };
+
+/** Continue with the next phase, the first one. */
+const CONTINUE: StepPlan = { kind: "continue" };
+/** Rule 5: the phase made durable progress; `#progress()` decides once the decision stands. */
+const PROGRESS: StepPlan = { kind: "progress" };
+/** End the invocation without a write. */
+const END: StepPlan = { kind: "end" };
+/** End it: an owner's cancellation intent reaches it before its cascade did; schedule the cascade. */
+const CASCADE: StepPlan = { kind: "cascade" };
 
 /** Terminal outcomes the scheduler writes without running task code. */
 export type SchedulerOutcome = Extract<TaskOutcome<JsonValue>, { readonly status: "faulted" | "orphaned" }>;
@@ -158,13 +181,15 @@ export type InvocationBinding = { readonly signal: AbortSignal; check(): void };
 type TaskNode = Pick<AnyTaskRecord, "conversationId" | "owner" | "background">;
 
 /** Where a walk up the ownership tree continues: an owner task, or a conversation. */
-type Up = { readonly task: TaskId } | { readonly conversation: ConversationId };
+type Up =
+	| { readonly kind: "task"; readonly task: TaskId }
+	| { readonly kind: "conversation"; readonly conversation: ConversationId };
 
 /** One step of a walk up: an owner task with its node, a conversation, or an owner edge that is not loaded yet. */
 type Step =
-	| { readonly task: TaskId; readonly node: TaskNode }
-	| { readonly conversation: ConversationId }
-	| { readonly unknown: true };
+	| { readonly kind: "task"; readonly task: TaskId; readonly node: TaskNode }
+	| { readonly kind: "conversation"; readonly conversation: ConversationId }
+	| { readonly kind: "unknown" };
 
 /** Candidate records a commit staged; they override committed records in ownership walks. */
 type Overlay = {
@@ -173,6 +198,9 @@ type Overlay = {
 	/** Links to the staged tasks `#below` does not list, by parent node, for walks down; built at first use. */
 	links?: ReadonlyMap<Node, ReadonlySet<Node>>;
 };
+
+/** Tasks a finalize pass has made terminal in its commit so far. */
+type Finalized = { has(id: TaskId): boolean };
 
 /** A node of the downward index: a task, or a conversation as `c<id>`. */
 type Node = TaskId | `c${number}`;
@@ -191,7 +219,7 @@ function parentNode(node: TaskNode): Node {
 }
 
 /** Where ordinary ownership traversal starts: one conversation, or every ownerless conversation. */
-type Scope = { readonly conversation: ConversationId } | { readonly roots: true };
+type Scope = { readonly kind: "conversation"; readonly conversation: ConversationId } | { readonly kind: "roots" };
 
 export type TaskSchedulerOptions = {
 	readonly telemetry?: HarnessOptions["telemetry"];
@@ -214,6 +242,21 @@ export type TaskSchedulerOptions = {
 	/** While closing, on the line after admitted commits settle, write what the callback returns straight to Storage. */
 	readonly writeAtClose: (writes: () => readonly StorageWrite[]) => Promise<void>;
 	readonly report: (error: unknown, info: ReportInfo, context?: Context) => void;
+	/**
+	 * Task kinds whose run phases end the task themselves once it was cut off `settings.restartLimit` times (the
+	 * built-in tasks, from `TaskRecord.restarts`); the scheduler ends a task of any other kind `faulted` instead.
+	 */
+	readonly limitsRestarts: (kind: string) => boolean;
+	/**
+	 * Whether the `abandonOnRestart` children of `owner` are kept after a restart (spec suspendable §2.5): its record
+	 * says it was not cut off while running, as a tool call parked or not started yet. Wins over the child's flag.
+	 */
+	readonly keepsAbandoned: (owner: AnyTaskRecord) => boolean;
+	/**
+	 * Whether a sleeping task is parked at gates its phase asks again on every wake (spec suspendable §5.2), as a tool
+	 * call before its intent: a registry publication, open, and a sleep committed under an outdated snapshot wake it.
+	 */
+	readonly gated: (record: AnyTaskRecord) => boolean;
 	/** Harness cleanup staged in the commit that makes an outcome the scheduler wrote itself terminal. */
 	readonly settleOutcome: (tx: Transaction, record: AnyTaskRecord, outcome: SchedulerOutcome) => Promise<void>;
 	/** Withdraw a conversation's queued inputs, for conversation abort and abort cascades. */
@@ -233,6 +276,16 @@ export type TaskSchedulerOptions = {
 	readonly readOnly?: boolean;
 };
 
+/** A reservation pass's decision (`#planReservation()`). */
+interface ReservationPlan {
+	readonly dropped: readonly TaskId[];
+	readonly cascade: boolean;
+	readonly ready: readonly { readonly record: RunnableTaskRecord; readonly woke: Woke | undefined }[];
+}
+
+/** How a reservation in run mode ends a wait or a sleep: its wake, and the signal memos it marks consumed or expired. */
+type Woke = { readonly wake: WakeReason; readonly memos: Readonly<Record<string, JsonValue>> };
+
 /**
  * Durable task scheduler of one Harness.
  *
@@ -251,11 +304,19 @@ export type TaskSchedulerOptions = {
  * later below a dropped node finds it unknown and loads its chain from storage again.
  *
  * Invariant: every task transition is decided and written by one callback serialized on the Session line. That covers
- * reservation, marks, runtime commits, finalization, and the synchronous step before each phase, which applies the
- * precedence rules and writes a fault or handover. Handlers and joins run off the line. An invocation ends inside the
- * step that decides its end, so a runtime commit it queued either lands before that decision or is rejected.
+ * reservation, marks, runtime commits, finalization, and the step before each phase, which applies the precedence rules
+ * and writes a fault or handover. Handlers and joins run off the line. An invocation ends inside the step that decides
+ * its end, so a runtime commit it queued either lands before that decision or is rejected.
+ *
+ * Decisions stay serialized; their storage overlaps (group commit). The Session stores the commits of several jobs in
+ * one call while the line runs on, and this memory changes only as each commit is published. So every decision reads
+ * it in a decision region (`#region()`): synchronous, recording the keys it reads (a task's record, the live work below
+ * a node, the cancellation intent set), staging nothing; when one of them has an unpublished writer, the region waits
+ * for its publication and runs again, and only a region that read nothing unpublished is applied. Every commit writes
+ * the memberships its task changes alter (`membershipKeys()`), so a walk that a pending commit would change waits.
  */
 export class TaskScheduler {
+	readonly providerSessionIds = new Set<string>();
 	readonly #telemetry: NonNullable<HarnessOptions["telemetry"]>;
 	readonly #activeMetric;
 	readonly #durationMetric;
@@ -273,6 +334,9 @@ export class TaskScheduler {
 	readonly #writeAtClose: (writes: () => readonly StorageWrite[]) => Promise<void>;
 	readonly #report: (error: unknown, info: ReportInfo, context?: Context) => void;
 	readonly #settleOutcome: TaskSchedulerOptions["settleOutcome"];
+	readonly #limitsRestarts: TaskSchedulerOptions["limitsRestarts"];
+	readonly #keepsAbandoned: TaskSchedulerOptions["keepsAbandoned"];
+	readonly #parkedAtGate: TaskSchedulerOptions["gated"];
 	readonly #withdrawInputs: TaskSchedulerOptions["withdrawInputs"];
 	readonly #conversation: TaskSchedulerOptions["conversation"];
 	readonly #context: Context;
@@ -282,7 +346,24 @@ export class TaskScheduler {
 	 * newer entries. `idleSince` is the Harness time it was first seen idle. Derived and never persisted; dropped at the
 	 * first idle check after `settings.contextRetentionMs` of idleness, and at close.
 	 */
-	readonly #contexts = new Map<ConversationId, { range: ContextRange; idleSince: number | undefined }>();
+	readonly #contexts = new Map<
+		ConversationId,
+		{ range: ContextRange; idleSince: number | undefined; expiresAt?: number }
+	>();
+	/**
+	 * The idle kept contexts by `idleSince`, oldest first: the expiry order, so neither an expiry nor finding the next one
+	 * scans `#contexts`. Kept sorted also when the Harness clock goes back (see `#markIdle`).
+	 */
+	readonly #idleOrder = new Map<ConversationId, number>();
+	/** At least the newest `idleSince` in `#idleOrder` (drops do not lower it): an older one added means the clock went back. */
+	#idleNewest = Number.NEGATIVE_INFINITY;
+	/**
+	 * A chain load resolved what `#idle()` treats as unknown for a live task whose chain is not loaded, which can make a
+	 * scope idle without a task change below it; the next idle check then covers every scope.
+	 */
+	#unknownsChanged = false;
+	/** Idle checks that covered every scope (`idleState`, a test diagnostic). */
+	#fullIdleChecks = 0;
 	/** Background timer for the earliest expiry of an idle context, unless the host declined it (see `#scheduleExpiry`). */
 	#expiry: { readonly at: number; readonly disarm: () => void } | undefined;
 	readonly #invocations = new Map<TaskId, Invocation>();
@@ -310,9 +391,15 @@ export class TaskScheduler {
 	readonly #unloaded = new Set<TaskId>();
 	/** Live tasks with cancellation intent, the sources of abort cascades (spec §5.4). */
 	readonly #intent = new Set<TaskId>();
-	/** Live tasks that are not `completing`, the candidates of a reservation pass; ones found waiting leave it. */
-	readonly #runnable = new Set<TaskId>();
-	/** `completing` tasks the next finalize pass checks: those that started holding, and holders of ended work. */
+	/**
+	 * Live tasks that are not `completing`, the candidates of a reservation pass; ones found waiting leave it. A pass
+	 * takes the set while it plans, so a task made a candidate meanwhile is not dropped by its stale decision.
+	 */
+	#runnable = new Set<TaskId>();
+	/**
+	 * `completing` tasks the next finalize pass checks: those that started holding, and holders of ended work. A pass
+	 * takes them before it plans, so a check asked for meanwhile stays for the next pass.
+	 */
 	readonly #finalizeChecks = new Set<TaskId>();
 	/** Live waiting tasks by each task in their `on`. */
 	readonly #waiters = new Map<TaskId, Set<TaskId>>();
@@ -328,6 +415,10 @@ export class TaskScheduler {
 	readonly #abandoned = new Set<TaskId>();
 	/** Sleeping live tasks, due or not: the candidates of `#wakeDue()`. */
 	readonly #sleeping = new Set<TaskId>();
+	/** Registry publications so far: a phase that took its snapshot at an older count ran under a replaced registry. */
+	#publications = 0;
+	/** Sleeping calls parked at a gate that the registry or open wakes before their time (`#wakeGate()`). */
+	readonly #gateWakes = new Set<TaskId>();
 	/** Timer for the earliest sleep, without `onWake` while scheduling runs. */
 	#timer: { readonly at: number; readonly disarm: () => void } | undefined;
 	/** Last value given to `onWake`, so an unchanged one is not repeated. */
@@ -336,17 +427,24 @@ export class TaskScheduler {
 	readonly #blockedListeners = new Set<() => void>();
 	/** A registry snapshot that threw for the task graph was reported; it is read per record, so only once. */
 	#snapshotReported = false;
-	/** Tasks a pass left out as parked; each pass checks them again, as `settings.restartLimit` may have risen. */
-	readonly #parkedTasks = new Set<TaskId>();
 	#reconcileScheduled = false;
 	/** Reconcile passes underway with work (they may overlap): their commits finalize held outcomes and mark cascades. */
 	#reconcilingWork = 0;
 	#sweepScheduled = false;
+	/**
+	 * Nodes chain loads installed for jobs whose commits are not published yet, with how many such jobs: the sweep keeps
+	 * them, as work a pending commit creates below them needs them.
+	 */
+	readonly #pins = new Map<Node, number>();
+	/** Keys the decision region underway reads (`#region()`); set only while one runs. */
+	#reading: Set<string> | undefined;
 	#cascadePending = false;
 	#unsubscribeRegistry: () => void = () => {};
 	#enabled = false;
 	readonly #readOnly: boolean;
 	#closing = false;
+	/** Aborted at the seal: cancels the cleanups an abort must not cancel (`closeSignal()`). */
+	readonly #closed = new AbortController();
 	#dirty = false;
 	#draining = false;
 
@@ -368,6 +466,9 @@ export class TaskScheduler {
 		this.#writeAtClose = options.writeAtClose;
 		this.#report = options.report;
 		this.#settleOutcome = options.settleOutcome;
+		this.#limitsRestarts = options.limitsRestarts;
+		this.#keepsAbandoned = options.keepsAbandoned;
+		this.#parkedAtGate = options.gated;
 		this.#withdrawInputs = options.withdrawInputs;
 		this.#conversation = options.conversation;
 		this.#context = options.context;
@@ -375,20 +476,22 @@ export class TaskScheduler {
 	}
 
 	/**
-	 * Load live tasks and change surviving `running` tasks back to `pending`, counting the restart. Dispatches nothing. A
-	 * task that reaches the restart limit this way is parked and reported. Read-only, it only loads them: a `running`
-	 * task stays as committed, running in another process.
+	 * Load live tasks and change surviving `running` tasks back to `pending`, counting the restart. Dispatches nothing;
+	 * a task cut off `settings.restartLimit` times ends when it is next reserved. Read-only, it only loads them: a
+	 * `running` task stays as committed, running in another process.
 	 */
 	async open(context: Context): Promise<void> {
-		this.#session.observeCommits((publication) => this.#observe(publication));
+		this.#session.followCommits((publication) => this.#observe(publication));
 		this.#session.subscribeClose(() => this.#seal());
 		this.#unsubscribeRegistry = this.#registry.subscribe(() => {
+			this.#publications++;
 			this.#notifyBlocked();
+			// Calls parked at a gate are asked again: the gates installed now decide (spec suspendable §5.2).
+			for (const id of this.#sleeping) this.#wakeGate(this.#live.get(id)!);
 			this.#kick();
 		});
-		const limit = this.#restartLimit();
-		const parked: AnyTaskRecord[] = [];
 		await this.#session.commitWith(async (tx) => {
+			await this.#published();
 			// Every table read before the first write.
 			const scans = [];
 			for (const status of LIVE_STATUSES) {
@@ -399,12 +502,12 @@ export class TaskScheduler {
 					this.#track(undefined, record);
 					this.#resumed.add(record.id);
 					if (this.#readOnly) continue;
+					// The registry may differ from the one a call parked at its gates under.
+					this.#wakeGate(record);
 					if (record.abandonOnRestart === true) this.#abandoned.add(record.id);
 					if (record.state.status === "running") {
 						const restarts = (record.restarts ?? 0) + 1;
-						const pending = withState(record, { status: "pending", checkpoint: record.state.checkpoint });
-						tx.setTask({ ...pending, restarts } as AnyTaskRecord);
-						if (restarts >= limit && !record.abortRequested) parked.push(record);
+						tx.setTask({ ...pendingAgain(record, record.state), restarts } as AnyTaskRecord);
 					}
 					if (record.state.status === "waiting" && record.state.policy === "failFast") {
 						this.#failFastChecks.add(record.id);
@@ -412,13 +515,6 @@ export class TaskScheduler {
 				}
 			}
 		}, context);
-		for (const record of parked) {
-			const restarts = (record.restarts ?? 0) + 1;
-			const error = new Error(
-				`Task ${record.id} (${record.kind}) was cut off ${restarts} times without progress; it is parked until retryTask()`,
-			);
-			this.#report(error, { type: "task_parked", ...this.#aboutTask(recordTask(record)) });
-		}
 		if (this.#readOnly) return;
 		// Derive abort marks a crash left unapplied below cancelled owners, and finalize held outcomes.
 		this.#cascadePending = true;
@@ -438,30 +534,14 @@ export class TaskScheduler {
 	}
 
 	/**
-	 * Run a task parked by the restart limit again: clears its restart count and enables scheduling. Does nothing for a
-	 * task that is not parked; rejects for an unknown one.
-	 */
-	async retry(id: TaskId, context: Context): Promise<void> {
-		await this.#session.commitWith(async (tx) => {
-			const current = await tx.task(id);
-			if (current === undefined) throw new Error(`Task ${id} does not exist`);
-			const status = current.state.status;
-			if (status === "terminal" || status === "completing" || !this.#parked(current)) return;
-			tx.setTask(progressed(current));
-		}, context);
-		this.resume();
-	}
-
-	/**
-	 * Why a live task cannot run here, if it cannot: its definition (missing, too old, failed migration) or the restart
-	 * limit. A running task, an abort-marked one, and one holding its outcome are never blocked.
+	 * Why a live task cannot run here, if it cannot: its definition is missing, too old, or failed to migrate. A running
+	 * task, an abort-marked one, and one holding its outcome are never blocked.
 	 */
 	blockedReason(record: BlockedSubject): BlockedReason | undefined {
 		const status = record.status;
 		if (status === "running" || status === "completing" || status === "terminal") return undefined;
 		// An abort request runs its handler or orphans the task; a `restart` mark waits for the definition, blocked.
 		if (record.abortRequested && record.abortReason === undefined) return undefined;
-		if (this.#parked(record)) return "restart_limit";
 		let snapshot: RegistrySnapshot;
 		try {
 			snapshot = this.#registry.snapshot();
@@ -471,7 +551,7 @@ export class TaskScheduler {
 			return undefined;
 		}
 		const fit = this.#fit(record, snapshot.task(record.kind));
-		if ("reason" in fit) return fit.reason;
+		if (fit.kind === "blocked") return fit.reason;
 		return fit.migrates && fit.task.definition.migrate === undefined ? "migration_failed" : undefined;
 	}
 
@@ -491,21 +571,29 @@ export class TaskScheduler {
 		const now = this.#now();
 		// A reconcile pass with work to do is work too: it finalizes held outcomes and marks cascades, at open as
 		// recovery. A process that dies before it lands must be woken again. A pass with nothing to do is not.
-		let active = this.#invocations.size > 0 || this.#reconcilingWork > 0 || this.#reconcileWork();
+		const active =
+			this.#invocations.size > 0 || this.#reconcilingWork > 0 || this.#reconcileWork() || this.#runsNow(now);
+		// The earliest sleep not yet due: only `#sleeping` holds sleeping tasks, so no pass visits every live task. A sleep
+		// without `until` waits only for signals, which a delivery's commit wakes.
 		let at: number | undefined;
+		for (const id of this.#sleeping) {
+			const record = this.#live.get(id)!;
+			if (this.#asleep(record, now) && record.state.until !== undefined) {
+				at = at === undefined ? record.state.until : Math.min(at, record.state.until);
+			}
+		}
+		return at === undefined ? { active } : { active, at };
+	}
+
+	/** Whether a live task can run now: the scan `wake()` needs only while no invocation runs. */
+	#runsNow(now: number): boolean {
 		let snapshot: RegistrySnapshot | undefined;
 		let snapshotFailed = false;
 		for (const record of this.#live.values()) {
 			const state = record.state;
 			if (state.status === "completing") continue;
-			if (state.status === "waiting" && !record.abortRequested && state.on.some((id) => this.#live.has(id)))
-				continue;
-			if (state.status === "sleeping" && !record.abortRequested && state.until > now) {
-				at = at === undefined ? state.until : Math.min(at, state.until);
-				continue;
-			}
-			if (active) continue;
-			if (this.#parked(record)) continue;
+			if (state.status === "waiting" && !record.abortRequested && this.#waitingOn(record, true).length > 0) continue;
+			if (this.#asleep(record, now)) continue;
 			// An abort invocation waits for the live work below it, which counts itself.
 			if (record.abortRequested && this.#waitingOn(record, true).length > 0) continue;
 			// A task no definition can take waits for a registry change, except an abort-marked one, which is orphaned.
@@ -518,11 +606,11 @@ export class TaskScheduler {
 						this.#report(error, REGISTRY);
 					}
 				}
-				if (snapshot !== undefined && "reason" in this.#fit(record, snapshot.task(record.kind))) continue;
+				if (snapshot !== undefined && this.#fit(record, snapshot.task(record.kind)).kind === "blocked") continue;
 			}
-			active = true;
+			return true;
 		}
-		return at === undefined ? { active } : { active, at };
+		return false;
 	}
 
 	/**
@@ -542,8 +630,7 @@ export class TaskScheduler {
 			stopped.flatMap((invocation) => {
 				const record = this.#live.get(invocation.taskId);
 				if (record?.state.status !== "running") return [];
-				const value = withState(record, { status: "pending", checkpoint: record.state.checkpoint });
-				return [{ type: "task", value } as const];
+				return [{ type: "task", value: pendingAgain(record, record.state) } as const];
 			}),
 		).catch(() => {});
 	}
@@ -565,12 +652,14 @@ export class TaskScheduler {
 			if (keepRestart && current.abortReason === "restart") return { result: "marked" as const };
 			if (invocation === undefined && current.state.status !== "completing") {
 				await this.#loadScopes(false);
-				if (!this.#hasOwnedLive(id)) {
-					const resolution = this.#resolve(current as RunnableTaskRecord, this.#registry.snapshot());
-					if (resolution.kind === "blocked") {
-						await this.#terminate(tx, current, { status: "orphaned", reason: resolution.reason });
-						return { result: "marked" as const };
-					}
+				const owns = await this.#region(() => this.#hasOwnedLive(id), this.#reloadScopes);
+				// Resolved once that decision stands, as it may run `migrate`.
+				const resolution = owns
+					? undefined
+					: this.#resolve(current as RunnableTaskRecord, this.#registry.snapshot());
+				if (resolution?.kind === "blocked") {
+					await this.#terminate(tx, current, { status: "orphaned", reason: resolution.reason });
+					return { result: "marked" as const };
 				}
 			}
 			if (!current.abortRequested || current.abortReason !== undefined) tx.setTask(withAbortMark(current));
@@ -586,10 +675,12 @@ export class TaskScheduler {
 
 	async waitForTask(id: TaskId, context: Context): Promise<SettledTask<JsonValue>> {
 		// Check and register on the line so no terminal publication falls between them.
-		const found = await this.#session.readOnLine(async () => {
+		const found = await this.#session.readOnLine(async (storage) => {
 			if (this.#closing) throw closedError(this.#session);
-			if (this.#live.has(id)) return { promise: this.#taskWaiters.add(id, context) };
-			const record = await this.#storage.task(id, context);
+			if (await this.#region(() => this.#liveRecord(id) !== undefined)) {
+				return { promise: this.#taskWaiters.add(id, context) };
+			}
+			const record = await storage.task(id, context);
 			if (record === undefined) throw new Error(`Task ${id} does not exist`);
 			return { promise: Promise.resolve(record as SettledTask<JsonValue>) };
 		});
@@ -614,8 +705,9 @@ export class TaskScheduler {
 	 */
 	async abortConversation(conversationId: ConversationId, background: boolean, context: Context): Promise<void> {
 		const reached = await this.#session.commitWith(async (tx) => {
+			await this.#published();
 			const queued = await this.#loadScopes(true);
-			const scope = { conversation: conversationId };
+			const scope: Scope = { kind: "conversation", conversation: conversationId };
 			const reached: TaskId[] = [];
 			const walk = this.#walkDown(conversationNode(conversationId), { crossBackground: background });
 			for (const { node, live } of walk) {
@@ -624,7 +716,8 @@ export class TaskScheduler {
 				if (!live.abortRequested || live.abortReason !== undefined) tx.setTask(withAbortMark(live));
 			}
 			for (const id of queued) {
-				if (this.#inScope({ conversation: id }, scope, background) === true) await this.#withdrawInputs(tx, id);
+				if (this.#inScope({ kind: "conversation", conversation: id }, scope, background) === true)
+					await this.#withdrawInputs(tx, id);
 			}
 			return reached;
 		}, context);
@@ -632,12 +725,104 @@ export class TaskScheduler {
 		await this.waitForIdle(conversationId, context);
 	}
 
+	/**
+	 * The ownership memberships a commit's task and conversation changes write (group commit §4.2), at its admission on
+	 * the line: for each task created or made terminal, every node from its parent up to and including the nearest live
+	 * task, or the root conversation, and then the roots too, conservatively, as a pending end may unlist the root a
+	 * creation finds listed; for each conversation created under a task, that task; and the intent set when
+	 * a change sets, upgrades, or clears a mark or a held or ended outcome other than `completed`. Loads the chains it
+	 * walks; the nodes it installs stay until the commit is published.
+	 */
+	membershipKeys(tx: Transaction): readonly string[] | Promise<readonly string[]> {
+		const tasks = tx.stagedTasks();
+		const conversations = tx.stagedConversations();
+		if (tasks.length === 0 && conversations.every((record) => record.owner === undefined)) return NO_KEYS;
+		return this.#membershipKeys(tx, tasks, conversations);
+	}
+
+	async #membershipKeys(
+		tx: Transaction,
+		tasks: readonly AnyTaskRecord[],
+		conversations: readonly ConversationRecord[],
+	): Promise<readonly string[]> {
+		const keys = new Set<string>();
+		const overlay = overlayOf(tx);
+		const created = new Set(tx.createdTaskIds());
+		const reached = new Map<string, ConversationId | undefined>();
+		for (const record of tasks) {
+			if (intentChanges(this.#live.get(record.id), record)) keys.add(INTENT_KEY);
+			if (!created.has(record.id) && record.state.status !== "terminal") continue;
+			await this.#loadChain(parentOf(record), overlay);
+			if ((await this.#chainKeys(parentNode(record), overlay, keys, reached)) !== undefined) keys.add(ROOTS_KEY);
+		}
+		for (const conversation of conversations) {
+			const owner = conversation.owner?.taskId;
+			if (owner === undefined) continue;
+			await this.#loadChain({ kind: "task", task: owner }, overlay);
+			await this.#chainKeys(owner, overlay, keys, reached);
+		}
+		return [...keys];
+	}
+
+	/**
+	 * Add the memberships from `start` up to and including the nearest live task, or the root conversation, which it
+	 * returns. `reached` keeps, per node walked, where its walk ended, so a chain several tasks of a commit share is
+	 * walked once. Whether an ancestor is live can change under a pending commit, so it is read after a touch of the
+	 * ancestor's record: a pending end must not stop the chain early. Ownership fields are immutable, so not keyed.
+	 */
+	async #chainKeys(
+		start: Node,
+		overlay: Overlay,
+		keys: Set<string>,
+		reached: Map<string, ConversationId | undefined>,
+	): Promise<ConversationId | undefined> {
+		const walked: string[] = [];
+		let root: ConversationId | undefined;
+		let node: Node | null | undefined = start;
+		while (node !== undefined && node !== null) {
+			const key = ownedKey(node);
+			// Walked up from here already, for another task of the commit.
+			if (reached.has(key)) {
+				root = reached.get(key);
+				break;
+			}
+			keys.add(key);
+			walked.push(key);
+			if (typeof node === "string") {
+				const conversation = conversationOf(node);
+				node = this.#edge(conversation, overlay);
+				if (node === null) root = conversation;
+				continue;
+			}
+			let record: AnyTaskRecord | undefined = overlay.tasks.get(node);
+			if (record === undefined) {
+				const gate = this.#session.touch(taskKey(node));
+				if (gate !== undefined) {
+					await gate;
+					// It may have ended meanwhile, and its node been swept: load the chain above it again.
+					await this.#loadChain({ kind: "task", task: node }, overlay);
+				}
+				record = this.#live.get(node);
+			}
+			if (record !== undefined && record.state.status !== "terminal") break;
+			const above: TaskNode | undefined = record ?? this.#settled.get(node);
+			node = above === undefined ? undefined : parentNode(above);
+		}
+		for (const key of walked) reached.set(key, root);
+		return root;
+	}
+
 	// ─── Scheduling ────────────────────────────────────────────────────────
 
-	#observe(publication: CommitPublication): void {
+	#observe(publication: ObservedCommit): void {
+		// A commit held in memory changes documents only.
+		if (publication.kind === "memory") return;
+		this.#advanceContexts(publication);
 		const updated: AnyTaskRecord[] = [];
 		const failed: TaskId[] = [];
 		let changed = false;
+		// The conversations whose idleness the commit's task changes can change; undefined when a chain is not known.
+		let dirty: Set<ConversationId> | undefined = new Set();
 		// Edges first, so the tasks a commit creates in a new conversation hang from it.
 		for (const change of publication.changes) {
 			if (change.type === "conversation" && !this.#edges.has(change.value.id)) {
@@ -651,6 +836,12 @@ export class TaskScheduler {
 			const previous = this.#live.get(record.id);
 			if (failedOutcome(record) && (previous === undefined || !failedOutcome(previous))) failed.push(record.id);
 			this.#track(previous, record);
+			// Idleness counts live tasks, so only a task that became live or ended can change it, and the inactivity of kept
+			// contexts also a task that parked or woke. Collected before `#sweep()`, which may forget the chain of a task
+			// that ended.
+			const liveness =
+				previous === undefined || record.state.status === "terminal" || parked(previous) !== parked(record);
+			if (liveness && dirty !== undefined && !this.#addScopesAbove(record, dirty)) dirty = undefined;
 			if (record.state.status === "terminal") {
 				this.#failedMigrations.delete(record.id);
 				this.#failFastChecks.delete(record.id);
@@ -661,9 +852,10 @@ export class TaskScheduler {
 			}
 			if (record.abortRequested && previous?.abortRequested !== true) {
 				this.#cascadePending = true;
-				// Signal a run invocation of the newly marked task; its next step ends it.
+				// Signal a run invocation of the newly marked task; its next step ends it. Abort listeners are task code, which
+				// never runs inside a publication: the signal follows in a microtask, after host commit listeners.
 				const invocation = this.#invocations.get(record.id);
-				if (invocation?.mode === "run") invocation.controller.abort();
+				if (invocation?.mode === "run") queueMicrotask(() => invocation.controller.abort());
 			}
 			// A request replacing a `restart` mark upgrades the marks of the work below.
 			if (previous?.abortReason !== undefined && record.abortReason === undefined) this.#cascadePending = true;
@@ -695,7 +887,10 @@ export class TaskScheduler {
 			// Only an owner with cancellation intent withdraws it; a later intent's mark runs the cascade then.
 			if (this.#intent.size === 0) continue;
 			const conversation = change.value.conversationId;
-			if (!this.#known(conversationNode(conversation)) || this.#belowCancelled({ conversation })) {
+			if (
+				!this.#known(conversationNode(conversation)) ||
+				this.#belowCancelled({ kind: "conversation", conversation })
+			) {
 				this.#cascadePending = true;
 			}
 		}
@@ -710,8 +905,58 @@ export class TaskScheduler {
 		if (this.#cascadePending) this.#scheduleReconcile();
 		this.#sweep();
 		if (!changed) return;
-		this.#settleIdle();
+		this.#settleIdle(dirty);
 		this.#kick();
+	}
+
+	/**
+	 * Add the conversations above `record` to `scopes`: those whose idleness a change of it can change. False when an
+	 * owner edge or owner task on the way up is not known. A conversation already in `scopes` has everything above it
+	 * there too.
+	 */
+	#addScopesAbove(record: AnyTaskRecord, scopes: Set<ConversationId>): boolean {
+		// A child task lives in its owner's conversation, so the first conversation above a task is its own: the walk skips
+		// the owner chain between, which made a change deep in a long chain cost its depth.
+		let conversation = record.conversationId;
+		while (!scopes.has(conversation)) {
+			scopes.add(conversation);
+			const owner = this.#edge(conversation);
+			if (owner === undefined) return false;
+			if (owner === null) return true;
+			const node = this.#node(owner);
+			if (node === undefined) return false;
+			conversation = node.conversationId;
+		}
+		return true;
+	}
+
+	/**
+	 * Extend each kept context range with the entries a stored commit appended to its conversation, so a later read
+	 * needs no Storage scan. Entries are published in ID order.
+	 */
+	#advanceContexts(publication: Extract<ObservedCommit, { readonly kind: "stored" }>): void {
+		if (this.#contexts.size === 0) return;
+		let appended: Map<ConversationId, EntryRecord[]> | undefined;
+		for (const change of publication.changes) {
+			if (change.type !== "entry" || !this.#contexts.has(change.value.conversationId)) continue;
+			appended ??= new Map();
+			const entries = appended.get(change.value.conversationId);
+			if (entries === undefined) appended.set(change.value.conversationId, [change.value]);
+			else entries.push(change.value);
+		}
+		if (appended === undefined) return;
+		for (const [conversationId, entries] of appended) {
+			const kept = this.#contexts.get(conversationId)!;
+			// An idle range past its retention is dropped here too: entry-only commits do not run `#settleIdle()`, and a
+			// host may decline the expiry timer. `expiresAt` was fixed when it went idle, so no settings are read here.
+			if (kept.idleSince !== undefined && kept.expiresAt !== undefined && kept.expiresAt <= this.#now()) {
+				this.#dropContext(conversationId);
+				continue;
+			}
+			const range = advanceRange(kept.range, entries);
+			if (range === undefined) this.#dropContext(conversationId);
+			else kept.range = range;
+		}
 	}
 
 	/**
@@ -727,47 +972,98 @@ export class TaskScheduler {
 		}
 	}
 
-	/** Resolve idle waiters, and drop each kept context whose conversation has been idle for the retention period. */
-	#settleIdle(): void {
-		for (const conversationId of this.#idleWaiters.keys()) {
-			if (this.#idle(conversationId)) this.#idleWaiters.resolve(conversationId);
-		}
+	/**
+	 * After task changes below the conversations in `scopes` (every conversation when undefined): resolve their idle
+	 * waiters and the Harness-wide ones, drop the kept contexts whose idle period passed the retention, then start or end
+	 * the idle periods of the kept contexts in `scopes`. A task change can change the idleness only of the conversations
+	 * above it, so no check visits every conversation.
+	 */
+	#settleIdle(scopes: ReadonlySet<ConversationId> | undefined): void {
+		const all = scopes === undefined || this.#unknownsChanged;
+		this.#unknownsChanged = false;
+		if (all) this.#fullIdleChecks++;
+		this.#resolveIdleWaiters(all ? undefined : scopes);
 		const now = this.#now();
 		const retention = this.#contextRetentionMs();
-		for (const [conversationId, kept] of this.#contexts) {
-			if (kept.idleSince !== undefined && now - kept.idleSince >= retention) {
-				this.#contexts.delete(conversationId);
-			} else if (!this.#idle(conversationId)) {
+		// Expired first: a context past its retention is dropped even when the same commit makes it busy again.
+		this.#expireContexts(now, retention);
+		for (const conversationId of all ? [...this.#contexts.keys()] : scopes) {
+			const kept = this.#contexts.get(conversationId);
+			if (kept === undefined) continue;
+			if (!this.#inactive(conversationId)) {
+				if (kept.idleSince === undefined) continue;
 				kept.idleSince = undefined;
-			} else if (retention > 0) {
-				kept.idleSince ??= now;
-			} else {
-				this.#contexts.delete(conversationId);
+				this.#idleOrder.delete(conversationId);
+			} else if (retention <= 0) {
+				this.#dropContext(conversationId);
+			} else if (kept.idleSince === undefined) {
+				kept.idleSince = now;
+				kept.expiresAt = now + retention;
+				this.#markIdle(conversationId, now);
 			}
 		}
 		this.#scheduleExpiry();
 	}
 
+	/** Resolve the idle waiters of the conversations in `scopes` (all when undefined) and the Harness-wide ones. */
+	#resolveIdleWaiters(scopes: ReadonlySet<ConversationId> | undefined): void {
+		for (const conversationId of this.#idleWaiters.keys()) {
+			if (conversationId !== undefined && scopes !== undefined && !scopes.has(conversationId)) continue;
+			if (this.#idle(conversationId)) this.#idleWaiters.resolve(conversationId);
+		}
+	}
+
 	/**
-	 * Run `#settleIdle()` when the earliest idle context expires, on a background timer, which never keeps the process
-	 * alive. Where the host declines it, as the default does in Cloudflare Workers, none is kept: a pending timer could
-	 * keep a Durable Object from being evicted, and eviction frees the contexts. There, task changes alone check expiry.
+	 * Drop the kept contexts idle for at least `retention`, oldest first, with the retention setting of now; with no
+	 * retention, every idle one, also those whose idle period a clock that went back makes start after now.
+	 */
+	#expireContexts(now: number, retention: number): void {
+		for (const [conversationId, idleSince] of this.#idleOrder) {
+			if (retention > 0 && now - idleSince < retention) return;
+			this.#dropContext(conversationId);
+		}
+	}
+
+	/**
+	 * Start the idle period of a kept context in the expiry order. An idle period older than the newest one kept, which
+	 * a clock that went back starts, sorts the order again, and the newest is taken from what is kept then.
+	 */
+	#markIdle(conversationId: ConversationId, idleSince: number): void {
+		this.#idleOrder.delete(conversationId);
+		this.#idleOrder.set(conversationId, idleSince);
+		if (this.#idleOrder.size === 1 || idleSince >= this.#idleNewest) {
+			this.#idleNewest = idleSince;
+			return;
+		}
+		const sorted = [...this.#idleOrder].sort((a, b) => a[1] - b[1]);
+		this.#idleOrder.clear();
+		for (const [id, since] of sorted) this.#idleOrder.set(id, since);
+		this.#idleNewest = sorted.at(-1)![1];
+	}
+
+	/** Forget a kept context, idle or not, and its place in the expiry order. */
+	#dropContext(conversationId: ConversationId): void {
+		this.#contexts.delete(conversationId);
+		this.#idleOrder.delete(conversationId);
+	}
+
+	/**
+	 * Drop the expired contexts when the earliest idle context expires, on a background timer, which never keeps the
+	 * process alive. Where the host declines it, as the default does in Cloudflare Workers, none is kept: a pending timer
+	 * could keep a Durable Object from being evicted, and eviction frees the contexts. There, task changes alone check
+	 * expiry.
 	 */
 	#scheduleExpiry(): void {
-		const retention = this.#contextRetentionMs();
-		let at: number | undefined;
-		for (const kept of this.#contexts.values()) {
-			if (kept.idleSince !== undefined && (at === undefined || kept.idleSince + retention < at)) {
-				at = kept.idleSince + retention;
-			}
-		}
+		const oldest = this.#idleOrder.values().next();
+		const at = oldest.done === true ? undefined : oldest.value + this.#contextRetentionMs();
 		if (this.#expiry !== undefined && this.#expiry.at === at) return;
 		this.#expiry?.disarm();
 		this.#expiry = undefined;
 		if (at === undefined || this.#closing) return;
 		const disarm = this.#timers.background(() => {
 			this.#expiry = undefined;
-			this.#settleIdle();
+			this.#expireContexts(this.#now(), this.#contextRetentionMs());
+			this.#scheduleExpiry();
 		}, at - this.#now());
 		if (disarm !== undefined) this.#expiry = { at, disarm };
 	}
@@ -791,45 +1087,21 @@ export class TaskScheduler {
 		this.#reconcileScheduled = false;
 		const work = this.#reconcileWork();
 		if (work) this.#reconcilingWork++;
-		const cascade = this.#cascadePending;
-		this.#cascadePending = false;
-		const checks = [...this.#failFastChecks];
-		this.#failFastChecks.clear();
 		try {
-			await this.#session.commitWith(async (tx) => {
+			await this.#session.commitInternal(async (tx) => {
 				if (this.#closing) return;
+				// A cascade scans the queued inputs, which waits for every unpublished commit: a request made before the scan
+				// is covered by it, and none is published while the job holds the line after it.
+				const cascade = this.#cascadePending;
 				const queued = await this.#loadScopes(cascade);
-				// A cascade from an abandoned owner passes its `restart` reason on; any other intent marks, or upgrades a
-				// `restart` mark, as a request. Collected first, so a request wins over a `restart` mark of the same pass.
-				const marks = new Map<TaskId, { readonly record: AnyTaskRecord; readonly reason: "restart" | undefined }>();
-				const mark = (record: AnyTaskRecord, reason: "restart" | undefined): void => {
-					const staged = marks.get(record.id);
-					if (staged !== undefined && staged.reason === undefined) return;
-					if (record.abortRequested && (record.abortReason === undefined || reason !== undefined)) return;
-					marks.set(record.id, { record, reason });
-				};
-				// Every live foreground task below a live owner with cancellation intent, which is its nearest one: a walk down
-				// from each owner with intent does not enter another, whose own walk covers what is below it. Derived again on
-				// every pass, as loading edges can reveal a cancelled owner.
-				for (const id of this.#intent) {
-					const owner = this.#live.get(id)!;
-					// Only an owner abandoned after a restart, and nothing else, passes its reason on.
-					const restart = owner.abortReason === "restart" && !failedOutcome(owner);
-					for (const { node, live } of this.#walkDown(id, { enter: (below) => !this.#intent.has(below) })) {
-						if (live !== undefined && !node.background) mark(live, restart ? "restart" : undefined);
-					}
-				}
-				for (const id of checks) {
-					const waiter = this.#live.get(id);
-					if (waiter?.state.status !== "waiting" || !(await this.#anyFailed(waiter.state.on))) continue;
-					// Every other live task: the failed one keeps its own outcome.
-					for (const member of waiter.state.on) {
-						const record = this.#live.get(member);
-						if (record !== undefined && !failedOutcome(record)) mark(record, undefined);
-					}
-				}
+				if (cascade) this.#cascadePending = false;
+				const marks = await this.#marks();
 				for (const { record, reason } of marks.values()) tx.setTask(withAbortMark(record, reason));
-				for (const id of queued) if (this.#belowCancelled({ conversation: id })) await this.#withdrawInputs(tx, id);
+				const withdrawn = await this.#region(
+					() => queued.filter((id) => this.#belowCancelled({ kind: "conversation", conversation: id })),
+					this.#reloadScopes,
+				);
+				for (const id of withdrawn) await this.#withdrawInputs(tx, id);
 				await this.#finalize(tx);
 			}, this.#context);
 		} catch (error) {
@@ -839,7 +1111,88 @@ export class TaskScheduler {
 		}
 		if (work) this.#reconcilingWork--;
 		this.#scheduleWake();
-		this.#settleIdle();
+		// Its commit's task changes were settled at their publication; a waiter that asked for this pass checks again, and
+		// what its chain loads resolved can make any scope idle.
+		if (this.#unknownsChanged) {
+			this.#settleIdle(undefined);
+			return;
+		}
+		this.#resolveIdleWaiters(undefined);
+		// A pass checks expiry too, for hosts that decline the expiry timer.
+		this.#expireContexts(this.#now(), this.#contextRetentionMs());
+		this.#scheduleExpiry();
+	}
+
+	/**
+	 * The abort marks committed records imply (spec §5.4, §5.5): every live foreground task below a live owner with
+	 * cancellation intent, which is its nearest one (a walk down from each owner with intent does not enter another,
+	 * whose own walk covers what is below it), and every other live task in the `on` of a `failFast` waiter one of whose
+	 * tasks failed. A cascade from an abandoned owner passes its `restart` reason on; any other intent marks, or upgrades
+	 * a `restart` mark, as a request. Collected first, so a request wins over a `restart` mark of the same pass. Derived
+	 * again on every pass, as loading edges can reveal a cancelled owner. Takes the `failFast` checks once its decision
+	 * stands.
+	 */
+	async #marks(): Promise<Map<TaskId, { readonly record: AnyTaskRecord; readonly reason: "restart" | undefined }>> {
+		// Terminal tasks in a checked `on`, read from Storage: each one's outcome is final.
+		const ended = new Map<TaskId, AnyTaskRecord | null>();
+		for (;;) {
+			const plan = await this.#region(() => this.#planMarks(ended), this.#reloadScopes);
+			if (plan.kind === "missing") {
+				for (const id of plan.missing)
+					ended.set(id, (await this.#session.lineStorage.task(id, this.#context)) ?? null);
+				continue;
+			}
+			for (const id of plan.checked) this.#failFastChecks.delete(id);
+			return plan.marks;
+		}
+	}
+
+	/** `#marks()`' decision region; the `failFast` members it needs from Storage first, when `ended` lacks them. */
+	#planMarks(ended: ReadonlyMap<TaskId, AnyTaskRecord | null>):
+		| { readonly kind: "missing"; readonly missing: readonly TaskId[] }
+		| {
+				readonly kind: "marks";
+				readonly marks: Map<TaskId, { readonly record: AnyTaskRecord; readonly reason: "restart" | undefined }>;
+				readonly checked: readonly TaskId[];
+		  } {
+		const marks = new Map<TaskId, { readonly record: AnyTaskRecord; readonly reason: "restart" | undefined }>();
+		// A mark rewrites the whole record, so the record it copies is read as a task record, keyed: a commit of the task
+		// that is not published yet makes the region wait and run again, rather than stage a mark over a stale checkpoint.
+		const mark = (found: AnyTaskRecord, reason: "restart" | undefined): void => {
+			const record = this.#liveRecord(found.id)!;
+			const staged = marks.get(record.id);
+			if (staged !== undefined && staged.reason === undefined) return;
+			if (record.abortRequested && (record.abortReason === undefined || reason !== undefined)) return;
+			marks.set(record.id, { record, reason });
+		};
+		this.#record(INTENT_KEY);
+		for (const id of this.#intent) {
+			const owner = this.#liveRecord(id)!;
+			// Only an owner abandoned after a restart, and nothing else, passes its reason on.
+			const restart = owner.abortReason === "restart" && !failedOutcome(owner);
+			for (const { node, live } of this.#walkDown(id, { enter: (below) => !this.#intent.has(below) })) {
+				if (live !== undefined && !node.background) mark(live, restart ? "restart" : undefined);
+			}
+		}
+		const checked = [...this.#failFastChecks];
+		const missing: TaskId[] = [];
+		for (const id of checked) {
+			const waiter = this.#liveRecord(id);
+			if (waiter?.state.status !== "waiting") continue;
+			let failed = false;
+			for (const member of waiter.state.on) {
+				const record = this.#liveRecord(member) ?? ended.get(member);
+				if (record === undefined) missing.push(member);
+				else if (record !== null && failedOutcome(record)) failed = true;
+			}
+			if (!failed) continue;
+			// Every other live task: the failed one keeps its own outcome.
+			for (const member of waiter.state.on) {
+				const record = this.#liveRecord(member);
+				if (record !== undefined && !failedOutcome(record)) mark(record, undefined);
+			}
+		}
+		return missing.length > 0 ? { kind: "missing", missing } : { kind: "marks", marks, checked };
 	}
 
 	/** Whether a reconcile pass would have work: a cascade to derive, held outcomes to check, or `failFast` waits. */
@@ -847,109 +1200,165 @@ export class TaskScheduler {
 		return this.#cascadePending || this.#finalizeChecks.size > 0 || this.#failFastChecks.size > 0;
 	}
 
-	/** Whether any of `ids` holds or ended with an outcome other than `completed`. */
-	async #anyFailed(ids: readonly TaskId[]): Promise<boolean> {
-		for (const id of ids) {
-			const record = this.#live.get(id) ?? (await this.#storage.task(id, this.#context));
-			if (record !== undefined && failedOutcome(record)) return true;
-		}
-		return false;
-	}
-
 	/**
 	 * Write the terminal record of every `completing` task without live ordinary owned work. Finalizing one can free its
 	 * owner, so this repeats over the commit's candidates until nothing changes. A held scheduler outcome gets its
-	 * Harness cleanup here.
+	 * Harness cleanup here. In rounds, one decision region each: the holders the tasks of one round free are checked once,
+	 * in the next, so a holder of many tasks that end together is walked once, not once per task. The first round takes
+	 * the `completing` tasks to check once its decision stands.
 	 */
 	async #finalize(tx: Transaction): Promise<void> {
-		// A worklist: the tasks that started holding, and the holders of work that ended. Finalizing one can free the
-		// nearest live task above it, which goes on the list. Tasks finalized here have no live work below them, so walks
-		// down skip them.
-		// In rounds: the holders the tasks of one round free are checked once, in the next, so a holder of many tasks that
-		// end together is walked once, not once per task.
-		let round = [...this.#finalizeChecks];
-		this.#finalizeChecks.clear();
 		const done = new Set<TaskId>();
+		// The commit's candidates, kept in step with the terminal records each round stages.
 		const overlay = overlayOf(tx);
-		while (round.length > 0) {
-			const next = new Set<TaskId>();
-			for (const id of round) {
-				const record = overlay.tasks.get(id) ?? this.#live.get(id);
-				if (record?.state.status !== "completing" || done.has(id)) continue;
-				if (this.#hasOwnedLive(id, overlay, done)) continue;
-				const outcome = record.state.outcome;
-				const terminal = withState(record, { status: "terminal", outcome });
+		let round: readonly TaskId[] = [...this.#finalizeChecks];
+		this.#finalizeChecks.clear();
+		for (;;) {
+			const ids = round;
+			const plan = await this.#region(() => this.#planRound(ids, overlay, done), this.#reloadScopes);
+			for (const { record, terminal } of plan.finalized) {
 				tx.setTask(terminal);
-				(overlay.tasks as Map<TaskId, AnyTaskRecord>).set(id, terminal);
-				done.add(id);
+				(overlay.tasks as Map<TaskId, AnyTaskRecord>).set(record.id, terminal);
+				done.add(record.id);
+				const outcome = (record.state as { readonly outcome: TaskOutcome<JsonValue> }).outcome;
 				// REMINDER: only the scheduler writes `faulted` and `orphaned` (spec §5.4); their cleanup waits for this commit.
 				if (outcome.status === "faulted" || outcome.status === "orphaned") {
 					await this.#settleOutcome(tx, record, outcome);
 				}
-				const above = this.#nearestLiveAbove(record, overlay);
-				if (above?.state.status === "completing") next.add(above.id);
 			}
-			round = [...next];
+			if (plan.next.length === 0) return;
+			round = plan.next;
 		}
 	}
 
 	/**
+	 * One finalize round's decision: which of `ids` are `completing` without live ordinary owned work below them, in the
+	 * commit's candidates with the round's own finalizations applied in order, and the holders above them to check next.
+	 * Tasks finalized have no live work below them, so walks down skip them. It applies the round's terminal records to
+	 * `overlay` while it decides and takes them back before it returns, so a run again starts from the same candidates.
+	 */
+	#planRound(
+		ids: readonly TaskId[],
+		overlay: Overlay,
+		finalized: ReadonlySet<TaskId>,
+	): {
+		readonly finalized: readonly { readonly record: AnyTaskRecord; readonly terminal: AnyTaskRecord }[];
+		readonly next: readonly TaskId[];
+	} {
+		const tasks = overlay.tasks as Map<TaskId, AnyTaskRecord>;
+		// The tasks finalized so far, earlier rounds' and this one's, without copying the former.
+		const round = new Set<TaskId>();
+		const done = { has: (id: TaskId) => round.has(id) || finalized.has(id) };
+		const ended: { readonly record: AnyTaskRecord; readonly terminal: AnyTaskRecord; readonly staged: boolean }[] =
+			[];
+		const next = new Set<TaskId>();
+		try {
+			for (const id of ids) {
+				const staged = tasks.get(id);
+				const record = staged ?? this.#liveRecord(id);
+				if (record?.state.status !== "completing" || done.has(id)) continue;
+				if (this.#hasOwnedLive(id, overlay, done)) continue;
+				const terminal = withState(record, { status: "terminal", outcome: record.state.outcome });
+				tasks.set(id, terminal);
+				round.add(id);
+				ended.push({ record, terminal, staged: staged !== undefined });
+				const above = this.#nearestLiveAbove(record, overlay);
+				if (above?.state.status === "completing") next.add(above.id);
+			}
+		} finally {
+			for (const { record, staged } of ended) {
+				if (staged) tasks.set(record.id, record);
+				else tasks.delete(record.id);
+			}
+		}
+		return { finalized: ended, next: [...next] };
+	}
+
+	/**
 	 * Load the owner chains of the tasks in `#unloaded` and, with `queued`, of every conversation with queued inputs,
-	 * on the Session line; returns the latter. Reads committed Storage directly, so it may run inside a commit callback.
+	 * on the Session line; returns the latter. Reads through the line's Storage, so it may run inside a commit callback.
 	 */
 	async #loadScopes(queued: boolean): Promise<ConversationId[]> {
 		for (const id of [...this.#unloaded]) {
 			// An earlier load in this loop may have passed it.
-			if (this.#unloaded.has(id)) await this.#loadChain({ task: id });
+			if (this.#unloaded.has(id)) await this.#loadChain({ kind: "task", task: id });
 		}
 		if (!queued) return [];
+		// A scan, which cannot be keyed: it waits for every unpublished commit.
 		const submissions = await scanAll((cursor) =>
-			this.#storage.scanSubmissions({ status: "queued" }, SCAN_PAGE_SIZE, cursor, this.#context),
+			this.#session.lineStorage.scanSubmissions({ status: "queued" }, SCAN_PAGE_SIZE, cursor, this.#context),
 		);
 		const inputs = submissions.filter((submission) => submission.type === "input");
 		const conversations = [...new Set(inputs.map((submission) => submission.conversationId))];
-		for (const id of conversations) await this.#loadChain({ conversation: id });
+		for (const id of conversations) await this.#loadChain({ kind: "conversation", conversation: id });
 		return conversations;
 	}
 
 	/**
 	 * Load the owner edges and task nodes from `start` up to its ownerless root. A known task outside `#unloaded` ends the
 	 * walk, as its chain is loaded; the `#unloaded` tasks passed have a loaded chain afterwards. Loading a node can reveal
-	 * a cancelled owner, so it makes the next reconcile derive cascade marks.
+	 * a cancelled owner, so it makes the next reconcile derive cascade marks. The nodes it installs stay until the job's
+	 * commit is published (`#pin()`).
 	 */
 	async #loadChain(start: Up, overlay?: Overlay): Promise<void> {
 		const passed: TaskId[] = [];
+		let installed = false;
 		let at: Up | undefined = start;
-		while (at !== undefined) {
-			if ("task" in at) {
-				const id: TaskId = at.task;
-				let node: TaskNode | undefined = this.#live.get(id) ?? this.#settled.get(id);
-				// Created in this commit: the load from its own record covers what is above it.
-				if (node === undefined && overlay?.tasks.has(id) === true) break;
-				if (node !== undefined && !this.#unloaded.has(id)) break;
-				if (node === undefined) {
-					const record = await this.#storage.task(id, this.#context);
-					if (record === undefined) return;
-					node = nodeOf(record);
-					if (record.state.status === "terminal") this.#settle(id, node);
-					// A loaded node can reveal a cancelling owner: the next reconcile derives marks again.
-					this.#scheduleReconcile();
+		try {
+			while (at !== undefined) {
+				if (at.kind === "task") {
+					const id: TaskId = at.task;
+					let node: TaskNode | undefined = this.#live.get(id) ?? this.#settled.get(id);
+					// Created in this commit: the load from its own record covers what is above it.
+					if (node === undefined && overlay?.tasks.has(id) === true) break;
+					if (node !== undefined && !this.#unloaded.has(id)) break;
+					if (node === undefined) {
+						// Through the line's Storage: a task whose creation or end is not published yet waits for it.
+						const record = await this.#session.lineStorage.task(id, this.#context);
+						if (record === undefined) return;
+						node = nodeOf(record);
+						if (record.state.status === "terminal") {
+							this.#settle(id, node);
+							this.#pin(id);
+							installed = true;
+						}
+						// A loaded node can reveal a cancelling owner: the next reconcile derives marks again.
+						this.#scheduleReconcile();
+					}
+					passed.push(id);
+					at = parentOf(node);
+				} else {
+					let edge = this.#edge(at.conversation, overlay);
+					if (edge === undefined) {
+						// Through the line's Storage: a conversation whose creation is not published yet waits for it, so a missing
+						// record is never mistaken for an ownerless one.
+						const record = await this.#session.lineStorage.conversation(at.conversation, this.#context);
+						edge = record?.owner?.taskId ?? null;
+						this.#setEdge(at.conversation, edge);
+						this.#pin(conversationNode(at.conversation));
+						installed = true;
+						// A loaded node can reveal a cancelling owner: the next reconcile derives marks again.
+						this.#scheduleReconcile();
+					}
+					at = edge === null ? undefined : { kind: "task", task: edge };
 				}
-				passed.push(id);
-				at = parentOf(node);
-			} else {
-				let edge = this.#edge(at.conversation, overlay);
-				if (edge === undefined) {
-					const record = await this.#storage.conversation(at.conversation, this.#context);
-					edge = record?.owner?.taskId ?? null;
-					this.#setEdge(at.conversation, edge);
-					// A loaded node can reveal a cancelling owner: the next reconcile derives marks again.
-					this.#scheduleReconcile();
-				}
-				at = edge === null ? undefined : { task: edge };
+			}
+		} finally {
+			// `#idle()` counts a live task whose chain is not loaded as inside every scope it may be in: what this load
+			// resolved, also when it stopped early, can make such a scope idle without a task change below it.
+			if (passed.some((id) => this.#live.has(id)) || (installed && this.#liveUnloaded())) {
+				this.#unknownsChanged = true;
+				// A waiter such a task held is checked again at the pass's end, also when this load was not a reconcile's.
+				this.#scheduleReconcile();
 			}
 		}
 		for (const id of passed) this.#unloaded.delete(id);
+	}
+
+	/** Whether a live task's chain is not loaded yet: one `#idle()` counts as inside every scope it may be in. */
+	#liveUnloaded(): boolean {
+		for (const id of this.#unloaded) if (this.#live.has(id)) return true;
+		return false;
 	}
 
 	#setEdge(conversationId: ConversationId, owner: TaskId | null): void {
@@ -999,7 +1408,8 @@ export class TaskScheduler {
 	 */
 	#sweep(): void {
 		for (const node of this.#dropQueue) {
-			if (this.#below.has(node)) continue;
+			// Queued again once its pins go.
+			if (this.#below.has(node) || this.#pins.has(node)) continue;
 			if (typeof node === "string") {
 				this.#edges.delete(conversationOf(node));
 				this.#roots.delete(conversationOf(node));
@@ -1012,6 +1422,72 @@ export class TaskScheduler {
 	}
 
 	/**
+	 * Run `decide`, a decision region (group commit §6): synchronous, reading scheduler memory and recording the keys it
+	 * reads, staging nothing and changing no scheduler state. When a key it read has an unpublished writer, its result,
+	 * or its error, is dropped: once that writer is published, `refresh` reloads what the region needs and it runs
+	 * again. A waiting job holds the line, so unpublished writes only shrink, and the runs converge. What a region read
+	 * that had no unpublished writer gets none for the rest of the job, so its result stands while the job applies it.
+	 */
+	async #region<T>(decide: () => T, refresh?: () => Promise<unknown>): Promise<T> {
+		for (;;) {
+			const keys = new Set<string>();
+			this.#reading = keys;
+			let result:
+				| { readonly kind: "value"; readonly value: T }
+				| { readonly kind: "error"; readonly error: unknown };
+			try {
+				result = { kind: "value", value: decide() };
+			} catch (error) {
+				result = { kind: "error", error };
+			} finally {
+				this.#reading = undefined;
+			}
+			const gates: Promise<void>[] = [];
+			for (const key of keys) {
+				const gate = this.#session.touch(key);
+				if (gate !== undefined) gates.push(gate);
+			}
+			if (gates.length === 0) {
+				if (result.kind === "error") throw result.error;
+				return result.value;
+			}
+			await Promise.all(gates);
+			await refresh?.();
+		}
+	}
+
+	/** Load the chains a region walks, again after it waited: what was published meanwhile may list new work. */
+	readonly #reloadScopes = (): Promise<unknown> => this.#loadScopes(false);
+
+	/** In a decision region, note that it reads `key`; anywhere else, nothing. */
+	#record(key: string): void {
+		this.#reading?.add(key);
+	}
+
+	/** A live task's committed record, read by a decision region. */
+	#liveRecord(id: TaskId): AnyTaskRecord | undefined {
+		this.#record(taskKey(id));
+		return this.#live.get(id);
+	}
+
+	/**
+	 * Keep `node`, which a chain load of the job on the line installed, until that job's commit is published or fails:
+	 * work it creates below the node needs it, and the sweep would drop it as unneeded before then.
+	 */
+	#pin(node: Node): void {
+		this.#pins.set(node, (this.#pins.get(node) ?? 0) + 1);
+		this.#session.onJobEnd(() => {
+			const count = this.#pins.get(node)! - 1;
+			if (count > 0) {
+				this.#pins.set(node, count);
+				return;
+			}
+			this.#pins.delete(node);
+			this.#dropIfUnneeded(node);
+		});
+	}
+
+	/**
 	 * Bring the scheduler's sets in line with a task's committed record. A task that ended may free the nearest live task
 	 * above it: one holding its outcome finalizes, an abort-marked one runs its abort handler; its waiters may run.
 	 */
@@ -1020,16 +1496,17 @@ export class TaskScheduler {
 		const invocation = this.#invocations.get(id);
 		if (invocation !== undefined) invocation.record = record as TaskRecord<JsonValue, Checkpoint, JsonValue>;
 		if (record.state.status === "terminal") {
-			if (previous !== undefined && !this.#closing) this.#activeMetric.add(-1, { task: record.kind });
+			if (previous !== undefined && !this.#closing) this.#countActive(-1, record.kind);
 			this.#resumed.delete(id);
 		} else if (previous === undefined && !this.#closing) {
-			this.#activeMetric.add(1, { task: record.kind });
+			this.#countActive(1, record.kind);
 		}
 		if (previous?.state.status === "waiting") for (const on of previous.state.on) deleteFrom(this.#waiters, on, id);
 		if (record.state.status === "terminal") {
 			const node = nodeOf(record);
 			this.#live.delete(id);
 			this.#sleeping.delete(id);
+			this.#gateWakes.delete(id);
 			this.#intent.delete(id);
 			this.#runnable.delete(id);
 			this.#finalizeChecks.delete(id);
@@ -1057,7 +1534,10 @@ export class TaskScheduler {
 		}
 		if (record.state.status === "waiting") for (const on of record.state.on) addTo(this.#waiters, on, id);
 		if (record.state.status === "sleeping") this.#sleeping.add(id);
-		else this.#sleeping.delete(id);
+		else {
+			this.#sleeping.delete(id);
+			this.#gateWakes.delete(id);
+		}
 	}
 
 	/** The nearest live task above ended ordinary work may be free now: one holding its outcome, or an aborting one. */
@@ -1112,10 +1592,11 @@ export class TaskScheduler {
 	 * at or below a background task holds nothing above it.
 	 */
 	#nearestLiveAbove(node: TaskNode, overlay?: Overlay): AnyTaskRecord | undefined {
+		this.#record(INTENT_KEY);
 		for (let current = node; !current.background; ) {
 			const owner = current.owner ?? this.#edge(current.conversationId, overlay);
 			if (owner === undefined || owner === null) return undefined;
-			const record = overlay?.tasks.get(owner) ?? this.#live.get(owner);
+			const record = overlay?.tasks.get(owner) ?? this.#liveRecord(owner);
 			if (record !== undefined && record.state.status !== "terminal") return record;
 			const above = record ?? this.#settled.get(owner);
 			if (above === undefined) return undefined;
@@ -1135,7 +1616,9 @@ export class TaskScheduler {
 
 	/** Owner task of a conversation, `null` when ownerless, `undefined` while not loaded. */
 	#edge(id: ConversationId, overlay?: Overlay): TaskId | null | undefined {
-		return overlay?.edges.has(id) === true ? overlay.edges.get(id) : this.#edges.get(id);
+		if (overlay?.edges.has(id) === true) return overlay.edges.get(id);
+		this.#record(conversationKey(id));
+		return this.#edges.get(id);
 	}
 
 	#node(id: TaskId, overlay?: Overlay): TaskNode | undefined {
@@ -1146,22 +1629,22 @@ export class TaskScheduler {
 	*#above(start: Up, overlay?: Overlay): Generator<Step> {
 		let at: Up | undefined = start;
 		while (at !== undefined) {
-			if ("task" in at) {
+			if (at.kind === "task") {
 				const node = this.#node(at.task, overlay);
 				if (node === undefined) {
-					yield { unknown: true };
+					yield { kind: "unknown" };
 					return;
 				}
-				yield { task: at.task, node };
+				yield { kind: "task", task: at.task, node };
 				at = parentOf(node);
 			} else {
-				yield { conversation: at.conversation };
+				yield { kind: "conversation", conversation: at.conversation };
 				const edge = this.#edge(at.conversation, overlay);
 				if (edge === undefined) {
-					yield { unknown: true };
+					yield { kind: "unknown" };
 					return;
 				}
-				at = edge === null ? undefined : { task: edge };
+				at = edge === null ? undefined : { kind: "task", task: edge };
 			}
 		}
 	}
@@ -1183,6 +1666,7 @@ export class TaskScheduler {
 		const links = overlay === undefined ? undefined : this.#links(overlay);
 		const pending: Node[] = [start];
 		for (let at = pending.pop(); at !== undefined; at = pending.pop()) {
+			this.#record(ownedKey(at));
 			for (const children of [this.#below.get(at), links?.get(at)]) {
 				for (const child of children ?? []) {
 					if (typeof child === "string") {
@@ -1237,7 +1721,7 @@ export class TaskScheduler {
 	 */
 	#ownedLive(
 		owner: TaskId,
-		options: { readonly overlay?: Overlay; readonly first?: boolean; readonly done?: ReadonlySet<TaskId> } = {},
+		options: { readonly overlay?: Overlay; readonly first?: boolean; readonly done?: Finalized } = {},
 	): TaskId[] {
 		const { overlay, first = false, done } = options;
 		const found: TaskId[] = [];
@@ -1253,7 +1737,7 @@ export class TaskScheduler {
 		return found;
 	}
 
-	#hasOwnedLive(owner: TaskId, overlay?: Overlay, done?: ReadonlySet<TaskId>): boolean {
+	#hasOwnedLive(owner: TaskId, overlay?: Overlay, done?: Finalized): boolean {
 		const options = {
 			first: true,
 			...(overlay === undefined ? {} : { overlay }),
@@ -1268,15 +1752,16 @@ export class TaskScheduler {
 	 * edge is not loaded.
 	 */
 	#inScope(start: Up, scope: Scope, crossBackground = false): boolean | undefined {
+		this.#record(INTENT_KEY);
 		for (const step of this.#above(start)) {
-			if ("unknown" in step) return undefined;
-			if ("conversation" in step) {
-				if ("conversation" in scope && step.conversation === scope.conversation) return true;
+			if (step.kind === "unknown") return undefined;
+			if (step.kind === "conversation") {
+				if (scope.kind === "conversation" && step.conversation === scope.conversation) return true;
 			} else if (step.node.background && !crossBackground) {
 				return false;
 			}
 		}
-		return "roots" in scope;
+		return scope.kind === "roots";
 	}
 
 	/**
@@ -1289,16 +1774,29 @@ export class TaskScheduler {
 
 	/** The nearest live owner above `start` whose cancellation intent reaches it, if any; see `#belowCancelled`. */
 	#cancellingOwner(start: Up): AnyTaskRecord | undefined {
+		this.#record(INTENT_KEY);
 		// Nothing cancels, the common case: no walk.
 		if (this.#intent.size === 0) return undefined;
 		for (const step of this.#above(start)) {
-			if ("unknown" in step) return undefined;
-			if (!("task" in step)) continue;
+			if (step.kind === "unknown") return undefined;
+			if (step.kind !== "task") continue;
 			const live = this.#live.get(step.task);
 			if (live !== undefined && cancellationIntent(live)) return live;
 			if (step.node.background) return undefined;
 		}
 		return undefined;
+	}
+
+	/**
+	 * Count a task in or out of `pi.durable.tasks.active`. Commit observers count at a commit's publication, which must not
+	 * throw, so a throwing adapter is reported.
+	 */
+	#countActive(delta: 1 | -1, kind: string): void {
+		try {
+			this.#activeMetric.add(delta, { task: kind });
+		} catch (error) {
+			this.#report(error, TELEMETRY);
+		}
 	}
 
 	/** Fail the Session, which reports it, for a throw in one of the scheduler's own commits; ignored once closing. */
@@ -1308,9 +1806,10 @@ export class TaskScheduler {
 
 	/** Close listener: runs synchronously once admission is sealed, before `join()`, or when the Session fails. */
 	#seal(): void {
-		for (const record of this.#live.values()) this.#activeMetric.add(-1, { task: record.kind });
+		for (const record of this.#live.values()) this.#countActive(-1, record.kind);
 		this.#resumed.clear();
 		this.#closing = true;
+		this.#closed.abort(closedError(this.#session));
 		try {
 			this.#unsubscribeRegistry();
 		} catch (error) {
@@ -1320,13 +1819,17 @@ export class TaskScheduler {
 		this.#taskWaiters.rejectAll(error);
 		this.#idleWaiters.rejectAll(error);
 		this.#contexts.clear();
+		this.#idleOrder.clear();
 		this.#expiry?.disarm();
 		this.#expiry = undefined;
 		this.#timer?.disarm();
 		this.#timer = undefined;
 	}
 
-	/** Recompute the wake in a microtask, off the Session line: arm the built-in timer, or tell `onWake` of a change. */
+	/**
+	 * Recompute the wake in a microtask the line never waits for, with no order relative to host commit listeners (one
+	 * already queued serves later changes too): arm the built-in timer, or tell `onWake` of a change.
+	 */
 	#scheduleWake(): void {
 		if (this.#wakeScheduled || this.#closing || this.#readOnly) return;
 		this.#wakeScheduled = true;
@@ -1368,56 +1871,58 @@ export class TaskScheduler {
 		this.#timer = { at, disarm };
 	}
 
+	/** A sleeping record that cannot wake yet (`asleep()`), unless a gate wake runs it before its time. */
+	#asleep(
+		record: AnyTaskRecord,
+		now: number,
+	): record is AnyTaskRecord & {
+		readonly state: Extract<TaskState<JsonValue, JsonValue>, { readonly status: "sleeping" }>;
+	} {
+		return asleep(record, now) && !this.#gateWakes.has(record.id);
+	}
+
+	/**
+	 * Wake a call parked at a gate, so its gates are asked again; a sleep whose deadline passed takes the deadline path
+	 * when reserved (`#woke()`). Other records are left alone.
+	 */
+	#wakeGate(record: AnyTaskRecord): void {
+		if (!this.#parkedAtGate(record)) return;
+		this.#gateWakes.add(record.id);
+		this.#runnable.add(record.id);
+	}
+
 	/** Make every sleeping task whose time has come a reservation candidate. */
 	#wakeDue(): void {
 		for (const id of this.#sleeping) {
-			const record = this.#live.get(id);
-			if (record !== undefined && !this.#notDue(record)) this.#runnable.add(id);
+			if (!this.#asleep(this.#live.get(id)!, this.#now())) this.#runnable.add(id);
 		}
-	}
-
-	/** A task cut off `restartLimit` times in a row; an abort mark still runs its abort handler. */
-	#parked(record: Pick<AnyTaskRecord, "abortRequested" | "restarts">): boolean {
-		return !record.abortRequested && record.restarts !== undefined && record.restarts >= this.#restartLimit();
 	}
 
 	/**
 	 * The report info of a task's failure, with the extension that installed its definition: the code that failed is
 	 * that extension's. Built-in tasks have none.
 	 */
-	/** What a report about `task`'s own code says of it: the task, and the extension that installed its definition. */
-	#aboutTask(task: {
-		readonly taskId: TaskId;
-		readonly kind: string;
-		readonly conversationId: ConversationId;
-		/** The installer of the definition whose code ran (an invocation's); absent: the current one's. */
-		readonly extension?: string | undefined;
-	}): { readonly task: ReportTask; readonly extension?: string } {
-		let extension: string | undefined;
-		if ("extension" in task) extension = task.extension;
-		else {
-			try {
-				const snapshot = this.#registry.snapshot();
-				extension = installerOf(snapshot, snapshot.task(task.kind));
-			} catch {
-				// A registry that throws is reported where it is read for scheduling; a report goes out without the name.
-			}
-		}
+	/** What a report about `task`'s code says of it: the task, and `extension`, which installed the definition that ran. */
+	#aboutTask(
+		task: Parameters<typeof reportTask>[0],
+		extension: string | undefined,
+	): { readonly task: ReportTask; readonly extension?: string } {
 		return { task: reportTask(task), ...optionalExtension(extension) };
 	}
 
-	/** Make parked tasks that a raised `settings.restartLimit` no longer parks candidates again, and tell the graph. */
-	#unparkRaised(): void {
-		let unparked = false;
-		for (const id of this.#parkedTasks) {
-			const record = this.#live.get(id);
-			if (record !== undefined && this.#parked(record)) continue;
-			this.#parkedTasks.delete(id);
-			if (record === undefined) continue;
-			this.#runnable.add(id);
-			unparked = true;
+	/** What a report about `task` says of it: the task, and the extension that installed its current definition. */
+	#aboutCurrentTask(task: Parameters<typeof reportTask>[0]): {
+		readonly task: ReportTask;
+		readonly extension?: string;
+	} {
+		let extension: string | undefined;
+		try {
+			const snapshot = this.#registry.snapshot();
+			extension = installerOf(snapshot, snapshot.task(task.kind));
+		} catch {
+			// A registry that throws is reported where it is read for scheduling; a report goes out without the name.
 		}
-		if (unparked) queueMicrotask(() => this.#notifyBlocked());
+		return this.#aboutTask(task, extension);
 	}
 
 	/** `settings.restartLimit`, or the default when the host's settings throw. */
@@ -1435,17 +1940,9 @@ export class TaskScheduler {
 			try {
 				listener();
 			} catch (error) {
-				this.#report(error, { type: "listener_error" });
+				this.#report(error, { kind: "listener_error" });
 			}
 		}
-	}
-
-	/** A sleep whose `until` the clock has not reached; an abort mark ends a sleep. */
-	#notDue(
-		record: AnyTaskRecord,
-	): record is AnyTaskRecord & { readonly state: { readonly status: "sleeping"; readonly until: number } } {
-		const state = record.state;
-		return state.status === "sleeping" && !record.abortRequested && state.until > this.#now();
 	}
 
 	#kick(): void {
@@ -1482,59 +1979,49 @@ export class TaskScheduler {
 		const faulted: { readonly record: AnyTaskRecord; readonly message: string }[] = [];
 		let abandoned: TaskId[] = [];
 		try {
-			await this.#session.commitWith(async (tx) => {
+			await this.#session.commitInternal(async (tx) => {
 				if (!this.#enabled || this.#closing) return;
-				for (const id of this.#abandoned) {
-					const record = this.#live.get(id);
-					if (record !== undefined && !record.abortRequested) tx.setTask(withAbortMark(record, "restart"));
-				}
 				if (this.#abandoned.size > 0) {
-					abandoned = [...this.#abandoned];
+					const ids = [...this.#abandoned];
+					const unmarked = await this.#region(() =>
+						ids
+							.map((id) => this.#liveRecord(id))
+							.filter((record) => {
+								if (record === undefined || record.abortRequested) return false;
+								const owner = record.owner === undefined ? undefined : this.#liveRecord(record.owner);
+								return owner === undefined || !this.#keepsAbandoned(owner);
+							}),
+					);
+					for (const record of unmarked) tx.setTask(withAbortMark(record!, "restart"));
+					abandoned = ids;
 					return;
 				}
 				await this.#loadScopes(false);
 				// Every pass picks up sleeps whose time has come: a pass started by any change may be the first to run after
 				// a deadline, and the wake it schedules no longer keeps a timer for a due sleep.
 				this.#wakeDue();
-				this.#unparkRaised();
+				const plan = await this.#planCandidates(this.#now());
+				// Work below an owner with cancellation intent waits for its cascade mark instead of running a phase; schedule
+				// the cascade, which may not have run yet.
+				if (plan.cascade) {
+					this.#cascadePending = true;
+					this.#scheduleReconcile();
+				}
 				// Taken once per pass, and only when some task is a candidate.
 				let snapshot: RegistrySnapshot | undefined;
-				for (const id of [...this.#runnable]) {
-					const record = this.#live.get(id);
-					if (record === undefined || record.state.status === "completing" || this.#invocations.has(id)) {
-						this.#runnable.delete(id);
-						continue;
-					}
-					// It returns once what it waits for ends, its record changes, or the work below it ends.
-					if (this.#waitingOn(record, true).length > 0) {
-						this.#runnable.delete(id);
-						continue;
-					}
-					// It returns at the first pass after its time comes, which the timer, `resume()`, or any change starts.
-					if (this.#notDue(record)) {
-						this.#runnable.delete(id);
-						continue;
-					}
-					// It returns when `retry()` clears its restart count, or at a pass after `settings.restartLimit` rose.
-					if (this.#parked(record)) {
-						this.#runnable.delete(id);
-						// Newly parked without a commit, as after a lowered limit: the graph must hear it.
-						if (!this.#parkedTasks.has(id)) queueMicrotask(() => this.#notifyBlocked());
-						this.#parkedTasks.add(id);
-						continue;
-					}
-					const runnable = record as RunnableTaskRecord;
+				let publication = 0;
+				for (const { record, woke } of plan.ready) {
+					const id = record.id;
 					const mode = record.abortRequested ? "abort" : "run";
-					// Work below an owner with cancellation intent waits for its cascade mark instead of running a phase; schedule
-					// the cascade, which may not have run yet.
-					if (mode === "run" && !record.background && this.#belowCancelled(parentOf(record))) {
-						this.#cascadePending = true;
-						this.#scheduleReconcile();
-						continue;
-					}
-					// An abort handler cut off `restartLimit` times in a row would run forever; nothing is left to park it for.
-					if (mode === "abort" && (record.restarts ?? 0) >= this.#restartLimit()) {
-						const message = `Abort handler of task ${id} (${record.kind}) was cut off ${record.restarts} times`;
+					// Work cut off `restartLimit` times in a row would run forever: an abort handler, or a phase of a kind that
+					// does not end itself at the limit, ends the task `faulted` instead.
+					// The settings are read only for a task that was cut off at all.
+					const cutOff = record.restarts !== undefined && record.restarts >= this.#restartLimit();
+					if (cutOff && (mode === "abort" || !this.#limitsRestarts(record.kind))) {
+						const message =
+							mode === "abort"
+								? `Abort handler of task ${id} (${record.kind}) was cut off ${record.restarts} times`
+								: `Task ${id} (${record.kind}) was cut off ${record.restarts} times without progress`;
 						await this.#terminate(tx, record, {
 							status: "faulted",
 							error: { message, detail: { reason: "restart_limit" } },
@@ -1542,8 +2029,11 @@ export class TaskScheduler {
 						faulted.push({ record, message });
 						continue;
 					}
-					snapshot ??= this.#registry.snapshot();
-					const resolution = this.#resolve(runnable, snapshot);
+					if (snapshot === undefined) {
+						publication = this.#publications;
+						snapshot = this.#registry.snapshot();
+					}
+					const resolution = this.#resolve(record, snapshot);
 					if (resolution.kind === "blocked") {
 						// An abandoned task waits for its definition, so its abort handler can clean up.
 						if (mode === "abort" && record.abortReason === undefined) {
@@ -1551,19 +2041,14 @@ export class TaskScheduler {
 						}
 						continue;
 					}
-					if (resolution.record !== runnable || record.state.status !== "running") {
-						tx.setTask(
-							withState(resolution.record, {
-								status: "running",
-								checkpoint: resolution.record.state.checkpoint,
-							}),
-						);
+					if (resolution.record !== record || record.state.status !== "running") {
+						tx.setTask(reserved(resolution.record, woke));
 					}
 					// Registered on the line, so marks and later reservations see it and close joins it; `#end` makes it a
 					// candidate again.
 					this.#runnable.delete(id);
-					const invocation = this.#createInvocation(runnable, mode, installerOf(snapshot, resolution.task));
-					reservations.push({ invocation, task: resolution.task, snapshot });
+					const invocation = this.#createInvocation(record, mode, installerOf(snapshot, resolution.task));
+					reservations.push({ invocation, task: resolution.task, snapshot, publication });
 				}
 			}, this.#context);
 		} catch (error) {
@@ -1576,8 +2061,8 @@ export class TaskScheduler {
 		}
 		for (const { record, message } of faulted) {
 			this.#report(new Error(message), {
-				type: "task_faulted",
-				...this.#aboutTask(recordTask(record)),
+				kind: "task_faulted",
+				...this.#aboutCurrentTask(recordTask(record)),
 				reason: "restart_limit",
 			});
 		}
@@ -1588,21 +2073,100 @@ export class TaskScheduler {
 	}
 
 	/**
+	 * Plan a reservation pass over the candidates, taken out of `#runnable` while it plans: a task made a candidate
+	 * meanwhile, such as a waiter whose last task ended, lands in the fresh set, so the pass's decision to drop it cannot
+	 * erase that. The candidates not dropped go back in front of the fresh set, unless they ended or hold meanwhile.
+	 */
+	async #planCandidates(now: number): Promise<ReservationPlan> {
+		const candidates = this.#runnable;
+		this.#runnable = new Set();
+		let dropped: ReadonlySet<TaskId> = new Set();
+		try {
+			const plan = await this.#region(() => this.#planReservation(candidates, now), this.#reloadScopes);
+			dropped = new Set(plan.dropped);
+			return plan;
+		} finally {
+			const merged = new Set<TaskId>();
+			for (const id of candidates) {
+				const status = this.#live.get(id)?.state.status;
+				if (!dropped.has(id) && status !== undefined && status !== "completing") merged.add(id);
+			}
+			for (const id of this.#runnable) merged.add(id);
+			this.#runnable = merged;
+		}
+	}
+
+	/**
+	 * A reservation pass's decision region: the candidates it drops (gone, holding, waiting, asleep, or with an
+	 * invocation), whether one waits for a cascade, and the runnable records to resolve. Iterating the candidates is not
+	 * keyed: a pass that misses a task a pending commit makes runnable only delays it, as does skipping one with an
+	 * invocation without reading its record, or a waiter's check whether what it waits on is still live.
+	 */
+	#planReservation(candidates: ReadonlySet<TaskId>, now: number): ReservationPlan {
+		const dropped: TaskId[] = [];
+		const ready: ReservationPlan["ready"][number][] = [];
+		let cascade = false;
+		for (const id of candidates) {
+			if (this.#invocations.has(id)) {
+				dropped.push(id);
+				continue;
+			}
+			const record = this.#liveRecord(id);
+			// It returns once what it waits for ends, its record changes, or the work below it ends; a sleep at the first pass
+			// after its time comes, which the timer, `resume()`, or any change starts.
+			if (
+				record === undefined ||
+				record.state.status === "completing" ||
+				this.#waitingOn(record, true).length > 0 ||
+				this.#asleep(record, now)
+			) {
+				dropped.push(id);
+				continue;
+			}
+			if (!record.abortRequested && !record.background && this.#belowCancelled(parentOf(record))) {
+				cascade = true;
+				continue;
+			}
+			ready.push({ record: record as RunnableTaskRecord, woke: this.#woke(record, now) });
+		}
+		return { dropped, cascade, ready };
+	}
+
+	/**
+	 * How a run-mode reservation ends a record's wait or sleep (spec suspendable §2.4): a wait's wake names the terminal
+	 * tasks of its `on` (all of them unless `any`), read as task records; a sleep's, the key that woke it, consumed, or
+	 * its deadline, with the keys that hold nothing expired. None for an abort, or for a record that neither waits nor
+	 * sleeps.
+	 */
+	#woke(record: AnyTaskRecord, now: number): Woke | undefined {
+		const state = record.state;
+		if (record.abortRequested) return undefined;
+		if (state.status === "waiting") {
+			const ended = state.policy === "any" ? state.on.filter((id) => this.#liveRecord(id) === undefined) : state.on;
+			return { wake: { reason: "tasks", ended }, memos: {} };
+		}
+		// Not asleep: due, or woken at its gates, which needs no wake unless its deadline passed.
+		return state.status === "sleeping" ? sleepWake(state, record.memos, now) : undefined;
+	}
+
+	/**
 	 * Live tasks a task waits for before its next invocation: its live ordinary owned work when abort-marked, since
-	 * abort runs bottom-up, otherwise the live part of the `on` of a wait.
+	 * abort runs bottom-up, otherwise the live part of the `on` of a wait; none for an `any` wait one of whose tasks ended.
 	 */
 	#waitingOn(record: AnyTaskRecord, first = false): readonly TaskId[] {
 		if (record.abortRequested) return this.#ownedLive(record.id, { first });
 		if (record.state.status !== "waiting") return [];
-		if (!first) return record.state.on.filter((id) => this.#live.has(id));
-		const live = record.state.on.find((id) => this.#live.has(id));
+		const on = record.state.on;
+		if (record.state.policy === "any" && !on.every((id) => this.#live.has(id))) return [];
+		if (!first) return on.filter((id) => this.#live.has(id));
+		const live = on.find((id) => this.#live.has(id));
 		return live === undefined ? [] : [live];
 	}
 
 	/** Resolve the record's definition by kind, migrating an older stored version. */
 	#resolve(record: RunnableTaskRecord, snapshot: RegistrySnapshot): Resolution {
 		const fit = this.#fit(record, snapshot.task(record.kind));
-		if ("reason" in fit) return { kind: "blocked", reason: fit.reason };
+		if (fit.kind === "blocked") return { kind: "blocked", reason: fit.reason };
 		if (!fit.migrates) return { kind: "ready", task: fit.task, record };
 		const definition = erased(fit.task);
 		try {
@@ -1617,24 +2181,24 @@ export class TaskScheduler {
 			queueMicrotask(() => this.#notifyBlocked());
 			this.#scheduleWake();
 			const extension = installerOf(snapshot, fit.task);
-			this.#report(error, { type: "migration_failed", ...this.#aboutTask({ ...recordTask(record), extension }) });
+			this.#report(error, { kind: "migration_failed", ...this.#aboutTask(recordTask(record), extension) });
 			return { kind: "blocked", reason: "migration_failed" };
 		}
 	}
 
 	#fit(record: Pick<AnyTaskRecord, "id" | "version">, task: AnyTask | undefined): Fit {
-		if (task === undefined) return { reason: "missing_task" };
+		if (task === undefined) return { kind: "blocked", reason: "missing_task" };
 		const version = task.definition.version;
-		if (version === record.version) return { task, migrates: false };
-		if (version < record.version) return { reason: "task_too_old" };
+		if (version === record.version) return { kind: "fits", task, migrates: false };
+		if (version < record.version) return { kind: "blocked", reason: "task_too_old" };
 		const failed = this.#failedMigrations.get(record.id);
-		if (failed?.task === task) return { reason: "migration_failed", error: failed.error };
-		return { task, migrates: true };
+		if (failed?.task === task) return { kind: "blocked", reason: "migration_failed", error: failed.error };
+		return { kind: "fits", task, migrates: true };
 	}
 
 	/** Sizes of the ownership indexes, for tests that bound the scheduler's memory. */
 	get indexSizes(): Readonly<
-		Record<"live" | "settled" | "edges" | "below" | "roots" | "unloaded" | "dropQueue", number>
+		Record<"live" | "settled" | "edges" | "below" | "roots" | "unloaded" | "dropQueue" | "pins", number>
 	> {
 		let below = 0;
 		for (const children of this.#below.values()) below += children.size;
@@ -1646,6 +2210,33 @@ export class TaskScheduler {
 			roots: this.#roots.size,
 			unloaded: this.#unloaded.size,
 			dropQueue: this.#dropQueue.size,
+			pins: this.#pins.size,
+		};
+	}
+
+	/**
+	 * The kept contexts' idle state, for tests (a diagnostic, computed on demand): how many are kept and how many are
+	 * idle, how many disagree with a full recompute (an idle period without `#inactive()`, or `#inactive()` without one; an
+	 * expiry order that differs from the idle periods, or is not sorted), and how many idle checks covered every scope.
+	 */
+	get idleState(): Readonly<Record<"contexts" | "idleContexts" | "idleMismatches" | "fullIdleChecks", number>> {
+		let mismatches = 0;
+		let idle = 0;
+		for (const [conversationId, kept] of this.#contexts) {
+			if (kept.idleSince !== undefined) idle++;
+			if ((kept.idleSince !== undefined) !== this.#inactive(conversationId)) mismatches++;
+			if (this.#idleOrder.get(conversationId) !== kept.idleSince) mismatches++;
+		}
+		let previous = Number.NEGATIVE_INFINITY;
+		for (const [conversationId, idleSince] of this.#idleOrder) {
+			if (idleSince < previous || this.#contexts.get(conversationId)?.idleSince !== idleSince) mismatches++;
+			previous = idleSince;
+		}
+		return {
+			contexts: this.#contexts.size,
+			idleContexts: idle,
+			idleMismatches: mismatches,
+			fullIdleChecks: this.#fullIdleChecks,
 		};
 	}
 
@@ -1657,6 +2248,7 @@ export class TaskScheduler {
 	async inspect(
 		snapshot: RegistrySnapshot,
 	): Promise<{ scheduling: HarnessInspection["scheduling"]; tasks: TaskInspection[] }> {
+		await this.#published();
 		await this.#loadScopes(false);
 		const tasks: TaskInspection[] = [];
 		for (const record of this.#live.values()) tasks.push({ record, state: this.#inspectTask(record, snapshot) });
@@ -1669,14 +2261,16 @@ export class TaskScheduler {
 		if (record.state.status === "completing") return { kind: "completing" };
 		const on = this.#waitingOn(record);
 		if (on.length > 0) return { kind: "waiting", on };
-		if (this.#notDue(record)) return { kind: "sleeping", until: record.state.until };
-		if (this.#parked(record)) return { kind: "blocked", reason: "restart_limit" };
+		if (this.#asleep(record, this.#now())) {
+			const until = record.state.until;
+			return until === undefined ? { kind: "sleeping" } : { kind: "sleeping", until };
+		}
 		const fit = this.#fit(record, snapshot.task(record.kind));
-		if ("reason" in fit) return { kind: "blocked", ...fit };
+		if (fit.kind === "blocked") return fit;
 		if (fit.migrates && fit.task.definition.migrate === undefined) {
 			return { kind: "blocked", reason: "migration_failed", error: missingMigration(record, erased(fit.task)) };
 		}
-		return { kind: "ready", migrates: fit.migrates };
+		return { kind: "pending", migrates: fit.migrates };
 	}
 
 	#createInvocation(record: RunnableTaskRecord, mode: "run" | "abort", extension: string | undefined): Invocation {
@@ -1709,7 +2303,11 @@ export class TaskScheduler {
 				if (invocation.mode === "run") await this.#run(reservation);
 				else await this.#runAbort(reservation);
 			} catch (error) {
-				this.#report(error, { type: "task_error", ...this.#aboutTask(invocation) }, invocation.context);
+				this.#report(
+					error,
+					{ kind: "task_error", ...this.#aboutTask(invocation, invocation.extension) },
+					invocation.context,
+				);
 			} finally {
 				this.#end(invocation);
 				invocation.record = undefined;
@@ -1724,12 +2322,17 @@ export class TaskScheduler {
 	/** Run phase handlers, each preceded by a step that decides on the line whether the invocation continues. */
 	async #run(reservation: Reservation): Promise<void> {
 		const invocation = reservation.invocation;
-		const state = { task: reservation.task, snapshot: reservation.snapshot, reported: undefined as ReportedTask };
+		const state = {
+			task: reservation.task,
+			snapshot: reservation.snapshot,
+			publication: reservation.publication,
+			reported: undefined as ReportedTask,
+		};
 		const phase: Phase = { snapshot: () => state.snapshot, task: () => state.task, agent: undefined };
 		const runtime = this.#runtime(invocation, phase);
-		let current = await this.#step(invocation, (tx, next) =>
-			this.#decide(tx, next, undefined, state, invocation.extension, invocation.context),
-		);
+		const progress = (tx: Transaction, current: ErasedRunningTask) =>
+			this.#progress(tx, current, state, invocation.extension, invocation.context);
+		let current = await this.#step(invocation, (task) => this.#rules(task, undefined), progress);
 		while (current !== undefined && !this.#closing) {
 			const task = current;
 			current = await this.#phase(invocation, task, async () => {
@@ -1743,10 +2346,15 @@ export class TaskScheduler {
 				} catch (error) {
 					previous = { checkpoint, failure: { error } };
 				}
-				return this.#step(invocation, (tx, next) =>
-					this.#decide(tx, next, previous, state, invocation.extension, invocation.context),
-				);
+				return this.#step(invocation, (next) => this.#rules(next, previous), progress);
 			});
+		}
+		// A gate's sleep committed under a snapshot the registry has since replaced: the phase could not take a fresh one,
+		// so it is woken as a publication would have woken it.
+		const record = this.#live.get(invocation.taskId);
+		if (record !== undefined && this.#publications !== state.publication) {
+			this.#wakeGate(record);
+			this.#kick();
 		}
 	}
 
@@ -1801,7 +2409,7 @@ export class TaskScheduler {
 						const message = terminal.status === "orphaned" ? terminal.reason : terminal.error.message;
 						span.setStatus({
 							status: "error",
-							error: { name: `task_${terminal.status}`, message: message.slice(0, 500) },
+							error: { name: `task_${terminal.status}`, message: ownedSlice(message, 0, 500) },
 						});
 					} else if (outcome === "aborted") {
 						span.setStatus({ status: "ok" });
@@ -1817,53 +2425,57 @@ export class TaskScheduler {
 	}
 
 	/**
-	 * Precedence rules for a run invocation, on the line. Rules 1 (terminal, `completing`, `waiting`, or `sleeping`) and 2
-	 * (closing) are applied by `#step`. Returns whether the invocation continues with the next phase.
+	 * Precedence rules for a run invocation, a decision region of its step. Rules 1 (terminal, `completing`, `waiting`, or
+	 * `sleeping`) and 2 (closing) are applied by `#step`. Progress (rule 5) is decided by `#progress()` once the decision
+	 * stands, as it takes a registry snapshot.
 	 */
-	#decide(
-		tx: Transaction,
-		current: ErasedRunningTask,
-		previous: PhaseResult | undefined,
-		state: { task: AnyTask; snapshot: RegistrySnapshot; reported: ReportedTask },
-		extension: string | undefined,
-		context: Context,
-	): Decision {
+	#rules(current: ErasedRunningTask, previous: PhaseResult | undefined): StepPlan {
 		// 3. abort mark: end; a fresh abort invocation starts once the task's ordinary owned work is gone.
-		if (current.abortRequested) return false;
+		if (current.abortRequested) return END;
 		// An owner's cancellation intent ends it too, before its cascade marks it; reservation then holds it back.
-		if (!current.background && this.#belowCancelled(parentOf(current))) {
-			this.#cascadePending = true;
-			this.#scheduleReconcile();
-			return false;
-		}
-		if (previous === undefined) return true;
+		if (!current.background && this.#belowCancelled(parentOf(current))) return CASCADE;
+		if (previous === undefined) return CONTINUE;
 		// 4. uncaught error.
-		if (previous.failure !== undefined) return { fault: previous.failure.error };
+		if (previous.failure !== undefined) return { kind: "fault", error: previous.failure.error };
 		// 6. no durable progress.
 		if (jsonEqual(current.state.checkpoint, previous.checkpoint)) {
 			const message = `Task ${current.kind} phase ${previous.checkpoint.phase} returned without durable progress`;
-			return { fault: new Error(message) };
+			return { kind: "fault", error: new Error(message) };
 		}
-		// 5. progress: refresh the snapshot; hand over to a replacement definition that can take the task.
+		return PROGRESS;
+	}
+
+	/**
+	 * Rule 5, progress: refresh the snapshot; hand over to a replacement definition that can take the task, writing it
+	 * back as `pending`, or keep running under the old one, reported once per resolved definition. Returns whether the
+	 * invocation continues.
+	 */
+	#progress(
+		tx: Transaction,
+		current: ErasedRunningTask,
+		state: { task: AnyTask; snapshot: RegistrySnapshot; publication: number; reported: ReportedTask },
+		extension: string | undefined,
+		context: Context,
+	): boolean {
+		state.publication = this.#publications;
 		state.snapshot = this.#registry.snapshot();
 		const next = state.snapshot.task(current.kind);
-		if (next !== state.task) {
-			if (next !== undefined && canReserve(next, current)) {
-				tx.setTask(withState(current, { status: "pending", checkpoint: current.state.checkpoint }));
-				return false;
-			}
-			if (state.reported === undefined || state.reported.task !== next) {
-				state.reported = { task: next };
-				this.#report(
-					new Error(`Task ${current.id} keeps running under its old ${current.kind} definition`),
-					{
-						type: "task_outdated",
-						...this.#aboutTask({ ...recordTask(current), extension }),
-						reason: next === undefined ? "missing_task" : "incompatible_task",
-					},
-					context,
-				);
-			}
+		if (next === state.task) return true;
+		if (next !== undefined && canReserve(next, current)) {
+			tx.setTask(pendingAgain(current, current.state));
+			return false;
+		}
+		if (state.reported === undefined || state.reported.task !== next) {
+			state.reported = { task: next };
+			this.#report(
+				new Error(`Task ${current.id} keeps running under its old ${current.kind} definition`),
+				{
+					kind: "task_outdated",
+					...this.#aboutTask(recordTask(current), extension),
+					reason: outdatedReason(next, current),
+				},
+				context,
+			);
 		}
 		return true;
 	}
@@ -1887,31 +2499,44 @@ export class TaskScheduler {
 				failure = { error };
 			}
 			const message = `Abort handler of task ${invocation.taskId} returned without a terminal outcome`;
-			await this.#step(invocation, () => ({ fault: failure?.error ?? new Error(message) }));
+			await this.#step(invocation, () => ({ kind: "fault", error: failure?.error ?? new Error(message) }));
 		});
 	}
 
 	/**
-	 * One synchronous decision on the Session line. A task that is no longer running (rule 1: terminal, `completing`,
-	 * `waiting`, or `sleeping`) or a closing Harness (rule 2) ends the invocation without a write; otherwise `decide` may
-	 * stage a write and returns whether the invocation continues. Ending happens inside the callback, before a fault's
-	 * Harness cleanup. A rejected step, such as admission after close, also ends the invocation.
+	 * One decision on the Session line, before a phase: a decision region (`#region()`) that reads the task's record. A
+	 * task that is no longer running (rule 1: terminal, `completing`, `waiting`, or `sleeping`) or a closing Harness (rule
+	 * 2) ends the invocation without a write; otherwise `plan` decides, and a decision that stands is applied: the
+	 * invocation continues, with `progress` for rule 5, or ends, with a fault written. Ending happens inside the callback,
+	 * before a fault's Harness cleanup. A rejected step, such as admission after close, also ends the invocation. Its
+	 * outcome goes to the invocation only, so it is a scheduler commit (`commitInternal()`).
 	 */
 	async #step(
 		invocation: Invocation,
-		decide: (tx: Transaction, current: ErasedRunningTask) => Decision,
+		plan: (current: ErasedRunningTask) => StepPlan,
+		progress?: (tx: Transaction, current: ErasedRunningTask) => boolean,
 	): Promise<ErasedRunningTask | undefined> {
 		let fault: { readonly error: unknown } | undefined;
 		try {
-			const continued = await this.#session.commitWith(async (tx) => {
-				const found = this.#live.get(invocation.taskId);
-				const current = found?.state.status === "running" ? (found as ErasedRunningTask) : undefined;
-				const decision = current !== undefined && !this.#closing ? decide(tx, current) : false;
-				if (decision === true) return current;
+			const continued = await this.#session.commitInternal(async (tx) => {
+				const decided = await this.#region(() => {
+					const found = this.#liveRecord(invocation.taskId);
+					if (found?.state.status !== "running" || this.#closing) return { plan: END };
+					const current = found as ErasedRunningTask;
+					return { current, plan: plan(current) };
+				});
+				const { current } = decided;
+				const step = decided.plan;
+				if (step.kind === "continue") return current;
+				if (step.kind === "progress" && progress!(tx, current!)) return current;
 				this.#end(invocation);
-				if (decision !== false) {
-					fault = { error: decision.fault };
-					const message = errorMessage(decision.fault);
+				if (step.kind === "cascade") {
+					this.#cascadePending = true;
+					this.#scheduleReconcile();
+				}
+				if (step.kind === "fault") {
+					fault = { error: step.error };
+					const message = errorMessage(step.error);
 					invocation.fault = { status: "faulted", error: { message } };
 					await this.#terminate(tx, current!, invocation.fault);
 				}
@@ -1921,7 +2546,7 @@ export class TaskScheduler {
 			if (fault !== undefined)
 				this.#report(
 					fault.error,
-					{ type: "task_faulted", ...this.#aboutTask(invocation), reason: "threw" },
+					{ kind: "task_faulted", ...this.#aboutTask(invocation, invocation.extension), reason: "threw" },
 					invocation.context,
 				);
 			return continued;
@@ -1940,7 +2565,7 @@ export class TaskScheduler {
 	 */
 	async #terminate(tx: Transaction, record: AnyTaskRecord, outcome: SchedulerOutcome): Promise<void> {
 		await this.#loadScopes(false);
-		if (this.#hasOwnedLive(record.id, overlayOf(tx))) {
+		if (await this.#region(() => this.#hasOwnedLive(record.id, overlayOf(tx)), this.#reloadScopes)) {
 			tx.setTask(withState(record, { status: "completing", outcome }));
 			return;
 		}
@@ -1960,20 +2585,22 @@ export class TaskScheduler {
 		next: NextTaskState<Checkpoint, JsonValue>,
 	): Promise<void> {
 		if (next.status === "waiting") await this.#validateWait(tx, invocation, current, next.on, next.policy);
-		if (next.status === "sleeping") validateSleep(invocation, current.id, next.until);
+		if (next.status === "sleeping") validateSleep(invocation, current, next);
 		if (next.status === "terminal") {
 			const overlay = overlayOf(tx);
 			await this.#loadScopes(false);
 			for (const record of overlay.tasks.values()) await this.#loadChain(parentOf(record), overlay);
-			if (this.#hasOwnedLive(current.id, overlay)) {
+			if (await this.#region(() => this.#hasOwnedLive(current.id, overlayOf(tx)), this.#reloadScopes)) {
 				tx.setTask(withState(progressed(current), { status: "completing", outcome: next.outcome }));
 				return;
 			}
 		}
 		// A state the task committed that differs from its current one is progress: its restart count starts over. The
-		// same checkpoint committed again, for example as intent before an effect, is not.
-		const same = jsonEqual(current.state as unknown as JsonValue, next as unknown as JsonValue);
-		tx.setTask(withState(same ? current : progressed(current), next));
+		// same checkpoint committed again, for example as intent before an effect, is not, and keeps the wake.
+		const { wake: _wake, ...was } = current.state;
+		const same = jsonEqual(was as unknown as JsonValue, next as unknown as JsonValue);
+		const state = same ? current.state : next;
+		tx.setTask(withState(same ? current : progressed(current), state));
 	}
 
 	/**
@@ -1992,37 +2619,78 @@ export class TaskScheduler {
 		policy: string,
 	): Promise<void> {
 		if (invocation.mode === "abort") throw new Error(`Abort handler of task ${current.id} cannot wait`);
-		const overlay = overlayOf(tx);
+		// Owned work is found by walks down, which need the chains of every live task loaded.
+		await this.#loadScopes(false);
+		// Tasks in `on` that are not live, read from Storage: terminal, or missing.
+		const ended = new Map<TaskId, AnyTaskRecord | null>();
+		for (;;) {
+			const checked = await this.#region(
+				() => this.#checkWait(current, on, policy, overlayOf(tx), ended),
+				this.#reloadScopes,
+			);
+			if (checked === undefined) return;
+			if (checked.kind === "missing") {
+				for (const id of checked.missing)
+					ended.set(id, (await this.#session.lineStorage.task(id, this.#context)) ?? null);
+				continue;
+			}
+			throw checked.error;
+		}
+	}
+
+	/**
+	 * `#validateWait()`'s decision region: why the wait is refused, `undefined` when it may be stored, or the tasks in
+	 * `on` it needs from Storage first, when `ended` lacks them.
+	 */
+	#checkWait(
+		current: ErasedRunningTask,
+		on: readonly TaskId[],
+		policy: string,
+		overlay: Overlay,
+		ended: ReadonlyMap<TaskId, AnyTaskRecord | null>,
+	):
+		| { readonly kind: "missing"; readonly missing: readonly TaskId[] }
+		| { readonly kind: "refused"; readonly error: Error }
+		| undefined {
 		const targets: TaskId[] = [];
+		const missing: TaskId[] = [];
 		for (const id of on) {
-			const member = overlay.tasks.get(id) ?? this.#live.get(id) ?? (await this.#storage.task(id, this.#context));
-			if (member === undefined) throw new Error(`Task ${id} does not exist`);
+			const member = overlay.tasks.get(id) ?? this.#liveRecord(id) ?? ended.get(id);
+			if (member === undefined) {
+				missing.push(id);
+				continue;
+			}
+			if (member === null) return { kind: "refused", error: new Error(`Task ${id} does not exist`) };
 			if (policy === "failFast" && member.owner !== current.id) {
-				throw new Error(`Task ${current.id} can wait failFast only on tasks it owns; ${id} is not one`);
+				return {
+					kind: "refused",
+					error: new Error(`Task ${current.id} can wait failFast only on tasks it owns; ${id} is not one`),
+				};
 			}
 			// A live child already holds the waiter (task-owned tasks are never background): waiting on it adds no edge. A
 			// terminal task has no edges.
 			if (member.state.status !== "terminal" && member.owner !== current.id) targets.push(id);
 		}
-		if (targets.length === 0) return;
-		const cycle = await this.#waitCycle(current.id, targets, overlay);
-		if (cycle !== undefined) {
-			throw new Error(
+		if (missing.length > 0) return { kind: "missing", missing };
+		if (targets.length === 0) return undefined;
+		const cycle = this.#waitCycle(current.id, targets, overlay);
+		if (cycle === undefined) return undefined;
+		return {
+			kind: "refused",
+			error: new Error(
 				`Task ${current.id} cannot wait on ${cycle[0]}: ${[current.id, ...cycle].join(" -> ")} is a wait cycle`,
-			);
-		}
+			),
+		};
 	}
 
 	/**
 	 * The path from a member of `on` back to `task` in the wait-for graph, if the wait would close a cycle (spec §5.1).
 	 * An edge X -> Y means X cannot settle before Y: Y is in the `on` of waiting X that is not abort-marked, or Y is live
-	 * ordinary owned work of X,
-	 * which holds X as `completing`. Each task is visited once and each subtree walked once, so a check is bounded by the
-	 * live work it reaches.
+	 * ordinary owned work of X, which holds X as `completing`. Each task is visited once and each subtree walked once,
+	 * so a check is bounded by the live work it reaches. Part of a decision region: it records every record it reads.
+	 * Owned work is found by walks down, which need the chains of every live task loaded.
 	 */
-	async #waitCycle(task: TaskId, on: readonly TaskId[], overlay: Overlay): Promise<TaskId[] | undefined> {
-		// Owned work is found by walks down, which need the chains of every live task loaded.
-		await this.#loadScopes(false);
+	#waitCycle(task: TaskId, on: readonly TaskId[], overlay: Overlay): TaskId[] | undefined {
 		const from = new Map<TaskId, TaskId | undefined>();
 		const walked = new Set<TaskId>();
 		const pending: TaskId[] = [];
@@ -2039,7 +2707,7 @@ export class TaskScheduler {
 		for (const id of on) reach(id, undefined);
 		for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
 			if (id === task) return path(id);
-			const record = overlay.tasks.get(id) ?? this.#live.get(id);
+			const record = overlay.tasks.get(id) ?? this.#liveRecord(id);
 			if (record === undefined || record.state.status === "terminal") continue;
 			// An abort-marked task waits only for its owned work, as abort runs bottom-up (`#waitingOn`).
 			if (record.state.status === "waiting" && !record.abortRequested) {
@@ -2077,18 +2745,40 @@ export class TaskScheduler {
 
 	/** No live non-background task in the scope; a task whose owner edges are not loaded yet counts as inside. */
 	#idle(conversationId: ConversationId | undefined): boolean {
-		const scope: Scope = conversationId === undefined ? { roots: true } : { conversation: conversationId };
+		return this.#quiet(conversationId, () => true);
+	}
+
+	/**
+	 * Whether a kept context's conversation is inactive (spec suspendable §8): idle, or with all its live work parked
+	 * (`parked()`), which holds no invocation however long it waits.
+	 */
+	#inactive(conversationId: ConversationId): boolean {
+		return this.#quiet(conversationId, (record) => !parked(record));
+	}
+
+	/** No live non-background task in the scope that `counts`; one whose owner edges are not loaded yet counts as inside. */
+	#quiet(conversationId: ConversationId | undefined, counts: (record: AnyTaskRecord) => boolean): boolean {
+		const scope: Scope =
+			conversationId === undefined ? { kind: "roots" } : { kind: "conversation", conversation: conversationId };
+		// In a decision region, global idle reads the roots it starts from.
+		if (conversationId === undefined) this.#record(ROOTS_KEY);
 		// Tasks whose chain is not loaded are not listed below their scope yet; one counts as inside unless its walk up
 		// decides otherwise.
 		for (const id of this.#unloaded) {
 			const record = this.#live.get(id);
-			if (record !== undefined && !record.background && this.#inScope(parentOf(record), scope) !== false)
+			if (
+				record !== undefined &&
+				!record.background &&
+				counts(record) &&
+				this.#inScope(parentOf(record), scope) !== false
+			) {
 				return false;
+			}
 		}
 		const starts = conversationId === undefined ? this.#roots : [conversationId];
 		for (const start of starts) {
 			for (const { node, live } of this.#walkDown(conversationNode(start))) {
-				if (live !== undefined && !node.background) return false;
+				if (live !== undefined && !node.background && counts(live)) return false;
 			}
 		}
 		return true;
@@ -2118,7 +2808,7 @@ export class TaskScheduler {
 						if (invocation.controller.signal.aborted) throw error;
 						this.#report(
 							error,
-							{ type: "extension_error", extension, task: reportTask(invocation) },
+							{ kind: "extension_error", extension, task: reportTask(invocation) },
 							invocation.context,
 						);
 					}
@@ -2127,7 +2817,7 @@ export class TaskScheduler {
 		};
 		const settings = this.#settings;
 		const models = this.#models;
-		return {
+		const runtime: ErasedRuntime = {
 			taskId: invocation.taskId as TaskId<JsonValue>,
 			conversationId: invocation.conversationId,
 			signal: invocation.controller.signal,
@@ -2144,8 +2834,15 @@ export class TaskScheduler {
 			get registry() {
 				return phase.snapshot();
 			},
-			commit: async (change, context) => {
+			commit: async (change, context, options) => {
 				let checkpoint: string | undefined;
+				let interrupted:
+					| {
+							readonly message: string;
+							readonly reason: "restart_limit" | "interrupted";
+							readonly restarts: number;
+					  }
+					| undefined;
 				await this.#gated(
 					invocation,
 					async (tx, current) => {
@@ -2154,9 +2851,35 @@ export class TaskScheduler {
 						if (next?.status === "running" && current.state.checkpoint.phase !== next.checkpoint.phase) {
 							checkpoint = next.checkpoint.phase;
 						}
+						// A task that ends for crashes says so (`task_interrupted`), so a host keeps a crash-loop signal.
+						if (next?.status === "terminal") {
+							const restarts = current.restarts ?? 0;
+							const reason = next.outcome.status === "failed" ? interruptionOf(next.outcome.error) : undefined;
+							if (reason !== undefined && next.outcome.status === "failed") {
+								interrupted = { message: next.outcome.error.message, reason, restarts };
+							} else {
+								// A task that ended for crashes with another outcome says so itself, as a generation whose run
+								// answered ends `completed` without its after-run tasks.
+								const message = endedByCrashesStates.get(next);
+								if (message !== undefined) interrupted = { message, reason: "restart_limit", restarts };
+							}
+						}
 					},
 					context,
+					options,
 				);
+				if (interrupted !== undefined) {
+					this.#report(
+						new Error(interrupted.message),
+						{
+							kind: "task_interrupted",
+							...this.#aboutTask(invocation, invocation.extension),
+							reason: interrupted.reason,
+							restarts: interrupted.restarts,
+						},
+						invocation.context,
+					);
+				}
 				if (checkpoint !== undefined) {
 					invocation.context.telemetry.addEvent("pi.durable.checkpoint", {
 						phase: checkpoint,
@@ -2179,6 +2902,10 @@ export class TaskScheduler {
 					rest[1] as Context,
 				);
 			}) as ErasedRuntime["memo"],
+			readSignal: ((token: SignalToken<unknown>, key: string, _context: Context) =>
+				this.#read(invocation, async () =>
+					readSignal(this.#live.get(invocation.taskId)?.memos, token, key),
+				)) as ErasedRuntime["readSignal"],
 			sleepUntil: (until, checkpoint, context) =>
 				this.#gated(
 					invocation,
@@ -2196,7 +2923,7 @@ export class TaskScheduler {
 				)) as ErasedRuntime["snapshotAsOf"],
 			getTask: ((id: TaskId, context: Context) =>
 				this.#read(invocation, () =>
-					this.#session.readOnLine(() => this.#storage.task(id, context)),
+					this.#session.readOnLine((storage) => storage.task(id, context)),
 				)) as ErasedRuntime["getTask"],
 			waitForTask: ((id: TaskId, context: Context) =>
 				this.#read(invocation, () =>
@@ -2209,11 +2936,15 @@ export class TaskScheduler {
 						if (invocation.ended) throw endedError(invocation);
 						context.abortSignal?.throwIfAborted();
 						// Every live task is listed under its parent node, its owner task when it has one.
-						const owned: AnyTaskRecord[] = [];
-						for (const node of this.#below.get(invocation.taskId) ?? []) {
-							const record = typeof node === "string" ? undefined : this.#live.get(node);
-							if (record?.owner === invocation.taskId) owned.push(record);
-						}
+						const owned = await this.#region(() => {
+							this.#record(ownedKey(invocation.taskId));
+							const records: AnyTaskRecord[] = [];
+							for (const node of this.#below.get(invocation.taskId) ?? []) {
+								const record = typeof node === "string" ? undefined : this.#liveRecord(node);
+								if (record?.owner === invocation.taskId) records.push(record);
+							}
+							return records;
+						});
 						// Copies, as from storage: the scheduler reads its own.
 						return owned
 							.sort((a, b) => a.id - b.id)
@@ -2223,7 +2954,7 @@ export class TaskScheduler {
 			abortOwned: (id, context) =>
 				this.#read(invocation, async () => {
 					const bound = withAbortSignal(invocation.controller.signal, context);
-					const record = await this.#session.readOnLine(() => this.#storage.task(id, bound));
+					const record = await this.#session.readOnLine((storage) => storage.task(id, bound));
 					if (record?.owner !== invocation.taskId) {
 						throw new Error(`Task ${id} is not owned by task ${invocation.taskId}`);
 					}
@@ -2233,10 +2964,10 @@ export class TaskScheduler {
 				}),
 			outcomes: ((ids: readonly TaskId[], context: Context) =>
 				this.#read(invocation, () =>
-					this.#session.readOnLine(async () => {
+					this.#session.readOnLine(async (storage) => {
 						const outcomes: TaskOutcome<JsonValue>[] = [];
 						for (const id of ids) {
-							const state = (await this.#storage.task(id, context))?.state;
+							const state = (await storage.task(id, context))?.state;
 							if (state?.status !== "terminal") throw new Error(`Task ${id} is not terminal`);
 							outcomes.push(state.outcome);
 						}
@@ -2262,16 +2993,24 @@ export class TaskScheduler {
 						? [undefined, args[0] as EntryId, args[1] as Context]
 						: [args[0] as { readonly kind: string }, args[1] as EntryId, args[2] as Context];
 				return this.#read(invocation, async () => {
-					const found = await this.#session.readOnLine(() =>
-						this.#storage.entry(invocation.conversationId, id, context),
-					);
-					const entry: EntryRecord | undefined = found?.entry;
+					// An entry of the conversation's kept context range is committed and visible: no Storage read.
+					const kept = this.#contexts.get(invocation.conversationId);
+					const entry =
+						(kept === undefined ? undefined : rangeEntry(kept.range, id)) ??
+						(await this.#session.readOnLine((storage) => storage.entry(invocation.conversationId, id, context)))
+							?.entry;
 					return token === undefined || entry?.kind === token.kind ? entry : undefined;
 				});
 			}) as ErasedRuntime["entry"],
+			entries: (query, limit, cursor, context) =>
+				this.#read(invocation, () =>
+					this.#session.readOnLine((storage) =>
+						storage.scanEntries(conversationEntries(invocation.conversationId, query), limit, cursor, context),
+					),
+				),
 			context: (conversationId, context, options) =>
 				this.#read(invocation, async () => {
-					const { view, range } = await readContextFrom(
+					const read = await readContextFrom(
 						this.#session,
 						this.#storage,
 						conversationId,
@@ -2279,6 +3018,14 @@ export class TaskScheduler {
 						options?.at,
 						this.#contexts.get(conversationId)?.range,
 					);
+					const { view } = read;
+					// Checked again here, synchronously up to the install below: a commit published since the read returned
+					// was not seen by `#advanceContexts`, so a range that missed it must not be advanced.
+					const range =
+						read.range?.current === true &&
+						this.#session.knownLatestEntryId(conversationId) !== read.range.bounds.tail
+							? { ...read.range, current: false }
+							: read.range;
 					// Keep it unless the invocation ended or a concurrent read already kept a newer range.
 					const kept = this.#contexts.get(conversationId);
 					if (
@@ -2288,10 +3035,18 @@ export class TaskScheduler {
 						(kept === undefined || kept.range.bounds.tail <= range.bounds.tail)
 					) {
 						// A read of another, idle conversation starts or continues its retention period.
-						if (!this.#idle(conversationId)) {
+						if (!this.#inactive(conversationId)) {
 							this.#contexts.set(conversationId, { range, idleSince: undefined });
+							this.#idleOrder.delete(conversationId);
 						} else if (this.#contextRetentionMs() > 0) {
-							this.#contexts.set(conversationId, { range, idleSince: kept?.idleSince ?? this.#now() });
+							// An idle period that already started keeps its expiry and its place; a new one starts now.
+							const idleSince = kept?.idleSince ?? this.#now();
+							const expiresAt =
+								kept?.idleSince !== undefined && kept.expiresAt !== undefined
+									? kept.expiresAt
+									: idleSince + this.#contextRetentionMs();
+							this.#contexts.set(conversationId, { range, idleSince, expiresAt });
+							if (kept?.idleSince === undefined) this.#markIdle(conversationId, idleSince);
 							this.#scheduleExpiry();
 						}
 					}
@@ -2321,14 +3076,26 @@ export class TaskScheduler {
 				this.#report(
 					error,
 					from === undefined
-						? { type: "task_error", ...this.#aboutTask(invocation) }
-						: from.type === "extension"
-							? { type: "extension_error", task, ...optionalExtension(from.extension) }
-							: { type: "host_error", callback: from.callback, task },
+						? { kind: "task_error", ...this.#aboutTask(invocation, invocation.extension) }
+						: from.kind === "extension"
+							? { kind: "extension_error", task, ...optionalExtension(from.extension) }
+							: { kind: "host_error", callback: from.callback, task },
 					invocation.context,
 				);
 			},
 		};
+		providerSessionsByRuntime.set(runtime, this.providerSessionIds);
+		closeSignals.set(runtime, this.#closed.signal);
+		return runtime;
+	}
+
+	/**
+	 * On the line: wait until every commit admitted before is published, for a decision that reads what cannot be keyed,
+	 * every live task (open, inspection) or every task a conversation abort reaches.
+	 */
+	async #published(): Promise<void> {
+		const gate = this.#session.touch(ALL_KEYS);
+		if (gate !== undefined) await gate;
 	}
 
 	/** Run a committed-state read unless the invocation has ended. */
@@ -2342,23 +3109,30 @@ export class TaskScheduler {
 		invocation: Invocation,
 		change: (tx: Transaction, current: ErasedRunningTask) => T | Promise<T>,
 		context: Context,
+		options?: CommitOptions,
 	): Promise<T> {
 		if (invocation.ended) return Promise.reject(endedError(invocation));
 		return this.#session.commitWith(
 			async (tx) => {
 				if (invocation.ended) throw endedError(invocation);
 				if (this.#closing) throw closedError(this.#session);
-				const found = this.#live.get(invocation.taskId);
-				if (found === undefined) throw new Error(`Task ${invocation.taskId} is terminal`);
-				if (found.state.status !== "running") throw new Error(`Task ${invocation.taskId} is ${found.state.status}`);
-				const current = found as ErasedRunningTask;
-				if (invocation.mode === "run" && current.abortRequested) {
-					throw new Error(`Task ${invocation.taskId} has a durable abort mark`);
-				}
+				const current = await this.#region(() => {
+					const found = this.#liveRecord(invocation.taskId);
+					if (found === undefined) throw new Error(`Task ${invocation.taskId} is terminal`);
+					if (found.state.status !== "running")
+						throw new Error(`Task ${invocation.taskId} is ${found.state.status}`);
+					if (invocation.mode === "run" && found.abortRequested) {
+						throw new Error(`Task ${invocation.taskId} has a durable abort mark`);
+					}
+					return found as ErasedRunningTask;
+				});
+				// The step that ends it may have run while the region waited.
+				if (invocation.ended) throw endedError(invocation);
 				return change(tx, current);
 			},
 			context,
 			{ conversationId: invocation.conversationId, taskId: invocation.taskId },
+			options,
 		);
 	}
 
@@ -2376,9 +3150,21 @@ export class TaskScheduler {
 	}
 }
 
-const REGISTRY: ReportInfo = { type: "host_error", callback: "registry" };
-const SETTINGS: ReportInfo = { type: "host_error", callback: "settings" };
-const ON_WAKE: ReportInfo = { type: "host_error", callback: "onWake" };
+/** The signal of the Harness's close, by task runtime (`closeSignal()`). */
+const closeSignals = new WeakMap<object, AbortSignal>();
+
+/**
+ * Aborted once the Harness running `runtime`'s task closes, or its Session fails, unlike the runtime's own signal, which
+ * an abort mark aborts too: for cleanup a run does after its own abort mark, such as a tool's `cancel`.
+ */
+export function closeSignal(runtime: object): AbortSignal {
+	return closeSignals.get(runtime)!;
+}
+
+const REGISTRY: ReportInfo = { kind: "host_error", callback: "registry" };
+const SETTINGS: ReportInfo = { kind: "host_error", callback: "settings" };
+const ON_WAKE: ReportInfo = { kind: "host_error", callback: "onWake" };
+const TELEMETRY: ReportInfo = { kind: "host_error", callback: "telemetry" };
 
 /** The extension that installed `task` in `snapshot`, the last one that lists it; none for a built-in task. */
 function installerOf(snapshot: RegistrySnapshot, task: AnyTask | undefined): string | undefined {
@@ -2404,6 +3190,27 @@ function recordTask(record: Pick<AnyTaskRecord, "id" | "kind" | "conversationId"
  * The record with an abort mark: `restart` for an abandonment; without a reason, a request, which replaces `restart`.
  * The restart count starts over: it now counts cut-offs of the abort handler.
  */
+/** Why a failed outcome's error says crashes ended the task (`detail.reason`), if it does. */
+/**
+ * Terminal states a built-in task commits because it was cut off `settings.restartLimit` times, when their outcome does
+ * not say so (a failure with detail `{ reason: "restart_limit" }` does), with the message the scheduler reports them
+ * `task_interrupted` with. Keyed by the state object the task returns, so nothing is added to the stored state.
+ */
+const endedByCrashesStates = new WeakMap<object, string>();
+
+/** `state`, marked as ending its task for crashes (`task_interrupted` with `message`), whatever its outcome. */
+export function endedByCrashes<T extends object>(state: T, message: string): T {
+	endedByCrashesStates.set(state, message);
+	return state;
+}
+
+function interruptionOf(error: TaskOutcomeError): "restart_limit" | "interrupted" | undefined {
+	const detail = error.detail;
+	// Stored JSON: an error's detail may be any value.
+	if (typeof detail !== "object" || detail === null || Array.isArray(detail)) return undefined;
+	return detail.reason === "restart_limit" || detail.reason === "interrupted" ? detail.reason : undefined;
+}
+
 function withAbortMark(record: AnyTaskRecord, reason?: "restart"): AnyTaskRecord {
 	const { abortReason: _reason, restarts: _restarts, ...rest } = record;
 	return { ...rest, abortRequested: true, ...(reason === undefined ? {} : { abortReason: reason }) } as AnyTaskRecord;
@@ -2414,6 +3221,19 @@ function cancellationIntent(record: AnyTaskRecord): boolean {
 	return record.state.status !== "terminal" && (record.abortRequested || failedOutcome(record));
 }
 
+/**
+ * Whether replacing `previous` (absent: a new task) with `next` changes the cancellation intent set or what it means: a
+ * mark set, upgraded, or cleared, or a held or ended outcome other than `completed`.
+ */
+function intentChanges(previous: AnyTaskRecord | undefined, next: AnyTaskRecord): boolean {
+	return (
+		(previous?.abortRequested ?? false) !== next.abortRequested ||
+		previous?.abortReason !== next.abortReason ||
+		(previous !== undefined && failedOutcome(previous)) !== failedOutcome(next) ||
+		(previous !== undefined && cancellationIntent(previous)) !== cancellationIntent(next)
+	);
+}
+
 /** Whether the record holds or ends with an outcome other than `completed`. */
 function failedOutcome(record: AnyTaskRecord): boolean {
 	const state = record.state;
@@ -2421,7 +3241,9 @@ function failedOutcome(record: AnyTaskRecord): boolean {
 }
 
 function parentOf(node: TaskNode): Up {
-	return node.owner !== undefined ? { task: node.owner } : { conversation: node.conversationId };
+	return node.owner !== undefined
+		? { kind: "task", task: node.owner }
+		: { kind: "conversation", conversation: node.conversationId };
 }
 
 function nodeOf(record: AnyTaskRecord): TaskNode {
@@ -2492,6 +3314,15 @@ function withState(record: AnyTaskRecord, state: TaskState<JsonValue, JsonValue>
 }
 
 /** Whether a definition can take the task at reservation: same version, or newer with a migration. */
+/**
+ * Why a replacement definition cannot take a running task, in `#fit()`'s words: none is registered, it is older than
+ * the task, or it is newer without a `migrate`.
+ */
+function outdatedReason(task: AnyTask | undefined, record: AnyTaskRecord): BlockedReason {
+	if (task === undefined) return "missing_task";
+	return task.definition.version < record.version ? "task_too_old" : "migration_failed";
+}
+
 function canReserve(task: AnyTask, record: AnyTaskRecord): boolean {
 	const definition = task.definition;
 	return (
@@ -2499,12 +3330,61 @@ function canReserve(task: AnyTask, record: AnyTaskRecord): boolean {
 	);
 }
 
-/** A sleep's `until` is a time on the Harness clock; an abort handler cannot sleep. */
-function validateSleep(invocation: Invocation, task: TaskId, until: number): void {
-	if (invocation.mode === "abort") throw new Error(`Abort handler of task ${task} cannot sleep`);
-	if (typeof until !== "number" || !Number.isFinite(until) || until < 0) {
-		throw new Error(`Task ${task} cannot sleep until ${until}: not a time in milliseconds`);
+/**
+ * A sleep's `until`, when set, is a time on the Harness clock; it waits for `until` or a non-empty `signals`, none of
+ * whose keys served a wait (`checkSleep()`); an abort handler cannot sleep.
+ */
+function validateSleep(
+	invocation: Invocation,
+	current: AnyTaskRecord,
+	next: Extract<TaskState<JsonValue, JsonValue>, { readonly status: "sleeping" }>,
+): void {
+	if (invocation.mode === "abort") throw new Error(`Abort handler of task ${current.id} cannot sleep`);
+	const until = next.until;
+	if (until !== undefined && (typeof until !== "number" || !Number.isFinite(until) || until < 0)) {
+		throw new Error(`Task ${current.id} cannot sleep until ${until}: not a time in milliseconds`);
 	}
+	checkSleep(next, current.memos, current.id);
+}
+
+/** A live task that holds no invocation while it waits: sleeping, waiting, or holding its outcome. */
+function parked(record: AnyTaskRecord): boolean {
+	const status = record.state.status;
+	return status === "sleeping" || status === "waiting" || status === "completing";
+}
+
+/** A sleeping record that cannot wake yet: no abort mark, no listed key with an unused value, `until` not reached. */
+function asleep(
+	record: AnyTaskRecord,
+	now: number,
+): record is AnyTaskRecord & {
+	readonly state: Extract<TaskState<JsonValue, JsonValue>, { readonly status: "sleeping" }>;
+} {
+	const state = record.state;
+	return state.status === "sleeping" && !record.abortRequested && !sleepDue(state, record.memos, now);
+}
+
+/**
+ * The record a reservation writes: `running` at the checkpoint, with the wake that ends its wait or sleep and the signal
+ * memos it marks; a task written back as `pending` keeps the wake it woke with.
+ */
+function reserved(record: RunnableTaskRecord, woke: Woke | undefined): AnyTaskRecord {
+	const state = record.state;
+	if (woke !== undefined) {
+		const woken = { ...record, memos: { ...record.memos, ...woke.memos } } as AnyTaskRecord;
+		return withState(woken, { status: "running", checkpoint: state.checkpoint, wake: woke.wake });
+	}
+	if (state.status === "pending" || state.status === "running")
+		return withState(record, { ...state, status: "running" });
+	return withState(record, { status: "running", checkpoint: state.checkpoint });
+}
+
+/** The record written back as `pending` (open, close, handover): its checkpoint, and the wake it woke with, if any. */
+function pendingAgain(
+	record: AnyTaskRecord,
+	running: Extract<TaskState<JsonValue, JsonValue>, { readonly status: "running" }>,
+): AnyTaskRecord {
+	return withState(record, { ...running, status: "pending" });
 }
 
 /** Structural equality of two JSON values; object key order is ignored. */

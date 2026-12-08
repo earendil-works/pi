@@ -161,7 +161,8 @@ function isUserBashEventResult(value: unknown): value is UserBashEventResult {
 		(resultRecord.exitCode === undefined || typeof resultRecord.exitCode === "number") &&
 		typeof resultRecord.cancelled === "boolean" &&
 		typeof resultRecord.truncated === "boolean" &&
-		(resultRecord.fullOutputPath === undefined || typeof resultRecord.fullOutputPath === "string")
+		(resultRecord.fullOutputPath === undefined || typeof resultRecord.fullOutputPath === "string") &&
+		(resultRecord.fullOutputError === undefined || typeof resultRecord.fullOutputError === "string")
 	);
 }
 
@@ -408,6 +409,10 @@ export class ExtensionRunner {
 	) {
 		this.extensions = extensions;
 		this.runtime = runtime;
+		// A handler still running when its session is replaced must not report into the replacement's UI.
+		this.runtime.reportError = (error) => {
+			if (!this.staleMessage) this.emitError(error);
+		};
 		this.uiContext = noOpUIContext;
 		this.cwd = cwd;
 		this.sessionManager = sessionManager;
@@ -429,6 +434,7 @@ export class ExtensionRunner {
 		this.runtime.sendMessage = actions.sendMessage;
 		this.runtime.sendUserMessage = actions.sendUserMessage;
 		this.runtime.appendEntry = actions.appendEntry;
+		this.runtime.appendUsage = actions.appendUsage;
 		this.runtime.setSessionName = actions.setSessionName;
 		this.runtime.getSessionName = actions.getSessionName;
 		this.runtime.setLabel = actions.setLabel;
@@ -789,8 +795,15 @@ export class ExtensionRunner {
 		return undefined;
 	}
 
+	/** Markdown transformers in extension load order; each one leaves Markdown of unregistered surfaces unchanged. */
 	getMarkdownTransformers(): MarkdownTransformer[] {
-		return this.extensions.flatMap((ext) => (ext.markdownTransformer ? [ext.markdownTransformer] : []));
+		return this.extensions.flatMap((ext): MarkdownTransformer[] => {
+			if (!ext.markdownTransformer) return [];
+			const { transformer, messageTypes } = ext.markdownTransformer;
+			return [
+				(markdown, context) => (messageTypes.has(context.messageType) ? transformer(markdown, context) : markdown),
+			];
+		});
 	}
 
 	/** Renderers of calls to `toolName`: extension resolvers in load order, then `base`. */

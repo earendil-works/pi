@@ -1,10 +1,11 @@
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { Context } from "@earendil-works/chord";
-import { type AssistantMessage, fauxAssistantMessage, fauxText, fauxToolCall, Type } from "@earendil-works/pi-ai";
+import type { Context } from "@earendil-works/chord/context";
+import { type AssistantMessage, fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai";
 import { type CodemodeRun, CodemodeSandbox } from "@earendil-works/pi-codemode";
 import {
+	defineExtension,
 	defineTool,
 	type Harness,
 	type TaskId,
@@ -13,6 +14,7 @@ import {
 	ToolTask,
 	type ToolTaskInput,
 } from "@earendil-works/pi-durable";
+import { bool, num, obj, opt, str } from "@earendil-works/pi-schema";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	type CodemodeGlobal,
@@ -21,15 +23,15 @@ import {
 	type CodemodeToolDetails,
 	createCodemodeTool,
 } from "../src/codemode/codemode.ts";
-import type { CodemodeNamespace } from "../src/codemode/describe.ts";
 import { NodeExecutionEnv } from "../src/env/node.ts";
 import { openNodeSqliteStorage } from "../src/storage/sqlite/node.ts";
+import { createReadTool } from "../src/tools/read.ts";
 import { allEntries, type ChatSetup, chatSetup, openChat } from "./chat-support.ts";
 import { addHooks, addTool } from "./harness-support.ts";
 import { ControlledStorage, context } from "./session-support.ts";
 import { aborted, type Deferred, deferred, eventually } from "./task-support.ts";
 
-const Parameters = Type.Object({ text: Type.Optional(Type.String()), id: Type.Optional(Type.Number()) });
+const Parameters = obj({ text: opt(str()), id: opt(num()) });
 
 function tool(
 	name: string,
@@ -63,7 +65,7 @@ async function sqlitePath(): Promise<string> {
  * - `hold` (replay-safe) waits for `holds.gate` while `holds.block` is set, then returns `held <id>`;
  * - `slow` returns `slow <id>` once `slows.release(id)` was called.
  */
-function codemodeChat(globals: CodemodeGlobal[] = [], namespaces: CodemodeNamespace[] = []) {
+function codemodeChat(globals: CodemodeGlobal[] = []) {
 	const setup = chatSetup();
 	const sandbox = new CodemodeSandbox({ memoryLimitBytes: 64 * 1024 * 1024 });
 	const vm: { starts: number; onStart?: (run: CodemodeRun) => void } = { starts: 0 };
@@ -74,7 +76,7 @@ function codemodeChat(globals: CodemodeGlobal[] = [], namespaces: CodemodeNamesp
 		vm.onStart?.(run);
 		return run;
 	};
-	addTool(setup.registry, createCodemodeTool({ sandbox, globals, namespaces }));
+	addTool(setup.registry, createCodemodeTool({ sandbox, globals }));
 	const echo = new Map<string, number>();
 	addTool(
 		setup.registry,
@@ -714,13 +716,13 @@ describe("durable code mode", () => {
 
 	it("resolves a schema tool's error result that carries its value, and rejects one without with its text", async () => {
 		const chat = codemodeChat();
-		const Exit = Type.Object({ output: Type.String(), exitCode: Type.Number() });
+		const Exit = obj({ output: str(), exitCode: num() });
 		addTool(
 			chat.setup.registry,
 			defineTool({
 				name: "run",
 				description: "run",
-				parameters: Type.Object({}),
+				parameters: obj({}),
 				structuredOutputSchema: Exit,
 				// Like bash on a nonzero exit: an error result with its value.
 				execute: async () => ({
@@ -735,7 +737,7 @@ describe("durable code mode", () => {
 			defineTool({
 				name: "denied",
 				description: "denied",
-				parameters: Type.Object({}),
+				parameters: obj({}),
 				structuredOutputSchema: Exit,
 				execute: async () => ({ output: [{ type: "text", text: "permission denied" }], isError: true }),
 			}),
@@ -766,7 +768,7 @@ describe("durable code mode", () => {
 			defineTool({
 				name: "picture",
 				description: "picture",
-				parameters: Type.Object({ caption: Type.Boolean() }),
+				parameters: obj({ caption: bool() }),
 				execute: async (args) => ({
 					output: [
 						...(args.caption ? [{ type: "text" as const, text: "a cat" }] : []),
@@ -840,11 +842,18 @@ describe("durable code mode", () => {
 
 	it("times a script out across a restart, without admitting new calls", async () => {
 		const chat = codemodeChat();
+		// The deadline passes while the Harness is closed, on its clock, which the restart moves a minute past it: on the
+		// wall clock a 300 ms deadline also ran out before a loaded machine reached the script's first call, and the case
+		// waited for that call forever (ERNDL-1412).
+		let skipped = 0;
+		chat.setup.now = () => Date.now() + skipped;
 		const { harness, result } = await restart(
 			chat,
-			`// @options: {"timeout_ms": 300}
+			`// @options: {"timeout_ms": 60000}
 			await tools.hold({}); await tools.echo({ text: "late" });`,
-			() => new Promise((resolve) => setTimeout(resolve, 400)),
+			async () => {
+				skipped = 120_000;
+			},
 		);
 		expect(result.isError).toBe(true);
 		expect(result.text).toContain("deadline passed");
@@ -928,10 +937,13 @@ describe("durable code mode", () => {
 		]);
 		const { harness, root } = await openChat(await openNodeSqliteStorage(await sqlitePath()), chat.setup);
 		let journalCommits = 0;
-		harness.subscribeCommits((publication) => {
-			for (const change of publication.changes) {
-				if (change.type === "document" && change.record.kind === "pi.codemode.journal") journalCommits++;
-			}
+		harness.observeCommits({
+			advance: (publication) => {
+				for (const change of publication.changes) {
+					if (change.type === "document" && change.record.kind === "pi.codemode.journal") journalCommits++;
+				}
+			},
+			end: () => {},
 		});
 		await (await root.submit({ type: "input", content: "go" }, context)).wait(context);
 		expect(await resultText(chat.setup, root)).toEqual({ text: "50", isError: false });
@@ -961,6 +973,53 @@ describe("durable code mode output and tool search", () => {
 		await harness.close(context);
 		return { text: message.content.map((item) => item.text ?? `<${item.type}>`).join(""), message };
 	}
+
+	// Regression for #12594: the VM gets only the retained text; the model gets the warning separately.
+	it("reports schema-less truncation and a supplied spill path outside the script value, also after replay", async () => {
+		const chat = codemodeChat();
+		addTool(chat.setup.registry, {
+			...tool("big", async () => ({
+				output: [{ type: "text", text: "one\ntwo" }],
+				diagnostics: [{ severity: "info", code: "full_output", message: "Full output: /tmp/big.txt" }],
+			})),
+			outputLimits: { maxLines: 1 },
+		});
+		const { harness, result } = await restart(
+			chat,
+			`const value = await tools.big({}); await tools.hold({}); return value.length;`,
+		);
+		expect(result).toEqual({
+			text: "4<harness>\n[warn] tools.big: Output truncated to its beginning: 1 lines, 3 bytes dropped\nFull output: /tmp/big.txt\n</harness>",
+			isError: false,
+		});
+		await harness.close(context);
+	});
+
+	it("does not warn when only a structured tool's model preview was cut", async () => {
+		const chat = codemodeChat();
+		addTool(chat.setup.registry, {
+			...tool("big", async () => ({
+				output: [{ type: "text", text: "one\ntwo" }],
+				structuredOutput: "whole value",
+			})),
+			structuredOutputSchema: str(),
+			outputLimits: { maxLines: 1 },
+		});
+		const { text } = await runScript(`return await tools.big({});`, chat);
+		expect(text).toMatch(/Output:\nwhole value$/);
+	});
+
+	it("bounds truncation warnings for fan-out calls even when the script emits nothing", async () => {
+		const chat = codemodeChat();
+		addTool(chat.setup.registry, {
+			...tool("big", async () => ({ output: [{ type: "text", text: "one\ntwo" }] })),
+			outputLimits: { maxLines: 1 },
+		});
+		const { text } = await runScript(`await Promise.all(Array.from({length: 12}, () => tools.big({})));`, chat);
+		expect(text.match(/\[warn\] tools\.big:/g)).toHaveLength(5);
+		expect(text).toContain("[warn] Additional nested calls with truncated output: 7.");
+		expect(text).not.toContain("Full output:");
+	});
 
 	it("lays out text items, console lines, and the returned value under a header", async () => {
 		const { text } = await runScript(`text("one"); console.log("log", 1); text({ two: 2 }); return "three";`);
@@ -1044,6 +1103,29 @@ describe("durable code mode output and tool search", () => {
 		expect(message.content.some((item) => item.type === "image")).toBe(true);
 	});
 
+	// #11015
+	it("resolves the built-in read with an image's block, which image() shows, and with a text file's text", async () => {
+		const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+		const files = await mkdtemp(join(tmpdir(), "pi-codemode-read-"));
+		directories.add(files);
+		await writeFile(join(files, "pixel.png"), Buffer.from(png, "base64"));
+		await writeFile(join(files, "note.txt"), "hello");
+		const chat = codemodeChat();
+		addTool(chat.setup.registry, createReadTool());
+		const { text, message } = await runScript(
+			`const picture = await tools.read({ path: ${JSON.stringify(join(files, "pixel.png"))} });
+			text([picture.type, picture.mimeType, picture.data.length].join(" "));
+			image(picture);
+			text(await tools.read({ path: ${JSON.stringify(join(files, "note.txt"))} }));`,
+			chat,
+		);
+		expect(message.isError).toBe(false);
+		expect(text).toContain(`image image/png ${png.length}`);
+		expect(text).toMatch(/\[Image saved to \S+ \(image\/png, \d+ bytes\)\]/);
+		expect(text).toContain("hello");
+		expect(message.content.some((item) => item.type === "image")).toBe(true);
+	});
+
 	it("calls a deferred tool the model is not offered, and finds it in ALL_TOOLS", async () => {
 		const chat = codemodeChat();
 		addTool(
@@ -1051,7 +1133,7 @@ describe("durable code mode output and tool search", () => {
 			defineTool({
 				name: "later",
 				description: "A deferred tool",
-				parameters: Type.Object({}),
+				parameters: obj({}),
 				deferred: true,
 				execute: async () => ({ output: [{ type: "text", text: "later ran" }] }),
 			}),
@@ -1071,32 +1153,59 @@ describe("durable code mode output and tool search", () => {
 		expect(text).toContain("Tool calls made before the failure (they are not undone): echo (ok)");
 	});
 
-	it("finds tools with searchTools(), describeTool(), and describeNamespace(), and lists them in ALL_TOOLS", async () => {
-		const chat = codemodeChat([], [{ name: "github", description: "GitHub MCP server", prefix: "mcp__github__" }]);
-		addTool(
-			chat.setup.registry,
-			tool("mcp__github__list_issues", async () => ({ output: [] })),
+	it("finds tools with api(), searchTools(), describeTool(), and describeNamespace(), and lists them in ALL_TOOLS", async () => {
+		const chat = codemodeChat();
+		// The namespace is the extension's: its tools belong to it whatever their names.
+		chat.setup.registry.install(
+			defineExtension({
+				name: "mcp:github",
+				namespace: {
+					name: "github",
+					description: "GitHub MCP server",
+					instructions: "Pass the repository as owner/name.",
+				},
+				tools: [tool("list_issues", async () => ({ output: [] }))],
+			}),
+		);
+		// A namespace without tools yet (a server waiting for sign-in) is described too.
+		chat.setup.registry.install(
+			defineExtension({ name: "mcp:linear", namespace: { name: "linear", description: "Linear: sign in first." } }),
 		);
 		const { text } = await runScript(
 			`const found = await searchTools("issues");
+			const byInstructions = await searchTools("repository owner");
 			const inNamespace = await searchTools("echo", { namespace: "github" });
 			return {
 				found: found.map((tool) => tool.name),
+				byInstructions: byInstructions.map((tool) => tool.name),
 				inNamespace,
 				described: (await describeTool("echo")).includes("echo(args:"),
 				missing: (await describeTool("nope")) ?? null,
 				namespace: await describeNamespace("github"),
-				all: ALL_TOOLS.map((tool) => tool.name).includes("mcp__github__list_issues"),
+				empty: await describeNamespace("linear"),
+				all: ALL_TOOLS.map((tool) => tool.name).includes("list_issues"),
+				api: await api("GitHub", { query: "issues" }),
 			};`,
 			chat,
 		);
 		expect(JSON.parse(text.replace(/^Script completed\nWall time [\d.]+ seconds\nOutput:\n/, ""))).toEqual({
-			found: ["mcp__github__list_issues"],
+			found: ["list_issues"],
+			byInstructions: ["list_issues"],
 			inNamespace: [],
 			described: true,
 			missing: null,
-			namespace: { name: "github", description: "GitHub MCP server", tools: ["mcp__github__list_issues"] },
+			namespace: {
+				name: "github",
+				description: "GitHub MCP server",
+				instructions: "Pass the repository as owner/name.",
+				tools: ["list_issues"],
+			},
+			empty: { name: "linear", description: "Linear: sign in first.", tools: [] },
 			all: true,
+			api: [
+				"// github\n// Pass the repository as owner/name.\n// list_issues\ntools.list_issues(args: { text?: string; id?: number }): Promise<string>;",
+				'// best matches for "issues"\n// list_issues\ntools.list_issues(args: { text?: string; id?: number }): Promise<string>;',
+			].join("\n\n"),
 		});
 	});
 });

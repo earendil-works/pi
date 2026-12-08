@@ -1,0 +1,381 @@
+// The keeper (`keeper.ts`, target §7): one connection per machine on the server, made through its kind's connector (the
+// box kind's counted, steered stand-in, `BoxConnects`), shared by every caller and kept across calls, each machine
+// through its own kind's connector by the server's answer; a caller's cancel ends only its own wait and keeps nothing of
+// it while the connect goes on; a failed connect, also a connector that throws at once, is not kept, so the next reach
+// tries again, and the machine's status is `unavailable` until a connect succeeds. A connection is dropped and closed by
+// `reconnectMachine` (the next reach connects anew), by `machineGone` (the box's `deleted`: its status forgotten too),
+// when its kind's connector is replaced (its plugin reloaded; also replaced and put back before anyone looked) or goes
+// (uninstalled), and at the keeper's end (the environments plugin reloaded, the server closing); a connect in flight
+// when its connection is dropped is closed when it resolves, never kept, and its callers are refused at the drop.
+// Another kind's connector changing keeps it. Nothing happens for a machine with none, and a dropped connection is let
+// go (GC). A second contribution to `MachineConnections` is reported, the keeper's kept.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import {
+	BACKGROUND_CONTEXT as context,
+	contribute,
+	defineFacet,
+	type MachineId,
+	MachineV1,
+	plugin,
+	ThisDevice,
+	until,
+	withCancel,
+} from "@earendil-works/p4/v1";
+import {
+	MachineConnections,
+	type MachineConnector,
+	type MachineHost,
+	MachineHosts,
+	machineGone,
+	makeThing,
+	OneThing,
+	reachMachine,
+	reconnectMachine,
+	Things,
+} from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
+import { collected, eventually, within } from "../../../test/until.ts";
+import { ThingsStore } from "../../things/contract.server.ts";
+import { BY } from "../../things/test/kind-server.ts";
+import { type World, world } from "../../things/test/world.ts";
+import environmentsServer from "../server.ts";
+import { BoxConnects, connectedBoxes, TestBox } from "./test-machine.ts";
+
+/** The environments plugin as a test host loads it. */
+const ENVIRONMENTS = { name: "p4.environments", facet: environmentsServer };
+
+/** A plugin contributing a connector for a kind of its own, which a test reloads to change another kind's connector. */
+const OTHER_HOSTS = {
+	name: "test-other-hosts",
+	facet: defineFacet((host) =>
+		contribute(host, plugin("test.other").id("hosts"), (self) =>
+			self.contribute(MachineHosts, {
+				kind: ids.kind("test.other"),
+				connect: () => Promise.reject(new Error("never asked: no thing of this kind")),
+			}),
+		),
+	),
+};
+
+let boxes: BoxConnects;
+let w: World;
+/** The world while the case has not closed it itself. */
+let open: World | undefined;
+let box: MachineId;
+
+beforeEach(async () => {
+	boxes = new BoxConnects();
+	w = await world(context, [ENVIRONMENTS, connectedBoxes(boxes), OTHER_HOSTS]);
+	open = w;
+	box = await makeBox("Build box");
+});
+
+afterEach(async () => {
+	await open?.close(context);
+	open = undefined;
+});
+
+/** Makes a box named `name` in Pi. */
+async function makeBox(name: string): Promise<MachineId> {
+	const things = await w.host.get(Things, {}, context);
+	const pi = await things.pi({}, context);
+	const made = await makeThing(things, TestBox, { workspace: pi, name, input: {}, by: BY }, context);
+	return ids.thing(made.thing, MachineV1);
+}
+
+/** The keeper's side as the server reads it now. */
+async function keep() {
+	return (await w.host.registry(MachineConnections, context)).value;
+}
+
+/** Reaches `machine` through the keeper as the server does (`reachMachine`, its kind from the server's answer in Pi). */
+async function reachIn(machine: MachineId, ctx = context): Promise<MachineHost | undefined> {
+	const things = await w.host.get(Things, {}, context);
+	return reachMachine(things, await keep(), await things.pi({}, context), machine, ctx);
+}
+
+/** Reaches the box as the server does. */
+function reachBox(ctx = context): Promise<MachineHost | undefined> {
+	return reachIn(box, ctx);
+}
+
+/** Runs `fn` as server code with a `ctx` (what a kind's hook or method has). */
+function asServer(fn: (ctx: Parameters<typeof machineGone>[1]) => Promise<void>): Promise<void> {
+	return w.host.root(fn, context);
+}
+
+/** Waits until the box's connect was asked for `count` times. */
+function connectsReach(count: number): Promise<number> {
+	return eventually(
+		() => boxes.connects,
+		(connects) => connects === count,
+	);
+}
+
+/**
+ * A reach of the box under a context of its own, cancelled once it waits in the keeper: a weak reference to that
+ * context's signal, once the reach was refused.
+ */
+async function cancelledReach(): Promise<WeakRef<AbortSignal>> {
+	const { context: cancelled, cancel } = withCancel(context);
+	const waiting = (await keep()).reach(box, TestBox.name, cancelled);
+	cancel();
+	await assert.rejects(waiting);
+	return new WeakRef(cancelled.abortSignal!);
+}
+
+describe("one connection per machine", () => {
+	it("serves every caller from one connect, kept across calls", async () => {
+		const [first, second] = await Promise.all([reachBox(), reachBox()]);
+		const third = await reachBox();
+		assert.equal(boxes.connects, 1, "a single connect for every caller");
+		assert.ok(first !== undefined && first === second && second === third, "the same host for every caller");
+	});
+
+	it("reaches each machine through its own kind's connector, by the server's answer", async () => {
+		const one = await w.host.get(OneThing, { kind: ThisDevice.name }, context);
+		const found = await until(one.thing, (thing) => thing !== "", within("This device", context));
+		one.release();
+		const device = await reachIn(ids.thing(found, MachineV1));
+		const host = await reachBox();
+		assert.deepEqual(host?.env, { box }, "the box through the box's connector");
+		assert.ok(device !== undefined && device !== host, "This device through its own connector");
+		assert.equal(boxes.connects, 1, "the box's connector made only the box's connection");
+	});
+
+	it("a caller's cancel ends only its own wait: the connect goes on and is kept", async () => {
+		const release = boxes.hold();
+		const other = reachBox();
+		await connectsReach(1);
+		const { context: cancelled, cancel } = withCancel(within("the cancelled caller's refusal", context));
+		const waiting = (await keep()).reach(box, TestBox.name, cancelled);
+		cancel();
+		await assert.rejects(waiting);
+		release();
+		const host = await other;
+		assert.equal(boxes.connects, 1);
+		assert.equal(boxes.made[0]?.closes, 0, "not closed by a caller's cancel");
+		assert.equal(await reachBox(), host);
+	});
+
+	it("a cancelled caller is let go at once while the connect goes on for the others", async () => {
+		const release = boxes.hold();
+		const other = reachBox();
+		await connectsReach(1);
+		const signal = await cancelledReach();
+		assert.ok(await collected([signal]), "the cancelled caller is let go before the connect ends");
+		release();
+		assert.notEqual(await other, undefined, "another caller gets the host");
+	});
+
+	it("a failed connect is tried again at the next reach; the status is unavailable until one succeeds", async () => {
+		boxes.failing = true;
+		await assert.rejects(reachBox(), /can't be reached/);
+		assert.equal((await keep()).status(box), "unavailable", "after a failed connect");
+		boxes.failing = false;
+		assert.notEqual(await reachBox(within("the reach after a failed connect", context)), undefined);
+		assert.equal(boxes.connects, 2, "the failed connect was not kept");
+		assert.equal((await keep()).status(box), "ready", "after a connect succeeded");
+	});
+
+	it("a connector that throws at once fails as one that rejects: unavailable, and the next reach tries again", async () => {
+		boxes.throwing = true;
+		await assert.rejects(reachBox(), /not configured/);
+		assert.equal((await keep()).status(box), "unavailable", "unavailable after a connector threw");
+		boxes.throwing = false;
+		assert.notEqual(await reachBox(), undefined, "the next reach connects");
+		assert.equal((await keep()).status(box), "ready");
+	});
+});
+
+describe("a dropped connection", () => {
+	it("reconnectMachine closes it, and the next reach connects anew", async () => {
+		const host = await reachBox();
+		await asServer((ctx) => reconnectMachine(box, ctx));
+		assert.equal(boxes.made[0]?.closes, 1, "closed");
+		const again = await reachBox();
+		assert.equal(boxes.connects, 2);
+		assert.notEqual(again, host);
+	});
+
+	it("machineGone through the box's deleted, from unavailable, closes its connect and forgets its status", async () => {
+		await reachBox();
+		await asServer((ctx) => reconnectMachine(box, ctx));
+		boxes.failing = true;
+		await assert.rejects(reachBox());
+		assert.equal((await keep()).status(box), "unavailable");
+		boxes.failing = false;
+		const release = boxes.hold();
+		const waiting = reachBox(within("the refusal at the drop", context));
+		await connectsReach(3);
+		const store = await w.host.get(ThingsStore, {}, context);
+		const things = await w.host.get(Things, {}, context);
+		await store.remove({ workspace: await things.pi({}, context), thing: box }, context);
+		// The box's `deleted` refuses the caller waiting on its connect at the drop.
+		await assert.rejects(waiting, /closed while it was made/);
+		assert.equal((await keep()).status(box), "ready", "forgotten: as before any connect");
+		release();
+		await eventually(
+			() => boxes.made[1]?.closes,
+			(closes) => closes === 1,
+		);
+	});
+
+	it("a connect in flight when the machine goes is closed when it resolves, never kept, its caller refused at once", async () => {
+		const release = boxes.hold();
+		const waiting = reachBox(within("the refusal at the drop", context));
+		await connectsReach(1);
+		await asServer((ctx) => machineGone(box, ctx));
+		await assert.rejects(waiting, /closed while it was made/);
+		release();
+		await reachBox();
+		assert.equal(boxes.connects, 2, "never kept: the next reach connects anew");
+		assert.equal(boxes.made[0]?.closes, 1, "closed once when it resolved");
+	});
+
+	it("a connect in flight at a reconnect is closed when it resolves; the next reach connects anew", async () => {
+		const release = boxes.hold();
+		const waiting = reachBox();
+		await connectsReach(1);
+		await asServer((ctx) => reconnectMachine(box, ctx));
+		release();
+		await assert.rejects(waiting, /closed while it was made/);
+		await eventually(
+			() => boxes.made[0]?.closes,
+			(closes) => closes === 1,
+		);
+		await reachBox();
+		assert.equal(boxes.connects, 2);
+	});
+
+	it("its kind's connector replaced (its plugin reloaded) closes it at once; the next reach uses the new one", async () => {
+		await reachBox();
+		await w.reload("test-boxes", context);
+		await eventually(
+			() => boxes.made[0]?.closes,
+			(closes) => closes === 1,
+		);
+		await reachBox();
+		assert.equal(boxes.connects, 2);
+	});
+
+	it("its kind's connector replaced and put back before anyone looked still closes it", async () => {
+		const host = await reachBox();
+		const contributed = boxes.contributed!;
+		const first = contributed.value;
+		contributed.set(boxes.connector());
+		contributed.set(first);
+		assert.notEqual(await reachBox(), host, "a new connection after the replacement");
+		assert.equal(boxes.connects, 2);
+		assert.equal(boxes.made[0]?.closes, 1, "closed when its connector was replaced");
+	});
+
+	it("its kind's connector replaced by the connector's own code before its connect answers closes that connect", async () => {
+		const contributed = boxes.contributed!;
+		let throughB = 0;
+		const b = boxes.connector();
+		const replacement: MachineConnector = {
+			kind: b.kind,
+			connect: (machine, ctx) => {
+				throughB++;
+				return b.connect(machine, ctx);
+			},
+		};
+		boxes.atConnect = () => contributed.set(replacement);
+		await assert.rejects(reachBox(), /closed while it was made/, "the first reach is refused");
+		const host = await reachBox();
+		assert.equal(throughB, 1, "the next reach goes through the replacement");
+		assert.equal(host, boxes.made[1]?.host);
+		assert.equal(boxes.made[0]?.closes, 1, "the replaced connector's connection closed once");
+	});
+
+	it("another kind's connector changing keeps it", async () => {
+		const host = await reachBox();
+		await w.reload(OTHER_HOSTS.name, context);
+		assert.equal(await reachBox(), host);
+		assert.equal(boxes.connects, 1);
+		assert.equal(boxes.made[0]?.closes, 0);
+	});
+
+	it("its kind uninstalled closes it, and a reach of that kind is none", async () => {
+		await reachBox();
+		await w.reload(
+			"test-boxes",
+			context,
+			defineFacet(() => {}),
+		);
+		await eventually(
+			() => boxes.made[0]?.closes,
+			(closes) => closes === 1,
+		);
+		assert.equal(await (await keep()).reach(box, TestBox.name, context), undefined);
+	});
+
+	it("the keeper's end (the plugin reloaded) closes every connection; the first reach after it connects anew", async () => {
+		await reachBox();
+		await w.reload(ENVIRONMENTS.name, context);
+		await eventually(
+			() => boxes.made[0]?.closes,
+			(closes) => closes === 1,
+		);
+		await eventually(
+			() => reachBox(),
+			(host) => host !== undefined,
+		);
+		assert.equal(boxes.connects, 2);
+	});
+
+	it("the server's close closes every connection once", async () => {
+		const second = await makeBox("Test box");
+		await reachBox();
+		await reachIn(second);
+		open = undefined;
+		await w.close(context);
+		assert.deepEqual(
+			boxes.made.map(({ closes }) => closes),
+			[1, 1],
+			"each closed once at the server's close",
+		);
+	});
+
+	it("machineGone and reconnectMachine of a machine with no connection do nothing", async () => {
+		await asServer((ctx) => machineGone(box, ctx));
+		await asServer((ctx) => reconnectMachine(box, ctx));
+		assert.equal(boxes.connects, 0);
+		assert.equal((await keep()).status(box), "ready");
+	});
+
+	it("is let go once dropped", async () => {
+		const ref = new WeakRef((await reachBox())!);
+		await asServer((ctx) => machineGone(box, ctx));
+		boxes.made.length = 0;
+		assert.ok(await collected([ref]), "the dropped host is collected");
+	});
+});
+
+describe("MachineConnections", () => {
+	it("reports a second contribution and keeps the environments plugin's keeper", async () => {
+		const second = {
+			name: "test-second-keeper",
+			facet: defineFacet((host) =>
+				contribute(host, plugin("test.keeper").id("keep"), (self) =>
+					self.contribute(MachineConnections, {
+						reach: () => Promise.reject(new Error("not the keeper")),
+						status: () => "unavailable" as const,
+					}),
+				),
+			),
+		};
+		await w.close(context);
+		w = await world(context, [ENVIRONMENTS, connectedBoxes(boxes), second]);
+		open = w;
+		box = await makeBox("Build box");
+		assert.notEqual(await reachBox(), undefined, "the keeper's reach");
+		assert.ok(
+			w.errors.some((error) => JSON.stringify(error).includes("only the environments plugin's keeper")),
+			"the second contribution reported",
+		);
+	});
+});

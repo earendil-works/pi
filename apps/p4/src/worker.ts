@@ -1,0 +1,241 @@
+// A session worker's bootstrap (the process a runner forks): everything that must exist before plugins can load. It
+// takes the session's lock (Chord's `processLock`, named by the runner) before it opens the session's store, so a
+// previous worker that still closes it (after a server's crash) finishes first, and says `locked`; then it connects its
+// host, serves `WorkerRuntime` (with the worker's one image processor and code mode's thread entry) and `WorkerBusy`,
+// loads the shipped plugins, says `ready` with what it runs and applies reloads, each answered with what it runs then
+// (`PluginRuntime.runs`). It stops on `WorkerRuntime.close` (saying `closed` first: a clean exit) or after
+// `WorkerRuntime.end`'s step (an ending worker takes no reload), `shutdown`, a disconnect or a signal: it closes its
+// host, then its store (which settles the queued commits), and exits 0, non-zero when a close failed or did not finish
+// in 3 s. Control messages travel beside the link's frames on the same IPC channel (`api/v1/control.ts`).
+
+import { flushCompileCache } from "node:module";
+import { join } from "node:path";
+import { createHost, defineFacet, type Facet, type IpcPort, ipcLink } from "@earendil-works/chord";
+import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
+import { createPluginRuntime, type PluginScript } from "@earendil-works/chord/plugins/runtime";
+import { crossed, crossedReport, processLock } from "@earendil-works/chord/workers/child";
+import * as v1 from "@earendil-works/p4/v1";
+import { reportError, Session } from "@earendil-works/p4/v1";
+import * as v1worker from "@earendil-works/p4/v1/worker";
+import { WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
+import { type FromWorker, type ToWorker, workerControl, workerMessage } from "./api/v1/control.ts";
+import type { SessionId } from "./api/v1/ids.ts";
+import { callerKey, type P4Principal, SERVER, workerPrincipal } from "./app.ts";
+import { openPrivateStore, privateDirectory } from "./files.ts";
+
+/** How long a shutdown's closes get before the worker exits anyway. */
+export const FORCED_EXIT_MS = 3000;
+
+/** The start message. */
+type Start = Extract<ToWorker, { readonly kind: "start" }>;
+
+// Only as the process's entry, forked by a runner: the test topology imports the base's facets from here.
+if (import.meta.main && process.send !== undefined) runWorker();
+
+/** Runs this process as a session worker on its IPC channel. */
+function runWorker(): void {
+	// A forked process is an IPC port.
+	const parent = ipcLink(process as unknown as IpcPort);
+	const runtime = createPluginRuntime();
+	let started: WorkerRuntime | undefined;
+	let stopping = false;
+	/** Sends `message` to the server; resolves once it was sent (at once when the channel is gone). */
+	const sent = (message: FromWorker): Promise<void> =>
+		new Promise((resolve) => {
+			if (process.connected) process.send?.(workerMessage(message), undefined, undefined, () => resolve());
+			else resolve();
+		});
+	/** Whether this is the first stop: nothing applies after it, and the worker exits within 3 s whatever happens. */
+	const stopsNow = (): boolean => {
+		if (stopping) return false;
+		stopping = true;
+		setTimeout(() => {
+			reportError("p4 worker", new Error(`its close did not finish within ${FORCED_EXIT_MS / 1000} s`), context);
+			process.exit(1);
+		}, FORCED_EXIT_MS).unref();
+		return true;
+	};
+	/** Closes its host, then its store, each also when the other failed; exits 0, or 1 when one failed. */
+	const exit = async (): Promise<void> => {
+		const failed: unknown[] = [];
+		for (const close of [() => started?.host.close(context), () => started?.store.close(context)]) {
+			try {
+				await close();
+			} catch (error) {
+				failed.push(error);
+			}
+		}
+		if (failed.length > 0) reportError("p4 worker: its close failed", failed, context);
+		process.exit(failed.length === 0 ? 0 : 1);
+	};
+	/** Stops the worker (`shutdown`, a disconnect, a signal). */
+	const shutdown = (): void => {
+		if (stopsNow()) void exit();
+	};
+	/** The worker stops itself (`WorkerRuntime.close`): the server hears `closed` while the link still stands. */
+	const leave = async (): Promise<void> => {
+		if (!stopsNow()) return;
+		await sent({ kind: "closed" });
+		await exit();
+	};
+	const start = async (message: Start): Promise<void> => {
+		await privateDirectory(message.dir);
+		// Held until this process exits. The wait is bounded by the runner's start timeout, which kills a worker not ready
+		// and names the lock when it never said `locked`.
+		await processLock(message.lock, context);
+		void sent({ kind: "locked" });
+		started = await open(message, parent, () => void leave());
+		const report = await runtime.load(
+			started.host,
+			{
+				kind: "worker",
+				core: [{ name: "p4.worker", facet: workerCoreFacet(started) }],
+				scripts: message.scripts,
+				modules: WORKER_MODULES,
+			},
+			context,
+		);
+		// Node writes its compile cache only at exit otherwise: the next workers start from this one's, warm.
+		flushCompileCache();
+		const runs = runtime.runs(started.host);
+		// The load as a reload report, as Chord's workers send it: every plugin that loaded is added. The runner reads its
+		// failures; the rest keeps `ready` in Chord's shape, so a runner that knows Chord's reads it as it is.
+		const loaded = {
+			plugins: { added: [...runs.keys()], changed: [], removed: [] },
+			failed: report.failed,
+			objects: [],
+		};
+		void sent({ kind: "ready", report: crossedReport(loaded), runs });
+	};
+	// The runner sends a reload only once the previous one was answered, and the plugin runtime queues a host's reloads.
+	const reload = async (scripts: readonly PluginScript[]): Promise<void> => {
+		// An ending worker takes no reload: its session's next worker runs the new code.
+		if (started === undefined || stopping || started.ending) return;
+		try {
+			const report = await runtime.reload(started.host, scripts, context);
+			void sent({ kind: "reloaded", report: crossedReport(report), runs: runtime.runs(started.host) });
+		} catch (error) {
+			void sent({ kind: "reload_failed", error: crossed(error), runs: runtime.runs(started.host) });
+		}
+	};
+	process.on("message", (message) => {
+		const control = workerControl<ToWorker>(message);
+		if (control?.kind === "start") start(control).catch(fatal);
+		else if (control?.kind === "reload") void reload(control.scripts);
+		else if (control?.kind === "shutdown") shutdown();
+	});
+	process.on("disconnect", shutdown);
+	for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, shutdown);
+	process.once("uncaughtException", fatal);
+	process.once("unhandledRejection", fatal);
+}
+
+/**
+ * The entry of code mode's script threads: in the release the bundle beside this one (`codemode-worker.ts`); from
+ * source pi-codemode's own worker file (`undefined`), which it finds next to its module.
+ */
+const CODEMODE_WORKER = import.meta.url.endsWith(".ts") ? undefined : new URL("./codemode-worker.js", import.meta.url);
+
+/**
+ * Opens the session's store (its lock is held) and host, connected to the server over `parent`; `close` is what
+ * `WorkerRuntime.close` does.
+ */
+async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: () => void): Promise<WorkerRuntime> {
+	// The store's outbox keeps its persisted setting: the backup plugin switches it (`store.setOutbox`) as backup is
+	// turned on or off for the session.
+	const store = await openPrivateStore(join(message.dir, "store.sqlite"), context);
+	const host = createHost<P4Principal>({
+		address: Session({ session: message.session }),
+		principal: workerPrincipal(message.session),
+		// Every host keys principals alike (Chord's rule): as the server does.
+		principalKey: callerKey,
+		store,
+		onError: (error) => reportError(`p4 worker ${message.session}`, error, context),
+	});
+	host.connect(parent, { principal: SERVER, trusted: true }, context);
+	// pi-images on this thread (no image thread to start or keep): nothing of it loads before the first image, then one
+	// library instance per burst of images, dropped a second after the last. It is collected then, not at V8's next
+	// collection: an idle worker may not run one for a long time, and two dropped instances piled up (measured).
+	// Defined: the worker runs with `--expose-gc` (`WORKER_V8_FLAGS`).
+	const gc = globalThis.gc!;
+	const images = await createNodePiImages({ worker: false, onDropped: () => gc() });
+	return workerRuntime({
+		session: message.session,
+		host,
+		store,
+		dir: message.dir,
+		idleMs: message.idleMs,
+		images,
+		codemode: { worker: CODEMODE_WORKER },
+		close,
+	});
+}
+
+/** A session worker's process values for `values`, with its ending (`workerEnding`) stopping it by `values.close`. */
+export function workerRuntime(values: Omit<WorkerRuntime, "end" | "atEnd" | "ending">): WorkerRuntime {
+	const ending = workerEnding(values.session, values.close);
+	return {
+		...values,
+		end: ending.end,
+		atEnd: ending.atEnd,
+		get ending() {
+			return ending.ending;
+		},
+	};
+}
+
+/**
+ * Session `session`'s worker's ending (`WorkerRuntime.end`, `atEnd` and `ending`) for a worker that stops by `close`:
+ * the latch, the registered steps under the process's own context (no plugin reload or object's end cancels what the
+ * end owes), each once, then the stop.
+ */
+export function workerEnding(session: SessionId, close: () => void): Pick<WorkerRuntime, "end" | "atEnd" | "ending"> {
+	/** The registered steps, each registration its own entry (one step registered twice is two). */
+	const steps = new Set<{ readonly step: (context: Context) => Promise<void> }>();
+	let ending = false;
+	return {
+		end: () => {
+			if (ending) return;
+			ending = true;
+			// An async call: a step that throws at once counts as one that rejects.
+			const runs = [...steps].map(async ({ step }) => step(context));
+			steps.clear();
+			void Promise.allSettled(runs).then((settled) => {
+				for (const each of settled) {
+					if (each.status === "rejected")
+						reportError(`p4 worker ${session}: its end failed`, each.reason, context);
+				}
+				close();
+			});
+		},
+		atEnd: (step) => {
+			const registration = { step };
+			if (!ending) steps.add(registration);
+			return () => void steps.delete(registration);
+		},
+		get ending() {
+			return ending;
+		},
+	};
+}
+
+/** An error nothing handles: printed (the server's log gets it), and the worker exits 1. */
+function fatal(error: unknown): void {
+	reportError("p4 worker: fatal", error, context);
+	process.exit(1);
+}
+
+/**
+ * The API's modules a session worker evaluates its plugins' worker facets with: this process's instances, by
+ * specifier; never the server's module, which holds the HTTP stack.
+ */
+export const WORKER_MODULES = { "@earendil-works/p4/v1": v1, "@earendil-works/p4/v1/worker": v1worker };
+
+/** The base's facet on a worker: it serves `WorkerRuntime` (the process values) and `WorkerBusy` (the counts' sum). */
+export function workerCoreFacet(runtime: WorkerRuntime): Facet<P4Principal> {
+	return defineFacet<P4Principal>((host) => {
+		host.serve(WorkerRuntime, { compose: () => runtime });
+		host.serve(WorkerBusy, { compose: (table) => table.reduce((sum, { value }) => sum + value, 0) });
+	});
+}

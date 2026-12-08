@@ -1,6 +1,8 @@
 //! Windows, following libuv (`src/win/error.c`, `src/win/process.c`, `src/win/fs.c`) and Node's `child_process`.
 
-use super::{OpenMode, ShellConfig, path_exists, synthetic};
+use super::{
+    CommandTransport, OpenMode, SHELL_COMMAND_ENV_VAR, ShellConfig, path_exists, synthetic,
+};
 use crate::errors::Failure;
 use serde_json::{Map, Value};
 use std::collections::hash_map::RandomState;
@@ -10,29 +12,33 @@ use std::hash::{BuildHasher, Hasher};
 use std::io;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::FileExt;
-use std::os::windows::io::{AsRawHandle, FromRawHandle};
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
-use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, ERROR_IO_PENDING, FALSE, HANDLE, INVALID_HANDLE_VALUE, TRUE, WAIT_OBJECT_0,
+    WAIT_TIMEOUT,
+};
 use windows_sys::Win32::Storage::FileSystem::{
     BY_HANDLE_FILE_INFORMATION, CREATE_ALWAYS, CreateFileW, FILE_APPEND_DATA,
     FILE_ATTRIBUTE_NORMAL, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
     FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
     FILE_WRITE_DATA, GetFileInformationByHandle, MOVEFILE_REPLACE_EXISTING, MoveFileExW,
-    OPEN_ALWAYS, OPEN_EXISTING,
+    OPEN_ALWAYS, OPEN_EXISTING, ReadFile, WriteFile,
 };
-use windows_sys::Win32::System::IO::CancelSynchronousIo;
+use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_BREAKAWAY_OK,
     JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-    JobObjectExtendedLimitInformation, SetInformationJobObject,
+    JobObjectExtendedLimitInformation, SetInformationJobObject, TerminateJobObject,
 };
-use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, CreateEventW, WaitForSingleObject};
+use windows_sys::core::BOOL;
 
 /// libuv's `uv_translate_sys_error` for the errors file and process operations produce.
 pub fn os_error_name(error: &io::Error) -> &'static str {
@@ -173,6 +179,20 @@ pub fn open_reader(path: &str, no_follow: bool) -> Result<File, Failure> {
     File::open(path).map_err(|error| Failure::io(&error, "open", path))
 }
 
+/// A directory opened to flush its names: Windows flushes a handle only with write access, and opens a file that way
+/// too, so the kind is checked first (a read-only file answers `ENOTDIR`, as on POSIX, not `EPERM`) and again on the
+/// opened handle (the path may have changed in between).
+pub fn open_directory(path: &str) -> io::Result<File> {
+    if !std::fs::metadata(path)?.is_dir() {
+        return Err(synthetic("ENOTDIR"));
+    }
+    let directory = open(path, OpenMode::ReadWrite)?;
+    if !directory.metadata()?.is_dir() {
+        return Err(synthetic("ENOTDIR"));
+    }
+    Ok(directory)
+}
+
 /// libuv's `fs__open` for Node's write modes: `CreateFileW` with its access, sharing and disposition, always with
 /// `FILE_FLAG_BACKUP_SEMANTICS`, so a directory opens and later calls on it fail as in Node; creating a file where a
 /// directory exists reports `EISDIR`. (Rust's `File::create` opens with `OPEN_ALWAYS` and truncates afterwards.)
@@ -253,31 +273,146 @@ pub fn remove_file(path: &str) -> io::Result<()> {
     }
 }
 
-/// A pipe a reader thread reads with blocking calls; `interrupt_reader` cancels a blocked read.
-pub trait Pipe: io::Read {}
-impl<T: io::Read> Pipe for T {}
+/// The daemon's end of a child pipe. The standard library opens it for overlapped I/O, so a blocked read or write can only
+/// be cancelled with `CancelIoEx`, not `CancelSynchronousIo`; readers and writers issue their own overlapped operations
+/// and wait for them 100 ms at a time instead, like the Unix side's `poll`.
+pub trait Pipe: AsRawHandle {}
+impl<T: AsRawHandle> Pipe for T {}
 
-/// Read `pipe` until it ends, `on_data` returns false, or `stop` is set; the pipe closes when this returns.
-pub fn read_pipe(mut pipe: impl Pipe, stop: &AtomicBool, mut on_data: impl FnMut(&[u8]) -> bool) {
+/// The writing end, as `Pipe`.
+pub trait WritePipe: AsRawHandle {}
+impl<T: AsRawHandle> WritePipe for T {}
+
+/// How long one wait for an overlapped operation lasts before `stop` is looked at again.
+const STOP_POLL_MS: u32 = 100;
+
+/// Overlapped operations on one pipe handle, each completed or cancelled by the thread that started it, so nothing is
+/// left pending on a buffer that goes away.
+struct Overlapped {
+    handle: HANDLE,
+    event: OwnedHandle,
+}
+
+impl Overlapped {
+    fn new(pipe: &impl AsRawHandle) -> io::Result<Overlapped> {
+        // SAFETY: a manual-reset, unnamed event; ReadFile and WriteFile reset it when they start.
+        let event = unsafe { CreateEventW(std::ptr::null(), TRUE, FALSE, std::ptr::null()) };
+        if event.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(Overlapped {
+            handle: pipe.as_raw_handle() as HANDLE,
+            // SAFETY: the event created above, owned from here on.
+            event: unsafe { OwnedHandle::from_raw_handle(event as _) },
+        })
+    }
+
+    /// Run one operation `start` begins with the `OVERLAPPED` it is given; the bytes it transferred, or `None` once
+    /// `stop` was set while it waited, after cancelling it.
+    fn run(
+        &self,
+        stop: &AtomicBool,
+        start: impl FnOnce(*mut OVERLAPPED) -> BOOL,
+    ) -> io::Result<Option<u32>> {
+        // SAFETY: a zeroed OVERLAPPED is valid; only its event is set.
+        let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
+        overlapped.hEvent = self.event.as_raw_handle() as HANDLE;
+        if start(&mut overlapped) == FALSE {
+            let error = io::Error::last_os_error();
+            if error.raw_os_error() != Some(ERROR_IO_PENDING as i32) {
+                return Err(error);
+            }
+        }
+        loop {
+            // SAFETY: the event outlives the wait.
+            let waited = unsafe { WaitForSingleObject(overlapped.hEvent, STOP_POLL_MS) };
+            if waited == WAIT_OBJECT_0 {
+                return self.result(&overlapped, FALSE).map(Some);
+            }
+            if waited == WAIT_TIMEOUT && !stop.load(Ordering::SeqCst) {
+                continue;
+            }
+            let failure = (waited != WAIT_TIMEOUT).then(io::Error::last_os_error);
+            // SAFETY: cancels only this operation, then waits for it to finish before `overlapped` and the caller's
+            // buffer go away.
+            unsafe { CancelIoEx(self.handle, &overlapped) };
+            let _ = self.result(&overlapped, TRUE);
+            return failure.map_or(Ok(None), Err);
+        }
+    }
+
+    fn result(&self, overlapped: &OVERLAPPED, wait: BOOL) -> io::Result<u32> {
+        let mut transferred = 0u32;
+        // SAFETY: the OVERLAPPED of an operation started on this handle.
+        if unsafe { GetOverlappedResult(self.handle, overlapped, &mut transferred, wait) } == FALSE
+        {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(transferred)
+    }
+}
+
+/// Read `pipe` until it ends, `on_data` returns false, or `stop` is set (looked at every 100 ms, also while no output
+/// arrives); the pipe closes when this returns.
+pub fn read_pipe(pipe: impl Pipe, stop: &AtomicBool, mut on_data: impl FnMut(&[u8]) -> bool) {
+    let Ok(io) = Overlapped::new(&pipe) else {
+        return;
+    };
     let mut buffer = vec![0u8; 64 * 1024];
     while !stop.load(Ordering::SeqCst) {
-        match pipe.read(&mut buffer) {
-            Ok(0) | Err(_) => return,
-            Ok(read) => {
-                if !on_data(&buffer[..read]) {
+        let read = io.run(stop, |overlapped| {
+            // SAFETY: the buffer outlives the operation, which `run` completes or cancels before returning.
+            unsafe {
+                ReadFile(
+                    io.handle,
+                    buffer.as_mut_ptr(),
+                    buffer.len() as u32,
+                    std::ptr::null_mut(),
+                    overlapped,
+                )
+            }
+        });
+        // A broken pipe (every writer closed) is the end, as for the standard library's reads.
+        match read {
+            Ok(Some(read)) if read > 0 => {
+                if !on_data(&buffer[..read as usize]) {
                     return;
                 }
             }
+            _ => return,
         }
     }
 }
 
-/// Cancel a reader blocked in `ReadFile`, so it sees `stop` and closes its pipe.
-pub fn interrupt_reader(reader: &std::thread::JoinHandle<()>) {
-    // SAFETY: the handle of a live or finished thread; cancelling no pending I/O is harmless.
-    unsafe {
-        CancelSynchronousIo(reader.as_raw_handle() as _);
+/// Write all of `bytes`, waiting while the program does not read; false once the pipe is closed or `stop` is set
+/// (looked at every 100 ms, also while the write waits).
+pub fn write_pipe(pipe: &mut impl WritePipe, mut bytes: &[u8], stop: &AtomicBool) -> bool {
+    let Ok(io) = Overlapped::new(pipe) else {
+        return false;
+    };
+    while !bytes.is_empty() {
+        if stop.load(Ordering::SeqCst) {
+            return false;
+        }
+        let length = bytes.len().min(u32::MAX as usize) as u32;
+        let written = io.run(stop, |overlapped| {
+            // SAFETY: `bytes` outlives the operation, which `run` completes or cancels before returning.
+            unsafe {
+                WriteFile(
+                    io.handle,
+                    bytes.as_ptr(),
+                    length,
+                    std::ptr::null_mut(),
+                    overlapped,
+                )
+            }
+        });
+        match written {
+            Ok(Some(written)) if written > 0 => bytes = &bytes[written as usize..],
+            _ => return false,
+        }
     }
+    true
 }
 
 /// libuv's `search_path` for an argv command: a name with a directory is tried as given, otherwise the working
@@ -343,20 +478,45 @@ fn is_legacy_wsl_bash(path: &str) -> bool {
         )
 }
 
+/// Node's `getBashShellConfig` on Windows. Bash builds for Windows (Git Bash, MSYS2, Cygwin) parse their command line
+/// with the Cygwin runtime, which silently cuts quoted arguments after about 8 KB and splits unquoted ones at newlines
+/// (#12704), so `bash -c <command>` can run only part of a command. The command goes in an environment variable
+/// instead, which arrives whole or not at all. Other shells keep argv.
 fn bash_config(program: &str) -> ShellConfig {
-    if is_legacy_wsl_bash(program) {
-        ShellConfig {
-            program: program.into(),
-            args: vec!["-s".into()],
-            command_on_stdin: true,
-        }
+    let (args, transport) = if is_legacy_wsl_bash(program) {
+        (vec!["-s".into()], CommandTransport::Stdin)
+    } else if is_windows_bash(program) {
+        (
+            vec!["-c".into(), env_command_runner()],
+            CommandTransport::Env,
+        )
     } else {
-        ShellConfig {
-            program: program.into(),
-            args: vec!["-c".into()],
-            command_on_stdin: false,
-        }
+        (vec!["-c".into()], CommandTransport::Argv)
+    };
+    ShellConfig {
+        program: program.into(),
+        args,
+        transport,
     }
+}
+
+/// Node's `WINDOWS_ENV_COMMAND_RUNNER`: drops the variable before the command runs, so child processes do not inherit
+/// it, and fails if it is missing. The `unset` shares the command's first line, so `$LINENO` and error line numbers
+/// match `bash -c`; `--` keeps a command that starts with `-` from being read as an option of `eval`.
+fn env_command_runner() -> String {
+    let name = SHELL_COMMAND_ENV_VAR;
+    format!(
+        ": \"${{{name}?pi: the command was not passed in {name}}}\"; eval -- \"unset {name}; ${name}\""
+    )
+}
+
+/// Node's `isWindowsBashPath`: `bash.exe` or `bash`, not under a `WindowsApps` directory, whose launchers start WSL,
+/// which does not receive Windows environment variables.
+fn is_windows_bash(path: &str) -> bool {
+    let normalized = path.replace('/', "\\").to_lowercase();
+    let mut segments: Vec<&str> = normalized.split('\\').collect();
+    let name = segments.pop();
+    matches!(name, Some("bash.exe" | "bash")) && !segments.contains(&"windowsapps")
 }
 
 fn where_bash() -> Option<String> {
@@ -550,6 +710,10 @@ pub fn after_spawn(child: &Child) {
     }
 }
 
+/// Nothing to do: the daemon cannot catch `TerminateProcess`. When it ends, the job object kills each command's own
+/// process; processes those start leave the job (silent breakaway, as in libuv) and keep running.
+pub fn on_exit_signal(_on_signal: impl FnOnce(i32) + Send + 'static) {}
+
 /// Node's `killProcessTree` on Windows: `taskkill /F /T`, not waited for.
 pub fn kill_tree(pid: u32) {
     let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
@@ -560,6 +724,57 @@ pub fn kill_tree(pid: u32) {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn();
+}
+
+/// The job object of a `process` program: what is left in it is killed once the program exits, and when the daemon
+/// ends (the job is closed with it). It is nested in the daemon's job.
+pub struct Group {
+    job: OwnedHandle,
+}
+
+/// Put a program just started into a job object of its own. The program already runs: a child it starts before this
+/// assignment stays outside the job, as one started before `after_spawn` stays outside the daemon's job. Starting it
+/// suspended would close that gap.
+pub fn group(child: &Child) -> io::Result<Group> {
+    // SAFETY: plain Win32 calls with a zeroed, correctly sized information struct; the job handle is owned from here.
+    unsafe {
+        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        if job.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let job = OwnedHandle::from_raw_handle(job as _);
+        let mut information: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+        // No breakaway: a child started after the assignment stays in this job, even if the daemon's job allows
+        // breakaway.
+        information.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if SetInformationJobObject(
+            job.as_raw_handle() as _,
+            JobObjectExtendedLimitInformation,
+            (&information as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        ) == FALSE
+            || AssignProcessToJobObject(job.as_raw_handle() as _, child.as_raw_handle() as _)
+                == FALSE
+        {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(Group { job })
+    }
+}
+
+impl Group {
+    /// Wait until the program has exited; the child's open handle keeps its pid from naming another process.
+    pub fn wait_for_exit(&self, child: &mut Child) -> io::Result<()> {
+        child.wait().map(drop)
+    }
+
+    /// Kill what is left in the job, the program too if it still runs.
+    pub fn end(&self) {
+        // SAFETY: the job handle is valid while `self` lives.
+        unsafe {
+            TerminateJobObject(self.job.as_raw_handle() as _, 1);
+        }
+    }
 }
 
 /// Exit codes are unsigned 32-bit values on Windows (an access violation is 3221225477).
@@ -647,7 +862,38 @@ pub fn path_identity(path: &str, metadata: &Metadata, follow: bool) -> (u64, u64
 
 #[cfg(test)]
 mod tests {
-    use super::quote_argument;
+    use super::{CommandTransport, bash_config, quote_argument};
+
+    // #12704: the Cygwin runtime of Windows bash cuts quoted arguments after about 8 KB.
+    #[test]
+    fn passes_commands_to_windows_bash_in_an_environment_variable() {
+        let transport = |path: &str| bash_config(path).transport;
+        for path in [
+            "C:\\Program Files\\Git\\bin\\bash.exe",
+            "C:/msys64/usr/bin/BASH.EXE",
+            "D:\\cygwin64\\bin\\bash",
+        ] {
+            assert!(matches!(transport(path), CommandTransport::Env), "{path}");
+        }
+        for path in [
+            "C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\bash.exe",
+            "C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\CanonicalGroupLimited.Ubuntu_79rhkp1fndgsc\\bash.exe",
+            "C:\\Program Files\\Git\\usr\\bin\\dash.exe",
+        ] {
+            assert!(matches!(transport(path), CommandTransport::Argv), "{path}");
+        }
+        assert!(matches!(
+            transport("C:\\Windows\\System32\\bash.exe"),
+            CommandTransport::Stdin
+        ));
+        assert_eq!(
+            bash_config("C:\\Program Files\\Git\\bin\\bash.exe").args,
+            [
+                "-c",
+                ": \"${PI_BASH_COMMAND?pi: the command was not passed in PI_BASH_COMMAND}\"; eval -- \"unset PI_BASH_COMMAND; $PI_BASH_COMMAND\""
+            ]
+        );
+    }
 
     #[test]
     fn quotes_arguments_like_libuv() {

@@ -100,12 +100,65 @@ describe("session selector rename", () => {
 		expect(output).toContain("Rename Session");
 		expect(output).not.toContain("Resume Session");
 
-		// Type and submit
+		// Typing continues the prefilled name
 		selector.handleInput("X");
 		selector.handleInput("\r");
 		await flushPromises();
 
 		expect(renameSession).toHaveBeenCalledTimes(1);
-		expect(renameSession).toHaveBeenCalledWith(sessions[0]!.path, "XOld");
+		expect(renameSession).toHaveBeenCalledWith(sessions[0]!.path, "OldX");
+	});
+
+	it("names the key that submits the rename", async () => {
+		const keybindings = new KeybindingsManager({ "tui.input.submit": "ctrl+s" });
+		setKeybindings(keybindings);
+		const selector = new SessionSelectorComponent(
+			async () => [makeSession({ id: "a" })],
+			async () => [],
+			() => {},
+			() => {},
+			() => {},
+			() => {},
+			{ renameSession: async () => {}, showRenameHint: true, keybindings },
+		);
+		await flushPromises();
+
+		selector.getSessionList().handleInput(CTRL_R);
+		await flushPromises();
+
+		expect(selector.render(120).join("\n")).toContain("ctrl+s to save");
+	});
+
+	it("keeps the renamed session selected when the reload starts with another session", async () => {
+		const sessions = [1, 2, 3, 4, 5].map((i) => makeSession({ id: `s${i}`, modified: new Date(10_000 - i * 1000) }));
+		let loads = 0;
+		const keybindings = new KeybindingsManager();
+		const selector = new SessionSelectorComponent(
+			async (onProgress) => {
+				// On reload, the first partial list holds only the file that finished loading first
+				if (loads++ > 0) onProgress?.(1, sessions.length, [sessions[4]!]);
+				return sessions;
+			},
+			async () => [],
+			() => {},
+			() => {},
+			() => {},
+			() => {},
+			{ renameSession: async () => {}, showRenameHint: true, keybindings },
+		);
+		await flushPromises();
+
+		const list = selector.getSessionList();
+		list.handleInput("\x1b[B");
+		list.handleInput("\x1b[B");
+		expect(list.getSelectedSessionPath()).toBe(sessions[2]!.path);
+
+		list.handleInput(CTRL_R);
+		selector.handleInput("X");
+		selector.handleInput("\r");
+		await flushPromises();
+
+		expect(loads).toBe(2);
+		expect(selector.getSessionList().getSelectedSessionPath()).toBe(sessions[2]!.path);
 	});
 });

@@ -1,0 +1,11 @@
+{
+	"private": true,
+	"type": "module",
+	"description": "The example's plugins: one repository; contracts/ holds files the plugins copy, no plugin",
+	"chord": {
+		"plugins": [
+			"*",
+			"!contracts"
+		]
+	}
+}

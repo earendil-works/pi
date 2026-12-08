@@ -28,8 +28,10 @@ import { appendAssistantMessageDiagnostic, createAssistantMessageDiagnostic } fr
 import { AssistantMessageEventStream } from "../utils/event-stream.ts";
 import { headersToRecord, providerHeadersToRecord } from "../utils/headers.ts";
 import { getIdentityHeaders } from "../utils/identity.ts";
-import { parseStreamingJson } from "../utils/json-parse.ts";
 import { getProviderEnvValue } from "../utils/provider-env.ts";
+import { SseDecoder } from "../utils/sse.ts";
+import { ToolCallArgumentsStream } from "../utils/streaming-json.ts";
+import { ownedSlice } from "../utils/text.ts";
 
 export interface PiMessagesOptions extends StreamOptions {
 	reasoning?: ThinkingLevel;
@@ -122,7 +124,7 @@ function parsePiMessagesErrorBody(body: string): PiMessagesErrorBody | undefined
 
 function truncateDiagnosticString(value: string): string {
 	const maxLength = 8192;
-	return value.length > maxLength ? `${value.slice(0, maxLength)}…` : value;
+	return value.length > maxLength ? `${ownedSlice(value, 0, maxLength)}…` : value;
 }
 
 function formatPiMessagesResponseError(
@@ -191,9 +193,18 @@ function createEventConverter(model: Model<"pi-messages">) {
 		stopReason: "pending",
 		timestamp: Date.now(),
 	};
-	const toolJson = new Map<number, string>();
+	const toolArguments = new Map<number, ToolCallArgumentsStream>();
 
 	return (event: PiMessagesEvent): AssistantMessageEvent => {
+		if ("contentIndex" in event) {
+			// The index comes from the wire and keys the content array: `__proto__` would reach Array.prototype, and a huge
+			// index would make a sparse array of billions of holes. A start adds the next block; other events need one.
+			const index: unknown = event.contentIndex;
+			const limit = event.type.endsWith("_start") ? partial.content.length : partial.content.length - 1;
+			if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index > limit) {
+				throw new Error(`Invalid contentIndex ${JSON.stringify(index)} in pi-messages ${event.type} event`);
+			}
+		}
 		switch (event.type) {
 			case "done":
 				Object.assign(partial, {
@@ -258,18 +269,17 @@ function createEventConverter(model: Model<"pi-messages">) {
 					name: event.toolName,
 					arguments: {},
 				};
-				toolJson.set(event.contentIndex, "");
+				toolArguments.set(event.contentIndex, new ToolCallArgumentsStream());
 				break;
 			case "toolcall_delta": {
-				const json = `${toolJson.get(event.contentIndex) ?? ""}${event.delta}`;
-				toolJson.set(event.contentIndex, json);
-				(partial.content[event.contentIndex] as ToolCall).arguments =
-					parseStreamingJson<ToolCall["arguments"]>(json);
+				const args = toolArguments.get(event.contentIndex);
+				if (args !== undefined)
+					(partial.content[event.contentIndex] as ToolCall).arguments = args.append(event.delta);
 				break;
 			}
 			case "toolcall_end":
 				Object.assign(partial.content[event.contentIndex]!, event.toolCall);
-				toolJson.delete(event.contentIndex);
+				toolArguments.delete(event.contentIndex);
 				return {
 					type: "toolcall_end",
 					contentIndex: event.contentIndex,
@@ -283,50 +293,29 @@ function createEventConverter(model: Model<"pi-messages">) {
 }
 
 async function* readPiMessagesEvents(stream: ReadableStream<Uint8Array>): AsyncGenerator<PiMessagesEvent> {
-	const decoder = new TextDecoder();
 	const reader = stream.getReader();
-	let buffer = "";
+	const sse = new SseDecoder();
 
 	try {
 		while (true) {
 			const { done, value } = await reader.read();
-			buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
-			buffer = buffer.replace(/\r\n/g, "\n");
+			const events = done ? sse.end() : sse.push(value);
 
-			let split = buffer.indexOf("\n\n");
-			while (split !== -1) {
-				const event = parsePiMessagesEvent(buffer.slice(0, split));
+			for (const { data } of events) {
+				const text = data.trim();
+				const event = text && text !== "[DONE]" ? (JSON.parse(text) as PiMessagesEvent | null) : undefined;
 				if (event) {
 					yield event;
 				}
-				buffer = buffer.slice(split + 2);
-				split = buffer.indexOf("\n\n");
 			}
 
 			if (done) {
 				break;
 			}
 		}
-
-		if (buffer.trim()) {
-			const event = parsePiMessagesEvent(buffer);
-			if (event) {
-				yield event;
-			}
-		}
 	} finally {
 		reader.releaseLock();
 	}
-}
-
-function parsePiMessagesEvent(raw: string): PiMessagesEvent | undefined {
-	const data = raw
-		.split("\n")
-		.find((line) => line.startsWith("data:"))
-		?.slice(5)
-		.trim();
-
-	return data && data !== "[DONE]" ? (JSON.parse(data) as PiMessagesEvent) : undefined;
 }
 
 function createErrorEvent(model: Model<"pi-messages">, error: unknown, aborted: boolean): AssistantMessageEvent {

@@ -11,6 +11,7 @@ import {
 	type ReportInfo,
 	type Storage,
 } from "@earendil-works/pi-durable";
+import { pendingWait } from "./pending.ts";
 import { context, flush } from "./session-support.ts";
 
 export type Deferred<T = void> = {
@@ -37,13 +38,17 @@ export function aborted(signal: AbortSignal): Promise<never> {
 	});
 }
 
-/** Flush macrotask turns until `check` holds. */
+/**
+ * Flushes macrotask turns until `check` holds; no bound of its own (a count of turns raced the machine's speed under
+ * load: the case's timeout is the hang guard, and names this wait).
+ */
 export async function eventually(check: () => boolean | Promise<boolean>): Promise<void> {
-	for (let attempt = 0; attempt < 200; attempt++) {
-		if (await check()) return;
-		await flush();
+	const done = pendingWait(() => "eventually");
+	try {
+		while (!(await check())) await flush();
+	} finally {
+		done();
 	}
-	throw new Error("Condition was not reached");
 }
 
 /** Whether `promise` has settled after pending work flushes. */
@@ -71,6 +76,7 @@ export async function openTasks(
 		readonly settings?: HarnessSettings;
 		readonly onWake?: HarnessOptions["onWake"];
 		readonly setTimer?: HarnessOptions["setTimer"];
+		readonly telemetry?: HarnessOptions["telemetry"];
 	} = {},
 ): Promise<{
 	readonly harness: Harness;
@@ -87,7 +93,7 @@ export async function openTasks(
 		{
 			models: createModels(),
 			registry,
-			onReport: (error, info) => {
+			onReport: ({ error, ...info }) => {
 				reports.push(error);
 				infos.push(info);
 			},
@@ -95,6 +101,7 @@ export async function openTasks(
 			...(options.settings === undefined ? {} : { settings: options.settings }),
 			...(options.onWake === undefined ? {} : { onWake: options.onWake }),
 			...(options.setTimer === undefined ? {} : { setTimer: options.setTimer }),
+			...(options.telemetry === undefined ? {} : { telemetry: options.telemetry }),
 		},
 		context,
 	);

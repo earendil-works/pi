@@ -109,6 +109,7 @@ export interface ProviderConfigInput {
 	refreshModels?(context: RefreshModelsContext): Promise<ProviderModelConfig[]>;
 }
 
+/** Whether and how a provider has auth. `configured: false` with `source: "stored"` is a stored credential that does not resolve. */
 export type AuthStatus = {
 	configured: boolean;
 	source?: "stored" | "runtime" | "environment" | "fallback" | "models_json_key" | "models_json_command";
@@ -122,10 +123,11 @@ function getAllProviderModels(provider: Provider | undefined): readonly AnyModel
 }
 
 function mergeCompat(
+	api: Api,
 	base: Model<Api>["compat"],
 	override: Model<Api>["compat"] | ModelsJsonModelOverride["compat"],
 ): Model<Api>["compat"] {
-	if (!override) return base;
+	if (!override) return compatForApi(api, base);
 	const merged = { ...base, ...override } as NonNullable<Model<Api>["compat"]>;
 	const baseNested = base as Record<string, unknown> | undefined;
 	const overrideNested = override as Record<string, unknown>;
@@ -140,7 +142,21 @@ function mergeCompat(
 			mergedNested[key] = { ...(baseValue as object | undefined), ...(overrideValue as object | undefined) };
 		}
 	}
-	return merged;
+	return compatForApi(api, merged);
+}
+
+// APIs that read supportsTemperature: "effort-none". openai-codex-responses never sends temperature.
+const EFFORT_NONE_TEMPERATURE_APIS = new Set<Api>(["openai-completions", "openai-responses", "azure-openai-responses"]);
+
+/**
+ * models.json compat is API-agnostic, so supportsTemperature: "effort-none" can reach APIs that take
+ * only a boolean. They send no OpenAI effort, so the model's default effort applies and temperature
+ * is rejected: there it means false.
+ */
+function compatForApi(api: Api, compat: Model<Api>["compat"]): Model<Api>["compat"] {
+	const temperature = (compat as { supportsTemperature?: boolean | "effort-none" } | undefined)?.supportsTemperature;
+	if (temperature !== "effort-none" || EFFORT_NONE_TEMPERATURE_APIS.has(api)) return compat;
+	return { ...compat, supportsTemperature: false } as Model<Api>["compat"];
 }
 
 function mergeInputLimits(
@@ -192,6 +208,7 @@ function applyModelOverride(model: Model<Api>, override: ModelsJsonModelOverride
 					output: override.cost.output ?? model.cost.output,
 					cacheRead: override.cost.cacheRead ?? model.cost.cacheRead,
 					cacheWrite: override.cost.cacheWrite ?? model.cost.cacheWrite,
+					imageOutput: override.cost.imageOutput ?? model.cost.imageOutput,
 					tiers: override.cost.tiers ?? model.cost.tiers,
 				}
 			: model.cost,
@@ -205,7 +222,7 @@ function applyModelOverride(model: Model<Api>, override: ModelsJsonModelOverride
 			model.samplingParamsByThinkingLevel,
 			override.samplingParamsByThinkingLevel,
 		),
-		compat: mergeCompat(model.compat, override.compat),
+		compat: mergeCompat(model.api, model.compat, override.compat),
 	};
 }
 
@@ -246,7 +263,7 @@ function modelFromJson(
 		samplingParams: definition.samplingParams,
 		samplingParamsByThinkingLevel: definition.samplingParamsByThinkingLevel,
 		headers: undefined,
-		compat: mergeCompat(providerConfig.compat, definition.compat),
+		compat: mergeCompat(api as Api, providerConfig.compat, definition.compat),
 	};
 }
 
@@ -326,7 +343,8 @@ function applyModelsJson(
 
 	const models: AnyModel[] = baseModels.map((model) => {
 		const baseUrl = config.oauth === "radius" ? model.baseUrl : (config.baseUrl ?? model.baseUrl);
-		if (isModelType(model, "chat")) return { ...model, baseUrl, compat: mergeCompat(model.compat, config.compat) };
+		if (isModelType(model, "chat"))
+			return { ...model, baseUrl, compat: mergeCompat(model.api, model.compat, config.compat) };
 		// Classifier APIs read their own compat fields, such as how a System One service takes images.
 		if (isModelType(model, "classifier") && config.compat) {
 			return { ...model, baseUrl, compat: { ...model.compat, ...config.compat } };
@@ -591,21 +609,26 @@ export function composeModelProvider(
 		options: StreamOptions | undefined,
 		simple: boolean,
 	): AssistantMessageEventStream =>
-		lazyStream(model, async () => {
-			if (extension?.streamSimple && model.api === extension.api) {
-				return extension.streamSimple(model, context, options as SimpleStreamOptions);
-			}
-			if (base && supportsBaseApi(model)) {
+		lazyStream(
+			model,
+			async () => {
+				if (extension?.streamSimple && model.api === extension.api) {
+					return extension.streamSimple(model, context, options as SimpleStreamOptions);
+				}
+				if (base && supportsBaseApi(model)) {
+					return simple
+						? base.streamSimple(model, context, options as SimpleStreamOptions)
+						: base.stream(model, context, options);
+				}
+				const api = getApiProvider(model.api);
+				if (!api) throw new Error(`No API provider registered for api: ${model.api}`);
 				return simple
-					? base.streamSimple(model, context, options as SimpleStreamOptions)
-					: base.stream(model, context, options);
-			}
-			const api = getApiProvider(model.api);
-			if (!api) throw new Error(`No API provider registered for api: ${model.api}`);
-			return simple
-				? api.streamSimple(model, context, options as SimpleStreamOptions)
-				: api.stream(model, context, options);
-		});
+					? api.streamSimple(model, context, options as SimpleStreamOptions)
+					: api.stream(model, context, options);
+			},
+			undefined,
+			options?.signal,
+		);
 
 	const provider: Provider = {
 		id: providerId,
@@ -615,6 +638,9 @@ export function composeModelProvider(
 		auth: { ...(apiKey ? { apiKey } : {}), ...(oauth ? { oauth } : {}) },
 		getModels: () => getAllModels().filter((model) => isModelType(model, "chat")),
 		getAllModels,
+		// Extension hooks read context.credential, so they need the default credential refresh.
+		refreshModelsAuth:
+			extension?.refreshModels || extension?.oauth?.modifyModels ? undefined : base?.refreshModelsAuth,
 		refreshModels:
 			base?.refreshModels || extension?.refreshModels || extension?.oauth?.modifyModels
 				? async (context) => {

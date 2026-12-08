@@ -75,6 +75,26 @@ export const isReplace = (op: Op | WireOp): boolean => op[0] === "r";
  */
 export const isBase = (ops: readonly (Op | WireOp)[]): boolean => ops.length > 0 && ops[0]![0] === "r";
 
+/** `op`, made on a value, as the op on that value at `path` inside a larger one: a replacement becomes a set there. */
+export function opAt(path: NonEmptyPath, op: Op): Op {
+	switch (op[0]) {
+		case "r":
+			return ["s", path, op[1]];
+		case "s":
+			return ["s", [...path, ...op[1]], op[2]];
+		case "d":
+			return ["d", [...path, ...op[1]]];
+		case "a":
+			return ["a", [...path, ...op[1]], op[2]];
+		case "t":
+			return ["t", [...path, ...op[1]], op[2]];
+		case "p":
+			return ["p", [...path, ...op[1]], op[2], op[3], op[4]];
+		case "m":
+			return ["m", [...path, ...op[1]], op[2]];
+	}
+}
+
 // ─── Overlap ─────────────────────────────────────────────────────────────────
 
 /**
@@ -109,11 +129,25 @@ export function overlap(a: string, b: string, scan: number, probe = 64, maxCandi
 	return 0;
 }
 
+/**
+ * `text.slice(start, end)` as a string of its own. V8 represents a slice of 13 or more characters as a view that keeps
+ * all of `text` alive, so an append op cut from a long, growing string would retain that whole string for as long as
+ * the op lives: in a delta chain, a watch backlog, or a value built by applying the op. Appending a character and
+ * slicing it off again makes V8 copy just the slice.
+ */
+export function ownedSlice(text: string, start: number, end = text.length): string {
+	return `${text.slice(start, end)} `.slice(0, -1);
+}
+
 // ─── Immutable revision tracking ─────────────────────────────────────────────
 
 export { diffRevisions } from "./diff.ts";
 export type { Draft } from "./draft.ts";
-export { type Change, type Prepared, type Tracker, track } from "./tracker.ts";
+export { appendText, type Change, type Prepared, type StringKeys, type Tracker, track } from "./tracker.ts";
+
+// ─── Pending ops of a slow consumer ──────────────────────────────────────────
+
+export { PendingOps, type PendingTake } from "./pending.ts";
 
 // ─── Path safety ─────────────────────────────────────────────────────────────
 
@@ -476,19 +510,9 @@ function copyContainers(root: JsonValue, path: Path, owned: WeakSet<object>): Js
 	const copy = (value: JsonValue): JsonValue[] | Record<string, JsonValue> => {
 		if (Array.isArray(value)) return value.slice();
 		if (!isObj(value)) throw new PathError(path);
-		const result = Object.create(Object.getPrototypeOf(value) === null ? null : Object.prototype) as Record<
-			string,
-			JsonValue
-		>;
-		for (const key of Object.keys(value)) {
-			Object.defineProperty(result, key, {
-				value: (value as Record<string, JsonValue>)[key],
-				writable: true,
-				enumerable: true,
-				configurable: true,
-			});
-		}
-		return result;
+		// Spread and `Object.assign()` onto a null-prototype object define own data properties, `__proto__` included,
+		// as `Object.defineProperty()` per key does, at a fraction of its cost.
+		return Object.getPrototypeOf(value) === null ? Object.assign(Object.create(null), value) : { ...value };
 	};
 	if (!isObj(root)) throw new PathError(path);
 	let copiedRoot: JsonValue[] | Record<string, JsonValue>;

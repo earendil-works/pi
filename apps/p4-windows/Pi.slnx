@@ -1,0 +1,10 @@
+<Solution>
+  <Configurations>
+    <Platform Name="ARM64" />
+    <Platform Name="x64" />
+  </Configurations>
+  <Project Path="Pi.Core/Pi.Core.csproj" />
+  <Project Path="Pi.Core.Tests/Pi.Core.Tests.csproj" />
+  <Project Path="Pi/Pi.csproj" />
+  <Project Path="Pi.UITests/Pi.UITests.csproj" />
+</Solution>

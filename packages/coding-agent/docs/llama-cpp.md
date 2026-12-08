@@ -1,47 +1,64 @@
 # Local Models with llama.cpp
 
-Pi supports the [llama.cpp](https://github.com/ggml-org/llama.cpp) router server. The router discovers multiple GGUF models and loads or unloads them on demand.
+Pi supports the [llama.cpp](https://llama.app) router server. The router discovers multiple GGUF models and loads or unloads them on demand.
 
-Use a current llama.cpp build with router support. Follow the [build instructions](https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md) or install a [prebuilt release](https://github.com/ggml-org/llama.cpp/releases) for your platform.
+## Install llama.cpp
+
+You can easily install llama.cpp on your machine:
+
+- **Mac and Windows**: install the [Llama app](https://llama.app), a minimalist desktop app that sits on your system tray
+- **Linux (or if you only want the command line)**: one-line install command:
+
+```bash
+curl -LsSf https://llama.app/install.sh | sh
+```
+
+Verify the installation:
+
+```bash
+llama --version
+```
+
+See the [official install page](https://llama.app/docs/installation) for other installation methods, including package managers and building from source.
 
 ## Start the router
 
-Start `llama-server` without `--model` or `-m`. Passing a model starts single-model mode instead of router mode.
+If you installed the desktop app, `llama serve` is already running. You can check by browsing the model list on [localhost:9931](http://localhost:9931/v1/models).
+
+If not, start `llama serve` without `--model`, `-m`, or `-hf`. Passing a model starts single-model mode instead of router mode. See the [llama.cpp server guide](https://llama.app/docs/serve#serving-multiple-models-router-mode) for router configuration.
+
+You have two options:
+- Automatic loading: by default, models load on demand.
+- Manual loading: add `--no-models-autoload`, then use `/llama` to load models before selecting them.
+
+For automatic loading, just launch:
 
 ```bash
-llama-server \
-  --models-dir ~/models \
-  --no-models-autoload \
-  --jinja \
-  --host 127.0.0.1 \
-  --port 8080 \
-  -ngl 999 \
-  -c 32768
+llama serve
 ```
 
-Important options:
+In most cases you do not need any extra flags as the defaults should be reasonable. For advanced usage, here are a sample of possible flags you might be interested in:
 
-- `--models-dir ~/models` discovers local GGUF files.
-- `--no-models-autoload` keeps loading explicit through `/llama`.
-- `--jinja` enables compatible chat templates and tool calling.
-- `-ngl 999` offloads as many layers as possible to the GPU.
-- `-c 32768` sets the context window for each loaded model. Omit it to use the model's native context, which may require substantially more memory.
+- `-ngl all` offloads all layers to the GPU. Omit it to use automatic GPU offloading.
+- `-c 32768` sets the context size in tokens. Use `-c 0` for the model's full context window, which may require substantially more memory. Context is shared across parallel server slots.
+- `--models-dir ~/models` discovers local GGUF files from a custom local directory.
+- `--models-max 0` to control how many models can be loaded in memory simultaneously.
 
-A single-file model can sit directly in the model directory. Put multimodal and multi-shard models in separate subdirectories:
+By default, models will be stored in the standard huggingface local cache directory. Multimodal and multi-shard models are supported out of the box:
 
 ```text
-~/models/
-├── llama-3.2-1b-Q4_K_M.gguf
-├── gemma-3-4b-it-Q4_K_M/
-│   ├── gemma-3-4b-it-Q4_K_M.gguf
-│   └── mmproj-F16.gguf
-└── large-model-Q4_K_M/
-    ├── large-model-Q4_K_M-00001-of-00003.gguf
-    ├── large-model-Q4_K_M-00002-of-00003.gguf
-    └── large-model-Q4_K_M-00003-of-00003.gguf
+~/.cache/huggingface/hub/
+├── models--google--gemma-4-E2B-it-qat-q4_0-gguf/
+│   └── snapshots/<rev>/
+│       ├── gemma-4-E2B_q4_0-it.gguf
+│       └── gemma-4-E2B-it-mmproj.gguf
+└── models--ggml-org--Inkling-2-Mini-GGUF/
+    └── snapshots/<rev>/Inkling-2-Mini-IQ4_NL.gguf
 ```
 
-Restart the router after manually adding files. For per-model context sizes and other options, use [llama.cpp model presets](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md#model-presets). For settings tuned to a specific NVIDIA GPU and model, see [Run Pi with NVIDIA RTX and llama.cpp](nvidia-rtx-llama-cpp.md).
+The router also supports preset files via `--models-preset`, as described in the [server guide](https://llama.app/docs/serve#serving-multiple-models-router-mode).
+
+If you prefer manual loading, add `--no-models-autoload` to the `llama serve` command and use Pi's `/llama` command to load or unload models.
 
 ## Configure Pi
 
@@ -51,19 +68,19 @@ Start Pi and configure the provider:
 /login llama.cpp
 ```
 
-Enter the router URL and optional API key. The default URL is `http://127.0.0.1:8080`.
+Enter the router URL and optional API key. The default URL is `http://127.0.0.1:9931`.
 
-If you start the router with `--no-models-autoload`, `/login llama.cpp` only stores the connection. Run `/llama` to load a model, then `/model` to select the loaded model for the current session.
+Use `/model` to select a model for the current session. If you disabled automatic loading, load it with `/llama` first.
 
 Environment variables can configure the same values without `/login`:
 
 ```bash
-export LLAMA_BASE_URL=http://127.0.0.1:8080
+export LLAMA_BASE_URL=http://127.0.0.1:9931
 export LLAMA_API_KEY=optional-secret
 pi
 ```
 
-If the server uses an API key, start `llama-server` with the matching `--api-key` value. Keep `--host 127.0.0.1` for local-only access.
+If the server uses an API key, start `llama serve` with the matching `--api-key` value. Keep `--host 127.0.0.1` for local-only access.
 
 ## Manage models
 
@@ -82,16 +99,16 @@ Hugging Face search uses `HF_TOKEN` when set, then checks `$HF_TOKEN_PATH`, `$HF
 
 If other models are loaded, Pi asks whether to unload them first or keep them loaded. Pi does not silently unload models and never deletes model files. The router may be shared with other clients, so `/llama` always displays the router's current state.
 
-Loaded and sleeping models appear in `/model`. Sleeping models wake automatically when selected. With router autoload enabled, unloaded preset models also appear and load when selected. With `--no-models-autoload`, load a model through `/llama` before selecting it.
+Loaded and sleeping models appear in `/model`. Sleeping models wake automatically when selected. With router autoload enabled, unloaded preset models also appear and load on demand.
 
 If the router disconnects, `/llama` shows **Retry** and **Close**. Retry reconnects and refreshes model state without replaying the interrupted operation.
 
 ## Classification
 
-Classifier models answer typed `choice`, `bool`, and `score` questions about JSON state, like TypeSafe's Jev models. The model reaches them from [`codemode`](cli.md#enable-codemode) scripts, and extensions through `ctx.modelRegistry.classify()`; see [Classifier models](models.md#use-classifier-models). Pi lists llama.cpp models as classifiers in two ways:
+Decision models answer typed `choice`, `bool`, and `score` questions about JSON state, like TypeSafe's Jev models. The model reaches them from [`codemode`](cli.md#enable-codemode) scripts, and extensions through `ctx.modelRegistry.classify()`; see [Use decision models](models.md#use-decision-models). Pi lists llama.cpp models under the `classifier` model type in two ways:
 
-- **Decision models** such as [Julia-1, Laya, Kev, lev, and OpenJev](https://huggingface.co/collections/ggml-org/decision-models-6abf80cca3c83f127060a769) answer natively through llama.cpp's `/v1/systemone` endpoint. They appear only as classifiers, with the `typesafe-system-one` API, and not in `/model`.
-- **Chat models** are also listed as classifiers with the same ID and the `llama-cpp-classify` API, which reads answers from next-token probabilities as described below.
+- **Decision models** such as [Julia-1, Laya, Kev, lev, and OpenJev](https://huggingface.co/collections/ggml-org/decision-models-6abf80cca3c83f127060a769) answer natively through llama.cpp's `/v1/systemone` endpoint. They appear only under the `classifier` model type, with the `typesafe-system-one` API, and not in `/model`.
+- **Chat models** are also listed under the `classifier` model type with the same ID and the `llama-cpp-classify` API, which reads answers from next-token probabilities as described below.
 
 llama.cpp 0.6.0 and later report decision models in the router's model list: their `architecture.output_modalities` contains `decisions`. The router reads this from the GGUF metadata without loading the model, so Pi recognizes unloaded and sleeping decision models too. Older llama.cpp builds do not report it, and Pi lists their decision models as chat models.
 
@@ -109,11 +126,11 @@ The model does not generate an answer. Each question becomes one chat prompt: th
 Check that the router is reachable:
 
 ```bash
-curl http://127.0.0.1:8080/health
-curl http://127.0.0.1:8080/models
+curl http://127.0.0.1:9931/health
+curl http://127.0.0.1:9931/models
 ```
 
-- **No models in `/llama`:** Check `--models-dir`, the directory layout, and restart the router.
+- **No models in `/llama`:** Check `--models-dir` or the local huggingface cache, the directory layout, and restart the router. Make sure your server URL (http://127.0.0.1:9931) and optional API Key, if you used one, are correct.
 - **Model missing from `/model` with `--no-models-autoload`:** Load it with `/llama` first.
 - **Load fails or uses too much memory:** Lower `-c` or unload another model.
 - **Server is not in router mode:** Start it without `--model`, `-m`, or `-hf`.

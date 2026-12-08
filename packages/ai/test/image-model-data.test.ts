@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildOpenRouterCatalog, type OpenRouterModelListItem } from "../scripts/openrouter-catalog.ts";
+import { buildOpenRouterCatalog, type OpenRouterModelListItem } from "../catalog/sources/openrouter.ts";
 
 const imageOnly: OpenRouterModelListItem = {
 	id: "example/image-model",
@@ -44,18 +44,42 @@ const decisionModel: OpenRouterModelListItem = {
 };
 
 describe("OpenRouter catalog parsing", () => {
-	it("emits image-only models from the image listing as image models", () => {
+	it("keeps the image output rate apart from the text output rate", () => {
+		const catalog = buildOpenRouterCatalog(
+			[],
+			[{ ...imageOnly, pricing: { prompt: "0.0000005", completion: "0.000003", image_output: "0.00006" } }],
+			[],
+		);
+		expect(catalog.images[0]?.cost).toEqual({ input: 0.5, output: 3, imageOutput: 60, cacheRead: 0, cacheWrite: 0 });
+	});
+
+	it("emits image-only models without endpoints as openrouter-chat-images models", () => {
 		const catalog = buildOpenRouterCatalog([], [imageOnly], []);
 		expect(catalog.chat).toEqual([]);
 		expect(catalog.images).toEqual([
 			expect.objectContaining({
 				type: "image",
 				id: "example/image-model",
-				api: "openrouter-images",
+				api: "openrouter-chat-images",
 				input: ["text", "image"],
 				output: ["image"],
 				cost: expect.objectContaining({ input: 1, output: 2 }),
 			}),
+		]);
+	});
+
+	it("selects openrouter-images only when endpoints lists /api/v1/images without /api/v1/chat/completions", () => {
+		const catalog = buildOpenRouterCatalog(
+			[],
+			[
+				{ ...imageOnly, id: "example/chat-endpoint", endpoints: ["/api/v1/chat/completions", "/api/v1/images"] },
+				{ ...chatWithImages, id: "example/images-only-endpoint", endpoints: ["/api/v1/images"] },
+			],
+			[],
+		);
+		expect(catalog.images.map((model) => ({ id: model.id, api: model.api }))).toEqual([
+			{ id: "example/chat-endpoint", api: "openrouter-chat-images" },
+			{ id: "example/images-only-endpoint", api: "openrouter-images" },
 		]);
 	});
 
@@ -65,6 +89,7 @@ describe("OpenRouter catalog parsing", () => {
 		expect(catalog.chat.map((model) => model.type)).toEqual(["chat", "chat"]);
 		expect(catalog.images.map((model) => model.id)).toEqual(["example/multimodal", "example/image-model"]);
 		expect(catalog.images.every((model) => model.type === "image")).toBe(true);
+		expect(catalog.images.map((model) => model.api)).toEqual(["openrouter-chat-images", "openrouter-chat-images"]);
 		expect(catalog.images.map((model) => model.output)).toEqual([["text", "image"], ["image"]]);
 	});
 

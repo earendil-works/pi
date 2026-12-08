@@ -1,4 +1,4 @@
-import type { JsonValue } from "@earendil-works/chord";
+import type { JsonValue } from "@earendil-works/chord/json";
 import {
 	type ConversationId,
 	defineDoc,
@@ -330,6 +330,79 @@ describe("Session transaction tables", () => {
 		expect(storage.commits.length).toBe(commits);
 	});
 
+	it("checks identities where they come in: kinds at definition, keys made well-formed, request IDs refused", async () => {
+		const { session, storage } = openTestSession();
+		const conversationId = await createConversation(session);
+		const cache = (kind: string) =>
+			defineDocFamily<Progress, null>({ ...StepDoc.definition, kind, scope: "session", family: true });
+		for (const name of ["lone.\ud800", "nul.\0"]) {
+			expect(() => defineTask({ ...WorkTask.definition, name })).toThrow("Task kind");
+			expect(() => cache(name)).toThrow("Document kind");
+		}
+		const commits = storage.commits.length;
+		const rejects = (change: Parameters<typeof session.commit>[0], message: string): Promise<void> =>
+			expect(session.commit(change, context)).rejects.toThrow(message);
+		for (const requestId of ["", "lone.\udc00", "nul.\0"]) {
+			await rejects(
+				(tx) => tx.createSubmission({ conversationId, type: "input", status: "queued", requestId }),
+				"Request ID",
+			);
+			await rejects((tx) => tx.submissionByRequest(conversationId, requestId), "Request ID");
+		}
+		for (const key of ["", "nul.\0"]) {
+			await rejects((tx) => tx.doc(cache("test.cache"), key, null).then(() => undefined), "Document key");
+		}
+		expect(storage.commits.length).toBe(commits);
+		// A key cut inside a pair: its lone surrogate becomes U+FFFD, as in Chord's store, in the record and every lookup.
+		await session.commit((tx) => tx.doc(cache("test.cache"), "cut.\ud83d", null).then(() => undefined), context);
+		const created = storage.commits.at(-1)!.find((write) => write.type === "document.create");
+		expect(created?.type === "document.create" && created.record.key).toBe("cut.\ufffd");
+		const scope = { kind: "session" } as const;
+		const found = await session.readOnLine((line) =>
+			line.findDocument({ kind: "test.cache", key: "cut.\udc00", scope }, "current", context),
+		);
+		expect(found?.key).toBe("cut.\ufffd");
+		// A leading quote and a well-formed pair are text like any other; the Session is not failed.
+		await session.commit((tx) => tx.doc(cache('"quoted'), "pair.\ud83d\ude00", null).then(() => undefined), context);
+		expect(storage.commits.length).toBe(commits + 2);
+	});
+
+	it("refuses a read of an identity Storage cannot keep before Storage, failing only that read", async () => {
+		const { session, storage } = openTestSession();
+		const conversationId = await createConversation(session);
+		const scope = { kind: "session" } as const;
+		const reads = storage.documentReadCount;
+		const refused = (read: () => Promise<unknown>, message: string) =>
+			expect(read()).rejects.toMatchObject({
+				name: "StorageRequestError",
+				message: expect.stringContaining(message),
+			});
+		// An empty request ID would otherwise find the submission without one where Storage keeps none as `""`.
+		for (const requestId of ["", "lone.\udc00", "nul.\0"]) {
+			await refused(
+				() => session.readOnLine((line) => line.submissionByRequest(conversationId, requestId, context)),
+				"Request ID",
+			);
+		}
+		await refused(
+			() => session.readOnLine((line) => line.scanTasks({ kind: "nul.\0" }, 10, undefined, context)),
+			"Task kind",
+		);
+		await refused(
+			() => session.readOnLine((line) => line.findDocument({ kind: "k", key: "", scope }, "current", context)),
+			"Document key",
+		);
+		await refused(
+			() =>
+				session.readOnLine((line) =>
+					line.scanDocuments({ scope, at: "current", kind: "lone.\ud800" }, 10, undefined, context),
+				),
+			"Document kind",
+		);
+		expect(storage.documentReadCount).toBe(reads);
+		expect(await session.commit((tx) => tx.submissionByRequest(conversationId, "known"), context)).toBeUndefined();
+	});
+
 	it("replaces task records completely", async () => {
 		const { session, storage } = openTestSession();
 		const conversationId = await createConversation(session);
@@ -432,8 +505,7 @@ describe("Session transaction tables", () => {
 		const publication = publications.at(-1)!;
 		const documents = documentChanges(publication);
 		expect(publication.changes.filter((change) => change.type === "task")).toHaveLength(1);
-		expect(documents.map((document) => document.value)).toEqual([null, null, null]);
-		for (const document of documents) expect(document.ops).toEqual([]);
+		expect(documents.map((document) => document.kind)).toEqual(["retire", "retire", "retire"]);
 		for (const document of documents) expect(document.conversationId).toBe(conversationId);
 		expect(await session.snapshot(ProgressDoc, taskId, context)).toBeUndefined();
 		expect(await session.snapshot(StepDoc, taskId, "committed", context)).toBeUndefined();

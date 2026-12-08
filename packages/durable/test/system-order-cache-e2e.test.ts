@@ -4,7 +4,6 @@ import {
 	type Model,
 	type Models,
 	normalizeContext,
-	Type,
 	uuidv7,
 } from "@earendil-works/pi-ai";
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";
@@ -18,12 +17,15 @@ import {
 	hook,
 	MemoryStorage,
 } from "@earendil-works/pi-durable";
+import { obj, str } from "@earendil-works/pi-schema";
 import { describe, expect, it } from "vitest";
 import { streamSimple as streamSimpleAnthropic } from "../../ai/src/api/anthropic-messages.ts";
 import { resolveApiKey } from "../../ai/test/oauth.ts";
 import { context } from "./session-support.ts";
 
-const anthropicToken = await resolveApiKey("anthropic");
+// A live, paid call: only when asked (PI_LIVE_E2E=1), never because credentials happen to be in ~/.pi/agent/auth.json
+// (ERNDL-1412).
+const anthropicToken = process.env.PI_LIVE_E2E === "1" ? await resolveApiKey("anthropic") : undefined;
 
 /** Sets both mid-conversation compat flags, so tool changes use Anthropic's native additions when allowed. */
 const MODEL = { provider: "anthropic", modelId: "claude-sonnet-5-5" } as const;
@@ -41,7 +43,7 @@ function instructions(nonce: string): string {
 	return lines.join("\n");
 }
 
-const Parameters = Type.Object({ text: Type.String() });
+const Parameters = obj({ text: str() });
 const first = defineTool({
 	name: "probe_first",
 	description: "Unused probe tool.",
@@ -129,7 +131,7 @@ async function cacheReadAfterToolChange(token: string, legacyOrder: boolean): Pr
 }
 
 describe("Durable system message order e2e", () => {
-	// Live regression coverage for #10542; skipped without Anthropic credentials in ~/.pi/agent/auth.json.
+	// Live regression coverage for #10542; runs with PI_LIVE_E2E=1 and Anthropic credentials in ~/.pi/agent/auth.json.
 	it.skipIf(!anthropicToken)(
 		"keeps the prompt cache across a tool change only when the system message leads",
 		{ retry: 1, timeout: 180_000 },

@@ -1,6 +1,6 @@
-import type { JsonValue } from "@earendil-works/chord";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Op } from "@earendil-works/chord/delta";
+import type { JsonValue } from "@earendil-works/chord/json";
 import { idFromNumber } from "../ids.ts";
 import {
 	type ConversationId,
@@ -22,16 +22,14 @@ import {
 	type TaskId,
 	type TaskRecord,
 } from "../types.ts";
+import { commitWrites } from "./commit-writes.ts";
 import type { StorageConformanceAssertions, StorageConformanceCase, StorageConformanceOptions } from "./types.ts";
-
-/** Storage-level commits here have no in-memory owner to adopt them. */
-const adopt = (): void => {};
 
 const context = BACKGROUND_CONTEXT;
 type StoredTask = TaskRecord<JsonValue, JsonValue, JsonValue>;
 
 async function createRoot(storage: Storage): Promise<ConversationId> {
-	await storage.commit([{ type: "conversation", value: { id: ROOT_CONVERSATION_ID } }], adopt, context);
+	await commitWrites(storage, [{ type: "conversation", value: { id: ROOT_CONVERSATION_ID } }], context);
 	return ROOT_CONVERSATION_ID;
 }
 
@@ -92,30 +90,27 @@ function assertionFacade(assertions: StorageConformanceAssertions) {
 }
 
 /**
- * `storage` with every commit checked against the adoption contract: `adopt` runs exactly once, with the committed
- * sequence, before the commit resolves (so before the next commit starts), and never for a commit that rejects. The
- * cases fail commits only before they are durable.
+ * `storage` with every commit checked against the receipt contract: one `receive` per stored batch, in order, with
+ * increasing seqs, all before the call settles.
  */
-function checkAdoption(storage: Storage, assertions: StorageConformanceAssertions): Storage {
-	const commit: Storage["commit"] = async (writes, adopt, commitContext) => {
-		const adopted: Seq[] = [];
+function checkReceipts(storage: Storage, assertions: StorageConformanceAssertions): Storage {
+	const commit: Storage["commit"] = async (batches, receive, commitContext) => {
+		const seqs: Seq[] = [];
 		let settled = false;
-		const recording = (seq: Seq): void => {
-			assertions.ok(!settled, "Storage.commit() adopted after it settled");
-			adopted.push(seq);
-			adopt(seq);
+		const recording = (index: number, seq: Seq): void => {
+			assertions.ok(!settled, "Storage.commit() received a batch after it settled");
+			assertions.strictEqual(index, seqs.length);
+			if (seqs.length > 0) assertions.greaterThan(seq, seqs.at(-1)!);
+			seqs.push(seq);
+			receive(index, seq);
 		};
-		let seq: Seq;
 		try {
-			seq = await storage.commit(writes, recording, commitContext);
-		} catch (error) {
+			const result = await storage.commit(batches, recording, commitContext);
+			assertions.strictEqual(seqs.length, result.stored);
+			return result;
+		} finally {
 			settled = true;
-			assertions.deepEqual(adopted, []);
-			throw error;
 		}
-		settled = true;
-		assertions.deepEqual(adopted, [seq]);
-		return seq;
 	};
 	return new Proxy(storage, {
 		get(target, property) {
@@ -127,7 +122,7 @@ function checkAdoption(storage: Storage, assertions: StorageConformanceAssertion
 }
 
 function createCase(options: StorageConformanceOptions, name: string, test: ConformanceTest): StorageConformanceCase {
-	return { name, run: () => options.withStorage((storage) => test(checkAdoption(storage, options.assertions))) };
+	return { name, run: () => options.withStorage((storage) => test(checkReceipts(storage, options.assertions))) };
 }
 
 /** Creates runner-independent cases. `withStorage` must call and await its callback exactly once per case. */
@@ -139,50 +134,53 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 			await expect(createRoot(storage)).resolves.toBe(ROOT_CONVERSATION_ID);
 			expect(await storage.conversation(ROOT_CONVERSATION_ID, context)).toEqual({ id: ROOT_CONVERSATION_ID });
 			await expect(
-				storage.commit([{ type: "conversation", value: { id: ROOT_CONVERSATION_ID } }], adopt, context),
+				commitWrites(storage, [{ type: "conversation", value: { id: ROOT_CONVERSATION_ID } }], context),
 			).rejects.toThrow(`ID ${ROOT_CONVERSATION_ID} already belongs to conversation`);
 		}),
 
-		createCase(options, "adopts a durable commit once before resolving, and never a failed one", async (storage) => {
-			const rootId = await createRoot(storage);
-			const events: string[] = [];
-			const entryId = await storage.mintId<EntryId>();
-			let read: ReturnType<Storage["entry"]> | undefined;
-			const seq = await storage
-				.commit(
-					[{ type: "entry", value: entry(entryId, rootId) }],
-					(adopted) => {
-						events.push(`adopt ${adopted}`);
-						// The batch is durable when it is adopted: a read started now observes it.
+		createCase(
+			options,
+			"receives a durable commit once before resolving, and never a refused one",
+			async (storage) => {
+				const rootId = await createRoot(storage);
+				const events: string[] = [];
+				const entryId = await storage.mintId<EntryId>();
+				let read: ReturnType<Storage["entry"]> | undefined;
+				let seq: Seq | undefined;
+				const result = await storage.commit(
+					[[{ type: "entry", value: entry(entryId, rootId) }]],
+					(_index, received) => {
+						seq = received;
+						events.push(`receive ${received}`);
+						// The batch is durable when it is received: a read started now observes it.
 						read = storage.entry(entryId, context);
 					},
 					context,
-				)
-				.then((committed) => {
-					events.push(`resolve ${committed}`);
-					return committed;
-				});
-			expect(events).toEqual([`adopt ${seq}`, `resolve ${seq}`]);
-			expect((await read)?.commitSeq).toBe(seq);
+				);
+				events.push(`resolve ${result.stored}`);
+				expect(events).toEqual([`receive ${seq}`, "resolve 1"]);
+				expect((await read)?.commitSeq).toBe(seq);
 
-			events.length = 0;
-			await expect(
-				storage.commit(
-					[{ type: "conversation", value: { id: rootId } }],
-					(adopted) => events.push(`adopt ${adopted}`),
+				events.length = 0;
+				const refused = await storage.commit(
+					[[{ type: "conversation", value: { id: rootId } }]],
+					(_index, received) => events.push(`receive ${received}`),
 					context,
-				),
-			).rejects.toThrow(`ID ${rootId} already belongs to conversation`);
-			expect(events).toEqual([]);
+				);
+				expect(refused.stored).toBe(0);
+				expect(refused.kind === "refused" && String(refused.refused)).toBe(
+					`Error: ID ${rootId} already belongs to conversation`,
+				);
+				expect(events).toEqual([]);
 
-			const next = await storage.commit(
-				[{ type: "entry", value: entry(await storage.mintId<EntryId>(), rootId) }],
-				(adopted) => events.push(`adopt ${adopted}`),
-				context,
-			);
-			expect(events).toEqual([`adopt ${next}`]);
-			expect(next).toBeGreaterThan(seq);
-		}),
+				const next = await commitWrites(
+					storage,
+					[{ type: "entry", value: entry(await storage.mintId<EntryId>(), rootId) }],
+					context,
+				);
+				expect(next).toBeGreaterThan(seq!);
+			},
+		),
 
 		createCase(
 			options,
@@ -201,13 +199,13 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 					status: "placed",
 					entry: entryId,
 				};
-				const initialSeq = await storage.commit(
+				const initialSeq = await commitWrites(
+					storage,
 					[
 						{ type: "entry", value: entry(entryId, rootId, "user", { data: { text: "hello" } }) },
 						{ type: "task", value: task },
 						{ type: "submission", value: input },
 					],
-					adopt,
 					context,
 				);
 
@@ -225,14 +223,14 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				};
 				const doneInput: SubmissionRecord = { ...input, status: "done", answer: transientEntryId };
 				await expect(
-					storage.commit(
+					commitWrites(
+						storage,
 						[
 							{ type: "task", value: runningTask },
 							{ type: "submission", value: doneInput },
 							{ type: "entry", value: entry(transientEntryId, rootId, "assistant") },
 							{ type: "conversation", value: { id: rootId } },
 						],
-						adopt,
 						context,
 					),
 				).rejects.toThrow(`ID ${rootId} already belongs to conversation`);
@@ -240,9 +238,9 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				expect(await storage.task(taskId, context)).toEqual(task);
 				expect(await storage.submission(submissionId, context)).toEqual(input);
 				expect(await storage.entry(transientEntryId, context)).toBeUndefined();
-				const afterRollbackSeq = await storage.commit(
+				const afterRollbackSeq = await commitWrites(
+					storage,
 					[{ type: "entry", value: entry(await storage.mintId<EntryId>(), rootId, "after-rollback") }],
-					adopt,
 					context,
 				);
 				expect(afterRollbackSeq).toBeGreaterThan(initialSeq);
@@ -270,13 +268,13 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				reason: "failed",
 				detail,
 			};
-			await storage.commit(
+			await commitWrites(
+				storage,
 				[
 					{ type: "entry", value: storedEntry },
 					{ type: "task", value: storedTask },
 					{ type: "submission", value: storedInput },
 				],
-				adopt,
 				context,
 			);
 
@@ -313,7 +311,7 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 			const data = JSON.parse(
 				'{"__proto__":{"polluted":false},"constructor":{"label":"stored"},"toString":"value"}',
 			) as Record<string, JsonValue>;
-			await storage.commit([{ type: "entry", value: entry(entryId, rootId, "note", { data }) }], adopt, context);
+			await commitWrites(storage, [{ type: "entry", value: entry(entryId, rootId, "note", { data }) }], context);
 
 			(Reflect.get(data, "__proto__") as Record<string, JsonValue>).polluted = true;
 			(Reflect.get(data, "constructor") as Record<string, JsonValue>).label = "mutated";
@@ -334,7 +332,8 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 
 		createCase(options, "indexes entries committed out of ID order", async (storage) => {
 			const rootId = await createRoot(storage);
-			await storage.commit(
+			await commitWrites(
+				storage,
 				[
 					{ type: "entry", value: entry(idFromNumber<EntryId>(30), rootId) },
 					{ type: "entry", value: entry(idFromNumber<EntryId>(10), rootId) },
@@ -345,7 +344,6 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 						}),
 					},
 				],
-				adopt,
 				context,
 			);
 
@@ -360,20 +358,20 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 			const oldestId = await storage.mintId<EntryId>();
 			const middleId = await storage.mintId<EntryId>();
 			const newestId = await storage.mintId<EntryId>();
-			await storage.commit(
+			await commitWrites(
+				storage,
 				[
 					{ type: "entry", value: entry(oldestId, rootId) },
 					{ type: "entry", value: entry(middleId, rootId) },
 					{ type: "entry", value: entry(newestId, rootId) },
 				],
-				adopt,
 				context,
 			);
 
 			const first = await storage.scanEntries({ conversationId: rootId }, 2, undefined, context);
 			expect(first.items.map(({ id }) => id)).toEqual([newestId, middleId]);
 			const appendedId = await storage.mintId<EntryId>();
-			await storage.commit([{ type: "entry", value: entry(appendedId, rootId) }], adopt, context);
+			await commitWrites(storage, [{ type: "entry", value: entry(appendedId, rootId) }], context);
 			const second = await storage.scanEntries({ conversationId: rootId }, 2, first.next, context);
 			expect(second.items.map(({ id }) => id)).toEqual([oldestId]);
 			expect(second.next).toBeUndefined();
@@ -383,12 +381,12 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 			const rootId = await createRoot(storage);
 			const secondId = await storage.mintId<ConversationId>();
 			const thirdId = await storage.mintId<ConversationId>();
-			await storage.commit(
+			await commitWrites(
+				storage,
 				[
 					{ type: "conversation", value: { id: thirdId } },
 					{ type: "conversation", value: { id: secondId } },
 				],
-				adopt,
 				context,
 			);
 
@@ -409,7 +407,8 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 			const firstId = await storage.mintId<ConversationId>();
 			const secondId = await storage.mintId<ConversationId>();
 			const thirdId = await storage.mintId<ConversationId>();
-			await storage.commit(
+			await commitWrites(
+				storage,
 				[
 					{ type: "conversation", value: { id: otherOwnerId } },
 					{
@@ -425,7 +424,6 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 						value: { id: thirdId, owner: { conversationId: otherOwnerId, taskId: firstTaskId } },
 					},
 				],
-				adopt,
 				context,
 			);
 
@@ -457,7 +455,8 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 			const rootFirst = await storage.mintId<EntryId>();
 			const rootForkPoint = await storage.mintId<EntryId>();
 			const rootExcludedSameCommit = await storage.mintId<EntryId>();
-			const rootEntriesSeq = await storage.commit(
+			const rootEntriesSeq = await commitWrites(
+				storage,
 				[
 					{ type: "entry", value: entry(rootFirst, rootId) },
 					{
@@ -466,46 +465,46 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 					},
 					{ type: "entry", value: entry(rootExcludedSameCommit, rootId) },
 				],
-				adopt,
 				context,
 			);
 			const childId = await storage.mintId<ConversationId>();
-			await storage.commit(
+			await commitWrites(
+				storage,
 				[
 					{
 						type: "conversation",
 						value: { id: childId, parent: { conversationId: rootId, at: rootForkPoint } },
 					},
 				],
-				adopt,
 				context,
 			);
 			const childForkPoint = await storage.mintId<EntryId>();
 			const childExcluded = await storage.mintId<EntryId>();
-			await storage.commit(
+			await commitWrites(
+				storage,
 				[
 					{ type: "entry", value: entry(childForkPoint, childId, "note") },
 					{ type: "entry", value: entry(childExcluded, childId) },
 				],
-				adopt,
 				context,
 			);
 			const rootExcludedLater = await storage.mintId<EntryId>();
-			await storage.commit([{ type: "entry", value: entry(rootExcludedLater, rootId) }], adopt, context);
+			await commitWrites(storage, [{ type: "entry", value: entry(rootExcludedLater, rootId) }], context);
 			const grandchildId = await storage.mintId<ConversationId>();
-			await storage.commit(
+			await commitWrites(
+				storage,
 				[
 					{
 						type: "conversation",
 						value: { id: grandchildId, parent: { conversationId: childId, at: childForkPoint } },
 					},
 				],
-				adopt,
 				context,
 			);
 			const grandchildHead = await storage.mintId<EntryId>();
 			const grandchildTail = await storage.mintId<EntryId>();
-			const grandchildEntriesSeq = await storage.commit(
+			const grandchildEntriesSeq = await commitWrites(
+				storage,
 				[
 					{
 						type: "entry",
@@ -513,11 +512,10 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 					},
 					{ type: "entry", value: entry(grandchildTail, grandchildId) },
 				],
-				adopt,
 				context,
 			);
 			const childExcludedLater = await storage.mintId<EntryId>();
-			await storage.commit([{ type: "entry", value: entry(childExcludedLater, childId) }], adopt, context);
+			await commitWrites(storage, [{ type: "entry", value: entry(childExcludedLater, childId) }], context);
 
 			const first = await storage.scanEntries({ conversationId: grandchildId }, 2, undefined, context);
 			expect(first.items.map(({ id }) => id)).toEqual([grandchildTail, grandchildHead]);
@@ -628,7 +626,8 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				const conversationId = await storage.mintId<ConversationId>();
 				const taskId = await storage.mintId<TaskId<JsonValue>>();
 				const submissionId = await storage.mintId<SubmissionId>();
-				await storage.commit(
+				await commitWrites(
+					storage,
 					[
 						{ type: "conversation", value: { id: conversationId } },
 						{ type: "task", value: pendingTask(taskId, rootId) },
@@ -637,7 +636,6 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 							value: { id: submissionId, conversationId: rootId, type: "input", status: "queued" },
 						},
 					],
-					adopt,
 					context,
 				);
 				conversationIds.push(conversationId);
@@ -680,13 +678,13 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 			const first = { ...pendingTask(firstId, rootId), memos: { winner: "first" } } satisfies StoredTask;
 			const second = { ...pendingTask(secondId, rootId), background: true } satisfies StoredTask;
 			const third = { ...pendingTask(thirdId, rootId), abortRequested: true } satisfies StoredTask;
-			await storage.commit(
+			await commitWrites(
+				storage,
 				[
 					{ type: "task", value: first },
 					{ type: "task", value: second },
 					{ type: "task", value: third },
 				],
-				adopt,
 				context,
 			);
 
@@ -695,7 +693,7 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				state: { status: "running", checkpoint: { phase: "effect", attempt: 1 } },
 				abortRequested: true,
 			};
-			await storage.commit([{ type: "task", value: running }], adopt, context);
+			await commitWrites(storage, [{ type: "task", value: running }], context);
 			expect(await storage.task(firstId, context)).toEqual(running);
 			const terminal: StoredTask = {
 				id: firstId,
@@ -707,7 +705,7 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				background: false,
 				abortRequested: true,
 			};
-			await storage.commit([{ type: "task", value: terminal }], adopt, context);
+			await commitWrites(storage, [{ type: "task", value: terminal }], context);
 			expect(await storage.task(firstId, context)).toEqual(terminal);
 
 			const pendingPage = await storage.scanTasks({ status: "pending" }, 1, undefined, context);
@@ -743,7 +741,7 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				state: { status: "completing", outcome: { status: "failed", error: { message: "held" } } },
 			};
 			const writes = [owner, waiting, completing].map((value) => ({ type: "task", value }) as const);
-			await storage.commit(writes, adopt, context);
+			await commitWrites(storage, writes, context);
 			expect(await storage.task(waitingId, context)).toEqual(waiting);
 			expect(await storage.task(completingId, context)).toEqual(completing);
 			const scan = async (status: StoredTask["state"]["status"]) =>
@@ -755,7 +753,7 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				...completing,
 				state: { status: "terminal", outcome: completing.state.outcome! },
 			};
-			await storage.commit([{ type: "task", value: terminal }], adopt, context);
+			await commitWrites(storage, [{ type: "task", value: terminal }], context);
 			expect(await scan("completing")).toEqual([]);
 			expect(await scan("terminal")).toEqual([terminal]);
 		}),
@@ -768,15 +766,58 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				state: { status: "sleeping", checkpoint: { phase: "next" }, until: 61_000 },
 				memos: { kept: true },
 			};
-			await storage.commit([{ type: "task", value: sleeping }], adopt, context);
+			await commitWrites(storage, [{ type: "task", value: sleeping }], context);
 			expect(await storage.task(sleepingId, context)).toEqual(sleeping);
 			const scan = async (status: StoredTask["state"]["status"]) =>
 				(await storage.scanTasks({ status }, 10, undefined, context)).items;
 			expect(await scan("sleeping")).toEqual([sleeping]);
 			const running: StoredTask = { ...sleeping, state: { status: "running", checkpoint: { phase: "next" } } };
-			await storage.commit([{ type: "task", value: running }], adopt, context);
+			await commitWrites(storage, [{ type: "task", value: running }], context);
 			expect(await scan("sleeping")).toEqual([]);
 			expect(await scan("running")).toEqual([running]);
+		}),
+
+		createCase(options, "round-trips sleeps on signals, any waits, and wakes", async (storage) => {
+			const rootId = await createRoot(storage);
+			const ids = [] as TaskId<JsonValue>[];
+			for (let index = 0; index < 5; index++) ids.push(await storage.mintId<TaskId<JsonValue>>());
+			const signals = [{ signal: "app.answer", key: "a" }];
+			const memos = { "pi.signal.app.answer/a": { version: 1, value: { text: "yes" } } };
+			const tasks: StoredTask[] = [
+				// A sleep without `until`, waiting only for a signal.
+				{ ...pendingTask(ids[0]!, rootId), state: { status: "sleeping", checkpoint: { phase: "next" }, signals } },
+				{
+					...pendingTask(ids[1]!, rootId),
+					state: { status: "sleeping", checkpoint: { phase: "next" }, until: 61_000, signals },
+					memos,
+				},
+				{
+					...pendingTask(ids[2]!, rootId),
+					state: { status: "waiting", checkpoint: { phase: "next" }, on: [ids[0]!, ids[1]!], policy: "any" },
+				},
+				{
+					...pendingTask(ids[3]!, rootId),
+					state: { status: "pending", checkpoint: { phase: "next" }, wake: { reason: "tasks", ended: [ids[0]!] } },
+				},
+				{
+					...pendingTask(ids[4]!, rootId),
+					state: {
+						status: "running",
+						checkpoint: { phase: "next" },
+						wake: { reason: "signal", signal: "app.answer", key: "a" },
+					},
+				},
+			];
+			await commitWrites(
+				storage,
+				tasks.map((value) => ({ type: "task", value }) as const),
+				context,
+			);
+			for (const task of tasks) expect(await storage.task(task.id, context)).toEqual(task);
+			const scan = async (status: StoredTask["state"]["status"]) =>
+				(await storage.scanTasks({ status }, 10, undefined, context)).items;
+			expect(await scan("sleeping")).toEqual([tasks[0], tasks[1]]);
+			expect(await scan("waiting")).toEqual([tasks[2]]);
 		}),
 
 		createCase(
@@ -785,7 +826,7 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 			async (storage) => {
 				const rootId = await createRoot(storage);
 				const secondConversationId = await storage.mintId<ConversationId>();
-				await storage.commit([{ type: "conversation", value: { id: secondConversationId } }], adopt, context);
+				await commitWrites(storage, [{ type: "conversation", value: { id: secondConversationId } }], context);
 				const firstId = await storage.mintId<SubmissionId>();
 				const secondId = await storage.mintId<SubmissionId>();
 				const otherConversationId = await storage.mintId<SubmissionId>();
@@ -810,13 +851,13 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 					type: "input",
 					status: "queued",
 				};
-				await storage.commit(
+				await commitWrites(
+					storage,
 					[
 						{ type: "submission", value: first },
 						{ type: "submission", value: second },
 						{ type: "submission", value: otherConversation },
 					],
-					adopt,
 					context,
 				);
 				expect(await storage.submissionByRequest(rootId, "same", context)).toEqual(first);
@@ -827,7 +868,7 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 					status: "placed",
 					entry: await storage.mintId<EntryId>(),
 				};
-				await storage.commit([{ type: "submission", value: placedSecond }], adopt, context);
+				await commitWrites(storage, [{ type: "submission", value: placedSecond }], context);
 				expect(await storage.submission(secondId, context)).toEqual(placedSecond);
 				expect(await storage.submissionByRequest(rootId, "other", context)).toEqual(placedSecond);
 
@@ -874,12 +915,12 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				type: "write",
 				status: "queued",
 			};
-			await storage.commit(
+			await commitWrites(
+				storage,
 				[
 					{ type: "submission", value: queuedDone },
 					{ type: "submission", value: queuedFailed },
 				],
-				adopt,
 				context,
 			);
 
@@ -894,18 +935,66 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				reason: "closed",
 				detail: { retryable: false },
 			};
-			await storage.commit(
+			await commitWrites(
+				storage,
 				[
 					{ type: "submission", value: done },
 					{ type: "submission", value: unanswered },
 				],
-				adopt,
 				context,
 			);
 			expect(await storage.submission(doneId, context)).toEqual(done);
 			expect(await storage.submissionByRequest(rootId, "passive-done", context)).toEqual(done);
 			expect(await storage.submission(failedId, context)).toEqual(unanswered);
 			expect(await storage.submissionByRequest(rootId, "passive-failed", context)).toEqual(unanswered);
+		}),
+
+		createCase(options, "stores continue submissions, which have no entry and are never queued", async (storage) => {
+			const rootId = await createRoot(storage);
+			const doneId = await storage.mintId<SubmissionId>();
+			const failedId = await storage.mintId<SubmissionId>();
+			const placedDone: SubmissionRecord = {
+				id: doneId,
+				conversationId: rootId,
+				requestId: "continue-done",
+				type: "continue",
+				status: "placed",
+			};
+			const placedFailed: SubmissionRecord = {
+				id: failedId,
+				conversationId: rootId,
+				requestId: "continue-failed",
+				type: "continue",
+				status: "placed",
+			};
+			await commitWrites(
+				storage,
+				[
+					{ type: "submission", value: placedDone },
+					{ type: "submission", value: placedFailed },
+				],
+				context,
+			);
+			expect(await storage.submission(doneId, context)).toEqual(placedDone);
+			expect((await storage.scanSubmissions({ status: "placed" }, 10, undefined, context)).items).toEqual([
+				placedDone,
+				placedFailed,
+			]);
+
+			const done: SubmissionRecord = { ...placedDone, status: "done", answer: await storage.mintId<EntryId>() };
+			const unanswered: SubmissionRecord = { ...placedFailed, status: "unanswered", reason: "nothing_to_answer" };
+			await commitWrites(
+				storage,
+				[
+					{ type: "submission", value: done },
+					{ type: "submission", value: unanswered },
+				],
+				context,
+			);
+			expect(await storage.submission(doneId, context)).toEqual(done);
+			expect(await storage.submissionByRequest(rootId, "continue-done", context)).toEqual(done);
+			expect(await storage.submission(failedId, context)).toEqual(unanswered);
+			expect(await storage.submissionByRequest(rootId, "continue-failed", context)).toEqual(unanswered);
 		}),
 
 		createCase(options, "reconstructs rewindable documents and preserves half-open incarnations", async (storage) => {
@@ -919,7 +1008,8 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				fork: "asOf",
 			} satisfies DocumentCreate;
 			const initial: JsonObject = { items: ["a"], nested: { count: 1 } };
-			const createdAt = await storage.commit(
+			const createdAt = await commitWrites(
+				storage,
 				[
 					{
 						type: "document.create",
@@ -927,7 +1017,6 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 						content: { kind: "base", version: 1, value: initial },
 					},
 				],
-				adopt,
 				context,
 			);
 			const appended = ["b"];
@@ -935,9 +1024,9 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				["p", ["items"], 1, 0, appended],
 				["s", ["nested", "count"], 2],
 			];
-			const changedAt = await storage.commit(
+			const changedAt = await commitWrites(
+				storage,
 				[{ type: "document.change", id: firstId, content: { kind: "delta", version: 1, ops } }],
-				adopt,
 				context,
 			);
 
@@ -957,7 +1046,8 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				nested: { count: 2 },
 			});
 
-			const checkpointAt = await storage.commit(
+			const checkpointAt = await commitWrites(
+				storage,
 				[
 					{
 						type: "document.change",
@@ -965,10 +1055,10 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 						content: { kind: "base", version: 2, value: { items: ["checkpoint"], nested: { count: 3 } } },
 					},
 				],
-				adopt,
 				context,
 			);
-			const replacedAt = await storage.commit(
+			const replacedAt = await commitWrites(
+				storage,
 				[
 					{
 						type: "document.change",
@@ -980,7 +1070,6 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 						},
 					},
 				],
-				adopt,
 				context,
 			);
 			expect(await storage.document(firstId, changedAt, context)).toMatchObject({
@@ -999,7 +1088,8 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 			expect((await storage.document(firstId, "current", context))?.deltasSinceBase).toBe(1);
 
 			const secondId = await storage.mintId<DocumentId>();
-			const retiredAt = await storage.commit(
+			const retiredAt = await commitWrites(
+				storage,
 				[
 					{
 						type: "document.create",
@@ -1013,7 +1103,6 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 						content: { kind: "delta", version: 2, ops: [["s", ["retiring"], true]] },
 					},
 				],
-				adopt,
 				context,
 			);
 			const address = { kind: firstRecord.kind, scope: firstRecord.scope };
@@ -1050,9 +1139,9 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				revision: 0,
 				rows: Array.from({ length: 512 }, (_, value) => ({ value, stable: `row-${value}` })),
 			};
-			const createdAt = await storage.commit(
+			const createdAt = await commitWrites(
+				storage,
 				[{ type: "document.create", record, content: { kind: "base", version: 1, value: initial } }],
-				adopt,
 				context,
 			);
 			const beforeReplacement = structuredClone(initial);
@@ -1061,7 +1150,8 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				const index = (revision * 17) % beforeReplacement.rows.length;
 				beforeReplacement.rows[index]!.value = -revision;
 				beforeReplacement.revision = revision;
-				beforeReplacementAt = await storage.commit(
+				beforeReplacementAt = await commitWrites(
+					storage,
 					[
 						{
 							type: "document.change",
@@ -1076,7 +1166,6 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 							},
 						},
 					],
-					adopt,
 					context,
 				);
 			}
@@ -1086,7 +1175,8 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				rows: Array.from({ length: 512 }, (_, value) => ({ value: 10_000 + value, stable: `new-${value}` })),
 			};
 			const replacementSnapshot = structuredClone(replacement);
-			const replacementAt = await storage.commit(
+			const replacementAt = await commitWrites(
+				storage,
 				[
 					{
 						type: "document.change",
@@ -1094,7 +1184,6 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 						content: { kind: "delta", version: 1, ops: [["r", replacement]] },
 					},
 				],
-				adopt,
 				context,
 			);
 			replacement.rows[0]!.value = -999;
@@ -1104,7 +1193,8 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				const index = (revision * 19) % current.rows.length;
 				current.rows[index]!.value = -revision;
 				current.revision = revision;
-				await storage.commit(
+				await commitWrites(
+					storage,
 					[
 						{
 							type: "document.change",
@@ -1119,7 +1209,6 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 							},
 						},
 					],
-					adopt,
 					context,
 				);
 			}
@@ -1140,12 +1229,12 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				const rootId = await createRoot(storage);
 				const childId = await storage.mintId<ConversationId>();
 				const secondChildId = await storage.mintId<ConversationId>();
-				await storage.commit(
+				await commitWrites(
+					storage,
 					[
 						{ type: "conversation", value: { id: childId } },
 						{ type: "conversation", value: { id: secondChildId } },
 					],
-					adopt,
 					context,
 				);
 				const sourceId = await storage.mintId<DocumentId>();
@@ -1156,7 +1245,8 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 					history: "rewindable",
 					fork: "asOf",
 				} satisfies DocumentCreate;
-				const createdAt = await storage.commit(
+				const createdAt = await commitWrites(
+					storage,
 					[
 						{
 							type: "document.create",
@@ -1164,10 +1254,10 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 							content: { kind: "base", version: 2, value: { count: 1, rows: [{ value: "base" }] } },
 						},
 					],
-					adopt,
 					context,
 				);
-				await storage.commit(
+				await commitWrites(
+					storage,
 					[
 						{
 							type: "document.change",
@@ -1182,7 +1272,6 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 							},
 						},
 					],
-					adopt,
 					context,
 				);
 				const historicalCopyId = await storage.mintId<DocumentId>();
@@ -1195,7 +1284,8 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 					history: "rewindable",
 					fork: "asOf",
 				});
-				await storage.commit(
+				await commitWrites(
+					storage,
 					[
 						{
 							type: "document.copy",
@@ -1214,7 +1304,6 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 						},
 						{ type: "document.retire", id: retiredCopyId },
 					],
-					adopt,
 					context,
 				);
 				expect(await storage.document(historicalCopyId, "current", context)).toMatchObject({
@@ -1227,7 +1316,8 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				});
 				expect(await storage.document(retiredCopyId, "current", context)).toBeUndefined();
 
-				await storage.commit(
+				await commitWrites(
+					storage,
 					[
 						{
 							type: "document.change",
@@ -1236,7 +1326,6 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 						},
 						{ type: "document.retire", id: sourceId },
 					],
-					adopt,
 					context,
 				);
 				expect((await storage.document(currentCopyId, "current", context))?.value).toEqual({
@@ -1253,7 +1342,8 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 					history: "latest",
 					fork: "current",
 				} satisfies DocumentCreate;
-				await storage.commit(
+				await commitWrites(
+					storage,
 					[
 						{
 							type: "document.create",
@@ -1261,10 +1351,10 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 							content: { kind: "base", version: 4, value: { retained: "copy" } },
 						},
 					],
-					adopt,
 					context,
 				);
-				await storage.commit(
+				await commitWrites(
+					storage,
 					[
 						{
 							type: "document.copy",
@@ -1276,10 +1366,10 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 							source: { id: latestSourceId, at: "current" },
 						},
 					],
-					adopt,
 					context,
 				);
-				await storage.commit(
+				await commitWrites(
+					storage,
 					[
 						{
 							type: "document.change",
@@ -1288,7 +1378,6 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 						},
 						{ type: "document.retire", id: latestSourceId },
 					],
-					adopt,
 					context,
 				);
 				expect(await storage.document(latestCopyId, "current", context)).toMatchObject({
@@ -1299,7 +1388,8 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				const conflictId = await storage.mintId<DocumentId>();
 				let conflictError: unknown;
 				try {
-					await storage.commit(
+					await commitWrites(
+						storage,
 						[
 							{
 								type: "document.copy",
@@ -1308,7 +1398,6 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 							},
 							{ type: "document.retire", id: currentCopyId },
 						],
-						adopt,
 						context,
 					);
 				} catch (error) {
@@ -1325,7 +1414,8 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				const mismatchId = await storage.mintId<DocumentId>();
 				let mismatchError: unknown;
 				try {
-					await storage.commit(
+					await commitWrites(
+						storage,
 						[
 							{
 								type: "document.copy",
@@ -1333,7 +1423,6 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 								source: { id: currentCopyId, at: "current" },
 							},
 						],
-						adopt,
 						context,
 					);
 				} catch (error) {
@@ -1355,19 +1444,19 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 					kind: "session.settings",
 					scope: { kind: "session" },
 				} satisfies DocumentCreate;
-				await storage.commit(
+				await commitWrites(
+					storage,
 					[{ type: "document.create", record, content: { kind: "base", version: 1, value: { count: 1 } } }],
-					adopt,
 					context,
 				);
-				await storage.commit(
+				await commitWrites(
+					storage,
 					[{ type: "document.change", id, content: { kind: "delta", version: 1, ops: [["s", ["count"], 2]] } }],
-					adopt,
 					context,
 				);
-				const migratedAt = await storage.commit(
+				const migratedAt = await commitWrites(
+					storage,
 					[{ type: "document.change", id, content: { kind: "base", version: 2, value: { count: 3 } } }],
-					adopt,
 					context,
 				);
 				expect(await storage.document(id, "current", context)).toMatchObject({ version: 2, value: { count: 3 } });
@@ -1376,14 +1465,14 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				);
 
 				await expect(
-					storage.commit(
+					commitWrites(
+						storage,
 						[{ type: "document.change", id, content: { kind: "delta", version: 1, ops: [["s", ["count"], 4]] } }],
-						adopt,
 						context,
 					),
 				).rejects.toThrow("version transition requires a base");
 				expect((await storage.document(id, "current", context))?.value).toEqual({ count: 3 });
-				await storage.commit([{ type: "document.retire", id }], adopt, context);
+				await commitWrites(storage, [{ type: "document.retire", id }], context);
 				expect(await storage.document(id, "current", context)).toBeUndefined();
 			},
 		),
@@ -1397,7 +1486,8 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 			const taskSingletonId = await storage.mintId<DocumentId>();
 			const taskFamilyId = await storage.mintId<DocumentId>();
 			const taskOtherKindId = await storage.mintId<DocumentId>();
-			const createdAt = await storage.commit(
+			const createdAt = await commitWrites(
+				storage,
 				[
 					{ type: "task", value: pendingTask(taskId, rootId) },
 					{
@@ -1461,7 +1551,6 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 						content: { kind: "base", version: 1, value: { owner: "other" } },
 					},
 				],
-				adopt,
 				context,
 			);
 
@@ -1540,13 +1629,14 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 					kind: "singleton",
 					scope: { kind: "session" },
 				} satisfies DocumentCreate;
-				await storage.commit(
+				await commitWrites(
+					storage,
 					[{ type: "document.create", record, content: { kind: "base", version: 1, value: { value: 1 } } }],
-					adopt,
 					context,
 				);
 				await expect(
-					storage.commit(
+					commitWrites(
+						storage,
 						[
 							{
 								type: "document.create",
@@ -1555,7 +1645,6 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 							},
 							{ type: "document.change", id: firstId, content: { kind: "delta", version: 1, ops: [] } },
 						],
-						adopt,
 						context,
 					),
 				).rejects.toThrow("already has a current incarnation");
@@ -1563,7 +1652,8 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				expect(await storage.document(secondId, "current", context)).toBeUndefined();
 
 				const emptyId = await storage.mintId<DocumentId>();
-				const emptyAt = await storage.commit(
+				const emptyAt = await commitWrites(
+					storage,
 					[
 						{
 							type: "document.create",
@@ -1579,7 +1669,6 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 						},
 						{ type: "document.retire", id: emptyId },
 					],
-					adopt,
 					context,
 				);
 				expect(await storage.document(emptyId, "current", context)).toBeUndefined();
@@ -1595,6 +1684,30 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 						context,
 					),
 				).toBeUndefined();
+			},
+		),
+
+		createCase(
+			options,
+			"refuses a creation and a change of one document in one commit, in either order",
+			async (storage) => {
+				await createRoot(storage);
+				for (const order of ["create first", "change first"] as const) {
+					const id = await storage.mintId<DocumentId>();
+					const create: StorageWrite = {
+						type: "document.create",
+						record: { id, kind: "twice", key: order, scope: { kind: "session" } },
+						content: { kind: "base", version: 1, value: { x: 1 } },
+					};
+					const change: StorageWrite = {
+						type: "document.change",
+						id,
+						content: { kind: "delta", version: 1, ops: [["s", ["x"], 2]] },
+					};
+					const writes = order === "create first" ? [create, change] : [change, create];
+					await expect(commitWrites(storage, writes, context)).rejects.toThrow("more than one content command");
+					expect(await storage.document(id, "current", context)).toBeUndefined();
+				}
 			},
 		),
 
@@ -1619,20 +1732,21 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 					kind: "atomic",
 					scope: { kind: "session" },
 				} satisfies DocumentCreate;
-				const baselineSeq = await storage.commit(
+				const baselineSeq = await commitWrites(
+					storage,
 					[
 						{ type: "task", value: task },
 						{ type: "submission", value: submission },
 						{ type: "document.create", record, content: { kind: "base", version: 1, value: { count: 1 } } },
 					],
-					adopt,
 					context,
 				);
 
 				const entryId = await storage.mintId<EntryId>();
 				const conflictingDocumentId = await storage.mintId<DocumentId>();
 				await expect(
-					storage.commit(
+					commitWrites(
+						storage,
 						[
 							{
 								type: "task",
@@ -1649,7 +1763,6 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 								content: { kind: "base", version: 1, value: { count: 2 } },
 							},
 						],
-						adopt,
 						context,
 					),
 				).rejects.toThrow("already has a current incarnation");
@@ -1662,7 +1775,8 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				expect(
 					(await storage.findDocument({ kind: record.kind, scope: record.scope }, "current", context))?.id,
 				).toBe(documentId);
-				const afterRollbackSeq = await storage.commit(
+				const afterRollbackSeq = await commitWrites(
+					storage,
 					[
 						{
 							type: "document.change",
@@ -1670,143 +1784,261 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 							content: { kind: "delta", version: 1, ops: [["s", ["count"], 3]] },
 						},
 					],
-					adopt,
 					context,
 				);
 				expect(afterRollbackSeq).toBeGreaterThan(baselineSeq);
 			},
 		),
 
-		createCase(options, "keeps indexed string identities lossless", async (storage) => {
-			const rootId = await createRoot(storage);
-			const first = "\ud800";
-			const second = "\ud801";
-			const firstTaskId = await storage.mintId<TaskId<JsonValue>>();
-			const secondTaskId = await storage.mintId<TaskId<JsonValue>>();
-			const firstSubmissionId = await storage.mintId<SubmissionId>();
-			const secondSubmissionId = await storage.mintId<SubmissionId>();
-			const firstKindDocumentId = await storage.mintId<DocumentId>();
-			const secondKindDocumentId = await storage.mintId<DocumentId>();
-			const firstKeyDocumentId = await storage.mintId<DocumentId>();
-			const secondKeyDocumentId = await storage.mintId<DocumentId>();
-			await storage.commit(
-				[
-					{ type: "task", value: { ...pendingTask(firstTaskId, rootId), kind: first } },
-					{ type: "task", value: { ...pendingTask(secondTaskId, rootId), kind: second } },
-					{
-						type: "submission",
-						value: {
-							id: firstSubmissionId,
-							conversationId: rootId,
-							requestId: first,
-							type: "input",
-							status: "queued",
-						},
-					},
-					{
-						type: "submission",
-						value: {
-							id: secondSubmissionId,
-							conversationId: rootId,
-							requestId: second,
-							type: "input",
-							status: "queued",
-						},
-					},
-					{
-						type: "document.create",
-						record: { id: firstKindDocumentId, kind: first, scope: { kind: "session" } },
-						content: { kind: "base", version: 1, value: { identity: "first kind" } },
-					},
-					{
-						type: "document.create",
-						record: { id: secondKindDocumentId, kind: second, scope: { kind: "session" } },
-						content: { kind: "base", version: 1, value: { identity: "second kind" } },
-					},
-					{
-						type: "document.create",
-						record: { id: firstKeyDocumentId, kind: "family", key: first, scope: { kind: "session" } },
-						content: { kind: "base", version: 1, value: { identity: "first key" } },
-					},
-					{
-						type: "document.create",
-						record: { id: secondKeyDocumentId, kind: "family", key: second, scope: { kind: "session" } },
-						content: { kind: "base", version: 1, value: { identity: "second key" } },
-					},
-				],
-				adopt,
-				context,
-			);
-
-			expect((await storage.scanTasks({ kind: first }, 10, undefined, context)).items.map(({ id }) => id)).toEqual([
-				firstTaskId,
-			]);
-			expect((await storage.scanTasks({ kind: second }, 10, undefined, context)).items.map(({ id }) => id)).toEqual([
-				secondTaskId,
-			]);
-			expect((await storage.task(firstTaskId, context))?.kind).toBe(first);
-			expect((await storage.task(secondTaskId, context))?.kind).toBe(second);
-			expect((await storage.submissionByRequest(rootId, first, context))?.requestId).toBe(first);
-			expect((await storage.submissionByRequest(rootId, first, context))?.id).toBe(firstSubmissionId);
-			expect((await storage.submissionByRequest(rootId, second, context))?.id).toBe(secondSubmissionId);
-			expect((await storage.findDocument({ kind: first, scope: { kind: "session" } }, "current", context))?.id).toBe(
-				firstKindDocumentId,
-			);
-			expect(
-				(await storage.findDocument({ kind: second, scope: { kind: "session" } }, "current", context))?.id,
-			).toBe(secondKindDocumentId);
-			expect(
-				(await storage.findDocument({ kind: "family", key: first, scope: { kind: "session" } }, "current", context))
-					?.id,
-			).toBe(firstKeyDocumentId);
-			expect(
-				(
-					await storage.findDocument(
-						{ kind: "family", key: second, scope: { kind: "session" } },
-						"current",
-						context,
-					)
-				)?.id,
-			).toBe(secondKeyDocumentId);
-			expect(
-				(
-					await storage.scanDocuments(
-						{ scope: { kind: "session" }, at: "current", kind: first },
-						10,
-						undefined,
-						context,
-					)
-				).items.map(({ id }) => id),
-			).toEqual([firstKindDocumentId]);
-		}),
-
 		createCase(options, "keeps one global record ID namespace and rejects exhausted ID minting", async (storage) => {
 			const rootId = await createRoot(storage);
 			const explicitEntryId = idFromNumber<EntryId>(100);
-			await storage.commit([{ type: "entry", value: entry(explicitEntryId, rootId) }], adopt, context);
+			await commitWrites(storage, [{ type: "entry", value: entry(explicitEntryId, rootId) }], context);
 			expect(await storage.mintId<EntryId>()).toBe(101);
 			await expect(
-				storage.commit(
+				commitWrites(
+					storage,
 					[{ type: "task", value: pendingTask(idFromNumber<TaskId<JsonValue>>(explicitEntryId), rootId) }],
-					adopt,
 					context,
 				),
 			).rejects.toThrow(`ID ${explicitEntryId} already belongs to entry`);
 
-			await storage.commit(
+			await commitWrites(
+				storage,
 				[{ type: "entry", value: entry(idFromNumber<EntryId>(Number.MAX_SAFE_INTEGER), rootId, "last-id") }],
-				adopt,
 				context,
 			);
 			await expect(storage.mintId<EntryId>()).rejects.toThrow("ID space is exhausted");
 			await expect(storage.mintId<EntryId>()).rejects.toThrow("ID space is exhausted");
+		}),
+
+		createCase(
+			options,
+			"commits batches in order, each with its seq, checked against the earlier ones",
+			async (storage) => {
+				const rootId = await createRoot(storage);
+				const firstId = await storage.mintId<EntryId>();
+				const lastId = await storage.mintId<EntryId>();
+				const documentId = await storage.mintId<DocumentId>();
+				const receipts: [number, Seq][] = [];
+				let read: ReturnType<Storage["entry"]> | undefined;
+				const result = await storage.commit(
+					[
+						[
+							{ type: "entry", value: entry(firstId, rootId) },
+							{
+								type: "document.create",
+								record: {
+									id: documentId,
+									kind: "batch.doc",
+									scope: { kind: "conversation", conversationId: rootId },
+									history: "latest",
+									fork: "initial",
+								},
+								content: { kind: "base", version: 1, value: { count: 1 } },
+							},
+						],
+						// Changes the document the batch before created.
+						[
+							{
+								type: "document.change",
+								id: documentId,
+								content: { kind: "delta", version: 1, ops: [["s", ["count"], 2]] },
+							},
+						],
+						[{ type: "entry", value: entry(lastId, rootId) }],
+					],
+					(index, seq) => {
+						receipts.push([index, seq]);
+						// Receipts follow the last durable batch: a read started at the first observes it.
+						read ??= storage.entry(lastId, context);
+					},
+					context,
+				);
+				expect(result).toEqual({ kind: "stored", stored: 3 });
+				expect(receipts.map(([index]) => index)).toEqual([0, 1, 2]);
+				const [[, first], [, second], [, last]] = receipts as [[number, Seq], [number, Seq], [number, Seq]];
+				expect(second).toBeGreaterThan(first);
+				expect(last).toBeGreaterThan(second);
+				expect((await read)?.commitSeq).toBe(last);
+				expect((await storage.entry(firstId, context))?.commitSeq).toBe(first);
+				expect((await storage.document(documentId, "current", context))?.value).toEqual({ count: 2 });
+				const next = await commitWrites(
+					storage,
+					[{ type: "entry", value: entry(await storage.mintId<EntryId>(), rootId) }],
+					context,
+				);
+				expect(next).toBeGreaterThan(last);
+			},
+		),
+
+		createCase(options, "stores the batches before the first one refused, and none after it", async (storage) => {
+			const rootId = await createRoot(storage);
+			const firstId = await storage.mintId<EntryId>();
+			const afterId = await storage.mintId<EntryId>();
+			const receipts: number[] = [];
+			const result = await storage.commit(
+				[
+					[{ type: "entry", value: entry(firstId, rootId) }],
+					// Refused against the state the first batch left: the ID is taken now.
+					[
+						{ type: "task", value: pendingTask(await storage.mintId<TaskId<JsonValue>>(), rootId) },
+						{ type: "entry", value: entry(firstId, rootId) },
+					],
+					[{ type: "entry", value: entry(afterId, rootId) }],
+				],
+				(index) => receipts.push(index),
+				context,
+			);
+			expect(result.stored).toBe(1);
+			expect(result.kind === "refused" && String(result.refused)).toBe(
+				`Error: ID ${firstId} already belongs to entry`,
+			);
+			expect(receipts).toEqual([0]);
+			expect(await storage.entry(firstId, context)).toBeDefined();
+			expect(await storage.entry(afterId, context)).toBeUndefined();
+			expect((await storage.scanTasks({}, 10, undefined, context)).items.map((task) => task.id)).toEqual([]);
+
+			// A refused first batch stores nothing; the storage goes on.
+			const refused = await storage.commit(
+				[[{ type: "conversation", value: { id: rootId } }]],
+				(index) => receipts.push(index),
+				context,
+			);
+			expect(refused.stored).toBe(0);
+			expect(refused.kind === "refused" && String(refused.refused)).toBe(
+				`Error: ID ${rootId} already belongs to conversation`,
+			);
+			expect(receipts).toEqual([0]);
+			await commitWrites(storage, [{ type: "entry", value: entry(afterId, rootId) }], context);
+			expect(await storage.entry(afterId, context)).toBeDefined();
+		}),
+
+		createCase(
+			options,
+			"refuses a later batch its own malformed actions fail, keeping the batches before it",
+			async (storage) => {
+				const rootId = await createRoot(storage);
+				const documentId = await storage.mintId<DocumentId>();
+				await commitWrites(
+					storage,
+					[
+						{
+							type: "document.create",
+							record: { id: documentId, kind: "staged", scope: { kind: "session" } },
+							content: { kind: "base", version: 1, value: { n: 1 } },
+						},
+					],
+					context,
+				);
+				const firstId = await storage.mintId<EntryId>();
+				const secondId = await storage.mintId<EntryId>();
+				const afterId = await storage.mintId<EntryId>();
+				const receipts: number[] = [];
+				const result = await storage.commit(
+					[
+						[{ type: "entry", value: entry(firstId, rootId) }],
+						// Malformed in itself, whatever is stored: one document retired twice.
+						[
+							{ type: "entry", value: entry(secondId, rootId) },
+							{ type: "document.retire", id: documentId },
+							{ type: "document.retire", id: documentId },
+						],
+						[{ type: "entry", value: entry(afterId, rootId) }],
+					],
+					(index) => receipts.push(index),
+					context,
+				);
+				expect(result.stored).toBe(1);
+				expect(result.kind).toBe("refused");
+				expect(receipts).toEqual([0]);
+				expect(await storage.entry(firstId, context)).toBeDefined();
+				expect(await storage.entry(secondId, context)).toBeUndefined();
+				expect(await storage.entry(afterId, context)).toBeUndefined();
+				expect((await storage.document(documentId, "current", context))?.value).toEqual({ n: 1 });
+			},
+		),
+
+		createCase(options, "resolves a batched copy against the state the earlier batches left", async (storage) => {
+			const rootId = await createRoot(storage);
+			const childId = await storage.mintId<ConversationId>();
+			const sourceId = await storage.mintId<DocumentId>();
+			const copyId = await storage.mintId<DocumentId>();
+			const record = (id: DocumentId, conversationId: ConversationId): DocumentCreate => ({
+				id,
+				kind: "batch.copy",
+				scope: { kind: "conversation", conversationId },
+				history: "rewindable",
+				fork: "asOf",
+			});
+			const seqs: Seq[] = [];
+			const result = await storage.commit(
+				[
+					[
+						{
+							type: "document.create",
+							record: record(sourceId, rootId),
+							content: { kind: "base", version: 1, value: { count: 1 } },
+						},
+					],
+					[
+						{
+							type: "document.change",
+							id: sourceId,
+							content: { kind: "delta", version: 1, ops: [["s", ["count"], 2]] },
+						},
+					],
+					[
+						{ type: "conversation", value: { id: childId } },
+						{
+							type: "document.copy",
+							record: record(copyId, childId),
+							source: { id: sourceId, at: "current" },
+						},
+					],
+				],
+				(_index, seq) => seqs.push(seq),
+				context,
+			);
+			expect(result).toEqual({ kind: "stored", stored: 3 });
+			expect((await storage.document(copyId, "current", context))?.value).toEqual({ count: 2 });
+			expect((await storage.document(sourceId, seqs[0]!, context))?.value).toEqual({ count: 1 });
+
+			// A copy whose source the same batch changes is refused before the batch writes anything.
+			const laterId = await storage.mintId<ConversationId>();
+			const laterCopyId = await storage.mintId<DocumentId>();
+			const refused = await storage.commit(
+				[
+					[
+						{ type: "conversation", value: { id: laterId } },
+						{
+							type: "document.copy",
+							record: record(laterCopyId, laterId),
+							source: { id: sourceId, at: "current" },
+						},
+						{
+							type: "document.change",
+							id: sourceId,
+							content: { kind: "delta", version: 1, ops: [["s", ["count"], 3]] },
+						},
+					],
+				],
+				() => {},
+				context,
+			);
+			expect(refused.stored).toBe(0);
+			expect(refused.kind).toBe("refused");
+			expect(await storage.conversation(laterId, context)).toBeUndefined();
+			expect((await storage.document(sourceId, "current", context))?.value).toEqual({ count: 2 });
 		}),
 
 		createCase(options, "rejects every operation after close", async (storage) => {
 			await createRoot(storage);
 			await storage.close(context);
 			await expect(storage.conversation(ROOT_CONVERSATION_ID, context)).rejects.toThrow("closed");
-			await expect(storage.commit([] satisfies StorageWrite[], adopt, context)).rejects.toThrow("closed");
+			await expect(
+				commitWrites(storage, [{ type: "conversation", value: { id: ROOT_CONVERSATION_ID } }], context),
+			).rejects.toThrow("closed");
 			await expect(storage.mintId<ConversationId>()).rejects.toThrow("closed");
 		}),
 	];

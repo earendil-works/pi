@@ -36,11 +36,40 @@ describe("isContextOverflow", () => {
 		'github-copilot API error (413): {"message":"failed to parse request","code":""}', // formatProviderError prefix
 		"custom-provider API error (413): Payload Too Large", // any provider, not just Copilot
 		'413 {"error":{"message":"failed to parse request","code":""}}', // raw SDK error
+		'413: {"code":"plugin_request_too_large","message":"request too large"}', // status alone indicates overflow
 		"413", // bare status at end of string
 	])("detects provider-independent request-size overflow: %s", (errorMessage) => {
 		// The request can exceed the byte limit even with zero usage and a large token window.
 		expect(isContextOverflow(createErrorMessage(errorMessage), 1_000_000)).toBe(true);
 		expect(isContextOverflow(createErrorMessage(errorMessage))).toBe(true);
+	});
+
+	// OpenCode Go reports its request body cap as HTTP 400. The "Upstream request failed" prefix also
+	// matches a transient retry pattern, so overflow must win to compact instead of resending (#12625).
+	it("detects OpenCode Go request body size overflow sent as HTTP 400", () => {
+		const errorMessage =
+			'400: {"param":null,"type":"invalid_request_error","code":"invalid_request_error","message":"Upstream request failed: [invalid_request_error] decoded body exceeds 50331648 bytes (request_id: gw-ede9672ddf8c-33635dd)"}';
+		expect(isContextOverflow(createErrorMessage(errorMessage, "opencode-go"), 1_000_000)).toBe(true);
+	});
+
+	// Regression for #12343: request_too_large must be a complete error code, not part of another identifier.
+	it.each([
+		"request_too_large",
+		'400 {"error":{"type":"request_too_large","message":"Request exceeds the maximum size"}}',
+		"Anthropic error: REQUEST_TOO_LARGE",
+	])("detects a complete request-size error code: %s", (errorMessage) => {
+		expect(isContextOverflow(createErrorMessage(errorMessage))).toBe(true);
+	});
+
+	it.each([
+		'400 {"code":"plugin_request_too_large","message":"plugin input rejected"}',
+		"400 invalid_request_error: my_plugin_request_too_large_flag was set",
+		"Unknown error code xrequest_too_large",
+		"Unknown error code request_too_large2",
+		"Unknown error code request_too_large_flag",
+	])("does not match request-size error codes inside longer identifiers: %s", (errorMessage) => {
+		// Regression for #12343.
+		expect(isContextOverflow(createErrorMessage(errorMessage), 200000)).toBe(false);
 	});
 
 	it.each([
@@ -89,6 +118,14 @@ describe("isContextOverflow", () => {
 			"Error: 503 litellm.ServiceUnavailableError: litellm.MidStreamFallbackError: litellm.APIConnectionError: APIConnectionError: OpenAIException - Requested token count exceeds the model's maximum context length of 131072 tokens.",
 		);
 		expect(isContextOverflow(message, 131072)).toBe(true);
+	});
+
+	it("detects LiteLLM pre-call ContextWindowExceededError", () => {
+		// Regression for #11492.
+		const message = createErrorMessage(
+			'400: {"message":"litellm.ContextWindowExceededError: litellm.BadRequestError: litellm._pre_call_checks: Context Window exceeded for given call. No models have context window large enough for this call.\nModel=Qwen3.8-Flash-Next, Max Input Tokens=262144, Got=265262\nmodel=Qwen3.8-Flash-Next. context_window_fallbacks=None. fallbacks=[]."}',
+		);
+		expect(isContextOverflow(message, 262144)).toBe(true);
 	});
 
 	it("detects OpenAI-compatible parenthesized maximum context length errors", () => {

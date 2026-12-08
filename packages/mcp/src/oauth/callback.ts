@@ -107,9 +107,15 @@ export class OAuthCallbackServer {
 			pending.reject(new Error("OAuth callback server closed"));
 		}
 		this.pending.clear();
-		await new Promise<void>((resolve, reject) => {
+		const closed = new Promise<void>((resolve, reject) => {
 			this.server.close((error) => (error ? reject(error) : resolve()));
 		});
+		// close() only stops accepting new connections and calls back once every connection has ended. A
+		// browser may keep a connection open that has not sent a request (a preconnect or a spare keep-alive
+		// socket), and Node does not count it as idle. Waiting for it can take minutes. The callback page has
+		// been sent by now, so drop them all.
+		this.server.closeAllConnections();
+		await closed;
 	}
 
 	private reply(response: ServerResponse, status: number, page: OAuthCallbackPage): void {

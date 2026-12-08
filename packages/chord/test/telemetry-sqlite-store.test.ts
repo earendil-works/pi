@@ -5,7 +5,7 @@ import { DurableObjectSqliteDatabase } from "../src/sqlite/cloudflare.ts";
 import type { SqliteExecutor, SqliteValue } from "../src/sqlite/index.ts";
 import { openNodeSqliteDatabase } from "../src/sqlite/node.ts";
 import { createSqliteTelemetry } from "../src/telemetry-sqlite/index.ts";
-import { durableObjectStorage } from "./sqlite/helpers.ts";
+import { COUNTS_COMPILES, compileCounting, durableObjectStorage } from "./sqlite/helpers.ts";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -59,6 +59,7 @@ describe("SQLite telemetry reads", () => {
 				const counted: SqliteExecutor = {
 					exec: (sql) => tx.exec(sql),
 					run: (sql, ...params) => tx.run(sql, ...params),
+					runCounted: (sql, ...params) => tx.runCounted(sql, ...params),
 					get: <T extends object>(sql: string, ...params: SqliteValue[]) => tx.get<T>(sql, ...params),
 					all: <T extends object>(sql: string, ...params: SqliteValue[]) => {
 						queries++;
@@ -74,6 +75,22 @@ describe("SQLite telemetry reads", () => {
 		expect((await f.context.findTraces({ limit: 1 })).traces).toHaveLength(1);
 		expect(queries).toBe(2);
 	});
+
+	// D83: a bound `LIMIT ?` made SQLite compile the trace heads' statement at every call.
+	it.skipIf(!COUNTS_COMPILES)(
+		"a page of another limit compiles nothing once its statements are prepared (skipped where node:sqlite has no setAuthorizer)",
+		async () => {
+			const { db, compiles } = compileCounting();
+			const context = await createSqliteTelemetry(db);
+			for (let index = 0; index < 5; index++) await context.startSpan({ name: "root" }, () => {});
+			await context.flush();
+			await context.findTraces({ limit: 1 });
+			const before = compiles();
+			expect([(await context.findTraces({ limit: 3 })).traces.length, compiles() - before]).toEqual([3, 0]);
+			await context.close();
+			await db.close();
+		},
+	);
 
 	it("reads committed rows without implicitly flushing, including after close", async () => {
 		await using f = await fixture();

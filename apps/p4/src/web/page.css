@@ -1,0 +1,25 @@
+/*
+ * The page's one stylesheet, so the layer order is declared before any layer whatever order the files arrive in, as
+ * Inkling does: the reset, then Elanor's component styles. Plugins' CSS modules are unlayered and win over both.
+ * The fonts and the brand's tokens are not bundled: the page links them as stable files (`/fonts/elanor/`,
+ * `/tokens.css`, served by the server) before this one.
+ */
+@layer reset, elanor;
+
+@import "./reset.css" layer(reset);
+@import "@earendil-works/elanor-react/elanor.min.css";
+
+/* The page signed out (signed-out.tsx) or in a browser too old for it (too-old.tsx): Elanor's empty state kept off the
+ * window's edges on a phone. */
+.p4-signed-out,
+.p4-too-old {
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+}
+
+/* A deliberate override of the pi brand's UI font token, pending Elanor: the brand sets the UI in its serif (Mallos
+ * Serif); p4's UI is in Inter for now, served by the base (`/fonts/inter/`, Fontsource's variable Inter, family
+ * "Inter Variable"), then the brand's sans-serif primitive ("Inter", "Helvetica Neue", "Arial", sans-serif) while it
+ * loads. Prose keeps --semantic-font-family-prose. Unlayered and after the brand's tokens, so it wins over them. */
+:root {
+	--semantic-font-family-ui: "Inter Variable", var(--primitive-font-family-sans-serif);
+}

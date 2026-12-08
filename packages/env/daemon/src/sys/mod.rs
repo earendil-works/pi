@@ -11,13 +11,27 @@ mod windows;
 #[cfg(windows)]
 pub use windows::*;
 
-/// How a string command runs: the shell, its arguments before the command, and whether the command goes to its
-/// stdin instead of its arguments (legacy WSL `bash.exe`).
+/// How a string command runs: the shell, its arguments before the command, and how the command reaches it.
 pub struct ShellConfig {
     pub program: String,
     pub args: Vec<String>,
-    pub command_on_stdin: bool,
+    pub transport: CommandTransport,
 }
+
+/// How a string command reaches the shell, as Node's `ShellConfig.commandTransport`.
+// Only Windows shells use `Stdin` and `Env`; `exec` handles every variant on every system.
+#[cfg_attr(unix, allow(dead_code))]
+pub enum CommandTransport {
+    /// After `args`.
+    Argv,
+    /// On stdin (legacy WSL `bash.exe`).
+    Stdin,
+    /// In the environment variable `SHELL_COMMAND_ENV_VAR` (bash on Windows, see `sys::windows`).
+    Env,
+}
+
+/// The environment variable that carries the command under `CommandTransport::Env`.
+pub const SHELL_COMMAND_ENV_VAR: &str = "PI_BASH_COMMAND";
 
 /// How Node opens files: `r`, `writeFile` (`w`), `appendFile` (`a`), and `r+` for truncate and fsync.
 #[derive(Clone, Copy)]

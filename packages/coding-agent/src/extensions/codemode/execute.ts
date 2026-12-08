@@ -9,6 +9,7 @@ import type {
 	ClassifierContext,
 	ImageContent,
 	ImagesContext,
+	ImagesOptions,
 	ModelType,
 	ModelTypeMap,
 	TextContent,
@@ -22,15 +23,14 @@ import {
 	loadQuickJSWasm,
 	parseCodemodeSource,
 	renderToolSample,
-	toCodemodeIdentifier,
 } from "@earendil-works/pi-codemode";
+import { DISCOVERY_GLOBALS, type DiscoveryCatalog, discover } from "@earendil-works/pi-codemode/discovery";
 import { getCodemodeWorkerSpecifier, getQuickJSWasmPath } from "../../config.ts";
 import type { ExtensionToolContext, ToolNamespace } from "../../core/extensions/types.ts";
 import type { SessionEntry } from "../../core/session-manager.ts";
-import { formatSize } from "../../core/tools/truncate.ts";
+import { formatSize, sliceHead, sliceTail } from "../../core/tools/truncate.ts";
 import { combineUsage } from "../../core/usage-totals.ts";
 import { writeOutputFile } from "../../utils/output-files.ts";
-import { Bm25Ranker, createToolSearchDocument, DEFAULT_TOOL_SEARCH_LIMIT } from "../tool-search/tool.ts";
 import {
 	CODEMODE_DOCS_PATH,
 	CODEMODE_STORE_ENTRY_TYPE,
@@ -112,7 +112,7 @@ function releaseCodemodeWorker(): void {
 const MODEL_TYPES: ReadonlySet<string> = new Set<ModelType>(["chat", "image", "classifier"]);
 
 function truncateText(text: string, maxChars: number): string {
-	return text.length > maxChars ? `${text.slice(0, maxChars - 3)}...` : text;
+	return text.length > maxChars ? `${sliceHead(text, maxChars - 3)}...` : text;
 }
 
 function previewArgs(args: unknown): string {
@@ -253,6 +253,39 @@ function checkImagesContext(context: unknown): ImagesContext {
 		throw fail(`context.input[${index}] must be a text or image block, got ${describeValue(block)}`);
 	});
 	return context as unknown as ImagesContext;
+}
+
+type CodemodeImagesOptions = Pick<ImagesOptions, "aspectRatio" | "size">;
+
+const IMAGES_OPTION_KEYS = new Set(["aspectRatio", "size"]);
+
+/** Validate optional generation options from a script; unknown keys throw, so typos and request fields such as `apiKey` never pass silently. */
+function checkImagesOptions(options: unknown): CodemodeImagesOptions | undefined {
+	if (options === undefined || options === null) return undefined;
+	const fail = (problem: string) =>
+		new Error(
+			`models.generateImages() ${problem}. Expected options: { aspectRatio?, size? }. See "Generate images" in ${CODEMODE_DOCS_PATH}.`,
+		);
+	if (typeof options !== "object" || Array.isArray(options)) {
+		throw fail(`expects an options object as its third argument, got ${describeValue(options)}`);
+	}
+	const record = options as Record<string, unknown>;
+	const unknownKey = Object.keys(record).find((key) => !IMAGES_OPTION_KEYS.has(key));
+	if (unknownKey !== undefined) throw fail(`does not accept options.${unknownKey}`);
+	const checked: CodemodeImagesOptions = {};
+	if (record.aspectRatio !== undefined) {
+		if (typeof record.aspectRatio !== "string" || record.aspectRatio.trim().length === 0) {
+			throw fail(`options.aspectRatio must be a non-empty string, got ${describeValue(record.aspectRatio)}`);
+		}
+		checked.aspectRatio = record.aspectRatio.trim();
+	}
+	if (record.size !== undefined) {
+		if (typeof record.size !== "string" || record.size.trim().length === 0) {
+			throw fail(`options.size must be a non-empty string, got ${describeValue(record.size)}`);
+		}
+		checked.size = record.size.trim();
+	}
+	return Object.keys(checked).length > 0 ? checked : undefined;
 }
 
 /** The fields of `ClassifierResult` and `AssistantImages` that a nested call row reports. */
@@ -457,8 +490,8 @@ async function truncateOutput(
 	const headChars = Math.floor(budget / 2);
 	const tailChars = budget - headChars;
 	const removed = combined.length - headChars - tailChars;
-	const head = combined.slice(0, headChars);
-	const tail = tailChars > 0 ? combined.slice(-tailChars) : "";
+	const head = sliceHead(combined, headChars);
+	const tail = sliceTail(combined, tailChars);
 	let text = `Warning: truncated output (original token count: ${Math.ceil(combined.length / CHARS_PER_TOKEN)})\nTotal output lines: ${combined.split("\n").length}\n\n${head}…${Math.ceil(removed / CHARS_PER_TOKEN)} tokens truncated…${tail}`;
 	const spilled = await spillOutput(combined);
 	text +=
@@ -584,9 +617,17 @@ export async function executeCodemode(
 		sandbox = new CodemodeSandbox({
 			tools: sandboxTools,
 			globals: [
-				...createDiscoveryGlobals(callable, samples, options),
+				...createDiscoveryGlobals(callable, options),
 				...(options.models && ctx
-					? createModelGlobals(ctx.modelRegistry, toolCallId, calls, publish, addModelUsage, addGeneratedImages)
+					? createModelGlobals(
+							ctx.modelRegistry,
+							toolCallId,
+							ctx.sessionManager.getSessionId(),
+							calls,
+							publish,
+							addModelUsage,
+							addGeneratedImages,
+						)
 					: []),
 			],
 			timeoutMs: Math.max(1, Math.round(deadline - waitedMs)),
@@ -652,86 +693,30 @@ export async function executeCodemode(
 }
 
 /**
- * Whether `query` names the namespace: its name or one of its aliases, as written or as the same
- * script identifier (`dev-radius` and `dev_radius` are both `dev_radius`).
+ * `api()`, `searchTools()`, `describeTool()`, and `describeNamespace()`: lookup and ranked search over the script's
+ * nested tools and their namespaces. The catalog is built on the first call, so scripts that look nothing up do not
+ * pay for it.
  */
-function isNamespaceName(namespace: ToolNamespace, query: string): boolean {
-	const queryId = toCodemodeIdentifier(query);
-	return [namespace.name, ...(namespace.aliases ?? [])].some(
-		(name) => name === query || toCodemodeIdentifier(name) === queryId,
-	);
-}
-
-/**
- * `searchTools()`, `describeTool()`, and `describeNamespace()`: ranked search and lookup over the
- * script's nested tools and their namespaces.
- */
-function createDiscoveryGlobals(
-	tools: readonly AgentTool<any>[],
-	samples: ReadonlyMap<string, string>,
-	options: CodemodeToolOptions,
-): CodemodeTool[] {
-	const ranker = new Bm25Ranker();
-	const entry = (name: string) => ({ name: toCodemodeIdentifier(name), description: samples.get(name) ?? "" });
-	return [
-		{
-			name: "searchTools",
-			spread: true,
-			execute: (args) => {
-				const [query, searchOptions] = args as [unknown, { limit?: unknown; namespace?: unknown } | undefined];
-				if (typeof query !== "string") throw new Error("searchTools() expects a query string");
-				const limit = searchOptions?.limit ?? DEFAULT_TOOL_SEARCH_LIMIT;
-				if (typeof limit !== "number" || !Number.isInteger(limit) || limit <= 0) {
-					throw new Error("searchTools() limit must be a positive integer");
-				}
-				const namespace = searchOptions?.namespace;
-				if (namespace !== undefined && namespace !== null && typeof namespace !== "string") {
-					throw new Error("searchTools() namespace must be a string");
-				}
-				const documents = tools.flatMap((tool) => {
-					const toolNamespace = options.getToolNamespace?.(tool.name);
-					if (namespace && (!toolNamespace || !isNamespaceName(toolNamespace, namespace))) return [];
-					return [createToolSearchDocument(tool, toolNamespace)];
-				});
-				return ranker.rank(query, documents, limit).map((match) => entry(match.name));
-			},
+function createDiscoveryGlobals(tools: readonly AgentTool<any>[], options: CodemodeToolOptions): CodemodeTool[] {
+	let catalog: DiscoveryCatalog | undefined;
+	const buildCatalog = (): DiscoveryCatalog => {
+		const guidelines = options.getToolGuidelines?.();
+		const namespaces = new Map<string, ToolNamespace>();
+		const catalogTools = tools.map((tool) => {
+			const namespace = options.getToolNamespace?.(tool.name);
+			if (namespace && !namespaces.has(namespace.name)) namespaces.set(namespace.name, namespace);
+			return { ...toCodemodeDeclaration(tool, guidelines?.get(tool.name)), namespace: namespace?.name };
+		});
+		return { tools: catalogTools, namespaces: [...namespaces.values()] };
+	};
+	return DISCOVERY_GLOBALS.map((name) => ({
+		name,
+		spread: true,
+		execute: (args) => {
+			catalog ??= buildCatalog();
+			return discover(catalog, name, args as unknown[]);
 		},
-		{
-			name: "describeTool",
-			spread: true,
-			execute: (args) => {
-				const [name] = args as unknown[];
-				if (typeof name !== "string") throw new Error("describeTool() expects a tool name");
-				const tool = tools.find(
-					(candidate) => candidate.name === name || toCodemodeIdentifier(candidate.name) === name,
-				);
-				return tool ? samples.get(tool.name) : undefined;
-			},
-		},
-		{
-			name: "describeNamespace",
-			spread: true,
-			execute: (args) => {
-				const [name] = args as unknown[];
-				if (typeof name !== "string") throw new Error("describeNamespace() expects a namespace name");
-				let namespace: ToolNamespace | undefined;
-				const names: string[] = [];
-				for (const tool of tools) {
-					const toolNamespace = options.getToolNamespace?.(tool.name);
-					if (!toolNamespace || !isNamespaceName(toolNamespace, name)) continue;
-					namespace ??= toolNamespace;
-					names.push(toCodemodeIdentifier(tool.name));
-				}
-				if (!namespace) return undefined;
-				return {
-					name: namespace.name,
-					...(namespace.description ? { description: namespace.description } : {}),
-					...(namespace.instructions ? { instructions: namespace.instructions } : {}),
-					tools: names,
-				};
-			},
-		},
-	];
+	}));
 }
 
 /**
@@ -742,6 +727,7 @@ function createDiscoveryGlobals(
 function createModelGlobals(
 	models: CodemodeModelRuntime,
 	toolCallId: string,
+	sessionId: string | undefined,
 	calls: CodemodeNestedCall[],
 	publish: () => void,
 	addUsage: (usage: Usage) => void,
@@ -831,20 +817,26 @@ function createModelGlobals(
 		},
 		"models.classify": (args, { signal }) =>
 			runModelCall("models.classify", "classifier", args as unknown[], checkClassifierContext, (resolved, context) =>
-				models.classify(resolved, context, { signal }),
+				models.classify(resolved, context, { signal, ...(sessionId ? { sessionId } : {}) }),
 			),
-		"models.generateImages": (args, { signal }) =>
-			runModelCall(
+		"models.generateImages": (args, { signal }) => {
+			const [, , rawOptions] = args as unknown[];
+			return runModelCall(
 				"models.generateImages",
 				"image",
 				args as unknown[],
-				checkImagesContext,
-				async (resolved, context) => {
-					const result = await models.generateImages(resolved, context, { signal });
+				(context) => ({ context: checkImagesContext(context), options: checkImagesOptions(rawOptions) }),
+				async (resolved, { context, options }) => {
+					const result = await models.generateImages(resolved, context, {
+						...options,
+						signal,
+						...(sessionId ? { sessionId } : {}),
+					});
 					addGeneratedImages(result.output.filter((block) => block.type === "image").length);
 					return result;
 				},
-			),
+			);
+		},
 	};
 	return Object.entries(implementations).map(([name, execute]) => ({ name, spread: true, execute }));
 }

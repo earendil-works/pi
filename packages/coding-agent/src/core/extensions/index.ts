@@ -31,6 +31,7 @@ export type {
 	AgentToolResult,
 	AgentToolUpdateCallback,
 	AppendEntryHandler,
+	AppendUsageHandler,
 	// App keybindings (for custom editors)
 	AppKeybinding,
 	AutocompleteProviderFactory,
@@ -109,12 +110,16 @@ export type {
 	InputEvent,
 	InputEventResult,
 	InputSource,
+	KeybindingHints,
 	KeybindingsManager,
 	LoadExtensionsResult,
 	LsToolCallEvent,
 	LsToolResultEvent,
+	MarkdownMessageType,
 	MarkdownTransformContext,
 	MarkdownTransformer,
+	MarkdownTransformerOptions,
+	MarkdownTransformerRegistration,
 	McpServersChangeEvent,
 	// Events - Message
 	MessageEndEvent,
@@ -201,6 +206,7 @@ export type {
 	UIPromptEndEvent,
 	UIPromptKind,
 	UIPromptStartEvent,
+	UsageRecord,
 	// Events - User Bash
 	UserBashEvent,
 	UserBashEventResult,

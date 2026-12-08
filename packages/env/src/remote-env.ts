@@ -2,13 +2,14 @@ import { randomUUID } from "node:crypto";
 import { type PlatformPath, posix, win32 } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath } from "node:url";
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import {
 	type BinaryReader,
 	type DirReader,
 	type ExecutionEnv,
 	ExecutionError,
 	err,
+	type FileChange,
 	FileError,
 	type FileInfo,
 	type FileKind,
@@ -25,7 +26,6 @@ import {
 	StreamDecoder,
 	type TextLine,
 	type TextLineReader,
-	type WatchChange,
 	type WatchTarget,
 } from "@earendil-works/pi-durable/env";
 import { type Connection, type Json, nodePlatform, RemoteError, type RemoteInfo } from "./connection.ts";
@@ -310,30 +310,28 @@ class RemoteTextLineReader implements TextLineReader {
 		if (aborted) return aborted;
 		if (this.#closed) return err(new FileError("invalid", "Text line reader is closed", path));
 		try {
-			while (true) {
-				const newline = this.#buffered.indexOf("\n");
-				if (newline !== -1) {
-					const text = this.#buffered.slice(0, newline);
-					this.#buffered = this.#buffered.slice(newline + 1);
-					return ok({ text, terminated: true });
-				}
-				if (this.#ended) {
-					if (this.#buffered.length === 0) return ok(undefined);
-					const text = this.#buffered;
-					this.#buffered = "";
-					return ok({ text, terminated: false });
-				}
+			let newline = this.#buffered.indexOf("\n");
+			while (newline === -1 && !this.#ended) {
 				const bytes = await this.#handle.pread(this.#offset, LINE_CHUNK);
 				const afterReadAbort = abortResult<TextLine | undefined>(context.abortSignal, path);
 				if (afterReadAbort) return afterReadAbort;
 				this.#offset += bytes.length;
-				if (bytes.length === 0) {
-					this.#buffered += this.#decoder.decode();
-					this.#ended = true;
-				} else {
-					this.#buffered += this.#decoder.decode(bytes);
-				}
+				this.#ended = bytes.length === 0;
+				const text = this.#ended ? this.#decoder.decode() : this.#decoder.decode(bytes);
+				// Only the new text is scanned, so a line longer than one read is not rescanned per read.
+				const found = text.indexOf("\n");
+				if (found !== -1) newline = this.#buffered.length + found;
+				this.#buffered += text;
 			}
+			if (newline !== -1) {
+				const text = this.#buffered.slice(0, newline);
+				this.#buffered = this.#buffered.slice(newline + 1);
+				return ok({ text, terminated: true });
+			}
+			if (this.#buffered.length === 0) return ok(undefined);
+			const text = this.#buffered;
+			this.#buffered = "";
+			return ok({ text, terminated: false });
 		} catch (error) {
 			return err(toFileError(error, path));
 		}
@@ -370,9 +368,12 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 		this.#watchOptions = options.watch ?? {};
 	}
 
-	/** Node's `resolvePath` on the remote system, with its home directory and working directories. */
-	async #resolve(path: string): Promise<string> {
-		const info = await this.connection.info();
+	/**
+	 * Node's `resolvePath` on the remote system, with its home directory and working directories. It connects first;
+	 * aborting `signal` stops waiting for that.
+	 */
+	async #resolve(path: string, signal: AbortSignal | undefined): Promise<string> {
+		const info = await this.connection.info(signal);
 		const windows = nodePlatform(info).platform === "win32";
 		const paths = windows ? win32 : posix;
 		let normalized = path;
@@ -409,7 +410,7 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 	): Promise<Result<T, FileError>> {
 		let resolved: string;
 		try {
-			resolved = await this.#resolve(path);
+			resolved = await this.#resolve(path, context.abortSignal);
 		} catch (error) {
 			return err(toFileError(error, path));
 		}
@@ -432,9 +433,9 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 		return { handle: new Handle(this, reply.json.handle as number, reply.session, resolved), json: reply.json };
 	}
 
-	async absolutePath(path: string, _context: Context): Promise<Result<string, FileError>> {
+	async absolutePath(path: string, context: Context): Promise<Result<string, FileError>> {
 		try {
-			return ok(await this.#resolve(path));
+			return ok(await this.#resolve(path, context.abortSignal));
 		} catch (error) {
 			return err(toFileError(error, path));
 		}
@@ -661,12 +662,32 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 		);
 	}
 
+	/** Through the daemon; `not_supported` with a daemon released before `flushDir`. */
+	flushDir(path: string, context: Context): Promise<Result<void, FileError>> {
+		return this.#fileOp(
+			path,
+			context,
+			async (resolved) => {
+				// Inside `#fileOp`: an abort or a failed connection while asking is a `FileError` too.
+				if (!(await this.connection.info(context.abortSignal)).features?.includes("fsyncdir")) {
+					throw new FileError(
+						"not_supported",
+						"The pi-env daemon does not flush directories; update it",
+						resolved,
+					);
+				}
+				await this.connection.request("fsyncdir", { path: resolved });
+			},
+			"both",
+		);
+	}
+
 	async renameFile(sourcePath: string, destinationPath: string, context: Context): Promise<Result<void, FileError>> {
 		let source: string;
 		let destination: string;
 		try {
-			source = await this.#resolve(sourcePath);
-			destination = await this.#resolve(destinationPath);
+			source = await this.#resolve(sourcePath, context.abortSignal);
+			destination = await this.#resolve(destinationPath, context.abortSignal);
 		} catch (error) {
 			return err(toFileError(error, sourcePath));
 		}
@@ -701,8 +722,9 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 			} finally {
 				await handle.close();
 			}
-			// Node's `readdir` fails on any entry it cannot lstat. libuv sorts names by their bytes on POSIX; on Windows it
-			// keeps the file system's order, which the daemon reports.
+			// Like `NodeExecutionEnv.listDir`, leave out entries removed between enumeration and lstat; any other entry error
+			// fails the listing. libuv sorts names by their bytes on POSIX; on Windows it keeps the file system's order, which
+			// the daemon reports.
 			const paths = await remotePath(this.connection);
 			if (paths === posix) {
 				const key = (entry: RemoteDirEntry) => Buffer.from(entry.raw ?? Buffer.from(entry.name, "utf8"));
@@ -712,7 +734,10 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 			for (const entry of entries) {
 				if (context.abortSignal?.aborted) throw new FileError("aborted", "aborted", resolved);
 				const entryPath = paths.resolve(resolved, entry.name);
-				if (entry.error !== undefined) throw toFileError(new RemoteError(entry.error), entryPath);
+				if (entry.error !== undefined) {
+					if (entry.error.code === "ENOENT") continue;
+					throw toFileError(new RemoteError(entry.error), entryPath);
+				}
 				const info = toInfo(entryPath, entry.info!, paths);
 				if (info.ok) infos.push(info.value);
 			}
@@ -728,7 +753,7 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 	): Promise<Result<FileListing, FileError>> {
 		let resolved: string;
 		try {
-			resolved = await this.#resolve(path);
+			resolved = await this.#resolve(path, context.abortSignal);
 		} catch (error) {
 			return err(toFileError(error, path));
 		}
@@ -793,7 +818,7 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 		const aborted = abortResult<string>(context.abortSignal);
 		if (aborted) return aborted;
 		try {
-			const { tmpdir } = await this.connection.info();
+			const { tmpdir } = await this.connection.info(context.abortSignal);
 			const paths = await remotePath(this.connection);
 			const { json } = await this.connection.request("mkdtemp", { path: paths.join(tmpdir, prefix ?? "tmp-") });
 			return ok(json.path as string);
@@ -826,21 +851,21 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 
 	async watch(
 		targets: readonly WatchTarget[],
-		onChange: (change: WatchChange) => void,
+		onChange: (change: FileChange) => void,
 		context: Context,
 	): Promise<Result<FileWatcher, FileError>> {
 		const aborted = abortResult<FileWatcher>(context.abortSignal);
 		if (aborted) return aborted;
 		try {
 			const resolved = await Promise.all(
-				targets.map(async (target) => ({ ...target, path: await this.#resolve(target.path) })),
+				targets.map(async (target) => ({ ...target, path: await this.#resolve(target.path, context.abortSignal) })),
 			);
 			const afterResolve = abortResult<FileWatcher>(context.abortSignal);
 			if (afterResolve) return afterResolve;
 			const watcher = await RemoteWatcher.open(this.connection, resolved, onChange, this.#watchOptions);
 			const afterOpen = abortResult<FileWatcher>(context.abortSignal);
 			if (afterOpen) {
-				await watcher.close(context);
+				await watcher.stop(context);
 				return afterOpen;
 			}
 			return ok(watcher);
@@ -866,13 +891,6 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 			}
 		}
 		const inheritEnv = options?.inheritEnv ?? true;
-		let cwd: string;
-		try {
-			cwd = options?.cwd ? await this.#resolve(options.cwd) : this.cwd;
-		} catch (error) {
-			return err(new ExecutionError("unknown", error instanceof Error ? error.message : String(error)));
-		}
-		if (signal?.aborted) return err(new ExecutionError("aborted", "aborted"));
 		const env: Record<string, string> = {};
 		for (const [key, value] of Object.entries(
 			inheritEnv ? { ...this.#shellEnv, ...options?.env } : { ...options?.env },
@@ -880,12 +898,33 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 			if (value !== undefined) env[key.toWellFormed()] = value;
 		}
 		let callbackError: ExecutionError | undefined;
+		let timedOut = false;
 		let settled = false;
 		let running: number | undefined;
 		const controller = new AbortController();
 		const onAbort = () => controller.abort();
 		signal?.addEventListener("abort", onAbort, { once: true });
+		// The daemon enforces the timeout once it runs the command. This timer also covers starting the connection and a
+		// daemon that stopped answering (a rebooting host), so the call ends on time whatever the remote host does.
+		const timer =
+			timeout === undefined
+				? undefined
+				: setTimeout(() => {
+						if (controller.signal.aborted) return;
+						timedOut = true;
+						controller.abort();
+					}, timeout * 1000);
+		const stopped = () =>
+			timedOut ? new ExecutionError("timeout", `timeout:${timeout}`) : new ExecutionError("aborted", "aborted");
 		try {
+			let cwd: string;
+			try {
+				cwd = options?.cwd ? await this.#resolve(options.cwd, controller.signal) : this.cwd;
+			} catch (error) {
+				if (controller.signal.aborted) return err(stopped());
+				return err(new ExecutionError("unknown", error instanceof Error ? error.message : String(error)));
+			}
+			if (controller.signal.aborted) return err(stopped());
 			const { json } = await this.connection.request(
 				"exec",
 				{
@@ -934,7 +973,7 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 				error.code === "timeout"
 					? new ExecutionError("timeout", `timeout:${timeout}`)
 					: error.code === "aborted"
-						? new ExecutionError("aborted", "aborted")
+						? stopped()
 						: error.code === "shell_unavailable" || error.code === "spawn_error"
 							? new ExecutionError(error.code, error.message)
 							: new ExecutionError("unknown", error.message);
@@ -942,6 +981,7 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 			return err(failure);
 		} finally {
 			settled = true;
+			clearTimeout(timer);
 			signal?.removeEventListener("abort", onAbort);
 			if (running !== undefined) this.#running.delete(running);
 		}

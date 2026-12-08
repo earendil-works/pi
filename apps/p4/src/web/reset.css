@@ -1,0 +1,41 @@
+/*
+ * The page's reset: box sizing, the canvas and the text in the brand's tokens, the root filling the window, and Base
+ * UI's scrollbar hiding (page.tsx turns off Base UI's inline `<style>` for it, which the CSP blocks).
+ */
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html {
+	min-width: 20rem;
+	height: 100%;
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+	background: var(--semantic-color-background-canvas);
+}
+
+body {
+	height: 100%;
+	margin: 0;
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+/* Portals render outside the root, which isolates its stacking context. */
+#root {
+	height: 100%;
+	isolation: isolate;
+}
+
+/* Copied from Base UI's CSPProvider docs: hides the native scrollbar of scroll area viewports and select popups. */
+.base-ui-disable-scrollbar {
+	scrollbar-width: none;
+}
+
+.base-ui-disable-scrollbar::-webkit-scrollbar {
+	display: none;
+}

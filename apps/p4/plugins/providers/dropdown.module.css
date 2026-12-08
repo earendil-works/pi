@@ -1,0 +1,143 @@
+/*
+ * The model picker's dropdowns in Ramiz's look (p3's max-roam), over Elanor's `SearchableDropdown` and `Dropdown` parts
+ * (`dropdown.tsx`, `searchable-dropdown.tsx`). Unlayered, as every plugin's module: these rules win over Elanor's.
+ */
+
+/*
+ * The popup is on a surface with a border (Elanor's is the canvas's colour with a shadow, which the dark canvas
+ * swallows); the border is Elanor's stroke inside the popup's edge, in the border's colour. It is as wide as its
+ * trigger at least, but never narrower than a short label reads well in: a ghost trigger may be one word wide. It is no
+ * taller than some ten items; its list scrolls.
+ */
+.popup {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: min(max(var(--anchor-width), 12rem), var(--available-width));
+	max-block-size: min(20rem, var(--available-height));
+	outline-color: var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-surface);
+}
+
+/*
+ * The search. The input has the group's whole width and starts where the items' text does. The search icon (Elanor's,
+ * the group's first child) and the placeholder's text lie over the input's start while it is empty and go with the
+ * first character: the caret is where the icon was, not after it. Both are out of the flow, so they sit at the group's
+ * start, centred on its line; the text follows the icon.
+ */
+.inputGroup {
+	position: relative;
+	padding-block: var(--semantic-dimension-space-padding-medium);
+	padding-inline: calc(
+		var(--semantic-dimension-space-padding-x-small) +
+		var(--semantic-dimension-space-control-padding-inline-small)
+	);
+}
+
+.inputGroup > [aria-hidden="true"] {
+	position: absolute;
+	pointer-events: none;
+}
+
+.placeholder {
+	margin-inline-start: calc(var(--semantic-dimension-size-icon) + var(--semantic-dimension-space-control-gap-large));
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-primary);
+	letter-spacing: var(--semantic-typography-ui-primary-letter-spacing);
+	white-space: nowrap;
+}
+
+/* The search reads in the items' text style (Elanor's is smaller). */
+.input {
+	font: var(--semantic-typography-ui-primary);
+	letter-spacing: var(--semantic-typography-ui-primary-letter-spacing);
+}
+
+/* Only with a placeholder can the stylesheet tell an empty search from a filled one. */
+.inputGroup:has(input:not(:placeholder-shown)) > [aria-hidden="true"] {
+	display: none;
+}
+
+/* The input's own placeholder is the drawn one's text, for assistive technology: not shown twice. */
+.input::placeholder {
+	color: transparent;
+}
+
+.inputGroup:focus-within {
+	border-block-end-color: var(--semantic-color-border-secondary);
+}
+
+/* No results: said where the first item would be, in the items' text style and place, quieter. */
+.empty:not(:empty) {
+	padding-block: calc(
+		var(--semantic-dimension-space-padding-x-small) +
+		var(--semantic-dimension-space-control-padding-block-small)
+	);
+	padding-inline: calc(
+		var(--semantic-dimension-space-padding-x-small) +
+		var(--semantic-dimension-space-control-padding-inline-small)
+	);
+	font: var(--semantic-typography-ui-primary);
+}
+
+/* The list's scroll area takes the popup's remaining height; the list in it is as tall as its items. */
+.scroll {
+	flex: 0 1 auto;
+	min-block-size: 0;
+}
+
+.scrollContent {
+	padding: 0;
+}
+
+/* The items stand clear of the popup's edge, and of each other's highlight. */
+.list {
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	max-block-size: none;
+	overflow: visible;
+	padding: var(--semantic-dimension-space-padding-x-small);
+}
+
+/*
+ * On the popup's surface, Elanor's highlights (made for the canvas) would be darker than it in the dark scheme: the
+ * hover and selection of a fill on a surface instead.
+ */
+.item[data-highlighted] {
+	background: var(--semantic-color-background-fill-secondary-hover);
+}
+
+.item[data-selected] {
+	background: var(--semantic-color-background-fill-secondary-active);
+}
+
+/* A phone's touch targets: each item at least the page's minimum tall (page.md, "Phone and desktop"); the list's gap
+   keeps two items' areas apart. */
+@media (width < 48rem) {
+	.item {
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+}
+
+/* The selected item's check mark, at the end; every item keeps its room, so text does not move. */
+.check {
+	box-sizing: content-box;
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--semantic-dimension-size-x-small);
+	block-size: var(--semantic-dimension-size-x-small);
+	margin-inline-start: auto;
+	padding-inline-start: var(--semantic-dimension-space-control-gap-large);
+	color: var(--semantic-color-icon-primary);
+}
+
+.check > svg {
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.item:not([data-selected]) .check {
+	visibility: hidden;
+}

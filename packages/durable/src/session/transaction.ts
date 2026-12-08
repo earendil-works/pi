@@ -1,6 +1,14 @@
-import { type Context, copyJson, type Draft, type JsonValue } from "@earendil-works/chord";
-import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { type Change, type Op, type Prepared, type Tracker, track } from "@earendil-works/chord/delta";
+import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/chord/context";
+import {
+	type Change,
+	type Draft,
+	type Op,
+	type PendingOps,
+	type Prepared,
+	type Tracker,
+	track,
+} from "@earendil-works/chord/delta";
+import { copyJson, type JsonValue } from "@earendil-works/chord/json";
 import type { TelemetryCarrier } from "@earendil-works/pi-telemetry";
 import {
 	type AnyDocDefinition,
@@ -14,6 +22,9 @@ import {
 	resolveAddress,
 } from "../documents.ts";
 import { ReadAfterWrite } from "../errors.ts";
+import type { SettledSubmissionRecord } from "../harness/types.ts";
+import { checkIdentity } from "../ids.ts";
+import { deliverSignal, isSettled, type SignalResult, type SignalToken, SubmissionSettled } from "../signals.ts";
 import type {
 	ConversationDocFamilyToken,
 	ConversationDocToken,
@@ -24,6 +35,7 @@ import type {
 	Cursor,
 	DocumentAddress,
 	DocumentCommitChange,
+	DocumentContent,
 	DocumentCopySource,
 	DocumentCreate,
 	DocumentId,
@@ -41,6 +53,7 @@ import type {
 	StorageWrite,
 	SubmissionCreate,
 	SubmissionId,
+	SubmissionNotify,
 	SubmissionRecord,
 	SubmissionSettlement,
 	Task,
@@ -56,6 +69,7 @@ import type {
 } from "../types.ts";
 import { ROOT_CONVERSATION_ID } from "../types.ts";
 import { prepareForkDocumentCopies } from "./forks.ts";
+import { documentKey, incarnationKey, scopeKey, tableKeys } from "./keys.ts";
 
 type AnyTaskRecord = TaskRecord<JsonValue, JsonValue, JsonValue>;
 
@@ -63,8 +77,8 @@ type AnyTaskRecord = TaskRecord<JsonValue, JsonValue, JsonValue>;
 type SubmissionChange = SubmissionSettlement | { readonly status: "placed"; readonly entry: EntryId };
 
 /**
- * Complete record after applying one change. Placement turns a queued input `placed` and a queued write `done`; only a
- * placed input can be answered. A settled record stays.
+ * Complete record after applying one change. Placement turns a queued input `placed` and a queued write `done`; a
+ * continue is never queued, so never placed. Only a placed input or continue can be answered. A settled record stays.
  */
 function applySubmissionChange(current: SubmissionRecord, change: SubmissionChange): SubmissionRecord {
 	if (current.status === "done" || current.status === "unanswered") return current;
@@ -74,7 +88,7 @@ function applySubmissionChange(current: SubmissionRecord, change: SubmissionChan
 		return { ...current, status, entry: change.entry } as SubmissionRecord;
 	}
 	if (change.status === "done" && current.status !== "placed") {
-		throw new Error(`Submission ${current.id} is not a placed input`);
+		throw new Error(`Submission ${current.id} is not a placed input or continue`);
 	}
 	// Queued and placed records carry no answer, reason, or detail; an unanswered input keeps its entry.
 	return { ...current, ...change } as SubmissionRecord;
@@ -97,9 +111,31 @@ export type LoadedDocument = {
 	readonly tracker: Tracker<JsonObject>;
 };
 
+/**
+ * The changes of a cached incarnation that deferred commits adopted in memory and the Session has not stored yet
+ * (`CommitPersistence`), folded. The Session owns it; a commit that stores them takes them.
+ */
+export type HeldDocument = {
+	readonly loaded: LoadedDocument;
+	readonly pending: PendingOps;
+	/** Set when a held commit selected a base (`checkpointWhen`): their store writes the whole value. */
+	base: boolean;
+};
+
+/** What adoption publishes: to the Session's own observers, and the stored changes to `observeCommits()`. */
+export type AdoptedDocuments = {
+	/** This commit's own changes, as memory adopted them. */
+	readonly observed: readonly DocumentCommitChange[];
+	/** What Storage got: `observed`, unless the commit also stored held changes, which precede its own. */
+	readonly stored: readonly DocumentCommitChange[];
+};
+
 /** Session services used by a transaction while it holds the mutation line. */
 export interface TransactionHost {
+	/** Reads wait while their key has an unpublished writer (`GatedStorage`). */
 	readonly storage: Storage;
+	/** Wait while `key` has an unpublished writer; `undefined` when it has none. */
+	touch(key: string): Promise<void> | undefined;
 	/** Wall clock for task lifecycle times. */
 	now(): number;
 	/** Return the cached current incarnation without loading. */
@@ -117,6 +153,17 @@ export interface TransactionHost {
 	evict(addressId: string, recordId: DocumentId): void;
 	/** Stage writes that belong to every newly created or forked conversation, in its creating transaction. */
 	conversationCreated(tx: Transaction, record: ConversationRecord): Promise<void>;
+	/** The newest entry ID visible from a conversation, known from the Session's commits. */
+	latestEntryId(conversationId: ConversationId, context: Context): Promise<EntryId | undefined>;
+	/**
+	 * The current documents of a live task when the Session knows all of them (it created the task), else `undefined`.
+	 */
+	taskDocuments(taskId: TaskId): Iterable<DocumentRecord> | undefined;
+	/** The newest visible head marker of a conversation, known from the Session's commits. */
+	latestHeadMarker(
+		conversationId: ConversationId,
+		context: Context,
+	): Promise<(EntryRecord & { readonly head: EntryId }) | undefined>;
 }
 
 /** Committed and candidate state for one task touched by this transaction. */
@@ -169,11 +216,17 @@ type DocumentEntry = {
 
 /**
  * What one staged incarnation writes and publishes, decided once before Storage admission so adoption only applies it.
- * `record` is a `DocumentRecord` for an incarnation that is already committed and a `DocumentCreate` for a new one.
+ * `record` is a `DocumentCreate` for a new incarnation (kind `new`) and a `DocumentRecord` for one already committed.
  */
-type DocumentPlan = {
+type DocumentPlan = DocumentPlanFields &
+	(
+		| { readonly kind: "new"; readonly record: DocumentCreate }
+		| { readonly kind: "committed"; readonly record: DocumentRecord }
+	);
+
+/** What every `DocumentPlan` holds besides its incarnation's record. */
+type DocumentPlanFields = {
 	readonly addressId: string;
-	readonly record: DocumentCreate | DocumentRecord;
 	retire: boolean;
 	/** Creation, copy, or change content; absent when only retirement is written. */
 	content?: Extract<StorageWrite, { readonly type: "document.create" | "document.copy" | "document.change" }>;
@@ -188,6 +241,11 @@ type DocumentPlan = {
 	};
 	/** Resolved before Storage admission so adoption performs no reads. */
 	conversationId?: ConversationId;
+	/**
+	 * Set when this commit also stores held changes of the incarnation (`takeHeld()`): the operations its stored change
+	 * publishes, held first, and whether it has a change of its own to show the Session's observers.
+	 */
+	held?: { readonly ops: readonly Op[]; readonly observed: boolean };
 };
 
 /**
@@ -229,6 +287,24 @@ export class Transaction implements Tx {
 		this.#scope = scope;
 	}
 
+	/** Internal: the context of the commit this transaction belongs to. */
+	get context(): Context {
+		return this.#context;
+	}
+
+	/** Internal: whether a table write was staged, after which table reads throw `ReadAfterWrite`. */
+	get hasTableWrite(): boolean {
+		return this.#hasTableWrite;
+	}
+
+	/**
+	 * Internal: whether `tx` is a transaction of a commit of the Session behind `host`. A brand check, so a proxy or
+	 * another wrapper of a transaction is not one.
+	 */
+	static ownedBy(tx: Tx, host: TransactionHost): tx is Transaction {
+		return #host in tx && tx.#host === host;
+	}
+
 	// ─── Table reads ────────────────────────────────────────────────────────
 
 	conversation(id: ConversationId): Promise<ConversationRecord | undefined> {
@@ -261,16 +337,18 @@ export class Transaction implements Tx {
 	}
 
 	latestHeadMarker(conversationId: ConversationId) {
-		return this.#read("latestHeadMarker", () =>
-			this.#host.storage.findLatestHeadMarker(conversationId, undefined, this.#context),
-		);
+		return this.#read("latestHeadMarker", () => this.#host.latestHeadMarker(conversationId, this.#context));
+	}
+
+	latestEntryId(conversationId: ConversationId): Promise<EntryId | undefined> {
+		return this.#read("latestEntryId", () => this.#host.latestEntryId(conversationId, this.#context));
 	}
 
 	scanTasks(query: TaskQuery, limit: number, cursor?: Cursor) {
 		return this.#read("scanTasks", () => this.#host.storage.scanTasks(query, limit, cursor, this.#context));
 	}
 
-	/** Internal: committed submission record. */
+	/** Committed submission record. */
 	submission(id: SubmissionId): Promise<SubmissionRecord | undefined> {
 		return this.#read("submission", () => this.#host.storage.submission(id, this.#context));
 	}
@@ -453,6 +531,7 @@ export class Transaction implements Tx {
 	/** Create a raw submission record with a fresh ID; no admission rules apply. */
 	createSubmission(create: SubmissionCreate): Promise<SubmissionRecord> {
 		return this.#write(async () => {
+			if (create.requestId !== undefined) checkIdentity("Request ID", create.requestId);
 			await this.#requireConversation(create.conversationId);
 			this.#assertOpen();
 			const id = await this.#host.storage.mintId<SubmissionId>();
@@ -480,10 +559,30 @@ export class Transaction implements Tx {
 		this.#submissionChanges.push({ id, change: { status: "placed", entry } });
 	}
 
-	/** Internal: replace one task record completely. Tasks change their own state through their runtime. */
+	/** Deliver a signal to a task (spec suspendable §3.2): a read of the task, then a write of it when the key changes. */
+	signal<T>(taskId: TaskId, token: SignalToken<T>, key: string, value: T): Promise<SignalResult> {
+		return this.#read("signal", async () => {
+			const committed = await this.#committedTask(taskId);
+			// Read after the await: a delivery started alongside, in `Promise.all()`, may have staged the key since.
+			const record = this.#tasksById.get(taskId)?.write?.record ?? committed;
+			const delivered = deliverSignal(record, token, key, value, this.#host.now());
+			if (delivered.record !== undefined) this.setTask(delivered.record);
+			return delivered.result;
+		});
+	}
+
+	/**
+	 * Internal: replace one task record. Tasks change their own state through their runtime. A live replacement keeps the
+	 * memos an earlier write of this transaction staged, so no write erases another.
+	 */
 	setTask(value: AnyTaskRecord): void {
 		this.#assertOpen();
 		this.#hasTableWrite = true;
+		this.#stageTask(value);
+	}
+
+	/** Stage a task record over the transaction's candidate, also during assembly. */
+	#stageTask(value: AnyTaskRecord): void {
 		const task = this.#taskEntry(value.id);
 		const candidate = task.write?.record;
 		if (candidate?.state.status === "terminal") {
@@ -492,9 +591,14 @@ export class Transaction implements Tx {
 		if (candidate !== undefined && candidate.conversationId !== value.conversationId) {
 			throw new Error(`Task ${value.id} cannot change conversations`);
 		}
+		// A live replacement keeps the memos an earlier write staged, such as a signal delivered to a task whose own commit
+		// then changes its state: no write erases another.
+		const status = value.state.status;
+		const keeps = candidate?.memos !== undefined && status !== "terminal" && status !== "completing";
+		const composed = keeps ? ({ ...value, memos: { ...candidate.memos, ...value.memos } } as AnyTaskRecord) : value;
 		task.write = {
 			kind: task.write?.kind === "create" ? "create" : "replace",
-			record: copyJson(this.#stampTimes(value, candidate), TABLE_JSON_COPY_OPTIONS) as unknown as AnyTaskRecord,
+			record: copyJson(this.#stampTimes(composed, candidate), TABLE_JSON_COPY_OPTIONS) as unknown as AnyTaskRecord,
 		};
 	}
 
@@ -503,6 +607,13 @@ export class Transaction implements Tx {
 		const records: AnyTaskRecord[] = [];
 		for (const task of this.#tasksById.values()) if (task.write !== undefined) records.push(task.write.record);
 		return records;
+	}
+
+	/** Internal: IDs of the tasks this transaction creates. */
+	createdTaskIds(): TaskId[] {
+		const ids: TaskId[] = [];
+		for (const [id, task] of this.#tasksById) if (task.write?.kind === "create") ids.push(id);
+		return ids;
 	}
 
 	/** Internal: conversations this transaction created or forked so far. */
@@ -674,6 +785,8 @@ export class Transaction implements Tx {
 	}
 
 	async #findRetirement(entry: DocumentEntry): Promise<void> {
+		const gate = this.#host.touch(documentKey(entry.addressId));
+		if (gate !== undefined) await gate;
 		const record =
 			this.#host.cached(entry.addressId)?.record ??
 			(await this.#host.storage.findDocument(entry.address, "current", this.#context));
@@ -724,12 +837,122 @@ export class Transaction implements Tx {
 		this.#abortChanges();
 	}
 
-	/** Adopt every prepared change by pointer swap after Storage success and describe the publication. */
-	adopt(seq: Seq): DocumentCommitChange[] {
+	/**
+	 * Internal: what a deferred commit holds in memory instead of storing (`CommitPersistence`), each changed incarnation
+	 * with its operations and whether they selected a base; `undefined` when the commit must be stored. It may be held
+	 * only when every write changes an existing `latest`, `initial`-fork conversation document at its stored version.
+	 */
+	holdable(): { readonly loaded: LoadedDocument; readonly ops: readonly Op[]; readonly base: boolean }[] | undefined {
+		if (this.#writes.some((write) => write.type !== "document.change")) return undefined;
+		const held = [];
+		for (const plan of this.#plans) {
+			const { content, change } = plan;
+			if (content === undefined && !plan.retire) continue;
+			if (plan.retire || change?.loaded === undefined || content?.type !== "document.change") return undefined;
+			const { loaded, prepared, version } = change;
+			const record = loaded.record;
+			if (record.scope.kind !== "conversation" || record.history !== "latest" || record.fork !== "initial") {
+				return undefined;
+			}
+			// A migration stores a base at once.
+			if (loaded.storedVersion !== version) return undefined;
+			held.push({ loaded, ops: prepared.ops, base: content.content.kind === "base" });
+		}
+		return held;
+	}
+
+	/**
+	 * Internal: adopt a held commit (`holdable()`) in memory only. Trackers advance by pointer swap; stored versions and
+	 * delta counts stay, as nothing was stored. Returns its publication for the Session's own observers.
+	 */
+	adoptHeld(): DocumentCommitChange[] {
 		const publications: DocumentCommitChange[] = [];
 		for (const plan of this.#plans) {
-			const committed = "createdAt" in plan.record;
-			let record: DocumentRecord = committed ? (plan.record as DocumentRecord) : { ...plan.record, createdAt: seq };
+			// Every plan of a held commit changes or reads a loaded incarnation (`holdable()`).
+			const { tracker, prepared, version, loaded } = plan.change!;
+			if (prepared.ops.length === 0) {
+				prepared.abort();
+				continue;
+			}
+			tracker.adopt(prepared);
+			const record = loaded!.record;
+			const conversationId = plan.conversationId;
+			publications.push({
+				type: "document",
+				kind: "change",
+				record,
+				conversationId,
+				version,
+				value: prepared.value,
+				ops: prepared.ops,
+			});
+		}
+		return publications;
+	}
+
+	/**
+	 * Internal: store the held changes of every incarnation this commit reads or writes in front of its own, so a stored
+	 * document never misses an operation its later ones build on. Called right before Storage admission, after every
+	 * fallible step, because it empties the holds: a failure earlier keeps them. Returns the holds it took.
+	 */
+	takeHeld<H extends HeldDocument>(held: (id: DocumentId) => H | undefined): H[] {
+		const taken: H[] = [];
+		for (const plan of this.#plans) {
+			// A new incarnation holds nothing yet.
+			if (plan.kind === "new") continue;
+			const hold = held(plan.record.id);
+			if (hold === undefined) continue;
+			taken.push(hold);
+			const own = plan.content?.type === "document.change" ? plan.content : undefined;
+			const change = plan.change;
+			const value = change?.prepared.value ?? hold.loaded.tracker.value;
+			const stored = storeHeld(hold, change?.prepared.ops ?? EMPTY_OPERATIONS, value, hold.loaded.valueVersion);
+			// A base this commit selected or must write covers what was held.
+			const content = own?.content.kind === "base" ? own.content : stored.content;
+			const write = { type: "document.change", id: plan.record.id, content } as const;
+			if (own !== undefined) this.#writes[this.#writes.indexOf(own)] = write;
+			else this.#insertBeforeRetirement(write);
+			if (!plan.retire) plan.held = { ops: stored.ops, observed: own !== undefined };
+			plan.content = write;
+			// Held documents are conversation documents; one this commit only read has no owner resolved yet.
+			if (plan.record.scope.kind === "conversation") plan.conversationId = plan.record.scope.conversationId;
+		}
+		return taken;
+	}
+
+	/**
+	 * Internal: the keys this commit writes, once settled (and after `takeHeld()`), for the Session's unpublished write
+	 * set: its table records, and the address and incarnation of every document it creates, changes, or retires, with
+	 * the scope of every incarnation it creates or retires.
+	 */
+	writeKeys(): string[] {
+		const keys: string[] = [];
+		tableKeys(this.#writes, keys);
+		for (const plan of this.#plans) {
+			if (plan.content === undefined && !plan.retire) continue;
+			keys.push(documentKey(plan.addressId), incarnationKey(plan.record.id));
+			if (plan.retire || plan.kind === "new") keys.push(scopeKey(plan.record.scope));
+		}
+		return keys;
+	}
+
+	/** Stage a content write for an incarnation, before its retirement when it retires. */
+	#insertBeforeRetirement(write: Extract<StorageWrite, { readonly type: "document.change" }>): void {
+		const at = this.#writes.findIndex(
+			(candidate) => candidate.type === "document.retire" && candidate.id === write.id,
+		);
+		if (at < 0) this.#writes.push(write);
+		else this.#writes.splice(at, 0, write);
+	}
+
+	/** Adopt every prepared change by pointer swap after Storage success and describe the publication. */
+	adopt(seq: Seq): AdoptedDocuments {
+		const publications: DocumentCommitChange[] = [];
+		// Only when the commit stored held changes: then what Storage got differs from what memory adopted.
+		let stored: DocumentCommitChange[] | undefined;
+		for (const plan of this.#plans) {
+			const committed = plan.kind === "committed";
+			let record: DocumentRecord = plan.kind === "committed" ? plan.record : { ...plan.record, createdAt: seq };
 			if (plan.retire) record = { ...record, retiredAt: seq };
 			const change = plan.change;
 			if (change !== undefined) {
@@ -754,31 +977,25 @@ export class Transaction implements Tx {
 					});
 				}
 			}
-			const conversationId = plan.conversationId;
-			if (plan.retire) {
-				if (committed) this.#host.evict(plan.addressId, record.id);
-				const retired = { version: undefined, value: null, ops: EMPTY_OPERATIONS };
-				publications.push({ type: "document", record, conversationId, ...retired });
-			} else if (plan.content?.type === "document.copy") {
-				publications.push({
-					type: "document.copy",
-					record,
-					conversationId: conversationId!,
-					source: plan.content.source,
-				});
-			} else if (change !== undefined && publishes(plan)) {
-				const ops = change.loaded === undefined ? EMPTY_OPERATIONS : change.prepared.ops;
-				publications.push({
-					type: "document",
-					record,
-					conversationId,
-					version: change.version,
-					value: change.prepared.value,
-					ops,
-				});
+			if (plan.retire && committed) this.#host.evict(plan.addressId, record.id);
+			const publication = describe(plan, record);
+			if (publication === undefined) continue;
+			const held = plan.held;
+			if (held === undefined) {
+				publications.push(publication);
+				stored?.push(publication);
+				continue;
 			}
+			stored ??= [...publications];
+			if (held.observed) publications.push(publication);
+			// Only a document change of a loaded incarnation carries held operations; a retirement is published alone.
+			stored.push(
+				publication.type === "document" && publication.kind === "change"
+					? { ...publication, ops: held.ops }
+					: publication,
+			);
 		}
-		return publications;
+		return { observed: publications, stored: stored ?? publications };
 	}
 
 	async #assemble(): Promise<StorageWrite[]> {
@@ -813,8 +1030,21 @@ export class Transaction implements Tx {
 				plan.retire = true;
 				retiring.add(plan.record.id);
 			}
+			const retire = (record: DocumentRecord): void => {
+				if (retiring.has(record.id)) return;
+				plans.push({ kind: "committed", addressId: addressId(record), record, retire: true });
+				retiring.add(record.id);
+			};
 			for (const taskId of terminalTaskIds) {
 				if (this.#tasksById.get(taskId)?.write?.kind === "create") continue;
+				// The Session knows the documents of the tasks it created; any other task's are scanned.
+				const gate = this.#host.touch(scopeKey({ kind: "task", taskId }));
+				if (gate !== undefined) await gate;
+				const known = this.#host.taskDocuments(taskId);
+				if (known !== undefined) {
+					for (const record of known) retire(record);
+					continue;
+				}
 				let cursor: Cursor | undefined;
 				do {
 					const page = await storage.scanDocuments(
@@ -823,11 +1053,7 @@ export class Transaction implements Tx {
 						cursor,
 						this.#context,
 					);
-					for (const record of page.items) {
-						if (retiring.has(record.id)) continue;
-						plans.push({ addressId: addressId(record), record, retire: true });
-						retiring.add(record.id);
-					}
+					for (const record of page.items) retire(record);
 					cursor = page.next;
 				} while (cursor !== undefined);
 			}
@@ -847,12 +1073,17 @@ export class Transaction implements Tx {
 			plan.conversationId = task.publicationConversationId;
 		}
 
+		// Created settled, or settled by a change: each one with `notify` signals its task (spec suspendable §4.5).
+		const settling = [...this.#submissions.values()].filter(isSettled);
 		for (const { id, change } of this.#submissionChanges) {
 			const current = this.#submissions.get(id) ?? (await storage.submission(id, this.#context));
 			if (current === undefined) throw new Error(`Submission ${id} does not exist`);
 			const next = applySubmissionChange(current, change);
-			if (next !== current) this.#submissions.set(id, next);
+			if (next === current) continue;
+			this.#submissions.set(id, next);
+			if (isSettled(next)) settling.push(next);
 		}
+		for (const record of settling) if (record.notify !== undefined) await this.#notify(record, record.notify);
 
 		const writes = this.#writes;
 		for (const value of this.#submissions.values()) writes.push({ type: "submission", value });
@@ -876,6 +1107,17 @@ export class Transaction implements Tx {
 	}
 
 	// ─── Helpers ────────────────────────────────────────────────────────────
+
+	/**
+	 * Deliver `SubmissionSettled` for a submission this commit settles, against the transaction's latest candidate of the
+	 * task; a delivery the task refuses changes nothing and fails nothing.
+	 */
+	async #notify(record: SettledSubmissionRecord, notify: SubmissionNotify): Promise<void> {
+		const committed = await this.#committedTask(notify.taskId);
+		const target = this.#tasksById.get(notify.taskId)?.write?.record ?? committed;
+		const delivered = deliverSignal(target, SubmissionSettled, notify.key, record, this.#host.now());
+		if (delivered.record !== undefined) this.#stageTask(delivered.record);
+	}
 
 	/**
 	 * New owned work needs a live owner, judged on the owner's final candidate: not `completing`, terminal, or
@@ -950,7 +1192,7 @@ export class Transaction implements Tx {
 	#read<T>(method: string, read: () => Promise<T>): Promise<T> {
 		try {
 			this.#assertOpen();
-			if (this.#hasTableWrite) throw new ReadAfterWrite(method);
+			if (this.#hasTableWrite) throw new ReadAfterWrite(`Tx.${method}()`);
 			return this.#track(read());
 		} catch (error) {
 			return Promise.reject(error);
@@ -1024,6 +1266,7 @@ function planDocument(document: DocumentEntry): DocumentPlan | undefined {
 			const content = { version, kind: "base", value: prepared.value } as const;
 			return {
 				...plan,
+				kind: "new",
 				record,
 				content: { type: "document.create", record, content },
 				change: { tracker, prepared, version },
@@ -1032,11 +1275,12 @@ function planDocument(document: DocumentEntry): DocumentPlan | undefined {
 		case "fork-copy":
 			return {
 				...plan,
+				kind: "new",
 				record: target.record,
 				content: { type: "document.copy", record: target.record, source: target.source },
 			};
 		case "retire-only":
-			return { ...plan, record: target.record };
+			return { ...plan, kind: "committed", record: target.record };
 		case "loaded": {
 			const loaded = target.document;
 			const definition = document.definition!;
@@ -1057,9 +1301,54 @@ function planDocument(document: DocumentEntry): DocumentPlan | undefined {
 				loaded,
 				definition,
 			};
-			return { ...plan, record: loaded.record, change, ...(content === undefined ? {} : { content }) };
+			return {
+				...plan,
+				kind: "committed",
+				record: loaded.record,
+				change,
+				...(content === undefined ? {} : { content }),
+			};
 		}
 	}
+}
+
+/** The publication of one adopted plan, if it publishes (`publishes()`), with `record` as committed. */
+function describe(plan: DocumentPlan, record: DocumentRecord): DocumentCommitChange | undefined {
+	const conversationId = plan.conversationId;
+	if (plan.retire) return { type: "document", kind: "retire", record, conversationId };
+	if (plan.content?.type === "document.copy") {
+		return { type: "document.copy", record, conversationId: conversationId!, source: plan.content.source };
+	}
+	const change = plan.change;
+	if (change === undefined || !publishes(plan)) return undefined;
+	const ops = change.loaded === undefined ? EMPTY_OPERATIONS : change.prepared.ops;
+	return {
+		type: "document",
+		kind: "change",
+		record,
+		conversationId,
+		version: change.version,
+		value: change.prepared.value,
+		ops,
+	};
+}
+
+/**
+ * Take a hold's changes after `ops`, a commit's own on top of them, as one stored content for an incarnation now at
+ * `value`, and the operations a reader of the stored state applies to reach it: the folded ones, or a root replacement
+ * after the queue overflowed, which stores a base, as does a hold whose commits selected one.
+ */
+export function storeHeld(
+	hold: HeldDocument,
+	ops: readonly Op[],
+	value: JsonObject,
+	version: number,
+): { readonly content: DocumentContent; readonly ops: readonly Op[] } {
+	hold.pending.push(ops);
+	const taken = hold.pending.take();
+	if (taken.kind === "replace") return { content: { version, kind: "base", value }, ops: [["r", value]] };
+	if (hold.base) return { content: { version, kind: "base", value }, ops: taken.ops };
+	return { content: { version, kind: "delta", ops: taken.ops }, ops: taken.ops };
 }
 
 /**

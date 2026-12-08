@@ -1,10 +1,12 @@
 export {
 	DEFAULT_INPUT_SCHEMA_MAX_CHARS,
+	describeToolOutput,
 	type RenderDeclarationsOptions,
 	renderDeclarations,
 	renderToolOutputType,
 	renderToolSample,
 	renderToolSignature,
+	resolveSchemaRef,
 	schemaToType,
 } from "./declarations.ts";
 export { toCodemodeIdentifier } from "./identifier.ts";

@@ -1,0 +1,152 @@
+// The page's frame, the chrome's `PageRoot` (target §21 "The chrome"): what the page shows comes from the page host,
+// asked once (`usePageView`), so the frame knows the view's area before the view renders; `PageView` renders it. Around
+// it the top bar (the desktop's or the phone's, by the viewport), or for a whole-page view (`area: "page"`) only the
+// corner button no view can hide. The view keeps one place in the tree whatever the frame shows around it, so it keeps
+// its state. The document stays at the window's height and the main area below the bar scrolls (frame.module.css): its
+// position is kept per history entry, and it takes the focus where the page arrives with nothing focused
+// (`entry-scroll.ts`). `/me` and an unknown path are the chrome's own; home without an app says there is nothing yet.
+// The page's holds (`pageHold`) render here, outside every view, for the page's life.
+
+import { EmptyState, Layout } from "@earendil-works/elanor-react";
+import {
+	Components,
+	PageHolds,
+	type PageShown,
+	PageView,
+	useMessages,
+	useNarrowViewport,
+	usePageView,
+	useRegistry,
+	useRoute,
+} from "@earendil-works/p4/v1/web";
+import { useLayoutEffect, useRef, useState } from "react";
+import { crumbsOf } from "./breadcrumb.tsx";
+import { DesktopCorner, PhoneCorner } from "./corner-button.tsx";
+import { useEntryScroll } from "./entry-scroll.ts";
+import styles from "./frame.module.css";
+import { HoldBoundary } from "./hold-boundary.tsx";
+import { MePage } from "./me-page.tsx";
+import { messages } from "./messages.ts";
+import { PhoneBar } from "./phone-bar.tsx";
+import { usePluginsChip } from "./plugins-chip.tsx";
+import { TopBar } from "./top-bar.tsx";
+import { SlotProvider, useSlotFilled } from "./top-bar-slot.tsx";
+import { ViewBoundary } from "./view-boundary.tsx";
+import { useViewMenu } from "./view-menu.tsx";
+
+/** The frame: the page's holds, the slot for the top view's controls, the chrome and the view. */
+export function Frame() {
+	const holds = useRegistry(PageHolds) ?? [];
+	const [slot, setSlot] = useState<HTMLElement | null>(null);
+	// The document as wide as the window, however narrow (frame.module.css's `.document`). Kept when the frame goes: at an
+	// apply of the chrome the main area's position is taken after this frame's effects end, and a wider document would
+	// rewrap the content first (the frame mounted next puts its own on); with the chrome gone, so is its style sheet.
+	useLayoutEffect(() => document.documentElement.classList.add(styles.document), []);
+	return (
+		<SlotProvider target={slot}>
+			{holds.map(({ key, plugin, Hold }) => (
+				<HoldBoundary Hold={Hold} key={key} plugin={plugin} />
+			))}
+			<Chrome onSlot={setSlot} />
+		</SlotProvider>
+	);
+}
+
+/** The chrome around the page's view. */
+function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => void }) {
+	const { t } = useMessages(messages);
+	const page = usePageView();
+	const narrow = useNarrowViewport();
+	const crumbs = crumbsOf(page);
+	const menu = useViewMenu(page);
+	const chip = usePluginsChip();
+	const slot = useSlotFilled();
+	const route = useRoute();
+	const components = useRegistry(Components);
+	const main = useRef<HTMLElement>(null);
+	const whole = page.kind === "target" && page.area === "page";
+	useEntryScroll(main, page.kind === "loading" ? "loading" : whole ? "page" : "main");
+	const home = page.kind === "nothing" || (page.kind === "app" && page.target === undefined);
+	const bar = narrow ? (
+		<PhoneBar
+			chip={chip}
+			crumbs={crumbs}
+			home={home}
+			menu={menu}
+			onSlot={onSlot}
+			page={page}
+			slot={slot}
+			shown={shownView(page)}
+		/>
+	) : (
+		<TopBar chip={chip} crumbs={crumbs} home={home} menu={menu} page={page} />
+	);
+	return (
+		<Layout.Root className={styles.frame} data-area={whole ? "page" : "main"} data-frame={page.kind}>
+			{whole ? null : bar}
+			<Layout.Main className={styles.main} ref={main}>
+				<ViewBoundary code={[route, codeOf(page), components]} details={t("details")} title={t("stopped")}>
+					<Shown page={page} />
+				</ViewBoundary>
+			</Layout.Main>
+			{whole ? (
+				narrow ? (
+					<PhoneCorner crumbs={crumbs} menu={menu} page={page} />
+				) : (
+					<DesktopCorner crumbs={crumbs} menu={menu} page={page} />
+				)
+			) : null}
+		</Layout.Root>
+	);
+}
+
+/** What the main area shows for `page`: `/me`, a note, or the page host's rendering. */
+function Shown({ page }: { readonly page: PageShown }) {
+	switch (page.kind) {
+		case "me":
+			return <MePage />;
+		case "unknown":
+			return <Note text="notFound" />;
+		case "nothing":
+			return <Note text="nothingToShow" />;
+		default:
+			return <PageView page={page} />;
+	}
+}
+
+/** The view or app `page` shows by id (an app's tagged apart); none while it shows none (Settings, loading, denied). */
+function shownView(page: PageShown): string | undefined {
+	switch (page.kind) {
+		case "app":
+			return `app:${page.app.app}`;
+		case "target":
+			return page.face.kind === "view" ? page.face.view : undefined;
+		case "me":
+		case "unknown":
+		case "loading":
+		case "denied":
+		case "nothing":
+			return undefined;
+	}
+}
+
+/** What renders `page`'s view: a registry entry, new with an apply that changed it. */
+function codeOf(page: PageShown): unknown {
+	if (page.kind === "app") return page.app;
+	if (page.kind !== "target") return undefined;
+	return page.content.kind === "view" ? page.content.shown.entry : undefined;
+}
+
+/** A sentence the chrome says in the main area. */
+function Note({ text }: { readonly text: "notFound" | "nothingToShow" }) {
+	const { t } = useMessages(messages);
+	return (
+		<EmptyState.Root data-note={text}>
+			<EmptyState.Body>
+				<EmptyState.Copy>
+					<EmptyState.Title level={2}>{t(text)}</EmptyState.Title>
+				</EmptyState.Copy>
+			</EmptyState.Body>
+		</EmptyState.Root>
+	);
+}

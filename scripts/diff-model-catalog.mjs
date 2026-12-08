@@ -63,7 +63,11 @@ const currentThinkingOutput = join(temporaryRoot, "after-thinking");
 let worktreeAdded = false;
 
 function generateCatalog(cwd, outputDir, pretty = false) {
-	const args = ["packages/ai/scripts/generate-models.ts", "--strict", "--json-only", "--json-output", outputDir];
+	// Baselines from before the catalog moved still have the old generator.
+	const generator = existsSync(join(cwd, "packages/ai/catalog/generate.ts"))
+		? "packages/ai/catalog/generate.ts"
+		: "packages/ai/scripts/generate-models.ts";
+	const args = [generator, "--strict", "--json-only", "--json-output", outputDir];
 	if (pretty) args.push("--pretty");
 	run(process.execPath, args, { cwd, capture: true });
 }
@@ -78,9 +82,20 @@ function formatProviderCatalogs(outputDir) {
 	}
 }
 
-function readProviderCatalog(outputDir, provider) {
-	const path = join(outputDir, "providers", `${provider}.json`);
+function readJson(path) {
 	return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : undefined;
+}
+
+// `<provider>.json` holds chat models only; `<provider>.all.json` lists every model type, and ids are
+// unique only within a type. Chat models keep their plain id; other types are keyed `<type>:<id>`.
+function readProviderCatalog(outputDir, provider) {
+	const models = readJson(join(outputDir, "providers", `${provider}.all.json`));
+	return models && Object.fromEntries(models.map((model) => [model.type === "chat" ? model.id : `${model.type}:${model.id}`, model]));
+}
+
+// Thinking capabilities exist for chat models only.
+function readThinkingCatalog(outputDir, provider) {
+	return readJson(join(outputDir, "providers", `${provider}.json`));
 }
 
 function generateThinkingCatalog(cwd, catalogPath, outputDir) {
@@ -174,16 +189,18 @@ try {
 	const afterProviders = JSON.parse(readFileSync(join(currentOutput, "providers.json"), "utf8"));
 	const providers =
 		requestedProviders.length > 0 ? requestedProviders : [...new Set([...beforeProviders, ...afterProviders])].sort();
-	const beforeCatalogOutput = thinkingOnly ? baselineThinkingOutput : baselineOutput;
-	const currentCatalogOutput = thinkingOnly ? currentThinkingOutput : currentOutput;
 	const beforeModelPath = "before-model.json";
 	const afterModelPath = "after-model.json";
 	const changedModels = [];
 	let differences = 0;
 
 	for (const provider of providers) {
-		const beforeModels = readProviderCatalog(beforeCatalogOutput, provider);
-		const afterModels = readProviderCatalog(currentCatalogOutput, provider);
+		const beforeModels = thinkingOnly
+			? readThinkingCatalog(baselineThinkingOutput, provider)
+			: readProviderCatalog(baselineOutput, provider);
+		const afterModels = thinkingOnly
+			? readThinkingCatalog(currentThinkingOutput, provider)
+			: readProviderCatalog(currentOutput, provider);
 		if (beforeModels === undefined && afterModels === undefined) {
 			throw new Error(`Unknown provider: ${provider}`);
 		}

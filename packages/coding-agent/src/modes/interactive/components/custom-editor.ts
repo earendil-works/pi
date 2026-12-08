@@ -91,6 +91,16 @@ export class CustomEditor extends Editor {
 			return;
 		}
 
+		// Selection page keys move an open autocomplete menu before app actions run.
+		// This lets users bind Ctrl+V even though it pastes images by default.
+		if (
+			this.isShowingAutocomplete() &&
+			(this.keybindings.matches(data, "tui.select.pageUp") || this.keybindings.matches(data, "tui.select.pageDown"))
+		) {
+			super.handleInput(data);
+			return;
+		}
+
 		// Check for clipboard paste keybinding
 		if (this.keybindings.matches(data, "app.clipboard.pasteImage")) {
 			this.onPasteImage?.();
@@ -134,9 +144,24 @@ export class CustomEditor extends Editor {
 			return;
 		}
 
+		// Follow-up submit (Alt+Enter) - apply the selected autocomplete suggestion just like Enter does
+		const followUpHandler = this.actionHandlers.get("app.message.followUp");
+		if (followUpHandler && this.keybindings.matches(data, "app.message.followUp")) {
+			if (this.confirmAutocomplete() === "applied") {
+				return;
+			}
+			followUpHandler();
+			return;
+		}
+
 		// Check all other app actions
 		for (const [action, handler] of this.actionHandlers) {
-			if (action !== "app.interrupt" && action !== "app.exit" && this.keybindings.matches(data, action)) {
+			if (
+				action !== "app.interrupt" &&
+				action !== "app.exit" &&
+				action !== "app.message.followUp" &&
+				this.keybindings.matches(data, action)
+			) {
 				handler();
 				return;
 			}

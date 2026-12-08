@@ -1,0 +1,493 @@
+# The harness: what a session's agent gets
+
+Read [plugins.md](plugins.md) first.
+
+## What runs where
+
+```text
+server   things layer: what the session's agent party is given (the sessions plugin's AgentThings)
+worker   sessions/holding.ts   the session's objects (its Workspace and agent thing, held as its agents) and one
+                               reference per given thing of a kind with a part -> HeldThings
+         harness/runtime.ts    opens Durable on the session's store; calls every part; resumes work
+         harness/agent-parts.ts  one extension per kind (or per interface slot), installed in one Durable registry
+         <your plugin>/worker.ts thingTools(self, Kind, declaration) (acting) or thingHarness(self, Kind, part) (shaping)
+```
+
+In `plugins/harness/`: `contract.ts` (`ConversationKey`, `MAIN_CONVERSATION`, `Location`, `ModelChoice`; an input:
+`inputDraft`, `InputData` with its `SentMention`s, `saidParts`),
+`contract.worker.ts` (the registries `HarnessPlugins`, `HarnessSettings`, `HeldThings`, `SessionSettings`,
+`SessionHarness`), `runtime.ts` (open, ready, resume, submit, end), `agent-parts.ts` and `installs.ts` (calling parts,
+installing them), `settings.ts` (choices into Durable), `codemode.ts`.
+
+A worker facet imports from `@earendil-works/p4/v1/worker` (the worker loads one copy): `thingTools`, `workspaceTools`,
+`thingHarness`, `defineTool`, `answered`, `chord`, `hold`, `getThing`, `getThingWith`, `makeAsAgents`,
+`makeWorkspaceAsAgents`, `inEffectAt`, `noPlace`, `MAKER_NOTE`, `WORKSPACE_FROM`, `againWhen`, the types `SessionObjects`, `HeldThing`
+and `KindToolsDeclaration`, and the Durable values p4 ships (`hook`, `ToolTask`, `defineExtension`, `section`).
+Schemas (`obj`, `str`, `opt`, ...), `agentTool`, `Workspace`, `WorkspaceId`, `withTicks` and `defineFacet` come from
+`@earendil-works/p4/v1`.
+
+### Acting or shaping
+
+- **Acting kinds** (what the agent works on: notes, session defaults, the session, plain and project workspace kinds,
+  coding tools' make/read/switch) give tools with `thingTools(self, Kind, declaration)` or `workspaceTools(self,
+  WorkspaceKind, declaration)`. Nothing is held for them; each tool opens what it acts on for its call.
+- **Shaping kinds** (what the agent is: coding tools' Durable tools, machines, model providers) give a part with
+  `thingHarness(self, Kind, part)`, called with the things of the kind the agent holds. A kind may be both (coding
+  tools): one extension, the part's tools first.
+- **Text that depends on things** (counts, names) is shaping: an acting kind tells every request only its namespace
+  line (its `description`); its `instructions` reach the model on demand, through `api(kind)` and code mode's
+  discovery, not in every request.
+
+### Tools on a kind (acting)
+
+```ts
+// notes/worker.ts
+import { agentTool, defineFacet, obj, opt, str, Workspace, WorkspaceId } from "@earendil-works/p4/v1";
+import { answered, chord, defineTool, getThingWith, MAKER_NOTE, makeAsAgents, type SessionObjects, thingTools } from
+	"@earendil-works/p4/v1/worker";
+import { NotebookId, NoteId, NotesKind, NotesPage, NoteText } from "./contract.ts";
+
+/** Where a notebook's id comes from, as the tools' descriptions say it. */
+const NOTEBOOK_FROM = `\`notebook\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
+
+export default defineFacet((_host, self) => {
+	thingTools(self, NotesKind, {
+		description: "Notebooks: lists of notes everyone here sees.",
+		tools: ({ here }) => [make(here), read(), add(), edit(), remove(), order()],
+	});
+});
+
+function read() {
+	return defineTool({
+		name: "read",
+		description: `Reads a page of a notebook's notes in its order (${NOTEBOOK_FROM}). ...`,
+		parameters: obj({ notebook: NotebookId, after: opt(str()) }),
+		structuredOutputSchema: NotesPage,
+		replay: "safe", // a read: a restart runs it again
+		execute: async ({ notebook, ...page }, _api, context) =>
+			answered(
+				await chord(async (ctx) => (await getThingWith(NotesKind, notebook, "read", ctx)).page(page, ctx), context),
+			),
+	});
+}
+
+function add() {
+	return defineTool({
+		name: "add", // its verb: installed as `p4__notes__notes__add`
+		description: `Adds a note to a notebook you may write (${NOTEBOOK_FROM}). Answers \`{ note }\`.`,
+		parameters: obj({ notebook: NotebookId, text: NoteText }),
+		structuredOutputSchema: obj({ note: NoteId }),
+		execute: async ({ notebook, text }, _api, context) =>
+			answered({
+				// as the agents, for this call, with Write (else the refusal with what they may do)
+				note: await chord(
+					async (ctx) => (await getThingWith(NotesKind, notebook, "write", ctx)).add({ text }, ctx),
+					context,
+				),
+			}),
+	});
+}
+```
+
+- **The declaration** (`KindToolsDeclaration`):
+
+  | Field | Meaning |
+  | --- | --- |
+  | `description` | the namespace's one line in every request (`agentKind(Kind.name)`) |
+  | `instructions` | how to use the tools, on demand (`api(kind)`, discovery) |
+  | `tools(objects)` | the tools, built once per session's objects (`{ here, agent, given }`); each named by its verb |
+  | `hooks` | Durable hooks guarding the tools, installed with them (below) |
+
+- **`tools(objects)`** is called once per session's objects: `here` is the session's `Workspace`, `agent` its agent
+  thing, both held as the session's agents (see "The session's objects" below for how long).
+- **Installed always:** a kind's tools are in the agent's tools from the first applied holding on, whether or not a
+  thing of the kind is in the session.
+- **A gate on a kind's tools** is the declaration's `hooks`: installed with the tools, whether or not a thing of the
+  kind is held (not "while held", as a part's hooks are), and matching a call by its installed name,
+  `agentTool(Kind.name, verb)`, never the bare verb (`call.name` is `acme__tally__tally__add`). Wakes, order and
+  throwing follow "Hooks while held" below. The recipe: recipes.md "I want a gate on my kind's tool".
+- **Reads** set `replay: "safe"` (above); a write keeps Durable's default. A workspace kind's make:
+  `workspaceTools(self, WorkspaceKind, { ... })` and `makeWorkspaceAsAgents` (recipes.md "I want my workspace kind
+  made by agents").
+- **`getThing(Kind, thing, ctx)`** opens a thing for the call scope, as the agents: through the session (where it lives
+  in it or comes down), else at its place (`ThingPlace`). One refusal, naming no place, for anything unreachable; every
+  failure that is no "no access" (`catchingUp`, a deadline, a cancellation) is thrown as it came. A thing the holding
+  holds shares its wire hold. Known limit: a thing coming down to a third place where the agents have a role is not
+  opened there by id. A tool acting on a thing calls **`getThingWith(Kind, thing, tick, ctx)`**: `getThing`, then the
+  tick it needs, typed with what it gives; without it, "you may read n_rp but not write it (ask a person for a role
+  there)".
+- **Making:** `makeAsAgents(here, workspace, Kind, { name, input }, ctx)` and `makeWorkspaceAsAgents(...)` (`ctx` the
+  tool's `chord` scope) make as the agents through the place's `Workspace`; refusals say only what the agents can see:
+  no role there (`noPlace`), the kind's own `make` ("making it needs Admin there (agents)", "people only: ask a
+  person", "s1 is a session, which holds no workspaces"), and for a kind one per place "if one lives there already,
+  change that one (find it with p4__things__workspace__things; api("<kind>") lists its tools)". End every make tool's
+  description with `MAKER_NOTE` (the maker is Admin of what it makes), and say where a `workspace` comes from with
+  `WORKSPACE_FROM`. `inEffectAt(here, workspace, Kind, ctx)` opens
+  the one in effect at a place (an Override here's prefill: what the tool is not given comes from it, the kind's first
+  values where none is).
+- **Arguments are parsed JSON:** one left out is absent, never `undefined`. A make passes its input on by rest-spread
+  (`execute: async ({ workspace, name, ...input }) => …`); an Override here merges `{ ...from, ...given }`.
+- **No list tool:** the agent finds things with `p4__things__workspace__things` and places with `__workspaces`.
+- **Every id parameter says where it comes from**, once in each description (one constant per file keeps the wording):
+
+  | Parameter | Source |
+  |---|---|
+  | `workspace` (a make's place, `things`' place) | `p4__things__workspace__workspaces` (a row's `workspace`) |
+  | a thing's id (`notebook`, `defaults`, `codingTools`, `tally`) | `p4__things__workspace__things` (a row's `thing`) or a make's answer |
+  | a note's `note` | the kind's `__read` |
+  | `machine` (a project's) | a row's `thing` from `p4__things__workspace__things({ kind: "p4__environments__machine" })` |
+  | `under` (`workspaces`) | a row's `workspace` |
+
+### A part (shaping)
+
+`thingHarness(self, Kind, part)` in the worker facet. The harness calls `part(things, objects)` with **every held
+thing of the kind, nearest last**, and the session's objects, again whenever that list or a grant changes, and also
+with none. It is given only while the session's objects are live.
+
+- **`HeldThing`** is `{ thing, workspace, depth, kind, implements, ref, granted }`. `granted` is the grant as published:
+  it decides what to offer. `ref` is the agent's live reference: it decides at the call.
+- **No tick, not held:** the agents need a tick on a thing to hold it: their rung there (Editor of their own session;
+  at most Participant on things from above, target §11) must reach a tick `for` agents. The party is `{ kind: "agent",
+  session }`, the session's agents (a role row, an author).
+- **No part:** `thingHarness(self, Kind)` registers a kind on the worker. A kind implementing an interface registers on
+  every host. `thingHarness(self, Interface, part)` gives one part over every kind implementing it (`InterfaceHeld`).
+- **A part needing a registry** is set up inside an object:
+  `contribute(host, toolsPlugin.id("coding-part"), (self) => ...)`.
+- **A part that throws** gives its kind no part (no tools, hooks or sections of the part), reported once; other kinds
+  keep theirs, and a kind with tools of its own as well (coding tools) keeps its declaration's acting tools. `given`
+  sees no give of it. Its answer is typed exactly
+  (`ExactPart`): a field a part has not (an old `namespace`) is a type error.
+
+What a part returns (all optional):
+
+| Field | Meaning |
+| --- | --- |
+| `description`, `instructions` | the kind's namespace line and its how-to (`describeNamespace`); the harness names the namespace `agentKind(kind)` |
+| `tools` | `defineTool(...)`; behind code mode (named under the kind's agent form) unless `direct: true`; `scope: "main"` keeps it from subagents |
+| `prompt` | one `PromptSection` (`{ key, render }`) or a list, rendered before each request |
+| `hooks` | Durable hooks (`hook(ToolTask, { beforeTool })`), installed only while a thing of the kind is held |
+| `tasks` | Durable task definitions, always installed: stored work survives a lost tick |
+| `effect(h, ctx)` | runs once per part function and session objects (a new pair ends the old effect and runs it again with the new objects), before work resumes; commits and reads, never submits or waits |
+| `again(refresh)` | follows live state that is not a grant; build it with `againWhen(watchables, decides)` |
+| `env(location, ctx)` | the execution environment at a location (machine kinds); the first installed part that gives one wins |
+| `providers` | model providers, each registered under its thing's id (model provider kinds) |
+| `ready(ctx)` | resolves once what it gives is complete; a resume or a submit waits at most `READY_MS` (10 s) for all parts |
+
+**Following a thing's state.** The harness calls a part again for its held list and grants, never for a thing's state.
+A part that offers by state (the coding tools' switches, `disabled`) gives `again: againWhen([watchable], decides)`:
+`decides` maps a value to what the part's answer depends on, compared with `===`, so only a change of that calls the
+part again. The coding tools decide on the tools switched off as one string in the kind's order (a rare change,
+simplicity over the no-serialized-compare rule): a switch flipped gives the part again, a rename doesn't. The call
+still checks the state at `execute` (a call emitted before the refresh is refused), as it checks the grant.
+
+**The session's objects** (`SessionObjects`, a part's second argument and a tool builder's): `here` and `agent` (above)
+and `given(Kind, thing, ctx)`: resolves once the harness installed a give of `Kind` holding `thing`, `"last"` (in
+effect), `"not-last"` (a nearer one after it) or `"not-given"` (its bound, a withdrawal, `ctx` ended). The coding tools
+make waits on it to say whether what it made applies.
+
+How long the objects last, and what the harness does as they change (`plugins/harness/pair.ts`):
+
+| The pair | What the harness does |
+| --- | --- |
+| both live | gives the parts and installs the kinds' tools with these objects |
+| one reference only `loading` (a reload on the server, a link coming back) | keeps what it installed for up to 5 s (`LOADING_MS`), calls no part, starts no effect and builds no tools until it is live again |
+| one denied, failed or ended, or loading past the bound | withdraws every part and kind tool at once |
+| a new pair (a hand-over to a new holding) | tools built again with the new objects; each effect of the old pair ends and runs again with the new one, also when the part function and its held list are unchanged |
+
+`hold(Contract, params, ctx)` holds a session-scoped object (`SessionModels`) for as long as `ctx` lasts: a `ready`
+or `effect` context. A tool's context ends when the call settles, successful return included: a hold for one call
+is `chord`'s, never `hold`'s.
+
+The open harness (`SessionHarness`) gives the same objects (`objects`, `undefined` while no live pair is applied) and
+`ready(ctx)`, for work done as the agents outside a part. Its `submit(conversation, { text, requestId, author,
+mentions? }, ctx)` takes the send's one deadline (`READY_MS` from its start), waits for one `ready`, then calls
+`mentions(deadline, ctx)`: the mentions plugin expands a send's mentions there, as the agents, by that deadline
+(target §6, "Mentions"), each in a call scope of the session's worker of its own; a thing's mention opens the thing
+for the call with `getThing`, as a tool does (nothing is held for a mentionable kind). Each image of the expansions is fitted to the conversation's model before the input is
+stored (Durable's `fitImages` with the model's `imageLimits`, as a tool result's); one that can't be fitted is left out
+with a note after it.
+
+### Tools
+
+- **Names:** a kind's tool is named by its verb (kebab case) and installed under the kind's agent form
+  (`p4.notes.notes` reads `p4__notes__notes`, the tool `p4__notes__notes__add`; scripts may also write
+  `tools.p4.notes.notes.add(...)`). A part's own tools behind code mode carry their full name under the form
+  (`p4__providers__model_provider__models`); direct tools keep theirs; other always-installed tools are
+  `<noun>__<verb>` ([names.md](names.md)). A name that fails the harness's checks is left out and reported once; the
+  first extension with a tool name keeps it. Many actions: one tool per verb, never a flag parameter.
+- **Ids** come from `p4__things__workspace__things`, `__workspaces` or a make's answer; each description names the
+  source of every id it takes (the table above).
+- **Values for scripts.** A tool behind code mode declares `structuredOutputSchema` and returns `structuredOutput`
+  (`answered(value)` gives both; `HarnessTool`'s type requires the schema, not the value); `output` is the model's text.
+  A text-only tool declares `str()`.
+- **Replay.** Reads set `replay: "safe"`; writes keep Durable's default (`"unsafe"`): a restart answers them
+  `interrupted` instead of running them twice.
+- **Checked at the call.** A kind's tool opens its thing with `getThingWith(Kind, thing, "write", ctx)`: the tick at
+  the call, or the refusal with what the agents may do and the fix. A part's tool offers from `granted` and checks the
+  reference again at the call.
+- **A tool changes only what it says it changes.** A script runs tools in parallel (`Promise.all`), and people and
+  other agents change the same things meanwhile, so a tool that reads a value, changes one part and writes the whole
+  back loses the others' changes: the last write wins. Call the kind's partial method, applied in the server's
+  transaction ([plugins.md](plugins.md) §2, "A method changes what it names, nothing else"):
+
+  ```ts
+  // Before, with a whole-list setter (the kind has none now): four switches at once in one script end as two
+  const off = new Set(editing.disabled.value);
+  if (on) off.delete(tool);
+  else off.add(tool);
+  await editing.setDisabled([...off], ctx);
+  // After: one switch, merged with the stored row in the commit
+  await (await getThingWith(CodingToolsKind, codingTools, "edit", ctx)).switchTool({ tool, on }, ctx);
+  ```
+
+  Session defaults' `edit` tool does the same with `setFields` (only the fields given).
+- **Context last:** pass the tool's `context` on, so Stop cancels the call on the server.
+- **An object for one call:** `chord(async (ctx) => (await ctx.get(Contract, params)).method(...), context)` runs as the
+  session's worker and releases what it took when it settles.
+- **`direct: true`** offers the tool to the model too. The harness owns Durable's `deferred` and `callers`.
+
+### Prompt sections
+
+A section is Durable's `{ key, render(input, ctx) }` (or `section(key, render)`), rendered before every request;
+`undefined` omits it. Durable sends only what changed since the last request, so the text must change only when its
+content does. The harness's own `senders` section follows code mode's: it tells the model that every user message
+starts with a sender block. The mentions plugin's `mentions` section (an always-installed extension, `HarnessPlugins`)
+tells it how to read the `<mention>` blocks after an input's said text. A key matches `^[a-z][a-z0-9_-]*$`, unique in the part; `instructions` is
+reserved. The machine part's section reads the request's environment:
+
+```ts
+// environments/worker.ts
+return {
+	key: "machine",
+	render: ({ env }) => {
+		if (env === undefined) return NO_MACHINE;
+		const machine = given.get(env);
+		return machine === undefined ? undefined : `Tools run on ${machine}, in ${env.cwd}.`;
+	},
+};
+```
+
+Test a kind's section by calling its `render` with the fields it reads (`environments/test/worker.test.ts:160-166`),
+or as the model gets it with `testHarness`'s `sections` ([testing.md](testing.md), "The part with an agent"):
+
+```ts
+section.render({ conversationId: conversation as ConversationId, env } as never, context);
+```
+
+### Hooks while held
+
+`hooks` from a part apply only while a thing of the kind is held (an acting kind's gate, on its tools' declaration,
+is installed with the tools instead: "Tools on a kind"). A gate is `beforeTool` returning `undefined` (pass),
+`{ block: "why" }`, or `{ sleep: { signals, until } }` (park until a signal). The base has no approvals machinery: the
+plugin asks people and delivers the answer (Durable's `harness.signal()` with the slot's task id).
+
+- Every wake (an answer, an extension installed or removed, a reopen) runs every `beforeTool` again from the top: key
+  the question by the arguments, memoize deadlines (`api.memo`), keep side effects idempotent.
+- When the kind's last thing goes, a call parked by its gate wakes and is checked again without that gate.
+- Order is install order (code mode, the `HarnessPlugins` present at open, then the rest as added; image fitting last).
+  Nothing reorders, so a gate can't count on running after an argument rewrite.
+- A throwing `beforeTool` blocks the call silently; any other throwing hook is reported and skipped.
+- Never `terminate` as a gate: it ends a run only when every call of the round asks for it.
+
+Hooks in every conversation come from an always-installed extension: `self.contribute(HarnessPlugins,
+[defineExtension({ name, hooks, tools })])`. Its tools follow the same install rules. `HarnessSettings` gives Durable's
+run settings (`retry`, `compaction`, ...): each top-level field has one owner, a second is reported.
+
+### Code mode
+
+The harness installs Durable's code mode first, with `models: false` (models come only through the session's model
+providers) and no `tool_search`. Tools behind code mode are deferred: the `codemode` section lists each namespace in one
+line, the model looks up its tools with `api("p4__notes__notes")` and calls them from scripts
+(`await tools.p4__notes__notes__read({ notebook })`, or dotted, `tools.p4.notes.notes.read(...)`).
+Often only a description's first sentence shows (larger namespaces, search results), so write it to stand alone, and
+word errors so they say the fix (`invalid(...)`).
+
+- Each script runs in its own worker thread with a QuickJS VM capped at 64 MiB (`CODEMODE_HEAP_BYTES`); past it the
+  script fails, the worker goes on. No CPU limit beyond the script's `timeout_ms`; Stop ends the thread.
+- The sandbox starts at the first script: a session that never runs one loads no wasm.
+- A script survives a restart by replay: it runs again with the results it got, finished calls are not run again.
+- A script awaiting a call a hook parked holds its thread and VM for the whole wait.
+
+### Models and environments
+
+`providers` and `env` come from the providers plugin (`plugins/providers/worker.ts`) and the environments plugin
+(`plugins/environments/worker.ts`); who chooses is in [sessions.md](sessions.md#models-and-locations). A secret's
+value never reaches the worker; a login gives it request auth, in memory, for model requests only.
+
+### Making as the agent
+
+A make tool goes through `makeAsAgents(here, workspace, Kind, { name, input }, ctx)` (or `makeWorkspaceAsAgents`) in
+its call scope; the agents need a role at the place, and the commit checks the kind's `make` as them:
+
+```ts
+// execute: async ({ workspace, name, ...input }, _api, context) =>
+const notebook = await chord((ctx) => makeAsAgents(here, workspace, NotesKind, { name, input }, ctx), context);
+```
+
+A make that changes the agent's own tools (coding tools on the session's path) reads everything it needs before the
+write (a failure there fails the call with nothing written) and waits on `given` after it. Its answer is
+`{ codingTools, applies }`: `elsewhere` off the session's path at once; on it, `in-effect` (the give has it last),
+`overridden` (a nearer one comes after it) or `not-yet` (no give within the bound, a withdrawal). The one case
+without an answer: a Stop while it waits ends the call with the thing made. The make is not retried: a second make
+there is refused ("one lives there already").
+
+## Rules
+
+- A part is a pure function of `(things, objects)`; other live state goes through `again`.
+- The part runs only when its things, a grant, its function or the session's objects change, or `again` asks. Tools
+  and sections that close over `things` are built in the call (environments' machine part). What doesn't depend on
+  `things` (a gate's hooks, a fixed section, the providers' models tool) is built once: the harness compares tools,
+  sections and hooks by identity, in order, and a call that returns the same objects installs nothing.
+- Handle `things.length === 0`. A part's namespace with no tools is still listed in the `codemode` section while it
+  gives a `description`; `{}` lists nothing.
+- An `effect` moves stored data once; it never submits or waits (`HarnessEffects` has neither).
+- Nothing on the worker writes a model or location into Durable: choices go through the agent thing.
+
+## Latency and cost
+
+- **The worker's memory budget** is in [testing.md](testing.md); code mode and a provider's first request add to it.
+- **A direct tool costs tokens on every request.** `direct` only for tools the model calls all the time.
+- **A resume or submit waits for the parts** (`ready`, effects) up to `READY_MS`: a slow `ready` delays that
+  session's submits and resumes.
+- **A sleeping session keeps its worker up** until the sleep is due: a process per long sleep.
+
+## Footguns
+
+**Deciding at the call from the published grant.** `granted` is the grant when the tools were offered.
+
+```ts
+// wrong: a grant taken back mid-script passes this check
+if (!held.granted.has("use")) throw forbidden(`tools: ${tool.name} is no longer given here`);
+// right (tools/worker.ts, `codingTool`): the reference decides now
+const use = held.ref.state.value.kind === "live" ? withTicks(held.ref, "use") : undefined;
+if (use === undefined) throw forbidden(`tools: ${tool.name} is no longer given here`);
+```
+
+A kind's tool has no published grant to misuse: `getThingWith` decides at the call.
+
+**Assuming a reference stays live.** A thing can go away mid-turn ([plugins.md](plugins.md) §7, "References go
+away"): the holding reruns the part without it, and a turn already running reads its last state once. A call on it
+rejects: let "it's gone" reach the agent, never fail the turn.
+
+```ts
+// right: a thing gone since the part ran renders its last text in this turn; the next turn no longer has it
+render: () => things.map(({ ref }) => withTicks(ref, "read")?.text.value ?? "").join("\n\n"),
+await edit.add(args, ctx).catch((error) => reportGone(thing, error)); // or let the rejection reach the agent
+```
+
+**Text where a script wants a value.** A tool with a `structuredOutputSchema` that answers without
+`structuredOutput` (its text alone) makes the script's call reject: "Tool … returned no structuredOutput". The type
+requires the schema, not the returned value.
+
+```ts
+// wrong: the script's call rejects
+return { output: [{ type: "text", text: JSON.stringify(rows) }] };
+// right: both, from one value
+return answered(rows);
+```
+
+Two other cases, apart from this: a tool answering `isError` without `structuredOutput` rejects the script's call with
+its text (with a value it resolves to that value, as `bash`'s `{ exitCode }` does), and a tool without a schema (a
+direct tool, a pre-built extension's) resolves the call as its text.
+
+**A write marked replay-safe.**
+
+```ts
+// wrong: a restart runs it again and the note is added twice
+defineTool({ name: "add", replay: "safe", ... });
+// right: reads are "safe"; a write keeps the default and is answered `interrupted`
+defineTool({ name: "add", ... });
+```
+
+**Unstable prompt text.**
+
+```ts
+// wrong: a new system delta on every request, the provider's cache missed
+section("now", () => `It is ${new Date().toISOString()}.`);
+// right: text that changes with its content only (the machine and folder above)
+```
+
+**`hold` for one call.** It holds until its context ends (a tool's context ends when the call settles) or the harness
+closes; the right scope for one call is `chord`'s.
+
+```ts
+// wrong, inside execute, for one call
+const models = hold(SessionModels, { session }, context);
+// right: released when the call settles
+await chord(async (ctx) => (await ctx.get(Contract, params)).method(args, ctx), context);
+```
+
+**A gate approving another command.**
+
+```ts
+// wrong: one yes lets every later bash call through
+const answer = await api.readSignal(Approval, "bash", context);
+// right: other arguments, another question
+const answer = await api.readSignal(Approval, digest(call.arguments), context);
+```
+
+**Testing a part with a stand-in reference.** Nothing shows that a tick lost removes the member.
+
+```ts
+// wrong
+const part = machinePart([{ thing: "d1", granted: new Set(["work"]), ref: fakeRef }], envs, given);
+// right (environments/test/worker.test.ts): real references held as the session's worker
+await giving(built, [{ thing: device, Kind: ThisDevice }], async (part, ctx) => { ... });
+```
+
+A kind's tools are tested through `testHarness` and a script, as the model calls them (`notes/test/worker.test.ts`).
+
+### Durable's rules that bite
+
+From Durable's spec §12 (read it once before writing hooks or tasks):
+
+- **Never await anything slow inside a commit** (models, tools, network, a person, another commit): it holds the
+  session's mutation line. Session reads inside a commit (`snapshot`, `getTask`) can hang: read through `tx`.
+- **Read every table row before the first table write** in a transaction; `admit(tx, draft)` comes before the commit's
+  own writes, once per commit.
+- **Only the harness appends to a busy conversation:** send a write submission, never a raw `tx.appendEntry()`.
+- **One wait per signal key**; a second wait needs a new key.
+- **An after-run follow-up loop is yours to bound:** `maxTurns` doesn't bound it.
+- **A `cancel` and an abort handler run more than once:** make them idempotent.
+
+## Reference code
+
+Paths under `apps/p4/plugins/`.
+
+- An acting kind's tools: `notes/worker.ts` (the whole file) and `sessions/tools.ts` (an Override here make, a partial
+  `edit`, a workspace make).
+- A part reading a registry from an object, following a thing's state with `againWhen` and checking it again at the
+  call: `tools/worker.ts:37-61`.
+- A part with `env` and a prompt section: `environments/worker.ts:59-97`.
+- Testing a part over real references: `environments/test/worker.test.ts` (`giving`); testing a kind's tools:
+  `notes/test/worker.test.ts` (scripts through `testHarness`).
+- The part's types: `things/contract.worker.ts:118-176`.
+- Frozen harness code that shows a pattern to copy: `harness/again-when.ts:12-37`, `harness/waits.ts:14-43` (a shared wait callers can
+  leave), `harness/installed-tool.ts:22-41`, `harness/compose.ts:12-65` (registry compose with `report`),
+  `harness/worker.ts:17-25`, `harness/codemode.ts:20-47` (lazy sandbox), `harness/settings.ts:56-220` (make Durable
+  match a row), `harness/wakeups.ts:13-68`.
+
+## Don't copy
+
+- The amount of state in `harness/agent-parts.ts` and `harness/runtime.ts`: read them to learn when a part is called,
+  never as the shape of a part. A part looks like `againWhen`: small, one job.
+- `environments/worker.ts:100-118` (`envsByKind`): see plugins.md's Don't copy.
+
+## Planned (target-api §6, §13)
+
+- `p4__things__workspace__request` (target §13, [ERNDL-1280 Inbox: requests](https://linear.app/earendil/issue/ERNDL-1280)) and `__ask_role` ([ERNDL-1551 Agents ask for a role](https://linear.app/earendil/issue/ERNDL-1551)) in the things plugin's namespace; the agent thing's `location_move`
+  ([ERNDL-1417 location_move, the agent's tool to move its conversation](https://linear.app/earendil/issue/ERNDL-1417)).
+  Once they land, `getThingWith`'s refusal names them as its fix (today "ask a person for a role there"), one place for
+  every kind's tools.
+- A sleeping worker stops ([ERNDL-1414 The waker: sleeping workers stop, the server wakes them (takes over Durable's sleeps)](https://linear.app/earendil/issue/ERNDL-1414)).
+- Subagents: [sessions.md](sessions.md).
+
+## Where to read next
+
+- Recipes: "I want an agent tool for my kind", "I want to put text in the agent's prompt", "I want a gate on my kind's
+  tool", "I want to test an agent tool" ([recipes.md](recipes.md)).
+- Design: `target-api.md` §6, §12 (hooks), §15 (secrets).
+- Durable: the README's table "Durable: what to read for which question"; for parts also Durable's README "Tools that
+  park" and "Who may call a tool".
+- Source: `plugins/harness/runtime.ts` (lifetime, `READY_MS`, the end), `agent-parts.ts` (when a part is called, what
+  is reinstalled).

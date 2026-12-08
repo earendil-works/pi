@@ -1,0 +1,81 @@
+// The probe on a session's worker (see `contract.ts`): a plugin under test of the end-to-end tests (`testServer`'s
+// `plugins`), of a root of its own, so it reaches p4 only through its API, as a third party's plugin does.
+
+import { spawn } from "node:child_process";
+import { constants, type NodeGCPerformanceDetail, type PerformanceEntry, PerformanceObserver } from "node:perf_hooks";
+import { constant, contribute, defineFacet, type Writable } from "@earendil-works/p4/v1";
+import { CodemodeSandbox, WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { Probe } from "./contract.ts";
+import { probePlugin } from "./plugin.ts";
+
+export default defineFacet((host) => {
+	let busy: Writable<number> | undefined;
+	contribute(host, probePlugin.id("busy"), (self) => {
+		busy = self.writable(0);
+		self.contribute(WorkerBusy, busy);
+	});
+	// Whoever reaches the worker passed the route's admission (`SessionAccess`): the probe admits every caller.
+	host.serve(Probe, (_params, _principal, self) => {
+		const runtime = self.registry(WorkerRuntime);
+		return {
+			pid: constant(process.pid),
+			busy: async (count) => {
+				busy?.set(count);
+				return null;
+			},
+			crash: async () => {
+				setImmediate(() => process.exit(1));
+				return null;
+			},
+			vanish: async () => {
+				// The worker's IPC channel is its descriptor 3, passed on to the orphan, so it stays open after the exit.
+				const orphan = spawn("sleep", ["60"], { detached: true, stdio: ["ignore", "ignore", "ignore", 3] });
+				orphan.unref();
+				setImmediate(() => process.exit(1));
+				return orphan.pid ?? -1;
+			},
+			outbox: async (on, ctx) => {
+				await runtime.value.store.setOutbox(on, ctx);
+				return null;
+			},
+			collectsAfterImage: async () => {
+				const forced = Promise.withResolvers<boolean>();
+				const observer = new PerformanceObserver((list) => {
+					if (list.getEntries().some(isForcedFullCollection)) forced.resolve(true);
+				});
+				observer.observe({ entryTypes: ["gc"] });
+				const timeout = setTimeout(() => forced.resolve(false), 10_000);
+				try {
+					const prepared = await runtime.value.images.prepare(TWO_GREY_PIXELS, "image/png", ONE_PIXEL);
+					const { width, height } = prepared?.resized?.to ?? { width: 0, height: 0 };
+					return { width, height, collected: await forced.promise };
+				} finally {
+					clearTimeout(timeout);
+					observer.disconnect();
+				}
+			},
+			script: async ({ code }) => {
+				const { worker } = runtime.value.codemode;
+				const sandbox = new CodemodeSandbox(worker === undefined ? {} : { workerUrl: worker });
+				const result = await sandbox.execute(code, { timeoutMs: 30_000 });
+				return result.ok ? { ok: true, text: String(result.value) } : { ok: false, text: result.error.message };
+			},
+		};
+	});
+});
+
+/** A 2x1 grey PNG, which `ONE_PIXEL` makes the processor decode, fit and encode. */
+const TWO_GREY_PIXELS = Buffer.from(
+	"iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNoaAAAAYMBARg1IhUAAAAASUVORK5CYII=",
+	"base64",
+);
+
+/** Limits of one pixel. */
+const ONE_PIXEL = { maxWidth: 1, maxHeight: 1, maxBytes: 4_500_000 };
+
+/** Whether `entry` (a `gc` entry) is a full collection that `gc()` forced, not one V8 chose. */
+function isForcedFullCollection(entry: PerformanceEntry): boolean {
+	// A `gc` entry carries its detail; Node's types leave it off `PerformanceEntry`.
+	const { kind, flags } = (entry as PerformanceEntry & { readonly detail: NodeGCPerformanceDetail }).detail;
+	return kind === constants.NODE_PERFORMANCE_GC_MAJOR && (flags & constants.NODE_PERFORMANCE_GC_FLAGS_FORCED) !== 0;
+}

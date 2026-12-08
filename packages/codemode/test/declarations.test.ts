@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { renderDeclarations, renderToolSample, renderToolSignature, schemaToType } from "../src/index.ts";
+import {
+	describeToolOutput,
+	renderDeclarations,
+	renderToolSample,
+	renderToolSignature,
+	resolveSchemaRef,
+	schemaToType,
+} from "../src/index.ts";
 
 const execute = () => undefined;
 
@@ -219,6 +226,53 @@ describe("schemaToType", () => {
 		const schema = { type: "object", properties };
 		expect(schemaToType(schema, { maxChars: 100 })).toBe("unknown");
 		expect(schemaToType(schema)).toContain("field49?: string;");
+	});
+});
+
+describe("resolveSchemaRef", () => {
+	const item = { type: "string" };
+	const root = { $defs: { item, "a/b": item, "c~d": item, "e f": item } };
+
+	it("resolves local references with escaped segments", () => {
+		expect(resolveSchemaRef("#", root)).toBe(root);
+		expect(resolveSchemaRef("#/$defs/item", root)).toBe(item);
+		expect(resolveSchemaRef("#/$defs/a~1b", root)).toBe(item);
+		expect(resolveSchemaRef("#/$defs/c~0d", root)).toBe(item);
+		expect(resolveSchemaRef("#/$defs/e%20f", root)).toBe(item);
+	});
+
+	it("returns undefined for remote, missing, and malformed references", () => {
+		expect(resolveSchemaRef("other.json#/$defs/item", root)).toBeUndefined();
+		expect(resolveSchemaRef("#/$defs/missing", root)).toBeUndefined();
+		expect(resolveSchemaRef("#/$defs/%E0%A4%A", root)).toBeUndefined();
+	});
+});
+
+describe("describeToolOutput", () => {
+	it("names nothing for a string, an object's fields one level deep with const values, and union variants' fields", () => {
+		expect(describeToolOutput("t", { type: "string" })).toBeUndefined();
+		const result = {
+			type: "object",
+			properties: {
+				kind: { const: "page" },
+				items: { type: "array" },
+				meta: { type: "object", properties: { next: { type: "string" } }, required: ["next"] },
+			},
+			required: ["kind", "items"],
+		};
+		expect(describeToolOutput("t", result)).toBe('`{ kind: "page", items, meta?: { next } }`');
+		const union = { anyOf: [{ $ref: "#/$defs/Ok" }, { type: "object", properties: { error: { type: "string" } } }] };
+		const withDefs = { ...union, $defs: { Ok: { type: "object", properties: { value: {} }, required: ["value"] } } };
+		expect(describeToolOutput("t", withDefs)).toBe("`{ value } | { error? }`");
+	});
+
+	it("renders a short type whole and points to api() for a long one (#11501)", () => {
+		expect(describeToolOutput("count", { type: "number" })).toBe("`number`");
+		const entries = {
+			type: "array",
+			items: { type: "object", properties: { id: { type: "string", description: "Id" } } },
+		};
+		expect(describeToolOutput("entries", entries)).toBe('a value; `await api("entries")` shows its type');
 	});
 });
 

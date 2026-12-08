@@ -1,0 +1,30 @@
+// What the things plugin's worker facet reads of the base and the harness on a session's worker, for a test's worker
+// host with no server: the base's `WorkerRuntime` (its extension for the agents holds the session's `Locate` through
+// it: such holds wait, as a worker's do while its link is down) and the harness's `HarnessPlugins` (where that
+// extension goes). Loaded beside the things plugin's worker facet.
+
+import { defineFacet, type Host, type P4Principal, type PluginFacet } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
+import { HarnessPlugins, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+
+/** The base's and the harness's stand-ins for session `s0` on the host `host` answers. */
+export function workerBase(host: () => Host<P4Principal>): readonly PluginFacet<P4Principal>[] {
+	return [
+		{
+			name: "p4.base",
+			facet: defineFacet((h) =>
+				// Only `session` and `host` are read on such a host.
+				h.serve(WorkerRuntime, { compose: () => ({ session: ids.session("s0"), host: host() }) as WorkerRuntime }),
+			),
+		},
+		{
+			name: "p4.harness",
+			facet: defineFacet((h) =>
+				h.serve(HarnessPlugins, {
+					compose: (table) =>
+						new Map(table.flatMap((item) => item.value.map((value) => [value.name, { ...item, value }]))),
+				}),
+			),
+		},
+	];
+}

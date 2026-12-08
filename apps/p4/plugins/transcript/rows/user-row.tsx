@@ -1,0 +1,178 @@
+// A message to the agent (Max's Message spec; Ramiz's 0aadb2233 and c6fedb0e8 in p3, `person-message.tsx`): Elanor's
+// `Message`, the reader's own at the end side named "You" with room for the status before its time, anyone else's at
+// the start side under its sender line (the `SenderLine` token: a person's name, a robot and an agent's name); its
+// pictures above its text (which folds under Show more when long, keeping its line breaks), its quotes as
+// `Message.Quote` references to what it answers, its mentions as their types' chips, cut from its words at the
+// places the input stored (never found by reading the text: words that read `@Anna` without a mention stay words).
+// Who sent it is the input entry's author (`senders.ts`), never its text.
+
+import { Message } from "@earendil-works/elanor-react";
+import { type EpochMs, epochOf, type MentionWhere, type SentMention } from "@earendil-works/p4/v1";
+import type { EntryRecord } from "@earendil-works/p4/v1/web";
+import { Fragment, type ReactNode, use, useMemo } from "react";
+import { imagesOf, saidOf, textOf } from "../content.ts";
+import { SenderLine } from "../contract.web.ts";
+import { MentionChipView } from "../mention-chip.tsx";
+import { useMessageLabels } from "../message-labels.ts";
+import { useMessageTime } from "../message-time.ts";
+import { messageParts, plainText, type QuotedLine } from "../quote-text.ts";
+import { type Sender, SendersContext, senderOf } from "../senders.ts";
+import { TranscriptContext } from "../transcript-context.ts";
+import { Images } from "./images.tsx";
+import styles from "./rows.module.css";
+
+/** A user entry's message: an input entry's by its author, a `pi.user` as Durable's own. */
+export function UserRow({ entry }: { readonly entry: EntryRecord }) {
+	const senders = use(SendersContext);
+	const { author, content, mentions } = saidOf(entry, entry.model?.[0]?.content);
+	const timestamp = (entry.model?.[0] as { timestamp?: number } | undefined)?.timestamp;
+	return (
+		<UserMessage
+			sender={senderOf(author, senders)}
+			text={textOf(content)}
+			mentions={mentions}
+			images={<Images images={imagesOf(content)} />}
+			sentAt={timestamp === undefined ? undefined : epochOf(timestamp)}
+		/>
+	);
+}
+
+/**
+ * A message bubble by `sender`: the reader's at the end side, anyone else's at the start side under its sender line;
+ * its pictures, its text, its time (`sentAt`; none for a queued one, which is faded) and an optional footer (a queued
+ * one's note).
+ */
+export function UserMessage(props: {
+	readonly sender: Sender;
+	readonly text: string;
+	/** Its mentions, at their places in `text` (none by default). */
+	readonly mentions?: readonly SentMention[] | undefined;
+	readonly images?: ReactNode;
+	readonly sentAt?: EpochMs | undefined;
+	readonly pending?: boolean;
+	readonly footer?: string | undefined;
+}) {
+	const labels = useMessageLabels();
+	const time = useMessageTime();
+	const { sender } = props;
+	const own = sender.kind === "reader";
+	// Trust boundary: a stored entry may lack its time, and an invalid date throws in `toISOString` (Ramiz's).
+	const sent = props.sentAt === undefined || !Number.isFinite(props.sentAt) ? undefined : time(props.sentAt);
+	return (
+		<Message.Root
+			align={own ? "end" : "start"}
+			// The reader's own has no sender line to name it; anyone else's is named by theirs.
+			aria-label={own ? labels.you : undefined}
+			aria-roledescription={labels.role}
+			time={sent?.label}
+			pending={props.pending}
+			data-transcript-user={own ? "own" : sender.kind}
+		>
+			<Message.Bubble className={styles.bubble}>
+				{sender.kind === "reader" ? null : <SenderLine sender={sender} />}
+				{props.images}
+				<Message.Text showLessLabel={labels.showLess} showMoreLabel={labels.showMore}>
+					<SaidText mentions={props.mentions ?? NO_MENTIONS} text={props.text} />
+				</Message.Text>
+				{sent === undefined ? null : (
+					<Message.Info>
+						{/* Room for the "Not sent yet" clock on the reader's own: the time doesn't shift when it goes. */}
+						{own ? <Message.Status /> : null}
+						<Message.Time dateTime={sent.dateTime} />
+					</Message.Info>
+				)}
+			</Message.Bubble>
+			{props.footer === undefined ? null : <Message.Footer>{props.footer}</Message.Footer>}
+		</Message.Root>
+	);
+}
+
+const NO_MENTIONS: readonly SentMention[] = [];
+
+/**
+ * What a message said, as its bubble shows it: its own words as written (line breaks and spaces kept) with its mentions
+ * as chips at their stored places, its quotes as references to what it answers, in plain text cut to two lines
+ * (`Message.Quote`), not whole; a quote holding a mention shows its lines as written with the chip. The text sent
+ * keeps them whole. Every run is cut from the said text by place, so the chips' words, as copied and read aloud, are
+ * the said text's (`@<label>`).
+ */
+function SaidText({ text, mentions }: { readonly text: string; readonly mentions: readonly SentMention[] }) {
+	const shared = use(TranscriptContext);
+	const parts = useMemo(() => messageParts(text), [text]);
+	const where = useMemo<MentionWhere | undefined>(
+		() =>
+			shared === undefined
+				? undefined
+				: { workspace: shared.session, session: shared.session, conversation: shared.conversation },
+		[shared],
+	);
+	// A run of the said text from `at`, its mentions drawn (none outside a transcript: no place to open them from).
+	const run = (words: string, at: number): ReactNode =>
+		where === undefined || mentions.length === 0 ? (
+			words
+		) : (
+			<WithMentions at={at} mentions={mentions} text={words} where={where} />
+		);
+	if (!parts.some((part) => part.kind === "quote")) return <p className={styles.said}>{run(text, 0)}</p>;
+	return parts.map((part, index) =>
+		part.kind === "text" ? (
+			// biome-ignore lint/suspicious/noArrayIndexKey: a message's parts do not change.
+			<p className={styles.said} key={index}>
+				{run(part.text, part.at)}
+			</p>
+		) : (
+			// biome-ignore lint/suspicious/noArrayIndexKey: a message's parts do not change.
+			<Message.Quote data-transcript-quoted="" key={index}>
+				{where !== undefined && mentions.some((mention) => inQuote(mention, part.lines))
+					? part.lines.map((line, at) => (
+							// biome-ignore lint/suspicious/noArrayIndexKey: a quote's lines do not change.
+							<Fragment key={at}>
+								{at === 0 ? null : "\n"}
+								{run(line.text, line.at)}
+							</Fragment>
+						))
+					: plainText(part.text)}
+			</Message.Quote>
+		),
+	);
+}
+
+/** Whether `mention`'s place lies in one of a quote's `lines`. */
+function inQuote(mention: SentMention, lines: readonly QuotedLine[]): boolean {
+	return lines.some((line) => mention.at >= line.at && mention.end <= line.at + line.text.length);
+}
+
+/**
+ * `text` (a run of the said text from `at`) with each mention whose words lie in it drawn as its chip: a mention whose
+ * stored place no longer holds its words (`@<label>`) stays words.
+ */
+function WithMentions(props: {
+	readonly text: string;
+	readonly at: number;
+	readonly mentions: readonly SentMention[];
+	readonly where: MentionWhere;
+}) {
+	const { text, at, mentions, where } = props;
+	const drawn: ReactNode[] = [];
+	let from = 0;
+	for (const mention of mentions) {
+		const start = mention.at - at;
+		const end = mention.end - at;
+		if (start < from || end > text.length || text.slice(start, end) !== `@${mention.label}`) continue;
+		if (start > from) drawn.push(text.slice(from, start));
+		drawn.push(
+			<MentionChipView
+				key={mention.at}
+				label={mention.label}
+				outcome={mention.outcome}
+				place="transcript"
+				subject={mention.subject}
+				type={mention.type}
+				where={where}
+			/>,
+		);
+		from = end;
+	}
+	if (from < text.length) drawn.push(text.slice(from));
+	return drawn;
+}

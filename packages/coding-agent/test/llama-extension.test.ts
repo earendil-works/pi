@@ -2,7 +2,7 @@ import { once } from "node:events";
 import { createServer, type RequestListener, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { AuthContext, AuthPrompt, ModelsPublication, ModelsStoreEntry } from "@earendil-works/pi-ai";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEventBus } from "../src/core/event-bus.ts";
 import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
 import { LlamaClient, type LlamaProgress, normalizeLlamaServerUrl } from "../src/extensions/llama/client.ts";
@@ -27,6 +27,7 @@ function json(response: ServerResponse, value: unknown): void {
 }
 
 afterEach(async () => {
+	vi.unstubAllEnvs();
 	await Promise.all(
 		servers.splice(0).map(
 			(server) =>
@@ -54,9 +55,22 @@ describe("llama.cpp extension", () => {
 	});
 
 	it("normalizes management and inference URLs", () => {
-		expect(normalizeLlamaServerUrl("http://127.0.0.1:8080/v1/")).toBe("http://127.0.0.1:8080");
+		expect(normalizeLlamaServerUrl("http://127.0.0.1:9931/v1/")).toBe("http://127.0.0.1:9931");
 		expect(normalizeLlamaServerUrl("https://example.com/prefix/v1")).toBe("https://example.com/prefix");
 		expect(() => normalizeLlamaServerUrl("file:///tmp/llama")).toThrow("http or https");
+	});
+
+	// #11745: a refused connection showed only "fetch failed"
+	it("names the server and the cause when it cannot be reached", async () => {
+		const server = createServer();
+		server.listen(0, "127.0.0.1");
+		await once(server, "listening");
+		const port = (server.address() as AddressInfo).port;
+		await new Promise<void>((resolve) => server.close(() => resolve()));
+
+		await expect(new LlamaClient(`http://127.0.0.1:${port}`).list()).rejects.toThrow(
+			`Could not reach llama.cpp server at http://127.0.0.1:${port}: connect ECONNREFUSED 127.0.0.1:${port}`,
+		);
 	});
 
 	it("exposes loaded and sleeping models with router metadata", () => {
@@ -73,21 +87,46 @@ describe("llama.cpp extension", () => {
 				{ id: "unloaded", status: { value: "unloaded" } },
 				{ id: "loading", status: { value: "loading" } },
 			],
-			"http://localhost:8080",
+			"http://localhost:9931",
 		);
 
 		expect(controller.provider.getModels()).toEqual([
 			expect.objectContaining({
 				id: "loaded",
-				baseUrl: "http://localhost:8080/v1",
+				baseUrl: "http://localhost:9931/v1",
 				contextWindow: 65536,
 				maxTokens: 65536,
 				input: ["text", "image"],
 			}),
 			expect.objectContaining({
 				id: "sleeping",
-				baseUrl: "http://localhost:8080/v1",
+				baseUrl: "http://localhost:9931/v1",
 			}),
+		]);
+	});
+
+	it("uses the trained context length the router reports for unloaded models", () => {
+		const controller = createLlamaProvider();
+		// Matches llama.cpp's GET /models: unloaded models carry `context_length`, not `meta`.
+		controller.setCatalog(
+			[
+				{ id: "trained", status: { value: "unloaded" }, source: "preset", context_length: 32768 },
+				{
+					id: "configured",
+					status: { value: "unloaded", args: ["llama-server", "--ctx-size", "16384"] },
+					source: "preset",
+					context_length: 32768,
+				},
+				{ id: "unknown", status: { value: "unloaded" }, source: "preset" },
+			],
+			"http://localhost:9931",
+			{ routerAutoload: true },
+		);
+
+		expect(controller.provider.getModels().map((model) => [model.id, model.contextWindow])).toEqual([
+			["trained", 32768],
+			["configured", 16384],
+			["unknown", 128000],
 		]);
 	});
 
@@ -221,7 +260,7 @@ describe("llama.cpp extension", () => {
 									id: "qwen",
 									status: { value: "unloaded", ...(unloadedArgs && { args: unloadedArgs }) },
 									source: "preset",
-									meta: { n_ctx_train: 128000 },
+									context_length: 128000,
 								},
 					],
 				});
@@ -281,7 +320,7 @@ describe("llama.cpp extension", () => {
 		expect(storedContextWindows()).toEqual([32768, 32768]);
 	});
 
-	it("exposes unloaded presets only when router autoload is enabled", async () => {
+	it("exposes unloaded models when router autoload is enabled", async () => {
 		let propsRequests = 0;
 		const { url } = await listen((request, response) => {
 			expect(request.headers.authorization).toBe("Bearer local");
@@ -321,10 +360,14 @@ describe("llama.cpp extension", () => {
 		});
 
 		expect(propsRequests).toBe(1);
-		expect(controller.provider.getModels().map((model) => model.id)).toEqual(["preset"]);
+		expect(controller.provider.getModels().map((model) => model.id)).toEqual(["preset", "cache", "models-dir"]);
 		expect(cachedEntry?.models.map((model) => [model.id, model.api])).toEqual([
 			["preset", "openai-completions"],
+			["cache", "openai-completions"],
+			["models-dir", "openai-completions"],
 			["preset", "llama-cpp-classify"],
+			["cache", "llama-cpp-classify"],
+			["models-dir", "llama-cpp-classify"],
 		]);
 	});
 
@@ -527,6 +570,69 @@ describe("llama.cpp extension", () => {
 		]);
 	});
 
+	// #12282: decision models that advertise image input were registered as text-only
+	it("sends images to decision models that advertise image input as data URLs", async () => {
+		const requests: Array<{ headers: Record<string, unknown>; body: unknown }> = [];
+		const { url } = await listen((request, response) => {
+			let body = "";
+			request.on("data", (chunk) => {
+				body += chunk;
+			});
+			request.on("end", () => {
+				requests.push({ headers: request.headers, body: JSON.parse(body) });
+				json(response, { answers: { screenshot: { type: "noul", noul: 0.9 } } });
+			});
+		});
+
+		const controller = createLlamaProvider();
+		controller.setCatalog(
+			[
+				{
+					id: "clef",
+					status: { value: "loaded" },
+					architecture: { input_modalities: ["text", "image"], output_modalities: ["decisions"] },
+				},
+				// The next-token fallback cannot take images, whatever the model reads.
+				{
+					id: "vision-chat",
+					status: { value: "loaded" },
+					architecture: { input_modalities: ["text", "image"], output_modalities: ["text"] },
+				},
+			],
+			url,
+		);
+		const classifiers = controller.provider.getAllModels?.().filter((model) => model.type === "classifier");
+		expect(classifiers?.map((model) => [model.id, model.input])).toEqual([
+			["clef", ["text", "image"]],
+			["vision-chat", ["text"]],
+		]);
+
+		const clef = classifiers?.[0];
+		if (clef?.type !== "classifier") throw new Error("missing decision classifier model");
+		const result = await controller.provider.classify!(
+			clef,
+			{
+				state: { task: "Check the screenshot." },
+				images: [{ type: "image", mimeType: "image/png", data: "iVBORw0KGgo=" }],
+				questions: {
+					screenshot: { type: "bool", instructions: "Is this a screenshot?", criteria: { true: "", false: "" } },
+				},
+			},
+			{ apiKey: "local" },
+		);
+
+		expect(result.errorMessage).toBeUndefined();
+		expect(result.answers.screenshot).toEqual({ type: "bool", probability: 0.9 });
+		expect(requests).toHaveLength(1);
+		expect(requests[0]?.headers["typesafe-danger-zone-images"]).toBeUndefined();
+		expect(requests[0]?.body).toMatchObject({
+			model: "clef",
+			state: { task: "Check the screenshot." },
+			images: ["data:image/png;base64,iVBORw0KGgo="],
+		});
+		expect(requests[0]?.body).not.toHaveProperty("assets");
+	});
+
 	it("lists decision models that also output text for chat", () => {
 		const controller = createLlamaProvider();
 		controller.setCatalog(
@@ -538,7 +644,7 @@ describe("llama.cpp extension", () => {
 					architecture: { output_modalities: ["text", "decisions"] },
 				},
 			],
-			"http://localhost:8080",
+			"http://localhost:9931",
 		);
 		expect(controller.provider.getModels().map((model) => model.id)).toEqual(["hybrid"]);
 		expect(
@@ -578,6 +684,43 @@ describe("llama.cpp extension", () => {
 		});
 
 		expect(controller.provider.getModels()).toEqual([]);
+	});
+
+	// #12096: with only LLAMA_BASE_URL set, the catalog stayed empty until /llama ran
+	it("refreshes the catalog from LLAMA_BASE_URL and LLAMA_API_KEY without a stored credential", async () => {
+		const { url } = await listen((request, response) => {
+			expect(request.headers.authorization).toBe("Bearer env-secret");
+			if (request.url === "/models") {
+				json(response, { data: [{ id: "loaded", status: { value: "loaded" }, meta: { n_ctx: 32768 } }] });
+				return;
+			}
+			if (request.url === "/props?model=loaded&autoload=false") {
+				json(response, {});
+				return;
+			}
+			response.writeHead(404).end();
+		});
+		vi.stubEnv("LLAMA_BASE_URL", `${url}/v1`);
+		vi.stubEnv("LLAMA_API_KEY", "env-secret");
+
+		let persisted: ModelsStoreEntry | null | undefined;
+		const controller = createLlamaProvider();
+		await controller.provider.refreshModels?.({
+			credential: undefined,
+			stored: undefined,
+			publish: async (publication) => {
+				persisted = publication.persist;
+				publication.update?.();
+				return true;
+			},
+			allowNetwork: true,
+			signal: new AbortController().signal,
+		});
+
+		expect(controller.provider.getModels()).toEqual([
+			expect.objectContaining({ id: "loaded", baseUrl: `${url}/v1`, contextWindow: 32768 }),
+		]);
+		expect(persisted?.models.map((model) => model.id)).toEqual(["loaded", "loaded"]);
 	});
 
 	it("stays dormant until configured and stores URL plus optional key", async () => {

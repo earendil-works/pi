@@ -1,0 +1,146 @@
+/*
+ * The stand-ins' looks (Marker, Notice, Ticker: Max's specs, until Elanor has the parts). Elanor's tokens only.
+ */
+
+.marker {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 16px;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.rule {
+	flex: 1;
+	min-inline-size: 24px;
+}
+
+.markerLabel {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.marker[data-rules] .markerLabel {
+	flex: none;
+}
+
+.markerLabel[data-live] {
+	animation: breathe 1s ease-in-out infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.markerLabel[data-live] {
+		animation: none;
+	}
+}
+
+@keyframes breathe {
+	to {
+		opacity: 0.6;
+	}
+}
+
+.markerIcon,
+.tickerIcon {
+	display: inline-flex;
+	flex: none;
+}
+
+.markerIcon svg,
+.tickerIcon svg {
+	inline-size: 16px;
+	block-size: 16px;
+}
+
+.markerWords,
+.tickerWords {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.notice {
+	--notice-fill: var(--semantic-color-background-fill-secondary-negative);
+	--notice-text: var(--semantic-color-text-on-secondary-fill-negative);
+
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-xx-small);
+	padding-inline: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-xx-small);
+	border-radius: var(--semantic-dimension-radius-large);
+	background: var(--notice-fill);
+	color: var(--notice-text);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* A notice without a × is as tall as one with it. */
+.notice:not(:has(.noticeClose)) {
+	min-block-size: calc(var(--semantic-dimension-size-small) + 2 * var(--semantic-dimension-space-padding-xx-small));
+}
+
+/* Forced colours drop the fill: a border keeps the notice apart from the field, and the height counts it. */
+@media (forced-colors: active) {
+	.notice {
+		border: var(--semantic-dimension-border-width-small) solid transparent;
+	}
+
+	.notice:not(:has(.noticeClose)) {
+		min-block-size: calc(
+			var(--semantic-dimension-size-small) +
+			2 *
+			var(--semantic-dimension-space-padding-xx-small) +
+			2 *
+			var(--semantic-dimension-border-width-small)
+		);
+	}
+}
+
+.notice[data-notice="warning"] {
+	--notice-fill: var(--semantic-color-background-fill-secondary-warning);
+	--notice-text: var(--semantic-color-text-on-secondary-fill-warning);
+}
+
+.noticeIcon {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+.noticeText {
+	min-inline-size: 0;
+	flex: 1 1 auto;
+	overflow-wrap: anywhere;
+}
+
+.noticeClose {
+	flex: none;
+	color: inherit;
+}
+
+.noticeDetail {
+	display: block;
+	color: var(--semantic-color-text-secondary);
+	overflow-wrap: anywhere;
+}
+
+.ticker {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	inline-size: 100%;
+	padding: var(--semantic-dimension-space-padding-xx-small) 0;
+	border: 0;
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	cursor: pointer;
+}
+
+.tickerFailures {
+	color: var(--semantic-color-text-negative);
+}

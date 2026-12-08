@@ -1,6 +1,6 @@
 {
 	"name": "@earendil-works/pi-mcp",
-	"version": "1.4.0",
+	"version": "1.8.0",
 	"description": "Standalone Model Context Protocol client for pi and other applications",
 	"type": "module",
 	"main": "./dist/index.js",
@@ -10,6 +10,11 @@
 			"source": "./src/index.ts",
 			"types": "./dist/index.d.ts",
 			"import": "./dist/index.js"
+		},
+		"./config-schema": {
+			"source": "./src/config-schema.ts",
+			"types": "./dist/config-schema.d.ts",
+			"import": "./dist/config-schema.js"
 		},
 		"./oauth": {
 			"source": "./src/oauth/index.ts",
@@ -27,10 +32,10 @@
 		"dist",
 		"README.md",
 		"CHANGELOG.md",
-		"LICENSES"
+		"THIRD_PARTY_NOTICES"
 	],
 	"scripts": {
-		"clean": "shx rm -rf dist",
+		"clean": "node ../../scripts/package-files.mjs clean dist",
 		"build": "tsc -p tsconfig.build.json",
 		"test": "vitest --run",
 		"prepublishOnly": "npm run clean && npm run build"
@@ -51,11 +56,11 @@
 		"node": ">=22.19.0"
 	},
 	"dependencies": {
-		"cross-spawn": "7.0.6"
+		"@earendil-works/pi-schema": "1.8.0",
+		"cross-spawn": "7.1.2"
 	},
 	"devDependencies": {
 		"@types/cross-spawn": "6.0.6",
-		"shx": "0.3.4",
 		"vitest": "4.1.12"
 	}
 }

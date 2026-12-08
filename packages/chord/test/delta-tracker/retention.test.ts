@@ -18,17 +18,16 @@ describe("delta tracker retention across GC jobs", () => {
 		"same-job-fast-cleanup",
 		"same-job-folded-ops-cleanup",
 		"lifecycle-churn",
-	])(
-		"validates %s retention semantics",
-		(scenario) => {
-			const child = spawnSync(
-				process.execPath,
-				["--expose-gc", fileURLToPath(new URL("./retention.worker.ts", import.meta.url)), scenario],
-				{ encoding: "utf8", timeout: 60_000 },
-			);
-			expect(child.error, child.stderr).toBeUndefined();
-			expect(child.status, `${child.stdout}\n${child.stderr}`).toBe(0);
-		},
-		65_000,
-	);
+		"adopted-changes-flat",
+		"abandoned-draft-released",
+		"tracker-with-open-draft",
+	])("validates %s retention semantics", (scenario) => {
+		const child = spawnSync(
+			process.execPath,
+			["--expose-gc", fileURLToPath(new URL("./retention.worker.ts", import.meta.url)), scenario],
+			{ encoding: "utf8", timeout: 60_000 },
+		);
+		expect(child.error, child.stderr).toBeUndefined();
+		expect(child.status, `${child.stdout}\n${child.stderr}`).toBe(0);
+	});
 });

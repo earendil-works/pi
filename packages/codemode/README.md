@@ -263,6 +263,28 @@ renderDeclarations({ tools: sandbox.tools, globals: sandbox.globals });
 
 Property descriptions become `//` comments. Constraints the type cannot express follow as tags, such as `// @integer @minimum 1 @default 20`; they are dropped first when a type exceeds the size limit. Schemas only shape the declarations; values are not validated against them. Local references (`#/$defs/...`, `#/definitions/...`) are expanded; recursive and remote references render as `unknown`.
 
+## Discovery
+
+With many tools, list namespaces in the prompt and let scripts look up the rest. `@earendil-works/pi-codemode/discovery` answers the discovery globals over a catalog of tools and namespaces; register them as spread globals:
+
+```ts
+import { DISCOVERY_GLOBALS, discover } from "@earendil-works/pi-codemode/discovery";
+
+const catalog = {
+  namespaces: [{ name: "mcp__github", instructions: "Repositories are owner/name." }],
+  tools: [{ ...tool, namespace: "mcp__github" }],
+};
+const globals = DISCOVERY_GLOBALS.map((name) => ({
+  name,
+  spread: true,
+  execute: (args) => discover(catalog, name, args as unknown[]),
+}));
+```
+
+`api(...args)` takes namespaces, tools by name, and searches (`{ query, namespace?, limit? }`) in one call, and answers in compact TypeScript. Names may be written in any spelling: `github`, `GitHub`, and `mcp__github` name one namespace; `get_me`, `github.get_me`, and `mcp__github__get_me` one tool; `notes.list` and `list` find `notes__list` in namespace `notes`, the tool `tools.notes.list()` calls (`_` is no separator). A spelling that fits several tools shows them all. A namespace whose signatures exceed about 6,000 characters is shown as an index of its tool names. Search results after the first two are one line each, and the first two show a description up to 600 characters whole; a search within namespaces small enough to show whole shows them whole, since a first sentence can leave out what a call must get right. A nested object schema with a `title` is declared once per answer as a named type. `searchTools()`, `describeTool()`, and `describeNamespace()` answer as before. `searchCatalog(catalog, query, limit)` is the BM25 search behind them, for hosts with a tool search of their own.
+
+To tell the model about them, use `CODEMODE_DESCRIPTION` as the code mode tool's description (append host extras such as a docs path) and put `codemodeSection(catalog, budget, inline?)` in a system prompt section named `codemode`, which the description refers to: the names of the tools without a namespace, each namespace in one line with its description, and tool declarations as far as `budget` (estimated tokens) allows and always for the tool names in `inline`. Pass the tools and namespaces the model should know of, for example without deferred tools.
+
 ## Using with pi-agent-core
 
 To give an `Agent` a codemode tool, expose its other tools to the sandbox and wrap `execute()` as an `AgentTool`:
@@ -275,7 +297,7 @@ import {
 	type CodemodeTool,
 	renderDeclarations,
 } from "@earendil-works/pi-codemode";
-import { Type } from "typebox";
+import { obj, str } from "@earendil-works/pi-schema";
 
 const sandboxTools: CodemodeTool[] = agentTools.map((tool) => ({
 	name: tool.name,
@@ -293,7 +315,7 @@ const codemodeTool: AgentTool = {
 	name: "codemode",
 	label: "Codemode",
 	description: `Run JavaScript that calls tools as \`await tools.<name>(args)\`. Output with text() or return.\n\n${renderDeclarations({ tools: sandboxTools })}`,
-	parameters: Type.Object({ code: Type.String() }),
+	parameters: obj({ code: str() }),
 	execute: async (_toolCallId, { code }, signal) => {
 		const sandbox = new CodemodeSandbox({ tools: sandboxTools });
 		try {

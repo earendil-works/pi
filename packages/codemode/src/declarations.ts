@@ -101,6 +101,77 @@ export function renderToolOutputType(schema: CodemodeJsonSchema | undefined): st
 	return schema === undefined ? "unknown" : schemaToType(schema);
 }
 
+/**
+ * What a call of tool `name` resolves to, in one line, or undefined for a string (a tool's text output, which hosts
+ * tell the model is the default): the field names of an object
+ * (`{ output, exit_code, full_output_path? }`, with object-typed fields one level deep and the values of `const`
+ * fields), the field names of each object in a union, the rendered type when it fits on one line, or a pointer to
+ * `api()` for anything longer. The full type of a large schema would otherwise be sent with every request (#11501).
+ */
+export function describeToolOutput(name: string, schema: CodemodeJsonSchema | undefined): string | undefined {
+	const type = renderToolOutputType(schema);
+	if (type === "string") return undefined;
+	const fields =
+		schema === undefined ? undefined : (describeFields(schema, schema, 1) ?? describeUnionFields(schema, schema));
+	if (fields) return `\`${fields}\``;
+	if (!type.includes("\n")) return `\`${type}\``;
+	return `a value; \`await api(${JSON.stringify(name)})\` shows its type`;
+}
+
+/**
+ * The field names of an object schema, `{ output, exit_code, full_output_path? }`, with the fields of
+ * object-typed fields `depth` levels deep: `{ content, structuredContent?: { results } }`, and the
+ * value of `const` fields: `{ action: "start", id }`. Undefined for other schemas. Local `$ref`s resolve
+ * against `root`.
+ */
+function describeFields(schema: unknown, root: CodemodeJsonSchema, depth: number): string | undefined {
+	const resolved = followRef(schema, root);
+	if (typeof resolved !== "object" || resolved === null) return undefined;
+	const { type, properties, required } = resolved as Record<string, unknown>;
+	if (type !== "object" || typeof properties !== "object" || properties === null) return undefined;
+	const requiredNames = new Set(Array.isArray(required) ? required : []);
+	const fields = Object.entries(properties).map(([name, field]) => {
+		const constValue = (followRef(field, root) as Record<string, unknown> | null)?.const;
+		const nested =
+			constValue !== undefined
+				? JSON.stringify(constValue)
+				: depth > 0
+					? describeFields(field, root, depth - 1)
+					: undefined;
+		return `${name}${requiredNames.has(name) ? "" : "?"}${nested ? `: ${nested}` : ""}`;
+	});
+	return `{ ${fields.join(", ")} }`;
+}
+
+/** The field names of each variant of an `anyOf`/`oneOf` whose variants are all objects, joined by `|`. */
+function describeUnionFields(schema: unknown, root: CodemodeJsonSchema): string | undefined {
+	const resolved = followRef(schema, root);
+	if (typeof resolved !== "object" || resolved === null) return undefined;
+	const { anyOf, oneOf } = resolved as Record<string, unknown>;
+	const variants = anyOf ?? oneOf;
+	if (!Array.isArray(variants) || variants.length === 0) return undefined;
+	const described = variants.map((variant) => describeFields(variant, root, 0));
+	return described.every((fields) => fields !== undefined) ? described.join(" | ") : undefined;
+}
+
+/**
+ * The subschema the local `$ref` chain of `schema` names in `root`, so MCP output schemas that put their models in
+ * `$defs` still show field names. Remote, missing, and cyclic references stop at the schema holding them.
+ */
+function followRef(schema: unknown, root: CodemodeJsonSchema): unknown {
+	const seen = new Set<unknown>();
+	let current = schema;
+	while (typeof current === "object" && current !== null && !seen.has(current)) {
+		const ref = (current as Record<string, unknown>).$ref;
+		if (typeof ref !== "string") break;
+		const target = resolveSchemaRef(ref, root);
+		if (target === undefined) break;
+		seen.add(current);
+		current = target;
+	}
+	return current;
+}
+
 function renderGlobal(head: string, global: CodemodeTool, indent: string): string {
 	if (global.signature !== undefined) {
 		return `${docComment(global.description, indent)}${indent}${head}${global.signature};`;
@@ -153,11 +224,22 @@ interface SchemaContext {
 	tags: boolean;
 }
 
-function resolveRef(ref: string, root: CodemodeJsonSchema): CodemodeJsonSchema | undefined {
+/**
+ * The subschema a local `$ref` (`#`, `#/$defs/Item`) names in `root`, or undefined for remote references and
+ * references that name nothing. Pointer segments are URI-decoded and JSON Pointer unescaped (`~1` is `/`, `~0` is `~`).
+ */
+export function resolveSchemaRef(ref: string, root: unknown): CodemodeJsonSchema | undefined {
 	if (ref !== "#" && !ref.startsWith("#/")) return undefined;
 	let current: unknown = root;
 	for (const segment of ref.slice(2).split("/").filter(Boolean)) {
-		const key = decodeURIComponent(segment).replaceAll("~1", "/").replaceAll("~0", "~");
+		let decoded: string;
+		try {
+			decoded = decodeURIComponent(segment);
+		} catch {
+			// Schemas come from tools and MCP servers: a malformed escape names nothing instead of failing the caller.
+			return undefined;
+		}
+		const key = decoded.replaceAll("~1", "/").replaceAll("~0", "~");
 		if (typeof current !== "object" || current === null || Array.isArray(current) || !(key in current)) {
 			return undefined;
 		}
@@ -176,7 +258,7 @@ function toType(schema: CodemodeJsonSchema, context: SchemaContext): string {
 	if (typeof schema.$ref === "string") {
 		const ref = schema.$ref;
 		if (context.resolving.has(ref) || context.expansions >= MAX_REF_EXPANSIONS) return "unknown";
-		const target = resolveRef(ref, context.root);
+		const target = resolveSchemaRef(ref, context.root);
 		if (target === undefined) return "unknown";
 		context.expansions++;
 		context.resolving.add(ref);

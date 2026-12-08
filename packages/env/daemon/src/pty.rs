@@ -3,11 +3,13 @@
 //! its id.
 
 use crate::errors::Failure;
-use crate::exec::{Control, Groups};
+use crate::exec::{Control, Groups, running};
 #[cfg(unix)]
-use crate::exec::{Message, kill_group};
+use crate::exec::{Ending, Message, kill_group, register, start_waiter};
 #[cfg(unix)]
 use crate::frame::{EVENT, Frame};
+#[cfg(unix)]
+use crate::output::Gate;
 use crate::output::Output;
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -55,25 +57,8 @@ fn size(json: &Value, key: &str) -> Result<u16, Failure> {
 
 impl PtyRequest {
     pub fn from_json(json: &Value) -> Result<PtyRequest, Failure> {
-        let argv = match &json["argv"] {
-            Value::Null => None,
-            value => Some(
-                value
-                    .as_array()
-                    .and_then(|items| {
-                        items
-                            .iter()
-                            .map(|item| item.as_str().map(str::to_string))
-                            .collect()
-                    })
-                    .filter(|argv: &Vec<String>| !argv.is_empty())
-                    .ok_or_else(|| {
-                        Failure::new("EINVAL", "argv must be a non-empty array of strings")
-                    })?,
-            ),
-        };
         Ok(PtyRequest {
-            argv,
+            argv: crate::exec::argv(json)?,
             cwd: json["cwd"]
                 .as_str()
                 .ok_or_else(|| Failure::new("EINVAL", "pty needs cwd"))?
@@ -87,15 +72,7 @@ impl PtyRequest {
 }
 
 fn find(terminals: &Terminals, json: &Value) -> Result<Arc<Terminal>, Failure> {
-    let target = json["target"]
-        .as_u64()
-        .ok_or_else(|| Failure::new("EINVAL", "missing field target"))?;
-    terminals
-        .lock()
-        .unwrap()
-        .get(&(target as u32))
-        .cloned()
-        .ok_or_else(|| Failure::new("EBADF", "no running terminal with this id"))
+    running(terminals, json, "terminal")
 }
 
 /// Queue input for the terminal; it is written in the order it arrives, without holding up other requests.
@@ -182,11 +159,11 @@ pub fn run(
             format!("Working directory does not exist: {}", request.cwd),
         ));
     }
-    let (master, mut child) =
+    let (master, child) =
         unix::spawn(&request).map_err(|error| Failure::new("spawn_error", error.to_string()))?;
     let master = Arc::new(master);
     let pid = child.id();
-    groups.lock().unwrap().insert(pid);
+    let registered = register(groups, pid);
     let (input, inputs) = mpsc::channel::<Vec<u8>>();
     terminals.lock().unwrap().insert(
         id,
@@ -203,39 +180,64 @@ pub fn run(
     ));
 
     let stop = Arc::new(AtomicBool::new(false));
-    let reader = {
+    // A thread that cannot start (a task limit) fails the terminal; the started program is killed and reaped.
+    let abandon = |mut child: std::process::Child, error: std::io::Error| {
+        stop.store(true, Ordering::SeqCst);
+        kill_group(pid);
+        // Forgotten before it is reaped: then its pid may name another program, which a shutdown must not reach.
+        registered.forget(groups);
+        let _ = child.wait();
+        terminals.lock().unwrap().remove(&id);
+        Failure::new("spawn_error", error.to_string())
+    };
+    // Like a full pipe: a program that writes faster than the link waits.
+    let gate = Gate::new(output);
+    let started = {
         let master = master.clone();
         let sender = sender.clone();
         let stop = stop.clone();
-        let output = output.clone();
-        thread::spawn(move || {
+        let gate = gate.clone();
+        thread::Builder::new().spawn(move || {
             unix::read(&master, &stop, |bytes| {
-                let delivered = sender.send(Message::Data(0, bytes.to_vec())).is_ok();
-                // Like a full pipe: a program that writes faster than the link waits.
-                output.wait_for_room(&stop);
-                delivered
+                gate.pass(&stop, || {
+                    sender.send(Message::Data(0, bytes.to_vec())).is_ok()
+                })
             });
             let _ = sender.send(Message::Eof(0));
         })
     };
-    {
+    let reader = match started {
+        Ok(reader) => reader,
+        Err(error) => return Err(abandon(child, error)),
+    };
+    let started = {
         let master = master.clone();
         let stop = stop.clone();
-        thread::spawn(move || {
+        thread::Builder::new().spawn(move || {
             for bytes in inputs {
                 if !unix::write_all(&master, &bytes, &stop) {
                     return;
                 }
             }
-        });
+        })
+    };
+    if let Err(error) = started {
+        return Err(abandon(child, error));
     }
-    let waiter = sender.clone();
-    thread::spawn(move || {
-        let _ = waiter.send(match child.wait() {
-            Ok(status) => Message::Exit(status),
-            Err(error) => Message::WaitFailed(error.to_string()),
-        });
-    });
+    // When the shell exits, its session's jobs are killed before it is reaped (its pid, the session's id, names no
+    // other process until then), as the jobs of a terminal that closes are: a background job does not outlive it.
+    let group = match crate::sys::group(&child) {
+        Ok(group) => group,
+        Err(error) => return Err(abandon(child, error)),
+    };
+    let ending = Ending {
+        group,
+        groups: groups.clone(),
+        registered,
+    };
+    if let Err((child, error)) = start_waiter(child, Some(ending), sender.clone()) {
+        return Err(abandon(child, error));
+    }
     drop(sender);
 
     let mut status = None;
@@ -246,7 +248,8 @@ pub fn run(
     let kill = |killed: &mut bool| {
         if !*killed {
             *killed = true;
-            kill_group(pid);
+            // Only while its registration stands: the waiter forgets it under the lock before reaping it.
+            registered.kill(groups);
         }
     };
     if control.killed.load(Ordering::SeqCst) {
@@ -259,11 +262,16 @@ pub fn run(
         let wait = match idle_until {
             Some(idle) => {
                 let now = Instant::now();
-                if now >= idle {
+                if now < idle {
+                    idle - now
+                } else if gate.held() {
+                    // Silence while the link holds the reader up is not the end of the output.
+                    idle_until = Some(now + EXIT_GRACE);
+                    EXIT_GRACE
+                } else {
                     // A background job may keep the terminal open after the program exited.
                     break;
                 }
-                idle - now
             }
             None => Duration::from_secs(3600),
         };
@@ -298,7 +306,7 @@ pub fn run(
     stop.store(true, Ordering::SeqCst);
     // Ending the input channel ends the writer thread.
     terminals.lock().unwrap().remove(&id);
-    groups.lock().unwrap().remove(&pid);
+    registered.forget(groups);
     let _ = reader.join();
     if aborted {
         return Err(Failure::new("aborted", "aborted"));
