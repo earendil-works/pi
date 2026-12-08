@@ -495,6 +495,7 @@ describe("the entry points", () => {
 				"Components",
 				"Composer",
 				"ComposerParts",
+				"ConfirmSheet",
 				"ConversationTranscript",
 				"EntryRenderers",
 				"FileLink",

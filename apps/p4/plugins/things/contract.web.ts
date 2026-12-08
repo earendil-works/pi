@@ -4,13 +4,13 @@
 // `useMessageText`; `useNames`; making a thing, `useMakeIn`; a make form's start from the thing it overrides,
 // `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`, `MakeState`). The page components'
 // tokens (`Settings`, `AppCannotShow`, `WhatIsHere`, `AddThing`, `Invite`, `Share`, `ManageDialog`, `FromLabel`,
-// `SettingsButton`, `SheetFrame`, `PersonDetails`, `PersonName`, `MoveDialog`, `MovedNotice`), what "+ New" recommends
-// (`Recommended`, `recommended.ts`), moving a workspace's drop rule, drag helper and options (`move-drop.ts`,
-// `move-drag.ts`, `move-options.ts`), the list hooks (`lists-page.ts`), a kind's parts embedded (`thing-part.ts`), the
-// views' order (`use-view-order.ts`), which app draws and where a move goes (`pickApp`, `appOfMove`, `app-order.ts`)
-// and whether a component renders inside a hosted view (`hosted-view-scope.ts`). Tokens, data and hooks only: the base
-// bundle carries this file (`/v1/web` re-exports it); the components behind the tokens are the things plugin's web
-// facet's (`web.tsx`), so a live apply of the plugin changes them on every open page.
+// `SettingsButton`, `SheetFrame`, `ConfirmSheet`, `PersonDetails`, `PersonName`, `MoveDialog`, `MovedNotice`), what
+// "+ New" recommends (`Recommended`, `recommended.ts`), moving a workspace's drop rule, drag helper and options
+// (`move-drop.ts`, `move-drag.ts`, `move-options.ts`), the list hooks (`lists-page.ts`), a kind's parts embedded
+// (`thing-part.ts`), the views' order (`use-view-order.ts`), which app draws and where a move goes (`pickApp`,
+// `appOfMove`, `app-order.ts`) and whether a component renders inside a hosted view (`hosted-view-scope.ts`). Tokens,
+// data and hooks only: the base bundle carries this file (`/v1/web` re-exports it); the components behind the tokens
+// are the things plugin's web facet's (`web.tsx`), so a live apply of the plugin changes them on every open page.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -180,6 +180,32 @@ export type SheetFrameProps = {
  * (target §18). Its owner opens and closes it through `useSheet` and renders it while its sheet is open.
  */
 export const SheetFrame = thingsWeb.component<SheetFrameProps>("sheet-frame");
+
+/** What the one confirm asks: see `ConfirmSheet`. */
+export type ConfirmSheetProps = {
+	readonly title: string;
+	/** What happens, in words (no counts). */
+	readonly text: ReactNode;
+	/** The act's button: "Delete", "Revoke", "Restart". */
+	readonly act: string;
+	/** The act takes something away: the danger colour (the default). */
+	readonly danger?: boolean;
+	/** Runs the act; done, the question closes (and its owner, through `onClose`, whatever it closes with it). */
+	readonly onConfirm: (ctx: Context) => Promise<unknown>;
+	readonly onClose: () => void;
+	/** Rows between the text and the buttons (a `CheckRow`). */
+	readonly children?: ReactNode;
+	/** Test and probe hooks the sheet carries. */
+	readonly data?: Readonly<Record<`data-${string}`, string>>;
+};
+
+/**
+ * The one confirm, a question before an act (target §18): its title, what happens, optional rows, Cancel at the start
+ * and the act at the end (the danger colour when it takes something away), a refusal above them; a small sheet on a
+ * phone, a small modal on a wide viewport, its own history entry (Back closes it). Rendered while it is asked: it opens
+ * as it mounts and calls `onClose` once it ended.
+ */
+export const ConfirmSheet = thingsWeb.component<ConfirmSheetProps>("confirm-sheet");
 
 /** A workspace, or a thing as seen from a workspace: what the generic Settings view shows. */
 export type SettingsTarget =

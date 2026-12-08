@@ -23,6 +23,7 @@ import { GroupView, PersonView } from "./contract.ts";
 import {
 	AddThing,
 	AppCannotShow,
+	ConfirmSheet,
 	FromLabel,
 	HostedView,
 	Invite,
@@ -55,6 +56,7 @@ import { PersonDetails as PersonDetailsView, PersonName as PersonNameView } from
 import { PersonScreen } from "./person-view.tsx";
 import { PlainMake } from "./plain-make.tsx";
 import { PrivateChoice as PrivateChoiceView } from "./private-choice.tsx";
+import { ConfirmSheet as ConfirmSheetView } from "./row-sheet.tsx";
 import { SettingsButton as SettingsButtonView } from "./settings-button.tsx";
 import { Settings as SettingsView } from "./settings-view.tsx";
 import { ShareRows } from "./share-rows.tsx";
@@ -65,6 +67,7 @@ export default defineFacet((host, self) => {
 	servePageRegistries(host, self, PlainMake);
 	self.contribute(Components, [
 		componentOf(SheetFrame, FramedSheet),
+		componentOf(ConfirmSheet, ConfirmSheetView),
 		componentOf(Settings, SettingsView),
 		componentOf(AppCannotShow, AppCannotShowView),
 		componentOf(WhatIsHere, WhatIsHereView),

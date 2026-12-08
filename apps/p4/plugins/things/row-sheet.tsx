@@ -15,6 +15,7 @@ import type { Context } from "@earendil-works/p4/v1";
 import { CloseIcon, useAction, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
 import { type ComponentType, type KeyboardEvent, type ReactNode, useState } from "react";
 import { ActionError } from "./action-error.tsx";
+import type { ConfirmSheetProps } from "./contract.web.ts";
 import { useDialog } from "./dialog.ts";
 import { messages } from "./messages.ts";
 import { page } from "./page-messages.ts";
@@ -155,7 +156,7 @@ export function RowSheet({ Icon, title, line, onClose, children, note, onRename,
 	);
 }
 
-/** A question before an act (see the file's head). */
+/** A question before an act (see the file's head): behind the token `ConfirmSheet` of `/v1/web`. */
 export function ConfirmSheet({
 	title,
 	text,
@@ -165,20 +166,7 @@ export function ConfirmSheet({
 	onClose,
 	children,
 	data,
-}: {
-	readonly title: string;
-	readonly text: ReactNode;
-	/** The act's button: "Delete", "Revoke", "Make private". */
-	readonly act: string;
-	/** The act takes something away: the danger colour. */
-	readonly danger?: boolean;
-	/** Runs the act; done, the question closes (and its owner, through `onClose`, whatever it closes with it). */
-	readonly onConfirm: (ctx: Context) => Promise<unknown>;
-	readonly onClose: () => void;
-	/** Rows between the text and the buttons (a `CheckRow`). */
-	readonly children?: ReactNode;
-	readonly data?: Data;
-}) {
+}: ConfirmSheetProps) {
 	const { t } = useMessages(page);
 	const action = useAction();
 	return (

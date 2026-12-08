@@ -251,6 +251,11 @@ export type ServerRuntime = {
 	 * sweeping it goes through it, so a wrap running a worker elsewhere removes and lists its own.
 	 */
 	runner(context: Context): Promise<WorkerRunner | undefined>;
+	/**
+	 * Whether a supervisor runs the server (`p4 start`): only then does `restart()` start it again; a foreground server
+	 * (`p4 server`) only stops. The owner's Plugins page offers Restart only while it is true.
+	 */
+	readonly supervised: boolean;
 	/** Stops the server, as `SIGTERM` does (the control plugin's command `stop`). */
 	stop(): void;
 	/**

@@ -134,6 +134,8 @@ export type ServerOptions = {
 	 * close, exit non-zero, so a supervisor starts it again after a wait). Also asked while the server starts.
 	 */
 	readonly onStop: (end: ServerEnd) => void;
+	/** Whether a supervisor runs this server, so the exit `onStop` makes for a `restart` starts it again. */
+	readonly supervised: boolean;
 	readonly onError: (error: ServerError) => void;
 };
 
@@ -402,6 +404,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			workerReported: (session, report) => failures.worker(session, report),
 			currentWorker: (session) => current.of(session),
 			runner: (ctx) => used.now(ctx),
+			supervised: options.supervised,
 			stop: () => options.onStop({ kind: "stopped" }),
 			restart: () => options.onStop({ kind: "restart" }),
 			closeLinks: (signIn) => signInLinks.close(signIn),
