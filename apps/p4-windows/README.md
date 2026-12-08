@@ -280,8 +280,9 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   same in C#), the DevTools client (`cdp.mjs`) and the measurements (`measure.ps1`: the time to the page shown through
   UI Automation, the memory once settled, as the macOS app's; and `blank.html`, the blank page `measure` puts in place
   of the stand-in's page in the published folder).
-- The app's data, WebView2's user data folder among it, is under `%LocalAppData%\Earendil.Pi.Dev\`: a development build
-  never shares an installed app's (`Earendil.Pi`). In it each Pi has a WebView2 profile of its own (owner, 2026-11-28),
+- The app's data, WebView2's user data folder among it, is under `%LocalAppData%\Earendil.PiDev\`, the development
+  name of every build today (local builds, CI nightly and stable); the later production app takes `Earendil.Pi`
+  (ERNDL-1085, ERNDL-1219). In it each Pi has a WebView2 profile of its own (owner, 2026-11-28),
   named from SHA-256 of `p4:<key>`, the key a remote Pi's id (ERNDL-1088), a Pi on this PC's data directory's real path
   in upper case until its id is readable (the stand-in's folder for now), so no Pi receives another's cookies or reads
   another's kept sign-in (two Pis on one `127.0.0.1` port at different times share an origin); as the macOS app's
