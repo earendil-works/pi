@@ -564,6 +564,19 @@ describe("building a facet: roots under node_modules and plugin packages (slice 
 });
 
 describe("building a facet: what lies outside the plugin (slice 12 fix round 1: Opus M1, Sol)", () => {
+	it("builds a file in a folder whose name starts with `..` as the plugin's own, not copied (ERNDL-1588)", async () => {
+		const root = await tempRoot(["contracts"]);
+		await writePlugin(root, "p", {
+			"worker.ts": 'import { v } from "./..generated/value.ts";\nexport default { setup: () => v };',
+			"..generated/value.ts": 'export const v = "dots";',
+		});
+		const { plugin } = await discovered(root, "p");
+		const built = script(await buildFacet(plugin, "worker", NODE, context));
+		expect(built.source).toContain("dots");
+		expect(built.copied).toEqual([]);
+		expect(built.inputs.map(({ file }) => file)).toContain(join(plugin.dir, "..generated", "value.ts"));
+	});
+
 	it("refuses a package file whose real path is outside the node_modules its package.json installs to", async () => {
 		const app = await tempRoot();
 		await writeFiles(app, {

@@ -11,9 +11,10 @@
 // kept.
 
 import { readFileSync } from "node:fs";
-import { isAbsolute, relative, sep } from "node:path";
+import { sep } from "node:path";
 import { awaitWithContext, type Context } from "../../context/index.ts";
 import { contentHash } from "../plugins/base-inputs.ts";
+import { inside } from "../plugins/discover.ts";
 import type { BaseBundle, BasePlatform } from "./bundle.ts";
 
 /** What a build memo serves: base entries under these directories (real paths), which the process never changes. */
@@ -45,7 +46,7 @@ export class BuildMemo {
 	 * caller started. A request whose entry lies outside the memo's directories is built every time.
 	 */
 	async base(request: BundleRequest, build: () => Promise<BaseBundle>, context: Context): Promise<BaseBundle> {
-		if (!this.#under.some((dir) => within(dir, request.entry))) return build();
+		if (!this.#under.some((dir) => dir === request.entry || inside(dir, request.entry))) return build();
 		const key = JSON.stringify([
 			request.entry,
 			request.platform,
@@ -108,9 +109,3 @@ export class BuildMemo {
 type Kept =
 	| { readonly kind: "building"; readonly ended: Promise<void> }
 	| { readonly kind: "built"; readonly result: BaseBundle };
-
-/** Whether `path` is `dir` or lies under it: a `..` component leaves it, a name beginning with two dots does not. */
-function within(dir: string, path: string): boolean {
-	const rest = relative(dir, path);
-	return rest !== ".." && !rest.startsWith(`..${sep}`) && !isAbsolute(rest);
-}

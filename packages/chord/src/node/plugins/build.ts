@@ -16,7 +16,7 @@ import type { BuildFailure, Plugin as EsbuildPlugin, Loader, Message, OnLoadResu
 import type { Context } from "../../context/index.ts";
 import { esbuildBuild } from "../esbuild.ts";
 import { SCOPED_CSS, scopeCssModule } from "./css-modules.ts";
-import { type Plugin, type PluginPackage, packageAbove } from "./discover.ts";
+import { inside, type Plugin, type PluginPackage, packageAbove } from "./discover.ts";
 import { PLUGINS_SPECIFIER, packageName } from "./evaluate.ts";
 import { inlineSourceMap } from "./stack.ts";
 
@@ -706,12 +706,6 @@ function ownerOf(found: PluginPackage): Owner {
 /** The error of a bare import resolving outside the `node_modules` its `package.json` installs to (`at`: where). */
 function outsideModules(specifier: string, at: string): string {
 	return `"${specifier}": resolves outside the node_modules its package.json installs to (${at})`;
-}
-
-/** Whether `path` lies inside directory `dir` (both absolute). */
-export function inside(dir: string, path: string): boolean {
-	const rest = relative(dir, path);
-	return rest !== "" && !rest.startsWith("..") && !isAbsolute(rest);
 }
 
 /** One build error as `file:line:column: text`, its file relative to the plugin, with the hint where it applies. */
