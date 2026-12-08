@@ -269,3 +269,15 @@ a.row:hover {
 	padding-inline: var(--semantic-dimension-space-padding-small);
 	font: var(--semantic-typography-heading-app-5);
 }
+
+/* A row with a ⋯ of its own (`more`): room at its end for the button, which sits over it, centred. */
+.row[data-more] {
+	padding-inline-end: calc(var(--semantic-dimension-space-padding-small) + var(--semantic-dimension-size-medium));
+}
+
+.more {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-end: var(--semantic-dimension-space-padding-x-small);
+	margin-block: auto;
+}

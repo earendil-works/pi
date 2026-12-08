@@ -1,9 +1,10 @@
 // Things · N (ERNDL-1314; target §20, "The session frame"): the things living in a session, its own agent thing left
 // out (`useSessionThings`, read once by the frame), counted on a button (none while it has none: in the header on a
 // desktop, the last chip of the area's strip on a phone), listed as its Settings face's Here lists them (`HereRows`) in
-// a popover on a desktop and a sheet on a phone. A row opens its thing in the session's area
-// (`useSessionSide().open(thing)`, focused) and closes the list: the rows open through a view host of its own around
-// them; anything else a row opens goes to the page's host. Settings' Here stays the place to manage them.
+// a popover on a desktop and a sheet on a phone. A row's tap opens its thing in the session's area
+// (`useSessionSide().open(thing)`, focused) and closes the list, its ⋯ the row's one sheet: the rows open through a
+// view host of its own around them; anything else a row opens goes to the page's host. Settings' Here stays the place
+// to manage them.
 
 import { Button, Popover } from "@earendil-works/elanor-react";
 import { AgentKind, type ManagedRow, type SessionId, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -66,7 +67,7 @@ export function SessionThings({
 	const list = (
 		<ViewHostProvider value={host}>
 			<RowList data={{ "data-coding-things-list": "" }}>
-				<HereRows rows={rows} workspace={workspace} />
+				<HereRows rows={rows} tap="open" workspace={workspace} />
 			</RowList>
 		</ViewHostProvider>
 	);

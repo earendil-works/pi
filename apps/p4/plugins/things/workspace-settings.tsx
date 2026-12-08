@@ -71,6 +71,7 @@ import { OpensWithRow } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
 import { AllGroupsRow, AllLinksRow } from "./pi-overviews.tsx";
 import { ConfirmSheet } from "./row-sheet.tsx";
+import type { More } from "./rows.tsx";
 import { ShareRows } from "./share-rows.tsx";
 import { WorkspacePages } from "./thing-page.ts";
 import { ThingRowSheet } from "./thing-row-sheet.tsx";
@@ -238,35 +239,42 @@ function AboveGroup({
 export function HereRowsView({
 	workspace,
 	rows,
+	tap = "sheet",
 }: {
 	readonly workspace: WorkspaceId;
 	readonly rows: readonly ManagedRow[];
+	readonly tap?: "sheet" | "open";
 }) {
 	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
 	const held = useWorkspace(workspace);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
 	if (kinds === undefined || info?.present !== true) return null;
-	return <KindGroups kinds={kinds} place={info.name} rows={rows} workspace={workspace} />;
+	return <KindGroups kinds={kinds} place={info.name} rows={rows} tap={tap} workspace={workspace} />;
 }
 
 /**
  * `rows` by kind: the override and one-per-place kinds first, then by kind title; a kind with one thing its row, one
- * with more one row with their count, opening their list.
+ * with more one row with their count, opening their list. A thing's tap opens its sheet, or (`tap: "open"`) the thing
+ * itself through the view host, its ⋯ then the sheet.
  */
 function KindGroups({
 	workspace,
 	rows,
 	kinds,
 	place,
+	tap = "sheet",
 }: {
 	readonly workspace: WorkspaceId;
 	readonly rows: readonly ManagedRow[];
 	readonly kinds: Readonly<Record<string, KindView>>;
 	/** Where the rows live: this place, or the one above they come from (their sheets' line). */
 	readonly place: string;
+	readonly tap?: "sheet" | "open";
 }) {
+	const { t } = useMessages(page);
 	const names = useNames();
 	const icon = useKindIcon();
+	const host = useViewHost();
 	const sheet = useSheet();
 	// The thing whose row's sheet is open.
 	const [chosen, setChosen] = useState<ManagedRow | undefined>(undefined);
@@ -276,7 +284,13 @@ function KindGroups({
 	for (const row of rows) byKind.set(row.kind, [...(byKind.get(row.kind) ?? []), row]);
 	const rank = (kind: KindName) => (kinds[kind]?.override === true ? 0 : kinds[kind]?.onePerPlace === true ? 1 : 2);
 	const ordered = [...byKind.keys()].sort((a, b) => rank(a) - rank(b) || names.kind(a).localeCompare(names.kind(b)));
-	const open = (row: ManagedRow) => setChosen(row);
+	const open = (row: ManagedRow) =>
+		tap === "open" ? host.openTarget({ kind: "thing", workspace, thing: row.thing }) : setChosen(row);
+	// With `tap: "open"`, a thing's sheet is its ⋯'s.
+	const more = (row: ManagedRow, name: string): More | undefined =>
+		tap === "open"
+			? { label: t("rowActions", name), onChoose: () => setChosen(row), data: { "data-things-row-more": row.thing } }
+			: undefined;
 	const listed = listing === undefined ? undefined : byKind.get(listing);
 	return (
 		<>
@@ -290,6 +304,7 @@ function KindGroups({
 							Icon={icon(kind)}
 							key={only.thing}
 							label={names.thing(kind, only.name)}
+							more={more(only, names.thing(kind, only.name))}
 							onChoose={() => open(only)}
 						/>
 					);
@@ -309,7 +324,7 @@ function KindGroups({
 			})}
 			{listing === undefined || listed === undefined || !sheet.isOpen(KIND_LIST) ? null : (
 				// A pick opens the thing's row sheet over the list.
-				<KindList kind={listing} onClose={sheet.close} onOpen={open} rows={listed} />
+				<KindList kind={listing} more={more} onClose={sheet.close} onOpen={open} rows={listed} />
 			)}
 			{chosen === undefined ? null : (
 				<ThingRowSheet
@@ -328,11 +343,14 @@ function KindList({
 	kind,
 	rows,
 	onOpen,
+	more,
 	onClose,
 }: {
 	readonly kind: KindName;
 	readonly rows: readonly ManagedRow[];
 	readonly onOpen: (row: ManagedRow) => void;
+	/** A row's ⋯, if it has one. */
+	readonly more: (row: ManagedRow, name: string) => More | undefined;
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(page);
@@ -359,6 +377,7 @@ function KindList({
 							data={{ "data-things-kind-item": row.thing }}
 							Icon={icon(kind)}
 							key={row.thing}
+							more={more(row, names.thing(kind, row.name))}
 							name={names.thing(kind, row.name)}
 							onChoose={() => onOpen(row)}
 						/>

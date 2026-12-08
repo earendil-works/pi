@@ -6,7 +6,8 @@
 //   `onChange`.
 // - `CheckRow`: a label after its icon and a checkbox at the end (a make step's "Start with").
 // - `ValueRow`: a label and its value at the end; with `onChoose`, the whole row its button with a › (it opens a
-//   picker, a sheet); with `control`, a control of the caller's at the end instead (a model picker's trigger).
+//   picker, a sheet); with `control`, a control of the caller's at the end instead (a model picker's trigger); with
+//   `more`, a ⋯ of its own at the end (its one sheet) beside the row's press, which then has no ›.
 // - `PickRow`: a `ValueRow` whose press opens the values (the chosen one checked): a menu on a wide viewport, a small
 //   sheet of choices on a phone (its own history entry); `onPick` applies one.
 // - `InputRow`: a label (a muted line under it with `description`) and a text field at the end, typed in place; Enter
@@ -18,10 +19,18 @@
 // - `ChoiceRow` in a `ChoiceList`: a choice among others (the add sheet's kinds, a picker's places, a sheet's entries):
 //   the whole row its control, its name at the start, a muted end (a plugin, "Override here", ✓); `href` makes it a
 //   link (the base's listener follows a plain click on the page, a modified one is the browser's), `current` marks
-//   where the person is, `depth` indents it a step per level (a path), `disabled` holds a button.
+//   where the person is, `depth` indents it a step per level (a path), `disabled` holds a button, `more` adds a ⋯ of
+//   its own at the end (its one sheet).
 
-import { Checkbox, Menu, Switch } from "@earendil-works/elanor-react";
-import { CheckIcon, ChevronRightIcon, useLinkHref, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
+import { Checkbox, IconButton, Menu, Switch } from "@earendil-works/elanor-react";
+import {
+	CheckIcon,
+	ChevronRightIcon,
+	MoreHorizIcon,
+	useLinkHref,
+	useNarrowViewport,
+	usePopup,
+} from "@earendil-works/p4/v1/web";
 import { type ComponentType, type CSSProperties, type ReactNode, useId, useState } from "react";
 import { SmallSheet } from "./row-sheet.tsx";
 import styles from "./rows.module.css";
@@ -78,6 +87,7 @@ function Item({
 	disabled,
 	tone,
 	data,
+	more,
 }: {
 	readonly Icon: ComponentType | undefined;
 	readonly children: ReactNode;
@@ -86,11 +96,13 @@ function Item({
 	readonly disabled?: boolean;
 	readonly tone?: "action" | "plain" | "danger";
 	readonly data?: Data;
+	readonly more?: More;
 }) {
 	const narrow = useNarrowViewport();
 	const shared = {
 		className: styles.row,
 		"data-narrow": narrow ? "" : undefined,
+		"data-more": more === undefined ? undefined : "",
 		"data-iconless": Icon === undefined ? "" : undefined,
 		"data-tone": tone,
 		...data,
@@ -116,7 +128,30 @@ function Item({
 					{content}
 				</div>
 			)}
+			{more === undefined ? null : <MoreButton more={more} />}
 		</li>
+	);
+}
+
+/**
+ * A row's ⋯: its one sheet (or menu), a button of its own at the row's end beside the row's own press, named by
+ * `label` ("Actions for Plan").
+ */
+export type More = { readonly label: string; readonly onChoose: () => void; readonly data?: Data };
+
+/** A row's ⋯ (see `More`), over the row's end. */
+function MoreButton({ more }: { readonly more: More }) {
+	return (
+		<IconButton
+			aria-label={more.label}
+			className={styles.more}
+			density="compact"
+			hierarchy="tertiary"
+			onClick={more.onChoose}
+			{...more.data}
+		>
+			<MoreHorizIcon />
+		</IconButton>
 	);
 }
 
@@ -201,6 +236,7 @@ export function ValueRow({
 	value,
 	control,
 	onChoose,
+	more,
 	Icon,
 	data,
 }: {
@@ -208,17 +244,18 @@ export function ValueRow({
 	readonly value?: ReactNode;
 	readonly control?: ReactNode;
 	readonly onChoose?: () => void;
+	readonly more?: More;
 	readonly Icon?: ComponentType;
 	readonly data?: Data;
 }) {
 	const end = (
 		<span className={styles.end}>
 			{control ?? <span className={styles.value}>{value}</span>}
-			{onChoose === undefined ? null : <ChevronRightIcon />}
+			{onChoose === undefined || more !== undefined ? null : <ChevronRightIcon />}
 		</span>
 	);
 	return (
-		<Item as={onChoose === undefined ? "div" : "button"} data={data} Icon={Icon} onClick={onChoose}>
+		<Item as={onChoose === undefined ? "div" : "button"} data={data} Icon={Icon} more={more} onClick={onChoose}>
 			<span className={styles.label}>{label}</span>
 			{end}
 		</Item>
@@ -482,6 +519,7 @@ export function ChoiceRow({
 	current,
 	depth,
 	disabled,
+	more,
 	data,
 }: {
 	readonly Icon: ComponentType | undefined;
@@ -492,6 +530,7 @@ export function ChoiceRow({
 	readonly current?: boolean;
 	readonly depth?: number;
 	readonly disabled?: boolean;
+	readonly more?: More;
 	readonly data?: Data;
 }) {
 	const narrow = useNarrowViewport();
@@ -499,6 +538,7 @@ export function ChoiceRow({
 	const shared = {
 		className: styles.row,
 		"data-narrow": narrow ? "" : undefined,
+		"data-more": more === undefined ? undefined : "",
 		"data-current": current === true ? "" : undefined,
 		"data-iconless": Icon === undefined ? "" : undefined,
 		"aria-current": current === true ? ("page" as const) : undefined,
@@ -527,6 +567,7 @@ export function ChoiceRow({
 					{content}
 				</a>
 			)}
+			{more === undefined ? null : <MoreButton more={more} />}
 		</li>
 	);
 }
