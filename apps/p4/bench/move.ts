@@ -243,7 +243,7 @@ const choice = (agentThing: string, session: SessionId, machine: ThingId, provid
 			agentThing: ids.thing(agentThing, AgentKind),
 			session,
 			model: { provider: ids.thing(provider, ModelProviderV1), model: ids.model("m"), thinking: "off" },
-			location: { kind: "at", location: { machine: ids.thing(machine, MachineV1), folder: ids.folder("/work") } },
+			location: { machine: ids.thing(machine, MachineV1), folder: ids.folder("/work") },
 		},
 		context,
 	);

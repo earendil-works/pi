@@ -30,7 +30,9 @@ export function ProjectScreen({ workspace }: WorkspaceViewProps) {
 		<div className={styles.screen} data-coding-project={workspace}>
 			<Stack gap="small">
 				<Heading level={2}>{info?.name ?? ""}</Heading>
-				<Text data-coding-project-folder="">{folder === undefined ? t("noFolder") : t("folderLine", folder)}</Text>
+				<Text data-coding-project-folder="">
+					{folder === undefined ? t("homeFolder") : t("folderLine", folder)}
+				</Text>
 				<FirstLogin workspace={workspace} />
 				<div>
 					<NewButton opens workspace={workspace} />

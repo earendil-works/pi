@@ -180,7 +180,7 @@ async function startProvidersServer(
 								return w!.host;
 							},
 							dataDir,
-							workRoot: join(root, "work"),
+							home: ids.folder(join(root, "home")),
 						}) as unknown as ServerRuntime,
 				}),
 			),

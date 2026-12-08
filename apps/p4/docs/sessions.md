@@ -22,13 +22,14 @@ start. Its `making` resolves the input and names the agent thing as its **fixed 
 (`sessions/session.ts:15-34`).
 
 - **A field the form leaves out** comes from the nearest session defaults (`p4.sessions.defaults`),
-  read as the server. An explicit `null` stays `null`: `location: null` means a folder of its own, never "inherit".
+  read as the server. An explicit `null` stays `null`: `location: null` means This device's home, never "inherit".
 - **`requires`** is checked again just before the commit: a model the new session's agents are offered there, and the
   maker's Use (an agent's Work) on the start machine.
 - **Private** (`shared: false`): `making` answers `private`, so the session is Private from its make's one commit: rows
   from above stop at it (an Admin's pass), and its maker (Admin) and its own agents (Editor) are in it from that commit.
 - **Where it starts** (`start-location.ts`): an asked location if the maker may use its machine (else refused); else a
-  usable preset; else a folder of its own on this device's machine; else nowhere.
+  usable preset; else This device's home (`machineHome`, resolved at the make through the keeper: the server option
+  `home`, `os.homedir()` unless given; a connect that fails refuses the make); else nowhere. Nothing is made on disk.
 
 ### The agent thing
 
@@ -56,7 +57,9 @@ sessions: ERNDL-726. Archiving the session needs Move on its parent (`archiveWor
 - **Whole lists:** `conversations` and `settings` are `listOf` members read whole (`self.list` without options),
   followed only while watched: a hold names them (`follow: ["settings"]`).
 - **One store, keyed by thing** (`store.ts`): A's row, each conversation's choices, each reported conversation. A's
-  `making` writes its row and the session's own folder (never deleted); `deleted` stops the worker, then the rows.
+  `making` writes its row; `deleted` stops the worker, then the rows. A person's make or move also writes their recent
+  folder there (`p4.sessions.recent`, five per person and machine), which the folder picker's Recent reads through
+  `RecentFolders { machine }` (the person's own only).
 - **Its ids:** A's id is an `AgentThingId` (`IdOf<typeof AgentKind>`, `/v1`), its rows' `agentThing`; the session's
   a `SessionId` (`sessionOf(workspace)` where a session's workspace is known as one); a defaults thing's a
   `SessionDefaultsId`, its row's `sessionDefaults`; times are `lastMessageAt`, `lastActivityAt`, a busy run's

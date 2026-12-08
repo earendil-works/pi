@@ -30,7 +30,7 @@ export const messages = codingPlugin.messages({
 		places: "Places",
 		more: "More",
 		folderLine: (folder: string) => `Folder: ${folder}`,
-		noFolder: "No folder of its own",
+		homeFolder: "Sessions here start in This device's home folder",
 		settings: "Settings",
 		settingsOf: (name: string) => `Settings of ${name}`,
 		allSettings: "All settings",

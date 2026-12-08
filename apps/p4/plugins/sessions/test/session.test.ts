@@ -10,11 +10,12 @@
 // including Read) and its one thing in Pi, fixed there.
 
 import assert from "node:assert/strict";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type ChildRow,
 	BACKGROUND_CONTEXT as context,
+	contribute,
+	defineFacet,
 	type MachineId,
 	MachineV1,
 	ModelProviderV1,
@@ -22,6 +23,7 @@ import {
 	type P4Principal,
 	type Party,
 	Plain,
+	type PluginFacet,
 	type SessionId,
 	sessionOf,
 	type ThingId,
@@ -32,7 +34,7 @@ import {
 	type ViewId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { callerKey, OneThing } from "@earendil-works/p4/v1/server";
+import { callerKey, MachineHosts, OneThing } from "@earendil-works/p4/v1/server";
 import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import { TestBox } from "../../environments/test/test-machine.ts";
@@ -60,6 +62,22 @@ import {
 } from "./sessions.ts";
 
 let s: SessionsServer;
+
+/**
+ * A connector for This device whose connect fails, first by plugin name (`MachineHosts` keeps the first per kind), so
+ * the keeper never reaches This device.
+ */
+const UNREACHABLE_DEVICE: PluginFacet<P4Principal> = {
+	name: "a.unreachable-device",
+	facet: defineFacet((host) => {
+		contribute(host, "a.unreachable-device.connector", (self) =>
+			self.contribute(MachineHosts, {
+				kind: ThisDevice.name,
+				connect: () => Promise.reject(new Error("test: This device can't be reached")),
+			}),
+		);
+	}),
+};
 
 beforeEach(async () => {
 	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS, { name: "p4.notes", facet: notesServer }]);
@@ -297,9 +315,6 @@ describe("where a session starts (R41)", () => {
 		return { box, device, byAnn, use };
 	}
 
-	/** Session `session`'s own folder: `<workRoot>/<Pi's id>/<session>`. */
-	const ownFolder = (session: SessionId) => join(s.workRoot, s.n.pi, session);
-
 	it("an asked location: there when the maker may use its machine; else the make is refused", async () => {
 		const { box, byAnn, use } = await machines();
 		const at = { machine: box, folder: ids.folder("/x") };
@@ -308,10 +323,14 @@ describe("where a session starts (R41)", () => {
 		await refused(byAnn("Refused", { location: at }), "forbidden", "notHere");
 	});
 
-	it("null: its own folder on This device when the maker may use it, else nowhere", async () => {
+	it("null: This device's home when the maker may use it, else nowhere", async () => {
 		const { device, byAnn, use } = await machines();
-		const own = await byAnn("Own", { location: null });
-		assert.deepEqual((await rowOf(own))?.location, { machine: device, folder: ownFolder(own) });
+		const own = await byAnn("Home", { location: null });
+		assert.deepEqual(
+			(await rowOf(own))?.location,
+			{ machine: device, folder: s.home },
+			"a null location starts at home",
+		);
 		await use(device, false);
 		assert.equal((await rowOf(await byAnn("Nowhere", { location: null })))?.location, null);
 	});
@@ -323,10 +342,10 @@ describe("where a session starts (R41)", () => {
 		assert.deepEqual((await rowOf(await byAnn("Preset", {})))?.location, preset);
 	});
 
-	it("left out otherwise (no preset, or one on a machine the maker may not use): its own folder", async () => {
+	it("left out otherwise (no preset, or one on a machine the maker may not use): This device's home", async () => {
 		const { box, device, byAnn, use } = await machines();
 		const none = await byAnn("None", {});
-		assert.deepEqual((await rowOf(none))?.location, { machine: device, folder: ownFolder(none) });
+		assert.deepEqual((await rowOf(none))?.location, { machine: device, folder: s.home });
 		await piDefaults({
 			model: null,
 			location: { machine: box, folder: ids.folder("/preset") },
@@ -335,10 +354,10 @@ describe("where a session starts (R41)", () => {
 		});
 		await use(box, false);
 		const unusable = await byAnn("Unusable", {});
-		assert.deepEqual((await rowOf(unusable))?.location, { machine: device, folder: ownFolder(unusable) });
+		assert.deepEqual((await rowOf(unusable))?.location, { machine: device, folder: s.home });
 	});
 
-	it("server code: the given location as it is; else the preset if its machine still exists; else its own folder", async () => {
+	it("server code: the given location as it is; else the preset if its machine still exists; else This device's home", async () => {
 		const { box, device } = await machines();
 		const given = { machine: ids.thing("elsewhere", MachineV1), folder: ids.folder("/given") };
 		assert.deepEqual((await rowOf(await s.session("Given", { location: given })))?.location, given);
@@ -351,9 +370,21 @@ describe("where a session starts (R41)", () => {
 			shared: true,
 			opensWith: null,
 		});
-		const own = await s.session("Own");
-		assert.deepEqual((await rowOf(own))?.location, { machine: device, folder: ownFolder(own) });
+		const own = await s.session("Home");
+		assert.deepEqual((await rowOf(own))?.location, { machine: device, folder: s.home });
 	});
+	it("This device's home not reached (its connect failed): the make is refused, never a session nowhere", async () => {
+		await s.close();
+		s = await sessionsServer(context, [UNREACHABLE_DEVICE, ...WITH_MACHINES, ...WITH_MODELS]);
+		const { byAnn } = await machines();
+		await assert.rejects(byAnn("Home", {}), /This device can't be reached/, "the make refused");
+		assert.deepEqual(
+			s.n.world.rows("workspaces").filter((row) => row.name === "Home"),
+			[],
+			"no session made",
+		);
+	});
+
 	it("a project's Editor with no row at Pi: This device in Pi usable through the project (Participant there)", async () => {
 		const { device } = await machines();
 		const p = await plainIn(s.n.pi, "P");
@@ -372,7 +403,7 @@ describe("where a session starts (R41)", () => {
 				context,
 			),
 		);
-		assert.deepEqual((await rowOf(session))?.location, { machine: device, folder: ownFolder(session) });
+		assert.deepEqual((await rowOf(session))?.location, { machine: device, folder: s.home });
 		// The session's own agents work there (Editor of S: Work, at Viewer).
 		assert.deepEqual(await ticksOn(session, device, { kind: "worker", session }), ["work"], "its agents work there");
 	});

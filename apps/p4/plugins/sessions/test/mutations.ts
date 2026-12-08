@@ -4,7 +4,8 @@
 // the read mark and the status mark (ERNDL-1276), and `AgentConversation`'s: images as references, an image's size
 // from its header (ERNDL-1267), and who sends (ERNDL-1485); sessions and agents on roles (ERNDL-1503): the agent
 // thing's and the place's ticks from the rung, a private make's one commit, own agents and a setup agent, the machine's
-// Use under the rule for a thing from above.
+// Use under the rule for a thing from above; This device's home as the default start, and a person's recent folders
+// (ERNDL-1598).
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/sessions/test/mutations.ts
 
@@ -20,6 +21,7 @@ const THING = [`${S}/test/agent-thing.test.ts`];
 const HOLDING = [`${S}/test/holding.test.ts`];
 const MAKE_FORMS = [`${S}/test/session-make.test.ts`];
 const ACCESS = [`${S}/test/session-access.test.ts`];
+const RECENT = [`${S}/test/recent.test.ts`];
 const THINGS = "plugins/things";
 
 /** The mutations, one per rule. */
@@ -600,6 +602,54 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "await edit!.setFields({ ...value, ...changed }, ctx);",
 		tests: [`${S}/test/web.test.ts`],
 		fails: "both saves kept",
+	},
+	{
+		rule: "a session naming no usable folder starts in This device's home",
+		file: `${S}/start-location.ts`,
+		find: "if (home !== null) return at({ machine: device, folder: home }, requirementsOn(parent, device, caller));",
+		replace: "",
+		tests: SESSION,
+		fails: "a null location starts at home",
+	},
+	{
+		rule: "a home that can't be reached refuses the make",
+		file: `${S}/start-location.ts`,
+		find: "const home = await machineHome(parent, device, ctx);",
+		replace: "const home = await machineHome(parent, device, ctx).catch(() => null);",
+		tests: SESSION,
+		fails: "the make refused",
+	},
+	{
+		rule: "a person's make is their recent folder there",
+		file: `${S}/store.ts`,
+		find: "\t\t\t\t\tif (person !== undefined && location !== null) await used(tx, person, location);\n\t\t\t\t\ttx.put(agents, {",
+		replace: "\t\t\t\t\ttx.put(agents, {",
+		tests: STORE,
+		fails: "Ann's makes on m1, newest first",
+	},
+	{
+		rule: "a person keeps five recent folders per machine",
+		file: `${S}/store.ts`,
+		find: "tx.delete(recent, { person, machine, folder: oldest.folder });",
+		replace: "void oldest;",
+		tests: STORE,
+		fails: "the oldest went past five",
+	},
+	{
+		rule: "a person's move is their recent folder there",
+		file: `${S}/store.ts`,
+		find: "\t\t\t\t\t\tif (person !== undefined && location !== null) await used(tx, person, location);\n\t\t\t\t\t\tif (conversation === undefined)",
+		replace: "\t\t\t\t\t\tif (conversation === undefined)",
+		tests: STORE,
+		fails: "a person's moves, not an agent's",
+	},
+	{
+		rule: "recent folders are a person's only",
+		file: `${S}/recent.ts`,
+		find: 'constant(principal.kind === "person" ? PERSON : NOT_A_PERSON)',
+		replace: "constant(PERSON)",
+		tests: RECENT,
+		fails: "an agent has no recent folders",
 	},
 ];
 
