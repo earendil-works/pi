@@ -9,6 +9,8 @@ export const messages = signInPlugin.messages({
 		invite: "Invite link",
 		signingIn: "Signing in…",
 		linkUsed: "This link is used up or expired.",
+		stillSignedIn: (name: string) => `You're still signed in here as ${name}.`,
+		openPi: "Open Pi",
 		yourName: "Your name",
 		yourNameHint: "The name the others here see.",
 		join: "Join",
