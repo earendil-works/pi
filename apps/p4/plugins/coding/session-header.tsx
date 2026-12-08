@@ -1,6 +1,7 @@
 // The session frame's header (`MainHeader`): the session's name after its status mark in a slot of its own, as the
 // rail's rows have it (the icon column and its gap; an idle session its own icon, so the name never moves), from its
-// row facts in `info`; under it where it runs (`SessionLocation`: its machine and folder); then Things · N on a desktop
+// row facts in `info`; under it where it runs (`SessionLocation`: its machine and folder); then who else is here
+// (`session-here.tsx`: their initials, the Share sheet with Here now); then Things · N on a desktop
 // (the things living in the session: `session-things.tsx`; on a phone the area's strip ends with it); then the plugins'
 // hook points (target §20, "The session frame"): the header items of `SessionParts` in plugin order, then a toggle per
 // side entry (its plugin's icon, named by its title, its tooltip, pressed while the entry is open in the session's
@@ -22,6 +23,7 @@ import {
 import type { ReactNode } from "react";
 import styles from "./coding.module.css";
 import { MainHeader } from "./main-header.tsx";
+import { SessionHere } from "./session-here.tsx";
 import type { HeaderPart, SidePart } from "./session-parts.ts";
 
 /** No marks: the frame shows the session, so its header never says unread. */
@@ -55,6 +57,7 @@ export function SessionHeader({
 		<MainHeader
 			actions={
 				<>
+					<SessionHere session={session} />
 					{things}
 					{items.map(({ part, component: Item }) => (
 						<span data-coding-header-item={part} key={part}>

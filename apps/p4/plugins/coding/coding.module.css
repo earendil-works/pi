@@ -355,3 +355,35 @@
 	overflow-y: auto;
 	padding: var(--semantic-dimension-space-padding-x-small);
 }
+
+/* Who else is here in a session's header (session-here.tsx): their initials overlapping, then "+N". */
+.here {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	padding: 0;
+	border: none;
+	background: none;
+	cursor: pointer;
+}
+
+.here:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.hereInitial {
+	display: inline-flex;
+	border-radius: 50%;
+	box-shadow: 0 0 0 var(--semantic-dimension-border-width-medium) var(--semantic-color-background-canvas);
+}
+
+.hereInitial + .hereInitial {
+	margin-inline-start: calc(-1 * var(--semantic-dimension-space-gap-small));
+}
+
+.hereMore {
+	margin-inline-start: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-label);
+}
