@@ -1,0 +1,9 @@
+/* The start location picker (start-location-picker.tsx): its trigger padded as the model picker's ghost trigger, so in
+ * a composer's footer both texts sit at the same inset from the frame. Elanor's tokens only. */
+
+.trigger {
+	padding-inline: calc(
+		var(--semantic-dimension-space-control-padding-inline-small) -
+		var(--semantic-dimension-border-width-default)
+	);
+}

@@ -17,6 +17,7 @@ import {
 import { useState } from "react";
 import { LocationField, OWN } from "./location-field.tsx";
 import { messages } from "./messages.ts";
+import styles from "./start-location-picker.module.css";
 
 /** What the picker takes: where, the location shown, and what a pick hands on. */
 export type StartLocationPickerProps = {
@@ -39,7 +40,13 @@ export function StartLocationPickerView({ workspace, value, onChange }: StartLoc
 		popup.onOpenChange(false);
 	};
 	const trigger = (
-		<Button data-sessions-start-location="" density="compact" hierarchy="tertiary" iconStart={<FolderIcon />}>
+		<Button
+			className={styles.trigger}
+			data-sessions-start-location=""
+			density="compact"
+			hierarchy="tertiary"
+			iconStart={<FolderIcon />}
+		>
 			{words}
 		</Button>
 	);
@@ -47,6 +54,7 @@ export function StartLocationPickerView({ workspace, value, onChange }: StartLoc
 		return (
 			<>
 				<Button
+					className={styles.trigger}
 					data-sessions-start-location=""
 					density="compact"
 					hierarchy="tertiary"
