@@ -32,9 +32,7 @@ export const messages = codingPlugin.messages({
 		settingsOf: (name: string) => `Settings of ${name}`,
 		allSettings: "All settings",
 		// The rail's top row.
-		newSession: "New session",
-		newSessionIn: (name: string) => `New session in ${name}`,
-		newProject: "New project…",
+		new: "New",
 		railMenu: "More for the rail",
 		showThings: "Show things",
 		hideThings: "Hide things",

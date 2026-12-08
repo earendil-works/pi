@@ -2,8 +2,8 @@
 // icon (its kind's `CodingRailRows` look: a session's status mark; else the kind's own, a place's folder), its name as
 // a link (`hrefOf`: a plain click navigates, a modified or middle click is the browser's), after it the fold (a present
 // place, or with things on a present session), the app it opens in when its own Opens with names another app ("Opens
-// in <App>"), its line (a session's last activity), and for a place where the reader may make sessions "+" (the add
-// sheet on a session's make form there, what it made opening in the app); an inert row is its name alone. A thing row:
+// in <App>"), its line (a session's last activity), and for a place where the reader may make anything "+" (the add
+// sheet there at Recommended, what it made opening in the app; no "+" on a session); an inert row is its name alone. A thing row:
 // its icon, its name as a link, greyed when it comes from above (no mark of a fixed one or of where it comes from: its
 // menu and its Settings face say so). Every row has its menu (`rail-menu.tsx`). The model's derived values go to a
 // memoized line, so a model computed again for another row's change renders this row's line only for its own.
@@ -44,12 +44,7 @@ export function RailRowViewImpl({ row, model }: { readonly row: RailRow; readonl
 				// The look's parts, not the look object (new per call): the line stays memoized.
 				kindIcon={look.icon.kind === "kind" ? look.icon.Icon : undefined}
 				rowIcon={look.icon.kind === "row" ? look.icon.Icon : undefined}
-				newSession={
-					row.kind === "workspace" &&
-					row.workspaceKind !== SessionWorkspace.name &&
-					row.presence.kind === "present" &&
-					model.offers(row.workspace, SessionWorkspace.name)
-				}
+				newIn={row.kind === "workspace" && row.workspaceKind !== SessionWorkspace.name && model.newIn(row)}
 				open={row.kind === "workspace" && model.expanded(row.workspace)}
 				row={row}
 				selected={model.selected === key}
@@ -71,7 +66,7 @@ const RowLine = memo(function RowLine({
 	folds,
 	open,
 	selected,
-	newSession,
+	newIn,
 	toggle,
 }: {
 	readonly row: RailRow;
@@ -84,7 +79,7 @@ const RowLine = memo(function RowLine({
 	readonly folds: boolean;
 	readonly open: boolean;
 	readonly selected: boolean;
-	readonly newSession: boolean;
+	readonly newIn: boolean;
 	readonly toggle: RailModel["toggle"];
 }) {
 	const { t } = useMessages(messages);
@@ -132,11 +127,11 @@ const RowLine = memo(function RowLine({
 					<OpensIn Icon={AppIcon} label={t("opensIn", text(appTitle))} />
 				)}
 				{Line === undefined ? null : <Line row={row} />}
-				{newSession && row.kind === "workspace" ? (
+				{newIn && row.kind === "workspace" ? (
 					<IconButton
-						aria-label={t("newSessionIn", row.name)}
+						aria-label={t("newInPlace", row.name)}
 						className={narrow ? styles.touch : undefined}
-						data-coding-row-new-session={row.workspace}
+						data-coding-row-new={row.workspace}
 						density="compact"
 						hierarchy="tertiary"
 						onClick={() => setAdding(true)}
@@ -151,7 +146,6 @@ const RowLine = memo(function RowLine({
 					onAdded={() => setAdding(false)}
 					onClose={() => setAdding(false)}
 					opens
-					start={{ kind: SessionWorkspace.name }}
 					workspace={row.workspace}
 				/>
 			) : null}

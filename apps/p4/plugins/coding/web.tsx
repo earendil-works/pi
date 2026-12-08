@@ -70,11 +70,11 @@ export default defineFacet((host, self) => {
 		componentOf(SettingsSheet, SettingsSheetImpl),
 		componentOf(SettingsSectionView, SettingsSectionViewImpl),
 	]);
-	// In the coding app, Pi and plain workspaces put projects and sessions first; a project, drawn by any app or its own
+	// In the coding app, Pi and plain workspaces put sessions and projects first; a project, drawn by any app or its own
 	// view, puts sessions first (its rules join when an instructions plugin recommends them).
 	self.contribute(Recommended, [
-		{ place: Pi, app: CodingApp, kinds: [Project, SessionWorkspace] },
-		{ place: Plain, app: CodingApp, kinds: [Project, SessionWorkspace] },
+		{ place: Pi, app: CodingApp, kinds: [SessionWorkspace, Project] },
+		{ place: Plain, app: CodingApp, kinds: [SessionWorkspace, Project] },
 		{ place: Project, kinds: [SessionWorkspace, NotesKind] },
 	]);
 	self.contribute(Translations, messages.translations);

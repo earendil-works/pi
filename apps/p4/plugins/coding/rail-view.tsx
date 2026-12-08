@@ -1,12 +1,11 @@
-// The coding app's default `RailView` (target §20, "The rail"): its top row, "+ New session" at the rail's root (the
-// add sheet on a session's make form there, what it made opening in the app) and ⋯, a menu with "New project…" (the
-// add sheet on a project's make form at the root) and the things switch ("Show things" / "Hide things"); then the
+// The coding app's default `RailView` (target §20, "The rail"): its top row, "+ New" at the rail's root (the add sheet
+// there at Recommended, a session first, then More: everything it offers, places too; what it made opens in the app)
+// and ⋯, a menu with the things switch ("Show things" / "Hide things"); then the
 // sections the model gives, in order, a plugin's own under its title (the coding plugin's Places has none). The same
 // on a desktop's sidebar and in a phone's drawer; on a phone every control is a 48 px target. A plugin wanting another
 // rail replaces this view (`componentOf(RailView, MyRail, { replaces: true })`).
 
 import { Button, Heading, IconButton, Menu } from "@earendil-works/elanor-react";
-import { type KindName, SessionWorkspace } from "@earendil-works/p4/v1";
 import {
 	AddIcon,
 	AddThing,
@@ -17,7 +16,6 @@ import {
 	usePopup,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import { Project } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./rail.module.css";
 import type { RailModel } from "./rail-model.ts";
@@ -29,20 +27,20 @@ export function RailViewImpl({ model }: { readonly model: RailModel }) {
 	const narrow = useNarrowViewport();
 	const popup = usePopup();
 	const touch = narrow ? styles.touch : undefined;
-	// The kind the add sheet is open on at the root, if it is.
-	const [adding, setAdding] = useState<KindName | undefined>(undefined);
+	// Whether the add sheet is open at the root.
+	const [adding, setAdding] = useState(false);
 	return (
 		<nav aria-label={t("rail")} className={styles.rail} data-coding-rail={model.root}>
 			<div className={styles.top}>
-				{model.offers(model.root, SessionWorkspace.name) ? (
+				{model.offersAny(model.root) ? (
 					<Button
 						className={`${styles.newSession} ${touch ?? ""}`}
-						data-coding-new-session=""
+						data-coding-new=""
 						hierarchy="tertiary"
 						iconStart={<AddIcon />}
-						onClick={() => setAdding(SessionWorkspace.name)}
+						onClick={() => setAdding(true)}
 					>
-						{t("newSession")}
+						{t("new")}
 					</Button>
 				) : (
 					<span className={styles.newSession} />
@@ -64,11 +62,6 @@ export function RailViewImpl({ model }: { readonly model: RailModel }) {
 					<Menu.Portal>
 						<Menu.Positioner align="end" sideOffset={4}>
 							<Menu.Popup data-coding-rail-menu-items="">
-								{model.offers(model.root, Project.name) ? (
-									<Menu.Item data-coding-new-project="" onClick={() => setAdding(Project.name)}>
-										{t("newProject")}
-									</Menu.Item>
-								) : null}
 								<Menu.Item
 									data-coding-things-switch={model.showThings ? "on" : "off"}
 									onClick={() => model.setShowThings(!model.showThings)}
@@ -90,15 +83,9 @@ export function RailViewImpl({ model }: { readonly model: RailModel }) {
 					<Section model={model} root={model.root} />
 				</section>
 			))}
-			{adding === undefined ? null : (
-				<AddThing
-					onAdded={() => setAdding(undefined)}
-					onClose={() => setAdding(undefined)}
-					opens
-					start={{ kind: adding }}
-					workspace={model.root}
-				/>
-			)}
+			{adding ? (
+				<AddThing onAdded={() => setAdding(false)} onClose={() => setAdding(false)} opens workspace={model.root} />
+			) : null}
 		</nav>
 	);
 }

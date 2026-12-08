@@ -134,8 +134,8 @@ export type RailModel = {
 	openMenu(row: RailRow | undefined): void;
 	/** "+ New" offered there: a present workspace whose `makes` is known and not empty. */
 	newIn(row: RailRow): boolean;
-	/** Whether the reader may make a `kind` at held level `workspace` (its `makes` offers it). */
-	offers(workspace: WorkspaceId, kind: KindName): boolean;
+	/** Whether the reader may make anything at held level `workspace` (its `makes` offers something). */
+	offersAny(workspace: WorkspaceId): boolean;
 	/** A present place's settings in the coding app (its ⚙: `-/~settings`); none for a session, a thing, an inert row. */
 	settingsOf(row: RailRow): string | undefined;
 };
@@ -243,7 +243,7 @@ export function railModelOf(inputs: RailInputs): RailModel {
 		opensIn: (row) => opensInOf(row, rootIndex, inputs),
 		menu: (row) => menuOf(row, heldOf, hrefOf, inputs),
 		openMenu: act.openMenu,
-		offers: (workspace, kind) => heldOf(workspace)?.makes?.includes(kind) === true,
+		offersAny: (workspace) => (heldOf(workspace)?.makes?.length ?? 0) > 0,
 		newIn: (row) =>
 			row.kind === "workspace" && row.presence.kind === "present" && (heldOf(row.workspace)?.makes?.length ?? 0) > 0,
 		settingsOf: (row) =>
