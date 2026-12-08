@@ -564,12 +564,15 @@ function NameInPlace({ value, onChange }: { readonly value: string; readonly onC
 			</button>
 		);
 	return (
-		<Input
+		<input
 			aria-label={t("name")}
+			autoComplete="off"
+			// biome-ignore lint/a11y/noAutofocus: the press that asked to rename puts the cursor in the name.
 			autoFocus
 			className={makeStyles.titleInput}
 			data-things-make-name=""
 			onBlur={() => setBefore(undefined)}
+			onChange={(event) => onChange(event.currentTarget.value)}
 			onKeyDown={(event: KeyboardEvent) => {
 				if (event.key === "Enter") setBefore(undefined);
 				if (event.key === "Escape") {
@@ -577,7 +580,6 @@ function NameInPlace({ value, onChange }: { readonly value: string; readonly onC
 					setBefore(undefined);
 				}
 			}}
-			onValueChange={(next: string) => onChange(next)}
 			value={value}
 		/>
 	);
