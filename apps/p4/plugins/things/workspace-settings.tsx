@@ -5,11 +5,12 @@
 // - Here: the things living here, then + New here (the add sheet at the place). From <place>, one group per place
 //   above, nearest first: the things reaching here from there, read only behind their rows. Of an `override` kind only
 //   the one in effect shows (the nearest: one here hides those above). Within a group the things go by kind, the
-//   override and one-per-place kinds first, then by kind title: a kind with one thing shows the thing, one with more
-//   one row "<kind> N" whose sheet lists them by name with a search over their names (the place's managed things are
-//   read whole, `useManagedThings`, as the rail and What is here read them; the sheet filters and searches those rows on
-//   the page). A row opens the thing (its view, else its Settings face). Hidden here (N), folded last, each with Show
-//   for a Hide holder.
+//   override and one-per-place kinds first, then by kind title, kinds implementing an interface with a heading as one
+//   group under it (the add sheet's rule: "Model provider", "Machines"): a group with one thing shows the thing, one
+//   with more one row named by the kind or heading, their count as its value ("Model provider", "2 ›"), whose sheet
+//   lists them by name with a search over their names (the place's managed things are read whole, `useManagedThings`,
+//   as the rail and What is here read them; the sheet filters and searches those rows on the page). A row opens the
+//   thing (its view, else its Settings face). Hidden here (N), folded last, each with Show for a Hide holder.
 // - This Pi (at Pi, for its owners): Start app (`DefaultApp`), then the rows plugins contribute (`PiSettings`: the
 //   chrome's Plugins).
 // - Share as rows (`ShareRows`: the parties, Add people, Invite link, the open links, Private).
@@ -58,7 +59,7 @@ import {
 	ValueRow,
 	VisibilityOffIcon,
 } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { type ComponentType, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { type KindView, ThingKindsView } from "./kinds-view.ts";
 import { OpensWithRow } from "./opens-with-choice.tsx";
@@ -66,7 +67,7 @@ import { page } from "./page-messages.ts";
 import { AllGroupsRow, AllLinksRow, AllPeopleRow } from "./pi-overviews.tsx";
 import { ConfirmSheet } from "./row-sheet.tsx";
 import { ShareRows } from "./share-rows.tsx";
-import { WorkspacePages } from "./thing-page.ts";
+import { headingOf, InterfaceHeadings, WorkspacePages } from "./thing-page.ts";
 import { ThingRowSheet } from "./thing-row-sheet.tsx";
 import styles from "./thing-settings.module.css";
 import { PlaceName } from "./thing-title.tsx";
@@ -244,8 +245,10 @@ export function HereRowsView({
 }
 
 /**
- * `rows` by kind: the override and one-per-place kinds first, then by kind title; a kind with one thing its row, one
- * with more one row with their count, opening their list.
+ * `rows` in groups, each a kind or, for kinds implementing an interface with a heading, that interface (the add
+ * sheet's rule: Anthropic and OpenAI Codex are one "Model provider" group, This device and an SSH host one
+ * "Machines"): the override and one-per-place kinds first, then by title; a group with one thing its row, one with
+ * more one row with their count, opening their list.
  */
 function KindGroups({
 	workspace,
@@ -262,48 +265,60 @@ function KindGroups({
 	const names = useNames();
 	const icon = useKindIcon();
 	const sheet = useSheet();
+	const groupOf = useGroupOf(kinds);
 	// The thing whose row's sheet is open.
 	const [chosen, setChosen] = useState<ManagedRow | undefined>(undefined);
-	// The kind whose things the sheet lists.
-	const [listing, setListing] = useState<KindName | undefined>(undefined);
-	const byKind = new Map<KindName, ManagedRow[]>();
-	for (const row of rows) byKind.set(row.kind, [...(byKind.get(row.kind) ?? []), row]);
+	// The group whose things the sheet lists, by its key.
+	const [listing, setListing] = useState<string | undefined>(undefined);
+	const groups = new Map<string, { group: RowGroup; rows: ManagedRow[] }>();
+	for (const row of rows) {
+		const group = groupOf(row.kind);
+		const at = groups.get(group.key);
+		if (at === undefined) groups.set(group.key, { group, rows: [row] });
+		else at.rows.push(row);
+	}
 	const rank = (kind: KindName) => (kinds[kind]?.override === true ? 0 : kinds[kind]?.onePerPlace === true ? 1 : 2);
-	const ordered = [...byKind.keys()].sort((a, b) => rank(a) - rank(b) || names.kind(a).localeCompare(names.kind(b)));
+	const ranked = (group: RowGroup) => Math.min(...group.kinds.map(rank));
+	const ordered = [...groups.values()].sort(
+		(a, b) => ranked(a.group) - ranked(b.group) || a.group.title.localeCompare(b.group.title),
+	);
 	const open = (row: ManagedRow) => setChosen(row);
-	const listed = listing === undefined ? undefined : byKind.get(listing);
+	const listed = listing === undefined ? undefined : groups.get(listing);
 	return (
 		<>
-			{ordered.map((kind) => {
-				const things = byKind.get(kind) ?? [];
+			{ordered.map(({ group, rows: things }) => {
 				const [only] = things;
 				if (things.length === 1 && only !== undefined)
 					return (
 						<ValueRow
 							data={{ "data-things-row": only.thing }}
-							Icon={icon(kind)}
+							Icon={icon(only.kind)}
 							key={only.thing}
-							label={names.thing(kind, only.name)}
+							label={names.thing(only.kind, only.name)}
 							onChoose={() => open(only)}
 						/>
 					);
 				return (
 					<ValueRow
-						data={{ "data-things-kind-group": kind }}
-						Icon={icon(kind)}
-						key={kind}
-						label={names.kind(kind)}
+						data={
+							group.kind === "interface"
+								? { "data-things-interface-group": group.key }
+								: { "data-things-kind-group": group.key }
+						}
+						Icon={group.Icon}
+						key={group.key}
+						label={group.title}
 						onChoose={() => {
-							setListing(kind);
+							setListing(group.key);
 							sheet.open(KIND_LIST);
 						}}
 						value={String(things.length)}
 					/>
 				);
 			})}
-			{listing === undefined || listed === undefined || !sheet.isOpen(KIND_LIST) ? null : (
+			{listed === undefined || !sheet.isOpen(KIND_LIST) ? null : (
 				// A pick opens the thing's row sheet over the list.
-				<KindList kind={listing} onClose={sheet.close} onOpen={open} rows={listed} />
+				<KindList group={listed.group} onClose={sheet.close} onOpen={open} rows={listed.rows} />
 			)}
 			{chosen === undefined ? null : (
 				<ThingRowSheet
@@ -317,14 +332,61 @@ function KindGroups({
 	);
 }
 
-/** A kind's things at the place, in a sheet: by name, searched by their names; a pick opens one. */
+/**
+ * A group of a Settings face's rows: one kind, or an interface with its heading (its owner's, `headingOf`), with the
+ * kinds of the rows it holds known by `kinds` (ranked by them).
+ */
+type RowGroup = {
+	readonly kind: "kind" | "interface";
+	readonly key: string;
+	readonly title: string;
+	readonly Icon: ComponentType;
+	readonly kinds: readonly KindName[];
+};
+
+/**
+ * The group of each kind: its interface's when it implements one whose owner gives a heading, else its own. One
+ * function per render: the groups it makes are new each time (a face's rows are tens).
+ */
+function useGroupOf(kinds: Readonly<Record<string, KindView>>): (kind: KindName) => RowGroup {
+	const names = useNames();
+	const icon = useKindIcon();
+	const text = useMessageText();
+	const headings = useRegistry(InterfaceHeadings);
+	const interfaces = useWatch(useHeld(ThingKindsView, {})?.interfaces);
+	const made = new Map<string, RowGroup & { kinds: KindName[] }>();
+	return (kind) => {
+		const implemented = kinds[kind]?.implements ?? "";
+		const heading =
+			implemented === "" || headings === undefined
+				? undefined
+				: headingOf(headings, implemented, interfaces?.[implemented]?.plugin);
+		const key = heading === undefined ? kind : implemented;
+		const known = made.get(key);
+		if (known !== undefined) {
+			if (!known.kinds.includes(kind)) known.kinds.push(kind);
+			return known;
+		}
+		const group =
+			heading === undefined
+				? { kind: "kind" as const, key, title: names.kind(kind), Icon: icon(kind), kinds: [kind] }
+				: { kind: "interface" as const, key, title: text(heading.title), Icon: heading.Icon, kinds: [kind] };
+		made.set(key, group);
+		return group;
+	};
+}
+
+/**
+ * A group's things at the place, in a sheet: by name, searched by their names, each with its kind's icon (and, in an
+ * interface's group, its kind's title at the end); a pick opens one.
+ */
 function KindList({
-	kind,
+	group,
 	rows,
 	onOpen,
 	onClose,
 }: {
-	readonly kind: KindName;
+	readonly group: RowGroup;
 	readonly rows: readonly ManagedRow[];
 	readonly onOpen: (row: ManagedRow) => void;
 	readonly onClose: () => void;
@@ -333,15 +395,14 @@ function KindList({
 	const names = useNames();
 	const icon = useKindIcon();
 	const [query, setQuery] = useState("");
-	const title = names.kind(kind);
-	const found = rows.filter((row) => matchesWords(names.thing(kind, row.name), query)).sort(compareNames);
+	const found = rows.filter((row) => matchesWords(names.thing(row.kind, row.name), query)).sort(compareNames);
 	return (
-		<SheetFrame onClose={onClose} title={title}>
-			<Stack data-things-kind-list={kind} gap="small">
+		<SheetFrame onClose={onClose} title={group.title}>
+			<Stack data-things-kind-list={group.key} gap="small">
 				<SearchField
 					data={{ "data-things-kind-search": "" }}
 					onChange={setQuery}
-					placeholder={t("searchKind", title)}
+					placeholder={t("searchKind", group.title)}
 					value={query}
 				/>
 				{found.length === 0 ? <Text>{t("noneFoundHere")}</Text> : null}
@@ -349,9 +410,10 @@ function KindList({
 					{found.map((row) => (
 						<ChoiceRow
 							data={{ "data-things-kind-item": row.thing }}
-							Icon={icon(kind)}
+							end={group.kind === "interface" ? names.kind(row.kind) : undefined}
+							Icon={icon(row.kind)}
 							key={row.thing}
-							name={names.thing(kind, row.name)}
+							name={names.thing(row.kind, row.name)}
 							onChoose={() => onOpen(row)}
 						/>
 					))}
