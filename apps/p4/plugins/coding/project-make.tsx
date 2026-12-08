@@ -1,13 +1,14 @@
 // The project's make form (`ProjectMake`, ERNDL-1275; `MakeProps`): its folder (a full path, required), the model its
 // sessions start with (prefilled from the nearest defaults the person reads and sent as shown, never left to the
 // server's nearest defaults, which may be ones the person can't read; Make waits until those are known), the machine
-// (this device's unless the reader picks another they may use; the pick is kept as made, also when its row goes from
+// (this device's unless the reader picks another they may use: This device's own row, the machine the server takes
+// when none is sent, is that choice, never a second entry beside it; the pick is kept as made, also when its row goes from
 // the live list: it shows as no longer available and the make, checking the machine rule, refuses it, never a silent
 // switch to this device), and Private (people from above never see it: one commit). The sheet's name field comes first
 // and its Make submits; the sheet makes the project with the input.
 
 import { Button, Dropdown, Field, Fieldset, Input, Stack } from "@earendil-works/elanor-react";
-import type { FolderPath, MachineId, ModelChoice } from "@earendil-works/p4/v1";
+import { type FolderPath, type MachineId, type ModelChoice, ThisDevice } from "@earendil-works/p4/v1";
 import {
 	type MakeProps,
 	ModelPicker,
@@ -16,6 +17,7 @@ import {
 	useMessages,
 	useNearestDefaults,
 	useNewSessionModels,
+	useThings,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import type { ProjectInput } from "./contract.ts";
@@ -40,7 +42,10 @@ export function ProjectMake({ workspace, name, submit, blocked, onReady }: MakeP
 	// None: this device.
 	const [picked, setPicked] = useState<Picked | undefined>(undefined);
 	const [priv, setPrivate] = useState(false);
-	const usable = (machines ?? []).filter((row) => row.usable);
+	// This device's own row (the machines list names it as any machine): it is the choice of none sent.
+	const devices = useThings(workspace, { kind: ThisDevice });
+	const device = devices.kind === "ready" ? devices.rows[0]?.thing : undefined;
+	const usable = (machines ?? []).filter((row) => row.usable && row.machine !== device);
 	// The picked machine's row went (deleted, moved out of reach, the person's rung below Use): it stays picked, shown
 	// as no longer available.
 	const gone = picked !== undefined && !usable.some((row) => row.machine === picked.machine);
