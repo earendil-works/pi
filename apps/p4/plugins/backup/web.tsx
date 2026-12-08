@@ -3,7 +3,7 @@
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { CloudIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
-import { BackupSettings } from "./backup-settings.tsx";
+import { BackupSettings, BackupStatusLine } from "./backup-settings.tsx";
 import { BackupKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { backupPlugin } from "./plugin.ts";
@@ -15,6 +15,7 @@ export default defineFacet((_host, self) => {
 		Icon: CloudIcon,
 		views: [],
 		Settings: BackupSettings,
+		Status: BackupStatusLine,
 	});
 	self.contribute(Translations, messages.translations);
 });
