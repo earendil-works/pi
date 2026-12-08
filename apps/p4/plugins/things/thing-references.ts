@@ -19,13 +19,13 @@ import type { ChoiceCount } from "./moves.ts";
 import { thingsPlugin } from "./plugin.ts";
 
 /**
- * The live workspaces at and below a moved one and the things linked in them: one snapshot, taken at the report's
+ * The live workspaces at and below a moved one and the things living in them: one snapshot, taken at the report's
  * turn and handed to every contribution as plain data.
  */
 export type SubtreeSessions = {
 	/** The workspaces (their count is what a contribution weighs its read by the thing against). */
 	readonly workspaces: ReadonlySet<WorkspaceId>;
-	/** The things linked in them, each once. */
+	/** The things living in them, each once. */
 	readonly things: ReadonlySet<ThingId>;
 	/** The same things by kind. */
 	readonly thingsOfKind: ReadonlyMap<KindName, readonly ThingId[]>;
@@ -56,11 +56,11 @@ export function serveThingReferences(host: FacetHost<P4Principal>, references: T
 }
 
 /**
- * The live workspaces at and below workspace `workspace` and the things linked in them, taken from the World's caches
+ * The live workspaces at and below workspace `workspace` and the things living in them, taken from the World's caches
  * at once (the report's turn): one snapshot for every contribution, so nothing they read changes while they read (an
  * ancestor's move meanwhile included). Empty when the workspace isn't live.
  */
-export function subtreeOf(c: Pick<Caches, "workspaces" | "links">, workspace: WorkspaceId): SubtreeSessions {
+export function subtreeOf(c: Pick<Caches, "workspaces" | "places">, workspace: WorkspaceId): SubtreeSessions {
 	const workspaces = new Set<WorkspaceId>();
 	const things = new Set<ThingId>();
 	const thingsOfKind = new Map<KindName, ThingId[]>();
@@ -68,8 +68,7 @@ export function subtreeOf(c: Pick<Caches, "workspaces" | "links">, workspace: Wo
 	if (root === undefined) return { workspaces, things, thingsOfKind };
 	for (const line of c.workspaces.index("under").get(root.pathText).values()) {
 		workspaces.add(line.workspace);
-		for (const { thing, kind } of c.links.index("here").get(line.workspace).values()) {
-			if (things.has(thing)) continue;
+		for (const { thing, kind } of c.places.index("here").get(line.workspace).values()) {
 			things.add(thing);
 			const ofKind = thingsOfKind.get(kind);
 			if (ofKind === undefined) thingsOfKind.set(kind, [thing]);

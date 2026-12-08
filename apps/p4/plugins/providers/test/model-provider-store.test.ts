@@ -12,7 +12,7 @@ import {
 	type WorkspaceId,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { hashToken, MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "@earendil-works/p4/v1/server";
+import { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { eventually } from "../../../test/until.ts";
@@ -28,7 +28,7 @@ import { workerWorld } from "./worker-world.ts";
 const Kind = providersPlugin.thing("test-oauth", {
 	implements: ModelProviderV1,
 	version: 1,
-	makers: "people",
+	make: { atLeast: "editor", for: "people" },
 	ticks: {},
 	input: ModelProviderInput,
 });
@@ -178,7 +178,7 @@ describe("refreshing", () => {
 		const logged: string[] = [];
 		mock.method(console, "error", (...args: unknown[]) => logged.push(args.map(String).join(" ")));
 		const ann = await s.person("Ann");
-		const workspace = await s.workspace("Session");
+		const workspace = await s.session("Session");
 		const attempt = await s.signIn(ann, flowOf(Kind), "oauth");
 		const made = await s.things.make(
 			{ kind: Kind.name, name: "OAuth", workspace, input: { attempt }, by: { kind: "person", person: ann.person } },
@@ -229,13 +229,13 @@ describe("refreshing", () => {
 		await store.create({ provider: thing, providerType: TEST_OAUTH, credential: EXPIRED }, context);
 		const reached = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
-		const keyByReference = FileVaultCustodian.prototype.keyByReference;
+		const loadKey = FileVaultCustodian.prototype.loadKey;
 		const gate = t.mock.method(
 			FileVaultCustodian.prototype,
-			"keyByReference",
-			async function (this: FileVaultCustodian, ...args: Parameters<typeof keyByReference>) {
+			"loadKey",
+			async function (this: FileVaultCustodian, ...args: Parameters<typeof loadKey>) {
 				gate.mock.restore();
-				const key = await keyByReference.call(this, ...args);
+				const key = await loadKey.call(this, ...args);
 				reached.resolve();
 				await release.promise;
 				return key;
@@ -457,15 +457,15 @@ describe("a new credential", () => {
 		await store.create({ provider: thing, providerType: TEST_OAUTH, credential: EXPIRED }, context);
 		const reached = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
-		const activeKey = FileVaultCustodian.prototype.activeKey;
+		const loadKey = FileVaultCustodian.prototype.loadKey;
 		const gate = t.mock.method(
 			FileVaultCustodian.prototype,
-			"activeKey",
-			async function (this: FileVaultCustodian, ...args: Parameters<typeof activeKey>) {
+			"loadKey",
+			async function (this: FileVaultCustodian, ...args: Parameters<typeof loadKey>) {
 				gate.mock.restore();
 				reached.resolve();
 				await release.promise;
-				return activeKey.call(this, ...args);
+				return loadKey.call(this, ...args);
 			},
 		);
 		const first = store.replace(
@@ -488,7 +488,7 @@ describe("a new credential", () => {
 			assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, WINNER);
 			const bindings = s.w.rows("secrets").filter((row) => row.thing === thing);
 			assert.equal(bindings.length, 1, "concurrent sign-ins retained a displaced secret");
-			assert.equal(bindings[0]?.tokenHash, hashToken(tokenOf(thing)));
+			assert.equal(bindings[0]?.token, tokenOf(thing));
 		} finally {
 			release.resolve();
 			await first;
@@ -528,7 +528,7 @@ describe("a new credential", () => {
 			assert.equal((await rowOf(provider))?.method, selected ? "oauth" : "api_key");
 			assert.equal((await store.authorize({ provider }, context)).auth.apiKey, selected ? EXPIRED.access : WINNER);
 			assert.equal(s.w.rows("secrets").filter((row) => row.thing === provider).length, 2);
-			await s.things.unlink({ workspace: s.pi, thing: provider }, context);
+			await s.things.remove({ workspace: s.pi, thing: provider }, context);
 			await eventually(
 				() => ({
 					provider: storedProvider(s.w, provider) !== undefined,

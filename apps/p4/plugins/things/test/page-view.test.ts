@@ -22,6 +22,7 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
+import { WITHOUT_APPS } from "../../../test/support.ts";
 import { ThingsStore } from "../contract.server.ts";
 import { recordFrames, sentHolds } from "./page-world.ts";
 import { at, paging, pathTo, personOf } from "./test-app-page.ts";
@@ -99,7 +100,7 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 		await paging("kim", async (page, tree, writes) => {
 			const outer = await writes.workspace("Outer", tree.pi);
 			const inner = await writes.workspace("Inner", ids.workspace(outer));
-			await writes.putIn(personOf(tree, "kim"), inner);
+			await writes.role(personOf(tree, "kim"), "editor", { workspace: ids.workspace(inner) });
 			await page.open(pathTo([tree.pi, outer]));
 			await notAvailable(page);
 		});
@@ -117,10 +118,11 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 	// ERNDL-1476: a thing's address naming its view holds that view's object while `Locate` loads; `Locate` decides.
 	it("a thing's link naming its view, to a reader not let in: Not available, nothing of the view shown", async () => {
 		await paging("anna", async (page, tree, writes) => {
-			const secret = await writes.thing("Secret notes", {
-				workspace: tree.A,
-				without: { everyone: "all" },
-			});
+			// A Participant of A, with her own None row on the secret notes: neither let in nor managing them.
+			const anna = personOf(tree, "anna");
+			await writes.role(anna, "participant", { workspace: tree.A });
+			const secret = await writes.thing("Secret notes", { workspace: tree.A });
+			await writes.role(anna, "none", { workspace: tree.A, thing: ids.thing(secret) });
 			const mine = await writes.thing("Open notes", { workspace: tree.A });
 			// From the document's start: whether the notes view ever drew anything (its empty state, the thing's name).
 			await page.browser.call("Page.addScriptToEvaluateOnNewDocument", {
@@ -282,7 +284,7 @@ describe("a thing whose kind has no view", { skip: BROWSER_SKIP }, () => {
 					"anna",
 					async (page, tree, writes) => {
 						const P = await writes.workspace("Plain", tree.pi);
-						await writes.putIn(personOf(tree, "anna"), P);
+						await writes.role(personOf(tree, "anna"), "editor", { workspace: ids.workspace(P) });
 						const tag = await writes.thing("Red", { kind: TagKind.name, workspace: ids.workspace(P) });
 						const face = pathTo([tree.pi, P], `/t/${tag}/settings`);
 						// By its address: the page shows the target once it has written the Settings face in place.
@@ -330,6 +332,7 @@ describe("a thing whose kind has no view", { skip: BROWSER_SKIP }, () => {
 	}
 });
 
+// The built-in apps left out (`WITHOUT_APPS`): the first global app by plugin name is the test app's.
 describe("home", { skip: BROWSER_SKIP }, () => {
 	for (const [width, viewport] of [
 		["phone", PHONE],
@@ -353,7 +356,7 @@ describe("home", { skip: BROWSER_SKIP }, () => {
 						await at(page, "/-/x?app=p4-test-app.global");
 						await page.browser.screenshot(`${SHOTS}/home-first-${width}-${colorScheme}.png`);
 					},
-					{ viewport, colorScheme, plugins: ["test/plugins/test-home"] },
+					{ viewport, colorScheme, plugins: ["test/plugins/test-home"], leaveOut: WITHOUT_APPS },
 				);
 			});
 
@@ -385,7 +388,7 @@ describe("home", { skip: BROWSER_SKIP }, () => {
 						await at(page, "/?app=p4-test-app.global");
 						await page.browser.screenshot(`${SHOTS}/home-default-${width}-${colorScheme}.png`);
 					},
-					{ viewport, colorScheme, plugins: ["test/plugins/test-home"] },
+					{ viewport, colorScheme, plugins: ["test/plugins/test-home"], leaveOut: WITHOUT_APPS },
 				);
 			});
 		}

@@ -1,29 +1,24 @@
 // Where one target sits for a caller (`Locate`, target §14), computed on the server from the World's access rules over
 // its caches, by key: O(depth), O(groups × depth) for a person found through a group, nothing listed. `locate.ts`
 // holds the contract and its answer's shape; it is shared through `/v1` with the page, so the computation lives here,
-// beside the lists' rows it reuses (`list-rows.ts`: the management row of a thing, the people row of a party, the rule
-// that hides a thing from all but a Hide holder).
+// beside the lists' rows it reuses (`list-rows.ts`: the things list's row of a thing, Share's row of a party, the rule
+// that hides a thing from all but a Hide holder). And where one thing lives for a caller let in on it there
+// (`ThingPlace`, `thing-place.ts`): its place by key, then their role on it there, O(depth).
 
 import type { GroupId, PersonId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
-import type { Asker } from "./callers.ts";
-import { type Party, partyKey } from "./contract.ts";
-import {
-	EVERY_THING,
-	type Here,
-	hereOf,
-	type ListReads,
-	managedRow,
-	memberThrough,
-	peopleOf,
-	thingAt,
-} from "./list-rows.ts";
+import type { Who } from "./access-rules.ts";
+import { type Caller, type Party, partyKey } from "./contract.ts";
+import { EVERY_THING, hereOf, type ListReads, managedRow, memberThrough, shareEntry, thingRow } from "./list-rows.ts";
 import type { LocateAnswer, PathRow } from "./locate.ts";
-import { NO_PARENT } from "./tables.ts";
+import { ticksAt } from "./rung-table.ts";
+import { NO_PARENT, opensWithOf } from "./tables.ts";
+import type { PlacedAnswer } from "./thing-place.ts";
+import type { ComputedValue } from "./world-rows.ts";
 
 /** Where one target sits, as `Locate` asks: from `workspace`, for `asker`, a thing, a person or a group (`""`: not). */
 export type LocateSource = {
 	readonly workspace: WorkspaceId;
-	readonly asker: Asker;
+	readonly asker: Caller;
 	readonly thing: ThingId;
 	readonly person: PersonId;
 	readonly group: GroupId;
@@ -33,49 +28,115 @@ export type LocateSource = {
 /**
  * Where `source`'s target sits for its asker, by key, O(depth) (O(groups × depth) through a group): the path rows of
  * every workspace from Pi down to `workspace`, each saying whether the asker is present there, then the thing's
- * management row (placed `here`, `above` or `hidden`), the person's or group's people row (`people`; a person present
- * only through a group present here: their row through it, for a reader who may see that group's members,
- * `memberThrough`), or the workspace's own path row; one `denied` for every case no list would show (not present, not
- * let in without a management tick, hidden from a non-holder, gone, `under` not a workspace on the path the asker is
- * present in).
+ * management row (placed `here`, `above` or `hidden`; bare for a manager not let in), the person's or group's share
+ * row (`people`; a person present only through a group with a role here: their row through it, for a reader who may
+ * see that group's members, `memberThrough`), or the workspace's own path row. A thing whose asker isn't present in
+ * its workspace but is let in on it by a row on it (an invite to the thing) is located at its home only, its path all
+ * inert (`letInAtHome`). One `denied` for every case no list would show (not present, not let in, hidden from a
+ * non-holder, gone, `under` not a workspace on the path the asker is present in). Beside it, the parties the answer
+ * names besides its target: who set the deciding row of a person's or group's share row (of the group's they are
+ * located through), whether their label shows now or not (their label's change asks it again).
  */
-export function locatedOf(r: ListReads, source: LocateSource): LocateAnswer {
+export function locatedOf(r: ListReads, source: LocateSource): ComputedValue<LocateAnswer> {
 	const here = hereOf(r, source.workspace, source.asker);
-	const path = here === undefined ? undefined : pathOf(r, here, source.under);
-	if (here === undefined || path === undefined) return DENIED;
+	if (here === undefined) return unnamed(source.thing === "" ? DENIED : letInAtHome(r, source));
+	const path = pathOf(r, source.workspace, here.who, source.under);
+	if (path === undefined) return unnamed(DENIED);
 	if (source.thing !== "") {
-		const at = thingAt(r, here, source.thing, EVERY_THING);
-		const row = at === undefined ? undefined : managedRow(r, here, at);
-		if (at === undefined || row === undefined) return DENIED;
-		const placement = at.hidden ? "hidden" : at.at === here.workspace ? "here" : "above";
-		return { kind: "ready", placement, path, row };
+		const row = managedRow(r, here, source.thing, EVERY_THING);
+		if (row === undefined) return unnamed(DENIED);
+		const placement = row.hidden ? "hidden" : row.from === null ? "here" : "above";
+		return unnamed({ kind: "ready", placement, path, row });
 	}
 	if (source.person !== "" || source.group !== "") {
 		const party: Party =
 			source.person !== "" ? { kind: "person", person: source.person } : { kind: "group", group: source.group };
-		const people = peopleOf(r, here);
-		const row = people.rowOf(partyKey(party));
-		if (row !== undefined) return { kind: "ready", placement: "people", path, row, through: null };
+		// A row of Share's list is a party's with a row of its own on the path (as the list enumerates them).
+		const key = partyKey(party);
+		const own = path.some(({ workspace }) => r.c.roles.get({ at: workspace, partyKey: key }) !== undefined);
+		const entry = own ? shareEntry(r, here, key, undefined) : undefined;
+		if (entry !== undefined)
+			return {
+				value: { kind: "ready", placement: "people", path, row: entry.row, through: null },
+				named: entry.named,
+			};
 		// A person present only through a group: located for a reader who may see that group's members.
-		const member = source.person === "" ? undefined : memberThrough(r, here, people, source.person);
-		return member === undefined ? DENIED : { kind: "ready", placement: "people", path, ...member };
+		const member = source.person === "" ? undefined : memberThrough(r, here, source.person);
+		if (member === undefined) return unnamed(DENIED);
+		const { row, through, named } = member;
+		return { value: { kind: "ready", placement: "people", path, row, through }, named };
 	}
-	return { kind: "ready", placement: "workspace", path, row: path.at(-1)! };
+	return unnamed({ kind: "ready", placement: "workspace", path, row: path.at(-1)! });
 }
 
 const DENIED: LocateAnswer = { kind: "denied" };
 
+/** Where one thing lives, as `ThingPlace` asks: which thing, for `asker`. */
+export type PlaceSource = { readonly thing: ThingId; readonly asker: Caller };
+
 /**
- * The path rows from Pi down to the asker's workspace, each with whether the asker is present there (the workspace
- * itself is: `hereOf` admitted them); its names are shown, inert ones too (workspace names on a reader's own path,
- * target §8). `undefined` when `under` (`""`: none) isn't a workspace on it the asker is present in.
+ * Where `source`'s thing lives for its asker: its place (one keyed read), when their role on it there gives them a
+ * tick (rule (c) with X = L: the walk from the thing's own rows up from its place; a None row on it takes them out);
+ * else one `denied` for every case (gone, its place archived or below a cut line, no role there, no tick of its kind
+ * for them). Keyed reads only, O(depth): the place row already names the thing's place and kind, and a thing is never
+ * hidden at its own place, so nothing else living there is read.
  */
-function pathOf(r: ListReads, here: Here, under: string): PathRow[] | undefined {
+export function placedOf(r: ListReads, source: PlaceSource): ComputedValue<PlacedAnswer> {
+	const { thing, asker } = source;
+	const place = r.c.places.get({ thing });
+	// Its place's line and every one above it live (the server's role reads no line: checked here for everyone).
+	if (place === undefined || r.rules.walkOf(place.workspace) === undefined) return NOT_PLACED;
+	const who = r.rules.who(asker);
+	const { role, extras } = r.rules.roleOn(who, place.workspace, thing, { kind: place.kind, at: place.workspace });
+	if (role === "none" || ticksAt(r.kinds().tableOf(place.kind), role, who.audience, extras).size === 0)
+		return NOT_PLACED;
+	return { value: { kind: "ready", workspace: place.workspace }, named: [] };
+}
+
+const NOT_PLACED: ComputedValue<PlacedAnswer> = { value: { kind: "denied" }, named: [] };
+
+/** An answer naming no party besides its target. */
+function unnamed(value: LocateAnswer): ComputedValue<LocateAnswer> {
+	return { value, named: [] };
+}
+
+/**
+ * Thing `source.thing` for an asker not present in `source.workspace`: located when they are let in on it there, which
+ * for a reader with no role there is only at the thing's home, by their row on it (target §11's rule (c): through a
+ * place below, the thing's rows only add to a role there), its path's names theirs to see (the path to a thing they
+ * have a row on, target §8), each inert unless present there; else `denied`. No other thing, list or workspace opens
+ * for them through it.
+ */
+function letInAtHome(r: ListReads, source: LocateSource): LocateAnswer {
+	const { workspace, thing } = source;
+	const row = r.c.things.get({ thing });
+	if (row === undefined) return DENIED;
+	const answer = r.rules.answer(workspace, thing, source.asker);
+	if (answer === undefined) return DENIED;
+	const path = pathOf(r, workspace, r.rules.who(source.asker), source.under);
+	if (path === undefined) return DENIED;
+	const depths = r.rules.depths(workspace);
+	return {
+		kind: "ready",
+		placement: "here",
+		path,
+		// Not present here: no Share here, so none on the thing.
+		row: thingRow(r, { workspace, depths }, { row, at: workspace, hidden: false }, false, answer.ticks),
+	};
+}
+
+/**
+ * The path rows from Pi down to `workspace`, each with whether `who` is present there; its names are shown, inert ones
+ * too (workspace names on a reader's own path, target §8). `undefined` when `under` (`""`: none) isn't a workspace on
+ * it the asker is present in.
+ */
+function pathOf(r: ListReads, workspace: WorkspaceId, who: Who, under: string): PathRow[] | undefined {
 	const rows: PathRow[] = [];
-	for (let at = here.workspace; at !== NO_PARENT; ) {
-		const { kind, name, parent } = r.c.workspaces.get({ workspace: at })!;
-		rows.push({ workspace: at, kind, name, present: at === here.workspace || r.rules.presentAt(at, here.who) });
-		at = parent;
+	for (let at = workspace; at !== NO_PARENT; ) {
+		const line = r.c.workspaces.get({ workspace: at })!;
+		const present = r.rules.presentAt(at, who);
+		rows.push({ workspace: at, kind: line.kind, name: line.name, present, opensWith: opensWithOf(line) });
+		at = line.parent;
 	}
 	rows.reverse();
 	if (under !== "" && !rows.some(({ workspace, present }) => workspace === under && present)) return undefined;

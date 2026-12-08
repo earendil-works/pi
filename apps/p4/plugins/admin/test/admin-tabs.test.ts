@@ -252,7 +252,7 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 			await adminPage("leo", { viewport: DESKTOP }, async (page, world, writes) => {
 				await page.open(`/-/t.${world.family}.${world.recipes}~v.p4.notes.notes?app=p4.admin.app`);
 				await shows(page, "[data-admin-tab-view='p4.notes.notes']");
-				await writes.takeOut({ kind: "person", person: world.person.leo }, world.family);
+				await writes.role({ kind: "person", person: world.person.leo }, undefined, { workspace: world.family });
 				await shows(page, "[data-admin-not-available]");
 				await press(page, `[data-admin-node='${world.coding}']`);
 				await press(page, `[data-admin-fold='above.${world.coding}']`);
@@ -282,7 +282,7 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 				await press(page, `[data-admin-fold='above.${world.family}']`);
 				await press(page, `[data-admin-things='${world.family}'] button[data-admin-thing='${world.recipes}']`);
 				await shows(page, "[data-admin-tab-view='p4.notes.notes']");
-				await writes.takeOut({ kind: "person", person: world.person.leo }, world.family);
+				await writes.role({ kind: "person", person: world.person.leo }, undefined, { workspace: world.family });
 				await shows(page, "[data-admin-not-available]");
 				await page.browser.back();
 				await at(page, `/-/w.${world.family}~tree?app=p4.admin.app`);

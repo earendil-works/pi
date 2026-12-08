@@ -48,7 +48,8 @@ const workspace = (parent: WorkspaceId, name: string, kind = "p4.things.plain") 
 async function person(name: string, where?: string) {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	const party: Party = { kind: "person", person: id };
-	if (where !== undefined) await store.putParty({ workspace: ids.workspace(where), party, source: BY }, context);
+	if (where !== undefined)
+		await store.setRole({ workspace: ids.workspace(where), party, role: "editor", source: BY, by: BY }, context);
 	const principal: P4Principal = { kind: "person", person: id, name };
 	return { principal, party };
 }
@@ -89,16 +90,16 @@ const shows = (held: Held, expected: readonly string[], ctx: Ctx<P4Principal>) =
 	);
 
 describe("the archived fold", () => {
-	it("folds the archived children the caller would be present in: hidden or private ones only for whom is put in", async () => {
+	it("folds the archived children the caller would be present in: a private one, or one with their None row, not", async () => {
 		const team = await workspace(pi, "Team");
 		const ann = await person("Ann", team);
 		const bo = await person("Bo", team);
 		const open = await workspace(team, "Open");
 		const closed = await workspace(team, "Closed");
-		await store.setDefaults({ workspace: closed, showsPeople: false }, context);
-		await store.putParty({ workspace: closed, party: bo.party, source: BY }, context);
+		await store.setPrivate({ workspace: closed, private: true }, context);
+		await store.setRole({ workspace: closed, party: bo.party, role: "editor", source: BY, by: BY }, context);
 		const hidden = await workspace(team, "Hidden");
-		await store.setSwitch({ workspace: hidden, item: { kind: "party", party: ann.party }, shown: false }, context);
+		await store.setRole({ workspace: hidden, party: ann.party, role: "none", source: BY, by: BY }, context);
 		const session = await workspace(team, "Session", TestLeaf.name);
 		for (const thing of [open, closed, hidden, session]) {
 			await store.setArchived({ parent: team, workspace: thing, archived: true }, context);
@@ -120,16 +121,15 @@ describe("the archived fold", () => {
 		const annId = ann.party.person;
 		const crew = {
 			kind: "group",
-			group: await store.makeGroup({ name: "Crew", managedBy: { kind: "people" }, outside: false }, context),
+			group: await store.makeGroup({ name: "Crew", managedBy: { kind: "people" } }, context),
 		} as const;
-		// Closed: private, Crew put in there. Shown: private, Crew shown there by its switch (it comes down from Pi).
+		// Closed: private, Crew an Editor there. Shown: private, Crew an Admin in Pi (an Admin row passes Private).
 		const closed = await workspace(team, "Closed");
-		await store.setDefaults({ workspace: closed, showsPeople: false }, context);
-		await store.putParty({ workspace: closed, party: crew, source: BY }, context);
+		await store.setPrivate({ workspace: closed, private: true }, context);
+		await store.setRole({ workspace: closed, party: crew, role: "editor", source: BY, by: BY }, context);
 		const shown = await workspace(team, "Shown");
-		await store.setDefaults({ workspace: shown, showsPeople: false }, context);
-		await store.setSwitch({ workspace: shown, item: { kind: "party", party: crew }, shown: true }, context);
-		await store.putParty({ workspace: pi, party: crew, source: BY }, context);
+		await store.setPrivate({ workspace: shown, private: true }, context);
+		await store.setRole({ workspace: pi, party: crew, role: "admin", source: BY, by: BY }, context);
 		for (const thing of [closed, shown])
 			await store.setArchived({ parent: team, workspace: thing, archived: true }, context);
 		await holding(ann.principal, team, async (archived, ctx) => {
@@ -137,18 +137,18 @@ describe("the archived fold", () => {
 			// Ann joins Crew: present in both.
 			await store.addToGroup({ group: crew.group, person: annId, source: BY }, context);
 			await shows(archived, ["Closed", "Shown"], ctx);
-			// Crew taken out of Pi, above Team (where Ann is put in): it no longer comes down to Shown.
-			await store.removeParty({ workspace: pi, party: crew }, context);
+			// Crew's row in Pi gone: its role no longer passes Shown's Private.
+			await store.unsetRole({ workspace: pi, party: crew }, context);
 			await shows(archived, ["Closed"], ctx);
 		});
 	});
 
-	it("is a person's, present or inert in its workspace; off every path, denied", async () => {
+	it("is a person's or an agent's, present or inert in its workspace; off every path, denied", async () => {
 		const team = await workspace(pi, "Team");
 		const deploy = await workspace(team, "Deploy");
 		const gone = await workspace(team, "Gone");
 		await store.setArchived({ parent: team, workspace: gone, archived: true }, context);
-		// Kim is put in at Deploy only: inert at Team, on her path; Dana is put in nowhere.
+		// Kim has a role at Deploy only: inert at Team, on her path; Dana has none.
 		const kim = await person("Kim", deploy);
 		const dana = await person("Dana");
 		await holding(kim.principal, team, async (held) => assert.deepEqual(names(held.rows()), []));
@@ -157,14 +157,12 @@ describe("the archived fold", () => {
 			"forbidden",
 		);
 		const agent = { kind: "worker", session: ids.session("s1") } as const;
-		await store.putParty(
-			{ workspace: team, party: { kind: "agent", session: ids.session("s1") }, source: BY },
+		await store.setRole(
+			{ workspace: team, party: { kind: "agent", session: ids.session("s1") }, role: "editor", source: BY, by: BY },
 			context,
 		);
-		await refused(
-			holding(agent, team, async () => {}),
-			"forbidden",
-		);
+		// A session's agents with a role there hold it as a person does (lists admit agents by their rung).
+		await holding(agent, team, async (held) => assert.deepEqual(names(held.rows()), ["Gone"]));
 	});
 });
 
@@ -180,32 +178,25 @@ describe("what the archived fold costs", () => {
 			const reads = w.count(thingsPlugin.id("world-archived"));
 			// Elsewhere: a workspace made, a person put in, a rename.
 			const away = await workspace(other, "Away");
-			await store.putParty({ workspace: away, party: ann.party, source: BY }, context);
-			await store.rename({ thing: other, name: "Elsewhere" }, context);
+			await store.setRole({ workspace: away, party: ann.party, role: "editor", source: BY, by: BY }, context);
+			await store.renameWorkspace({ workspace: other, name: "Elsewhere" }, context);
 			assert.equal(w.count(thingsPlugin.id("world-archived")), reads);
 			// At Team and right below it, what decides no one's presence: a live child made, renamed and reporting its
-			// facts, a thing linked at Team and a tick there, a person put in at a live sibling (Opus, round 8).
+			// facts, a thing made at Team and a role on it, a person given a role at a live sibling (Opus, round 8).
 			const live = await workspace(team, "Live");
-			await store.rename({ thing: live, name: "Lively" }, context);
+			await store.renameWorkspace({ workspace: live, name: "Lively" }, context);
 			for (let i = 0; i < 3; i++)
 				await store.setFacts(
 					{ row: live, kind: ids.kind("p4.things.plain"), touchedAt: ids.epochMs(100 + i) },
 					context,
 				);
-			const plan = await store.make(
-				{ kind: Board.name, name: "Plan", workspace: other, input: {}, by: BY },
-				context,
-			);
-			await store.link({ workspace: team, thing: plan }, context);
-			await store.setTicks(
-				{
-					source: BY,
-					ticks: [{ workspace: team, thing: team, party: ann.party, tick: "managePeople", gives: true }],
-				},
+			const plan = await store.make({ kind: Board.name, name: "Plan", workspace: team, input: {}, by: BY }, context);
+			await store.setRole(
+				{ workspace: team, thing: plan, party: ann.party, role: "viewer", source: BY, by: BY },
 				context,
 			);
 			const bo = await person("Bo");
-			await store.putParty({ workspace: live, party: bo.party, source: BY }, context);
+			await store.setRole({ workspace: live, party: bo.party, role: "editor", source: BY, by: BY }, context);
 			assert.equal(w.count(thingsPlugin.id("world-archived")), reads);
 			// A child archived right below Team: read again once, after the archive's commit.
 			await store.setArchived({ parent: team, workspace: live, archived: true }, context);
@@ -258,10 +249,16 @@ describe("the archived folds, told by the writes that change them (Astra, round 
 				context,
 			);
 			const ann = await things.createPerson({ name: "Ann", madeBy: BY }, context);
-			await things.putParty({ workspace: team, party: { kind: "person", person: ann }, source: BY }, context);
+			await things.setRole(
+				{ workspace: team, party: { kind: "person", person: ann }, role: "editor", source: BY, by: BY },
+				context,
+			);
 			const weak = await (async () => {
 				const observer = { advance() {}, end() {} };
-				const fold = await engine.attachArchived({ workspace: team, person: ann }, observer);
+				const fold = await engine.attachArchived(
+					{ workspace: team, caller: { kind: "person", person: ann } },
+					observer,
+				);
 				fold!.detach();
 				return new WeakRef(observer);
 			})();

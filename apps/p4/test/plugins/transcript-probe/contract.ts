@@ -21,9 +21,13 @@ import { transcriptProbePlugin } from "./plugin.ts";
 /** A model provider whose one model answers only once its run is aborted (a run a test stops). */
 export const ProbeProvider = transcriptProbePlugin.thing("provider", {
 	version: 1,
-	makers: "plugin",
-	ticks: { use: { label: { namespace: transcriptProbePlugin.name, key: "use", params: [] }, for: "agents" } },
-	defaultTicks: { agents: ["use"] },
+	ticks: {
+		use: {
+			label: { namespace: transcriptProbePlugin.name, key: "use", params: [] },
+			for: "agents",
+			atLeast: "participant",
+		},
+	},
 });
 
 /** The probe's own entry kind: a note from someone, drawn by its renderer. */

@@ -23,12 +23,15 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | kind hooks | a kind's server hooks (`making`, `made`, `deleted`, `workspaceGone`), registry `KindHooks` | thing hooks |
 | fixed thing, starter thing | what a workspace kind's `making` answers (`WorkspaceThing`): fixed stays, a starter may go | seeds |
 | link | a thing's place in a workspace; shown below unless hidden | share, attach |
-| party | whom a grant names: everyone here, the agents, a person, a group, one session's agent | role |
-| tick | one right on a thing for a party in a workspace: Read, Write; a workspace's Present, Make, Link, Hide, Rename, Manage people, Manage ticks | permission, scope |
-| grant | one row giving or withholding one tick to one party on one thing in one workspace | |
-| answer | a caller's ticks on a thing in a workspace, perhaps none | |
+| party | whom a role is given to: a person, a group, a session's agents (`agent:S`) | principal, member |
+| role | a party's rung at a place or on a thing; a plugin role is an extra on a row (`plugin().role`) | permission level |
+| rung | Viewer, Participant, Editor, Admin, or None (removed here) | level, tier |
+| row | one party's rung at a place (holding below) or on a thing | grant, ACL entry |
+| Private | a place where rows from above stop (an Admin's still passes) | locked |
+| tick | one right a kind grants, named by the lowest rung that has it (`atLeast`): Read, Write; the workspace's Present, Make, Move, Rename, Hide, Share (and Request with ERNDL-1280, planned) | permission, scope |
+| answer | a caller's ticks on a thing in a workspace, perhaps none: what their rung there gives | |
 | admission | Chord's decision, before an object's factory, whether and at which level a principal gets it | access check |
-| the World | the things plugin's in-memory picture of workspaces, presence, links and grants: answers, lists, `Locate` | index, cache |
+| the World | the things plugin's in-memory picture of workspaces, role rows, where each thing lives and the switches: answers, lists, `Locate` | index, cache |
 | row fact | what a list shows of a row besides its name: `touchedAt`, `attention`, a summary | metadata |
 | mark | a per-person value a plugin declares on rows (`<plugin>Plugin.mark`) | tag |
 | agent | a party, not a thing: a session's main agent and subagents, living in its agent thing | bot |
@@ -70,10 +73,11 @@ its own names: a clash shows as Chord's "served twice" or a registry's duplicate
 
 **Kebab case.** Every part of a plugin name and every short name made through `<plugin>Plugin.x(short)` (kinds,
 workspace kinds, interfaces, stores, tables, documents, registries, jobs, marks, Selections, entries, views, apps, ids,
-components) is kebab case, `[a-z0-9]+(-[a-z0-9]+)*`: lowercase words joined by single `-`, no `_`, no `--`, no `-` at
-either end (`this-device`, not `this_device`); `plugin()` refuses anything else at declaration. Why: agents see a kind's
-name as a JavaScript identifier, `.` written `__` and `-` written `_` (`p4.environments.this-device` as
-`p4__environments__this_device`), which converts back only when no name holds `_` or `--`. Names not made through
+components) is kebab case starting with a letter, `[a-z][a-z0-9]*(-[a-z0-9]+)*`: lowercase words joined by single
+`-`, no `_`, no `--`, no `-` at either end, no digit first (`this-device`, not `this_device`; `polls-2x`, not `2x`);
+`plugin()` refuses anything else at declaration. Why: agents see a kind's name as a JavaScript identifier, `.` written
+`__` and `-` written `_` (`p4.environments.this-device` as `p4__environments__this_device`), which converts back only
+when no name holds `_` or `--`, and is an identifier only when no part starts with a digit. Names not made through
 `plugin()` keep their own rules: ticks, members, columns, index names (`by_time`), message keys and tool names. The
 table gives the short names; `<name>` is the plugin name.
 
@@ -96,13 +100,14 @@ order, by `PluginPath`.
 | index | `by_<what it orders by>` | `by_time` |
 | another object, a `contribute` object | `<name>.<what>` | `p4.control.plugins`; `contribute(host, notesPlugin.id("x"), …)` |
 | messages | namespace = the plugin name (`notesPlugin.messages(catalog)`; a second catalog `<name>.<short>`); keys are names, never English | `noNote` (`messages.ts`) |
-| tool | `<noun>__<verb>`: the noun is the plugin's name, or what the tool works on; it is the tool's code-mode namespace, so scripts call `tools.<noun>.<verb>()` (`.` written `__`, as for a kind's name and MCP's `mcp__github__get_me`) | `notes__list`, `notes__write`; `models__list` (`providers/tools.ts`) |
+| a kind's tool | its verb (kebab case), installed under the kind's (or interface's) agent form, `<agent form>__<verb>`: the declared name with `.` written `__` and `-` written `_` (`agentKind`, `agentTool`; names start with a letter, so two never meet in one script identifier); its namespace is the agent form, so scripts call `tools.<agent form>__<verb>()` or, dotted, `tools.p4.notes.notes.add()` | `p4__notes__notes__add`, `acme__tally__tally__add`; a part's own `p4__providers__model_provider__models` |
+| another tool (direct, always installed) | `<noun>__<verb>`: the noun is the plugin's name, or what the tool works on (scripts call `tools.<noun>.<verb>()`); direct tools keep Durable's names | `walk__wait`, `counter__peek`; `read`, `bash` |
 | files | `server.ts`, `worker.ts`, `web.tsx`; `plugin.ts` (the maker), `contract.ts` (shared), `contract.<host>.ts`; `store.ts`, `messages.ts`, `<thing>-view.tsx`; one file per concept | `notes/` |
-| view id, app id | the kind's name while it has one view, else `<name>.<view>`; an app `<name>.app` | `notesPlugin.view("notes")`, `p4.transcript.session`, `p4.coding.app` |
+| view id, app id | the kind's name while it has one view, else `<name>.<view>`; an app `<name>.app`; made once in `contract.ts` as an exported token, `<What>View` or `<What>App`, that everything naming it imports (its component named apart: `NotesScreen`, `CodingAppView`) | `export const NotesView = notesPlugin.view("notes")`, `SessionView` (`p4.transcript.session`), `CodingApp` (`p4.coding.app`) |
 | test hook | `data-<what>` on what a browser test finds | `data-pane-layout` (`layout/`) |
 | route | under `/x/<name>/`, made by `notesPlugin.route(path)` (sign-in serves under `/_p4/sign-in/`, a base path) | `/x/p4.notes/export` |
 | a name in a shared space | `<name>.<short>` through `<plugin>Plugin.id(short)`: page-state and localStorage keys, list screen ids, Durable extension and signal names, store owners (the harness's Durable storage), telemetry counters, `PluginError` codes; a key of a name and other parts joined by `:` | `thingsPlugin.id("world-computes")`, `pollsPlugin.id("closed")` |
-| short, never prefixed | ticks, members, events, columns, indexes, message keys, summary fields, piece segments (one plugin's object scopes them); tool names and code-mode namespaces (the model sees them); `ServerCommands` names (people type them) | `write`, `notes__list`, `owner-link` |
+| short, never prefixed | ticks, members, events, columns, indexes, message keys, summary fields, piece segments (one plugin's object scopes them); direct tools' names (a model API's ~64-character limit) and other always-installed tools' `<noun>__<verb>`; `ServerCommands` names (people type them). Not a kind's tools or namespace: those are its declared name in agent form, prefix included, with no length limit behind code mode (row above) | `write`, `read`, `walk__wait`, `owner-link` |
 | log and error text | starts with `<plugin>: ` | `notes: <id> has no note <id>` (`store.ts`) |
 | test | `describe` the mechanism, `it` the rule; never a review round | `notes/test/server.test.ts` |
 
@@ -115,7 +120,7 @@ one name from `/v1`, so a value of one where another belongs doesn't compile.
 | --- | --- | --- |
 | a workspace, a session, a person, a group | `WorkspaceId`, `SessionId`, `PersonId`, `GroupId` | `workspace`, `session`, `person`, `group` |
 | any thing; a thing of one kind or interface | `ThingId`; `IdOf<typeof Kind>`, aliased `<KindNoun>Id` beside its kind | `thing`; `agentThing`, `machine`, `notebook` |
-| a key a key function makes | `<Noun>Key`: `PartyKey`, `CallerKey`, `SourceKey`, `ItemKey`, `ManagedByKey`, `LinkKey`, `ConversationKey` | `partyKey`, `callerKey`, ...; `conversation` (below) |
+| a key a key function makes | `<Noun>Key`: `PartyKey`, `CallerKey`, `SourceKey`, `ItemKey`, `ManagedByKey`, `ConversationKey` | `partyKey`, `callerKey`, ...; `conversation` (below) |
 | a kind's name | `KindName` | `kind` |
 | a time | `EpochMs` | `<event>At`: `touchedAt`, `expiresAt` |
 | a folder, a workspace's path text, a view's or an app's id | `FolderPath`, `WorkspacePath`, `ViewId` | `folder`, `path`, `view` |

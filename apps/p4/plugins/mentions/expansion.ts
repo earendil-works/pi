@@ -1,12 +1,13 @@
 // The expansion of a send's mentions on the session's worker (`Expansion`, target §6), called inside the harness's
-// submit once it is ready (what the agent holds applied, so its grants now decide), until the send's one deadline:
-// the first 20 mentions' types expand them as the agent, all at once, each within its share of the input's budget;
-// then the input's budget is shared in order, the `<mention>` blocks' own text counted too. Each mention becomes its
-// `<mention>` block (its number, type, the type's ids, label) around what its type gave, or one tag saying why there
-// is nothing: unavailable to the agent (no id, no content: the hard rule), failed (a fixed reason, never an error's
-// words), or over the input's budget (with its ids when its type was read; without, past the first 20). A type that
-// cuts says what it left out; past the budget the plugin cuts as a backstop and says so. Images: one per mention, four
-// per input (the harness fits them to the model). Nothing here runs inside a Durable commit.
+// submit once it is ready (a holding applied: the session's objects), until the send's one deadline: the first 20
+// mentions' types expand them as the agents, each in a call scope of the session's worker of its own (what it opens is
+// released when it settles), all at once, each within its share of the input's budget; then the input's budget is
+// shared in order, the `<mention>` blocks' own text counted too. Each mention becomes its `<mention>` block (its
+// number, type, the type's ids, label) around what its type gave, or one tag saying why there is nothing: unavailable
+// to the agents (no id, no content: the hard rule), failed (a fixed reason, never an error's words), or over the
+// input's budget (with its ids when its type was read; without, past the first 20). A type that cuts says what it left
+// out; past the budget the plugin cuts as a backstop and says so. Images: one per mention, four per input (the harness
+// fits them to the model). Nothing here runs inside a Durable commit.
 
 import {
 	awaitWithContext,
@@ -16,6 +17,7 @@ import {
 	type EpochMs,
 	type ExpandedMention,
 	type FacetHost,
+	type Host,
 	invalid,
 	isChordError,
 	type JsonValue,
@@ -24,7 +26,7 @@ import {
 	reportError,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { SessionHarness } from "@earendil-works/p4/v1/worker";
+import { SessionHarness, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import {
 	type Budget,
@@ -61,6 +63,7 @@ export function serveExpansion(host: FacetHost<P4Principal>): void {
 	host.serve(Expansion, (_params, self) => {
 		const harness = self.registry(SessionHarness);
 		const expanders = self.registry(MentionExpanders);
+		const runtime = self.registry(WorkerRuntime);
 		return {
 			expand: async ({ mentions, deadline, conversation }, ctx) => {
 				const types = expanders.value;
@@ -72,8 +75,8 @@ export function serveExpansion(host: FacetHost<P4Principal>): void {
 					if (error !== undefined)
 						throw invalid("args", `mentions: a ${type} mention names nothing valid: ${error}`);
 				}
-				// Called inside the harness's submit, once it is ready: no session means no holding came in time.
-				const session = harness.value?.session;
+				// Called inside the harness's submit, once it is ready: no objects means no holding came in time.
+				const objects = harness.value?.objects;
 				const read = Math.min(mentions.length, INPUT_BUDGET.mentions);
 				// Each mention read gets its share of the input's bytes: the types' work is the input's budget, not 20
 				// mentions' each.
@@ -84,12 +87,19 @@ export function serveExpansion(host: FacetHost<P4Principal>): void {
 				// The mentions read: the first 20; the rest are placed `over`.
 				const first = mentions.slice(0, read);
 				const expanded =
-					session === undefined
+					objects === undefined
 						? first.map((): Expanded => ({ kind: "failed", reason: NOT_READY }))
-						: await expandAll(first, entries, { session, conversation }, budget, deadline, ctx);
+						: await expandAll(
+								first,
+								entries,
+								{ at: { objects, conversation }, host: runtime.value.host },
+								budget,
+								deadline,
+								ctx,
+							);
 				const placed = placeAll(mentions, entries, expanded, budget);
 				const ran =
-					session === undefined ? 0 : entries.slice(0, read).filter((entry) => entry !== undefined).length;
+					objects === undefined ? 0 : entries.slice(0, read).filter((entry) => entry !== undefined).length;
 				if (ran > 0) ctx.telemetry.metrics?.counter(EXPANSIONS).add(ran);
 				const cuts = placed.filter(({ mention }) => mention.outcome === "cut").length;
 				if (cuts > 0) ctx.telemetry.metrics?.counter(CUTS).add(cuts);
@@ -99,11 +109,17 @@ export function serveExpansion(host: FacetHost<P4Principal>): void {
 	});
 }
 
-/** `mentions` expanded by their types' `entries` as the agent at `at`, all at once until `deadline`, each within `budget`. */
+/** Where the types expand: at `at`, as the agents in call scopes of the session's worker's `host`. */
+type AsAgents = { readonly at: ExpandAt; readonly host: Host<P4Principal> };
+
+/**
+ * `mentions` expanded by their types' `entries` as the agents (`agents`), all at once until `deadline`, each within
+ * `budget`.
+ */
 async function expandAll(
 	mentions: readonly PlacedMention[],
 	entries: readonly (MentionExpanderEntry | undefined)[],
-	at: ExpandAt,
+	agents: AsAgents,
 	budget: Budget,
 	deadline: EpochMs,
 	send: Context,
@@ -112,7 +128,7 @@ async function expandAll(
 	const timer = setTimeout(() => cancel(PAST_DEADLINE), Math.max(0, deadline - Date.now()));
 	try {
 		return await Promise.all(
-			mentions.map((mention, index) => expandOne(mention, entries[index], at, budget, bound, send)),
+			mentions.map((mention, index) => expandOne(mention, entries[index], agents, budget, bound, send)),
 		);
 	} finally {
 		clearTimeout(timer);
@@ -121,14 +137,15 @@ async function expandAll(
 }
 
 /**
- * `mention` expanded by its type's worker side `entry` as the agent at `at` within `budget` and `bound` (the send's
- * deadline): `failed` with a fixed reason when the type is missing here, throws (reported), or takes too long;
- * `unavailable` when it refuses the agent (`forbidden`: a tick gone meanwhile); a cancelled send (`send`) rejects.
+ * `mention` expanded by its type's worker side `entry` as the agents (`agents`: in a call scope of its own, its
+ * references released when it settles) within `budget` and `bound` (the send's deadline): `failed` with a fixed reason
+ * when the type is missing here, throws (reported), or takes too long; `unavailable` when it refuses the agent
+ * (`forbidden`: a tick gone meanwhile); a cancelled send (`send`) rejects.
  */
 async function expandOne(
 	mention: PlacedMention,
 	entry: MentionExpanderEntry | undefined,
-	at: ExpandAt,
+	{ at, host }: AsAgents,
 	budget: Budget,
 	bound: Context,
 	send: Context,
@@ -138,7 +155,7 @@ async function expandOne(
 		// Checked against its type's schema (`expand`): a subject of the type's own.
 		const subject = mention.subject as JsonValue;
 		return await awaitWithContext(
-			Promise.resolve().then(() => entry.worker.expand(subject, at, budget, bound)),
+			host.root((ctx) => entry.worker.expand(subject, at, budget, ctx), bound),
 			bound,
 		);
 	} catch (error) {

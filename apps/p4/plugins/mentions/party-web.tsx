@@ -1,5 +1,5 @@
 // People and agents on the page (target §18): the `@` list's first group, the session's own agent first as `pi`, then
-// the people present in the session (not hidden, with a name), ranked by `rankLabel` at each keystroke from the
+// the people with a role in the session (with a name), ranked by `rankLabel` at each keystroke from the
 // session's people list (`usePeople`: held whole, once per page, shared with the senders' names: no request per
 // keystroke); its chip is Elanor's `Mention` with the name and whether a person or an agent in the list's one tooltip
 // (`ChipProps.WithTooltip`); a click on
@@ -52,9 +52,7 @@ function PartySource({ query, where, report }: SourceProps<PartySubject>) {
 			return;
 		}
 		const items: SourceItem<PartySubject>[] = [];
-		const agent = rows.some(
-			({ party, hidden }) => !hidden && party.kind === "agent" && party.session === where.session,
-		);
+		const agent = rows.some(({ party }) => party.kind === "agent" && party.session === where.session);
 		if (agent && where.session !== undefined) {
 			const score = rankLabel(query, AGENT_HANDLE);
 			// Ties go to the agent: the session's own comes first.
@@ -67,8 +65,8 @@ function PartySource({ query, where, report }: SourceProps<PartySubject>) {
 					score: score + 0.5,
 				});
 		}
-		for (const { party, name, hidden } of rows) {
-			if (hidden || party.kind !== "person" || name === "") continue;
+		for (const { party, name } of rows) {
+			if (party.kind !== "person" || name === "") continue;
 			const score = rankLabel(query, name);
 			if (score > 0) items.push({ key: party.person, subject: party, label: name, Icon: PersonIcon, score });
 		}

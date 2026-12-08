@@ -1,6 +1,6 @@
-// The providers plugin's texts people see (decision 65): the interface's ticks' labels, as Who may shows them, the add
-// dialog's heading, the sign-in form's, the Settings part's and the model picker's texts, and the refusals a person can
-// cause. Imported by the contract, the server's objects and every facet that renders.
+// The providers plugin's texts people see (decision 65): the interface's ticks' labels, the add dialog's heading, the
+// sign-in form's, the Settings part's and the model picker's texts, and the refusals a person can cause. Imported by
+// the contract, the server's objects and every facet that renders.
 
 import { providersPlugin } from "./plugin.ts";
 
@@ -8,6 +8,7 @@ import { providersPlugin } from "./plugin.ts";
 export const messages = providersPlugin.messages({
 	en: {
 		modelProviders: "Model providers",
+		tickRead: "See",
 		tickUse: "Use",
 		tickManage: "Manage",
 		/** A text the provider gives as it is (a sign-in method's name: "Anthropic API key"). */
@@ -56,5 +57,6 @@ export const messages = providersPlugin.messages({
 		notPresent: "You are not in this workspace.",
 		notOffered: "This model is not offered here.",
 		signInFirst: "Sign in to this provider again.",
+		providersLine: "The sign-ins the sessions here use for models.",
 	},
 });

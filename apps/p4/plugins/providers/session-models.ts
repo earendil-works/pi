@@ -1,6 +1,6 @@
 // Which model providers reach agents, on the server (target §14): `SessionModels { session }`, the ones session
 // `session`'s agent may Use, and `NewSessionModels { workspace }`, the ones a new session's agents in `workspace` would
-// get (the Agents party's Use there). Each is one computation for every holder (`SessionModelSet`,
+// get (a new session's own agents' Use there, `NEW_AGENTS`). Each is one computation for every holder (`SessionModelSet`,
 // `NewSessionModelSet`, p3's `SessionHolding`): it follows the agents' answers (`givesTo`, as the server: answers carry
 // the closure of their ticks, so a Use another tick gives counts), holds each listed model provider's
 // `ModelProviderModels` as the server while it is listed, and publishes the list nearest last, complete only once
@@ -28,7 +28,7 @@ import {
 	type WorkspaceId,
 	type Writable,
 } from "@earendil-works/p4/v1";
-import { AGENTS_CALLER, callerKey, givesTo, ServerRuntime, SessionAccess } from "@earendil-works/p4/v1/server";
+import { callerKey, givesTo, NEW_AGENTS, ServerRuntime, SessionAccess } from "@earendil-works/p4/v1/server";
 import { ModelDefinitions, NewSessionModelSet, SessionModelSet } from "./contract.server.ts";
 import {
 	type ModelId,
@@ -73,7 +73,7 @@ export function serveSessionModels(host: FacetHost<P4Principal>): void {
 	host.serve(SessionModelSet, ({ session }, self) =>
 		providerSet(self, givesTo(self, session, { kind: "agent", session })),
 	);
-	host.serve(NewSessionModelSet, ({ workspace }, self) => providerSet(self, givesTo(self, workspace, AGENTS_CALLER)));
+	host.serve(NewSessionModelSet, ({ workspace }, self) => providerSet(self, givesTo(self, workspace, NEW_AGENTS)));
 	host.serve(
 		SessionModels,
 		({ session }, _principal, _admitted, self) => {

@@ -1,5 +1,5 @@
 // The session frame's header: on a phone the rail's ☰ first; the session's name and its status mark (from its row facts
-// in `info`), the gear (the session's settings screen, in the app), the header items of `SessionParts` in plugin order,
+// in `info`), the gear (the session's settings sheet, in the app), the header items of `SessionParts` in plugin order,
 // then a toggle per side entry (its icon, named by its title, pressed while its tab shows): a press opens the side pane
 // on that tab, or closes the pane when the tab shows. No model chip: the composer's pickers are the one place to see
 // and set the model.

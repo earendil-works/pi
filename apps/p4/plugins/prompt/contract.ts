@@ -1,13 +1,14 @@
 // The prompt plugin's kinds: what reaches the agent's prompt besides the harness's own. The instructions kind
-// (`p4.prompt.instructions`, target §18): a text people write for the agents of a workspace. Made by people (an agent
-// never writes its own instructions). It stacks `all`: every instructions thing from Pi down to a session reaches that
-// session's agent, nearest last. Read gives the text: people see it, the agents get it in their prompt; Edit lets
-// people change it (`set`). A new link gives Everyone here and the agents Read, guests nothing. The AGENTS.md files
-// kind (`p4.prompt.agents-files`): while the agents hold one, `AGENTS.md` files reach their prompt, by its three
-// switches; the plugin's one thing is fixed in Pi, and a nearer one replaces it for its subtree. Data only: every facet
-// imports it, and `/v1` promises `InstructionsKind`.
+// (`p4.prompt.instructions`, target §18): a text written for the agents of a workspace. It adds up: every instructions
+// thing from Pi down to a session reaches that session's agent, nearest last, at most one per place (`onePerPlace`).
+// Read (people and agents, Viewer) gives the text: people see it, the agents get it in their prompt; Edit changes it
+// (`set`). Edit and making one are a person's at Editor, the agents' only at Admin (it changes what agents do: a setup
+// agent writes them, a session's own agents, Editors of their session, don't). The AGENTS.md files kind
+// (`p4.prompt.agents-files`): while the agents hold one, `AGENTS.md` files reach their prompt, by its three switches;
+// the plugin seeds one in Pi, and a nearer one replaces it for its subtree (`override`). Data only: every facet imports
+// it, and `/v1` promises `InstructionsKind`.
 
-import { bool, type IdOf, method, obj, opt, type Static, str } from "@earendil-works/p4/v1";
+import { admin, bool, editor, type IdOf, method, obj, opt, type Static, str, viewer } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 import { promptPlugin } from "./plugin.ts";
 
@@ -17,18 +18,18 @@ export const InstructionsText = str();
 /** Instructions: Read gives the text, Edit gives it with `set`. */
 export const InstructionsKind = promptPlugin.thing("instructions", {
 	version: 1,
-	makers: "people",
+	make: { atLeast: { people: editor, agents: admin } },
+	onePerPlace: true,
 	state: { text: InstructionsText },
 	methods: {
 		/** Replaces the text. */
 		set: method(obj({ text: InstructionsText })),
 	},
 	ticks: {
-		read: { label: messages.message("tickRead"), gives: ["text"] },
+		read: { label: messages.message("tickRead"), gives: ["text"], atLeast: viewer },
 		// An editing tick gives the reading one (target §3): nobody changes a text they can't see.
-		edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "set"] },
+		edit: { label: messages.message("tickEdit"), gives: ["read", "set"], atLeast: { people: editor, agents: admin } },
 	},
-	defaultTicks: { everyone: ["read"], agents: ["read"] },
 	/** The text to start with: `""` when left out. */
 	input: obj({ text: opt(InstructionsText) }),
 });
@@ -64,27 +65,30 @@ export const SomeSwitches = obj({
  * AGENTS.md files: while the agents hold one with Read, `AGENTS.md` files reach their prompt, read at each request: the
  * global file on the server's machine, the global file on the session's machine, and those from `/` down to the working
  * folder, each by its switch (all on unless set). Read gives the switches (people see them, the agents get the files);
- * Edit lets people change them (`set`). The plugin's one thing sits fixed in Pi; a nearer one, made by people, replaces
- * it for its subtree (`stacking: "nearest"`).
+ * Edit changes them (`set`), a person's at Editor, the agents' only at Admin (it changes what agents get). The plugin
+ * seeds one in Pi; a nearer one, made as Edit says, replaces it for its subtree (`override`: Override here).
  */
 export const AgentsFilesKind = promptPlugin.thing("agents-files", {
 	version: 1,
-	makers: "people",
-	stacking: "nearest",
-	one: { name: "AGENTS.md files", input: {} },
+	make: { atLeast: { people: editor, agents: admin } },
+	override: true,
 	state: SWITCHES,
 	methods: {
 		/** Sets the switches given; the others stay. */
 		set: method(SomeSwitches),
 	},
 	ticks: {
-		read: { label: messages.message("tickRead"), gives: ["serverGlobal", "machineGlobal", "workingFolder"] },
+		read: {
+			label: messages.message("tickRead"),
+			gives: ["serverGlobal", "machineGlobal", "workingFolder"],
+			atLeast: viewer,
+		},
 		// An editing tick gives the reading one: nobody changes switches they can't see.
-		edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "set"] },
+		edit: { label: messages.message("tickEdit"), gives: ["read", "set"], atLeast: { people: editor, agents: admin } },
 	},
-	defaultTicks: { everyone: ["read"], agents: ["read"] },
 	/** The switches to start with: each left out is on. */
 	input: SomeSwitches,
+	seed: { name: "AGENTS.md files", input: {} },
 });
 
 /** An AGENTS.md files thing's id. */

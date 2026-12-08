@@ -1,13 +1,13 @@
-// `thingMention` on the worker through the production holding (ERNDL-1496 review round 1: Astra's must 4, Astra's
-// and Opus's must 2, Opus's must 3): a kind that opts in with `thingMention` alone (the mention kind probe: no harness
-// part) is held for its mentions, so a mentioned card expands to its kind's content with its id; once the agents' tick
-// on it is withdrawn on the server, the holding drops it and the next send's mention is unavailable: no id, no
-// content. A held thing of a kind without its own `expand` (the probe's pin) gives its id and kind; a thing not held
-// (an id the holding never listed) is unavailable. `testHarness` gives the real holding (the sessions plugin's), the
-// harness and the mentions plugin.
+// `thingMention` on the worker (ERNDL-1496; on the session's objects, ERNDL-1547): a kind that opts in with
+// `thingMention` alone (the mention kind probe: no harness part, no tools) is never held; a mention's check and its
+// expansion open the thing for their call as the agents (`getThing`), so a mentioned card expands to its kind's content
+// with its id and the composer's check says readable; once the agents' tick on it is taken back on the server (a None
+// row), the next check says unavailable and the next send's mention is unavailable: no id, no content. A thing of a
+// kind without its own `expand` (the probe's pin) gives its id and kind; a thing that doesn't exist is unavailable.
+// `testHarness` gives the real holding (the sessions plugin's), the harness and the mentions plugin.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, it } from "node:test";
+import { afterEach, beforeEach, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	type Contract,
@@ -16,7 +16,9 @@ import {
 	type InputAuthor,
 	inputMentions,
 	MAIN_CONVERSATION,
+	Mentions,
 	type MentionTypeName,
+	type P4Principal,
 	type ThingId,
 	type ThingKind,
 	Workspace,
@@ -32,9 +34,8 @@ import {
 	testHarness,
 	testServer,
 } from "@earendil-works/p4/v1/testing";
-import { type EntryRecord, Expansion, fauxAssistantMessage } from "@earendil-works/p4/v1/worker";
+import { type EntryRecord, Expansion, fauxAssistantMessage, HeldThings } from "@earendil-works/p4/v1/worker";
 import { CardKind, PinKind } from "../../../test/plugins/mention-kind/contract.ts";
-import { eventually, within } from "../../../test/until.ts";
 
 const PROBE = fileURLToPath(new URL("../../../test/plugins/mention-kind/", import.meta.url));
 const MENTIONS = fileURLToPath(new URL("../", import.meta.url));
@@ -112,43 +113,72 @@ async function make<C extends Contract, F>(
 	);
 }
 
-it("a kind mentionable alone is held for its mentions; its tick withdrawn, the mention is unavailable with no id", async () => {
+/** What the composer's check answers for mentions of `things` of `Kind`, asked as `person` (the owner: Send). */
+async function check(
+	Kind: { readonly name: string },
+	things: readonly ThingId[],
+	person: P4Principal,
+): Promise<readonly string[]> {
+	return await h.host.root(
+		async (ctx) =>
+			withTicks(await ctx.get(Mentions, { session: h.session, conversation: MAIN_CONVERSATION }), "send")!.check(
+				{
+					mentions: things.map((thing) => ({
+						type: Kind.name as MentionTypeName,
+						subject: { workspace: h.workspace, thing },
+					})),
+				},
+				ctx,
+			),
+		context,
+		{ principal: person },
+	);
+}
+
+it("a mentioned card opens for the call, never held; its agents out, check and mention unavailable, no id", async () => {
 	const me = await owner(t, context);
 	const { person } = me;
 	const card = await make(CardKind, "Card");
-	await h.held(card, (held) => held.granted.has("read"), within("the card held for its mention", context));
+	assert.deepEqual(await check(CardKind, [card], me), ["readable"], "the check: readable");
 	const author = { kind: "person", person, name: "Ann" } as const;
 	const read = await sendMention(CardKind, [card], author);
 	assert.equal(inputMentions(read)[0]?.outcome, "expanded");
-	assert.ok(JSON.stringify(read.model).includes(card), "a held card's id reaches the model");
+	assert.ok(JSON.stringify(read.model).includes(card), "a card the agents may read: its id reaches the model");
 	assert.ok(JSON.stringify(read.model).includes("title: A card"), "its kind's content");
-	// The agents' Read taken away on the server: the holding drops the card, and the mention carries nothing of it.
+	const held = (await h.host.registry(HeldThings, context)).value;
+	assert.equal(held?.things.has(CardKind.name), false, "a mentionable kind is never held");
+	// The agents taken out of the card on the server: the check and the mention carry nothing of it.
 	await t.host.root(
 		async (ctx) => {
-			const ticks = withTicks(await ctx.get(Workspace, { workspace: h.workspace }), "manageTicks")!;
-			await ticks.setTick({ thing: card, party: { kind: "agents" }, tick: "read", value: "withheld" }, ctx);
+			const share = withTicks(await ctx.get(Workspace, { workspace: h.workspace }), "share")!;
+			// A None row on the card for the session's agents takes them out of it (things-decisions 228).
+			await share.setRole({ thing: card, party: { kind: "agent", session: h.session }, role: "none" }, ctx);
 		},
 		context,
 		{ principal: me },
 	);
-	const harness = await h.harness(context);
-	await eventually(
-		() => harness.session?.things(CardKind).length ?? 0,
-		(n) => n === 0,
-	);
+	assert.deepEqual(await check(CardKind, [card], me), ["unavailable"], "the check: unavailable once taken out");
 	const withdrawn = await sendMention(CardKind, [card], author);
 	assert.equal(inputMentions(withdrawn)[0]?.outcome, "unavailable");
 	assert.ok(!JSON.stringify(withdrawn.model).includes(card), "no id once withdrawn");
 	assert.ok(!JSON.stringify(withdrawn.model).includes("A card"), "no content once withdrawn");
 });
 
-it("a held thing of a kind without its own expansion gives its id and kind; a thing not held is unavailable", async () => {
-	const { person } = await owner(t, context);
+it("a kind without its own expansion gives its id and kind; a thing that doesn't exist is unavailable", async () => {
+	const me = await owner(t, context);
 	const pin = await make(PinKind, "Pin");
-	await h.held(pin, (held) => held.granted.has("read"), within("the pin held for its mention", context));
-	const gone = ids.thing("t-never-held");
-	const input = await sendMention(PinKind, [pin, gone], { kind: "person", person, name: "Ann" }, "Pin");
-	assert.ok(!JSON.stringify(input.model).includes(gone), "the unheld thing's id stays out");
+	const gone = ids.thing("t-never-made");
+	const reported = mock.method(console, "error", () => {});
+	let input: EntryRecord;
+	try {
+		assert.deepEqual(await check(PinKind, [pin, gone], me), ["readable", "unavailable"]);
+		input = await sendMention(PinKind, [pin, gone], { kind: "person", person: me.person, name: "Ann" }, "Pin");
+		const mentions = reported.mock.calls.filter((call) => String(call.arguments[0]).includes("mentions:"));
+		assert.equal(mentions.length, 0, "a thing out of reach is no error: nothing reported");
+	} finally {
+		mock.restoreAll();
+	}
+	assert.ok(!JSON.stringify(input.model).includes(gone), "the missing thing's id stays out");
 	const text = (input.model![0]!.content as readonly { text?: string }[]).map((block) => block.text);
 	assert.deepEqual(text.slice(2), [
 		`<mention n="1" type="${PinKind.name}" kind="${PinKind.name}" thing="${pin}" label="Pin">`,

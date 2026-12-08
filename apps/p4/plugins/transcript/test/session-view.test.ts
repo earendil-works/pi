@@ -43,18 +43,20 @@ const COMPOSER = fileURLToPath(new URL("../../../test/plugins/coding-composer/",
 /** Who makes the sessions: the test. */
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
-/** Takes Send on `session`'s agent from everyone, live. */
-function revokeSend(server: OpenedPage["server"], session: SessionId): Promise<void> {
-	return server.host.root(async (rctx) => {
+/** Takes Send on `session`'s agent from the page's person, live: a Viewer row on the agent thing, below its Send. */
+function revokeSend(page: OpenedPage, session: SessionId): Promise<void> {
+	return page.server.host.root(async (rctx) => {
 		const store = await rctx.get(ThingsStore, {});
 		const agent = (await rctx.get(AgentStore, {})).agents;
 		const [row] = (await agent.ofSession.page({ session }, 1, rctx)).items;
-		await store.setTicks(
+		await store.setRole(
 			{
+				workspace: session,
+				thing: row!.agentThing,
+				party: { kind: "person", person: page.as.person },
+				role: "viewer",
 				source: BY,
-				ticks: [
-					{ workspace: session, thing: row!.agentThing, party: { kind: "everyone" }, tick: "send", gives: false },
-				],
+				by: BY,
 			},
 			rctx,
 		);
@@ -76,7 +78,10 @@ describe("the session's own view", { skip: BROWSER_SKIP }, () => {
 							const store = await rctx.get(ThingsStore, {});
 							pi = (await store.workspaces.children.page({ parent: PI_WORKSPACE }, 1, ctx)).items[0]!.workspace;
 							const person = await store.createPerson({ name: "Anna", madeBy: BY }, ctx);
-							await store.putParty({ workspace: pi, party: { kind: "person", person }, source: BY }, ctx);
+							await store.setRole(
+								{ workspace: pi, party: { kind: "person", person }, role: "editor", source: BY, by: BY },
+								ctx,
+							);
 							session = sessionOf(
 								await store.makeWorkspace(
 									{ kind: SessionWorkspace.name, workspace: pi, name: "Deploy fix", input: {}, by: BY },
@@ -108,7 +113,7 @@ describe("the session's own view", { skip: BROWSER_SKIP }, () => {
 					`document.querySelector("[data-transcript-session] [data-message]")?.textContent.includes("> A finished answer.")`,
 				);
 				// A reader who may not write gets no composer, and no Quote.
-				await revokeSend(page.server, session);
+				await revokeSend(page, session);
 				await page.browser.wait(`document.querySelector("[data-transcript-session] [data-composer]") === null`);
 				await page.browser.wait(
 					`document.querySelector("[data-transcript-session] [data-transcript-quote]") === null`,
@@ -133,7 +138,10 @@ describe("the session's own view", { skip: BROWSER_SKIP }, () => {
 						const store = await rctx.get(ThingsStore, {});
 						pi = (await store.workspaces.children.page({ parent: PI_WORKSPACE }, 1, ctx)).items[0]!.workspace;
 						const person = await store.createPerson({ name: "Anna", madeBy: BY }, ctx);
-						await store.putParty({ workspace: pi, party: { kind: "person", person }, source: BY }, ctx);
+						await store.setRole(
+							{ workspace: pi, party: { kind: "person", person }, role: "editor", source: BY, by: BY },
+							ctx,
+						);
 						session = sessionOf(
 							await store.makeWorkspace(
 								{ kind: SessionWorkspace.name, workspace: pi, name: "Deploy fix", input: {}, by: BY },
@@ -148,7 +156,7 @@ describe("the session's own view", { skip: BROWSER_SKIP }, () => {
 		try {
 			await page.open(pathTo([pi, session], "?view=p4.transcript.session"));
 			await page.browser.wait(`document.querySelector("[data-transcript-session] [data-test-composer]") !== null`);
-			await revokeSend(page.server, session);
+			await revokeSend(page, session);
 			await page.browser.wait(`document.querySelector("[data-test-composer]") === null`);
 			await page.browser.reload();
 			await page.server.host.root(
@@ -188,7 +196,10 @@ async function annaWithSessions(...names: readonly string[]) {
 					const store = await rctx.get(ThingsStore, {});
 					pi = (await store.workspaces.children.page({ parent: PI_WORKSPACE }, 1, ctx)).items[0]!.workspace;
 					const person = await store.createPerson({ name: "Anna", madeBy: BY }, ctx);
-					await store.putParty({ workspace: pi, party: { kind: "person", person }, source: BY }, ctx);
+					await store.setRole(
+						{ workspace: pi, party: { kind: "person", person }, role: "editor", source: BY, by: BY },
+						ctx,
+					);
 					for (const name of names)
 						sessions.push(
 							sessionOf(
@@ -344,7 +355,7 @@ describe("the session's own view marks it read", { skip: BROWSER_SKIP }, () => {
 			);
 			// Anna loses A (private, she isn't present in it): its held write is refused once it goes.
 			await w.page.server.host.root(
-				async (ctx) => (await ctx.get(ThingsStore, {})).setDefaults({ workspace: a, showsPeople: false }, ctx),
+				async (ctx) => (await ctx.get(ThingsStore, {})).setPrivate({ workspace: a, private: true }, ctx),
 				context,
 			);
 			await releaseFrames(w.page);

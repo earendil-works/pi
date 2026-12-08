@@ -1,10 +1,15 @@
-// The sessions plugin's page contract (target §20, "Sessions in lists"; `/v1/web` re-exports it): the token of a
+// The sessions plugin's page contract (target §20, "Sessions in lists"; `/v1/web` re-exports it): the tokens of a
 // session row's status mark (`SessionMark`; its component is the web facet's, `session-mark.tsx`, so a live apply
-// changes it on every open page), drawing `markOf`'s answer (`status.ts`). A list takes the component once
-// (`useComponent(SessionMark)`) and draws it per row, so its rows share one read of the components' registry.
+// changes it on every open page), drawing `markOf`'s answer (`status.ts`), and of the first-login ask (`FirstLogin`,
+// `first-login.tsx`). A list takes the mark's component once (`useComponent(SessionMark)`) and draws it per row, so its
+// rows share one read of the components' registry.
 
+import type { WorkspaceId } from "@earendil-works/p4/v1";
 import { plugin } from "@earendil-works/p4/v1/web";
 import type { RowStatus } from "./status.ts";
+
+/** The nearest session defaults at or above a workspace on the page (`nearest-defaults.ts`). */
+export { useNearestDefaults } from "./nearest-defaults.ts";
 
 /** The plugin's names on the page: its component tokens. */
 const sessionsWeb = plugin("p4.sessions");
@@ -17,3 +22,10 @@ export type SessionMarkProps = { readonly row: RowStatus };
  * its name and tooltip, its accessible name the status; an empty slot for an idle one.
  */
 export const SessionMark = sessionsWeb.component<SessionMarkProps>("session-mark");
+
+/**
+ * The first-login ask at `workspace`: while no model provider reaches a new session's agents there, a notice with
+ * Sign in (the add sheet over the kinds implementing `ModelProviderV1`); nothing otherwise. Wherever a session is
+ * about to be made (the session's make form, the coding app's start, a project's view).
+ */
+export const FirstLogin = sessionsWeb.component<{ readonly workspace: WorkspaceId }>("first-login");

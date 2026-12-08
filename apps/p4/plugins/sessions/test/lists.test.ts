@@ -281,11 +281,10 @@ describe("who sees a session's row", () => {
 		const leo = await s.n.person("Leo", team);
 		const shut = await s.session("Shut", {}, project);
 		const hidden = await s.session("Private", { shared: false }, project);
-		// Read and Send withheld from Leo on the shared session's agent thing.
+		// Leo's own None row on the shared session's agent thing.
 		const agent = await s.agentOf(shut);
 		const party = { kind: "person", person: leo.person } as const;
-		await s.n.tick(shut, agent, party, "read", false);
-		await s.n.tick(shut, agent, party, "send", false);
+		await s.n.role(shut, agent, party, "none");
 		await report(shut, { lastMessageAt: 500, answeredAt: 400, run: { kind: "busy" }, busy: 1 });
 		await report(hidden, { lastMessageAt: 600, answeredAt: 600, run: { kind: "busy" }, busy: 1 });
 		// Leo can't hold the agent thing (nothing given him there), yet sees the session's row.
@@ -303,9 +302,9 @@ describe("who sees a session's row", () => {
 		await as(leo, async (ctx) => {
 			const active = await selection(ctx, ActiveSessions, team);
 			assert.deepEqual(rowKeys(await rowsOf(active, (rows) => rows.length === 1, ctx)), [shut]);
-			// The project's people from above hidden: Leo is no longer present there (its own lists deny him now), and its
-			// sessions' rows leave his Selection over the team, live.
-			await s.n.things.setDefaults({ workspace: project, showsPeople: false }, context);
+			// The project made Private: Leo is no longer present there (its own lists deny him now), and its sessions'
+			// rows leave his Selection over the team, live.
+			await s.n.things.setPrivate({ workspace: project, private: true }, context);
 			await rowsOf(active, (rows) => rows.length === 0, ctx, "gone from active");
 		});
 	});

@@ -1,15 +1,18 @@
 // Super Admin's "Open in app" (ERNDL-1509): a tab whose target an app draws offers Open in {app} in its header (on a
 // phone in the View sheet's "This tab"): the target's full page in that app, a push, so Back returns to the tab; a tab
-// no app draws offers none; a phone's View sheet showing only it closes, its entry with it, once the app goes. A tab
+// no app draws offers none (a plain workspace below Pi, which opens with the coding app, offers Open in Coding until
+// Pi opens with nothing); a phone's View sheet showing only it closes, its entry with it, once the app goes. A tab
 // itself still never applies an app (target §21).
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
 import { HOLD_TRAVERSALS, TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
+import { starterOpensWith } from "../../coding/test/starter-coding.ts";
+import { ThingsStore } from "../../things/contract.server.ts";
 import { address, adminPage, at, PAINTED, press, shows } from "./admin-page.ts";
 
 /** The test app's anchored app, rooted at workspaces of its kind. */
@@ -26,6 +29,18 @@ export default defineFacet((_host, self) => {
 });
 `;
 const NO_APP = 'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n';
+
+/**
+ * Pi opening with nothing, as its owner may set it in Pi's Settings, once the coding plugin's starter pass set it to
+ * the coding app: then no app draws a plain workspace (a case's "no app draws" needs it).
+ */
+async function piOpensWithNothing(page: OpenedPage, pi: WorkspaceId): Promise<void> {
+	await page.server.host.root(async (ctx) => {
+		const store = await ctx.get(ThingsStore, {});
+		await starterOpensWith(store, pi, ctx);
+		await store.setOpensWith({ workspace: pi, opensWith: null }, ctx);
+	}, context);
+}
 
 /**
  * A case whose wait a broken rule leaves hanging ends here (the mutation check runs the file without the suite's
@@ -55,19 +70,18 @@ describe("Super Admin's Open in app", { skip: BROWSER_SKIP }, () => {
 					await page.browser.back();
 					await at(page, tab);
 					await shows(page, `[data-pane-tab='w.${apps}']`);
-					// Family is a plain workspace: its header has its view choices and no app to open in.
+					// Family is a plain workspace below Pi, which opens with the coding app (the coding plugin's starter).
 					await press(page, `[data-admin-node='${world.family}']`);
 					await shows(page, `[data-admin-tab-header='w.${world.family}']`);
 					// Its title comes from the same path rows Open in app is picked from: they are there.
 					await page.browser.wait(
 						`document.querySelector("[data-pane-tab='w.${world.family}'] [role='tab']")?.textContent === "Family"`,
 					);
-					await page.browser.evaluate(PAINTED);
-					assert.equal(
-						await page.browser.evaluate(`document.querySelector("[data-admin-open-app]") === null`),
-						true,
-						"a plain workspace's tab offers no app",
-					);
+					await shows(page, "[data-admin-open-app='p4.coding.app']");
+					assert.equal(await page.browser.text("[data-admin-open-app='p4.coding.app']"), "Open in Coding");
+					// Pi opening with nothing: no app draws Family, so its header has its view choices and no app to open in.
+					await piOpensWithNothing(page, world.pi);
+					await page.browser.wait(`document.querySelector("[data-admin-open-app]") === null`);
 				},
 			);
 		},
@@ -111,6 +125,7 @@ describe("Super Admin's Open in app", { skip: BROWSER_SKIP }, () => {
 		async () => {
 			// Astra, ERNDL-1509 review, must 2: the sheet stayed open and empty, its history entry kept.
 			await adminPage("anna", { viewport: PHONE }, async (page, world) => {
+				await piOpensWithNothing(page, world.pi);
 				const plugin = join(page.server.userRoot, "plain-app.web.tsx");
 				await mkdir(page.server.userRoot, { recursive: true });
 				await writeFile(plugin, PLAIN_APP);
@@ -133,6 +148,7 @@ describe("Super Admin's Open in app", { skip: BROWSER_SKIP }, () => {
 			// The view a View sheet was asked for on is kept while it opens: with nothing left to offer there (the page's
 			// address unchanged, so no navigation ends it), the opening is cancelled, never retargeted and shown.
 			await adminPage("anna", { viewport: PHONE }, async (page, world) => {
+				await piOpensWithNothing(page, world.pi);
 				const { browser } = page;
 				const plugin = join(page.server.userRoot, "plain-app.web.tsx");
 				await mkdir(page.server.userRoot, { recursive: true });
@@ -186,6 +202,7 @@ describe("Super Admin's Open in app", { skip: BROWSER_SKIP }, () => {
 				"anna",
 				{ viewport: DESKTOP, plugins: ["test/plugins/test-app"] },
 				async (page, world, writes) => {
+					await piOpensWithNothing(page, world.pi);
 					const apps = await writes.workspace("Apps", world.pi, APP);
 					const inside = await writes.thing("Inside", { workspace: apps });
 					await page.open(`/-/t.${apps}.${inside}~v.p4.notes.notes?app=p4.admin.app`);
@@ -219,7 +236,7 @@ describe("Super Admin's Open in app", { skip: BROWSER_SKIP }, () => {
 					const root = await writes.workspace("Root", world.pi, APP);
 					const child = await writes.workspace("Child", root);
 					const thing = await writes.thing("Shared manual", { workspace: root });
-					await writes.putIn({ kind: "person", person: world.person.leo }, child);
+					await writes.role({ kind: "person", person: world.person.leo }, "editor", { workspace: child });
 					await page.open(`/-/t.${child}.${thing}~v.p4.notes.notes?app=p4.admin.app`);
 					await shows(page, "[data-admin-tab-view='p4.notes.notes']");
 					await press(page, "[data-view-button]");

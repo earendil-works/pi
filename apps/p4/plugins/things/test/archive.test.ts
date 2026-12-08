@@ -38,7 +38,12 @@ const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 const Pinned = testNames.mark("pinned", bool(), false);
 const MARKS = { name: "p4-test-marks", facet: defineFacet((host) => serveMarks(host, [Pinned])) };
 /** A workspace kind that holds workspaces and has a session's agents (a coordinator's). */
-const AgentContainer = testNames.workspace("cohort", { leaf: false, agent: true, makers: "anyone", input: obj({}) });
+const AgentContainer = testNames.workspace("cohort", {
+	leaf: false,
+	agent: true,
+	make: { atLeast: "editor" },
+	input: obj({}),
+});
 const COHORT = { name: "p4-test-cohort", facet: defineFacet((host) => workspaceServer(host, AgentContainer, {})) };
 
 let w: World;
@@ -65,7 +70,7 @@ const board = (where: string, name: string) =>
 /** A person put into `where`; their party. */
 async function person(name: string, where: string): Promise<Party & { kind: "person" }> {
 	const party = { kind: "person", person: await store.createPerson({ name, madeBy: BY }, context) } as const;
-	await store.putParty({ workspace: ids.workspace(where), party, source: BY }, context);
+	await store.setRole({ workspace: ids.workspace(where), party, role: "editor", source: BY, by: BY }, context);
 	return party;
 }
 
@@ -88,7 +93,7 @@ const lineValue = (id: string) => valuesOf("workspaces", (row) => row.workspace 
 const caches = () => engine.listReads().c;
 
 describe("one archive, one value", () => {
-	it("takes every live row of the subtree with one value, the rows naming its agents elsewhere and the things no live link keeps; the caches drop them, the disk keeps them", async () => {
+	it("takes every live row of the subtree with one value, and the rows naming its agents elsewhere; the caches drop them, the disk keeps them", async () => {
 		const team = await workspace(pi, "Team");
 		const kids = await workspace(team, "Kids");
 		const session = await workspace(kids, "S", TestLeaf.name);
@@ -96,17 +101,13 @@ describe("one archive, one value", () => {
 		const ada = await person("Ada", team);
 		const plan = await board(kids, "Plan");
 		const shared = await board(pi, "Shared");
-		await store.link({ workspace: kids, thing: shared }, context);
-		await store.putParty({ workspace: session, party: agent, source: BY }, context);
-		// What Team, outside the subtree, wrote about S's agent: present, given a tick, hidden in a workspace below.
-		await store.putParty({ workspace: team, party: agent, source: BY }, context);
-		await store.setTicks(
-			{ source: BY, ticks: [{ workspace: team, thing: team, party: agent, tick: "link", gives: true }] },
-			context,
-		);
+		await store.setRole({ workspace: session, party: agent, role: "editor", source: BY, by: BY }, context);
+		// What Team, outside the subtree, wrote about S's agents: a role there, a None row in a workspace below.
+		await store.setRole({ workspace: team, party: agent, role: "editor", source: BY, by: BY }, context);
 		const club = await workspace(team, "Club");
-		await store.setSwitch({ workspace: club, item: { kind: "party", party: agent }, shown: false }, context);
+		await store.setRole({ workspace: club, party: agent, role: "none", source: BY, by: BY }, context);
 		await store.setSwitch({ workspace: kids, item: { kind: "thing", thing: shared }, shown: false }, context);
+		await store.setRole({ workspace: kids, thing: plan, party: ada, role: "viewer", source: BY, by: BY }, context);
 		for (const row of [plan, kids]) {
 			await store.setMark({ person: ada.person, workspace: kids, row, mark: Pinned.name, value: true }, context);
 		}
@@ -122,19 +123,16 @@ describe("one archive, one value", () => {
 		const agentKey = partyKey(agent);
 		const taken = [
 			lineValue(session),
-			...valuesOf("links", inKids),
-			...valuesOf("ticks", inKids),
-			...valuesOf("workspace-members", inKids),
+			...valuesOf("places", inKids),
+			...valuesOf("roles", (row) => row.at === kids || row.at === session || row.at === plan),
 			...valuesOf("switches", inKids),
-			...valuesOf("workspace-members", (row) => row.partyKey === agentKey),
-			...valuesOf("ticks", (row) => row.partyKey === agentKey),
-			...valuesOf("switches", (row) => row.itemKey === agentKey),
+			...valuesOf("roles", (row) => row.partyKey === agentKey),
 			...valuesOf("things", (row) => row.thing === plan),
 			...valuesOf("marks", (row) => row.row === plan || row.row === kids),
 		];
-		assert.ok(taken.length >= 12, `${taken.length} rows`);
+		assert.ok(taken.length >= 10, `${taken.length} rows`);
 		assert.deepEqual(new Set(taken), new Set([at]));
-		// Shared stays: Pi's link keeps it live, with its mark; Team and its own rows stay too.
+		// Shared stays: it lives in Pi, with its mark; Team and its own rows stay too.
 		assert.deepEqual(
 			valuesOf("things", (row) => row.thing === shared),
 			[0],
@@ -143,36 +141,29 @@ describe("one archive, one value", () => {
 			valuesOf("marks", (row) => row.row === shared),
 			[0],
 		);
-		assert.deepEqual(
-			new Set(valuesOf("workspace-members", (row) => row.workspace === team && row.partyKey !== agentKey)),
-			new Set([0]),
-		);
+		assert.deepEqual(new Set(valuesOf("roles", (row) => row.at === team && row.partyKey !== agentKey)), new Set([0]));
 
 		const c = caches();
 		assert.equal(c.workspaces.get({ workspace: kids }), undefined);
 		assert.equal(c.workspaces.get({ workspace: session }), undefined);
 		assert.equal(c.things.get({ thing: plan }), undefined);
 		assert.notEqual(c.things.get({ thing: shared }), undefined);
-		assert.equal(c.links.index("here").get(kids).size, 0);
-		assert.deepEqual(
-			[...c.links.index("byThing").get(shared).values()].map((link) => link.workspace),
-			[pi],
-		);
-		assert.equal(c.members.index("byParty").get(agentKey).size, 0);
-		assert.equal(c.ticks.index("here").get(kids).size, 0);
-		assert.equal(c.switches.index("here").get(club).size, 0);
+		assert.equal(c.places.index("here").get(kids).size, 0);
+		assert.equal(c.roles.index("byParty").get(agentKey).size, 0);
+		assert.equal(c.roles.index("here").get(kids).size, 0);
+		assert.equal(c.roles.index("here").get(club).size, 0);
 		assert.equal(c.marks.index("byRow").get(plan).size, 0);
 		assert.equal(c.marks.index("byRow").get(shared).size, 1);
 
 		// Restored: every row it took is back, in the caches too.
 		await archive(team, kids, false);
-		for (const table of ["workspaces", "links", "ticks", "workspace-members", "switches", "things", "marks"]) {
+		for (const table of ["workspaces", "places", "roles", "switches", "things", "marks"]) {
 			assert.deepEqual(new Set(valuesOf(table, () => true)), new Set([0]), table);
 		}
 		const back = caches();
 		assert.notEqual(back.workspaces.get({ workspace: session }), undefined);
 		assert.notEqual(back.things.get({ thing: plan }), undefined);
-		assert.equal(back.members.index("byParty").get(agentKey).size, 2);
+		assert.equal(back.roles.index("byParty").get(agentKey).size, 3);
 		assert.equal(back.marks.index("byRow").get(plan).size, 1);
 	});
 
@@ -181,24 +172,28 @@ describe("one archive, one value", () => {
 		const y = await workspace(team, "Y");
 		const s1 = await workspace(y, "S1", TestLeaf.name);
 		const s2 = await workspace(y, "S2", TestLeaf.name);
-		// S1's agent put in at Y: a row at Y that S1's archive takes, not Y's.
+		// S1's agents given a role at Y: a row at Y that S1's archive takes, not Y's (and S1 is made Private by it).
 		const agentAtY = partyKey({ kind: "agent", session: sessionOf(s1) });
-		await store.putParty({ workspace: y, party: { kind: "agent", session: sessionOf(s1) }, source: BY }, context);
-		const atY = (row: Record<string, unknown>) => row.workspace === y && row.partyKey === agentAtY;
-		// A mark on S1: S1's archive takes it, Y's restore leaves it.
+		await store.setRole(
+			{ workspace: y, party: { kind: "agent", session: sessionOf(s1) }, role: "editor", source: BY, by: BY },
+			context,
+		);
+		const atY = (row: Record<string, unknown>) => row.at === y && row.partyKey === agentAtY;
+		// A mark on S1 (Ada has a row there: S1 is Private): S1's archive takes it, Y's restore leaves it.
 		const ada = await person("Ada", y);
+		await store.setRole({ workspace: s1, party: ada, role: "editor", source: BY, by: BY }, context);
 		await store.setMark({ person: ada.person, workspace: s1, row: s1, mark: Pinned.name, value: true }, context);
 		const onS1 = (row: Record<string, unknown>) => row.row === s1;
 		await archive(y, s1);
 		const first = lineValue(s1)!;
-		assert.deepEqual(valuesOf("workspace-members", atY), [first]);
+		assert.deepEqual(valuesOf("roles", atY), [first]);
 		await archive(team, y);
 		const second = lineValue(y)!;
 		assert.ok(second > first);
 		assert.deepEqual([lineValue(s2), lineValue(s1)], [second, first]);
 		await archive(team, y, false);
 		assert.deepEqual([lineValue(y), lineValue(s2), lineValue(s1)], [0, 0, first]);
-		assert.deepEqual(valuesOf("workspace-members", atY), [first]);
+		assert.deepEqual(valuesOf("roles", atY), [first]);
 		assert.deepEqual(valuesOf("marks", onS1), [first]);
 		assert.equal(caches().workspaces.get({ workspace: s1 }), undefined);
 	});
@@ -211,21 +206,17 @@ describe("one archive, one value", () => {
 		const ada = await person("Ada", y);
 		const plan = await board(y, "Plan");
 		const notes = await board(s2, "Notes");
-		await store.setTicks(
-			{ source: BY, ticks: [{ workspace: y, thing: plan, party: ada, tick: "read", gives: true }] },
-			context,
-		);
+		await store.setRole({ workspace: y, thing: plan, party: ada, role: "viewer", source: BY, by: BY }, context);
 		await store.setMark({ person: ada.person, workspace: y, row: y, mark: Pinned.name, value: true }, context);
 		await archive(team, y);
 		const yValue = lineValue(y)!;
 
 		await archive(team, s1, false);
-		// S1 and Y back, with Y's own rows (its link, its member, its tick, its mark); S2 and its board stay archived.
+		// S1 and Y back, with Y's own rows (its link, its role rows, the row on its board, its mark); S2 and its board stay
+		// archived.
 		assert.deepEqual([lineValue(s1), lineValue(y), lineValue(s2)], [0, 0, yValue]);
-		const atY = (row: Record<string, unknown>) => row.workspace === y;
-		for (const table of ["links", "workspace-members", "ticks"]) {
-			assert.deepEqual(new Set(valuesOf(table, atY)), new Set([0]), table);
-		}
+		assert.deepEqual(new Set(valuesOf("places", (row) => row.workspace === y)), new Set([0]), "places");
+		assert.deepEqual(new Set(valuesOf("roles", (row) => row.at === y || row.at === plan)), new Set([0]), "roles");
 		assert.deepEqual(
 			valuesOf("marks", (row) => row.row === y),
 			[0],
@@ -238,7 +229,7 @@ describe("one archive, one value", () => {
 			valuesOf("things", (row) => row.thing === notes),
 			[yValue],
 		);
-		assert.notEqual(caches().links.get({ workspace: y, thing: plan }), undefined);
+		assert.equal(caches().places.get({ thing: plan })?.workspace, y);
 		assert.equal(caches().workspaces.get({ workspace: s2 }), undefined);
 
 		// Y archived again takes what is live (Y, S1 and their rows), with a new value; S2 keeps Y's first.
@@ -273,7 +264,7 @@ describe("one archive, one value", () => {
 });
 
 describe("around an archive", () => {
-	it("refuses a write racing it at its turn: a link, a put-in and a make into the subtree find no workspace", async () => {
+	it("refuses a write racing it at its turn: a move, a role and a make into the subtree find no workspace", async () => {
 		const team = await workspace(pi, "Team");
 		const kids = await workspace(team, "Kids");
 		const inner = await workspace(kids, "Inner");
@@ -281,8 +272,11 @@ describe("around an archive", () => {
 		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
 		const archiving = archive(team, kids);
 		const racing = await Promise.allSettled([
-			store.link({ workspace: inner, thing: shared }, context),
-			store.putParty({ workspace: inner, party: { kind: "person", person: ada }, source: BY }, context),
+			store.move({ workspace: inner, from: pi, thing: shared }, context),
+			store.setRole(
+				{ workspace: inner, party: { kind: "person", person: ada }, role: "editor", source: BY, by: BY },
+				context,
+			),
 			board(inner, "Late"),
 		]);
 		await archiving;
@@ -290,8 +284,8 @@ describe("around an archive", () => {
 			racing.map((settled) => settled.status),
 			["rejected", "rejected", "rejected"],
 		);
-		assert.ok(!w.rows("links").some((row) => row.workspace === inner));
-		assert.ok(!w.rows("workspace-members").some((row) => row.workspace === inner));
+		assert.ok(!w.rows("places").some((row) => row.workspace === inner));
+		assert.ok(!w.rows("roles").some((row) => row.at === inner));
 	});
 
 	it("is cleared by its ancestor's removal: every archived row below goes", async () => {
@@ -308,113 +302,45 @@ describe("around an archive", () => {
 		);
 		const gone = new Set([team, kids, inner]);
 		assert.ok(!w.rows("workspaces").some((row) => gone.has(ids.workspace(String(row.workspace)))));
-		assert.ok(!w.rows("links").some((row) => gone.has(ids.workspace(String(row.workspace)))));
-		assert.ok(!w.rows("workspace-members").some((row) => gone.has(ids.workspace(String(row.workspace)))));
+		assert.ok(!w.rows("places").some((row) => gone.has(ids.workspace(String(row.workspace)))));
+		assert.ok(!w.rows("roles").some((row) => gone.has(ids.workspace(String(row.at)))));
 		assert.ok(!w.rows("things").some((row) => row.thing === plan));
-	});
-
-	it("archives a thing whose last live link goes while archived links keep it; their restore brings it back", async () => {
-		const team = await workspace(pi, "Team");
-		const kids = await workspace(team, "Kids");
-		const club = await workspace(team, "Club");
-		const plan = await board(kids, "Plan");
-		await store.link({ workspace: club, thing: plan }, context);
-		const notes = await board(kids, "Notes");
-		await store.link({ workspace: team, thing: notes }, context);
-		await archive(team, kids);
-		assert.deepEqual(
-			valuesOf("things", (row) => row.thing === plan || row.thing === notes),
-			[0, 0],
-		);
-		// Unlinked from Club, Plan keeps only its archived link: archived with it.
-		assert.deepEqual(await store.unlink({ workspace: club, thing: plan }, context), { kind: "removed" });
-		assert.deepEqual(
-			valuesOf("things", (row) => row.thing === plan),
-			[lineValue(kids)],
-		);
-		assert.equal(caches().things.get({ thing: plan }), undefined);
-		// Notes moves its live link to Club; Club removed, its clear leaves Notes only its archived link: archived too.
-		await store.link({ workspace: club, thing: notes }, context);
-		await store.unlink({ workspace: team, thing: notes }, context);
-		await store.removeWorkspace({ workspace: club }, context);
-		await eventually(
-			() => w.runs("p4.things.remove"),
-			(n) => n === 0,
-		);
-		assert.deepEqual(
-			valuesOf("things", (row) => row.thing === notes),
-			[lineValue(kids)],
-		);
-		await archive(team, kids, false);
-		assert.deepEqual(
-			valuesOf("things", (row) => row.thing === plan || row.thing === notes),
-			[0, 0],
-		);
-		assert.notEqual(caches().things.get({ thing: plan }), undefined);
-		assert.notEqual(caches().things.get({ thing: notes }), undefined);
 	});
 });
 
 describe("a row's stamp is the archive that holds it out (Astra, round 8)", () => {
-	it("a thing archived by its last live link going takes everyone's marks on it out with it", async () => {
-		const a = await workspace(pi, "A");
-		const b = await workspace(pi, "B");
-		const plan = await board(a, "Plan");
-		const ann = await person("Ann", b);
-		await store.link({ workspace: b, thing: plan }, context);
-		await store.setMark({ person: ann.person, workspace: b, row: plan, mark: Pinned.name, value: true }, context);
-		await archive(pi, a);
-		await store.unlink({ workspace: b, thing: plan }, context);
-		const value = lineValue(a)!;
-		assert.deepEqual(
-			valuesOf("things", (row) => row.thing === plan),
-			[value],
-		);
-		assert.deepEqual(
-			valuesOf("marks", (row) => row.row === plan),
-			[value],
-		);
-		assert.equal(caches().marks.index("byRow").get(plan).size, 0);
-		// Its archive's restore brings the thing and its mark back.
-		await archive(pi, a, false);
-		assert.deepEqual(
-			valuesOf("marks", (row) => row.row === plan),
-			[0],
-		);
-	});
-
 	it("restoring one of two archives leaves out a row the other still holds: a session's agent put in a sibling", async () => {
 		const a = await workspace(pi, "A", TestLeaf.name);
 		const b = await workspace(pi, "B");
 		const agent: Party = { kind: "agent", session: sessionOf(a) };
-		const inB = (row: Record<string, unknown>) => row.workspace === b && row.partyKey === partyKey(agent);
-		await store.putParty({ workspace: b, party: agent, source: BY }, context);
+		const inB = (row: Record<string, unknown>) => row.at === b && row.partyKey === partyKey(agent);
+		await store.setRole({ workspace: b, party: agent, role: "editor", source: BY, by: BY }, context);
 		await archive(pi, a);
 		await archive(pi, b);
 		await archive(pi, a, false);
 		// B still holds it out: B's stamp, out of the caches.
-		assert.deepEqual(valuesOf("workspace-members", inB), [lineValue(b)]);
-		assert.equal(caches().members.index("here").get(b).size, 0);
+		assert.deepEqual(valuesOf("roles", inB), [lineValue(b)]);
+		assert.equal(caches().roles.index("here").get(b).size, 0);
 		await archive(pi, b, false);
-		assert.deepEqual(valuesOf("workspace-members", inB), [0]);
+		assert.deepEqual(valuesOf("roles", inB), [0]);
 	});
 
 	it("restoring the sibling first leaves out the row its archived session holds, and the session's restore brings it", async () => {
 		const a = await workspace(pi, "A", TestLeaf.name);
 		const b = await workspace(pi, "B");
 		const agent: Party = { kind: "agent", session: sessionOf(a) };
-		const inB = (row: Record<string, unknown>) => row.workspace === b && row.partyKey === partyKey(agent);
-		await store.putParty({ workspace: b, party: agent, source: BY }, context);
+		const inB = (row: Record<string, unknown>) => row.at === b && row.partyKey === partyKey(agent);
+		await store.setRole({ workspace: b, party: agent, role: "editor", source: BY, by: BY }, context);
 		await archive(pi, b);
 		await archive(pi, a);
 		await archive(pi, b, false);
-		assert.deepEqual(valuesOf("workspace-members", inB), [lineValue(a)]);
+		assert.deepEqual(valuesOf("roles", inB), [lineValue(a)]);
 		assert.equal(
-			[...caches().members.index("here").get(b).values()].some((row) => row.partyKey === partyKey(agent)),
+			[...caches().roles.index("here").get(b).values()].some((row) => row.partyKey === partyKey(agent)),
 			false,
 		);
 		await archive(pi, a, false);
-		assert.deepEqual(valuesOf("workspace-members", inB), [0]);
+		assert.deepEqual(valuesOf("roles", inB), [0]);
 	});
 });
 
@@ -434,25 +360,20 @@ describe("a restore is one computation: a row of an archive it involves comes ba
 			const b = await workspace(team, "B");
 			const agent: Party = { kind: "agent", session: sessionOf(a) };
 			const key = partyKey(agent);
-			await store.putParty({ workspace: b, party: agent, source: BY }, context);
-			await store.setTicks(
-				{ source: BY, ticks: [{ workspace: b, thing: b, party: agent, tick: "link", gives: true }] },
-				context,
-			);
-			await store.setSwitch({ workspace: b, item: { kind: "party", party: agent }, shown: false }, context);
+			// A row of A's agents at B, and one on a board living in B: each names both.
+			await store.setRole({ workspace: b, party: agent, role: "editor", source: BY, by: BY }, context);
+			const board = await store.make({ kind: Board.name, name: "board", workspace: b, input: {}, by: BY }, context);
+			await store.setRole({ workspace: b, thing: board, party: agent, role: "viewer", source: BY, by: BY }, context);
 			await drained();
 			await archive(pi, team);
 			const stamp = lineValue(team)!;
-			const spanning = () =>
-				["workspace-members", "ticks", "switches"].flatMap((table) =>
-					valuesOf(table, (row) => row.workspace === b && (row.partyKey === key || row.itemKey === key)),
-				);
+			const spanning = () => valuesOf("roles", (row) => (row.at === b || row.at === board) && row.partyKey === key);
 			await archive(pi, restored === "place" ? b : a, false);
 			assert.deepEqual([lineValue(a), lineValue(b)], restored === "place" ? [stamp, 0] : [0, stamp]);
-			assert.deepEqual(spanning(), [stamp, stamp, stamp]);
+			assert.deepEqual(spanning(), [stamp, stamp]);
 			// The other's restore (now right below the live Team) brings them back.
 			await archive(team, restored === "place" ? a : b, false);
-			assert.deepEqual(spanning(), [0, 0, 0]);
+			assert.deepEqual(spanning(), [0, 0]);
 		});
 	}
 
@@ -465,8 +386,8 @@ describe("a restore is one computation: a row of an archive it involves comes ba
 		const other = await workspace(pi, "Other");
 		const sAgent: Party = { kind: "agent", session: sessionOf(s) };
 		const teamAgent: Party = { kind: "agent", session: sessionOf(team) };
-		await store.putParty({ workspace: inside, party: sAgent, source: BY }, context);
-		await store.putParty({ workspace: other, party: teamAgent, source: BY }, context);
+		await store.setRole({ workspace: inside, party: sAgent, role: "editor", source: BY, by: BY }, context);
+		await store.setRole({ workspace: other, party: teamAgent, role: "editor", source: BY, by: BY }, context);
 		await drained();
 		await archive(team, s);
 		await archive(pi, team);
@@ -476,16 +397,16 @@ describe("a restore is one computation: a row of an archive it involves comes ba
 		assert.ok(lineValue(inside)! > 0);
 		// Inside stays archived and holds S's agent's row out with its own stamp; Team's agent is back in Other.
 		assert.deepEqual(
-			valuesOf("workspace-members", (r) => r.workspace === inside && r.partyKey === partyKey(sAgent)),
+			valuesOf("roles", (r) => r.at === inside && r.partyKey === partyKey(sAgent)),
 			[lineValue(inside)],
 		);
 		assert.deepEqual(
-			valuesOf("workspace-members", (r) => r.workspace === other && r.partyKey === partyKey(teamAgent)),
+			valuesOf("roles", (r) => r.at === other && r.partyKey === partyKey(teamAgent)),
 			[0],
 		);
 		await archive(team, inside, false);
 		assert.deepEqual(
-			valuesOf("workspace-members", (r) => r.workspace === inside && r.partyKey === partyKey(sAgent)),
+			valuesOf("roles", (r) => r.at === inside && r.partyKey === partyKey(sAgent)),
 			[0],
 		);
 	});
@@ -500,8 +421,14 @@ describe("a restore is one computation: a row of an archive it involves comes ba
 			for (let i = 0; i < n; i++) {
 				const session = await workspace(project, `S${i}`, TestSession.name);
 				const destination = await workspace(elsewhere, `B${i}`);
-				await store.putParty(
-					{ workspace: destination, party: { kind: "agent", session: sessionOf(session) }, source: BY },
+				await store.setRole(
+					{
+						workspace: destination,
+						party: { kind: "agent", session: sessionOf(session) },
+						role: "editor",
+						source: BY,
+						by: BY,
+					},
 					context,
 				);
 			}
@@ -572,7 +499,7 @@ describe("a restore is one computation: a row of an archive it involves comes ba
 });
 
 describe("a fixed thing archived with its workspace", () => {
-	it("a room archived and restored keeps its fixed thing fixed, linked only there, its refusals holding", async () => {
+	it("a room archived and restored keeps its fixed thing fixed, living only there, its refusals holding", async () => {
 		await w.close(context);
 		({ w, engine } = await worldWithEngine(context, [MARKS, COHORT, FIXED_FACET]));
 		store = await w.host.get(ThingsStore, {}, context);
@@ -595,7 +522,7 @@ describe("a fixed thing archived with its workspace", () => {
 		/** The fixture's row on disk: its fixed mark and archive value; and where it is linked. */
 		const onDisk = () => {
 			const row = w.rows("things").find((one) => one.thing === fixture);
-			const links = w.rows("links").filter((link) => link.thing === fixture);
+			const links = w.rows("places").filter((link) => link.thing === fixture);
 			return [row?.fixed, Number(row?.archivedAt) !== 0, links.map((link) => link.workspace)];
 		};
 		// The fixed thing's `made` runs first: an archive waits for it (still being set up).
@@ -604,18 +531,14 @@ describe("a fixed thing archived with its workspace", () => {
 		// Out of the caches with its room, kept on disk with its mark.
 		assert.equal(caches().things.get({ thing: fixture }), undefined);
 		assert.deepEqual(onDisk(), [1, true, [room]]);
-		// The archived fixed member still gives the fixed refusal, not lastLink: its own row is read, not the caches.
-		for (const expect of [undefined, "remove", "delete"] as const) {
-			const asked = { workspace: room, thing: fixture, ...(expect === undefined ? {} : { expect }) };
-			assert.match(await refused(store.unlink(asked, context)), /fixed in its workspace/, String(expect));
-		}
+		// Its archived room is no workspace until restored: a removal finds nothing living there, and writes nothing.
+		assert.match(await refused(store.remove({ workspace: room, thing: fixture }, context)), /does not live in/);
 		assert.deepEqual(onDisk(), [1, true, [room]]);
 		await archive(team, room, false);
 		assert.equal(caches().things.get({ thing: fixture })?.fixed, true);
 		assert.deepEqual(onDisk(), [1, false, [room]]);
-		// Still fixed for good: no link elsewhere, no unlink, no move.
-		assert.match(await refused(store.link({ workspace: team, thing: ids.thing(fixture) }, context)), /fixed/);
-		assert.match(await refused(store.unlink({ workspace: room, thing: ids.thing(fixture) }, context)), /fixed/);
+		// Still fixed for good: no removal, no move.
+		assert.match(await refused(store.remove({ workspace: room, thing: ids.thing(fixture) }, context)), /fixed/);
 		assert.match(
 			await refused(store.move({ workspace: team, from: room, thing: ids.thing(fixture) }, context)),
 			/fixed/,

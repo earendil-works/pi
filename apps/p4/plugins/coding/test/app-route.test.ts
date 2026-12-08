@@ -1,20 +1,40 @@
 // The coding app's piece (`app-route.ts`): none is its main area (every segment the hosted view's piece), `~settings`
-// the level's settings screen with nothing after it, `~side/<part>` a session's side pane on that entry with the
-// entry's own piece after it; `~settings` with more, or `~side` without a part, is malformed (the page's start replaces
-// it), and each value formats back to the segments it parses from.
+// the level's settings sheet on its list, `~settings/<id>` on one section (an id of a plugin name's characters; any
+// other text, or more after it, is malformed: the page's start replaces it), `~side/<part>` a session's side pane on
+// that entry with the entry's own piece after it (`~side` without a part is malformed), and each value formats back to
+// the segments it parses from. Whether a well-formed id names a section here is the sheet's (it replaces an unknown one
+// with the list in place: `settings-sheet.test.ts`).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { codingRoute, MAIN, SETTINGS } from "../app-route.ts";
+import { codingRoute, MAIN, SETTINGS_LIST } from "../app-route.ts";
 
 describe("the coding app's route", () => {
-	it("parses the main area, its hosted view's piece and the settings screen; formats them back", () => {
+	it("parses the main area, its hosted view's piece, the settings sheet and a section; formats them back", () => {
 		assert.deepEqual(codingRoute.parse([]), { value: MAIN, inner: [] });
 		assert.deepEqual(codingRoute.parse(["checklist", "x"]), { value: MAIN, inner: ["checklist", "x"] });
-		assert.deepEqual(codingRoute.parse(["~settings"]), { value: SETTINGS, inner: [] });
-		assert.equal(codingRoute.parse(["~settings", "x"]), undefined);
+		assert.deepEqual(codingRoute.parse(["~settings"]), { value: SETTINGS_LIST, inner: [] });
+		assert.deepEqual(codingRoute.parse(["~settings", "p4.tools.tools"]), {
+			value: { kind: "settings", section: "p4.tools.tools" },
+			inner: [],
+		});
 		assert.deepEqual(codingRoute.format(MAIN), []);
-		assert.deepEqual(codingRoute.format(SETTINGS), ["~settings"]);
+		assert.deepEqual(codingRoute.format(SETTINGS_LIST), ["~settings"]);
+		assert.deepEqual(codingRoute.format({ kind: "settings", section: "acme.ports.ports" }), [
+			"~settings",
+			"acme.ports.ports",
+		]);
+	});
+
+	it("refuses a section that isn't an id, and anything after one", () => {
+		for (const segments of [
+			["~settings", "Tools"],
+			["~settings", "a/b"],
+			["~settings", "a~b"],
+			["~settings", ""],
+			["~settings", "p4.tools.tools", "x"],
+		])
+			assert.equal(codingRoute.parse(segments), undefined, segments.join("/"));
 	});
 
 	it("parses a side entry with its own piece after it; `~side` alone is malformed; formats it back", () => {

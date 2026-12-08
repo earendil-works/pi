@@ -1,29 +1,17 @@
-// What a caller may make in a workspace (target §8, `makes`; decisions 114, 168, 170): Make ticks are tick rows on a
-// workspace's own line with reserved names (`@make:*`, `@make:<kind>`, `@make:<interface>`), built only by `makeTick`
-// and `MAKE_ANY`. One name space: a thing kind, a workspace kind and an interface never share a name (each serves
-// `<name>.kind`). A tick covers kinds: `*` every kind, `<kind>` that one, `<interface>` every kind implementing it, now
-// or later. A party's rows offer the kinds one of its given ticks covers and none of its withheld ticks covers (an
-// exact kind withheld wins over its interface given); the caller's offer is the union over the parties they count as,
-// less what a tick withheld from their named party covers (by every route, item 106), capped by the ceiling: the kind's
-// `makers` admit the caller (an agent only kinds that give agents a tick, decision 168), and a workspace kind only
-// where this workspace holds workspaces and its `madeIn` names this workspace's kind. The make catalog (the registered
-// thing kinds and workspace kinds as these rules read them) is built once per registries' generation; `makes` is
-// computed from it and the caller's rows, never stored.
+// What a caller may make in a workspace (target §8, `makes`; things-decisions 168, 229): every registered thing kind
+// and workspace kind whose `make` the caller's rung there reaches (`make.atLeast`, for people or for agents) and whose
+// `make.for` covers the caller; never a kind without `make` (only its plugin makes it: a seeded kind, Pi, Coding), a
+// workspace kind in a workspace that holds none (a leaf, or one whose kind no plugin registers), an `override` kind
+// with one living here already ("Override here" offers one only where one comes from above), or, for a session's
+// agents, a kind that gives agents no tick (decision 168). The make catalog (the registered kinds as these rules read
+// them) is built once per registries' generation; `makes` is computed from it and the caller's rung, never stored.
 
-import { arr, KindName, type PartyKey, type Static, type TableItem } from "@earendil-works/p4/v1";
-import { AGENTS, EVERYONE } from "./contract.ts";
-import { implementedName, type OwnerHistories } from "./interface.ts";
-import type { KindInfo, Makers } from "./kind.ts";
-import type { Counted } from "./rules.ts";
+import { arr, KindName, type Static, type TableItem } from "@earendil-works/p4/v1";
+import { covers } from "./declaration.ts";
+import { type KindInfo, type Make, onePerPlace } from "./kind.ts";
+import type { Audience } from "./rung-table.ts";
+import { type Role, type Rung, reaches } from "./rungs.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
-
-/** A Make tick's name: reserved (`@`), never a kind's own tick. */
-export type MakeTick = `@make:${string}`;
-
-/** The Make tick that covers every kind, also those installed later. */
-export const MAKE_ANY = "@make:*";
-
-const PREFIX = "@make:";
 
 /** What a caller may make in a workspace: the names of the kinds (thing kinds and workspace kinds), sorted. */
 export const Makes = arr(KindName);
@@ -31,230 +19,137 @@ export const Makes = arr(KindName);
 /** What a caller may make in a workspace (see `Makes`). */
 export type Makes = Static<typeof Makes>;
 
-/**
- * The Make tick of `kind`: a thing kind, a workspace kind, or an interface (every kind implementing it, each capped by
- * its own `makers`).
- */
-export function makeTick(kind: { readonly name: string }): MakeTick {
-	return `${PREFIX}${kind.name}`;
-}
-
-/** Whether `tick` is a Make tick (reserved: a kind's own tick never starts so). */
-export function isMakeTick(tick: string): tick is MakeTick {
-	return tick.startsWith(PREFIX);
-}
-
-/** What Make tick `tick` names: every kind (`any`), or one name (a kind's or an interface's). */
-export function makeTickTarget(
-	tick: MakeTick,
-): { readonly kind: "any" } | { readonly kind: "name"; readonly name: KindName } {
-	// The kind name `makeTick` wrote after the prefix.
-	return tick === MAKE_ANY ? { kind: "any" } : { kind: "name", name: tick.slice(PREFIX.length) as KindName };
-}
-
 /** Whether `makes` offers kind `Kind` (a thing kind or a workspace kind). */
 export function mayMake(makes: Makes, Kind: { readonly name: KindName }): boolean {
 	return makes.includes(Kind.name);
 }
 
-/** Who makes, for the ceiling: a person (the owner too) or a session's agent. */
-export type Maker = "person" | "agent";
-
 /** A workspace kind's data the make rules read. */
 export type CatalogWorkspaceKind = {
 	readonly leaf: boolean;
-	/** Whether its named agent party is put in at its make: its workspaces are sessions (the agents' picker's). */
+	/** Whether it has a session's agents: its workspaces are sessions (the agents' picker's; their own row at make). */
 	readonly agent: boolean;
-	readonly madeIn: readonly KindName[] | undefined;
-	/** Its guests defaults: the workspace ticks and Make ticks a Guests group gets where the Everyone row gives them. */
-	readonly guests: readonly string[];
 };
 
 /**
- * One registered kind as the rules read it: its makers, whether it gives agents a tick, its Make tick; a thing kind's
- * interface's Make tick (none for a kind implementing none), a workspace kind's data.
+ * One registered kind as the rules read it: who may make one (`undefined`: only its plugin), whether it gives agents a
+ * tick, whether a nearer one overrides; a workspace kind's data.
  */
-type CatalogKind = {
+export type CatalogKind = {
 	readonly name: KindName;
-	readonly makers: Makers;
+	readonly make: Make | undefined;
 	readonly agents: boolean;
-	readonly tick: MakeTick;
-} & (
-	| { readonly kind: "thing"; readonly interfaceTick: MakeTick | undefined }
-	| { readonly kind: "workspace"; readonly workspace: CatalogWorkspaceKind }
-);
+	/** Whether a place holds at most one of it (`onePerPlace`: one declared so, or an `override` kind). */
+	readonly onePerPlace: boolean;
+} & ({ readonly kind: "thing" } | { readonly kind: "workspace"; readonly workspace: CatalogWorkspaceKind });
 
-/**
- * The registered kinds as `makes` reads them, one per registries' generation (kinds by name).
- */
+/** The registered kinds as `makes` reads them, one per registries' generation (kinds by name). */
 export type MakeCatalog = {
 	readonly kinds: readonly CatalogKind[];
 	/** Workspace kind `kind`'s data; `undefined` while no plugin registers it. */
 	workspaceKind(kind: KindName): CatalogWorkspaceKind | undefined;
-	/** What an owner may make in a workspace of workspace kind `here`: every kind the ceiling admits for people. */
-	ownerMakes(here: KindName): Makes;
+	/** Kind `kind` (a thing kind or a workspace kind); `undefined` while no plugin registers it. */
+	kind(kind: KindName): CatalogKind | undefined;
 };
 
-/** No guest defaults, as a set: what a caller who is no guest is never asked about. */
-const NO_DEFAULTS: ReadonlySet<string> = new Set();
-
-/** A kind's or workspace kind's guests defaults when it declares none. */
-export const NO_GUESTS: readonly string[] = [];
-
-/**
- * The catalog of `kinds` (the registered thing kinds) and `workspaceKinds` (the registered workspace kinds), with the
- * interfaces' owners `owners` installed: a kind's interface Make tick only where it is listed as implementing it
- * (`implementedName`).
- */
+/** The catalog of `kinds` (the registered thing kinds) and `workspaceKinds` (the registered workspace kinds). */
 export function catalogOf(
 	kinds: ReadonlyMap<KindName, TableItem<KindInfo>>,
 	workspaceKinds: ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>>,
-	owners: OwnerHistories,
 ): MakeCatalog {
 	const listed: CatalogKind[] = [];
 	const byWorkspaceKind = new Map<KindName, CatalogWorkspaceKind>();
 	for (const { value } of kinds.values()) {
-		const { name } = value;
 		const agents = Object.values(value.for).some((of) => of !== "people");
-		const face = implementedName(value.interface, owners);
-		const interfaceTick = face === "" ? undefined : makeTick({ name: face });
-		listed.push({ kind: "thing", name, makers: value.makers, agents, tick: makeTick(value), interfaceTick });
+		listed.push({ kind: "thing", name: value.name, make: value.make, agents, onePerPlace: onePerPlace(value) });
 	}
 	for (const { value } of workspaceKinds.values()) {
-		const { name } = value;
-		const guests = value.defaultTicks?.guests ?? NO_GUESTS;
-		const workspace = { leaf: value.leaf, agent: value.agent === true, madeIn: value.madeIn, guests };
-		byWorkspaceKind.set(name, workspace);
+		const workspace = { leaf: value.leaf, agent: value.agent === true };
+		byWorkspaceKind.set(value.name, workspace);
 		// A workspace's ticks are for all (a setup agent may hold them): every workspace kind gives agents a tick.
-		listed.push({ kind: "workspace", name, makers: value.makers, agents: true, tick: makeTick(value), workspace });
+		listed.push({
+			kind: "workspace",
+			name: value.name,
+			make: value.make,
+			agents: true,
+			onePerPlace: false,
+			workspace,
+		});
 	}
 	listed.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-	const ownersMakes = new Map<KindName, Makes>();
-	const catalog: MakeCatalog = {
+	const byName = new Map(listed.map((kind) => [kind.name, kind]));
+	return {
 		kinds: listed,
 		workspaceKind: (kind) => byWorkspaceKind.get(kind),
-		ownerMakes: (here) => {
-			let makes = ownersMakes.get(here);
-			if (makes === undefined) {
-				makes = offerOf(catalog, here, "person", () => true);
-				ownersMakes.set(here, makes);
-			}
-			return makes;
-		},
+		kind: (kind) => byName.get(kind),
 	};
-	return catalog;
-}
-
-/** A party's Make ticks in a workspace: those it is given there and those withheld from it there. */
-export type MakeRows = {
-	readonly given: ReadonlyMap<PartyKey, ReadonlySet<string>>;
-	readonly withheld: ReadonlyMap<PartyKey, ReadonlySet<string>>;
-};
-
-/** Whether two workspaces' Make rows say the same: party by party, tick by tick. */
-export function sameMakeRows(a: MakeRows, b: MakeRows): boolean {
-	return sameTicksOf(a.given, b.given) && sameTicksOf(a.withheld, b.withheld);
-}
-
-/** Whether two maps of each party's ticks hold the same parties with the same ticks. */
-function sameTicksOf(
-	a: ReadonlyMap<PartyKey, ReadonlySet<string>>,
-	b: ReadonlyMap<PartyKey, ReadonlySet<string>>,
-): boolean {
-	if (a.size !== b.size) return false;
-	for (const [party, ticks] of a) {
-		const other = b.get(party);
-		if (other === undefined || other.size !== ticks.size) return false;
-		for (const tick of ticks) if (!other.has(tick)) return false;
-	}
-	return true;
 }
 
 /**
- * What a caller counted as `counted` may make in a workspace of workspace kind `here` whose own rows are `rows` (the
- * file's head): a Make tick of a counted party given and not withheld from that party, none withheld from their named
- * party (by every route) and, for an agent, none vetoed on the Agents row; a Guests group's route (its given Make rows
- * and `guests`, the workspace kind's guests defaults, less what its rows withhold) only for kinds Everyone may make
- * here (after Everyone's withholdings).
+ * What a caller of `audience` with role `role` in a workspace of workspace kind `here` may make there (see the file's
+ * head); `livesHere` says whether a thing of a kind one per place lives there already.
  */
 export function makesOf(
-	rows: MakeRows,
-	counted: Counted,
-	maker: Maker,
-	here: KindName,
 	catalog: MakeCatalog,
-	guests: readonly string[],
+	here: KindName,
+	role: Role,
+	audience: Audience,
+	livesHere: (kind: KindName) => boolean,
 ): Makes {
-	const takenFromNamed = counted.named === undefined ? undefined : rows.withheld.get(counted.named);
-	const vetoed = counted.agent ? rows.withheld.get(AGENTS) : undefined;
-	const everyone = rows.given.get(EVERYONE);
-	const everyoneWithheld = rows.withheld.get(EVERYONE);
-	const guestGroups = counted.guests;
-	// Built once a call, for a guest only.
-	const guestDefaults = guestGroups.length === 0 ? NO_DEFAULTS : new Set(guests);
-	const everyoneMakes = (kind: CatalogKind) =>
-		everyone !== undefined &&
-		covers(everyone, kind) &&
-		(everyoneWithheld === undefined || !covers(everyoneWithheld, kind));
-	// Per kind: a Guests group's route covers it (a default or its own row, not withheld on its row), capped by
-	// Everyone.
-	const guestsMake = (kind: CatalogKind) =>
-		guestGroups.some((group) => {
-			const withheld = rows.withheld.get(group);
-			if (withheld !== undefined && covers(withheld, kind)) return false;
-			const given = rows.given.get(group);
-			return covers(guestDefaults, kind) || (given !== undefined && covers(given, kind));
-		}) && everyoneMakes(kind);
-	return offerOf(catalog, here, maker, (kind) => {
-		if (takenFromNamed !== undefined && covers(takenFromNamed, kind)) return false;
-		if (vetoed !== undefined && covers(vetoed, kind)) return false;
-		if (guestsMake(kind)) return true;
-		for (const party of counted.plain) {
-			const given = rows.given.get(party);
-			if (given === undefined || !covers(given, kind)) continue;
-			const withheld = rows.withheld.get(party);
-			if (withheld === undefined || !covers(withheld, kind)) return true;
-		}
-		return false;
-	});
-}
-
-/**
- * What an owner may make in a workspace of workspace kind `here` (every kind the ceiling admits for people), less what
- * their person's Make rows there withhold (`taken`: the owner route withheld like anyone's).
- */
-export function ownerMakesOf(catalog: MakeCatalog, here: KindName, taken: ReadonlySet<string> | undefined): Makes {
-	const all = catalog.ownerMakes(here);
-	if (taken === undefined) return all;
-	const offered = new Set(all);
-	return catalog.kinds.filter((kind) => offered.has(kind.name) && !covers(taken, kind)).map(({ name }) => name);
-}
-
-/** Whether one of `ticks` covers `kind`: every kind, the kind itself, or its interface. */
-function covers(ticks: ReadonlySet<string>, kind: CatalogKind): boolean {
-	const interfaceTick = kind.kind === "thing" ? kind.interfaceTick : undefined;
-	return ticks.has(MAKE_ANY) || ticks.has(kind.tick) || (interfaceTick !== undefined && ticks.has(interfaceTick));
-}
-
-/** The kinds `offered` names within the ceiling for `maker` in a workspace of workspace kind `here`, as `Makes`. */
-function offerOf(catalog: MakeCatalog, here: KindName, maker: Maker, offered: (kind: CatalogKind) => boolean): Makes {
+	if (role === "none") return NO_MAKES;
 	// A workspace whose kind no plugin registers may be a leaf: it holds no workspaces (as the tree's write says).
 	const holdsWorkspaces = catalog.workspaceKind(here)?.leaf === false;
 	const makes: KindName[] = [];
 	for (const kind of catalog.kinds) {
-		if (!admits(kind.makers, maker) || (maker === "agent" && !kind.agents)) continue;
-		if (kind.kind === "workspace") {
-			if (!holdsWorkspaces) continue;
-			if (kind.workspace.madeIn !== undefined && !kind.workspace.madeIn.includes(here)) continue;
-		}
-		if (offered(kind)) makes.push(kind.name);
+		if (makeRefusalOf(kind, role, audience, holdsWorkspaces, livesHere(kind.name)) === undefined)
+			makes.push(kind.name);
 	}
 	return makes;
 }
 
-/** Whether `makers` lets `maker` make: `anyone` both, `people` persons, `plugin` nobody (server code only). */
-function admits(makers: Makers, maker: Maker): boolean {
-	return makers === "anyone" || (makers === "people" && maker === "person");
+/** No kinds: what a caller without a role may make. */
+const NO_MAKES: Makes = [];
+
+/**
+ * Whether a caller of `audience` with role `role` may make `kind` in a workspace that holds workspaces or not (its
+ * `make`, its `for`, a tick for agents, a workspace kind only where workspaces are held): what `makesOf` offers and a
+ * make's commit checks, but the one-here rule.
+ */
+export function mayMakeKind(kind: CatalogKind, role: Role, audience: Audience, holdsWorkspaces: boolean): boolean {
+	return makeRefusalOf(kind, role, audience, holdsWorkspaces, false) === undefined;
+}
+
+/**
+ * Why a caller may not make a kind, as a refused make names it (the things plugin's message key; the rung it needs
+ * for `makeNeedsRung`).
+ */
+export type MakeRefusal =
+	| { readonly key: "mayNotMake" | "makePeopleOnly" | "makeAgentsNoUse" | "leafHoldsNoWorkspaces" | "makeOneHere" }
+	| { readonly key: "makeNeedsRung"; readonly rung: Rung };
+
+/**
+ * Why a caller of `audience` with role `role` may not make `kind` (`undefined`: none, or a kind no plugin registers)
+ * in a workspace that holds workspaces or not, `oneHere` whether one of it lives there (refused for a kind one per
+ * place, `onePerPlace`): no `make`
+ * (only its plugin makes it) or no role there; people only; agents and a kind giving agents no tick; a workspace kind
+ * in a leaf; a rung below `make.atLeast`; one here already. The order is the order of the rules' reasons: the first
+ * that holds names the refusal.
+ */
+export function makeRefusalOf(
+	kind: CatalogKind | undefined,
+	role: Role,
+	audience: Audience,
+	holdsWorkspaces: boolean,
+	oneHere: boolean,
+): MakeRefusal | undefined {
+	const make = kind?.make;
+	if (kind === undefined || make === undefined || role === "none") return { key: "mayNotMake" };
+	if (!covers(make.for, audience)) return { key: make.for === "people" ? "makePeopleOnly" : "mayNotMake" };
+	if (audience === "agents" && !kind.agents) return { key: "makeAgentsNoUse" };
+	if (kind.kind === "workspace" && !holdsWorkspaces) return { key: "leafHoldsNoWorkspaces" };
+	if (!reaches(role, make.atLeast[audience])) return { key: "makeNeedsRung", rung: make.atLeast[audience] };
+	if (kind.onePerPlace && oneHere) return { key: "makeOneHere" };
+	return undefined;
 }
 
 /** Whether two catalogs say the same of what `makes` reads: field by field. */
@@ -263,27 +158,25 @@ export function sameCatalog(a: MakeCatalog, b: MakeCatalog): boolean {
 	for (let i = 0; i < a.kinds.length; i++) {
 		const x = a.kinds[i]!;
 		const y = b.kinds[i]!;
-		if (x.name !== y.name || x.makers !== y.makers || x.agents !== y.agents) return false;
+		if (x.name !== y.name || x.agents !== y.agents || x.onePerPlace !== y.onePerPlace || !sameMake(x.make, y.make))
+			return false;
 		if (x.kind === "thing") {
-			if (y.kind !== "thing" || x.interfaceTick !== y.interfaceTick) return false;
+			if (y.kind !== "thing") return false;
 			continue;
 		}
-		if (y.kind !== "workspace") return false;
-		const p = x.workspace;
-		const q = y.workspace;
-		if (p.leaf !== q.leaf || p.agent !== q.agent || !sameList(p.madeIn, q.madeIn)) return false;
-		if (!sameList(p.guests, q.guests)) return false;
+		if (y.kind !== "workspace" || x.workspace.leaf !== y.workspace.leaf || x.workspace.agent !== y.workspace.agent)
+			return false;
 	}
 	return true;
 }
 
-/** Whether two optional lists of names are the same, name by name. */
-function sameList<T>(a: readonly T[] | undefined, b: readonly T[] | undefined): boolean {
+/** Whether two `make`s say the same: both absent, or the same `for` and rung per party kind. */
+function sameMake(a: Make | undefined, b: Make | undefined): boolean {
 	if (a === undefined || b === undefined) return a === b;
-	return a.length === b.length && a.every((name, i) => name === b[i]);
+	return a.for === b.for && a.atLeast.people === b.atLeast.people && a.atLeast.agents === b.atLeast.agents;
 }
 
 /** Whether two `Makes` say the same, name by name. */
 export function sameMakes(a: Makes, b: Makes): boolean {
-	return a === b || sameList(a, b);
+	return a === b || (a.length === b.length && a.every((name, i) => name === b[i]));
 }

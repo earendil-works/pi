@@ -1,7 +1,7 @@
 // Driving p4 from outside a kind, on a real server (`testServer`) with the test model provider: server code sets a
 // place up (a plain workspace, a notebook, a session); each person acts through their own reference over a link signed
-// in as them (put in, invite, take out, ticks, link and move, archive and restore, a session's input and transcript);
-// a secret kept for a thing; the backup given a target.
+// in as them (a role given and removed, a role on one thing, invite, move and remove, archive and restore, a session's
+// input and transcript); a secret kept for a thing; the backup given a target.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -91,51 +91,47 @@ function ticksOf(
 }
 
 describe("a place from server code", () => {
-	it("makes Home for the owner with a notebook the agents only read", async () => {
+	it("makes Home for the owner with a notebook its sessions' agents write", async () => {
 		assert.deepEqual(await ticksOf(home, notebook, callerKey(owner)), ["read", "write"]);
-		assert.deepEqual(await ticksOf(session, notebook, agents), ["read"]); // it comes down into the session
+		// It comes down into the session: its own agents, Editors there, get at most Participant on it (enough to write).
+		assert.deepEqual(await ticksOf(session, notebook, agents), ["read", "write"]);
 	});
 });
 
 describe("people", () => {
-	it("puts Ann in, and takes her out", async () => {
-		const ANN = { kind: "person", person: ann.person } as const;
+	const ANN = () => ({ kind: "person", person: ann.person }) as const;
+
+	it("gives Ann a role in Home, and removes it", async () => {
 		await as(owner, async (ctx) => {
-			const manage = withTicks(await ctx.get(Workspace, { workspace: home }), "managePeople")!;
-			await manage.putIn({ party: ANN }, ctx);
+			const share = withTicks(await ctx.get(Workspace, { workspace: home }), "share")!;
+			await share.setRole({ party: ANN(), role: "editor" }, ctx);
 		});
 		assert.deepEqual(await ticksOf(home, notebook, callerKey(ann)), ["read", "write"]);
 		await as(owner, async (ctx) => {
-			const manage = withTicks(await ctx.get(Workspace, { workspace: home }), "managePeople")!;
-			await manage.takeOut({ party: ANN }, ctx);
+			const share = withTicks(await ctx.get(Workspace, { workspace: home }), "share")!;
+			await share.unsetRole({ party: ANN() }, ctx);
 		});
 		assert.equal(await ticksOf(home, notebook, callerKey(ann)), undefined);
 	});
 
+	it("gives Ann a role on the notebook alone", async () => {
+		await as(owner, async (ctx) => {
+			const share = withTicks(await ctx.get(Workspace, { workspace: home }), "share")!;
+			await share.setRole({ party: ANN(), role: "viewer", thing: notebook }, ctx);
+		});
+		assert.deepEqual(await ticksOf(home, notebook, callerKey(ann)), ["read"]);
+	});
+
 	it("invites by a link whose secret is only in its fragment", async () => {
 		const { url } = await as(owner, async (ctx) => {
-			const manage = withTicks(await ctx.get(Workspace, { workspace: home }), "managePeople")!;
-			return manage.invite({ note: "for Bo", role: "member", uses: "one" }, ctx);
+			const share = withTicks(await ctx.get(Workspace, { workspace: home }), "share")!;
+			return share.invite({ note: "for Bo", role: "editor", uses: 1 }, ctx);
 		});
 		assert.match(url, /^\/_p4\/sign-in\/invite\/#.+/);
 	});
 });
 
-describe("ticks", () => {
-	it("gives the agents Write on the notebook, and takes it back", async () => {
-		const setWrite = (value: "given" | "none") =>
-			as(owner, async (ctx) => {
-				const ticks = withTicks(await ctx.get(Workspace, { workspace: home }), "manageTicks")!;
-				await ticks.setTick({ thing: notebook, party: { kind: "agents" }, tick: "write", value }, ctx);
-			});
-		await setWrite("given");
-		assert.deepEqual(await ticksOf(session, notebook, agents), ["read", "write"]);
-		await setWrite("none");
-		assert.deepEqual(await ticksOf(session, notebook, agents), ["read"]);
-	});
-});
-
-describe("link, unlink and move", () => {
+describe("move, remove and archive", () => {
 	let work: WorkspaceId;
 	beforeEach(async () => {
 		work = await asServer(async (ctx) => {
@@ -146,27 +142,17 @@ describe("link, unlink and move", () => {
 		});
 	});
 
-	it("links a thing from above here too, then unlinks that link", async () => {
-		const unlinked = await as(owner, async (ctx) => {
-			const link = withTicks(await ctx.get(Workspace, { workspace: work }), "link")!;
-			await link.linkThing({ thing: notebook }, ctx); // linked in Home, above: now here too
-			return link.unlinkThing({ thing: notebook }, ctx); // Home's link stays: only this one goes
-		});
-		assert.deepEqual(unlinked, { kind: "removed" });
-		assert.deepEqual(await ticksOf(home, notebook, callerKey(owner)), ["read", "write"]);
-	});
-
-	it("moves a thing below in one commit, and deletes it with its last link", async () => {
+	it("moves a thing below in one commit, and deletes it", async () => {
 		const { thing: list } = await as(owner, async (ctx) => {
 			const make = withTicks(await ctx.get(Workspace, { workspace: home }), "make")!;
 			return make.makeThing({ kind: NotesKind.name, name: "To do", input: {} }, ctx);
 		});
-		const unlinked = await as(owner, async (ctx) => {
-			const link = withTicks(await ctx.get(Workspace, { workspace: work }), "link")!;
-			await link.moveThing({ thing: list, from: home }, ctx); // gone from Home, linked in Work
-			return link.unlinkThing({ thing: list }, ctx); // its last link: the thing is deleted
+		await as(owner, async (ctx) => {
+			const move = withTicks(await ctx.get(Workspace, { workspace: work }), "move")!; // Move here and at `from`
+			await move.moveThing({ thing: list, from: home }, ctx); // gone from Home, living in Work
+			await move.removeThing({ thing: list }, ctx); // removing is deleting: every thing lives in one place
 		});
-		assert.deepEqual(unlinked, { kind: "deleted" });
+		assert.equal(await ticksOf(work, list, callerKey(owner)), undefined);
 	});
 
 	it("moves Work under another workspace, after a report of what stops coming down", async () => {
@@ -177,11 +163,11 @@ describe("link, unlink and move", () => {
 			return (await makeWorkspace(things, Plain, { workspace: pi, name: "Away", input: {}, by }, ctx)).workspace;
 		});
 		const parent = await as(owner, async (ctx) => {
-			const link = withTicks(await ctx.get(Workspace, { workspace: home }), "link")!; // Link on the parent, and at `to`
-			const report = await link.moveReport({ workspace: work, to: away }, ctx); // nothing written
+			const move = withTicks(await ctx.get(Workspace, { workspace: home }), "move")!; // Move on the parent, and at `to`
+			const report = await move.moveReport({ workspace: work, to: away }, ctx); // nothing written
 			// What comes down from Home now and won't below Away: the notebook and the model provider.
 			assert.deepEqual(report.things.map(({ name }) => name).sort(), ["Faux", "Groceries"]);
-			await link.moveWorkspace({ workspace: work, to: away }, ctx); // one commit, with everything below it
+			await move.moveWorkspace({ workspace: work, to: away }, ctx); // one commit, with everything below it
 			const info = (await ctx.get(Workspace, { workspace: work })).info.value;
 			return info.present ? info.parent : undefined;
 		});
@@ -191,8 +177,8 @@ describe("link, unlink and move", () => {
 	it("archives Work with everything in it, and restores it", async () => {
 		const archive = (archived: boolean) =>
 			as(owner, async (ctx) => {
-				const link = withTicks(await ctx.get(Workspace, { workspace: home }), "link")!; // Link on the parent
-				return link.archiveWorkspace({ workspace: work, archived }, ctx);
+				const move = withTicks(await ctx.get(Workspace, { workspace: home }), "move")!; // Move on the parent
+				return move.archiveWorkspace({ workspace: work, archived }, ctx);
 			});
 		const archivedNow = () =>
 			asServer(
@@ -208,8 +194,9 @@ describe("link, unlink and move", () => {
 describe("a session", () => {
 	it("takes Ann's input and answers; she reads the answer in its transcript", async () => {
 		await as(owner, async (ctx) => {
-			const manage = withTicks(await ctx.get(Workspace, { workspace: home }), "managePeople")!;
-			await manage.putIn({ party: { kind: "person", person: ann.person } }, ctx); // Ann gets Send there by default
+			const share = withTicks(await ctx.get(Workspace, { workspace: home }), "share")!;
+			// A Participant sends to the agents in the sessions there.
+			await share.setRole({ party: { kind: "person", person: ann.person }, role: "participant" }, ctx);
 		});
 		const answer = await as(ann, async (ctx) => {
 			const feed = await ctx.get(AgentConversation, { session, conversation: MAIN_CONVERSATION });
@@ -244,7 +231,7 @@ describe("a secret", () => {
 			const vault = (await ctx.get(OneThing, { kind: FileVaultKind.name })).thing;
 			await until(vault, (id) => id !== "", within("the file vault", ctx));
 			const secrets = await ctx.get(Secrets, {});
-			const { token } = await secrets.put({ thing: notebook, value: new TextEncoder().encode("sk-123") }, ctx);
+			const token = await secrets.put({ thing: notebook, value: new TextEncoder().encode("sk-123") }, ctx);
 			// Keep `token` in your plugin's store, never the value; read it back only for as long as the callback runs.
 			const value = await withSecret(
 				secrets,

@@ -54,8 +54,9 @@ the Plugins tab and `server.plugins` name each by its folder's path there (`poll
 replaced by a root of links, one per kept folder, each a repository of its own (the built-ins' `package.json` stays
 behind: they have no dependencies), and relative imports between them resolve as in `apps/p4/plugins/`.
 
-**People in a test.** On `testServer` or `openPage`, `person(server, { name, in? }, ctx)` (`/v1/testing`) makes a
-person, put into each workspace of `in` as the owner would by hand, and `owner(server, ctx)` names the machine's owner;
+**People in a test.** On `testServer` or `openPage`, `person(server, { name, in?, role? }, ctx)` (`/v1/testing`) makes
+a person, given `role` (Editor by default) in each workspace of `in` as the owner would by hand, and
+`owner(server, ctx)` names the machine's owner;
 both answer the principal a client, a token or a page signs in as (`openPage({ as: owner, … })`). `kindServer` makes
 its own (`n.person`). A built-in's test reaches the internal `ThingsStore` only for more than people (ticks, invites,
 removals).
@@ -65,7 +66,7 @@ removals).
 | Helper | Where | What |
 | --- | --- | --- |
 | `until(member, done, ctx)` | `/v1` | waits until a watchable passes `done` (not after a call on the same reference) |
-| `person(server, { name, in? }, ctx)`, `owner(server, ctx)` | `/v1/testing` | a new person put into `in`'s workspaces; the machine's owner (`test/test-people.test.ts`) |
+| `person(server, { name, in?, role? }, ctx)`, `owner(server, ctx)` | `/v1/testing` | a new person given `role` (Editor by default) in `in`'s workspaces; the machine's owner (`test/test-people.test.ts`) |
 | `ids.workspace("w1")`, `ids.session`, `ids.thing("t1")`, `ids.thing("n1", NotesKind)`, `ids.person`, `ids.group`, `ids.kind`, `ids.epochMs`, `ids.view`, `ids.folder`, `ids.conversation`, `ids.model`, `ids.entry`, `ids.plugin` (a declared plugin name), `ids.pluginPath` (Chord's name of a plugin), `ids.signIn` | `/v1/testing` | a test's ids, typed as the code's (types only: each answers its text; `test/ids.test.ts`) |
 | `within("what", ctx)`, `eventually(probe, done)`, `collected(refs)` | `test/until.ts` | names a wait; polls what no watchable shows; GC check |
 | `person`, `workspace`, `thingIn`, `tick`, `holding`, `granted`, `holders`, `count`, `reload`, `giving` | `plugins/things/test/kind-server.ts:46-87` | a kind's setup, each with its doc comment |
@@ -129,31 +130,36 @@ plugin makes its ids where they come in (the page's address, a command's text), 
 ## A kind's tests
 
 ```ts
-// plugins/notes/test/server.test.ts:50-54, :207-212
+// plugins/notes/test/server.test.ts:50-54, :183-195
 beforeEach(async () => {
 	n = await kindServer({ name: NOTES, root: ROOT, server: notesServer }, NotesKind, context);
 });
 
 afterEach(() => n.close());
 
-		const ann = await n.person("Ann");
+		const leo = await n.person("Leo");
 		const notebook = await n.thingIn(n.pi);
-		await n.holding(ann, n.pi, notebook, async (notes, ctx) => {
-			await notes.add!({ text: "first" }, ctx);
-			await n.tick(n.pi, notebook, { kind: "person", person: ann.person }, "write", false);
-			await until(notes.state, (state) => state.kind === "live" && notes.add === undefined, within("a reader", ctx));
+		await n.holding(leo, n.pi, notebook, async (notes, ctx) => {
+			assert.notEqual(notes.list, undefined);
+			await n.role(n.pi, notebook, { kind: "person", person: leo.person }, "none");
+			await until(
+				notes.state,
+				(state) => state.kind === "failed" && state.cause.kind === "denied",
+				within("Leo denied", ctx),
+			);
 ```
 
 - **Who gets what** (rule 4): `n.granted(principal, where, thing)`; hidden in a workspace or taken out: denied, live.
 - **Making:** `n.thingIn` and `n.things.make({ by })` make as server code and trust `by`. To test who may make, hold
   `Workspace` as that person: `n.host.root(async (ctx) => (await ctx.get(Workspace, { workspace })).makeThing, context,
-  { principal })`. Without a Make tick `makeThing` is `undefined`; a kind its `makes` doesn't offer is refused
-  `forbidden` with the key `mayNotMake` (`plugins/things/test/make.test.ts:156-182`).
+  { principal })`. While `makes` offers the caller nothing `makeThing` is `undefined`; a kind below its `make` rung
+  is refused `forbidden` naming the rung (`makeNeedsEditor`), one with no `make` with `mayNotMake`
+  (`plugins/things/test/make.test.ts:170-210`).
 - **Reload** (rule 5): `n.reload()` while held; end to end, `kindE2E`'s `reload` (a real edit and apply).
-- **The harness part:** `n.giving({ session, workspace }, things, fn)` builds the part once, from real references
+- **A shaping part:** `n.giving({ session, workspace }, things, fn)` builds the part once, from real references
   held as the session's worker; run tools with `runTool`. A regrant doesn't build it again: call `giving` again to
   assert the tools it offers then. For a tool offered and then taken back, wait on `fn`'s third argument (`held[i].ref`)
-  until the member is gone, then call (`plugins/notes/test/worker.test.ts:147-159`). A prompt section: call its
+  until the member is gone, then call. A prompt section: call its
   `render` ([harness.md](harness.md)). In a real conversation with code mode: `giving`, then `extensionOf`
   (`harness/agent-parts.ts`) in Durable (`plugins/harness/test/codemode.test.ts:652-723`;
   its helpers `durableWith`, `askDurable`, `scriptResult` are private to that file: copy them). `harnessWorld` covers
@@ -161,24 +167,31 @@ afterEach(() => n.close());
   so a section that reads a reference's values can't render there.
 - **The part with an agent** (any plugin): `testHarness(t, { plugins: [ROOT] }, ctx)` on `testServer({ plugins: [ROOT,
   TEST_MODEL_PROVIDER] })`; `ROOT` a plugin's folder or a repository of several (every plugin of it the server loads, at
-  the start, a reload and a restart). The agent works in `h.workspace`, a plain workspace below Pi made for it: not a
-  session workspace, so no session row exists and the server starts no worker of its own. Its session id is that
-  workspace's, as a session's is, because the sessions plugin's holding holds the agent's things where the session's id
-  names its workspace; `src/api/v1/test-harness.ts` is the one place a plain workspace's id becomes a session's
-  (`sessionOf`). A thing made there is held by its kind's `defaultTicks.agents` a moment after the make: `await
-  h.held(thing, until, ctx)` waits for its held entry (`until` reads it: `(held) => !held.granted.has("write")` after a
-  withhold). Then `h.respond([...])` with pi-ai's faux steps (`fauxToolCall("codemode", { code })` runs a script; a
-  direct tool is the model's own tool call) and `h.ask(text, ctx)` (the settled submission's record). `h.results()` and
-  `h.sections()` read the main conversation's latest request as the model received it (after the plugins'
-  `beforeRequest` hooks): its tool results, its prompt sections as sent (`<key>…</key>`). A grant changed on the server
-  reruns the part. `h.restart` stops the worker and starts the next on its store (Durable resumes; a restart asked while
-  one runs joins it); `ask` sends under a fresh request id and waits on the current worker, so for work under way across
-  a restart submit with `(await h.harness(ctx)).submit(...)` and wait in the next worker (`durable.submission(id,
-  ctx)`). After an edit, `t.apply`, then `h.reload` ships the new worker facet. `close` is for good: a restart after it
-  is refused, and it waits for a restart under way. A failed or cancelled `testHarness` leaves no worker and no
-  directory. Teardown closes the harness, then the server in a `finally` (`docs/recipes/rc-tally/test/harness.test.ts`,
-  `test/test-harness.test.ts`). The settings are a fixture with no location: a part needing an environment (`env`) isn't
-  covered.
+  the start, a reload and a restart). The agent works in `h.workspace`, a real session made for it right below Pi (its
+  workspace, its agent thing, its own agents Editor there, from the session kind's make), so the holding holds the
+  session's objects (`here`, `agent`) as in production; the server starts no worker of its own for it (nothing routes to
+  it but the fixture's own linked worker). A shaping kind's thing made there is held through the agents' role a moment
+  after the make: `await h.held(thing, until, ctx)` waits for its held entry (`until` reads it: `(held) =>
+  !held.granted.has("write")` after a role change). An acting kind's thing (a notebook, a tally) is never held: use it
+  at once, `h.held` would wait until its deadline. Then `h.respond([...])` with pi-ai's faux steps
+  (`fauxToolCall("codemode", { code })` runs a script; a direct tool is the model's own tool call) and `h.ask(text,
+  ctx)` (the settled submission's record). `h.results()` and `h.sections()` read the main conversation's latest request
+  as the model received it (after the plugins' `beforeRequest` hooks): its tool results, its prompt sections as sent
+  (`<key>…</key>`). A grant changed on the server reruns the part. `h.restart` stops the worker and starts the next on
+  its store (Durable resumes; a restart asked while one runs joins it); `ask` sends under a fresh request id and waits
+  on the current worker, so for work under way across a restart submit with `(await h.harness(ctx)).submit(...)` and
+  wait in the next worker (`durable.submission(id, ctx)`). After an edit, `t.apply`, then `h.reload` ships the new
+  worker facet. `close` is for good: a restart after it is refused, and it waits for a restart under way. A failed or
+  cancelled `testHarness` leaves no worker and no directory. Teardown closes the harness, then the server in a `finally`
+  (`docs/recipes/rc-tally/test/harness.test.ts`, `test/test-harness.test.ts`). The settings are a fixture with no
+  location: a part needing an environment (`env`) isn't covered.
+- **A kind's agent tools (acting):** through `testHarness` and a script, as the model calls them: the tool's answer as
+  the script returns it, a refusal as its error's line (`plugins/notes/test/worker.test.ts`,
+  `plugins/sessions/test/tools.test.ts`). Run calls a script makes at once (`Promise.all`) when a tool changes part of a
+  thing: both changes must hold. A fault in the middle of a call (a read failing before the write, a Stop during a wait)
+  runs the tool's declaration on stubbed session objects and a stubbed call scope, the harness's and Durable's halves
+  left to their own tests (`plugins/tools/test/agent-tools.test.ts`, "faults mid-call"). Every tool behind code mode is
+  pinned by name in `test/agent-tool-names.test.ts`: a new kind tool adds its name there.
 - **Plans:** `assertPlans` checks that every statement reads its own table by the named index (a search, or an
   ordered walk: `SCAN t USING INDEX`) or by the key, never sorts in a temporary B-tree, and finds joined rows by key.
   The shape: `recorded(/<store>:/)`, `openStore(sqliteBackend(new NodeSqliteDatabase(recording.database)))`,
@@ -195,6 +208,16 @@ afterEach(() => n.close());
   visible and on top), `type(selector, text)` (inserts text, no key events), `settled`, `evaluate`, `back`/`history()`;
   it keeps `console`, `errors`. `back` returns before the navigation lands: wait with `at`. A `wait` expression
   that throws counts as "not yet".
+- **One Chromium per test process** (ERNDL-1587): each `Browser` (an `openPage`'s too) is a page in a browser context
+  and window of its own in the process's Chromium, so cookies, storage, cache and permissions are the page's alone, and
+  each page emulates focus. The Chromium starts at the first page, again once it died, and closes when the file's tests
+  end; outside the test runner (a bench, a script), when its last page closed. A process killed with SIGKILL leaves its
+  profile (`p4-browser-*`) behind: no hook runs then. A DevTools call that acts on the whole browser names the page's
+  context, `browser.context`: `Browser.grantPermissions` takes it as `browserContextId` (without one the grant goes to
+  Chromium's default context), and `Target.getTargets` lists every page of the process (filter by `browserContextId`,
+  `plugins/chrome/test/chrome-page.ts` `openPages`). The clipboard is Chromium's, shared by every page of the process:
+  a test that reads it checks for text only it wrote (a look's own, `plugins/transcript/test/transcript-view.test.ts`
+  "Copy on an answer").
 - **Every look:** `PHONE`, `DESKTOP`, light and dark; each case ends with `page.browser.errors` and
   `page.server.errors` empty. `onEveryPage` runs a component on its probe without the chrome;
   an app loops over `LOOKS` (`page-world.ts:387`) with `openPage`.
@@ -272,9 +295,10 @@ await browser.click("[data-tab-close]");
 
 ## Reference code
 
-- A kind: `plugins/notes/test/server.test.ts:41-45` (setup), `:196-212` (a live regrant), `:389-409` (holders across
-  a reload), `:489-519` (counted work), `:521-531` (GC); the harness part `plugins/notes/test/worker.test.ts:29-121`;
-  end to end with an edit and an apply `plugins/notes/test/e2e.test.ts:30-71`.
+- A kind: `plugins/notes/test/server.test.ts:41-45` (setup), `:196-212` (a live regrant), `:389-409` (holders across a
+  reload), `:489-519` (counted work), `:521-531` (GC); a shaping part `plugins/environments/test/worker.test.ts`
+  (`giving`); a kind's agent tools `plugins/notes/test/worker.test.ts` (scripts through `testHarness`); end to end with
+  an edit and an apply `plugins/notes/test/e2e.test.ts:30-71`.
 - A facet alone: `plugins/runner/test/worker.test.ts:51-77` (`testPlugin`, mocked timers).
 - Pages: a plugin's own view, `plugins/sessions/test/web.test.ts` (`:104-145`: the frame gate holds a save);
   `plugins/chrome/test/history-moves.test.ts:21-118` (exact history calls), `plugins/chrome/test/breadcrumb.test.ts:74-101`
@@ -283,7 +307,7 @@ await browser.click("[data-tab-close]");
 - Helpers: `test/until.ts`, `test/mutate.ts:119-165`, `plugins/things/test/kind-server.ts:93-209`,
   `plugins/things/test/page-world.ts:82-123`, `:255-330`, `:399-470`, `plugins/things/test/plans.ts`,
   `plugins/transcript/test/page-tools.ts:14-48` (`COUNT_RENDERS`, renders counted through React's DevTools hook),
-  `src/api/v1/browser.ts:284-299`.
+  `src/api/v1/browser.ts` (`click`).
 
 ## Don't copy
 

@@ -1,4 +1,4 @@
-// The picker as the components show it (Who is here's Add, Who may's Add a party, Invite's group): a search field
+// The picker as the components show it (Share's Add people, Invite's group, a group's Add member): a search field
 // bounded by the query's wire bound (`QUERY_MAX`, so a paste never makes a call the host refuses), its rows a button
 // each, a failed list's reason. Persons and groups come whole and are filtered on the page as typed (the server's word
 // rule, `matchesWords`), sorted by name: no request per keystroke. The sessions' agents are read a page at a time
@@ -6,7 +6,14 @@
 
 import { Button, Field, Input, Stack } from "@earendil-works/elanor-react";
 import { type PickerRow, QUERY_MAX, type WorkspaceId } from "@earendil-works/p4/v1";
-import { compareNames, matchesWords, useAgentsPicker, usePicker, type WholeHold } from "@earendil-works/p4/v1/web";
+import {
+	compareNames,
+	matchesWords,
+	useAgentsPicker,
+	useNarrowViewport,
+	usePicker,
+	type WholeHold,
+} from "@earendil-works/p4/v1/web";
 import { type ReactNode, useMemo, useState } from "react";
 import { useDebounced } from "./debounced.ts";
 import { FoldedRows } from "./folded-rows.tsx";
@@ -35,11 +42,13 @@ export function PartyPicker({
 }) {
 	const [query, setQuery] = useState("");
 	const partyLabel = usePartyLabel();
+	const narrow = useNarrowViewport();
 	const render = (row: PickerRow) => (
 		<li className={styles.row} key={row.partyKey}>
 			<Button
+				className={narrow ? styles.touch : undefined}
 				data-things-pick={row.partyKey}
-				density="compact"
+				density={narrow ? undefined : "compact"}
 				disabled={disabled}
 				hierarchy="tertiary"
 				onClick={() => onPick(row)}

@@ -51,7 +51,7 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 		(listener) => model.live.subscribe("busy", listener),
 		() => model.live.get("busy"),
 	);
-	// The session's own agent thing: its kind's last row, linked right here (rows come nearest last). `useHeld`, not
+	// The session's own agent thing: its kind's last row, living right here (rows come nearest last). `useHeld`, not
 	// `useThing`: the thing's id is known only once the row is there (until ERNDL-1484 makes it the session's id:
 	// `useThing(AgentKind, session, session)`).
 	const listed = useThings(session, { kind: AgentKind });

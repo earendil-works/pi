@@ -20,6 +20,7 @@ import {
 	hostKind,
 	type KindShape,
 	local,
+	type MessageData,
 	type Messages,
 	type obj,
 	remote,
@@ -44,9 +45,10 @@ import {
 	type ViewIds,
 } from "../../../plugins/things/kind.ts";
 import { defineMark, type Mark, type MarkOptions, type MarkValue } from "../../../plugins/things/marks.ts";
+import { type PluginRole, pluginRole } from "../../../plugins/things/rungs.ts";
 import { defineSelection, type Selection, type SelectionDefinition } from "../../../plugins/things/selection-spec.ts";
 import { defineWorkspace, type WorkspaceDeclaration, type WorkspaceKind } from "../../../plugins/things/workspace.ts";
-import { type PluginName, VIEW_ID_PATTERN } from "./ids.ts";
+import { type PluginName, VIEW_ID_PATTERN, type ViewId } from "./ids.ts";
 
 /** Chord's params of a contract (any host kind's params). */
 type Params = NonNullable<KindShape["~params"]>;
@@ -79,7 +81,7 @@ export type Plugin<P extends string> = {
 		declaration: Declaration<`${P}.${S}`, V, St, M, E, T, I, F, W>,
 	): ThingKind<MergedContract<`${P}.${S}`, V, St, M, E, T, F>, Static<I>, F, W>;
 	/** A workspace kind (target §8). */
-	workspace<const I extends Schema, const W extends readonly string[] = readonly []>(
+	workspace<const I extends Schema, const W extends readonly ViewId[] = readonly []>(
 		short: string,
 		declaration: WorkspaceDeclaration<I, W>,
 	): WorkspaceKind<Static<I>, W>;
@@ -150,10 +152,15 @@ export type Plugin<P extends string> = {
 	/** An app's id (target §21). */
 	app<const S extends string>(short: S): Brand<`${P}.${S}`, "view">;
 	/**
-	 * A kind's name (a `KindName`) where its token can't be named yet: a workspace kind's `madeIn` naming a sibling that
-	 * names it back.
+	 * A kind's name (a `KindName`) where no token names it: the name the things layer keeps the `Workspace` contract's
+	 * own rows under (`p4.things.workspace`).
 	 */
 	kindName<const S extends string>(short: S): Brand<`${P}.${S}`, "kind">;
+	/**
+	 * A plugin role (target §11): an extra on a role row, read only by the kinds naming it in a tick's `atLeast`; its
+	 * label is what Share shows.
+	 */
+	role<const S extends string>(short: S, options: { readonly label: MessageData }): PluginRole<`${P}.${S}`>;
 	/** An HTTP route's path, `/x/<plugin>/<path>` (`path` without a leading `/`). */
 	route(path: string): string;
 	/** A Durable entry kind: `defineEntry<D>`. */
@@ -201,6 +208,7 @@ export function plugin<const P extends string>(name: P): Plugin<P> {
 		app: (short) => viewIdOf(name, id(short)) as Brand<`${P}.${typeof short}`, "view">,
 		// A kind's name is made here too, as `thing` and `workspace` make theirs.
 		kindName: (short) => id(short) as Brand<`${P}.${typeof short}`, "kind">,
+		role: (short, { label }) => pluginRole(id(short), label),
 		route: (path) => `/x/${name}/${path}`,
 		entry: (short) => defineEntry(id(short)),
 	};
@@ -241,28 +249,34 @@ function viewIdOf(name: string, id: string): string {
 }
 
 /**
- * Whether `part` follows the grammar of every part of a plugin's name and of every short name it makes: kebab case, lowercase letters and digits
- * in words joined by single `-`. An agent sees a kind's name as a JS identifier, `.` written `__` and `-` written `_`
+ * Whether `part` follows the grammar of every part of a plugin's name and of every short name it makes: kebab case,
+ * lowercase letters and digits in words joined by single `-`, starting with a letter (a name starting with a digit
+ * makes no JS identifier in code mode). An agent sees a kind's name as a JS identifier, `.` written `__` and `-` written `_`
  * (`p4.environments.this-device` as `p4__environments__this_device`): reversible only when no name holds `_` or `--`.
  */
 function kebab(part: string): boolean {
 	// A function, not a constant: the things layer calls `plugin()` while this module is still loading.
-	return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(part);
+	return /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(part);
 }
 
-/** Throws unless `name` is a plugin name (dot-separated kebab-case parts: `acme.polls`), and not the base's `p4`. */
+/**
+ * Throws unless `name` is a plugin name (dot-separated kebab-case parts, each starting with a letter: `acme.polls`), and
+ * not the base's `p4`.
+ */
 function checkName(name: string): void {
 	// Declaration policy: JavaScript callers reach this check.
 	if (typeof name !== "string" || !name.split(".").every(kebab))
-		throw new Error(`plugin ${JSON.stringify(name)}: expected dot-separated kebab-case names (acme.polls, my-app)`);
+		throw new Error(
+			`plugin ${JSON.stringify(name)}: expected dot-separated kebab-case names starting with a letter (acme.polls, my-app)`,
+		);
 	if (name === "p4") throw new Error(`plugin "${name}": p4's names are the base's`);
 }
 
-/** Throws unless `short` is a short name: kebab case (no `.`, `_`, `--`, `/` or `@`). */
+/** Throws unless `short` is a short name: kebab case starting with a letter (no `.`, `_`, `--`, `/` or `@`). */
 function checkShort(name: string, short: string): void {
 	// Declaration policy: JavaScript callers reach this check.
 	if (typeof short !== "string" || !kebab(short))
 		throw new Error(
-			`plugin "${name}": ${JSON.stringify(short)} is no short name (kebab case: words of [a-z0-9] joined by -)`,
+			`plugin "${name}": ${JSON.stringify(short)} is no short name (kebab case: words of [a-z0-9] joined by -, starting with a letter)`,
 		);
 }

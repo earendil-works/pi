@@ -6,9 +6,9 @@ import { codingBoxPlugin } from "./plugin.ts";
 
 /** A box: a machine kind of this test plugin. */
 export const CodingBox = codingBoxPlugin.thing("box", {
+	make: { atLeast: "editor", for: "people" },
 	implements: MachineV1,
 	version: 1,
-	makers: "people",
 	ticks: {},
 	input: obj({}),
 });

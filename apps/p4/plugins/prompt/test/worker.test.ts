@@ -2,9 +2,9 @@
 // session's worker on a server with the things plugin, `kindServer`): one prompt section, the preface and then each
 // thing's text tagged with its id and name (escaped), in held order (nearest last); no tools and no namespace; none
 // held, no section; a thing with an empty text left out, and none left, the section renders nothing; a text set or a
-// thing renamed since the part was given changes what the same section renders; Read withheld from the agents, the
-// section given keeps the thing's last text (a reference keeps its last state) and the part given again without it
-// leaves it out.
+// thing renamed since the part was given changes what the same section renders; the agents taken out of a thing (a
+// None row on it), the section given keeps the thing's last text (a reference keeps its last state) and the part given
+// again without it leaves it out. Instructions are one per place, so several come from several places on the path.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -19,7 +19,7 @@ import {
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { HarnessPart, HeldThing, PromptSection } from "@earendil-works/p4/v1/worker";
 import { within } from "../../../test/until.ts";
-import { type KindServer, kindServer, refused } from "../../things/test/kind-server.ts";
+import { BY, type KindServer, kindServer, refused } from "../../things/test/kind-server.ts";
 import { ThingHarnessParts } from "../../things/thing-harness.ts";
 import { AgentsFilesKind, type InstructionsId, InstructionsKind } from "../contract.ts";
 import promptServer from "../server.ts";
@@ -40,11 +40,15 @@ beforeEach(async () => {
 
 afterEach(() => n.close());
 
-/** Runs `fn` with s1's agent holding instructions `things` there: the part given for them, and the held things. */
+/**
+ * Runs `fn` with s1's agent holding instructions `things` at `workspace` (s1 by default): the part given for them, and
+ * the held things.
+ */
 const giving = <T>(
 	things: readonly InstructionsId[],
 	fn: (part: HarnessPart, ctx: Ctx<P4Principal>, held: readonly HeldThing<typeof InstructionsKind>[]) => Promise<T>,
-) => n.giving({ session: S1, workspace: s1 }, things, fn);
+	workspace: WorkspaceId = s1,
+) => n.giving({ session: S1, workspace }, things, fn);
 
 /** The part's sections, as a list (`Array.isArray` narrows a readonly array to `any[]`, so the single one is cast). */
 const sections = (part: HarnessPart): readonly PromptSection[] =>
@@ -61,29 +65,39 @@ describe("the instructions kind's harness part", () => {
 			[AgentsFilesKind.name, InstructionsKind.name],
 		);
 		await giving([], async (part) => {
-			assert.deepEqual([part.tools, part.namespace, sections(part)], [undefined, undefined, []]);
+			assert.deepEqual([part.tools, part.description, sections(part)], [undefined, undefined, []]);
 		});
 	});
 
 	it("puts all instructions in one prompt section, nearest last, skipping empty ones", async () => {
-		const base = await n.thingIn(s1, "Base instructions", { text: "Run the tests first." });
+		// One per place: Pi's, s1's and those of a workspace below s1, where s1's agents are Editors too (s1 stands in
+		// for a session: a plain workspace where its agents are Editors).
+		const inner = await n.things.makeWorkspace(
+			{ kind: ids.kind("p4.things.plain"), workspace: s1, name: "Inner", input: {}, by: BY },
+			context,
+		);
+		const base = await n.thingIn(n.pi, "Base instructions", { text: "Run the tests first." });
 		const empty = await n.thingIn(s1, "Empty");
-		const rules = await n.thingIn(s1, 'Rules "A" & <B>', { text: "Use pnpm." });
-		await giving([base, empty, rules], async (part) => {
-			const all = sections(part);
-			assert.deepEqual(
-				all.map(({ key }) => key),
-				["workspace_instructions"],
-			);
-			assert.equal(
-				await render(all[0]),
-				[
-					"Project specific instructions:",
-					`<instructions id="${base}" name="Base instructions">\nRun the tests first.\n</instructions>`,
-					`<instructions id="${rules}" name="Rules &quot;A&quot; &amp; &lt;B&gt;">\nUse pnpm.\n</instructions>`,
-				].join("\n\n"),
-			);
-		});
+		const rules = await n.thingIn(inner, 'Rules "A" & <B>', { text: "Use pnpm." });
+		await giving(
+			[base, empty, rules],
+			async (part) => {
+				const all = sections(part);
+				assert.deepEqual(
+					all.map(({ key }) => key),
+					["workspace_instructions"],
+				);
+				assert.equal(
+					await render(all[0]),
+					[
+						"Project specific instructions:",
+						`<instructions id="${base}" name="Base instructions">\nRun the tests first.\n</instructions>`,
+						`<instructions id="${rules}" name="Rules &quot;A&quot; &amp; &lt;B&gt;">\nUse pnpm.\n</instructions>`,
+					].join("\n\n"),
+				);
+			},
+			inner,
+		);
 	});
 
 	it("with every text empty there is no section", async () => {
@@ -96,7 +110,6 @@ describe("the instructions kind's harness part", () => {
 	it("an edited text shows up in the next request", async () => {
 		const ann = await n.person("Ann", s1);
 		const rules = await n.thingIn(s1, "Rules");
-		await n.tick(s1, rules, { kind: "person", person: ann.person }, "edit", true);
 		await giving([rules], async (part, ctx, held) => {
 			const [section] = sections(part);
 			await n.holding(ann, s1, rules, (anns, annCtx) => anns.set!({ text: "Use pnpm." }, annCtx));
@@ -116,11 +129,12 @@ describe("the instructions kind's harness part", () => {
 	});
 
 	it("instructions the agent may no longer read drop out once the harness updates", async () => {
-		const base = await n.thingIn(s1, "Base", { text: "Run the tests first." });
+		const base = await n.thingIn(n.pi, "Base", { text: "Run the tests first." });
 		const rules = await n.thingIn(s1, "Rules", { text: "Use pnpm." });
 		await giving([base, rules], async (part, ctx, held) => {
 			const [section] = sections(part);
-			await n.tick(s1, rules, { kind: "agents" }, "read", false);
+			// The agents taken out of this one thing: a None row on it.
+			await n.role(s1, rules, { kind: "agent", session: S1 }, "none");
 			await until(held[1]!.ref.state, (state) => state.kind === "failed", within("the agent denied", ctx));
 			assert.match(String(await render(section)), /Run the tests first\.[\s\S]*Use pnpm\./, "its last text");
 		});

@@ -7,11 +7,11 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, sessionOf, ThisDevice, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, ThisDevice, until } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
+import { eventually } from "../../../test/until.ts";
 import { SessionDefaultsKind, SessionWorkspace } from "../../sessions/contract.ts";
-import { AgentStore } from "../../sessions/store.ts";
 import { adminPage, gone, press, shows } from "./admin-page.ts";
 
 /** The ids of the actions the open menu offers. */
@@ -64,12 +64,11 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(await page.browser.evaluate(OFFERED), [
 				"open",
 				"new",
-				"add",
 				"rename",
 				"move",
 				"archive",
 				"delete",
-				"whoMay",
+				"share",
 				"invite",
 				"makeGroup",
 			]);
@@ -78,13 +77,13 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 			await menuOf(page, `[data-admin-node='${world.pi}']`);
 			assert.deepEqual(
 				await page.browser.evaluate(OFFERED),
-				["open", "new", "add", "whoMay", "invite", "makeGroup"],
+				["open", "new", "rename", "share", "invite", "makeGroup"],
 				"Pi offers none of its parent's actions",
 			);
 		});
 	});
 
-	it("makes a thing with New, its tab opened once its row shows; Add existing opens on Link (desktop)", async () => {
+	it("makes a thing with New, its tab opened once its row shows (desktop)", async () => {
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
 			await page.open("/?app=p4.admin.app");
 			await menuOf(page, `[data-admin-node='${world.family}']`);
@@ -94,17 +93,15 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(`location.pathname.startsWith("/-/t.${world.family}.")`);
 			await shows(page, "[data-admin-tab-view='p4.notes.notes']");
 			await page.browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
-			await menuOf(page, `[data-admin-node='${world.family}']`);
-			await pick(page, "add");
-			await shows(page, "[data-things-link-choices]");
 		});
 	});
 
-	it("offers a member without ticks only what his presence gives (desktop)", async () => {
-		await adminPage("leo", { viewport: DESKTOP }, async (page, world) => {
+	it("offers a Viewer only what his presence gives (desktop)", async () => {
+		await adminPage("leo", { viewport: DESKTOP }, async (page, world, writes) => {
+			await writes.role({ kind: "person", person: world.person.leo }, "viewer", { workspace: world.coding });
 			await page.open("/?app=p4.admin.app");
 			await menuOf(page, `[data-admin-node='${world.coding}']`);
-			assert.deepEqual(await page.browser.evaluate(OFFERED), ["open", "whoMay"]);
+			assert.deepEqual(await page.browser.evaluate(OFFERED), ["open", "share"]);
 		});
 	});
 
@@ -142,33 +139,6 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("asks again with Delete when a Remove met the last link, and says what happened (desktop)", async () => {
-		await adminPage("anna", { viewport: DESKTOP }, async (page, world, writes) => {
-			await writes.store((store, ctx) => store.link({ workspace: world.coding, thing: world.recipes }, ctx));
-			await page.open("/?app=p4.admin.app");
-			await press(page, `[data-admin-toggle='${world.coding}']`);
-			const row = `[data-admin-things='${world.coding}'] [data-admin-thing='${world.recipes}']`;
-			await menuOf(page, row);
-			assert.deepEqual(
-				await page.browser.evaluate(OFFERED),
-				["open", "rename", "remove", "whoMay"],
-				"a thing linked twice offers Remove from here",
-			);
-			await pick(page, "remove");
-			await shows(page, "[data-admin-confirm]");
-			await writes.store((store, ctx) => store.unlink({ workspace: world.pi, thing: world.recipes }, ctx));
-			await press(page, "[data-admin-confirm-yes]");
-			await page.browser.wait(
-				`document.querySelector("[data-admin-confirm]")?.innerText.includes("This was its last place") === true`,
-			);
-			await press(page, "[data-admin-confirm-yes]");
-			await page.browser.wait(
-				`document.querySelector("[data-admin-notice]")?.textContent === "“Recipes” was deleted."`,
-			);
-			assert.ok(await gone(page, row));
-		});
-	});
-
 	it("opens a thing New made from a phone's child row in its tab, whichever level shows (phone)", async () => {
 		// Astra, ERNDL-1274 round 1, must 4.
 		await adminPage("anna", { viewport: PHONE }, async (page, world) => {
@@ -193,24 +163,28 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 				await press(page, `[data-admin-toggle='${crew}']`);
 				await shows(page, `[data-admin-things='${crew}'] [data-admin-lock]`);
 				await menuOf(page, `[data-admin-things='${crew}'] [data-admin-lock]`);
-				assert.deepEqual(await page.browser.evaluate(OFFERED), ["open", "rename", "whoMay"]);
+				assert.deepEqual(await page.browser.evaluate(OFFERED), ["open", "rename", "share"]);
 			},
 		);
 	});
 
-	it("calls Make group, Invite and Who may (desktop)", async () => {
+	it("calls Make group, Invite and Share (desktop)", async () => {
 		// Opus, ERNDL-1274 round 1, should 6: each action called, not only offered.
-		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
+		await adminPage("anna", { viewport: DESKTOP }, async (page, world, writes) => {
 			await page.open("/?app=p4.admin.app");
 			await menuOf(page, `[data-admin-node='${world.family}']`);
 			await pick(page, "makeGroup");
 			await saveName(page, "Cousins");
 			await page.browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
-			await press(page, `[data-admin-toggle='${world.family}']`);
-			await press(page, `[data-admin-fold='people.${world.family}']`);
-			await page.browser.wait(
-				`[...document.querySelectorAll("[data-admin-people='${world.family}'] [data-admin-party]")]
-					.some((p) => p.textContent === "Cousins")`,
+			// Made, managed by Family, with no role row yet (Share gives it one).
+			await eventually(
+				() =>
+					writes.store(async (store, ctx) =>
+						(await store.groups.all.page({}, 100, ctx)).items.filter(({ name }) => name === "Cousins"),
+					),
+				(groups) =>
+					groups.length === 1 &&
+					JSON.stringify(groups[0]!.managedBy) === JSON.stringify({ kind: "workspace", workspace: world.family }),
 			);
 			await menuOf(page, `[data-admin-node='${world.family}']`);
 			await pick(page, "invite");
@@ -218,7 +192,7 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 			await page.browser.back();
 			await page.browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
 			await menuOf(page, `[data-admin-node='${world.family}']`);
-			await pick(page, "whoMay");
+			await pick(page, "share");
 			await shows(page, "[data-things-manage='share']");
 		});
 	});
@@ -254,18 +228,16 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("offers Move to where the parent grants Link, though the node itself doesn't (desktop)", async () => {
-		await adminPage("leo", { viewport: DESKTOP }, async (page, world, writes) => {
-			const leo = { kind: "person", person: world.person.leo } as const;
-			await writes.tick(world.coding, "link", { party: leo, workspace: world.coding });
+	it("offers Move where the parent gives it (Leo an Editor of Coding), not to Coding itself (no Move in Pi) (desktop)", async () => {
+		await adminPage("leo", { viewport: DESKTOP }, async (page, world) => {
 			await page.open("/?app=p4.admin.app");
 			await press(page, `[data-admin-toggle='${world.coding}']`);
 			await menuOf(page, `[data-admin-node='${world.p3}']`);
-			assert.ok((await page.browser.evaluate<string[]>(OFFERED)).includes("move"), "Link in Coding moves p3");
+			assert.ok((await page.browser.evaluate<string[]>(OFFERED)).includes("move"), "Move in Coding moves p3");
 			await page.browser.evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
 			await page.browser.wait(`${OFFERED}.length === 0`);
 			await menuOf(page, `[data-admin-node='${world.coding}']`);
-			assert.ok(!(await page.browser.evaluate<string[]>(OFFERED)).includes("move"), "no Link in Pi: Coding stays");
+			assert.ok(!(await page.browser.evaluate<string[]>(OFFERED)).includes("move"), "no Move in Pi: Coding stays");
 		});
 	});
 
@@ -334,9 +306,6 @@ describe("Super Admin's Move to after the move", { skip: BROWSER_SKIP }, () => {
 			const dev = await page.server.host.get(OneThing, { kind: ThisDevice.name }, context);
 			const machine = await until(dev.thing, (id) => id !== "", context);
 			const session = await writes.workspace("S", w.coding, SessionWorkspace.name);
-			const agents = await page.server.host.get(AgentStore, {}, context);
-			const agent = (await agents.agents.ofSession.page({ session: sessionOf(session) }, 1, context)).items[0]!
-				.agentThing;
 			const defaults = { model: null, location: { machine, folder: "/target" }, shared: true, opensWith: null };
 			await writes.store((store, ctx) =>
 				store.make(
@@ -350,9 +319,7 @@ describe("Super Admin's Move to after the move", { skip: BROWSER_SKIP }, () => {
 					ctx,
 				),
 			);
-			const party = { kind: "person" as const, person: w.person.leo };
-			for (const at of [w.coding, w.family]) await writes.tick(at, "link", { workspace: at, party });
-			await writes.tick(agent, "configure", { workspace: session, party });
+			// Leo, an Editor of Coding and Family: Move at both ends, Configure on the session's agent.
 			await page.open("/?app=p4.admin.app");
 			await press(page, `[data-admin-toggle='${w.coding}']`);
 			await menuOf(page, `[data-admin-node='${session}']`);
@@ -360,8 +327,8 @@ describe("Super Admin's Move to after the move", { skip: BROWSER_SKIP }, () => {
 			await press(page, "[data-things-move-up]");
 			await press(page, `[data-things-move-destination='${w.family}']`);
 			await shows(page, '[data-things-move-option="followFolder"][data-checked]');
-			// Use on the machine withheld at Family after the offer: the step after the move is refused.
-			await writes.tick(machine, "use", { workspace: w.family, party, gives: false });
+			// The machine hidden at Family after the offer (no Use there): the step after the move is refused.
+			await writes.hide({ kind: "thing", thing: machine }, w.family);
 			await press(page, "[data-things-move-confirm]");
 			await page.browser.wait(`document.querySelector("[data-admin-node='${session}']") === null`);
 			const parent = await writes.store(

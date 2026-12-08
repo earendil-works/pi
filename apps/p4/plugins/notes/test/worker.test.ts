@@ -1,199 +1,264 @@
-// The notes kind's harness part (target §6, §24), as the worker facet contributes it to
-// `p4.things.harness-parts`, given the notebooks an agent holds (real references, held as the session's
-// worker on a server with the things plugin, `kindServer`): `notes__list` while it holds one, `notes__read` while one
-// gives Read (Write includes it, so a ✕ on Read alone takes nothing), `notes__write` while one gives Write, in the
-// namespace `notes`; `notes__list` names each notebook with its id and whether the agent may read and write it;
-// `notes__read` answers a page in the notebook's order, saying it, and asks to start over when the order changed since
-// its cursor; it reads now, so the agent's own reference keeps its pages; `notes__write` adds, edits, removes and sets
-// the order, refused where Write is not given (also when taken back after the tools were offered) and for an id that is
-// no notebook of the agent's.
+// The notes kind's tools (target §6, §24), run by a real session's agents on a faux model (`testHarness`): notes is
+// an acting kind, so nothing is held for it, and each tool opens its notebook for the call (`getThing`). `make` in
+// the session with a first note, the agents Admin of it; at a place where they have a role; refused where they have
+// none, and where their role is below the kind's `make`. `read` pages in the order; `add`, `edit`, `remove` and
+// `order` change it, as the agents. A notebook they may only read refuses a write with what they may do and the fix; a
+// role taken back between two calls refuses the second; an id of another kind is refused as unreachable. A mentioned
+// notebook expands to its first page of notes, one per line, and says what it left out; one at a place where the
+// agents have no role is unavailable: no id, no content.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
-	until,
+	type EpochMs,
+	type ExpandedMention,
+	MAIN_CONVERSATION,
+	type MentionTypeName,
+	NotesKind,
+	type Party,
+	Plain,
+	type Reference,
+	SessionDefaultsKind,
+	sessionOf,
+	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
-import type { HarnessPart, HeldThing } from "@earendil-works/p4/v1/worker";
-import { within } from "../../../test/until.ts";
-import { type KindServer, kindServer, runTool, toolNames } from "../../things/test/kind-server.ts";
-import { ThingHarnessParts } from "../../things/thing-harness.ts";
-import { type NotebookId, NotesKind } from "../contract.ts";
-import notesServer from "../server.ts";
+import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
+import {
+	owner as machineOwner,
+	TEST_MODEL_PROVIDER,
+	type TestHarness,
+	type TestServer,
+	testHarness,
+	testServer,
+} from "@earendil-works/p4/v1/testing";
+import { Expansion, fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import { ThingsStore } from "../../things/contract.server.ts";
+import type { Role } from "../../things/rungs.ts";
 
-/** The notes plugin's root. */
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
+/** The notes plugin's folder: its worker facet is the session's. */
+const NOTES = fileURLToPath(new URL("../", import.meta.url));
 
-/** The session's agent as a party: a tick withheld from it by name applies by every route (item 106). */
-const AGENT_PARTY = { kind: "agent", session: ids.session("s1") } as const;
+/** The mentions plugin: a notebook's mention expands on the session's worker. */
+const MENTIONS = fileURLToPath(new URL("../../mentions/", import.meta.url));
 
-let n: KindServer<typeof NotesKind>;
-let s1: WorkspaceId;
+let t: TestServer;
+let h: TestHarness;
+let store: Reference<typeof ThingsStore>;
+let pi: WorkspaceId;
+let by: { readonly kind: "person"; readonly person: Awaited<ReturnType<typeof machineOwner>>["person"] };
 
-beforeEach(async () => {
-	n = await kindServer({ name: "p4.notes", root: ROOT, server: notesServer }, NotesKind, context);
-	s1 = await n.workspace(ids.session("s1"));
+before(async () => {
+	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+	by = { kind: "person", person: (await machineOwner(t, context)).person };
+	h = await testHarness(t, { plugins: [NOTES, MENTIONS] }, context);
+	store = await t.host.get(ThingsStore, {}, context);
+	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 });
 
-afterEach(() => n.close());
+after(async () => {
+	try {
+		await h?.close(context);
+	} finally {
+		await t?.close(context);
+	}
+});
 
-/** Runs `fn` with s1's agent holding notebooks `things` there: the part given for them, and the held things. */
-const giving = <T>(
-	things: readonly NotebookId[],
-	fn: (part: HarnessPart, ctx: Ctx<P4Principal>, held: readonly HeldThing<typeof NotesKind>[]) => Promise<T>,
-) => n.giving({ session: ids.session("s1"), workspace: s1 }, things, fn);
+/** The session's agents as a party. */
+const agents = (): Party => ({ kind: "agent", session: sessionOf(h.workspace) });
 
-/** `notes__read` of `notebook` from the start or `after`, parsed. */
-const reader = (part: HarnessPart, notebook: NotebookId) => async (after?: string) =>
-	JSON.parse(await runTool(part, "notes__read", { notebook, ...(after === undefined ? {} : { after }) }, context));
+/** A plain workspace below Pi where the session's agents have `role` (none: no row). */
+async function place(name: string, role?: Role): Promise<WorkspaceId> {
+	const workspace = await t.host.root(
+		async (ctx) =>
+			(await makeWorkspace(await ctx.get(Things, {}), Plain, { workspace: pi, name, input: {}, by }, ctx)).workspace,
+		context,
+	);
+	if (role !== undefined) await store.setRole({ workspace, party: agents(), role, source: by, by }, context);
+	return workspace;
+}
 
-describe("the notes kind's harness part", () => {
-	it("is the worker facet's one part, for the notes kind, in the namespace `notes`", async () => {
-		const contributed = (await n.worker(ids.session("s1"))).contributions(ThingHarnessParts);
+/** A notebook made in `workspace` by the machine's owner. */
+const notebookIn = (workspace: WorkspaceId, name: string) =>
+	t.host.root(
+		async (ctx) =>
+			(await makeThing(await ctx.get(Things, {}), NotesKind, { workspace, name, input: {}, by }, ctx)).thing,
+		context,
+	);
+
+/** Runs `code` as a script of the agents' next turn: its value parsed, or its error's text. */
+async function script(code: string): Promise<unknown> {
+	h.respond([
+		fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
+		fauxAssistantMessage([fauxText("ok")]),
+	]);
+	assert.equal((await h.ask("go", context)).status, "done");
+	const { isError, text } = h
+		.results()
+		.filter(({ tool }) => tool === "codemode")
+		.at(-1)!;
+	if (isError) return { error: text.slice(text.indexOf("Error:"), text.indexOf("\n", text.indexOf("Error:"))) };
+	return JSON.parse(text.slice(text.indexOf("{")));
+}
+
+describe("the notes kind's tools", () => {
+	it("make a notebook with a first note (the agents Admin of it), then page, add, edit, remove, order", async () => {
+		const result = (await script(`
+			const { notebook } = await tools.p4__notes__notes__make({ name: "Plan", text: "1. rate-limit" });
+			const first = await tools.p4__notes__notes__read({ notebook });
+			const { note } = await tools.p4__notes__notes__add({ notebook, text: "2. retry" });
+			await tools.p4__notes__notes__edit({ notebook, note, text: "2. retry twice" });
+			await tools.p4__notes__notes__order({ notebook, order: "oldest" });
+			const ordered = await tools.p4__notes__notes__read({ notebook });
+			await tools.p4__notes__notes__remove({ notebook, note: first.rows[0].note });
+			const last = await tools.p4__notes__notes__read({ notebook });
+			const texts = (page) => page.rows.map((r) => r.text);
+			return { notebook, first: texts(first), ordered: texts(ordered), last: texts(last) };
+		`)) as { notebook: string; first: string[]; ordered: string[]; last: string[] };
 		assert.deepEqual(
-			contributed.flatMap(({ value }) => value.map(({ kind }) => kind)),
-			[NotesKind.name],
+			[result.first, result.ordered, result.last],
+			[["1. rate-limit"], ["1. rate-limit", "2. retry twice"], ["2. retry twice"]],
 		);
-		await giving([], async (part) => {
-			assert.equal(part.namespace?.name, "notes");
-			assert.deepEqual(toolNames(part), []);
+		const rows = await store.roles.at.page({ at: result.notebook as never }, 10, context);
+		assert.ok(rows.items.some(({ party, role }) => party.kind === "agent" && role === "admin"));
+	});
+
+	it("make at a place with a role, refuse one without and one where the role is below the kind's make", async () => {
+		const [editing, none, participating] = [
+			await place("Editing", "editor"),
+			await place("None"),
+			await place("Participating", "participant"),
+		];
+		const made = await script(
+			`return await tools.p4__notes__notes__make({ workspace: "${editing}", name: "There" });`,
+		);
+		assert.ok("notebook" in (made as object));
+		assert.deepEqual(
+			[
+				await script(`return await tools.p4__notes__notes__make({ workspace: "${none}", name: "x" });`),
+				await script(`return await tools.p4__notes__notes__make({ workspace: "${participating}", name: "x" });`),
+			],
+			[
+				{ error: `Error: ${none} is no place you have a role in (p4__things__workspace__workspaces lists them)` },
+				{
+					error:
+						`Error: you may not make p4__notes__notes in ${participating}: making it needs Editor there ` +
+						`(agents)`,
+				},
+			],
+		);
+	});
+
+	it("refuse a write where the agents may only read, with the fix, and once their role is taken back", async () => {
+		const viewed = await place("Viewed", "viewer");
+		const read = await notebookIn(viewed, "Read only");
+		assert.deepEqual(await script(`return await tools.p4__notes__notes__add({ notebook: "${read}", text: "x" });`), {
+			error: `Error: you may read ${read} but not write it (ask a person for a role there)`,
+		});
+		const edited = await place("Edited", "editor");
+		const notes = await notebookIn(edited, "Notes");
+		assert.ok(
+			"note" in
+				((await script(
+					`return await tools.p4__notes__notes__add({ notebook: "${notes}", text: "a" });`,
+				)) as object),
+		);
+		await store.setRole({ workspace: edited, party: agents(), role: "viewer", source: by, by }, context);
+		assert.deepEqual(await script(`return await tools.p4__notes__notes__add({ notebook: "${notes}", text: "b" });`), {
+			error: `Error: you may read ${notes} but not write it (ask a person for a role there)`,
 		});
 	});
 
-	it("offers notes__read with Read, which Write includes, and notes__write only with Write, and lists which", async () => {
-		const [plan, log, box] = [await n.thingIn(s1, "Plan"), await n.thingIn(s1, "Log"), await n.thingIn(s1, "Box")];
-		await n.tick(s1, plan, AGENT_PARTY, "write", false);
-		// Read withheld on its own: Write still gives it.
-		await n.tick(s1, box, AGENT_PARTY, "read", false);
-		await giving([plan, log, box], async (part) => {
-			assert.deepEqual(toolNames(part), ["notes__list", "notes__read", "notes__write"]);
-			assert.deepEqual(JSON.parse(await runTool(part, "notes__list", {}, context)), [
-				{ notebook: plan, name: "Plan", read: true, write: false },
-				{ notebook: log, name: "Log", read: true, write: true },
-				{ notebook: box, name: "Box", read: true, write: true },
-			]);
-		});
-		await giving([plan], async (part) => assert.deepEqual(toolNames(part), ["notes__list", "notes__read"]));
-		await giving([box], async (part) => {
-			assert.deepEqual(toolNames(part), ["notes__list", "notes__read", "notes__write"]);
-			await runTool(part, "notes__write", { notebook: box, change: { kind: "add", text: "in the box" } }, context);
-			const { rows } = await reader(part, box)();
-			assert.deepEqual(
-				rows.map(({ text }: { text: string }) => text),
-				["in the box"],
-			);
-		});
-	});
-
-	it("adds, edits and removes notes, and reads them a page at a time; the agent's hold stays", async () => {
-		const log = await n.thingIn(s1, "Log");
-		const ann = await n.person("Ann", s1);
-		await n.holding(ann, s1, log, async (notes, ctx) => {
-			for (let i = 0; i < 60; i++) await notes.add!({ text: `old ${i}` }, ctx);
-		});
-		await giving([log], async (part, ctx, [held]) => {
-			const added = await runTool(
-				part,
-				"notes__write",
-				{ notebook: log, change: { kind: "add", text: "first" } },
-				context,
-			);
-			const { note } = JSON.parse(added) as { note: string };
-			assert.equal(typeof note, "string", added);
-			await runTool(
-				part,
-				"notes__write",
-				{ notebook: log, change: { kind: "edit", note, text: "edited" } },
-				context,
-			);
-			const read = reader(part, log);
-			await until(held!.ref.list!, (list) => list.rows[0]?.text === "edited", within("the edit held", ctx));
-			const holds = held!.ref.list!.value.rows.length;
-			const first = await read();
-			const { note: latest, text, author } = first.rows[0];
-			assert.deepEqual([latest, text, author], [note, "edited", { kind: "agent", session: "s1" }]);
-			assert.deepEqual(first.rows[1].author, { kind: "person", person: ann.person, name: "Ann" });
-			const second = await read(first.next);
-			assert.deepEqual([first.rows.length, second.rows.length, second.next], [50, 11, undefined]);
-			// Read again and again: each read is its own; what the agent holds keeps its first page.
-			assert.equal((await read(first.next)).rows.length, 11);
-			assert.equal((await read()).rows.length, 50);
-			assert.deepEqual([holds, held!.ref.list!.value.rows.length], [51, 51]);
-			assert.equal(
-				await runTool(part, "notes__write", { notebook: log, change: { kind: "remove", note } }, context),
-				"{}",
-			);
-			assert.notEqual((await read()).rows[0].note, note);
+	it("refuse an id of another kind as unreachable", async () => {
+		const defaults = await t.host.root(
+			async (ctx) =>
+				(
+					await makeThing(
+						await ctx.get(Things, {}),
+						SessionDefaultsKind,
+						{
+							workspace: h.workspace,
+							name: "Mine",
+							input: { defaults: { model: null, location: null, shared: true, opensWith: null } },
+							by,
+						},
+						ctx,
+					)
+				).thing,
+			context,
+		);
+		assert.deepEqual(await script(`return await tools.p4__notes__notes__read({ notebook: "${defaults}" });`), {
+			error:
+				`Error: ${defaults} is no p4__notes__notes you can reach: it is gone, of another kind, or you have no ` +
+				"role where it is (p4__things__workspace__things lists what you can reach here and above; " +
+				"p4__things__workspace__workspaces where you have a role).",
 		});
 	});
+});
 
-	it("reads in the notebook's order, says it with each page, and asks to start over once it changed", async () => {
-		const log = await n.thingIn(s1, "Log");
-		const ann = await n.person("Ann", s1);
-		await n.holding(ann, s1, log, async (notes, ctx) => {
-			for (let i = 0; i < 60; i++) await notes.add!({ text: `n${i}` }, ctx);
-		});
-		await giving([log], async (part) => {
-			const read = reader(part, log);
-			const first = await read();
-			assert.deepEqual([first.order, first.rows[0].text], ["newest", "n59"]);
-			assert.equal(
-				await runTool(part, "notes__write", { notebook: log, change: { kind: "order", order: "oldest" } }, context),
-				"{}",
-			);
-			await assert.rejects(read(first.next), /the notebook's order changed; read again from the start/);
-			const again = await read();
-			assert.deepEqual([again.order, again.rows[0].text], ["oldest", "n0"]);
-			assert.deepEqual(
-				(await read(again.next)).rows.map(({ text }: { text: string }) => text),
-				["n50", "n51", "n52", "n53", "n54", "n55", "n56", "n57", "n58", "n59"],
-			);
-		});
-	});
+describe("a mentioned notebook", () => {
+	/** Notebook `notebook` mentioned as "@Plan", expanded on the session's worker as a send expands it. */
+	const expanded = async (notebook: ThingId): Promise<ExpandedMention> => {
+		await h.harness(context);
+		const [mention] = await h.host.root(
+			async (ctx) =>
+				(await ctx.get(Expansion, {})).expand(
+					{
+						conversation: MAIN_CONVERSATION,
+						mentions: [
+							{
+								// A thing kind's mention type is named as the kind (`thingMention`).
+								type: NotesKind.name as string as MentionTypeName,
+								subject: { workspace: h.workspace, thing: notebook },
+								label: "Plan",
+								at: 0,
+								end: 5,
+							},
+						],
+						deadline: (Date.now() + 10_000) as EpochMs,
+					},
+					ctx,
+				),
+			context,
+		);
+		return mention!;
+	};
+	const texts = (mention: ExpandedMention) =>
+		mention.content.map((block) => (block.type === "text" ? block.text : ""));
 
-	it("refuses to write where Write is not given, also when taken back after offering", async () => {
-		const [plan, log] = [await n.thingIn(s1, "Plan"), await n.thingIn(s1, "Log")];
-		await n.tick(s1, plan, AGENT_PARTY, "write", false);
-		await giving([plan, log], async (part, ctx, held) => {
-			const add = { kind: "add", text: "a note" };
-			await assert.rejects(
-				runTool(part, "notes__write", { notebook: plan, change: add }, context),
-				/you have no notebook .* you may write/,
-			);
-			await n.tick(s1, log, AGENT_PARTY, "write", false);
-			const { ref } = held[1]!;
-			await until(ref.state, () => ref.add === undefined, within("Write taken back", ctx));
-			await assert.rejects(runTool(part, "notes__write", { notebook: log, change: add }, context), /may not write/);
-		});
-	});
-
-	it("refuses to read where Read was taken back after offering, Write withheld (it would give Read)", async () => {
-		const log = await n.thingIn(s1, "Log");
-		await n.tick(s1, log, AGENT_PARTY, "write", false);
-		await giving([log], async (part, ctx, [held]) => {
-			await n.tick(s1, log, AGENT_PARTY, "read", false);
-			// No tick left: no longer let in. Its last grant still has Read; the read through it is refused.
-			await until(held!.ref.state, (state) => state.kind === "failed", within("Read taken back", ctx));
-			await assert.rejects(reader(part, log)(), { code: "forbidden" });
-		});
-	});
-
-	it("refuses an id that is no notebook of the agent's", async () => {
-		const plan = await n.thingIn(s1, "Plan");
-		const elsewhere = await n.thingIn(n.pi, "Elsewhere");
-		await giving([plan], async (part) => {
-			for (const notebook of ["nb9", elsewhere]) {
-				await assert.rejects(runTool(part, "notes__read", { notebook }, context), /you have no notebook/);
-				await assert.rejects(
-					runTool(part, "notes__write", { notebook, change: { kind: "add", text: "x" } }, context),
-					/you have no notebook/,
-				);
-			}
-		});
+	it("expands to its first page of notes, one per line, saying what is left; out of reach, unavailable", async () => {
+		const { notebook } = (await script(`
+			const { notebook } = await tools.p4__notes__notes__make({ name: "Plan", text: "1. rate-limit" });
+			await tools.p4__notes__notes__add({ notebook, text: "2. retry" });
+			return { notebook };
+		`)) as { notebook: ThingId };
+		assert.deepEqual(texts(await expanded(notebook)), [
+			`<mention n="1" type="${NotesKind.name}" kind="${NotesKind.name}" thing="${notebook}" label="Plan">`,
+			// In its order: newest first.
+			"- 2. retry\n- 1. rate-limit",
+			"</mention>",
+		]);
+		const long = (await script(`
+			const { notebook } = await tools.p4__notes__notes__make({ name: "Long" });
+			for (let i = 0; i < 51; i++) await tools.p4__notes__notes__add({ notebook, text: "n" + i });
+			return { notebook };
+		`)) as { notebook: ThingId };
+		const cut = await expanded(long.notebook);
+		assert.equal(cut.mention.outcome, "cut", "past the first page: cut");
+		assert.match(
+			texts(cut)[0]!,
+			/cut="more notes; p4__notes__notes__read gives them"/,
+			"the cut names the read tool",
+		);
+		assert.equal(texts(cut)[1]!.split("\n").length, 50, "the first page");
+		const none = await notebookIn(await place("Elsewhere"), "Secret");
+		const refused = await expanded(none);
+		assert.deepEqual(
+			[refused.mention.outcome, texts(refused).some((text) => text.includes(none))],
+			["unavailable", false],
+			"out of reach: no id",
+		);
 	});
 });

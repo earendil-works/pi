@@ -12,7 +12,7 @@ const messages = fixedProbePlugin.messages({
 		use: "Use",
 		crew: "Crew",
 		bare: "Bare",
-		fixedInCrew: "Part of this crew: it can't be removed, moved or linked elsewhere.",
+		fixedInCrew: "Part of this crew: it can't be removed or moved.",
 	},
 });
 

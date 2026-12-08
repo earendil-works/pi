@@ -46,6 +46,7 @@ import {
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
 import { eventually, within } from "../../../test/until.ts";
+import { AgentParts } from "../../harness/agent-parts.ts";
 import { type HarnessWorld, harnessWorld, SENDER, type WorldOptions } from "../../harness/test/world.ts";
 import runnerWorker from "../../runner/worker.ts";
 import { DEVICES, Device, Local } from "../../things/test/devices.ts";
@@ -505,8 +506,9 @@ describe("an archive freezes the session's work", () => {
 			const session = await s.session("Robot");
 			const one = await s.n.host.get(OneThing, { kind: Local.name }, context);
 			const device = await until(one.thing, (id) => id !== "", within("the device", context));
-			const agents = { kind: "agent", session } as const;
-			await s.n.tick(s.n.pi, device, agents, "work", false);
+			// Hidden in the session: no device there until shown again.
+			const item = { kind: "thing", thing: device } as const;
+			await s.n.things.setSwitch({ workspace: session, item, shown: false }, context);
 			const worker = await workerOf(session);
 			const harness = await worker.harness(context);
 			const settings = await worker.host.registry(SessionSettings, context);
@@ -526,7 +528,7 @@ describe("an archive freezes the session's work", () => {
 			await holding.cancelled.promise;
 			await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: false }, context);
 			await until(settings, (value) => value?.ended === false, within("the restore", context));
-			await s.n.tick(s.n.pi, device, agents, "work", true);
+			await s.n.things.setSwitch({ workspace: session, item }, context);
 			await until(
 				held,
 				(value) => value?.things.get(slot)?.[0]?.thing === device,
@@ -1199,7 +1201,6 @@ describe("the reporter's locations", () => {
 		const { location } = (await s.store.agents.one.page({ agentThing: agent }, 1, context)).items[0]!;
 		const to = { machine: location!.machine, folder: ids.folder("/work") };
 		const ann = await s.n.person("Ann");
-		await s.n.tick(session, agent, { kind: "person", person: ann.person }, "configure", true);
 		await s.n.holding(ann, session, agent, (ref, ctx) =>
 			ref.moveLocation!({ conversation: MAIN_CONVERSATION, location: to }, ctx),
 		);
@@ -1253,14 +1254,18 @@ describe("the holding", () => {
 			() => called.devices,
 			(things) => things.includes(device!.thing),
 		);
-		// Work withheld from the session's agent: the device leaves at once.
-		await s.n.tick(s.n.pi, device!.thing, { kind: "agent", session }, "work", false);
-		await until(held, (value) => value?.things.get(slot) === undefined, within("the withholding", context));
+		// Hidden in the session: the device leaves at once.
+		await s.n.things.setSwitch(
+			{ workspace: session, item: { kind: "thing", thing: device!.thing }, shown: false },
+			context,
+		);
+		await until(held, (value) => value?.things.get(slot) === undefined, within("the hiding", context));
 	});
 
 	// Astra, ERNDL-1250 non-core round: a reference that went from live back to loading (its link lost) stayed listed
-	// with its old grant.
-	it("takes a thing away once its reference is no longer live (the worker's link lost)", async (t) => {
+	// with its old grant. Since ERNDL-1547 the session's objects go down with it: the holding publishes nothing while
+	// they are, and the harness withdraws every part at once (target §6, "The pair's transitions").
+	it("withdraws every part once the worker's link is lost (the session's objects no longer live)", async (t) => {
 		let link: Link | undefined;
 		const accept = s.n.host.accept.bind(s.n.host);
 		t.mock.method(
@@ -1281,12 +1286,17 @@ describe("the holding", () => {
 			within("the holding", context),
 		);
 		const [device] = holding!.things.get(slot)!;
+		const harness = await worker.harness(context);
+		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+		const installed = async () => (await root.agent(context)).extensions.map(({ name }) => name);
+		await eventually(installed, (names) => names.includes(slot));
 		link!.close();
 		await eventually(
 			() => device!.ref.state.value.kind,
 			(kind) => kind !== "live",
 		);
-		await until(held, (value) => value?.things.get(slot) === undefined, within("the device taken away", context));
+		await eventually(installed, (names) => !names.includes(slot));
+		assert.equal(held.value, holding, "nothing published while the session's objects are down");
 	});
 });
 
@@ -1383,5 +1393,175 @@ describe("SessionStart", () => {
 			);
 		assert.equal(((await state({ kind: "server" })) as RefState).kind, "live");
 		await assert.rejects(state({ kind: "person", person: ids.person("p1"), name: "Ann" }));
+	});
+});
+
+describe("the session's objects across a reload and an outage (Unit A review r1547a)", () => {
+	/** A facet recording each call of an interface-wide part over the devices: the things and the objects it got. */
+	const recording = () => {
+		const calls: { readonly ids: readonly string[]; readonly here: object }[] = [];
+		const facet = defineFacet((_host, self) =>
+			thingHarness(self, Device, (things, objects) => {
+				calls.push({ ids: things.map(({ thing }) => thing), here: objects.here });
+				return {};
+			}),
+		);
+		return { calls, facet };
+	};
+
+	/** Whether `worker`'s harness has the extension `name` installed (what the next request gets). */
+	const installed = async (worker: HarnessWorld, name: string) => {
+		const harness = await worker.harness(context);
+		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+		return (await root.agent(context)).extensions.some((extension) => extension.name === name);
+	};
+
+	it("keeps the old give through a hand-over until its pair is released, withdraws then, and gives the successor's pair once it publishes (Opus M2 a, Astra 1)", async () => {
+		const session = await s.session("Robot");
+		const worker = await workerOf(session);
+		const slot = interfaceSlot(Device.name, "test.parts");
+		const held = await worker.host.registry(HeldThings, context);
+		const first = (await until(held, (v) => (v?.things.get(slot)?.length ?? 0) > 0, within("the holding", context)))!;
+		const released = await first.here.state.watch(context);
+		await eventually(
+			() => installed(worker, slot),
+			(has) => has,
+		);
+		// The sessions plugin reloads into a holding that publishes nothing yet: the old one hands over (its references
+		// kept `HAND_OVER_MS`), the harness keeps its give meanwhile.
+		await worker.reload(
+			SESSIONS,
+			context,
+			defineFacet((host) =>
+				contribute(host, "p4.sessions.holding", (self) => self.contribute(HeldThings, self.writable(undefined))),
+			),
+		);
+		await until(held, (v) => v === undefined, within("the pending successor", context));
+		assert.deepEqual(
+			[first.here.state.value.kind, await installed(worker, slot)],
+			["live", true],
+			"kept during the hand-over",
+		);
+		// The old holding releases its references: everything is withdrawn, though no successor published.
+		assert.equal((await released.closed).kind, "ended");
+		await eventually(
+			() => installed(worker, slot),
+			(has) => !has,
+		);
+		// The real holding again: its own live pair is given.
+		await worker.reload(SESSIONS, context, sessionsWorker);
+		const next = (await until(
+			held,
+			(v) => (v?.things.get(slot)?.length ?? 0) > 0,
+			within("the successor", context),
+		))!;
+		assert.notEqual(next.here, first.here);
+		await eventually(
+			() => installed(worker, slot),
+			(has) => has,
+		);
+	});
+
+	it("never withdraws on a normal reload of the sessions plugin: the old give stays until the successor's pair is given (Astra 1)", async (t) => {
+		const session = await s.session("Robot");
+		const worker = await workerOf(session);
+		const slot = interfaceSlot(Device.name, "test.parts");
+		const held = await worker.host.registry(HeldThings, context);
+		const first = (await until(held, (v) => (v?.things.get(slot)?.length ?? 0) > 0, within("the holding", context)))!;
+		await eventually(
+			() => installed(worker, slot),
+			(has) => has,
+		);
+		const withdraw = t.mock.method(AgentParts.prototype, "withdraw");
+		await worker.reload(SESSIONS, context);
+		await until(
+			held,
+			(v) => v !== undefined && v !== null && v.here !== first.here,
+			within("the successor", context),
+		);
+		assert.equal(withdraw.mock.callCount(), 0, "no withdrawal across the reload");
+		assert.equal(await installed(worker, slot), true);
+	});
+
+	it("publishes nothing while the link is down and never gives a device hidden meanwhile (Opus M2 d, Astra)", async (t) => {
+		let link: Link | undefined;
+		const accept = s.n.host.accept.bind(s.n.host);
+		t.mock.method(
+			s.n.host,
+			"accept",
+			(to: Link, ...rest: Parameters<typeof accept> extends [Link, ...infer R] ? R : never) => {
+				link = to;
+				return accept(to, ...rest);
+			},
+		);
+		const session = await s.session("Robot");
+		const record = recording();
+		const worker = await workerOf(session, undefined, {
+			facets: [
+				{ name: SESSIONS, facet: sessionsWorker },
+				{ name: "test.parts", facet: parts },
+				{ name: "test.record", facet: record.facet },
+			],
+		});
+		const held = await worker.host.registry(HeldThings, context);
+		const slot = interfaceSlot(Device.name, "test.record");
+		const holding = (await until(
+			held,
+			(v) => (v?.things.get(slot)?.length ?? 0) > 0,
+			within("the holding", context),
+		))!;
+		const device = holding.things.get(slot)![0]!;
+		await eventually(
+			() => record.calls.at(-1)?.ids ?? [],
+			(seen) => seen.includes(device.thing),
+		);
+		link!.close();
+		await eventually(
+			() => installed(worker, slot),
+			(has) => !has,
+		);
+		record.calls.length = 0;
+		await s.n.things.setSwitch(
+			{ workspace: session, item: { kind: "thing", thing: device.thing }, shown: false },
+			context,
+		);
+		assert.equal(held.value, holding, "nothing published while the session's objects are down");
+		const [up, down] = memoryLinkPair();
+		worker.host.connect(up, { principal: { kind: "server" }, trusted: true }, context);
+		s.n.host.accept(down, { principal: { kind: "worker", session }, trusted: true }, context);
+		await until(
+			held,
+			(v) => v !== holding && v?.things.get(slot) === undefined,
+			within("the change published", context),
+		);
+		await eventually(
+			() => installed(worker, slot),
+			(has) => has,
+		);
+		assert.ok(record.calls.length > 0);
+		assert.deepEqual(
+			record.calls.filter(({ ids: given }) => given.includes(device.thing)),
+			[],
+		);
+	});
+
+	it("publishes nothing and calls no part while the session's objects never go live; a submit goes on after the bound (Opus M2 b)", async () => {
+		const session = await s.session("Robot");
+		// Its own agents' row unset: neither their workspace nor their agent thing admits them.
+		await s.n.things.unsetRole({ workspace: session, party: { kind: "agent", session } }, context);
+		const record = recording();
+		const worker = await workerOf(session, undefined, {
+			facets: [
+				{ name: SESSIONS, facet: sessionsWorker },
+				{ name: "test.record", facet: record.facet },
+			],
+		});
+		const held = await worker.host.registry(HeldThings, context);
+		const harness = await worker.harness(context);
+		// Past the first set's timer (`FIRST_SET_MS`, for the things only): still nothing.
+		const id = await harness.submit(undefined, { text: "hi", requestId: "r-never", author: SENDER }, context);
+		assert.equal(held.value, undefined, "nothing published");
+		assert.deepEqual(record.calls, [], "no part called");
+		assert.ok(id !== undefined, "the submit went on after the ready bound");
 	});
 });

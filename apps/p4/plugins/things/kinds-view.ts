@@ -7,7 +7,6 @@ import {
 	arr,
 	bool,
 	KindName,
-	lit,
 	map,
 	nul,
 	num,
@@ -26,16 +25,14 @@ import { pluginOfName, TickFor } from "./contract.ts";
 import { implementedName, type OwnerHistories } from "./interface.ts";
 import { tickFor } from "./kind.ts";
 import { thingsPlugin } from "./plugin.ts";
+import { PartyRungs, Reach, RoleValue } from "./rungs.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
 
 /** A message as data (Chord's `MessageSchema`, which `/v1` does not export). */
 export const MessageValue = obj({ namespace: str(), key: str(), params: arr(union([str(), num(), bool(), nul()])) });
 
-/** Default ticks as data: per party, the tick names (see `DefaultTicks`). */
-const DefaultTicksValue = obj({ everyone: opt(arr(str())), agents: opt(arr(str())), guests: opt(arr(str())) });
-
-/** Who makes things of a kind (see `Makers`). */
-const MakersValue = union([lit("anyone"), lit("people"), lit("plugin")]);
+/** Who may make one, as data (see `Make`; `null`: only its plugin). */
+const MakeValue = union([obj({ atLeast: PartyRungs, for: TickFor }), nul()]);
 
 /** An interface version's identity as data (see `InterfaceIdentity`). */
 const IdentityValue = obj({ name: KindName, version: num(), fingerprint: str() });
@@ -43,18 +40,21 @@ const IdentityValue = obj({ name: KindName, version: num(), fingerprint: str() }
 /** A version the server binds as data (see `BindingIdentity`). */
 const BindingValue = obj({ version: num(), fingerprint: str(), implements: opt(IdentityValue) });
 
-/** A kind's data as workers and pages read it: what the Who may table, the add dialog and harness parts need. */
+/** A kind's data as workers and pages read it: what Share's preview, "+ New" and harness parts need. */
 export const KindView = obj({
 	name: KindName,
 	/** The plugin that declared it (its name's part before the short name, `pluginOfName`). */
 	plugin: PluginName,
 	/** Its contract's version. */
 	version: num(),
-	ticks: arr(obj({ name: str(), label: MessageValue, for: TickFor, gives: arr(str()) })),
-	defaultTicks: DefaultTicksValue,
-	makers: MakersValue,
-	workspaces: union([lit("one"), lit("many")]),
-	stacking: union([lit("all"), lit("nearest")]),
+	/** Each tick with its label, whom it is for, its reach (the lowest rung, the plugin roles) and what it gives. */
+	ticks: arr(obj({ name: str(), label: MessageValue, for: TickFor, atLeast: Reach, gives: arr(str()) })),
+	make: MakeValue,
+	/** The plugin roles its ticks name, with their labels: what Share's "More roles" shows. */
+	roles: arr(RoleValue),
+	override: bool(),
+	/** Whether a place holds at most one of it as declared (an `override` kind is one per place whatever this says). */
+	onePerPlace: bool(),
 	/**
 	 * The interface it implements (`""`: none, and for a kind whose implemented version its installed owner declares
 	 * otherwise: it isn't listed as implementing).
@@ -74,10 +74,7 @@ export const WorkspaceKindView = obj({
 	plugin: PluginName,
 	leaf: bool(),
 	agent: bool(),
-	makers: MakersValue,
-	madeIn: opt(arr(KindName)),
-	defaultTicks: DefaultTicksValue,
-	showsPeople: bool(),
+	make: MakeValue,
 	showsThings: bool(),
 });
 
@@ -107,8 +104,8 @@ export const ThingKindsView = thingsPlugin.remote("kinds", {
  * registry change.
  */
 export function kindView(info: RegisteredKind, owners: OwnerHistories): KindView {
-	const { name, contract, defaultTicks, makers, workspaces, stacking } = info;
-	// The registered kind's own lists (labels' params, gives, default ticks) handed on, not copied: values handed to
+	const { name, contract, make, override, onePerPlace } = info;
+	// The registered kind's own lists (labels' params, gives) handed on, not copied: values handed to
 	// Chord are never changed (its rule); the schema's static type is mutable only because its builders write it.
 	return {
 		name,
@@ -120,12 +117,14 @@ export function kindView(info: RegisteredKind, owners: OwnerHistories): KindView
 			label: tick.label!,
 			// Each of the contract's ticks has its `for` (`forOf`).
 			for: tickFor(info, tick.name)!,
+			// Each of the contract's ticks has its reach (`atLeast` in `defineThing`).
+			atLeast: info.atLeast[tick.name]!,
 			gives: tick.gives,
 		})),
-		defaultTicks,
-		makers,
-		workspaces,
-		stacking,
+		make: make ?? null,
+		roles: info.roles,
+		override,
+		onePerPlace,
 		implements: implementedName(info.interface, owners),
 		// The identities only: the handles stay on the server.
 		served: info.served.map(({ version, fingerprint, implements: face }) => ({
@@ -138,16 +137,12 @@ export function kindView(info: RegisteredKind, owners: OwnerHistories): KindView
 
 /** Workspace kind `info` as workers and pages read it: plain data. */
 export function workspaceKindView(info: WorkspaceKindInfo): WorkspaceKindView {
-	// The declared default ticks handed on, not copied (see `kindView`).
 	return {
 		name: info.name,
 		plugin: pluginOfName(info.name),
 		leaf: info.leaf,
 		agent: info.agent === true,
-		makers: info.makers,
-		...(info.madeIn === undefined ? {} : { madeIn: info.madeIn }),
-		defaultTicks: info.defaultTicks ?? {},
-		showsPeople: info.showsPeople ?? true,
+		make: info.make ?? null,
 		showsThings: info.showsThings ?? true,
-	} as WorkspaceKindView;
+	};
 }

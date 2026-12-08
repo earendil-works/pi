@@ -403,7 +403,7 @@ describe("`made`", () => {
 		);
 		// The removal commits; its abort of the waiting run has not come (held), as after a commit not yet followed.
 		t.mock.method(PendingMakesRun.prototype, "removed", () => {});
-		await store.unlink({ workspace: pi, thing }, context);
+		await store.remove({ workspace: pi, thing }, context);
 		const tries = w.count(thingsPlugin.id("made-tries"));
 		await w.reload(SPACES_PLUGIN, context, spacesFacet);
 		await eventually(
@@ -431,7 +431,7 @@ describe("`made`", () => {
 			(n) => n > waits,
 		);
 		// Its removal aborts the waiting `made`: nothing pending is left behind, waiting for a plugin forever.
-		await store.unlink({ workspace: pi, thing }, context);
+		await store.remove({ workspace: pi, thing }, context);
 		await eventually(
 			() => store.madePending.value.length,
 			(n) => n === 0,
@@ -473,7 +473,7 @@ describe("`made`", () => {
 			(n) => n === 1,
 		);
 		// The removal aborts its `made`, waiting for its next try: it is gone, and runs no hook.
-		await store.unlink({ workspace: pi, thing }, context);
+		await store.remove({ workspace: pi, thing }, context);
 		await eventually(
 			() => store.madePending.value.length,
 			(n) => n === 0,
@@ -489,7 +489,7 @@ describe("`made` and the code that reads its stored input", () => {
 		const declared = (input: typeof Path | typeof Folder) =>
 			testNames.thing("upgraded", {
 				version: 1,
-				makers: "people",
+				make: { atLeast: "editor", for: "people" },
 				input,
 				ticks: { use: { label: { namespace: "test", key: "use", params: [] } } },
 			});
@@ -646,7 +646,11 @@ describe("a workspace kind's `made`", () => {
 		assert.deepEqual(FIXED.studioMade, []);
 	});
 	/** A workspace kind of its own (`test.after`), its `made` given per case. */
-	const After = testNames.workspace("after", { input: obj({}), leaf: false, makers: "people" });
+	const After = testNames.workspace("after", {
+		input: obj({}),
+		leaf: false,
+		make: { atLeast: "editor", for: "people" },
+	});
 
 	/** A world serving `After` with `made`; answers its root and a make of `kind` in `parent` by server code. */
 	async function afterWorld(made: NonNullable<WorkspaceHooks<unknown>["made"]>) {
@@ -739,11 +743,15 @@ describe("a workspace kind's `made`", () => {
 	// Astra, ERNDL-1408 round 1.
 	it("stores no workspace input; a thing kind of the same name never runs its `made`; the workspace kind's next code does", async () => {
 		const name = testNames.id("samename");
-		const First = testNames.workspace("samename", { input: obj({ address: str() }), leaf: false, makers: "people" });
+		const First = testNames.workspace("samename", {
+			input: obj({ address: str() }),
+			leaf: false,
+			make: { atLeast: "editor", for: "people" },
+		});
 		const Upgraded = testNames.workspace("samename", {
 			input: obj({ revision: str() }),
 			leaf: false,
-			makers: "people",
+			make: { atLeast: "editor", for: "people" },
 		});
 		const Other = testNames.thing("samename", {
 			version: 1,

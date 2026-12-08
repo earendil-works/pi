@@ -27,6 +27,8 @@ import {
 	NotesKind,
 	obj,
 	type P4Principal,
+	Pi,
+	Plain,
 	type PluginFacet,
 	plugin,
 	Translations,
@@ -39,6 +41,7 @@ import { notesPlugin } from "../../notes/plugin.ts";
 import { Apps, appView } from "../apps.ts";
 import { messages as thingsMessages } from "../messages.ts";
 import { servePageRegistries } from "../page-registries.ts";
+import { Recommended } from "../recommended.ts";
 import {
 	headingOf,
 	InterfaceHeadings,
@@ -68,7 +71,7 @@ const title = (key: string) => ({ namespace: "test", key, params: [] });
 const View = () => null;
 
 /** The things plugin's web facet without its components (`web.tsx` imports them; Node loads no `.tsx`). */
-const thingsWeb = defineFacet((served, self) => servePageRegistries(served, self));
+const thingsWeb = defineFacet((served, self) => servePageRegistries(served, self, View));
 
 let host: Host<P4Principal> | undefined;
 let errors: HostError[] = [];
@@ -98,8 +101,8 @@ describe("a kind's page entry", () => {
 				title: title("board"),
 				Icon: View,
 				views: [
-					{ view: "test.board", title: title("view"), area: "main", View },
-					{ view: "test.board.full", title: title("full"), area: "page", View },
+					{ view: ids.view("test.board"), title: title("view"), area: "main", View },
+					{ view: ids.view("test.board.full"), title: title("full"), area: "page", View },
 				],
 				Settings: View,
 				Make,
@@ -136,7 +139,7 @@ describe("a kind's page entry", () => {
 			thingPage(self, Remote, {
 				title: title("devices"),
 				Icon: View,
-				views: [{ view: "test.remote", title: title("device"), area: "main", View: RemoteView }],
+				views: [{ view: ids.view("test.remote"), title: title("device"), area: "main", View: RemoteView }],
 			}),
 		);
 		const pages = (await (await pageHost([{ name: "test-remote", facet }])).registry(ThingPages, context)).value;
@@ -162,8 +165,8 @@ describe("a kind's page entry", () => {
 					title: title(key),
 					Icon: View,
 					views: [
-						{ view: "test.board", title: title("view"), area: "main", View },
-						{ view: "test.board.full", title: title("full"), area: "page", View },
+						{ view: ids.view("test.board"), title: title("view"), area: "main", View },
+						{ view: ids.view("test.board.full"), title: title("full"), area: "page", View },
 					],
 				}),
 			);
@@ -186,15 +189,27 @@ describe("the view and app registries", () => {
 		const Other = () => null;
 		const views = (View: () => null) =>
 			defineFacet((_host, self) => {
-				appView(self, { app: "test.home", title: title("home"), Icon: View, View });
-				workspaceView(self, { view: "test.wide", title: title("wide"), View });
-				personView(self, { view: "test.person", title: title("person"), View });
-				groupView(self, { view: "test.group", title: title("group"), View });
+				appView(self, { app: ids.view("test.home"), title: title("home"), Icon: View, View });
+				workspaceView(self, { view: ids.view("test.wide"), title: title("wide"), View });
+				personView(self, { view: ids.view("test.person"), title: title("person"), View });
+				groupView(self, { view: ids.view("test.group"), title: title("group"), View });
 			});
 		const launcher = defineFacet((_host, self) => {
-			appView(self, { app: "test.launcher", title: title("launcher"), Icon: Other, View: Other });
-			appView(self, { app: "test.anchored", title: title("anchored"), Icon: Other, View: Other, root: TestLeaf });
-			appView(self, { app: "test.second", title: title("second"), Icon: Other, View: Other, root: TestLeaf });
+			appView(self, { app: ids.view("test.launcher"), title: title("launcher"), Icon: Other, View: Other });
+			appView(self, {
+				app: ids.view("test.anchored"),
+				title: title("anchored"),
+				Icon: Other,
+				View: Other,
+				root: TestLeaf,
+			});
+			appView(self, {
+				app: ids.view("test.second"),
+				title: title("second"),
+				Icon: Other,
+				View: Other,
+				root: TestLeaf,
+			});
 		});
 		const page = await pageHost([
 			{ name: "test-c", facet: launcher },
@@ -233,7 +248,12 @@ describe("the view and app registries", () => {
 
 describe("a kind's declared views (typed parts)", () => {
 	it("thingPage registers exactly the declared ids in their order: the types refuse others, and so does the load", async () => {
-		const view = <const Id extends string>(id: Id) => ({ view: id, title: title(id), area: "main" as const, View });
+		const view = <const Id extends string>(id: Id) => ({
+			view: ids.view(id),
+			title: title(id),
+			area: "main" as const,
+			View,
+		});
 		const parts = (views: readonly { readonly view: string }[]) => ({ title: title("board"), Icon: View, views });
 		for (const views of [
 			[view("test.board")],
@@ -294,13 +314,17 @@ describe("a kind's declared views (typed parts)", () => {
 describe("a workspace kind's declared views", () => {
 	const Declaring = testNames.workspace("declaring", {
 		leaf: false,
-		makers: "people",
+		make: { atLeast: "editor", for: "people" },
 		input: obj({}),
-		views: ["test.own", "test.named"],
+		views: [ids.view("test.own"), ids.view("test.named")],
 	});
-	const Plain = testNames.workspace("plain", { leaf: false, makers: "people", input: obj({}) });
-	const own = { view: "test.own", title: title("own"), View } as const;
-	const admin = { view: "test.named" } as const;
+	const Plain = testNames.workspace("plain", {
+		leaf: false,
+		make: { atLeast: "editor", for: "people" },
+		input: obj({}),
+	});
+	const own = { view: ids.view("test.own"), title: title("own"), View } as const;
+	const admin = { view: ids.view("test.named") } as const;
 
 	it("workspacePage registers exactly the declared ids in their order, a named view counting: the load refuses others", async () => {
 		for (const [Kind, views] of [
@@ -368,11 +392,32 @@ describe("the things plugin's web facet", () => {
 		const catalogs = (await page.registry(Translations, context)).value.catalogs;
 		assert.ok(catalogs.get("p4.things")?.get("en") !== undefined);
 	});
+
+	it("composes Recommended by the place's workspace kind, each facet's array whole, in plugin order", async () => {
+		const first = defineFacet((_host, self) =>
+			self.contribute(Recommended, [
+				{ place: Plain, kinds: [Board] },
+				{ place: Pi, kinds: [Defaults] },
+			]),
+		);
+		const second = defineFacet((_host, self) => self.contribute(Recommended, [{ place: Plain, kinds: [TestLeaf] }]));
+		const page = await pageHost([
+			{ name: "test-b", facet: second },
+			{ name: "test-a", facet: first },
+		]);
+		const places = (await page.registry(Recommended, context)).value;
+		const kindsAt = (place: string) =>
+			places.get(ids.kind(place))?.flatMap((entry) => entry.kinds.map(({ name }) => name));
+		assert.deepEqual(kindsAt("p4.things.plain"), [Plain.name, Board.name, TestLeaf.name]);
+		assert.deepEqual(kindsAt("p4.things.pi"), [Plain.name, Defaults.name]);
+	});
 });
 
 describe("an interface on the page", () => {
 	it("takes its group's heading from its owner only, and offers every plugin's interface-wide views", async () => {
-		const views = (view: string) => [{ view, title: title(view), area: "main" as const, View: () => null }];
+		const views = (view: string) => [
+			{ view: ids.view(view), title: title(view), area: "main" as const, View: () => null },
+		];
 		const page = await pageHost([
 			{
 				name: "test-devices",
@@ -418,7 +463,7 @@ describe("a kind's view as thingPage holds it, in a browser", { skip: BROWSER_SK
 	}
 
 	it("draws nothing while the thing loads, then the kind's view with the live reference", async () => {
-		const bell = await w.bell({ ticks: ["hear", "pull"] });
+		const bell = await w.bell({ role: "editor" });
 		await view(w.team, bell);
 		await w.gate(BellKind.name);
 		await w.page.browser.click("[data-mount]");
@@ -437,19 +482,13 @@ describe("a kind's view as thingPage holds it, in a browser", { skip: BROWSER_SK
 	});
 
 	it("says the denial's message when the thing is denied, and draws no view", async () => {
-		// A bell of Pi hidden in Team, for Anna holding Hide there: located (`hidden`, let in as if it were shown), but
-		// not available in Team, so its hold there is denied.
+		// A bell of Pi hidden in Team, for Anna holding Hide there (an Editor): located (`hidden`, let in as if it were
+		// shown: her Editor row on the bell), but not available in Team, so its hold there is denied.
 		const bell = await w.bell({ workspace: w.pi });
 		await w.store(async (store, ctx) => {
 			const anna = { kind: "person", person: w.anna } as const;
-			await store.setTicks(
-				{
-					source: BY,
-					ticks: [
-						{ workspace: w.pi, thing: ids.thing(bell), party: anna, tick: "hear", gives: true },
-						{ workspace: w.team, thing: w.team, party: anna, tick: "hide", gives: true },
-					],
-				},
+			await store.setRole(
+				{ workspace: w.pi, thing: ids.thing(bell), party: anna, role: "editor", source: BY, by: BY },
 				ctx,
 			);
 			await store.setSwitch(
@@ -469,7 +508,7 @@ describe("a kind's view as thingPage holds it, in a browser", { skip: BROWSER_SK
 	});
 
 	it("keeps the view up while the thing loads again after it was live (the link dropped)", async () => {
-		const bell = await w.bell({ ticks: ["hear", "pull"] });
+		const bell = await w.bell({ role: "editor" });
 		await view(w.team, bell);
 		await w.page.browser.click("[data-mount]");
 		await w.shows(`[data-bell][data-rings="0"]`);
@@ -501,12 +540,16 @@ describe("useThing and useWorkspace, in a browser", { skip: BROWSER_SKIP }, () =
 	});
 	afterEach(() => closeChecked(w));
 
-	/** Takes Anna out of Team. */
-	const takeOut = () =>
-		w.store((s, ctx) => s.removeParty({ workspace: w.team, party: { kind: "person", person: w.anna } }, ctx));
+	/** Takes Anna out of Team: her row there removed, and her row on `thing` (a row on a thing alone lets her in). */
+	const takeOut = (thing?: string) =>
+		w.store(async (s, ctx) => {
+			const party = { kind: "person", person: w.anna } as const;
+			if (thing !== undefined) await s.unsetRole({ workspace: w.team, thing: ids.thing(thing), party }, ctx);
+			await s.unsetRole({ workspace: w.team, party }, ctx);
+		});
 
 	it("useThing: loading, then ready with its reference, its ticks followed live, denied once taken out", async () => {
-		const bell = await w.bell({ ticks: ["hear", "pull"] });
+		const bell = await w.bell({ role: "editor" });
 		await w.probe("thing", { w: w.team, t: bell, lazy: "1" });
 		await w.shows("[data-mount]");
 		await w.gate(BellKind.name);
@@ -515,11 +558,11 @@ describe("useThing and useWorkspace, in a browser", { skip: BROWSER_SKIP }, () =
 		await w.shows(`[data-thing="loading"]`);
 		await w.release();
 		await w.shows(`[data-thing="ready"][data-hear="true"][data-pull="true"][data-rings="0"]`);
-		await w.tick(ids.thing(bell), "hear", false);
+		await w.role(ids.thing(bell), "participant");
 		await w.shows(`[data-thing="ready"][data-hear="false"][data-pull="true"]`);
-		await w.tick(ids.thing(bell), "hear");
+		await w.role(ids.thing(bell), "editor");
 		await w.shows(`[data-thing="ready"][data-hear="true"][data-rings="0"]`);
-		await takeOut();
+		await takeOut(bell);
 		await w.shows(`[data-thing="denied"]`);
 	});
 
@@ -538,7 +581,7 @@ describe("useThing and useWorkspace, in a browser", { skip: BROWSER_SKIP }, () =
 		await w.shows(`[data-workspace="loading"]`);
 		await w.release();
 		await w.shows(`[data-workspace="ready"][data-name="Team"]`);
-		await w.store((s, ctx) => s.rename({ thing: w.team, name: "Crew" }, ctx));
+		await w.store((s, ctx) => s.renameWorkspace({ workspace: w.team, name: "Crew" }, ctx));
 		await w.shows(`[data-workspace="ready"][data-name="Crew"]`);
 		await takeOut();
 		await w.shows(`[data-workspace="denied"]`);

@@ -8,7 +8,7 @@ server and worker side.
 | Host | Sessions plugin (`plugins/sessions/`) | Transcript plugin (`plugins/transcript/`) |
 | --- | --- | --- |
 | server | `session.ts` the workspace kind; `agent-thing.ts` the agent thing over `store.ts`/`tables.ts`; `session-access.ts` (`SessionAccess`); `own-agent.ts` (the worker's object); `facts.ts` (row facts); `start-pass.ts`, `sweep.ts`; `defaults.ts` | – |
-| worker | `holding.ts` (what the agent holds), `settings.ts` (what it follows), `reporter.ts` (what it reports), `start.ts`; `agent-conversation.ts`: `AgentConversation`, one follow per conversation | – |
+| worker | `holding.ts` (what the agent holds, and the session's objects: its `Workspace` and agent thing, held as its worker; a list published only while both are live), `tools.ts` (the agents' tools: session defaults' make, read and edit, the session make), `settings.ts` (what it follows), `reporter.ts` (what it reports), `start.ts`; `agent-conversation.ts`: `AgentConversation`, one follow per conversation | – |
 | page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `toolCard`, `entryRenderer`, `composerPart` (`ComposerParts`); the view `p4.transcript.session` |
 
 The shared names come through `/v1`: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary`, `AgentConversation`,
@@ -19,31 +19,35 @@ The shared names come through `/v1`: `SessionWorkspace`, `AgentKind`, `ReadAt`, 
 `p4.sessions.session` is a leaf workspace with `agent: true`: the things layer puts the party "this
 session's agent" into it in its make commit, so the agent holds the session's providers, tools and machines from the
 start. Its `making` resolves the input and names the agent thing as its **fixed thing**, made in the same commit
-(`sessions/session.ts:15-42`).
+(`sessions/session.ts:15-34`).
 
 - **A field the form leaves out** comes from the nearest session defaults (`p4.sessions.defaults`),
   read as the server. An explicit `null` stays `null`: `location: null` means a folder of its own, never "inherit".
 - **`requires`** is checked again just before the commit: a model the new session's agents are offered there, and the
   maker's Use (an agent's Work) on the start machine.
-- **Private** (`shared: false`): people from above are hidden, and the agent thing gets no Read or Send for Everyone.
+- **Private** (`shared: false`): `making` answers `private`, so the session is Private from its make's one commit: rows
+  from above stop at it (an Admin's pass), and its maker (Admin) and its own agents (Editor) are in it from that commit.
 - **Where it starts** (`start-location.ts`): an asked location if the maker may use its machine (else refused); else a
   usable preset; else a folder of its own on this device's machine; else nowhere.
 
 ### The agent thing
 
-`p4.sessions.agent` (`AgentKind`), one per session, `makers: "plugin"`, `workspaces: "one"`. Its
-ticks are the per-session rights over the agents:
+`p4.sessions.agent` (`AgentKind`), one per session, no `make` (made with its session, fixed there). Its
+ticks are the per-session rights over the agents, each at the lowest rung that has it:
 
-| Tick | For | Gives |
-| --- | --- | --- |
-| `read` | all | see the transcripts (no member) |
-| `send` | people | every message: a turn, a steer, a queued follow-up; includes Read |
-| `stop` | people | stop a run; includes Read |
-| `configure` | all | `setModel`, `moveLocation`, `setCompaction`; includes Read |
+| Tick | For | At least | Gives |
+| --- | --- | --- | --- |
+| `read` | all | Viewer | see the transcripts (no member) |
+| `send` | people | Participant | every message: a turn, a steer, a queued follow-up; includes Read |
+| `stop` | people | Participant | stop a run; includes Read |
+| `configure` | all | Editor | `setModel`, `moveLocation`, `setCompaction`; includes Read |
 
-Defaults: Everyone here Read and Send, guests Read, the agents Configure (so an agent may switch its own model). Who
-may's Guests line gives guests more, such as Send, as far as Everyone here has it (target §11). The maker gets every
-tick. Archiving the session needs Link on its parent (`archiveWorkspace`), never a tick on A.
+A session's own agents are Editor of it (written with the session), so an agent may switch its own model; its maker is
+Admin of it; whoever has a role at or above it has the ticks of their rung (target §11): `(P, G, Editor)` on a project
+gives G Send, Stop and Configure on every session's agent below P. A session's own agents make, move, remove and
+rename in it, but hiding what comes down and editing or overriding Defaults are agents' only at Admin: a setup agent's
+(`(P, agent:Setup, Admin)`, which makes Setup Private). Agents sending to other
+sessions: ERNDL-726. Archiving the session needs Move on its parent (`archiveWorkspace`), never a tick on A.
 
 - **A is served on the server** (`thingServer` over the plugin's own store). Reading it never starts a worker: a header
   shows the model and run state of dozens of sessions for free.
@@ -207,7 +211,7 @@ held, and a refusal with message key `markBelow` is done (the transcript's `mark
 - **One follow per conversation** on the worker, shared by all readers; no linger, so a worker with no reader idles out.
 - **Images travel as references**, their bytes loaded when a row draws them.
 - **Rows are rebuilt per commit, not per token;** a new entry renders only its row
-  (`transcript/test/transcript-view.test.ts:670-708` counts renders).
+  (`transcript/test/transcript-view.test.ts:697-714` counts renders).
 
 ## Footguns
 
@@ -245,7 +249,7 @@ report: (report, ctx) => store.report({ session, incarnation: ctx.incarnation, r
 ```ts
 // wrong
 useThing(AgentKind, session, session);
-// right (transcript/session-composer.tsx): the session's own row, linked right here
+// right (transcript/session-composer.tsx): the session's own row, living right here
 const listed = useThings(session, { kind: AgentKind });
 const nearest = listed.kind === "ready" ? listed.rows.at(-1) : undefined;
 const agent = useLive(useHeld(AgentKind.contract,
@@ -260,7 +264,7 @@ Paths under `apps/p4/plugins/`.
 - Kind, workspace, summary and mark: `sessions/contract.ts:155-254`; worker-server objects `:306-403`.
 - A private store and its tables: `sessions/store.ts:104-479`, `sessions/tables.ts:51-145`; the smallest kind with its
   own data: `sessions/defaults.ts:66-152`.
-- The agent thing: `sessions/agent-thing.ts:16-48`; the session's `making`: `sessions/session.ts:15-42`;
+- The agent thing: `sessions/agent-thing.ts:16-48`; the session's `making`: `sessions/session.ts:15-34`;
   `sessions/start-location.ts:43-69`; checks beyond a tick: `sessions/choice-checks.ts:25-57`.
 - The report fence: `sessions/store.ts:326-358, 524-534`; live admission from the World: `sessions/own-agent.ts:27-74`.
 - Publishing a projection after your own commit: `sessions/facts.ts:84-162`; the start pass:

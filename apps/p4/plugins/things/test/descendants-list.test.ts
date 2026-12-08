@@ -46,7 +46,8 @@ const workspace = (parent: WorkspaceId, name: string, kind = "p4.things.plain") 
 async function person(name: string, where?: string) {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	const party: Party = { kind: "person", person: id };
-	if (where !== undefined) await store.putParty({ workspace: ids.workspace(where), party, source: BY }, context);
+	if (where !== undefined)
+		await store.setRole({ workspace: ids.workspace(where), party, role: "editor", source: BY, by: BY }, context);
 	const principal: P4Principal = { kind: "person", person: id, name };
 	return { principal, party };
 }
@@ -97,16 +98,36 @@ describe("the descendants list", () => {
 			assert.deepEqual(names(held.rows()), ["alpha", "Nested", "Zeta"]);
 			const row = held.ref.list.value.rows.find(({ workspace }) => workspace === nested)!;
 			assert.deepEqual(row.path, [pi, team, mid, deep, nested]);
-			await store.renameWorkspace({ parent: team, workspace: apps[1]!, name: "Beta" }, context);
+			await store.renameWorkspace({ workspace: apps[1]!, name: "Beta" }, context);
 			await shows(held, ["Beta", "Nested", "Zeta"], ctx);
-			await store.setDefaults({ workspace: nested, showsPeople: false }, context);
+			await store.setPrivate({ workspace: nested, private: true }, context);
 			await shows(held, ["Beta", "Zeta"], ctx);
-			await store.putParty({ workspace: nested, party: ann.party, source: BY }, context);
+			await store.setRole({ workspace: nested, party: ann.party, role: "editor", source: BY, by: BY }, context);
 			await shows(held, ["Beta", "Nested", "Zeta"], ctx);
 			await store.setArchived({ parent: team, workspace: apps[0]!, archived: true }, context);
 			await shows(held, ["Beta", "Nested"], ctx);
 			await workspace(deep, "Gamma", TestLeaf.name);
 			await shows(held, ["Beta", "Gamma", "Nested"], ctx);
+		});
+	});
+
+	// The World against the reference (step 2's review round): a view built for the list read its viewer's paths to
+	// presence, so a workspace they were only on the path to (inert) came in.
+	it("leaves out a workspace the caller is only on the way to: a row on a thing there makes no presence", async () => {
+		const team = await workspace(pi, "Team");
+		const ann = await person("Ann", team);
+		const deep = await workspace(team, "Deep");
+		await store.setPrivate({ workspace: deep, private: true }, context);
+		const plan = await store.make(
+			{ kind: ids.kind("test.board"), workspace: deep, name: "Plan", input: {}, by: BY },
+			context,
+		);
+		await store.setRole(
+			{ workspace: deep, thing: plan, party: ann.party, role: "viewer", source: BY, by: BY },
+			context,
+		);
+		await holding(ann.principal, { workspace: team, kinds: Plain.name }, async (held) => {
+			assert.deepEqual(names(held.rows()), []);
 		});
 	});
 
@@ -141,9 +162,12 @@ describe("the descendants list", () => {
 			const things = await other.host.get(ThingsStore, {}, context);
 			const root = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 			const ann = await things.createPerson({ name: "Ann", madeBy: BY }, context);
-			await things.putParty({ workspace: root, party: { kind: "person", person: ann }, source: BY }, context);
+			await things.setRole(
+				{ workspace: root, party: { kind: "person", person: ann }, role: "editor", source: BY, by: BY },
+				context,
+			);
 			const observer = { advance() {}, end() {}, fail() {} };
-			const leaves = { workspace: root, person: ann, kinds: [TestLeaf.name] };
+			const leaves = { workspace: root, viewer: { kind: "person", person: ann } as const, kinds: [TestLeaf.name] };
 			const holds = [];
 			for (const source of [leaves, leaves, { ...leaves, kinds: [ids.kind("p4.things.plain")] }]) {
 				holds.push((await engine.attachDescendants(source, observer))!);
@@ -164,11 +188,14 @@ describe("the descendants list", () => {
 			const things = await other.host.get(ThingsStore, {}, context);
 			const root = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 			const ann = await things.createPerson({ name: "Ann", madeBy: BY }, context);
-			await things.putParty({ workspace: root, party: { kind: "person", person: ann }, source: BY }, context);
+			await things.setRole(
+				{ workspace: root, party: { kind: "person", person: ann }, role: "editor", source: BY, by: BY },
+				context,
+			);
 			const weak = await (async () => {
 				const observer = { advance() {}, end() {}, fail() {} };
 				const hold = await engine.attachDescendants(
-					{ workspace: root, person: ann, kinds: [TestLeaf.name] },
+					{ workspace: root, viewer: { kind: "person", person: ann }, kinds: [TestLeaf.name] },
 					observer,
 				);
 				const { detach } = hold!;
@@ -181,7 +208,7 @@ describe("the descendants list", () => {
 		}
 	});
 
-	it("is a person's, present in its workspace", async () => {
+	it("is a person's or an agent's, present in its workspace", async () => {
 		const team = await workspace(pi, "Team");
 		const dana = await person("Dana");
 		await refused(
@@ -189,13 +216,11 @@ describe("the descendants list", () => {
 			"forbidden",
 		);
 		const agent = { kind: "worker", session: ids.session("s1") } as const;
-		await store.putParty(
-			{ workspace: team, party: { kind: "agent", session: ids.session("s1") }, source: BY },
+		await store.setRole(
+			{ workspace: team, party: { kind: "agent", session: ids.session("s1") }, role: "editor", source: BY, by: BY },
 			context,
 		);
-		await refused(
-			holding(agent, { workspace: team, kinds: "" }, async () => {}),
-			"forbidden",
-		);
+		// A session's agents with a role there hold it as a person does (lists admit agents by their rung).
+		await holding(agent, { workspace: team, kinds: "" }, async (held) => assert.deepEqual(names(held.rows()), []));
 	});
 });

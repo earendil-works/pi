@@ -69,7 +69,10 @@ export function thingMention(self: FacetSelf, Kind: Pick<ThingKind, "name">, pag
 	);
 }
 
-/** Each list value's things a person may mention (let in, named), by kind: split once, shared by every kind's source. */
+/**
+ * Each list value's things a person may mention (let in, named, shown here: a Hide holder's rows of things hidden here
+ * are only how they would show), by kind: split once, shared by every kind's source.
+ */
 const byKind = new WeakMap<readonly ThingListRow[], ReadonlyMap<string, readonly ThingListRow[]>>();
 
 /** The things of `kind` in `rows` a person may mention (`byKind`). */
@@ -78,7 +81,7 @@ export function rowsOfKind(rows: readonly ThingListRow[], kind: string): readonl
 	if (split === undefined) {
 		const kinds = new Map<string, ThingListRow[]>();
 		for (const row of rows) {
-			if (!row.letIn || row.name === "") continue;
+			if (!row.letIn || row.hidden || row.name === "") continue;
 			const same = kinds.get(row.kind);
 			if (same === undefined) kinds.set(row.kind, [row]);
 			else same.push(row);

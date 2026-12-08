@@ -1,11 +1,12 @@
 // Pending makes (target §4, §8): a make is two persisted jobs of the things store (Chord's jobs, design §15), so a
 // crash at any point is cleaned up or finished by Chord's own resume.
-// - `p4.things.making`, one per part with a `making` hook (a workspace and each thing it is made with),
-// started in a commit of its own before that part's `making` runs, settles when the make commits or is undone. Cut off
-// by a crash or a stop of the store (a reload of the things plugin past its drain) it is abandoned (`resume:
-// "abandon"`), and its `finish` cleans up a make that did not commit: in its own transaction it starts the lifecycle's
-// `p4.things.retire` job for its kind (a `deleted` is safe to repeat, also where `making` prepared
-// nothing).
+// - `p4.things.making`, one per part with a `making` hook and something to clear if the make doesn't stand (its kind
+// has a `deleted`, or it is a thing, whose `making` may write secrets; a workspace part whose kind's `making` has no
+// `deleted` has none, `make.ts`), started in a commit of its own before that part's `making` runs, settles when the
+// make commits or is undone. Cut off by a crash or a stop of the store (a reload of the things plugin past its drain)
+// it is abandoned (`resume: "abandon"`), and its `finish` cleans up a make that did not commit: in its own transaction
+// it starts the lifecycle's `p4.things.retire` job for its kind (a `deleted` is safe to repeat, also where `making`
+// prepared nothing).
 // - `p4.things.made`, started in a make's commit for each part whose kind has a `made` (a thing kind's
 // with the input, a workspace kind's with none, target §8), runs the kind's `made` hook and is rerun after a crash
 // (`resume: "rerun"`: the hook is safe to repeat). It waits until the kind's hooks are registered and its code reads a

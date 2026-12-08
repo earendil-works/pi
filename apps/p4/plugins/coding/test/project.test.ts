@@ -1,4 +1,4 @@
-// The project workspace kind (ERNDL-1275 tests 1 and 3): a project only inside Coding (`madeIn`); a new project has one
+// The project workspace kind (ERNDL-1275 tests 1 and 3): a project made anywhere; a new project has one
 // fixed Defaults in its own commit with its folder, machine and model, the fields left out copied from the nearest
 // defaults above; a session made in it starts in that folder; its Edit holder changes the folder and the next session
 // starts there; the Defaults can't be removed; a maker who may not use the machine is refused; a new project comes with
@@ -31,13 +31,12 @@ import { BY, refused } from "../../things/test/kind-server.ts";
 import toolsServer from "../../tools/server.ts";
 import { Project } from "../contract.ts";
 import codingServer from "../server.ts";
-import { starterCoding } from "./starter-coding.ts";
 
 /** The coding plugin's server facet beside the sessions plugin's. */
 const CODING = { name: "p4.coding", facet: codingServer };
-/** The tools plugin: Coding's fixed coding tools are its kind. */
+/** The tools plugin: Pi's seeded coding tools are its kind. */
 const TOOLS = { name: "p4.tools", facet: toolsServer };
-/** The prompt plugin: Coding's Base instructions and a project's Project rules are its kind. */
+/** The prompt plugin: a project's Project rules are its kind. */
 const PROMPT = { name: "p4.prompt", facet: promptServer };
 
 let s: SessionsServer;
@@ -66,12 +65,12 @@ async function device(): Promise<MachineId> {
 	return ids.thing(await until(one.thing, (id) => id !== "", within("This device", context)), ThisDevice);
 }
 
-/** The things linked in project `project`: each thing's row, in link order. */
+/** The things living in project `project`: each thing's row, in place order. */
 function thingsOf(project: WorkspaceId) {
 	return s.n.world
-		.rows("links")
+		.rows("places")
 		.filter((row) => row.workspace === project)
-		.map((link) => s.n.world.rows("things").find((row) => row.thing === link.thing));
+		.map((place) => s.n.world.rows("things").find((row) => row.thing === place.thing));
 }
 
 /** Project `project`'s one Defaults: its row and its values. */
@@ -91,20 +90,19 @@ async function locationOf(session: SessionId) {
 }
 
 describe("the project kind", () => {
-	it("is made only inside Coding", async () => {
-		const coding = await starterCoding(s.n.things, s.n.pi, context);
-		await make(Project.name, coding, "p3", { folder: "/p3" });
-		await refused(make(Project.name, s.n.pi, "Stray", { folder: "/stray" }), "invalid");
+	it("is made anywhere workspaces are (no place of its own: the making spec's row 11)", async () => {
+		const plain = await make(ids.kind("p4.things.plain"), s.n.pi, "Family", {});
+		await make(Project.name, s.n.pi, "p3", { folder: "/p3" });
+		await make(Project.name, plain, "Stray", { folder: "/stray" });
 	});
 
 	it("comes with one fixed Defaults: its folder, this device, the model; the rest from the nearest defaults", async () => {
 		const ann = await s.n.person("Ann");
 		const provider = await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context);
 		const model = { provider, model: ids.model("faux-1"), thinking: "medium" } as const;
-		const coding = await starterCoding(s.n.things, s.n.pi, context);
-		const p3 = await make(Project.name, coding, "p3", { folder: "/home/anna/p3-things", model });
+		const p3 = await make(Project.name, s.n.pi, "p3", { folder: "/home/anna/p3-things", model });
 		const { row, values } = await defaultsOf(p3);
-		assert.deepEqual([row?.kind, row?.name, row?.fixed, row?.linkCount], ["p4.sessions.defaults", "Defaults", 1, 1]);
+		assert.deepEqual([row?.kind, row?.name, row?.fixed], ["p4.sessions.defaults", "Defaults", 1]);
 		assert.deepEqual(values, {
 			model,
 			location: { machine: await device(), folder: "/home/anna/p3-things" },
@@ -125,27 +123,26 @@ describe("the project kind", () => {
 			opensWith: ids.view("p4.transcript.session"),
 		};
 		await store.set({ sessionDefaults: ids.thing(pi, SessionDefaultsKind), defaults: above }, context);
-		const plain = await defaultsOf(await make(Project.name, coding, "plain", { folder: "/plain" }));
+		const plain = await defaultsOf(await make(Project.name, s.n.pi, "plain", { folder: "/plain" }));
 		assert.deepEqual(plain.values, { ...above, location: { machine: await device(), folder: "/plain" } });
 	});
 
 	it("starts its sessions in its folder, and in the new one after its Edit holder changed it", async () => {
-		const coding = await starterCoding(s.n.things, s.n.pi, context);
-		const p3 = await make(Project.name, coding, "p3", { folder: "/p3" });
+		const p3 = await make(Project.name, s.n.pi, "p3", { folder: "/p3" });
 		const machine = await device();
 		assert.deepEqual(await locationOf(sessionOf(await make(SessionWorkspace.name, p3, "First", {}))), {
 			machine,
 			folder: "/p3",
 		});
-		const { thing, values } = await defaultsOf(p3);
+		const { thing } = await defaultsOf(p3);
+		// An Editor of p3 edits its Defaults (people at Editor).
 		const anna = await s.n.person("Anna", p3);
-		await s.n.tick(p3, thing, { kind: "person", person: anna.person }, "edit", true);
 		await s.n.host.root(
 			async (ctx) => {
 				const ref = await ctx.get(SessionDefaultsKind.contract, { workspace: p3, thing }, { readyTimeout: 500 });
 				const edit = withTicks(ref, "edit");
 				assert.ok(edit);
-				await edit.set({ defaults: { ...values!, location: { machine, folder: ids.folder("/p3/next") } } }, ctx);
+				await edit.setFields({ location: { machine, folder: ids.folder("/p3/next") } }, ctx);
 			},
 			context,
 			{ principal: anna },
@@ -156,30 +153,38 @@ describe("the project kind", () => {
 		});
 	});
 
+	it("a private project is one commit (the making table's row 26): made Private; left out, shared", async () => {
+		const secret = await make(Project.name, s.n.pi, "secret", { folder: "/secret", private: true });
+		const open = await make(Project.name, s.n.pi, "open", { folder: "/open" });
+		const privateOf = async (workspace: WorkspaceId) =>
+			(await s.n.things.workspaces.one.page({ workspace }, 1, context)).items[0]?.private;
+		assert.deepEqual([await privateOf(secret), await privateOf(open)], [true, false]);
+	});
+
 	it("can't lose its Defaults", async () => {
-		const coding = await starterCoding(s.n.things, s.n.pi, context);
-		const p3 = await make(Project.name, coding, "p3", { folder: "/p3" });
+		const p3 = await make(Project.name, s.n.pi, "p3", { folder: "/p3" });
 		const { thing } = await defaultsOf(p3);
-		await refused(s.n.things.unlink({ workspace: p3, thing }, context), "invalid");
+		await refused(s.n.things.remove({ workspace: p3, thing }, context), "invalid");
 	});
 
 	it("refuses a maker who may not use the machine", async () => {
-		const coding = await starterCoding(s.n.things, s.n.pi, context);
 		const ann = await s.n.person("Ann");
 		const person = { kind: "person", person: ann.person } as const;
 		const machine = await device();
-		await s.n.tick(s.n.pi, machine, person, "use", false);
+		// Hidden in Team: the machine isn't there for her (her None row on it would do it too).
+		const team = await make(ids.kind("p4.things.plain"), s.n.pi, "Team", {});
+		await s.n.things.setSwitch({ workspace: team, item: { kind: "thing", thing: machine }, shown: false }, context);
 		// Refused at once by the machine rule (not only by the commit's requirement).
-		await refused(make(Project.name, coding, "p3", { folder: "/p3" }, person), "forbidden", "notHere");
+		await refused(make(Project.name, team, "p3", { folder: "/p3" }, person), "forbidden", "notHere");
 	});
 
 	it("a new project comes with empty Project rules, which the owner can delete", async () => {
-		const coding = await starterCoding(s.n.things, s.n.pi, context);
-		const p3 = await make(Project.name, coding, "p3", { folder: "/p3" });
+		const p3 = await make(Project.name, s.n.pi, "p3", { folder: "/p3" });
 		const rules = thingsOf(p3).filter((row) => row?.kind === InstructionsKind.name);
 		assert.deepEqual(
-			rules.map((row) => [row?.name, row?.fixed, row?.linkCount]),
-			[["Project rules", 0, 1]],
+			rules.map((row) => [row?.name, row?.fixed]),
+			[["Project rules", 0]],
+			"a new project comes with Project rules",
 		);
 		const thing = ids.thing(String(rules[0]?.thing), InstructionsKind);
 		const owner = await s.n.things.machineOwner({}, context);
@@ -188,8 +193,8 @@ describe("the project kind", () => {
 				const ref = await ctx.get(InstructionsKind.contract, { workspace: p3, thing });
 				assert.equal(withTicks(ref, "read")?.text.value, "", "empty");
 				const here = await ctx.get(Workspace, { workspace: p3 });
-				await until(here.state, () => here.unlinkThing !== undefined, within("Link in p3", ctx));
-				await here.unlinkThing!({ thing, expect: "delete" }, ctx);
+				await until(here.state, () => here.removeThing !== undefined, within("Move in p3", ctx));
+				await here.removeThing!({ thing }, ctx);
 			},
 			context,
 			{ principal: { kind: "person", person: owner.person, name: owner.name } },

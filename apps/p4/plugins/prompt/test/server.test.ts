@@ -1,9 +1,10 @@
 // The prompt plugin on the server (`kindServer`: its server facet beside the things plugin's): the instructions kind
-// (registered by its plugin, made by people; a make's input is the first text, none gives `""`; its value gone with the
-// thing, also when `deleted` runs again), who gets what (a person put in and the session's agent Read, giving the text;
-// the owner Read and Edit; a share's guest nothing; Edit adds `set` and is never the agents'; nobody outside is let in;
-// Edit withheld while held takes `set` away on the same hold), `set` reaching every holder live, a text of any length,
-// and the value kept on disk (a server started again on the same store has it) and across a reload of the plugin.
+// (registered by its plugin, made by people at Editor and agents at Admin, one per place; a make's input is the first
+// text, none gives `""`; its value gone with the thing, also when `deleted` runs again), who gets what by rung (a
+// Viewer and the session's own agents Read, giving the text; an Editor, the owner and a setup agent with Admin Read and
+// Edit; an invited Viewer reads; nobody outside is let in; a lower rung while held takes `set` away on the same hold),
+// `set` reaching every holder live, a text of any length, and the value kept on disk (a server started again on the
+// same store has it) and across a reload of the plugin.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -48,17 +49,23 @@ async function stored(thing: string) {
 }
 
 describe("the instructions kind", () => {
-	it("only people can make instructions", async () => {
+	it("is made by people at Editor and agents only at Admin, one per place", async () => {
 		const entry = (await n.host.registry(ThingKinds, context)).value.get(InstructionsKind.name);
-		assert.deepEqual([entry?.plugin, entry?.value.makers], [PROMPT, "people"]);
+		assert.deepEqual(
+			[entry?.plugin, entry?.value.make, entry?.value.onePerPlace],
+			[PROMPT, { atLeast: { people: "editor", agents: "admin" }, for: "all" }, true],
+		);
+		await n.thingIn(n.pi, "Rules");
+		await refused(n.thingIn(n.pi, "More rules"), "invalid");
 	});
 
 	it("starts with the text given when made, or empty if none", async () => {
 		const ann = await n.person("Ann");
+		const s1 = await n.workspace(ids.session("s1"));
 		const given = await n.thingIn(n.pi, "Rules", { text: "Use pnpm." });
-		const bare = await n.thingIn(n.pi, "Empty");
+		const bare = await n.thingIn(s1, "Empty");
 		await n.holding(ann, n.pi, given, async (rules) => assert.equal(rules.text?.value, "Use pnpm."));
-		await n.holding(ann, n.pi, bare, async (rules) => assert.equal(rules.text?.value, ""));
+		await n.holding(ann, s1, bare, async (rules) => assert.equal(rules.text?.value, ""));
 	});
 
 	it("refuses to make one with a text that isn't a string", async () => {
@@ -66,12 +73,13 @@ describe("the instructions kind", () => {
 	});
 
 	it("deleting a thing deletes its text and keeps the others'", async () => {
+		const s1 = await n.workspace(ids.session("s1"));
 		const [gone, kept] = [
 			await n.thingIn(n.pi, "Gone", { text: "gone" }),
-			await n.thingIn(n.pi, "Kept", { text: "kept" }),
+			await n.thingIn(s1, "Kept", { text: "kept" }),
 		];
 		assert.equal((await stored(gone))?.text, "gone");
-		await n.things.unlink({ workspace: n.pi, thing: gone }, context);
+		await n.things.remove({ workspace: n.pi, thing: gone }, context);
 		await eventually(
 			() => stored(gone),
 			(value) => value === undefined,
@@ -81,7 +89,7 @@ describe("the instructions kind", () => {
 
 	it("cleaning up after a delete can safely run twice", async () => {
 		const gone = await n.thingIn(n.pi, "Gone", { text: "gone" });
-		await n.things.unlink({ workspace: n.pi, thing: gone }, context);
+		await n.things.remove({ workspace: n.pi, thing: gone }, context);
 		await eventually(
 			() => stored(gone),
 			(value) => value === undefined,
@@ -94,32 +102,48 @@ describe("the instructions kind", () => {
 });
 
 describe("who gets what in instructions", () => {
-	it("by default, members and the session's agent can read it; other sessions' agents and non-members can't", async () => {
+	it("a Viewer and the session's own agents read it, an Editor edits; other sessions' agents and outsiders get nothing", async () => {
 		const s1 = await n.workspace(ids.session("s1"));
 		const ann = await n.person("Ann", s1);
+		const vic = await n.person("Vic", s1);
+		await n.role(s1, s1, { kind: "person", person: vic.person }, "viewer");
 		const rules = await n.thingIn(s1);
-		assert.deepEqual(await n.granted(ann, s1, rules), READ);
-		assert.deepEqual(await n.granted(AGENT, s1, rules), READ);
+		assert.deepEqual(await n.granted(vic, s1, rules), READ, "Read is a Viewer's");
+		assert.deepEqual(await n.granted(ann, s1, rules), [...READ, ...EDIT].sort());
+		// A session's own agents are Editors there, but Edit changes what agents do: theirs only at Admin.
+		assert.deepEqual(await n.granted(AGENT, s1, rules), READ, "own agents read only");
 		await refused(n.granted({ kind: "worker", session: ids.session("s2") }, s1, rules));
 		const dana = await n.things.createPerson({ name: "Dana", madeBy: BY }, context);
 		await refused(n.granted({ kind: "person", person: dana, name: "Dana" }, s1, rules));
 	});
 
-	it("Edit lets you read and save", async () => {
-		const ann = await n.person("Ann");
-		const rules = await n.thingIn(n.pi);
-		await n.tick(n.pi, rules, { kind: "person", person: ann.person }, "edit", true);
-		assert.deepEqual(await n.granted(ann, n.pi, rules), [...READ, ...EDIT].sort());
+	it("a Participant person and a Viewer agent read only: Edit is a person's at Editor, the agents' at Admin", async () => {
+		const s1 = await n.workspace(ids.session("s1"));
+		const pat = await n.person("Pat", s1);
+		await n.role(s1, s1, { kind: "person", person: pat.person }, "participant");
+		const other: P4Principal = { kind: "worker", session: ids.session("s3") };
+		await n.role(s1, s1, { kind: "agent", session: ids.session("s3") }, "viewer");
+		const rules = await n.thingIn(s1);
+		assert.deepEqual(await n.granted(pat, s1, rules), READ, "a Participant reads only");
+		assert.deepEqual(await n.granted(other, s1, rules), READ, "a Viewer agent reads only");
 	});
 
-	it("taking Edit away removes Save at once, even on an open page", async () => {
+	it("a setup agent with Admin edits them", async () => {
+		const rules = await n.thingIn(n.pi);
+		await n.role(n.pi, n.pi, { kind: "agent", session: ids.session("s2") }, "admin");
+		assert.deepEqual(
+			await n.granted({ kind: "worker", session: ids.session("s2") }, n.pi, rules),
+			[...READ, ...EDIT].sort(),
+		);
+	});
+
+	it("a lower rung takes Save away at once, even on an open page", async () => {
 		const ann = await n.person("Ann");
 		const rules = await n.thingIn(n.pi);
 		const party = { kind: "person", person: ann.person } as const;
-		await n.tick(n.pi, rules, party, "edit", true);
 		await n.holding(ann, n.pi, rules, async (held, ctx) => {
 			assert.notEqual(held.set, undefined);
-			await n.tick(n.pi, rules, party, "edit", false);
+			await n.role(n.pi, n.pi, party, "viewer");
 			await until(
 				held.state,
 				(state) => state.kind === "live" && held.set === undefined,
@@ -129,15 +153,7 @@ describe("who gets what in instructions", () => {
 		});
 	});
 
-	it("Edit alone lets you read: someone with Edit but not Read still sees the text", async () => {
-		const ann = await n.person("Ann");
-		const rules = await n.thingIn(n.pi, "Rules", { text: "Use pnpm." });
-		await n.tick(n.pi, rules, { kind: "everyone" }, "read", false);
-		await n.tick(n.pi, rules, { kind: "person", person: ann.person }, "edit", true);
-		assert.deepEqual(await n.granted(ann, n.pi, rules), [...READ, ...EDIT].sort(), "Edit gives Read");
-	});
-
-	it("the owner can read and edit without being a member", async () => {
+	it("the owner can read and edit without a row of their own", async () => {
 		const owner = await n.things.machineOwner({}, context);
 		const rules = await n.thingIn(n.pi);
 		assert.deepEqual(
@@ -146,19 +162,16 @@ describe("who gets what in instructions", () => {
 		);
 	});
 
-	it("a guest (invited through a share) can't read it", async () => {
+	it("a person invited as a Viewer reads it and may not edit it", async () => {
 		const rules = await n.thingIn(n.pi);
 		const anna = await n.person("Anna");
 		const manager: Party = { kind: "person", person: anna.person };
-		await n.things.setTicks(
-			{ source: BY, ticks: [{ workspace: n.pi, thing: n.pi, party: manager, tick: "managePeople", gives: true }] },
-			context,
-		);
+		await n.role(n.pi, n.pi, manager, "admin");
 		const { url } = await n.host.root(
 			async (ctx) => {
 				const pi = await ctx.get(Workspace, { workspace: n.pi });
-				await until(pi.state, () => pi.invite !== undefined, within("Manage people", ctx));
-				return pi.invite!({ note: "Kim", role: "guest" }, ctx);
+				await until(pi.state, () => pi.invite !== undefined, within("Share", ctx));
+				return pi.invite!({ note: "Kim", role: "viewer" }, ctx);
 			},
 			context,
 			{ principal: anna },
@@ -166,14 +179,7 @@ describe("who gets what in instructions", () => {
 		const redeemed = await n.things.redeemInvite({ link: url.slice(url.indexOf("#") + 1), name: "Kim" }, context);
 		assert.equal(redeemed.kind, "made");
 		const kim = redeemed.kind === "made" ? redeemed.person : ids.person("");
-		await refused(n.granted({ kind: "person", person: kim, name: "Kim" }, n.pi, rules));
-	});
-
-	it("agents can never be given Edit: only people write instructions", async () => {
-		const s1 = await n.workspace(ids.session("s1"));
-		const rules = await n.thingIn(s1);
-		await refused(n.tick(s1, rules, { kind: "agents" }, "edit", true), "invalid", "tickNotFor");
-		assert.deepEqual(await n.granted(AGENT, s1, rules), READ);
+		assert.deepEqual(await n.granted({ kind: "person", person: kim, name: "Kim" }, n.pi, rules), READ);
 	});
 });
 
@@ -194,7 +200,6 @@ describe("the text", () => {
 		const s1 = await n.workspace(ids.session("s1"));
 		const ann = await n.person("Ann", s1);
 		const rules = await n.thingIn(s1);
-		await n.tick(s1, rules, { kind: "person", person: ann.person }, "edit", true);
 		const holders = await n.holders([ann, AGENT], s1, rules);
 		try {
 			const [anns, agents] = holders.held;
@@ -211,7 +216,6 @@ describe("the text", () => {
 		const long = "x".repeat(100_000);
 		const rules = await n.thingIn(n.pi, "Rules", { text: long });
 		assert.equal((await stored(rules))?.text, long);
-		await n.tick(n.pi, rules, { kind: "person", person: ann.person }, "edit", true);
 		await n.holding(ann, n.pi, rules, async (held, ctx) => {
 			await held.set!({ text: `${long}y` }, ctx);
 			await until(held.text!, (text) => text === `${long}y`, within("the longer text", ctx));
@@ -221,7 +225,6 @@ describe("the text", () => {
 	it("survives a plugin reload, even on an open page", async () => {
 		const ann = await n.person("Ann");
 		const rules = await n.thingIn(n.pi, "Rules", { text: "before" });
-		await n.tick(n.pi, rules, { kind: "person", person: ann.person }, "edit", true);
 		await n.holding(ann, n.pi, rules, async (held, ctx) => {
 			await n.reload();
 			await until(held.state, (state) => state.kind === "live", within("live after the reload", ctx));

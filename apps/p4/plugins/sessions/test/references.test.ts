@@ -1,6 +1,6 @@
 // The sessions plugin's stored choices in a move's report (`references.ts`; target §8, "Moving a workspace"; ERNDL-1343
 // test 12): through the things store's `moveReport`, the live sessions' locations (their defaults and their
-// conversations' own) and the session defaults linked in the moved subtree, each naming a machine that stops coming,
+// conversations' own) and the session defaults living in the moved subtree, each naming a machine that stops coming,
 // counted there only (a session or a defaults outside it naming the same machine left out), an archived session's left
 // out; and the two reads, by the thing and by what the subtree holds, answering alike whichever is taken.
 

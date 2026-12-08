@@ -158,7 +158,7 @@ describe("useEvents on a thing's reference", { skip: BROWSER_SKIP }, () => {
 	const heard = () => w.value<string[]>(`hooksProbe.heard.map((e) => e.who + ":" + e.render + ":" + e.n)`);
 
 	it("calls the latest listener per event while mounted, subscribes once, re-renders nothing, and stops at unmount", async () => {
-		const bell = await w.bell({ ticks: ["hear", "pull"] });
+		const bell = await w.bell({ role: "editor" });
 		await w.probe("events", { w: w.team, t: bell });
 		await w.shows(`[data-listener="a"][data-member="true"]`);
 		await w.shows(`[data-listener="control"][data-member="true"]`);
@@ -187,12 +187,12 @@ describe("useEvents on a thing's reference", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("does nothing for an undefined member (Hear not given), and hears once the tick is given, live", async () => {
-		const bell = await w.bell({ ticks: ["pull"] });
+		const bell = await w.bell({ role: "participant" });
 		await w.probe("events", { w: w.team, t: bell });
 		await w.shows(`[data-listener="a"][data-member="false"]`);
 		await w.page.browser.click("[data-ring]");
 		await w.shows(`[data-ring][data-rung="1"]`);
-		await w.tick(ids.thing(bell), "hear");
+		await w.role(ids.thing(bell), "editor");
 		await w.shows(`[data-listener="a"][data-member="true"]`);
 		await w.shows(`[data-listener="control"][data-member="true"]`);
 		await w.page.browser.click("[data-ring]");

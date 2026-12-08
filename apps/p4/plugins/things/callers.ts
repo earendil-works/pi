@@ -4,24 +4,21 @@
 // (`sourceOfPrincipal`) and the one its acts are kept as in history (`actorOfPrincipal`).
 
 import { type CallerKey, invalid, type P4Principal, type PersonId, type SessionId } from "@earendil-works/p4/v1";
-import { AGENTS_CALLER, type Caller, type Source, THINGS_PLUGIN } from "./contract.ts";
+import { type Caller, NEW_AGENTS, type Source, THINGS_PLUGIN } from "./contract.ts";
 
 /** The server as a caller. */
 export const SERVER: Caller = { kind: "server" };
 
-/**
- * Who asks what a workspace gives (`Gives`): a caller, or the Agents party (`AGENTS`, its caller key `agents`: what
- * every session's agents get there, target §11). Only server code names the Agents party; no principal is it.
- */
-export type Asker = Caller | { readonly kind: "agents" };
+/** Who asks what a workspace gives (`Gives`): a caller, or a new session's own agents there (`NEW_AGENTS`). */
+export type Asker = Caller | { readonly kind: "new-agents" };
 
-/** The Agents party as an asker. */
-export const THE_AGENTS: Asker = { kind: "agents" };
-
-/** The asker of a `Gives` caller key: a caller key's caller (`callerOfKey`), or the Agents party for `agents`. */
+/** The asker of a `Gives` caller key: a caller key's caller (`callerOfKey`), or the new agents for `NEW_AGENTS`. */
 export function askerOfKey(key: CallerKey): Asker {
-	return key === AGENTS_CALLER ? THE_AGENTS : callerOfKey(key);
+	return key === NEW_AGENTS ? NEW_AGENTS_ASKER : callerOfKey(key);
 }
+
+/** A new session's own agents as an asker. */
+const NEW_AGENTS_ASKER: Asker = { kind: "new-agents" };
 
 /** The caller of a caller key (`person:<id>`, `worker:<session>`, `server`); `invalid` for any other text. */
 export function callerOfKey(key: CallerKey): Caller {
@@ -44,11 +41,11 @@ export function callerOfPrincipal(principal: P4Principal): Caller {
 	}
 }
 
-/** The source of what the things plugin itself writes: Pi, the first start's owner, a workspace's Guests group. */
+/** The source of what the things plugin itself writes: Pi, the first start's owner. */
 export const THINGS: Source = { kind: "plugin", plugin: THINGS_PLUGIN };
 
 /**
- * The source of what `principal` does by hand (a put-in, a member added, a group made): `manual` for a person or a
+ * The source of what `principal` does by hand (a role set, a member added, a group made): `manual` for a person or a
  * session's agent (their acts for others stay when they go: no cleanup reaches them), the things plugin (`THINGS`) for
  * the server. Not who made a thing: that is `actorOfPrincipal`.
  */
@@ -95,6 +92,8 @@ export function callerOf(by: Source): Caller {
 		case "thing":
 		case "provider":
 		case "plugin":
+		case "system":
+		case "invite":
 		// No one's own: an act by hand makes nothing.
 		case "manual":
 			return SERVER;

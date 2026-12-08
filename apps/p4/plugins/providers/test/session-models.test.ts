@@ -62,6 +62,9 @@ const completed = async (ref: Reference<typeof SessionModels> | Reference<typeof
 /** Session `session`'s worker. */
 const worker = (session: SessionId): P4Principal => ({ kind: "worker", session });
 
+/** Who writes the cases' rows. */
+const BY_MAKER = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
+
 describe("SessionModels", () => {
 	it("lists the model providers the session's agent may Use, nearest last, once their rows are in", async () => {
 		const ann = await s.person("Ann");
@@ -79,12 +82,15 @@ describe("SessionModels", () => {
 		const near = await s.make(ann, s1, Anthropic);
 		await holding(worker(s1), SessionModels, { session: s1 }, async (ref) => {
 			assert.deepEqual(await completed(ref, "the list"), [near]);
-			await s.things.setTicks(
+			// The agents' None row on it, where it lives: no Use.
+			await s.things.setRole(
 				{
-					source: { kind: "plugin", plugin: ids.plugin("test.maker") },
-					ticks: [
-						{ workspace: s1, thing: near, party: { kind: "agent", session: s1 }, tick: "use", gives: false },
-					],
+					workspace: s1,
+					thing: near,
+					party: { kind: "agent", session: s1 },
+					role: "none",
+					source: BY_MAKER,
+					by: BY_MAKER,
 				},
 				context,
 			);

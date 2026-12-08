@@ -30,13 +30,20 @@ describe("the built-in kinds", () => {
 		assert.ok(BUILT_IN_MODEL_PROVIDERS.every(({ name }) => name !== ModelProviderV1.name));
 	});
 
-	it("each implements the interface with its members and ticks only, made by people", () => {
+	it("each implements the interface with its members and ticks only, made by people from Editor", () => {
 		for (const Kind of BUILT_IN_MODEL_PROVIDERS) {
 			assert.equal(Kind.info.interface?.name, ModelProviderV1.name);
-			assert.equal(Kind.info.makers, "people");
+			assert.deepEqual(Kind.info.make, { atLeast: { people: "editor", agents: "editor" }, for: "people" });
 			assert.deepEqual(memberNames(Kind.contract), memberNames(ModelProviderV1.contract));
-			assert.deepEqual(Kind.info.for, { use: "agents", manage: "people" });
-			assert.deepEqual(Kind.info.defaultTicks, { agents: ["use"] });
+			assert.deepEqual(Kind.info.for, { read: "people", use: "agents", manage: "people" });
+			assert.deepEqual(
+				[
+					Kind.info.atLeast.read?.people.rung,
+					Kind.info.atLeast.use?.agents.rung,
+					Kind.info.atLeast.manage?.people.rung,
+				],
+				["viewer", "viewer", "admin"],
+			);
 		}
 	});
 });

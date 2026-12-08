@@ -18,7 +18,6 @@ import {
 	MAIN_CONVERSATION,
 	ModelProviderV1,
 	type P4Principal,
-	type Party,
 	type Reference,
 	type SessionId,
 	SessionWorkspace,
@@ -57,12 +56,12 @@ const LOOKS: readonly { readonly name: string; readonly viewport: Viewport; read
 ];
 
 /** A world as `role`, a session in Team and its agent thing; the probe's page open on it. */
-async function composerWorld(look: (typeof LOOKS)[number], role: "member" | "guest", name: string) {
+async function composerWorld(look: (typeof LOOKS)[number], role: "participant" | "guest", name: string) {
 	const world = await pageWorld({
 		plugins: [PROBE, TEST_MODEL_PROVIDER],
 		viewport: look.viewport,
 		colorScheme: look.scheme,
-		role,
+		as: role,
 		name,
 	});
 	await world.recordFrames();
@@ -78,8 +77,8 @@ async function composerWorld(look: (typeof LOOKS)[number], role: "member" | "gue
 		async (ctx) => (await ctx.get(SessionAccess, { session, callerKey: world.callerKey })).answer.value!.agentThing,
 		context,
 	);
-	const tick = (party: Party, tick: string, gives: boolean) =>
-		world.tick(agent, tick, { party, workspace: session, gives });
+	// An Editor row on the agent thing: Configure (a Participant sends and stops).
+	const configure = () => world.role(world.party, "editor", { workspace: session, thing: agent });
 	const writer = <T>(fn: (probe: Reference<typeof TranscriptProbe>) => Promise<T>) =>
 		world.page.server.host.root(async (ctx) => fn(await ctx.get(TranscriptProbe, { session })), context);
 	const at = `/probe?session=${session}`;
@@ -87,7 +86,7 @@ async function composerWorld(look: (typeof LOOKS)[number], role: "member" | "gue
 		world,
 		session,
 		agent,
-		tick,
+		configure,
 		writer,
 		// The draft is kept on the device (localStorage, beside the page's sign-in): each case starts from an empty one.
 		show: async (query = "") => {
@@ -177,7 +176,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 		describe(`${look.name}, ${look.scheme}`, () => {
 			let w: Awaited<ReturnType<typeof composerWorld>>;
 			before(async () => {
-				w = await composerWorld(look, "member", "Anna");
+				w = await composerWorld(look, "participant", "Anna");
 			});
 			after(() => closing(w?.world));
 
@@ -293,14 +292,13 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.world.shows('[data-message] [data-chip-kind="quote"]');
 			});
 
-			it("Stop only with Stop, while the agent works and the field is empty; Escape stops", async () => {
+			it("Stop while the agent works and the field is empty; Escape stops", async () => {
 				await w.show();
 				await w.world.shows("[data-composer] [data-message]");
 				await w.writer((probe) => probe.busy({ on: true }, context));
-				await w.world.page.browser.wait(`document.querySelector("[data-composer-send]") !== null`);
-				assert.equal(await w.world.gone("[data-composer-stop]"), true, "no Stop without the tick");
-				await w.tick(w.world.party, "stop", true);
+				// Working, the field empty: Stop in Send's place.
 				await w.world.shows("[data-composer-stop]");
+				assert.equal(await w.world.gone("[data-composer-send]"), true);
 				await w.world.page.browser.type("[data-message]", "a steer");
 				await w.world.shows("[data-composer-send]");
 				assert.equal(await w.world.gone("[data-composer-stop]"), true, "Send while something is written");
@@ -352,7 +350,6 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 						),
 					context,
 				);
-				await w.world.tick(agentThing, "stop", { party: w.world.party, workspace: running, gives: true });
 				await w.world.page.open(`/probe?session=${running}`);
 				await w.world.page.browser.type("[data-message]", "run until stopped");
 				await w.world.page.browser.click("[data-composer-send]");
@@ -417,7 +414,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.show();
 				// Without Configure the picker shows the choice as plain text.
 				await w.world.shows('[data-composer-footer] [data-providers-picker="read"]');
-				await w.tick(w.world.party, "configure", true);
+				await w.configure();
 				await w.world.page.browser.wait(
 					`document.querySelector("[data-composer-footer] [data-providers-model-trigger]") !== null`,
 				);
@@ -436,7 +433,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 					`document.querySelector("[data-composer-footer] [data-providers-model-trigger]")?.textContent.includes("faux-thinking")`,
 				);
 				await gatedFrames(w.world.page);
-				await w.world.store((store, ctx) => store.unlink({ workspace: w.world.team, thing: provider }, ctx));
+				await w.world.store((store, ctx) => store.remove({ workspace: w.world.team, thing: provider }, ctx));
 				await releaseFrames(w.world.page);
 				await w.world.shows('[data-composer] [data-notice="negative"]');
 				assert.match(await w.world.page.browser.text('[data-composer] [data-notice="negative"]'), /faux-thinking/);
@@ -459,7 +456,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 					{ workspace: w.world.team, by: w.world.page.as as Person },
 					context,
 				);
-				await w.tick(w.world.party, "configure", true);
+				await w.configure();
 				await w.show();
 				const b = w.world.page.browser;
 				const trigger = "[data-composer-footer] [data-providers-model-trigger]";
@@ -519,7 +516,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 					}
 					assert.equal(await w.world.gone('[data-composer] [data-notice="negative"]'), true);
 				} finally {
-					await w.world.store((store, ctx) => store.unlink({ workspace: w.world.team, thing: provider }, ctx));
+					await w.world.store((store, ctx) => store.remove({ workspace: w.world.team, thing: provider }, ctx));
 				}
 			});
 
@@ -642,7 +639,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 					{ workspace: w.world.team, by: w.world.page.as as Person },
 					context,
 				);
-				await w.tick(w.world.party, "configure", true);
+				await w.configure();
 				await w.show();
 				const b = w.world.page.browser;
 				await b.wait(`document.querySelector("[data-composer-footer] [data-providers-model-trigger]") !== null`);
@@ -670,7 +667,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 						`document.querySelector("[data-composer-footer] [data-providers-model-trigger]").getAttribute("aria-expanded") !== "true"`,
 					);
 				} finally {
-					await w.world.store((store, ctx) => store.unlink({ workspace: w.world.team, thing: provider }, ctx));
+					await w.world.store((store, ctx) => store.remove({ workspace: w.world.team, thing: provider }, ctx));
 				}
 			});
 		});
@@ -693,11 +690,8 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await kim.world.gone("[data-composer]"), true);
 			});
 
-			it("Leo, given Send alone, writes and reads", async () => {
-				leo = await composerWorld(look, "member", "Leo");
-				await leo.tick({ kind: "everyone" }, "read", false);
-				await leo.tick({ kind: "everyone" }, "send", false);
-				await leo.tick(leo.world.party, "send", true);
+			it("Leo, a Participant, writes and reads", async () => {
+				leo = await composerWorld(look, "participant", "Leo");
 				await leo.writer((probe) => probe.say({ text: "for Leo to read" }, context));
 				await leo.show();
 				await leo.world.page.browser.wait(`document.body.textContent.includes("for Leo to read")`);

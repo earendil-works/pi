@@ -14,7 +14,6 @@ export const messages = loginImportPlugin.messages({
 		looking: "Looking…",
 		nothing: "No logins found.",
 		unreachable: (count: number) => `${count} ${count === 1 ? "machine" : "machines"} could not be reached.`,
-		hasLogin: "Pi has a login for it",
 		fromEnv: (variable: string, machine: string) => `${variable} · ${machine}`,
 		fromPi: (machine: string) => `pi 1.0 · ${machine}`,
 		alsoIn: (places: string) => `Also in ${places}`,

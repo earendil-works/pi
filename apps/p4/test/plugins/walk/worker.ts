@@ -1,6 +1,6 @@
 // The walk's worker facet: the provider kind's part (a faux provider per provider thing, scripted with the notes
-// tools' turn: a code-mode script adding Eggs and Coffee to the notebook, waiting at the gate between them), the `walk__wait`
-// tool, and `Walk`, through which the test sends to the main conversation.
+// tools' turn: a code-mode script adding Eggs and Coffee to the notebook, waiting at the gate between them), the
+// `walk__wait` tool, and `Walk`, through which the test sends to the main conversation.
 
 import { allow, constant, defineFacet, deny, type NotebookId, obj, type PersonId, until } from "@earendil-works/p4/v1";
 import {
@@ -20,9 +20,9 @@ import { Walk, WalkGate, WalkProvider } from "./contract.ts";
 /** The notes tools' script for notebook `notebook`, waiting at the gate between its two writes. */
 const script = (notebook: NotebookId) =>
 	[
-		`await tools.notes__write({ notebook: ${JSON.stringify(notebook)}, change: { kind: "add", text: "Eggs" } });`,
+		`await tools.p4__notes__notes__add({ notebook: ${JSON.stringify(notebook)}, text: "Eggs" });`,
 		"await tools.walk__wait({});",
-		`await tools.notes__write({ notebook: ${JSON.stringify(notebook)}, change: { kind: "add", text: "Coffee" } });`,
+		`await tools.p4__notes__notes__add({ notebook: ${JSON.stringify(notebook)}, text: "Coffee" });`,
 	].join("\n");
 
 /** The notebook the next send names (the script is the provider's next answer, asked only after a send). */
@@ -103,7 +103,7 @@ export default defineFacet((host, self) => {
 					const harness = (await until(harnesses, (value) => value !== undefined, ctx))!;
 					return (await (await harness.durable.root(ctx)).agent(ctx)).extensions
 						.flatMap(({ tools }) => (tools ?? []).map(({ name }) => name))
-						.filter((name) => name.startsWith("notes_"))
+						.filter((name) => name.startsWith("p4__notes__notes__"))
 						.sort();
 				},
 			};

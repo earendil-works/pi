@@ -37,7 +37,7 @@ export async function mentionsWorld(look: Look) {
 		plugins: [TRANSCRIPT_PROBE, MENTION_PROBE, MENTION_PROBE_2, MENTION_KIND, TEST_MODEL_PROVIDER],
 		viewport: look.viewport,
 		colorScheme: look.scheme,
-		role: "member",
+		as: "participant",
 		name: "Anna",
 	});
 	const leo = await world.person("Leo", world.team);

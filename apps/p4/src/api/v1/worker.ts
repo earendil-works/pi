@@ -1,15 +1,15 @@
 // p4's API v1 for worker facets (`@earendil-works/p4/v1/worker`): the worker's process values (`WorkerRuntime`) and
 // what keeps it alive (`WorkerBusy`), both served by the base, and the parts of Durable and pi-ai worker plugins build
 // on (one instance per worker, the versions p4 ships: a plugin inlines neither). The built-in plugins' worker contracts
-// (target-api.md §2): the things layer's (`thingHarness`, `HeldThing`, `HarnessSession`, `HarnessPart`, ...) and the
-// harness's (`HarnessPlugins`, `HarnessSettings`, `againWhen`, `chord`, ...) and the environments plugin's machine
-// kinds' environments (`MachineEnvs`), with pi-env's client (`Connection`, `LocalExecutionEnv`, `RemoteExecutionEnv`)
-// and the daemons the base finds (`piEnvDaemons`) to make them; later items add theirs. Durable's
+// (target-api.md §2): the things layer's (`thingHarness`, `thingTools`, `HeldThing`, `SessionObjects`, `HarnessPart`,
+// ...) and the harness's (`HarnessPlugins`, `HarnessSettings`, `againWhen`, `chord`, `hold`, ...) and the environments
+// plugin's machine kinds' environments (`MachineEnvs`), with pi-env's client (`Connection`, `LocalExecutionEnv`,
+// `RemoteExecutionEnv`) and the daemons the base finds (`piEnvDaemons`) to make them; later items add theirs. Durable's
 // harness, its store storage and registry, pi-ai's `createModels` and the image fitting are here for the harness
 // plugin, which must share the worker's one Durable; its task tokens (`ToolTask`, ...) for an always-installed
 // extension's hooks; its agent document (`AgentDoc`) for reading a conversation's agent in a commit; code mode
 // (Durable's extension and pi-codemode's worker sandbox) for the harness, which installs it (its scripts' threads start
-// from `WorkerRuntime.codemode`). `defineTool` is the things layer's: Durable's, typed with `direct?` and `scope?`.
+// from `WorkerRuntime.codemode`). `defineTool` is the things layer's: Durable's, typed `CodeModeTool` or `DirectTool`.
 
 import { type ChordStore, defineRegistry, type Host } from "@earendil-works/chord";
 import type { Context } from "@earendil-works/chord/context";
@@ -48,7 +48,7 @@ export {
 	type ModelThinkingLevel,
 	type Provider,
 } from "@earendil-works/pi-ai";
-export { CodemodeSandbox, type CodemodeSandboxBase } from "@earendil-works/pi-codemode";
+export { CodemodeSandbox, type CodemodeSandboxBase, toCodemodeIdentifier } from "@earendil-works/pi-codemode";
 export {
 	type Agent,
 	type AgentChange,
@@ -128,31 +128,44 @@ export { type ThingMentionWorker, thingMention } from "../../../plugins/mentions
 // The providers plugin's request code by kind: a model provider kind's requests on the worker (target §7, §19).
 export { ModelProviderCode, type ModelProviderRequests } from "../../../plugins/providers/contract.worker.ts";
 export {
-	type AgentMade,
-	type AgentMake,
+	answered,
+	type CodeModeTool,
+	type DirectTool,
 	defineTool,
+	type ExactPart,
+	type GivenAnswer,
+	getThing,
+	getThingWith,
 	type HarnessEffects,
 	type HarnessLocation,
 	type HarnessPart,
-	type HarnessSession,
 	type HarnessTool,
-	type HeldKind,
-	HeldKinds,
 	type HeldThing,
-	holdKind,
 	type InterfaceHarness,
 	InterfaceHarnessParts,
 	type InterfaceHeld,
+	inEffectAt,
 	interfaceSlot,
 	type KindPart,
-	makeAsAgent,
+	type KindTool,
+	KindTools,
+	type KindToolsDeclaration,
+	type KindToolsEntry,
+	MAKER_NOTE,
+	makeAsAgents,
+	makeWorkspaceAsAgents,
+	noPlace,
+	type SessionObjects,
 	type ThingHarness,
 	ThingHarnessParts,
 	thingHarness,
+	thingTools,
+	WORKSPACE_FROM,
+	workspaceTools,
 } from "../../../plugins/things/contract.worker.ts";
 export { type PiEnvDaemons, piEnvDaemons } from "../../daemons.ts";
 export { admitBySessionAccess } from "./admit-by-session-access.ts";
-export { chord, withChordHost } from "./chord-scope.ts";
+export { chord, hold, withChordHost } from "./chord-scope.ts";
 export { loadProvider } from "./providers.ts";
 
 /** A session worker's process values, for plugins: what only the base has. */

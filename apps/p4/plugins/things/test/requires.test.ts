@@ -1,8 +1,8 @@
 // A workspace kind's requirements (`requires.ts`, target §8): checked in the make's commit for every caller; an
 // `answer` requirement lost while `making` awaited refuses the make (`forbidden`, `requirementLost`) and runs the
 // parts' `deleted` (the fixed thing's too), with and without `tick`; with `tick`, an answer without it refuses too;
-// `"agents"` asks for the Agents party's answer: given, withheld where the thing is linked, and vetoed below on the
-// Agents row. A `model` requirement (ERNDL-1260) asks whether a new session's agents there are offered the model, just
+// `"agents"` asks for a new session's own agents' answer there: a thing coming down passes, one hidden on its way
+// refuses. A `model` requirement (ERNDL-1260) asks whether a new session's agents there are offered the model, just
 // before the commit: offered makes; not offered, no models there, or lost while `making` awaited (Use withheld, the
 // model provider unlinked) refuses the make (`forbidden`, `modelNotOffered`) and runs the parts' `deleted`.
 
@@ -48,7 +48,7 @@ beforeEach(async () => {
 	);
 	const person = await store.createPerson({ name: "Ada", madeBy: BY }, context);
 	ada = { source: { kind: "person", person }, party: { kind: "person", person }, person };
-	await store.putParty({ workspace: team, party: ada.party, source: BY }, context);
+	await store.setRole({ workspace: team, party: ada.party, role: "editor", source: BY, by: BY }, context);
 	resetFixed();
 });
 
@@ -62,9 +62,13 @@ const seeded = (workspace: WorkspaceId) =>
 const room = () =>
 	store.makeWorkspace({ kind: TestRoom.name, name: "Room", workspace: team, input: {}, by: ada.source }, context);
 
-/** Withholds `tick` on `thing` in `workspace` from `party`. */
-const withhold = (workspace: WorkspaceId, thing: ThingId, party: Party, tick = "use") =>
-	store.setTicks({ source: BY, ticks: [{ workspace, thing, party, tick, gives: false }] }, context);
+/** Lowers `party`'s role on `thing` in `workspace` to `none` (a row on the thing: none of its ticks). */
+const takeAway = (workspace: WorkspaceId, thing: ThingId, party: Party) =>
+	store.setRole({ workspace, thing, party, role: "none", source: BY, by: BY }, context);
+
+/** Hides `thing` in `workspace`: it no longer comes down there. */
+const hide = (workspace: WorkspaceId, thing: ThingId) =>
+	store.setSwitch({ workspace, item: { kind: "thing", thing }, shown: false }, context);
 
 /** The rejection `promise` ends in: its code and message key, or `made` when it stands. */
 async function outcome(promise: Promise<unknown>): Promise<string> {
@@ -100,9 +104,9 @@ describe("an `answer` requirement", () => {
 				() => FIXED.making.length,
 				(n) => n === 3,
 			);
-			// With `tick`: Use withheld from Ada; without: the thing gone from Team, so no answer at all.
-			if (tick === undefined) await store.unlink({ workspace: team, thing: machine }, context);
-			else await withhold(team, machine, ada.party);
+			// With `tick`: Ada's role on it taken away; without: the thing gone from Team, so no answer at all.
+			if (tick === undefined) await store.remove({ workspace: team, thing: machine }, context);
+			else await takeAway(team, machine, ada.party);
 			gate.resolve();
 			assert.equal(await made, "forbidden requirementLost", String(tick));
 			const [refusedRoom, refusedFixture] = FIXED.making.slice(2);
@@ -119,7 +123,7 @@ describe("an `answer` requirement", () => {
 	it("with `tick` holds only when the answer has it: an answer without it refuses", async () => {
 		const board = await store.make({ kind: Board.name, name: "Board", workspace: team, input: {}, by: BY }, context);
 		const caller = { kind: "person", person: ada.person } as const;
-		// Ada's answer on the board is Read (its default for everyone): an answer, without Moderate.
+		// Ada's answer on the board is an Editor's (Read, Write, Draw, Look): an answer, without Moderate (Admin's).
 		FIXED.requires = [{ kind: "answer", workspace: team, thing: board, caller, tick: "read" }];
 		assert.equal(await outcome(room()), "made");
 		FIXED.requires = [{ kind: "answer", workspace: team, thing: board, caller }];
@@ -128,28 +132,24 @@ describe("an `answer` requirement", () => {
 		assert.equal(await outcome(room()), "forbidden requirementLost");
 	});
 
-	it("of the Agents party: given passes; withheld where the thing is linked, or vetoed below on its row, refuses", async () => {
+	it("of a new session's own agents: a thing coming down passes; one hidden on its way refuses", async () => {
 		const requiring = (thing: ThingId) => {
 			FIXED.requires = [{ kind: "answer", workspace: team, thing, caller: "agents", tick: "use" }];
 		};
-		// Linked in Pi, coming down to Team: the agents' default Use.
+		// Living in Pi, coming down to Team: Participant on it for the new session's own agents (its Use at Viewer).
 		const given = await seeded(pi);
 		requiring(given);
 		assert.equal(await outcome(room()), "made");
-		const withheld = await seeded(pi);
-		await withhold(pi, withheld, { kind: "agents" });
-		requiring(withheld);
-		assert.equal(await outcome(room()), "forbidden requirementLost");
 		const vetoed = await seeded(pi);
-		await withhold(team, vetoed, { kind: "agents" });
+		await hide(team, vetoed);
 		requiring(vetoed);
 		assert.equal(await outcome(room()), "forbidden requirementLost");
-		// Ada's own answer there stands: the requirement asked the Agents party's.
+		// Ada's own answer there (hidden: none) is no matter: a requirement of hers on a thing coming down stands.
 		FIXED.requires = [
 			{
 				kind: "answer",
 				workspace: team,
-				thing: vetoed,
+				thing: given,
 				caller: { kind: "person", person: ada.person },
 				tick: "use",
 			},
@@ -214,12 +214,14 @@ describe("a `model` requirement (ERNDL-1260)", () => {
 		}
 	});
 
-	it("lost while `making` awaited (the agents' Use withheld, or the provider unlinked) refuses the make and runs its parts' `deleted`", async () => {
+	it("lost while `making` awaited (the provider hidden on its way, or removed) refuses the make and runs its parts' `deleted`", async () => {
 		const { p, ada, space, room } = await models();
 		try {
-			for (const lose of ["withhold", "unlink"] as const) {
+			for (const lose of ["hide", "remove"] as const) {
 				resetFixed();
-				const thing = await testModelProvider(p, { workspace: space, by: ada }, context);
+				// Hidden: one living above Space, coming down; removed: one living there.
+				const at = lose === "hide" ? ids.workspace(p.pi) : space;
+				const thing = await testModelProvider(p, { workspace: at, by: ada }, context);
 				FIXED.requires = [
 					{
 						kind: "model",
@@ -234,15 +236,9 @@ describe("a `model` requirement (ERNDL-1260)", () => {
 					() => FIXED.making.length,
 					(n) => n > 0,
 				);
-				if (lose === "withhold")
-					await p.things.setTicks(
-						{
-							source: BY,
-							ticks: [{ workspace: space, thing, party: { kind: "agents" }, tick: "use", gives: false }],
-						},
-						context,
-					);
-				else await p.things.unlink({ workspace: space, thing }, context);
+				if (lose === "hide")
+					await p.things.setSwitch({ workspace: space, item: { kind: "thing", thing }, shown: false }, context);
+				else await p.things.remove({ workspace: space, thing }, context);
 				gate.resolve();
 				assert.equal(await made, "forbidden modelNotOffered", lose);
 				await eventually(

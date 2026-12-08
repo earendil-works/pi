@@ -117,8 +117,8 @@ export type ComposerProps = {
 	/**
 	 * Whether the session's agent may read each mention now (`Mentions.check`): given where a session's worker is held
 	 * already (the session's composer), so asking never starts one. The composer asks 300 ms after its set of mentions
-	 * changes, on focus and when `check` arrives or changes, and marks a chip the agent can't read. Read when asked, as
-	 * `send`.
+	 * changes (about the subjects in the draft it has no answer for yet), on focus and when `check` arrives or changes (about every
+	 * one), and marks a chip the agent can't read. Read when asked, as `send`.
 	 */
 	readonly check?:
 		| ((

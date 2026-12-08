@@ -1,7 +1,7 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the prompt plugin's rules: the instructions kind's
 // declaration, its server (the store, the first text, the value gone with the thing), its harness part's prompt
 // section, its Settings form, and the starter instructions the coding plugin makes with a Coding and a project; the
-// AGENTS.md files kind's declaration, its server (Pi's one thing, the switches), its make step, and its harness part's
+// AGENTS.md files kind's declaration, its server (Pi's one thing, the switches), its make form, and its harness part's
 // section (which files, by which switch, in which order, read how).
 // Run by hand (through `heavy.sh test`; the page rule with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/prompt/test/mutations.ts [--rule=<rule>...]
@@ -17,7 +17,7 @@ const WEB = [`${P}/test/web.test.ts`];
 const FILES_SERVER = [`${P}/test/agents-files-server.test.ts`];
 const FILES = [`${P}/test/project-context.test.ts`];
 
-/** The start of the instructions kind's Edit tick (the AGENTS.md files kind's reads the same past it). */
+/** The start of the instructions kind's Edit tick. */
 const INSTRUCTIONS_EDIT = 'a text they can\'t see.\n\t\tedit: { label: messages.message("tickEdit"), ';
 
 /** The start of the AGENTS.md files kind's Edit tick. */
@@ -34,28 +34,37 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "-   text: 'Use pnpm.'",
 	},
 	{
-		rule: "agents can never be given Edit",
+		rule: "a Viewer reads instructions",
 		file: `${P}/contract.ts`,
-		find: `${INSTRUCTIONS_EDIT}for: "people", gives: ["read", "set"]`,
-		replace: `${INSTRUCTIONS_EDIT}gives: ["read", "set"]`,
-		tests: SERVER,
-		fails: "Missing expected rejection",
-	},
-	{
-		rule: "Edit gives Read",
-		file: `${P}/contract.ts`,
-		find: `${INSTRUCTIONS_EDIT}for: "people", gives: ["read", "set"]`,
-		replace: `${INSTRUCTIONS_EDIT}for: "people", gives: ["set"]`,
-		tests: SERVER,
-		fails: "Edit gives Read",
-	},
-	{
-		rule: "by default the session's agent can read instructions",
-		file: `${P}/contract.ts`,
-		find: `${INSTRUCTIONS_EDIT}for: "people", gives: ["read", "set"] },\n\t},\n\tdefaultTicks: { everyone: ["read"], agents: ["read"] },`,
-		replace: `${INSTRUCTIONS_EDIT}for: "people", gives: ["read", "set"] },\n\t},\n\tdefaultTicks: { everyone: ["read"] },`,
+		find: 'read: { label: messages.message("tickRead"), gives: ["text"], atLeast: viewer },',
+		replace: 'read: { label: messages.message("tickRead"), gives: ["text"], atLeast: editor },',
 		tests: SERVER,
 		fails: "things: nothing given here",
+	},
+	{
+		rule: "Edit is a person's at Editor, not at Participant",
+		file: `${P}/contract.ts`,
+		find: `${INSTRUCTIONS_EDIT}gives: ["read", "set"], atLeast: { people: editor, agents: admin } },`,
+		replace: `${INSTRUCTIONS_EDIT}gives: ["read", "set"], atLeast: { people: "participant", agents: admin } },`,
+		tests: SERVER,
+		fails: "a Participant reads only",
+	},
+	{
+		rule: "an agent at Viewer reads instructions",
+		file: `${P}/contract.ts`,
+		find: 'read: { label: messages.message("tickRead"), gives: ["text"], atLeast: viewer },',
+		replace:
+			'read: { label: messages.message("tickRead"), gives: ["text"], atLeast: { people: viewer, agents: "participant" } },',
+		tests: SERVER,
+		fails: "things: nothing given here",
+	},
+	{
+		rule: "a session's own agents (Editors of it) don't edit instructions: agents only at Admin",
+		file: `${P}/contract.ts`,
+		find: `${INSTRUCTIONS_EDIT}gives: ["read", "set"], atLeast: { people: editor, agents: admin } },`,
+		replace: `${INSTRUCTIONS_EDIT}gives: ["read", "set"], atLeast: editor },`,
+		tests: SERVER,
+		fails: "own agents read only",
 	},
 	{
 		rule: "a thing starts with the text given when made",
@@ -143,20 +152,20 @@ const MUTATIONS: readonly Mutation[] = [
 		find: '\t\t\t\t\t{ kind: InstructionsKind, name: "Project rules", input: {}, fixed: false },\n',
 		replace: "",
 		tests: [`${C}/test/project.test.ts`],
-		fails: "expected: [ [ 'Project rules', 0, 1 ] ]",
+		fails: "a new project comes with Project rules",
 	},
 	{
-		rule: "only people make AGENTS.md files",
+		rule: "a session's own agents (Editors of it) don't make AGENTS.md files: agents only at Admin",
 		file: `${P}/contract.ts`,
-		find: 'promptPlugin.thing("agents-files", {\n\tversion: 1,\n\tmakers: "people",',
-		replace: 'promptPlugin.thing("agents-files", {\n\tversion: 1,\n\tmakers: "anyone",',
+		find: "make: { atLeast: { people: editor, agents: admin } },\n\toverride: true,\n\tstate: SWITCHES,",
+		replace: "make: { atLeast: editor },\n\toverride: true,\n\tstate: SWITCHES,",
 		tests: FILES_SERVER,
-		fails: "only people make AGENTS.md files",
+		fails: "own agents make AGENTS.md files only at Admin",
 	},
 	{
 		rule: "Pi has one AGENTS.md files thing",
 		file: `${P}/contract.ts`,
-		find: '\tone: { name: "AGENTS.md files", input: {} },\n',
+		find: '\tseed: { name: "AGENTS.md files", input: {} },\n',
 		replace: "",
 		tests: FILES_SERVER,
 		fails: "eventually: [] did not pass",
@@ -164,34 +173,42 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a nearer AGENTS.md files thing replaces Pi's",
 		file: `${P}/contract.ts`,
-		find: '\tstacking: "nearest",\n\tone: { name: "AGENTS.md files"',
-		replace: '\tone: { name: "AGENTS.md files"',
-		tests: FILES_SERVER,
-		fails: "Pi's still given below a nearer one",
+		find: "\toverride: true,\n\tstate: SWITCHES,",
+		replace: "\tstate: SWITCHES,",
+		tests: WEB,
+		fails: "an Override here starts from the switches above",
 	},
 	{
-		rule: "agents can never be given Edit on AGENTS.md files",
-		file: `${P}/contract.ts`,
-		find: `${FILES_EDIT}for: "people", gives: ["read", "set"]`,
-		replace: `${FILES_EDIT}gives: ["read", "set"]`,
-		tests: FILES_SERVER,
-		fails: "agents can never be given Edit on AGENTS.md files",
+		rule: "the nearest AGENTS.md files thing held gives the section",
+		file: `${P}/worker.ts`,
+		find: "const nearest = things.at(-1);",
+		replace: "const nearest = things.at(0);",
+		tests: FILES,
+		fails: "the nearer one's switches alone",
 	},
 	{
-		rule: "Edit gives Read on AGENTS.md files",
+		rule: "a Viewer reads AGENTS.md files",
 		file: `${P}/contract.ts`,
-		find: `${FILES_EDIT}for: "people", gives: ["read", "set"]`,
-		replace: `${FILES_EDIT}for: "people", gives: ["set"]`,
+		find: 'gives: ["serverGlobal", "machineGlobal", "workingFolder"],\n\t\t\tatLeast: viewer,',
+		replace: 'gives: ["serverGlobal", "machineGlobal", "workingFolder"],\n\t\t\tatLeast: editor,',
 		tests: FILES_SERVER,
-		fails: "Edit gives Read on AGENTS.md files",
+		fails: "Read is a Viewer's",
 	},
 	{
-		rule: "by default the session's agent can read AGENTS.md files",
+		rule: "a session's own agents (Editors of it) don't change the switches: agents only at Admin",
 		file: `${P}/contract.ts`,
-		find: `${FILES_EDIT}for: "people", gives: ["read", "set"] },\n\t},\n\tdefaultTicks: { everyone: ["read"], agents: ["read"] },`,
-		replace: `${FILES_EDIT}for: "people", gives: ["read", "set"] },\n\t},\n\tdefaultTicks: { everyone: ["read"] },`,
+		find: `${FILES_EDIT}gives: ["read", "set"], atLeast: { people: editor, agents: admin } },`,
+		replace: `${FILES_EDIT}gives: ["read", "set"], atLeast: editor },`,
 		tests: FILES_SERVER,
-		fails: "by default the session's agent can read AGENTS.md files",
+		fails: "own agents read only",
+	},
+	{
+		rule: "Edit on AGENTS.md files is a person's at Editor, not at Participant",
+		file: `${P}/contract.ts`,
+		find: `${FILES_EDIT}gives: ["read", "set"], atLeast: { people: editor, agents: admin } },`,
+		replace: `${FILES_EDIT}gives: ["read", "set"], atLeast: { people: "participant", agents: admin } },`,
+		tests: FILES_SERVER,
+		fails: "a Participant reads the switches only",
 	},
 	{
 		rule: "an AGENTS.md files thing starts with the switches given when made",
@@ -388,10 +405,10 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "no new system message while the files stay as they are",
 	},
 	{
-		rule: "an Override here starts from the switches above",
+		rule: "an AGENTS.md files make form starts from the one it overrides",
 		file: `${P}/agents-files-form.tsx`,
-		find: "const shown = chosen ?? above.switches ?? ALL_ON;",
-		replace: "const shown = chosen ?? ALL_ON;",
+		find: "<FromThing {...props} thing={overrides} />",
+		replace: "<MakeForm {...props} start={ALL_ON} />",
 		tests: WEB,
 		fails: "an Override here starts from the switches above",
 	},

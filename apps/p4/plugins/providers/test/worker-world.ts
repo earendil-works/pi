@@ -1,9 +1,10 @@
-// A session's worker linked to the providers plugin's tests' server (`server-world.ts`), as the server's route links a
-// real worker: a host at session `session`'s address with the worker's principal, on a SQLite store of its own, loaded
-// as a worker loads its plugins (a stand-in of the base's worker facet, the things plugin's, the harness's, the
-// providers plugin's and the test model provider's worker facets) and a fixture that stands in for the sessions plugin
-// (the holding and the session's settings, set by the test: ERNDL-1250 brings them). Its holds go to the server over
-// an in-memory link as the session's worker, so the harness runs the providers' part against the real server objects.
+// A session's worker linked to the providers plugin's tests' server (`server-world.ts`), as the server's route links
+// a real worker: a host at session `session`'s address with the worker's principal, on a SQLite store of its own,
+// loaded as a worker loads its plugins (a stand-in of the base's worker facet, the things plugin's, the harness's,
+// the providers plugin's and the test model provider's worker facets) and a fixture that stands in for the sessions
+// plugin (the holding, with the session's real objects held as the worker, and the session's settings, set by the
+// test). Its holds go to the server over an in-memory link as the session's worker, so the harness runs the
+// providers' part against the real server objects.
 
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -38,15 +39,15 @@ import {
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import fauxWorker from "../../../src/api/v1/faux-model-provider/worker.ts";
 import { workerRuntime } from "../../../src/worker.ts";
-import { HARNESS } from "../../harness/test/world.ts";
+import { HARNESS, type Held, pairOf } from "../../harness/test/world.ts";
 import thingsWorker from "../../things/worker.ts";
 import providersWorker from "../worker.ts";
 
 /** A session's worker linked to a test server, and what the test sets. */
 export type WorkerWorld = {
 	readonly host: Host<P4Principal>;
-	/** Publishes `holding` as the holding's value. */
-	hold(holding: Holding): void;
+	/** Publishes `held` with the session's objects as the holding's value. */
+	hold(held: Held): void;
 	/** Publishes the session's settings. */
 	settle(settings: SessionSettings): void;
 	/** The open harness, once it is open. */
@@ -107,9 +108,11 @@ export async function workerWorld(
 	];
 	const loaded = await host.load(facets, context);
 	if (loaded.failed.length > 0) throw new Error("worker world: plugins failed", { cause: loaded.failed[0]!.error });
+	// The session's objects, live before anything is published (as the holding publishes only then).
+	const pair = await pairOf(host, session, context);
 	return {
 		host,
-		hold: (holding) => writables.holding?.set(holding),
+		hold: (held) => writables.holding?.set({ ...pair, things: held.things }),
 		settle: (settings) => writables.settings?.set(settings),
 		harness: async (ctx) => {
 			const harness = await host.registry(SessionHarness, ctx);

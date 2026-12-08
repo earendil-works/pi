@@ -13,8 +13,7 @@ export const VaultV1 = secretsPlugin.interface("vault", {
 export const FileVaultKind = secretsPlugin.thing("file", {
 	implements: VaultV1,
 	version: 1,
-	makers: "plugin",
-	one: { name: "Local key vault", input: {} },
+	seed: { name: "Local key vault", input: {} },
 	input: obj({}),
 	ticks: {},
 });

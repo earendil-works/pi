@@ -28,11 +28,11 @@ import { Notice } from "./stand-ins/notice.tsx";
  * workspace in it, so what the view holds for a session (the newest answer reported, a write's refusal) starts over
  * with the workspace (Astra, recheck of dd8ebf53b: a refusal answering the session left showed on the one gone to).
  */
-export function SessionView(props: WorkspaceViewProps) {
+export function SessionScreen(props: WorkspaceViewProps) {
 	return <SessionContents key={props.workspace} {...props} />;
 }
 
-/** The view's contents for one session (see `SessionView`). */
+/** The view's contents for one session (see `SessionScreen`). */
 function SessionContents({ workspace }: WorkspaceViewProps) {
 	// The view of the session workspace kind: its workspace is a session.
 	const session = sessionOf(workspace);

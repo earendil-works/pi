@@ -1,5 +1,5 @@
 // Who is who (data model F, decisions 68, 102, 110): persons with the owner flag, global groups with who manages them
-// (target §10: owners, a workspace, a share, a sign-in provider, a plugin), and who is in which group from which
+// (target §10: owners, a workspace, a sign-in provider, a plugin), and who is in which group from which
 // source, and the invite links that bring people in (their writes are `invites.ts`'s). The tables, and the writes on
 // persons and groups the store runs inside its transactions (`PeopleWrites`); what goes with a source when it goes is
 // the cleanup's (`cleanup.ts`). The machine owner's person is made at the store's first start and marked
@@ -8,10 +8,8 @@
 import {
 	and,
 	type Brand,
-	bool,
 	EpochMs,
 	eq,
-	evolveTable,
 	GroupId,
 	int,
 	invalid,
@@ -24,6 +22,7 @@ import {
 	type StoreSelf,
 	str,
 	type TableOf,
+	type ThingId,
 	type Tx,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -37,7 +36,9 @@ import {
 	sourceKey,
 	takenByRemoveMember,
 } from "./contract.ts";
+import { InviteUses } from "./lists.ts";
 import { thingsPlugin } from "./plugin.ts";
+import type { Rung } from "./rungs.ts";
 
 /** A person's id and name, joined to their memberships' rows (a group's members, with names). */
 export const PersonColumns = thingsPlugin.columns("person-columns", {
@@ -63,13 +64,13 @@ export const Persons = thingsPlugin.table("persons", {
 	exposes: PersonColumns,
 });
 
-/** A group's id, name, manager's key and whether it is outside, joined to its members' rows. */
+/** A group's id, name and manager's key, joined to its members' rows. */
 export const GroupColumns = thingsPlugin.columns("group-columns", {
-	columns: { group: GroupId, name: str(), managedByKey: ManagedByKey, outside: bool() },
+	columns: { group: GroupId, name: str(), managedByKey: ManagedByKey },
 	key: ["group"],
 });
 
-/** Every group: name, who changes its members, whether it is outside. By manager (its cleanup). */
+/** Every group: name, who changes its members. By manager (its cleanup, a manager's groups). */
 export const Groups = thingsPlugin.table("groups", {
 	version: 1,
 	columns: {
@@ -77,20 +78,28 @@ export const Groups = thingsPlugin.table("groups", {
 		name: str(),
 		managedBy: json(ManagedBy, { version: 1 }),
 		managedByKey: ManagedByKey,
-		outside: bool(),
 	},
 	key: ["group"],
-	// By manager (a source's cleanup, a manager's groups); by manager and outside (a workspace's Guests group).
-	indexes: { by_manager: ["managedByKey"], outside_of: ["managedByKey", "outside"] },
+	indexes: { by_manager: ["managedByKey"] },
 	exposes: GroupColumns,
 });
 
-/** A person in a group, as one source put them there (two sources: two rows). By person; by source. */
+/**
+ * A person in a group, as one source put them there (two sources: two rows), and who set it (`byKey`: the source's own,
+ * or for an invite link's the link's maker). By person; by source; by who set it (an automated source's cleanup takes
+ * the memberships its links added, spent or gone too).
+ */
 export const GroupMembers = thingsPlugin.table("group-members", {
 	version: 1,
-	columns: { group: GroupId, person: PersonId, source: json(SourceSchema, { version: 1 }), sourceKey: SourceKey },
+	columns: {
+		group: GroupId,
+		person: PersonId,
+		source: json(SourceSchema, { version: 1 }),
+		sourceKey: SourceKey,
+		byKey: SourceKey,
+	},
 	key: ["group", "person", "sourceKey"],
-	indexes: { by_person: ["person"], by_source: ["sourceKey"] },
+	indexes: { by_person: ["person"], by_source: ["sourceKey"], by_setter: ["byKey", "sourceKey"] },
 });
 
 /** The machine's owner (row `owner`): the person the store made at its first start, whom the owner link signs in as. */
@@ -101,39 +110,44 @@ export const OwnerMark = thingsPlugin.table("owner", {
 });
 
 /**
- * An invite link as first stored: the name its new person was made with (`name`); the rest as in `Invites`. Kept as
- * the start of the table's history: a store written by it migrates to the newest version when the store opens.
+ * An invite link (target §10; `invites.ts`): into which workspace and to what there (`target`: one thing, `""` for the
+ * workspace itself), giving which rung (`role`), the inviter's note (`""`: none; "for Leo", offered to its newcomer, who
+ * picks their own name), until when (ms), how often it may be used (`uses`: a count or `unlimited`) and how often it
+ * was (`used`), the group it joins too (`""`: none), who made it (`by`: a person or an agent, kept to check their Share
+ * again at redemption, or an automated source, whose cleanup takes it), and for a one-use link redeemed by a new person
+ * whose sign-in is not issued yet, that person (`redeemedBy`, `""`: none). Its secret is kept only as its hash. By
+ * expiry (the sweep), by maker (a source's or a removed person's cleanup), by workspace (a removed workspace's; Share's
+ * links list), by target (a removed thing's), by group (a removed group's).
  */
-export const InvitesV1 = thingsPlugin.table("invites", {
+export const Invites = thingsPlugin.table("invites", {
 	version: 1,
 	columns: {
 		invite: str<InviteId>(),
 		hash: str(),
 		workspace: WorkspaceId,
-		role: str(),
-		name: str(),
+		target: str<ThingId>(),
+		role: str<Rung>(),
+		note: str(),
 		expiresAt: EpochMs,
-		several: bool(),
+		uses: json(InviteUses, { version: 1 }),
+		used: int(),
 		group: GroupId,
 		by: json(SourceSchema, { version: 1 }),
 		byKey: SourceKey,
 		redeemedBy: PersonId,
 	},
 	key: ["invite"],
-	indexes: { by_expiry: ["expiresAt"], by_maker: ["byKey"], by_workspace: ["workspace"], by_group: ["group"] },
+	indexes: {
+		by_expiry: ["expiresAt"],
+		by_maker: ["byKey"],
+		by_workspace: ["workspace"],
+		by_target: ["target"],
+		by_group: ["group"],
+	},
 });
 
-/**
- * An invite link (target §10; `invites.ts`): into which workspace, as `member` or `guest`, the inviter's note (`""`:
- * none; "for Leo", the name the page offers its newcomer, who picks their own), until when (ms), for several uses or
- * one, the group it joins too (`""`: none), who made it (`by`: a person or an agent, kept to check their Manage people
- * again at redemption, or an automated source, whose cleanup takes it), and for a one-use link redeemed by a new person
- * whose sign-in is not issued yet, that person (`redeemedBy`, `""`: none). Its secret is kept only as its hash. By
- * expiry (the sweep), by maker (a source's or a removed person's cleanup), by workspace (a removed workspace's), by
- * group (a removed group's). Version 2: the name the inviter typed is their note (an old link's name kept as its
- * note), as the newcomer names themself.
- */
-export const Invites = evolveTable(InvitesV1, (t) => t.rename("name", "note"));
+/** An invite link's target when it is the workspace itself. */
+export const NO_TARGET = "" as ThingId;
 
 /** An invite link's id (`<invite>.<secret>` is the link): made by `InviteWrites.create`. */
 export type InviteId = Brand<string, "p4.things.invite">;
@@ -182,16 +196,17 @@ export class PeopleWrites {
 
 	/**
 	 * The owner's person, made once, at the store's first start, named after the machine's user `user` (capitalised;
-	 * "Owner" for an empty one; people rename it), marked as the machine's owner (the owner link signs in as them).
+	 * "Owner" for an empty one; people rename it), marked as the machine's owner (the owner link signs in as them);
+	 * answers them when it made them now (their Admin row at Pi is written in the same transaction).
 	 */
-	async ensureOwner(tx: Tx, user: string): Promise<null> {
+	async ensureOwner(tx: Tx, user: string): Promise<PersonId | undefined> {
 		const owners = await this.#owners(tx, 1);
-		if (owners.items.length > 0) return null;
+		if (owners.items.length > 0) return undefined;
 		const person = newPerson();
 		const name = user === "" ? "Owner" : `${user[0]!.toUpperCase()}${user.slice(1)}`;
 		tx.put(this.#t.persons, { person, name, owner: 1, madeBy: THINGS, madeByKey: sourceKey(THINGS) });
 		tx.put(this.#t.owner, { mark: "owner", person });
-		return null;
+		return person;
 	}
 
 	/** Renames person `person` (target §10: their own rename, `Person.renamePerson`); refused for none. */
@@ -202,25 +217,23 @@ export class PeopleWrites {
 		return null;
 	}
 
-	/** Makes a group managed by `managedBy`, outside or not (a share's guest group is outside); answers its id. */
-	async makeGroup(
-		tx: Tx,
-		{ name, managedBy, outside }: { name: string; managedBy: ManagedBy; outside: boolean },
-	): Promise<GroupId> {
+	/** Makes a group managed by `managedBy`; answers its id. */
+	async makeGroup(tx: Tx, { name, managedBy }: { name: string; managedBy: ManagedBy }): Promise<GroupId> {
 		// A group's id is made here.
 		const group = crypto.randomUUID() as GroupId;
-		tx.put(this.#t.groups, { group, name, managedBy, managedByKey: managedByKey(managedBy), outside });
+		tx.put(this.#t.groups, { group, name, managedBy, managedByKey: managedByKey(managedBy) });
 		return group;
 	}
 
 	/** Puts `person` into `group` as `source` did (a second source: a second row). */
 	addToGroup(tx: Tx, { group, person, source }: { group: GroupId; person: PersonId; source: Source }): null {
 		// Decided by the write's check (`addToGroupRefusal`): both exist.
-		tx.put(this.#t.groupMembers, { group, person, source, sourceKey: sourceKey(source) });
+		const key = sourceKey(source);
+		tx.put(this.#t.groupMembers, { group, person, source, sourceKey: key, byKey: key });
 		return null;
 	}
 
-	/** Takes `person` out of `group`: every row of theirs there but a provider's and a share's (theirs to rewrite). */
+	/** Takes `person` out of `group`: every row of theirs there but a provider's and a thing's (theirs to rewrite). */
 	async removeMember(tx: Tx, { group, person }: { group: GroupId; person: PersonId }): Promise<null> {
 		const rows = query(GroupMembers).where((m) => and(eq(m.group, group), eq(m.person, person)));
 		for await (const row of tx.rows(this.#t.groupMembers, rows)) {
@@ -254,7 +267,7 @@ export class PeopleWrites {
 		for (const name of names) {
 			let group = byName.get(name);
 			if (group === undefined) {
-				group = await this.makeGroup(tx, { name, managedBy: source, outside: false });
+				group = await this.makeGroup(tx, { name, managedBy: source });
 				byName.set(name, group);
 			}
 			wanted.add(group);
@@ -265,7 +278,7 @@ export class PeopleWrites {
 				tx.delete(this.#t.groupMembers, { group: row.group, person, sourceKey: key });
 			}
 		}
-		for (const group of wanted) tx.put(this.#t.groupMembers, { group, person, source, sourceKey: key });
+		for (const group of wanted) tx.put(this.#t.groupMembers, { group, person, source, sourceKey: key, byKey: key });
 		return null;
 	}
 

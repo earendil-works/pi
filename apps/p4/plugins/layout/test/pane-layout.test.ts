@@ -48,7 +48,10 @@ async function nested(
 			const A = await make("p4-test-app.app", pi, "App");
 			const C = await make("p4-test-app.child", A, "C");
 			const D = await make("p4-test-app.child", A, "D");
-			await store.putParty({ workspace: A, party: { kind: "person", person: ids.person("anna") }, source: BY }, ctx);
+			await store.setRole(
+				{ workspace: A, party: { kind: "person", person: ids.person("anna") }, role: "editor", source: BY, by: BY },
+				ctx,
+			);
 			return { pi, A, C, D };
 		}, context);
 		await recordHistory(page);

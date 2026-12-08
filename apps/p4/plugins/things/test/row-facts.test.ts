@@ -66,16 +66,15 @@ const NotedV2 = defineSummary({
 
 const Noted = testNames.thing("noted", {
 	version: 1,
-	makers: "anyone",
+	make: { atLeast: "editor" },
 	ticks: { read: { label: label("read") } },
-	defaultTicks: { everyone: ["read"] },
 	summary: NotedV1,
 });
 
 /** A session's shape with a summary of its own. */
 const Chat = testNames.workspace("chat", {
 	leaf: true,
-	makers: "anyone",
+	make: { atLeast: "editor" },
 	input: obj({}),
 	summary: defineSummary({ version: 1, schema: obj({ turns: int() }), fields: ["turns"] }),
 });
@@ -408,9 +407,8 @@ describe("a fact write and the summary in use", () => {
 		t.mock.method(Summaries.prototype, "notify", () => []);
 		const Bare = testNames.thing("noted", {
 			version: 1,
-			makers: "anyone",
+			make: { atLeast: "editor" },
 			ticks: { read: { label: label("read") } },
-			defaultTicks: { everyone: ["read"] },
 		});
 		await w.reload(
 			PLUGIN,
@@ -518,7 +516,7 @@ const Waiting = testNames.thing("one-waiting", {
 	version: 1,
 	ticks: { read: { label: label("read") } },
 	input: obj({}),
-	one: { name: "one", input: {} },
+	seed: { name: "one", input: {} },
 });
 
 /**
@@ -592,7 +590,7 @@ describe("facts and the World", () => {
 			await engine.attach(chat, { kind: "person", person: owner }, quiet),
 			await engine.attach(team, { kind: "person", person: owner }, quiet),
 		];
-		const group = await s.makeWorkspaceGroup({ workspace: team, name: "g", source: BY }, context);
+		const group = await s.makeWorkspaceGroup({ workspace: team, name: "g" }, context);
 		const groupView = await engine.attachGroup(group, { kind: "person", person: owner }, quiet);
 		const [asks, computes, groupAsks] = [
 			thingsPlugin.id("world-asks"),

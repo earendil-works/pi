@@ -1,6 +1,7 @@
 // Thing kinds' sources on the page (`things-web.ts`, ERNDL-1496 review round 1, Astra's should 5): the things list is
 // split by kind once per list value, shared by every kind's source, so a keystroke walks only the kind's own things;
-// only things the person is let in on and that have a name are offered; the split goes with its list (a `WeakMap`).
+// only things the person is let in on, that have a name and that show here are offered (a Hide holder's row of a thing
+// hidden here is not); the split goes with its list (a `WeakMap`).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -10,7 +11,7 @@ import { collected } from "../../../test/until.ts";
 import { rowsOfKind } from "../things-web.ts";
 
 /** A row of `kind` named `name`. */
-const row = (thing: string, kind: string, name: string, letIn = true): ThingListRow => ({
+const row = (thing: string, kind: string, name: string, letIn = true, hidden = false): ThingListRow => ({
 	thing: ids.thing(thing),
 	kind: ids.kind(kind),
 	implements: ids.kind(""),
@@ -18,10 +19,12 @@ const row = (thing: string, kind: string, name: string, letIn = true): ThingList
 	view: null,
 	from: null,
 	level: 0,
-	hidden: false,
+	hidden,
 	available: true,
 	letIn,
 	fixed: false,
+	shares: false,
+	ticks: [],
 });
 
 describe("the things list by kind", () => {
@@ -44,6 +47,15 @@ describe("the things list by kind", () => {
 		);
 		assert.deepEqual(rowsOfKind(rows, "other"), []);
 		assert.notEqual(rowsOfKind([...rows], "notes"), notes, "a new list value is split again");
+	});
+
+	it("leaves out a thing hidden here: a Hide holder's row of it is only how it would show", () => {
+		const rows = [row("n1", "notes", "Plan"), row("n4", "notes", "From above", true, true)];
+		assert.deepEqual(
+			rowsOfKind(rows, "notes").map(({ thing }) => thing),
+			["n1"],
+			"a thing hidden here is not offered",
+		);
 	});
 
 	it("goes with its list", async () => {

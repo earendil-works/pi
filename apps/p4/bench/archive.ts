@@ -1,6 +1,6 @@
 // The archive's numbers (ERNDL-1379; target §8 "Archived workspaces", §14 "Archived workspaces fold"): the proof's
-// largest project, 10,188 sessions (300 in a quick run), each made by a person (put in, given the maker's ticks), its
-// agent put in and a board linked: about a dozen rows a session across the World's tables. Measured: the project
+// largest project, 10,188 sessions (300 in a quick run), each made by a person (given a role, the maker's row), its
+// agent given a role and a board made there: about a dozen rows a session across the World's tables. Measured: the project
 // archived and restored end to end (the write's answer: its commit, the World following it inside), the World's own
 // part of that commit (`World.apply`, timed around it), and a session's report queued behind it (a fact write issued as
 // the archive starts: until it answers); then, each session archived one by one, the archived fold of the project as a
@@ -69,17 +69,26 @@ const org = await plain(pi, "Org");
 const project = await plain(org, "Project");
 const elsewhere = await plain(org, "Elsewhere");
 const maker = await store.createPerson({ name: "Maker", madeBy: BY }, context);
-await store.putParty({ workspace: project, party: { kind: "person", person: maker }, source: BY }, context);
+await store.setRole(
+	{ workspace: project, party: { kind: "person", person: maker }, role: "editor", source: BY, by: BY },
+	context,
+);
 const member = await store.createPerson({ name: "Member", madeBy: BY }, context);
-await store.putParty({ workspace: project, party: { kind: "person", person: member }, source: BY }, context);
+await store.setRole(
+	{ workspace: project, party: { kind: "person", person: member }, role: "editor", source: BY, by: BY },
+	context,
+);
 
-/** A session in `where` made by the maker, its agent put in, a board linked there. */
+/** A session in `where` made by the maker, its agent given a role, a board made there. */
 async function session(where: WorkspaceId, name: string): Promise<SessionId> {
 	const by: Source = { kind: "person", person: maker };
 	const id = sessionOf(
 		await store.makeWorkspace({ kind: TestLeaf.name, workspace: where, name, input: {}, by }, context),
 	);
-	await store.putParty({ workspace: id, party: { kind: "agent", session: id }, source: BY }, context);
+	await store.setRole(
+		{ workspace: id, party: { kind: "agent", session: id }, role: "editor", source: BY, by: BY },
+		context,
+	);
 	await store.make({ kind: Board.name, workspace: id, name: `${name} board`, input: {}, by }, context);
 	return id;
 }
@@ -87,7 +96,7 @@ async function session(where: WorkspaceId, name: string): Promise<SessionId> {
 const sessions: SessionId[] = [];
 for (let i = 0; i < SESSIONS; i++) sessions.push(await session(project, `s${String(i).padStart(5, "0")}`));
 const reporter = await session(elsewhere, "reporter");
-const tables = ["workspaces", "things", "links", "workspace-members", "switches", "ticks", "marks"];
+const tables = ["workspaces", "things", "links", "roles", "switches", "marks"];
 const rows = tables.map((table) => `${table} ${w.rows(table).length}`).join(", ");
 console.log(`archive: seeded ${sessions.length} sessions: ${rows}`);
 

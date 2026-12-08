@@ -5,10 +5,11 @@
 // code.
 
 import type { Ctx, P4Principal, ThingId, ThingOrWorkspaceId, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
-import type { Source } from "./contract.ts";
+import type { ReactNode } from "react";
+import type { OpensWith, Source } from "./contract.ts";
 import type { ThingKind } from "./kind.ts";
 import type { Requirement } from "./requires.ts";
-import type { Without } from "./workspace.ts";
+import type { StarterThing } from "./workspace.ts";
 
 /**
  * What `making` gets about a thing being made: its new id, the workspace it is made in, its input as the kind's `input`
@@ -32,30 +33,29 @@ export type MakingAnswer = { readonly view?: ViewId } | undefined;
 
 /**
  * A thing a workspace kind's `making` names (target §8, "Things a workspace is made with"): made in the workspace's own
- * make commit and linked there. Its kind (a thing kind), its name, its input (checked against its kind's on the
- * server), the default ticks its link leaves out, and whether it is fixed (linked there for good: never unlinked, moved
- * or linked elsewhere) or a starter thing (an ordinary thing from then on).
+ * make commit, living there. Its kind (a thing kind), its name, its input (checked against its kind's on the server),
+ * and whether it is fixed (there for good: never removed or moved) or a starter thing (an ordinary thing from then
+ * on).
  */
 export type WorkspaceThing = {
 	readonly kind: Pick<ThingKind, "kind" | "name">;
 	readonly name: string;
 	readonly input: unknown;
-	readonly without?: Without;
 	readonly fixed: boolean;
 };
 
 /**
- * What a workspace kind's `making` may answer (target §8), all written in the make's commit: whether things and people
- * from above show at first (its declaration's when left out), its own default view, the default ticks the workspace
- * leaves out (beside the request's: both only subtract), the things it is made with, and what must still hold at the
- * commit. It resolves its one `input` inside itself and answers none: its `made` gets no input.
+ * What a workspace kind's `making` may answer (target §8), all written in the make's commit: whether it is Private
+ * from its first commit (a session made unshared: no commit shows it to people from above), whether things from above
+ * show at first (its declaration's when left out), what it opens with (a view or an app), the things it is made with,
+ * and what must still hold at the commit. It resolves its one `input` inside itself and answers none: its `made` gets
+ * no input.
  */
 export type WorkspaceMakingAnswer =
 	| {
+			readonly private?: boolean;
 			readonly showsThings?: boolean;
-			readonly showsPeople?: boolean;
-			readonly view?: ViewId;
-			readonly without?: Without;
+			readonly opensWith?: OpensWith;
 			readonly things?: readonly WorkspaceThing[];
 			readonly requires?: readonly Requirement[];
 	  }
@@ -120,16 +120,19 @@ export type WorkspaceHooks<I> = {
 };
 
 /**
- * A kind's or a workspace kind's hooks as the registry keeps them, their input untyped: `making` gets a thing's
- * arguments, or a workspace's with its `parent`, and answers a workspace kind's wider answer or a thing kind's view
- * (a hook that answers nothing resolves to `undefined`); `made` gets a thing's arguments, or a workspace's with its
+ * A kind's or a workspace kind's hooks as the registry keeps them, their input untyped: a thing kind's `making` gets a
+ * thing's arguments and answers its view (`makingThing`), a workspace kind's gets a workspace's with its `parent` and
+ * answers what its commit writes (`makingWorkspace`); `made` gets a thing's arguments, or a workspace's with its
  * `parent` and no input.
  */
 export type RegisteredHooks = {
-	readonly making?: (
-		made: Making<unknown, ThingOrWorkspaceId> & { readonly parent?: WorkspaceId },
+	// biome-ignore lint/suspicious/noConfusingVoidType: a hook may answer nothing (`async () => { ... }`).
+	readonly makingThing?: (made: Making<unknown>, ctx: Ctx<P4Principal>) => Promise<MakingAnswer | void>;
+	readonly makingWorkspace?: (
+		made: WorkspaceMaking<unknown>,
 		ctx: Ctx<P4Principal>,
-	) => Promise<WorkspaceMakingAnswer>;
+		// biome-ignore lint/suspicious/noConfusingVoidType: a hook may answer nothing (`async () => { ... }`).
+	) => Promise<WorkspaceMakingAnswer | void>;
 	readonly made?: (
 		made: Omit<Making<unknown, ThingOrWorkspaceId>, "input"> & {
 			readonly input?: unknown;
@@ -142,10 +145,17 @@ export type RegisteredHooks = {
 };
 
 /**
- * What a kind's or a workspace kind's make step gets on the page (target §5): the workspace it makes in, and how to
- * hand over the input it built.
+ * What a kind's or a workspace kind's make form gets on the page (target §5, §18): the whole make step in one form. It
+ * renders `name` (the sheet's name field) first, its own fields, then its submit labelled `submit`, held while
+ * `blocked` (a make out, no name yet, the `make` tick not in); the submit hands the input over (and, for a workspace
+ * kind, the things the new workspace starts with) and the sheet makes with them.
  */
 export type MakeProps<Input> = {
 	readonly workspace: WorkspaceId;
-	readonly onReady: (input: Input) => void;
+	/** Override here: the thing from above this one overrides; the form starts from its values. */
+	readonly overrides?: ThingId;
+	readonly name: ReactNode;
+	readonly submit: string;
+	readonly blocked: boolean;
+	readonly onReady: (input: Input, things?: readonly StarterThing[]) => void;
 };

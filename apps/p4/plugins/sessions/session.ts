@@ -24,18 +24,10 @@ export function serveSessionWorkspace(host: FacetHost<P4Principal>): void {
 				// A model must be one a new session's agents there are offered, checked just before the commit.
 				requires:
 					model === null ? start.requires : [...start.requires, { kind: "model", workspace: parent, model }],
-				...(shared ? {} : { showsPeople: false }),
-				...(opensWith === null ? {} : { view: opensWith }),
-				things: [
-					{
-						kind: AgentKind,
-						name: "Agent",
-						input: { model, location: start.location },
-						fixed: true,
-						// A private session's agent thing: nobody from above reads or writes to it by default.
-						...(shared ? {} : { without: { everyone: ["read", "send"] } }),
-					},
-				],
+				// Unshared: Private from its first commit (rows from above stop there, but Admin's).
+				private: !shared,
+				...(opensWith === null ? {} : { opensWith: { kind: "view", view: opensWith } }),
+				things: [{ kind: AgentKind, name: "Agent", input: { model, location: start.location }, fixed: true }],
 			};
 		},
 	});

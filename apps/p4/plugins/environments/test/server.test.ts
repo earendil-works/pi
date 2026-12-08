@@ -15,7 +15,6 @@ import {
 	type IdOf,
 	type MachineId,
 	MachineV1,
-	makeTick,
 	method,
 	obj,
 	type P4Principal,
@@ -104,9 +103,9 @@ describe("This device", () => {
 			[row?.kind, row?.name, row?.madeBy],
 			[ThisDevice.name, "This device", { kind: "plugin", plugin: ENVIRONMENTS }],
 		);
-		const links = (await n.things.links.where.page({ thing }, 10, context)).items;
+		const places = (await n.things.places.one.page({ thing }, 10, context)).items;
 		assert.deepEqual(
-			links.map(({ workspace }) => workspace),
+			places.map(({ workspace }) => workspace),
 			[n.pi],
 		);
 	});
@@ -132,7 +131,7 @@ describe("This device", () => {
 
 	it("is fixed in Pi: its last link can't be removed, so it stays the one This device", async () => {
 		const device = await thisDevice(n.host);
-		await refused(n.things.unlink({ workspace: n.pi, thing: device }, context), "invalid", "fixedStays");
+		await refused(n.things.remove({ workspace: n.pi, thing: device }, context), "invalid", "fixedStays");
 		assert.equal(await thisDevice(n.host), device);
 	});
 
@@ -145,32 +144,30 @@ describe("This device", () => {
 });
 
 describe("who gets what", () => {
-	it("a person present gets Use, the owner Use without being put in, the agents Work", async () => {
+	it("a person present gets Read and Use, the owner too without being put in, the agents Work", async () => {
 		const device = await thisDevice(n.host);
 		const leo = await n.person("Leo");
 		const owner = await n.things.machineOwner({}, context);
 		const deployFix = await n.workspace(ids.session("s1"));
 		const agent: P4Principal = { kind: "worker", session: ids.session("s1") };
-		assert.deepEqual(await n.granted(leo, n.pi, device), ["use"]);
+		assert.deepEqual(await n.granted(leo, n.pi, device), ["read", "use"]);
 		assert.deepEqual(await n.granted({ kind: "person", person: owner.person, name: owner.name }, n.pi, device), [
+			"read",
 			"use",
 		]);
 		assert.deepEqual(await n.granted(agent, deployFix, device), ["work"]);
 	});
 
-	it("a share's guest gets nothing on a machine (no guests default)", async () => {
+	it("a Viewer by invite sees a machine (Read) but may not use it (Use from Participant)", async () => {
 		const device = await thisDevice(n.host);
 		const anna = await n.person("Anna");
 		const manager: Party = { kind: "person", person: anna.person };
-		await n.things.setTicks(
-			{ source: BY, ticks: [{ workspace: n.pi, thing: n.pi, party: manager, tick: "managePeople", gives: true }] },
-			context,
-		);
+		await n.things.setRole({ workspace: n.pi, party: manager, role: "admin", source: BY, by: BY }, context);
 		const { url } = await n.host.root(
 			async (ctx) => {
 				const pi = await ctx.get(Workspace, { workspace: n.pi }, { readyTimeout: 500 });
-				await until(pi.state, () => pi.invite !== undefined, within("Manage people", ctx));
-				return pi.invite!({ note: "Kim", role: "guest" }, ctx);
+				await until(pi.state, () => pi.invite !== undefined, within("Share", ctx));
+				return pi.invite!({ note: "Kim", role: "viewer" }, ctx);
 			},
 			context,
 			{ principal: anna },
@@ -180,36 +177,22 @@ describe("who gets what", () => {
 		const kim = redeemed.kind === "made" ? redeemed.person : ids.person("");
 		const things = await n.host.get(Things, {}, context);
 		const kimKey = callerKey({ kind: "person", person: kim, name: "Kim" });
-		assert.equal(
-			await things.answerOf({ workspace: n.pi, thing: device, callerKey: kimKey }, context),
-			null,
-			"no answer for a guest",
+		assert.deepEqual(
+			(await things.answerOf({ workspace: n.pi, thing: device, callerKey: kimKey }, context))?.ticks,
+			["read"],
+			"Read only for a Viewer",
 		);
 		assert.notEqual(await things.answerOf({ workspace: n.pi, thing: n.pi, callerKey: kimKey }, context), null);
 	});
 });
 
 describe("making machines", () => {
-	it("Make for the machine interface offers every machine kind people may make, never This device", async () => {
+	it("`makes` offers every machine kind people may make, never This device (made by its plugin only)", async () => {
 		const leo = await n.person("Leo");
-		await n.things.setTicks(
-			{
-				source: BY,
-				ticks: [
-					{
-						workspace: n.pi,
-						thing: n.pi,
-						party: { kind: "person", person: leo.person },
-						tick: makeTick(MachineV1),
-						gives: true,
-					},
-				],
-			},
-			context,
-		);
 		const things = await n.host.get(Things, {}, context);
 		const answer = await things.answerOf({ workspace: n.pi, thing: n.pi, callerKey: callerKey(leo) }, context);
-		assert.deepEqual(answer?.makes, [TestBox.name], "offered: the box kind alone");
+		assert.ok(answer?.makes?.includes(TestBox.name), "the box kind offered");
+		assert.ok(!answer?.makes?.includes(ThisDevice.name), "This device never");
 	});
 });
 

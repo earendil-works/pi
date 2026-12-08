@@ -5,9 +5,9 @@ How the things plugin (`apps/p4/plugins/things/`) works, for reading and debuggi
 
 ## What runs where
 
-**Answers.** Everything below computes, from the tick rows, links, members and switches, one *answer* per caller,
-thing and workspace: its ticks with every tick they give, the kind and contract version they were read at, the
-nearest link's depth, the name (`Answer`, `contract.server.ts`).
+**Answers.** Everything below computes, from the role rows, the things' places and the switches, one *answer* per
+caller, thing and workspace: its ticks with every tick they give, the kind and contract version they were read at,
+the depth of its place above the workspace, the name (`Answer`, `contract.server.ts`).
 
 **One store, one writer.** `ThingsStore` (`store.ts`, server) owns every table (`tables.ts`; people in `people.ts`)
 and is their only writer; it is internal to the things plugin. Other plugins' server code uses `Things` and `People`
@@ -17,9 +17,9 @@ use `Workspace` (`workspace-object.ts`), `Group`, `Person` and the list objects.
 
 ```ts
 // store.ts: a caller-checked write
-link: ({ caller, ...args }, ctx) =>
-  write((tx) => tree.link(tx, args), ctx,
-    guarded(caller, (c) => linkCheck(args, c), (asks) => linkRefusal(asks.reads, treeKinds, args))),
+move: ({ caller, ...args }, ctx) =>
+  write((tx) => tree.move(tx, args), ctx,
+    guarded(caller, (c) => moveCheck(args, c), (asks) => moveRefusal(asks.reads, treeKinds, args))),
 ```
 
 1. The check runs as a `tx.check` in the commit step, over the caches as the commit finds them: the caller's
@@ -40,8 +40,8 @@ down first (`p4.things.making`, `pending-makes.ts`). One commit then writes ever
 registration unchanged (a reload of its plugin refuses the make), the tree's rules, and the workspace kind's `requires`
 (`requires.ts`). A refusal or a `making` throw runs `deleted` for every part whose `making` started. `made` waits while
 the kind's plugin is away or its code can't read the stored input, and retries with backoff (`madePending` shows
-attempts and the last error). `makes.ts` computes offers from `@make:` rows; `one.ts` makes a kind's `one` thing in Pi
-through the same path.
+attempts and the last error). `makes.ts` computes offers from each kind's `make` and the caller's rung; `one.ts` makes a
+kind's seeded thing in Pi through the same path.
 
 **Archive and removal.** An archive (`archive.ts`) stamps one `archivedAt` on every live row of a subtree in one commit.
 The caches keep only rows with `archivedAt` 0, so the subtree leaves the World in that commit: every hold at or below it
@@ -49,10 +49,10 @@ is denied, and only its parent's archived fold lists it. A restore brings back e
 cuts the top line in one commit (the subtree gives nothing from then on), then `p4.things.remove` clears
 it one workspace per background commit, found by parent, deepest first.
 
-**Moving a workspace** (`moveWorkspace` and `moveReport` on the parent's `Workspace`, given by Link there). The
-write reads both lines at its turn (`tree.ts:273-282`), then its check decides at the commit: Link at the parent and
-at `to` for a wire caller (`checks.ts:234-246`), then the structure (`tree.ts:798-824`: live and right below, `to` live
-and neither it nor below it, holding workspaces, the kind's `madeIn`). The one commit removes the uses of groups whose
+**Moving a workspace** (`moveWorkspace` and `moveReport` on the parent's `Workspace`, given by Move there). The
+write reads both lines at its turn (`tree.moving`), then its check decides at the commit: Move at the parent and at
+`to` for a wire caller (`moveWorkspaceCheck`), then the structure (`tree.ts:798-824`: live and right below, `to` live
+and neither it nor below it, holding workspaces). The one commit removes the uses of groups whose
 managing workspace it leaves (`tree.ts:330-371`, found by the groups, never the subtree), sets the line's parent, and
 rewrites the path text of the line and of every line below it, archived ones included, with one statement
 (`tree.ts:302-320`, `store.ts:520-534`). No other row stores a path, and a removal sweeps by parent, so a move above a
@@ -77,7 +77,7 @@ choices naming a lost thing, and flags archived lines below with one index seek 
 | Memos | `world.ts` (`#accessOf`, `#keeps`) | A workspace's access is memoized only where asked again: it has children, or something watches it. Memory follows containers and watchers, never leaves |
 | Answer watchers | `world.ts` `attach`, `admission.ts` | `Gives { workspace, callerKey }`; every kind's admission reads its caller's answer there |
 | Group views | `world.ts` `attachGroup` | `GroupAccess` (`change`, `see`, `none`) for `Group`'s admission |
-| Computed lists | `world-rows.ts`, `list-rows.ts`, `picker.ts`, `who-may-lines.ts` | Whole lists (things, managed, linkable, people, picker, Who may) and keyed values (`Locate`, Who may's head). Asked again whole when access may have changed, patched by key when only a shown field or label changed |
+| Computed lists | `world-rows.ts`, `list-rows.ts`, `picker.ts`, `invite-links.ts`, `located.ts` | Whole lists (things, managed, the share list, invite links, picker) and keyed values (`Locate`). Asked again whole when access may have changed, patched by key when only a shown field or label changed |
 | Open views | `world-views.ts`, `world-view.ts`, `selection-spec.ts`, `expiries.ts` | Selections (a person's or the server's), `Workspace.children`, descendants: one sorted array of cached records per spec and frame, shared, settled per commit; rows held through a time window re-checked as it ends (one timer queue, the World's clock) |
 | Presence paths | `presence-paths.ts`, `list-watches.ts` | Each reader's workspaces on a path to presence: inert ancestors and children read it |
 | Lines | `line-infos.ts` | `Workspace.info` per held workspace |
@@ -106,7 +106,7 @@ denied.
 | `useViewHost().openTarget` | `view-host.ts` |
 | Which view opens; which app draws; Home's default | `view-order.ts`, `use-view-order.ts`, `views.ts`; `app-order.ts`, `apps.ts`, `default-app.ts` |
 | Hosted views, route pieces, page-lifetime holds | `hosted-view.tsx`, `hosted-route.ts`, `page-holds.ts` |
-| Moving: `MoveDialog` (a destination level by level, by the rule the drag shares, `move-read.ts:63-77`), `useMoveDrop` (moves at once when the report takes nothing and no `moveOption` is on, with `MovedNotice` and Undo; else the dialog), `useWorkspaceDrag` (pointer drag props for rows) | `move-dialog.tsx`, `move-drop.ts`, `move-options.ts`, `moved-notice.tsx`, `move-drag.ts` |
+| Moving: `MoveDialog` (a workspace or a thing, `Moving`; a destination level by level, by the rule the drag shares, `mayGo` in `move-read.ts`), `useMoveDrop` (moves at once when the report takes nothing and no `moveOption` is on, with `MovedNotice` and Undo; else the dialog), `useWorkspaceDrag` (pointer drag props for rows) | `move-dialog.tsx`, `move-drop.ts`, `move-options.ts`, `moved-notice.tsx`, `move-drag.ts` |
 | An open page following its moved target: the paths the page showed each target at; an address naming one whose rows now differ is replaced with the new path (`?app=` kept only while it still draws there); a reload of the old path is Not available | `shown-targets.ts`, `page-view.ts:350-364` |
 
 ## Where to look
@@ -122,7 +122,7 @@ denied.
 | An archived workspace, its fold | `archive.ts`, `archived-lists.ts` |
 | Inert crumbs or children | `presence-paths.ts`, `world-view.ts` |
 | A page says Not available, or the wrong view or app opens | `page-view.ts`, `located.ts`, `view-order.ts`, `app-order.ts` (the last two pure: one rule per step) |
-| A tick a kind renamed, an old tick row | `entries.ts` (`tickMapping`, rows of unknown versions fail closed), `kind-forms.ts` |
+| A rung's ticks, a kind's table | `rung-table.ts` (the table, computed at declaration: `kind.ts`), `rungs.ts` (a tick's reach), `kind-forms.ts` (the table's record), `role-at.ts` (`roleAt`, who wins), `thing-rung.ts` (rule (c): the rung of a thing reached from below its place), `rules.ts` (what a place has, a role's ticks), `role-rows.ts` (the system's rows, the role writes) |
 | An interface hold refused | `binding.ts`, `interface-accepts.ts`, `thing-as.ts` |
 | A move refused, or its report | `tree.ts` (`moving`, `moveWorkspaceRefusal`), `checks.ts` `moveWorkspaceCheck`, `store.ts` `moveReport`; `test/move-workspace.test.ts` |
 | A Selection or an open page after a move | `world-views.ts` `#moved`; `shown-targets.ts`, `page-view.ts`; `test/page-follow.test.ts` |
@@ -150,14 +150,14 @@ the rest are [testing.md](testing.md)'s.
 - **Kinds by their registration:** after a plugin reload the World reads the new kinds; holds catch up; a make that
   started under the old registration is refused.
 - **Typed ids:** the layer makes the `ThingId`s, `WorkspaceId`s (a session's as `SessionId` through `sessionOf`),
-  `PersonId`s and `GroupId`s, every key (`partyKey`, `callerKeyOf`, `sourceKey`, `itemKey`, `managedByKey`, `linkKey`)
-  and its constants (`EVERYONE`, `AGENTS`, `AGENTS_CALLER`; `NO_PARENT`, the parent of Pi's line; `NO_KIND`, any kind in
+  `PersonId`s and `GroupId`s, every key (`partyKey`, `callerKeyOf`, `sourceKey`, `itemKey`, `managedByKey`) and its
+  constants (`NEW_AGENTS`, a new session's own agents' caller key; `NO_PARENT`, the parent of Pi's line; `NO_KIND`, any kind in
   a list filter; `NO_VIEW`, `NOT_ARCHIVED` (`/v1`'s `NO_TIME`), `NO_GROUP`, `NO_PERSON`, `NOT_ASKED`; a time ahead is
   `epochPlus`'s). A plugin's declared name is a `PluginName` (`plugin().name`, or `pluginOfName(kind)`: a kind's name
   before its last dot), what stored sources hold; Chord's name of a plugin (registry rows, the Plugins tab) is a
-  `PluginPath`, never stored; `givesTo` takes `AGENTS_CALLER` for the Agents party. A grant row's `thing`, a list row, a
+  `PluginPath`, never stored; `givesTo` takes `NEW_AGENTS` for a new session's own agents. A grant row's `thing`, a list row, a
   mark's or a row fact's `row` is a `ThingOrWorkspaceId` (a workspace's own grants name the workspace); a Selection
-  row's `row` a `SelectionRowKey` (a line's workspace id, a link's `LinkKey`). Its registries of kinds are keyed by
+  row's `row` a `SelectionRowKey` (a line's workspace id or a thing's). Its registries of kinds are keyed by
   `KindName`. `idOf(Kind, row)` narrows a row's thing to the kind's `IdOf`. A `ThingOrWorkspaceId` read in a table keyed
   by one of them goes through `asThing`/`asWorkspace` (the read decides which it is); keys and conditions are checked by
   brand, so nothing else passes a union or a plain text there.
@@ -290,6 +290,16 @@ Not built, things-layer parts only (the other planned items are their area docs'
   things layer](https://linear.app/earendil/issue/ERNDL-1251)).
 - §7, §14: interface and kind lists for server code ([ERNDL-1427
   thingsSourceOf](https://linear.app/earendil/issue/ERNDL-1427)).
+- §11: Share's role menu changing only what it names, `setRung` and `setExtra` beside the whole-row `setRole`
+  ([ERNDL-1579 Share's role menu changes only what it names](https://linear.app/earendil/issue/ERNDL-1579)).
+- §14: `RolePlaces` rebuilding only the changed subtree, reaching only the views a change touches ([ERNDL-1563
+  RolePlaces: rebuild only the changed subtree, reach only the views a change
+  touches](https://linear.app/earendil/issue/ERNDL-1563)).
+- §8, §13: the `Workspace` tick `request` at Participant, with requests ([ERNDL-1280 Inbox:
+  requests](https://linear.app/earendil/issue/ERNDL-1280)).
+- §18: `ThingPart` drawing a placeholder the size of a loading part, and page holds that linger, so embedded parts
+  never push the page (What is here's and Settings' parts) ([ERNDL-1562 Parts never push the page: placeholders the
+  size of a loading part, and holds that linger](https://linear.app/earendil/issue/ERNDL-1562)).
 
 ## Where to read next
 

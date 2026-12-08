@@ -36,7 +36,7 @@ describe("the environments plugin's page side", { skip: BROWSER_SKIP }, () => {
 	for (const { viewport, colorScheme } of LOOKS) {
 		const look = `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
 		it(`This device in What is here and its Settings (${look})`, async () => {
-			const w = await pageWorld({ role: "owner", viewport, colorScheme });
+			const w = await pageWorld({ as: "owner", viewport, colorScheme });
 			try {
 				const device = await thisDevice(w);
 				await w.probe("what");
@@ -48,10 +48,9 @@ describe("the environments plugin's page side", { skip: BROWSER_SKIP }, () => {
 				assert.deepEqual(row, { name: "This device", icon: renderToStaticMarkup(createElement(ComputerIcon)) });
 				await w.probe("settings-thing", { w: w.pi, t: device });
 				await w.shows("[data-things-settings]");
-				if (viewport.phone) await w.page.browser.click(`[data-things-section-toggle="who-may"]`);
-				await w.shows("[data-things-who-may]");
-				const text = await w.page.browser.evaluate(`document.querySelector("[data-things-who-may]").textContent`);
-				assert.ok(String(text).includes("Use") && String(text).includes("Work here"), String(text));
+				if (viewport.phone) await w.page.browser.click(`[data-things-section-toggle="share"]`);
+				// Share (the device's people), the owner's row there marked.
+				await w.shows(`[data-things-share="${device}"] [data-things-share-row] [data-things-share-owner]`);
 				await w.page.browser.screenshot(join(SHOTS, `environments-this-device-${look.replace(", ", "-")}.png`));
 				assert.deepEqual(w.page.browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);

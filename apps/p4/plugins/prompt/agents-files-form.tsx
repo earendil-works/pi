@@ -1,70 +1,72 @@
-// The AGENTS.md files kind's page parts: its make step (`AgentsFilesMake`: the switches prefilled from the nearest
-// AGENTS.md files the person reads at or above the workspace, so a thing made there ("Override here") starts from the
-// values above; Next hands all three on) and its Settings part (`AgentsFilesSettings`: a short note and the switches,
-// shown to a reader and turned by a caller with Edit, each turn saved at once, unless the host shows the part
-// read-only). One column, desktop and phone alike.
+// The AGENTS.md files kind's page parts: its make form (`AgentsFilesMake`: the sheet's name first, then the switches,
+// starting from the AGENTS.md files it overrides when the sheet gives one ("Override here", or "+ New" where one
+// applies from above), else all on; its submit hands all three on) and its Settings part (`AgentsFilesSettings`: a
+// short note and the switches, shown to a reader and turned by a caller with Edit, each turn saved at once, unless the
+// host shows the part read-only). One column, desktop and phone alike.
 
 import { Button, SelectionControlAndLabel, Stack, Switch, Text } from "@earendil-works/elanor-react";
-import { type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import { type ThingId, withTicks } from "@earendil-works/p4/v1";
 import {
 	type MakeProps,
+	type ReadOf,
 	type ThingSettingsProps,
 	useAction,
-	useHeld,
-	useLive,
 	useMessages,
-	useThings,
+	useOverriddenStart,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { AgentsFilesKind, type AgentsFilesSwitches } from "./contract.ts";
 import { messages } from "./messages.ts";
 
-/** What a new AGENTS.md files thing starts with where the person reads none above: every switch on. */
+/** What the make form hands over. */
+type Props = MakeProps<AgentsFilesSwitches>;
+
+/** What a new AGENTS.md files thing starts with when it overrides none: every switch on. */
 const ALL_ON: AgentsFilesSwitches = { serverGlobal: true, machineGlobal: true, workingFolder: true };
 
 /**
- * The make step: the switches, starting from the nearest AGENTS.md files the person reads at or above `workspace` (else
- * all on); Next hands all three on as the make's input.
+ * The make form: the switches starting from the AGENTS.md files it overrides when given, else all on; the sheet's name
+ * first, its submit hands the three switches on.
  */
-export function AgentsFilesMake({ workspace, onReady }: MakeProps<AgentsFilesSwitches>) {
-	const { t } = useMessages(messages);
-	const above = useNearestSwitches(workspace);
-	// The person's turns; `undefined` while untouched (the values above show).
-	const [chosen, setChosen] = useState<AgentsFilesSwitches | undefined>(undefined);
-	if (above.kind === "loading") return null;
-	const shown = chosen ?? above.switches ?? ALL_ON;
+export function AgentsFilesMake({ overrides, ...props }: Props) {
+	return overrides === undefined ? <MakeForm {...props} start={ALL_ON} /> : <FromThing {...props} thing={overrides} />;
+}
+
+/**
+ * The make form starting from `thing`'s switches (the AGENTS.md files it overrides), as `useOverriddenStart` keeps them:
+ * the first read, also once they can't be read any more, or every switch on where they can't be read from the start.
+ */
+function FromThing({ thing, ...props }: Props & { readonly thing: ThingId }) {
+	const { start } = useOverriddenStart(AgentsFilesKind, props.workspace, thing, useSwitches, ALL_ON);
+	return start === undefined ? null : <MakeForm {...props} start={start} />;
+}
+
+/** The three switches, as Read gives them; `undefined` until all three are in. */
+function useSwitches(read: ReadOf<typeof AgentsFilesKind> | undefined): AgentsFilesSwitches | undefined {
+	const serverGlobal = useWatch(read?.serverGlobal);
+	const machineGlobal = useWatch(read?.machineGlobal);
+	const workingFolder = useWatch(read?.workingFolder);
+	return serverGlobal === undefined || machineGlobal === undefined || workingFolder === undefined
+		? undefined
+		: { serverGlobal, machineGlobal, workingFolder };
+}
+
+/** The make form over the switches `start`: the name first, the switches, the submit. */
+function MakeForm({ name, submit, blocked, onReady, start }: Props & { readonly start: AgentsFilesSwitches }) {
+	// The person's turns, starting from `start`.
+	const [shown, setShown] = useState(start);
 	return (
-		<Stack gap="xSmall">
-			<Switches onTurn={(name, on) => setChosen({ ...shown, [name]: on })} values={shown} />
+		<Stack gap="small">
+			{name}
+			<Switches onTurn={(switch_, on) => setShown({ ...shown, [switch_]: on })} values={shown} />
 			<div>
-				<Button data-agents-files-next onClick={() => onReady(shown)}>
-					{t("next")}
+				<Button data-agents-files-make disabled={blocked} onClick={() => onReady(shown)} type="button">
+					{submit}
 				</Button>
 			</div>
 		</Stack>
 	);
-}
-
-/** The nearest AGENTS.md files' switches the person reads at or above `workspace`: none when there is none to read. */
-function useNearestSwitches(
-	workspace: WorkspaceId,
-): { readonly kind: "loading" } | { readonly kind: "known"; readonly switches: AgentsFilesSwitches | undefined } {
-	const listed = useThings(workspace, { kind: AgentsFilesKind });
-	// Rows come nearest last; the nearest is the last not hidden here.
-	const row = listed.kind === "ready" ? listed.rows.findLast((each) => !each.hidden) : undefined;
-	const ref = useLive(
-		useHeld(AgentsFilesKind.contract, row === undefined ? undefined : { workspace, thing: row.thing }),
-	);
-	const read = ref === undefined ? undefined : withTicks(ref, "read");
-	const serverGlobal = useWatch(read?.serverGlobal);
-	const machineGlobal = useWatch(read?.machineGlobal);
-	const workingFolder = useWatch(read?.workingFolder);
-	if (listed.kind === "loading") return { kind: "loading" };
-	if (row === undefined) return { kind: "known", switches: undefined };
-	if (serverGlobal === undefined || machineGlobal === undefined || workingFolder === undefined)
-		return { kind: "loading" };
-	return { kind: "known", switches: { serverGlobal, machineGlobal, workingFolder } };
 }
 
 /** The Settings part: the note and the switches, turned with Edit where the part isn't read-only; nothing without Read. */

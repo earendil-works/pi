@@ -10,7 +10,8 @@
 // of its AGENTS.md, the global one's too; a file edited between two requests read again; an empty file, a folder with a
 // file's name and a file that can't be read left out; an empty AGENTS.override.md silencing its folder; a byte-order
 // mark dropped; a folder reached twice (the working folder in the global folder, or linked to it) read once; a relative
-// working folder; a request stopped while reading gives no section; no file or nothing held, no section.
+// working folder; a request stopped while reading gives no section; no file or nothing held, no section; with a
+// nearer one held below Pi's, the nearer one's switches alone.
 
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -25,6 +26,7 @@ import {
 	type WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
+import { OneThing } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	type ExecutionEnv,
@@ -221,6 +223,18 @@ describe("the AGENTS.md files kind's harness part", () => {
 		assert.equal(await renderedIn(await envIn("work"), { machineGlobal: false }), expected(GLOBAL()));
 	});
 
+	it("reads by the nearest one held: a nearer one replaces Pi's", async () => {
+		await write({ "home/.pi/p4/AGENTS.md": "Answer briefly.", "work/AGENTS.md": "Use pnpm." });
+		const env = await envIn("work");
+		const one = await n.host.get(OneThing, { kind: AgentsFilesKind.name }, context);
+		const pi = ids.thing(await until(one.thing, (id) => id !== "", within("Pi's", context)), AgentsFilesKind);
+		const own = await n.thingIn(s1, "Own", { workingFolder: false });
+		// The agents hold both, nearest last: the section is the nearer one's alone.
+		await n.giving({ session: S1, workspace: s1 }, [pi, own], async (part) =>
+			assert.equal(await rendered(part, env), expected(GLOBAL()), "the nearer one's switches alone"),
+		);
+	});
+
 	it("leaves out the working folder's files with their switch off", async () => {
 		await write({ "home/.pi/p4/AGENTS.md": "Answer briefly.", "work/AGENTS.md": "Use pnpm." });
 		assert.equal(
@@ -240,7 +254,6 @@ describe("the AGENTS.md files kind's harness part", () => {
 		const env = await envIn("work");
 		const ann = await n.person("Ann", s1);
 		const thing = await n.thingIn(s1, "AGENTS.md files");
-		await n.tick(s1, thing, { kind: "person", person: ann.person }, "edit", true);
 		await n.giving({ session: S1, workspace: s1 }, [thing], async (part, ctx, held) => {
 			await n.holding(ann, s1, thing, (anns, annCtx) => anns.set!({ workingFolder: false }, annCtx));
 			await until(held[0]!.ref.workingFolder!, (on) => !on, within("the agent's switch", ctx));
@@ -388,7 +401,7 @@ describe("the AGENTS.md files kind's harness part", () => {
 
 	it("has no section when the session holds no AGENTS.md files thing", async () => {
 		await n.giving({ session: S1, workspace: s1 }, [] as AgentsFilesId[], async (part) => {
-			assert.deepEqual([part.tools, part.namespace, sections(part)], [undefined, undefined, []]);
+			assert.deepEqual([part.tools, part.description, sections(part)], [undefined, undefined, []]);
 		});
 	});
 });

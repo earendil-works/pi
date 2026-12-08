@@ -5,8 +5,16 @@
 // an optional dependency is a registry its dependent owns). `SessionHarness`: the open harness, for the transcript and
 // the reporter. `/v1/worker` re-exports it.
 
-import type { Context, EpochMs, NativeWatchable, TableItem, WorkspaceId } from "@earendil-works/p4/v1";
-import type { HarnessSession, HeldThing } from "@earendil-works/p4/v1/worker";
+import type {
+	AgentKind,
+	Context,
+	EpochMs,
+	NativeWatchable,
+	Reference,
+	TableItem,
+	Workspace,
+} from "@earendil-works/p4/v1";
+import type { HeldThing, SessionObjects } from "@earendil-works/p4/v1/worker";
 import type {
 	CompactionSettings,
 	HarnessSettings as DurableSettings,
@@ -40,9 +48,13 @@ export type RunSettings = Omit<DurableSettings, "extensions">;
  */
 export const HarnessSettings = harnessPlugin.registry<RunSettings, RunSettings>("settings", { version: 1 });
 
-/** One value of the holding: the workspace its things are held in, and the held things by slot. */
+/**
+ * One value of the holding: the held things by slot, and the session's objects it holds as the worker (its
+ * `Workspace` and its agent thing), both live when it is published (the harness gives parts nothing without them).
+ */
 export type Holding = {
-	readonly workspace: WorkspaceId;
+	readonly here: Reference<typeof Workspace>;
+	readonly agent: Reference<typeof AgentKind.contract>;
 	/**
 	 * By slot (a kind's name for its part, `interfaceSlot` for an interface-wide part), each slot's things nearest last
 	 * (by depth, then id); a slot whose list didn't change keeps its array.
@@ -51,8 +63,11 @@ export type Holding = {
 };
 
 /**
- * What the session's agent holds: `undefined` while the holding is not ready yet; `null` when no plugin contributes one
- * (no holding on this worker: the agent holds nothing, no part is called and nothing a part gave stays).
+ * What the session's agent holds: `undefined` until the holding first published (it publishes only once its objects
+ * are live); `null` when no plugin contributes one (no holding on this worker, or a moment of a reload). A published
+ * value stays while its objects go down: the harness follows their states, gives the parts only a live pair, and keeps
+ * the holding it applied last while no new one is published and that one's pair stays live (a hand-over); the old
+ * holding releasing its objects (after the hand-over, or at once when its plugin goes) withdraws everything.
  */
 export const HeldThings = harnessPlugin.registry<Holding | undefined, Holding | undefined | null>("held", {
 	version: 1,
@@ -110,11 +125,10 @@ export type OpenHarness = {
 	/** The earliest sleep's deadline (Durable's `wake().at`), live: the reporter sends each change. */
 	readonly deadline: NativeWatchable<Deadline>;
 	/**
-	 * The session object the parts get (`HarnessSession`): what the agent holds, the session-scoped holds, where a
-	 * conversation works and the environment there. For work done as the agent outside a part (a mention's expansion).
-	 * `undefined` until a holding was applied (no part runs before either): nothing reads a session without one.
+	 * The session's objects the parts and kind tools get (`SessionObjects`), for work done as the agents outside a part
+	 * (a mention's check and expansion): `undefined` while no holding is applied (before the first, once withdrawn).
 	 */
-	readonly session: HarnessSession | undefined;
+	readonly objects: SessionObjects | undefined;
 	/** Where conversation `conversation` works now: its own location, else its owner's, else the session's. */
 	location(conversation: ConversationKey, context: Context): Promise<Location | undefined>;
 	/**

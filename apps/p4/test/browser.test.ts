@@ -2,15 +2,32 @@
 // probe (`test/plugins/page-probe/`): `openPage` signs the page in (the page shows its root, not "Signed out"); size
 // and colour scheme reach the page; a wheel turn scrolls at each corner of the viewport (the window holds it); click
 // and type are real input; Back, Forward and reload step through the history as the browser's buttons do; a screenshot
-// is written; the page's errors are kept; the close ends browser and server.
+// is written; the page's errors are kept; the close ends browser and server. The process's Chromium (ERNDL-1587): two
+// pages at once share no cookies or storage and both have focus; a closed page's context is gone and the next page
+// works; one Chromium serves a process's pages, a new one starts once it died, and each one's profile is removed by the
+// file's end (`test/process-chromium/`, run as a test file of its own).
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
-import { stat } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import {
+	BROWSER_SKIP,
+	Browser,
+	DESKTOP,
+	ids,
+	type OpenedPage,
+	openPage,
+	PHONE,
+	SHOTS,
+} from "@earendil-works/p4/v1/testing";
 import { eventually } from "./until.ts";
 
 const PROBE = "test/plugins/page-probe";
@@ -110,6 +127,179 @@ describe("the browser driver", { skip: BROWSER_SKIP }, () => {
 				(logged) => logged.includes("probe: an error"),
 			);
 			assert.deepEqual(server.errors, [], "the server reported nothing");
+		});
+	});
+});
+
+/**
+ * Runs `script` of `test/process-chromium/` in its own process: under its own `node --test` as the gates run a file
+ * (`--test-force-exit`; 60 s a case: its report comes before this case's timeout) or as a plain script, with
+ * `chromium.sh` as CHROMIUM_BIN recording each launch in `launches`. Killed when `signal` aborts (this case timed out).
+ * Its exit code and output.
+ */
+async function alone(
+	script: string,
+	runner: "test" | "plain",
+	launches: string,
+	signal: AbortSignal,
+): Promise<{ readonly code: number | null; readonly output: string }> {
+	const flags = runner === "test" ? ["--test", "--test-timeout=60000", "--test-force-exit"] : [];
+	const run = spawn(
+		process.execPath,
+		["--conditions=source", "--disable-warning=ExperimentalWarning", ...flags, `test/process-chromium/${script}`],
+		{
+			// A run of its own: not a test file reporting to this file's runner.
+			env: {
+				...process.env,
+				NODE_TEST_CONTEXT: undefined,
+				CHROMIUM_BIN: join(import.meta.dirname, "process-chromium", "chromium.sh"),
+				P4_REAL_CHROMIUM: process.env.CHROMIUM_BIN,
+				P4_CHROMIUM_LAUNCHES: launches,
+			},
+			stdio: ["ignore", "pipe", "pipe"],
+			signal,
+		},
+	);
+	let output = "";
+	const keep = (chunk: Buffer) => {
+		output += chunk;
+	};
+	run.stdout.on("data", keep);
+	run.stderr.on("data", keep);
+	// The kill at `signal`'s abort comes as an `error` event (an AbortError): handled, so it is no unhandled event; the
+	// exit that follows ends the wait below.
+	run.on("error", () => {});
+	const [code] = (await once(run, "exit")) as [number | null];
+	return { code, output };
+}
+
+/** The profiles of the launches recorded in `launches`. */
+async function profilesOf(launches: string): Promise<string[]> {
+	const lines = (await readFile(launches, "utf8")).trim().split("\n");
+	return lines.map((line) => /--user-data-dir=(\S+)/.exec(line)![1]!);
+}
+
+describe("the process's Chromium", { skip: BROWSER_SKIP }, () => {
+	/** A page with an input, served on the loopback: one origin for both pages. */
+	async function served<T>(fn: (origin: string) => Promise<T>): Promise<T> {
+		const server = createServer((_request, response) => {
+			response.setHeader("content-type", "text/html");
+			response.end("<!doctype html><input id=field>");
+		});
+		server.listen(0, "127.0.0.1");
+		await once(server, "listening");
+		try {
+			return await fn(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+		} finally {
+			server.close();
+		}
+	}
+
+	it("gives two pages at once contexts of their own: no cookie or storage of the other's", async () => {
+		await served(async (origin) => {
+			const [a, b] = await Promise.all([Browser.start(), Browser.start()]);
+			try {
+				assert.notEqual(a.context, b.context);
+				await Promise.all([a.open(`${origin}/`), b.open(`${origin}/`)]);
+				await a.evaluate(
+					`localStorage.setItem("who", "a"); sessionStorage.setItem("who", "a"); document.cookie = "who=a"`,
+				);
+				assert.deepEqual(
+					await b.evaluate(`[localStorage.getItem("who"), sessionStorage.getItem("who"), document.cookie]`),
+					[null, null, ""],
+				);
+			} finally {
+				await a.close();
+				await b.close();
+			}
+		});
+	});
+
+	it("keeps a page's focus with another tab of its context in front (focus emulated)", async () => {
+		await served(async (origin) => {
+			const page = await Browser.start();
+			try {
+				await page.open(`${origin}/`);
+				// Without the emulation the page is a background tab now: no focus, hidden.
+				await page.call("Target.createTarget", { url: "about:blank", browserContextId: page.context });
+				await page.click("#field");
+				assert.deepEqual(
+					await page.evaluate("[document.hasFocus(), document.activeElement.id, document.visibilityState]"),
+					[true, "field", "visible"],
+				);
+			} finally {
+				await page.close();
+			}
+		});
+	});
+
+	it("disposes a closed page's context: no target can be made in it; the next page works", async () => {
+		const a = await Browser.start();
+		const context = a.context;
+		await a.close();
+		const b = await Browser.start();
+		try {
+			await assert.rejects(
+				b.call("Target.createTarget", { url: "about:blank", browserContextId: context }),
+				/Failed to find browser context/,
+			);
+			assert.equal(await b.evaluate("1 + 1"), 2);
+		} finally {
+			await b.close();
+		}
+	});
+
+	/** A directory for a run's launches, removed after `fn`. */
+	async function launching(fn: (launches: string) => Promise<void>): Promise<void> {
+		const dir = await mkdtemp(join(tmpdir(), "p4-process-chromium-"));
+		try {
+			await fn(join(dir, "launches"));
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
+	}
+
+	it("is one per test process, started again once it died, each one's profile removed by the file's end", async (t) => {
+		await launching(async (launches) => {
+			const { code, output } = await alone("pages.ts", "test", launches, t.signal);
+			assert.equal(code, 0, output);
+			const profiles = await profilesOf(launches);
+			assert.equal(profiles.length, 2, "one Chromium, and one after it died");
+			for (const profile of profiles) {
+				await assert.rejects(stat(profile), { code: "ENOENT" }, `the profile ${profile} is removed`);
+			}
+		});
+	});
+
+	it("lets a plain script end once its last page closed: one Chromium per open page's span, its profile removed", async (t) => {
+		await launching(async (launches) => {
+			const { code, output } = await alone("plain.ts", "plain", launches, t.signal);
+			assert.equal(code, 0, output);
+			const profiles = await profilesOf(launches);
+			assert.equal(profiles.length, 2, "each page's Chromium closed with it");
+			for (const profile of profiles) await assert.rejects(stat(profile), { code: "ENOENT" });
+		});
+	});
+
+	it("ends the file's Chromium when it never answers the close: the stop's signals, the profile removed", async (t) => {
+		await launching(async (launches) => {
+			let frozen: number | undefined;
+			try {
+				const { code, output } = await alone("frozen.ts", "test", launches, t.signal);
+				frozen = Number(/frozen (\d+)/.exec(output)?.[1]);
+				assert.equal(code, 0, output);
+				const [profile] = await profilesOf(launches);
+				await assert.rejects(stat(profile!), { code: "ENOENT" }, "the profile is removed");
+			} finally {
+				// The frozen process is this test's to end: SIGKILL ends a stopped process.
+				if (frozen !== undefined && !Number.isNaN(frozen)) {
+					try {
+						process.kill(frozen, "SIGKILL");
+					} catch {
+						// Gone already: the wrapper's watchdog ended it.
+					}
+				}
+			}
 		});
 	});
 });

@@ -1,0 +1,209 @@
+// Making as a session's agents (target §6, §8): the one path every agent make tool takes. A thing or a workspace is
+// made through the `Workspace` of the place it goes, held as the agents for the call (the session's own `here` when the
+// place is the session or left out), with `makeThing` or `makeWorkspace`, checked at the commit as the caller. The
+// refusals say only what the caller can see: a place they have no role in (it doesn't exist, they have no presence
+// there, or they are only on their way through it, inert) is one text; a kind its `makes` lacks or the commit refuses
+// is told from the kind's own `make` (who may make it and at which rung, as `ThingKindsView` carries it), never from
+// anyone's rows; every other refusal as the commit gives it. The maker is Admin of what it makes (the system's row in
+// the make's commit), which every make tool's description says (`MAKER_NOTE`).
+//
+// An Override here make (Defaults, coding tools) starts from what is in effect where it is made: `inEffectAt` checks
+// the place as a make does, then reads its things list once and opens the last row not hidden at that place.
+
+import {
+	agentKind,
+	agentTool,
+	type Ctx,
+	forbidden,
+	isChordError,
+	type KindName,
+	type MessageData,
+	type P4Principal,
+	type Reference,
+	ThingsList,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { unlessNotGiven } from "./get-thing.ts";
+import type { MakeFields } from "./held-make.ts";
+import { type AnyKind, type IdOf, type InputOf, idOf } from "./kind.ts";
+import { ThingKindsView } from "./kinds-view.ts";
+import { mayMake } from "./makes.ts";
+import { messages } from "./messages.ts";
+import { thingsPlugin } from "./plugin.ts";
+import { Workspace, type WorkspaceKind } from "./workspace.ts";
+
+/** The sentence every make tool's description ends with. */
+export const MAKER_NOTE = "You are Admin of what you make.";
+
+/** Where a tool's `workspace` comes from, as its description says it. */
+export const WORKSPACE_FROM = `\`workspace\` from ${agentTool(Workspace.name, "workspaces")}`;
+
+/** Makes a thing of `Kind` in the session (`workspace` left out) or in `workspace`, as the session's agents. */
+export async function makeAsAgents<K extends AnyKind>(
+	here: Reference<typeof Workspace>,
+	workspace: WorkspaceId | undefined,
+	Kind: K,
+	{ name, input }: MakeFields<NoInfer<InputOf<K>>>,
+	ctx: Ctx<P4Principal>,
+): Promise<IdOf<K>> {
+	const place = await placeOf(here, workspace, ctx);
+	await offered(place, Kind, ctx);
+	// Offered something, a present holder has Make (`makeThing`, `makeWorkspace`).
+	const { thing } = await translated(place.makeThing!({ kind: Kind.name, name, input }, ctx), place, Kind, ctx);
+	// The commit made a thing of `Kind`: its id is one of `Kind`'s.
+	return idOf(Kind, { thing, kind: Kind.name }) as IdOf<K>;
+}
+
+/** Makes a workspace of `Kind` right below `workspace` (a session holds none), as the session's agents. */
+export async function makeWorkspaceAsAgents<K extends WorkspaceKind>(
+	here: Reference<typeof Workspace>,
+	workspace: WorkspaceId,
+	Kind: K,
+	{ name, input }: MakeFields<NoInfer<InputOf<K>>>,
+	ctx: Ctx<P4Principal>,
+): Promise<WorkspaceId> {
+	const place = await placeOf(here, workspace, ctx);
+	await offered(place, Kind, ctx);
+	// Offered something, a present holder has Make.
+	const made = await translated(place.makeWorkspace!({ kind: Kind.name, name, input }, ctx), place, Kind, ctx);
+	return made.workspace;
+}
+
+/**
+ * The thing of `Kind` in effect at `workspace` (the session when left out), opened there for this call scope: the last
+ * row of its things list not hidden there; `undefined` when none is (a quiet place, or none above). The place is
+ * checked first as a make's (`placeOf`), so an absent, unseen and inert place give a make's refusal before anything
+ * is read.
+ */
+export async function inEffectAt<K extends AnyKind>(
+	here: Reference<typeof Workspace>,
+	workspace: WorkspaceId | undefined,
+	Kind: K,
+	ctx: Ctx<P4Principal>,
+): Promise<Reference<K["contract"]> | undefined> {
+	const place = await placeOf(here, workspace, ctx);
+	const at = place.info.value.workspace;
+	const things = await unlessNotGiven(ctx.get(ThingsList, { workspace: at, kind: Kind.name, from: "" }));
+	if (things === undefined) throw noPlace(at);
+	// The list is sent only while followed: one look, then let go.
+	const listed = await things.list.watch(ctx);
+	const nearest = listed.value.rows.findLast((row) => !row.hidden);
+	await listed.stop();
+	if (nearest === undefined) return undefined;
+	// Opened at the place itself (never through the session): what applies there is the agents' to read there. A
+	// kind's contract is `K["contract"]`: TypeScript doesn't resolve the reference of a generic one.
+	return (await ctx.get(Kind.contract, { workspace: at, thing: nearest.thing })) as Reference<K["contract"]>;
+}
+
+/**
+ * The `Workspace` a make at `workspace` goes through, present: the session's own (`here`) when it is the session or
+ * left out, else held as the agents for this call scope; refused alike when it doesn't exist, the agents have no
+ * presence there, or they are inert there (no `makes`).
+ */
+async function placeOf(
+	here: Reference<typeof Workspace>,
+	workspace: WorkspaceId | undefined,
+	ctx: Ctx<P4Principal>,
+): Promise<Reference<typeof Workspace>> {
+	if (workspace === undefined || workspace === here.info.value.workspace) return here;
+	const held = await unlessNotGiven(ctx.get(Workspace, { workspace }));
+	if (held?.makes === undefined) throw noPlace(workspace);
+	return held;
+}
+
+/** Refuses a make of `Kind` that `place`'s `makes` doesn't offer the agents, with the kind's own rule. */
+async function offered(place: Reference<typeof Workspace>, Kind: { readonly name: KindName }, ctx: Ctx<P4Principal>) {
+	// `placeOf` answers a present holder only: it has `makes`.
+	if (!mayMake(place.makes!.value, Kind)) throw await mayNotMake(place, Kind, ctx);
+}
+
+/** `made`'s answer; the commit's make refusal told with the kind's own rule, every other failure as it came. */
+async function translated<T>(
+	made: Promise<T>,
+	place: Reference<typeof Workspace>,
+	Kind: { readonly name: KindName },
+	ctx: Ctx<P4Principal>,
+): Promise<T> {
+	try {
+		return await made;
+	} catch (error) {
+		if (isMakeRefusal(error)) throw await mayNotMake(place, Kind, ctx);
+		throw error;
+	}
+}
+
+/** The make refusals of the things layer (`make.ts`' `mayNotMake`): who may make the kind decides them. */
+const MAKE_REFUSALS: ReadonlySet<string> = new Set([
+	"mayNotMake",
+	"makePeopleOnly",
+	"makeAgentsNoUse",
+	"makeOneHere",
+	"leafHoldsNoWorkspaces",
+	"makeNeedsViewer",
+	"makeNeedsParticipant",
+	"makeNeedsEditor",
+	"makeNeedsAdmin",
+]);
+
+/** Whether `error` is a make refusal of the things layer (`forbidden`, its message one of `MAKE_REFUSALS`). */
+function isMakeRefusal(error: unknown): boolean {
+	if (!isChordError(error) || error.code !== "forbidden") return false;
+	// A refusal's details carry the message the person sees.
+	const message = (error.details as { readonly message?: MessageData } | undefined)?.message;
+	return message?.namespace === messages.namespace && MAKE_REFUSALS.has(message.key);
+}
+
+/**
+ * The refusal of a make of `Kind` in `place`, told from the kinds' own data (`ThingKindsView`, held by the session's
+ * worker already): a workspace in a place that holds none (a session), only its plugin makes it, people only, or the
+ * rung agents need; for a kind one per place, that one there is to be changed instead (with the kind's own tools).
+ * Never the caller's role or anyone's rows.
+ */
+async function mayNotMake(
+	place: Reference<typeof Workspace>,
+	Kind: { readonly name: KindName },
+	ctx: Ctx<P4Principal>,
+) {
+	const kinds = await ctx.get(ThingKindsView, {});
+	const kind = kinds.kinds.value[Kind.name];
+	const workspaceKind = kinds.workspaceKinds.value[Kind.name];
+	const make = kind?.make ?? workspaceKind?.make ?? null;
+	const { workspace, kind: placeKind } = place.info.value;
+	const leaf = workspaceKind !== undefined && kinds.workspaceKinds.value[placeKind]?.leaf === true;
+	const why = leaf
+		? `${workspace} is a ${kindWord(placeKind)}, which holds no workspaces`
+		: make === null
+			? "only its plugin makes it"
+			: make.for === "people"
+				? "people only: ask a person"
+				: `making it needs ${RUNG_NAMES[make.atLeast.agents]} there (agents)`;
+	const one =
+		kind?.override === true || kind?.onePerPlace === true
+			? `; if one lives there already, change that one (find it with ${agentTool(Workspace.name, "things")}; ` +
+				`api("${agentKind(Kind.name)}") lists its tools)`
+			: "";
+	return forbidden(`you may not make ${agentKind(Kind.name)} in ${workspace}: ${why}${one}`, {
+		message: messages.message("mayNotMake"),
+	});
+}
+
+/** A workspace kind as the agents' texts name it: its name's last part, `workspace` for a plain one. */
+export function kindWord(kind: KindName): string {
+	return kind === PLAIN ? "workspace" : kind.slice(kind.lastIndexOf(".") + 1);
+}
+
+/** The plain workspace kind's name. */
+const PLAIN = thingsPlugin.kindName("plain");
+
+/** A rung as a refusal names it. */
+const RUNG_NAMES = { viewer: "Viewer", participant: "Participant", editor: "Editor", admin: "Admin" } as const;
+
+/**
+ * The refusal of a place the agents have no role in: one text whether it exists, is unseen, or they are inert there.
+ */
+export function noPlace(workspace: WorkspaceId): Error {
+	return forbidden(
+		`${workspace} is no place you have a role in (${agentTool(Workspace.name, "workspaces")} lists them)`,
+		{ message: messages.message("notReachable") },
+	);
+}

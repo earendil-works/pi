@@ -7,19 +7,20 @@
 // the session's worker (the transcript plugin draws it). Data only; every facet imports it.
 
 import {
+	admin,
 	arr,
 	bool,
 	bytes,
 	ConversationKey,
 	defineSummary,
 	type EpochMs,
+	editor,
 	type IdOf,
 	int,
 	KindName,
 	Location,
 	listOf,
 	lit,
-	MAKE_ANY,
 	type MachineId,
 	MentionPart,
 	ModelChoice,
@@ -30,6 +31,7 @@ import {
 	obj,
 	oneOf,
 	opt,
+	participant,
 	Server,
 	Session,
 	SessionId,
@@ -39,6 +41,7 @@ import {
 	union,
 	unknown,
 	ViewId,
+	viewer,
 } from "@earendil-works/p4/v1";
 import type { EntryId } from "@earendil-works/pi-durable";
 import { messages } from "./messages.ts";
@@ -155,8 +158,6 @@ export type StartLocation = Static<typeof StartLocation>;
  */
 export const AgentKind = sessionsPlugin.thing("agent", {
 	version: 1,
-	makers: "plugin",
-	workspaces: "one",
 	/** The session's resolved start values, named in the session's `making`. */
 	input: obj({ model: ModelChoiceOrNull, location: StartLocation }),
 	state: {
@@ -180,18 +181,19 @@ export const AgentKind = sessionsPlugin.thing("agent", {
 		setCompaction: method(obj({ conversation: ConversationKey, compaction: CompactionOrNull })),
 	},
 	ticks: {
-		read: { label: messages.message("tickRead"), for: "all" },
+		read: { label: messages.message("tickRead"), for: "all", atLeast: viewer },
 		// An editing tick gives the reading one (target §3): nobody writes to or configures agents whose transcripts they
 		// can't see.
-		send: { label: messages.message("tickSend"), for: "people", gives: ["read"] },
-		stop: { label: messages.message("tickStop"), for: "people", gives: ["read"] },
+		// People's until agents may reach other sessions (ERNDL-726).
+		send: { label: messages.message("tickSend"), for: "people", gives: ["read"], atLeast: participant },
+		stop: { label: messages.message("tickStop"), for: "people", gives: ["read"], atLeast: participant },
 		configure: {
 			label: messages.message("tickConfigure"),
 			for: "all",
 			gives: ["read", "setModel", "moveLocation", "setCompaction"],
+			atLeast: editor,
 		},
 	},
-	defaultTicks: { everyone: ["read", "send"], agents: ["configure"], guests: ["read"] },
 });
 
 /** A session's agent thing's id (see `AgentKind`). */
@@ -243,14 +245,13 @@ export const ViewOrNull = union([ViewId, nul()]);
 export const SessionWorkspace = sessionsPlugin.workspace("session", {
 	leaf: true,
 	agent: true,
-	makers: "anyone",
+	make: { atLeast: editor },
 	input: obj({
 		shared: opt(bool()),
 		model: opt(ModelChoiceOrNull),
 		location: opt(LocationOrNull),
 		opensWith: opt(ViewOrNull),
 	}),
-	defaultTicks: { agents: [MAKE_ANY] },
 	summary: SessionSummary,
 });
 
@@ -268,29 +269,48 @@ export const SessionDefaults = obj({
 /** What a new session starts with (see `SessionDefaults`). */
 export type SessionDefaults = Static<typeof SessionDefaults>;
 
-/** The defaults a Pi's one "Defaults" thing starts with. */
-const FIRST_DEFAULTS: SessionDefaults = { model: null, location: null, shared: true, opensWith: null };
+/**
+ * The defaults a Pi's one "Defaults" thing starts with, and what a session starts with where none is found: a new
+ * Override here starts from them where none is in effect.
+ */
+export const FIRST_DEFAULTS: SessionDefaults = { model: null, location: null, shared: true, opensWith: null };
+
+/** A change of session defaults (`setFields`): each field given replaces its own, each left out is kept. */
+export const DefaultsFields = {
+	model: opt(ModelChoiceOrNull),
+	location: opt(LocationOrNull),
+	shared: opt(bool()),
+	opensWith: opt(ViewOrNull),
+};
 
 /**
  * Session defaults (target §20, "Session defaults"): the nearest at or above a workspace gives what a new session made
- * there starts with. Read sees them, Use lets the agents read them, Edit includes Read and sets them. A Pi has its one
- * "Defaults" thing; people make more in their workspaces.
+ * there starts with. Read sees them (people and agents); Edit includes Read and changes the fields given (`setFields`,
+ * merged in the store's commit: the page's form and the agents' tool alike; no whole-value setter): a person's at
+ * Editor, the agents' only at Admin (a setup agent configures them, a session's own agents, Editor of their session,
+ * don't: they change what agents do). A Pi has its one "Defaults" thing; more are made in workspaces below (Override
+ * here), by the same rungs.
  */
 export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 	version: 1,
-	makers: "people",
-	stacking: "nearest",
+	make: { atLeast: { people: editor, agents: admin } },
+	override: true,
 	state: { defaults: SessionDefaults },
-	methods: { set: method(obj({ defaults: SessionDefaults })) },
-	ticks: {
-		read: { label: messages.message("tickRead"), for: "people", gives: ["defaults"] },
-		use: { label: messages.message("tickUse"), for: "agents", gives: ["defaults"] },
-		// An editing tick gives the reading one (target §3).
-		edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "set"] },
+	methods: {
+		// The fields given replace theirs in the store's commit, the others kept: two changes at once both hold.
+		setFields: method(obj(DefaultsFields), SessionDefaults),
 	},
-	defaultTicks: { everyone: ["read"], agents: ["use"] },
+	ticks: {
+		read: { label: messages.message("tickRead"), gives: ["defaults"], atLeast: viewer },
+		// An editing tick gives the reading one (target §3).
+		edit: {
+			label: messages.message("tickEdit"),
+			gives: ["read", "setFields"],
+			atLeast: { people: editor, agents: admin },
+		},
+	},
 	input: obj({ defaults: SessionDefaults }),
-	one: { name: "Defaults", input: { defaults: FIRST_DEFAULTS } },
+	seed: { name: "Defaults", input: { defaults: FIRST_DEFAULTS } },
 });
 
 /** A session defaults thing's id (see `SessionDefaultsKind`). */

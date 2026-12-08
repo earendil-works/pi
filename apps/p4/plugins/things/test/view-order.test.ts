@@ -11,7 +11,14 @@ import type { KindName } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import "@earendil-works/p4/v1";
 import type { HostedThingProps } from "../thing-page.ts";
-import { orderParty, orderThing, orderWorkspace, type WorkspaceFacts, workspaceChoices } from "../view-order.ts";
+import {
+	openedView,
+	orderParty,
+	orderThing,
+	orderWorkspace,
+	type WorkspaceFacts,
+	workspaceChoices,
+} from "../view-order.ts";
 import {
 	type HostedEntry,
 	type PersonEntry,
@@ -82,6 +89,18 @@ describe("the order of a workspace at the page level", () => {
 	it("skips an asked id not offered here: not installed, or offered on other kinds only", () => {
 		assert.equal(picked(orderWorkspace(facts({ asked: "gone.view", opensWith: "gone.too" }), "page")), "test.own");
 		assert.equal(picked(orderWorkspace(facts({ asked: "test.elsewhere" }), "page")), "test.own");
+	});
+});
+
+describe("a workspace opening with an app", () => {
+	it("chooses no view of its own: the order falls back as with none chosen", () => {
+		const app = openedView({ kind: "app", app: ids.view("test.app") });
+		assert.equal(app, null);
+		assert.equal(openedView({ kind: "view", view: ids.view("test.solo") }), "test.solo");
+		assert.deepEqual(
+			picked(orderWorkspace(facts({ opensWith: app }), "page")),
+			picked(orderWorkspace(facts(), "page")),
+		);
 	});
 });
 

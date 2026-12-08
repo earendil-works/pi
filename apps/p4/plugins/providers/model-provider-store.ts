@@ -275,7 +275,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					if ((await read(provider, ctx)) !== undefined) {
 						throw invalid("args", "providers: this model provider already has a credential");
 					}
-					const { token } = await writeCredential(saved, (value) => secrets.put({ thing: provider, value }, ctx));
+					const token = await writeCredential(saved, (value) => secrets.put({ thing: provider, value }, ctx));
 					const kept = await self.tx(async (tx) => {
 						if ((await tx.get(rows, { provider })) !== undefined) return false;
 						tx.put(rows, { provider, providerType, token, ...change });
@@ -293,7 +293,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					if ((await read(provider, ctx))?.providerType !== providerType) {
 						throw invalid("args", "providers: this model provider cannot sign in again");
 					}
-					const { token } = await writeCredential(saved, (value) => secrets.put({ thing: provider, value }, ctx));
+					const token = await writeCredential(saved, (value) => secrets.put({ thing: provider, value }, ctx));
 					// The selected token and its metadata commit together. Read the displaced token inside
 					// this transaction: another sign-in may have won while the new secret was being created.
 					const previous = await self.tx(async (tx) => {

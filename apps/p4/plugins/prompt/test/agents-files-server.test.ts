@@ -1,9 +1,9 @@
 // The AGENTS.md files kind on the server (`server.ts`, `agents-files-store.ts`; `kindServer`: the prompt plugin's
-// server facet beside the things plugin's): made by people with Make, never by agents; Pi's one, made by the plugin
-// with every switch on and fixed there; a nearer one replacing it for the agents below; who gets what (a person put in
-// and the session's agent Read, giving the switches; Edit adds `set` and is never the agents'; nobody outside is let
-// in); a make's input setting the switches given; a switch turned reaching every holder live, the others kept, also one
-// already off; the switches gone with a nearer thing, and kept on disk.
+// server facet beside the things plugin's): made by people at Editor, by agents only at Admin; Pi's one, seeded by the
+// plugin with every switch on and fixed there; who gets what by rung (a
+// Viewer and the session's own agents Read, giving the switches; Edit adds `set`, a person's at Editor, the agents'
+// only at Admin; nobody outside is let in); a make's input setting the switches given; a switch turned reaching every
+// holder live, the others kept, also one already off; the switches gone with a nearer thing, and kept on disk.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -11,7 +11,6 @@ import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	isChordError,
-	makeTick,
 	type P4Principal,
 	until,
 	Workspace,
@@ -19,6 +18,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
+import { ThingKinds } from "../../things/contract.server.ts";
 import { sourceKey } from "../../things/contract.ts";
 import { BY, type KindServer, kindServer, refused } from "../../things/test/kind-server.ts";
 import { world } from "../../things/test/world.ts";
@@ -63,8 +63,8 @@ async function turn(where: WorkspaceId, files: AgentsFilesId, switches: Partial<
 }
 
 /**
- * What `principal` gets making AGENTS.md files in `workspace` through it, once its Make tick came in: the new thing's
- * id, or `"refused"`.
+ * What `principal` gets making AGENTS.md files in `workspace` through it, once the place offers a make: the new thing's
+ * id, or `"refused <key>"` (the refusal's message key).
  */
 function makeAs(principal: P4Principal, workspace: WorkspaceId): Promise<string> {
 	return n.host.root(
@@ -74,8 +74,9 @@ function makeAs(principal: P4Principal, workspace: WorkspaceId): Promise<string>
 			return ref.makeThing!({ kind: AgentsFilesKind.name, name: "Mine", input: {} }, ctx).then(
 				({ thing }) => thing,
 				(error: unknown) => {
-					if (isChordError(error)) return "refused";
-					throw error;
+					if (!isChordError(error)) throw error;
+					const details = error.details as { readonly message?: { readonly key?: string } } | undefined;
+					return `refused ${details?.message?.key ?? ""}`;
 				},
 			);
 		},
@@ -109,20 +110,21 @@ async function pis() {
 }
 
 describe("the AGENTS.md files kind", () => {
-	it("people with Make can make AGENTS.md files", async () => {
+	it("an Editor makes AGENTS.md files, agents only at Admin: a setup agent does", async () => {
 		const s1 = await n.workspace(ids.session("s1"));
 		const ann = await n.person("Ann", s1);
-		await n.tick(s1, s1, { kind: "person", person: ann.person }, makeTick(AgentsFilesKind), true);
-		assert.notEqual(await makeAs(ann, s1), "refused", "a person with Make makes AGENTS.md files");
-	});
-
-	it("agents can never be given Make for AGENTS.md files", async () => {
-		const s1 = await n.workspace(ids.session("s1"));
-		await refusedSo(
-			n.tick(s1, s1, { kind: "agents" }, makeTick(AgentsFilesKind), true),
-			"only people make AGENTS.md files",
-			"tickNotFor",
+		assert.ok(!(await makeAs(ann, s1)).startsWith("refused"), "an Editor makes AGENTS.md files");
+		// A session's own agents are Editors of it: below the agents' Admin, refused naming it.
+		assert.equal(await makeAs(AGENT, s1), "refused makeNeedsAdmin", "own agents make AGENTS.md files only at Admin");
+		const entry = (await n.host.registry(ThingKinds, context)).value.get(AgentsFilesKind.name);
+		assert.deepEqual(
+			entry?.value.make,
+			{ atLeast: { people: "editor", agents: "admin" }, for: "all" },
+			"made at people Editor, agents Admin",
 		);
+		const s2 = await n.workspace(ids.session("s2"));
+		await n.role(n.pi, n.pi, { kind: "agent", session: ids.session("s2") }, "admin");
+		assert.ok(!(await makeAs({ kind: "worker", session: ids.session("s2") }, s2)).startsWith("refused"));
 	});
 
 	it("Pi has one, made by the prompt plugin, with every switch on", async () => {
@@ -139,7 +141,7 @@ describe("the AGENTS.md files kind", () => {
 
 	it("Pi's can't be removed", async () => {
 		const pi = await pis();
-		await refusedSo(n.things.unlink({ workspace: n.pi, thing: pi.thing }, context), "Pi's AGENTS.md files stay");
+		await refusedSo(n.things.remove({ workspace: n.pi, thing: pi.thing }, context), "Pi's AGENTS.md files stay");
 	});
 
 	it("starts with the switches given when made, the others on", async () => {
@@ -150,7 +152,7 @@ describe("the AGENTS.md files kind", () => {
 	it("deleting a nearer one deletes its switches", async () => {
 		const s1 = await n.workspace(ids.session("s1"));
 		const sandbox = await n.thingIn(s1, "Sandbox", { workingFolder: false });
-		await n.things.unlink({ workspace: s1, thing: sandbox }, context);
+		await n.things.remove({ workspace: s1, thing: sandbox }, context);
 		await eventually(
 			() => stored(sandbox),
 			(value) => value === undefined,
@@ -175,50 +177,40 @@ describe("the AGENTS.md files kind", () => {
 });
 
 describe("who gets what in AGENTS.md files", () => {
-	it("a nearer one replaces Pi's for the agents below it", async () => {
-		const pi = await pis();
+	it("a Viewer and the session's own agents read them; other sessions' agents and outsiders can't", async () => {
 		const s1 = await n.workspace(ids.session("s1"));
-		assert.deepEqual(await n.granted(AGENT, s1, pi.thing), READ);
-		await n.thingIn(s1, "Sandbox", { workingFolder: false });
-		await refusedSo(n.granted(AGENT, s1, pi.thing), "Pi's still given below a nearer one", "notGiven");
-	});
-
-	it("by default, members and the session's agent can read them; other sessions' agents and non-members can't", async () => {
-		const s1 = await n.workspace(ids.session("s1"));
-		const ann = await n.person("Ann", s1);
+		const vic = await n.person("Vic", s1);
+		await n.role(s1, s1, { kind: "person", person: vic.person }, "viewer");
 		const files = await n.thingIn(s1);
-		assert.deepEqual(await n.granted(ann, s1, files), READ);
+		assert.deepEqual(await n.granted(vic, s1, files), READ, "Read is a Viewer's");
+		// A session's own agents are Editors there, but Edit changes what agents get: theirs only at Admin.
 		assert.deepEqual(
-			await n
-				.granted(AGENT, s1, files)
-				.catch(() => assert.fail("by default the session's agent can read AGENTS.md files")),
+			await n.granted(AGENT, s1, files).catch(() => assert.fail("the session's own agents read AGENTS.md files")),
 			READ,
+			"own agents read only",
 		);
 		await refused(n.granted({ kind: "worker", session: ids.session("s2") }, s1, files));
 		const dana = await n.things.createPerson({ name: "Dana", madeBy: BY }, context);
 		await refused(n.granted({ kind: "person", person: dana, name: "Dana" }, s1, files));
 	});
 
-	it("Edit lets you read and change the switches", async () => {
+	it("an Editor reads and changes the switches; a Participant reads only", async () => {
 		const s1 = await n.workspace(ids.session("s1"));
 		const ann = await n.person("Ann", s1);
+		const pat = await n.person("Pat", s1);
+		await n.role(s1, s1, { kind: "person", person: pat.person }, "participant");
 		const files = await n.thingIn(s1);
-		await n.tick(s1, files, { kind: "everyone" }, "read", false);
-		await n.tick(s1, files, { kind: "person", person: ann.person }, "edit", true);
-		assert.deepEqual(
-			await n.granted(ann, s1, files),
-			[...READ, "edit", "set"].sort(),
-			"Edit gives Read on AGENTS.md files",
-		);
+		assert.deepEqual(await n.granted(ann, s1, files), [...READ, "edit", "set"].sort());
+		assert.deepEqual(await n.granted(pat, s1, files), READ, "a Participant reads the switches only");
 	});
 
-	it("agents can never be given Edit: only people change the switches", async () => {
-		const s1 = await n.workspace(ids.session("s1"));
-		const files = await n.thingIn(s1);
-		await refusedSo(
-			n.tick(s1, files, { kind: "agents" }, "edit", true),
-			"agents can never be given Edit on AGENTS.md files",
-			"tickNotFor",
+	it("a setup agent with Admin changes the switches", async () => {
+		const pi = await pis();
+		await n.role(n.pi, n.pi, { kind: "agent", session: ids.session("s2") }, "admin");
+		assert.deepEqual(
+			await n.granted({ kind: "worker", session: ids.session("s2") }, n.pi, pi.thing),
+			[...READ, "edit", "set"].sort(),
+			"a setup agent edits AGENTS.md files",
 		);
 	});
 });
@@ -228,7 +220,6 @@ describe("the switches", () => {
 		const s1 = await n.workspace(ids.session("s1"));
 		const ann = await n.person("Ann", s1);
 		const files = await n.thingIn(s1);
-		await n.tick(s1, files, { kind: "person", person: ann.person }, "edit", true);
 		const holders = await n.holders([ann, AGENT], s1, files);
 		try {
 			const [anns, agents] = holders.held;

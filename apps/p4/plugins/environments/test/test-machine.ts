@@ -8,6 +8,7 @@ import {
 	constant,
 	contribute,
 	defineFacet,
+	editor,
 	type MachineId,
 	MachineV1,
 	obj,
@@ -32,13 +33,13 @@ const testNames = plugin("test");
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
-/** A box: a machine kind of another plugin, with its own Edit tick. */
+/** A box: a machine kind of another plugin, with its own Edit tick (Editor), made by people. */
 export const TestBox = testNames.thing("box", {
 	implements: MachineV1,
 	version: 1,
-	makers: "people",
+	make: { atLeast: editor, for: "people" },
 	state: { label: str() },
-	ticks: { edit: { label: label("edit"), for: "people", gives: ["label"] } },
+	ticks: { edit: { label: label("edit"), for: "people", gives: ["label"], atLeast: editor } },
 	input: obj({}),
 });
 

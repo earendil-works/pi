@@ -61,7 +61,7 @@ const Machine = testNames.thing("machine", {
 	methods: { doUse: method() },
 	ticks: { use: { label: label("use"), gives: ["doUse"] } },
 	input: obj({ folder: str() }),
-	one: { name: "This machine", input: { folder: "/" } },
+	seed: { name: "This machine", input: { folder: "/" } },
 });
 
 /** A world with the machine kind's plugin, its hooks recorded in `calls`. */
@@ -114,7 +114,7 @@ describe("a plugin's one thing", () => {
 		assert.deepEqual([row?.name, row?.madeByKey], ["This machine", "plugin/test"]);
 		assert.deepEqual(
 			at.w
-				.rows("links")
+				.rows("places")
 				.filter((link) => link.thing === row?.thing)
 				.map(({ workspace }) => workspace),
 			[at.pi],
@@ -130,7 +130,7 @@ describe("a plugin's one thing", () => {
 		assert.deepEqual(calls, [`making ${a} /`]);
 	});
 
-	it("is fixed in Pi: server code may not unlink, move or link it elsewhere; its row is marked fixed", async (t) => {
+	it("is fixed in Pi: server code may not remove or move it; its row is marked fixed", async (t) => {
 		const calls: string[] = [];
 		const at = await machineWorld(t, calls);
 		const thing = await oneThing(at.w, Machine.name);
@@ -138,11 +138,7 @@ describe("a plugin's one thing", () => {
 			{ kind: ids.kind("p4.things.plain"), workspace: at.pi, name: "leaf", input: {}, by: BY },
 			context,
 		);
-		assert.equal(await refusal(at.store.link({ workspace: leaf, thing }, context)), "invalid fixedHereOnly");
-		for (const expect of [undefined, "remove", "delete"] as const) {
-			const asked = { workspace: at.pi, thing, ...(expect === undefined ? {} : { expect }) };
-			assert.equal(await refusal(at.store.unlink(asked, context)), "invalid fixedStays", String(expect));
-		}
+		assert.equal(await refusal(at.store.remove({ workspace: at.pi, thing }, context)), "invalid fixedStays");
 		assert.equal(
 			await refusal(at.store.move({ workspace: leaf, from: at.pi, thing }, context)),
 			"invalid fixedStays",
@@ -157,7 +153,7 @@ describe("a plugin's one thing", () => {
 		);
 	});
 
-	it("is refused Remove, Delete, Move and Link elsewhere to the owner over the wire, with every tick", async (t) => {
+	it("is refused Delete and Move to the owner over the wire, an Admin from Pi down", async (t) => {
 		const at = await machineWorld(t, []);
 		const thing = await oneThing(at.w, Machine.name);
 		const { person, name } = await at.store.machineOwner({}, context);
@@ -169,13 +165,10 @@ describe("a plugin's one thing", () => {
 			async (ctx) => {
 				const inPi = await ctx.get(Workspace, { workspace: at.pi }, { readyTimeout: 500 });
 				const inLeaf = await ctx.get(Workspace, { workspace: leaf }, { readyTimeout: 500 });
-				await until(inPi.state, () => inPi.unlinkThing !== undefined, within("Link in Pi", ctx));
-				await until(inLeaf.state, () => inLeaf.moveThing !== undefined, within("Link in the leaf", ctx));
-				for (const expect of ["remove", "delete"] as const) {
-					assert.equal(await refusal(inPi.unlinkThing!({ thing, expect }, ctx)), "invalid fixedStays");
-				}
+				await until(inPi.state, () => inPi.removeThing !== undefined, within("Move in Pi", ctx));
+				await until(inLeaf.state, () => inLeaf.moveThing !== undefined, within("Move in the leaf", ctx));
+				assert.equal(await refusal(inPi.removeThing!({ thing }, ctx)), "invalid fixedStays");
 				assert.equal(await refusal(inLeaf.moveThing!({ thing, from: at.pi }, ctx)), "invalid fixedStays");
-				assert.equal(await refusal(inLeaf.linkThing!({ thing }, ctx)), "invalid fixedHereOnly");
 			},
 			context,
 			{ principal: { kind: "person", person: person, name } },
@@ -192,16 +185,11 @@ describe("a plugin's one thing", () => {
 });
 
 describe("races, failures and restarts", () => {
-	it("two unlinks at once of a thing's two links remove it, its `deleted` run once", async () => {
-		const team = await store.makeWorkspace(
-			{ kind: ids.kind("p4.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
-			context,
-		);
+	it("two removals at once of a thing remove it, its `deleted` run once", async () => {
 		const thing = await store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context);
-		await store.link({ workspace: team, thing }, context);
-		await Promise.all([
-			store.unlink({ workspace: pi, thing }, context),
-			store.unlink({ workspace: team, thing }, context),
+		await Promise.allSettled([
+			store.remove({ workspace: pi, thing }, context),
+			store.remove({ workspace: pi, thing }, context),
 		]);
 		assert.deepEqual((await store.things.one.page({ thing }, 1, context)).items, []);
 		await eventually(
@@ -228,7 +216,7 @@ describe("races, failures and restarts", () => {
 		const things = await first.host.get(ThingsStore, {}, context);
 		const root = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		const thing = await things.make({ kind: Flaky.name, name: "f", workspace: root, input: {}, by: BY }, context);
-		await things.unlink({ workspace: root, thing }, context);
+		await things.remove({ workspace: root, thing }, context);
 		await eventually(
 			() => calls.length,
 			(count) => count >= 1,
@@ -256,7 +244,7 @@ describe("races, failures and restarts", () => {
 			context,
 			defineFacet(() => {}),
 		);
-		await store.unlink({ workspace: pi, thing }, context);
+		await store.remove({ workspace: pi, thing }, context);
 		assert.equal(w.runs("p4.things.retire"), 1);
 		assert.ok(!HOOKS.includes(`deleted ${thing}`));
 		await w.reload(BOARD_PATH, context, boardFacet);
@@ -278,7 +266,7 @@ describe("races, failures and restarts", () => {
 		);
 		DEVICE_HOOKS.length = 0;
 		await w.reload(REMOTE.name, context, NO_REMOTE);
-		await store.unlink({ workspace: pi, thing: box }, context);
+		await store.remove({ workspace: pi, thing: box }, context);
 		assert.equal(w.runs("p4.things.retire"), 1);
 		// The interface owner's plugin reloaded (its kinds registered anew): the delete still waits for the remote kind.
 		await w.reload(DEVICES.name, context);

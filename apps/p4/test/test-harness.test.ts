@@ -23,6 +23,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type PersonId,
 	Plain,
+	SessionWorkspace,
 	until,
 	Workspace,
 	type WorkspaceId,
@@ -142,7 +143,7 @@ describe("a part with its plugin's server", () => {
 		const there = await counterIn(t, owner.person, elsewhere);
 		const held = await h.held(here, () => true, within("the counter held", context));
 		assert.equal(held.kind, CounterKind.name, "the agent holds what it is given in its workspace");
-		h.respond([scripted("return await tools.counter__list({});"), answer("ok")]);
+		h.respond([scripted("return await tools.p4_test_harness_probe__counter__list({});"), answer("ok")]);
 		assert.equal((await h.ask("list", context)).status, "done");
 		const { isError, text } = lastScript(h);
 		assert.equal(isError, false, text);
@@ -151,10 +152,28 @@ describe("a part with its plugin's server", () => {
 		assert.deepEqual([h.errors, t.errors], [[], []]);
 	});
 
+	it("works in a real session of its own, whose worker nothing on the server starts", async () => {
+		// Its session: a session workspace with its agent thing, the session's own agents Editors there.
+		const kind = await t.host.root(async (ctx) => {
+			const ws = await ctx.get(Workspace, { workspace: h.workspace });
+			await until(ws.state, (state) => state.kind === "live", ctx);
+			return ws.info.value.kind;
+		}, context);
+		assert.equal(kind, SessionWorkspace.name);
+		h.respond([scripted("return await tools.p4_test_harness_probe__counter__list({});"), answer("ok")]);
+		assert.equal((await h.ask("list", context)).status, "done");
+		// The runner the server's route uses started no worker: the fixture's own linked worker answered everything.
+		const runner = await (await t.host.registry(ServerRuntime, context)).value.runner(context);
+		assert.deepEqual(runner?.pids() ?? [], []);
+	});
+
 	it("runs a script's calls of the part's tools as the agent, writing through the server's object", async () => {
 		const counter = await counterIn(t, owner.person, h.workspace);
 		await h.held(counter, () => true, within("the counter held", context));
-		h.respond([scripted(`return await tools.counter__add({ counter: "${counter}", by: 2 });`), answer("ok")]);
+		h.respond([
+			scripted(`return await tools.p4_test_harness_probe__counter__add({ counter: "${counter}", by: 2 });`),
+			answer("ok"),
+		]);
 		assert.equal((await h.ask("count", context)).status, "done", "the run is answered by the faux steps");
 		assert.match(lastScript(h).text, /"count":2/);
 		const { value, lastBy } = await counterAs(counter, (n) => n === 2);
@@ -179,18 +198,17 @@ describe("a part with its plugin's server", () => {
 		assert.deepEqual([h.errors, t.errors], [[], []]);
 	});
 
-	it("calls the part again without the writing tool once Count is withheld while held", async () => {
+	it("calls the part again without the writing tool once Count goes while held (a Viewer row)", async () => {
 		const counter = await counterIn(t, owner.person, h.workspace);
 		await h.held(counter, () => true, within("the counter held", context));
-		const agents = { kind: "agents" } as const;
-		// Asked while the agent still has Count: it answers once the withhold reached the holding.
-		const waiting = h.held(counter, (held) => !held.granted.has("count"), within("Count withheld", context));
+		const agents = { kind: "agent", session: h.session } as const;
+		// Asked while the agent still has Count: it answers once the Viewer row reached the holding.
+		const waiting = h.held(counter, (held) => !held.granted.has("count"), within("Count gone", context));
 		await t.host.root(
 			async (ctx) => {
-				const ticks = withTicks(await ctx.get(Workspace, { workspace: h.workspace }), "manageTicks")!;
-				// Read on its own first: without it, taking Count back leaves the agent nothing here.
-				await ticks.setTick({ thing: counter, party: agents, tick: "read", value: "given" }, ctx);
-				await ticks.setTick({ thing: counter, party: agents, tick: "count", value: "withheld" }, ctx);
+				const share = withTicks(await ctx.get(Workspace, { workspace: h.workspace }), "share")!;
+				// The session's agents only Viewers of it: Read stays, Count goes.
+				await share.setRole({ thing: counter, party: agents, role: "viewer" }, ctx);
 			},
 			context,
 			{ principal: owner },
@@ -198,15 +216,15 @@ describe("a part with its plugin's server", () => {
 		const withheld = await waiting;
 		assert.equal(withheld.granted.has("count"), false, "held answers the entry its predicate waited for");
 		h.respond([
-			scripted(`return await tools.counter__add({ counter: "${counter}", by: 1 });`),
-			scripted("return await tools.counter__list({});"),
+			scripted(`return await tools.p4_test_harness_probe__counter__add({ counter: "${counter}", by: 1 });`),
+			scripted("return await tools.p4_test_harness_probe__counter__list({});"),
 			answer("ok"),
 		]);
 		assert.equal((await h.ask("count", context)).status, "done");
 		const [add, list] = h.results().filter(({ tool }) => tool === "codemode");
 		assert.match(
 			add?.text ?? "",
-			/tools\.counter__add does not exist\. Available: counter__list, counter__peek\./,
+			/tools\.p4_test_harness_probe__counter__add does not exist\. Available: [^.]*\bp4_test_harness_probe__counter__list, counter__peek\b/,
 			"the tool is gone once Count is withheld",
 		);
 		assert.equal(add?.isError, true);
@@ -221,7 +239,10 @@ describe("a part with its plugin's server", () => {
 		h.respond([answer("hi")]);
 		assert.equal((await h.ask("hi", context)).status, "done");
 		assert.equal(h.sections().get("counters"), `<counters>\n${counter}: 0\n</counters>`);
-		h.respond([scripted(`return await tools.counter__add({ counter: "${counter}", by: 3 });`), answer("ok")]);
+		h.respond([
+			scripted(`return await tools.p4_test_harness_probe__counter__add({ counter: "${counter}", by: 3 });`),
+			answer("ok"),
+		]);
 		assert.equal((await h.ask("count", context)).status, "done");
 		await counterAs(counter, (n) => n === 3);
 		h.respond([answer("again")]);
@@ -233,7 +254,7 @@ describe("a part with its plugin's server", () => {
 	it("restarts the worker on its store: the conversation resumes and the tools work in the next run", async () => {
 		const counter = await counterIn(t, owner.person, h.workspace);
 		await h.held(counter, () => true, within("the counter held", context));
-		const add = scripted(`return await tools.counter__add({ counter: "${counter}", by: 1 });`);
+		const add = scripted(`return await tools.p4_test_harness_probe__counter__add({ counter: "${counter}", by: 1 });`);
 		h.respond([add, answer("ok")]);
 		assert.equal((await h.ask("count", context)).status, "done");
 		const before = h.host;

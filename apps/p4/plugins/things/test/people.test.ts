@@ -1,33 +1,14 @@
 // Persons (`people.ts`, T1a; target §10): the machine owner's person made at the store's first start, named
 // after the machine's user and marked, once (a reload or a restart makes no second); persons made by a source, with no
 // owner flag; groups and their members, one row per source (another source's row keeps a person in), and
-// `removeMember` keeping a provider's and a share's rows (theirs to rewrite); an old store's invite links (version 1 of
-// `p4.things.invites`, the name the inviter typed) read with that text as their note.
+// `removeMember` keeping a provider's and a share's rows (theirs to rewrite).
 
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	createHost,
-	defineFacet,
-	method,
-	obj,
-	openStore,
-	type P4Principal,
-	type Reference,
-	Server,
-	sqliteBackend,
-	str,
-} from "@earendil-works/p4/v1";
-import { openNodeSqliteDatabase } from "@earendil-works/p4/v1/server";
+import { BACKGROUND_CONTEXT as context, type Reference } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../contract.server.ts";
-import { type Source, sourceKey } from "../contract.ts";
-import { type InviteId, InvitesV1 } from "../people.ts";
-import { thingsPlugin } from "../plugin.ts";
+import type { Source } from "../contract.ts";
 import { THINGS, type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
@@ -66,7 +47,7 @@ describe("persons", () => {
 describe("groups", () => {
 	it("hold a person once per source; another source's row keeps them in; `removeMember` keeps a share's row", async () => {
 		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
-		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" }, outside: false }, context);
+		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" } }, context);
 		const share: Source = { kind: "thing", thing: ids.thing("share") };
 		await store.addToGroup({ group: kids, person: ada, source: BY }, context);
 		await store.addToGroup({ group: kids, person: ada, source: share }, context);
@@ -99,7 +80,7 @@ describe("a provider's groups", () => {
 			return groups.map(({ name, managedBy }) => `${name} ${managedBy.kind}`).sort();
 		};
 		assert.deepEqual(await names(), ["admins provider", "staff provider"]);
-		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" }, outside: false }, context);
+		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" } }, context);
 		await store.addToGroup({ group: kids, person: ada, source: BY }, context);
 		await store.setProviderGroups({ provider: ids.thing("radius"), person: ada, groups: ["staff"] }, context);
 		assert.deepEqual(await names(), ["Kids people", "staff provider"]);
@@ -110,77 +91,5 @@ describe("a provider's groups", () => {
 			context,
 		);
 		assert.equal(w.rows("groups").length, before);
-	});
-});
-
-/**
- * The things store as far as an old link's write needs it: an object of the store's own name, so the table is the same
- * one, at version 1.
- */
-const OldStore = thingsPlugin.local("store", {
-	version: 1,
-	params: {},
-	members: { putLink: method(obj({ invite: str<InviteId>(), name: str() })) },
-});
-
-/** When the old link expires: far ahead, so it stays open. */
-const EXPIRES = ids.epochMs(4_000_000_000_000);
-
-describe("an old store's invite links", () => {
-	it("open with the name the inviter typed as their note", async () => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-invites-v1-"));
-		const path = join(dir, "store.sqlite");
-		try {
-			// The old code's store: one link written with version 1 of the table.
-			const old = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
-			const errors: unknown[] = [];
-			const host = createHost<P4Principal>({
-				address: Server(),
-				principal: { kind: "server" },
-				store: old,
-				onError: (error) => errors.push(error),
-			});
-			const facet = defineFacet((h) =>
-				h.serve(OldStore, (_params, self) => {
-					const invites = self.table(InvitesV1);
-					return {
-						putLink: ({ invite, name }, ctx) =>
-							self.tx(async (tx) => {
-								tx.put(invites, {
-									invite,
-									hash: "h",
-									workspace: ids.workspace("w"),
-									role: "member",
-									name,
-									expiresAt: EXPIRES,
-									several: false,
-									group: ids.group(""),
-									by: BY,
-									byKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test.maker") }),
-									redeemedBy: ids.person(""),
-								});
-								return null;
-							}, ctx),
-					};
-				}),
-			);
-			await host.load([{ name: THINGS.name, facet }], context);
-			// The old code's link id, as its invite write made one.
-			await (await host.get(OldStore, {}, context)).putLink({ invite: "old" as InviteId, name: "for Leo" }, context);
-			await host.close(context);
-			await old.close(context);
-			assert.deepEqual(errors, []);
-			// The new code on that store: the table migrates as the store opens.
-			const now = await world(context, [], { at: path });
-			try {
-				const [row] = now.rows("invites");
-				assert.equal(row?.note, "for Leo");
-				assert.equal(Object.hasOwn(row!, "name"), false);
-			} finally {
-				await now.close(context);
-			}
-		} finally {
-			await rm(dir, { recursive: true, force: true });
-		}
 	});
 });

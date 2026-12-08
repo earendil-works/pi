@@ -212,7 +212,7 @@ describe("a dropped connection", () => {
 		await connectsReach(3);
 		const store = await w.host.get(ThingsStore, {}, context);
 		const things = await w.host.get(Things, {}, context);
-		await store.unlink({ workspace: await things.pi({}, context), thing: box }, context);
+		await store.remove({ workspace: await things.pi({}, context), thing: box }, context);
 		// The box's `deleted` refuses the caller waiting on its connect at the drop.
 		await assert.rejects(waiting, /closed while it was made/);
 		assert.equal((await keep()).status(box), "ready", "forgotten: as before any connect");

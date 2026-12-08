@@ -36,7 +36,7 @@ async function load(path: string, modules: Record<string, unknown>): Promise<Rec
 	return module.exports;
 }
 
-/** A row's element as `NotesView` draws it: the memo component and its props. */
+/** A row's element as `NotesScreen` draws it: the memo component and its props. */
 type RowElement = { readonly props: Record<string, unknown> };
 
 it("a note added leaves every other row's props as they were, its callbacks included (Astra)", async () => {
@@ -57,7 +57,7 @@ it("a note added leaves every other row's props as they were, its callbacks incl
 	};
 	modules["./texts.ts"] = await load("../../things/texts.ts", modules);
 	web.useAction = (await load("../../things/contract.web.ts", modules)).useAction;
-	const NotesView = (await load("../notes-view.tsx", modules)).NotesView as (props: unknown) => {
+	const NotesScreen = (await load("../notes-view.tsx", modules)).NotesScreen as (props: unknown) => {
 		props: { children: ({ type?: unknown; props: { children: RowElement[] } } | undefined)[] };
 	};
 	const note = { note: "a", text: "a", author: { kind: "server" }, writtenAt: 0 };
@@ -66,7 +66,7 @@ it("a note added leaves every other row's props as they were, its callbacks incl
 	const seen: Record<string, unknown>[] = [];
 	function Page() {
 		const [turn, setTurn] = React.useState(0);
-		const list = NotesView({ ref }).props.children.find((child) => child?.type === "ul");
+		const list = NotesScreen({ ref }).props.children.find((child) => child?.type === "ul");
 		seen.push(list!.props.children[0]!.props);
 		if (turn === 0) {
 			ref.list = { ...ref.list, rows: [note, { ...note, note: "b" }] };

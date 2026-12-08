@@ -2,7 +2,7 @@
 // sidebar beside the main area; on a phone it is a left drawer behind ☰, opened through `useSheet` so Back closes it
 // first, and a pick inside it navigates while it is open, which takes the sheet's history entry. At the app's start on
 // a phone the rail is the main area itself (no history entry), so the person starts with the sessions in view, under
-// a header with the start's own actions (Coding's gear). Every main-area header starts with `RailButton`, the ☰
+// a header with the start's own actions (the root's gear). Every main-area header starts with `RailButton`, the ☰
 // (nothing on a desktop). Widening the viewport with the drawer open closes it. The main area keeps its place in the
 // tree across both forms, so what it shows (a session's frame, its side pane) stays mounted when the viewport crosses.
 

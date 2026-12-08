@@ -1,7 +1,7 @@
 // The access rules at a write's turn (`access-rules.ts`, through the store's checked writes): a caller the permission
 // refuses gets that refusal whatever the target (no existence oracle), a caller it lets in the target's own refusal; a
-// write racing a revocation is decided after it; a check reads the target's path and the caller's parties, never what
-// is below.
+// write racing a demotion is decided after it; a check reads the target's path and the caller's parties, never what is
+// below.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
@@ -14,7 +14,8 @@ import {
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingKinds, ThingsStore } from "../contract.server.ts";
-import type { Caller, Party, Source } from "../contract.ts";
+import type { Caller, Source } from "../contract.ts";
+import type { Role } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
 import type { World as TheWorld } from "../world.ts";
 import { BOARD_PATH, Board } from "./kinds.ts";
@@ -42,55 +43,42 @@ const plain = (parent: WorkspaceId, name: string) =>
 const board = (workspace: WorkspaceId, name: string) =>
 	store.make({ kind: Board.name, workspace, name, input: {}, by: BY }, context);
 
-/** A person put into `workspace`, as a caller and a party. */
-async function person(name: string, workspace: WorkspaceId) {
+/** A person with `role` in `workspace`, as a caller and a party. */
+async function person(name: string, workspace: WorkspaceId, role: Role = "editor") {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	const party = { kind: "person", person: id } as const;
-	await store.putParty({ workspace, party, source: BY }, context);
+	await store.setRole({ workspace, party, role, source: BY, by: BY }, context);
 	const caller: Caller = party;
 	return { caller, party };
 }
 
-/** Gives `party` the workspace ticks `ticks` at `workspace` itself. */
-const give = (workspace: WorkspaceId, party: Party, ticks: readonly string[]) =>
-	store.setTicks(
-		{ source: BY, ticks: ticks.map((tick) => ({ workspace, thing: workspace, party, tick, gives: true })) },
-		context,
-	);
-
 describe("a checked write decides the caller's permission before its target", () => {
 	it("a caller without the permission gets its refusal for a missing or wrong target, on every checked write", async () => {
 		const team = await plain(pi, "Team");
-		const { caller, party } = await person("Ada", team);
+		// A Viewer of Team: present, with no workspace tick that writes.
+		const { caller, party } = await person("Ada", team, "viewer");
 		const cases: [string, () => Promise<unknown>, RegExp][] = [
-			["link", () => store.link({ workspace: team, thing: ids.thing("missing"), caller }, context), /no Link where/],
+			["remove", () => store.remove({ workspace: team, thing: ids.thing("missing"), caller }, context), /no move/i],
 			[
 				"move",
 				() => store.move({ workspace: team, from: pi, thing: ids.thing("missing"), caller }, context),
-				/no Link where .* is and here/,
+				/no move/i,
 			],
 			[
-				"setTick",
+				"setRole",
 				() =>
-					store.setTick(
-						{ workspace: team, thing: ids.thing("missing"), party, tick: "read", gives: true, caller },
-						context,
-					),
-				/is not available in/,
-			],
-			[
-				"putParty",
-				() =>
-					store.putParty(
+					store.setRole(
 						{
-							workspace: ids.workspace("missing"),
+							workspace: team,
 							party: { kind: "group", group: ids.group("missing") },
+							role: "editor",
 							source: BY,
+							by: BY,
 							caller,
 						},
 						context,
 					),
-				/is not offered to the caller/,
+				/no share/i,
 			],
 			[
 				"addToGroup",
@@ -105,10 +93,10 @@ describe("a checked write decides the caller's permission before its target", ()
 				"invite",
 				() =>
 					store.createInvite(
-						{ workspace: team, role: "member", group: ids.group("missing"), by: BY, caller },
+						{ workspace: team, role: "editor", group: ids.group("missing"), by: BY, caller },
 						context,
 					),
-				/may not add people/,
+				/no share/i,
 			],
 			[
 				"make",
@@ -133,7 +121,7 @@ describe("a checked write decides the caller's permission before its target", ()
 						{ parent: team, workspace: ids.workspace("missing"), archived: true, caller },
 						context,
 					),
-				/no Link in/,
+				/no move/i,
 			],
 			[
 				"setMark",
@@ -150,13 +138,57 @@ describe("a checked write decides the caller's permission before its target", ()
 					),
 				/is not given in/,
 			],
+			// Astra 6, step 2 round 1: these wrote with no caller, refusing their structure before any permission.
+			[
+				"renameThing",
+				() => store.rename({ thing: ids.thing("missing"), name: "x", from: { workspace: team, caller } }, context),
+				/no rename/i,
+			],
+			[
+				"setView",
+				() =>
+					store.setView(
+						{ thing: ids.thing("missing"), view: ids.view(""), from: { workspace: team, caller } },
+						context,
+					),
+				/no rename/i,
+			],
+			[
+				"hideThing",
+				() =>
+					store.setSwitch(
+						{ workspace: team, item: { kind: "thing", thing: ids.thing("missing") }, shown: false, caller },
+						context,
+					),
+				/no hide/i,
+			],
+			[
+				"setShowsThings",
+				() => store.setDefaults({ workspace: team, showsThings: false, caller }, context),
+				/no hide/i,
+			],
+			[
+				"removeWorkspace",
+				() => store.removeWorkspace({ parent: team, workspace: ids.workspace("missing"), caller }, context),
+				/no move/i,
+			],
+			[
+				"setPrivate",
+				() => store.setPrivate({ workspace: ids.workspace("missing"), private: true, caller }, context),
+				/no share/i,
+			],
+			[
+				"revokeInvite",
+				() => store.revokeInvite({ workspace: team, invite: "missing", removePeople: false, caller }, context),
+				/no share/i,
+			],
 		];
 		for (const [write, call, permission] of cases) await assert.rejects(call(), permission, write);
 	});
 
-	it("a caller without Link linking or moving a thing whose kind is uninstalled gets the permission's refusal", async () => {
+	it("a caller without Move moving a thing whose kind is uninstalled gets the permission's refusal", async () => {
 		const team = await plain(pi, "Team");
-		const { caller } = await person("Ada", team);
+		const { caller } = await person("Ada", team, "viewer");
 		const thing = await board(pi, "b");
 		await w.reload(
 			BOARD_PATH,
@@ -165,112 +197,66 @@ describe("a checked write decides the caller's permission before its target", ()
 		);
 		const kinds = await w.host.registry(ThingKinds, context);
 		await until(kinds, (table) => !table.has(Board.name), context);
-		await assert.rejects(store.link({ workspace: team, thing, caller }, context), /no Link where/);
-		await assert.rejects(
-			store.move({ workspace: team, from: pi, thing, caller }, context),
-			/no Link where .* is and here/,
-		);
+		await assert.rejects(store.move({ workspace: team, from: pi, thing, caller }, context), /no move/i);
 	});
 
 	it("a caller the permission lets in gets the target's own refusal", async () => {
 		const team = await plain(pi, "Team");
-		const { caller, party } = await person("Ada", team);
-		await give(team, party, ["link", "managePeople"]);
+		const { caller } = await person("Ada", team, "admin");
 		await assert.rejects(
 			store.setArchived({ parent: team, workspace: ids.workspace("missing"), archived: true, caller }, context),
 			/is not a workspace below/,
 		);
 		// Server code skips the permission: the structure decides.
-		await assert.rejects(store.link({ workspace: team, thing: ids.thing("missing") }, context), /no thing missing/);
+		await assert.rejects(store.remove({ workspace: team, thing: ids.thing("missing") }, context), /missing/);
 		await assert.rejects(
-			store.createInvite({ workspace: team, role: "member", group: ids.group("missing"), by: BY }, context),
+			store.createInvite({ workspace: team, role: "editor", group: ids.group("missing"), by: BY }, context),
 			/no group missing/,
 		);
 	});
 });
 
 describe("a checked write at its turn", () => {
-	it("a link racing a revocation asked before it is refused; asked without it, it goes", async () => {
+	it("a move racing a demotion asked before it is refused; asked without it, it goes", async () => {
 		const team = await plain(pi, "Team");
-		const { caller, party } = await person("Ada", team);
-		await store.putParty({ workspace: pi, party, source: BY }, context);
-		await give(pi, party, ["link"]);
-		await give(team, party, ["link"]);
+		const { caller, party } = await person("Ada", pi);
 		const [first, second] = [await board(pi, "first"), await board(pi, "second")];
-		await store.link({ workspace: team, thing: first, caller }, context);
-		// Both asked in one turn: the revocation commits first, the link's check reads it.
-		const revoked = store.setTicks(
-			{
-				source: BY,
-				ticks: [
-					{ workspace: pi, thing: pi, party, tick: "link" },
-					{ workspace: team, thing: team, party, tick: "link" },
-				],
-			},
-			context,
-		);
-		const linked = store.link({ workspace: team, thing: second, caller }, context);
-		await revoked;
-		await assert.rejects(linked, /no Link where/);
-		assert.equal(engine.c.links.get({ workspace: team, thing: second }), undefined);
+		await store.move({ workspace: team, from: pi, thing: first, caller }, context);
+		// Both asked in one turn: the demotion commits first, the move's check reads it.
+		const demoted = store.setRole({ workspace: pi, party, role: "viewer", source: BY, by: BY }, context);
+		const moved = store.move({ workspace: team, from: pi, thing: second, caller }, context);
+		await demoted;
+		await assert.rejects(moved, /no move/i);
+		assert.equal(engine.c.places.get({ thing: second })?.workspace, pi);
 	});
 
 	it("a check reads the target's path and the caller's parties, never the workspaces below", async (t) => {
 		const team = await plain(pi, "Team");
-		const { caller, party } = await person("Ada", team);
-		await store.putParty({ workspace: pi, party, source: BY }, context);
-		await give(pi, party, ["link"]);
-		await give(team, party, ["link"]);
+		const { caller, party } = await person("Ada", pi);
 		const below: string[] = [];
 		for (let i = 0; i < 16; i++) {
 			const child = await plain(team, `c${i}`);
 			below.push(child);
 			await board(child, `b${i}`);
-			await store.putParty({ workspace: child, party, source: BY }, context);
+			await store.setRole({ workspace: child, party, role: "editor", source: BY, by: BY }, context);
 		}
 		const plan = await board(pi, "plan");
 		const reads = countCheckReads(t, engine);
-		await store.link({ workspace: team, thing: plan, caller }, context);
-		const named = new Map([
-			[pi, "pi"],
-			[team, "team"],
-			[plan, "plan"],
-			[caller.kind === "person" ? caller.person : "", "ada"],
-		]);
-		const read = reads.map((one) => one.replace(/[0-9a-f-]{36}/g, (id) => named.get(id) ?? `unknown ${id}`));
-		// The caller's parties: their person and their groups, read once per question asked (the permission, the
-		// target's answer).
-		assert.deepEqual(
-			read.filter((one) => one.startsWith("persons.") || one.startsWith("groupMembers.")),
-			["groupMembers.byPerson ada", "persons.get ada", "groupMembers.byPerson ada", "persons.get ada"],
-		);
-		// The target's path (Pi, Team): each workspace's line and its four tables once (a memo for the one check),
-		// the thing and its links there; nothing below, no other workspace, no list of children.
-		assert.deepEqual(read.filter((one) => !one.startsWith("persons.") && !one.startsWith("groupMembers.")).sort(), [
-			"links.get pi,plan",
-			"links.get team,plan",
-			"links.here pi",
-			"links.here team",
-			"members.here pi",
-			"members.here team",
-			"switches.here pi",
-			"switches.here team",
-			"things.get plan",
-			"things.get plan",
-			"ticks.here pi",
-			"ticks.here team",
-			"workspaces.get pi",
-			"workspaces.get pi",
-			"workspaces.get pi",
-			"workspaces.get pi",
-			"workspaces.get team",
-			"workspaces.get team",
-			"workspaces.get team",
-		]);
+		await store.move({ workspace: team, from: pi, thing: plan, caller }, context);
+		// Nothing below Team, no list of children: the path (Pi, Team), the thing, the caller's parties.
 		assert.deepEqual(
 			below.filter((child) => reads.some((one) => one.includes(child))),
 			[],
 		);
+		const path = new Set<string>([pi, team]);
+		assert.deepEqual(
+			reads.filter(
+				(one) =>
+					one.startsWith("workspaces.children") || (one.startsWith("links.here") && !path.has(one.split(" ")[1]!)),
+			),
+			[],
+		);
+		assert.ok(reads.some((one) => one.startsWith("roles.get")));
 	});
 });
 

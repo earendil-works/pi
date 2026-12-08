@@ -1,12 +1,12 @@
 // The model providers' numbers (ERNDL-1260, its description's "Numbers"), on the providers plugin's server facet over
 // the things plugin's test host (`plugins/providers/test/server-world.ts`), with pi-ai's real model lists: model
 // providers of built-in kinds (Anthropic, OpenAI, Google, OpenRouter, Groq) made in Pi by a person signing in with an
-// API key, so every session's agent below gets them (agents Use by default). Holds run on the server's host as each
+// API key, so every session's agent below gets them (agents Use at Participant: what comes down to a session's agents). Holds run on the server's host as each
 // session's worker (a root scope with that principal), as the providers plugin's tests hold them. Measured:
 // - `SessionModels` cold, a new session's list held by its worker until complete, with 1 and with 5 model providers
 //   (the first run apart: it loads the providers' modules and reads their accounts);
-// - a model provider's change reaching the last of 100 holders: the Agents party's Use of one of the 5 withheld in Pi,
-//   then given again, timed until every one of 100 sessions' `SessionModels` shows it;
+// - a model provider's change reaching the last of 100 holders: one of the 5 hidden in a workspace holding the 100
+//   sessions, then shown again, timed until every one of their `SessionModels` shows it;
 // - the retained heap per session holding `SessionModels` (complete), at 100 and at 1,000 sessions with the 5 model
 //   providers (their `ModelProviderModels` and accounts shared), after a full collection;
 // - per worker, the heap one provider's request code keeps (pi-ai's Anthropic provider loaded as a worker loads it,
@@ -32,7 +32,6 @@ import {
 	untilAborted,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
 import { loadProvider } from "@earendil-works/p4/v1/worker";
 import {
 	BUILT_IN_MODEL_PROVIDERS,
@@ -161,8 +160,9 @@ async function changeRow(
 	results: ReturnType<typeof benchResults>,
 ): Promise<void> {
 	const held: Held<typeof SessionModels>[] = [];
+	const team = await s.workspace("team");
 	for (let i = 0; i < 100; i++) {
-		const session = await s.workspace(`change-${i}`);
+		const session = await s.workspace(`change-${i}`, team);
 		const one = await holdAs(s, worker(session), SessionModels, { session });
 		await until(one.ref.complete, (complete) => complete, context);
 		held.push(one);
@@ -172,11 +172,8 @@ async function changeRow(
 	for (let i = 0; i <= runs; i++) {
 		const gives = i % 2 === 1;
 		const started = performance.now();
-		await s.things.setTicks(
-			{
-				source: { kind: "plugin", plugin: ids.plugin("bench") },
-				ticks: [{ workspace: s.pi, thing, party: { kind: "agents" }, tick: "use", gives }],
-			},
+		await s.things.setSwitch(
+			{ workspace: team, item: { kind: "thing", thing }, ...(gives ? {} : { shown: false }) },
 			context,
 		);
 		await Promise.all(
@@ -184,17 +181,11 @@ async function changeRow(
 		);
 		times.push(performance.now() - started);
 	}
-	results.time("a model provider's Use reaching the last of 100 SessionModels holders", times.slice(1), {
+	results.time("a model provider hidden and shown, reaching the last of 100 SessionModels holders", times.slice(1), {
 		cold: times[0]!,
 	});
-	// Given again outside the timed runs, whichever way the last run left it: the rows after this one read it.
-	await s.things.setTicks(
-		{
-			source: { kind: "plugin", plugin: ids.plugin("bench") },
-			ticks: [{ workspace: s.pi, thing, party: { kind: "agents" }, tick: "use", gives: true }],
-		},
-		context,
-	);
+	// Shown again outside the timed runs, whichever way the last run left it: the rows after this one read it.
+	await s.things.setSwitch({ workspace: team, item: { kind: "thing", thing } }, context);
 	await Promise.all(held.map(({ ref }) => until(ref.providers, (providers) => providers.includes(thing), context)));
 	for (const one of held) one.release();
 }

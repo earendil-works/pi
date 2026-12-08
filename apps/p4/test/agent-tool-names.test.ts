@@ -1,0 +1,144 @@
+// Every code-mode tool a session's agent gets, and its name (target §6, names.md): a worker with the built-in plugins'
+// worker facets and every recipe and test plugin giving the agent tools or hooks (`testHarness`, on a faux model, a
+// counter held so the harness probe's tools appear) installs every tool its plugins give with no name check reported.
+// The tools behind code mode are exactly the expected inventory, so a tool left out or renamed fails here, not only in
+// a report line. Each is named under a declared kind's, workspace kind's or interface's agent form (`toolOfAgent` reads
+// it back; the `Workspace` contract's for the things plugin's own extension), or, for an always-installed extension's
+// tool with no kind (`walk__wait`), `<noun>__<verb>`: two identifier parts, which read back to no declared kind.
+
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context, toolOfAgent, Workspace } from "@earendil-works/p4/v1";
+import { makeThing, Things } from "@earendil-works/p4/v1/server";
+import {
+	owner as machineOwner,
+	TEST_MODEL_PROVIDER,
+	type TestHarness,
+	type TestServer,
+	testHarness,
+	testServer,
+} from "@earendil-works/p4/v1/testing";
+import { ThingKindsView } from "../plugins/things/kinds-view.ts";
+import { CounterKind } from "./plugins/harness-probe/contract.ts";
+import { within } from "./until.ts";
+
+/** A plugin's folder, from `apps/p4`. */
+const folder = (path: string) => fileURLToPath(new URL(`../${path}/`, import.meta.url));
+
+/**
+ * The built-in plugins whose worker facets give the agent tools, besides the base's (things, harness, sessions), and
+ * the mentions plugin, whose registry the notebooks' and the tallies' mentions join.
+ */
+const BUILT_IN = [
+	"plugins/mentions",
+	"plugins/notes",
+	"plugins/tools",
+	"plugins/coding",
+	"plugins/providers",
+	"plugins/environments",
+	"plugins/prompt",
+].map(folder);
+
+/**
+ * The recipes' and the test plugins' that give the agent tools or hooks: the test server loads them besides the
+ * built-in ones.
+ */
+const ADDED = [
+	"docs/recipes/rc-tally",
+	"docs/recipes/rc-gauge",
+	"test/plugins/harness-probe",
+	"test/plugins/harness-hook-probe",
+	"test/plugins/transcript-probe",
+	"test/plugins/walk",
+].map(folder);
+
+/** Every tool behind code mode, sorted: the kinds' tools, the things plugin's lookups, the walk's gate. */
+const INVENTORY = [
+	"acme__tally__tally__add",
+	"acme__tally__tally__make",
+	"acme__tally__tally__read",
+	"p4__coding__project__make",
+	"p4__notes__notes__add",
+	"p4__notes__notes__edit",
+	"p4__notes__notes__make",
+	"p4__notes__notes__order",
+	"p4__notes__notes__read",
+	"p4__notes__notes__remove",
+	"p4__providers__model_provider__models",
+	"p4__sessions__defaults__edit",
+	"p4__sessions__defaults__make",
+	"p4__sessions__defaults__read",
+	"p4__sessions__session__make",
+	"p4__things__plain__make",
+	"p4__things__workspace__things",
+	"p4__things__workspace__workspaces",
+	"p4__tools__coding__make",
+	"p4__tools__coding__read",
+	"p4__tools__coding__switch",
+	"p4_test_harness_probe__counter__add",
+	"p4_test_harness_probe__counter__list",
+	"walk__wait",
+];
+
+/** A free tool name: `<noun>__<verb>`, each an identifier part of lower-case letters, digits and `_` inside. */
+const NOUN_VERB = /^[a-z][a-z0-9]*(_[a-z0-9]+)*__[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
+
+let t: TestServer;
+let h: TestHarness;
+
+before(async () => {
+	t = await testServer({ plugins: [TEST_MODEL_PROVIDER, ...ADDED] }, context);
+	h = await testHarness(t, { plugins: [...BUILT_IN, ...ADDED] }, context);
+});
+
+after(async () => {
+	try {
+		await h?.close(context);
+	} finally {
+		await t?.close(context);
+	}
+});
+
+describe("the agent's tool names", () => {
+	it("are the expected inventory, each under a declared agent form or `<noun>__<verb>`, none reported", async () => {
+		// A counter the agents may count: the harness probe gives its list and add only then.
+		const { person } = await machineOwner(t, context);
+		const counter = await t.host.root(async (ctx) => {
+			const author = { kind: "person", person } as const;
+			const made = await makeThing(
+				await ctx.get(Things, {}),
+				CounterKind,
+				{ workspace: h.workspace, name: "Laps", input: {}, by: author },
+				ctx,
+			);
+			return made.thing;
+		}, context);
+		await h.held(counter, (held) => held.granted.has("count"), within("the counter held", context));
+		const harness = await h.harness(context);
+		const agent = await (await harness.durable.root(context)).agent(context);
+		const kinds = await t.host.root(async (ctx) => {
+			const view = await ctx.get(ThingKindsView, {});
+			return new Set([
+				...Object.keys(view.kinds.value),
+				...Object.keys(view.workspaceKinds.value),
+				...Object.keys(view.interfaces.value),
+				Workspace.name,
+			]);
+		}, context);
+		const behind = agent.callable
+			.map(({ name }) => name)
+			.filter((name) => name !== "codemode" && !agent.tools.some((tool) => tool.name === name))
+			.sort();
+		assert.deepEqual(behind, INVENTORY);
+		const declared = (name: string) => {
+			const kind = toolOfAgent(name)?.name;
+			return kind !== undefined && kinds.has(kind);
+		};
+		assert.deepEqual(
+			behind.filter((name) => !declared(name) && !NOUN_VERB.test(name)),
+			[],
+		);
+		assert.deepEqual([h.errors, t.errors], [[], []]);
+	});
+});

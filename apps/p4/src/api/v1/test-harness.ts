@@ -8,9 +8,10 @@
 // (one value naming the faux model) and the model (a test model provider thing whose answers the test sets, which keeps
 // the main conversation's latest request as the model received it).
 //
-// The agent works in a plain workspace made for it, not a session workspace: no session row exists, so nothing on the
-// server starts a worker of its own for it. Its session id is the workspace's id, as a session's is: the holding holds
-// the agent's things where the session's id names its workspace (`AgentThings`).
+// The agent works in a real session made for it below Pi (its workspace, its agent thing and its own agents' row, from
+// the session kind's make), so the holding holds the session's objects as in production. Nothing on the server starts
+// a worker of its own for it: a new session has no work for the start pass, and the server starts a session's worker
+// only when something routes to it, which the fixture's own linked worker answers.
 
 import { randomUUID } from "node:crypto";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
@@ -29,11 +30,11 @@ import type { Context } from "@earendil-works/chord/context";
 import { createPluginRuntime, type PluginRuntime, type PluginScript } from "@earendil-works/chord/plugins/runtime";
 import {
 	BACKGROUND_CONTEXT,
-	Plain,
 	type ProviderId,
 	type RegistryValue,
 	Session,
 	type SessionId,
+	SessionWorkspace,
 	sessionOf,
 	type ThingId,
 	until,
@@ -58,7 +59,7 @@ import { ProviderDoc } from "@earendil-works/pi-durable";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import harnessWorker from "../../../plugins/harness/worker.ts";
 import { serveHolding } from "../../../plugins/sessions/holding.ts";
-import { ThingsStore } from "../../../plugins/things/contract.server.ts";
+import { sessionTools } from "../../../plugins/sessions/tools.ts";
 import thingsWorker from "../../../plugins/things/worker.ts";
 import { callerKey, type P4Principal, SERVER, workerPrincipal } from "../../app.ts";
 import { openPrivateStore, privateDirectory } from "../../files.ts";
@@ -87,8 +88,8 @@ export type TestHarness = {
 	/** The worker's session: its id is the agent's workspace's. */
 	readonly session: SessionId;
 	/**
-	 * Where the agent is present: a plain workspace below Pi made for it (no session workspace). What it is given here,
-	 * the worker holds (a thing made here, by its kind's default ticks for the agents).
+	 * Where the agent is present: the session's workspace, a real session right below Pi made for it. What it is given
+	 * here, the worker holds (a thing made here: its own agents are Editors of their session).
 	 */
 	readonly workspace: WorkspaceId;
 	/** The current worker's host. A restart makes a new one. */
@@ -145,7 +146,7 @@ export type TestHarness = {
 
 /**
  * Starts session work for the plugins in `options.plugins` on `server` (a `testServer` loading them and
- * `TEST_MODEL_PROVIDER`): a plain workspace below Pi with the agent put in and a test model provider thing, and the
+ * `TEST_MODEL_PROVIDER`): a real session right below Pi and a test model provider thing in it, and the
  * session's worker in this process. Rejects, leaving no worker and no directory, when a plugin is not among the
  * server's, the worker's load fails or `context` is cancelled during the setup.
  */
@@ -253,8 +254,8 @@ async function abandon(worker: Worker | undefined, dir: string, error: unknown, 
 }
 
 /**
- * Makes the agent's place on `server`: a plain workspace below Pi, made by `by` (the machine's owner), with the agent
- * of the session of its id put in; the workspace and the session.
+ * Makes the agent's place on `server`: a session right below Pi, made by `by` (the machine's owner) with no model and
+ * no start location of its own (the fixture's settings choose the faux model); its workspace and its id.
  */
 function agentPlace(
 	server: Pick<TestServer, "host">,
@@ -267,18 +268,11 @@ function agentPlace(
 		const pi = await things.pi({}, ctx);
 		const { workspace } = await makeWorkspace(
 			things,
-			Plain,
-			{ workspace: pi, name: "Agent", input: {}, by: author },
+			SessionWorkspace,
+			{ workspace: pi, name: "Agent", input: { model: null, location: null }, by: author },
 			ctx,
 		);
-		// The holding holds the agent's things where its session's id names its workspace, so the session is the
-		// workspace's id, minted here alone: this plain workspace stands in for a session's own, whose row would have the
-		// server start a worker of its own for it.
 		const session = sessionOf(workspace);
-		// Put in as server code, by hand (no source's cleanup takes it): the things layer's picker offers a person only
-		// the agents of session workspaces.
-		const party = { kind: "agent", session } as const;
-		await (await ctx.get(ThingsStore, {})).putParty({ workspace, party, source: { kind: "manual" } }, ctx);
 		return { workspace, session };
 	}, context);
 }
@@ -398,6 +392,8 @@ function fixtureFacet(model: RecordingModel, settings: SessionSettings): Facet<P
 	const providers = [model.provider];
 	return defineFacet<P4Principal>((host, self) => {
 		serveHolding(host);
+		// The sessions plugin's kinds' tools, as its worker facet gives them (the fixture stands in for that facet).
+		sessionTools(self);
 		self.contribute(SessionSettings, settings);
 		thingHarness(self, FauxModelProvider, (things) =>
 			things.some(({ thing }) => thing === model.thing) ? { providers } : {},

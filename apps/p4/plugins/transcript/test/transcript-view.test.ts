@@ -399,13 +399,18 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			// Astra, the 4d05188c9 look: Copy on an answer took the focus from the draft; Ramiz's keeps the caret there.
 			it("Copy on an answer leaves the focus in the draft", async () => {
 				const copying = await w.session("Copying");
-				await w.writer(copying, (probe) => probe.stream({ text: "Copy **this** verbatim", deltas: 1 }, context));
+				// The text names the look: the clipboard is Chromium's, shared by every page of the test process, so the
+				// other look's copy left there must not pass for this one's.
+				const text = `Copy **this** verbatim (${look.name}, ${look.scheme})`;
+				await w.writer(copying, (probe) => probe.stream({ text, deltas: 1 }, context));
 				await w.show(copying);
 				const b = w.page.browser;
 				const copy = '[data-transcript-answer="final"] [aria-label="Copy answer"]';
 				await w.shows(copy);
 				await w.shows("[data-composer] [data-message]");
+				// Browser-wide: it names the page's context, else the grant goes to Chromium's default one.
 				await b.call("Browser.grantPermissions", {
+					browserContextId: b.context,
 					origin: new URL(await b.evaluate<string>("location.href")).origin,
 					permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],
 				});
@@ -419,7 +424,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					await b.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 				} else await b.click(copy);
 				await w.shows('[data-transcript-answer="final"] [data-copy-state="copied"]');
-				assert.equal(await b.evaluate<string>("navigator.clipboard.readText()"), "Copy **this** verbatim");
+				assert.equal(await b.evaluate<string>("navigator.clipboard.readText()"), text);
 				assert.equal(
 					await b.evaluate<boolean>(`document.querySelector("[data-message]").contains(document.activeElement)`),
 					true,

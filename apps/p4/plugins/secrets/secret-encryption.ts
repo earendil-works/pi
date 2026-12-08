@@ -1,18 +1,15 @@
-// Authenticated Secrets rows: ciphertext is bound to its token hash, row, thing, vault, key version and revision.
+// Authenticated Secrets rows: ciphertext is bound to its token, thing and vault.
 
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import type { ThingId } from "@earendil-works/p4/v1";
 import { MAX_SECRET_VALUE_BYTES } from "./contract.server.ts";
 import { secretError } from "./vault-backends.ts";
 
-/** The row identity and key version authenticated with every value. */
+/** The row identity and vault authenticated with every value. */
 export type ValueBinding = {
-	readonly tokenHash: string;
-	readonly reference: string;
+	readonly token: string;
 	readonly thing: ThingId;
 	readonly vault: ThingId;
-	readonly keyReference: string;
-	readonly revision: string;
 };
 
 const NONCE_BYTES = 12;
@@ -75,9 +72,6 @@ export function decrypt(row: ValueBinding & ReturnType<typeof encrypt>, key: Uin
 }
 
 /** The order and UTF-8 JSON encoding of this tuple are part of the at-rest format. */
-function associatedData({ tokenHash, reference, thing, vault, keyReference, revision }: ValueBinding): Buffer {
-	return Buffer.from(
-		JSON.stringify(["p4.secrets.v2", tokenHash, reference, thing, vault, keyReference, revision]),
-		"utf8",
-	);
+function associatedData({ token, thing, vault }: ValueBinding): Buffer {
+	return Buffer.from(JSON.stringify(["p4.secrets.v1", token, thing, vault]), "utf8");
 }

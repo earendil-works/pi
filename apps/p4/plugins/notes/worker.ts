@@ -1,59 +1,57 @@
-// The notes plugin on a session's worker (target §6, §24): the notes kind's harness part, what the notebooks the agent
-// holds give it, in the code-mode namespace `notes`. `notes__list` (each notebook's id, name, and whether the agent may
-// read and write it) while it holds one; `notes__read` (a page via `page`) while one gives Read, which Write includes;
-// `notes__write` (a tagged change: add, edit, remove, order) while one gives Write. The tools take a notebook's id from
-// `notes__list`, so their descriptions stay fixed text. Each checks its tick on the held reference at the call: a tick
-// taken back after the tools were offered refuses it. `notes__create` comes with the session's `make` (ERNDL-1246). A
-// notebook mentioned in an input (`thingMention`) expands to its first page of notes, one per line, as the agent reads
-// it (Read on the held reference, now).
-//
-// Tool names follow names.md's `<noun>__<verb>`: a script calls `tools.notes.list()` or `tools.notes__list()`.
+// The notes plugin on a session's worker (target §6, §24): the notes kind's tools for the session's agents, in its
+// code-mode namespace `p4__notes__notes`. Notes is an acting kind: nothing is held for it. `make` makes a notebook in
+// the session or at a place where the agents have a role, with an optional first note; `read` reads a page of a
+// notebook's notes; `add`, `edit`, `remove` and `order` change one. Each tool opens the notebook it acts on for its
+// call (`getThingWith`, as the agents) and checks its tick on it then: what the agents may do is the server's answer at
+// the call, never a list offered before. Notebook ids come from `p4__things__workspace__things` or a make's answer. A
+// notebook mentioned in an input (`thingMention`) expands to its first page of notes, one per line, as the agents read
+// it (opened for the call, Read on it now).
 
 import {
-	arr,
-	bool,
-	type Context,
+	agentTool,
+	type Ctx,
 	defineFacet,
-	forbidden,
-	invalid,
-	lit,
 	obj,
 	opt,
+	type P4Principal,
+	type Reference,
 	str,
-	union,
+	Workspace,
+	WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { type Budget, defineTool, type HeldThing, thingHarness, thingMention } from "@earendil-works/p4/v1/worker";
+import {
+	answered,
+	type Budget,
+	chord,
+	defineTool,
+	getThingWith,
+	MAKER_NOTE,
+	makeAsAgents,
+	type SessionObjects,
+	thingMention,
+	thingTools,
+	WORKSPACE_FROM,
+} from "@earendil-works/p4/v1/worker";
 import { NotebookId, NoteId, NotesKind, NotesOrder, NotesPage, NoteText } from "./contract.ts";
 
-/** A notebook the agent holds. */
-type Notebook = HeldThing<typeof NotesKind>;
-
 export default defineFacet((_host, self) => {
-	thingMention(self, NotesKind, { expand: notebookText });
-	thingHarness(self, NotesKind, (things) => {
-		const readable = things.filter((notebook) => notebook.granted.has("read"));
-		const writable = things.filter((notebook) => notebook.granted.has("write"));
-		return {
-			namespace: { name: "notes", description: "Notebooks: lists of notes everyone here sees." },
-			tools: [
-				...(things.length > 0 ? [notesList(things)] : []),
-				...(readable.length > 0 ? [notesRead(readable)] : []),
-				...(writable.length > 0 ? [notesWrite(writable)] : []),
-			],
-		};
+	thingTools(self, NotesKind, {
+		description: "Notebooks: lists of notes everyone here sees.",
+		tools: ({ here }) => [make(here), read(), add(), edit(), remove(), order()],
 	});
+	thingMention(self, NotesKind, { expand: notebookText });
 });
 
 /**
  * A mentioned notebook as the model reads it: its first page of notes, one per line (a note's line breaks kept), within
  * `budget`; what is left is said in `cut`.
  */
-async function notebookText(held: Notebook, budget: Budget, context: Context) {
-	// Read, as it is now: without it the agent may not read the notebook (no id, no content).
-	const read = withTicks(held.ref, "read");
+async function notebookText(notebook: Reference<typeof NotesKind.contract>, budget: Budget, ctx: Ctx<P4Principal>) {
+	// Read, as it is now: without it the agents may not read the notebook (no id, no content).
+	const read = withTicks(notebook, "read");
 	if (read === undefined) return { kind: "unavailable" } as const;
-	const page = await read.page({}, context);
+	const page = await read.page({}, ctx);
 	const lines: string[] = [];
 	let bytes = 0;
 	for (const { text } of page.rows) {
@@ -65,102 +63,118 @@ async function notebookText(held: Notebook, budget: Budget, context: Context) {
 	const left = page.rows.length - lines.length;
 	const content = lines.length === 0 ? [] : [{ type: "text" as const, text: lines.join("\n") }];
 	if (left === 0 && page.next === undefined) return { kind: "expanded", content } as const;
-	const cut = `${left > 0 ? `${left} more notes on this page` : "more notes"}; notes__read gives them`;
+	const cut = `${left > 0 ? `${left} more notes on this page` : "more notes"}; ${READ} gives them`;
 	return { kind: "expanded", content, cut } as const;
 }
 
 const ENCODER = new TextEncoder();
 
-/** notes__list: the notebooks the agent holds, with what it may do in each. */
-function notesList(things: readonly Notebook[]) {
+/** A change's answer: nothing. */
+const DONE = {};
+
+/** The read tool's installed name, which the change tools' texts name (a note's id comes from it). */
+const READ = agentTool(NotesKind.name, "read");
+
+/** Where a notebook's id comes from, as the tools' descriptions say it. */
+const NOTEBOOK_FROM = `\`notebook\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
+
+/** `make`: a notebook, with an optional first note, in the session or at `workspace`. */
+function make(here: SessionObjects["here"]) {
 	return defineTool({
-		name: "notes__list",
+		name: "make",
 		description:
-			"Lists your notebooks: each one's id (`notebook`: what the other notes tools take), `name`, and whether you may `read` and `write` it.",
-		parameters: obj({}),
-		structuredOutputSchema: arr(obj({ notebook: NotebookId, name: str(), read: bool(), write: bool() })),
-		replay: "safe",
-		execute: async () => {
-			const rows = things.map(({ thing, ref, granted }) => ({
-				notebook: thing,
-				name: ref.name.value,
-				read: granted.has("read"),
-				write: granted.has("write"),
-			}));
-			return { output: [{ type: "text", text: JSON.stringify(rows) }], structuredOutput: rows };
+			`Makes a notebook in your session, or in a place (${WORKSPACE_FROM}), with an optional first note \`text\`. ` +
+			`Answers \`{ notebook }\`. ${MAKER_NOTE}`,
+		parameters: obj({ workspace: opt(WorkspaceId), name: str({ min: 1, max: 200 }), text: opt(NoteText) }),
+		structuredOutputSchema: obj({ notebook: NotebookId }),
+		execute: async ({ workspace, name, ...input }, _api, context) => {
+			const notebook = await chord((ctx) => makeAsAgents(here, workspace, NotesKind, { name, input }, ctx), context);
+			return answered({ notebook });
 		},
 	});
 }
 
-/** notes__read: a page of a notebook's notes, in its order. */
-function notesRead(things: readonly Notebook[]) {
+/** `read`: a page of a notebook's notes, in its order. */
+function read() {
 	return defineTool({
-		name: "notes__read",
+		name: "read",
 		description:
-			"Reads a page of a notebook's notes in its order (`notebook` from notes__list). `next` goes into `after` for the next page; without `next` there are no more.",
+			`Reads a page of a notebook's notes in its order (${NOTEBOOK_FROM}). \`next\` goes into \`after\` for the ` +
+			"next page; without `next` there are no more.",
 		parameters: obj({ notebook: NotebookId, after: opt(str()) }),
 		structuredOutputSchema: NotesPage,
 		replay: "safe",
-		execute: async ({ notebook, after }, _api, context) => {
-			// Read, as it is now.
-			const read = withTicks(find(things, notebook, "read").ref, "read");
-			if (read === undefined) throw forbidden(`notes: you may not read ${notebook}`);
-			const page = await read.page(after === undefined ? {} : { after }, context);
-			return { output: [{ type: "text", text: JSON.stringify(page) }], structuredOutput: page };
-		},
+		execute: async ({ notebook, ...page }, _api, context) =>
+			answered(
+				await chord(async (ctx) => (await getThingWith(NotesKind, notebook, "read", ctx)).page(page, ctx), context),
+			),
 	});
 }
 
-/** What notes__write does: add, edit or remove a note, or set the order. */
-const Change = union([
-	obj({ kind: lit("add"), text: NoteText }),
-	obj({ kind: lit("edit"), note: NoteId, text: NoteText }),
-	obj({ kind: lit("remove"), note: NoteId }),
-	obj({ kind: lit("order"), order: NotesOrder }),
-]);
-
-/** notes__write: one change to a notebook the agent may write. */
-function notesWrite(things: readonly Notebook[]) {
+/** `add`: a note added to a notebook, written by the agents now. */
+function add() {
 	return defineTool({
-		name: "notes__write",
-		description:
-			'Changes a notebook you may write (`notebook` from notes__list): `change` is `{ kind: "add", text }`, ' +
-			'`{ kind: "edit", note, text }` (`note` from notes__read), `{ kind: "remove", note }` or ' +
-			'`{ kind: "order", order }` (`newest` or `oldest`). Answers `{ note }` for an added note, else `{}`.',
-		parameters: obj({ notebook: NotebookId, change: Change }),
-		structuredOutputSchema: obj({ note: opt(NoteId) }),
-		execute: async ({ notebook, change }, _api, context) => {
-			// Write, as it is now.
-			const write = withTicks(find(things, notebook, "write").ref, "write");
-			if (write === undefined) throw forbidden(`notes: you may not write ${notebook}`);
-			let result: { note?: NoteId } = {};
-			switch (change.kind) {
-				case "add":
-					result = { note: await write.add({ text: change.text }, context) };
-					break;
-				case "edit":
-					await write.edit({ note: change.note, text: change.text }, context);
-					break;
-				case "remove":
-					await write.remove({ note: change.note }, context);
-					break;
-				case "order":
-					await write.setOrder({ order: change.order }, context);
-					break;
-			}
-			return { output: [{ type: "text", text: JSON.stringify(result) }], structuredOutput: result };
+		name: "add",
+		description: `Adds a note to a notebook you may write (${NOTEBOOK_FROM}). Answers \`{ note }\`.`,
+		parameters: obj({ notebook: NotebookId, text: NoteText }),
+		structuredOutputSchema: obj({ note: NoteId }),
+		execute: async ({ notebook, text }, _api, context) =>
+			answered({
+				note: await chord(
+					async (ctx) => (await getThingWith(NotesKind, notebook, "write", ctx)).add({ text }, ctx),
+					context,
+				),
+			}),
+	});
+}
+
+/** `edit`: a note's text replaced. */
+function edit() {
+	return defineTool({
+		name: "edit",
+		description: `Replaces a note's text (\`note\` from ${READ}) in a notebook you may write (${NOTEBOOK_FROM}).`,
+		parameters: obj({ notebook: NotebookId, note: NoteId, text: NoteText }),
+		structuredOutputSchema: obj({}),
+		execute: async ({ notebook, note, text }, _api, context) => {
+			await chord(
+				async (ctx) => (await getThingWith(NotesKind, notebook, "write", ctx)).edit({ note, text }, ctx),
+				context,
+			);
+			return answered(DONE);
 		},
 	});
 }
 
-/**
- * The notebook `notebook` among `things`, those the tool was offered for (the ones the agent may `may` as published);
- * another id is the model's mistake, answered so it can correct itself.
- */
-function find(things: readonly Notebook[], notebook: NotebookId, may: "read" | "write"): Notebook {
-	const found = things.find(({ thing }) => thing === notebook);
-	if (found === undefined) {
-		throw invalid("args", `notes: you have no notebook ${JSON.stringify(notebook)} you may ${may} (see notes__list)`);
-	}
-	return found;
+/** `remove`: a note removed. */
+function remove() {
+	return defineTool({
+		name: "remove",
+		description: `Removes a note (\`note\` from ${READ}) from a notebook you may write (${NOTEBOOK_FROM}).`,
+		parameters: obj({ notebook: NotebookId, note: NoteId }),
+		structuredOutputSchema: obj({}),
+		execute: async ({ notebook, note }, _api, context) => {
+			await chord(
+				async (ctx) => (await getThingWith(NotesKind, notebook, "write", ctx)).remove({ note }, ctx),
+				context,
+			);
+			return answered(DONE);
+		},
+	});
+}
+
+/** `order`: a notebook's order set. */
+function order() {
+	return defineTool({
+		name: "order",
+		description: `Sets the order of a notebook you may write (${NOTEBOOK_FROM}): \`newest\` or \`oldest\` first.`,
+		parameters: obj({ notebook: NotebookId, order: NotesOrder }),
+		structuredOutputSchema: obj({}),
+		execute: async ({ notebook, order: next }, _api, context) => {
+			await chord(
+				async (ctx) => (await getThingWith(NotesKind, notebook, "write", ctx)).setOrder({ order: next }, ctx),
+				context,
+			);
+			return answered(DONE);
+		},
+	});
 }

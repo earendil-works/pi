@@ -1,5 +1,5 @@
 // The coding app's empty states: one line of text on Elanor's `EmptyState`, with optional actions below it ("Pick a
-// project or a session", "Not available", "No Coding workspace here").
+// project or a session", "Not available").
 
 import { EmptyState } from "@earendil-works/elanor-react";
 import type { ReactNode } from "react";

@@ -40,11 +40,8 @@ beforeEach(async () => {
 	);
 	anna = await store.createPerson({ name: "Anna", madeBy: BY }, context);
 	const party: Party = { kind: "person", person: anna };
-	await store.putParty({ workspace: family, party, source: BY }, context);
-	await store.setTicks(
-		{ source: BY, ticks: [{ workspace: family, thing: family, party, tick: "managePeople", gives: true }] },
-		context,
-	);
+	// An Admin: Share, which making a link takes (and keeps it working).
+	await store.setRole({ workspace: family, party, role: "admin", source: BY, by: BY }, context);
 });
 
 afterEach(() => w.close(context));
@@ -53,12 +50,14 @@ afterEach(() => w.close(context));
 const FAIL_SIGN_INS = `CREATE TRIGGER fail_sign_ins BEFORE INSERT ON "p4.sign-in.sign-ins:p4.sign-in.sign-ins"
 	BEGIN SELECT RAISE(ABORT, 'no sign-in'); END`;
 
-/** A one-use member link into Family, made by Anna with the note "for Leo". */
-const link = () =>
-	store.createInvite(
-		{ workspace: family, note: "for Leo", role: "member", by: { kind: "person", person: anna } },
-		context,
-	);
+/** A one-use member link into Family, made by Anna with the note "for Leo": its token. */
+const link = async () =>
+	(
+		await store.createInvite(
+			{ workspace: family, note: "for Leo", role: "editor", by: { kind: "person", person: anna } },
+			context,
+		)
+	).link;
 
 /** Posts `token` to the invite route with the name a newcomer typed (`name`), signed in with `signIn` when given. */
 const post = (token: string, { name, signIn }: { readonly name?: unknown; readonly signIn?: string } = {}) =>
@@ -70,11 +69,11 @@ const post = (token: string, { name, signIn }: { readonly name?: unknown; readon
 		}),
 	);
 
-/** The person keys put into Family. */
+/** The party keys with a role row at Family. */
 const putIn = () =>
 	w
-		.rows("workspace-members")
-		.filter((row) => row.workspace === family)
+		.rows("roles")
+		.filter((row) => row.at === family)
 		.map((row) => row.partyKey);
 
 describe("the invite link's page", () => {
@@ -106,34 +105,20 @@ describe("a refused link names its reason", () => {
 		return { status: answer.status, body: await answer.json() };
 	};
 
-	it("answers 403 with invalid, expired, inviter, guestsOut", async (t) => {
-		const byAnna = { kind: "person", person: anna } as const;
-		const guest = () => store.createInvite({ workspace: family, role: "guest", by: byAnna }, context);
+	it("answers 403 with invalid, expired, inviter", async (t) => {
 		assert.deepEqual(await refusal("nope.nope"), { status: 403, body: { refused: "invalid" } }, "no such link");
-		// The first guest makes the Guests group; taken out, the next guest link (made before) says so.
-		const first = await guest();
-		const second = await guest();
-		assert.equal((await post(first, { name: "Kim" })).status, 200);
-		const group = ids.group(String(w.rows("groups").find((row) => row.outside === 1)!.group));
-		await store.removeParty({ workspace: family, party: { kind: "group", group } }, context);
-		assert.deepEqual(await refusal(second), { status: 403, body: { refused: "guestsOut" } }, "Guests out");
-		// Anna's Manage people withheld: her links say she may no longer invite.
+		// Anna no longer Admin (no Share): her links say she may no longer invite.
 		const member = await link();
-		await store.setTicks(
-			{
-				source: BY,
-				ticks: [
-					{ workspace: family, thing: family, party: { kind: "person", person: anna }, tick: "managePeople" },
-				],
-			},
+		await store.setRole(
+			{ workspace: family, party: { kind: "person", person: anna }, role: "editor", source: BY, by: BY },
 			context,
 		);
 		assert.deepEqual(await refusal(member), { status: 403, body: { refused: "inviter" } }, "the inviter");
 		// Expired: said so, and still said so after.
-		const short = await store.createInvite(
+		const { link: short } = await store.createInvite(
 			{
 				workspace: family,
-				role: "member",
+				role: "editor",
 				expires: 60_000,
 				by: { kind: "plugin", plugin: ids.plugin("test.maker") },
 			},
@@ -312,8 +297,8 @@ describe("redeeming through the provider", () => {
 	});
 
 	it("a several-use link's failed sign-in leaves a person with none; a retry is a new person (accepted)", async () => {
-		const token = await store.createInvite(
-			{ workspace: family, role: "member", uses: "several", by: { kind: "person", person: anna } },
+		const { link: token } = await store.createInvite(
+			{ workspace: family, role: "editor", uses: "unlimited", by: { kind: "person", person: anna } },
 			context,
 		);
 		const signIns = await w.host.get(SignIns, {}, context);
@@ -357,24 +342,46 @@ describe("redeeming through the provider", () => {
 		assert.equal(w.rows("persons").filter((row) => row.name === "Leo").length, 1);
 	});
 
-	it("answers 403 to a wrong token or body, or a link whose maker lost Manage people: nothing written", async () => {
+	it("answers 403 to a wrong token or body, or a link whose maker lost Share: nothing written", async () => {
 		const token = await link();
 		const persons = w.rows("persons").length;
 		assert.equal((await post(`${token}x`, { name: "Leo" })).status, 403);
 		assert.equal((await w.fetch(request(INVITE_PATH, { method: "POST", body: { nope: 1 } }))).status, 403);
-		await store.setTick(
-			{
-				workspace: family,
-				thing: family,
-				party: { kind: "person", person: anna },
-				tick: "managePeople",
-				gives: false,
-			},
+		await store.setRole(
+			{ workspace: family, party: { kind: "person", person: anna }, role: "editor", source: BY, by: BY },
 			context,
 		);
 		assert.equal((await post(token)).status, 403, "asking");
 		assert.equal((await post(token, { name: "Leo" })).status, 403);
 		assert.equal(w.rows("persons").length, persons);
 		assert.equal(w.rows("invites").length, 1);
+	});
+});
+
+describe("a link to one thing", () => {
+	// Astra, step 2 round 1, must 2: the answer named the link's workspace, where a guest of the thing alone is denied.
+	it("opens its thing at its home, also for a link made below it, and answers gone while it isn't there", async () => {
+		const plan = await store.make(
+			{ workspace: family, kind: ids.kind("test.board"), name: "Plan", input: {}, by: BY },
+			context,
+		);
+		const by: Source = { kind: "person", person: anna };
+		const { link } = await store.createInvite({ workspace: family, target: plan, role: "viewer", by }, context);
+		const opened = async (token: string) =>
+			((await (await post(token, { name: "Leo" })).json()) as { open: string }).open;
+		assert.equal(await opened(link), `/w/${pi}/${family}/t/${plan}`);
+		// Made from a workspace below the thing's home: it opens at the home all the same.
+		const kids = await store.makeWorkspace(
+			{ kind: ids.kind("p4.things.plain"), workspace: family, name: "Kids", input: {}, by: BY },
+			context,
+		);
+		const below = await store.createInvite({ workspace: kids, target: plan, role: "viewer", uses: 3, by }, context);
+		assert.equal(await opened(below.link), `/w/${pi}/${family}/t/${plan}`);
+		// Hidden at the link's workspace: not available there, refused as gone and kept (showing it brings it back).
+		await store.setSwitch({ workspace: kids, item: { kind: "thing", thing: plan }, shown: false }, context);
+		const answer = await post(below.link, { name: "Mia" });
+		assert.deepEqual([answer.status, await answer.json()], [403, { refused: "gone" }]);
+		await store.setSwitch({ workspace: kids, item: { kind: "thing", thing: plan }, shown: true }, context);
+		assert.equal(await opened(below.link), `/w/${pi}/${family}/t/${plan}`);
 	});
 });

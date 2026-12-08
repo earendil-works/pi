@@ -152,8 +152,8 @@ describe("instructions in the harness", () => {
 		assert.deepEqual(Object.keys(all[1]!), ["workspace_instructions"]);
 		assert.match(all[1]!.workspace_instructions ?? "", /Run the tests first\.[\s\S]*Use pnpm, never npm\./);
 
-		// The project's rules go (deleted, unlinked, Read withheld): the holding publishes without them, the part is
-		// given again, and the next request has Coding's alone.
+		// The project's rules go (deleted, moved out of reach, or the agents taken out): the holding publishes without
+		// them, the part is given again, and the next request has Coding's alone.
 		world.hold(
 			holdingOf({
 				[ModelProviderKind.name]: [PROVIDER],

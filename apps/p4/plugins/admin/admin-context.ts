@@ -6,7 +6,7 @@
 // have their own context: they change while a workspace is dragged, and only then do the nodes render again.
 
 import type { Context, WorkspaceId } from "@earendil-works/p4/v1";
-import type { MoveDialogProps, PaneId, WorkspaceDrag } from "@earendil-works/p4/v1/web";
+import type { Moving, PaneId, WorkspaceDrag } from "@earendil-works/p4/v1/web";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import type { TabKey } from "./admin-route.ts";
 
@@ -17,10 +17,10 @@ export type AdminHost = {
 	/** Runs a tree action's call: its refusal, as the server words it, or `done` shows at the top of the tree. */
 	run(call: (context: Context) => Promise<unknown>, done?: string): void;
 	/**
-	 * Opens `MoveDialog` for a workspace right below `parent` (Move to): the app draws it, so it outlives the node,
+	 * Opens `MoveDialog` for a workspace right below its parent or a thing living here (Move to): the app draws it, so it outlives the node,
 	 * which leaves its level when the move commits (a step after it that fails still shows its refusal).
 	 */
-	move(target: Pick<MoveDialogProps, "parent" | "workspace" | "kind">): void;
+	move(target: Moving): void;
 	/** The marks that follow the address and the last action (see `AdminMarks`). */
 	readonly marks: AdminMarks;
 	/**

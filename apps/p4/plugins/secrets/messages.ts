@@ -9,6 +9,5 @@ export const messages = secretsPlugin.messages({
 		keyMissing: "The saved value can no longer be unlocked.",
 		accessDenied: "You do not have access to this saved value.",
 		vaultFailed: "The saved value could not be accessed. Try again.",
-		changed: "The saved value changed. Try again.",
 	},
 });

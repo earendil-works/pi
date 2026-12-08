@@ -25,10 +25,11 @@ import {
 	str,
 	ThingId,
 	ThingsList,
+	type Tx,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
-import { SessionDefaults, SessionDefaultsId, SessionDefaultsKind } from "./contract.ts";
+import { DefaultsFields, FIRST_DEFAULTS, SessionDefaults, SessionDefaultsId, SessionDefaultsKind } from "./contract.ts";
 import { sessionsPlugin } from "./plugin.ts";
 import { machineOf, providerOf } from "./tables.ts";
 
@@ -67,6 +68,11 @@ export const DefaultsStore = sessionsPlugin.local("defaults-store", {
 		defaults: queries(SessionDefaults, { ofSessionDefaults: obj({ sessionDefaults: SessionDefaultsId }) }),
 		/** Writes defaults thing `sessionDefaults`' values (a new thing's, or a change). */
 		set: method(obj({ sessionDefaults: SessionDefaultsId, defaults: SessionDefaults })),
+		/**
+		 * Changes defaults thing `sessionDefaults`' values in one commit: each field of `fields` given replaces its own,
+		 * the others kept as stored then (two changes at once both hold). Answers the values written.
+		 */
+		setFields: method(obj({ sessionDefaults: SessionDefaultsId, fields: obj(DefaultsFields) }), SessionDefaults),
 		/** Removes defaults thing `sessionDefaults`' values. Safe to repeat. */
 		remove: method(obj({ sessionDefaults: SessionDefaultsId })),
 		/**
@@ -86,6 +92,14 @@ export const DefaultsStore = sessionsPlugin.local("defaults-store", {
 export function serveDefaults(host: FacetHost<P4Principal>): void {
 	host.serve(DefaultsStore, (_params, self) => {
 		const rows = self.table(Rows);
+		/** Puts defaults thing `sessionDefaults`' row: its values and the things they name. */
+		const put = (tx: Tx, sessionDefaults: SessionDefaultsId, defaults: SessionDefaults) =>
+			tx.put(rows, {
+				sessionDefaults,
+				defaults,
+				machine: machineOf(defaults.location),
+				provider: providerOf(defaults.model),
+			});
 		return {
 			defaults: self.queries(
 				rows,
@@ -98,9 +112,17 @@ export function serveDefaults(host: FacetHost<P4Principal>): void {
 			),
 			set: ({ sessionDefaults, defaults }, ctx) =>
 				self.tx(async (tx) => {
-					const machine = machineOf(defaults.location);
-					tx.put(rows, { sessionDefaults, defaults, machine, provider: providerOf(defaults.model) });
+					put(tx, sessionDefaults, defaults);
 					return null;
+				}, ctx),
+			setFields: ({ sessionDefaults, fields }, ctx) =>
+				self.tx(async (tx) => {
+					const defaults = {
+						...((await tx.get(rows, { sessionDefaults }))?.defaults ?? FIRST_DEFAULTS),
+						...fields,
+					};
+					put(tx, sessionDefaults, defaults);
+					return defaults;
 				}, ctx),
 			remove: ({ sessionDefaults }, ctx) =>
 				self.tx(async (tx) => {
@@ -134,9 +156,10 @@ export function serveDefaults(host: FacetHost<P4Principal>): void {
 			return {
 				defaults: () => {
 					const row = self.liveQuery(store.defaults.ofSessionDefaults, { sessionDefaults }, { first: 1 });
-					return self.derive([row], ([{ rows: found }]) => found[0] ?? NONE);
+					// No row only once the thing went (its `making` wrote one): the first values.
+					return self.derive([row], ([{ rows: found }]) => found[0] ?? FIRST_DEFAULTS);
 				},
-				set: ({ defaults }, ctx) => store.set({ sessionDefaults, defaults }, ctx),
+				setFields: (fields, ctx) => store.setFields({ sessionDefaults, fields }, ctx),
 			};
 		},
 		making: async ({ thing: sessionDefaults, input }, ctx) => {
@@ -149,15 +172,9 @@ export function serveDefaults(host: FacetHost<P4Principal>): void {
 }
 
 /**
- * A defaults thing's values while its row is not there (its `making` wrote one; none only once it went), and what a
- * session starts with when no defaults are found (none made, or none at or above).
- */
-const NONE: SessionDefaults = { model: null, location: null, shared: true, opensWith: null };
-
-/**
  * The nearest session defaults at or above `workspace`, read as the server (every thing there is given to it): the last
  * row of the server's `ThingsList` of the kind (nearest last, the World's order) that isn't hidden there, its values
- * from its store.
+ * from its store; none there: the first values.
  */
 export async function nearestDefaults(workspace: WorkspaceId, ctx: Ctx<P4Principal>): Promise<SessionDefaults> {
 	const things = await ctx.get(ThingsList, { workspace, kind: SessionDefaultsKind.name, from: "" });
@@ -165,10 +182,10 @@ export async function nearestDefaults(workspace: WorkspaceId, ctx: Ctx<P4Princip
 	const listed = await things.list.watch(ctx);
 	const nearest = listed.value.rows.findLast((row) => !row.hidden);
 	await listed.stop();
-	if (nearest === undefined) return NONE;
+	if (nearest === undefined) return FIRST_DEFAULTS;
 	const store = await ctx.get(DefaultsStore, {});
 	// The rows are of the kind asked for: each one's thing is a defaults thing.
 	const sessionDefaults = idOf(SessionDefaultsKind, nearest);
-	if (sessionDefaults === undefined) return NONE;
-	return (await store.defaults.ofSessionDefaults.page({ sessionDefaults }, 1, ctx)).items[0] ?? NONE;
+	if (sessionDefaults === undefined) return FIRST_DEFAULTS;
+	return (await store.defaults.ofSessionDefaults.page({ sessionDefaults }, 1, ctx)).items[0] ?? FIRST_DEFAULTS;
 }

@@ -1,21 +1,22 @@
-// The `Workspace` object (`workspace-object.ts`, target §8, §14): everyone present is let in with zero workspace ticks
-// (`present` only) and sees `info` (its name, workspace kind, parent's id and its row's facts), `makes` and `children`
-// (the level whole and live, followed only while watched; Pi's for `""`); one on a path to where they are present is
-// held inert (`info` without facts, children toward their presence, no `makes`, no method), denied in the commit that
-// takes that path away; anyone else is denied as for a missing workspace; each workspace tick gives its methods (Link:
-// `linkThing`/`unlinkThing`; Hide: `hideThing`/`setShowsThings`; Rename: `renameThing`/`setView`,
-// `renameWorkspace`/`setWorkspaceView`), live; `linkThing` checks both ends (Link here, and Link where the thing comes
-// from above with the caller let in on it there) and refuses a thing hidden between; `unlinkThing` takes a link (its
-// last deletes the thing), `removeWorkspace` a workspace right below; `hideThing` hides only what comes from above;
-// `renameThing` and `setView` only what is linked here, `renameWorkspace` and `setWorkspaceView` a live workspace right
-// below, and a rename reaches the holder's `info`. Workspace and Make ticks never come down. `moveThing` is one commit
-// checked at both ends (Link, let in at `from`, not hidden on the way down, not linked here, one nearest-stacking
-// thing), its defaults but `without`, atomic; `unlinkThing`'s `expect` is compared in the commit; `archiveWorkspace`
-// (the parent's Link) archives a workspace right below or restores one through the nearest live workspace above, races
-// and repeats included, waits for a make's `made`, and makes it and what is below unreadable until restored (holders
-// denied, let in again); `Things.archivedOf` by key; `info` shows the switches; `makes` is computed again only when its
-// rows, the caller's parties or the catalog changed, and a member's registration asks the views only when it changes
-// what they read.
+// The `Workspace` object (`workspace-object.ts`, target §8, §11, §14): everyone present (a rung there, target §11's who
+// wins) is let in and sees `info` (its name, workspace kind, parent's id, Opens with, Private, its default for things
+// from above and its row's facts), `makes` and `children` (the level whole and live, followed only while watched; Pi's
+// for `""`); one on a path to where they are present is held inert (`info` without facts but its Opens with, children
+// toward their presence, no `makes`, no method), denied in the commit that takes that path away; anyone else is denied
+// as for a missing workspace. Its ticks follow the caller's rung, from rows here or above, live: Move (Editor:
+// `removeThing`, `moveThing`, the workspaces right below), Rename (Editor: `setName`, `setOpensWith` on itself,
+// `renameThing`/`setView` on things living here), Hide (people at Editor, agents at Admin: `hideThing`,
+// `setShowsThings`), Share (Admin: `setRole`, `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup`).
+// `removeThing` deletes a thing living here; `hideThing` hides only what comes from above and never an override thing
+// (showing one is allowed); `moveThing` is one commit checked at both ends (Move here and at `from`, let in at `from`,
+// not hidden on the way down, not fixed, one override thing per place); the people calls refuse a party the pickers
+// don't offer, the owner's row at Pi and a workspace-managed group outside its subtree, need Admin on a thing they
+// name, and a row for a session's agents outside it makes that session Private; `archiveWorkspace` (Move here)
+// archives a workspace right below or restores one through the nearest live workspace above, races and repeats
+// included, waits for a make's `made`, and makes it and what is below unreadable until restored (holders denied, let
+// in again); `Things.archivedOf` by key; `makes` is computed again only when its basis (the caller's rung, the
+// override things here, the catalog) changed, and a member's registration asks the views only when it changes what
+// they read.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -29,6 +30,7 @@ import {
 	type PersonId,
 	plugin,
 	type Reference,
+	type ThingId,
 	ThingsList,
 	ticksOf,
 	until,
@@ -39,14 +41,14 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { collected, eventually, within } from "../../../test/until.ts";
 import { Gives, KindHooks, Things, ThingsStore } from "../contract.server.ts";
 import { callerKeyOf, NO_KIND, type Party, partyKey, type Source, sessionOf } from "../contract.ts";
-import { MAKE_ANY, makeTick, mayMake } from "../makes.ts";
+import { mayMake } from "../makes.ts";
 import { thingsPlugin } from "../plugin.ts";
+import type { Role } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
 import { thingServer, workspaceServer } from "../thing-server.ts";
-import { TickWrites } from "../ticks.ts";
 import { TreeWrites } from "../tree.ts";
 import { Workspace, type WorkspaceInfo } from "../workspace.ts";
-import { World as TheWorld } from "../world.ts";
+import type { World as TheWorld } from "../world.ts";
 import { refused } from "./kind-server.ts";
 import {
 	Board,
@@ -80,7 +82,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 /** A workspace kind a plugin of its own registers: nothing else (no thing kind). */
-const Extra = testNames.workspace("extra", { leaf: false, makers: "anyone", input: obj({}) });
+const Extra = testNames.workspace("extra", { leaf: false, make: { atLeast: "editor" }, input: obj({}) });
 
 /**
  * The plugin that installs `Extra` (or, `installed: false`, nothing: as after its removal); `withMaking` gives `Extra`
@@ -99,23 +101,33 @@ const extraFacetOf = (installed: boolean, withMaking = false) =>
 const plain = (parent: WorkspaceId, name: string) =>
 	store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 
-/** A person put into `workspace`; their principal and party. */
+/** A board living in `workspace` (made by server code: no maker row). */
+const board = (workspace: WorkspaceId, name: string, kind = Board.name) =>
+	store.make({ kind, name, workspace, input: {}, by: BY }, context);
+
+/** Gives `party` role `given` at `workspace`, or on `thing` there (server code). */
+const role = (workspace: WorkspaceId, party: Party, given: Role, thing?: ThingId) =>
+	store.setRole(
+		{ workspace, ...(thing === undefined ? {} : { thing }), party, role: given, source: BY, by: BY },
+		context,
+	);
+
+/** A person with role `given` (Editor by default) in `workspace`; their principal and party. */
 async function person(
 	name: string,
 	workspace: WorkspaceId,
+	given: Role = "editor",
 ): Promise<{ principal: P4Principal; party: Party; person: PersonId }> {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	const party: Party = { kind: "person", person: id };
-	await store.putParty({ workspace, party, source: BY }, context);
+	await role(workspace, party, given);
 	return { principal: { kind: "person", person: id, name }, party, person: id };
 }
 
-/** Gives `party` the workspace ticks `ticks` at `workspace` itself (item 88). */
-const give = (workspace: WorkspaceId, party: Party, ticks: string[], gives = true) =>
-	store.setTicks(
-		{ source: BY, ticks: ticks.map((tick) => ({ workspace, thing: workspace, party, tick, gives })) },
-		context,
-	);
+/** The machine's owner as a principal: Admin at Pi by their locked row. */
+async function owner() {
+	return { kind: "person", person: (await store.machineOwner({}, context)).person, name: "Ann" } as const;
+}
 
 /** Runs `fn` as `principal` holding `workspace`'s `Workspace`. */
 function holding<T>(
@@ -135,12 +147,12 @@ function shown(info: WorkspaceInfo): Extract<WorkspaceInfo, { readonly present: 
 }
 
 describe("who is let in", () => {
-	it("lets in everyone present with zero workspace ticks (`present` only), showing `info`; its parent an id", async () => {
+	it("lets in everyone present, a Viewer with `present` only, showing `info`; its parent an id", async () => {
 		const team = await plain(pi, "Team");
-		const ada = await person("Ada", team);
+		const ada = await person("Ada", team, "viewer");
 		const leo = await person("Leo", pi);
 		await holding(ada.principal, team, async (ref) => {
-			// `present` and the member it gives, `makes`: no workspace tick.
+			// `present` and the member it gives, `makes`: a Viewer has no workspace tick and may make nothing here.
 			assert.deepEqual([...ref.granted].sort(), ["makes", "present"]);
 			// Ada is present in Team only: Pi, above her (inert for her), named by its id.
 			const { touchedAt, ...info } = shown(ref.info.value);
@@ -151,13 +163,13 @@ describe("who is let in", () => {
 				name: "Team",
 				kind: ids.kind("p4.things.plain"),
 				parent: pi,
-				view: null,
+				opensWith: null,
+				private: false,
 				showsThings: true,
-				showsPeople: true,
 				attention: "none",
 				summary: null,
 			});
-			assert.equal(ref.linkThing, undefined);
+			assert.equal(ref.moveThing, undefined);
 		});
 		await holding(leo.principal, team, async (ref) => {
 			assert.deepEqual(ref.info.value.parent, pi);
@@ -175,47 +187,71 @@ describe("who is let in", () => {
 		);
 	});
 
-	it("grants each workspace tick's methods, live on the same hold", async () => {
+	it("grants each workspace tick's methods by the caller's rung, live on the same hold", async () => {
 		const team = await plain(pi, "Team");
-		const ada = await person("Ada", team);
+		const ada = await person("Ada", team, "viewer");
 		await holding(ada.principal, team, async (ref, ctx) => {
-			await give(team, ada.party, ["link", "hide", "rename"]);
-			await until(ref.state, () => ref.setView !== undefined, within("the ticks", ctx));
+			await role(team, ada.party, "editor");
+			await until(ref.state, () => ref.setView !== undefined, within("Editor", ctx));
 			assert.deepEqual(
-				[ref.linkThing, ref.unlinkThing, ref.hideThing, ref.setShowsThings, ref.renameThing].every(
+				[ref.moveThing, ref.removeThing, ref.hideThing, ref.setShowsThings, ref.renameThing, ref.setName].every(
 					(m) => m !== undefined,
 				),
 				true,
 			);
-			await give(team, ada.party, ["hide"], false);
-			await until(ref.state, () => ref.hideThing === undefined, within("Hide withheld", ctx));
-			assert.ok(ref.linkThing !== undefined && ref.setShowsThings === undefined);
+			assert.equal(ref.setRole, undefined, "Share is Admin's");
+			await role(team, ada.party, "admin");
+			await until(ref.state, () => ref.setRole !== undefined, within("Admin", ctx));
+			assert.ok(ref.invite !== undefined && ref.makeGroup !== undefined && ref.setPrivate !== undefined);
+			await role(team, ada.party, "participant");
+			await until(ref.state, () => ref.hideThing === undefined, within("Participant", ctx));
+			assert.deepEqual([ref.moveThing, ref.setRole, ref.setName], [undefined, undefined, undefined]);
 		});
 	});
 
-	it("gives workspace ticks and Make ticks where they are written only: they never come down (item 88)", async () => {
+	it("gives a role's ticks below where its row is too, but not past a Private place (an Admin row passes)", async () => {
 		const team = await plain(pi, "Team");
 		const sub = await plain(team, "Sub");
 		const ada = await person("Ada", team);
-		await give(team, ada.party, ["link", "@make:*"]);
-		await holding(ada.principal, team, async (ref, ctx) => {
-			await until(ref.state, () => ref.makeThing !== undefined && ref.linkThing !== undefined, within("Team", ctx));
-		});
-		await holding(ada.principal, sub, async (ref) => {
+		await holding(ada.principal, sub, async (ref, ctx) => {
+			await until(ref.state, () => ref.moveThing !== undefined, within("Sub", ctx));
 			assert.equal(ref.info.value.name, "Sub");
-			assert.deepEqual(ref.makes!.value, []);
-			assert.ok(ref.makeThing === undefined && ref.linkThing === undefined);
+		});
+		await store.setPrivate({ workspace: sub, private: true }, context);
+		await refused(
+			holding(ada.principal, sub, async () => null),
+			"forbidden",
+			"notGiven",
+		);
+		await role(team, ada.party, "admin");
+		await holding(ada.principal, sub, async (ref) => assert.ok(ref.setRole !== undefined));
+	});
+
+	it("gives an agent at Editor no Hide, at Admin Hide (hide is people's Editor, agents' Admin)", async () => {
+		const team = await plain(pi, "Team");
+		const session = await store.makeWorkspace(
+			{ kind: TestSession.name, name: "S", workspace: team, input: {}, by: BY },
+			context,
+		);
+		const agent = { kind: "worker", session: sessionOf(session) } as const;
+		const party: Party = { kind: "agent", session: sessionOf(session) };
+		await role(session, party, "editor");
+		await holding(agent, session, async (ref, ctx) => {
+			await until(ref.state, () => ref.moveThing !== undefined, within("Editor", ctx));
+			assert.deepEqual([ref.hideThing, ref.setShowsThings], [undefined, undefined]);
+			await role(session, party, "admin");
+			await until(ref.state, () => ref.hideThing !== undefined, within("Admin", ctx));
 		});
 	});
 });
 
 describe("a workspace's own answer", () => {
-	it("counts only the rows written on the workspace itself, never a thing's linked there (one read brings both)", async () => {
-		// A kind with a tick named as a workspace tick: its rows on a thing in Team are the thing's, not Team's.
+	it("counts only the rows at the workspace and above, never a row on a thing living there", async () => {
+		// A kind with a tick named as a workspace tick: a row on a thing in Team is the thing's, not Team's.
 		const Renamer = testNames.thing("renamer", {
 			version: 1,
-			makers: "anyone",
-			ticks: { rename: { label: { namespace: "test", key: "rename", params: [] } } },
+			make: { atLeast: "editor" },
+			ticks: { rename: { label: { namespace: "test", key: "rename", params: [] }, atLeast: "admin" } },
 		});
 		await w.close(context);
 		w = await world(context, [
@@ -224,15 +260,12 @@ describe("a workspace's own answer", () => {
 		store = await w.host.get(ThingsStore, {}, context);
 		pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		const team = await plain(pi, "Team");
-		const ada = await person("Ada", team);
+		const ada = await person("Ada", team, "viewer");
 		const callerKey = callerKeyOf({ kind: "person", person: ada.person });
 		const own = async () => (await store.answerOf({ workspace: team, thing: team, callerKey }, context))!.ticks;
 		const before = await own();
-		const named = await store.make({ kind: Renamer.name, name: "n", workspace: team, input: {}, by: BY }, context);
-		await store.setTicks(
-			{ source: BY, ticks: [{ workspace: team, thing: named, party: ada.party, tick: "rename", gives: true }] },
-			context,
-		);
+		const named = await board(team, "n", Renamer.name);
+		await role(team, ada.party, "admin", named);
 		assert.deepEqual((await store.answerOf({ workspace: team, thing: named, callerKey }, context))?.ticks, [
 			"rename",
 		]);
@@ -241,116 +274,23 @@ describe("a workspace's own answer", () => {
 	});
 });
 
-describe("linking", () => {
-	it("checks both ends: Link here, and Link where the thing comes from above with the caller let in there", async () => {
-		const team = await plain(pi, "Team");
-		const ada = await person("Ada", pi);
-		const thing = await store.make({ kind: Board.name, name: "Plan", workspace: pi, input: {}, by: BY }, context);
-		await give(team, ada.party, ["link"]);
-		await holding(ada.principal, team, async (ref, ctx) => {
-			// No Link in Pi, where the plan comes from.
-			await refused(ref.linkThing!({ thing }, ctx), "invalid", "mayNotLink");
-			await give(pi, ada.party, ["link"]);
-			await ref.linkThing!({ thing }, ctx);
-		});
-		assert.ok(w.rows("links").some((row) => row.workspace === team && row.thing === thing));
-	});
-
-	it("refuses a thing available from above when the caller's Link is only where it is linked in a sibling", async () => {
+describe("removing, hiding, renaming", () => {
+	it("removes a thing living here (deleting it), and a workspace right below by `removeWorkspace`", async () => {
 		const team = await plain(pi, "Team");
 		const club = await plain(pi, "Club");
 		const ada = await person("Ada", pi);
-		await give(team, ada.party, ["link"]);
-		await give(club, ada.party, ["link"]);
-		const plan = await store.make({ kind: Board.name, name: "Plan", workspace: pi, input: {}, by: BY }, context);
-		await store.link({ workspace: club, thing: plan }, context);
-		await holding(ada.principal, team, async (ref, ctx) => {
-			// It comes to Team from Pi, where Ada has no Link; her Link in Club, a sibling, counts for nothing
-			// (decision 178).
-			await refused(ref.linkThing!({ thing: plan }, ctx), "invalid", "mayNotLink");
-		});
-	});
-
-	it("refuses a thing whose Link the caller has only where it passes through above, not where it is linked", async () => {
-		const team = await plain(pi, "Team");
-		const inner = await plain(team, "Inner");
-		const ada = await person("Ada", pi);
-		await give(team, ada.party, ["link"]);
-		await give(inner, ada.party, ["link"]);
-		const plan = await store.make({ kind: Board.name, name: "Plan", workspace: pi, input: {}, by: BY }, context);
-		await holding(ada.principal, inner, async (ref, ctx) => {
-			// The plan is linked in Pi, where Ada has no Link; it only comes down through Team.
-			await refused(ref.linkThing!({ thing: plan }, ctx), "invalid", "mayNotLink");
-		});
-	});
-
-	it("refuses a thing hidden between where it comes from and here, and one from a sibling (not from above)", async () => {
-		const team = await plain(pi, "Team");
-		const inner = await plain(team, "Inner");
-		const club = await plain(pi, "Club");
-		const ada = await person("Ada", pi);
-		for (const at of [pi, inner, club]) await give(at, ada.party, ["link"]);
-		const plan = await store.make({ kind: Board.name, name: "Plan", workspace: pi, input: {}, by: BY }, context);
-		const sketch = await store.make(
-			{ kind: Board.name, name: "Sketch", workspace: club, input: {}, by: BY },
-			context,
-		);
-		await store.setSwitch({ workspace: team, item: { kind: "thing", thing: plan }, shown: false }, context);
-		await holding(ada.principal, inner, async (ref, ctx) => {
-			await refused(ref.linkThing!({ thing: plan }, ctx), "invalid", "mayNotLink");
-			await refused(ref.linkThing!({ thing: sketch }, ctx), "invalid", "mayNotLink");
-		});
-	});
-});
-
-describe("what linking costs", () => {
-	it("reads, for its check, the link of each workspace above only, not the thing's links elsewhere (cost audit)", async (t) => {
-		// A plan made in Pi and linked in 60 other workspaces; Ada, with Link in Pi and Team, links it into Team.
-		const team = await plain(pi, "Team");
-		const ada = await person("Ada", pi);
-		await give(pi, ada.party, ["link"]);
-		await give(team, ada.party, ["link"]);
-		const plan = await store.make({ kind: Board.name, name: "Plan", workspace: pi, input: {}, by: BY }, context);
-		for (let i = 0; i < 60; i++)
-			await store.link({ workspace: await plain(pi, `elsewhere ${i}`), thing: plan }, context);
-		// The check runs in the link's commit step over the store's links cache (its step view reads the cache's own
-		// indexes): every read of where the plan is linked, counted there, from the hold's attach on.
-		let everyLink = 0;
-		let counting = false;
-		const attach = TheWorld.prototype.attach;
-		t.mock.method(TheWorld.prototype, "attach", function (this: TheWorld, ...args: Parameters<typeof attach>) {
-			if (!counting) {
-				counting = true;
-				const index = this.c.links.index.bind(this.c.links);
-				t.mock.method(this.c.links, "index", (name: "here" | "byThing") => {
-					if (name === "byThing") everyLink++;
-					return index(name);
-				});
-			}
-			return attach.apply(this, args);
-		});
-		await holding(ada.principal, team, async (ref, ctx) => {
-			await until(ref.state, () => ref.linkThing !== undefined, within("Link in Team", ctx));
-			await ref.linkThing!({ thing: plan }, ctx);
-			// Pi's link of the plan by key: none of the 61 links read as a set.
-			assert.equal(everyLink, 0);
-		});
-	});
-});
-
-describe("unlinking, hiding, renaming", () => {
-	it("unlinks a link (the last deletes the thing); removes a workspace right below by `removeWorkspace`", async () => {
-		const team = await plain(pi, "Team");
-		const ada = await person("Ada", pi);
-		await give(pi, ada.party, ["link", "hide", "rename"]);
-		const thing = await store.make({ kind: Board.name, name: "Plan", workspace: pi, input: {}, by: BY }, context);
+		const thing = await board(pi, "Plan");
+		const elsewhere = await board(club, "Elsewhere");
 		await holding(ada.principal, pi, async (ref, ctx) => {
-			await ref.unlinkThing!({ thing }, ctx);
+			await ref.removeThing!({ thing }, ctx);
 			assert.deepEqual((await store.things.one.page({ thing }, 1, context)).items, []);
 			// A thing's id where a workspace's belongs: refused at run time.
 			await refused(ref.removeWorkspace!({ workspace: ids.workspace(thing) }, ctx), "invalid", "notWorkspaceBelow");
 			await ref.removeWorkspace!({ workspace: team }, ctx);
-			await refused(ref.unlinkThing!({ thing: ids.thing("nowhere") }, ctx), "invalid", "notLinkedHere");
+			// Only a thing living here: one from a sibling or none, the same refusal.
+			for (const other of [elsewhere, ids.thing("nowhere")]) {
+				await refused(ref.removeThing!({ thing: other }, ctx), "invalid", "notHere");
+			}
 		});
 		await eventually(
 			async () => (await store.workspaces.one.page({ workspace: team }, 1, context)).items.length,
@@ -358,75 +298,90 @@ describe("unlinking, hiding, renaming", () => {
 		);
 	});
 
-	it("hides only what comes from above; renames and sets the view of a thing linked here, and of a live workspace right below by its own methods", async () => {
+	it("hides only what comes from above; renames and sets the view of a thing living here; renames itself", async () => {
 		const team = await plain(pi, "Team");
-		const inner = await plain(team, "Inner");
-		const ada = await person("Ada", pi);
-		await give(team, ada.party, ["hide", "rename"]);
-		const plan = await store.make({ kind: Board.name, name: "Plan", workspace: pi, input: {}, by: BY }, context);
-		const own = await store.make({ kind: Board.name, name: "Own", workspace: team, input: {}, by: BY }, context);
+		const ada = await person("Ada", team);
+		const plan = await board(pi, "Plan");
+		const own = await board(team, "Own");
 		await holding(ada.principal, team, async (ref, ctx) => {
 			await ref.hideThing!({ thing: plan, shown: false }, ctx);
 			await refused(ref.hideThing!({ thing: own, shown: false }, ctx), "invalid", "fromAboveOnly");
 			await ref.setShowsThings!({ shown: false }, ctx);
 			await ref.renameThing!({ thing: own, name: "Mine" }, ctx);
-			await ref.renameWorkspace!({ workspace: inner, name: "Inside" }, ctx);
 			await ref.setView!({ thing: own, view: ids.view("test.board.full") }, ctx);
-			await refused(ref.renameThing!({ thing: plan, name: "x" }, ctx), "invalid", "notLinkedHere");
-			await refused(ref.setView!({ thing: plan, view: ids.view("") }, ctx), "invalid", "notLinkedHere");
-			// A workspace's own methods take a live workspace right below only: not a thing, not one deeper.
-			await refused(
-				ref.renameWorkspace!({ workspace: ids.workspace(own), name: "x" }, ctx),
-				"invalid",
-				"notWorkspaceBelow",
-			);
-			await refused(ref.renameWorkspace!({ workspace: team, name: "x" }, ctx), "invalid", "notWorkspaceBelow");
-			await refused(
-				ref.setWorkspaceView!({ workspace: ids.workspace(own), view: ids.view("") }, ctx),
-				"invalid",
-				"notWorkspaceBelow",
-			);
+			await refused(ref.renameThing!({ thing: plan, name: "x" }, ctx), "invalid", "notHere");
+			await refused(ref.setView!({ thing: plan, view: ids.view("") }, ctx), "invalid", "notHere");
+			await ref.setName!({ name: "Team B" }, ctx);
+			await until(ref.info, (info) => info.name === "Team B", within("the new name", ctx));
 		});
 		const names = Object.fromEntries(w.rows("things").map((row) => [String(row.thing), [row.name, row.view]]));
-		// A workspace's name is its line's (a workspace is no thing).
-		const lines = Object.fromEntries(w.rows("workspaces").map((row) => [String(row.workspace), row.name]));
-		assert.deepEqual([names[own], lines[inner]], [["Mine", "test.board.full"], "Inside"]);
+		assert.deepEqual(names[own], ["Mine", "test.board.full"]);
 		const [line] = (await store.workspaces.one.page({ workspace: team }, 1, context)).items;
-		assert.equal(line?.showsThings, false);
+		assert.deepEqual([line?.name, line?.showsThings], ["Team B", false]);
 	});
 
-	it("Opens with: a workspace's view, set on its parent, reaches its holders' `info.view`; `\"\"` clears it to null", async () => {
+	// Hiding (things-decisions 228): an override thing from above is never hidden by itself (that would bring back the
+	// one above), but in a quiet place one may be shown again (among the shown ones the nearest applies).
+	it("refuses hiding an override thing from above, and allows showing one", async () => {
+		const team = await plain(pi, "Team");
+		const ada = await person("Ada", team);
+		const defaults = await board(pi, "Pi's Defaults", Defaults.name);
+		await holding(ada.principal, team, async (ref, ctx) => {
+			await refused(ref.hideThing!({ thing: defaults, shown: false }, ctx), "invalid", "overrideNotHidden");
+			await ref.setShowsThings!({ shown: false }, ctx);
+			await ref.hideThing!({ thing: defaults, shown: true }, ctx);
+		});
+		assert.deepEqual(
+			w.rows("switches").map((row) => [row.workspace === team, row.shown]),
+			[[true, 1]],
+		);
+	});
+
+	it("Opens with: set on the workspace itself, a view or an app, reaches present and inert holders' `info`", async () => {
 		const team = await plain(pi, "Team");
 		const inner = await plain(team, "Inner");
 		const ada = await person("Ada", team);
-		await give(team, ada.party, ["rename"]);
-		await holding(ada.principal, inner, async (held, ctx) => {
-			assert.equal(shown(held.info.value).view, null, "none at first");
-			await holding(ada.principal, team, async (parent, inside) => {
-				await parent.setWorkspaceView!({ workspace: inner, view: ids.view("test.area.full") }, inside);
+		const kim = await person("Kim", inner);
+		const opensWith = (info: WorkspaceInfo) => JSON.stringify(info.opensWith);
+		await holding(kim.principal, team, async (inert, outer) => {
+			assert.equal(inert.info.value.present, false);
+			await holding(ada.principal, team, async (held, ctx) => {
+				assert.equal(shown(held.info.value).opensWith, null, "none at first");
+				await held.setOpensWith!({ opensWith: { kind: "app", app: ids.view("test.app") } }, ctx);
+				const app = JSON.stringify({ kind: "app", app: "test.app" });
+				await until(held.info, (info) => opensWith(info) === app, within("the app", ctx));
+				await until(inert.info, (info) => opensWith(info) === app, within("the app, inert", outer));
+				await held.setOpensWith!({ opensWith: { kind: "view", view: ids.view("test.area.full") } }, ctx);
+				const view = JSON.stringify({ kind: "view", view: "test.area.full" });
+				await until(held.info, (info) => opensWith(info) === view, within("the view", ctx));
+				await held.setOpensWith!({ opensWith: null }, ctx);
+				await until(held.info, (info) => info.opensWith === null, within("cleared", ctx));
 			});
-			await until(held.info, (info) => shown(info).view === "test.area.full", within("the view", ctx));
-			await holding(ada.principal, team, async (parent, inside) => {
-				await parent.setWorkspaceView!({ workspace: inner, view: ids.view("") }, inside);
-			});
-			await until(held.info, (info) => shown(info).view === null, within("cleared", ctx));
 		});
 	});
 
-	it("refuses renaming or setting the view of an archived workspace right below, as for none (archived is unreadable)", async () => {
+	// Astra, round 9: the same refusal for an id of no workspace, so the two can't be told apart.
+	it("refuses renaming or setting Opens with of an archived workspace and of none alike, from server code", async () => {
 		const team = await plain(pi, "Team");
 		const kids = await plain(team, "Kids");
-		const ada = await person("Ada", pi);
-		await give(team, ada.party, ["rename", "link"]);
+		const caller = { kind: "person", person: (await owner()).person } as const;
 		await store.setArchived({ parent: team, workspace: kids, archived: true }, context);
-		await holding(ada.principal, team, async (ref, ctx) => {
-			await refused(ref.renameWorkspace!({ workspace: kids, name: "x" }, ctx), "invalid", "notWorkspaceBelow");
-			await refused(
-				ref.setWorkspaceView!({ workspace: kids, view: ids.view("") }, ctx),
-				"invalid",
-				"notWorkspaceBelow",
-			);
-		});
+		const refusals = [];
+		for (const workspace of [kids, ids.workspace("absent")]) {
+			for (const write of [
+				() => store.renameWorkspace({ workspace, name: "x", caller }, context),
+				() => store.setOpensWith({ workspace, opensWith: null, caller }, context),
+			]) {
+				refusals.push(
+					await write().then(
+						() => "written",
+						(error: { readonly code?: string; readonly message?: string }) => error.code,
+					),
+				);
+			}
+		}
+		assert.equal(new Set(refusals).size, 1, String(refusals));
+		assert.notEqual(refusals[0], "written");
 		assert.deepEqual(
 			w
 				.rows("workspaces")
@@ -435,47 +390,19 @@ describe("unlinking, hiding, renaming", () => {
 			["Kids"],
 		);
 	});
-
-	// Astra, round 9: the same refusal for an id of no workspace, so the two can't be told apart.
-	it("refuses renaming or setting the view of no workspace with the same refusal as an archived one", async () => {
-		const team = await plain(pi, "Team");
-		const ada = await person("Ada", pi);
-		await give(team, ada.party, ["rename"]);
-		await holding(ada.principal, team, async (ref, ctx) => {
-			await refused(
-				ref.renameWorkspace!({ workspace: ids.workspace("absent"), name: "x" }, ctx),
-				"invalid",
-				"notWorkspaceBelow",
-			);
-			await refused(
-				ref.setWorkspaceView!({ workspace: ids.workspace("absent"), view: ids.view("") }, ctx),
-				"invalid",
-				"notWorkspaceBelow",
-			);
-		});
-	});
-
-	it("a rename of the workspace reaches its holders' `info`", async () => {
-		const team = await plain(pi, "Team");
-		const ada = await person("Ada", team);
-		await holding(ada.principal, team, async (ref, ctx) => {
-			await store.rename({ thing: team, name: "Team B" }, context);
-			await until(ref.info, (info) => info.name === "Team B", within("the new name", ctx));
-		});
-	});
 });
 
 describe("admission's decisions", () => {
 	it("an answer's decision goes with the answer", async () => {
 		const team = await plain(pi, "Team");
-		const ada = await person("Ada", team);
+		const ada = await person("Ada", team, "participant");
 		const caller = callerKeyOf({ kind: "person", person: ada.person });
 		const gone = await holding(ada.principal, team, async (ref, ctx) => {
 			const gives = await w.host.get(Gives, { workspace: team, callerKey: caller }, context);
 			const answer = new WeakRef(gives.answers.value[team]!);
 			gives.release();
 			// A new answer on Team's own thing replaces it: the old one, and its decision, are no one's any more.
-			await give(team, ada.party, ["hide"]);
+			await role(team, ada.party, "editor");
 			await until(ref.state, () => ref.hideThing !== undefined, within("Hide", ctx));
 			return answer;
 		});
@@ -483,318 +410,248 @@ describe("admission's decisions", () => {
 	});
 });
 
-describe("the people calls (Manage people)", () => {
-	it("records what a person does for others by hand as `manual`, which removing them can't reach (Mario)", async () => {
+describe("the people calls (Share)", () => {
+	it("records a row a person sets for others as `manual`, by them, which removing them can't reach (Mario)", async () => {
 		const family = await plain(pi, "Family");
 		const school = await plain(pi, "School");
-		const wife = await person("Wife", family);
+		const wife = await person("Wife", family, "admin");
 		// The kid shares School with her: the picker offers them to her.
 		const kid = await person("Kid", school);
-		await store.putParty({ workspace: school, party: wife.party, source: BY }, context);
-		await give(family, wife.party, ["managePeople"]);
+		await role(school, wife.party, "editor");
 		await holding(wife.principal, family, async (ref, ctx) => {
-			await until(ref.state, () => ref.putIn !== undefined, within("Manage people", ctx));
-			await ref.putIn!({ party: kid.party }, ctx);
+			await ref.setRole!({ party: kid.party, role: "participant" }, ctx);
 			const group = await ref.makeGroup!({ name: "Kids" }, ctx);
-			const rows = (await store.workspaceMembers.here.page({ workspace: family }, 10, context)).items;
-			const kidKey = partyKey(kid.party);
-			assert.deepEqual(rows.find(({ party }) => partyKey(party) === kidKey)?.source, { kind: "manual" });
-			assert.deepEqual(rows.find(({ party }) => party.kind === "group" && party.group === group)?.source, {
-				kind: "manual",
-			});
+			await ref.setRole!({ party: { kind: "group", group }, role: "viewer" }, ctx);
+			const rows = (await store.roles.at.page({ at: family }, 10, context)).items;
+			const of = (party: Party) => rows.find((row) => partyKey(row.party) === partyKey(party));
+			for (const party of [kid.party, { kind: "group", group } as const]) {
+				assert.deepEqual(
+					[of(party)?.source, of(party)?.by],
+					[{ kind: "manual" }, { kind: "person", person: wife.person }],
+				);
+			}
+			assert.equal(of(kid.party)?.role, "participant");
 		});
 	});
 
-	it("put in, take out, hide and the default for people; a group made here is managed here and put in here", async () => {
+	it("sets and unsets a role, makes a group managed here with no row, and sets Private", async () => {
 		const family = await plain(pi, "Family");
 		const club = await plain(pi, "Club");
 		const ann = await person("Ann", family);
 		const leo = await person("Leo", club);
-		await person("Kim", club);
-		await give(club, ann.party, ["managePeople"]);
-		await store.putParty({ workspace: club, party: ann.party, source: BY }, context);
+		await role(club, ann.party, "editor");
 		await holding(ann.principal, family, async (ref, ctx) => {
-			assert.equal(ref.putIn, undefined);
-			await give(family, ann.party, ["managePeople"]);
-			await until(ref.state, () => ref.putIn !== undefined, within("Manage people", ctx));
+			assert.equal(ref.setRole, undefined);
+			await role(family, ann.party, "admin");
+			await until(ref.state, () => ref.setRole !== undefined, within("Share", ctx));
 			// Leo is offered to Ann: present in Club, where she is present too (whom the picker offers: picker.test.ts).
-			await ref.putIn!({ party: leo.party }, ctx);
-			await ref.takeOut!({ party: leo.party }, ctx);
-			await ref.setShowsPeople!({ shown: false }, ctx);
+			await ref.setRole!({ party: leo.party, role: "editor" }, ctx);
+			assert.equal((await store.roles.at.page({ at: family }, 10, context)).items.length, 2);
+			await ref.unsetRole!({ party: leo.party }, ctx);
+			assert.equal((await store.roles.at.page({ at: family }, 10, context)).items.length, 1);
 			const group = await ref.makeGroup!({ name: "Kids" }, ctx);
 			const [row] = (await store.groups.one.page({ group }, 1, context)).items;
 			assert.deepEqual(row?.managedBy, { kind: "workspace", workspace: family });
-			assert.ok(
-				(await store.workspaceMembers.here.page({ workspace: family }, 10, context)).items.some(
-					({ party }) => party.kind === "group" && party.group === group,
-				),
+			assert.equal(
+				(await store.roles.ofParty.page({ partyKey: partyKey({ kind: "group", group }) }, 1, context)).items.length,
+				0,
 			);
+			await ref.setPrivate!({ private: true }, ctx);
+			await until(ref.info, (info) => shown(info).private, within("Private", ctx));
 		});
-		const inner = await plain(family, "Inner");
-		await give(inner, ann.party, ["managePeople"]);
-		await holding(ann.principal, inner, async (ref, ctx) => {
-			await ref.hideParty!({ party: ann.party, shown: true }, ctx);
-		});
-		const [line] = (await store.workspaces.one.page({ workspace: family }, 1, context)).items;
-		assert.equal(line?.showsPeople, false);
-	});
-});
-
-describe("setting a cell (`setTick`, Manage ticks)", () => {
-	it("is given by Manage ticks only, and writes the cell's manual row on a thing here, from above or the workspace", async () => {
-		const family = await plain(pi, "Family");
-		const shop = await plain(family, "Weekly shop");
-		const anna = await person("Anna", family);
-		const leo = await person("Leo", family);
-		const groceries = await store.make(
-			{ kind: Board.name, name: "Groceries", workspace: family, input: {}, by: BY },
-			context,
-		);
-		await holding(anna.principal, family, async (ref) => {
-			assert.equal(ref.setTick, undefined, "no Manage ticks: no setTick");
-		});
-		await give(family, anna.party, ["manageTicks"]);
-		await give(shop, anna.party, ["manageTicks"]);
-		await holding(anna.principal, family, async (ref, ctx) => {
-			await until(ref.state, () => ref.setTick !== undefined, within("Manage ticks", ctx));
-			await ref.setTick!({ thing: groceries, party: leo.party, tick: "draw", value: "withheld" }, ctx);
-			await ref.setTick!({ thing: family, party: leo.party, tick: "link", value: "given" }, ctx);
-		});
-		await holding(anna.principal, shop, async (ref, ctx) => {
-			await until(ref.state, () => ref.setTick !== undefined, within("Manage ticks below", ctx));
-			await assert.rejects(
-				ref.setTick!({ thing: groceries, party: leo.party, tick: "draw", value: "given" }, ctx),
-				/not linked in/,
-				"below the link only withholding",
-			);
-			await ref.setTick!({ thing: groceries, party: { kind: "agents" }, tick: "draw", value: "withheld" }, ctx);
-		});
-		const manual = w.rows("ticks").filter((row) => row.sourceKey === "manual");
-		assert.deepEqual(
-			manual.map((row) => `${row.workspace === family ? "family" : "shop"}:${row.tick}:${row.gives}`).sort(),
-			["family:draw:0", "family:link:1", "shop:draw:0"],
-		);
-		await holding(anna.principal, family, async (ref, ctx) => {
-			await until(ref.state, () => ref.setTick !== undefined, within("Manage ticks", ctx));
-			await ref.setTick!({ thing: groceries, party: leo.party, tick: "draw", value: "none" }, ctx);
-		});
-		assert.equal(w.rows("ticks").filter((row) => row.sourceKey === "manual").length, 2);
 	});
 
-	it("refuses a thing that is not here (hidden here, or linked elsewhere only), checked in the write's operation", async () => {
+	it("refuses a party the pickers don't offer, a group managed elsewhere, the owner's row at Pi", async () => {
 		const family = await plain(pi, "Family");
-		const shop = await plain(family, "Weekly shop");
 		const club = await plain(pi, "Club");
-		const anna = await person("Anna", shop);
-		const groceries = await store.make(
-			{ kind: Board.name, name: "Groceries", workspace: family, input: {}, by: BY },
-			context,
-		);
-		const elsewhere = await store.make(
-			{ kind: Board.name, name: "Club board", workspace: club, input: {}, by: BY },
-			context,
-		);
-		await store.setSwitch({ workspace: shop, item: { kind: "thing", thing: groceries }, shown: false }, context);
-		await give(shop, anna.party, ["manageTicks"]);
-		await holding(anna.principal, shop, async (ref, ctx) => {
-			await until(ref.state, () => ref.setTick !== undefined, within("Manage ticks", ctx));
-			for (const thing of [groceries, elsewhere]) {
-				await assert.rejects(
-					ref.setTick!({ thing, party: anna.party, tick: "draw", value: "withheld" }, ctx),
-					/not available in/,
-				);
-			}
+		const ann = await person("Ann", family, "admin");
+		await role(club, ann.party, "admin");
+		const stranger = await store.createPerson({ name: "Stranger", madeBy: BY }, context);
+		const clubs = await store.makeWorkspaceGroup({ workspace: club, name: "Club's" }, context);
+		// With a row at Club, where Ann is present: the picker offers it to her.
+		await role(club, { kind: "group", group: clubs }, "viewer");
+		await holding(ann.principal, family, async (ref, ctx) => {
+			await refused(
+				ref.setRole!({ party: { kind: "person", person: stranger }, role: "editor" }, ctx),
+				"invalid",
+				"notOffered",
+			);
+			await refused(
+				ref.setRole!({ party: { kind: "group", group: clubs }, role: "editor" }, ctx),
+				"invalid",
+				"groupOutsideSubtree",
+			);
 		});
-		assert.equal(w.rows("ticks").filter((row) => row.sourceKey === "manual").length, 0);
+		const me = await owner();
+		await holding(me, pi, async (ref, ctx) => {
+			const party: Party = { kind: "person", person: me.person };
+			await refused(ref.setRole!({ party, role: "editor" }, ctx), "invalid", "ownerRow");
+		});
+		assert.equal((await store.roles.at.page({ at: family }, 10, context)).items.length, 1);
+	});
+
+	it("gives a role on a thing only with Admin on it as seen from here: Admin where it lives, or a row on it", async () => {
+		const family = await plain(pi, "Family");
+		const inner = await plain(family, "Inner");
+		const ann = await person("Ann", inner, "admin");
+		const leo = await person("Leo", inner);
+		const plan = await board(family, "Plan");
+		const own = await board(inner, "Own");
+		await holding(ann.principal, inner, async (ref, ctx) => {
+			await ref.setRole!({ party: leo.party, role: "viewer", thing: own }, ctx);
+			// From above, Ann's Admin at Inner reaches Participant on it (rule (c)): not hers to share.
+			await refused(ref.setRole!({ party: leo.party, role: "viewer", thing: plan }, ctx), "forbidden");
+			await role(family, ann.party, "admin", plan);
+			await ref.setRole!({ party: leo.party, role: "viewer", thing: plan }, ctx);
+		});
+		assert.deepEqual(
+			(await store.roles.ofParty.page({ partyKey: partyKey(leo.party) }, 10, context)).items
+				.map((row) => row.at)
+				.sort(),
+			[inner, own, plan].sort(),
+		);
+	});
+
+	it("makes a session Private in the commit that gives its agents a row outside it", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team, "admin");
+		const session = await store.makeWorkspace(
+			{ kind: TestSession.name, name: "S", workspace: team, input: {}, by: BY },
+			context,
+		);
+		const line = async () => (await store.workspaces.one.page({ workspace: session }, 1, context)).items[0]!.private;
+		assert.equal(await line(), false);
+		await holding(ann.principal, team, async (ref, ctx) => {
+			await ref.setRole!({ party: { kind: "agent", session: sessionOf(session) }, role: "viewer" }, ctx);
+		});
+		assert.equal(await line(), true);
+	});
+
+	it("invites to here or to a thing (Admin on it too), and revokes a link with the people it brought", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team, "admin");
+		const own = await board(team, "Own");
+		const plan = await board(pi, "Plan");
+		await holding(ann.principal, team, async (ref, ctx) => {
+			const here = await ref.invite!({ role: "editor" }, ctx);
+			assert.ok(here.url.includes("#") && here.invite.length > 0);
+			await ref.invite!({ role: "viewer", target: { thing: own }, uses: "unlimited" }, ctx);
+			await refused(ref.invite!({ role: "viewer", target: { thing: plan } }, ctx), "forbidden");
+			await ref.revokeInvite!({ invite: here.invite, removePeople: true }, ctx);
+		});
 	});
 });
 
 describe("moving a thing (`moveThing`, one commit)", () => {
-	/** Team and Club under Pi, the plan linked in Team, Ada present in Pi with Link in both. */
+	/** Team and Club under Pi, the plan living in Team with Kim's row on it, Ada Editor in Pi. */
 	async function moving() {
 		const team = await plain(pi, "Team");
 		const club = await plain(pi, "Club");
 		const ada = await person("Ada", pi);
-		await give(team, ada.party, ["link"]);
-		await give(club, ada.party, ["link"]);
-		const plan = await store.make({ kind: Board.name, name: "Plan", workspace: team, input: {}, by: BY }, context);
-		await store.setTicks(
-			{ source: BY, ticks: [{ workspace: team, thing: plan, party: ada.party, tick: "draw", gives: true }] },
-			context,
-		);
-		return { team, club, ada, plan };
+		const kim = await person("Kim", team);
+		const plan = await board(team, "Plan");
+		await role(team, kim.party, "admin", plan);
+		return { team, club, ada, kim, plan };
 	}
 
-	it("moves the link and its tick rows' place: the link at `from` goes with its rows, the defaults come here, no `deleted`", async () => {
-		const { team, club, ada, plan } = await moving();
+	it("moves its one place; its rows go with it; no `deleted`", async () => {
+		const { team, club, ada, kim, plan } = await moving();
 		HOOKS.length = 0;
 		await holding(ada.principal, club, (ref, ctx) => ref.moveThing!({ thing: plan, from: team }, ctx));
-		const links = w.rows("links").filter((row) => row.thing === plan);
 		assert.deepEqual(
-			links.map((row) => row.workspace),
+			w
+				.rows("places")
+				.filter((row) => row.thing === plan)
+				.map((row) => row.workspace),
 			[club],
 		);
-		const ticks = w.rows("ticks").filter((row) => row.thing === plan);
-		assert.ok(ticks.every((row) => row.workspace === club) && ticks.length > 0);
-		assert.equal((await store.things.one.page({ thing: plan }, 1, context)).items[0]?.linkCount, 1);
+		const rows = (await store.roles.at.page({ at: plan }, 10, context)).items;
+		assert.deepEqual(
+			rows.map((row) => partyKey(row.party)),
+			[partyKey(kim.party)],
+		);
 		assert.deepEqual(HOOKS, []);
 	});
 
-	it("writes the kind's default ticks here but those `without` names, and nothing else", async () => {
-		const { team, club, ada, plan } = await moving();
-		await holding(ada.principal, club, (ref, ctx) =>
-			ref.moveThing!({ thing: plan, from: team, without: { agents: "all" } }, ctx),
-		);
-		assert.deepEqual(
-			w
-				.rows("ticks")
-				.filter((row) => row.thing === plan)
-				.map((row) => `${row.workspace === club ? "club" : "elsewhere"} ${row.party} ${row.tick}`),
-			[`club ${JSON.stringify({ kind: "everyone" })} read`],
-		);
-	});
-
-	it("checks each end in the commit: Link here, Link at `from`, let in at `from`, not linked here, no workspace", async () => {
-		const { team, club, ada, plan } = await moving();
+	it("checks each end in the commit: Move here and at `from`, let in at `from`, living at `from`", async () => {
+		const team = await plain(pi, "Team");
+		const club = await plain(pi, "Club");
+		const ada = await person("Ada", club);
+		await role(team, ada.party, "participant");
+		const plan = await board(team, "Plan");
 		await holding(ada.principal, club, async (ref, ctx) => {
-			await give(team, ada.party, ["link"], false);
+			// A Participant at Team: no Move there.
 			await refused(ref.moveThing!({ thing: plan, from: team }, ctx), "invalid", "mayNotMove");
-			await give(team, ada.party, ["link"]);
-			// Not let in on the plan at Team: every tick on it withheld from Ada there.
-			await store.setTicks(
-				{
-					source: BY,
-					ticks: ["read", "draw"].map((tick) => ({
-						workspace: team,
-						thing: plan,
-						party: ada.party,
-						tick,
-						gives: false,
-					})),
-				},
-				context,
-			);
+			// An Editor there, not let in on the plan (her own None row on it).
+			await role(team, ada.party, "editor");
+			await role(team, ada.party, "none", plan);
 			await refused(ref.moveThing!({ thing: plan, from: team }, ctx), "invalid", "mayNotMove");
-			await store.setTicks(
-				{
-					source: BY,
-					ticks: ["read", "draw"].map((tick) => ({ workspace: team, thing: plan, party: ada.party, tick })),
-				},
-				context,
-			);
-			await store.link({ workspace: club, thing: plan }, context);
-			await refused(ref.moveThing!({ thing: plan, from: team }, ctx), "invalid");
+			await store.unsetRole({ workspace: team, thing: plan, party: ada.party }, context);
+			// Named from where it doesn't live: refused as such.
+			await refused(ref.moveThing!({ thing: plan, from: club }, ctx), "invalid");
+			await ref.moveThing!({ thing: plan, from: team }, ctx);
 		});
-		// Link lost here: the method goes with it.
+		// Move lost here: the method goes with it.
 		await holding(ada.principal, club, async (ref, ctx) => {
-			await give(club, ada.party, ["link"], false);
-			await until(ref.state, () => ref.moveThing === undefined, within("Link withheld", ctx));
+			await role(club, ada.party, "participant");
+			await until(ref.state, () => ref.moveThing === undefined, within("Move gone", ctx));
 		});
 	});
 
-	it("refuses a thing hidden on its way down from `from`, and a second nearest-stacking thing here", async () => {
+	it("refuses a thing hidden on its way down from `from`, and a second override thing here", async () => {
 		const team = await plain(pi, "Team");
 		const inner = await plain(team, "Inner");
+		const club = await plain(pi, "Club");
 		const ada = await person("Ada", pi);
-		for (const at of [pi, inner]) await give(at, ada.party, ["link"]);
-		const plan = await store.make({ kind: Board.name, name: "Plan", workspace: pi, input: {}, by: BY }, context);
+		const plan = await board(pi, "Plan");
 		await store.setSwitch({ workspace: team, item: { kind: "thing", thing: plan }, shown: false }, context);
 		// One in a sibling (a sideways move: no way down to hide it on), one here already.
-		const club = await plain(pi, "Club");
-		await give(club, ada.party, ["link"]);
-		const defaults = [
-			await store.make({ kind: Defaults.name, name: "d", workspace: club, input: {}, by: BY }, context),
-			await store.make({ kind: Defaults.name, name: "d", workspace: inner, input: {}, by: BY }, context),
-		];
+		const defaults = [await board(club, "d", Defaults.name), await board(inner, "d", Defaults.name)];
 		await holding(ada.principal, inner, async (ref, ctx) => {
 			await refused(ref.moveThing!({ thing: plan, from: pi }, ctx), "invalid", "mayNotMove");
 			await refused(ref.moveThing!({ thing: defaults[0]!, from: club }, ctx), "invalid", "oneHere");
 		});
 		assert.deepEqual(
 			w
-				.rows("links")
+				.rows("places")
 				.filter((row) => row.thing === plan)
 				.map((row) => row.workspace),
 			[pi],
 		);
 	});
-
-	it("is atomic: a failure between its two writes leaves the thing where it was", async (t) => {
-		const { team, club, ada, plan } = await moving();
-		const failing = t.mock.method(TickWrites.prototype, "defaults", () => {
-			throw new Error("the defaults could not be written");
-		});
-		await holding(ada.principal, club, async (ref, ctx) => {
-			await assert.rejects(ref.moveThing!({ thing: plan, from: team }, ctx));
-		});
-		failing.mock.restore();
-		assert.deepEqual(
-			w
-				.rows("links")
-				.filter((row) => row.thing === plan)
-				.map((row) => row.workspace),
-			[team],
-		);
-		assert.ok(w.rows("ticks").some((row) => row.thing === plan && row.workspace === team));
-	});
 });
 
-describe("unlinking with what the person confirmed (`expect`)", () => {
-	it("answers removed or deleted; Remove on what became the last link is refused, Delete with another link removes", async () => {
-		const team = await plain(pi, "Team");
-		const club = await plain(pi, "Club");
-		const ada = await person("Ada", pi);
-		for (const at of [pi, team, club]) await give(at, ada.party, ["link"]);
-		const plan = await store.make({ kind: Board.name, name: "Plan", workspace: team, input: {}, by: BY }, context);
-		await store.link({ workspace: club, thing: plan }, context);
-		await holding(ada.principal, team, async (ref, ctx) => {
-			// Remove was confirmed while Club still linked it; Club's link goes meanwhile.
-			await store.unlink({ workspace: club, thing: plan }, context);
-			await refused(ref.unlinkThing!({ thing: plan, expect: "remove" }, ctx), "invalid", "lastLink");
-			await store.link({ workspace: club, thing: plan }, context);
-			// Delete was confirmed; a link appeared meanwhile: only this one goes.
-			assert.deepEqual(await ref.unlinkThing!({ thing: plan, expect: "delete" }, ctx), { kind: "removed" });
-		});
-		await holding(ada.principal, club, async (ref, ctx) => {
-			assert.deepEqual(await ref.unlinkThing!({ thing: plan }, ctx), { kind: "deleted" });
-		});
-	});
-});
-
-describe("archiving a workspace right below (`archiveWorkspace`, Link in the parent)", () => {
-	it("is given by the parent's Link only (no tick of its own), for people and agents alike, and the owner", async () => {
+describe("archiving a workspace right below (`archiveWorkspace`, Move in the parent)", () => {
+	it("is given by the parent's Move only (no tick of its own), for people and agents alike, and the owner", async () => {
 		assert.ok(
 			ticksOf(Workspace)
-				.find(({ name }) => name === "link")
+				.find(({ name }) => name === "move")
 				?.gives.includes("archiveWorkspace"),
 		);
 		assert.ok(!ticksOf(Workspace).some(({ name }) => name === "archive"));
 		const team = await plain(pi, "Team");
 		const kids = await plain(team, "Kids");
-		const ada = await person("Ada", team);
+		const ada = await person("Ada", team, "participant");
 		await holding(ada.principal, team, async (ref, ctx) => {
 			assert.equal(ref.archiveWorkspace, undefined);
-			await give(team, ada.party, ["link"]);
-			await until(ref.state, () => ref.archiveWorkspace !== undefined, within("Link", ctx));
+			await role(team, ada.party, "editor");
+			await until(ref.state, () => ref.archiveWorkspace !== undefined, within("Move", ctx));
 			assert.deepEqual(await ref.archiveWorkspace!({ workspace: kids, archived: true }, ctx), { archived: true });
 			// Archived again, nothing to do: its value stays.
 			const at = (await store.workspaces.one.page({ workspace: kids }, 1, context)).items[0]!.archivedAt;
 			assert.deepEqual(await ref.archiveWorkspace!({ workspace: kids, archived: true }, ctx), { archived: true });
 			assert.equal((await store.workspaces.one.page({ workspace: kids }, 1, context)).items[0]!.archivedAt, at);
-			await give(team, ada.party, ["link"], false);
-			await until(ref.state, () => ref.archiveWorkspace === undefined, within("Link withheld", ctx));
+			await role(team, ada.party, "participant");
+			await until(ref.state, () => ref.archiveWorkspace === undefined, within("Move gone", ctx));
 		});
-		// Checked again in the commit (Link withheld while a call was on its way): refused, nothing written.
+		// Checked again in the commit (Move gone while a call was on its way): refused, nothing written.
 		const caller = { kind: "person", person: ada.person } as const;
 		await refused(store.setArchived({ parent: team, workspace: kids, archived: false, caller }, context));
 		assert.equal((await store.workspaces.one.page({ workspace: kids }, 1, context)).items[0]!.archivedAt > 0, true);
 		const agent = { kind: "worker", session: ids.session("s1") } as const;
-		await store.putParty(
-			{ workspace: team, party: { kind: "agent", session: ids.session("s1") }, source: BY },
-			context,
-		);
+		await role(team, { kind: "agent", session: ids.session("s1") }, "participant");
 		await holding(agent, team, async (ref) => assert.equal(ref.archiveWorkspace, undefined));
-		await give(team, { kind: "agent", session: ids.session("s1") }, ["link"]);
+		await role(team, { kind: "agent", session: ids.session("s1") }, "editor");
 		await holding(agent, team, async (ref, ctx) => {
 			assert.deepEqual(await ref.archiveWorkspace!({ workspace: kids, archived: false }, ctx), { archived: false });
 			// Restored again, nothing to do.
@@ -806,7 +663,7 @@ describe("archiving a workspace right below (`archiveWorkspace`, Link in the par
 		});
 	});
 
-	it("refuses what is no workspace right below: a thing linked here, a grandchild, an unknown id; and checks in the commit", async () => {
+	it("refuses what is no workspace right below: a thing living here, a grandchild, an unknown id; and checks in the commit", async () => {
 		const team = await plain(pi, "Team");
 		const kids = await plain(team, "Kids");
 		const inner = await plain(kids, "Inner");
@@ -873,7 +730,7 @@ describe("archiving a workspace right below (`archiveWorkspace`, Link in the par
 		);
 	});
 
-	it("races: a removal or an unlink before it refuses it, after it goes as usual; a make in the child is refused", async () => {
+	it("races: a removal before it refuses it, after it goes as usual; a make in the child is refused", async () => {
 		const team = await plain(pi, "Team");
 		const owner = { kind: "person", person: (await store.machineOwner({}, context)).person, name: "Ann" } as const;
 		await holding(owner, team, async (ref, ctx) => {
@@ -907,7 +764,7 @@ describe("archiving a workspace right below (`archiveWorkspace`, Link in the par
 			gate.resolve();
 			MADE.gate = undefined;
 			await assert.rejects(making, /no workspace/);
-			assert.ok(!w.rows("links").some((row) => row.workspace === kids));
+			assert.ok(!w.rows("places").some((row) => row.workspace === kids));
 		});
 	});
 
@@ -936,46 +793,12 @@ describe("archiving a workspace right below (`archiveWorkspace`, Link in the par
 		});
 	});
 
-	it("waits for a `made` running in the subtree also when the thing it made is linked live elsewhere (Astra, round 8)", async () => {
-		const team = await plain(pi, "Team");
-		const a = await plain(team, "A");
-		const b = await plain(team, "B");
-		const gate = Promise.withResolvers<void>();
-		MADE.madeGate = gate.promise;
-		const calls = MADE.calls;
-		try {
-			const shared = await store.make(
-				{ kind: Seeded.name, name: "Shared", workspace: a, input: {}, by: BY },
-				context,
-			);
-			await eventually(
-				() => MADE.calls,
-				(n) => n === calls + 1,
-			);
-			// Its link at B keeps the thing live; its hook still runs in A.
-			await store.link({ workspace: b, thing: shared }, context);
-			await refused(
-				store.setArchived({ parent: team, workspace: a, archived: true }, context),
-				"invalid",
-				"stillMaking",
-			);
-		} finally {
-			gate.resolve();
-			MADE.madeGate = undefined;
-		}
-		await until(store.madePending, (pending) => pending.length === 0, within("made", context));
-		assert.deepEqual(await store.setArchived({ parent: team, workspace: a, archived: true }, context), {
-			archived: true,
-		});
-	});
-
 	it("makes it unreadable until restored: holders at and below it, of the workspaces and their things, denied as if it were none; restored, the same holds let in again", async () => {
 		const team = await plain(pi, "Team");
 		const kids = await plain(team, "Kids");
 		const inner = await plain(kids, "Inner");
 		const ada = await person("Ada", team);
-		const plan = await store.make({ kind: Board.name, name: "Plan", workspace: inner, input: {}, by: BY }, context);
-		await give(team, ada.party, ["link"]);
+		const plan = await board(inner, "Plan");
 		await w.host.root(
 			async (ctx) => {
 				const below = await ctx.get(Workspace, { workspace: inner }, { readyTimeout: 500 });
@@ -1045,7 +868,7 @@ describe("archiving a workspace right below (`archiveWorkspace`, Link in the par
 });
 
 describe("`info`'s defaults", () => {
-	it("shows whether things and people from above show here, live as they are set", async () => {
+	it("shows whether things from above show here and whether it is Private, live as they are set", async () => {
 		const team = await plain(pi, "Team");
 		const ada = await person("Ada", team);
 		const session = await store.makeWorkspace(
@@ -1053,42 +876,38 @@ describe("`info`'s defaults", () => {
 			context,
 		);
 		await holding(ada.principal, team, async (ref, ctx) => {
-			assert.deepEqual([shown(ref.info.value).showsThings, shown(ref.info.value).showsPeople], [true, true]);
-			await store.setDefaults({ workspace: team, showsThings: false, showsPeople: false }, context);
-			await until(
-				ref.info,
-				(info) => !shown(info).showsThings && !shown(info).showsPeople,
-				within("the defaults", ctx),
-			);
+			assert.deepEqual([shown(ref.info.value).showsThings, shown(ref.info.value).private], [true, false]);
+			await store.setDefaults({ workspace: team, showsThings: false }, context);
+			// Her row is at Team itself: Private stops rows from above only.
+			await store.setPrivate({ workspace: team, private: true }, context);
+			await until(ref.info, (info) => !shown(info).showsThings && shown(info).private, within("the defaults", ctx));
 		});
 		// A workspace kind's `making` (here the session's) sets where things from above start.
-		await store.putParty({ workspace: session, party: ada.party, source: BY }, context);
+		await role(session, ada.party, "editor");
 		await holding(ada.principal, session, async (ref) => assert.equal(shown(ref.info.value).showsThings, false));
 	});
 });
 
 describe("`makes` in the index", () => {
-	it("is computed again only when what it reads changed: its rows, the caller's parties, the catalog", async () => {
+	it("is computed again only when what it reads changed: the caller's rung, the override things here, the catalog", async () => {
 		const team = await plain(pi, "Team");
-		const ada = await person("Ada", team);
-		await give(team, ada.party, [makeTick(Board)]);
+		const ada = await person("Ada", team, "participant");
+		const makes = (ref: Reference<typeof Workspace>) => [...ref.makes!.value].sort().join();
 		await holding(ada.principal, team, async (ref, ctx) => {
-			await until(ref.makes!, (makes) => makes.length === 1, within("Make", ctx));
+			await until(ref.makes!, (now) => !mayMake(now, Board), within("a Participant's", ctx));
+			const before = makes(ref);
 			const computed = w.count(thingsPlugin.id("world-makes"));
-			// Commits that ask Team's views but change neither its own rows nor Ada's parties: no new computation.
-			for (const name of ["a", "b", "c"]) {
-				await store.make({ kind: Board.name, name, workspace: team, input: {}, by: BY }, context);
-			}
-			await store.setTicks(
-				{
-					source: BY,
-					ticks: [{ workspace: pi, thing: pi, party: { kind: "everyone" }, tick: "hide", gives: true }],
-				},
-				context,
+			// Commits that ask Team's views but change neither Ada's rung there nor its override things: none.
+			for (const name of ["a", "b", "c"]) await board(team, name);
+			await role(
+				pi,
+				{ kind: "person", person: await store.createPerson({ name: "Bo", madeBy: BY }, context) },
+				"editor",
 			);
 			assert.equal(w.count(thingsPlugin.id("world-makes")), computed);
-			await give(team, ada.party, [makeTick(Seeded)]);
-			await until(ref.makes!, (makes) => makes.length === 2, within("Make for two", ctx));
+			assert.equal(makes(ref), before);
+			await role(team, ada.party, "editor");
+			await until(ref.makes!, (now) => mayMake(now, Board), within("an Editor's", ctx));
 			assert.ok(w.count(thingsPlugin.id("world-makes")) > computed);
 		});
 	});
@@ -1096,7 +915,6 @@ describe("`makes` in the index", () => {
 	it("follows a workspace kind registered and removed, asking the views once each way", async () => {
 		const team = await plain(pi, "Team");
 		const ada = await person("Ada", team);
-		await give(team, ada.party, [MAKE_ANY]);
 		await holding(ada.principal, team, async (ref, ctx) => {
 			await until(ref.makes!, (makes) => mayMake(makes, TestSession), within("the session", ctx));
 			await w.reload(SPACES_PLUGIN, context, spacesFacetOf({ session: false }));
@@ -1113,7 +931,6 @@ describe("`makes` in the index", () => {
 		pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		const team = await plain(pi, "Team");
 		const ada = await person("Ada", team);
-		await give(team, ada.party, [MAKE_ANY]);
 		await holding(ada.principal, team, async (ref, ctx) => {
 			await until(ref.makes!, (makes) => mayMake(makes, Extra), within("Extra", ctx));
 			const asked = w.count(thingsPlugin.id("world-asks"));
@@ -1143,7 +960,7 @@ const level = (parent: WorkspaceId, name: string, kind = "p4.things.plain") =>
 async function member(name: string, ...where: readonly string[]) {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	const party: Party = { kind: "person", person: id };
-	for (const at of where) await store.putParty({ workspace: ids.workspace(at), party, source: BY }, context);
+	for (const at of where) await role(ids.workspace(at), party, "editor");
 	const principal: P4Principal = { kind: "person", person: id, name };
 	return { principal, party, id };
 }
@@ -1195,21 +1012,21 @@ describe("a workspace's children", () => {
 		const apple = await level(team, "Apple");
 		await level(team, "Äpfel", TestLeaf.name);
 		const secret = await level(team, "Secret");
-		await store.setDefaults({ workspace: secret, showsPeople: false }, context);
+		await store.setPrivate({ workspace: secret, private: true }, context);
 		await expanded(ann.principal, team, async (held, ctx) => {
 			assert.deepEqual(childNames(held.children()), ["Apple", "zoo", "Äpfel"]);
 			const row = held.children().find(({ workspace }) => workspace === apple)!;
 			assert.equal(row.kind, "p4.things.plain");
 			assert.equal(row.presence.kind, "present");
 			// Each change is in the list once its write answers: told in its commit.
-			await store.rename({ thing: apple, name: "Banana" }, context);
+			await store.renameWorkspace({ workspace: apple, name: "Banana" }, context);
 			assert.deepEqual(childNames(held.children()), ["Banana", "zoo", "Äpfel"]);
 			const made = await level(team, "Made");
 			assert.deepEqual(childNames(held.children()), ["Banana", "Made", "zoo", "Äpfel"]);
-			// Made private: Ann isn't present there any more, nor on a path below it; put in: she is.
-			await store.setDefaults({ workspace: apple, showsPeople: false }, context);
+			// Made Private: Ann isn't present there any more, nor on a path below it; given a row there: she is.
+			await store.setPrivate({ workspace: apple, private: true }, context);
 			await childrenShow(held, ["Made", "zoo", "Äpfel"], ctx);
-			await store.putParty({ workspace: secret, party: ann.party, source: BY }, context);
+			await role(secret, ann.party, "editor");
 			await childrenShow(held, ["Made", "Secret", "zoo", "Äpfel"], ctx);
 			await store.setArchived({ parent: team, workspace: made, archived: true }, context);
 			assert.deepEqual(childNames(held.children()), ["Secret", "zoo", "Äpfel"]);
@@ -1309,14 +1126,14 @@ describe("a workspace's children", () => {
 		const { detach: children } = (await engine.attachChildren({ workspace: team, viewer }, observer))!;
 		const { detach: onPath } = (await engine.attachOnPath(team, viewer, observer))!;
 		const { detach: line } = (await engine.attachLine(team, observer))!;
-		// The whole lists' sources (things, people, the picker), the archived fold's, a Selection's view.
+		// The whole lists' sources (things, the share list, the picker), the archived fold's, a Selection's view.
 		const asker = viewer;
 		const lists = await Promise.all([
 			engine.attachList({ list: "things", workspace: team, asker, kind: NO_KIND, from: "" }, observer),
-			engine.attachList({ list: "people", workspace: team, asker }, observer),
+			engine.attachList({ list: "share", workspace: team, asker, thing: "" }, observer),
 			engine.attachList({ list: "picker", workspace: team, asker, purpose: "people" }, observer),
 		]);
-		const { detach: archived } = (await engine.attachArchived({ workspace: team, person: ann.id }, observer))!;
+		const { detach: archived } = (await engine.attachArchived({ workspace: team, caller: viewer }, observer))!;
 		const { detach: selection } = (await engine.attachView(
 			{ selection: "test.none", viewer: { kind: "person", person: ann.id }, workspace: team },
 			observer,
@@ -1350,6 +1167,7 @@ describe("inert ancestors", () => {
 				name: "Pi",
 				kind: ids.kind("p4.things.pi"),
 				parent: null,
+				opensWith: null,
 			});
 			// Quiet is on no path of hers: not listed.
 			assert.deepEqual(stands(held.children()), ["Coding:inert", "Family:inert"]);
@@ -1364,6 +1182,7 @@ describe("inert ancestors", () => {
 				name: "Coding",
 				kind: ids.kind("p4.things.plain"),
 				parent: pi,
+				opensWith: null,
 			});
 			assert.deepEqual(stands(held.children()), ["p3:inert"]);
 		});
@@ -1383,7 +1202,7 @@ describe("inert ancestors", () => {
 		const kim = await member("Kim", deploy);
 		await expanded(kim.principal, p3, async (held) => {
 			assert.deepEqual(
-				[held.ref.setShowsPeople, held.ref.putIn, held.ref.renameWorkspace],
+				[held.ref.setShowsThings, held.ref.setRole, held.ref.setName],
 				[undefined, undefined, undefined],
 			);
 			assert.deepEqual([...held.ref.granted], []);
@@ -1422,7 +1241,7 @@ describe("inert ancestors", () => {
 				async (cctx) => {
 					const ref = await cctx.get(Workspace, { workspace: coding }, { readyTimeout: 500 });
 					await until(ref.info, (info) => !info.present, within("inert", cctx));
-					await store.removeParty({ workspace: deploy, party: kim.party }, context);
+					await store.unsetRole({ workspace: deploy, party: kim.party }, context);
 					// In that commit: Coding's hold denied, Pi's children without Coding; Family kept by Gran's chat.
 					assert.equal(ref.state.value.kind, "failed");
 					assert.deepEqual(stands(atPi.children()), ["Family:inert"]);
@@ -1431,7 +1250,7 @@ describe("inert ancestors", () => {
 				context,
 				{ principal: kim.principal },
 			);
-			await store.removeParty({ workspace: gran, party: kim.party }, context);
+			await store.unsetRole({ workspace: gran, party: kim.party }, context);
 			await until(atPi.ref.state, (state) => state.kind === "failed", within("Pi denied", ctx));
 			assert.ok(p3 && family);
 		});
@@ -1439,16 +1258,13 @@ describe("inert ancestors", () => {
 
 	it("holds a group member's and a session agent's path inert, as a person's", async () => {
 		const { coding, p3, deploy } = await tree();
-		const crew = await store.makeGroup({ name: "Crew", managedBy: { kind: "people" }, outside: false }, context);
-		await store.putParty({ workspace: deploy, party: { kind: "group", group: crew }, source: BY }, context);
+		const crew = await store.makeGroup({ name: "Crew", managedBy: { kind: "people" } }, context);
+		await role(deploy, { kind: "group", group: crew }, "editor");
 		const bo = await member("Bo");
 		await store.addToGroup({ group: crew, person: bo.id, source: BY }, context);
 		await expanded(bo.principal, coding, async (held) => assert.deepEqual(stands(held.children()), ["p3:inert"]));
 		const agent = { kind: "worker", session: sessionOf(deploy) } as const;
-		await store.putParty(
-			{ workspace: deploy, party: { kind: "agent", session: sessionOf(deploy) }, source: BY },
-			context,
-		);
+		await role(deploy, { kind: "agent", session: sessionOf(deploy) }, "editor");
 		await expanded(agent, coding, async (held) => {
 			assert.equal(held.info().present, false);
 			assert.deepEqual(stands(held.children()), ["p3:inert"]);
@@ -1458,34 +1274,34 @@ describe("inert ancestors", () => {
 });
 
 describe("the paths to presence", () => {
-	it("follow a put-in, a take-out, a group membership, a showsPeople switch and a removal", async () => {
+	it("follow a role given, a role unset, a group membership, a Private flag and a removal", async () => {
 		const team = await level(pi, "Team");
 		const a = await level(team, "A");
 		const b = await level(team, "B");
 		const kim = await member("Kim");
-		const crew = await store.makeGroup({ name: "Crew", managedBy: { kind: "people" }, outside: false }, context);
-		await store.putParty({ workspace: team, party: kim.party, source: BY }, context);
-		await store.setDefaults({ workspace: a, showsPeople: false }, context);
-		await store.setDefaults({ workspace: b, showsPeople: false }, context);
-		await store.removeParty({ workspace: team, party: kim.party }, context);
-		await store.putParty({ workspace: a, party: kim.party, source: BY }, context);
+		const crew = await store.makeGroup({ name: "Crew", managedBy: { kind: "people" } }, context);
+		await role(team, kim.party, "editor");
+		await store.setPrivate({ workspace: a, private: true }, context);
+		await store.setPrivate({ workspace: b, private: true }, context);
+		await store.unsetRole({ workspace: team, party: kim.party }, context);
+		await role(a, kim.party, "editor");
 		await expanded(kim.principal, team, async (held, ctx) => {
 			assert.deepEqual(stands(held.children()), ["A:present"]);
-			// A group membership: Crew is put in at B.
-			await store.putParty({ workspace: b, party: { kind: "group", group: crew }, source: BY }, context);
+			// A group membership: Crew has a row at B.
+			await role(b, { kind: "group", group: crew }, "editor");
 			await store.addToGroup({ group: crew, person: kim.id, source: BY }, context);
 			await childrenShow(held, ["A", "B"], ctx);
 			await store.removeFromGroup({ group: crew, person: kim.id, source: BY }, context);
 			await childrenShow(held, ["A"], ctx);
-			// A switch: B shows people from above again, but Kim is present nowhere above it.
-			await store.setDefaults({ workspace: b, showsPeople: true }, context);
+			// B no longer Private, but Kim is present nowhere above it.
+			await store.setPrivate({ workspace: b, private: false }, context);
 			assert.deepEqual(childNames(held.children()), ["A"]);
-			// Taken out at A: Team leaves her path; her hold of it is denied.
-			await store.removeParty({ workspace: a, party: kim.party }, context);
+			// Her row at A unset: Team leaves her path; her hold of it is denied.
+			await store.unsetRole({ workspace: a, party: kim.party }, context);
 			await until(held.ref.state, (state) => state.kind === "failed", within("Team denied", ctx));
 		});
 		// A removed workspace takes its paths with it.
-		await store.putParty({ workspace: a, party: kim.party, source: BY }, context);
+		await role(a, kim.party, "editor");
 		await expanded(kim.principal, team, async (held, ctx) => {
 			await store.removeWorkspace({ workspace: a }, context);
 			await until(held.ref.state, (state) => state.kind === "failed", within("Team denied", ctx));
@@ -1497,13 +1313,13 @@ describe("the paths to presence", () => {
 		const b = await level(team, "B");
 		const c = await level(b, "C");
 		const kim = await member("Kim", team);
-		const crew = await store.makeGroup({ name: "Crew", managedBy: { kind: "people" }, outside: false }, context);
-		await store.setDefaults({ workspace: b, showsPeople: false }, context);
+		const crew = await store.makeGroup({ name: "Crew", managedBy: { kind: "people" } }, context);
+		await store.setPrivate({ workspace: b, private: true }, context);
 		await expanded(kim.principal, team, async (held, ctx) => {
 			assert.deepEqual(childNames(held.children()), []);
-			// Kim joins Crew first; only then is Crew put in, below B: B leads toward her presence.
+			// Kim joins Crew first; only then is Crew given a row, below B: B leads toward her presence.
 			await store.addToGroup({ group: crew, person: kim.id, source: BY }, context);
-			await store.putParty({ workspace: c, party: { kind: "group", group: crew }, source: BY }, context);
+			await role(c, { kind: "group", group: crew }, "editor");
 			await until(held.ref.children, (list) => stands(list.rows).join() === "B:inert", within("B inert", ctx));
 		});
 	});
@@ -1532,11 +1348,11 @@ describe("the paths to presence", () => {
 		const kim = await member("Kim", deep);
 		await expanded(kim.principal, team, async () => {
 			const built = w.count(thingsPlugin.id("world-paths"));
-			// Someone else's put-in and a rename: her paths aren't built again.
+			// Someone else's row and a rename: her paths aren't built again.
 			const bo = await member("Bo", team);
-			await store.rename({ thing: team, name: "Crew" }, context);
+			await store.renameWorkspace({ workspace: team, name: "Crew" }, context);
 			assert.equal(w.count(thingsPlugin.id("world-paths")), built);
-			await store.putParty({ workspace: team, party: kim.party, source: BY }, context);
+			await role(team, kim.party, "editor");
 			assert.equal(w.count(thingsPlugin.id("world-paths")), built + 1);
 			assert.ok(bo);
 		});

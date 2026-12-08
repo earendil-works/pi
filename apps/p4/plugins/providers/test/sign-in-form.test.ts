@@ -16,7 +16,7 @@ const KIND = "p4.providers.anthropic";
 describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 	for (const look of LOOKS) {
 		it(`makes an Anthropic model provider with an API key; its Settings part (${look.viewport.width}px, ${look.colorScheme})`, async () => {
-			const w = await pageWorld({ ticks: ["@make:p4.providers.model-provider"], ...look });
+			const w = await pageWorld({ ...look });
 			try {
 				await w.probe("add");
 				await w.shows("[data-things-add-thing]");
@@ -45,8 +45,10 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.wait(`document.querySelector("[data-providers-prompt]").type === "text"`);
 				await w.page.browser.type(`[data-providers-prompt]`, "sk-browser");
 				await w.page.browser.click("[data-providers-submit]");
-				await w.shows("[data-things-make-go]");
-				await w.page.browser.click("[data-things-make-go]");
+				// One form, one Make: the sheet's name above the sign-in, Make once the attempt is done.
+				await w.shows("[data-things-make-name]");
+				await w.shows("[data-providers-make]:not([disabled])");
+				await w.page.browser.click("[data-providers-make]");
 				await w.page.browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
 				assert.equal(await w.page.browser.evaluate("location.href"), at, "the page never navigated");
 				const made = await w.page.browser.text("[data-added]");
@@ -67,7 +69,7 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 	}
 
 	it("lets a text question be answered blank when the flow allows it (Copilot's github.com; Astra)", async () => {
-		const w = await pageWorld({ ticks: ["@make:p4.providers.model-provider"], ...LOOKS[0]! });
+		const w = await pageWorld({ ...LOOKS[0]! });
 		try {
 			await w.probe("add");
 			await w.shows("[data-things-add-thing]");

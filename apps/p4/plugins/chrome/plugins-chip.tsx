@@ -5,7 +5,7 @@
 // person who isn't an owner never holds the object (the frame's page hold asks only for an owner).
 
 import { Chip, Link } from "@earendil-works/elanor-react";
-import { ControlPlugins, type Reference, type ViewId } from "@earendil-works/p4/v1";
+import { AdminApp, ControlPlugins, type Reference } from "@earendil-works/p4/v1";
 import {
 	ErrorIcon,
 	followLink,
@@ -41,11 +41,8 @@ export function usePluginsChip(): ChipState {
 	return chipState(marks, failures);
 }
 
-/** Super Admin's app id: its registration's (the chrome names it here, the admin plugin being no import of its). */
-const ADMIN_APP = "p4.admin.app" as ViewId;
-
 /** Super Admin's Plugins tab, in the home form (the app's id and the tab's key are Super Admin's, ERNDL-1274). */
-const PLUGINS_TAB = homePath(["plugins"], ADMIN_APP);
+const PLUGINS_TAB = homePath(["plugins"], AdminApp);
 
 /**
  * The chip, for a state that shows one: its icon and words, on a phone its icon alone; its words its accessible name

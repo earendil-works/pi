@@ -30,6 +30,7 @@ export function TeamRows({ team, path }: { readonly team: WorkspaceId; readonly 
 			{moving === undefined ? null : (
 				<MoveDialog
 					kind={moving.kind}
+					moving="workspace"
 					onClose={() => setMoving(undefined)}
 					parent={team}
 					workspace={moving.workspace}
@@ -42,7 +43,7 @@ export function TeamRows({ team, path }: { readonly team: WorkspaceId; readonly 
 	);
 }
 
-/** One row: Link there (its own hold) decides whether a workspace may be dropped on it. */
+/** One row: Move there (its own hold) decides whether a workspace may be dropped on it. */
 function TeamRow(props: {
 	readonly team: WorkspaceId;
 	readonly path: readonly WorkspaceId[];
@@ -52,7 +53,7 @@ function TeamRow(props: {
 }) {
 	const { team, path, row, drag, onMove } = props;
 	const here = useWorkspace(row.workspace);
-	const link = here.kind === "ready" && withTicks(here.ref, "link") !== undefined;
+	const move = here.kind === "ready" && withTicks(here.ref, "move") !== undefined;
 	const { t } = useMessages(messages);
 	return (
 		<span
@@ -62,7 +63,7 @@ function TeamRow(props: {
 				kind: row.kind,
 				name: row.name,
 				path: [...path, row.workspace],
-				link,
+				move,
 			})}
 		>
 			{row.name}

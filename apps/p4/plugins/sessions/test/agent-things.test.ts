@@ -1,6 +1,6 @@
 // `AgentThings` (target §9; ERNDL-1250 test 15's server side): what a session's agent party is given there, for that
-// session's worker only: each thing once with its kind, the interface it implements and how far above it is linked,
-// nearest last (by depth, then id), the session's own row left out; a withholding takes a thing away live.
+// session's worker only: each thing once with its kind, the interface it implements and how far above it lives,
+// nearest last (by depth, then id), the session's own row left out; a thing hidden there is taken away live.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -44,11 +44,15 @@ describe("AgentThings", () => {
 						[agent, "p4.sessions.agent", "", 0],
 					],
 				);
-				await s.n.tick(s.n.pi, device.thing, { kind: "agent", session }, "work", false);
+				// Hidden in the session: the device is no longer there for its agents.
+				await s.n.things.setSwitch(
+					{ workspace: session, item: { kind: "thing", thing: device.thing }, shown: false },
+					context,
+				);
 				await until(
 					given.things,
 					(things) => !things.some(({ kind }) => kind === Local.name),
-					within("the withholding", ctx),
+					within("the hiding", ctx),
 				);
 			},
 			context,

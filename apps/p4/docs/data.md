@@ -12,7 +12,7 @@ owning object fails `broken`, its data unread. For the things store that stops t
 | a table (`<plugin>Plugin.table`) | `version`; columns, key and indexes are in its fingerprint | `evolveTable(previous, (t) => …)` |
 | a `json(...)` column | its own `version` | `t.json(name, json(schema, { version, migrate }))` in `evolveTable` |
 | a document (`<plugin>Plugin.document`) | `version`; its schema is in the fingerprint | a higher `version` with `migrate(old, from)` |
-| a kind's tick rows, pending makes' input | the kind's `version` | `Prev.evolve(…)`, `accepts` for older holders |
+| pending makes' input | the kind's `version` | `Prev.evolve(…)`, `accepts` for older holders |
 | a contract (`local`, `remote`) | the wire's `version` | `evolve`: nothing stored migrates with it |
 
 An older store migrates when its object activates, one version at a time (a restored backup too:
@@ -23,12 +23,12 @@ A brand changes nothing stored: `str<ThingId>()` is `str()` in the fingerprint, 
 `tx.get`, `update`, `delete` or a cache lookup, a condition such as `eq` or `inArray`): a swapped or plain id there
 doesn't compile. Renaming a column changes the fingerprint: an `evolveTable` step.
 
-A name is stored data too: a table's or a document's name is its SQL table's, a kind's name is in its things' rows and
-its Make ticks, a mark's and a Selection's in theirs, and a plugin's declared name in the rows it made or manages
-(`madeBy`, `managedBy`). Renaming one (a new short name, or another `plugin("<name>")`) is a new table, document or
-kind: its data does not follow. Chord's name of a plugin (its folder's path) is never stored: moving a plugin's folder
-moves no data. The exceptions were two renames of every built-in name in place, each deploy starting from fresh data
-(no migrations for names): [ERNDL-1539 Names: every declared name is `<package>.<name>`, checked at
+A name is stored data too: a table's or a document's name is its SQL table's, a kind's name is in its things' rows, a
+mark's and a Selection's in theirs, and a plugin's declared name in the rows it made or manages (`madeBy`, `managedBy`).
+Renaming one (a new short name, or another `plugin("<name>")`) is a new table, document or kind: its data does not
+follow. Chord's name of a plugin (its folder's path) is never stored: moving a plugin's folder moves no data. The
+exceptions were two renames of every built-in name in place, each deploy starting from fresh data (no migrations for
+names): [ERNDL-1539 Names: every declared name is `<package>.<name>`, checked at
 registration](https://linear.app/earendil/issue/ERNDL-1539) (`notes.notes` to `@earendil-works/p4-notes.notes`) and
 [ERNDL-1542 Plain plugin names and Chord's plugin layout (several plugins per repo, shared
 package.json)](https://linear.app/earendil/issue/ERNDL-1542) (to `p4.notes.notes`; [target-api.md](target-api.md) §2
@@ -96,7 +96,7 @@ export const Prefs = notesPlugin.document("prefs", {
 /** Version 2: the text becomes a title and a body; Write is renamed Edit. */
 export const NoteKind = NoteKindV1.evolve(
 	(e) => e.state("text", obj({ title: str(), body: str() })).renameTick("write", "edit"),
-	{ defaultTicks: { everyone: ["edit"] } },
+	{ ticks: { edit: { atLeast: participant } } },
 );
 
 thingServer(host, NoteKind, {
@@ -107,13 +107,12 @@ thingServer(host, NoteKind, {
 ```
 
 - The edits are Chord's member and tick edits (design §27); the things data that changes with them goes in `data`
-  (`for`, `defaultTicks`, `makers`, `input`, `summary`).
-- Tick rows follow the history: a renamed tick reads under its new name, a split one gives each target, a removed one
-  counts for nothing. Tick edits need no mapping.
+  (`for` and `atLeast` of a tick, `make`, `input`, `summary`).
+- Nothing stored names a tick (roles are rows of rungs, target §11), so tick edits need no mapping.
 - `accepts` maps, per older version, each member changed or removed since (state and results current to old,
   arguments old to current, a removed method's `{ call }`), or `"refuse"`s that version.
-- A plain member becoming given (or the reverse), or a params change, is a new history base: tick rows written before
-  it count for nothing. Decide in version 1 what each tick gives ([plugins.md](plugins.md) §2).
+- A plain member becoming given (or the reverse), or a params change, is a new history base: holders of the old one
+  wait `contract_mismatch`. Decide in version 1 what each tick gives ([plugins.md](plugins.md) §2).
 - A new `input` must still accept pending makes' stored input (new fields optional).
 - Rules: [target-api.md](target-api.md) §4 "Older holders" and §23; Chord `design.md` §27.
 

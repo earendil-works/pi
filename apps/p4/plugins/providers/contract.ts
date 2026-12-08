@@ -10,6 +10,7 @@ import {
 	arr,
 	type Brand,
 	bool,
+	editor,
 	type IdOf,
 	type KindName,
 	lit,
@@ -27,6 +28,7 @@ import {
 	str,
 	union,
 	unknown,
+	viewer,
 	WorkspaceId,
 	whileFollowed,
 } from "@earendil-works/p4/v1";
@@ -109,10 +111,10 @@ export const RequestAuth = obj({
 export type RequestAuth = Static<typeof RequestAuth>;
 
 /**
- * A model provider (`p4.providers.model-provider`): `info` for everyone let in on it; Use, for agents,
- * gives `authorize` (one request's auth, refreshed on the server when it expired); Manage, for people, gives
- * `signInAgain` (the caller's finished sign-in replaces the credential). A new link gives the agents Use; its maker and
- * the owner hold every tick, nobody else anything.
+ * A model provider (`p4.providers.model-provider`): `info` for everyone let in on it; Read, for people (Viewer), lets
+ * them in (no member: a settings section shows the login that applies to them); Use, for agents (Viewer), gives
+ * `authorize` (one request's auth, refreshed on the server when it expired); Manage, for people (Admin's: its maker),
+ * gives Read and `signInAgain` (the caller's finished sign-in replaces the credential).
  */
 export const ModelProviderV1 = providersPlugin.interface("model-provider", {
 	version: 1,
@@ -125,10 +127,12 @@ export const ModelProviderV1 = providersPlugin.interface("model-provider", {
 		signInAgain: method(obj({ attempt: AttemptId })),
 	},
 	ticks: {
-		use: { label: messages.message("tickUse"), for: "agents", gives: ["authorize"] },
-		manage: { label: messages.message("tickManage"), for: "people", gives: ["signInAgain"] },
+		// People see a login that applies to them (its plain `info`: the account line, the models): Viewer.
+		read: { label: messages.message("tickRead"), for: "people", atLeast: viewer },
+		// Agents use a login that comes down at any rung; signing in again is its Admin's (its maker is).
+		use: { label: messages.message("tickUse"), for: "agents", gives: ["authorize"], atLeast: viewer },
+		manage: { label: messages.message("tickManage"), for: "people", gives: ["read", "signInAgain"] },
 	},
-	defaultTicks: { agents: ["use"] },
 });
 
 /** A model provider's id: a thing of any kind implementing `p4.providers.model-provider`. */
@@ -145,7 +149,8 @@ function builtInModelProvider(providerType: string) {
 	return providersPlugin.thing(providerType, {
 		implements: ModelProviderV1,
 		version: 1,
-		makers: "people",
+		// A person signs in; an agent asks.
+		make: { atLeast: editor, for: "people" },
 		// The interface's ticks only (target §7: a built-in kind adds none now).
 		ticks: {},
 		input: ModelProviderInput,

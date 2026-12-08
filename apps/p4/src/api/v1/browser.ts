@@ -1,18 +1,20 @@
 // p4's browser driver for page tests (`/v1/testing`): a headless Chromium (`CHROMIUM_BIN`; on slayer the Playwright
-// image's through `chromium-docker`) driven over the DevTools protocol, one page per browser. It opens a URL, sizes
-// the viewport (a phone with touch, or a desktop), waits for an expression, clicks and types as a person would (real
-// input events), steps through the history as the browser's buttons do, and takes screenshots. The page's console and
-// uncaught errors are kept. Browser tests run only when asked (`P4_BROWSER_TESTS=1` with `CHROMIUM_BIN`), never in a
-// plain `npm test`. Its waits have no deadline of their own (a deadline races the machine's speed, ERNDL-1412): the
-// case's timeout is the hang guard, and a case that times out names the wait it stopped in, with the page's address, its
-// console and a screenshot. A DevTools call is such a wait too (a navigation answers once the server did); a closed
-// socket fails every call waiting.
+// image's through `chromium-docker`) driven over the DevTools protocol, one per test process, each page (`Browser`) in
+// a browser context and window of its own: a page's start costs a context, not a Chromium (about 60 ms against 300 ms
+// for a Chromium's start and 100 ms to 900 ms for its stop). Outside the test runner a Chromium lives while a page of
+// it is open, so a script that closed its pages exits. It opens a URL, sizes the viewport (a phone with touch, or a
+// desktop), waits for an expression, clicks and types as a person would (real input events), steps through the history
+// as the browser's buttons do, and takes screenshots. The page's console and uncaught errors are kept. Browser tests
+// run only when asked (`P4_BROWSER_TESTS=1` with `CHROMIUM_BIN`), never in a plain `npm test`. Its waits have no
+// deadline of their own (a deadline races the machine's speed, ERNDL-1412): the case's timeout is the hang guard, and a
+// case that times out names the wait it stopped in, with the page's address, its console and a screenshot. A DevTools
+// call is such a wait too (a navigation answers once the server did); a closed socket fails every call waiting.
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, type TestContext } from "node:test";
+import { after, afterEach, type TestContext } from "node:test";
 
 /** The Chromium binary the tests use, or `undefined`. */
 export const CHROMIUM = process.env.CHROMIUM_BIN;
@@ -62,15 +64,17 @@ if (process.env.NODE_TEST_CONTEXT !== undefined) {
 	});
 }
 
-/** One headless Chromium with one page. */
+/**
+ * One page in a browser context of its own (cookies, storage, cache and permissions its own, as a fresh profile's)
+ * and a window of its own, in the test process's Chromium.
+ */
 export class Browser {
-	readonly #child: ChildProcess;
-	readonly #profile: string;
-	readonly #socket: WebSocket;
-	readonly #pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
+	/** The page's browser context (DevTools' `browserContextId`): a browser-wide call made for this page names it. */
+	readonly context: string;
+	readonly #chromium: Chromium;
+	readonly #devtools: DevTools;
 	readonly #loaded = new Set<string>();
 	#loads = 0;
-	#next = 0;
 	/** The window's own bars around the page, measured at the start: `size` adds them to the viewport. */
 	#bars = { width: 0, height: 0 };
 	/** What the page logged, and its uncaught errors, in order. */
@@ -78,117 +82,62 @@ export class Browser {
 	/** What the page logged as an error (`console.error`), and its uncaught errors, in order. */
 	readonly errors: string[] = [];
 
-	private constructor(child: ChildProcess, profile: string, socket: WebSocket) {
-		this.#child = child;
-		this.#profile = profile;
-		this.#socket = socket;
-		socket.addEventListener("message", (event) => this.#received(JSON.parse(String(event.data)) as Message));
-		// A closed socket answers nothing more: every call still waiting fails, so no test waits for it forever.
-		socket.addEventListener("close", () => {
-			for (const [id, waiting] of this.#pending) {
-				this.#pending.delete(id);
-				waiting.reject(new Error("Browser: the DevTools socket closed"));
-			}
-		});
+	private constructor(chromium: Chromium, context: string, devtools: DevTools) {
+		this.#chromium = chromium;
+		this.context = context;
+		this.#devtools = devtools;
+		devtools.onEvent((message) => this.#received(message));
 	}
 
-	/** Starts Chromium (`CHROMIUM`) with a fresh profile and attaches to its page. */
+	/**
+	 * Opens a page in a new browser context and window of the process's Chromium (`CHROMIUM`; started at the first
+	 * page, again once it ended) and attaches to it. Each page emulates focus, as a focused window's has it: some shells
+	 * have no focused window, and a page with another tab of its context in front loses it (`document.hasFocus()`, focus
+	 * events, `:focus-visible`). The page socket of a Chromium that died closes before its browser socket does, so a
+	 * start that met a dying Chromium starts once more, in the next one.
+	 */
 	static async start(): Promise<Browser> {
-		if (CHROMIUM === undefined) throw new Error("Browser: no CHROMIUM_BIN");
-		const profile = await mkdtemp(join(tmpdir(), "p4-browser-"));
-		const child = spawn(
-			CHROMIUM,
-			[
-				"--headless=new",
-				"--no-sandbox",
-				"--no-zygote",
-				"--disable-gpu",
-				"--disable-dev-shm-usage",
-				"--hide-scrollbars",
-				"--remote-debugging-address=127.0.0.1",
-				"--remote-debugging-port=0",
-				`--user-data-dir=${profile}`,
-				"about:blank",
-			],
-			{ stdio: "ignore" },
-		);
+		const chromium = await processChromium();
 		try {
-			const portFile = join(profile, "DevToolsActivePort");
-			// Chromium writes the file in two steps: the port is there once its second line is.
-			const lines = await waiting(
-				async () => `Chromium's DevTools port (${portFile})`,
-				(signal) =>
-					poll(
-						async () => (await readFile(portFile, "utf8")).split("\n"),
-						(read) => read.length > 1,
-						signal,
-					),
-			);
-			const port = lines[0];
-			const targets = (await waiting(
-				async () => `Chromium's DevTools targets (port ${port})`,
-				async (signal) => (await fetch(`http://127.0.0.1:${port}/json`, { signal })).json(),
-			)) as readonly { readonly type: string; readonly webSocketDebuggerUrl: string }[];
-			const target = targets.find(({ type }) => type === "page") ?? targets[0];
-			if (target === undefined) throw new Error("Browser: Chromium has no page");
-			const socket = new WebSocket(target.webSocketDebuggerUrl);
-			await waiting(
-				async () => "Chromium's DevTools socket",
-				(signal) =>
-					new Promise<void>((resolve, reject) => {
-						socket.addEventListener("open", () => resolve(), { once: true });
-						socket.addEventListener("error", () => reject(new Error("Browser: no DevTools socket")), {
-							once: true,
-						});
-						signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-					}),
-			);
-			const browser = new Browser(child, profile, socket);
+			return await Browser.#startIn(chromium);
+		} catch (error) {
+			if (chromium.usable) throw error;
+			return Browser.#startIn(await processChromium());
+		}
+	}
+
+	/** A page in a new browser context of `chromium`; the context disposed again when the page fails to start. */
+	static async #startIn(chromium: Chromium): Promise<Browser> {
+		const browserContextId = await chromium.context();
+		try {
+			const { targetId } = (await chromium.devtools.call("Target.createTarget", {
+				url: "about:blank",
+				browserContextId,
+				newWindow: true,
+			})) as { readonly targetId: string };
+			const devtools = await DevTools.open(`ws://127.0.0.1:${chromium.port}/devtools/page/${targetId}`);
+			const browser = new Browser(chromium, browserContextId, devtools);
 			await browser.call("Page.enable");
 			await browser.call("Runtime.enable");
 			await browser.call("Page.setLifecycleEventsEnabled", { enabled: true });
+			await browser.call("Emulation.setFocusEmulationEnabled", { enabled: true });
 			browser.#bars = await browser.evaluate<{ width: number; height: number }>(
 				"({ width: outerWidth - innerWidth, height: outerHeight - innerHeight })",
 			);
 			return browser;
 		} catch (error) {
-			await stop(child);
-			await rm(profile, { recursive: true, force: true });
+			// The start's own failure is what the caller hears; a context Chromium can't dispose went with Chromium.
+			await chromium.closed(browserContextId).catch(() => {});
 			throw error;
 		}
 	}
 
 	/**
-	 * One DevTools command, its answer. No deadline of its own (a navigation answers once the server did, which a loaded
-	 * machine makes slow): a case that times out names the call among its waits and ends it.
+	 * One DevTools command to the page, its answer. No deadline of its own (a navigation answers once the server did,
+	 * which a loaded machine makes slow): a case that times out names the call among its waits and ends it.
 	 */
 	call(method: string, params: object = {}): Promise<unknown> {
-		// A socket that is closing or closed answers nothing: fail at once.
-		if (this.#socket.readyState !== WebSocket.OPEN) {
-			return Promise.reject(new Error(`Browser: ${method}: the DevTools socket closed`));
-		}
-		const id = ++this.#next;
-		return waiting(
-			async () => `  the DevTools call ${method}`,
-			(signal) =>
-				new Promise((resolve, reject) => {
-					signal.addEventListener(
-						"abort",
-						() => {
-							this.#pending.delete(id);
-							reject(signal.reason);
-						},
-						{ once: true },
-					);
-					this.#pending.set(id, { resolve, reject });
-					try {
-						this.#socket.send(JSON.stringify({ id, method, params }));
-					} catch (error) {
-						this.#pending.get(id)?.reject(error as Error);
-						this.#pending.delete(id);
-					}
-				}),
-		);
+		return this.#devtools.call(method, params);
 	}
 
 	/**
@@ -398,12 +347,13 @@ export class Browser {
 		await writeFile(path, Buffer.from(data, "base64"));
 	}
 
-	/** Closes Chromium (stopped by signals if it doesn't close) and removes its profile. */
+	/**
+	 * Closes the page and its browser context (its window, cookies and storage go with it); the process's Chromium stays
+	 * for the next page.
+	 */
 	async close(): Promise<void> {
-		await this.call("Browser.close").catch(() => {});
-		this.#socket.close();
-		await stop(this.#child);
-		await rm(this.#profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+		this.#devtools.close();
+		await this.#chromium.closed(this.context);
 	}
 
 	/** Shows the history entry `delta` away from the current one, if there is one. */
@@ -423,7 +373,7 @@ export class Browser {
 		await this.call("Input.dispatchKeyEvent", { type: "keyUp", ...key });
 	}
 
-	/** A DevTools message: an answer to a command, or an event. */
+	/** A DevTools event of the page. */
 	#received(message: Message): void {
 		if (message.method === "Page.lifecycleEvent" && message.params?.name === "DOMContentLoaded") {
 			this.#loads += 1;
@@ -439,12 +389,251 @@ export class Browser {
 			this.console.push(text);
 			this.errors.push(text);
 		}
-		if (message.id === undefined) return;
+	}
+}
+
+/**
+ * One DevTools socket: commands answered by their ids, events to one listener; a closed socket fails every call
+ * waiting.
+ */
+class DevTools {
+	readonly #socket: WebSocket;
+	readonly #pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
+	#next = 0;
+	#listener: (message: Message) => void = () => {};
+
+	private constructor(socket: WebSocket) {
+		this.#socket = socket;
+		socket.addEventListener("message", (event) => this.#received(JSON.parse(String(event.data)) as Message));
+		// A closed socket answers nothing more: every call still waiting fails, so no test waits for it forever.
+		socket.addEventListener("close", () => {
+			for (const [id, waiting] of this.#pending) {
+				this.#pending.delete(id);
+				waiting.reject(new Error("Browser: the DevTools socket closed"));
+			}
+		});
+	}
+
+	/** Connects to the DevTools socket at `url`, once it is open. */
+	static async open(url: string): Promise<DevTools> {
+		const socket = new WebSocket(url);
+		await waiting(
+			async () => `Chromium's DevTools socket (${url})`,
+			(signal) =>
+				new Promise<void>((resolve, reject) => {
+					socket.addEventListener("open", () => resolve(), { once: true });
+					socket.addEventListener("error", () => reject(new Error("Browser: no DevTools socket")), { once: true });
+					signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+				}),
+		);
+		return new DevTools(socket);
+	}
+
+	/** Whether the socket still answers. */
+	get open(): boolean {
+		return this.#socket.readyState === WebSocket.OPEN;
+	}
+
+	/** Tells `listener` every event the socket sends (one listener: the page's). */
+	onEvent(listener: (message: Message) => void): void {
+		this.#listener = listener;
+	}
+
+	/** Tells `ended` once the socket closed. */
+	onClose(ended: () => void): void {
+		this.#socket.addEventListener("close", ended, { once: true });
+	}
+
+	/** One command, its answer; a wait of the case (no deadline of its own). */
+	call(method: string, params: object): Promise<unknown> {
+		// A socket that is closing or closed answers nothing: fail at once.
+		if (!this.open) return Promise.reject(new Error(`Browser: ${method}: the DevTools socket closed`));
+		const id = ++this.#next;
+		return waiting(
+			async () => `  the DevTools call ${method}`,
+			(signal) =>
+				new Promise((resolve, reject) => {
+					signal.addEventListener(
+						"abort",
+						() => {
+							this.#pending.delete(id);
+							reject(signal.reason);
+						},
+						{ once: true },
+					);
+					this.#pending.set(id, { resolve, reject });
+					try {
+						this.#socket.send(JSON.stringify({ id, method, params }));
+					} catch (error) {
+						this.#pending.get(id)?.reject(error as Error);
+						this.#pending.delete(id);
+					}
+				}),
+		);
+	}
+
+	/** Closes the socket: the calls still waiting fail. */
+	close(): void {
+		this.#socket.close();
+	}
+
+	/** An answer to a command, or an event. */
+	#received(message: Message): void {
+		if (message.id === undefined) {
+			this.#listener(message);
+			return;
+		}
 		const waiting = this.#pending.get(message.id);
 		this.#pending.delete(message.id);
 		if (message.error !== undefined) waiting?.reject(new Error(`DevTools: ${message.error.message}`));
 		else waiting?.resolve(message.result);
 	}
+}
+
+/**
+ * The test process's Chromium: one process for every page of the process, each page in a browser context of its own.
+ * Under the test runner it lives until the file's tests end (the runner's last hook below closes it); outside the
+ * runner until its last page closed, so a script that closed its pages exits. A process that dies without either (a
+ * SIGKILL) leaves its profile (`p4-browser-*`) in the temporary directory: no hook of its own runs then, and
+ * `CHROMIUM_BIN`'s watchdog stops Chromium itself.
+ */
+class Chromium {
+	readonly devtools: DevTools;
+	/** Its DevTools port: a page's own socket is on it. */
+	readonly port: string;
+	/** How many pages are open in it (their contexts not disposed yet). */
+	#pages = 0;
+	readonly #child: ChildProcess;
+	readonly #profile: string;
+	/** Its close, once begun: when the file's tests end, its last page closed outside the runner, or it died. */
+	#closing: Promise<void> | undefined;
+
+	private constructor(devtools: DevTools, port: string, child: ChildProcess, profile: string) {
+		this.devtools = devtools;
+		this.port = port;
+		this.#child = child;
+		this.#profile = profile;
+		running.add(this);
+		// Gone by itself (a crash, a kill): its process is waited for and its profile removed all the same.
+		devtools.onClose(() => void this.close());
+	}
+
+	/** Starts Chromium (`CHROMIUM`) on a profile of its own and attaches to the browser. */
+	static async start(): Promise<Chromium> {
+		if (CHROMIUM === undefined) throw new Error("Browser: no CHROMIUM_BIN");
+		const profile = await mkdtemp(join(tmpdir(), "p4-browser-"));
+		const child = spawn(
+			CHROMIUM,
+			[
+				"--headless=new",
+				"--no-sandbox",
+				"--no-zygote",
+				"--disable-gpu",
+				"--disable-dev-shm-usage",
+				"--hide-scrollbars",
+				"--remote-debugging-address=127.0.0.1",
+				"--remote-debugging-port=0",
+				`--user-data-dir=${profile}`,
+				"about:blank",
+			],
+			{ stdio: "ignore" },
+		);
+		const kill = () => child.kill("SIGTERM");
+		process.once("exit", kill);
+		child.once("exit", () => process.removeListener("exit", kill));
+		try {
+			const portFile = join(profile, "DevToolsActivePort");
+			// Chromium writes the file in two steps: its port, then the browser's socket path; the poll waits for both.
+			const lines = await waiting(
+				async () => `Chromium's DevTools port (${portFile})`,
+				(signal) =>
+					poll(
+						async () => (await readFile(portFile, "utf8")).split("\n"),
+						(read) => read.length > 1,
+						signal,
+					),
+			);
+			const port = lines[0]!;
+			const devtools = await DevTools.open(`ws://127.0.0.1:${port}${lines[1]}`);
+			return new Chromium(devtools, port, child, profile);
+		} catch (error) {
+			await stop(child);
+			await rm(profile, { recursive: true, force: true });
+			throw error;
+		}
+	}
+
+	/** A new browser context for a page; counted until `closed` disposes it. */
+	async context(): Promise<string> {
+		const { browserContextId } = (await this.devtools.call("Target.createBrowserContext", {})) as {
+			readonly browserContextId: string;
+		};
+		this.#pages++;
+		return browserContextId;
+	}
+
+	/** Whether a page can start in it: its socket answers and its close has not begun. */
+	get usable(): boolean {
+		return this.devtools.open && this.#closing === undefined;
+	}
+
+	/**
+	 * Disposes a page's browser context (its targets, cookies and storage go with it); outside the test runner, its last
+	 * page's close closes Chromium. A Chromium that died took the context with it: nothing is left to dispose.
+	 */
+	async closed(context: string): Promise<void> {
+		this.#pages--;
+		if (this.devtools.open) await this.devtools.call("Target.disposeBrowserContext", { browserContextId: context });
+		if (this.#pages === 0 && process.env.NODE_TEST_CONTEXT === undefined) await this.close();
+	}
+
+	/**
+	 * Closes Chromium and removes its profile; once, however often asked. Its process's stop (signals after a grace) is
+	 * armed with the close it asks for, so a Chromium that never answers it still ends.
+	 */
+	close(): Promise<void> {
+		this.#closing ??= (async () => {
+			const stopped = stop(this.#child);
+			// The answer is not waited for: the process's exit is (a dead socket fails the call at once).
+			if (this.devtools.open) this.devtools.call("Browser.close", {}).catch(() => {});
+			await stopped;
+			this.devtools.close();
+			await rm(this.#profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+			running.delete(this);
+		})();
+		return this.#closing;
+	}
+}
+
+// One Chromium per test process: the process's state, never reloaded (the driver is no plugin), so these two are
+// module-level by design.
+
+/** Every Chromium of the process not closed yet (the current one, and one that died while its close runs). */
+const running = new Set<Chromium>();
+
+/** The process's Chromium, while one is starting or running; `undefined` before the first page. */
+let chromium: Promise<Chromium> | undefined;
+
+/**
+ * The process's Chromium: the running one, or a new one (the first page's, or the next once it ended, crashed or was
+ * killed, or once its close began). A failed start is forgotten: the next page tries again.
+ */
+async function processChromium(): Promise<Chromium> {
+	chromium ??= Chromium.start();
+	const started = chromium;
+	const current = await started.catch((error: unknown) => {
+		if (chromium === started) chromium = undefined;
+		throw error;
+	});
+	if (current.usable) return current;
+	if (chromium === started) chromium = undefined;
+	return processChromium();
+}
+
+// Under the test runner: the file's Chromium closes when its tests end (the root's last hook), its profile removed, and
+// the close of one that died meanwhile ends first.
+if (process.env.NODE_TEST_CONTEXT !== undefined) {
+	after(() => Promise.all([...running].map((each) => each.close())));
 }
 
 /** How many moves a drag or a swipe makes on its way. */

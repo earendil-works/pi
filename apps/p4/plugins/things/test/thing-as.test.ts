@@ -50,7 +50,6 @@ import { reportOnce } from "../thing-as-page.ts";
 import { thingInterface } from "../thing-interface.ts";
 import type { ThingPage } from "../thing-page.ts";
 import { thingServer } from "../thing-server.ts";
-import { Workspace } from "../workspace.ts";
 import { type World, world } from "./world.ts";
 
 const testNames = plugin("test");
@@ -58,17 +57,16 @@ const testNames = plugin("test");
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
-/** The interface: a status (Use), `ping` (Work, for agents), and Watch (for people, giving nothing, not by default). */
+/** The interface: a status (Use, Viewer), `ping` (Work, for agents), and Watch (for people, giving nothing, Admin's). */
 const Probe1 = testNames.interface("probe", {
 	version: 1,
 	state: { status: oneOf("ready", "unavailable") },
 	methods: { ping: method(undefined, str()) },
 	ticks: {
-		use: { label: label("use"), for: "people" },
+		use: { label: label("use"), for: "people", atLeast: "viewer" },
 		watch: { label: label("watch"), for: "people" },
-		work: { label: label("work"), for: "agents", gives: ["ping"] },
+		work: { label: label("work"), for: "agents", gives: ["ping"], atLeast: "viewer" },
 	},
-	defaultTicks: { everyone: ["use"], agents: ["work"] },
 });
 /** Its next version: the status an object. */
 const Probe2 = evolveInterface(Probe1, (e) => e.state("status", oneOf("ok", "down")), {
@@ -79,7 +77,7 @@ const Probe2 = evolveInterface(Probe1, (e) => e.state("status", oneOf("ok", "dow
 const BoxV1 = testNames.thing("box", {
 	implements: Probe1,
 	version: 1,
-	makers: "anyone",
+	make: { atLeast: "editor" },
 	ticks: { edit: { label: label("edit"), for: "people", gives: ["use"] } },
 });
 const BoxV2 = BoxV1.evolve((e) => e, { implements: Probe2 });
@@ -162,7 +160,7 @@ describe("a thing held as an interface", () => {
 	});
 
 	it("holds an older consumer's own version of a kind whose history starts at 2: it reads the mapped value (Astra)", async (t) => {
-		const K2 = testNames.thing("box", { version: 2, implements: Probe1, makers: "anyone", ticks: {} });
+		const K2 = testNames.thing("box", { version: 2, implements: Probe1, make: { atLeast: "editor" }, ticks: {} });
 		const K3 = K2.evolve((e) => e, { implements: Probe2 });
 		const box = defineFacet((host) =>
 			thingServer(host, K3, { implement: () => ({ status: constant("ok" as const), ping: async () => "" }) }),
@@ -269,7 +267,6 @@ describe("a thing held as an interface", () => {
 				use: { label: label("use"), for: "all" },
 				work: { label: label("work"), for: "agents", gives: ["ping"] },
 			},
-			defaultTicks: { everyone: ["use"], agents: ["work"] },
 		});
 		assert.equal(Copy.identity.version, Probe1.identity.version);
 		assert.notEqual(Copy.identity.fingerprint, Probe1.identity.fingerprint);
@@ -305,30 +302,6 @@ describe("against the owner's history", () => {
 		);
 		assert.deepEqual([view.kinds.value["test.box"]?.implements, answer?.implements], ["", ""]);
 		view.release();
-	});
-
-	it("offers a contradicted kind through no Make of its interface, as the kinds' view lists it (Astra)", async (t) => {
-		const { pi, store } = await boxes(t, Probe1, boxPlugin(BoxV1));
-		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
-		const party = { kind: "person" as const, person: ada };
-		await store.putParty({ workspace: pi, party, source: BY }, context);
-		await store.setTicks(
-			{ source: BY, ticks: [{ workspace: pi, thing: pi, party, tick: "@make:test.probe", gives: true }] },
-			context,
-		);
-		const makes = () =>
-			w!.host.root(async (ctx) => (await ctx.get(Workspace, { workspace: pi })).makes!.value, context, {
-				principal: { kind: "person", person: ada, name: "Ada" },
-			});
-		assert.deepEqual(await makes(), ["test.box"]);
-		await w!.reload("test-probe", context, ownerOf(OtherOwner));
-		const view = await w!.host.get(ThingKindsView, {}, context);
-		await eventually(
-			() => view.kinds.value["test.box"]?.implements,
-			(face) => face === "",
-		);
-		view.release();
-		assert.deepEqual(await makes(), []);
 	});
 });
 
@@ -433,7 +406,7 @@ describe("the page's binding (pure)", () => {
 	/** A build of `test.box` to its version 4, alike in every build (v2 implements `Probe2`). */
 	const fourth = () =>
 		testNames
-			.thing("box", { implements: Probe1, version: 1, makers: "anyone", ticks: {} })
+			.thing("box", { implements: Probe1, version: 1, make: { atLeast: "editor" }, ticks: {} })
 			.evolve((e) => e, { implements: Probe2 })
 			.evolve((e) => e.addState("label", str()))
 			.evolve((e) => e.addState("size", str()));
@@ -484,7 +457,7 @@ describe("the page's binding (pure)", () => {
 			"p4.things.interface-version",
 		);
 		// Another kind's data changed: the same handle, so the page's hold (keyed by contract and params) stays.
-		const Lamp = testNames.thing("lamp", { version: 1, makers: "anyone", ticks: {} });
+		const Lamp = testNames.thing("lamp", { version: 1, make: { atLeast: "editor" }, ticks: {} });
 		const later = pageBinding(Probe2.identity, ids.kind("test.box"), chain, advertised(BoxV2.info, Lamp.info));
 		assert.equal(handle(later), handle(first));
 	});
@@ -595,8 +568,11 @@ describe("withTicks on a thing held as an interface", () => {
 	it("refuses a tick not granted, also one that gives no member", async (t) => {
 		const { pi, thing, hold, store } = await boxes(t, Probe2);
 		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
-		await store.putParty({ workspace: pi, party: { kind: "person", person: ada }, source: BY }, context);
-		// A person given Use by default: neither Watch (giving nothing) nor Work is hers.
+		await store.setRole(
+			{ workspace: pi, party: { kind: "person", person: ada }, role: "editor", source: BY, by: BY },
+			context,
+		);
+		// An Editor has Use (Viewer): neither Watch (giving nothing, Admin's) nor Work (for agents) is hers.
 		const hers = await hold(
 			(ref) => [withTicks(ref, "use") !== undefined, withTicks(ref, "watch"), withTicks(ref, "work")],
 			{ kind: "person", person: ada, name: "Ada" },
@@ -612,25 +588,33 @@ describe("withTicks on a thing held as an interface", () => {
 			version: 1,
 			methods: { ping: method(undefined, str()) },
 			ticks: {
-				use: { label: label("use"), for: "people", gives: ["ping"] },
+				use: { label: label("use"), for: "people", gives: ["ping"], atLeast: "viewer" },
 				watch: { label: label("watch"), for: "people" },
 			},
-			defaultTicks: { everyone: ["use"] },
 		});
 		const Moving2 = evolveInterface(Moving1, (e) =>
 			e.changeTick("use", { gives: [] }).changeTick("watch", { gives: ["ping"] }),
 		);
-		const K1 = testNames.thing("box", { version: 1, implements: Moving1, ticks: {}, makers: "people" });
+		const K1 = testNames.thing("box", {
+			version: 1,
+			implements: Moving1,
+			ticks: {},
+			make: { atLeast: "editor", for: "people" },
+		});
 		const K2 = K1.evolve((e) => e, { implements: Moving2 });
 		const box = defineFacet((host) => thingServer(host, K2, { implement: () => ({ ping: async () => "pong" }) }));
 		const { pi, hold, store } = await boxes(t, Moving1, box, false);
 		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
-		await store.putParty({ workspace: pi, party: { kind: "person", person: ada }, source: BY }, context);
+		await store.setRole(
+			{ workspace: pi, party: { kind: "person", person: ada }, role: "editor", source: BY, by: BY },
+			context,
+		);
 		const seen = await hold((ref) => [ref.ping === undefined, withTicks(ref, "use") === undefined], {
 			kind: "person",
 			person: ada,
 			name: "Ada",
 		});
+		// Use granted (an Editor's), Watch not (Admin's): no `ping`, and Use gives no member at v1 for this holder.
 		assert.deepEqual(seen, [true, true]);
 	});
 });

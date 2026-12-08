@@ -1,8 +1,8 @@
-// The things plugin's tests' kinds: a board with the prototype's four ticks (read, write, draw, moderate: for everyone,
-// so any grant the random tests write is accepted), a tick only for agents (`bash`) and one only for people (`look`),
-// served with `thingServer` (the members as the ticks give them; hooks that record what they were called with); and
-// the workspace tests' kinds: a leaf workspace kind (a session's shape), one made only in a plain workspace, a kind
-// only people make (a login), and one that stacks `nearest` (session defaults).
+// The things plugin's tests' kinds: a board with the prototype's four ticks, one per rung (read Viewer, write
+// Participant, draw Editor, moderate Admin), a tick only for agents (`bash`, Participant) and one only for people
+// (`look`, Viewer), served with `thingServer` (the members as the ticks give them; hooks that record what they were
+// called with); and the workspace tests' kinds: a leaf workspace kind (a session's shape), a plain one, a kind only
+// people make (a login), and an `override` kind (session defaults).
 
 import {
 	bool,
@@ -21,8 +21,9 @@ import {
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { WorkspaceMade, WorkspaceThing } from "../hooks.ts";
 import type { ThingKind } from "../kind.ts";
-import { catalogOf, MAKE_ANY } from "../makes.ts";
+import { catalogOf } from "../makes.ts";
 import type { Requirement } from "../requires.ts";
+import { admin, editor, participant, viewer } from "../rungs.ts";
 import { thingServer, workspaceServer } from "../thing-server.ts";
 
 const testNames = plugin("test");
@@ -47,8 +48,8 @@ const label = (key: string) => ({ namespace: "test", key, params: [] });
  */
 export const Board = testNames.thing("board", {
 	version: 1,
-	views: ["test.board", "test.board.full"],
-	makers: "anyone",
+	views: [ids.view("test.board"), ids.view("test.board.full")],
+	make: { atLeast: editor },
 	state: { title: str(), notes: obj({ text: str() }) },
 	methods: {
 		doRead: method(undefined, str()),
@@ -59,18 +60,17 @@ export const Board = testNames.thing("board", {
 		doLook: method(),
 	},
 	ticks: {
-		read: { label: label("read"), gives: ["doRead"] },
+		read: { label: label("read"), gives: ["doRead"], atLeast: viewer },
 		// An editing tick gives the reading one (things-decisions 190): every answer carries it.
-		write: { label: label("write"), gives: ["doWrite", "read"] },
-		draw: { label: label("draw"), gives: ["doDraw"] },
-		moderate: { label: label("moderate"), gives: ["doModerate", "notes"] },
-		bash: { label: label("bash"), for: "agents", gives: ["doBash"] },
-		look: { label: label("look"), for: "people", gives: ["doLook"] },
+		write: { label: label("write"), gives: ["doWrite", "read"], atLeast: participant },
+		draw: { label: label("draw"), gives: ["doDraw"], atLeast: editor },
+		moderate: { label: label("moderate"), gives: ["doModerate", "notes"], atLeast: admin },
+		bash: { label: label("bash"), for: "agents", gives: ["doBash"], atLeast: participant },
+		look: { label: label("look"), for: "people", gives: ["doLook"], atLeast: viewer },
 	},
-	defaultTicks: { everyone: ["read"], agents: ["read"], guests: ["read"] },
 });
 
-/** The board's declared plugin name (its kind `test.board`'s): the source of its default ticks and of what it makes. */
+/** The board's declared plugin name (its kind `test.board`'s): the source of what it makes. */
 export const BOARD_PLUGIN = ids.plugin("test");
 
 /** The board's plugin as the test host knows it (Chord's name of a plugin): what a reload names. */
@@ -129,15 +129,14 @@ export const LEAF = { made: [] as string[], gone: [] as string[], goneFails: 0 }
 /** A leaf workspace kind, a session's shape: it holds things and people, never workspaces. */
 export const TestLeaf = testNames.workspace("leaf", {
 	leaf: true,
-	makers: "anyone",
+	make: { atLeast: editor },
 	input: obj({}),
 });
 
-/** A workspace kind made only in a plain workspace (`madeIn`), by anyone. */
+/** A workspace kind holding workspaces, made by an Editor (people and agents). */
 export const TestArea = testNames.workspace("area", {
 	leaf: false,
-	makers: "anyone",
-	madeIn: [ids.kind("p4.things.plain")],
+	make: { atLeast: editor },
 	input: obj({}),
 });
 
@@ -160,58 +159,80 @@ export const MADE = {
 };
 
 /**
- * A session's shape (target §9): a leaf whose named agent party is put in at the make (`agent`), whose agents may make
- * anything there by default; its `making` answers its switches and view (no fixed things: `FIXED_FACET`'s kinds).
+ * A session's shape (target §9): a leaf whose own agents get Editor there at the make (`agent`); its `making` answers
+ * its switches and what it opens with (no fixed things: `FIXED_FACET`'s kinds).
  */
 export const TestSession = testNames.workspace("session", {
 	leaf: true,
 	agent: true,
-	makers: "anyone",
+	make: { atLeast: editor },
 	input: obj({ shared: opt(bool()) }),
-	defaultTicks: { agents: [MAKE_ANY] },
 });
 
-/** A kind whose `making` may wait and whose `made` may fail (a seed's shape): Use, for everyone and the agents. */
+/** A kind whose `making` may wait and whose `made` may fail (a seed's shape): Use, at Viewer. */
 export const Seeded = testNames.thing("seeded", {
 	version: 1,
-	makers: "anyone",
-	ticks: { use: { label: label("use") } },
-	defaultTicks: { everyone: ["use"], agents: ["use"] },
+	make: { atLeast: editor },
+	ticks: { use: { label: label("use"), atLeast: viewer } },
 	input: obj({ text: opt(str()) }),
 });
 
-/** A kind only people make (a login): Use, for agents. */
+/** A kind only people make (a login): Use, for agents, at Participant. */
 export const Login = testNames.thing("login", {
 	version: 1,
-	makers: "people",
-	ticks: { use: { label: label("use"), for: "agents" } },
-	defaultTicks: { agents: ["use"] },
+	make: { atLeast: editor, for: "people" },
+	ticks: { use: { label: label("use"), for: "agents", atLeast: participant } },
 });
 
-/** A kind that stacks `nearest` (session defaults, decision 75): Use. */
+/**
+ * An `override` kind (session defaults, decision 75): Use at Viewer; made by a person at Editor, by an agent at Admin
+ * (configuring is people's Editor and agents' Admin, as Defaults' make).
+ */
 export const Defaults = testNames.thing("defaults", {
 	version: 1,
-	makers: "anyone",
-	stacking: "nearest",
-	ticks: { use: { label: label("use") } },
-	defaultTicks: { everyone: ["use"], agents: ["use"] },
+	make: { atLeast: { people: editor, agents: admin } },
+	override: true,
+	ticks: { use: { label: label("use"), atLeast: viewer } },
+});
+
+/**
+ * A kind one per place, stacking (instructions' shape): every one on the path applies, a place holds at most one; made
+ * as Defaults is.
+ */
+export const Guide = testNames.thing("guide", {
+	version: 1,
+	make: { atLeast: { people: editor, agents: admin } },
+	onePerPlace: true,
+	ticks: { use: { label: label("use"), atLeast: viewer } },
 });
 
 /** A kind with no people tick (coding tools): nobody is let in on it as a person, the owner included. */
 export const Tools = testNames.thing("tools", {
 	version: 1,
-	ticks: { run: { label: label("run"), for: "agents" } },
-	defaultTicks: { agents: ["run"] },
+	ticks: { run: { label: label("run"), for: "agents", atLeast: participant } },
 });
 
-/** A kind whose tick gives another tick (Chord's ticks giving ticks): Moderate gives Publish. No default ticks. */
+/**
+ * An `override` kind with no people tick (coding tools' shape): agents use it; a person manages it only by Share (Admin
+ * at its place): Hide refuses an override thing.
+ */
+export const Kit = testNames.thing("kit", {
+	version: 1,
+	override: true,
+	ticks: { run: { label: label("run"), for: "agents", atLeast: participant } },
+});
+
+/** A kind with no tick at all (the file vault's shape): nothing to open or govern, listed to nobody. */
+export const Sealed = testNames.thing("sealed", { version: 1, ticks: {} });
+
+/** A kind whose tick gives another tick (Chord's ticks giving ticks): Moderate (Admin) gives Publish (Editor). */
 export const Chained = testNames.thing("chained", {
 	version: 1,
-	makers: "anyone",
+	make: { atLeast: editor },
 	methods: { doPublish: method() },
 	ticks: {
-		publish: { label: label("publish"), gives: ["doPublish"] },
-		moderate: { label: label("moderate"), gives: ["publish"] },
+		publish: { label: label("publish"), gives: ["doPublish"], atLeast: editor },
+		moderate: { label: label("moderate"), gives: ["publish"], atLeast: admin },
 	},
 });
 
@@ -226,7 +247,7 @@ export const SPACES_PLUGIN = "p4-test-spaces";
 
 /**
  * The workspace tests' kinds served: the leaf workspace kind with hooks that record, the area, the session-shaped one
- * (unless `session` is false: as after its removal), the seeded kind, the login, the defaults, the tools.
+ * (unless `session` is false: as after its removal), the seeded kind, the login, the defaults, the tools, the kit, the sealed kind.
  */
 export function spacesFacetOf({ session }: { readonly session: boolean }) {
 	return defineFacet((host) => {
@@ -246,7 +267,7 @@ export function spacesFacetOf({ session }: { readonly session: boolean }) {
 				making: async ({ workspace }) => {
 					MADE.making.push(workspace);
 					await MADE.gate;
-					return { showsThings: false, view: ids.view("test.view") };
+					return { showsThings: false, opensWith: { kind: "view", view: ids.view("test.view") } };
 				},
 				deleted: async (workspace) => void MADE.deleted.push(workspace),
 			});
@@ -271,7 +292,10 @@ export function spacesFacetOf({ session }: { readonly session: boolean }) {
 		});
 		thingServer(host, Login, { implement: () => ({}) });
 		thingServer(host, Defaults, { implement: () => ({}) });
+		thingServer(host, Guide, { implement: () => ({}) });
 		thingServer(host, Tools, { implement: () => ({}) });
+		thingServer(host, Kit, { implement: () => ({}) });
+		thingServer(host, Sealed, { implement: () => ({}) });
 	});
 }
 
@@ -282,7 +306,7 @@ export const spacesFacet = spacesFacetOf({ session: true });
 export const SPACES: PluginFacet<P4Principal> = { name: SPACES_PLUGIN, facet: spacesFacet };
 
 /** No kinds and no workspace kinds: the make catalog of an index tested without kinds' data (`makes` empty). */
-export const NO_CATALOG = () => catalogOf(new Map(), new Map(), new Map());
+export const NO_CATALOG = () => catalogOf(new Map(), new Map());
 
 /**
  * What the fixed things' fixtures record and how a test steers them (`FIXED_FACET`): each hook's calls (`making` and
@@ -317,39 +341,34 @@ export function resetFixed(): void {
 	FIXED.studioMadeGate = undefined;
 }
 
-/** A fixed thing's kind, only a plugin makes it (an agent thing's shape): Use, for everyone and the agents. */
+/** A fixed thing's kind, only a plugin makes it (no `make`: an agent thing's shape): Use, at Viewer. */
 export const Fixture = testNames.thing("fixture", {
 	version: 1,
-	makers: "plugin",
-	ticks: { use: { label: label("use") } },
-	defaultTicks: { everyone: ["use"], agents: ["use"] },
+	ticks: { use: { label: label("use"), atLeast: viewer } },
 	input: obj({ text: opt(str()) }),
 });
 
-/** A second fixed thing's kind, without hooks: Use, for everyone. */
+/** A second fixed thing's kind, without hooks, only a plugin makes it: Use, at Viewer. */
 export const Badge = testNames.thing("badge", {
 	version: 1,
-	makers: "plugin",
-	ticks: { use: { label: label("use") } },
-	defaultTicks: { everyone: ["use"] },
+	ticks: { use: { label: label("use"), atLeast: viewer } },
 });
 
 /**
- * A session's shape with its agent-shaped fixed thing (target §8, §9): a leaf with its named agent party; `shared:
- * false` makes it privately (people from above hidden, Everyone's defaults left out, its fixture's too).
+ * A session's shape with its agent-shaped fixed thing (target §8, §9): a leaf whose own agents get Editor there;
+ * `shared: false` makes it Private (rows from above stop there, but Admin's).
  */
 export const TestRoom = testNames.workspace("room", {
 	leaf: true,
 	agent: true,
-	makers: "anyone",
+	make: { atLeast: editor },
 	input: obj({ shared: opt(bool()) }),
-	defaultTicks: { everyone: ["link"], agents: [MAKE_ANY] },
 });
 
 /** A workspace that holds workspaces, made with a fixed board-shaped fixture (a team's or Coding's shape). */
 export const TestCrew = testNames.workspace("crew", {
 	leaf: false,
-	makers: "people",
+	make: { atLeast: editor, for: "people" },
 	input: obj({}),
 });
 
@@ -359,7 +378,7 @@ export const TestCrew = testNames.workspace("crew", {
  */
 export const TestStudio = testNames.workspace("studio", {
 	leaf: false,
-	makers: "people",
+	make: { atLeast: editor, for: "people" },
 	input: obj({}),
 });
 
@@ -374,17 +393,9 @@ export const fixedFacet = defineFacet((host) => {
 			await FIXED.gate;
 			const shared = input.shared ?? true;
 			return {
-				...(shared ? {} : { showsPeople: false, without: { everyone: "all" as const } }),
+				...(shared ? {} : { private: true }),
 				requires: FIXED.requires,
-				things: FIXED.things ?? [
-					{
-						kind: Fixture,
-						name: "Agent",
-						input: { text: "a" },
-						fixed: true,
-						...(shared ? {} : { without: { everyone: "all" } }),
-					},
-				],
+				things: FIXED.things ?? [{ kind: Fixture, name: "Agent", input: { text: "a" }, fixed: true }],
 			};
 		},
 		deleted: async (workspace) => void FIXED.deleted.push(workspace),

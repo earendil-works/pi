@@ -20,7 +20,7 @@ describe("ThingPart's part, typed", () => {
 		const parts: ThingPartProps<typeof NotesKind>["part"][] = ["Settings", notesPlugin.view("notes")];
 		// @ts-expect-error a view notes doesn't declare
 		const other: ThingPartProps<typeof NotesKind>["part"] = "notes.other";
-		const untyped: ThingPartProps["part"] = "any.view";
+		const untyped: ThingPartProps["part"] = ids.view("any.view");
 		assert.deepEqual([parts.length, other, untyped], [2, "notes.other", "any.view"]);
 	});
 });
@@ -50,14 +50,17 @@ describe("a kind's parts on the page", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(shown);
 			await part(plans, "notes.other");
 			assert.equal(await browser.evaluate(shown), false, "a part the kind doesn't have");
-			// A notebook only the owner is let in on: Link gives Anna its bare row, which has no part.
-			const ledger = await w.thing("Ledger", { without: { everyone: "all" } });
-			await w.tick(w.team, "link");
+			// A notebook Anna isn't let in on (her own None row on it): Move gives her its bare row, which has no part.
+			const ledger = await w.thing("Ledger");
+			await w.role(w.party, "none", { thing: ledger });
 			await w.probe("locate", { t: ledger });
 			await browser.wait(`document.querySelector("[data-answer]")?.textContent.includes('"letIn":false')`);
 			await part(ledger, "Settings");
 			assert.equal(await browser.evaluate(shown), false, "a bare row has no part");
 			await w.probe("make", { kind: ids.kind("p4-test-lists-probe.poster") });
+			// The make form renders the sheet's name field first and its submit labelled as given.
+			await browser.wait(`document.querySelector("[data-make] [data-make-name]") !== null`);
+			assert.equal(await browser.evaluate(`document.querySelector("[data-poster-make]").textContent`), "Make");
 			await browser.click("[data-poster-make]");
 			await browser.wait(`document.querySelector("[data-ready]").textContent === '{"title":"made"}'`);
 			await w.probe("make", { kind: ids.kind("p4.notes.notes") });

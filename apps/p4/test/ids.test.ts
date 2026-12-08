@@ -24,14 +24,14 @@ import {
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { useThing } from "@earendil-works/p4/v1/web";
-import { type AgentMade, type HarnessSession, makeAsAgent } from "@earendil-works/p4/v1/worker";
+import type { HeldThing } from "@earendil-works/p4/v1/worker";
 import type { EntryId } from "@earendil-works/pi-durable";
 
 const testNames = plugin("test");
 
 const Gauge = testNames.interface("gauge", { version: 1, methods: { read: method(undefined, str()) }, ticks: {} });
-const Meter = testNames.thing("meter", { version: 1, implements: Gauge, makers: "anyone", ticks: {} });
-const Note = testNames.thing("note", { version: 1, makers: "anyone", ticks: {} });
+const Meter = testNames.thing("meter", { version: 1, implements: Gauge, make: { atLeast: "editor" }, ticks: {} });
+const Note = testNames.thing("note", { version: 1, make: { atLeast: "editor" }, ticks: {} });
 
 /** Takes a thing of `Gauge` (any kind implementing it). */
 const readGauge = (thing: IdOf<typeof Gauge>) => thing;
@@ -86,39 +86,30 @@ describe("typed ids", () => {
 		assert.equal(typeof check, "function");
 	});
 
-	it("a worker's held things and an agent's make of a union of kinds are either kind's (type checks; never run)", () => {
-		const check = async (
-			pick: typeof Meter | typeof Note,
-			session: HarnessSession,
-			args: Parameters<typeof makeAsAgent>,
-		) => {
-			const held = session.things(pick)[0]!.thing;
+	it("a worker's held things of a union of kinds are either kind's (type checks; never run)", () => {
+		const check = (things: readonly HeldThing<typeof Meter | typeof Note>[]) => {
+			const held = things[0]!.thing;
 			// @ts-expect-error a held thing of either kind is not a meter for sure
 			const heldMeter: IdOf<typeof Meter> = held;
-			const made = await makeAsAgent(args[0], args[1], pick, args[3], args[4]);
-			// @ts-expect-error a thing made of either kind is not a meter for sure
-			const madeMeter: IdOf<typeof Meter> = made.thing;
-			const either: IdOfEither<typeof Meter | typeof Note>[] = [held, made.thing];
-			return [heldMeter, madeMeter, either];
+			const either: IdOfEither<typeof Meter | typeof Note>[] = [held];
+			return [heldMeter, either];
 		};
 		assert.equal(typeof check, "function");
 	});
 
-	it("a plugin's name, a plugin's own brand and an agent's make keep their types (type checks; never run)", () => {
-		const check = (made: AgentMade<typeof Meter>, source: Extract<Source, { kind: "plugin" }>) => {
+	it("a plugin's name and a plugin's own brand keep their types (type checks; never run)", () => {
+		const check = (source: Extract<Source, { kind: "plugin" }>) => {
 			const workspace = ids.workspace("w");
 			// @ts-expect-error a workspace is no plugin's name
 			const wrong: Source = { kind: "plugin", plugin: workspace };
 			const plugin: PluginName = source.plugin;
-			// The make's id and its held thing's are the same new thing of `Meter`.
-			const meters: IdOf<typeof Meter>[] = [made.thing, made.held.thing];
 			// Two plugins' brands are told apart by their names (`<plugin>.<noun>`), so one's id is not the other's.
 			type BackupDevice = Brand<string, "p4.backup.device">;
 			type OauthDevice = Brand<string, "p4.providers.device">;
 			const device = "d" as OauthDevice;
 			// @ts-expect-error a providers device id where backup's belongs
 			const backup: BackupDevice = device;
-			return [wrong, plugin, meters, backup];
+			return [wrong, plugin, backup];
 		};
 		assert.equal(typeof check, "function");
 	});

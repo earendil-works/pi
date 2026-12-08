@@ -1,8 +1,8 @@
 // Apps (target §20, §21): an app draws the whole main area under the chrome for a path and a focus, its own way.
 // `appView(self, { app, title, Icon, View, root?, route? })` registers one: anchored to a workspace kind (`root:
 // Coding`: it applies wherever a workspace of that kind is on the address's path) or global (no root: Super Admin,
-// home). Which app draws is the address's (`?app=`, else the path's nearest anchored app, else at home the install's
-// default or the first global app: `app-order.ts`); the page host hands it `AppProps` (`page-view.tsx`). Page data
+// home). Which app draws is the address's (`?app=`, else the path's nearest app: a workspace whose Opens with names it,
+// holding below, or whose kind roots it; else at home the install's default or the first global app: `app-order.ts`); the page host hands it `AppProps` (`page-view.tsx`). Page data
 // only: the server never reads which kind roots which app (a page reads `Apps` with `useRegistry`). Tokens and data:
 // the base bundle carries this file through `/v1/web`.
 
@@ -24,8 +24,9 @@ import { thingsPlugin } from "./plugin.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
 /**
- * What an app gets: its root on the path (the nearest workspace of its root kind; `null` for a global app, and for an
- * anchored app whose root isn't on the path, which draws its own empty state), the path rows from Pi down to the
+ * What an app gets: its root on the path (the nearest workspace of its root kind, or for an app picked by an Opens with
+ * the highest workspace of the run naming it; `null` with neither, a global app named only by `?app=` or an anchored
+ * app whose root isn't on the path, which draws its own empty state), the path rows from Pi down to the
  * address's workspace, the focus (`null` at home and at the app's start: the path ending at its root with no thing,
  * person or group), and its own piece of the address (after `-`), as views get theirs.
  */
@@ -42,7 +43,7 @@ export type AppProps<R = undefined> = {
  * (none: no segments of its own).
  */
 export type AppView<R = undefined> = {
-	readonly app: string;
+	readonly app: ViewId;
 	readonly title: MessageData;
 	readonly Icon: ComponentType;
 	readonly View: ComponentType<AppProps<R>>;
@@ -78,8 +79,7 @@ export const Apps = thingsPlugin.registry<readonly RegisteredApp[], RegisteredAp
 export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
 	collect(self, Apps, [
 		{
-			// An app's id is made here, as it registers.
-			app: app.app as ViewId,
+			app: app.app,
 			title: app.title,
 			Icon: app.Icon,
 			// The host parses the piece with this entry's own shape, so the app only ever gets values of `R`.

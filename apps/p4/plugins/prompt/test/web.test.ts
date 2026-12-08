@@ -1,8 +1,8 @@
 // The prompt plugin's page side (`web.tsx`, `instructions-settings.tsx`) in a browser on the real store, at the phone's
 // and the desktop's widths, light and dark: instructions in their Settings part, where Anna with Edit writes a text
 // across the part and saves it; and where Anna with Read only sees the text, with no field and no Save. AGENTS.md files
-// made in Team through the add dialog: the make step starts from Pi's switches, and the thing made has the switches it
-// showed with Anna's turn. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// made in Team through + New's sheet: the make form starts from Pi's switches (the one in effect above), and the thing
+// made has the switches it showed with Anna's turn. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -35,8 +35,8 @@ describe("the prompt plugin's page side", { skip: BROWSER_SKIP }, () => {
 		it(`saves the text Anna writes with Edit (${look})`, async () => {
 			const w = await pageWorld({ viewport, colorScheme });
 			try {
+				// Anna is an Editor of Team: Edit is hers there.
 				const rules = ids.thing(await w.thing("Project rules", { kind: InstructionsKind.name }), InstructionsKind);
-				await w.tick(rules, "edit");
 				await w.probe("settings-thing", { t: rules });
 				await w.shows("textarea[data-instructions-text]");
 				assert.ok(await visible(w, "textarea[data-instructions-text]"));
@@ -61,26 +61,32 @@ describe("the prompt plugin's page side", { skip: BROWSER_SKIP }, () => {
 		const w = await pageWorld({ ...LOOKS[0]! });
 		try {
 			const store = await w.page.server.host.get(PromptStore, {}, context);
-			const base = ids.thing(await w.thing("Base instructions", { kind: InstructionsKind.name }), InstructionsKind);
+			// One per place: Pi's and Team's; Anna an Editor at Pi too, so she edits both, each at its place.
+			const base = ids.thing(
+				await w.thing("Base instructions", { kind: InstructionsKind.name, workspace: w.pi }),
+				InstructionsKind,
+			);
 			const rules = ids.thing(await w.thing("Project rules", { kind: InstructionsKind.name }), InstructionsKind);
-			for (const thing of [base, rules]) await w.tick(thing, "edit");
+			await w.role(w.party, "editor", { workspace: w.pi });
 			await store.set({ thing: base, text: "Use npm." }, context);
 			await store.set({ thing: rules, text: "Use pnpm." }, context);
 			const field = `document.querySelector("textarea[data-instructions-text]")`;
-			const name = `document.querySelector("[data-things-name]")?.textContent`;
+			// The thing's name: an Editor renames it, so its name is the Rename field's value.
+			const name = `document.querySelector("[data-things-rename-input]")?.value`;
 			// The same Settings, now of another thing: what opening it from a link does, without a reload.
-			const open = (thing: string) =>
+			// Each opened at its own place: Settings shows a thing from above read only.
+			const open = (thing: string, at: string) =>
 				w.page.browser.evaluate(
-					`history.pushState({ p4entry: crypto.randomUUID() }, "", ${JSON.stringify(`/w/${w.team}?${new URLSearchParams({ probe: "settings-thing", w: w.team, t: thing })}`)})`,
+					`history.pushState({ p4entry: crypto.randomUUID() }, "", ${JSON.stringify(`/w/${at}?${new URLSearchParams({ probe: "settings-thing", w: at, t: thing })}`)})`,
 				);
 			// Project rules first, so they are held when Anna comes back to them (no loading step in between).
 			await w.probe("settings-thing", { t: rules });
 			await w.page.browser.wait(`${field}?.value === "Use pnpm."`);
-			await open(base);
+			await open(base, w.pi);
 			await w.page.browser.wait(`${name} === "Base instructions" && ${field}?.value === "Use npm."`);
 			await w.page.browser.type("textarea[data-instructions-text]", " Draft.");
 			await w.page.browser.wait(`${field}?.value.endsWith("Draft.") === true`);
-			await open(rules);
+			await open(rules, w.team);
 			await w.page.browser.wait(`${name} === "Project rules" && ${field} !== null`);
 			const shown = await w.page.browser.evaluate(`${field}?.value`);
 			assert.equal(shown, "Use pnpm.", "Project rules show their own text, not the draft");
@@ -96,7 +102,7 @@ describe("the prompt plugin's page side", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("shows a reader the text, with no field and no Save", async () => {
-		const w = await pageWorld({ ...LOOKS[0]! });
+		const w = await pageWorld({ ...LOOKS[0]!, as: "viewer" });
 		try {
 			const rules = ids.thing(await w.thing("Project rules", { kind: InstructionsKind.name }), InstructionsKind);
 			const store = await w.page.server.host.get(PromptStore, {}, context);
@@ -112,19 +118,20 @@ describe("the prompt plugin's page side", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("starts a new AGENTS.md files thing from the switches above: Override here keeps Pi's values", async () => {
-		const w = await pageWorld({ ...LOOKS[0]!, ticks: [`@make:${AgentsFilesKind.name}`] });
+	it("starts a new AGENTS.md files thing from the switches above: + New under Pi's keeps Pi's values", async () => {
+		const w = await pageWorld({ ...LOOKS[0]! });
 		try {
 			const files = await w.page.server.host.get(AgentsFilesStore, {}, context);
 			const one = await w.page.server.host.get(OneThing, { kind: AgentsFilesKind.name }, context);
 			const pi = await until(one.thing, (id) => id !== "", within("Pi's AGENTS.md files", context));
 			await files.set({ thing: ids.thing(pi, AgentsFilesKind), switches: { workingFolder: false } }, context);
+			// Anna, an Editor of Team, opens + New's sheet there: the kind's offer carries Pi's, the one in effect above.
 			await w.probe("add");
 			await w.page.browser.click(`[data-things-make="${AgentsFilesKind.name}"]`);
 			const on = (name: string) =>
 				`document.querySelector('[data-agents-files-switch="${name}"]')?.getAttribute("aria-checked")`;
-			// The step draws its switches once it knows the values above.
-			await w.page.browser.wait(`document.querySelector("[data-agents-files-next]") !== null`);
+			// The form draws its switches once it read the values above.
+			await w.page.browser.wait(`document.querySelector("[data-agents-files-make]") !== null`);
 			assert.deepEqual(
 				[
 					await w.page.browser.evaluate(on("serverGlobal")),
@@ -136,8 +143,7 @@ describe("the prompt plugin's page side", { skip: BROWSER_SKIP }, () => {
 			);
 			await w.page.browser.click(`[data-agents-files-switch="machineGlobal"]`);
 			await w.page.browser.wait(`${on("machineGlobal")} === "false"`);
-			await w.page.browser.click("[data-agents-files-next]");
-			await w.page.browser.click("[data-things-make-go]");
+			await w.page.browser.click("[data-agents-files-make]");
 			await w.page.browser.wait(`document.querySelector("[data-added]")?.textContent !== ""`);
 			const made = ids.thing(await w.page.browser.text("[data-added]"), AgentsFilesKind);
 			assert.deepEqual(

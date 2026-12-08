@@ -528,7 +528,8 @@ describe("the composer's check", () => {
 	it("is a Send holder's: a reader gets no check; the session's worker and the server are refused", async () => {
 		const ann = await s.n.person("Ann");
 		const agent = await s.agentOf(session);
-		await s.n.tick(session, agent, { kind: "everyone" }, "send", false);
+		// A Viewer row on the agent thing: below its Send (Participant), Read stays.
+		await s.n.role(session, agent, { kind: "person", person: ann.person }, "viewer");
 		const granted = await as(ann, async (ctx) => [
 			...(await ctx.get(Mentions, { session, conversation: MAIN_CONVERSATION })).granted,
 		]);

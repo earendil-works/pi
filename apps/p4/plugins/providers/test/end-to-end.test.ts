@@ -100,12 +100,11 @@ async function submitted(harness: OpenHarness, text: string, requestId: string):
 describe("the providers on the real harness", () => {
 	it("runs a first submit on the session's model through the provider under the thing's id", async () => {
 		const ann = await s.person("Ann");
-		const session = await s.workspace("s1");
+		const session = await s.session("s1");
 		const thing = await testModelProvider(s, { workspace: session, by: ann, script: ["hello"] }, context);
 		worker = await workerWorld(s.host, session, context);
 		const { context: holds } = withCancel(context);
 		worker.hold({
-			workspace: session,
 			things: listed([await held(worker, session, thing, holds)]),
 		});
 		worker.settle(choosing(thing, own.model("faux-1")));
@@ -115,13 +114,13 @@ describe("the providers on the real harness", () => {
 
 	it("keeps two model providers of one kind apart, and configures a changed model once its definition is in", async () => {
 		const ann = await s.person("Ann");
-		const session = await s.workspace("s1");
+		const session = await s.session("s1");
 		const one = await testModelProvider(s, { workspace: session, by: ann, script: ["one"], name: "One" }, context);
 		const two = await testModelProvider(s, { workspace: session, by: ann, script: ["two"], name: "Two" }, context);
 		worker = await workerWorld(s.host, session, context);
 		const { context: holds } = withCancel(context);
 		const things = [await held(worker, session, one, holds), await held(worker, session, two, holds)];
-		worker.hold({ workspace: session, things: listed(things) });
+		worker.hold({ things: listed(things) });
 		worker.settle(choosing(one, own.model("faux-1")));
 		const harness = await worker.harness(context);
 		assert.equal(await submitted(harness, "first", "r1"), "done");
@@ -165,12 +164,11 @@ describe("the providers on the real harness", () => {
 		);
 		try {
 			const ann = await s.person("Ann");
-			const session = await s.workspace("s1");
+			const session = await s.session("s1");
 			const thing = await testModelProvider(s, { workspace: session, by: ann }, context);
 			worker = await workerWorld(s.host, session, context);
 			const { context: holds } = withCancel(context);
 			worker.hold({
-				workspace: session,
 				things: listed([await held(worker, session, thing, holds)]),
 			});
 			worker.settle(choosing(thing, own.model("faux-1")));
@@ -197,12 +195,11 @@ describe("the providers on the real harness", () => {
 
 	it("runs the next request on a kind's new request code once its plugin reloads (Astra)", async () => {
 		const ann = await s.person("Ann");
-		const session = await s.workspace("s1");
+		const session = await s.session("s1");
 		const thing = await testModelProvider(s, { workspace: session, by: ann }, context);
 		worker = await workerWorld(s.host, session, context);
 		const { context: holds } = withCancel(context);
 		worker.hold({
-			workspace: session,
 			things: listed([await held(worker, session, thing, holds)]),
 		});
 		worker.settle(choosing(thing, own.model("faux-1")));
@@ -259,12 +256,11 @@ describe("the providers on the real harness", () => {
 		);
 		try {
 			const ann = await s.person("Ann");
-			const session = await s.workspace("s1");
+			const session = await s.session("s1");
 			const thing = await testModelProvider(s, { workspace: session, by: ann }, context);
 			worker = await workerWorld(s.host, session, context);
 			const { context: holds } = withCancel(context);
 			worker.hold({
-				workspace: session,
 				things: listed([await held(worker, session, thing, holds)]),
 			});
 			worker.settle(choosing(thing, own.model("faux-1")));

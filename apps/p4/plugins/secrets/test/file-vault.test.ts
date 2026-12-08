@@ -43,14 +43,14 @@ async function refused(promise: Promise<unknown>, code: keyof typeof ERROR_MESSA
 }
 
 describe("the file vault key store", () => {
-	it("provisions one private key and returns fresh buffers for its exact reference", async (t) => {
+	it("provisions one private key and returns fresh buffers for its exact fingerprint", async (t) => {
 		const { dataDir, path, custodian } = await setup(t);
 		// Reading never provisions a missing key; only the vault's make may create one.
-		await refused(custodian.activeKey(VAULT, context), "key-missing");
+		await refused(custodian.loadKey(VAULT, "0".repeat(64), context), "key-missing");
 		await assert.rejects(lstat(path), { code: "ENOENT" });
 
-		// Provisioning explicitly publishes the vault's first and only file-backed key.
-		await provisionFileVaultKey(dataDir, VAULT);
+		const fingerprint = await provisionFileVaultKey(dataDir, VAULT);
+		assert.match(fingerprint, /^[a-f0-9]{64}$/);
 		// The containing directory is private to the OS user.
 		const directory = await lstat(dirname(path));
 		assert.equal(directory.mode & 0o7777, 0o700);
@@ -60,74 +60,53 @@ describe("the file vault key store", () => {
 		assert.equal(keyFile.size, 5 + SECRET_KEY_BYTES);
 
 		// Keep one temporary comparison copy; every copy made by the test is cleared in the final block.
-		const first = await custodian.activeKey(VAULT, context);
-		const expected = Uint8Array.from(first.value);
+		const first = await custodian.loadKey(VAULT, fingerprint, context);
+		const expected = Uint8Array.from(first);
 		let second: Uint8Array | undefined;
-		let retained: Uint8Array | undefined;
 		try {
-			// The custodian returns exactly one AES-256 key and an opaque SHA-256 reference to it.
-			assert.equal(first.value.length, SECRET_KEY_BYTES);
-			assert.ok(/^[a-f0-9]{64}$/.test(first.keyReference), "key reference format");
-			// Clearing one returned buffer must not alter the retained key or another caller's buffer.
-			first.value.fill(0);
+			assert.equal(first.length, SECRET_KEY_BYTES);
+			first.fill(0);
+			second = await custodian.loadKey(VAULT, fingerprint, context);
+			assert.ok(timingSafeEqual(second, expected), "vault key changed");
+			assert.ok(second !== first, "custodian reused a key buffer");
+			await refused(custodian.loadKey(VAULT, "0".repeat(64), context), "key-missing");
 
-			// A second read returns the same key and reference in a distinct disposable buffer.
-			const next = await custodian.activeKey(VAULT, context);
-			second = next.value;
-			assert.ok(next.keyReference === first.keyReference, "active key reference changed");
-			assert.ok(timingSafeEqual(next.value, expected), "active key changed");
-			assert.ok(next.value !== first.value, "custodian reused a key buffer");
-
-			// Ciphertext names one exact key; a missing reference never falls back to the active key.
-			retained = await custodian.keyByReference(VAULT, first.keyReference, context);
-			assert.ok(timingSafeEqual(retained, expected), "retained key changed");
-			await refused(custodian.keyByReference(VAULT, "another-key", context), "key-missing");
-
-			// Provisioning is make-time setup, not rotation; retrying it must preserve the established key.
-			await provisionFileVaultKey(dataDir, VAULT);
-			const unchanged = await custodian.activeKey(VAULT, context);
-			try {
-				assert.ok(unchanged.keyReference === first.keyReference, "provisioning replaced the reference");
-				assert.ok(timingSafeEqual(unchanged.value, expected), "provisioning replaced the key");
-			} finally {
-				unchanged.value.fill(0);
-			}
+			// Provisioning is make-time setup, not rotation; retrying it preserves the established fingerprint.
+			assert.ok((await provisionFileVaultKey(dataDir, VAULT)) === fingerprint);
 		} finally {
-			// Clear every test-owned key buffer on both success and failure paths.
-			first.value.fill(0);
+			first.fill(0);
 			expected.fill(0);
 			second?.fill(0);
-			retained?.fill(0);
 		}
 	});
 
 	it("refuses missing, exposed, malformed and substituted key paths", async (t) => {
 		const { dataDir, path, custodian } = await setup(t);
-		await provisionFileVaultKey(dataDir, VAULT);
+		const fingerprint = await provisionFileVaultKey(dataDir, VAULT);
 		const directory = dirname(path);
 		const savedKeyFile = `${path}.saved`;
 
 		// A key file readable by other OS users is unsafe even when its contents are otherwise valid.
 		await chmod(path, 0o644);
-		await refused(custodian.activeKey(VAULT, context), "access-denied");
+		await refused(custodian.loadKey(VAULT, fingerprint, context), "access-denied");
 		await chmod(path, 0o600);
 		// A genuinely absent key file is reported as missing rather than unsafe.
 		await rename(path, savedKeyFile);
-		await refused(custodian.activeKey(VAULT, context), "key-missing");
+		await refused(custodian.loadKey(VAULT, fingerprint, context), "key-missing");
 		// The custodian never follows a symlink to a key file.
 		await symlink(savedKeyFile, path);
-		await refused(custodian.activeKey(VAULT, context), "access-denied");
+		await refused(custodian.loadKey(VAULT, fingerprint, context), "access-denied");
 		await unlink(path);
 
 		const bytes = await readFile(savedKeyFile);
 		try {
 			// The key file must have its exact fixed length; truncated data is never partially accepted.
 			await writeFile(path, bytes.subarray(0, bytes.length - 1), { flag: "wx", mode: 0o600 });
-			await refused(custodian.activeKey(VAULT, context), "access-denied");
+			await refused(custodian.loadKey(VAULT, fingerprint, context), "access-denied");
 			// The versioned format header must also match even when the key file's length and permissions are valid.
 			bytes[0] = (bytes[0]! + 1) & 255;
 			await writeFile(path, bytes);
-			await refused(custodian.activeKey(VAULT, context), "access-denied");
+			await refused(custodian.loadKey(VAULT, fingerprint, context), "access-denied");
 		} finally {
 			// This buffer includes key material from the valid saved key file.
 			bytes.fill(0);
@@ -138,19 +117,19 @@ describe("the file vault key store", () => {
 
 		// A private key file is still unsafe when its containing directory is exposed.
 		await chmod(directory, 0o755);
-		await refused(custodian.activeKey(VAULT, context), "access-denied");
+		await refused(custodian.loadKey(VAULT, fingerprint, context), "access-denied");
 		await chmod(directory, 0o700);
 		// Replacing the vault directory with a symlink is refused just like replacing the key file itself.
 		const savedDirectory = `${directory}.saved`;
 		await rename(directory, savedDirectory);
 		await symlink(savedDirectory, directory);
-		await refused(custodian.activeKey(VAULT, context), "access-denied");
+		await refused(custodian.loadKey(VAULT, fingerprint, context), "access-denied");
 		await unlink(directory);
 		await rename(savedDirectory, directory);
 
 		// Restoring the exact private directory and key file restores access without provisioning another key.
-		const recovered = await custodian.activeKey(VAULT, context);
-		recovered.value.fill(0);
+		const recovered = await custodian.loadKey(VAULT, fingerprint, context);
+		recovered.fill(0);
 	});
 
 	it("sanitizes provisioning failures without exposing filesystem diagnostics", async (t) => {

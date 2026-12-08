@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
 import { chromePage, pathTo } from "./chrome-page.ts";
-import { drawn, focusWindow, go, MAIN, PLUGINS, tall } from "./tall-page.ts";
+import { drawn, go, MAIN, PLUGINS, tall } from "./tall-page.ts";
 
 describe("the main area's focus at an arrival", { skip: BROWSER_SKIP }, () => {
 	// Opus, review round 22: holding the focus, the main area took a press in a view's own pane, whose keys then
@@ -23,7 +23,6 @@ describe("the main area's focus at an arrival", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			async (page, { pi, A }) => {
 				const { browser } = page;
-				await focusWindow(browser);
 				await page.open("/me");
 				await browser.wait(`document.querySelector("[data-me]") !== null`);
 				await browser.evaluate(`void (document.documentElement.dataset.tallWithPane = "")`);
@@ -57,7 +56,6 @@ describe("the main area's focus at an arrival", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			async (page, { pi, A }) => {
 				const { browser } = page;
-				await focusWindow(browser);
 				await page.open(tall([pi, A]));
 				await drawn(browser, A);
 				assert.equal(
@@ -97,7 +95,6 @@ describe("the main area's focus at an arrival", { skip: BROWSER_SKIP }, () => {
 			async (page, { pi, A, C }) => {
 				const { browser } = page;
 				const menu = `document.querySelector("[data-top-bar] [data-account-menu]")`;
-				await focusWindow(browser);
 				await page.open(tall([pi, A]));
 				await drawn(browser, A);
 				await browser.evaluate(`${menu}.focus()`);
@@ -116,7 +113,6 @@ describe("the main area's focus at an arrival", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			async (page, { pi, A, C }) => {
 				const { browser } = page;
-				await focusWindow(browser);
 				await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: playedFocus({ away: false }) });
 				await page.open(tall([pi, A]));
 				await drawn(browser, A);
@@ -179,7 +175,6 @@ describe("the main area's focus at an arrival", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			async (page, { pi, A }) => {
 				const { browser } = page;
-				await focusWindow(browser);
 				await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: playedFocus({ away: true }) });
 				await page.open(tall([pi, A]));
 				await drawn(browser, A);
@@ -202,7 +197,6 @@ describe("the main area's focus at an arrival", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			async (page, { pi, A }) => {
 				const { browser } = page;
-				await focusWindow(browser);
 				await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: playedFocus({ away: true }) });
 				await page.open(tall([pi, A]));
 				await drawn(browser, A);
@@ -227,7 +221,6 @@ describe("the main area's focus at an arrival", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			async (page, { pi, A }) => {
 				const { browser } = page;
-				await focusWindow(browser);
 				await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: playedFocus({ away: false }) });
 				await page.open(tall([pi, A]));
 				await drawn(browser, A);
@@ -264,7 +257,6 @@ describe("the main area's focus at an arrival", { skip: BROWSER_SKIP }, () => {
 				"anna",
 				async (page, { pi, A }) => {
 					const { browser } = page;
-					await focusWindow(browser);
 					await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: playedFocus({ away: false }) });
 					await page.open(tall([pi, A]));
 					await drawn(browser, A);
@@ -308,7 +300,6 @@ describe("the main area's focus at an arrival", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			async (page, { pi, A }) => {
 				const { browser } = page;
-				await focusWindow(browser);
 				await page.open(tall([pi, A]));
 				await drawn(browser, A);
 				await browser.wait(`document.documentElement.dataset.tallGo !== undefined`);
@@ -332,7 +323,6 @@ describe("the main area's focus at an arrival", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			async (page, { pi, A }) => {
 				const { browser } = page;
-				await focusWindow(browser);
 				await page.open(tall([pi, A]));
 				await drawn(browser, A);
 				await browser.wait(`document.activeElement === ${MAIN}`);
@@ -357,7 +347,7 @@ describe("the main area's focus at an arrival", { skip: BROWSER_SKIP }, () => {
  * (chrome-headless-shell 1234 does). While away, `document.hasFocus()` answers false; `entry-focus.away` takes the
  * window's focus and fires `blur` and `focusout` on the focused element, then `blur` on the window; `entry-focus.back`
  * stops withholding it and fires the window's `focus` event, then `focus` and `focusin` on the focused element, as
- * Chrome does (the test gives the document the real focus with `focusWindow`). The focused element: the active one, but
+ * Chrome does (every test page emulates a focused window: `Browser.start`). The focused element: the active one, but
  * a body that only stands in for nothing focused (not `:focus`, which a headless shell's page always has meanwhile).
  */
 const playedFocus = ({ away }: { readonly away: boolean }) => `{

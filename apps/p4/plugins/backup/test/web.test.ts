@@ -51,7 +51,7 @@ describe("the backup plugin's page side", { skip: BROWSER_SKIP }, () => {
 	for (const { viewport, colorScheme } of LOOKS) {
 		const look = `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
 		it(`the owner turns backup on and chooses a folder in its Settings (${look})`, async () => {
-			const w = await pageWorld({ role: "owner", viewport, colorScheme });
+			const w = await pageWorld({ as: "owner", viewport, colorScheme });
 			const folder = await mkdtemp(join(tmpdir(), "p4-backup-web-"));
 			try {
 				const [backup, device] = [await one(w, BackupKind.name), await one(w, ThisDevice.name)];
@@ -60,7 +60,7 @@ describe("the backup plugin's page side", { skip: BROWSER_SKIP }, () => {
 				await w.shows("[data-backup-settings]");
 				// A fixed thing of Pi: no Remove or Delete in its Settings, the things layer's line saying why.
 				await w.shows("[data-things-fixed-line]");
-				assert.equal(await w.gone("[data-things-unlink]"), true);
+				assert.equal(await w.gone("[data-things-delete]"), true);
 				await w.page.browser.click("[data-backup-enabled]");
 				await until(store.enabled, (on) => on, within("backup on", context));
 				await w.page.browser.click("[data-backup-machine]");

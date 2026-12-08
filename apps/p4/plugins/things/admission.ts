@@ -20,7 +20,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
-import { askerOfKey, callerOfPrincipal, SERVER } from "./callers.ts";
+import { askerOfKey, callerOfKey, callerOfPrincipal, SERVER } from "./callers.ts";
 import { AccessHandles, attachToWorld, Gives, OnPath, type ThingRow, ThingsStore } from "./contract.server.ts";
 import type { Caller } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -119,9 +119,9 @@ const CATCHING_UP: Admission<never> = deny(
  */
 export function serveGives(host: FacetHost<P4Principal>): void {
 	host.serve(OnPath, ({ workspace, callerKey: caller }, self) => {
-		const asker = askerOfKey(caller);
-		// The server is present wherever a workspace exists, and the Agents party holds nothing: no path is inert.
-		if (asker.kind !== "person" && asker.kind !== "agent") return { onPath: constant(false) };
+		const asker = callerOfKey(caller);
+		// The server is present wherever a workspace exists: no path is inert for it.
+		if (asker.kind === "server") return { onPath: constant(false) };
 		const handles = self.registry(AccessHandles);
 		self.retryOn(handles);
 		return {

@@ -1,10 +1,9 @@
 // The person page (`person-view.tsx`, the view `p4.things.person`) in a browser, hosted as a host's tab
 // shows it (the components probe's `person`, by the view order), on the real store and the World's `Locate`: anyone who
 // sees a person in Team's people sees their name and where they come from, an owner marked Owner (also on their own
-// page, once); the person themself and the owners see their details (`PersonDetails`); a guest, who sees no other
-// members, gets "Not available" naming nothing; on their own page the person gets "You", Rename (the header follows by
-// key) and the way to `/me`; a hidden person shows "Hidden here" to a Manage people holder only; the page holds
-// `Person` only for the person themself or an owner. At both widths, light and dark. Skipped without
+// page, once); the person themself and the owners see their details (`PersonDetails`); a guest (a Viewer by invite)
+// sees a member through a group as anyone present does; on their own page the person gets "You", Rename (the header
+// follows by key) and the way to `/me`; the page holds `Person` only for the person themself or an owner. At both widths, light and dark. Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -21,22 +20,19 @@ import {
 	sentFrames,
 	sentHolds,
 } from "./page-world.ts";
+import { marksNoAccess } from "./share-page.ts";
 
 describe("a person's page on every page", { skip: BROWSER_SKIP }, () => {
 	onEveryPage("person-page", async (w, role) => {
 		const leo = await w.person("Leo");
 		await w.recordFrames();
 		await w.probe("person", { p: leo });
-		if (role === "guest") {
-			await w.shows("[data-things-not-available]");
-			assert.equal(await w.page.browser.evaluate(`document.body.textContent.includes("Leo")`), false);
-			return;
-		}
+		// Every reader present sees Leo's page, a guest too.
 		await w.page.browser.wait(`document.querySelector("[data-things-person] h1")?.textContent === "Leo"`);
 		if (role === "owner") await w.shows(`[data-things-person-details="${leo}"] [data-things-person-groups]`);
 		else {
 			assert.ok(await w.gone("[data-things-person-details]"));
-			// A member is neither Leo nor an owner: no `Person` hold sent.
+			// A member or a guest is neither Leo nor an owner: no `Person` hold sent.
 			assert.ok(!(await w.holds()).some(({ contract }) => contract === "p4.things.person"));
 		}
 		// Only Leo renames Leo.
@@ -103,7 +99,7 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("marks an owner's own page Owner once: in the header, not in their details", async () => {
-		const w = await pageWorld({ role: "owner" });
+		const w = await pageWorld({ as: "owner" });
 		try {
 			const me = w.page.as.person;
 			await w.probe("person", { p: me });
@@ -142,14 +138,13 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("marks a hidden person for a Manage people holder; from above named", async () => {
-		const w = await pageWorld({ ticks: ["managePeople"] });
+	it("names a person with a role from above where it comes from", async () => {
+		const w = await pageWorld({ as: "admin" });
 		try {
 			const leo = await w.person("Leo", w.pi);
-			await w.hide({ kind: "party", party: { kind: "person", person: ids.person(leo) } });
 			await w.probe("person", { p: leo });
-			await w.shows(`[data-things-person="${leo}"] [data-things-person-mark="hidden"]`);
 			await w.shows(`[data-things-person="${leo}"] [data-things-from="above"]`);
+			assert.equal(await marksNoAccess(w), false, 'no "no access" mark');
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();
@@ -158,7 +153,7 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 
 	it("follows a rename made while its Person hold is on its way, and one made after its link dropped", async () => {
 		// Astra, ERNDL-1273 round 1 (held up; kept as a test).
-		const w = await pageWorld({ role: "owner" });
+		const w = await pageWorld({ as: "owner" });
 		try {
 			const leo = await w.person("Leo");
 			const browser = w.page.browser;
@@ -217,19 +212,18 @@ describe("a person here through a group", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("is Not available to a guest, who sees no group's members", async () => {
-		const w = await pageWorld({ role: "guest" });
+	it("shows a guest a member through a group as anyone present (anyone with a role sees the people list)", async () => {
+		const w = await pageWorld({ as: "guest" });
 		try {
-			const { leo } = await throughKids(w);
+			const { kids, leo } = await throughKids(w);
 			await w.probe("person", { p: leo });
-			await w.shows("[data-things-not-available]");
-			assert.equal(await w.page.browser.evaluate(`document.body.textContent.includes("Leo")`), false);
+			await w.shows(`[data-things-person-through="${kids}"]`);
 		} finally {
 			await w.close();
 		}
 	});
 
-	it("follows memberships, placements and switches on the open page: nearer put-in, then key, wins", async () => {
+	it("follows memberships, role rows and None rows on the open page: the nearer group row, then key, wins", async () => {
 		// Astra, ERNDL-1273 round 2 (held up; kept as a test).
 		const w = await pageWorld();
 		try {
@@ -243,17 +237,9 @@ describe("a person here through a group", { skip: BROWSER_SKIP }, () => {
 			const leave = (group: GroupId) =>
 				w.store((store, ctx) => store.removeFromGroup({ group, person: pat, source }, ctx));
 			const party = (group: GroupId) => ({ kind: "group", group }) as const;
+			// A group's None row at Team ends that group there (`false` unsets it).
 			const hide = (group: GroupId, hidden: boolean) =>
-				w.store((store, ctx) =>
-					store.setSwitch(
-						{
-							workspace: w.team,
-							item: { kind: "party", party: party(group) },
-							...(hidden ? { shown: false } : {}),
-						},
-						ctx,
-					),
-				);
+				w.role(party(group), hidden ? "none" : undefined, { workspace: w.team });
 			const through = (group: GroupId) => w.shows(`[data-things-person-through="${group}"]`);
 			const unavailable = async () => {
 				await w.shows("[data-things-not-available]");
@@ -268,15 +254,15 @@ describe("a person here through a group", { skip: BROWSER_SKIP }, () => {
 			await gatedFrames(w.page);
 			await leave(ids.group(a));
 			await join(ids.group(z));
-			await w.putIn(party(ids.group(z)), w.team);
+			await w.role(party(ids.group(z)), "editor", { workspace: w.team });
 			await releaseFrames(w.page);
 			await through(ids.group(z));
 			await join(ids.group(a));
-			await w.putIn(party(ids.group(a)), w.team);
+			await w.role(party(ids.group(a)), "editor", { workspace: w.team });
 			await through(ids.group(a)); // both in Team: the lower key
-			await w.takeOut(party(ids.group(a)), w.team);
+			await w.role(party(ids.group(a)), undefined, { workspace: w.team });
 			await through(ids.group(z)); // Second in Team, First above: the nearer
-			await w.takeOut(party(ids.group(z)), w.team);
+			await w.role(party(ids.group(z)), undefined, { workspace: w.team });
 			await through(ids.group(a)); // both above: the lower key
 			await hide(ids.group(a), true);
 			await through(ids.group(z));
@@ -284,9 +270,9 @@ describe("a person here through a group", { skip: BROWSER_SKIP }, () => {
 			await unavailable();
 			await hide(ids.group(a), false);
 			await through(ids.group(a));
-			await w.hide({ kind: "party", party: { kind: "person", person: pat } });
+			await w.role({ kind: "person", person: pat }, "none", { workspace: w.team });
 			await unavailable();
-			await w.putIn({ kind: "person", person: pat }, w.team);
+			await w.role({ kind: "person", person: pat }, "editor", { workspace: w.team });
 			await w.shows(`[data-things-person="${pat}"]`);
 			assert.ok(await w.gone("[data-things-person-through]"));
 			assert.deepEqual(w.page.browser.errors, []);

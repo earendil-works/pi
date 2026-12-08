@@ -1,5 +1,5 @@
 // `Machines { workspace }` on the server (target §14): the machine picker's projection. One derive over what the
-// workspace gives the caller and what it gives the Agents party (`givesTo`, the World's per-(workspace, caller)
+// workspace gives the caller and what it gives a new session's own agents (`NEW_AGENTS`) (`givesTo`, the World's per-(workspace, caller)
 // answers, shared with every admission there): every thing the caller is let in on there whose kind implements
 // `p4.environments.machine` (an uninstalled kind implements nothing, so its things drop out), with the
 // machine rule's answer for the caller and whether the agents may work there. Whole (a workspace has a few machines),
@@ -18,7 +18,7 @@ import {
 	type Watchable,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { AGENTS_CALLER, callerOfPrincipal, givesTo } from "@earendil-works/p4/v1/server";
+import { callerOfPrincipal, givesTo, NEW_AGENTS } from "@earendil-works/p4/v1/server";
 import { type MachineAnswer, machineAvailable } from "./contract.server.ts";
 import { Machines, MachineV1 } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -30,7 +30,7 @@ export function serveMachines(host: FacetHost<P4Principal>): void {
 		({ workspace }, principal, _admitted, self) => {
 			const caller = callerOfPrincipal(principal);
 			const mine = givesTo(self, workspace, caller);
-			const agents = givesTo(self, workspace, AGENTS_CALLER);
+			const agents = givesTo(self, workspace, NEW_AGENTS);
 			return {
 				machines: self.derive([mine, agents], ([mine, agents]) =>
 					Object.entries(mine)
@@ -50,7 +50,7 @@ export function serveMachines(host: FacetHost<P4Principal>): void {
 	);
 }
 
-/** Whether the Agents party's answer on a machine gives Work. */
+/** Whether a new session's own agents' answer on a machine gives Work. */
 function worksThere(answer: MachineAnswer): boolean {
 	return answer?.ticks.includes("work") === true;
 }

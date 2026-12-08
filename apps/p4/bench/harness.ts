@@ -36,13 +36,13 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
-import { BACKGROUND_CONTEXT as context, plugin, type TableItem } from "@earendil-works/p4/v1";
+import { agentTool, BACKGROUND_CONTEXT as context, plugin, type TableItem } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	createRegistry,
 	defineTool,
 	type HarnessEffects,
-	type HarnessSession,
+	type Holding as Held,
 	type HeldThing,
 	type ThingHarness,
 } from "@earendil-works/p4/v1/worker";
@@ -107,17 +107,22 @@ function holding(kinds: number): Holding {
 	const registry = createRegistry();
 	let publications = 0;
 	registry.subscribe(() => publications++);
-	const session = { session: "s1", workspace: "s1" } as unknown as HarnessSession;
-	// The parts here give no effect: nothing reads the effects' harness.
+	// The parts here give no effect and read no object of the session: nothing reads the effects' harness or the pair.
 	const parts = new AgentParts(
-		registry,
-		session,
-		{ before: [], after: [] },
-		new Map(),
-		{} as HarnessEffects,
-		() => {},
+		{
+			registry,
+			session: ids.session("s1"),
+			own: { before: [], after: [] },
+			plugins: new Map(),
+			effects: {} as HarnessEffects,
+			composed: () => {},
+			readyMs: 10_000,
+		},
 		context,
 	);
+	// Live references as the harness reads them (their state), standing in for a session's objects.
+	const LIVE = { value: { kind: "live" } };
+	const pair = { here: { state: LIVE }, agent: { state: LIVE } } as Pick<Held, "here" | "agent">;
 	const table = new Map(
 		Array.from({ length: kinds }, (_, i): [string, TableItem<ThingHarness>] => {
 			const kind = benchPlugin.id(`k${i}`);
@@ -126,12 +131,13 @@ function holding(kinds: number): Holding {
 			return [info.name, { value: { kind: info.name, info, part }, plugin: "bench" }];
 		}),
 	);
+	const tables = { parts: table, interfaces: new Map(), tools: new Map(), owners: {} };
 	const others = new Map(Array.from({ length: kinds }, (_, i) => [`bench.k${i}`, [heldThing(i, 2)]] as const));
 	return {
 		apply: (grant) => {
 			const things = new Map<string, readonly HeldThing[]>(others);
 			if (kinds > 0) things.set("bench.k0", [heldThing(0, grant === 0 ? 3 : 2)]);
-			parts.apply({ workspace: ids.workspace("w1"), things }, table, new Map());
+			parts.apply({ ...pair, things }, tables);
 		},
 		publications: () => publications,
 	};
@@ -142,7 +148,7 @@ function toolsOf(kind: string, things: readonly HeldThing[]) {
 	return things.flatMap(({ granted }) =>
 		Array.from({ length: granted.size }, (_, t) =>
 			defineTool({
-				name: `${kind.replace(".", "_")}_${t}`,
+				name: agentTool(kind, `t${t}`),
 				description: "A bench tool.",
 				parameters: obj({}),
 				// A kind tool, behind code mode: it declares what scripts get back.

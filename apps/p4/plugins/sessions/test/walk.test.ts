@@ -1,12 +1,12 @@
-// The end-to-end walk (ERNDL-1250 test 18, moved here from ERNDL-1252): a real p4 server with the built-in plugins and
-// the walk's test plugin (a model provider kind whose part gives a faux provider scripted with the notes
-// tools' turn); a session made in a workspace with a notebook and the provider there; a send to its agent starts its worker
-// (the route's real paths: `SessionAccess`, the session's own agent thing), the model runs the script through code mode
-// on the notes plugin's real part, as the session's agent: Groceries gets Eggs, written by the session's agent party.
-// The session's Write on Groceries is taken back while the script waits between its two writes: the holding republishes
-// the notebook read-only and the notes part offers no write, so the next request's tools have no `notes__write` and the
-// script, holding the old tool list, is refused at its second write's call (the first note kept, the script failing
-// there), and the run still answers.
+// The end-to-end walk (ERNDL-1250 test 18, moved here from ERNDL-1252): a real p4 server with the built-in plugins
+// and the walk's test plugin (a model provider kind whose part gives a faux provider scripted with the notes tools'
+// turn); a session made in a workspace with a notebook and the provider there; a send to its agent starts its worker
+// (the route's real paths: `SessionAccess`, the session's own agent thing), the model runs the script through code
+// mode on the notes kind's real tools, as the session's agent: Groceries gets Eggs, written by the session's agent
+// party. The session's agents are made Viewers of their session while the script waits between its two writes: the
+// notes kind's tools stay offered (they act through `getThing`: their list doesn't follow grants), and the second
+// write's call is refused with its fix (the first note kept, the script failing there). The run still answers:
+// demoting a session's own agents mid-run doesn't end its turn.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -81,25 +81,30 @@ describe("the end-to-end walk", () => {
 			const sent = walk.send({ text: "Add eggs and coffee to Groceries.", notebook: groceries }, ctx);
 			await until(gate.entered, (entered) => entered, within("the script at the gate", ctx));
 			const before = await walk.notesTools(ctx);
-			await store.setTick(
-				{ workspace: home, thing: groceries, party: { kind: "agent", session }, tick: "write", gives: false },
+			// The session's agents made Viewers of their session: Groceries, from above, read only to them (rule (c)).
+			await store.setRole(
+				{ workspace: session, party: { kind: "agent", session }, role: "viewer", source: BY, by: BY },
 				ctx,
 			);
+			// The notes kind's tools are the same: what the agents may do is the server's answer at each call.
+			const notesTools = [
+				"p4__notes__notes__add",
+				"p4__notes__notes__edit",
+				"p4__notes__notes__make",
+				"p4__notes__notes__order",
+				"p4__notes__notes__read",
+				"p4__notes__notes__remove",
+			];
+			assert.deepEqual([before, await walk.notesTools(ctx)], [notesTools, notesTools]);
 			await gate.open(ctx);
 			const { status, tool } = await sent;
+			// Demoting the session's own agents mid-run doesn't end the turn: the providers stay while the pair loads.
 			assert.equal(status, "done");
-			// The holding republishes the notebook as read-only: the notes part offers no write any more, so the next turn's
-			// tools have no `notes__write`, and the script holding the old tool list is refused at its second write's call
-			// (its first stays done).
-			assert.deepEqual(
-				[before, await walk.notesTools(ctx)],
-				[
-					["notes__list", "notes__read", "notes__write"],
-					["notes__list", "notes__read"],
-				],
+			assert.match(
+				tool,
+				new RegExp(`you may read ${groceries} but not write it \\(ask a person for a role there\\)`),
 			);
-			assert.match(tool, /Tool notes__write is not available/);
-			assert.match(tool, /notes__write \(ok\), walk__wait \(ok\), notes__write \(error\)/);
+			assert.match(tool, /p4__notes__notes__add \(ok\), walk__wait \(ok\), p4__notes__notes__add \(error\)/);
 			const notes = await (await ctx.get(NotesStore, {})).notes.ofNotebook.page(
 				{ notebook: groceries, order: "newest" },
 				10,

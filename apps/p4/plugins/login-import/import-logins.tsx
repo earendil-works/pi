@@ -2,7 +2,8 @@
 // (`LoginImport.find`); it answers rows naming where each API key was, never a key. The owner ticks the ones to use
 // (the most authoritative key of each provider comes ticked); "Import selected" holds the picks as the owner's finished
 // sign-ins (`hold`) and makes each login with its attempt, as the add dialog does after a sign-in. A provider Pi has a
-// login of says so, offered nothing. Nothing for anyone else.
+// login of comes unticked, offered all the same (another login). Looking again shows what is found again, the defaults
+// ticked. Nothing for anyone else.
 
 import { Button, Card, Checkbox, Heading, SelectionControlAndLabel, Stack, Text } from "@earendil-works/elanor-react";
 import {
@@ -69,7 +70,7 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 	const onTick = useCallback((row: string, ticked: boolean) => setChanged((now) => new Map(now).set(row, ticked)), []);
 	const first = useMemo(() => tickedFirst(found?.rows ?? [], signedIn), [found, signedIn]);
 	const tickedOf = (row: FoundRow) => changed.get(row.row) ?? first.has(row.row);
-	const picked = (found?.rows ?? []).filter((row) => tickedOf(row) && !isSignedIn(row, signedIn));
+	const picked = (found?.rows ?? []).filter(tickedOf);
 	const look = () =>
 		action.run(async (ctx) => {
 			if (importer === undefined || machines === undefined) return;
@@ -105,14 +106,7 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 				) : (
 					<Stack className={styles.rows} gap="small">
 						{found.rows.map((row) => (
-							<FoundRowView
-								already={isSignedIn(row, signedIn)}
-								key={row.row}
-								onTick={onTick}
-								place={place}
-								row={row}
-								ticked={tickedOf(row)}
-							/>
+							<FoundRowView key={row.row} onTick={onTick} place={place} row={row} ticked={tickedOf(row)} />
 						))}
 						{found.unreachable.length === 0 ? null : <Text>{t("unreachable", found.unreachable.length)}</Text>}
 					</Stack>
@@ -182,22 +176,17 @@ function loginName(
 const FoundRowView = memo(function FoundRowView(props: {
 	readonly row: FoundRow;
 	readonly ticked: boolean;
-	readonly already: boolean;
 	readonly place: (source: FoundSource) => string;
 	readonly onTick: (row: string, ticked: boolean) => void;
 }) {
 	const { t } = useMessages(messages);
-	const { row, ticked, already, place, onTick } = props;
+	const { row, ticked, place, onTick } = props;
 	const [first, ...also] = row.sources;
 	return (
 		<Stack data-login-import-row={row.providerType} gap="xSmall">
 			<SelectionControlAndLabel
 				control={
-					<Checkbox.Root
-						checked={ticked && !already}
-						disabled={already}
-						onCheckedChange={(next: boolean) => onTick(row.row, next)}
-					>
+					<Checkbox.Root checked={ticked} onCheckedChange={(next: boolean) => onTick(row.row, next)}>
 						<Checkbox.Indicator />
 					</Checkbox.Root>
 				}
@@ -205,14 +194,8 @@ const FoundRowView = memo(function FoundRowView(props: {
 				{providerOf(row)?.name ?? row.providerType}
 			</SelectionControlAndLabel>
 			<div className={styles.detail}>
-				{already ? (
-					<Text>{t("hasLogin")}</Text>
-				) : first === undefined ? null : (
-					<Text>{`${place(first)} · ${t("keyEnding", row.last4)}`}</Text>
-				)}
-				{also.length > 0 && !already ? (
-					<Text className={styles.also}>{t("alsoIn", also.map(place).join(", "))}</Text>
-				) : null}
+				{first === undefined ? null : <Text>{`${place(first)} · ${t("keyEnding", row.last4)}`}</Text>}
+				{also.length > 0 ? <Text className={styles.also}>{t("alsoIn", also.map(place).join(", "))}</Text> : null}
 			</div>
 		</Stack>
 	);

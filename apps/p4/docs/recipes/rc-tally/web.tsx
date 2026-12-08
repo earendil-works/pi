@@ -1,6 +1,6 @@
 // The tally plugin on the page: the kind's title, icon, view with its piece, and Settings part; tallies as mentions
-// (`@` in a composer) and a composer button that asks to count; tally__add's card in transcripts and its note entries'
-// renderer; its texts.
+// (`@` in a composer) and a composer button that asks to count; the add tool's card in transcripts (keyed by its
+// installed name, `ADD_TOOL`, as nested script calls carry it) and its note entries' renderer; its texts.
 import { IconButton } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import {
@@ -15,12 +15,12 @@ import {
 	toolCard,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
-import { TallyKind, TallyNote } from "./contract.ts";
+import { ADD_TOOL, TallyKind, TallyNote, TallyView } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { tallyPlugin } from "./plugin.ts";
 import { TallyRoute } from "./tally-route.ts";
 import { TallySettings } from "./tally-settings.tsx";
-import { TallyView } from "./tally-view.tsx";
+import { TallyScreen } from "./tally-view.tsx";
 
 export default defineFacet((_host, self) => {
 	pluginTitle(self, { plugin: tallyPlugin.name, title: messages.message("plugin"), Icon: BuildIcon });
@@ -29,10 +29,10 @@ export default defineFacet((_host, self) => {
 		Icon: BuildIcon,
 		views: [
 			{
-				view: tallyPlugin.view("tally"),
+				view: TallyView,
 				title: messages.message("view"),
 				area: "main",
-				View: TallyView,
+				View: TallyScreen,
 				route: TallyRoute,
 			},
 		],
@@ -42,7 +42,7 @@ export default defineFacet((_host, self) => {
 	thingMention(self, TallyKind, { title: messages.message("kindTitle"), Icon: BuildIcon });
 	// A button in the row below the field: it writes a request into the message, where the caret is.
 	composerPart(self, { slot: "footer", part: tallyPlugin.id("count-it"), Button: CountIt });
-	toolCard(self, "tally__add", {
+	toolCard(self, ADD_TOOL, {
 		describe: (call) => ({
 			label: {
 				kind: "edit",

@@ -166,7 +166,7 @@ fixture: pin it at two sizes when the rule is "constant".
   renders per row against the frames drawn:
 
 ```ts
-// plugins/transcript/test/transcript-view.test.ts:748-750
+// plugins/transcript/test/transcript-view.test.ts:756-758
 				const others = Object.entries(renders).filter(([key]) => key !== streamed && before.has(key));
 				assert.deepEqual(others, [], `no committed row rendered: ${JSON.stringify(renders)}`);
 				assert.ok(renders[streamed]! <= drawn + 2, `${renders[streamed]} renders in ${drawn} frames`);
@@ -246,7 +246,7 @@ after a start, whichever comes first: time them in the order a Pi meets them.
   `bench/support/memory.ts`, `bench/compare/`; a bench's quick test `bench/test/skeleton.test.ts`.
 - Counted work: `plugins/things/test/admission.test.ts:279-332`, `plugins/notes/test/server.test.ts:499-530`.
 - Plans: `plugins/sessions/test/plans.test.ts`, `plugins/things/test/plans.ts`.
-- The page: `test/open-request-waves.test.ts`; `plugins/transcript/test/transcript-view.test.ts:729-751` with
+- The page: `test/open-request-waves.test.ts`; `plugins/transcript/test/transcript-view.test.ts:737-759` with
   `page-tools.ts:14-48`.
 
 ## Don't copy

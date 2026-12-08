@@ -131,17 +131,15 @@ export const ChosenTarget = obj({ target: BackupTargetId, type: str(), settings:
 export type ChosenTarget = Static<typeof ChosenTarget>;
 
 /**
- * The backup, the one thing of its kind in Pi (made by the plugin, fixed there: nobody deletes, moves or links it
- * elsewhere): the overview and choices of the Pi's backup. Whether the Pi is backed up (every session and the server's
- * own store: whole or not at all), where backups go (`null` until chosen), the server store's status (`null` until it
- * first reports), and how many sessions are in each state. Manage gives all of it, to people only, and nobody by
- * default: nobody but the owner holds it (the owner gets every people tick) until the owner gives it in Who may. The
- * data is the plugin's, Pi-wide, not the thing's.
+ * The backup, the one thing of its kind in Pi (made by the plugin, fixed there: nobody deletes or moves it): the
+ * overview and choices of the Pi's backup. Whether the Pi is backed up (every session and the server's own store: whole
+ * or not at all), where backups go (`null` until chosen), the server store's status (`null` until it first reports),
+ * and how many sessions are in each state. Manage gives all of it, to people only, at Admin: the owner holds it (their
+ * Admin row at Pi) until they give someone Admin on it in Share. The data is the plugin's, Pi-wide, not the thing's.
  */
 export const BackupKind = backupPlugin.thing("backup", {
 	version: 1,
-	makers: "plugin",
-	one: { name: "Backup", input: {} },
+	seed: { name: "Backup", input: {} },
 	input: obj({}),
 	state: {
 		enabled: bool(),

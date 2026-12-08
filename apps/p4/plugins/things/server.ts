@@ -84,7 +84,8 @@ export default defineFacet((host) => {
 	}));
 	// The things plugin's own workspace kinds.
 	workspaceServer(host, Pi, {});
-	workspaceServer(host, Plain, {});
+	// A private make is one commit: no row from above ever sees it.
+	workspaceServer(host, Plain, { making: async ({ input }) => ({ private: input.private ?? false }) });
 	serveStore(host);
 	serveSecretRecords(host);
 	serveInterfaceReports(host);

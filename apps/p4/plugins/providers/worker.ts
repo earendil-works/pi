@@ -2,7 +2,7 @@
 // (`thingHarness(self, Kind)`) with its request code (`ModelProviderCode`, pi-ai's built-in provider loaded at the
 // first request), and the interface's one part over every held model provider whatever its kind: a provider per held
 // model provider with Use whose kind has request code (`held-provider.ts`), the models in use and their definitions
-// (`models-in-use.ts`), the `models` namespace with `models__list`, and `ready`.
+// (`models-in-use.ts`), the interface's namespace with its models tool (`tools.ts`), and `ready`.
 
 import { contribute, defineFacet, type Provider } from "@earendil-works/p4/v1";
 import { loadProvider, SessionSettings, thingHarness } from "@earendil-works/p4/v1/worker";
@@ -12,7 +12,7 @@ import { BUILT_IN_PROVIDERS, providerTypeOf } from "./kinds.ts";
 import { ModelsInUse } from "./models-in-use.ts";
 import { providersPlugin } from "./plugin.ts";
 import { firstByKey } from "./registries.ts";
-import { modelsList } from "./tools.ts";
+import { modelsTool } from "./tools.ts";
 
 export default defineFacet((host, self) => {
 	host.serve(ModelProviderCode, { compose: firstByKey((entry: ModelProviderRequests) => entry.kind) });
@@ -34,16 +34,16 @@ export default defineFacet((host, self) => {
 		);
 		object.on(settings, () => inUse.sync());
 		// One tool object for every give: an unchanged give installs nothing again.
-		const tools = [modelsList(inUse)];
-		thingHarness(object, ModelProviderV1, (things, session) => {
+		const tools = [modelsTool(inUse)];
+		thingHarness(object, ModelProviderV1, (things, objects) => {
 			const usable = things.filter((held) => held.granted.has("use") && code.value.has(held.kind));
 			inUse.keep(usable);
 			return {
-				namespace: { name: "models", description: "The models this session's agents may use." },
+				description: "The models this session's agents may use, with each one's provider and id.",
 				tools,
 				providers: usable.map((held) => inUse.provider(held)),
 				again: (refresh) => inUse.listen(refresh),
-				effect: async (_h, context) => inUse.attach(session, context),
+				effect: async (_h, context) => inUse.attach(objects, context),
 				ready: (context) => inUse.ready(usable, context),
 			};
 		});

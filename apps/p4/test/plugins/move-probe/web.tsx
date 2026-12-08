@@ -71,6 +71,7 @@ function Dialog({ query, w }: { readonly query: URLSearchParams; readonly w: Wor
 			<p data-closed>{open ? "" : "closed"}</p>
 			{open ? (
 				<MoveDialog
+					moving="workspace"
 					kind={(query.get("kind") ?? "p4.things.plain") as KindName}
 					onClose={() => setOpen(false)}
 					onMoved={setMoved}
@@ -107,7 +108,7 @@ function Tree({ w }: { readonly w: WorkspaceId }) {
 						kind: info.kind,
 						name: info.name,
 						path: [w],
-						link: true,
+						move: true,
 					})}
 				>
 					{info.name}
@@ -129,7 +130,7 @@ function Tree({ w }: { readonly w: WorkspaceId }) {
 								kind: row.kind,
 								name: row.name,
 								path: [w, row.workspace],
-								link: true,
+								move: true,
 							})}
 						>
 							{row.name}

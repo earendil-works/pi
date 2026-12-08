@@ -138,33 +138,32 @@ async function viewWith(feed: Reader, count: number, ctx: Ctx<P4Principal>) {
 }
 
 describe("admission by the agent thing's ticks", () => {
-	it("Read gives the view, pages and images; Send the submit; Stop the abort; Configure alone Read", async () => {
+	it("a Viewer gets the view, pages and images; a Participant also Send and Stop; an Editor no more here", async () => {
 		const ann = await s.n.person("Ann");
 		const person = { kind: "person", person: ann.person } as const;
-		// Everyone here: Read and Send by default.
-		assert.deepEqual(await grantedTo(ann), ["entries", "image", "read", "send", "submit", "view"]);
-		await s.n.tick(session, agent, person, "stop", true);
-		assert.deepEqual(await grantedTo(ann), ["abort", "entries", "image", "read", "send", "stop", "submit", "view"]);
-		await s.n.tick(session, agent, person, "stop", false);
-		await s.n.tick(session, agent, { kind: "everyone" }, "send", false);
-		assert.deepEqual(await grantedTo(ann), ["entries", "image", "read", "view"]);
-		await s.n.tick(session, agent, { kind: "everyone" }, "read", false);
-		await s.n.tick(session, agent, person, "configure", true);
-		assert.deepEqual(await grantedTo(ann), ["entries", "image", "read", "view"], "Configure gives Read");
+		const reading = ["entries", "image", "read", "view"];
+		const writing = ["abort", "entries", "image", "read", "send", "stop", "submit", "view"];
+		await s.n.role(session, agent, person, "viewer");
+		assert.deepEqual(await grantedTo(ann), reading);
+		await s.n.role(session, agent, person, "participant");
+		assert.deepEqual(await grantedTo(ann), writing);
+		// Configure (Editor) is the agent thing's, not the conversation's.
+		await s.n.role(session, agent, person, "editor");
+		assert.deepEqual(await grantedTo(ann), writing);
 	});
 
-	it("a withholding cuts a held feed live; an archived session admits nobody", async () => {
+	it("a None row cuts a held feed live; an archived session admits nobody", async () => {
 		const ann = await s.n.person("Ann");
+		const person = { kind: "person", person: ann.person } as const;
 		await feeding(ann, async (feed, ctx) => {
-			await s.n.tick(session, agent, { kind: "everyone" }, "read", false);
-			await s.n.tick(session, agent, { kind: "everyone" }, "send", false);
+			await s.n.role(session, agent, person, "none");
 			await until(
 				feed.state,
 				(state: RefState) => state.kind === "failed" && state.cause.kind === "denied",
 				within("the feed denied", ctx),
 			);
 		});
-		await s.n.tick(session, agent, { kind: "everyone" }, "read", true);
+		await s.n.role(session, agent, person, undefined);
 		assert.ok((await grantedTo(ann))?.includes("view"));
 		await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 		assert.equal(await grantedTo(ann), undefined);

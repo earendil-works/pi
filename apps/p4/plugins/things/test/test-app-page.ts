@@ -2,8 +2,10 @@
 // server with the test app (`test/plugins/test-app/`), a tree below Pi of A (the root kind of the anchored app
 // `p4-test-app.app`), its children C (with a view of its own) and O (none), N below A (the nested app's root kind) with
 // a child M, and Secret beside A that nobody is in; the persons Anna (in A), Kim (only in C) and Lea (only in O), made
-// in the things store before the page signs in as one of them. What a case adds (things, people, ticks, a rename) it
-// writes through the real store (`StoreWrites`), which the World serves to the page's lists and `Locate` as in a Pi.
+// in the things store before the page signs in as one of them. Pi opens with nothing (its owner's choice): where the
+// coding plugin is kept, its starter pass set Pi's Opens with to the coding app, and the tree is set back, so the test
+// apps decide what draws. What a case adds (things, people, ticks, a rename) it writes through the real store
+// (`StoreWrites`), which the World serves to the page's lists and `Locate` as in a Pi.
 
 import assert from "node:assert/strict";
 import {
@@ -16,6 +18,8 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { DESKTOP, ids, type OpenedPage, openPage, type Viewport } from "@earendil-works/p4/v1/testing";
+import { WITHOUT_APPS } from "../../../test/support.ts";
+import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import { NO_PARENT } from "../tables.ts";
 import { type StoreWrites, storeWrites } from "./page-world.ts";
@@ -55,6 +59,8 @@ export async function paging(
 		readonly name?: string;
 		/** The system's colour scheme the page sees; the browser's default (light) without it. */
 		readonly colorScheme?: "light" | "dark";
+		/** Built-in plugins left out besides the world's own (`WITHOUT_APPS`: home's global apps the test app's). */
+		readonly leaveOut?: readonly string[];
 	} = {},
 ): Promise<void> {
 	const plugins = [
@@ -65,14 +71,25 @@ export async function paging(
 	const viewport = options.viewport ?? DESKTOP;
 	const name = options.name ?? who;
 	let tree: Tree | undefined;
+	// The built-in apps left out under the chrome: home's global apps are the test app's (`p4-test-app.global`, then
+	// `test-home`), and no install default is offered.
+	const leaveOut = [
+		...new Set([
+			...(options.chrome === true ? WITHOUT_APPS : ["chrome", "admin", "home"]),
+			...(options.leaveOut ?? []),
+		]),
+	];
+	const coding = !leaveOut.includes("coding");
 	const page = await openPage(
 		{
 			plugins,
-			// Super Admin and Home left out: home's global apps are the test app's (`p4-test-app.global`, then
-			// `test-home`), and no install default is offered.
-			leaveOut: options.chrome === true ? ["admin", "home"] : ["chrome", "admin", "home"],
+			leaveOut,
 			as: async (server, ctx) => {
-				tree = await server.host.root((rctx) => plantTree(name, who, rctx), ctx);
+				tree = await server.host.root(async (rctx) => {
+					const made = await plantTree(name, who, rctx);
+					if (coding) await piOpensWithNothing(made.pi, rctx);
+					return made;
+				}, ctx);
 				return { kind: "person", person: tree.person[who], name };
 			},
 			viewport,
@@ -83,7 +100,7 @@ export async function paging(
 	try {
 		// `as` made it: openPage signs the page in as whom `as` answered.
 		const made = tree!;
-		await fn(page, made, storeWrites(page, { workspace: made.A, party: personOf(made, "anna") }));
+		await fn(page, made, storeWrites(page, { workspace: made.A }));
 		assert.deepEqual(page.browser.errors, []);
 	} finally {
 		await page.close(context);
@@ -118,6 +135,19 @@ export function personOf(tree: Tree, who: Who) {
 	return { kind: "person", person: tree.person[who] } as const;
 }
 
+/**
+ * Pi opening with nothing, once the coding plugin's starter pass (at its own start) set it to the coding app: so the
+ * test apps decide what draws (see the file's head).
+ */
+async function piOpensWithNothing(pi: WorkspaceId, ctx: Ctx<P4Principal>): Promise<void> {
+	const store = await ctx.get(ThingsStore, {});
+	await eventually(
+		async () => (await store.workspaces.one.page({ workspace: pi }, 1, ctx)).items[0]?.opensWith,
+		(opensWith) => opensWith?.kind === "app",
+	);
+	await store.setOpensWith({ workspace: pi, opensWith: null }, ctx);
+}
+
 /** Makes the tree and its persons (the page's person named `name`, the others by their `Who`). */
 async function plantTree(name: string, who: Who, ctx: Ctx<P4Principal>): Promise<Tree> {
 	const store = await ctx.get(ThingsStore, {});
@@ -132,7 +162,10 @@ async function plantTree(name: string, who: Who, ctx: Ctx<P4Principal>): Promise
 	const secret = await make(ids.kind("p4.things.plain"), pi, "Secret");
 	const person = async (each: Who, workspace: WorkspaceId) => {
 		const id = await store.createPerson({ name: each === who ? name : each, madeBy: BY }, ctx);
-		await store.putParty({ workspace, party: { kind: "person", person: id }, source: BY }, ctx);
+		await store.setRole(
+			{ workspace, party: { kind: "person", person: id }, role: "editor", source: BY, by: BY },
+			ctx,
+		);
 		return id;
 	};
 	const anna = await person("anna", A);

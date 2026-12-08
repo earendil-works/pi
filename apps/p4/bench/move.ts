@@ -1,8 +1,9 @@
 // Moving a workspace (ERNDL-1343; target §8, "Moving a workspace"): the proof's largest project, 10,188 live sessions
 // (300 in a quick run) and 512 archived ones (16), made as the archive bench makes them (a person's session, its agent
-// put in, a board linked), moved between two Codings under one Org and back. Coding A links five boards (stand-ins for
-// its logins and machines, which its sessions' agents get), Coding B three; a group Coding A manages is put into the
-// project and into 100 sessions with a tick row each, and one invite joins it: the first move removes those uses.
+// given a role, a board made there), moved between two Codings under one Org and back. Coding A holds five boards
+// (stand-ins for its logins and machines, which its sessions' agents get), Coding B three; a group Coding A manages is
+// given a role in the project and in 100 sessions with a row on a board each, and one invite joins it: the first move
+// removes those uses.
 // The sessions plugin is loaded beside, its store holding the stored choices a move's report counts: each live
 // session's location on Coding A's first board and its model of the second (as its agent thing's row), 20,000 more
 // naming them from sessions elsewhere and 50,000 naming other things.
@@ -153,7 +154,7 @@ async function plant(w: TestWorld, count: number, archived: number): Promise<Tre
 		store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 	const person = (name: string) => store.createPerson({ name, madeBy: BY }, context);
 	const putIn = (workspace: WorkspaceId, id: PersonId) =>
-		store.putParty({ workspace, party: { kind: "person", person: id }, source: BY }, context);
+		store.setRole({ workspace, party: { kind: "person", person: id }, role: "editor", source: BY, by: BY }, context);
 	const org = await plain(pi, "Org");
 	const codingA = await plain(org, "Coding A");
 	const codingB = await plain(org, "Coding B");
@@ -178,7 +179,10 @@ async function plant(w: TestWorld, count: number, archived: number): Promise<Tre
 		const id = sessionOf(
 			await store.makeWorkspace({ kind: TestLeaf.name, workspace: where, name, input: {}, by }, context),
 		);
-		await store.putParty({ workspace: id, party: { kind: "agent", session: id }, source: BY }, context);
+		await store.setRole(
+			{ workspace: id, party: { kind: "agent", session: id }, role: "editor", source: BY, by: BY },
+			context,
+		);
 		const board = await store.make(
 			{ kind: Board.name, workspace: id, name: `${name} board`, input: {}, by },
 			context,
@@ -214,14 +218,17 @@ const w = await world(context, [VIEWS, BASE, SESSIONS_PLUGIN], { recording: "non
 const tree = await plant(w, SESSIONS, ARCHIVED);
 const { store, org, codingA, codingB, elsewhere, project, member, lostThings, sessions } = tree;
 // A group Coding A manages, used in the project and in some sessions: outside its manager's subtree once moved.
-const group = await store.makeWorkspaceGroup({ workspace: codingA, name: "Reviewers", source: BY }, context);
+const group = await store.makeWorkspaceGroup({ workspace: codingA, name: "Reviewers" }, context);
 const groupParty = { kind: "group", group } as const;
-await store.putParty({ workspace: project, party: groupParty, source: BY }, context);
+await store.setRole({ workspace: project, party: groupParty, role: "editor", source: BY, by: BY }, context);
 for (const { id, board } of sessions.slice(0, GROUP_SESSIONS)) {
-	await store.putParty({ workspace: id, party: groupParty, source: BY }, context);
-	await store.setTick({ workspace: id, thing: board, party: groupParty, tick: "write", gives: true }, context);
+	await store.setRole({ workspace: id, party: groupParty, role: "editor", source: BY, by: BY }, context);
+	await store.setRole(
+		{ workspace: id, thing: board, party: groupParty, role: "participant", source: BY, by: BY },
+		context,
+	);
 }
-await store.createInvite({ workspace: project, note: "Reviewer", role: "member", group, by: BY }, context);
+await store.createInvite({ workspace: project, note: "Reviewer", role: "editor", group, by: BY }, context);
 const reporter = await tree.session(elsewhere, "reporter");
 // The stored choices: each live session's agent thing names Coding A's first two boards (location, model); more name
 // them from sessions this World doesn't hold, more name other things.
@@ -245,7 +252,7 @@ for (let i = 0; i < ELSEWHERE_CHOICES; i++)
 	await choice(`other-${i}`, ids.session(`other-session-${i}`), lostThings[0]!, ids.thing("p"));
 for (let i = 0; i < NOISE_CHOICES; i++)
 	await choice(`noise-${i}`, ids.session(`noise-session-${i}`), ids.thing(`thing-${i % 500}`), ids.thing("p"));
-const tables = ["workspaces", "things", "links", "workspace-members", "switches", "ticks", "marks"];
+const tables = ["workspaces", "things", "links", "roles", "switches", "marks"];
 const rows = tables.map((table) => `${table} ${w.rows(table).length}`).join(", ");
 console.log(`move: seeded ${sessions.length} live and ${ARCHIVED} archived sessions: ${rows}`);
 
@@ -281,8 +288,8 @@ const reports: number[] = [];
 for (let i = 0; i < ROUNDS; i++) {
 	const moved = await move();
 	if (i === 0) {
-		const { members, ticks, invites } = moved.removed;
-		console.log(`move: the first move removed ${members} put-ins, ${ticks} tick rows, ${invites} invites`);
+		const { roles, invites } = moved.removed;
+		console.log(`move: the first move removed ${roles} role rows, ${invites} invites`);
 		results.time("the largest project moved, removing its group uses: to the write's answer", [moved.commit]);
 		results.time("the largest project moved, removing its group uses: the World's part", [moved.world]);
 		continue;

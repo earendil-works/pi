@@ -13,6 +13,7 @@ import {
 	type WorkspaceViewProps,
 	workspaceView,
 } from "@earendil-works/p4/v1/web";
+import { PanesView } from "./contract.ts";
 import { adminGridPlugin } from "./plugin.ts";
 
 /** The view's title, a catalog of its own. */
@@ -26,7 +27,7 @@ const ROWS = Array.from({ length: 20 }, (_, row) => `row ${row}`);
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	workspaceView(self, { view: adminGridPlugin.view("panes"), title: messages.message("panes"), View: Panes });
+	workspaceView(self, { view: PanesView, title: messages.message("panes"), View: Panes });
 });
 
 /** Five panes in a nested grid, the first focused; each a list of twenty rows. */

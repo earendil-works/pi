@@ -1,21 +1,21 @@
-// The models tool on a session's worker (`models__list`, namespace `models`, behind code mode): the models the
-// session's agent may use, as `SessionModels.list` answers them (merged and filtered on the server). One tool whatever
-// the number of model provider kinds.
+// The models tool on a session's worker (`p4__providers__model_provider__models`, in the model provider interface's
+// namespace, behind code mode): the models the session's agent may use, as `SessionModels.list` answers them (merged
+// and filtered on the server). One tool whatever the number of model provider kinds.
 
-import { arr, obj, opt, PluginError, str } from "@earendil-works/p4/v1";
+import { agentTool, arr, obj, opt, PluginError, str } from "@earendil-works/p4/v1";
 import { defineTool } from "@earendil-works/p4/v1/worker";
-import { ProviderRows } from "./contract.ts";
+import { ModelProviderV1, ProviderRows } from "./contract.ts";
 import type { ModelsInUse } from "./models-in-use.ts";
 import { providersPlugin } from "./plugin.ts";
 
-/** models__list: the session's model providers with their models, filtered by `query`. */
-export function modelsList(inUse: ModelsInUse) {
+/** The models tool: the session's model providers with their models, filtered by `query`. */
+export function modelsTool(inUse: ModelsInUse) {
 	return defineTool({
-		name: "models__list",
+		name: agentTool(ModelProviderV1.name, "models"),
 		description:
-			"Lists the models you may use, grouped by model provider: each provider's id (`provider`) and `providerName` and " +
-			"its models (`model`, `name`, `reasoning`, `contextWindow`, `cost` per million tokens). `query` filters by provider " +
-			"and model name, each word a prefix.",
+			"The models this session's agents may use, with each one's provider and id. Grouped by model provider: each " +
+			"provider's id (`provider`) and `providerName` and its models (`model`, `name`, `reasoning`, `contextWindow`, " +
+			"`cost` per million tokens). `query` filters by provider and model name, each word a prefix.",
 		parameters: obj({ query: opt(str({ max: 200 })) }),
 		structuredOutputSchema: arr(ProviderRows),
 		replay: "safe",

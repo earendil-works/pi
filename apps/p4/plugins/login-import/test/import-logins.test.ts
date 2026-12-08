@@ -2,7 +2,8 @@
 // this device's login shell a stand-in (two keys in its environment, one in pi 1.0's auth.json): the owner looks, gets
 // a row per distinct key with where it was and its last four characters, never a key, the most authoritative key of
 // each provider ticked (two different OpenAI keys are two rows, the second unticked); imports them, and
-// Pi has a login of each, so the first-login card goes; a member present in Pi gets no card. Desktop and phone.
+// Pi has a login of each, so the first-login card goes; looking again offers the same rows, none disabled, those Pi
+// now has a login of unticked; a member present in Pi gets no card. Desktop and phone.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -18,9 +19,8 @@ import {
 	PI_WORKSPACE,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, PHONE, person } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../things/contract.server.ts";
-import { BY } from "../../things/test/kind-server.ts";
 
 let dir: string;
 let shell: string | undefined;
@@ -58,18 +58,15 @@ async function freshPi(
 		{
 			plugins: [],
 			viewport,
-			as: (server, ctx) =>
-				server.host.root(async (rctx) => {
-					const store = await rctx.get(ThingsStore, {});
-					const top = (await store.workspaces.children.page({ parent: PI_WORKSPACE }, 1, ctx)).items[0];
-					assert.ok(top !== undefined, "Pi");
-					pi = top.workspace;
-					if (who === "owner")
-						return { kind: "person", person: (await store.machineOwner({}, ctx)).person, name: "Anna" } as const;
-					const leo = await store.createPerson({ name: "Leo", madeBy: BY }, ctx);
-					await store.putParty({ workspace: pi, party: { kind: "person", person: leo }, source: BY }, ctx);
-					return { kind: "person", person: leo, name: "Leo" } as const;
-				}, ctx),
+			as: async (server, ctx) => {
+				const store = await server.host.get(ThingsStore, {}, ctx);
+				const top = (await store.workspaces.children.page({ parent: PI_WORKSPACE }, 1, ctx)).items[0];
+				assert.ok(top !== undefined, "Pi");
+				pi = top.workspace;
+				if (who === "owner")
+					return { kind: "person", person: (await store.machineOwner({}, ctx)).person, name: "Anna" };
+				return person(server, { name: "Leo", in: [pi] }, ctx);
+			},
 		},
 		context,
 	);
@@ -132,13 +129,27 @@ describe("the login import card", { skip: BROWSER_SKIP }, () => {
 				);
 				const kinds = await page.server.host.root(async (ctx) => {
 					const store = await ctx.get(ThingsStore, {});
-					return (await store.links.here.page({ workspace: pi }, 100, ctx)).items.map(({ kind }) => kind);
+					return (await store.places.here.page({ workspace: pi }, 100, ctx)).items.map(({ kind }) => kind);
 				}, context);
 				assert.ok(
 					kinds.includes(kindName("anthropic")) && kinds.includes(kindName("openai")),
 					"a login of each in Pi",
 				);
 				await browser.wait(`!${present("[data-home-first-login]")}`);
+				// Looking again shows what is found again: no row disabled, those Pi now has a login of unticked.
+				await browser.click("[data-login-import-look]");
+				await browser.wait(present('[data-login-import-row="anthropic"]'));
+				assert.deepEqual(
+					await browser.evaluate(
+						`[...document.querySelectorAll('[data-login-import-row] [role="checkbox"]')].map((box) => [box.getAttribute("aria-checked"), box.hasAttribute("disabled") || box.getAttribute("aria-disabled") === "true"])`,
+					),
+					[
+						["false", false],
+						["false", false],
+						["false", false],
+					],
+					"looking again: every row offered, none ticked, as Pi has a login of each provider",
+				);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {

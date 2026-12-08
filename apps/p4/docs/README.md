@@ -27,8 +27,8 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 
 ### A kind: a thing with a store and ticks
 - **Docs:** core alone for a kind with neither view nor tools; `page.md` for its view, `harness.md` for its tools;
-  about 16k, 26k with both.
-- **Recipes:** "I want a kind with a state and a method", "I want to say who may do what: ticks and default ticks", "I
+  about 16k, 29k with both.
+- **Recipes:** "I want a kind with a state and a method", "I want to say who may do what: ticks and their rungs", "I
   want to say who may make one, and what a make hands over", "I want to test my kind's server side"; a setting, one
   thing in Pi, events or a later change only when you need them. Its tests: `testing.md` "A kind's tests".
 - **target-api:** §3, §4, §24; §14 for lists. Changing stored data: the next task.
@@ -63,12 +63,13 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Source:** `plugins/coding/contract.ts`, `coding-kind.ts`, `project.ts`; `plugins/sessions/session.ts`.
 - **Skip:** `things.md`, `base.md`; Durable.
 
-### A harness part: tools, prompt sections, hooks
-- **Docs:** core, `harness.md`; about 21k.
+### The agent: a kind's tools, a harness part, prompt sections, hooks
+- **Docs:** core, `harness.md`; about 24k.
 - **Recipes:** "I want an agent tool for my kind", "I want to put text in the agent's prompt", "I want to test an agent
-  tool"; for hooks "I want a hook while my kind is held (a gate)". No kind yet: copy `docs/recipes/rc-tally/`.
+  tool"; for hooks "I want a gate on my kind's tool". No kind yet: copy `docs/recipes/rc-tally/`.
 - **target-api:** §6 with "Code mode", only to look up what `harness.md` leaves open.
-- **Source:** `plugins/notes/worker.ts`, `plugins/tools/worker.ts`; a prompt section alone: `plugins/prompt/worker.ts`;
+- **Source:** an acting kind's tools: `plugins/notes/worker.ts`, `plugins/sessions/tools.ts`; a shaping part:
+  `plugins/tools/worker.ts` (and its acting tools, `agent-tools.ts`); a prompt section alone: `plugins/prompt/worker.ts`;
   files read through the request's environment: `plugins/prompt/project-context.ts`; `plugins/harness/compose.ts`,
   `again-when.ts`, `installed-tool.ts` (`harness.md` "Reference code").
 - **Durable:** only past what `harness.md` covers: README "Tools", "Hooks", "System Prompt", "Code Mode"; spec §7, §12.
@@ -76,7 +77,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 
 ### Sessions and the transcript
 - **Docs:** core, `sessions.md` (page work: its "The transcript", "Read marks", "Footguns"); `harness.md` for worker
-  or harness work, `page.md` for page work; about 21k; `harness.md` adds 4.9k, `page.md` 5.2k.
+  or harness work, `page.md` for page work; about 21k; `harness.md` adds 7.7k, `page.md` 5.2k.
 - **Recipes:** "I want to make a session and send it an input", "I want to read a session's transcript", "I want a
   mark that only rises (a read-at)".
 - **target-api:** §9.
@@ -89,11 +90,11 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 ### A view or other page UI
 - **Docs:** core, `page.md`; about 21k.
 - **Recipes:** "I want a view for my kind, and its piece of the address", "I want it right on a phone and a desktop",
-  "I want a sheet that Back closes", "I want the built-in Settings, Who is here and What is here", "I want texts in the
+  "I want a sheet that Back closes", "I want the built-in Settings, Share and What is here", "I want texts in the
   reader's language".
 - **target-api:** §5, §18; §21 "The address", "Back, reload, links" for addresses and sheets.
 - **Source:** `plugins/notes/notes-view.tsx`, `plugins/things/thing-page.ts`, `src/api/v1/held.ts`,
-  `plugins/things/lists-page.ts`, `plugins/coding/rail-level.tsx` (a list) (`page.md` "Reference code").
+  `plugins/things/lists-page.ts`, `plugins/coding/rail-sections.tsx` (a list) (`page.md` "Reference code").
 - **Chord:** `packages/chord/docs/shared-holds/design.md`; `packages/chord/src/react/`.
 - **Skip:** `things.md`, `base.md`, `harness.md`; Durable.
 
@@ -101,18 +102,21 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Docs:** core, `page.md`, `apps.md`; about 25k.
 - **Recipes:** "I want an app" (the template), "I want my app's sidebar to stay loaded"; "I want a settings screen per
   level in my app", "I want a global app (home)" or "I want a header item or a side pane in a session" only when you
-  build that.
-- **target-api:** §20 up to "Sessions in lists", and "The view"; §21 "Views and apps", "Which app or view draws", "The
-  address", "Back, reload, links".
-- **Source:** `plugins/admin/web.tsx` (global) and `admin-route.ts`; `plugins/coding/web.tsx` (anchored),
-  `coding-app.tsx`, `app-frame.tsx`, `app-route.ts`, `settings-screen.tsx` (`apps.md` "Reference code").
+  build that; for the coding app's extension points "I want a section in the coding app's settings", "I want my
+  workspace kind's rows to look different in the rail", "I want a menu item on the coding rail's rows", "I want my own
+  group in the coding rail".
+- **target-api:** §20 up to "Sessions in lists", "The view" and "The settings sheet"; §21 "Views and apps", "Which app
+  or view draws", "The address", "Back, reload, links".
+- **Source:** `plugins/admin/web.tsx` (global) and `admin-route.ts`; `plugins/coding/web.tsx` (global, its own
+  registries), `coding-app.tsx`, `app-frame.tsx`, `app-route.ts`, `rail-model.ts`, `settings-model.ts` (`apps.md`
+  "Reference code").
 - **Skip:** `things.md`, `base.md`, `harness.md`; Durable.
 
 ### Server code that makes workspaces, things, people and sessions
 - **Docs:** this README to "Lookup", `process.md`, `names.md`; `plugins.md` §1; `testing.md` "Commands", "What runs
   where: the tiers", "Helpers", "The rules"; about 11k plus the recipes.
-- **Recipes:** "I want to make a workspace and things in it from server code", "I want to put a person in, invite,
-  and take out", "I want to give or withhold a tick", "I want to make a session and send it an input", "I want to test
+- **Recipes:** "I want to make a workspace and things in it from server code", "I want to give a person a role, invite,
+  and remove them", "I want a role on one thing", "I want to make a session and send it an input", "I want to test
   against a real server, with a model".
 - **target-api:** only to look up a call: §8 "`makes` and `make`", §10, §11, §9.
 - **Source:** `makeThing`, `makeWorkspace`: `plugins/things/things-object.ts:41-66` (re-exported by
@@ -159,7 +163,7 @@ The task's path above, `process.md` "Review", the issue, the diff; the area doc'
 | `performance.md` | 4.7k | benches, profiles, counters, the worker budget, cost rules |
 | `things.md` | 5.7k | the things layer |
 | `base.md` | 4.9k | server, workers, runner, command, apply, the API, the test harness |
-| `harness.md` | 4.9k | the agent's worker side |
+| `harness.md` | 7.7k | the agent's worker side |
 | `sessions.md` | 5.0k | sessions and the transcript |
 | `page.md` | 5.2k | the web facet; Elanor and Max's specs ("The look") |
 | `apps.md` | 4.0k | apps, the frame, settings, the switcher, Super Admin |

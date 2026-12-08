@@ -1,17 +1,17 @@
 // The machines' numbers (target §7, §14 "Machine picker"): a team below Pi where the person gets answers for 200 things
 // (boards linked in the team) beside This device (in Pi) and 3 boxes (another machine kind's, in the team). Measured:
-// `Machines { workspace }`'s first value as the person; one tick change (the Agents' Work on This device withheld, then
-// given back) until an open picker shows it; the heap an open picker holds (100 of them, one per person, after full
-// collections, per picker); the work a tick change costs (Chord's query runs, counted on a host with the recorder: none,
-// the picker is a derive over the World's answers); and on the worker the machine part's `env` per call (the held
-// machine found, its kind's entry asked) beside a direct `new NodeExecutionEnv`. The keeper of machine connections: a
-// reach of This device on its kept connection, and the heap one kept connection holds (boxes on a stand-in connector,
-// each reached once through `reachMachine`: the keeper's entry, the stand-in's host and what the reach leaves). This
-// device through pi-env's daemon (`P4_LOCAL_PI_ENV=1`): its cold start to `hello`, the heap a started connection holds,
-// a command's round trip and a 1 MiB read on Node and through the daemon, and a walk of apps/p4 (`node_modules`
-// skipped, `.gitignore` not read): `listFiles` through the daemon beside a walk on Node with `openDirReader`. It needs
-// this machine's daemon: `npm run build:daemon` in packages/env, or `P4_PI_ENV_DAEMONS`. Run from apps/p4 with Node
-// 26, through heavy.sh bench:
+// `Machines { workspace }`'s first value as the person; one role change (the person's Editor row in the team lowered to
+// Viewer, below This device's Use, then raised back) until an open picker shows it; the heap an open picker holds (100
+// of them, one per person, after full collections, per picker); the work a role change costs (Chord's query runs,
+// counted on a host with the recorder: none, the picker is a derive over the World's answers); and on the worker the
+// machine part's `env` per call (the held machine found, its kind's entry asked) beside a direct `new
+// NodeExecutionEnv`. The keeper of machine connections: a reach of This device on its kept connection, and the heap one
+// kept connection holds (boxes on a stand-in connector, each reached once through `reachMachine`: the keeper's entry,
+// the stand-in's host and what the reach leaves). This device through pi-env's daemon (`P4_LOCAL_PI_ENV=1`): its cold
+// start to `hello`, the heap a started connection holds, a command's round trip and a 1 MiB read on Node and through
+// the daemon, and a walk of apps/p4 (`node_modules` skipped, `.gitignore` not read): `listFiles` through the daemon
+// beside a walk on Node with `openDirReader`. It needs this machine's daemon: `npm run build:daemon` in packages/env,
+// or `P4_PI_ENV_DAEMONS`. Run from apps/p4 with Node 26, through heavy.sh bench:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/environments.ts
 
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -46,11 +46,11 @@ import {
 	Things,
 } from "@earendil-works/p4/v1/server";
 import { ids, testPlugin } from "@earendil-works/p4/v1/testing";
-import { type HarnessSession, type InterfaceHeld, NodeExecutionEnv } from "@earendil-works/p4/v1/worker";
+import { type InterfaceHeld, NodeExecutionEnv, type SessionObjects } from "@earendil-works/p4/v1/worker";
 import environmentsServer from "../plugins/environments/server.ts";
 import { BOXES, BoxConnects, connectedBoxes, TestBox } from "../plugins/environments/test/test-machine.ts";
 import { ThingsStore } from "../plugins/things/contract.server.ts";
-import type { Party, Source } from "../plugins/things/contract.ts";
+import type { Source } from "../plugins/things/contract.ts";
 import { NO_PARENT } from "../plugins/things/tables.ts";
 import { Board } from "../plugins/things/test/kinds.ts";
 import { type Recording, type World, world } from "../plugins/things/test/world.ts";
@@ -69,7 +69,6 @@ const KEPT = results.runs(1_000, 100);
 const WALK_PAGE = 256;
 const BOARDS = 200;
 const BY: Source = { kind: "plugin", plugin: ids.plugin("bench") };
-const AGENTS: Party = { kind: "agents" };
 const ENVIRONMENTS: PluginFacet<P4Principal> = { name: "p4.environments", facet: environmentsServer };
 
 // The pickers' heap is read after full collections, as `bench:compare` runs the bench without flags.
@@ -110,7 +109,10 @@ async function seeded(recording: Recording, persons: number): Promise<Seeded> {
 	for (let i = 0; i < persons; i++) {
 		const name = `person ${i}`;
 		const id = await store.createPerson({ name, madeBy: BY }, context);
-		await store.putParty({ workspace: team, party: { kind: "person", person: id }, source: BY }, context);
+		await store.setRole(
+			{ workspace: team, party: { kind: "person", person: id }, role: "editor", source: BY, by: BY },
+			context,
+		);
 		people.push({ kind: "person", person: id, name });
 	}
 	const one = await w.host.get(OneThing, { kind: ThisDevice.name }, context);
@@ -119,12 +121,12 @@ async function seeded(recording: Recording, persons: number): Promise<Seeded> {
 	return { w, team, device, persons: people };
 }
 
-/** Withholds (`gives: false`) or clears the Agents' Work on This device in Pi. */
-async function agentsWork(s: Seeded, gives: false | undefined): Promise<void> {
+/** Sets `person`'s role in the team: Viewer is below This device's Use (it comes down from Pi), Editor reaches it. */
+async function roleOf(s: Seeded, person: P4Principal, role: "viewer" | "editor"): Promise<void> {
+	if (person.kind !== "person") throw new Error("a person's role");
 	const store = await s.w.host.get(ThingsStore, {}, context);
-	const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
-	await store.setTicks(
-		{ source: BY, ticks: [{ workspace: pi, thing: s.device, party: AGENTS, tick: "work", gives }] },
+	await store.setRole(
+		{ workspace: s.team, party: { kind: "person", person: person.person }, role, source: BY, by: BY },
 		context,
 	);
 }
@@ -152,27 +154,28 @@ const firsts: number[] = [];
 const changes: number[] = [];
 for (let round = 0; round < ROUNDS; round++) {
 	const started = performance.now();
-	await picking(timed, timed.persons[round % PICKERS]!, async (picker, ctx) => {
+	const person = timed.persons[round % PICKERS]!;
+	await picking(timed, person, async (picker, ctx) => {
 		firsts.push(performance.now() - started);
 		const changed = performance.now();
-		await agentsWork(timed, false);
+		await roleOf(timed, person, "viewer");
 		await until(
 			picker.machines,
-			(rows) => rows.some(({ machine, agentsWork }) => machine === timed.device && !agentsWork),
+			(rows) => rows.some(({ machine, usable }) => machine === timed.device && !usable),
 			ctx,
 		);
 		changes.push(performance.now() - changed);
-		await agentsWork(timed, undefined);
+		await roleOf(timed, person, "editor");
 		await until(
 			picker.machines,
-			(rows) => rows.some(({ machine, agentsWork }) => machine === timed.device && agentsWork),
+			(rows) => rows.some(({ machine, usable }) => machine === timed.device && usable),
 			ctx,
 		);
 		picker.release();
 	});
 }
 results.time("Machines: its first value, 200 things given beside 4 machines", firsts);
-results.time("Machines: the Agents' Work withheld on a machine, until an open picker shows it", changes);
+results.time("Machines: a person's role lowered below a machine's Use, until their open picker shows it", changes);
 
 // The heap open pickers hold, per picker: each person holds one while all are open.
 const before = await heap();
@@ -207,20 +210,20 @@ results.perOperation("Machines: the heap one open picker holds", [held], {
 });
 await timed.w.close(context);
 
-// The work a tick change costs an open picker, counted on a host with the recorder.
+// The work a role change costs an open picker, counted on a host with the recorder.
 const counted = await seeded("recorded", 1);
 const runs = await picking(counted, counted.persons[0]!, async (picker, ctx) => {
 	const runsBefore = counted.w.count("chord.query.runs");
-	await agentsWork(counted, false);
+	await roleOf(counted, counted.persons[0]!, "viewer");
 	await until(
 		picker.machines,
-		(rows) => rows.some(({ machine, agentsWork }) => machine === counted.device && !agentsWork),
+		(rows) => rows.some(({ machine, usable }) => machine === counted.device && !usable),
 		ctx,
 	);
 	picker.release();
 	return counted.w.count("chord.query.runs") - runsBefore;
 });
-results.count("Machines: Chord's query runs for a tick change reaching an open picker", [runs]);
+results.count("Machines: Chord's query runs for a role change reaching an open picker", [runs]);
 await counted.w.close(context);
 
 // The machine part's `env` per call on a worker, beside a direct `new NodeExecutionEnv`.
@@ -246,17 +249,9 @@ const held1 = {
 	ref: { name: { value: "This device" }, state: { value: { kind: "live" } }, granted: new Set(["work"]) },
 	granted: new Set(["work"]),
 } as unknown as InterfaceHeld;
-const session: HarnessSession = {
-	session: ids.session("s1"),
-	workspace: ids.workspace("s1"),
-	things: () => [],
-	hold: () => {
-		throw new Error("bench: no session-scoped object");
-	},
-	location: async () => undefined,
-	env: async () => undefined,
-};
-const env = machinePart([held1], session).env!;
+// The machine part reads no object of the session: its environments come from its things.
+const objects = {} as SessionObjects;
+const env = machinePart([held1], objects).env!;
 const location = { machine: ids.thing("device"), folder: ids.folder("/tmp") };
 const viaPart: number[] = [];
 const direct: number[] = [];

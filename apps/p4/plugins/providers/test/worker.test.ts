@@ -1,7 +1,7 @@
 // The providers plugin on a session's worker (`worker.ts`; target §6, §7), built and loaded as a worker loads it: each
 // built-in kind registered (no part of its own) with its request code (`ModelProviderCode`); the interface's one part
 // gives a provider per held model provider with Use whose kind has request code, under its thing's id (none without
-// Use, none for a kind without code), the `models` namespace with `models__list` (the same tool object for every give),
+// Use, none for a kind without code), the interface's namespace with its models tool (the same tool object for every give),
 // `again`, `effect` and `ready`.
 
 import assert from "node:assert/strict";
@@ -10,9 +10,9 @@ import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, defineFacet, type P4Principal, type PluginFacet } from "@earendil-works/p4/v1";
 import { ids, type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testing";
 import {
-	type HarnessSession,
 	type HeldThing,
 	InterfaceHarnessParts,
+	type SessionObjects,
 	SessionSettings,
 	ThingHarnessParts,
 } from "@earendil-works/p4/v1/worker";
@@ -40,16 +40,8 @@ before(async () => {
 
 after(() => tested.close(context));
 
-const SESSION: HarnessSession = {
-	session: ids.session("s1"),
-	workspace: ids.workspace("s1"),
-	things: () => [],
-	hold: () => {
-		throw new Error("no session-scoped object here");
-	},
-	location: async () => undefined,
-	env: async () => undefined,
-};
+/** The session's objects: the part reads them only in its effect, which these cases never run. */
+const OBJECTS = {} as SessionObjects;
 
 /** A held model provider of `kind` (the part reads its id, kind, grant and its provider's name). */
 const held = (thing: string, kind: string, granted: readonly string[]): HeldThing =>
@@ -87,18 +79,18 @@ describe("the providers plugin on a worker", () => {
 			held("no-code", "other.kind", ["use"]),
 		];
 		// The interface's part takes the things held as the interface: these stand in for them.
-		const first = part(things as never, SESSION);
+		const first = part(things as never, OBJECTS);
 		assert.deepEqual(
 			first.providers?.map(({ id }) => id),
 			["with-use"],
 		);
-		assert.equal(first.namespace?.name, "models");
+		assert.equal(first.description, "The models this session's agents may use, with each one's provider and id.");
 		assert.deepEqual(
 			first.tools?.map(({ name }) => name),
-			["models__list"],
+			["p4__providers__model_provider__models"],
 		);
 		assert.ok(first.again !== undefined && first.effect !== undefined && first.ready !== undefined);
-		const second = part(things as never, SESSION);
+		const second = part(things as never, OBJECTS);
 		assert.equal(second.tools?.[0], first.tools?.[0]);
 		assert.equal(second.providers?.[0], first.providers?.[0]);
 	});

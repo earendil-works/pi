@@ -56,7 +56,10 @@ describe("a workspace's removal", () => {
 		const team = await space(pi, "Team");
 		const inner = await space(team, "Inner");
 		const s1 = await space(inner, "s1", TestLeaf.name);
-		await store.putParty({ workspace: team, party: { kind: "person", person: ada }, source: BY }, context);
+		await store.setRole(
+			{ workspace: team, party: { kind: "person", person: ada }, role: "editor", source: BY, by: BY },
+			context,
+		);
 		const thing = await store.make({ kind: Board.name, name: "b", workspace: inner, input: {}, by: BY }, context);
 		const gives = await w.host.get(
 			Gives,

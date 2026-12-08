@@ -20,7 +20,7 @@ when you copy one.
 
 A kind is data in `contract.ts`: its state, its methods, and the ticks that hand them out. Its server facet serves it
 with `thingServer` and keeps the data in the plugin's own store (`TallyStore`, a local object, `tallyPlugin.local`),
-keyed by the thing's id; the thing itself (its name, where it is linked, who may) is the things layer's. The tally below
+keyed by the thing's id; the thing itself (its name, where it lives, who may) is the things layer's. The tally below
 is the whole kind; the next recipes take its ticks, its input and its event one at a time.
 
 ```ts
@@ -35,7 +35,7 @@ export const Counted = obj({ count: int() });
 /** A tally: its count, its goal (0: none), a method per change, and an event per count. */
 export const TallyKind = tallyPlugin.thing("tally", {
   version: 1,
-  makers: "anyone",
+  make: { atLeast: editor },
   views: [tallyPlugin.view("tally")],
   state: { count: int(), goal: int() },
   methods: {
@@ -46,11 +46,10 @@ export const TallyKind = tallyPlugin.thing("tally", {
   },
   events: { counted: Counted },
   ticks: {
-    read: { label: messages.message("tickRead"), gives: ["count", "goal", "counted"] },
-    write: { label: messages.message("tickWrite"), gives: ["read", "add"] },
-    edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "setGoal"] },
+    read: { label: messages.message("tickRead"), gives: ["count", "goal", "counted"], atLeast: viewer },
+    write: { label: messages.message("tickWrite"), gives: ["read", "add"], atLeast: participant },
+    edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "setGoal"], atLeast: editor },
   },
-  defaultTicks: { everyone: ["write"], agents: ["write"], guests: ["read"] },
   input: obj({ start: opt(int({ min: 0, max: 1_000_000 })) }),
 });
 ```
@@ -138,41 +137,40 @@ Test it: [a kind's server side](#i-want-to-test-my-kinds-server-side). See: targ
 [§3](target-api.md#3-things-definething),
 [§4](target-api.md#4-a-things-server-side-thingserver-and-the-plugins-store).
 
-### I want to say who may do what: ticks and default ticks
+### I want to say who may do what: ticks and their rungs
 
-A tick is one thing a thing grants a party in a workspace; it gives members and other ticks (the rules:
-[`plugins.md`](plugins.md)). Count gives Read here; a drop box (Count without Read) is a tick of its own (`drop: {
-label, gives: ["add"] }`), since a withheld Read row doesn't take away what Count gives. Default ticks say what a new
-link starts with.
+A tick is one thing a thing grants; it gives members and other ticks (the rules: [`plugins.md`](plugins.md)). Each
+tick names the lowest rung that has it (`atLeast`: Viewer, Participant, Editor, Admin; one rung, or one for people and
+one for agents), and a party's rung where it reads the thing (its role, target §11) gives it every tick at or below
+that rung. Count gives Read here; a drop box (Count without Read) would be a tick of its own (`drop: { label, gives:
+["add"] }`).
 
 ```ts
 // rc-tally/contract.ts
 import { messages } from "./messages.ts";
 
   ticks: {
-    read: { label: messages.message("tickRead"), gives: ["count", "goal", "counted"] },
-    write: { label: messages.message("tickWrite"), gives: ["read", "add"] },
-    edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "setGoal"] },
+    read: { label: messages.message("tickRead"), gives: ["count", "goal", "counted"], atLeast: viewer },
+    write: { label: messages.message("tickWrite"), gives: ["read", "add"], atLeast: participant },
+    edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "setGoal"], atLeast: editor },
   },
-  defaultTicks: { everyone: ["write"], agents: ["write"], guests: ["read"] },
 ```
 
 - `for`: `"people"`, `"agents"` or `"all"` (the default); a tick gives only ticks whose `for` covers its own.
-- ✕ on a tick withholds it on its own row only: with Count given, ✕ on Read leaves Read in effect ("given by Count").
-  The defaults give Count only (it gives Read): withholding Count takes Read with it, so a reader needs Read given
-  on its own row, as the test does.
-- Manage people and Manage ticks never go to the Agents row; a kind's `defaultTicks.agents` naming them is refused.
-- Guests (a share's) get `guests`, capped per tick by what Everyone here has.
+- A tick may give ticks at its rung or below only (a rung's ticks are closed); a tick without `atLeast` is Admin's.
+- Who holds which rung is roles: a row per party at a place or on one thing (Share sets them; server code
+  `Things.setRole`). A Viewer of the tally reads it; a Participant counts; an Editor sets the goal.
 
 Test: `rc-tally/test/server.test.ts`, "who gets what".
 
-See: target [§3](target-api.md#3-things-definething), [§11](target-api.md#11-ticks-who-may).
+See: target [§3](target-api.md#3-things-definething), [§11](target-api.md#11-roles-who-may).
 
 ### I want to say who may make one, and what a make hands over
 
-`makers` caps who may make things of the kind: `"anyone"` (people and agents), `"people"`, or `"plugin"` (server code
-only). `input` is the schema of what a make hands over, checked on the server; `making` runs before the commit that
-makes the thing and prepares its contents (a throw makes nothing), `deleted` after it goes.
+`make: { atLeast, for? }` says who may make things of the kind: the rung the maker needs where it is made (one, or one
+for people and one for agents) and who may (`for`: people, agents or all); without `make` only its plugin's server
+code makes one. `input` is the schema of what a make hands over, checked on the server; `making` runs before the commit
+that makes the thing and prepares its contents (a throw makes nothing), `deleted` after it goes.
 
 ```ts
 // rc-tally/server.ts
@@ -185,21 +183,21 @@ import { TallyStore } from "./store.ts";
     },
 ```
 
-- Where a person may make one is the workspace's Make tick (`@make:acme.tally.tally`, `@make:*`),
-  capped by `makers`; an agent is offered only kinds that give agents a tick.
+- Where one may make one is `Workspace.makes`: every kind whose `make` the caller's rung there reaches; an agent is
+  offered only kinds that give agents a tick. A refused make names why (the rung it needs, people only, one here).
+- The maker is Admin of what they made (a row the make's commit writes).
 - A kind whose input needs a form gives `thingPage` a `Make` part; without one a required input can't be made on the
   page.
 
 ```ts
 // rc-tally/test/server.test.ts
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context, makeTick, until, Workspace } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, until, Workspace } from "@earendil-works/p4/v1";
 import { within } from "../../../../test/until.ts";
 import { TallyKind } from "../contract.ts";
 
-  it("starts at the make's start, made by a person with the Make tick", async () => {
+  it("starts at the make's start, made by an Editor (its make)", async () => {
     const ann = await k.person("Ann");
-    await k.tick(k.pi, k.pi, { kind: "person", person: ann.person }, makeTick(TallyKind), true); // on Pi itself
     const tally = await k.host.root(
       async (ctx) => {
         const pi = await ctx.get(Workspace, { workspace: k.pi });
@@ -282,32 +280,31 @@ See: target [§3, "No settings"](target-api.md#3-things-definething),
 
 ### I want one thing of my kind in Pi
 
-`one: { name, input }` makes the plugin's single thing of the kind in Pi when the kind registers (also for a plugin
-installed later), and again if it is deleted. Server code finds its id with `OneThing { kind }`: `""` until it is made.
+`seed: { name, input }` makes the plugin's single thing of the kind in Pi when the kind registers (also for a plugin
+installed later), fixed there: nobody removes or moves it. Server code finds its id with `OneThing { kind }`: `""`
+until it is made.
 
 ```ts
 // rc-team/contract.ts
-import { method, obj, str } from "@earendil-works/p4/v1";
+import { editor, method, obj, str, viewer } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 import { teamPlugin } from "./plugin.ts";
 
-/** The message of the day: one in Pi, made when the kind registers, made again if deleted. */
+/** The message of the day: one in Pi, seeded when the kind registers, fixed there. */
 export const MotdKind = teamPlugin.thing("motd", {
   version: 1,
-  makers: "plugin",
   state: { text: str() },
   methods: { setText: method(obj({ text: str({ max: 500 }) })) },
   ticks: {
-    read: { label: messages.message("tickRead"), gives: ["text"] },
-    edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "setText"] },
+    read: { label: messages.message("tickRead"), gives: ["text"], atLeast: viewer },
+    edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "setText"], atLeast: editor },
   },
-  defaultTicks: { everyone: ["read"], agents: ["read"], guests: ["read"] },
-  one: { name: "Message of the day", input: {} },
+  seed: { name: "Message of the day", input: {} },
 });
 ```
 
 - The name is data: people rename it; never compare it.
-- A `one` thing is made again after a delete; a thing people may remove for good is no `one` thing.
+- A seeded thing has no `make`: only its plugin makes it; a thing people may make and remove is no seeded thing.
 
 Test: `rc-team/test/server.test.ts`, "the message of the day".
 
@@ -384,8 +381,8 @@ See: target [§3 "Events"](target-api.md#3-things-definething),
 ### I want to change a kind after it shipped
 
 A kind has one version, its Chord contract's (members and ticks together). The next version is `Kind.evolve(edits,
-data?)`: Chord's member and tick edits, and the things layer's data that changes with it (`for` of a new tick, new
-default ticks). Its plugin then serves the newest kind; older holders keep working through `accepts` where a member
+data?)`: Chord's member and tick edits, and the things layer's data that changes with it (`for` and `atLeast` of a new
+tick). Its plugin then serves the newest kind; older holders keep working through `accepts` where a member
 they know changed.
 
 ```ts
@@ -419,7 +416,7 @@ contract the interface's members merged with its own.
 
 ```ts
 // rc-gauge/contract.ts
-import { type IdOf, int, method, obj, str } from "@earendil-works/p4/v1";
+import { editor, type IdOf, int, method, obj, participant, str, viewer } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 import { gaugePlugin } from "./plugin.ts";
 
@@ -427,8 +424,7 @@ import { gaugePlugin } from "./plugin.ts";
 export const MeterV1 = gaugePlugin.interface("meter", {
   version: 1,
   state: { level: int({ min: 0, max: 100 }) },
-  ticks: { read: { label: messages.message("tickRead"), gives: ["level"] } },
-  defaultTicks: { everyone: ["read"], agents: ["read"] },
+  ticks: { read: { label: messages.message("tickRead"), gives: ["level"], atLeast: viewer } },
 });
 
 /** A meter's id, whatever its kind: a thing implementing `acme.gauge.meter`. */
@@ -439,13 +435,20 @@ export const MeterId = str<MeterId>();
 export const ManualMeter = gaugePlugin.thing("manual", {
   implements: MeterV1,
   version: 1,
-  makers: "people",
+  make: { atLeast: editor, for: "people" },
   methods: {
     setLevel: method(obj({ level: int({ min: 0, max: 100 }) })),
     /** Sets the level to another meter's in the same workspace: refused unless the caller may read that one. */
     copyFrom: method(obj({ meter: MeterId })),
   },
-  ticks: { set: { label: messages.message("tickSet"), for: "people", gives: ["read", "setLevel", "copyFrom"] } },
+  ticks: {
+    set: {
+      label: messages.message("tickSet"),
+      for: "people",
+      gives: ["read", "setLevel", "copyFrom"],
+      atLeast: participant,
+    },
+  },
 });
 ```
 
@@ -499,7 +502,7 @@ import { ManualMeter } from "./contract.ts";
 - Registration and ticks across an interface: [`plugins.md`](plugins.md) §4.
 - The kind comes from an authority (the caller's answer, the held list, `useLocate`), never from a list row.
 - On the page: `useThingAs(MeterV1, workspace, thing)`; on the worker: `thingHarness(self, MeterV1, part)` over every
-  implementing kind; Make: `makeTick(MeterV1)`.
+  implementing kind; `makes` lists each implementing kind the caller may make.
 
 Test: `rc-gauge/test/server.test.ts`, "is held through the interface by server code".
 
@@ -512,26 +515,22 @@ See: target [§7](target-api.md#7-interfaces-one-contract-many-kinds).
 ### I want a workspace kind
 
 A workspace kind is data (`teamPlugin.workspace`), hooks on the server (`workspaceServer`) and a look on the page
-(`workspacePage`); every workspace has the same contract, `Workspace`. Default ticks here are workspace ticks: Make
-(`makeTick(Kind)`), `link`, `hide`, `rename`; everyone present is let in without any.
+(`workspacePage`); every workspace has the same contract, `Workspace`, whose ticks come from the caller's rung there
+(Move and Rename at Editor, Hide at Editor for people and Admin for agents, Share at Admin); everyone present is let
+in, and `makes` lists what they may make there.
 
 ```ts
 // rc-team/contract.ts
-import { bool, makeTick, NotesKind, obj, opt } from "@earendil-works/p4/v1";
+import { bool, editor, obj, opt } from "@earendil-works/p4/v1";
 import { teamPlugin } from "./plugin.ts";
 
 /** A team: a workspace kind with a view of its own, `acme.team.board`. */
 export const Team = teamPlugin.workspace("team", {
   leaf: false,
-  makers: "people",
+  make: { atLeast: editor, for: "people" },
   input: obj({ quiet: opt(bool()) }),
-  defaultTicks: {
-    everyone: [makeTick(NotesKind), "link", "hide", "rename"],
-    agents: [makeTick(NotesKind)],
-  },
-  showsPeople: true,
   showsThings: true,
-  views: [teamPlugin.view("board")],
+  views: [BoardView],
 });
 ```
 ```ts
@@ -559,9 +558,9 @@ import { TeamBoard } from "./team-board.tsx";
   });
 ```
 
-- `making` answers what the make's commit writes (`showsThings`, `showsPeople`, `view`, `without`, the `things` it
-  is made with, `requires`); work after the commit is `made` ([`plugins.md`](plugins.md) §4).
-- `leaf: true` holds no workspaces (a session); `madeIn` names the parent workspace kinds.
+- `making` answers what the make's commit writes (`private`, `showsThings`, `opensWith`, the `things` it is made
+  with, `requires`); work after the commit is `made` ([`plugins.md`](plugins.md) §4).
+- `leaf: true` holds no workspaces (a session); a workspace kind is made wherever `makes` offers it.
 - Custom state goes into a fixed thing made with it (`making`'s `things` with `fixed: true`), never onto the
   workspace: the coding app's project keeps its Defaults so.
 
@@ -578,15 +577,14 @@ or nothing ([a settings screen per level](#i-want-a-settings-screen-per-level-in
 
 ```ts
 // rc-team/contract.ts
-import { makeTick, obj } from "@earendil-works/p4/v1";
+import { editor, obj } from "@earendil-works/p4/v1";
 import { teamPlugin } from "./plugin.ts";
 
 /** The hub: the team app's root kind. Its teams below draw in the team app. */
 export const Hub = teamPlugin.workspace("hub", {
   leaf: false,
-  makers: "people",
+  make: { atLeast: editor, for: "people" },
   input: obj({}),
-  defaultTicks: { everyone: [makeTick(Team)] },
 });
 ```
 ```ts
@@ -674,7 +672,9 @@ apps"](target-api.md#views-and-apps).
 
 What an app shows on every screen (a sidebar, a phone's drawer) is held by the app's frame, at its root, for the app's
 whole life, and passed down by context: a drawer reopened, or a navigation inside the app, sends nothing. The example
-is the coding app's rail: `plugins/coding/rail-tree.tsx:48-141` and `plugins/coding/coding-app.tsx:37-110`.
+is the coding app's rail: `plugins/coding/rail-data.tsx` (`RailProvider`, `useRailModel`) and
+`plugins/coding/coding-app.tsx` (`Frame`). A group of your own in the coding rail holds the same way, through its
+section's `Hold` ([my own group in the coding rail](#i-want-my-own-group-in-the-coding-rail)).
 
 - Expansion state lives in the frame too; no cache of your own (the frame's holds are the page's, `useHeld`).
 - A paged list without `screen` belongs to the history entry: right for a view's own list, wrong for an app's chrome.
@@ -732,9 +732,10 @@ See: target [§18](target-api.md#18-reusing-built-ins) ("A component's token is 
 ### I want a settings screen per level in my app
 
 An app shows one settings screen per level in its own piece of the address (Back returns, a link names it): for each
-kind that stacks `nearest`, the thing that applies, read-only from above, with "Override here" and "Use inherited".
-The hub app shows the built-in `Settings` under `~settings`; the flat screen to copy is
-`plugins/coding/settings-screen.tsx:51-132` with `plugins/coding/applies-here.tsx`.
+`override` kind, the thing that applies, read-only from above, with Change here and Use the one above again, by the
+things layer's one rule set (`overrideStateOf`, `onePerPlaceStateOf`, `/v1/web`). The hub app shows the built-in
+`Settings` under `~settings`; the coding app's sheet is the one to read: `plugins/coding/settings-model.ts` (the rules,
+pure) and `plugins/coding/settings-sheet.tsx` (the route moves).
 
 ```ts
 // rc-team/hub-route.ts
@@ -754,9 +755,129 @@ export const hubRoute: RouteShape<HubMode> = {
 
 - A thing the app hosts has no level screen: its gear opens its own Settings face, `openTarget(target, { kind:
   "settings" })`.
+- In the coding app you don't build a screen: you add a section to its sheet ([a section in the coding app's
+  settings](#i-want-a-section-in-the-coding-apps-settings)).
 
-See: target [§20 "Flat settings screens"](target-api.md#flat-settings-screens),
-[§18](target-api.md#18-reusing-built-ins) (`ThingPart`'s `readOnly`).
+See: target [§20 "The settings sheet"](target-api.md#the-settings-sheet),
+[§18](target-api.md#18-reusing-built-ins) (`ThingPart`'s `readOnly`, `overrideStateOf`).
+
+### I want a section in the coding app's settings
+
+A contribution to the coding app's registries (this recipe and the three after it) needs the coding plugin installed:
+on a Pi without it, it is reported (`registry_undeclared`) and ignored.
+
+The coding app's settings sheet draws the sections `CodingSettings` (`/v1/web`) holds, at the levels each names (`root`:
+the rail's root; `place`; `session`), by `order` (the built-ins: Model and folder 10, Tools 20, Model providers 30,
+Machines 40, Instructions 50, AGENTS.md files 55). A standard section names a thing kind or an interface: the sheet
+claims its things and draws them with the kind's own Settings part (an `override` kind: the one in effect with Change
+here and Use the one above again; a `onePerPlace` kind: the stacked ones; any other: the list with Add and Hide). A
+custom section is your component.
+
+```tsx
+// rc-team/coding.tsx
+export const MOTD_SECTION: CodingSettingsSection = {
+	id: teamPlugin.id("motd"),
+	title: messages.message("motdSection"),
+	description: messages.message("motdLine"),
+	order: 60,
+	levels: ["root", "place"],
+	type: "kind",
+	kind: MotdKind,
+};
+// rc-team/web.tsx
+	self.contribute(CodingSettings, [MOTD_SECTION]);
+```
+
+- A custom one: `{ id, title, order, levels, type: "custom", Section, Summary }`, each given `{ workspace }`;
+  `Summary` is the phone list's line (a standard section's is the sheet's own unless you give one).
+- What no section claims shows under Other things here and From above; a section is read only without the reader's
+  ticks, never hidden.
+
+See: target [§20 "The settings sheet"](target-api.md#the-settings-sheet), [apps.md "Settings
+screens"](apps.md#settings-screens).
+
+### I want my workspace kind's rows to look different in the rail
+
+The coding rail draws a row's icon and its line (its end: a count, a status, a time) from `CodingRailRows` (`/v1/web`),
+one entry per kind, the first in plugin order winning a kind; without one, the kind's own icon and no line.
+
+```tsx
+// rc-team/coding.tsx
+export const TEAM_ROWS: CodingRailRow = { kind: Team.name, Icon: () => <GroupIcon />, Line: TeamLine };
+// rc-team/web.tsx
+	self.contribute(CodingRailRows, [TEAM_ROWS]);
+```
+
+- `Icon` and `Line` get `{ row }` (a `RailRow`: a workspace, or in the things view a thing); a thing kind's entry styles
+  its rows in the things view.
+- A line that holds something holds per row while the row shows: keep it cheap (a session's time is the coding plugin's
+  own entry, from the row's facts, holding nothing).
+
+See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The coding app's own registries").
+
+### I want a menu item on the coding rail's rows
+
+A row's menu (right click or ⋯; a long press on a phone) shows the base items by the roles rules, then your
+`CodingRailActions` (`/v1/web`) by `order` (50-89 sit between Copy link and Hide): on every row, or where `appliesTo`
+holds; a kind's own items go in its `CodingRailRows` entry's `actions`.
+
+```tsx
+// rc-team/coding.tsx
+export const OPEN_BOARD: RailAction = {
+	id: teamPlugin.id("open-board"),
+	title: messages.message("openBoard"),
+	order: 60,
+	appliesTo: (row) => row.kind === "workspace" && row.workspaceKind === Team.name,
+	run: async (row) =>
+		navigate(targetPath(row.path, { kind: "workspace", workspace: row.workspace }, { kind: "view", view: BoardView })),
+};
+// rc-team/web.tsx
+	self.contribute(CodingRailActions, [OPEN_BOARD]);
+```
+
+- `run` gets the row and a context; a refusal it throws shows above the menu's items, the menu staying open.
+- The menu's ticks are read when it opens: an item of yours checks its own (a call refused says so).
+
+See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The rail").
+
+### I want my own group in the coding rail
+
+The rail draws the groups `CodingRailSections` (`/v1/web`) holds, by `order`: Active is 10 and Places (the tree) 50,
+the coding plugin's own entries, so yours sits above, between or below them; a person who hides the tree leaves the
+rail to the other groups.
+
+```tsx
+// rc-team/coding.tsx
+function TeamsHold({ root }: { readonly root: WorkspaceId }) {
+	useWorkspace(root, CHILDREN);
+	return null;
+}
+
+/** The teams right below the root, each a rail row. */
+function TeamsSection({ root, model }: { readonly root: WorkspaceId; readonly model: RailModel }) {
+	const held = useWorkspace(root, CHILDREN);
+	const children = useWatch(held.kind === "ready" ? held.ref.children : undefined)?.rows ?? [];
+	return children
+		.filter((child) => child.kind === Team.name)
+		.map((child) => <RailRowView key={child.workspace} model={model} row={teamRow(root, child)} />);
+}
+export const TEAMS_SECTION: CodingRailSection = {
+	id: teamPlugin.id("teams"),
+	title: messages.message("teams"),
+	order: 20,
+	Section: TeamsSection,
+	Hold: TeamsHold,
+};
+// rc-team/web.tsx
+	self.contribute(CodingRailSections, [TEAMS_SECTION]);
+```
+
+- Hold in `Hold` and read the same hold in `Section`: the frame renders `Hold` for the app's life, so a phone's drawer
+  (which unmounts the sections when closed) reopens with nothing sent.
+- Draw rows through `RailRowView` with the model: they get the row look, the link (Opens with included) and the menu.
+
+See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The coding app's own registries", "The rail"),
+[apps.md "The rail's extension points"](apps.md#the-rails-extension-points).
 
 ---
 
@@ -766,8 +887,8 @@ See: target [§20 "Flat settings screens"](target-api.md#flat-settings-screens),
 
 Server code is trusted: `makeWorkspace(things, Kind, { workspace, name, input, by }, ctx)` makes a workspace right
 below one, `makeThing(things, Kind, ...)` a thing in any workspace, both typed by the kind's input; `things.pi()` is
-Pi's id. `by` names whom it is for: a person (put in, with every workspace tick that fits them) or the plugin (an
-automated source, cleaned up with it). `without` leaves default ticks out of the new link. Such code lives in a
+Pi's id. `by` names whom it is for: a person (its maker: Admin of what is made) or the plugin (an automated source,
+cleaned up with it). Such code lives in a
 plugin's server facet (`server.ts`, or a file it imports): an object's method or a hook calls it with `Things` from
 `ctx.get(Things, {})`; here a test calls it as the server, on a real server ([against a real
 server](#i-want-to-test-against-a-real-server-with-a-model); commands: [`testing.md`](testing.md) "Commands").
@@ -777,21 +898,19 @@ server](#i-want-to-test-against-a-real-server-with-a-model); commands: [`testing
 import { type Context, type NotebookId, NotesKind, type PersonId, Plain, type Reference, type WorkspaceId } from "@earendil-works/p4/v1";
 import { makeThing, makeWorkspace, type Things } from "@earendil-works/p4/v1/server";
 
-/** Makes "Home" below Pi for person `owner`, with the notebook "Groceries" the agents may only read; their ids. */
+/** Makes "Home" below Pi for person `owner`, with the notebook "Groceries"; their ids. */
 export async function setUpHome(
   things: Reference<typeof Things>,
   owner: PersonId,
   ctx: Context,
 ): Promise<{ readonly home: WorkspaceId; readonly notebook: NotebookId }> {
   const pi = await things.pi({}, ctx);
-  const by = { kind: "person", person: owner } as const; // made for them: put in, with every workspace tick
+  const by = { kind: "person", person: owner } as const; // made for them: their maker's row makes them its Admin
   const { workspace: home } = await makeWorkspace(things, Plain, { workspace: pi, name: "Home", input: {}, by }, ctx);
-  // The agents read it until someone gives them Write: their default Write left out of this link.
-  const without = { agents: ["write"] };
   const { thing: notebook } = await makeThing(
     things,
     NotesKind,
-    { workspace: home, name: "Groceries", input: {}, by, without },
+    { workspace: home, name: "Groceries", input: {}, by },
     ctx,
   );
   return { home, notebook };
@@ -801,8 +920,8 @@ export async function setUpHome(
 - The make runs the kind's `making` and checks the input against the kind's schema, as any make; `Plain` is the
   workspace kind with no look of its own.
 - Server code has no "current workspace": the parent's id is your plugin's (a setting, a hook's argument).
-- Server code is no party: it makes and reads (`answerOf`, `archivedOf`). People put in, give ticks, link and
-  archive through their own `Workspace` reference over their link, as the recipes below drive them.
+- Server code is no party: it makes and reads (`answerOf`, `archivedOf`). People give roles, move and archive through
+  their own `Workspace` reference over their link, as the recipes below drive them.
 
 ```ts
 // rc-ops/test/ops.test.ts
@@ -856,20 +975,24 @@ export function NewNotebook({ workspace }: { readonly workspace: WorkspaceId }) 
 ```
 
 - `mayMake(makes, Kind)` decides the button; the commit checks again.
-- A workspace kind is made with the parent's `Workspace.makeWorkspace({ kind, name, input })`.
-- `AddThing { workspace, kind?, onAdded, onClose }` is the built-in make-or-link dialog.
+- A workspace kind is made with the parent's `Workspace.makeWorkspace({ kind, name, input, things? })` (`things`:
+  starter things, made in the same commit).
+- The built-in "+ New" is `<NewButton workspace={workspace} />` (`opens`: what it made opens; `look="icon"` for a
+  row): Recommended here first (`Recommended`), then everything `makes` offers; `AddThing { workspace, kind?, start?,
+  opens?, onAdded, onClose }` is its sheet (`start: { kind, overrides? }` opens on one kind's make form).
 
 See: target [§8](target-api.md#makes-and-make), [§18](target-api.md#18-reusing-built-ins).
 
 ---
 
-## People and Who may
+## People and roles
 
-### I want to put a person in, invite, and take out
+### I want to give a person a role, invite, and remove them
 
-Manage people on a workspace gives `putIn`, `takeOut` and `invite` on its `Workspace`: a person, a group or one
-session's agent (`Party`) put in or taken out, and an invite link (`role` `"member"` or `"guest"`) whose secret is
-only in its fragment. Hold the workspace as the person doing it and narrow by the tick.
+Share (Admin) on a workspace gives `setRole`, `unsetRole`, `setPrivate`, `invite`, `revokeInvite` and `makeGroup` on
+its `Workspace`: a party (a person, a group, or one session's agents) given a rung here or on one thing here
+(`"none"` takes them out here and below), its row removed ("Use inherited"), and an invite link giving a rung, whose
+secret is only in its fragment. Hold the workspace as the person doing it and narrow by the tick.
 
 ```ts
 // rc-ops/test/ops.test.ts
@@ -879,87 +1002,79 @@ import { Workspace, withTicks } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
 
 describe("people", () => {
-  it("puts Ann in, and takes her out", async () => {
-    const ANN = { kind: "person", person: ann.person } as const;
+  const ANN = () => ({ kind: "person", person: ann.person }) as const;
+
+  it("gives Ann a role in Home, and removes it", async () => {
     await as(owner, async (ctx) => {
-      const manage = withTicks(await ctx.get(Workspace, { workspace: home }), "managePeople")!;
-      await manage.putIn({ party: ANN }, ctx);
+      const share = withTicks(await ctx.get(Workspace, { workspace: home }), "share")!;
+      await share.setRole({ party: ANN(), role: "editor" }, ctx);
     });
     assert.deepEqual(await ticksOf(home, notebook, callerKey(ann)), ["read", "write"]);
     await as(owner, async (ctx) => {
-      const manage = withTicks(await ctx.get(Workspace, { workspace: home }), "managePeople")!;
-      await manage.takeOut({ party: ANN }, ctx);
+      const share = withTicks(await ctx.get(Workspace, { workspace: home }), "share")!;
+      await share.unsetRole({ party: ANN() }, ctx);
     });
     assert.equal(await ticksOf(home, notebook, callerKey(ann)), undefined);
   });
 
+  it("gives Ann a role on the notebook alone", async () => {
+    await as(owner, async (ctx) => {
+      const share = withTicks(await ctx.get(Workspace, { workspace: home }), "share")!;
+      await share.setRole({ party: ANN(), role: "viewer", thing: notebook }, ctx);
+    });
+    assert.deepEqual(await ticksOf(home, notebook, callerKey(ann)), ["read"]);
+  });
+
   it("invites by a link whose secret is only in its fragment", async () => {
     const { url } = await as(owner, async (ctx) => {
-      const manage = withTicks(await ctx.get(Workspace, { workspace: home }), "managePeople")!;
-      return manage.invite({ note: "for Bo", role: "member", uses: "one" }, ctx);
+      const share = withTicks(await ctx.get(Workspace, { workspace: home }), "share")!;
+      return share.invite({ note: "for Bo", role: "editor", uses: 1 }, ctx);
     });
     assert.match(url, /^\/_p4\/sign-in\/invite\/#.+/);
   });
 });
 ```
 
-- `putIn` takes a party the picker offers the caller (`usePicker`); one no longer offered is refused.
-- Taking out removes this workspace's row; one present from above stays (`hideParty` hides them).
-- Links expire (7 days by default, at most 90: `invite` in `plugins/things/workspace.ts`).
-- `note` is only for the inviter ("for Bo"); the newcomer types their own name on the link's page, which offers it.
+- `setRole` takes a party the picker offers the caller (`usePicker`); one no longer offered is refused, so are a group
+  a workspace manages outside its subtree and the owner's own row at Pi. A role on a thing needs Admin on it as seen
+  from here too.
+- Who wins: a party's own nearest row decides over group rows farther up; a nearer group row only raises; its own
+  None takes them out here and below; an Admin row from above passes None and Private (target §11).
+- A row for a session's agents outside their session makes that session Private in the same commit.
+- Links expire (7 days by default, at most 90); `uses` is a count or `"unlimited"`; `revokeInvite({ invite,
+  removePeople })` ends one (its people's rows too with `removePeople`). `note` is only for the inviter ("for Bo"); the
+  newcomer types their own name on the link's page, which offers it.
 
-See: target [§10](target-api.md#10-people-persons-groups-invites).
+See: target [§10](target-api.md#10-people-persons-groups-invites), [§11](target-api.md#11-roles-who-may).
 
 ### I want an invite button
 
-On the page, `Workspace.invite({ note?, role, uses?, expires?, group? })` answers the link's path (its secret after
-`#`) and the page adds its origin. It is given by Manage people, so `withTicks(ws, "managePeople")` decides whether to
-draw anything.
+On the page, `Workspace.invite({ target?, role, uses?, expires?, note?, group? })` answers the link's path (its secret
+after `#`) and the page adds its origin. It is given by Share, so `withTicks(ws, "share")` decides whether to draw
+anything.
 
-The button, nothing without Manage people: `rc-team/invite-button.tsx`.
+The button, nothing without Share: `rc-team/invite-button.tsx`.
 
-- A guest joins the workspace's Guests group, never Everyone here. Its ticks start from each kind's `guests` defaults;
-  Who may's Guests line gives or withholds more, each capped by what Everyone here has.
-- `Invite { workspace, onClose }` is the built-in dialog.
+- An invite gives a rung (Viewer, Participant, Editor or Admin; an Admin link of more than one use makes everyone who
+  opens it an Admin here: share it with care); a guest is a person with a role, nothing more.
+- `Invite { workspace, thing?, onClose }` is the built-in sheet (rung, target, uses, expiry, group, note, a preview
+  per thing of what the newcomer would see); `useInviteLinks(workspace)` lists the open links (for Admins there), as
+  the built-in `Share` does with Revoke.
 
 See: target [§10](target-api.md#10-people-persons-groups-invites).
 
-### I want to give or withhold a tick
+### I want a role on one thing
 
-Manage ticks gives `Workspace.setTick({ thing, party, tick, value })`: one cell of Who may, the party's manual row on
-`thing` (or the workspace itself) here given, withheld or cleared (`"none"`); every other source's rows stay. Here the
-owner gives the Agents row Write on the notebook `setUpHome` made without it, then clears it again.
+`setRole({ party, role, thing })` gives a party a rung on one thing living or coming down here: an invite to one
+thing, never capped by where it is opened; on a thing from above, its rows count where it lives, and a place below
+gives at most Participant (target §11, "A thing from above"). `role: "none"` on a thing takes the party out of it from
+every side, through a place below too; an Admin row from above still passes it. The share list of the thing
+(`usePeople(workspace, { thing })`, `ShareList`) shows who has which rung on it and where that comes from. An invite
+link to the thing opens it where it lives, its path inert crumbs for a newcomer with no other role.
 
-```ts
-// rc-ops/test/ops.test.ts
-import assert from "node:assert/strict";
-import { describe, it } from "node:test";
-import { Workspace, withTicks } from "@earendil-works/p4/v1";
+Test: `rc-ops/test/ops.test.ts`, "gives Ann a role on the notebook alone".
 
-describe("ticks", () => {
-  it("gives the agents Write on the notebook, and takes it back", async () => {
-    const setWrite = (value: "given" | "none") =>
-      as(owner, async (ctx) => {
-        const ticks = withTicks(await ctx.get(Workspace, { workspace: home }), "manageTicks")!;
-        await ticks.setTick({ thing: notebook, party: { kind: "agents" }, tick: "write", value }, ctx);
-      });
-    await setWrite("given");
-    assert.deepEqual(await ticksOf(session, notebook, agents), ["read", "write"]);
-    await setWrite("none");
-    assert.deepEqual(await ticksOf(session, notebook, agents), ["read"]);
-  });
-});
-```
-
-- `party`: `{ kind: "everyone" }`, `{ kind: "agents" }` (every session's agents), a person, a group, or one session's
-  agent (`{ kind: "agent", session }`).
-- `"withheld"` (✕) withholds only that row's tick; another tick giving it keeps it in effect.
-- An owner's Manage ticks are never withheld: refused.
-- Ask the agents' answer in their session (`callerKey({ kind: "worker", session })`), where they are present and
-  Home's notebook comes down. `answerOf(...).ticks` lists the ticks in
-  effect, no members (a reference's `granted` has both).
-
-See: target [§11](target-api.md#11-ticks-who-may).
+See: target [§11](target-api.md#11-roles-who-may).
 
 ### I want a view of a person or a group
 
@@ -984,19 +1099,23 @@ import { teamPlugin } from "./plugin.ts";
 
 See: target [§10](target-api.md#10-people-persons-groups-invites).
 
-### I want a Who may form of my own
+### I want a share form of my own
 
-`useWhoMay(workspace, thing, { ticks, parties })` is the Who may table without its look: lines (one per party) with a
-cell per tick, each saying its effect and what a switch may do. `toggle(party, tick, on)` writes the one cell so the
-effect becomes `on`.
+`usePeople(workspace, { thing? })` is the share list without its look (`ShareList`: one row per party with a role
+there, its rung, where its row sits, who set it, what it would have without its row here); `Workspace.setRole` and
+`unsetRole` change a row.
 
-The switches: `rc-team/write-switches.tsx`.
+The switches: `rc-team/write-switches.tsx` (a Participant row on the board for each person listed, or none).
 
-- Draw what the cell says (`effective`, `canTurn`, `reason`): the server computes it.
-- Off withholds when another route gives the tick, else clears; on gives, or clears a ✕.
-- `<ShareAndTicks workspace thing />` is the full table (cards on a phone).
+- Draw what the row says (`role`, `from`, `set`, `rowHere`, `inherited`, `whenPrivate`, `by`): the server computes it
+  by the World's rules, so a form never works out roles itself. `by` is who set the deciding row (`ShareSetter`), or for
+  a row an invite link wrote `{ kind: "link", maker }`; `set` the rung that row was set to (above `role` where a thing
+  from above caps it); `whenPrivate` what the party keeps were the place Private (`null` on a thing's list).
+- Offer a role on a thing only where its row says `shares` (the reader's per-thing Share, as the write checks).
+- `<Share workspace thing? />` is the built-in one: role menus, Why?, Add people, Invite link, the open links,
+  Private.
 
-See: target [§11 "The forms, three layers"](target-api.md#the-forms-three-layers).
+See: target [§11](target-api.md#11-roles-who-may), [§14](target-api.md#14-lists-and-locate).
 
 ### I want an object only owners hold
 
@@ -1068,62 +1187,48 @@ import { GaugeStore } from "./store.ts";
 ```
 
 - A stream that must end when the caller loses a tick holds `abortWhenLost(ref, member, controller, ctx)`.
-- Server code of other plugins reads ticks, never writes them: `Workspace.setTick` is the one write.
+- Server code of other plugins reads ticks, never writes them: roles are written by `setRole` (Share).
 - The refusal says it for both: English for logs and agents, a message for people.
 
 Test: `rc-gauge/test/server.test.ts`, "a method naming another thing".
 
 
 See: target [§4](target-api.md#4-a-things-server-side-thingserver-and-the-plugins-store),
-[§11](target-api.md#11-ticks-who-may).
+[§11](target-api.md#11-roles-who-may).
 
 ---
 
-## Linking and archiving
+## Moving and archiving
 
-### I want to link, unlink or move a thing
+### I want to move or remove a thing
 
-Link on a workspace gives `linkThing` (a thing linked above, linked here too), `unlinkThing` (this link goes; the last
-link deletes the thing) and `moveThing` (from another workspace where it is linked, in one commit).
+Every thing lives in one place. Move on a workspace gives `moveThing` (from another workspace where it lives, in one
+commit) and `removeThing` (removing is deleting: its kind's `deleted` runs).
 
 ```ts
 // rc-ops/test/ops.test.ts
-import assert from "node:assert/strict";
 import { it } from "node:test";
-import { Workspace, withTicks } from "@earendil-works/p4/v1";
+import { NotesKind, Workspace, withTicks } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
 
-  it("links a thing from above here too, then unlinks that link", async () => {
-    const unlinked = await as(owner, async (ctx) => {
-      const link = withTicks(await ctx.get(Workspace, { workspace: work }), "link")!;
-      await link.linkThing({ thing: notebook }, ctx); // linked in Home, above: now here too
-      return link.unlinkThing({ thing: notebook }, ctx); // Home's link stays: only this one goes
-    });
-    assert.deepEqual(unlinked, { kind: "removed" });
-    assert.deepEqual(await ticksOf(home, notebook, callerKey(owner)), ["read", "write"]);
-  });
-```
-```ts
-// rc-ops/test/ops.test.ts
-import { NotesKind, type ThingId, type ViewId } from "@earendil-works/p4/v1";
-
-  it("moves a thing below in one commit, and deletes it with its last link", async () => {
+  it("moves a thing below in one commit, and deletes it", async () => {
     const { thing: list } = await as(owner, async (ctx) => {
       const make = withTicks(await ctx.get(Workspace, { workspace: home }), "make")!;
       return make.makeThing({ kind: NotesKind.name, name: "To do", input: {} }, ctx);
     });
-    const unlinked = await as(owner, async (ctx) => {
-      const link = withTicks(await ctx.get(Workspace, { workspace: work }), "link")!;
-      await link.moveThing({ thing: list, from: home }, ctx); // gone from Home, linked in Work
-      return link.unlinkThing({ thing: list }, ctx); // its last link: the thing is deleted
+    await as(owner, async (ctx) => {
+      const move = withTicks(await ctx.get(Workspace, { workspace: work }), "move")!; // Move here and at `from`
+      await move.moveThing({ thing: list, from: home }, ctx); // gone from Home, living in Work
+      await move.removeThing({ thing: list }, ctx); // removing is deleting: every thing lives in one place
     });
-    assert.deepEqual(unlinked, { kind: "deleted" });
+    assert.equal(await ticksOf(work, list, callerKey(owner)), undefined);
   });
 ```
 
-- `unlinkThing` answers `removed` or `deleted`; a page passes what the person confirmed (`expect`), refused
-  (`last_link`) when a Remove has become the last link.
-- A move needs Link here and at `from`; a fixed thing is never unlinked, moved or linked elsewhere.
+- A move needs Move here and at `from`, the caller let in on the thing at `from`, the thing not hidden on the way and
+  not fixed, and one thing of an `override` kind a place; a fixed thing is never removed or moved (`fixedStays`).
+- What comes from above is hidden here, not removed (`hideThing`, Hide); a thing of an `override` kind is never
+  hidden (make one here instead), but in a quiet place (`showsThings: false`) one may be shown again.
 - A workspace is no thing: it moves with `moveWorkspace` (next recipe).
 
 See: target [§8](target-api.md#8-workspaces-and-their-workspace-kinds).
@@ -1131,8 +1236,8 @@ See: target [§8](target-api.md#8-workspaces-and-their-workspace-kinds).
 ### I want people to move a workspace
 
 A workspace moves with everything below it in one commit: `moveWorkspace({ workspace, to })` on its parent's
-`Workspace`, with Link there and at `to`; `moveReport` (same arguments, nothing written) says first what stops coming
-down. Ids, links, ticks and transcripts stay. On the page, `MoveDialog` picks a destination and shows the report,
+`Workspace`, with Move there and at `to`; `moveReport` (same arguments, nothing written) says first what stops coming
+down. Ids, places, role rows and transcripts stay. On the page, `MoveDialog` picks a destination and shows the report,
 `useMoveDrop` is the one rule for a drop (at once with an Undo when nothing is lost, else the dialog) and
 `useWorkspaceDrag` gives rows their drag props.
 
@@ -1151,11 +1256,11 @@ import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
       return (await makeWorkspace(things, Plain, { workspace: pi, name: "Away", input: {}, by }, ctx)).workspace;
     });
     const parent = await as(owner, async (ctx) => {
-      const link = withTicks(await ctx.get(Workspace, { workspace: home }), "link")!; // Link on the parent, and at `to`
-      const report = await link.moveReport({ workspace: work, to: away }, ctx); // nothing written
+      const move = withTicks(await ctx.get(Workspace, { workspace: home }), "move")!; // Move on the parent, and at `to`
+      const report = await move.moveReport({ workspace: work, to: away }, ctx); // nothing written
       // What comes down from Home now and won't below Away: the notebook and the model provider.
       assert.deepEqual(report.things.map(({ name }) => name).sort(), ["Faux", "Groceries"]);
-      await link.moveWorkspace({ workspace: work, to: away }, ctx); // one commit, with everything below it
+      await move.moveWorkspace({ workspace: work, to: away }, ctx); // one commit, with everything below it
       const info = (await ctx.get(Workspace, { workspace: work })).info.value;
       return info.present ? info.parent : undefined;
     });
@@ -1255,7 +1360,7 @@ See: target [§19](target-api.md#19-registries-and-extension-points-per-host) (`
 
 ### I want to archive a workspace and restore it
 
-`archiveWorkspace({ workspace, archived })` on the parent's `Workspace`, given by Link there, archives a workspace right
+`archiveWorkspace({ workspace, archived })` on the parent's `Workspace`, given by Move there, archives a workspace right
 below with everything in it, in one commit; `archived: false` restores exactly what that archive took. Server code
 asks `Things.archivedOf({ workspaces })`.
 
@@ -1269,8 +1374,8 @@ import { Things } from "@earendil-works/p4/v1/server";
   it("archives Work with everything in it, and restores it", async () => {
     const archive = (archived: boolean) =>
       as(owner, async (ctx) => {
-        const link = withTicks(await ctx.get(Workspace, { workspace: home }), "link")!; // Link on the parent
-        return link.archiveWorkspace({ workspace: work, archived }, ctx);
+        const move = withTicks(await ctx.get(Workspace, { workspace: home }), "move")!; // Move on the parent
+        return move.archiveWorkspace({ workspace: work, archived }, ctx);
       });
     const archivedNow = () =>
       asServer(
@@ -1296,7 +1401,7 @@ See: target [§8 "Archived workspaces"](target-api.md#archived-workspaces).
 
 ### I want a list of things in a view
 
-`useThings(workspace, { kind?, from? })` lists the things linked in a workspace or coming down to it that the reader is
+`useThings(workspace, { kind?, from? })` lists the things living in a workspace or coming down to it that the reader is
 let in on, whole and live, nearest last; the page sorts them by name to show them (`compareNames`). Every screen
 asking the same list shares one.
 
@@ -1359,8 +1464,9 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
 }
 ```
 
-- `useManagedThings` adds bare rows (things the reader manages but isn't let in on) for Hide, Link and Manage ticks
-  holders; `useLinkable` what may be linked here. `useThings` never carries bare rows.
+- `useManagedThings` adds bare rows (things the reader manages but isn't let in on: Move, Hide or Share on them
+  there), each opening the thing's Settings; `useThings` never carries bare rows. A thing a reader can neither open
+  nor manage is in no list of theirs.
 - A row's `fixed`, `available` and `from` say what to offer: no Remove on a fixed thing, where it comes from with
   `<FromLabel from={row.from} />` (`null`: set here).
 - `kind` takes a kind or an interface token; the hook sends its name.
@@ -1381,11 +1487,11 @@ import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import {
   type AppProps,
   compareNames,
+  Share,
   useMessages,
   useViewHost,
   useWatch,
   useWorkspace,
-  WhoIsHere,
   type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
@@ -1394,7 +1500,7 @@ export function Overview({ workspace }: WorkspaceViewProps<undefined>) {
   return (
     <Stack gap="medium">
       <Workspaces workspace={workspace} />
-      <WhoIsHere workspace={workspace} />
+      <Share workspace={workspace} />
     </Stack>
   );
 }
@@ -1631,8 +1737,9 @@ import { within } from "../../../../test/until.ts";
 describe("a session", () => {
   it("takes Ann's input and answers; she reads the answer in its transcript", async () => {
     await as(owner, async (ctx) => {
-      const manage = withTicks(await ctx.get(Workspace, { workspace: home }), "managePeople")!;
-      await manage.putIn({ party: { kind: "person", person: ann.person } }, ctx); // Ann gets Send there by default
+      const share = withTicks(await ctx.get(Workspace, { workspace: home }), "share")!;
+      // A Participant sends to the agents in the sessions there.
+      await share.setRole({ party: { kind: "person", person: ann.person }, role: "participant" }, ctx);
     });
     const answer = await as(ann, async (ctx) => {
       const feed = await ctx.get(AgentConversation, { session, conversation: MAIN_CONVERSATION });
@@ -1649,8 +1756,9 @@ describe("a session", () => {
 });
 ```
 
-- Everyone present gets Read and Send on the agent thing by default, the agents Configure; an unshared session
-  (`shared: false`) leaves Everyone's Read and Send out.
+- The agent thing's ticks come from the rung in the session: a Viewer reads the transcripts, a Participant sends and
+  stops, an Editor configures (the session's own agents are its Editors, its maker its Admin); an unshared session
+  (`shared: false`) is Private from its make: rows from above stop at it, an Admin's pass.
 - Pick a random `requestId`: a submit repeating one (a retry) is taken once; the id is its sender's own, so two people
   with one id both send.
 - The model must be one a new session's agents are offered there; later choices are `setModel` on the agent thing.
@@ -1706,8 +1814,8 @@ See: target [§9 "Reaching the worker"](target-api.md#reaching-the-worker),
 ### I want to keep a secret for a thing
 
 `Secrets` (`/v1/server`, server code only) keeps bytes for an ordinary thing in Pi's file vault: `put` answers an opaque
-`token` (and a revision) that your plugin keeps in its store; `withSecret` hands the value to a callback and zeroes it
-after; `replace` (with the revision read) and `remove` change it. The secret goes with its thing.
+`token` that your plugin keeps in its store; `withSecret` hands the value to a callback and zeroes it
+after; `replace` and `remove` change it. The secret goes with its thing.
 
 ```ts
 // rc-ops/test/ops.test.ts
@@ -1724,7 +1832,7 @@ describe("a secret", () => {
       const vault = (await ctx.get(OneThing, { kind: FileVaultKind.name })).thing;
       await until(vault, (id) => id !== "", within("the file vault", ctx));
       const secrets = await ctx.get(Secrets, {});
-      const { token } = await secrets.put({ thing: notebook, value: new TextEncoder().encode("sk-123") }, ctx);
+      const token = await secrets.put({ thing: notebook, value: new TextEncoder().encode("sk-123") }, ctx);
       // Keep `token` in your plugin's store, never the value; read it back only for as long as the callback runs.
       const value = await withSecret(
         secrets,
@@ -1744,14 +1852,14 @@ describe("a secret", () => {
   one-time sign-in attempt that `making` puts into `Secrets` (the model provider kinds).
 - Every `put` uses Pi's fixed file vault. There is no workspace, vault or backend selector, and another `VaultV1` kind
   does not become eligible by being installed.
-- Secrets stores authenticated ciphertext in its own Chord table; the file vault stores only the exact 32-byte key
-  version. A Chord backup therefore carries ciphertext and key references, not the key. Keep and restore the key file
+- Secrets stores authenticated ciphertext and the vault's expected key fingerprint; the file vault stores its one
+  32-byte key. A Chord backup carries ciphertext and the fingerprint, not the key. Keep and restore the key file
   separately.
-- A successful write promotes pending Things metadata only after its ciphertext exists. At startup Secrets fences old
-  writers, removes abandoned provisional ciphertext and sweeps encrypted rows with no committed `things.secrets`
+- A successful write promotes pending Things metadata only after its ciphertext exists. Before going live Secrets
+  removes abandoned reservations and provisional ciphertext and sweeps encrypted rows with no committed `things.secrets`
   record.
-- Model Providers keep only the token, revision and safe account metadata. Their persisted pending replacement
-  metadata lets startup reconcile a refresh or sign-in when `Secrets.replace` committed but its result was lost.
+- Model Providers keep only the token and safe account metadata. Sign-in selects a new secret; refresh replaces the
+  leased secret.
 - Workers and pages can't hold `Secrets`: Provider server code answers a worker with one request's authorization, never
   the stored credential, token, ciphertext or key.
 
@@ -1763,7 +1871,7 @@ See: target [§15](target-api.md#15-secrets-the-vault).
 ### I want to give the backup a target
 
 The backup is Pi's one `BackupKind` thing (`/v1`), found with `OneThing`; Manage on it (the owner's until given)
-gives `setTarget({ type, settings })` and `setEnabled`. The `folder` target type takes a machine linked in Pi (This
+gives `setTarget({ type, settings })` and `setEnabled`. The `folder` target type takes a machine living in Pi (This
 device's one thing) and a full path on it.
 
 ```ts
@@ -1817,69 +1925,115 @@ See: `plugins/backup/contract.ts` (`BackupKind`), `plugins/backup/folder.ts`.
 
 ### I want an agent tool for my kind
 
-`thingHarness(self, Kind, (things, session) => part)` gives the session's agent tools for the things of the kind it
-holds, called again whenever that list or a grant changes, also with none. Tools are behind code mode: each declares
-`structuredOutputSchema` and returns `structuredOutput`; the model looks them up with `api()` and calls them from
-scripts.
+`thingTools(self, Kind, { description, tools: (objects) => [...], hooks? })` gives the session's agents tools to act
+on things of the kind (`workspaceTools` for a workspace kind). Nothing is held for them: each tool opens what it acts
+on for its call, as the agents, with the tick it needs there (`getThingWith`). The tools are behind code mode, each
+named by its verb and installed under the kind's agent form (`acme__tally__tally__add`); each declares
+`structuredOutputSchema` and returns `structuredOutput` (`answered`); the model looks them up with
+`api("acme__tally__tally")` and calls them from scripts.
 
 ```ts
 // rc-tally/worker.ts
-import { defineFacet } from "@earendil-works/p4/v1";
-import { thingHarness } from "@earendil-works/p4/v1/worker";
-import { TallyKind } from "./contract.ts";
+import { agentTool, bool, defineFacet, int, obj, opt, str, Workspace, WorkspaceId } from "@earendil-works/p4/v1";
+import {
+  answered, chord, defineSignal, defineTool, getThingWith, hook, MAKER_NOTE, makeAsAgents, type SessionObjects,
+  ToolTask, thingTools, WORKSPACE_FROM,
+} from "@earendil-works/p4/v1/worker";
+import { ADD_TOOL, TallyId, TallyKind } from "./contract.ts";
+import { tallyPlugin } from "./plugin.ts";
 
 export default defineFacet((_host, self) => {
-  thingHarness(self, TallyKind, (things) => {
-    if (things.length === 0) return {};
-    const writable = things.filter((tally) => tally.granted.has("write"));
-    return {
-      namespace: { name: "tally", description: "Tallies: numbers people count up, with goals." },
-      tools: [tallyList(things), ...(writable.length > 0 ? [tallyAdd(writable)] : [])],
-      hooks: BIG_COUNTS,
-      // Reads the held tallies, so it is made with them: the part reruns only when they or a grant change.
-      prompt: {
-        key: "tallies",
-        render: () => things.map(({ ref }) => `${ref.name.value}: ${ref.count?.value ?? "?"}`).join("\n"),
-      },
-    };
+  thingTools(self, TallyKind, {
+    description: "Tallies: numbers people count up, with goals.",
+    tools: ({ here }) => [make(here), read(), add()],
+    hooks: BIG_COUNTS, // the big-count gate, installed with the tools: [a gate](#i-want-a-gate-on-my-kinds-tool)
   });
 });
-```
-```ts
-// rc-tally/worker.ts
-import { forbidden, int, invalid, obj, withTicks } from "@earendil-works/p4/v1";
-import { defineTool } from "@earendil-works/p4/v1/worker";
-import { TallyId } from "./contract.ts";
 
-/** tally__add: counts a tally up. */
-function tallyAdd(things: readonly Tally[]) {
+/** Where a tally's id comes from, as the tools' descriptions say it (a workspace's: `WORKSPACE_FROM`). */
+const TALLY_FROM = `\`tally\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
+
+/** acme__tally__tally__add: counts a tally up. */
+function add() {
   return defineTool({
-    name: "tally__add",
-    description: "Adds `by` (1 to 1000) to a tally you may count (`tally` from tally__list). Answers `{ count }`.",
+    name: "add",
+    description:
+      `Adds \`by\` (1 to 1000) to a tally you may count (${TALLY_FROM}). More than 100 waits for a person's yes. ` +
+      "Answers `{ count }`.",
     parameters: obj({ tally: TallyId, by: int({ min: 1, max: 1_000 }) }),
     structuredOutputSchema: obj({ count: int() }),
-    execute: async ({ tally, by }, _api, context) => {
-      const held = things.find(({ thing }) => thing === tally);
-      if (held === undefined) {
-        throw invalid("args", `tally: you have no tally ${JSON.stringify(tally)} you may count (see tally__list)`);
-      }
-      const write = withTicks(held.ref, "write"); // Count as it is now, not as offered
-      if (write === undefined) throw forbidden(`tally: you may not count ${tally}`);
-      const result = { count: await write.add({ by }, context) };
-      return { output: [{ type: "text", text: JSON.stringify(result) }], structuredOutput: result };
-    },
+    execute: async ({ tally, by }, _api, context) =>
+      answered({
+        // Counted as the agents may now, at the call.
+        count: await chord(
+          async (ctx) => (await getThingWith(TallyKind, tally, "write", ctx)).add({ by }, ctx),
+          context,
+        ),
+      }),
+  });
+}
+
+/** acme__tally__tally__make: a tally in the session, or in `workspace`. */
+function make(here: SessionObjects["here"]) {
+  return defineTool({
+    name: "make",
+    description:
+      `Makes a tally in your session, or in a place (${WORKSPACE_FROM}), starting at \`start\`. ` +
+      `Answers \`{ tally }\`. ${MAKER_NOTE}`,
+    parameters: obj({
+      workspace: opt(WorkspaceId),
+      name: str({ min: 1, max: 200 }),
+      start: opt(int({ min: 0, max: 1_000_000 })),
+    }),
+    structuredOutputSchema: obj({ tally: TallyId }),
+    execute: async ({ workspace, name, ...input }, _api, context) =>
+      answered({
+        tally: await chord((ctx) => makeAsAgents(here, workspace, TallyKind, { name, input }, ctx), context),
+      }),
   });
 }
 ```
 
-- With nothing held the tally gives `{}`: no tools and no namespace. The notes plugin keeps its namespace listed with
-  nothing held; either is right ([`harness.md`](harness.md) "Rules").
-- Names: [`names.md`](names.md) (`<noun>__<verb>`); ids from `__list`, offering by `granted` and checking at the call:
-  [`harness.md`](harness.md) "Tools".
-- Refuse with `invalid("args", …)` (a wrong id, naming the list tool) or `forbidden(…)`; English, never a message.
+- No list tool: the agent finds tallies with `p4__things__workspace__things({ kind: "acme__tally__tally" })`.
+- Names: [`names.md`](names.md) (a kind's tool: its verb under the kind's agent form). `getThingWith(Kind, thing, tick,
+  ctx)` opens the thing for the call with that tick, or refuses with what the agents may do and the fix; a make tool
+  takes its input by rest-spread (an argument left out is absent, never `undefined`): [`harness.md`](harness.md)
+  "Tools".
+- Each description names where every id comes from (`tally` from `p4__things__workspace__things` or a make's answer,
+  `workspace` from `p4__things__workspace__workspaces`).
+- Text that depends on the things (a section naming each tally's count) is shaping: keep a `thingHarness` part for it
+  and hold the things ([`harness.md`](harness.md) "Acting or shaping").
 
 Test it: [an agent tool](#i-want-to-test-an-agent-tool). See: target
-[§6](target-api.md#6-a-things-harness-part-thingharness-behind-code-mode).
+[§6](target-api.md#6-a-kind-and-the-agent-thingtools-acting-and-thingharness-shaping-behind-code-mode).
+
+### I want my workspace kind made by agents
+
+`workspaceTools(self, WorkspaceKind, { description, tools: ({ here }) => [make(here)] })`: the make tool goes through
+`makeWorkspaceAsAgents`, which makes right below a place where the agents have a role, as its kind's `make` allows them
+(a session holds no workspaces: "s1 is a session, which holds no workspaces").
+
+```ts
+// coding/worker.ts: the project kind made by agents
+workspaceTools(self, Project, {
+  description: "Projects: a folder on a machine that its sessions start in.",
+  tools: ({ here }) => [make(here)],
+});
+// in make(here): `workspace` is required; the rest is the kind's input, passed on as given
+execute: async ({ workspace, name, ...input }, _api, context) =>
+  answered({
+    workspace: await chord((ctx) => makeWorkspaceAsAgents(here, workspace, Project, { name, input }, ctx), context),
+  }),
+```
+
+- The agents are Admin of what they make (`MAKER_NOTE`); a `workspace` argument says where its id comes from with
+  `WORKSPACE_FROM`; a place without a role is refused with `noPlace`'s text.
+- Plain workspaces (`p4__things__plain__make`), sessions and projects are made this way:
+  `plugins/things/plain-tools.ts`, `plugins/sessions/tools.ts`, `plugins/coding/worker.ts`. A kind whose input has
+  `private` (Plain, a project; a session's `shared: false`) takes it as a parameter: Private in the make's commit.
+
+See: target [§6](target-api.md#6-a-kind-and-the-agent-thingtools-acting-and-thingharness-shaping-behind-code-mode),
+§8.
 
 ### I want to put text in the agent's prompt
 
@@ -1889,36 +2043,50 @@ section that reads the held things is made in the part call with them; one that 
 whose holders' text the part renders.
 
 ```ts
-// rc-tally/worker.ts
-      // Reads the held tallies, so it is made with them: the part reruns only when they or a grant change.
-      prompt: {
-        key: "tallies",
-        render: () => things.map(({ ref }) => `${ref.name.value}: ${ref.count?.value ?? "?"}`).join("\n"),
-      },
+// a shaping part (the kind's things held): a section naming each held tally's count
+thingHarness(self, TallyKind, (things) => ({
+  description: "Tallies: numbers people count up, with goals.",
+  // Reads the held tallies, so it is made with them: the part reruns only when they or a grant change.
+  prompt: {
+    key: "tallies",
+    render: () => things.map(({ ref }) => `${ref.name.value}: ${ref.count?.value ?? "?"}`).join("\n"),
+  },
+}));
 ```
 
 - `render` reads state at use (`ref.count?.value`): a new count changes the text, not the section.
 - A part following live state that is no grant (a folder's files) gives `again: againWhen(watchables, decides)`.
 - Prompts are plain English, never messages.
 
-See: target [§6](target-api.md#6-a-things-harness-part-thingharness-behind-code-mode).
+See: target [§6](target-api.md#6-a-kind-and-the-agent-thingtools-acting-and-thingharness-shaping-behind-code-mode).
 
-### I want a hook while my kind is held (a gate)
+### I want a gate on my kind's tool
 
-A part's `hooks` are Durable hooks, in the kind's extension while a thing of the kind is held: a part called with none
-installs none. A `beforeTool` hook passes a call (`undefined`), blocks it (`{ block }`) or parks it
-(`{ sleep: { signals } }`) until an answer comes ([`harness.md`](harness.md) "Hooks while held").
+A gate is a Durable `beforeTool` hook: it passes a call (`undefined`), blocks it (`{ block }`) or parks it
+(`{ sleep: { signals } }`) until an answer comes. An acting kind's gate goes on its tools' declaration (`hooks`) and is
+installed with the tools, whether or not a thing of the kind is held; it matches a call by the tool's installed name
+(`agentTool(Kind.name, verb)`), never the bare verb. (A shaping part's `hooks` differ: they apply only while a thing
+of the kind is held, [`harness.md`](harness.md) "Hooks while held".)
 
 ```ts
-// rc-tally/worker.ts
-      tools: [tallyList(things), ...(writable.length > 0 ? [tallyAdd(writable)] : [])],
-      hooks: BIG_COUNTS,
+// rc-tally/contract.ts
+/** The add tool's installed name (`acme__tally__tally__add`): the big-count gate's key and the transcript card's. */
+export const ADD_TOOL = agentTool(TallyKind.name, "add");
 ```
 ```ts
 // rc-tally/worker.ts
-import { bool, obj } from "@earendil-works/p4/v1";
-import { defineSignal, hook, ToolTask } from "@earendil-works/p4/v1/worker";
+import { bool, defineFacet, obj } from "@earendil-works/p4/v1";
+import { defineSignal, hook, thingTools, ToolTask } from "@earendil-works/p4/v1/worker";
+import { ADD_TOOL, TallyKind } from "./contract.ts";
 import { tallyPlugin } from "./plugin.ts";
+
+export default defineFacet((_host, self) => {
+  thingTools(self, TallyKind, {
+    description: "Tallies: numbers people count up, with goals.",
+    tools: ({ here }) => [make(here), read(), add()],
+    hooks: BIG_COUNTS, // installed with the tools, with no tally held
+  });
+});
 
 /**
  * A person's answer to a big count: whatever shows the question signals the parked call's task with it. Signal names
@@ -1930,11 +2098,11 @@ export const BigCount = defineSignal({
   schema: obj({ allow: bool() }),
 });
 
-/** The gate, made once: a `tally__add` of more than 100 waits for a yes, asked again on every wake. */
+/** The gate, made once: an `acme__tally__tally__add` of more than 100 waits for a yes, asked again on every wake. */
 const BIG_COUNTS = [
   hook(ToolTask, {
     beforeTool: async (call, api, context) => {
-      if (call.name !== "tally__add" || Number(call.arguments.by) <= 100) return undefined;
+      if (call.name !== ADD_TOOL || Number(call.arguments.by) <= 100) return undefined;
       const key = `${call.arguments.tally}:${call.arguments.by}`; // other arguments, another question
       const answer = await api.readSignal(BigCount, key, context);
       if (answer === undefined) return { sleep: { signals: [BigCount.key(key)] } }; // parked
@@ -1947,10 +2115,12 @@ const BIG_COUNTS = [
 
 - Key the question by the arguments, so a yes never applies to another call; whatever shows the question hands the
   answer to the parked call with Durable's `harness.signal()` and the slot's task id. Who may answer is your plugin's.
-- Order, a gate let go, a throwing hook: [`harness.md`](harness.md) "Hooks while held".
+- Wakes, order and a throwing hook: [`harness.md`](harness.md) "Hooks while held"; this gate stays installed when
+  the last tally goes (it is the tools', not a part's).
 
-Test it: a hook is a function. Take it from the part `kindServer.giving` builds (`part.hooks[0].handlers`) and call
-its `beforeTool` with each answer it may read (`rc-tally/test/worker.test.ts`, "gives the big-count gate").
+Test it: a hook is a function. Take it from the kind's declaration as the worker facet registers it (`KindTools`:
+`entry.hooks[0].handlers`) and call its `beforeTool` with each answer it may read (`rc-tally/test/worker.test.ts`,
+"come with the big-count gate").
 
 See: target [§12](target-api.md#12-approvals-and-policies-a-plugins-hooks).
 
@@ -2171,13 +2341,15 @@ page](#i-want-to-make-a-thing-from-the-page)) opens its sheet with `sheet.open("
 
 See: target [§21 "Back, reload, links"](target-api.md#back-reload-links).
 
-### I want the built-in Settings, Who is here and What is here
+### I want the built-in Settings, Share and What is here
 
 The things layer's components render as written, through their tokens: `<Settings target={...} />`, `<WhatIsHere
-workspace />`, `<WhoIsHere workspace />`, `<ShareAndTicks workspace thing />`, `<ThingPart workspace thing part />`,
-`<SettingsButton workspace />`, `<PersonDetails person />`. Each opens its sheets through `useSheet` and works at both
-widths. The overview ([the workspaces below](#i-want-the-workspaces-below-or-the-readers-topmost-ones)) places
-`<WhoIsHere workspace />` under its list; the board places `<WhatIsHere>` and `<SettingsButton>`.
+workspace />`, `<Share workspace thing? />`, `<Invite workspace thing? onClose />`, `<ManageDialog workspace part
+thing? onClose />`, `<ThingPart workspace thing part />`, `<SettingsButton workspace />`, `<PersonDetails person />`.
+Each opens its sheets through `useSheet` and works at both widths (Share a table on a desktop, a card per party on a
+phone, its role menus sheets there). The overview ([the workspaces
+below](#i-want-the-workspaces-below-or-the-readers-topmost-ones)) places `<Share workspace />` under its list; the board
+places `<WhatIsHere>` and `<SettingsButton>`.
 
 - A plugin replaces one everywhere by declaring it, wherever its name sorts:
   `self.contribute(Components, [componentOf(Settings, MySettings, { replaces: true })])`. A second declared
@@ -2241,9 +2413,10 @@ with `toolCard`, one per tool name; the card's words come from `describe`, the a
 ```tsx
 // rc-tally/web.tsx
 import { toolCard } from "@earendil-works/p4/v1/web";
+import { ADD_TOOL } from "./contract.ts"; // the add tool's installed name, as nested script calls carry it
 import { messages } from "./messages.ts";
 
-  toolCard(self, "tally__add", {
+  toolCard(self, ADD_TOOL, {
     describe: (call) => ({
       label: {
         kind: "edit",
@@ -2295,7 +2468,7 @@ Test: `apps/p4/plugins/transcript/test/transcript-view.test.ts`, "draws another 
 
 ### I want my kind to be mentionable
 
-A person types `@` in a composer and picks one of your things; the agent reads what you say it holds, as the agent.
+A person types `@` in a composer and picks one of your things; the agents read what you say it holds, as the agents.
 Opt in on both hosts with `thingMention`: on the page with the kind's title and icon (its things join "Things here",
 filtered from the things list the page holds already), on the worker with what a mention expands to (without one, the
 model gets the thing's id and kind only).
@@ -2317,9 +2490,9 @@ import { TallyKind } from "./contract.ts";
 
   // A tally mentioned in an input: what the model reads of it, within the mention's budget (a line here).
   thingMention(self, TallyKind, {
-    expand: async (held) => {
-      // Read, as it is now: a tick withdrawn since the mention was checked makes it unavailable (no id, no content).
-      const read = withTicks(held.ref, "read");
+    expand: async (tally) => {
+      // Read, as it is now: without it the agents may not read the tally (no id, no content).
+      const read = withTicks(tally, "read");
       if (read === undefined) return { kind: "unavailable" };
       return { kind: "expanded", content: [{ type: "text", text: `count ${read.count.value}, goal ${read.goal.value}` }] };
     },
@@ -2328,19 +2501,22 @@ import { TallyKind } from "./contract.ts";
 
 - The plugin wraps what you give in a `<mention n type kind thing label>` block after the said text, at send time: the
   model reads a snapshot and the id to read it again with your tools.
-- Answer `{ kind: "unavailable" }` when the tick you read with is not on the held reference now: the model gets the
-  label and `available="false"`, no id. Don't throw for it: a thrown error is reported as a bug and the model reads
+- `expand` gets the tally opened for this call as the agents (`getThing`, as your tools open it; released when the call
+  settles), the budget, and the call scope `ctx` for what you read with it. Answer `{ kind: "unavailable" }` when the
+  tick you read with is not on it: the model gets the label and `available="false"`, no id. Don't throw for it: a thrown error is reported as a bug and the model reads
   "it could not be read".
 - Stay within `budget` (`expand`'s second argument: at most 50 KB, less when the input mentions several things, 2,000
   lines, one image) and say what you left out in `cut` ("312 more items; checklist__read gives them"); past it the
   plugin cuts and says so. Images you give are fitted to the model by the harness.
-- `thingMention` has the session hold your kind's things even when your kind has no harness part. A thing the agent
-  doesn't hold with a tick is never expanded. Don't check the sender: the agent reads as itself.
+- Nothing is held for a mentionable kind: the check and the expansion open the thing for their call, so a kind may be
+  mentionable and nothing else. A thing the agents can't open with a tick is never expanded. Don't check the sender:
+  the agents read as themselves.
 - A mention type that is no thing (a file, a person) is `defineMentionType` in your contract with `mentionType` on the
   page and `mentionExpander` on the worker (target §6, "Mentions"; §18, "Mentions on the page").
 
-Test: `apps/p4/plugins/mentions/test/things-type.test.ts` (a kind mentionable alone, a thing held or not, the hard
-rule) and `apps/p4/plugins/mentions/test/worker.test.ts` (budgets, failures). See: target
+Test: `apps/p4/plugins/mentions/test/things-type.test.ts` (a kind mentionable alone, never held, its agents taken out,
+the hard rule), `apps/p4/plugins/mentions/test/worker.test.ts` (budgets, failures) and `rc-tally/test/worker.test.ts`
+("a mentioned tally"). See: target
 [§6](target-api.md#mentions).
 
 ### I want a composer button
@@ -2391,14 +2567,14 @@ Test: `apps/p4/plugins/mentions/test/web.test.ts`, "the composer's parts". See: 
 ### I want to test my kind's server side
 
 `kindServer` (the things plugin's test helper) starts the kind's server facet beside the things plugin's on a counted
-host: make people and things, give and withhold ticks, hold the thing as anyone.
+host: make people and things, give roles (`k.role(where, thing, party, role)`), hold the thing as anyone.
 
 ```ts
 // rc-tally/test/server.test.ts
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, makeTick, until, Workspace } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, until, Workspace } from "@earendil-works/p4/v1";
 import { type KindServer, kindServer, refused } from "../../../../plugins/things/test/kind-server.ts";
 import { within } from "../../../../test/until.ts";
 import { TallyKind } from "../contract.ts";
@@ -2433,7 +2609,7 @@ describe("counting", () => {
 ```
 
 - One `describe` per mechanism, the `it` names the rule; shared setup in `beforeEach`.
-- Test who gets what, a grant changed while held, refusals (`refused(promise, code, key)`), `deleted` twice, reload
+- Test who gets what (a row per rung), a role changed while held, refusals (`refused(promise, code, key)`), `deleted` twice, reload
   while held, GC of holds and counted work ([`testing.md`](testing.md) "The rules").
 - A workspace kind or several plugins: `world(context, [facets])` (`plugins/things/test/world.ts`).
 - These helpers are the built-in plugins' (`apps/p4/plugins/things/test/`); a plugin of another root tests through
@@ -2445,44 +2621,21 @@ See: [`testing.md`](testing.md).
 
 ### I want to test an agent tool
 
-`kindServer.giving` (a built-in helper) builds the kind's harness part from its worker facet with real references held
-as the session's agent; `runTool` runs a tool as the agent would, `toolNames` lists them.
+A kind's tools act as the session's agents through a real worker: test them with `testHarness` (below), a script per
+case. The declaration itself (its tools' names, its hooks) is read from the worker facet's `KindTools` contribution
+(`kindServer(...).worker(session).contributions(KindTools)`), and a hook is called directly. A shaping part is built
+with `kindServer.giving` (real references held as the session's agent; `runTool` runs a tool, `toolNames` lists
+them).
 
-```ts
-// rc-tally/test/worker.test.ts
-import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { refused, runTool } from "../../../../plugins/things/test/kind-server.ts";
-import { within } from "../../../../test/until.ts";
-
-const S1 = ids.session("s1");
-
-  it("refuses tally__add once Count is taken back after the offer", async () => {
-    const tally = await k.thingIn(s1, "Laps");
-    // Read given on its own: the agents' default is Count alone, so taking it back would leave the agent nothing here
-    // (the reference denied), not a reader whose call is refused.
-    await k.tick(s1, tally, AGENT, "read", true);
-    await k.giving({ session: S1, workspace: s1 }, [tally], async (part, ctx, [held]) => {
-      await k.tick(s1, tally, AGENT, "write", false);
-      // The part still offers tally__add; wait until the held reference lost Count, then call it.
-      await until(held!.ref.state, () => held!.ref.add === undefined, within("Count taken back", ctx));
-      await refused(runTool(part, "tally__add", { tally, by: 1 }, context));
-    });
-  });
-```
-
-- Never a stand-in object imitating a held reference: a withheld tick must remove the member. A tick taken back
-  reaches the held reference after the write: wait on its `state` (the test above), as
-  `plugins/notes/test/worker.test.ts:147-169` does.
-- `runTool` calls `execute` and returns the output text: a tool that drops `structuredOutput` still passes it (the
-  types require the schema, not the value). Only a script through code mode catches that: `testHarness` below.
-- Test with nothing held too (`[]`: no tools), and a hook by calling it ([a hook while
-  held](#i-want-a-hook-while-my-kind-is-held-a-gate)).
+- A tick taken back between two calls refuses the second: give the agents a lower role on the server between two
+  scripts (`plugins/notes/test/worker.test.ts`, "refuse a write ...").
+- Only a script through code mode catches a tool that drops `structuredOutput` (the types require the schema, not the
+  value).
 
 With an agent on a faux model, from any plugin's tests (`/v1/testing` only): `testHarness(t, { plugins }, ctx)` runs
 the session's worker in the test's process, linked to a `testServer` that loads your plugin and `TEST_MODEL_PROVIDER`.
-The agent works in `h.workspace`; what it is given there it holds (`h.held` waits for it). `h.respond` sets the
+The agent works in `h.workspace`, a real session made for it; a shaping kind's things given there are held (`h.held`
+waits for one), an acting kind's never are (a tally or a notebook made there is used at once). `h.respond` sets the
 model's next answers (a `codemode` call runs a script), `h.ask` sends an input and waits for the run, `h.results` and
 `h.sections` read what the model received.
 
@@ -2492,9 +2645,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import {
-  owner,
   TEST_MODEL_PROVIDER,
   type TestHarness,
   type TestServer,
@@ -2502,7 +2653,6 @@ import {
   testServer,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
-import { TallyKind } from "../contract.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -2522,47 +2672,42 @@ afterEach(async () => {
   }
 });
 
-it("counts a tally from a script, and the prompt shows the new count", async () => {
-  // A tally where the agent works: its agents get Count by default, so the worker holds it, a moment after the make.
-  const { person } = await owner(t, context);
-  const tally = await t.host.root(async (ctx) => {
-    const by = { kind: "person", person } as const;
-    const things = await ctx.get(Things, {});
-    return (await makeThing(things, TallyKind, { workspace: h.workspace, name: "Laps", input: {}, by }, ctx)).thing;
-  }, context);
-  await h.held(tally, (held) => held.granted.has("write"), context);
-  // The model's answers: a script calling the tally's tools, then a plain answer.
-  const code =
-    "const [laps] = await tools.tally__list({}); return await tools.tally__add({ tally: laps.tally, by: 2 });";
+it("makes, counts and reads a tally from a script", async () => {
   h.respond([
-    fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
+    fauxAssistantMessage(
+      [
+        fauxToolCall("codemode", {
+          code:
+            'const { tally } = await tools.acme__tally__tally__make({ name: "Laps" }); ' +
+            "await tools.acme__tally__tally__add({ tally, by: 2 }); " +
+            "return { tally, ...(await tools.acme__tally__tally__read({ tally })) };",
+        }),
+      ],
+      { stopReason: "toolUse" },
+    ),
     fauxAssistantMessage([fauxText("Counted.")]),
   ]);
   assert.equal((await h.ask("Count two laps.", context)).status, "done");
   assert.match(h.results()[0]!.text, /"count":2/);
-  // The section renders before each request: the next one shows the count.
-  h.respond([fauxAssistantMessage([fauxText("Two.")])]);
-  await h.ask("How many?", context);
-  assert.equal(h.sections().get("tallies"), `<tallies>\nLaps: 2\n</tallies>`);
 });
 ```
 
-- Wait with `h.held(thing, until, ctx)` before `ask`: a make (or a grant changed) reaches the worker's holding a
-  moment later; `until` reads the held entry (`granted`).
+- For a shaping kind, wait with `h.held(thing, until, ctx)` before `ask`: a make (or a grant changed) reaches the
+  worker's holding a moment later; `until` reads the held entry (`granted`).
 - `h.results()` and `h.sections()` are the main conversation's latest request as the model received it, after your
   `beforeRequest` hooks. `ask` waits on the current worker: for work under way across `h.restart`, submit with
   `(await h.harness(ctx)).submit(...)` and wait in the next worker by the submission's id.
 - Close the harness, then the server in a `finally`: a failing close still closes the server.
-- `h.workspace` is a plain workspace made for the agent, not a session workspace (its id is the session's): the
-  server starts no worker of its own for it. A grant changed there reruns the part, as in a session.
-- A script catches a tool that drops `structuredOutput`; a direct tool (`direct: true`) is the model's own tool call
-  (`fauxToolCall(name, args)`).
+- `h.workspace` is a real session made for the agent below Pi (its workspace, agent thing and own agents' row, from
+  the session kind's make); the server starts no worker of its own for it. A grant changed there reruns a part.
+- A script's call rejects when a tool with a schema answers without `structuredOutput`; a direct tool (`direct: true`)
+  is the model's own tool call (`fauxToolCall(name, args)`).
 - `h.restart(ctx)` stops the worker and starts the next on its store (the conversation resumes; a restart asked while
   one runs joins it); after an edit of your worker facet, `t.apply(ctx)` then `h.reload(ctx)`; `h.close(ctx)` is for
   good ([`testing.md`](testing.md) "The part with an agent").
 
 See: [`testing.md`](testing.md) "The rules"; target
-[§6](target-api.md#6-a-things-harness-part-thingharness-behind-code-mode).
+[§6](target-api.md#6-a-kind-and-the-agent-thingtools-acting-and-thingharness-shaping-behind-code-mode).
 
 ### I want to test against a real server, with a model
 
@@ -2619,9 +2764,10 @@ afterEach(() => t?.close(context));
 - Load `TEST_MODEL_PROVIDER` among `plugins` for `testModelProvider`; each request takes the script's next answer (the
   last repeats).
 - A server per case, in `beforeEach` ([`testing.md`](testing.md) "The rules").
-- `person(t, { name, in: [workspace] }, context)` puts the person in as the owner would by hand; without `in` they are in
-  nowhere until someone puts them in (`Workspace.putIn`). Both helpers answer a `PagePerson`, what `client`, `token`,
-  `openPage`'s `as` and `testModelProvider`'s `by` take; `openPage({ as: owner, … })` signs a page in as the owner.
+- `person(t, { name, in: [workspace], role? }, context)` gives the person `role` (Editor by default) in each workspace
+  of `in`, as the owner would by hand; without `in` they have no role anywhere until someone gives them one
+  (`Workspace.setRole`, Share). Both helpers answer a `PagePerson`, what `client`, `token`, `openPage`'s `as` and
+  `testModelProvider`'s `by` take; `openPage({ as: owner, … })` signs a page in as the owner.
 - A plugin's facet alone, with stubs, is `testPlugin(dir, { kind: "server", stubs })`.
 
 See: [`testing.md`](testing.md).

@@ -1,0 +1,171 @@
+/* The coding rail's default views (rail-view.tsx, rail-row-view.tsx, rail-sections.tsx, rail-menu.tsx,
+ * rail-dialogs.tsx, name-and-confirm.tsx): the top (title, "+ New", the switches), the sections, a row's line (fold,
+ * icon and name, marks, line, ⚙ and "+" on hover or focus, ⋯), the menus and dialogs. Elanor's tokens only. */
+
+.rail {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.top {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.title {
+	display: flex;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.rootName {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--semantic-color-text-secondary);
+}
+
+.switches {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.things {
+	flex: 1;
+}
+
+.section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.sectionTitle {
+	color: var(--semantic-color-text-secondary);
+}
+
+.line {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.line > a {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.name {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.unread {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.link {
+	min-inline-size: 0;
+}
+
+/* A thing from above: greyed, with where it comes from. */
+.fromAbove {
+	min-inline-size: 0;
+	color: var(--semantic-color-text-secondary);
+}
+
+.from {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+}
+
+.mark {
+	display: inline-flex;
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+}
+
+/* The fold's place on a row without one, so names line up. */
+.foldSpace {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-small);
+}
+
+.inert {
+	display: flex;
+	align-items: center;
+	min-block-size: var(--semantic-dimension-size-large);
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+	color: var(--semantic-color-text-secondary);
+}
+
+.nested {
+	padding-inline-start: var(--semantic-dimension-space-padding-medium);
+}
+
+/* ⚙ and "+" show on a row's hover or focus (always on a touch screen, which has no hover). */
+.hover {
+	display: inline-flex;
+	flex: none;
+	opacity: 0;
+}
+
+.line:hover .hover,
+.line:focus-within .hover {
+	opacity: 1;
+}
+
+@media (hover: none) {
+	.hover {
+		opacity: 1;
+	}
+}
+
+.more {
+	flex: none;
+}
+
+/* An Active row's button: the row's width, its text at the start, as the levels' links. */
+.rowButton {
+	flex: 1;
+	min-inline-size: 0;
+	justify-content: flex-start;
+}
+
+.foldButton {
+	justify-content: flex-start;
+	color: var(--semantic-color-text-secondary);
+}
+
+.quiet {
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+	color: var(--semantic-color-text-secondary);
+}
+
+.dialog {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+/* A phone's touch target: 48 px. */
+.touch {
+	min-block-size: var(--semantic-dimension-size-x-large);
+	min-inline-size: var(--semantic-dimension-size-x-large);
+}

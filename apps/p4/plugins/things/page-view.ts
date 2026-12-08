@@ -266,8 +266,8 @@ function fromApp(
 
 /**
  * The Settings face of the target (its `/settings` address, any piece or choice after it replaced away), shown where
- * the order lets this reader see the target at all: denied where it denies (a bare row's face only for a Manage ticks
- * holder).
+ * the order lets this reader see the target at all: denied where it denies (a bare row's face only for a Move, Hide
+ * or Share holder there).
  */
 function settingsFace(
 	route: Extract<Route, { readonly kind: "target" }>,

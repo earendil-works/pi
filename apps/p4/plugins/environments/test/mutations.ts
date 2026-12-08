@@ -21,27 +21,27 @@ const LOCATION = ["plugins/harness/test/contract.test.ts"];
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
 	{
-		rule: "a machine's people get Use by default",
+		rule: "a machine's people use it from Participant",
 		file: `${E}/contract.ts`,
-		find: 'defaultTicks: { everyone: ["use"], agents: ["work"] },',
-		replace: 'defaultTicks: { agents: ["work"] },',
+		find: 'use: { label: messages.message("tickUse"), for: "people", gives: ["read"], atLeast: participant },',
+		replace: 'use: { label: messages.message("tickUse"), for: "people", gives: ["read"], atLeast: viewer },',
 		tests: CONTRACT,
 	},
 	{
-		rule: "a share's guests get nothing on a machine",
+		rule: "a Viewer sees a machine but may not use it",
 		file: `${E}/contract.ts`,
-		find: 'defaultTicks: { everyone: ["use"], agents: ["work"] },',
-		replace: 'defaultTicks: { everyone: ["use"], agents: ["work"], guests: ["use"] },',
+		find: 'use: { label: messages.message("tickUse"), for: "people", gives: ["read"], atLeast: participant },',
+		replace: 'use: { label: messages.message("tickUse"), for: "people", gives: ["read"], atLeast: viewer },',
 		tests: SERVER,
-		fails: "no answer for a guest",
+		fails: "Read only for a Viewer",
 	},
 	{
 		rule: "This device is made only by its plugin",
 		file: `${E}/contract.ts`,
-		find: 'makers: "plugin",',
-		replace: 'makers: "people",',
+		find: '\tseed: { name: "This device", input: {} },\n\tinput: obj({}),',
+		replace: '\tseed: { name: "This device", input: {} },\n\tmake: { atLeast: "editor" },\n\tinput: obj({}),',
 		tests: SERVER,
-		fails: "offered: the box kind alone",
+		fails: "This device never",
 	},
 	{
 		rule: "a machine's status is the keeper's (This device ready while served)",

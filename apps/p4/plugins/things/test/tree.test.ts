@@ -1,10 +1,10 @@
 // The tree's writes (`tree.ts`): Pi, the one root, from the first start; a plain workspace made by server code (its
-// line with its kind, name and path, no thing row; its maker put in with every workspace tick that fits them, its
-// kind's default ticks at itself; a leaf parent refused); a thing made with its link, the default ticks and the maker's
-// rows; a thing goes with its last link (its grants and switches everywhere, then its `deleted` hooks); `linkCount`
-// kept in the same commit by a make, a link, an unlink and a workspace's clear; a kind of one workspace is linked once.
-// A fixed thing (target §8) is refused a link elsewhere (also while its kind's plugin is away), an unlink and a move,
-// for every caller (server code and over the wire), and goes with its workspace.
+// line with its kind, name and path, no thing row; its maker's Admin row there, a person's or an agent's; a session
+// kind's own agents' Editor row; a leaf parent refused); a thing made with its one place and its maker's Admin row;
+// moved, its place changes and nothing else; removed, it is deleted (its role rows and switches everywhere, then its
+// `deleted` hooks); a workspace removed takes what lives there. A fixed thing (target §8) is refused a removal and a
+// move (also while its kind's plugin is away), for every caller (server code and over the wire), and goes with its
+// workspace.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -22,11 +22,10 @@ import {
 import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import { ThingKinds, ThingsStore, WorkspaceKinds } from "../contract.server.ts";
-import type { Party, Source } from "../contract.ts";
+import { type Party, type Source, sessionOf } from "../contract.ts";
 import { NO_PARENT } from "../tables.ts";
 import { Workspace } from "../workspace.ts";
 import {
-	BOARD_PLUGIN,
 	Board,
 	FIXED,
 	FIXED_FACET,
@@ -36,9 +35,9 @@ import {
 	resetFixed,
 	Seeded,
 	SPACES_PLUGIN,
-	TestCrew,
 	TestLeaf,
 	TestRoom,
+	TestSession,
 } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
@@ -68,18 +67,15 @@ function board(workspace: WorkspaceId, name = "Sketch", by: Source = BY) {
 	return store.make({ kind: Board.name, workspace, name, input: {}, by }, context);
 }
 
-/** The tick rows on disk of `thing` (in `workspace`, if given): party and source parsed. */
-function grantsOf(thing: ThingOrWorkspaceId, workspace?: WorkspaceId) {
+/** The role rows on disk at `at` (a workspace or a thing): party, role and source parsed. */
+function rolesAt(at: ThingOrWorkspaceId) {
 	return w
-		.rows("ticks")
-		.filter((row) => row.thing === thing && (workspace === undefined || row.workspace === workspace))
+		.rows("roles")
+		.filter((row) => row.at === at)
 		.map((row) => ({
-			workspace: String(row.workspace),
-			party: JSON.parse(String(row.party)) as { kind: string },
+			party: JSON.parse(String(row.party)) as Party,
+			role: String(row.role),
 			source: JSON.parse(String(row.source)) as Source,
-			tick: String(row.tick),
-			gives: row.gives === 1,
-			version: Number(row.version),
 		}));
 }
 
@@ -95,10 +91,12 @@ async function refusal(promise: Promise<unknown>): Promise<string> {
 	throw new Error("refusal: it was not refused");
 }
 
-/** Thing `thing`'s link count as its row has it (`undefined`: no row). */
-async function linkCount(thing: ThingId): Promise<number | undefined> {
-	return (await store.things.one.page({ thing }, 1, context)).items[0]?.linkCount;
-}
+/** Where `thing` lives, on disk. */
+const placesOf = (thing: ThingId) =>
+	w
+		.rows("places")
+		.filter((row) => row.thing === thing)
+		.map((row) => String(row.workspace));
 
 describe("the tree", () => {
 	it("starts with Pi, the one root; a plain workspace is made under one that exists", async () => {
@@ -113,10 +111,10 @@ describe("the tree", () => {
 			workspace: team,
 			kind: ids.kind("p4.things.plain"),
 			name: "Team",
-			view: "",
+			opensWith: null,
 			parent: pi,
+			private: false,
 			showsThings: true,
-			showsPeople: true,
 			path: [pi, team],
 			pathText: `${pi}/${team}/`,
 			archivedAt: ids.epochMs(0),
@@ -128,86 +126,79 @@ describe("the tree", () => {
 		assert.equal((await again.workspaces.children.page({ parent: NO_PARENT }, 10, context)).items.length, 1);
 	});
 
-	it("puts a workspace's maker in with every workspace tick that fits them; a leaf holds no workspaces", async () => {
+	it("gives a workspace's maker an Admin row there, a person's or an agent's, none for a plugin; a leaf holds no workspaces", async () => {
 		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
 		const team = await plain(pi, "Team", { kind: "person", person: ada });
-		const members = w.rows("workspace-members").filter((row) => row.workspace === team);
-		assert.deepEqual(
-			members.map((row) => JSON.parse(String(row.party))),
-			[{ kind: "person", person: ada }],
-		);
-		assert.deepEqual(
-			grantsOf(team, team)
-				.map(({ tick }) => tick)
-				.sort(),
-			["@make:*", "hide", "link", "managePeople", "manageTicks", "rename"],
-		);
-		// An agent maker gets Link, Hide, Rename and Make (`@make:*`), never the management ticks.
+		assert.deepEqual(rolesAt(team), [
+			{ party: { kind: "person", person: ada }, role: "admin", source: { kind: "system", as: "maker" } },
+		]);
 		const sessionAt = await store.makeWorkspace(
 			{ kind: TestLeaf.name, workspace: team, name: "s1", input: {}, by: BY },
 			context,
 		);
 		assert.deepEqual(LEAF.made, [sessionAt]);
+		assert.deepEqual(rolesAt(sessionAt), []);
 		const inner = await plain(team, "Inner", { kind: "agent", session: ids.session("s1") });
-		assert.deepEqual(
-			grantsOf(inner, inner)
-				.map(({ tick }) => tick)
-				.sort(),
-			["@make:*", "hide", "link", "rename"],
-		);
+		assert.deepEqual(rolesAt(inner), [
+			{
+				party: { kind: "agent", session: ids.session("s1") },
+				role: "admin",
+				source: { kind: "system", as: "maker" },
+			},
+		]);
 		await assert.rejects(plain(sessionAt, "below a leaf"), /holds no workspaces/);
+	});
+
+	it("gives a session's own agents an Editor row there in the make's commit", async () => {
+		const session = await store.makeWorkspace(
+			{ kind: TestSession.name, workspace: pi, name: "s", input: {}, by: BY },
+			context,
+		);
+		assert.deepEqual(rolesAt(session), [
+			{
+				party: { kind: "agent", session: sessionOf(session) },
+				role: "editor",
+				source: { kind: "system", as: "own-agents" },
+			},
+		]);
 	});
 });
 
-describe("making and deleting a thing", () => {
-	it("make runs the kind's `making`, then one commit: the thing, its link, the default ticks and the maker's", async () => {
+describe("making, moving and removing a thing", () => {
+	it("make runs the kind's `making`, then one commit: the thing, its place and its maker's Admin row", async () => {
 		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
 		const by: Source = { kind: "person", person: ada };
 		const thing = await board(pi, "Sketch", by);
 		const [row] = (await store.things.one.page({ thing }, 1, context)).items;
-		assert.deepEqual([row?.kind, row?.name, row?.madeBy, row?.linkCount], [Board.name, "Sketch", by, 1]);
-		assert.deepEqual(
-			(await store.links.here.page({ workspace: pi }, 10, context)).items.filter((link) => link.thing === thing),
-			[
-				{
-					workspace: pi,
-					thing,
-					kind: Board.name,
-					name: "Sketch",
-					linkCount: 1,
-				},
-			],
-		);
-		const grants = grantsOf(thing, pi);
-		assert.deepEqual(grants.map(({ party, source, tick }) => `${party.kind} ${source.kind} ${tick}`).sort(), [
-			"agents plugin read",
-			"everyone plugin read",
-			"person person draw",
-			"person person look",
-			"person person moderate",
-			"person person read",
-			"person person write",
-		]);
-		assert.ok(grants.every(({ version, gives }) => version === 1 && gives));
-		assert.deepEqual(
-			grants.find(({ party }) => party.kind === "everyone")?.source,
-			{ kind: "plugin", plugin: BOARD_PLUGIN },
-			"the default ticks are the declaring plugin's",
-		);
+		assert.deepEqual([row?.kind, row?.name, row?.madeBy], [Board.name, "Sketch", by]);
+		assert.deepEqual(placesOf(thing), [pi]);
+		assert.deepEqual(rolesAt(thing), [{ party: by, role: "admin", source: { kind: "system", as: "maker" } }]);
 		assert.deepEqual(HOOKS, [`making ${thing}`]);
 	});
 
-	it("a thing goes with its last link: its grants and switches everywhere, then its kind's `deleted`", async () => {
+	it("moves a thing's one place, its rows and switches staying with it", async () => {
 		const team = await plain(pi, "Team");
 		const thing = await board(pi);
-		await store.link({ workspace: team, thing }, context);
-		assert.equal(await linkCount(thing), 2);
+		const kim = { kind: "person", person: await store.createPerson({ name: "Kim", madeBy: BY }, context) } as const;
+		await store.setRole({ workspace: pi, thing, party: kim, role: "viewer", source: BY, by: BY }, context);
+		await store.move({ workspace: team, from: pi, thing }, context);
+		assert.deepEqual(placesOf(thing), [team]);
+		assert.deepEqual(
+			rolesAt(thing).map(({ party }) => party),
+			[kim],
+		);
+	});
+
+	it("removing is deleting: the role rows on it and the switches about it everywhere go, then its kind's `deleted`", async () => {
+		const team = await plain(pi, "Team");
+		const thing = await board(pi);
+		const kim = { kind: "person", person: await store.createPerson({ name: "Kim", madeBy: BY }, context) } as const;
+		await store.setRole({ workspace: pi, thing, party: kim, role: "viewer", source: BY, by: BY }, context);
 		await store.setSwitch({ workspace: team, item: { kind: "thing", thing }, shown: false }, context);
-		await store.unlink({ workspace: pi, thing }, context);
-		assert.equal(await linkCount(thing), 1);
-		await store.unlink({ workspace: team, thing }, context);
-		assert.equal(await linkCount(thing), undefined);
-		assert.deepEqual(grantsOf(thing), []);
+		await store.remove({ workspace: pi, thing }, context);
+		assert.deepEqual(placesOf(thing), []);
+		assert.equal(w.rows("things").filter((row) => row.thing === thing).length, 0);
+		assert.deepEqual(rolesAt(thing), []);
 		assert.deepEqual((await store.switches.here.page({ workspace: team }, 10, context)).items, []);
 		await eventually(
 			() => HOOKS,
@@ -218,39 +209,16 @@ describe("making and deleting a thing", () => {
 			(count) => count === 0,
 		);
 	});
-});
 
-describe("`linkCount`", () => {
-	/** How many links of `thing` are on disk. */
-	const links = (thing: ThingId) => w.rows("links").filter((row) => row.thing === thing).length;
-
-	it("goes down for each thing linked elsewhere when a workspace is removed; one linked only there goes", async () => {
+	it("a workspace removed takes the things living there", async () => {
 		const team = await plain(pi, "Team");
-		const [shared, own] = [await board(pi), await board(team)];
-		await store.link({ workspace: team, thing: shared }, context);
-		assert.equal(await linkCount(shared), 2);
+		const [above, own] = [await board(pi), await board(team)];
 		await store.removeWorkspace({ workspace: team }, context);
 		await eventually(
-			() => linkCount(shared),
-			(count) => count === 1,
+			() => w.rows("things").filter((row) => row.thing === own).length,
+			(count) => count === 0,
 		);
-		await eventually(
-			() => linkCount(own),
-			(count) => count === undefined,
-		);
-	});
-
-	it("agrees with the links on disk after racing links and unlinks", async () => {
-		const spaces = [await plain(pi, "a"), await plain(pi, "b"), await plain(pi, "c")];
-		const thing = await board(pi);
-		await Promise.all(
-			spaces.flatMap((workspace) => [
-				store.link({ workspace, thing }, context),
-				store.unlink({ workspace, thing }, context),
-				store.link({ workspace, thing }, context),
-			]),
-		);
-		assert.equal(await linkCount(thing), links(thing));
+		assert.deepEqual(placesOf(above), [pi]);
 	});
 });
 
@@ -266,11 +234,7 @@ describe("a fixed thing", () => {
 		const team = await plain(pi, "Team");
 		const person = await store.createPerson({ name: "Ada", madeBy: BY }, context);
 		const ada: Party = { kind: "person", person };
-		await store.putParty({ workspace: team, party: ada, source: BY }, context);
-		await store.setTicks(
-			{ source: BY, ticks: [{ workspace: team, thing: team, party: ada, tick: "link", gives: true }] },
-			context,
-		);
+		await store.setRole({ workspace: team, party: ada, role: "editor", source: BY, by: BY }, context);
 		const room = await store.makeWorkspace(
 			{ kind: TestRoom.name, name: "Room", workspace: team, input: {}, by: { kind: "person", person } },
 			context,
@@ -280,83 +244,47 @@ describe("a fixed thing", () => {
 		return { team, room, fixture, principal, person };
 	}
 
-	/** Where `thing` is linked, on disk. */
-	const linkedIn = (thing: ThingId) =>
-		w
-			.rows("links")
-			.filter((row) => row.thing === thing)
-			.map((row) => String(row.workspace));
-
-	it("is refused a link elsewhere, an unlink and a move, for server code: it stays where it was", async () => {
+	it("is refused a removal and a move, for server code: it stays where it was", async () => {
 		const { team, room, fixture } = await fixedWorld();
-		assert.equal(await refusal(store.link({ workspace: team, thing: fixture }, context)), "invalid fixedHereOnly");
-		for (const expect of [undefined, "remove", "delete"] as const) {
-			const asked = { workspace: room, thing: fixture, ...(expect === undefined ? {} : { expect }) };
-			assert.equal(await refusal(store.unlink(asked, context)), "invalid fixedStays", String(expect));
-		}
+		assert.equal(await refusal(store.remove({ workspace: room, thing: fixture }, context)), "invalid fixedStays");
 		assert.equal(
 			await refusal(store.move({ workspace: team, from: room, thing: fixture }, context)),
 			"invalid fixedStays",
 		);
-		assert.deepEqual(linkedIn(fixture), [room]);
-		// A plain thing in the room still moves, unlinks and links: only the fixed one is refused.
+		assert.deepEqual(placesOf(fixture), [room]);
+		// A plain thing in the room still moves: only the fixed one is refused.
 		const plainOne = await board(room);
-		await store.link({ workspace: team, thing: plainOne }, context);
-		await store.unlink({ workspace: room, thing: plainOne }, context);
-		assert.deepEqual(linkedIn(plainOne), [team]);
+		await store.move({ workspace: team, from: room, thing: plainOne }, context);
+		assert.deepEqual(placesOf(plainOne), [team]);
 	});
 
-	it("is refused Remove, Delete, Move and Link here over the wire, with every tick for them held", async () => {
-		const { team, room, fixture, principal, person } = await fixedWorld();
+	it("is refused Delete and Move over the wire, with Move held at both ends", async () => {
+		const { team, room, fixture, principal } = await fixedWorld();
 		await w.host.root(
 			async (ctx) => {
 				const inRoom = await ctx.get(Workspace, { workspace: room }, { readyTimeout: 500 });
 				const inTeam = await ctx.get(Workspace, { workspace: team }, { readyTimeout: 500 });
-				// Ada made the room: Link there; Link in Team too.
-				await until(inRoom.state, () => inRoom.unlinkThing !== undefined, within("Link in the room", ctx));
-				await until(inTeam.state, () => inTeam.moveThing !== undefined, within("Link in Team", ctx));
-				for (const expect of ["remove", "delete"] as const) {
-					assert.equal(await refusal(inRoom.unlinkThing!({ thing: fixture, expect }, ctx)), "invalid fixedStays");
-				}
+				// Ada made the room (its Admin) and is an Editor in Team: Move at both.
+				await until(inRoom.state, () => inRoom.removeThing !== undefined, within("Move in the room", ctx));
+				await until(inTeam.state, () => inTeam.moveThing !== undefined, within("Move in Team", ctx));
+				assert.equal(await refusal(inRoom.removeThing!({ thing: fixture }, ctx)), "invalid fixedStays");
 				assert.equal(await refusal(inTeam.moveThing!({ thing: fixture, from: room }, ctx)), "invalid fixedStays");
 			},
 			context,
 			{ principal },
 		);
-		assert.deepEqual(linkedIn(fixture), [room]);
-		// Link here of a fixed thing coming down from above (a crew's board, in a workspace below the crew): Ada has Link
-		// at both ends and is let in, so only its being fixed refuses it.
-		const by: Source = { kind: "person", person };
-		const crew = await store.makeWorkspace(
-			{ kind: TestCrew.name, name: "Crew", workspace: team, input: {}, by },
-			context,
-		);
-		const below = await store.makeWorkspace(
-			{ kind: ids.kind("p4.things.plain"), name: "Below", workspace: crew, input: {}, by },
-			context,
-		);
-		const board = String(w.rows("links").find((link) => link.workspace === crew)?.thing);
-		await w.host.root(
-			async (ctx) => {
-				const inBelow = await ctx.get(Workspace, { workspace: below }, { readyTimeout: 500 });
-				await until(inBelow.state, () => inBelow.linkThing !== undefined, within("Link below", ctx));
-				assert.equal(await refusal(inBelow.linkThing!({ thing: ids.thing(board) }, ctx)), "invalid fixedHereOnly");
-			},
-			context,
-			{ principal },
-		);
-		assert.deepEqual(linkedIn(ids.thing(board)), [crew]);
+		assert.deepEqual(placesOf(fixture), [room]);
 	});
 
-	it("linking elsewhere gives the fixed refusal even when the kind is not currently served", async () => {
-		const { team, room } = await fixedWorld();
+	it("is refused a move also while its kind is not served", async () => {
+		const { team } = await fixedWorld();
 		// A room whose fixed thing is of the seeded kind, whose plugin then goes.
 		FIXED.things = [{ kind: Seeded, name: "Seed", input: {}, fixed: true }];
 		const seededRoom = await store.makeWorkspace(
 			{ kind: TestRoom.name, name: "Seeded room", workspace: team, input: {}, by: BY },
 			context,
 		);
-		const fixed = String(w.rows("things").find((row) => row.kind === Seeded.name)?.thing);
+		const fixed = ids.thing(String(w.rows("things").find((row) => row.kind === Seeded.name)?.thing));
 		await until(store.madePending, (pending) => pending.length === 0, context);
 		const kinds = await w.host.registry(ThingKinds, context);
 		await w.reload(
@@ -365,13 +293,11 @@ describe("a fixed thing", () => {
 			defineFacet(() => {}),
 		);
 		await until(kinds, (table) => !table.has(Seeded.name), context);
-		for (const to of [team, room]) {
-			assert.equal(
-				await refusal(store.link({ workspace: to, thing: ids.thing(fixed) }, context)),
-				"invalid fixedHereOnly",
-			);
-		}
-		assert.deepEqual(linkedIn(ids.thing(fixed)), [seededRoom]);
+		assert.equal(
+			await refusal(store.move({ workspace: team, from: seededRoom, thing: fixed }, context)),
+			"invalid fixedStays",
+		);
+		assert.deepEqual(placesOf(fixed), [seededRoom]);
 	});
 
 	it("goes with its workspace: the room's removal removes it and runs its `deleted`", async () => {

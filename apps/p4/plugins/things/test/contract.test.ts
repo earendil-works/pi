@@ -24,15 +24,11 @@ import {
 describe("the shared keys", () => {
 	it("give each party one key and read it back", () => {
 		const parties: Party[] = [
-			{ kind: "everyone" },
-			{ kind: "agents" },
 			{ kind: "person", person: ids.person("ann") },
 			{ kind: "group", group: ids.group("kids") },
 			{ kind: "agent", session: ids.session("s1") },
 		];
 		assert.deepEqual(parties.map(partyKey), [
-			"everyone",
-			"agents",
 			partyKey({ kind: "person", person: ids.person("ann") }),
 			partyKey({ kind: "group", group: ids.group("kids") }),
 			partyKey({ kind: "agent", session: ids.session("s1") }),
@@ -52,9 +48,8 @@ describe("the shared keys", () => {
 		assert.equal(callerKeyOf({ kind: "server" }), callerKey({ kind: "server" }));
 	});
 
-	it("key a source and a manager alike, so a source's cleanup finds the groups it manages; an item by its thing or party", () => {
-		const sources: Extract<Source, { kind: "thing" | "provider" | "plugin" }>[] = [
-			{ kind: "thing", thing: ids.thing("share") },
+	it("key a source and a manager alike, so a source's cleanup finds the groups it manages; an item by its thing", () => {
+		const sources: Extract<Source, { kind: "provider" | "plugin" }>[] = [
 			{ kind: "provider", name: "radius" },
 			{ kind: "plugin", plugin: ids.plugin("p4-ssh") },
 		];
@@ -63,13 +58,7 @@ describe("the shared keys", () => {
 			[managedByKey({ kind: "people" }), managedByKey({ kind: "workspace", workspace: ids.workspace("w") })],
 			["people", "workspace/w"],
 		);
-		assert.deepEqual(
-			[
-				itemKey({ kind: "thing", thing: ids.thing("t") }),
-				itemKey({ kind: "party", party: { kind: "group", group: ids.group("g") } }),
-			],
-			["thing/t", partyKey({ kind: "group", group: ids.group("g") })],
-		);
+		assert.equal(itemKey({ kind: "thing", thing: ids.thing("t") }), "thing/t");
 	});
 });
 

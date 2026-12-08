@@ -20,7 +20,7 @@ import {
 	type Tx,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { AccessRules, type Asks, stepAccess } from "./access-rules.ts";
+import { AccessRules, type Asks, stepAccess, stepRoles } from "./access-rules.ts";
 import { type Caches, readsOf } from "./caches.ts";
 import { type Caller, type Party, partyKey } from "./contract.ts";
 import type { OwnerHistories } from "./interface.ts";
@@ -29,7 +29,7 @@ import { type KindsOver, kindsLookupOf } from "./lookup.ts";
 import { catalogOf, type MakeCatalog } from "./makes.ts";
 import { messages } from "./messages.ts";
 import { offers } from "./picker.ts";
-import { NO_PARENT } from "./tables.ts";
+import { admin } from "./rungs.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
 
 /**
@@ -56,6 +56,18 @@ export function guarded(
 	return { permission: permitted(caller, permission), structure };
 }
 
+/** Every one of `permissions`, the first refusing one's refusal. */
+export function allOf(...permissions: readonly Permission[]): Permission {
+	let refused: Permission | undefined;
+	return {
+		allowed: (asks) => {
+			refused = permissions.find((permission) => !permission.allowed(asks));
+			return refused === undefined;
+		},
+		refusal: () => refused!.refusal(),
+	};
+}
+
 /** `permission` for a caller over the wire; none for server code (its writes are trusted, target §10). */
 export function permitted(
 	caller: Caller | undefined,
@@ -76,8 +88,6 @@ export type CheckSources = {
 export class Checks {
 	readonly #c: Caches;
 	readonly #s: CheckSources;
-	/** The grants a kind cannot read, as checks meet them: reported once each for the store attempt's life. */
-	readonly #reported = new Set<string>();
 	/** The kinds and the Make catalog a check reads, built again when a registry's value changed. */
 	#kinds:
 		| { readonly inputs: readonly unknown[]; readonly kinds: KindsOver; readonly catalog: MakeCatalog }
@@ -97,20 +107,19 @@ export class Checks {
 		});
 	}
 
-	/** The access rules over the caches through a step check's `read` (a memo for that one check). */
+	/** The access rules over the caches through a step check's `read` (memos for that one check). */
 	#rulesOf(read: CheckRead): AccessRules {
 		const reads = readsOf(this.#c, read);
 		const now = this.#kindsNow();
 		// An uninstalled kind's ticks as the step sees them recorded.
 		const kinds = now.kinds((kind) => reads.forms.get({ kind })?.ticks);
-		const context = this.#s.context();
 		return new AccessRules({
 			reads,
 			kinds: () => kinds,
 			catalog: () => now.catalog,
-			accessOf: stepAccess(reads, kinds, this.#reported, context),
-			reported: this.#reported,
-			context,
+			accessOf: stepAccess(reads),
+			memo: stepRoles(),
+			context: this.#s.context(),
 		});
 	}
 
@@ -122,7 +131,7 @@ export class Checks {
 			this.#kinds = {
 				inputs,
 				kinds: kindsLookupOf(inputs[0], inputs[2]),
-				catalog: catalogOf(inputs[0], inputs[1], inputs[2]),
+				catalog: catalogOf(inputs[0], inputs[1]),
 			};
 		}
 		return this.#kinds!;
@@ -149,56 +158,7 @@ export function offerCheck({
 }
 
 /**
- * A cell's check (`Workspace.setTick`, target §8: Manage ticks sets ticks on every thing here), at the write's turn:
- * `thing` is available in `workspace` (linked here, or coming down and not hidden). Refused with `notHere`.
- */
-export function hereCheck({
-	workspace,
-	thing,
-}: {
-	readonly workspace: WorkspaceId;
-	readonly thing: ThingOrWorkspaceId;
-}): Permission {
-	return {
-		allowed: (asks) => asks.available(workspace, thing),
-		refusal: () =>
-			invalid("args", `things: ${thing} is not available in ${workspace}`, {
-				message: messages.message("notHere"),
-			}),
-	};
-}
-
-/**
- * Linking's check (target §8, §14 "Linkable"), at the write's turn: `thing` linked in a workspace above `workspace`
- * (its path) where `caller` has Link and is let in on the thing, and available in `workspace` (not hidden on its way
- * down); `Workspace.linkThing` is given only with Link here. Refused with `mayNotLink`. Only the workspaces above are
- * asked, one keyed read of the link each (the line's depth), never the thing's other links.
- */
-export function linkCheck(
-	{ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing: ThingId },
-	caller: Caller,
-): Permission {
-	return {
-		allowed: (asks) => {
-			const { workspaces, links } = asks.reads;
-			const line = workspaces.get({ workspace });
-			if (line === undefined || !asks.available(workspace, thing)) return false;
-			for (let at = line.parent; at !== NO_PARENT; at = workspaces.get({ workspace: at })?.parent ?? NO_PARENT) {
-				if (links.get({ workspace: at, thing }) === undefined) continue;
-				const there = asks.answer(at, at, caller);
-				if (there?.ticks.includes("link") === true && asks.answer(at, thing, caller) !== undefined) return true;
-			}
-			return false;
-		},
-		refusal: () =>
-			invalid("args", `things: no Link where ${thing} comes from above`, {
-				message: messages.message("mayNotLink"),
-			}),
-	};
-}
-
-/**
- * Moving's check (target §8, `moveThing`), at the write's turn: Link in `workspace` and in `from`, the caller let in on
+ * Moving's check (target §8, `moveThing`), at the write's turn: Move in `workspace` and in `from`, the caller let in on
  * `thing` at `from`, and, when `from` is above `workspace` (on its path, keyed: O(depth)), the thing available in
  * `workspace` (not hidden on its way down). Refused with `mayNotMove`.
  */
@@ -208,17 +168,16 @@ export function moveCheck(
 ): Permission {
 	return {
 		allowed: (asks) => {
-			const link = (at: WorkspaceId) => asks.answer(at, at, caller)?.ticks.includes("link") === true;
-			if (!link(workspace) || !link(from)) return false;
+			if (!holds(asks, workspace, "move", caller) || !holds(asks, from, "move", caller)) return false;
 			if (asks.answer(from, thing, caller) === undefined) return false;
 			const line = asks.reads.workspaces.get({ workspace });
 			const above = asks.reads.workspaces.get({ workspace: from });
 			if (line === undefined) return false;
 			const below = above !== undefined && line.pathText.startsWith(above.pathText);
-			return !below || asks.available(workspace, thing);
+			return !below || asks.available(workspace, thing) !== undefined;
 		},
 		refusal: () =>
-			invalid("args", `things: no Link where ${thing} is and here`, {
+			invalid("args", `things: no Move where ${thing} is and here`, {
 				message: messages.message("mayNotMove"),
 			}),
 	};
@@ -236,30 +195,55 @@ export function letInCheck(workspace: WorkspaceId, thing: ThingOrWorkspaceId, ca
 	};
 }
 
-/** Link in `workspace` for `caller`, at the write's turn (archiving a workspace right below, target §8). */
-export function linkHereCheck(workspace: WorkspaceId, caller: Caller): Permission {
+/**
+ * `caller` holds `Workspace` tick `tick` in `workspace` (Move, Rename, Hide, Share: their rung there reaches it), at the
+ * write's turn; refused with `notGiven`.
+ */
+export function tickCheck(workspace: WorkspaceId, tick: string, caller: Caller): Permission {
 	return {
-		allowed: (asks) => asks.answer(workspace, workspace, caller)?.ticks.includes("link") === true,
-		refusal: () => forbidden(`things: no Link in ${workspace}`, { message: messages.message("notGiven") }),
+		allowed: (asks) => holds(asks, workspace, tick, caller),
+		refusal: () => forbidden(`things: no ${tick} in ${workspace}`, { message: messages.message("notGiven") }),
 	};
 }
 
 /**
- * Link in `parent` and in `to` for `caller`, at the write's turn (moving a workspace right below `parent` to right below
- * `to`, target §8). Refused with `mayNotMoveWorkspace`.
+ * Share's check for a row or an invite (target §10, §11), at the write's turn: Share (Admin) in `workspace`, and for one
+ * on `thing` the thing available there and the caller Admin on it as seen from there (rule (c): Admin where it lives,
+ * or by a row on it), so nobody hands out more on a thing than they hold. Refused with `notGiven`.
  */
+export function shareCheck(
+	{ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing?: ThingId },
+	caller: Caller,
+): Permission {
+	return {
+		allowed: (asks) => {
+			if (!holds(asks, workspace, "share", caller)) return false;
+			if (thing === undefined) return true;
+			const given = asks.available(workspace, thing);
+			return given !== undefined && asks.roleOn(asks.who(caller), workspace, thing, given).role === admin;
+		},
+		refusal: () =>
+			forbidden(`things: no Share in ${workspace}${thing === undefined ? "" : ` on ${thing}`}`, {
+				message: messages.message("notGiven"),
+			}),
+	};
+}
+
+/** Move in `parent` and in `to` for `caller`, at the write's turn (moving a workspace right below `parent`, target §8). */
 export function moveWorkspaceCheck(
 	{ parent, to }: { readonly parent: WorkspaceId; readonly to: WorkspaceId },
 	caller: Caller,
 ): Permission {
 	return {
-		allowed: (asks) => {
-			const link = (at: WorkspaceId) => asks.answer(at, at, caller)?.ticks.includes("link") === true;
-			return link(parent) && link(to);
-		},
+		allowed: (asks) => holds(asks, parent, "move", caller) && holds(asks, to, "move", caller),
 		refusal: () =>
-			forbidden(`things: no Link in ${parent} and in ${to}`, { message: messages.message("mayNotMoveWorkspace") }),
+			forbidden(`things: no Move in ${parent} and in ${to}`, { message: messages.message("mayNotMoveWorkspace") }),
 	};
+}
+
+/** Whether `caller` holds `Workspace` tick `tick` in `workspace` now. */
+function holds(asks: Asks, workspace: WorkspaceId, tick: string, caller: Caller): boolean {
+	return asks.answer(workspace, workspace, caller)?.ticks.includes(tick) === true;
 }
 
 /** The refusal of `below`, no (live, to rename or archive; archived, to restore) workspace right below `workspace`. */

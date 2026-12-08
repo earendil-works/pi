@@ -7,7 +7,7 @@ import { SessionDefaultsKind, type WorkspaceId, withTicks } from "@earendil-work
 import { useHeld, useLive, useThings, useWatch } from "@earendil-works/p4/v1/web";
 
 /**
- * The nearest defaults' row (`from` null: linked right here) and values, each `undefined` until known; `known` once
+ * The nearest defaults' row (`from` null: living right here) and values, each `undefined` until known; `known` once
  * both are in, or the list says there are none (a person let in on a defaults thing reads it: Read, or Edit with it).
  */
 export function useNearestDefaults(workspace: WorkspaceId) {

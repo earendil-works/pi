@@ -9,6 +9,7 @@
 import assert from "node:assert/strict";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { type Browser, type OpenedPage, openPage, owner, type Viewport } from "@earendil-works/p4/v1/testing";
+import { WITHOUT_APPS } from "../../../test/support.ts";
 import type { StoreWrites } from "../../things/test/page-world.ts";
 import {
 	at,
@@ -49,8 +50,8 @@ export async function ownerPage(
 	const page = await openPage(
 		{
 			plugins: [...plugins],
-			// Super Admin and Home left out: home's global apps are the tests' own, and no install default is offered.
-			leaveOut: ["admin", "home"],
+			// The built-in apps left out: home's global apps are the tests' own, and no install default is offered.
+			leaveOut: WITHOUT_APPS,
 			as: owner,
 			viewport: look.viewport,
 			colorScheme: look.colorScheme,
@@ -157,10 +158,14 @@ export async function clickElsewhere(page: OpenedPage, selector: string, how: "c
 	}
 }
 
-/** How many pages (tabs) the browser has open. */
+/**
+ * How many pages (tabs) the page's browser context has open: the process's Chromium holds other tests' contexts too.
+ */
 export async function openPages(page: OpenedPage): Promise<number> {
 	const { targetInfos } = (await page.browser.call("Target.getTargets")) as {
-		readonly targetInfos: readonly { readonly type: string }[];
+		readonly targetInfos: readonly { readonly type: string; readonly browserContextId: string }[];
 	};
-	return targetInfos.filter(({ type }) => type === "page").length;
+	return targetInfos.filter(
+		({ type, browserContextId }) => type === "page" && browserContextId === page.browser.context,
+	).length;
 }

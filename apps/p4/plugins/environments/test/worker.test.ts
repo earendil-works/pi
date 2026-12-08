@@ -36,7 +36,6 @@ import {
 	type ExecutionEnv,
 	type HarnessLocation,
 	type HarnessPart,
-	type HarnessSession,
 	type InterfaceHeld,
 	LocalExecutionEnv,
 	MachineEnvs,
@@ -44,9 +43,10 @@ import {
 	type PromptSection,
 	piEnvDaemons,
 	RemoteExecutionEnv,
+	type SessionObjects,
 } from "@earendil-works/p4/v1/worker";
 import { within } from "../../../test/until.ts";
-import { BY, type KindServer, kindServer } from "../../things/test/kind-server.ts";
+import { BY, type KindServer, kindServer, workerObjects } from "../../things/test/kind-server.ts";
 import { InterfaceHarnessParts, ThingHarnessParts } from "../../things/thing-harness.ts";
 import thingsWorker from "../../things/worker.ts";
 import environmentsServer from "../server.ts";
@@ -118,12 +118,11 @@ async function machinePartOf(built: TestedPlugin<P4Principal>) {
 
 /**
  * Runs `fn` with s1's agent holding `holdings` in s1 (real references, as the session's worker): the machine part
- * given for them, with conversations working where `locations` says.
+ * given for them (a conversation's location is what Durable asks the part's `env` with).
  */
 async function giving<T>(
 	built: TestedPlugin<P4Principal>,
 	holdings: readonly Holding[],
-	locations: ReadonlyMap<number, HarnessLocation>,
 	fn: (part: HarnessPart, ctx: Ctx<P4Principal>, held: readonly InterfaceHeld<typeof MachineV1>[]) => Promise<T>,
 ): Promise<T> {
 	const part = await machinePartOf(built);
@@ -144,18 +143,8 @@ async function giving<T>(
 					granted: granted === undefined ? ref.granted : new Set(granted),
 				});
 			}
-			const session: HarnessSession = {
-				session: S1,
-				workspace: s1,
-				things: () => [],
-				hold: () => {
-					throw new Error("the machine part holds no session-scoped object");
-				},
-				location: async (conversation) => locations.get(conversation),
-				env: async () => undefined,
-			};
 			// The registry keeps any interface's part; this one is the machine interface's.
-			return fn(part(held as unknown as Parameters<typeof part>[0], session), ctx, held);
+			return fn(part(held as unknown as Parameters<typeof part>[0], await workerObjects(s1, ctx)), ctx, held);
 		},
 		context,
 		{ principal: WORKER },
@@ -172,8 +161,6 @@ function rendered(part: HarnessPart, conversation: number, env: ExecutionEnv | u
 
 /** At `folder` on `machine`. */
 const at = (machine: ThingId, folder: string): HarnessLocation => ({ machine, folder: ids.folder(folder) });
-
-const NOWHERE = new Map<number, HarnessLocation>();
 
 describe("the worker facet", () => {
 	it("registers This device, its environment, and one part for the machine interface", async () => {
@@ -194,7 +181,7 @@ describe("the worker facet", () => {
 			}),
 		};
 		const built = await worker([duplicate]);
-		await giving(built, [{ thing: device, Kind: ThisDevice }], NOWHERE, async (part, ctx) => {
+		await giving(built, [{ thing: device, Kind: ThisDevice }], async (part, ctx) => {
 			const env = await part.env!(at(device, "/tmp"), ctx);
 			assert.equal(env?.cwd, "/tmp");
 		});
@@ -205,7 +192,7 @@ describe("the worker facet", () => {
 describe("the environment", () => {
 	it("is This device's environment in the folder on This device held with Work: a command runs there", async () => {
 		const built = await worker();
-		await giving(built, [{ thing: device, Kind: ThisDevice }], NOWHERE, async (part, ctx) => {
+		await giving(built, [{ thing: device, Kind: ThisDevice }], async (part, ctx) => {
 			const env = await part.env!(at(device, "/tmp"), ctx);
 			assert.equal(env?.cwd, "/tmp");
 			const output: string[] = [];
@@ -224,38 +211,38 @@ describe("the environment", () => {
 			{ thing: device, Kind: ThisDevice },
 			{ thing: buildBox, Kind: TestBox },
 		];
-		await giving(await worker([BOX_ENVS]), holdings, NOWHERE, async (part, ctx) => {
+		await giving(await worker([BOX_ENVS]), holdings, async (part, ctx) => {
 			const env = (await part.env!(at(buildBox, "/w"), ctx)) as unknown as BoxEnv;
 			assert.deepEqual(env, { box: buildBox, cwd: "/w" });
 		});
-		await giving(await worker(), holdings, NOWHERE, async (part, ctx) => {
+		await giving(await worker(), holdings, async (part, ctx) => {
 			assert.equal(await part.env!(at(buildBox, "/w"), ctx), undefined);
 		});
 	});
 
 	it("is none on a machine whose published grant lacks Work, or one not held", async () => {
 		const built = await worker();
-		await giving(built, [{ thing: device, Kind: ThisDevice, granted: [] }], NOWHERE, async (part, ctx) => {
+		await giving(built, [{ thing: device, Kind: ThisDevice, granted: [] }], async (part, ctx) => {
 			assert.equal(await part.env!(at(device, "/tmp"), ctx), undefined);
 			assert.equal(await part.env!(at(ids.thing("elsewhere"), "/tmp"), ctx), undefined);
 		});
 	});
 
 	it("is not given while nothing is held: the part gives only the prompt, saying no machine is available", async () => {
-		await giving(await worker(), [], NOWHERE, async (part) => {
+		await giving(await worker(), [], async (part) => {
 			assert.deepEqual(Object.keys(part), ["prompt"]);
 			assert.equal(await rendered(part, 1, undefined), "No machine is available here: commands cannot run.");
 		});
 	});
 
-	it("is none once the reference lost Work, though the published grant still has it: the reference decides", async () => {
+	it("is none once the reference lost the device (hidden), though the published grant has Work: the reference decides", async () => {
 		await giving(
 			await worker(),
 			[{ thing: device, Kind: ThisDevice, granted: ["work"] }],
-			NOWHERE,
 			async (part, ctx, held) => {
 				assert.equal((await part.env!(at(device, "/tmp"), ctx))?.cwd, "/tmp");
-				await n.tick(s1, device, { kind: "agent", session: S1 }, "work", false);
+				// Hidden in the session: no longer available there (the agents' None row on it would do it too).
+				await n.things.setSwitch({ workspace: s1, item: { kind: "thing", thing: device }, shown: false }, context);
 				await until(held[0]!.ref.state, (state) => state.kind !== "live", within("Work taken back", ctx));
 				assert.equal(await part.env!(at(device, "/tmp"), ctx), undefined, "no environment once Work is taken back");
 			},
@@ -284,17 +271,8 @@ describe("the environment", () => {
 				},
 			},
 		};
-		const session: HarnessSession = {
-			session: S1,
-			workspace: S1,
-			things: () => [],
-			hold: () => {
-				throw new Error("unused");
-			},
-			location: async () => undefined,
-			env: async () => undefined,
-		};
-		const given = part([allowed] as unknown as Parameters<typeof part>[0], session);
+		// The machine part reads no object of the session.
+		const given = part([allowed] as unknown as Parameters<typeof part>[0], {} as SessionObjects);
 		checks = 0;
 		assert.equal((await given.env!(at(ids.thing("box"), "/allowed"), context))?.cwd, "/allowed");
 		assert.ok(checks > 0, "the reference's current Work read at the call");
@@ -311,7 +289,7 @@ describe("where tools run", () => {
 			{ thing: device, Kind: ThisDevice },
 			{ thing: buildBox, Kind: TestBox },
 		];
-		await giving(await worker([BOX_ENVS]), holdings, NOWHERE, async (part, ctx) => {
+		await giving(await worker([BOX_ENVS]), holdings, async (part, ctx) => {
 			const local = await part.env!(at(device, "/home/leo"), ctx);
 			const remote = await part.env!(at(buildBox, "/srv"), ctx);
 			assert.equal(await rendered(part, 1, local), "Tools run on This device, in /home/leo.");
@@ -331,7 +309,7 @@ describe("where tools run", () => {
 			{ thing: device, Kind: ThisDevice },
 			{ thing: buildBox, Kind: TestBox },
 		];
-		await giving(await worker([BOX_ENVS]), holdings, locations, async (part, ctx) => {
+		await giving(await worker([BOX_ENVS]), holdings, async (part, ctx) => {
 			const requestEnv = await part.env!(locations.get(1)!, ctx);
 			locations.set(1, at(buildBox, "/remote-project"));
 			assert.equal(await rendered(part, 1, requestEnv), "Tools run on This device, in /local-project.");
@@ -339,7 +317,7 @@ describe("where tools run", () => {
 	});
 
 	it("says no machine is available without an environment, and nothing for another part's environment", async () => {
-		await giving(await worker(), [{ thing: device, Kind: ThisDevice }], NOWHERE, async (part) => {
+		await giving(await worker(), [{ thing: device, Kind: ThisDevice }], async (part) => {
 			assert.equal(await rendered(part, 1, undefined), "No machine is available here: commands cannot run.");
 			assert.equal(await rendered(part, 1, { cwd: "/x" } as ExecutionEnv), undefined);
 		});
@@ -373,7 +351,7 @@ describe("This device's modes on the worker", () => {
 		process.env.P4_PI_ENV_DAEMONS = empty;
 		delete process.env.P4_LOCAL_PI_ENV;
 		const built = await worker();
-		await giving(built, [{ thing: device, Kind: ThisDevice }], NOWHERE, async (part, ctx) => {
+		await giving(built, [{ thing: device, Kind: ThisDevice }], async (part, ctx) => {
 			const env = await part.env!(at(device, "/tmp"), ctx);
 			assert.equal(env?.listFiles, undefined, "no listFiles on the worker without a daemon");
 			assert.ok(env instanceof NodeExecutionEnv && !(env instanceof LocalExecutionEnv), "Node on the worker");
@@ -385,7 +363,7 @@ describe("This device's modes on the worker", () => {
 		assert.ok(piEnvDaemons().local !== undefined, "no pi-env daemon: run `npm run build:daemon` in packages/env");
 		delete process.env.P4_LOCAL_PI_ENV;
 		const built = await worker();
-		await giving(built, [{ thing: device, Kind: ThisDevice }], NOWHERE, async (part, ctx) => {
+		await giving(built, [{ thing: device, Kind: ThisDevice }], async (part, ctx) => {
 			const env = await part.env!(at(device, "/tmp"), ctx);
 			assert.ok(env instanceof LocalExecutionEnv, "Node with the daemon's listing on the worker");
 			assert.equal(await parentOf(env, ctx), process.pid);
@@ -397,7 +375,7 @@ describe("This device's modes on the worker", () => {
 		assert.ok(piEnvDaemons().local !== undefined, "no pi-env daemon: run `npm run build:daemon` in packages/env");
 		process.env.P4_LOCAL_PI_ENV = "1";
 		const built = await worker();
-		const env = await giving(built, [{ thing: device, Kind: ThisDevice }], NOWHERE, async (part, ctx) => {
+		const env = await giving(built, [{ thing: device, Kind: ThisDevice }], async (part, ctx) => {
 			const given = await part.env!(at(device, "/tmp"), ctx);
 			assert.ok(given instanceof RemoteExecutionEnv, "the remote path");
 			assert.equal(given.cwd, "/tmp");
@@ -417,7 +395,7 @@ describe("This device's modes on the worker", () => {
 		assert.ok(piEnvDaemons().local !== undefined, "no pi-env daemon: run `npm run build:daemon` in packages/env");
 		process.env.P4_LOCAL_PI_ENV = "1";
 		const built = await worker();
-		await giving(built, [{ thing: device, Kind: ThisDevice }], NOWHERE, async (part, ctx) => {
+		await giving(built, [{ thing: device, Kind: ThisDevice }], async (part, ctx) => {
 			const first = await part.env!(at(device, "/tmp"), ctx);
 			const second = await part.env!(at(device, "/"), ctx);
 			assert.ok(first !== undefined && second !== undefined && first !== second);

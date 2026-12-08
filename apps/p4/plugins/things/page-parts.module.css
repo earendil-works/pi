@@ -1,5 +1,5 @@
 /*
- * The things plugin's page components (Settings, What is here, Who is here, the add dialog, Invite, Who may): parts and
+ * The things plugin's page components (Settings, What is here, Share, the add dialog, Invite): parts and
  * their heads, rows with a name, where it comes from and its controls, the folded groups. Elanor's tokens only; each
  * inline part takes its phone form below 48rem of the viewport (`[data-narrow]`).
  */
@@ -43,6 +43,7 @@
 
 .row[data-narrow] {
 	flex-wrap: wrap;
+	min-block-size: var(--semantic-dimension-size-x-large);
 	padding-block: var(--semantic-dimension-space-padding-x-small);
 }
 
@@ -130,24 +131,68 @@
 	padding-block-end: var(--semantic-dimension-space-flow-medium);
 }
 
-/* A Who may cell: its look by `data-look` (✓ given, ✕ withheld, a greyed ✓ another route's, locked an owner's). */
-.cell[data-look="inherited"] {
+/* A phone's touch target: at least 48 px each way. */
+.touch {
+	min-block-size: var(--semantic-dimension-size-x-large);
+	min-inline-size: var(--semantic-dimension-size-x-large);
+}
+
+/* A secondary line that wraps: Share's Why?, a hint under a control, a link's facts. */
+.hint {
 	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
 }
 
-.cell[data-look="withheld"] {
-	color: var(--semantic-color-text-negative);
+/* An invite link in Share's list: its facts, then Revoke. */
+.link {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
-.cell[data-look="locked"] {
-	color: var(--semantic-color-text-secondary);
+/* An offer in the add sheet: a full-width row button, its title then its plugin; 48 px tall on a phone. */
+.offer {
+	inline-size: 100%;
+	justify-content: flex-start;
 }
 
-.nested {
-	padding-inline-start: var(--semantic-dimension-space-padding-medium);
+.offer[data-narrow] {
+	min-block-size: var(--semantic-dimension-size-x-large);
 }
 
-.cell {
-	min-inline-size: var(--semantic-dimension-size-large);
-	min-block-size: var(--semantic-dimension-size-large);
+/* A row's disclosed part (its details, a Settings part read-only): under the row, indented to its name. */
+.disclosed {
+	padding-block: var(--semantic-dimension-space-padding-small);
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+/* A section's main button: full width and 48 px tall on a phone. */
+.wide[data-narrow] {
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+/* A small control's hit area on a phone: 48 px, the graphic unchanged (+ New, a row's disclosure and switch). */
+.hit[data-narrow] {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-inline-size: var(--semantic-dimension-size-x-large);
+	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+/* A switch's hit area on a phone: 48 px around it, the switch drawn as it is (Elanor's switch root is positioned and
+   draws its track with ::before; ::after is free). */
+.reach[data-narrow]::after {
+	position: absolute;
+	inset-block-start: 50%;
+	inset-inline-start: 50%;
+	inline-size: var(--semantic-dimension-size-x-large);
+	block-size: var(--semantic-dimension-size-x-large);
+	transform: translate(-50%, -50%);
+	content: "";
 }

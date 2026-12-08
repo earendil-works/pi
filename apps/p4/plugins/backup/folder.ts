@@ -1,6 +1,6 @@
 // The folder target type: a folder on one of the Pi's machines (This device, or another machine kind's), written
 // through that machine's host by Chord's `FileSystemSyncRemote`, the same code for every machine. The machine is one
-// linked in Pi (the owner picks it there), reached as the server through the environments plugin's keeper
+// living in Pi (the owner picks it there), reached as the server through the environments plugin's keeper
 // (`MachineConnections`, `reachMachine`: by its kind, on the connection it keeps). Its path is absolute, resolved
 // through symbolic links, never in a folder the machine hides (Pi's own data folder), and never made. It is this Pi's
 // alone: two Pis never share a backup folder (a folder is on a machine's own disk; a Pi restored on a new machine backs
@@ -59,7 +59,7 @@ function placeOf(path: string): string {
 	return path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
 }
 
-/** A folder's settings: the machine (a machine's thing id, linked in Pi) and the folder's full path on it. */
+/** A folder's settings: the machine (a machine's thing id, living in Pi) and the folder's full path on it. */
 const FolderSettings = obj({ machine: str<MachineId>({ min: 1, max: 200 }), path: str({ min: 1, max: 4096 }) });
 
 /** The folder target type, opening machines through `hosts` and naming slots with this Pi's device (`device`). */

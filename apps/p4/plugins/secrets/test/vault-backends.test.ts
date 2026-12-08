@@ -32,12 +32,6 @@ const CASES = [
 		message: messages.message("vaultFailed"),
 		personText: "The saved value could not be accessed. Try again.",
 	},
-	{
-		code: "changed",
-		text: "Secret value changed",
-		message: messages.message("changed"),
-		personText: "The saved value changed. Try again.",
-	},
 ] as const;
 
 describe("Secrets boundary errors", () => {
