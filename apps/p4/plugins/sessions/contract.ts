@@ -406,12 +406,6 @@ export const FollowedSettings = obj({ model: ModelChoiceOrNull, location: Locati
 export type FollowedSettings = Static<typeof FollowedSettings>;
 
 /**
- * A session's name from its first message: at most 100 characters (`nameFrom`), within a name's bounds; `""` when the
- * message gives none (the session keeps its stand-in).
- */
-export const FirstMessageName = str({ max: 200 });
-
-/**
  * Session `session`'s worker's object on the server (its worker only, while the session is a workspace of the World:
  * archived or removed, it is denied): what its agents follow, the session's defaults (`settings`, `null` until the
  * agent thing's row is there) and each conversation's own choices (`choices`, whole), and its reports, fenced by the
@@ -427,7 +421,12 @@ export const OwnAgent = sessionsPlugin.remote("own-agent", {
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { settings: union([FollowedSettings, nul()]), choices: listOf(ConversationSetting), naming: bool() },
-	methods: { report: method(Report, ReportAnswer), name: method(obj({ name: FirstMessageName })) },
+	methods: {
+		report: method(Report, ReportAnswer),
+		// The name the first message gives: at most 100 characters (`nameFrom`), within a name's bounds; `""`: none (the
+		// session keeps its stand-in).
+		name: method(obj({ name: str({ max: 200 }) })),
+	},
 });
 
 /** One thing the session's agent party is given: its id, kind, the interface its kind implements, how far above. */

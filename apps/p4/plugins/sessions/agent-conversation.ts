@@ -56,6 +56,7 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 			return open.durable.observeConversation(id, observer, ctx);
 		});
 		const mapped = viewMapper();
+		// Cast: `raw` is Durable's view, `unknown` on this local contract.
 		const view = self.derive([raw], ([value]) => (value === null ? null : mapped(value as ConversationView)));
 		return { raw, view };
 	});

@@ -1,10 +1,11 @@
 // A session named from its first message, on its worker (`naming.ts`, ERNDL-1593), with the real `OwnAgent` on a test
 // server the worker links to: the first input of the main conversation names a session made with a stand-in, its said
-// text made a name (whitespace runs one space, trimmed, 100 characters, never half a surrogate pair); a second input
-// names nothing; the first input is found past many entries, oldest first, also when it was committed before the worker
-// started (a crash before the naming); a reload of the harness while it waits fails nothing; a session named at its make
-// is never renamed. In a browser (skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`): the add sheet's session form
-// asks no name, and the session it makes takes its name from the first message sent in the coding app.
+// text made a name (whitespace and control character runs one space, trimmed, 100 characters, never half a surrogate
+// pair), an agent's input with a mention and a NUL too; a second input names nothing; the first input is found past
+// many entries, oldest first, also when it was committed before the worker started (a crash before the naming); a
+// reload of the harness while it waits fails nothing; a session named at its make is never renamed. In a browser
+// (skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`): the add sheet's session form asks no name, and the session
+// it makes takes its name from the first message sent in the coding app.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -13,6 +14,7 @@ import {
 	defineFacet,
 	INPUT_ENTRY,
 	type InputAuthor,
+	type MentionTypeName,
 	type SessionId,
 	until,
 	Workspace,
@@ -89,6 +91,15 @@ function named(session: SessionId, name: string): Promise<unknown> {
 	}, context);
 }
 
+/** Waits until the main conversation of `harness` holds `count` placed inputs. */
+async function placed(harness: OpenHarness, count: number): Promise<void> {
+	const root = await harness.durable.root(context);
+	await eventually(
+		async () => (await root.entries({ order: "descending" }, 20, undefined, context)).items,
+		(items) => items.filter((entry) => entry.kind === INPUT_ENTRY).length === count,
+	);
+}
+
 /** Session `session`'s stand-in name on A's row. */
 async function standIn(session: SessionId): Promise<string | undefined> {
 	return (await s.store.agents.ofSession.page({ session }, 1, context)).items[0]?.standIn;
@@ -107,8 +118,35 @@ describe("the first input", () => {
 			(value) => value === "",
 		);
 		await send(harness, "Something else entirely");
+		await placed(harness, 2);
 		await named(session, "Fix the login bug on Safari");
 		assert.deepEqual(w.errors, []);
+	});
+
+	it("names it from an agent's input with a mention and control characters: said words only, NUL a space", async () => {
+		const session = await s.session("Session", { nameFromFirstMessage: true });
+		w = await worker(session);
+		const harness = await w.harness(context);
+		const other: InputAuthor = { kind: "agent", session: ids.session("sender"), name: "Other" };
+		const mention = { type: "test.note" as MentionTypeName, subject: {}, label: "Plan", at: 0, end: 5 };
+		await harness.submit(
+			undefined,
+			{
+				text: "@Plan audit \0 terminators\u0007 ok",
+				requestId: crypto.randomUUID(),
+				author: other,
+				mentions: async () => [
+					{ mention: { ...mention, outcome: "expanded" }, content: [{ type: "text", text: "the expansion" }] },
+				],
+			},
+			context,
+		);
+		await named(session, "@Plan audit terminators ok");
+		await eventually(
+			() => standIn(session),
+			(value) => value === "",
+		);
+		assert.deepEqual(w.errors, [], "a first input the store's text rule refuses as it is still names the session");
 	});
 
 	it("is found past many entries, oldest first, also when it was committed before the worker started", async () => {
@@ -121,10 +159,7 @@ describe("the first input", () => {
 		await send(harness, "the first");
 		await send(harness, "the second");
 		// Both placed (the second once the first run answered): the newest input is not the first.
-		await eventually(
-			async () => (await root.entries({ order: "descending" }, 10, undefined, context)).items,
-			(items) => items.filter((entry) => entry.kind === INPUT_ENTRY).length === 2,
-		);
+		await placed(harness, 2);
 		const first = w;
 		await first.stop(context);
 		try {
@@ -164,9 +199,10 @@ describe("the first input", () => {
 });
 
 describe("the name a said text gives", () => {
-	it("each run of whitespace one space, trimmed; nothing said, no name", () => {
+	it("each run of whitespace or control characters one space, trimmed; nothing said, no name", () => {
 		assert.equal(nameFrom("\tFix  the\nbug \r\n"), "Fix the bug", "whitespace runs collapsed and the ends trimmed");
 		assert.equal(nameFrom(" \n "), "", "nothing said, no name");
+		assert.equal(nameFrom("a\0b\u0007\u001bc\u007f"), "a b c", "control characters a space");
 	});
 
 	it("keeps its first 100 characters, never half a surrogate pair", () => {

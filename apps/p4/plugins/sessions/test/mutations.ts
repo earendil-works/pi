@@ -703,8 +703,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1593: the server renames only while the name is still the stand-in",
 		file: `${S}/first-message-name.ts`,
-		find: 'if (name !== "" && ref.info.value.name === row.standIn) {',
-		replace: 'if (name !== "") {',
+		find: "if (ref.info.value.name === row.standIn) await",
+		replace: "await",
 		tests: OWN,
 		fails: "the person's name stays",
 	},
@@ -727,10 +727,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1593: a name from a first message: each run of whitespace one space",
 		file: `${S}/naming.ts`,
-		find: 'said.replace(/\\s+/g, " ")',
-		replace: 'said.replace(/[\\r\\n]/g, " ")',
+		find: 'said.replace(/[\\s\\p{Cc}]+/gu, " ")',
+		replace: 'said.replace(/\\p{Cc}/gu, " ")',
 		tests: NAMING,
 		fails: "whitespace runs collapsed and the ends trimmed",
+	},
+	{
+		rule: "ERNDL-1593: a name from a first message: control characters a space (stored text refuses NUL)",
+		file: `${S}/naming.ts`,
+		find: 'said.replace(/[\\s\\p{Cc}]+/gu, " ")',
+		replace: 'said.replace(/\\s+/g, " ")',
+		tests: NAMING,
+		fails: "control characters a space",
 	},
 	{
 		rule: "ERNDL-1593: a name from a first message never ends in half a surrogate pair",

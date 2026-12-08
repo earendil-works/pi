@@ -70,7 +70,10 @@ import {
 	Settings,
 } from "./tables.ts";
 
-/** An agent thing's row as the store's queries answer it: its session, desired values, fence and observed state. */
+/**
+ * An agent thing's row as the store's queries answer it: its session, desired values, fence and observed state, and
+ * the session's stand-in name (`""`: none).
+ */
 export const AgentRow = obj({
 	agentThing: AgentThingId,
 	session: SessionId,

@@ -18,7 +18,7 @@ import {
 import type { AgentStore } from "./store.ts";
 
 /** Names session `session` `name` if it still has its stand-in name (see the file's head), as the server on `host`. */
-export async function nameFromFirstMessage(
+export async function nameSession(
 	store: Reference<typeof AgentStore>,
 	host: Host<P4Principal>,
 	session: SessionId,
@@ -27,16 +27,17 @@ export async function nameFromFirstMessage(
 ): Promise<void> {
 	const [row] = (await store.agents.ofSession.page({ session }, 1, ctx)).items;
 	if (row === undefined || row.standIn === "") return;
-	await host.root(async (server) => {
-		const ref = await server.get(Workspace, { workspace: session });
-		try {
-			// The server's Rename gives `setName`.
-			if (name !== "" && ref.info.value.name === row.standIn) {
-				await withTicks(ref, "rename")!.setName({ name }, server);
+	// No name given: nothing to rename, only the wait ends.
+	if (name !== "") {
+		await host.root(async (server) => {
+			const ref = await server.get(Workspace, { workspace: session });
+			try {
+				// The server's Rename gives `setName`.
+				if (ref.info.value.name === row.standIn) await withTicks(ref, "rename")!.setName({ name }, server);
+			} finally {
+				ref.release();
 			}
-		} finally {
-			ref.release();
-		}
-	}, ctx);
+		}, ctx);
+	}
 	await store.named({ agentThing: row.agentThing }, ctx);
 }

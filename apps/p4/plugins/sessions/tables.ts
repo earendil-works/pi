@@ -46,12 +46,13 @@ export const NO_PROVIDER = "" as ProviderId;
 const CONVERSATION = str<ConversationKey>();
 
 /**
- * Every agent thing, as version 1 stored it (the history's base; `Agents` is the current version): its session, when it was made; desired: the model and location new top-level conversations get,
- * and the things they name (`machine`, `provider`: `NO_MACHINE`, `NO_PROVIDER` for none; indexes `by_machine`,
- * `by_provider`); the fence: the incarnation of the worker whose report was applied last (`""` before the first) and
- * that report's `seq`; observed: the main conversation's run, the conversations with work in the foreground (`busy`),
- * the newest message's and answer's times over the top-level conversations, and the next wake (`NO_TIME`: none);
- * `pending`, the start pass's index column: 1 while `busy > 0` or a wake is set, else 0.
+ * Every agent thing, as version 1 stored it (the history's base; `Agents` is the current version): its session, when
+ * it was made; desired: the model and location new top-level conversations get, and the things they name (`machine`,
+ * `provider`: `NO_MACHINE`, `NO_PROVIDER` for none; indexes `by_machine`, `by_provider`); the fence: the incarnation of
+ * the worker whose report was applied last (`""` before the first) and that report's `seq`; observed: the main
+ * conversation's run, the conversations with work in the foreground (`busy`), the newest message's and answer's times
+ * over the top-level conversations, and the next wake (`NO_TIME`: none); `pending`, the start pass's index column: 1
+ * while `busy > 0` or a wake is set, else 0.
  */
 export const AgentsV1 = sessionsPlugin.table("agents", {
 	version: 1,

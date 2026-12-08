@@ -6,12 +6,12 @@
 // readers share, `Followed`) and reads the entries it has not read yet, oldest first, each once, up to the first input;
 // a failure throws, and the routine runs again after its backoff, as it does on the worker's next start (an input
 // committed before a crash still names the session). The name: the said text (mentions as their words), each run of
-// whitespace one space, trimmed, its first 100 characters, never half a surrogate pair (p2's automatic title).
+// whitespace and control characters one space (a name is stored text, which refuses NUL), trimmed, its first 100
+// characters, never half a surrogate pair (p2's automatic title).
 
 import {
 	type Context,
 	contribute,
-	conversationId,
 	type FacetHost,
 	INPUT_ENTRY,
 	MAIN_CONVERSATION,
@@ -44,17 +44,11 @@ export function serveNaming(host: FacetHost<P4Principal>): void {
 			const followed = await ctx.get(Followed, { conversation: MAIN_CONVERSATION });
 			let read: EntryId | undefined;
 			for (;;) {
-				// An entry past the ones read: the view's newest is in its window.
+				// An entry past the ones read: the view's newest is in its window. Cast: `raw` is Durable's view, `unknown` on
+				// its local contract.
 				await until(followed.raw, (view) => newest(view as ConversationView | null) > (read ?? 0), ctx);
 				const harness = (await until(harnesses, (open) => open !== undefined && !open.closing, ctx))!;
-				let first: FirstInput;
-				try {
-					first = await firstInput(harness, read, ctx);
-				} catch (error) {
-					// A read the harness's close refused (a reload, the session's end): the next harness reads on.
-					if (harness.closing) continue;
-					throw error;
-				}
+				const first = await firstInput(harness, read, ctx);
 				if (first.kind === "found") {
 					// A first input with nothing to say gives `""`: the session keeps its stand-in, and waits no more.
 					await own.name({ name: nameFrom(first.said) }, ctx);
@@ -71,7 +65,7 @@ export const NAME_MAX = 100;
 
 /** The name `said` gives (see the file's head); `""` when it says nothing. */
 export function nameFrom(said: string): string {
-	const words = said.replace(/\s+/g, " ").trim();
+	const words = said.replace(/[\s\p{Cc}]+/gu, " ").trim();
 	if (words.length <= NAME_MAX) return words;
 	// A high surrogate at the cut would leave half a character.
 	const end = /[\uD800-\uDBFF]/.test(words[NAME_MAX - 1]!) ? NAME_MAX - 1 : NAME_MAX;
@@ -99,9 +93,9 @@ type Cursor = Parameters<Conversation["entries"]>[2];
  * without one, reading its entries oldest first.
  */
 async function firstInput(harness: OpenHarness, read: EntryId | undefined, ctx: Context): Promise<FirstInput> {
-	const conversation = await harness.durable.conversation(conversationId(MAIN_CONVERSATION), ctx);
+	// The main conversation, there from the harness's first open on.
+	const conversation = await harness.durable.root(ctx);
 	let last = read;
-	if (conversation === undefined) return { kind: "none", read: last };
 	// Past `read`: an exclusive bound, the one arithmetic on entry ids Durable allows (spec §9.3).
 	const from = read === undefined ? {} : { minEntryId: (read + 1) as EntryId };
 	let cursor: Cursor;

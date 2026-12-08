@@ -22,7 +22,7 @@ import { callerKey, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { Gives } from "../things/contract.server.ts";
 import { type AgentThingId, type FollowedSettings, OwnAgent } from "./contract.ts";
 import { FactsPublisher } from "./facts.ts";
-import { nameFromFirstMessage } from "./first-message-name.ts";
+import { nameSession } from "./first-message-name.ts";
 import { messages } from "./messages.ts";
 import { AgentStore } from "./store.ts";
 
@@ -51,7 +51,7 @@ export function serveOwnAgent(host: FacetHost<P4Principal>): void {
 					return answer;
 				},
 				name: async ({ name }, ctx) => {
-					await nameFromFirstMessage(store, runtime.value.host, session, name, ctx);
+					await nameSession(store, runtime.value.host, session, name, ctx);
 					return null;
 				},
 			};

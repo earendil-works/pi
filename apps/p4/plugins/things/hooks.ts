@@ -150,7 +150,8 @@ export type RegisteredHooks = {
  * only the kind's rows (`rows.tsx`, as its Settings part) and tells the frame, at each change, how it stands
  * (`onState`): ready with the input (and, for a workspace kind, the things the new workspace starts with) that Make
  * sends, missing something (its line, Make held), or still waiting on what it reads (Make held, no line). `blocked`:
- * a make is out or done.
+ * a make is out or done. A workspace kind whose make names it later (`namedLater` on its page: a session) gets a
+ * frame that asks no name, the kind's title sent as a stand-in.
  */
 export type MakeProps<Input> = {
 	readonly workspace: WorkspaceId;
