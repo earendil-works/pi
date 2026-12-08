@@ -50,9 +50,11 @@ export {
 	ExpandLessIcon,
 	ExpandMoreIcon,
 	FolderIcon,
+	FolderOpenIcon,
 	ForumIcon,
 	GroupIcon,
 	HistoryIcon,
+	HomeIcon,
 	HowToVoteIcon,
 	InfoIcon,
 	KeyboardArrowDownIcon,
@@ -207,6 +209,8 @@ export {
 } from "../../../plugins/providers/contract.web.ts";
 export {
 	FirstLogin,
+	LocationPicker,
+	type LocationPickerProps,
 	SessionMark,
 	type SessionMarkProps,
 	StartLocationPicker,

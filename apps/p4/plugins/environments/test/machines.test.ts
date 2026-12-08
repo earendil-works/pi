@@ -89,8 +89,8 @@ describe("the rows", () => {
 		const leo = await n.person("Leo");
 		await picking(leo, n.pi, async (picker) => {
 			const expected = [
-				{ machine: device, name: "This device", usable: true, agentsWork: true },
-				{ machine: buildBox, name: "build-box", usable: true, agentsWork: true },
+				{ machine: device, name: "This device", usable: true, agentsWork: true, status: "ready" },
+				{ machine: buildBox, name: "build-box", usable: true, agentsWork: true, status: "ready" },
 			].sort((a, b) => (a.machine < b.machine ? -1 : 1));
 			assert.deepEqual(picker.machines.value, expected);
 		});
@@ -206,7 +206,7 @@ describe("who may hold it", () => {
 		const agent: P4Principal = { kind: "worker", session: ids.session("s1") };
 		await picking(agent, family, async (picker) => {
 			assert.deepEqual(picker.machines.value, [
-				{ machine: device, name: "This device", usable: true, agentsWork: true },
+				{ machine: device, name: "This device", usable: true, agentsWork: true, status: "ready" },
 			]);
 		});
 		await picking(leo, family, async (picker) => assert.equal(picker.machines.value.length, 1));

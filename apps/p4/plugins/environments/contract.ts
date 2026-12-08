@@ -70,14 +70,15 @@ export const ThisDevice = environmentsPlugin.thing("this-device", {
 
 /**
  * A machine as the picker shows it: its id (`machine`) and name, whether the machine rule lets the caller use it there
- * (`usable`), and whether the agents may work there (`agentsWork`: a new session's own agents' answer there, their
- * rung giving Work).
+ * (`usable`), whether the agents may work there (`agentsWork`: a new session's own agents' answer there, their rung
+ * giving Work), and its status as the keeper last saw it (`unavailable`: offline, after a failed connect).
  */
 export const MachineRow = obj({
 	machine: str<MachineId>(),
 	name: str(),
 	usable: bool(),
 	agentsWork: bool(),
+	status: MachineStatus,
 });
 
 /**
@@ -86,7 +87,8 @@ export const MachineRow = obj({
  * person or an agent present in `workspace`.
  */
 export const Machines = environmentsPlugin.remote("machines", {
-	version: 1,
+	// 2: a row's `status`.
+	version: 2,
 	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	// A present caller's admission carries no data.
@@ -128,13 +130,15 @@ export type FolderPage = Static<typeof FolderPage>;
 /**
  * Machine `machine`'s folders as a caller in `workspace` may browse them: held while the machine rule lets the caller
  * use it there (a person's Use, an agent's Work), live; holding it reaches the machine (so the first listing doesn't
- * wait for its connection); `list` answers one page, read now, nothing kept between pages.
+ * wait for its connection) and tells its home once reached (`home`); `list` answers one page, read now, nothing kept
+ * between pages.
  */
 export const Folders = environmentsPlugin.remote("folders", {
 	version: 1,
 	params: { workspace: WorkspaceId, machine: str<MachineId>({ min: 1, max: 200 }) },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: {},
+	// The machine's home once reached (`null` until then, or when it can't be).
+	state: { home: union([FolderPath, nul()]) },
 	methods: { list: method(FolderQuery, FolderPage) },
 });

@@ -1,7 +1,7 @@
 // The session defaults' rows (target §20, "Session defaults"; "Flat settings screens"): one whole thing, every field
 // set (`null` a value of each): the model new sessions start with (the model picker's rows over the models a new
-// session's agents there are offered, No model in its list), where they work (the location picker: a new folder for
-// each on This device, or a folder on a machine), and whether people here see them; the view they open with is kept as
+// session's agents there are offered, No model in its list), where they work (the folder picker: This device's home, or
+// a folder on a machine the person may use there), and whether people here see them; the view they open with is kept as
 // it is (a new one's from the nearest above). The same rows, under the same note, are the kind's Settings part
 // (`DefaultsSettings`: shown to a reader, each row applied at once by an Edit holder, only its own field, `setFields`,
 // so another editor's change to a field they left alone stays, also one saved at the same moment; read only where the
@@ -29,9 +29,10 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useState } from "react";
 import { FIRST_DEFAULTS, type SessionDefaults } from "./contract.ts";
+import { LocationPickerView } from "./location-picker.tsx";
+import { LocationWords } from "./location-words.tsx";
 import { messages } from "./messages.ts";
 import { useNearestDefaults } from "./nearest-defaults.ts";
-import { LocationWords, StartLocationPickerView } from "./start-location-picker.tsx";
 
 /** How a make form's hold of the thing it overrides stands, for a page test. */
 type Source = OverriddenStart<unknown>["source"];
@@ -109,7 +110,7 @@ function MakeForm({
  * The Settings part: the defaults as rows under their note, shown to a reader (Read) and changed by a caller with Edit
  * at once, each row only its own field (`setFields`: another editor's change to the others stays), unless the screen
  * showing them writes elsewhere (`readOnly`: defaults from above): the model and the thinking level (the model
- * picker's rows), where new sessions work (the location picker: a new folder each, or a folder on a machine), and
+ * picker's rows), where new sessions work (the folder picker: This device's home, or a folder on a machine), and
  * whether people here see them. No Save.
  */
 export function DefaultsSettings({ workspace, ref, readOnly }: ThingSettingsProps<typeof SessionDefaultsKind>) {
@@ -161,9 +162,10 @@ function DefaultsRows({
 				<ValueRow
 					control={
 						onChange === undefined ? (
-							<LocationWords value={value.location} workspace={workspace} />
+							<LocationWords look="row" value={value.location} workspace={workspace} />
 						) : (
-							<StartLocationPickerView
+							<LocationPickerView
+								look="row"
 								onChange={(location) => onChange({ location })}
 								value={value.location}
 								workspace={workspace}

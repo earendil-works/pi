@@ -1,7 +1,8 @@
 // `Folders { workspace, machine }` on the server (target §7, the folder picker's listing): a machine's folders for a
 // caller the machine rule lets use it in the workspace (a person's Use, an agent's Work: admitted live from the
 // workspace's answers, `givesTo`), read through the keeper's connection (`reachMachine`: one per machine, shared by
-// every caller). Holding it reaches the machine, so the picker's first listing doesn't wait for the connection. A page
+// every caller). Holding it reaches the machine, so the picker's first listing doesn't wait for the connection, and
+// tells the machine's home once reached (the picker shows a folder below it as `~/…`). A page
 // is read now and nothing is kept between pages: the path resolves against the machine's home (`~`, `~/…`, a relative
 // path), then to its canonical full path; a folder inside the ones the machine hides (Pi's data) is refused; the
 // folder's entries are read once through a directory reader, keeping only the folders (a link to one too) named after
@@ -46,15 +47,19 @@ export function serveFolders(host: FacetHost<P4Principal>): void {
 			const things = self.get(Things, {});
 			const keep = self.registry(MachineConnections);
 			const reach = (context: Context) => reachMachine(things, keep.value, workspace, machine, context);
+			const home = self.writable<FolderPath | null>(null);
 			self.open(
 				async (context) => {
 					// Started, not awaited: the keeper keeps the connection (or its failed status) for the first list, which
-					// reports a failure itself; a hold waits for no connect.
-					void reach(context).catch(() => {});
+					// reports a failure itself (as for a set after this attempt ended); a hold waits for no connect.
+					void reach(context)
+						.then((host) => home.set(host?.home ?? null))
+						.catch(() => {});
 				},
 				() => {},
 			);
 			return {
+				home: self.derive([home], ([home]) => home),
 				list: async ({ path, after }, ctx) => {
 					const host = await reach(ctx);
 					// The admission let the caller in on a machine, so the server reaches it; gone since: its kind's plugin left.
