@@ -65,8 +65,8 @@ if (process.env.NODE_TEST_CONTEXT !== undefined) {
 }
 
 /**
- * One page in a browser context of its own (cookies, storage, cache and permissions its own, as a fresh profile's) and a
- * window of its own, in the test process's Chromium.
+ * One page in a browser context of its own (cookies, storage, cache and permissions its own, as a fresh profile's)
+ * and a window of its own, in the test process's Chromium.
  */
 export class Browser {
 	/** The page's browser context (DevTools' `browserContextId`): a browser-wide call made for this page names it. */
@@ -90,11 +90,11 @@ export class Browser {
 	}
 
 	/**
-	 * Opens a page in a new browser context and window of the process's Chromium (`CHROMIUM`; started at the first page,
-	 * again once it ended) and attaches to it. Each page emulates focus, as a focused window's has it: some shells have no
-	 * focused window, and a page with another tab of its context in front loses it (`document.hasFocus()`, focus events,
-	 * `:focus-visible`). The page socket of a Chromium that died closes before its browser socket does, so a start that
-	 * met a dying Chromium starts once more, in the next one.
+	 * Opens a page in a new browser context and window of the process's Chromium (`CHROMIUM`; started at the first
+	 * page, again once it ended) and attaches to it. Each page emulates focus, as a focused window's has it: some shells
+	 * have no focused window, and a page with another tab of its context in front loses it (`document.hasFocus()`, focus
+	 * events, `:focus-visible`). The page socket of a Chromium that died closes before its browser socket does, so a
+	 * start that met a dying Chromium starts once more, in the next one.
 	 */
 	static async start(): Promise<Browser> {
 		const chromium = await processChromium();
@@ -133,8 +133,8 @@ export class Browser {
 	}
 
 	/**
-	 * One DevTools command to the page, its answer. No deadline of its own (a navigation answers once the server did, which
-	 * a loaded machine makes slow): a case that times out names the call among its waits and ends it.
+	 * One DevTools command to the page, its answer. No deadline of its own (a navigation answers once the server did,
+	 * which a loaded machine makes slow): a case that times out names the call among its waits and ends it.
 	 */
 	call(method: string, params: object = {}): Promise<unknown> {
 		return this.#devtools.call(method, params);
@@ -392,7 +392,10 @@ export class Browser {
 	}
 }
 
-/** One DevTools socket: commands answered by their ids, events to one listener; a closed socket fails every call waiting. */
+/**
+ * One DevTools socket: commands answered by their ids, events to one listener; a closed socket fails every call
+ * waiting.
+ */
 class DevTools {
 	readonly #socket: WebSocket;
 	readonly #pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
@@ -489,10 +492,10 @@ class DevTools {
 
 /**
  * The test process's Chromium: one process for every page of the process, each page in a browser context of its own.
- * Under the test runner it lives until the file's tests end (the runner's last hook below closes it); outside the runner
- * until its last page closed, so a script that closed its pages exits. A process that dies without either (a SIGKILL)
- * leaves its profile (`p4-browser-*`) in the temporary directory: no hook of its own runs then, and `CHROMIUM_BIN`'s
- * watchdog stops Chromium itself.
+ * Under the test runner it lives until the file's tests end (the runner's last hook below closes it); outside the
+ * runner until its last page closed, so a script that closed its pages exits. A process that dies without either (a
+ * SIGKILL) leaves its profile (`p4-browser-*`) in the temporary directory: no hook of its own runs then, and
+ * `CHROMIUM_BIN`'s watchdog stops Chromium itself.
  */
 class Chromium {
 	readonly devtools: DevTools;

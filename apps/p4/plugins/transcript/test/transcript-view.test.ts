@@ -399,8 +399,8 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			// Astra, the 4d05188c9 look: Copy on an answer took the focus from the draft; Ramiz's keeps the caret there.
 			it("Copy on an answer leaves the focus in the draft", async () => {
 				const copying = await w.session("Copying");
-				// The text names the look: the clipboard is Chromium's, shared by every page of the test process, so the other
-				// look's copy left there must not pass for this one's.
+				// The text names the look: the clipboard is Chromium's, shared by every page of the test process, so the
+				// other look's copy left there must not pass for this one's.
 				const text = `Copy **this** verbatim (${look.name}, ${look.scheme})`;
 				await w.writer(copying, (probe) => probe.stream({ text, deltas: 1 }, context));
 				await w.show(copying);

@@ -1,7 +1,7 @@
 // The process-Chromium test's file with a frozen Chromium (`test/browser.test.ts` runs it under `node --test`, its
-// CHROMIUM_BIN `chromium.sh` recording launches): its case opens and closes a page, then stops Chromium's browser process
-// (SIGSTOP), its socket left open; the file's last hook asks Chromium to close, which never answers. The stop's signals
-// must end the process anyway. Prints the frozen process's pid for the test to kill.
+// CHROMIUM_BIN `chromium.sh` recording launches): its case opens and closes a page, then stops Chromium's browser
+// process (SIGSTOP), its socket left open; the file's last hook asks Chromium to close, which never answers. The stop's
+// signals must end the process anyway. Prints the frozen process's pid for the test to kill.
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
