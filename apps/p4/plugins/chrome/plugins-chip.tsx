@@ -1,8 +1,9 @@
-// The owner's Plugins chip (target §21 "Super Admin", Plugins): a status in the top bar (its text is its accessible
-// name), from the owner's `p4.control.plugins`, in the state `chipState` says, inside a link to Super
-// Admin's Plugins tab (`/-/plugins?app=p4.admin.app`, the home form: whatever app home would draw for
-// the reader). The chrome can't import another plugin's files, so it builds the address from the app's id as data. A
-// person who isn't an owner never holds the object (the frame's page hold asks only for an owner).
+// The owner's Plugins chip (target §21 "Super Admin", Plugins): a status in the top bar, its words shown at both widths
+// ("1 plugin changed", "Restart needed", "Apply failed"; its text is its accessible name), from the owner's
+// `p4.control.plugins`, in the state `chipState` says, inside a link to Super Admin's Plugins tab
+// (`/-/plugins?app=p4.admin.app`, the home form: whatever app home would draw for the reader). The chrome can't import
+// another plugin's files, so it builds the address from the app's id as data. A person who isn't an owner never holds
+// the object (the frame's page hold asks only for an owner).
 
 import { Chip, Link } from "@earendil-works/elanor-react";
 import { AdminApp, ControlPlugins, type Reference } from "@earendil-works/p4/v1";
@@ -49,11 +50,7 @@ const PLUGINS_TAB = homePath(["plugins"], AdminApp);
  * on both (a status takes its name from its label, not from its text, and the link around it takes the status's);
  * a click opens the Plugins tab (a history step).
  */
-export function PluginsChip(props: {
-	readonly state: Exclude<ChipState, { readonly kind: "none" }>;
-	readonly narrow: boolean;
-}) {
-	const { state, narrow } = props;
+export function PluginsChip({ state }: { readonly state: Exclude<ChipState, { readonly kind: "none" }> }) {
 	const { t } = useMessages(messages);
 	const text =
 		state.kind === "failed"
@@ -75,7 +72,7 @@ export function PluginsChip(props: {
 				<Chip.Icon>
 					<Icon />
 				</Chip.Icon>
-				{narrow ? null : <Chip.Label>{text}</Chip.Label>}
+				<Chip.Label>{text}</Chip.Label>
 			</Chip.Root>
 		</Link>
 	);

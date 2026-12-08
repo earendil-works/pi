@@ -131,6 +131,73 @@
 	overflow-wrap: anywhere;
 }
 
+/* The Plugins tab's rows: one line each, the whole line its disclosure (48 px: a phone's target too). */
+.pluginRows {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.pluginRow,
+.fold {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-x-large);
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.pluginRow > svg:last-child,
+.fold > svg:last-child {
+	flex: none;
+	transition: rotate var(--semantic-transition-movement-disclosure);
+}
+
+.pluginRow[data-panel-open] > svg:last-child,
+.fold[data-panel-open] > svg:last-child {
+	rotate: 90deg;
+}
+
+.foldTitle {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.pluginDetails {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-block-end: var(--semantic-dimension-space-padding-small);
+}
+
+.files {
+	margin: 0;
+	padding-inline-start: var(--semantic-dimension-space-padding-medium);
+}
+
+/* Quiet text: a loaded plugin's state, counts. */
+.quiet {
+	color: var(--semantic-color-text-secondary);
+}
+
+/* A path or a file wraps anywhere: never past the screen's edge. */
+.wrap {
+	overflow-wrap: anywhere;
+}
+
 .phoneBar {
 	display: flex;
 	align-items: center;

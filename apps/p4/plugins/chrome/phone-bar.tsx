@@ -77,7 +77,7 @@ export function PhoneBar(
 							<AppsIcon />
 						</IconButton>
 					) : null}
-					{chip.kind === "none" ? null : <PluginsChip narrow state={chip} />}
+					{chip.kind === "none" ? null : <PluginsChip state={chip} />}
 					<ConnectionStatus narrow />
 					{me?.kind === "person" ? (
 						<IconButton

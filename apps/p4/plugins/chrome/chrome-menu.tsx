@@ -41,7 +41,7 @@ export function ChromeMenuPart({ children }: { readonly children?: ReactNode }) 
 			{children === undefined ? (
 				<>
 					<ConnectionStatus narrow />
-					{own.chip.kind === "none" ? null : <PluginsChip narrow state={own.chip} />}
+					{own.chip.kind === "none" ? null : <PluginsChip state={own.chip} />}
 					<IconButton aria-label={t("menu")} className={styles.touch} data-chrome-menu="icon" onClick={open}>
 						<PersonIcon />
 					</IconButton>

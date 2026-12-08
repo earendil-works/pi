@@ -5,18 +5,27 @@
 // "Restart needed" banner with the changed base files. Anyone else sees "Not available" (the object admits only an
 // owner, so nobody else holds it). The banner is a stand-in built from Elanor's Card until Elanor has a banner.
 
-import { Button, Card, Heading, InlineCode, List, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, Card, Chip, Collapsible, Heading, InlineCode, Stack, Text } from "@earendil-works/elanor-react";
 import {
 	type ApplyRecord,
 	ControlPlugins,
 	failingPlugins,
 	type HostFailures,
+	type PluginPath,
 	type PluginState,
 	pluginState,
 	type Reference,
-	type RunningHost,
 } from "@earendil-works/p4/v1";
-import { useAction, useHeld, useLive, useMessages, useWatch } from "@earendil-works/p4/v1/web";
+import {
+	ChevronRightIcon,
+	useAction,
+	useHeld,
+	useLive,
+	useMessages,
+	useWatch,
+	WarningIcon,
+} from "@earendil-works/p4/v1/web";
+import { useState } from "react";
 import styles from "./admin.module.css";
 import { useAdmin } from "./admin-context.ts";
 import { messages } from "./messages.ts";
@@ -47,56 +56,37 @@ function Plugins({ plugins }: { readonly plugins: Reference<typeof ControlPlugin
 	const action = useAction();
 	if (rows === undefined || marks === undefined || failures === undefined || lastApply === undefined) return null;
 	const failing = failingPlugins(failures);
+	const listed = [...rows]
+		.map((row) => ({ row, state: pluginState(row.plugin, marks, failing) }))
+		.sort((a, b) => STATE_ORDER[a.state.kind] - STATE_ORDER[b.state.kind] || compare(a.row.plugin, b.row.plugin));
+	// What an apply would take: the plugins changed, needing install, or failed and changed since.
+	const changes = listed.filter(({ state }) => applies(state)).length;
 	return (
 		<Stack className={styles.plugins} data-admin-plugins="" gap="medium">
-			{marks.base.length > 0 ? (
-				<Card data-admin-restart="">
-					<Stack gap="xSmall">
-						<Heading level={3}>{t("restartNeeded")}</Heading>
-						<Text>{t("restartFiles")}</Text>
-						<List.Root>
-							{marks.base.map((file) => (
-								<List.Item key={file}>
-									<InlineCode>{file}</InlineCode>
-								</List.Item>
-							))}
-						</List.Root>
-					</Stack>
-				</Card>
-			) : null}
-			<Stack align="center" direction="row" gap="small">
-				<Button
-					data-admin-apply=""
-					disabled={action.pending}
-					onClick={() => action.run((ctx) => plugins.apply({}, ctx))}
-				>
-					{action.pending ? t("applying") : t("apply")}
-				</Button>
-				{action.error === undefined ? null : <Text role="alert">{action.error}</Text>}
-			</Stack>
-			<List.Root>
-				{[...rows]
-					.sort((a, b) => (a.plugin < b.plugin ? -1 : a.plugin > b.plugin ? 1 : 0))
-					.map((row) => (
-						<List.Item data-admin-plugin={row.plugin} key={row.plugin}>
-							<Stack gap="xSmall">
-								<Text>
-									<strong>{row.plugin}</strong> · <StateText state={pluginState(row.plugin, marks, failing)} />
-								</Text>
-								<Text>
-									<InlineCode>{row.root}</InlineCode>
-								</Text>
-							</Stack>
-						</List.Item>
-					))}
-			</List.Root>
-			<Failing failures={failures} />
+			{marks.base.length > 0 ? <RestartBanner files={marks.base} /> : null}
+			{changes === 0 ? null : (
+				<Stack align="center" direction="row" gap="small">
+					<Button
+						data-admin-apply=""
+						disabled={action.pending}
+						onClick={() => action.run((ctx) => plugins.apply({}, ctx))}
+					>
+						{action.pending ? t("applying") : t("applyChanges", changes)}
+					</Button>
+					{action.error === undefined ? null : <Text role="alert">{action.error}</Text>}
+				</Stack>
+			)}
+			<ul className={styles.pluginRows}>
+				{listed.map(({ row, state }) => (
+					<PluginRowView failures={failures} key={row.plugin} plugin={row.plugin} root={row.root} state={state} />
+				))}
+			</ul>
 			<LastApply record={lastApply} />
 			{problems !== undefined && problems.length > 0 ? (
 				<Stack gap="xSmall" data-admin-problems="">
 					<Heading level={3}>{t("problems")}</Heading>
 					{problems.map((problem) => (
-						<Text key={problem.path}>
+						<Text className={styles.wrap} key={problem.path}>
 							<InlineCode>{problem.path}</InlineCode>: {problem.error}
 						</Text>
 					))}
@@ -106,70 +96,145 @@ function Plugins({ plugins }: { readonly plugins: Reference<typeof ControlPlugin
 	);
 }
 
-/** What fails now on each running host, each failure's lines as Chord gives them. */
-function Failing({ failures }: { readonly failures: readonly HostFailures[] }) {
+/** The order of the rows by state: failed first, then needing install and changed, loaded last. */
+const STATE_ORDER: Record<PluginState["kind"], number> = { failed: 0, needs_install: 1, changed: 2, loaded: 3 };
+
+/** Whether an apply takes a plugin in `state`. */
+function applies(state: PluginState): boolean {
+	return state.kind === "changed" || state.kind === "needs_install" || (state.kind === "failed" && state.changedSince);
+}
+
+/** Code-unit order (plugin names). */
+function compare(a: string, b: string): number {
+	return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** "Restart needed" with the files, folded: a restart applies them (the server has no Restart of its own here). */
+function RestartBanner({ files }: { readonly files: readonly string[] }) {
 	const { t } = useMessages(messages);
-	const failing = failures.filter(({ failed }) => failed.length > 0);
-	if (failing.length === 0) return null;
+	const [open, setOpen] = useState(false);
 	return (
-		<Stack gap="xSmall" data-admin-failing="">
-			<Heading level={3}>{t("failingNow")}</Heading>
-			{failing.map(({ host, failed }) => (
-				<Stack gap="xSmall" key={host.kind === "session" ? `session:${host.session}` : host.kind}>
-					<Text>
-						<HostText host={host} />
+		<Card data-admin-restart="">
+			<Collapsible.Root onOpenChange={setOpen} open={open}>
+				<Collapsible.Trigger className={styles.fold}>
+					<WarningIcon />
+					<span className={styles.foldTitle}>{t("restartNeeded")}</span>
+					<span className={styles.quiet}>{t("restartFileCount", files.length)}</span>
+					<ChevronRightIcon />
+				</Collapsible.Trigger>
+				<Collapsible.Panel>
+					<Text>{t("restartFiles")}</Text>
+					<ul className={styles.files}>
+						{files.map((file) => (
+							<li className={styles.wrap} key={file}>
+								<InlineCode>{file}</InlineCode>
+							</li>
+						))}
+					</ul>
+				</Collapsible.Panel>
+			</Collapsible.Root>
+		</Card>
+	);
+}
+
+/** A plugin's one row: its name and state; its root and what fails of it behind a tap. */
+function PluginRowView({
+	plugin,
+	root,
+	state,
+	failures,
+}: {
+	readonly plugin: PluginPath;
+	readonly root: string;
+	readonly state: PluginState;
+	readonly failures: readonly HostFailures[];
+}) {
+	const [open, setOpen] = useState(false);
+	const failed = failures.flatMap(({ failed }) => failed.filter((each) => each.plugin === plugin));
+	return (
+		<li data-admin-plugin={plugin} data-admin-plugin-state={state.kind}>
+			<Collapsible.Root onOpenChange={setOpen} open={open}>
+				<Collapsible.Trigger className={styles.pluginRow}>
+					<span className={styles.foldTitle}>{plugin}</span>
+					<StateChip state={state} />
+					<ChevronRightIcon />
+				</Collapsible.Trigger>
+				<Collapsible.Panel className={styles.pluginDetails}>
+					<Text className={styles.wrap}>
+						<InlineCode>{root}</InlineCode>
 					</Text>
-					{failed.map(({ plugin, lines }) => (
-						<Lines key={plugin} title={plugin} lines={lines} />
+					{failed.map(({ lines }, at) => (
+						// One failure per host it fails on, in the hosts' order.
+						// biome-ignore lint/suspicious/noArrayIndexKey: the failures have no identity of their own.
+						<pre className={styles.lines} key={at}>
+							{lines.join("\n")}
+						</pre>
 					))}
-				</Stack>
-			))}
-		</Stack>
+				</Collapsible.Panel>
+			</Collapsible.Root>
+		</li>
+	);
+}
+
+/** A plugin's state as a short status: quiet while loaded, a warning while changed, an error while failed. */
+function StateChip({ state }: { readonly state: PluginState }) {
+	const text = <StateText state={state} />;
+	if (state.kind === "loaded") return <span className={styles.quiet}>{text}</span>;
+	return (
+		<Chip.Root density="compact" semantic={state.kind === "failed" ? "negative" : "warning"} variant="soft">
+			<Chip.Label>{text}</Chip.Label>
+		</Chip.Root>
 	);
 }
 
 /** The last apply as recorded: each step's hosts and their outcome, the step that stopped it, what needs a restart. */
 function LastApply({ record }: { readonly record: ApplyRecord | null }) {
 	const { t } = useMessages(messages);
-	if (record === null) return <Text>{t("noApplyYet")}</Text>;
+	const [open, setOpen] = useState(false);
+	if (record === null) return <Text className={styles.quiet}>{t("noApplyYet")}</Text>;
 	return (
-		<Stack gap="xSmall" data-admin-last-apply={record.seq}>
-			<Heading level={3}>{t("lastApply", record.seq)}</Heading>
-			{record.steps.map((step) => (
-				<Stack gap="xSmall" key={step.name}>
-					<Text>
-						<strong>{step.name}</strong>
-					</Text>
-					{step.hosts.map((host) => (
-						<Stack gap="xSmall" key={host.host}>
-							<Text>
-								{host.host} ·{" "}
-								{host.kind === "reloaded"
-									? t("hostReloaded")
-									: host.kind === "stopped"
-										? t("hostStopped")
-										: t("hostFailed")}
-							</Text>
-							{host.kind === "reloaded" ? (
-								host.failed.map(({ plugin, lines }) => <Lines key={plugin} title={plugin} lines={lines} />)
-							) : host.kind === "failed" ? (
-								<Lines title={host.host} lines={host.lines} />
-							) : null}
-						</Stack>
-					))}
-				</Stack>
-			))}
-			{record.stopped === null ? null : (
-				<Lines title={t("stoppedAt", record.stopped.step)} lines={record.stopped.lines} />
-			)}
-			{record.restartNeeded.length > 0 ? <Lines title={t("restartNeeded")} lines={record.restartNeeded} /> : null}
-			{record.comparison.kind === "not_compared" ? (
-				<Lines
-					title={t("notCompared")}
-					lines={record.comparison.failed.map(({ base, error }) => `${base}: ${error}`)}
-				/>
-			) : null}
-		</Stack>
+		<Collapsible.Root data-admin-last-apply={record.seq} onOpenChange={setOpen} open={open}>
+			<Collapsible.Trigger className={styles.fold}>
+				<span className={styles.foldTitle}>{t("lastApply", record.seq)}</span>
+				<ChevronRightIcon />
+			</Collapsible.Trigger>
+			<Collapsible.Panel className={styles.pluginDetails}>
+				{record.steps.map((step) => (
+					<Stack gap="xSmall" key={step.name}>
+						<Text>
+							<strong>{step.name}</strong>
+						</Text>
+						{step.hosts.map((host) => (
+							<Stack gap="xSmall" key={host.host}>
+								<Text>
+									{host.host} ·{" "}
+									{host.kind === "reloaded"
+										? t("hostReloaded")
+										: host.kind === "stopped"
+											? t("hostStopped")
+											: t("hostFailed")}
+								</Text>
+								{host.kind === "reloaded" ? (
+									host.failed.map(({ plugin, lines }) => <Lines key={plugin} title={plugin} lines={lines} />)
+								) : host.kind === "failed" ? (
+									<Lines title={host.host} lines={host.lines} />
+								) : null}
+							</Stack>
+						))}
+					</Stack>
+				))}
+				{record.stopped === null ? null : (
+					<Lines title={t("stoppedAt", record.stopped.step)} lines={record.stopped.lines} />
+				)}
+				{record.restartNeeded.length > 0 ? <Lines title={t("restartNeeded")} lines={record.restartNeeded} /> : null}
+				{record.comparison.kind === "not_compared" ? (
+					<Lines
+						title={t("notCompared")}
+						lines={record.comparison.failed.map(({ base, error }) => `${base}: ${error}`)}
+					/>
+				) : null}
+			</Collapsible.Panel>
+		</Collapsible.Root>
 	);
 }
 
@@ -195,18 +260,5 @@ function StateText({ state }: { readonly state: PluginState }) {
 			return t("stateChanged");
 		case "loaded":
 			return t("stateLoaded");
-	}
-}
-
-/** A running host in words. */
-function HostText({ host }: { readonly host: RunningHost }) {
-	const { t } = useMessages(messages);
-	switch (host.kind) {
-		case "server":
-			return t("hostServer");
-		case "web":
-			return t("hostWeb");
-		case "session":
-			return t("hostSession", host.session);
 	}
 }
