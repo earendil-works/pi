@@ -2961,6 +2961,59 @@ describe("a tool's environment", () => {
 	});
 });
 
+describe("a run's location (ERNDL-1417)", () => {
+	it("stays where the run started for its later tool calls; the next run starts where the conversation was moved", async () => {
+		const Files = testNames.thing("files", { version: 1, ticks: {}, input: obj({}) });
+		const START = { machine: ids.thing("box", MachineV1), folder: ids.folder("/start") };
+		const MOVED = { machine: ids.thing("box", MachineV1), folder: ids.folder("/moved") };
+		// Each call's environment: its folder as its id and working folder (no tool here reads a file).
+		const seen: (string | undefined)[] = [];
+		// Where the harness says the main conversation works, as each call saw it.
+		const said: (string | undefined)[] = [];
+		const where = defineTool({
+			name: "where",
+			direct: true,
+			description: "Where this call runs.",
+			parameters: obj({}),
+			execute: async (_args, api) => {
+				seen.push(api.env?.cwd);
+				said.push((await world!.harness(context)).locations.value[MAIN_CONVERSATION]?.folder);
+				// The first call moves the session: its run's later calls stay.
+				if (seen.length === 1) world!.settle({ ...SETTINGS, location: MOVED });
+				return { output: [{ type: "text", text: "ok" }] };
+			},
+		});
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Files.name]: [] }),
+			settings: { ...SETTINGS, location: START },
+			facets: [
+				partFacet("test.files", Files, () => ({
+					tools: [where],
+					env: (location) => ({ id: location.folder, cwd: location.folder }) as never,
+				})),
+			],
+		});
+		const harness = await world.harness(context);
+		const call = fauxAssistantMessage([fauxToolCall("where", {})], { stopReason: "toolUse" });
+		FAUX.setResponses([
+			call,
+			call,
+			fauxAssistantMessage([fauxText("ok")]),
+			call,
+			fauxAssistantMessage([fauxText("ok")]),
+		]);
+		const first = await harness.submit(undefined, { text: "one", requestId: "run-1", author: SENDER }, context);
+		assert.equal(await settled(harness, first), "done");
+		assert.deepEqual(seen, ["/start", "/start"], "the run under way keeps its folder after the move");
+		assert.deepEqual(said, ["/start", "/start"], "`locations` names the run's pinned folder while it runs");
+		// The run ended: its pin went, so the conversation works where it is wanted.
+		await until(harness.locations, (now) => now[MAIN_CONVERSATION]?.folder === "/moved", within("unpinned", context));
+		const second = await harness.submit(undefined, { text: "two", requestId: "run-2", author: SENDER }, context);
+		assert.equal(await settled(harness, second), "done");
+		assert.deepEqual(seen, ["/start", "/start", "/moved"], "the next run starts in the new folder");
+	});
+});
+
 /** Lets `ms` pass (a test's settling time, never a gate on work). */
 const settledFor = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
