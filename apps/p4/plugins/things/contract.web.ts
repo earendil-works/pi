@@ -57,6 +57,7 @@ export {
 	useAgentsPicker,
 	useAllGroups,
 	useAllInviteLinks,
+	useAllPeople,
 	useArchived,
 	useInviteLinks,
 	useLocate,

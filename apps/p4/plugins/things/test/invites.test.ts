@@ -185,7 +185,7 @@ describe("redeeming a link", () => {
 		const row = w.rows("roles").find((r) => r.partyKey === `person/${made.person}`)!;
 		assert.deepEqual(JSON.parse(String(row.by)), { kind: "person", person: anna.id });
 		const leo = w.rows("persons").find((r) => r.person === made.person)!;
-		assert.equal(leo.madeByKey, `person/${anna.id}`, "its maker kept as history");
+		assert.equal(leo.madeByKey, `invite/${invite}`, "made by the link (a revoke taking its people out removes them)");
 		assert.deepEqual(
 			await store.redeemInvite({ link, name: "Leonardo" }, context),
 			made,

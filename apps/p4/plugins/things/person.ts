@@ -1,6 +1,7 @@
 // A person as they and the owners see them (target §10): `Person`, one object per person and caller, with their info
-// (name now, the owner flag), their groups whole (one row per source that put them in), and their own rename, given by
-// the tick `rename`. Who holds it is `person-object.ts`'s: the person themself (with `rename`) and the owners. What
+// (name now, the owner flag), their groups whole (one row per source that put them in), their own rename, given by
+// the tick `rename`, and an owner's removal of them and ending of their sign-ins, given by the tick `manage` (on a
+// person who is no owner). Who holds it is `person-object.ts`'s: the person themself (with `rename`) and the owners. What
 // anyone else sees of a person is their row in the people lists (`Locate`, `usePeople`). Data only: every host imports
 // it, and `/v1` promises `Person`.
 
@@ -38,6 +39,17 @@ export const Person = thingsPlugin.remote("person", {
 	methods: {
 		/** Renames the person: the name as sent, 1 to 200 characters as every name (the page trims it). */
 		renamePerson: method(obj({ name: str({ min: 1, max: 200 }) })),
+		/**
+		 * Removes the person from the Pi in one commit: every role row and group membership naming them, their marks and
+		 * the invite links they made go with them, and their sign-ins end; the rows they set for others, the things and
+		 * sessions they made and whom they brought in stay.
+		 */
+		removePerson: method(),
+		/** Ends every sign-in of the person (their links close); they stay a person and may sign in again by a link. */
+		endSignIns: method(),
 	},
-	ticks: { rename: { label: messages.message("tickRename"), gives: ["renamePerson"] } },
+	ticks: {
+		rename: { label: messages.message("tickRename"), gives: ["renamePerson"] },
+		manage: { label: messages.message("tickManagePerson"), gives: ["removePerson", "endSignIns"] },
+	},
 });

@@ -49,6 +49,7 @@ import {
 	moveCheck,
 	moveWorkspaceCheck,
 	offerCheck,
+	ownerCheck,
 	permitted,
 	shareCheck,
 	tickCheck,
@@ -95,6 +96,7 @@ import {
 	PeopleWrites,
 	PersonColumns,
 	Persons,
+	removableRefusal,
 } from "./people.ts";
 import { readAll } from "./read-all.ts";
 import { serveRemoval } from "./removal.ts";
@@ -684,6 +686,22 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				),
 			createPerson: (args, ctx) => write((tx) => people.createPerson(tx, args), ctx),
 			renamePerson: (args, ctx) => write((tx) => people.renamePerson(tx, args), ctx),
+			removePerson: ({ caller, person }, ctx) =>
+				write(
+					(tx, changes) => cleanup.removePerson(tx, changes, person),
+					ctx,
+					guarded(caller, ownerCheck, (asks) => removableRefusal(asks.reads, { person })),
+				),
+			endSignIns: ({ caller, person }, ctx) =>
+				write(
+					async (_tx, changes) => {
+						// Nothing written: the commit starts the sign-outs' job for them.
+						changes.signedOut.push(person);
+						return null;
+					},
+					ctx,
+					guarded(caller, ownerCheck, (asks) => removableRefusal(asks.reads, { person })),
+				),
 			makeGroup: (args, ctx) => write((tx) => people.makeGroup(tx, args), ctx),
 			makeWorkspaceGroup: ({ workspace, name, caller }, ctx) =>
 				write(
@@ -729,7 +747,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				),
 			revokeInvite: ({ caller, ...args }, ctx) =>
 				write(
-					(tx) => invites.revoke(tx, args),
+					(tx, changes) => invites.revoke(tx, changes, args),
 					ctx,
 					guarded(
 						caller,

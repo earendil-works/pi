@@ -100,9 +100,13 @@ const MARKS = {
 	indexes: { byRow: byEq("row"), mine: byEq("person", "mark") },
 } as const;
 
-// Every person, by key; the owners (index `by_owner`: what the people lists add to every list); the owner's directory
-// reads them all (`rows()`).
-const PERSONS = { columns: ["person", "name", "owner"], indexes: { owners: byEq("owner") } } as const;
+// Every person, by key; the owners (index `by_owner`: what the people lists add to every list); by maker (index
+// `by_maker`: the persons an invite link made, its links list's people); the owners' All people reads them all
+// (`rows()`).
+const PERSONS = {
+	columns: ["person", "name", "owner", "madeByKey"],
+	indexes: { owners: byEq("owner"), byMaker: byEq("madeByKey") },
+} as const;
 
 // A manager's groups (index `by_manager`); the owner's directory reads them all (`rows()`).
 const GROUPS = {

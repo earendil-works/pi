@@ -530,7 +530,7 @@ export {
 	type MentionWhere,
 	PartyMention,
 } from "../../../plugins/mentions/contract.ts";
-export { MySignIn, MySignIns } from "../../../plugins/sign-in/contract.ts";
+export { MySignIn, MySignIns, PeopleSignIns, PersonSignIns } from "../../../plugins/sign-in/contract.ts";
 // The things layer's shared names. Its modules import this one in turn, so this module is the entry: importing
 // one of them (`contract.ts`, `interface.ts`, `messages.ts`) before this module throws a `ReferenceError`; plugins
 // import only this module, the things plugin's tests import it first (testing.md). The built-in kinds come last
@@ -563,6 +563,7 @@ export {
 	AgentsPicker,
 	AllGroups,
 	AllInviteLinks,
+	AllPeople,
 	ArchivedList,
 	ArchivedRow,
 	ArchivedRowOrder,
@@ -583,6 +584,8 @@ export {
 	PiGroupRowOrder,
 	PiLinkRow,
 	PiLinkRowOrder,
+	PiPersonRow,
+	PiPersonRowOrder,
 	QUERY_MAX,
 	RolePlaceRow,
 	RolePlaceRowOrder,

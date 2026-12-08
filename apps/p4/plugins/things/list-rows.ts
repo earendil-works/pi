@@ -27,6 +27,7 @@ import type {
 } from "@earendil-works/p4/v1";
 import type { AccessRules, GroupMeeting, Who } from "./access-rules.ts";
 import { type AllGroupsSource, allGroups } from "./all-groups.ts";
+import { type AllPeopleSource, allPeople } from "./all-people.ts";
 import type { Caches, PersonLine, RoleLine, ThingLine } from "./caches.ts";
 import { type Caller, NO_KIND, type Party, partyKey, partyOf, type Source } from "./contract.ts";
 import { type AllLinksSource, allInviteLinks, type InviteLinksSource, inviteLinks } from "./invite-links.ts";
@@ -38,6 +39,7 @@ import {
 	PickerRowOrder,
 	PiGroupRowOrder,
 	PiLinkRowOrder,
+	PiPersonRowOrder,
 	type ShareBy,
 	type ShareRow,
 	ShareRowOrder,
@@ -582,6 +584,7 @@ export type ComputedSource =
 	| ({ readonly list: "links" } & InviteLinksSource)
 	| ({ readonly list: "allLinks"; readonly workspace: WorkspaceId } & AllLinksSource)
 	| ({ readonly list: "allGroups"; readonly workspace: WorkspaceId } & AllGroupsSource)
+	| ({ readonly list: "allPeople"; readonly workspace: WorkspaceId } & AllPeopleSource)
 	| ({ readonly list: "picker" } & PickerSource);
 
 /**
@@ -634,6 +637,13 @@ export function rowsSpecOf(r: ListReads, source: ComputedSource): RowsSpec<Schem
 				...base,
 				order: PiGroupRowOrder,
 				compute: () => allGroups(r, source),
+				keyed: undefined,
+			};
+		case "allPeople":
+			return {
+				...base,
+				order: PiPersonRowOrder,
+				compute: () => allPeople(r, source),
 				keyed: undefined,
 			};
 		case "picker":

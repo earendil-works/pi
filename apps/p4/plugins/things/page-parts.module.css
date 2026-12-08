@@ -11,6 +11,11 @@
 	min-inline-size: 0;
 }
 
+/* A part of rows spanning its column (the person page's roles and acts for an owner). */
+.wide {
+	align-self: stretch;
+}
+
 .head {
 	display: flex;
 	flex-wrap: wrap;

@@ -6,7 +6,8 @@
 // who came through it (each opening their page where it admits the reader, `opens`), a line saying the link itself
 // was shown once, when it was made (the server keeps only its secret's hash), and Revoke… last. Revoke asks first
 // (`RevokeConfirm`, from the live row: people who came through it meanwhile join the question; a link gone closes it),
-// with people whether to remove them too (their role rows and the memberships the link added: `removePeople`).
+// with people whether to remove them too (their role rows and the memberships the link added: `removePeople`), naming
+// those it removes from the Pi as well (the people the link made whom nothing else names: `goes`).
 
 import type { LinkRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
@@ -220,8 +221,8 @@ export function LinkSheet({
 	);
 }
 
-/** Closes the sheet once its link is gone (an effect: the sheet's close is a history step). */
-function GoneCloses({ gone, close }: { readonly gone: boolean; readonly close: () => void }) {
+/** Closes the sheet once its row is gone (an effect: the sheet's close is a history step). */
+export function GoneCloses({ gone, close }: { readonly gone: boolean; readonly close: () => void }) {
 	useEffect(() => {
 		if (gone) close();
 	}, [gone, close]);
@@ -230,7 +231,8 @@ function GoneCloses({ gone, close }: { readonly gone: boolean; readonly close: (
 
 /**
  * Revoke's question over the live `link` (`ConfirmSheet`): the link stops at once; with people who came through it,
- * whether to remove them too (ticked to begin with): the role and the group membership the link gave them go.
+ * whether to remove them too (ticked to begin with): the role and the group membership the link gave them go, and
+ * those the link made whom nothing else names leave the Pi.
  */
 function RevokeConfirm({
 	link,
@@ -249,7 +251,9 @@ function RevokeConfirm({
 	const { t } = useMessages(page);
 	const [remove, setRemove] = useState(true);
 	const count = link.people.length;
-	const names = link.people.map((person) => person.name);
+	const names = (goes: boolean) => link.people.filter((person) => person.goes === goes).map((person) => person.name);
+	const stay = names(false);
+	const go = names(true);
 	return (
 		<ConfirmSheet
 			act={t("revoke")}
@@ -272,13 +276,20 @@ function RevokeConfirm({
 							onChange={setRemove}
 						/>
 					</RowList>
-					<RowNote>
-						{t(
-							link.group === null ? "revokePeopleLine" : "revokePeopleGroupLine",
-							names.join(t("and")),
-							link.group?.name ?? "",
-						)}
-					</RowNote>
+					{stay.length === 0 ? null : (
+						<RowNote>
+							{t(
+								link.group === null ? "revokePeopleLine" : "revokePeopleGroupLine",
+								stay.join(t("and")),
+								link.group?.name ?? "",
+							)}
+						</RowNote>
+					)}
+					{go.length === 0 ? null : (
+						<RowNote data={{ "data-things-revoke-goes": String(go.length) }}>
+							{t("revokeGoesLine", go.join(t("and")), go.length)}
+						</RowNote>
+					)}
 				</>
 			)}
 		</ConfirmSheet>

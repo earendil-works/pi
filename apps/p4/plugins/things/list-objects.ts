@@ -16,6 +16,7 @@ import {
 	AgentsPicker,
 	AllGroups,
 	AllInviteLinks,
+	AllPeople,
 	ArchivedList,
 	type ArchivedRow,
 	ArchivedRowOrder,
@@ -43,6 +44,7 @@ import {
 	PickerRowOrder,
 	PiGroupRowOrder,
 	PiLinkRowOrder,
+	PiPersonRowOrder,
 	type RolePlaceRow,
 	RolePlaceRowOrder,
 	RolePlaces,
@@ -130,6 +132,13 @@ const PiGroupRows = thingsPlugin.local("pi-group-rows", {
 	members: { rows: PiGroupRowOrder },
 });
 
+/** Every person in the Pi, for one owner (`AllPeople`). */
+const PiPersonRows = thingsPlugin.local("pi-person-rows", {
+	version: 1,
+	params: { callerKey: CallerKey },
+	members: { rows: PiPersonRowOrder },
+});
+
 /** The workspaces at or below one where one caller has a role, of some kinds (`RolePlaces`). */
 const RolePlaceRows = thingsPlugin.local("role-place-rows", {
 	version: 2,
@@ -172,6 +181,16 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 		AllGroups,
 		(_params, principal, _admitted, self) => ({
 			list: self.list("rows", self.get(PiGroupRows, { callerKey: callerKey(principal) }).rows).value,
+		}),
+		{ admit: admitOwner },
+	);
+	host.serve(PiPersonRows, ({ callerKey: caller }, self) => ({
+		rows: rowsOf(self, { list: "allPeople", workspace: PI_WORKSPACE, asker: callerOfKey(caller) }),
+	}));
+	host.serve(
+		AllPeople,
+		(_params, principal, _admitted, self) => ({
+			list: self.list("rows", self.get(PiPersonRows, { callerKey: callerKey(principal) }).rows).value,
 		}),
 		{ admit: admitOwner },
 	);

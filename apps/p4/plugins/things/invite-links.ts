@@ -3,14 +3,17 @@
 // is available there (one moved away, archived or hidden there is left out, unredeemable, until it comes back), each
 // with the rung it gives, its target (the workspace, or one thing there, named), its uses, the group it joins, its
 // expiry, who made it, and the people it brought: the persons a revoke with `removePeople` takes something from (whose
-// role rows or group memberships it wrote: the roles' and group members' caches' indexes by source). Whole and live:
-// the World asks it again when a link or one of its rows changes there, when what is available there changes (a place
-// reached), when a name it shows changes (a membership's change relabels its person), and when its earliest link
-// expires (`world.ts`). A place's links are few.
+// role rows or group memberships it wrote: the roles' and group members' caches' indexes by source) and the persons it
+// made (the persons' cache's index by maker), each saying whether such a revoke removes them from the Pi (`goes`: made
+// by the link, and nothing else names them: the cleanup's rule, `givenByAnother`). Whole and live: the World asks it
+// again when a link or one of its rows changes there, when what is available there changes (a place reached), when a
+// name it shows changes (a membership's change relabels its person), when a role row of a person it shows changes
+// anywhere (whether they go), and when its earliest link expires (`world.ts`). A place's links are few.
 
-import type { PartyKey, PersonId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
-import type { InviteLine } from "./caches.ts";
-import { type Caller, sourceKey } from "./contract.ts";
+import type { PartyKey, PersonId, SourceKey, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { InviteLine, PersonLine } from "./caches.ts";
+import { givenByAnother } from "./cleanup.ts";
+import { type Caller, partyKey, sourceKey } from "./contract.ts";
 import { type Here, hereOf, type ListReads, opensHere, setterOf, shareByOf } from "./list-rows.ts";
 import type { LinkRow, PiLinkRow } from "./lists.ts";
 import { NO_TARGET } from "./people.ts";
@@ -33,11 +36,18 @@ export function inviteLinks(r: ListReads, { workspace, asker }: InviteLinksSourc
 	for (const link of r.c.invites.index("here").get(workspace).values()) {
 		if (!open(link, now)) continue;
 		if (link.target !== NO_TARGET && !here.access.things.has(link.target)) continue;
-		rows.push(linkRow(r, link, here));
-		for (const maker of setterOf(link.by)) named.add(maker);
+		const row = linkRow(r, link, here);
+		rows.push(row);
+		nameIn(named, link, row);
 	}
 	// Not patched by key: asked again whole (`world.ts`).
 	return { rows, rowOf: () => undefined, named };
+}
+
+/** Files in `named` whom link `link`'s row `row` shows: its maker (a label) and its people (their rows decide `goes`). */
+function nameIn(named: Set<PartyKey>, link: InviteLine, row: LinkRow): void {
+	for (const maker of setterOf(link.by)) named.add(maker);
+	for (const { person } of row.people) named.add(partyKey({ kind: "person", person }));
 }
 
 /** Whether `link` is still open at `now`: not expired, not used up. */
@@ -49,17 +59,20 @@ function open(link: InviteLine, now: number): boolean {
 function linkRow(r: ListReads, link: InviteLine, here: Here): LinkRow {
 	const target = link.target === NO_TARGET ? null : thingNamed(r, link.target);
 	const group = link.group === "" ? undefined : r.c.groups.get({ group: link.group });
-	// What a revoke with `removePeople` takes (`Invites.revoke`): the role rows and the memberships the link wrote.
+	// What a revoke with `removePeople` takes (`Invites.revoke`): the role rows and the memberships the link wrote, and
+	// the persons it made of whom nothing else is left.
 	const key = sourceKey({ kind: "invite", invite: link.invite });
 	const brought = new Set<PersonId>();
 	for (const row of r.c.roles.index("bySource").get(key).values())
 		if (row.party.kind === "person") brought.add(row.party.person);
 	for (const { person } of r.c.groupMembers.index("bySource").get(key).values()) brought.add(person);
-	const people: { person: PersonId; name: string; opens: boolean }[] = [];
+	for (const { person } of r.c.persons.index("byMaker").get(key).values()) brought.add(person);
+	const people: LinkRow["people"][number][] = [];
 	for (const person of brought) {
 		const line = r.c.persons.get({ person });
-		if (line !== undefined)
-			people.push({ person, name: line.name, opens: opensHere(r, here, { kind: "person", person }) });
+		if (line === undefined) continue;
+		const opens = opensHere(r, here, { kind: "person", person });
+		people.push({ person, name: line.name, opens, goes: goesWith(r, line, key) });
 	}
 	return {
 		invite: link.invite,
@@ -73,6 +86,21 @@ function linkRow(r: ListReads, link: InviteLine, here: Here): LinkRow {
 		by: shareByOf(r, link.by, here.who),
 		people,
 	};
+}
+
+/**
+ * Whether a revoke of the link with key `link` taking its people out removes `person` from the Pi: the link made them,
+ * they are no owner, and no row naming them that someone else gave them is left once the link's own rows go (the
+ * cleanup's rule, `Cleanup.settle`).
+ */
+function goesWith(r: ListReads, person: PersonLine, link: SourceKey): boolean {
+	if (person.madeByKey !== link || person.owner === 1) return false;
+	const keeps = (row: { readonly sourceKey: SourceKey }) =>
+		row.sourceKey !== link && givenByAnother(person.person, row.sourceKey);
+	for (const row of r.c.groupMembers.index("byPerson").get(person.person).values()) if (keeps(row)) return false;
+	const party = partyKey({ kind: "person", person: person.person });
+	for (const row of r.c.roles.index("byParty").get(party).values()) if (keeps(row)) return false;
+	return true;
 }
 
 /** Thing `thing`, available here, named (an invite to one thing: its name now). */
@@ -101,8 +129,9 @@ export function allInviteLinks(r: ListReads, { asker }: AllLinksSource): Compute
 		if (here === undefined || !here.own.ticks.includes("share")) continue;
 		if (link.target !== NO_TARGET && !here.access.things.has(link.target)) continue;
 		const place = r.c.workspaces.get({ workspace: link.workspace })?.name ?? "";
-		rows.push({ invite: link.invite, link: linkRow(r, link, here), workspace: link.workspace, place });
-		for (const maker of setterOf(link.by)) named.add(maker);
+		const row = linkRow(r, link, here);
+		rows.push({ invite: link.invite, link: row, workspace: link.workspace, place });
+		nameIn(named, link, row);
 	}
 	// Not patched by key: asked again whole (`world.ts`).
 	return { rows, rowOf: () => undefined, named };
