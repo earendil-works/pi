@@ -625,14 +625,14 @@ const SECRET_RECORD_MEMBERS = {
 
 /** The lifecycle records Things owns. Secret values never pass through this server-only facade. */
 export const SecretRecords = thingsPlugin.local("secret-records", {
-	version: 8,
+	version: 1,
 	params: {},
 	members: SECRET_RECORD_MEMBERS,
 });
 
 /** Secrets' integration over Things-owned records, including retirement after a Thing's `deleted` hook. */
 export const ThingSecrets = thingsPlugin.local("secrets", {
-	version: 8,
+	version: 1,
 	params: {},
 	members: {
 		...SECRET_RECORD_MEMBERS,

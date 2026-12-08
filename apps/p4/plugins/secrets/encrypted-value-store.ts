@@ -46,7 +46,7 @@ const InsertResult = union([obj({ kind: lit("inserted") }), obj({ kind: lit("col
 
 /** Local encrypted-value storage. Neither plaintext nor encryption keys are accepted by this contract. */
 export const EncryptedValueStore = secretsPlugin.local("encrypted-value-store", {
-	version: 6,
+	version: 1,
 	params: {},
 	members: {
 		rows: queries(EncryptedValue, { all: obj({}) }),

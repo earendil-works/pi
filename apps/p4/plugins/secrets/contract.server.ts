@@ -17,7 +17,7 @@ const SecretBytes = bytes({ max: MAX_SECRET_VALUE_BYTES });
  * cannot hold this contract.
  */
 export const Secrets = secretsPlugin.local("secrets", {
-	version: 3,
+	version: 1,
 	params: {},
 	members: {
 		/** Stores `value` for `thing` in Pi's fixed file vault and returns its opaque token. */
