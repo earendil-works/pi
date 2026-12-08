@@ -502,7 +502,10 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 	});
 }
 
-/** A person's recent folders on a machine, newest first: index `by_used`, the one order the read and the trim share. */
+/**
+ * A person's recent folders on a machine, newest first (uses in the same millisecond by folder, the later name first):
+ * index `by_used`, the one order the read and the trim share.
+ */
 function recentOf(person: PersonId, machine: MachineId) {
 	return query(Recent)
 		.where((row) => and(eq(row.person, person), eq(row.machine, machine)))

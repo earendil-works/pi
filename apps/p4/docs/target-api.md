@@ -1885,7 +1885,9 @@ export const AgentKindV1 = sessionsPlugin.thing("agent", {          // "p4.sessi
   },
 });
 // Version 2: only the input changed (a start location is `at` or `nowhere`); served with `accepts: { 1: {} }`, so a
-// holder built against version 1 binds. No input is stored (no `made`): nothing migrates.
+// holder built against version 1 binds. Version 1 stored no input (it had no `made`), so nothing migrates; from
+// version 2 on, A's `made` stores its input with each pending make, so a later change to the input must accept stored
+// ones.
 export const AgentKind = AgentKindV1.evolve((e) => e, { input: obj({ model: ModelChoiceOrNull, location: StartLocation }) });
 export const ConversationInfo = obj({ conversation: ConversationKey, name: str(), model: ModelChoiceOrNull,
   location: LocationOrNull, run: RunState, lastActivityAt: EpochMs });
@@ -2011,7 +2013,7 @@ How `making` resolves the input:
   make writes none), from the make's own values: its maker (`by`), the location it started at (A's input) and its time
   (A's `createdAt`), so a move before `made` ran, or `made` run again, changes nothing; a use no newer than the folder's
   kept one, or older than all five kept, writes nothing. A person's move writes in the move's transaction, at its
-  time.
+  time. Uses in the same millisecond tie and order by folder (the later name first).
   The sessions plugin's `RecentFolders { machine }` answers the person's own (`folders`, live), for a person only: no
   folder of another person's session ever leaves the server. A session made by an agent or by server code writes none.
 - **The session's own agent always runs its conversations.** Its ticks on A only gate the methods: with `configure`
