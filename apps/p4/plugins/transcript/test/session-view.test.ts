@@ -1,8 +1,7 @@
 // The session's own view and the extension points' one entry per name (ERNDL-1267 tests 12, 13 and 15): a session opens
 // in `p4.transcript.session` (`?view=p4.transcript.session`, with the chrome): its transcript above its composer, an
 // answer's Quote into it for a reader who may write and none for one who may not, nor a composer, a swapped one
-// included, also after a live revocation and a reload (Super Admin's tab comes with ERNDL-1274, which builds Super
-// Admin); a second plugin's card for a tool name and renderer for an entry kind are reported, the first by plugin name
+// included, also after a live revocation and a reload; a second plugin's card for a tool name and renderer for an entry kind are reported, the first by plugin name
 // kept.
 
 import assert from "node:assert/strict";

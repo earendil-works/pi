@@ -91,3 +91,43 @@
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 }
+
+/* The name renamed in place: the title's own type, no field's box, a thin accent line under it that takes no room. */
+.titleInput {
+	inline-size: 100%;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	outline: none;
+	background: none;
+	box-shadow: inset 0 calc(-1 * var(--semantic-dimension-border-width-small)) 0 var(--semantic-color-focus-ring);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-heading-app-5);
+}
+
+.confirmModal {
+	display: flex;
+	flex-direction: column;
+	inline-size: min(26rem, 100%);
+}
+
+/* A question: its title, what happens, its rows, Cancel at the start and the act at the end. */
+.confirm {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.text {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.buttons {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}

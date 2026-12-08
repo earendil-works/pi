@@ -42,8 +42,11 @@ export type LocationPickerProps = {
 	readonly onChange?: (location: Location) => void;
 	/** The words where `value` `null` is no location yet (a project's "Choose a folder"); none: This device's home. */
 	readonly empty?: MessageData;
-	/** A ghost pill ("🖥 This device · ~ ▾": the start screen) or a settings row's value ("~ · This device ›"). */
-	readonly look: "pill" | "row";
+	/**
+	 * A ghost pill ("🖥 This device · ~ ▾": the start screen), a settings row's value ("~ · This device ›"), or a
+	 * session header's line ("slayer · ~/code/pi": the line under its title).
+	 */
+	readonly look: "pill" | "row" | "line";
 };
 
 /**

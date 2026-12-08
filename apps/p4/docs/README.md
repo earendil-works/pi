@@ -107,9 +107,8 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
   group in the coding rail".
 - **target-api:** §20 up to "Sessions in lists", "The view" and "The settings sheet"; §21 "Views and apps", "An app
   that can't show a place", "Which app or view draws", "The address", "Back, reload, links".
-- **Source:** `plugins/admin/web.tsx` (global) and `admin-route.ts`; `plugins/coding/web.tsx` (global, its own
-  registries), `coding-app.tsx`, `app-frame.tsx`, `app-route.ts`, `rail-model.ts`, `settings-model.ts` (`apps.md`
-  "Reference code").
+- **Source:** `plugins/coding/web.tsx` (global, its own registries), `coding-app.tsx`, `app-frame.tsx`,
+  `app-route.ts`, `rail-model.ts`, `settings-model.ts` (`apps.md` "Reference code").
 - **Skip:** `things.md`, `base.md`, `harness.md`; Durable.
 
 ### Server code that makes workspaces, things, people and sessions
@@ -166,7 +165,7 @@ The task's path above, `process.md` "Review", the issue, the diff; the area doc'
 | `harness.md` | 7.7k | the agent's worker side |
 | `sessions.md` | 5.0k | sessions and the transcript |
 | `page.md` | 5.2k | the web facet; Elanor and Max's specs ("The look") |
-| `apps.md` | 4.0k | apps, the frame, settings, the switcher, Super Admin |
+| `apps.md` | 4.0k | apps, the frame, settings, the switcher |
 | `recipes.md` | 29k | task-first checked code, by heading |
 | `target-api.md` | 119k | the decided design, by section; "(ERNDL-…, planned)" marks the unbuilt |
 | `things-decisions.md` | 64k | why the things layer is as it is, by item number |

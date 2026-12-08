@@ -13,16 +13,31 @@
 // the latest, so a superseded follow writes nothing and the next one starts from Durable's state. The harness's
 // readiness waits until a follow committed with the current pair (`applied`), so a submit runs on them. Submits and
 // resumes configure nothing. A conversation works at its own location, else its owner conversation's, else the
-// session's.
+// session's, as it is when one of its runs starts: a run's first call for its environment pins the location for the
+// rest of that run (`runLocation`; in memory, by the run's first entry, until the run ends: one `pi.live` observer per
+// running conversation), so a move applies from the next run (a subagent following its owner takes the owner's at its
+// own next run). A worker restart mid-run takes the location as it is then for the rest of that run (accepted: rare).
+// The pins are published at each change (`pinsChanged`): with the settings they make where each conversation works
+// (`locationsOf`, the harness's `locations`).
 
-import { type Context, conversationId, conversationKey, type Location, type ModelChoice } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT,
+	type Context,
+	type ConversationKey,
+	conversationId,
+	conversationKey,
+	type Location,
+	type ModelChoice,
+} from "@earendil-works/p4/v1";
 import {
 	type AgentChange,
 	AgentDoc,
 	type ConversationId,
 	type ConversationRecord,
 	configure,
+	type EntryId,
 	type Harness,
+	LiveDoc,
 	type Models,
 	ROOT_CONVERSATION_ID,
 	type SessionSettings,
@@ -35,7 +50,18 @@ export type SettingsSources = {
 	readonly settings: () => SessionSettings | undefined | null;
 	readonly models: () => Models;
 	readonly durable: () => Harness;
+	/** Each change of the runs' pinned locations, by conversation (`null`: a run working nowhere). */
+	readonly pinsChanged: (pins: Pins) => void;
 };
+
+/** The runs' pinned locations, by conversation key (`null`: a run working nowhere); JSON, as a watchable's value. */
+export type Pins = Readonly<Record<ConversationKey, Location | null>>;
+
+/** Where each conversation works now, by conversation key (the harness's `locations`); JSON, as a watchable's value. */
+export type Locations = Readonly<Record<ConversationKey, Location>>;
+
+/** A run's pinned location: the run (its first entry), the location, and how to stop watching for the run's end. */
+type Pin = { readonly run: EntryId; readonly location: Location | undefined; detach?: () => void };
 
 /** One conversation's own choices, as the settings give them. */
 type Own = NonNullable<ReturnType<SessionSettings["conversations"]["get"]>>;
@@ -60,6 +86,12 @@ export class ConversationSettings {
 	 * memory only: nothing in Durable or the row says what such a conversation waits for).
 	 */
 	readonly #waiting = new Map<ConversationId, ModelChoice>();
+	/**
+	 * The location each conversation's run under way works at, by the run's first entry (`pi.live`'s `run.first`):
+	 * pinned at the run's first call for its environment, dropped when the run ends (its `pi.live` names no run or
+	 * another) or Durable closes.
+	 */
+	readonly #pinned = new Map<ConversationId, Pin>();
 	/** The settings and models of the last follow that committed with them still the latest (`undefined`: none yet). */
 	#done: Pair | undefined;
 	/** Completes when the follow under way or next ends (a new one per follow). */
@@ -176,8 +208,86 @@ export class ConversationSettings {
 	}
 
 	/**
-	 * Where `conversation` works: its own location, else its owner conversation's, else the session's; `undefined`:
-	 * nowhere.
+	 * Where `conversation`'s run under way works, for Durable's `env` (each tool call, each request's sections): the
+	 * location pinned at the run's first call, else (that first call) the one it wants now, pinned; a call outside a
+	 * run, or of a run Durable recorded no first entry for, gets the one it wants now. `read`: the env call's committed
+	 * reads (Durable's `DocumentReader`).
+	 */
+	runLocation = async (
+		conversation: ConversationId,
+		read: Pick<Harness, "snapshot">,
+		context: Context,
+	): Promise<Location | undefined> => {
+		const run = (await read.snapshot(LiveDoc, conversation, context))?.run?.first;
+		const pinned = this.#pinned.get(conversation);
+		if (run !== undefined && pinned?.run === run) return pinned.location;
+		const location = await this.location(conversation, context);
+		if (run !== undefined) this.#pin(conversation, run, location);
+		return location;
+	};
+
+	/**
+	 * Pins `location` for `conversation`'s run `run` (replacing an earlier run's) until that run ends: its `pi.live`
+	 * observed (each advance only records, Durable §9.1; the end is handled after the commit).
+	 */
+	#pin(conversation: ConversationId, run: EntryId, location: Location | undefined): void {
+		this.#pinned.get(conversation)?.detach?.();
+		const pin: Pin = { run, location };
+		this.#pinned.set(conversation, pin);
+		this.#published();
+		const ended = () => queueMicrotask(() => this.#unpin(conversation, pin));
+		void this.#sources
+			.durable()
+			.observeDoc(
+				LiveDoc,
+				conversation,
+				{ advance: (call) => void (call.kind === "value" && call.value.run?.first !== run && ended()), end: ended },
+				// Durable's close ends it: no caller's context bounds a run.
+				BACKGROUND_CONTEXT,
+			)
+			.then(
+				(observed) => {
+					if (this.#pinned.get(conversation) !== pin) return observed?.detach();
+					pin.detach = observed?.detach;
+					// Ended before the observer came: an absent document is no run either.
+					if (observed?.value.run?.first !== run) ended();
+				},
+				// Durable closing: its pins go with it.
+				() => ended(),
+			);
+	}
+
+	/** Drops `pin` (the run it pinned ended), unless another run's replaced it. */
+	#unpin(conversation: ConversationId, pin: Pin): void {
+		if (this.#pinned.get(conversation) !== pin) return;
+		pin.detach?.();
+		this.#pinned.delete(conversation);
+		this.#published();
+	}
+
+	/** Publishes the pins as they are now. */
+	#published(): void {
+		this.#sources.pinsChanged(
+			Object.fromEntries([...this.#pinned].map(([id, { location }]) => [conversationKey(id), location ?? null])),
+		);
+	}
+
+	/**
+	 * Where `conversation` works now: while a run is under way, the location pinned for it (`runLocation`), else the
+	 * one it wants (`location`).
+	 */
+	current = async (conversation: ConversationId, context: Context): Promise<Location | undefined> => {
+		const pinned = this.#pinned.get(conversation);
+		if (pinned !== undefined) {
+			const run = (await this.#sources.durable().snapshot(LiveDoc, conversation, context))?.run?.first;
+			if (run === pinned.run) return pinned.location;
+		}
+		return this.location(conversation, context);
+	};
+
+	/**
+	 * Where `conversation` wants to work: its own location, else its owner conversation's, else the session's;
+	 * `undefined`: nowhere.
 	 */
 	location = async (conversation: ConversationId, context: Context): Promise<Location | undefined> => {
 		const settings = this.#sources.settings();
@@ -239,4 +349,22 @@ function ownChoice(
 	conversation: ConversationId,
 ): ModelChoice | undefined {
 	return conversations.get(conversationKey(conversation))?.model ?? undefined;
+}
+
+/**
+ * Where each conversation works now (the harness's `locations`): the root and each conversation with a location of its
+ * own as `settings` want it, a running one as `pins` pinned it; a conversation working nowhere is left out.
+ */
+export function locationsOf(settings: SessionSettings | undefined | null, pins: Pins): Locations {
+	const wanted: Record<ConversationKey, Location | null> = {};
+	const own = settings?.conversations ?? NO_ENTRIES;
+	const root = conversationKey(ROOT_CONVERSATION_ID);
+	const rootOwn = own.get(root)?.location;
+	wanted[root] = rootOwn === undefined ? (settings?.location ?? null) : rootOwn;
+	for (const [key, choices] of own) if (choices.location !== undefined) wanted[key] = choices.location;
+	Object.assign(wanted, pins);
+	const located: Record<ConversationKey, Location> = {};
+	for (const [key, location] of Object.entries(wanted) as [ConversationKey, Location | null][])
+		if (location !== null) located[key] = location;
+	return located;
 }

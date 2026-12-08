@@ -12,7 +12,7 @@ import type { PartyKey, PersonId, ThingId, WorkspaceId } from "@earendil-works/p
 import type { InviteLine } from "./caches.ts";
 import { type Caller, sourceKey } from "./contract.ts";
 import { type Here, hereOf, type ListReads, opensHere, setterOf, shareByOf } from "./list-rows.ts";
-import type { LinkRow } from "./lists.ts";
+import type { LinkRow, PiLinkRow } from "./lists.ts";
 import { NO_TARGET } from "./people.ts";
 import type { Computed } from "./world-rows.ts";
 
@@ -78,4 +78,32 @@ function linkRow(r: ListReads, link: InviteLine, here: Here): LinkRow {
 /** Thing `thing`, available here, named (an invite to one thing: its name now). */
 function thingNamed(r: ListReads, thing: ThingId): { readonly thing: ThingId; readonly name: string } {
 	return { thing, name: r.c.things.get({ thing })!.name };
+}
+
+/** Which All invite links list: for whom (an owner; the object admits no one else). */
+export type AllLinksSource = { readonly asker: Caller };
+
+/**
+ * Every open link in the Pi, for an owner (`AllInviteLinks`): each as its workspace's Share lists it to them (a Share
+ * holder everywhere), with where it was made, by workspace; the World asks it again whole when any link, a row a link
+ * wrote, a name or a workspace changes, and when its earliest link expires (`world.ts`). A Pi's links are few.
+ */
+export function allInviteLinks(r: ListReads, { asker }: AllLinksSource): Computed<PiLinkRow> {
+	const now = r.now();
+	const rows: PiLinkRow[] = [];
+	const named = new Set<PartyKey>();
+	// One `here` per workspace with links, its links in the order the table keeps them.
+	const heres = new Map<WorkspaceId, Here | undefined>();
+	for (const link of r.c.invites.rows()) {
+		if (!open(link, now)) continue;
+		if (!heres.has(link.workspace)) heres.set(link.workspace, hereOf(r, link.workspace, asker));
+		const here = heres.get(link.workspace);
+		if (here === undefined || !here.own.ticks.includes("share")) continue;
+		if (link.target !== NO_TARGET && !here.access.things.has(link.target)) continue;
+		const place = r.c.workspaces.get({ workspace: link.workspace })?.name ?? "";
+		rows.push({ invite: link.invite, link: linkRow(r, link, here), workspace: link.workspace, place });
+		for (const maker of setterOf(link.by)) named.add(maker);
+	}
+	// Not patched by key: asked again whole (`world.ts`).
+	return { rows, rowOf: () => undefined, named };
 }

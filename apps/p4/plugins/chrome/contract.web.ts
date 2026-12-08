@@ -3,7 +3,7 @@
 // the way Home, and "<App> ▾"), the one the chrome draws in its bar, for an app that draws a phone's bar itself to
 // place at the top of its drawer. `AppTiles`: the same apps as a grid of tiles, for a launcher (the home app) and an
 // app's "can't show" screen (`AppCannotShow`). `TopBarSlot`: where the page's top view puts controls of its own into
-// the top bar (on a phone, the View sheet's "This tab"; Super Admin's focused tab's View | Settings and View ▾).
+// the top bar (on a phone, the View sheet's "This tab").
 // `ChromeMenu`: the account's way in for an app that draws a phone's one bar itself (`appView`'s `phoneBar: "own"`).
 // `PluginsPage`: the owner's Plugins page, for an app to host.
 
@@ -44,8 +44,7 @@ export const ChromeMenu = chromeWeb.component<Record<string, never>>("chrome-men
 /**
  * The owner's Plugins page (target §21, "Plugins"): its status, Apply, Restart needed, one row per plugin by title
  * (its state at the end only when it isn't simply running), each opening its sheet (where it is, what fails of it on
- * each host). Nothing for anyone but an owner. The coding app hosts it under its own header; Super Admin's Plugins tab
- * shows it too.
+ * each host). Nothing for anyone but an owner. The coding app hosts it under its own header.
  */
 export const PluginsPage = chromeWeb.component<{
 	/** `"host"`: the host's header names the page; it draws only its status line over the rows. */

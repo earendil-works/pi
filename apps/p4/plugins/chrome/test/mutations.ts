@@ -1760,22 +1760,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/home/test/home-app.test.ts"],
 		fails: "data-switcher-set-home",
 	},
-	{
-		rule: "ERNDL-1550 only an owner's account menu has Admin (in a browser)",
-		file: `${C}/account-menu.tsx`,
-		find: 'return me?.kind === "person" && me.owner && registered ? ADMIN : undefined;',
-		replace: 'return me?.kind === "person" && registered ? ADMIN : undefined;',
-		tests: ["plugins/home/test/home-app.test.ts"],
-		fails: "data-account-admin",
-	},
-	{
-		rule: "ERNDL-1550 an owner's Admin only while Super Admin is registered (in a browser)",
-		file: `${C}/account-menu.tsx`,
-		find: 'return me?.kind === "person" && me.owner && registered ? ADMIN : undefined;',
-		replace: 'return me?.kind === "person" && me.owner ? ADMIN : undefined;',
-		tests: ["plugins/chrome/test/account-menu.test.ts"],
-		fails: "data-account-admin",
-	},
 ];
 
 await mutate(MUTATIONS);

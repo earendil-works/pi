@@ -59,7 +59,7 @@ describe("the browser driver", { skip: BROWSER_SKIP }, () => {
 	});
 
 	// A window smaller than the emulated viewport drops the scrolling of input outside its real page area: a wheel turn
-	// low on a desktop page did nothing (Super Admin's session tab test).
+	// low on a desktop page did nothing.
 	for (const viewport of [DESKTOP, PHONE]) {
 		it(`scrolls with a wheel turn at each corner of the viewport (${viewport.phone ? "phone" : "desktop"})`, async () => {
 			await probing({ viewport }, async ({ browser, open }) => {

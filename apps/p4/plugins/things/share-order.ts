@@ -1,7 +1,6 @@
 // Share's pure rules (target §14, §18): the order its rows show in (the owners first, then named parties by name,
 // unnamed agents last), who stops coming in when a place goes Private (the World's answer on each row, `whenPrivate`),
-// and when a row's menu offers Use inherited. Data only, so Share, Super Admin's People fold and their tests read one
-// rule; `shareOrder` is exported through `/v1/web`.
+// and when a row's menu offers Use inherited. Data only, so Share and its tests read one rule; `shareOrder` is exported through `/v1/web`.
 
 import type { ShareRow } from "@earendil-works/p4/v1";
 import { compareNames } from "./fold.ts";

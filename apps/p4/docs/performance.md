@@ -19,7 +19,7 @@ question for Mario, with the profile or the counts that show it (`process.md`, "
 The benches on main, each with a header saying what it measures and how: `skeleton` (launch, worker start, apply,
 idle memory), `runner` (20 workers, rollouts), `apply`, `harness` (the worker's memory test), `codemode`, `things`
 (the access index, heap per held thing), `lists`, `archive`, `move`, `sessions`, `session-lists`, `environments`,
-`providers`, `route`, `backup`, `transcript` and `admin` (both in a browser).
+`providers`, `route`, `backup` and `transcript` (in a browser).
 
 On a running Pi the server's and the workers' hosts are made with no telemetry adapter (`src/server.ts:211-224`,
 `src/worker.ts:147-154`), so Chord's NOOP adapter records nothing there. Counters are read only where a test or a bench

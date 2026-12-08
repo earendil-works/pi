@@ -1,13 +1,13 @@
 // Drags onto pane layouts (target §21, "The pane grid"): where a point falls (`dropAt`: the innermost layout under it
 // and the place on its own groups, never a group of a layout nested inside it), each layout's drop zone, found by its
-// root element, and a drag from outside any layout (`startPaneDrag`: a Super Admin tree node) that the layout under the
+// root element, and a drag from outside any layout (`startPaneDrag`: a tree node) that the layout under the
 // pointer previews and takes if its host accepts outside drops. Pointer events, so mouse, pen and touch alike;
 // Escape cancels.
 
 import type { PaneDropAt } from "./contract.web.ts";
 import type { PaneEdge, PaneGroupId } from "./tree.ts";
 
-/** What a component outside a layout drags onto one: a target, by its key (a Super Admin tab's). */
+/** What a component outside a layout drags onto one: a target, by its key (a tab's). */
 export type PaneDrop = { readonly kind: "target"; readonly key: string };
 
 /** Where a dragged pane would drop on a layout: into a group's tab bar at an index, or on its body's edge or middle. */

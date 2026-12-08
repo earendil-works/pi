@@ -76,7 +76,7 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 			if (event.navigationType !== "replace") leave();
 		};
 		// A replace keeping what draws the main area (the address but its piece: a view writing its route in place, as
-		// Super Admin's `useOpenFocus` does on mount, admin-app.tsx) hands the entry's position and its arrival (a restore
+		// one may on mount) hands the entry's position and its arrival (a restore
 		// waiting goes on) to the new entry at once, before a step in the same task can leave it, also before the frame
 		// drew the replaced entry (a view writing its piece from a layout effect); a replace putting another target, app
 		// or view in place hands nothing on.

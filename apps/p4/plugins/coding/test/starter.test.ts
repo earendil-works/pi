@@ -95,7 +95,7 @@ describe("Pi opening with the coding app", () => {
 	it("keeps another view or app a Pi in use opens with, the record written all the same", async () => {
 		for (const mine of [
 			{ kind: "view", view: ids.view("p4.notes.notes") },
-			{ kind: "app", app: ids.view("p4.admin.app") },
+			{ kind: "app", app: ids.view("acme.board.app") },
 		] as const) {
 			const server = await serverWith(KINDS_ONLY);
 			await server.n.things.setOpensWith({ workspace: server.n.pi, opensWith: mine }, context);

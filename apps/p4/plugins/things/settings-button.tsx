@@ -1,7 +1,7 @@
 // `SettingsButton` (target §18): a gear that opens that workspace's Settings through the nearest view host
 // (`useViewHost().openTarget(target, { kind: "settings" })`): the page navigates to the workspace's Settings face at
-// its full path (`/w/<pi>/…/<ws>/settings`), Super Admin opens or focuses its tab on Settings, and on the host's own
-// target that is the face switch. Back returns.
+// its full path (`/w/<pi>/…/<ws>/settings`), an app with its own host opens it there, and on the host's own target
+// that is the face switch. Back returns.
 
 import { IconButton } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
