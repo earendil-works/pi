@@ -1,24 +1,29 @@
-// The sign-in form (target §7, §15): one flow's sign-in on the person's own page, over
-// `CredentialSignIn`. Each model provider kind's make step is this form for its flow (`signInMake`), and so is its
-// Settings part's Sign in again. It picks the method (a segmented control when the flow offers more than one), starts
-// the person's attempt (or resumes their running one of this flow and method, after a reload or on another device),
-// shows the flow's steps (an address opened in a new tab, never navigating the page; a device code with its copy
-// button; progress and notes) and each question as a field (text, a secret masked with a show toggle, a choice, a
-// pasted code), and hands the finished attempt's id on. An ended attempt shows its message with Try again. Leaving the
-// form while the attempt runs cancels it. The credential is never in the page.
+// The sign-in form (target §7, §15): one flow's sign-in on the person's own page, over `CredentialSignIn`, as rows.
+// Each model provider kind's make step is this form for its flow (`signInMake`), and so is its Settings part's Sign in
+// again. It picks the method (a segmented control for two, a pick row for more), starts the person's attempt (or
+// resumes their running one of this flow and method, after a reload or on another device), and shows what the flow
+// sends in the order it sends it, its steps numbered as they come: an address to open (a row opening it in a new tab,
+// never navigating the page), a device code (its row with Copy, then the address), a question (a row with its field
+// typed in place: text, a secret masked with Show, a pasted code; a choice as rows), progress and notes (muted lines,
+// with their links). It hands the finished attempt's id on. An ended attempt shows its message with Try again. Leaving
+// the form while the attempt runs cancels it. The credential is never in the page.
 
-import {
-	Button,
-	ButtonLink,
-	CopyButton,
-	Field,
-	Input,
-	SegmentedControl,
-	Stack,
-	Text,
-} from "@earendil-works/elanor-react";
+import { Button, CopyButton, SegmentedControl, Text } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";
-import { type MakeProps, useAction, useHeld, useMessages, useMessageText, useWatch } from "@earendil-works/p4/v1/web";
+import {
+	ActionRow,
+	InputRow,
+	type MakeProps,
+	PickRow,
+	RowList,
+	RowNote,
+	useAction,
+	useHeld,
+	useMessages,
+	useMessageText,
+	useWatch,
+	ValueRow,
+} from "@earendil-works/p4/v1/web";
 import { type ComponentType, useEffect, useRef, useState } from "react";
 import {
 	type Attempt,
@@ -40,30 +45,24 @@ export type SignInFormProps = {
 };
 
 /**
- * The make form of the model provider kind whose flow is `flow` (signing in to `providerName`): the sheet's name, the
- * sign-in, and Make once the attempt is done.
+ * The make form of the model provider kind whose flow is `flow` (signing in to `providerName`): the sign-in; the
+ * frame's Make is held, saying to finish signing in first, until the attempt is done.
  */
 export function signInMake(
 	flow: FlowName,
 	providerName: string,
 ): ComponentType<MakeProps<{ readonly attempt: AttemptId }>> {
-	return function SignInMake({ name, submit, blocked, onReady }) {
+	return function SignInMake({ onState }) {
+		const { t } = useMessages(messages);
 		const [done, setDone] = useState<AttemptId | undefined>(undefined);
-		return (
-			<Stack gap="small">
-				{name}
-				<SignInForm flow={flow} onDone={setDone} providerName={providerName} />
-				<div>
-					<Button
-						data-providers-make=""
-						disabled={done === undefined || blocked}
-						onClick={() => done !== undefined && onReady({ attempt: done })}
-					>
-						{submit}
-					</Button>
-				</div>
-			</Stack>
+		useEffect(() =>
+			onState(
+				done === undefined
+					? { kind: "missing", line: t("finishSignIn") }
+					: { kind: "ready", input: { attempt: done } },
+			),
 		);
+		return <SignInForm flow={flow} onDone={setDone} providerName={providerName} />;
 	};
 }
 
@@ -116,11 +115,11 @@ export function SignInForm({ flow, providerName, onDone }: SignInFormProps) {
 	}, [mine, onDone]);
 	if (methods === undefined) return <Text>{flows === undefined ? t("working") : t("noSignIn")}</Text>;
 	return (
-		<Stack className={styles.form} data-providers-sign-in={flow} gap="small">
-			{methods.length > 1 && chosen !== undefined ? (
-				<Field.Root>
-					<Field.Label>{t("method")}</Field.Label>
+		<div className={styles.form} data-providers-sign-in={flow}>
+			{methods.length === 2 && chosen !== undefined ? (
+				<div className={styles.methods}>
 					<SegmentedControl.Root
+						aria-label={t("method")}
 						data-providers-method
 						onValueChange={(values: string[]) => {
 							const next = values[0];
@@ -134,7 +133,20 @@ export function SignInForm({ flow, providerName, onDone }: SignInFormProps) {
 							</SegmentedControl.Item>
 						))}
 					</SegmentedControl.Root>
-				</Field.Root>
+				</div>
+			) : null}
+			{methods.length > 2 && chosen !== undefined ? (
+				<RowList>
+					<PickRow
+						data={{ "data-providers-method": "" }}
+						label={t("method")}
+						onPick={(next) => {
+							if (next !== chosen) start(next);
+						}}
+						options={methods.map(({ method: id, label }) => ({ value: id, label: text(label) }))}
+						value={chosen}
+					/>
+				</RowList>
 			) : null}
 			{mine === undefined || mine.method !== chosen ? null : (
 				<AttemptSteps
@@ -149,11 +161,28 @@ export function SignInForm({ flow, providerName, onDone }: SignInFormProps) {
 					{action.error}
 				</Text>
 			)}
-		</Stack>
+		</div>
 	);
 }
 
-/** The attempt's steps: its notices, its question, its end. */
+/** A step's number in a row's icon column, one component per number (made once, kept). */
+const numbers = new Map<number, ComponentType>();
+function numberIcon(n: number): ComponentType {
+	let Icon = numbers.get(n);
+	if (Icon === undefined) {
+		const shown = n;
+		Icon = () => <span className={styles.number}>{shown}</span>;
+		numbers.set(n, Icon);
+	}
+	return Icon;
+}
+
+/** How many numbered rows a notice takes: an address one, a device code two (the code, then its address). */
+function stepsOf(notice: Notice): number {
+	return notice.type === "auth_url" ? 1 : notice.type === "device_code" ? 2 : 0;
+}
+
+/** The attempt's steps as rows, numbered as they came: its notices, its question, its end. */
 function AttemptSteps({
 	attempt,
 	providerName,
@@ -167,136 +196,197 @@ function AttemptSteps({
 }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
+	// Each notice's first number, in the order they came.
+	let next = 1;
+	const firsts = attempt.notices.map((notice) => {
+		const first = next;
+		next += stepsOf(notice);
+		return first;
+	});
 	return (
-		<Stack data-providers-attempt={attempt.status} gap="small">
-			{attempt.notices.map((notice, at) => (
-				// biome-ignore lint/suspicious/noArrayIndexKey: notices only ever append, so a place is a notice's identity.
-				<NoticeLine key={at} notice={notice} providerName={providerName} />
-			))}
-			{attempt.status === "working" && attempt.prompt !== null ? (
-				<PromptField key={attempt.prompt.prompt} onAnswer={onAnswer} prompt={attempt.prompt} />
-			) : null}
-			{attempt.status === "working" && attempt.prompt === null ? <Text>{t("working")}</Text> : null}
-			{attempt.status === "done" ? <Text data-providers-done>{t("done")}</Text> : null}
+		<div data-providers-attempt={attempt.status}>
+			<RowList>
+				{attempt.notices.map((notice, at) => (
+					<NoticeRows
+						first={firsts[at] ?? 1}
+						// biome-ignore lint/suspicious/noArrayIndexKey: notices only ever append, so a place is a notice's identity.
+						key={at}
+						notice={notice}
+						providerName={providerName}
+					/>
+				))}
+				{attempt.status === "working" && attempt.prompt !== null ? (
+					<PromptRows key={attempt.prompt.prompt} n={next} onAnswer={onAnswer} prompt={attempt.prompt} />
+				) : null}
+				{attempt.status === "ended" ? (
+					<ActionRow data={{ "data-providers-retry": "" }} label={t("tryAgain")} onChoose={onRetry} />
+				) : null}
+			</RowList>
+			{attempt.status === "working" && attempt.prompt === null ? <RowNote>{t("working")}</RowNote> : null}
+			{attempt.status === "done" ? <RowNote data={{ "data-providers-done": "" }}>{t("done")}</RowNote> : null}
 			{attempt.status === "ended" ? (
-				<Stack align="start" gap="xSmall">
-					<Text role="alert">{text(attempt.message)}</Text>
-					<Button data-providers-retry hierarchy="secondary" onClick={onRetry}>
-						{t("tryAgain")}
-					</Button>
-				</Stack>
+				<Text className={styles.error} role="alert">
+					{text(attempt.message)}
+				</Text>
 			) : null}
-		</Stack>
+		</div>
 	);
 }
 
-/** One step the flow told: information (with its links), the provider's address, a device code, progress. */
-function NoticeLine({ notice, providerName }: { readonly notice: Notice; readonly providerName: string }) {
+/** Opens `url` in a new tab, never navigating the page. */
+function openTab(url: string): void {
+	window.open(url, "_blank", "noopener");
+}
+
+/**
+ * One thing the flow told, as rows from number `first`: the provider's address (a row opening it), a device code (its
+ * row with Copy, then the address's), information with its links, progress (muted lines).
+ */
+function NoticeRows({
+	notice,
+	providerName,
+	first,
+}: {
+	readonly notice: Notice;
+	readonly providerName: string;
+	readonly first: number;
+}) {
 	const { t } = useMessages(messages);
 	switch (notice.type) {
 		case "info":
 			return (
-				<Stack gap="xxSmall">
-					<Text>{notice.message}</Text>
-					{notice.links?.map(({ url, label }) => (
-						<a href={url} key={url} rel="noopener" target="_blank">
-							{label ?? url}
-						</a>
-					))}
-				</Stack>
+				<li className={styles.note}>
+					<RowNote>
+						{notice.message}
+						{notice.links?.map(({ url, label }) => (
+							<a className={styles.link} href={url} key={url} rel="noopener" target="_blank">
+								{label ?? url}
+							</a>
+						))}
+					</RowNote>
+				</li>
 			);
 		case "auth_url":
 			return (
-				<Stack align="start" gap="xxSmall">
-					<ButtonLink data-providers-open href={notice.url} hierarchy="primary" rel="noopener" target="_blank">
-						{t("openProvider", providerName)}
-					</ButtonLink>
-					{notice.instructions === undefined ? null : <Text>{notice.instructions}</Text>}
-				</Stack>
+				<>
+					<ActionRow
+						data={{ "data-providers-open": "" }}
+						Icon={numberIcon(first)}
+						label={t("openProvider", providerName)}
+						onChoose={() => openTab(notice.url)}
+					/>
+					{notice.instructions === undefined ? null : (
+						<li className={styles.note}>
+							<RowNote>{notice.instructions}</RowNote>
+						</li>
+					)}
+				</>
 			);
 		case "device_code":
 			return (
-				<Stack gap="xxSmall">
-					<Text>{t("deviceCode")}</Text>
-					<Stack align="center" direction="row" gap="xSmall">
-						<code className={styles.code} data-providers-device-code>
-							{notice.userCode}
-						</code>
-						<CopyButton aria-label={t("copy")} copiedLabel={t("copied")} value={notice.userCode} />
-					</Stack>
-					<ButtonLink href={notice.verificationUri} hierarchy="secondary" rel="noopener" target="_blank">
-						{t("openProvider", providerName)}
-					</ButtonLink>
-				</Stack>
+				<>
+					<ValueRow
+						control={<CopyButton aria-label={t("copy")} copiedLabel={t("copied")} value={notice.userCode} />}
+						Icon={numberIcon(first)}
+						label={
+							<code className={styles.code} data-providers-device-code>
+								{notice.userCode}
+							</code>
+						}
+					/>
+					<ActionRow
+						Icon={numberIcon(first + 1)}
+						label={t("openProvider", providerName)}
+						onChoose={() => openTab(notice.verificationUri)}
+					/>
+				</>
 			);
 		case "progress":
-			return <Text className={styles.progress}>{notice.message}</Text>;
+			return (
+				<li className={styles.note}>
+					<RowNote>{notice.message}</RowNote>
+				</li>
+			);
 	}
 }
 
-/** A question as a field with its submit: text, a secret (masked, with a show toggle), a choice, a pasted code. */
-function PromptField({
+/**
+ * A question as rows, number `n`: a choice its options as rows (a tap answers); text, a secret (masked, with Show) or
+ * a pasted code its field typed in place, Enter answering (a secret never blank).
+ */
+function PromptRows({
 	prompt,
+	n,
 	onAnswer,
 }: {
 	readonly prompt: Prompt;
+	readonly n: number;
 	readonly onAnswer: (prompt: PromptId, value: string) => void;
 }) {
 	const { t } = useMessages(messages);
 	const [value, setValue] = useState("");
 	const [shown, setShown] = useState(false);
-	if (prompt.type === "select") {
+	if (prompt.type === "select")
 		return (
-			<Field.Root>
-				<Field.Label>{prompt.message}</Field.Label>
-				<Stack align="start" gap="xxSmall">
-					{prompt.options.map(({ option, label, description }) => (
-						<Button
-							data-providers-option={option}
-							hierarchy="secondary"
-							key={option}
-							onClick={() => onAnswer(prompt.prompt, option)}
-						>
-							{description === undefined ? label : `${label}: ${description}`}
-						</Button>
-					))}
-				</Stack>
-			</Field.Root>
-		);
-	}
-	const secret = prompt.type === "secret";
-	return (
-		<form
-			className={styles.prompt}
-			onSubmit={(event) => {
-				event.preventDefault();
-				// The flow decides what a text answer may be (Copilot's blank enterprise address means github.com); a secret is
-				// never blank.
-				if (!secret || value.length > 0) onAnswer(prompt.prompt, value);
-			}}
-		>
-			<Field.Root>
-				<Field.Label>{prompt.message}</Field.Label>
-				<Stack align="center" direction="row" gap="xSmall">
-					<Input
-						autoComplete="off"
-						autoFocus
-						data-providers-prompt={prompt.type}
-						onChange={(event) => setValue(event.currentTarget.value)}
-						placeholder={prompt.placeholder}
-						type={secret && !shown ? "password" : "text"}
-						value={value}
+			<>
+				<li className={styles.note}>
+					<RowNote>{prompt.message}</RowNote>
+				</li>
+				{prompt.options.map(({ option, label, description }) => (
+					<ValueRow
+						data={{ "data-providers-option": option }}
+						key={option}
+						label={label}
+						onChoose={() => onAnswer(prompt.prompt, option)}
+						value={description}
 					/>
-					{secret ? (
-						<Button data-providers-show hierarchy="tertiary" onClick={() => setShown(!shown)} type="button">
+				))}
+			</>
+		);
+	const secret = prompt.type === "secret";
+	// The flow decides what a text answer may be (Copilot's blank enterprise address means github.com); a secret is
+	// never blank.
+	const answer = () => {
+		if (!secret || value.length > 0) onAnswer(prompt.prompt, value);
+	};
+	return (
+		<>
+			<InputRow
+				autoFocus
+				data={{ "data-providers-prompt": prompt.type }}
+				end={
+					secret ? (
+						<Button
+							data-providers-show
+							density="compact"
+							hierarchy="tertiary"
+							onClick={() => setShown(!shown)}
+							type="button"
+						>
 							{shown ? t("hide") : t("show")}
 						</Button>
-					) : null}
-				</Stack>
-			</Field.Root>
-			<Button data-providers-submit disabled={secret && value.length === 0} hierarchy="primary" type="submit">
-				{t("submit")}
-			</Button>
-		</form>
+					) : (
+						<Button data-providers-submit density="compact" hierarchy="tertiary" onClick={answer} type="button">
+							{t("submit")}
+						</Button>
+					)
+				}
+				Icon={numberIcon(n)}
+				label={prompt.message}
+				onChange={setValue}
+				onSubmit={answer}
+				placeholder={prompt.placeholder}
+				secret={secret && !shown}
+				value={value}
+			/>
+			{secret ? (
+				<ActionRow
+					data={{ "data-providers-submit": "" }}
+					disabled={value.length === 0}
+					label={t("submit")}
+					onChoose={answer}
+				/>
+			) : null}
+		</>
 	);
 }

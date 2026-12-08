@@ -2,7 +2,7 @@
 // (`thing-page.ts`), apps (`appView`, `apps.ts`), a target's path rows (`path-rows.ts`), the view host
 // (`view-host.ts`), the hooks a kind's views use (`useThing`, `useWorkspace`; `useAction`, `useErrorText`,
 // `useMessageText`; `useNames`; making a thing, `useMakeIn`; a make form's start from the thing it overrides,
-// `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`).
+// `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`, `MakeState`).
 // The page components' tokens (`Settings`, `WhatIsHere`, `AddThing`, `Invite`, `Share`, `ManageDialog`, `FromLabel`,
 // `SettingsButton`, `SheetFrame`, `PersonDetails`, `PersonName`, `MoveDialog`, `MovedNotice`), what "+ New" recommends
 // (`Recommended`, `recommended.ts`), moving a workspace's drop rule, drag helper and options (`move-drop.ts`,
@@ -46,7 +46,7 @@ export {
 export { ChoiceList, ChoiceRow } from "./choice-row.tsx";
 export { useDialog } from "./dialog.ts";
 export { compareNames, matchesWords } from "./fold.ts";
-export type { MakeProps } from "./hooks.ts";
+export type { MakeProps, MakeState } from "./hooks.ts";
 export { useHostedRoute } from "./hosted-route.ts";
 export { InHostedView, useHostedView } from "./hosted-view-scope.ts";
 export {
@@ -89,6 +89,8 @@ export { useGroup, useMe, usePerson } from "./people-page.ts";
 export { Recommended, type RecommendedByPlace, type RecommendedEntry } from "./recommended.ts";
 export {
 	ActionRow,
+	CheckRow,
+	InputRow,
 	type PickOption,
 	PickRow,
 	RowHeading,
@@ -132,6 +134,7 @@ export {
 	workspacePage,
 } from "./thing-page.ts";
 export { KindMake, type KindMakeProps, ThingPart, type ThingPartProps } from "./thing-part.ts";
+export { ThingTitle } from "./thing-settings.tsx";
 export { type Shown, useViewChoices, useViewOrder, type ViewChoice, type ViewPick } from "./use-view-order.ts";
 export { useDrawingApp, useOpenWorkspace, useViewHost, type ViewHost, ViewHostProvider } from "./view-host.ts";
 export {
@@ -180,8 +183,12 @@ export type SettingsTarget =
 	| { readonly kind: "workspace"; readonly workspace: WorkspaceId }
 	| { readonly kind: "thing"; readonly workspace: WorkspaceId; readonly thing: ThingId };
 
-/** The generic Settings view of a workspace or a thing (target §18). */
-export const Settings = thingsWeb.component<{ readonly target: SettingsTarget }>("settings");
+/**
+ * The generic Settings view of a workspace or a thing (target §18). `titled: "host"`: the host's own header names the
+ * thing (`ThingTitle`, renamed in place there), so a thing's face draws no head of its own (no icon, name or line),
+ * only the kind's status line above its rows.
+ */
+export const Settings = thingsWeb.component<{ readonly target: SettingsTarget; readonly titled?: "host" }>("settings");
 
 /**
  * What is at a workspace: Here, Applies here, one "<Kind> here" per one-per-place kind, From above; `kind` narrows them
@@ -226,8 +233,9 @@ export const NewButton = thingsWeb.component<{
 }>("new-button");
 
 /**
- * A make form's Private choice: one checkbox with what it means (a private make is one commit: no row from above ever
- * sees what it made); the session's, a project's and a plain workspace's make forms draw it.
+ * A make form's Private choice: one switch row (`SwitchRow`, inside the form's `RowList`) with what it means under it
+ * (a private make is one commit: no row from above ever sees what it made); the session's, a project's and a plain
+ * workspace's make forms draw it.
  */
 export const PrivateChoice = thingsWeb.component<{
 	readonly checked: boolean;

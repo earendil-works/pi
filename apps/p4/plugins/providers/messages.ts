@@ -40,6 +40,7 @@ export const messages = providersPlugin.messages({
 		methodSubscription: "subscription",
 		methodApiKey: "API key",
 		signInAgain: "Sign in again",
+		finishSignIn: "Finish signing in first.",
 		models: "Models",
 		noModels: "No models for this account.",
 		// The model picker.
@@ -47,6 +48,7 @@ export const messages = providersPlugin.messages({
 		loadingModels: "Loading models",
 		chooseModel: "Choose a model",
 		noModel: "No model chosen",
+		noModelRow: "No model",
 		search: "Search models",
 		noneFound: "No model matches.",
 		notAvailable: "Not available here",

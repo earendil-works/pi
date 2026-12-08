@@ -35,15 +35,15 @@ import styles from "./page-parts.module.css";
 import { RenameField } from "./rename-field.tsx";
 import { ThingSettings } from "./thing-settings.tsx";
 
-/** The Settings view of `target`. */
-export function Settings({ target }: { readonly target: SettingsTarget }) {
+/** The Settings view of `target`; `titled: "host"`, a thing's face without its head (the host names it). */
+export function Settings({ target, titled }: { readonly target: SettingsTarget; readonly titled?: "host" }) {
 	const narrow = useNarrowViewport();
 	return (
 		<div className={styles.part} data-narrow={narrow ? "" : undefined} data-things-settings={target.kind}>
 			{target.kind === "workspace" ? (
 				<WorkspaceSettings narrow={narrow} workspace={target.workspace} />
 			) : (
-				<ThingSettings thing={target.thing} workspace={target.workspace} />
+				<ThingSettings thing={target.thing} titled={titled} workspace={target.workspace} />
 			)}
 		</div>
 	);

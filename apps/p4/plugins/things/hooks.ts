@@ -5,7 +5,6 @@
 // code.
 
 import type { Ctx, P4Principal, ThingId, ThingOrWorkspaceId, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
-import type { ReactNode } from "react";
 import type { OpensWith, Source } from "./contract.ts";
 import type { ThingKind } from "./kind.ts";
 import type { Requirement } from "./requires.ts";
@@ -145,17 +144,23 @@ export type RegisteredHooks = {
 };
 
 /**
- * What a kind's or a workspace kind's make form gets on the page (target §5, §18): the whole make step in one form. It
- * renders `name` (the sheet's name field) first, its own fields, then its submit labelled `submit`, held while
- * `blocked` (a make out, no name yet, the `make` tick not in); the submit hands the input over (and, for a workspace
- * kind, the things the new workspace starts with) and the sheet makes with them.
+ * What a kind's or a workspace kind's make form gets on the page (target §5, §18): the make step's frame (the add sheet)
+ * draws the name as its title, renamed in place, and the one Make with one line saying what is missing; the form draws
+ * only the kind's rows (`rows.tsx`, as its Settings part) and tells the frame, at each change, how it stands
+ * (`onState`): ready with the input (and, for a workspace kind, the things the new workspace starts with) that Make
+ * sends, missing something (its line, Make held), or still waiting on what it reads (Make held, no line). `blocked`:
+ * a make is out or done.
  */
 export type MakeProps<Input> = {
 	readonly workspace: WorkspaceId;
 	/** Override here: the thing from above this one overrides; the form starts from its values. */
 	readonly overrides?: ThingId;
-	readonly name: ReactNode;
-	readonly submit: string;
 	readonly blocked: boolean;
-	readonly onReady: (input: Input, things?: readonly StarterThing[]) => void;
+	readonly onState: (state: MakeState<Input>) => void;
 };
+
+/** How a make form stands (`MakeProps.onState`). */
+export type MakeState<Input> =
+	| { readonly kind: "ready"; readonly input: Input; readonly things?: readonly StarterThing[] }
+	| { readonly kind: "missing"; readonly line: string }
+	| { readonly kind: "waiting" };

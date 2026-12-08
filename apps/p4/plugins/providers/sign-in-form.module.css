@@ -1,33 +1,48 @@
 /*
- * The sign-in form: the method, the attempt's steps and its question, one column across the make step. Elanor's tokens
- * only; a question's field and its show toggle stay side by side, the field taking the room.
+ * The sign-in form as rows: the method's segmented control at the rows' inset, then the steps, each numbered in the
+ * rows' icon column (a muted number), notes and progress as muted lines between them. Elanor's tokens only.
  */
 
 .form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
 	min-inline-size: 0;
 }
 
-.prompt {
-	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: var(--semantic-dimension-space-gap-small);
+.methods {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	padding-block: var(--semantic-dimension-space-padding-x-small);
 }
 
-.prompt > :first-child {
-	align-self: stretch;
+.methods > * {
+	inline-size: 100%;
+}
+
+/* A step's number, where a row's icon stands. */
+.number {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* A note between the rows: no separator of its own beyond the list's. */
+.note {
+	list-style: none;
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.link {
+	margin-inline-start: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-link);
 }
 
 /* A device code, read aloud and typed elsewhere: large enough to copy by eye. */
 .code {
-	font-size: var(--semantic-dimension-size-large);
+	font-size: var(--semantic-dimension-size-icon);
 	letter-spacing: 0.1em;
 }
 
-.progress {
-	color: var(--semantic-color-text-secondary);
-}
-
 .error {
+	padding-inline: var(--semantic-dimension-space-padding-small);
 	color: var(--semantic-color-text-negative);
 }

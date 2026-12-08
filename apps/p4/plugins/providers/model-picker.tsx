@@ -4,7 +4,7 @@
 // composer's footer). The model's list is a search over the models grouped by model provider (`model-list.ts`), a check
 // at the end of the chosen one; on a wide viewport a popover, on a phone a full-screen sheet (Back closes it first).
 // As settings rows (`"rows"`), the two are a "Model" row and a "Thinking" row, each value at the row's end with a ›,
-// a press anywhere on the row opening its list.
+// a press anywhere on the row opening its list. With `onNone` the model's list offers "No model" first.
 // The thinking level's list is a popover at both widths. A model picked keeps the level, a level keeps the model;
 // picking the choice there is changes nothing. Without `onChange` the choice is plain text; while `models` is
 // `undefined`, a skeleton; a `value` no longer offered shows marked (with no models at all, as plain text); no models
@@ -15,6 +15,7 @@ import { Button, Dropdown, SearchableDropdown, Skeleton, Text } from "@earendil-
 import { type ModelChoice, ModelProviderV1, THINKING_LEVELS, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	AddThing,
+	CheckIcon,
 	ChevronRightIcon,
 	SheetFrame,
 	useMessages,
@@ -57,6 +58,7 @@ export function ModelPickerView({
 	models,
 	value,
 	onChange,
+	onNone,
 	returnFocus,
 	variant = "field",
 	addProvidersAt,
@@ -77,7 +79,8 @@ export function ModelPickerView({
 	if (!offered && value === null && onChange === undefined)
 		return <Text data-providers-picker="none">{t("noProviders")}</Text>;
 	const chosen = value === null ? undefined : find(models, value);
-	if (variant === "rows") return <Rows chosen={chosen} models={models} onChange={onChange} value={value} />;
+	if (variant === "rows")
+		return <Rows chosen={chosen} models={models} onChange={onChange} onNone={onNone} value={value} />;
 	if (onChange === undefined) {
 		return (
 			<Group state="read" variant={variant}>
@@ -96,6 +99,7 @@ export function ModelPickerView({
 				handle={ref}
 				models={models}
 				onChange={onChange}
+				onNone={onNone}
 				returnFocus={returnFocus}
 				value={value}
 				variant={variant}
@@ -116,11 +120,13 @@ function Rows({
 	value,
 	chosen,
 	onChange,
+	onNone,
 }: {
 	readonly models: readonly ProviderRows[];
 	readonly value: ModelChoice | null;
 	readonly chosen: Chosen | undefined;
 	readonly onChange: ((choice: ModelChoice) => void) | undefined;
+	readonly onNone: (() => void) | undefined;
 }) {
 	const { t } = useMessages(messages);
 	const level = value !== null && levelsShown(chosen);
@@ -141,6 +147,7 @@ function Rows({
 						handle={undefined}
 						models={models}
 						onChange={onChange}
+						onNone={onNone}
 						returnFocus={undefined}
 						value={value}
 						variant="rows"
@@ -227,8 +234,8 @@ function ModelLabel({
 }
 
 /**
- * Elanor's trigger variant and density for the picker's: a form's field, or a toolbar's compact ghost; a row's value its
- * own class besides (`styles.row`: the row's look, stretched over the row).
+ * Elanor's trigger variant and density for the picker's: a form's field, or a toolbar's compact ghost; a row's value
+ * its own class besides (`styles.row`: the row's look, stretched over the row).
  */
 function triggerLook(variant: ModelPickerVariant) {
 	return variant === "field"
@@ -249,11 +256,13 @@ function PickModel({
 	value,
 	chosen,
 	onChange,
+	onNone,
 	returnFocus,
 	variant,
 	addProvidersAt,
 	handle,
 }: {
+	readonly onNone: (() => void) | undefined;
 	readonly addProvidersAt: WorkspaceId | undefined;
 	readonly handle: Ref<ModelPickerHandle> | undefined;
 	readonly models: readonly ProviderRows[];
@@ -296,6 +305,18 @@ function PickModel({
 	// The add sheet for a model provider, asked from an empty list: the list closes first (its sheet's entry goes back).
 	const [adding, setAdding] = useState(false);
 	const offered = models.some((row) => row.models.length !== 0);
+	// "No model", picked: the list closes as after a model's pick.
+	const none =
+		onNone === undefined
+			? undefined
+			: {
+					chosen: value === null,
+					pick: () => {
+						if (value !== null) onNone();
+						if (sheet.isOpen(MODELS_SHEET)) sheet.close();
+						popup.onOpenChange(false);
+					},
+				};
 	const add =
 		offered || addProvidersAt === undefined
 			? undefined
@@ -340,7 +361,7 @@ function PickModel({
 								finalFocus={focus.finalFocus}
 								ref={focus.popup}
 							>
-								<ModelList {...shown} add={add} offered={offered} />
+								<ModelList {...shown} add={add} none={none} offered={offered} />
 							</Search.Popup>
 						</Search.Positioner>
 					</SearchableDropdown.Portal>
@@ -357,7 +378,7 @@ function PickModel({
 						}}
 					>
 						<div className={styles.sheet} data-providers-models="">
-							<ModelList {...shown} add={add} offered={offered} />
+							<ModelList {...shown} add={add} none={none} offered={offered} />
 						</div>
 					</SearchableDropdown.Root>
 				</SheetFrame>
@@ -447,7 +468,13 @@ function ModelList({
 	searching,
 	offered,
 	add,
-}: Shown & { readonly offered: boolean; readonly add: (() => void) | undefined }) {
+	none,
+}: Shown & {
+	readonly offered: boolean;
+	readonly add: (() => void) | undefined;
+	/** "No model" first, checked while chosen. */
+	readonly none: { readonly chosen: boolean; readonly pick: () => void } | undefined;
+}) {
 	const { t } = useMessages(messages);
 	if (!offered)
 		return (
@@ -465,6 +492,12 @@ function ModelList({
 			<Search.InputGroup>
 				<Search.Input aria-label={t("search")} data-providers-search="" placeholder={t("search")} />
 			</Search.InputGroup>
+			{none === undefined ? null : (
+				<button className={styles.noModel} data-providers-no-model="" onClick={none.pick} type="button">
+					{t("noModelRow")}
+					{none.chosen ? <CheckIcon /> : null}
+				</button>
+			)}
 			<Search.Empty>{t("noneFound")}</Search.Empty>
 			<Search.List>
 				{searching

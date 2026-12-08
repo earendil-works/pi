@@ -47,12 +47,13 @@ export const page = thingsPlugin.messages(
 			things: "Things",
 			overrideOffer: (title: string) => `${title} · Override here`,
 			make: "Make",
+			nameMissing: "Give it a name.",
 			// The make step's back control to the list of kinds, and a kind this reader may not make here.
 			allKinds: "All kinds",
 			notOffered: "You may not make this here.",
 			// A make form's Private choice (`private-choice.tsx`) and a plain workspace's starter things (`plain-make.tsx`).
 			privateChoice: "Private",
-			privateChoiceHint: "People from above don't see it: only you, and whoever you share it with.",
+			privateChoiceHint: "Only you and people you add see it.",
 			startWith: "Start with",
 			search: "Search",
 			nothingHere: "Nothing here yet.",

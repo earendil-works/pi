@@ -257,9 +257,26 @@ set per place. To put a kind first in "+ New" at a place, contribute it to `Reco
 self.contribute(Recommended, [{ place: Project, app: CodingApp, kinds: [NotesKind] }]);   // web.tsx; no app: every app
 ```
 
-A kind whose input needs a form registers it (`thingPage`'s or `workspacePage`'s `Make`): it gets `MakeProps` (the
-add sheet's name field to render first, the submit's label and whether it is held, the thing it overrides for Override
-here) and hands the input to `onReady`; the sheet makes with it, one form and one Make.
+A kind whose input needs a form registers it (`thingPage`'s or `workspacePage`'s `Make`): it gets `MakeProps` (whether
+a make is out, the thing it overrides for Override here) and draws only its rows, as its Settings part does; the add
+sheet draws the name (the title, renamed in place) and the one Make. At each change the form tells the sheet how it
+stands through `onState`: ready with its input, missing something (the line shown over Make), or waiting on what it
+reads. A kind without a form is made at once, named by its kind's title:
+
+```tsx
+function PosterMake({ onState }: MakeProps<{ title: string }>) {
+	const [title, setTitle] = useState("");
+	useEffect(() =>
+		onState(title === "" ? { kind: "missing", line: "Give it a title." } : { kind: "ready", input: { title } }),
+	);
+	return (
+		<RowList>
+			<InputRow label="Title" onChange={setTitle} value={title} />
+		</RowList>
+	);
+}
+```
+
 A form that overrides starts from the thing it overrides through `useOverriddenStart` (`/v1/web`): it holds the thing,
 keeps the first value read (also once the place goes quiet under the open sheet), and gives the kind's first values
 where the thing can't be read from the start, so the form is never blank:

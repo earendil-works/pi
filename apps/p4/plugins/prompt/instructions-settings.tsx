@@ -3,7 +3,8 @@
 // read. The editor saves as the person types (800 ms after the last keystroke), and when the field loses the focus or
 // the sheet closes: no Save; a quiet "Saving…" or "Saved" beside the field, a refusal under it with the text kept (the
 // next keystroke or leaving tries again). The editor starts from the live text and keeps the person's draft while it
-// is open; closed, the row shows the live text.
+// is open; closed, the row shows the live text. Empty and editable (a thing just made: the add sheet makes it at once
+// and opens this face), the editor opens by itself, its field focused, once per showing.
 
 import { Field, Stack, Text, TextArea } from "@earendil-works/elanor-react";
 import { type WithTicks, withTicks } from "@earendil-works/p4/v1";
@@ -35,6 +36,14 @@ export function InstructionsSettings({ thing, ref, readOnly }: ThingSettingsProp
 	const edit = readOnly ? undefined : withTicks(ref, "edit");
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
+	// Opened by itself once: closed again, it stays closed.
+	const opened = useRef(false);
+	const empty = text === "" && edit !== undefined;
+	useEffect(() => {
+		if (!empty || opened.current) return;
+		opened.current = true;
+		sheet.open(EDITOR);
+	}, [empty, sheet]);
 	if (text === undefined) return null;
 	return (
 		<>

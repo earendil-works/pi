@@ -2,16 +2,20 @@
 // start, the end): a thing's Settings face and every kind's Settings part draw only these, so they all look alike, a
 // row 48 px tall on a phone, a full-width separator under each.
 // - `RowList`: the list a group of rows sits in; `RowHeading`, a group's small heading ("Share", "Manage").
-// - `SwitchRow`: a label and a switch at the end; read only without `onChange`.
+// - `SwitchRow`: a label (a muted line under it with `description`) and a switch at the end; read only without
+//   `onChange`.
+// - `CheckRow`: a label after its icon and a checkbox at the end (a make step's "Start with").
 // - `ValueRow`: a label and its value at the end; with `onChoose`, the whole row its button with a › (it opens a
 //   picker, a sheet); with `control`, a control of the caller's at the end instead (a model picker's trigger).
 // - `PickRow`: a `ValueRow` whose press opens a menu of the values (the chosen one checked); `onPick` applies one.
+// - `InputRow`: a label (a muted line under it with `description`) and a text field at the end, typed in place; Enter
+//   hands its text on (a sign-in's code, an invite's note).
 // - `TextRow`: a text of up to two lines, muted, the whole row opening its editor (›).
 // - `ActionRow`: an action with its icon, in the link colour (`danger`: the danger colour; `plain`: the text's, for a
 //   row that opens a step of its own, Move…), the whole row its button.
 // - `RowNote`: a muted line between rows: a part's description, a fixed thing's 🔒 line, an inherited part's line.
 
-import { Menu, Switch } from "@earendil-works/elanor-react";
+import { Checkbox, Menu, Switch } from "@earendil-works/elanor-react";
 import { CheckIcon, ChevronRightIcon, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
 import { type ComponentType, type ReactNode, useId } from "react";
 import styles from "./rows.module.css";
@@ -113,6 +117,7 @@ function Item({
 /** A label and a switch; read only without `onChange` (or while `disabled`: a write out). */
 export function SwitchRow({
 	label,
+	description,
 	checked,
 	onChange,
 	disabled,
@@ -120,6 +125,8 @@ export function SwitchRow({
 	data,
 }: {
 	readonly label: ReactNode;
+	/** A muted line under the label saying what it means. */
+	readonly description?: ReactNode;
 	readonly checked: boolean;
 	readonly onChange?: (checked: boolean) => void;
 	readonly disabled?: boolean;
@@ -132,10 +139,48 @@ export function SwitchRow({
 		// The whole row is the switch's label: a press anywhere on it turns it.
 		<Item as="div" disabled={onChange === undefined} Icon={Icon}>
 			<label className={styles.switchLabel} htmlFor={id}>
-				<span className={styles.label}>{label}</span>
+				<Label description={description} label={label} />
 				<Switch.Root checked={checked} disabled={off} id={id} onCheckedChange={(on) => onChange?.(on)} {...data}>
 					<Switch.Thumb />
 				</Switch.Root>
+			</label>
+		</Item>
+	);
+}
+
+/** A row's label, with its muted line under it when given. */
+function Label({ label, description }: { readonly label: ReactNode; readonly description: ReactNode | undefined }) {
+	if (description === undefined) return <span className={styles.label}>{label}</span>;
+	return (
+		<span className={styles.labelLines}>
+			<span className={styles.label}>{label}</span>
+			<span className={styles.description}>{description}</span>
+		</span>
+	);
+}
+
+/** A label after its icon and a checkbox at the end; the whole row its label. */
+export function CheckRow({
+	label,
+	checked,
+	onChange,
+	Icon,
+	data,
+}: {
+	readonly label: ReactNode;
+	readonly checked: boolean;
+	readonly onChange: (checked: boolean) => void;
+	readonly Icon?: ComponentType;
+	readonly data?: Data;
+}) {
+	const id = useId();
+	return (
+		<Item as="div" Icon={Icon}>
+			<label className={styles.switchLabel} htmlFor={id}>
+				<span className={styles.label}>{label}</span>
+				<Checkbox.Root checked={checked} id={id} onCheckedChange={(on: boolean) => onChange(on)} {...data}>
+					<Checkbox.Indicator />
+				</Checkbox.Root>
 			</label>
 		</Item>
 	);
@@ -236,6 +281,64 @@ export function PickRow<V extends string>({
 				</Menu.Portal>
 			</Menu.Root>
 		</li>
+	);
+}
+
+/**
+ * A label and a text field at its end, typed in place: each keystroke to `onChange`, Enter to `onSubmit`; `end`, a
+ * control after the field (a secret's Show).
+ */
+export function InputRow({
+	label,
+	description,
+	value,
+	onChange,
+	onSubmit,
+	placeholder,
+	secret = false,
+	autoFocus = false,
+	end,
+	Icon,
+	data,
+}: {
+	readonly label: ReactNode;
+	readonly description?: ReactNode;
+	readonly value: string;
+	readonly onChange: (value: string) => void;
+	readonly onSubmit?: () => void;
+	readonly placeholder?: string;
+	/** Masked while typed. */
+	readonly secret?: boolean;
+	readonly autoFocus?: boolean;
+	readonly end?: ReactNode;
+	readonly Icon?: ComponentType;
+	readonly data?: Data;
+}) {
+	const id = useId();
+	return (
+		<Item as="div" Icon={Icon}>
+			<label className={styles.inputLabel} htmlFor={id}>
+				<Label description={description} label={label} />
+			</label>
+			<span className={styles.inputEnd}>
+				<input
+					autoComplete="off"
+					// biome-ignore lint/a11y/noAutofocus: a step's one field, asked for now (a sign-in's code).
+					autoFocus={autoFocus}
+					className={styles.input}
+					id={id}
+					onChange={(event) => onChange(event.currentTarget.value)}
+					onKeyDown={(event) => {
+						if (event.key === "Enter") onSubmit?.();
+					}}
+					placeholder={placeholder}
+					type={secret ? "password" : "text"}
+					value={value}
+					{...data}
+				/>
+				{end}
+			</span>
+		</Item>
 	);
 }
 
