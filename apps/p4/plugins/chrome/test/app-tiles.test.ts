@@ -80,6 +80,8 @@ describe("the app tiles", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			async (page) => {
 				await page.open("/?app=p4-test-tiles.app");
+				// Every tile in place first: a click aimed while the grid still fills lands on a neighbour.
+				await tiles(page, "p4-test-app.app p4-test-app.nested p4-test-home.launcher");
 				const path = "/?pick=p4-test-app.app";
 				await hrefIs(
 					() =>
