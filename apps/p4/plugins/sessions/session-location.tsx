@@ -6,8 +6,8 @@
 // a reader the machine rule keeps out), and before it the machine's name ("slayer · ~/code/webshop"), on This device the
 // folder alone; one line, truncating. With Configure on the agent thing it is the folder picker (`look: "line"`): a
 // pick moves the session's default and its main conversation (`moveLocation`, the server's checks; a person's recent
-// folder), from the next turn, so while a turn under way still works elsewhere (the main conversation busy, its
-// reported location another), a muted "from the next turn" follows it; a refused move says why under it. Without
+// folder), from the next run, so while a run under way still works elsewhere (the main conversation busy, its
+// reported location another), a muted "from the next run" follows it; a refused move says why under it. Without
 // Configure a press opens it whole, read only, in the picker's look (its title, a popover on a desktop, a sheet on a
 // phone that Back closes first): the machine and the folder as settings rows, the full path under them. Nothing while
 // it loads, for a session working nowhere, or a reader not let in on its agent thing.
@@ -64,7 +64,7 @@ export function SessionLocationView({ session }: { readonly session: SessionId }
 				await configure.moveLocation({ location }, ctx);
 				await configure.moveLocation({ conversation: MAIN_CONVERSATION, location }, ctx);
 			});
-		// A turn under way keeps where it started: the chosen place applies from the next.
+		// A run under way keeps where it started: the chosen place applies from the next.
 		const later = running !== undefined && !sameLocation(running, chosen);
 		return (
 			<div className={styles.picked}>
@@ -72,7 +72,7 @@ export function SessionLocationView({ session }: { readonly session: SessionId }
 					<LocationPicker look="line" onChange={move} value={chosen} workspace={session} />
 					{later ? (
 						<span className={styles.later} data-sessions-where-later="">
-							{t("fromNextTurn")}
+							{t("fromNextRun")}
 						</span>
 					) : null}
 				</span>
@@ -92,7 +92,7 @@ export function SessionLocationView({ session }: { readonly session: SessionId }
 
 /**
  * Where the session's main conversation works (`undefined` while loading): `chosen`, its chosen location (its own,
- * else the session's; `null`: nowhere), `running`, where its turn under way works (the worker's report, while it is
+ * else the session's; `null`: nowhere), `running`, where its run under way works (the worker's report, while it is
  * busy; `undefined` otherwise), and `configure`, the agent thing narrowed to Configure (`undefined`: no Configure). The
  * session's own agent thing is its kind's last row living right here (rows come nearest last); its hold names the
  * choices and the conversations, as the composer's does.

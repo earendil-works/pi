@@ -1,6 +1,6 @@
 // The AGENTS.md files the agents' conversations work with, kept per location (as p2's watched prompt loads): one
 // load per location (a machine and a folder) a conversation of the session works at now (the harness's `locations`: a
-// running turn's pinned place, else the wanted one), opened as the location appears (a move warms the new folder) and
+// running run's pinned place, else the wanted one), opened as the location appears (a move warms the new folder) and
 // closed as it goes (the old folder's watchers stop), all closed at the worker's end. A load watches before it reads:
 // the candidate files through the location's environment (the global folder and every folder from `/` down to the
 // working one) and the server's global file, so a change made during a read is never missed. It reads once at its

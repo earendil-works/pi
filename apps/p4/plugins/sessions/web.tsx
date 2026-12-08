@@ -59,7 +59,7 @@ export default defineFacet((_host, self) => {
 		componentOf(SessionLocation, SessionLocationView),
 	]);
 	moveOption(self, followFolder);
-	// The agents' move: where they'll work, from their next turn.
+	// The agents' move: where they'll work, from their next run.
 	toolCard(self, agentTool(AgentKind.name, "move"), {
 		describe: (call) => ({
 			label: {

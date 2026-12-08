@@ -621,7 +621,7 @@ describe("where each conversation works (`locationsOf`, ERNDL-1417)", () => {
 		assert.deepEqual(
 			locationsOf(own, { [MAIN_CONVERSATION]: MOVED }),
 			{ [MAIN_CONVERSATION]: MOVED, [SUB]: OWN },
-			"a running turn's pinned location, not the desired one",
+			"a running run's pinned location, not the desired one",
 		);
 		const nowhere = settingsOf(null, new Map([[MAIN_CONVERSATION, { location: null }]]));
 		assert.deepEqual(locationsOf(nowhere, {}), {}, "a conversation working nowhere has no location");
