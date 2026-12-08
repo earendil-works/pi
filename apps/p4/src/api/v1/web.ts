@@ -108,6 +108,7 @@ export {
 // page's one React DOM, which a web facet also imports as the host package `react-dom`.
 export { createPortal } from "react-dom";
 export {
+	Account,
 	AppSwitcher,
 	AppTiles,
 	ChromeMenu,

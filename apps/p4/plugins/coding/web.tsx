@@ -51,8 +51,9 @@ export default defineFacet((host, self) => {
 		Icon: CodeIcon,
 		View: CodingAppView,
 		route: codingRoute,
-		// One bar on a phone: the app's own headers, the chrome's menu in them.
+		// One bar on a phone: the app's own headers, the chrome's menu in them; the person at the rail's foot.
 		phoneBar: "own",
+		account: "own",
 	});
 	self.contribute(CodingRailSections, [{ id: codingPlugin.id("places"), order: 50, Section: PlacesSection }]);
 	self.contribute(CodingRailRows, [{ kind: SessionWorkspace.name, Icon: SessionMarkIcon, Line: SessionTime }]);

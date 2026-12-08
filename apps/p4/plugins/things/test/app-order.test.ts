@@ -25,6 +25,7 @@ function app(id: string): RegisteredApp {
 		View: () => null,
 		route: undefined,
 		phoneBar: undefined,
+		account: undefined,
 		listed: true,
 	};
 }
