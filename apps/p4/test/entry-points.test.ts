@@ -331,7 +331,6 @@ describe("the entry points", () => {
 			"callerOfPrincipal",
 			"checkMachine",
 			"checkValue",
-			"clearStaleLock",
 			"completeStaged",
 			"createModels",
 			"crossed",

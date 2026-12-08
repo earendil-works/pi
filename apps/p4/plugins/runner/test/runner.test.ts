@@ -15,14 +15,14 @@
 // naming its worker's number, higher for each next worker of a session (also one a new runner starts).
 
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { getEventListeners } from "node:events";
 import { closeSync, constants, openSync } from "node:fs";
 import { mkdir, mkdtemp, open, readdir, rm } from "node:fs/promises";
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -210,11 +210,6 @@ async function ready(t: Rig, session = A): Promise<{ readonly worker: StandIn; r
 function pidOf(runner: LocalRunner, session: SessionId): number {
 	const state = runner.state()[session];
 	return state?.status === "running" ? state.pid : assert.fail(JSON.stringify(state));
-}
-
-/** The name of the socket Chord's `processLock(name)` listens on (`packages/chord/src/node/workers/lock.ts`). */
-function lockName(name: string): string {
-	return `chord-lock-${createHash("sha256").update(name).digest("hex").slice(0, 32)}`;
 }
 
 /** Whether `promise` settled within a few turns. */
@@ -1041,28 +1036,6 @@ describe("the local runner with the real worker", () => {
 		}
 		await stateOf(t.runner, A, (status) => status === "running");
 		assert.ok((await readdir(dir)).includes("store.sqlite"));
-	});
-
-	it("clears a lock file a killed worker left where the lock is a file (macOS, the BSDs) before it forks", async (c) => {
-		const name = `p4-session:${join(t.runtime.dataDir, "workers", "a")}`;
-		// Chord's file lock for `name`, left by a holder killed at once.
-		const file = join(tmpdir(), `${lockName(name)}.sock`);
-		const holder = spawn(process.execPath, [
-			"-e",
-			`require("node:net").createServer().listen(${JSON.stringify(file)}, () => process.kill(process.pid, "SIGKILL"))`,
-		]);
-		await new Promise((resolve) => holder.once("exit", resolve));
-		c.after(() => rm(file, { force: true }));
-		assert.ok((await readdir(tmpdir())).includes(basename(file)), "the stale file is there");
-		// The server's side as on macOS: the runner's clear looks for the file (the worker, on Linux, takes its own lock).
-		const platform = Object.getOwnPropertyDescriptor(process, "platform");
-		Object.defineProperty(process, "platform", { value: "darwin" });
-		try {
-			await t.runner.start(Session({ session: A }), context);
-		} finally {
-			if (platform !== undefined) Object.defineProperty(process, "platform", platform);
-		}
-		assert.ok(!(await readdir(tmpdir())).includes(basename(file)), "the runner cleared it");
 	});
 
 	it("a worker that holds the session's lock but is not ready in time fails with its start time alone", async () => {
