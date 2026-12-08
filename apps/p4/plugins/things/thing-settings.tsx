@@ -15,7 +15,7 @@
 // The face shows at once, whole: hidden while its parts load (the kind's part and status line, each drawn by its own
 // plugin once its hold answers, and Share's list), at most `DRAW_WAIT_MS`, so it never arrives in stages.
 
-import { Button, Heading, Input, Stack, Switch, Text } from "@earendil-works/elanor-react";
+import { Button, Stack, Switch, Text } from "@earendil-works/elanor-react";
 import {
 	type Context,
 	type ManagedRow,
@@ -47,7 +47,7 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { type KeyboardEvent, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { ActionError } from "./action-error.tsx";
 import { useDialog } from "./dialog.ts";
 import { ThingKindsView } from "./kinds-view.ts";
@@ -57,6 +57,7 @@ import { ShareRows } from "./share-rows.tsx";
 import { useShareTicks } from "./share-ticks.ts";
 import { ThingPages, WorkspacePages } from "./thing-page.ts";
 import styles from "./thing-settings.module.css";
+import { Name } from "./thing-title.tsx";
 
 /** Thing `thing` as seen from `workspace` (see the file's head). */
 export function ThingSettings({
@@ -70,16 +71,6 @@ export function ThingSettings({
 }) {
 	// Another thing is another face: it shows whole again.
 	return <Face key={thing} thing={thing} titled={titled} workspace={workspace} />;
-}
-
-/**
- * Thing `thing`'s name as seen from `workspace`, for a host's header that titles its Settings face: plain text in the
- * header's type, pressed (where the workspace gives Rename) a text field in place, as the face's own title.
- */
-export function ThingTitle({ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing: ThingId }) {
-	const located = useLocate({ workspace, thing });
-	if (located.kind !== "ready" || located.placement === "people" || located.placement === "workspace") return null;
-	return <Name inline row={located.row} workspace={workspace} />;
 }
 
 /** The face (see the file's head). */
@@ -219,81 +210,6 @@ function Status({
 		<div className={styles.status} data-things-awaits={awaits ? "" : undefined}>
 			<ThingPart part="Status" readOnly={row.from !== null} thing={row.thing} workspace={workspace} />
 		</div>
-	);
-}
-
-/**
- * The name as the title; with the workspace's Rename (a thing living here, let in), pressing it makes it a text field
- * in place: Enter or leaving it saves a changed name, Escape cancels; a refusal shows under it, the text kept.
- */
-function Name({
-	workspace,
-	row,
-	inline = false,
-}: {
-	readonly workspace: WorkspaceId;
-	readonly row: ManagedRow;
-	/** In a host's header: the header's own type, not a heading of the face's. */
-	readonly inline?: boolean;
-}) {
-	const names = useNames();
-	const held = useWorkspace(workspace);
-	const rename =
-		row.from === null && row.letIn ? withTicks(held.kind === "ready" ? held.ref : undefined, "rename") : undefined;
-	const action = useAction();
-	// The text being edited; `undefined` while the title shows.
-	const [editing, setEditing] = useState<string | undefined>(undefined);
-	const name = names.thing(row.kind, row.name);
-	const title = inline ? (
-		<span className={styles.inlineTitle} data-things-name="">
-			{name}
-		</span>
-	) : (
-		<Heading className={styles.title} data-things-name="" level={2}>
-			{name}
-		</Heading>
-	);
-	if (rename === undefined) return title;
-	if (editing === undefined)
-		return (
-			<button
-				className={inline ? styles.inlineButton : styles.titleButton}
-				data-things-rename-open=""
-				onClick={() => setEditing(row.name)}
-				type="button"
-			>
-				{title}
-			</button>
-		);
-	const save = () => {
-		const next = editing.trim();
-		if (next === "" || next === row.name) {
-			setEditing(undefined);
-			return;
-		}
-		action.run(async (ctx) => {
-			await rename.renameThing({ thing: row.thing, name: next }, ctx);
-			setEditing(undefined);
-		});
-	};
-	return (
-		<Stack gap="xxSmall">
-			<Input
-				aria-label={name}
-				autoFocus
-				className={inline ? styles.inlineInput : styles.titleInput}
-				data-things-rename=""
-				disabled={action.pending}
-				onBlur={save}
-				onChange={(event) => setEditing(event.currentTarget.value)}
-				onKeyDown={(event: KeyboardEvent) => {
-					if (event.key === "Enter") save();
-					if (event.key === "Escape") setEditing(undefined);
-				}}
-				value={editing}
-			/>
-			<ActionError text={action.error} />
-		</Stack>
 	);
 }
 

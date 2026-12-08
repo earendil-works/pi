@@ -54,57 +54,6 @@
 	min-inline-size: 0;
 }
 
-.title {
-	margin: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-/* The name as a button where it can be renamed: it reads as the title, a press makes it a field. */
-.titleButton {
-	display: block;
-	min-inline-size: 0;
-	padding: 0;
-	border: 0;
-	background: none;
-	color: inherit;
-	text-align: start;
-	cursor: text;
-}
-
-.titleInput {
-	font: var(--semantic-typography-heading-app-4);
-}
-
-/* The title in a host's header: the header's type (`ThingTitle`). */
-.inlineTitle {
-	display: inline-block;
-	max-inline-size: 100%;
-	overflow: hidden;
-	vertical-align: bottom;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-/* In a host's header: inline in its title line, in the header's type, as wide as the name (cut short with the line). */
-.inlineButton {
-	display: inline-block;
-	max-inline-size: 100%;
-	padding: 0;
-	border: 0;
-	background: none;
-	color: inherit;
-	font: inherit;
-	text-align: start;
-	vertical-align: bottom;
-	cursor: text;
-}
-
-.inlineInput {
-	font: inherit;
-}
-
 .line {
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);

@@ -66,5 +66,7 @@ export const messages = thingsPlugin.messages({
 		groupOutsideSubtree: "This group belongs to another workspace: it can be used only there and below it.",
 		notHere: "This is not here.",
 		close: "Close",
+		// A rename refused (the title renamed in place, `thing-title.tsx`).
+		renameFailed: (why: string) => `That didn't work: ${why}`,
 	},
 });

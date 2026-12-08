@@ -68,6 +68,7 @@ import { page } from "./page-messages.ts";
 import { ShareRows } from "./share-rows.tsx";
 import { WorkspacePages } from "./thing-page.ts";
 import styles from "./thing-settings.module.css";
+import titles from "./thing-title.module.css";
 
 /** Workspace `workspace`'s Settings face (see the file's head). */
 export function WorkspaceSettings({
@@ -207,7 +208,7 @@ function WorkspaceName({ workspace }: { readonly workspace: WorkspaceId }) {
 	const [editing, setEditing] = useState<string | undefined>(undefined);
 	const name = info?.name ?? "";
 	const title = (
-		<Heading className={styles.title} data-things-name="" level={2}>
+		<Heading className={titles.title} data-things-name="" level={2}>
 			{name}
 		</Heading>
 	);
@@ -215,7 +216,7 @@ function WorkspaceName({ workspace }: { readonly workspace: WorkspaceId }) {
 	if (editing === undefined)
 		return (
 			<button
-				className={styles.titleButton}
+				className={titles.titleButton}
 				data-things-rename-open=""
 				onClick={() => setEditing(name)}
 				type="button"
@@ -236,7 +237,7 @@ function WorkspaceName({ workspace }: { readonly workspace: WorkspaceId }) {
 			<Input
 				aria-label={name}
 				autoFocus
-				className={styles.titleInput}
+				className={titles.titleInput}
 				data-things-rename=""
 				disabled={action.pending}
 				onBlur={save}
