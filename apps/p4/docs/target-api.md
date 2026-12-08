@@ -3901,7 +3901,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   with), a row hands over to the app its levels from the rail's root down pick (the row itself
   if it is a place, else its levels; a session's own Opens with never read; the root is the top of the run naming the
   coding app, so no row above it changes the answer): a place opening with a board app links there, and so does every
-  row below it, the place drawing that app's icon labelled "Opens in <App>"; a view Opens with, or one naming an app no
+  row below it, each such row's link showing that app's icon small after the name, labelled "Opens in <App>" (the
+  name always shown, truncating first; a tap on the icon is the link's); a view Opens with, or one naming an app no
   plugin registers, passes; Back returns to the coding app. A row whose way up has a level not known yet (its
   `Workspace` held, or about to be, its Opens with not in) has no link until it is: one given before would name the
   wrong app. Active rows open through the view host, which follows the same rule.
