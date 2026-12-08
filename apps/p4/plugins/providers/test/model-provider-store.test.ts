@@ -505,7 +505,7 @@ describe("a new credential", () => {
 			const gate = t.mock.method(DatabaseSync.prototype, "exec", function (this: DatabaseSync, sql: string) {
 				exec.call(this, sql);
 				if (sql !== "COMMIT") return;
-				const bindings = s.w.rows("secrets").filter((row) => row.thing === provider);
+				const bindings = s.w.rows("secrets").filter((row) => row.thing === provider && row.committed === 1);
 				if (bindings.length !== 2 || (tokenOf(provider) === before) !== (stage === "new secret")) return;
 				gate.mock.restore();
 				caller.cancel(new Error("interrupted after commit"));

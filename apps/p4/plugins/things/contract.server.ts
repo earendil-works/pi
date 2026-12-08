@@ -260,12 +260,8 @@ export const SecretReserveResult = union([
 	obj({ kind: lit("changed") }),
 ]);
 
-/** Secret committed, the token already exists, or its reservation or owning Thing changed. */
-export const SecretCommitResult = union([
-	obj({ kind: lit("committed") }),
-	obj({ kind: lit("collision") }),
-	obj({ kind: lit("changed") }),
-]);
+/** Secret committed, or its reservation or owning Thing changed. */
+export const SecretCommitResult = union([obj({ kind: lit("committed") }), obj({ kind: lit("changed") })]);
 
 /** Named reads exposed through the private store and the Secrets integration facade. */
 const SECRET_QUERIES = {

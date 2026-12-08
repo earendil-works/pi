@@ -215,7 +215,11 @@ function encryptedValueCount(running: World): number {
 }
 
 function pendingSecretCount(running: World): number {
-	return running.rows("pending-secrets").length;
+	return running.rows("secrets").filter((row) => row.committed === 0).length;
+}
+
+function committedSecretCount(running: World): number {
+	return running.rows("secrets").filter((row) => row.committed === 1).length;
 }
 
 async function crashCopy(t: TestContext, running: World, name: string): Promise<string> {
@@ -631,7 +635,7 @@ describe("Secrets operations", () => {
 			await pause.started;
 			assert.equal(pendingSecretCount(running), 1);
 			assert.equal(encryptedValueCount(running), 0);
-			assert.equal(running.rows("secrets").length, 0);
+			assert.equal(committedSecretCount(running), 0);
 			const crashed = await crashCopy(t, running, "p4-secrets-before-ciphertext-");
 			pause.release();
 			await putting;
@@ -666,7 +670,7 @@ describe("Secrets operations", () => {
 			await entered.promise;
 			assert.equal(pendingSecretCount(running), 1);
 			assert.equal(encryptedValueCount(running), 1);
-			assert.equal(running.rows("secrets").length, 0);
+			assert.equal(committedSecretCount(running), 0);
 			const crashed = await crashCopy(t, running, "p4-secrets-before-commit-");
 			release.resolve();
 			await putting;
@@ -704,7 +708,7 @@ describe("Secrets operations", () => {
 			const database = new DatabaseSync(crashed);
 			try {
 				database.exec(`
-					DELETE FROM "p4.things.store:p4.things.pending-secrets";
+					DELETE FROM "p4.things.store:p4.things.secrets" WHERE committed = 0;
 					WITH RECURSIVE sequence(n) AS (
 						SELECT 1
 						UNION ALL SELECT n + 1 FROM sequence WHERE n < 51
@@ -948,7 +952,7 @@ describe("Secrets operations", () => {
 			"commit",
 			function (this: SecretRecordWrites, ...args: Parameters<typeof commit>) {
 				assert.equal(encryptedValueCount(running), 1, "Things commit started before the encrypted value committed");
-				assert.equal(running.rows("secrets").length, 0, "a Things row existed before the final commit");
+				assert.equal(committedSecretCount(running), 0, "a committed Things row existed before the final commit");
 				args[0].check(() => cancel.abort(aborted));
 				return commit.apply(this, args);
 			},

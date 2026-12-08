@@ -112,7 +112,6 @@ import {
 	Marks,
 	NOT_ARCHIVED,
 	opensWithOf,
-	PendingSecrets,
 	Places,
 	pathOf,
 	type Retired,
@@ -165,7 +164,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			workspaces: self.table(Workspaces),
 			places: self.table(Places),
 			secrets: self.table(Secrets),
-			pendingSecrets: self.table(PendingSecrets),
 			roles: self.table(Roles),
 			switches: self.table(Switches),
 			marks: self.table(Marks),
@@ -1017,13 +1015,13 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 		),
 		secrets: self.queries(
 			t.secrets,
-			{ map: (row) => row },
+			{ map: ({ token, thing }) => ({ token, thing }), reads: ["token", "thing"] },
 			{
 				one: ({ token, thing }: { token: string; thing: ThingId }) =>
-					query(Secrets).where((row) => and(eq(row.token, token), eq(row.thing, thing))),
+					query(Secrets).where((row) => and(eq(row.token, token), eq(row.thing, thing), eq(row.committed, true))),
 				ofThing: ({ thing }: { thing: ThingId }) =>
 					query(Secrets)
-						.where((row) => eq(row.thing, thing))
+						.where((row) => and(eq(row.committed, true), eq(row.thing, thing)))
 						.orderBy((row) => row.token, "asc"),
 			},
 		),

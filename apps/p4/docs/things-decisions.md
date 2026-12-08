@@ -2128,9 +2128,9 @@ builds it.
        fixed file vault and its active file custodian directly. There is no backend registry, and another implementing kind is not
        eligible for writes.
      - The file vault keeps one immutable encryption key. Secrets owns vault identity, key fingerprints and
-       authenticated ciphertext in its private Chord store; Things owns only the ordinary Thing and token.
-     - `put` persists pending Things metadata, writes provisional ciphertext, then promotes the exact
-       reservation while its ordinary Thing remains eligible. Before going live, Secrets settles pending writes and
+       authenticated ciphertext in its private Chord store; Things owns the ordinary Thing, token and committed flag.
+     - `put` reserves an uncommitted Things row, writes provisional ciphertext, then commits that row while its
+       ordinary Thing remains eligible. Before going live, Secrets settles pending writes and
        removes encrypted rows with no committed Things record.
      - Future custody is a single active-vault migration problem, not workspace routing. Key transfer, re-encryption,
        recovery and retirement are deferred to [ERNDL-1521 Pluggable secret vaults: one active vault, key transfer and

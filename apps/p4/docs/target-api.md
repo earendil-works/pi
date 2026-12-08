@@ -3131,15 +3131,14 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   `p4.secrets.key-missing` and `p4.secrets.vault-failed`. Each carries translated
   person-facing `MessageData`; filesystem, custodian, Provider, key-fingerprint, ciphertext, path, payload and
   internal-storage diagnostics do not cross the public Secrets API.
-- **Split storage:** `p4.things.secrets` keeps only the server-only `token` and the ordinary `thing`.
+- **Split storage:** `p4.things.secrets` keeps the server-only `token`, the ordinary `thing` and a `committed` flag.
   Secrets' private `p4.secrets.encrypted-values` table keeps the same association plus vault, nonce, ciphertext and tag.
   AES-256-GCM authenticates the token, thing and vault. The persisted `p4.secrets.vault-custody` document records the
   active vault id and its expected key fingerprint before the vault Thing commits; a retried make keeps that custody.
-- **A recoverable write:** `put` first reserves exact pending Things metadata, then
-  encrypts and inserts the provisional value, then atomically promotes that reservation to
-  `p4.things.secrets` while the ordinary thing is still live or still making (a thing's `making` is always written
-  down as a `p4.things.making` job, so a make that doesn't stand retires what it wrote). The promotion is the
-  successful write's linearization point. Before a Secrets object goes live, it removes pending writes and their exact
+- **A recoverable write:** `put` first reserves a row in `p4.things.secrets` with `committed: false`, then
+  encrypts and inserts the provisional value, then atomically sets `committed: true` while the ordinary thing is
+  still live or still making (a thing's `making` is written down as a `p4.things.making` job, so a make that doesn't
+  stand retires what it wrote). The promotion is the successful write's linearization point. Before a Secrets object goes live, it removes pending writes and their exact
   provisional ciphertext and sweeps encrypted rows with no committed Things record. Chord seals any previous Secrets
   attempt before this cleanup.
 - **Gone with the thing:** `p4.things.retire` runs the kind's idempotent `deleted` hook and
@@ -4948,8 +4947,7 @@ named):
 | `p4.things.places` (replaces `p4.things.links`) | `thing` | a thing's one place (linking is dropped: one row per thing): `workspace`, `kind`; by workspace (the things living there), by `workspace` and `kind` (`by_kind`: one thing per workspace of a kind one per place, an `override` or a `onePerPlace` kind, checked by key at make and move); `archivedAt` |
 | `p4.things.requests` | `request` | workspace, kind (or interface), `why`, the asker, the derived reply address, a server request's plugin and key (unique while open), the `RequestOutcome` and whether it was delivered (section 13) |
 | `p4.things.invites` | `invite` | an invite link (section 10): its secret's hash, workspace, `target` (a thing, or none: the workspace), `role` (a rung), `note`, expiry, `uses` and `used` (a count, or unlimited), the group it joins, its maker (`by`, a person's or an agent's kept for the recheck, or an automated source's), and the new person a one-use link made whose sign-in isn't issued yet (`redeemedBy`); by expiry (the sweep), by maker, by workspace, by group (each a cleanup) |
-| `p4.things.secrets` | `token` | the owning ordinary thing; section 15 |
-| `p4.things.pending-secrets` | `token` | one provisional write's thing; promoted exactly to `p4.things.secrets` or recovered at Secrets startup |
+| `p4.things.secrets` | `token` | the owning ordinary thing and whether the reservation is committed; indexed by committed state and thing (section 15) |
 | `p4.things.preferences` | `person`, `key` | the value (JSON) and the preference version it was written at (section 16) |
 | `p4.things.home` | `mark` | the install's default app, one row (`home`): `app`, its id (section 21, "Home"; `DefaultApp`) |
 
