@@ -49,6 +49,7 @@ import { type LocateAnswer, NOT_ASKED } from "./locate.ts";
 import { messages } from "./messages.ts";
 import { openTool } from "./open-tool.ts";
 import { thingsPlugin } from "./plugin.ts";
+import { renameTool } from "./rename-tool.ts";
 import { Workspace } from "./workspace.ts";
 
 /** The extension's namespace: the `Workspace` contract's agent form. */
@@ -107,13 +108,14 @@ export function serveAgentTools(host: FacetHost<P4Principal>): void {
 				namespace: {
 					name: WORKSPACE_TOOLS,
 					description:
-						"What you can reach: things here and from above, and the workspaces you have a role in; and " +
-						"showing a thing to the person you work for.",
+						"What you can reach: things here and from above, and the workspaces you have a role in; " +
+						"showing a thing to the person you work for; renaming the session, a place or a thing.",
 				},
 				tools: [
 					things(sessionWorkspace(runtime.value.session)),
 					workspaces(),
 					openTool(sessionWorkspace(runtime.value.session)),
+					renameTool(sessionWorkspace(runtime.value.session)),
 				],
 				// Silent until the session's path has come (the worker's first moments): never a render error.
 				sections: [

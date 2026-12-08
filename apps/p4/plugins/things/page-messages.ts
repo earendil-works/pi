@@ -284,6 +284,10 @@ export const page = thingsPlugin.messages(
 			cardShown: "shown",
 			cardShowedSomething: "Showed something",
 			cardOpen: "Open",
+			// The agents' `rename` tool's card (`rename-card.ts`).
+			cardRenamed: "Renamed to",
+			cardRenaming: "Renaming to",
+			cardRenamedTimes: (count: number) => (count === 1 ? "Renamed once" : `Renamed ${count} times`),
 		},
 	},
 	"page",

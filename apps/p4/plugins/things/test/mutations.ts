@@ -2560,6 +2560,31 @@ const OPEN: readonly Mutation[] = [
 	},
 ];
 
+/** The agents' `rename` (ERNDL-1314): the Rename tick, a thing living at the place, the stand-in naming yielding. */
+const RENAME: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1314: rename needs the Rename tick at the place",
+		file: `${T}/rename-tool.ts`,
+		find: "\tif (rename === undefined) throw mayNotRename(at);\n",
+		replace: "",
+		tests: [`${T}/test/rename-tool.test.ts`],
+	},
+	{
+		rule: "ERNDL-1314: rename renames only a thing living at the place, reachable",
+		file: `${T}/rename-tool.ts`,
+		find: "\tawait livingThere(at, thing, ctx);\n",
+		replace: "",
+		tests: [`${T}/test/rename-tool.test.ts`],
+	},
+	{
+		rule: "ERNDL-1314: the first-message naming keeps a name an agent gave first",
+		file: "plugins/sessions/first-message-name.ts",
+		find: "if (ref.info.value.name === row.standIn) await",
+		replace: "await",
+		tests: [`${T}/test/rename-tool.test.ts`],
+	},
+];
+
 const AGENT_TOOLS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: workspaces orders its rows by path, a parent before its children",
@@ -5224,6 +5249,7 @@ const MUTATIONS: readonly Mutation[] = [
 	...AGENT_MAKE,
 	...AGENT_TOOLS,
 	...OPEN,
+	...RENAME,
 	{
 		rule: "ERNDL-1593: a workspace kind's making gets the make's own name",
 		file: `${T}/make.ts`,
