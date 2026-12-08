@@ -79,7 +79,14 @@ export function LocationPickerView({ workspace, value, onChange, empty, look }: 
 			</>
 		);
 	return (
-		<Popover.Root {...popup}>
+		<Popover.Root
+			// A row the choices replace at its own press (Browse…, a folder) is gone from the page when Base UI looks:
+			// that press is inside, not outside.
+			onOpenChange={(open, details) => {
+				if (open || !pressedReplaced(details)) popup.onOpenChange(open);
+			}}
+			open={popup.open}
+		>
 			<Popover.Trigger render={trigger} />
 			<Popover.Portal>
 				<Popover.Positioner
@@ -103,6 +110,14 @@ export function StartLocationPill(props: {
 	readonly onChange: (location: Location | null) => void;
 }) {
 	return <LocationPickerView {...props} look="pill" />;
+}
+
+/** Whether a close is a press "outside" on an element no longer in the page (see its caller). */
+function pressedReplaced(details: { readonly reason: string; readonly event: Event }): boolean {
+	// A DOM event's target: a trust boundary of the browser's.
+	return (
+		details.reason === "outside-press" && details.event.target instanceof Node && !details.event.target.isConnected
+	);
 }
 
 /** The picker's sheet on a phone. */
