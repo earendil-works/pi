@@ -118,6 +118,12 @@ sealed partial class PiApp : IDisposable
 	/// </summary>
 	public static PiApp Attach(Process process, string folder) => new(() => Application.Attach(process), folder, null);
 
+	/// <summary>
+	/// The installed package's app <paramref name="aumid"/>, launched as Start launches it (in its own environment, not
+	/// the test's: its WebView2 data is the app's own); its window found.
+	/// </summary>
+	public static PiApp LaunchPackaged(string aumid) => new(() => Application.LaunchStoreApp(aumid), null, null);
+
 	/// <summary>How the app at <c>PI_APP</c> starts with WebView2's user data in <paramref name="folder"/>.</summary>
 	public static ProcessStartInfo StartInfo(string folder)
 	{

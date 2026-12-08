@@ -13,10 +13,18 @@
 #                               (exit 2 then)
 #   tools/vm build              sync, stop the app, build it (Debug, for the VM's architecture)
 #   tools/vm ui-test [filter]   build, then the UI tests (Pi.UITests) in the desktop session; they take the screen
+#                               (all but the package's: category Package)
 #   tools/vm run                start the app in the desktop session, with WebView2's DevTools on 9222
 #   tools/vm dev                build + run
 #   tools/vm stop               stop the app (the Debug build)
 #   tools/vm publish [rid]      Release, Native AOT, to C:\dev\p4-windows-publish\<rid> (setup --native-aot)
+#   tools/vm package [version]  publish x64 and ARM64, pack them into a bundle (Package/pack.ps1) signed with the VM's
+#                               test certificate (made and trusted in the VM at the first run), in
+#                               C:\dev\p4-windows-package, and install it in the desktop session, for checking what
+#                               needs package identity; the version (YYYY.MMDD.HHMM.0) is HEAD's commit's UTC minute, or
+#                               now's when the app's files differ from HEAD's
+#   tools/vm package-test       package, then the package's tests (Pi.UITests, category Package), which install the
+#                               bundle and remove it at their end
 #   tools/vm measure [rid] [n]  publish, then size, and on the stand-in's page and on a blank page (tools/blank.html)
 #                               time to the page shown and settled memory of the published app (n launches after a
 #                               first, default 5; tools/measure.ps1); it takes the screen for some minutes
@@ -29,10 +37,10 @@
 #   tools/vm ssh                interactive shell in the VM
 #
 # The VM's checkout and published app are shared by every session on this Mac: a command that syncs, stops or traces the
-# Debug build's Pi holds a lock from then to its end, a publish and a measure from before their sync to their last
-# write, and `ui-test` hands it to its tests, which hold it until they end, also when the command was cut off; one that
-# finds it held by another refuses (the error names the lock's file, to remove by hand when its holder was killed
-# outright).
+# Debug build's Pi holds a lock from then to its end, a publish, a package and a measure from before their sync to their
+# last write, and `ui-test` and `package-test` hand it to their tests, which hold it until they end, also when the
+# command was cut off; one that finds it held by another refuses (the error names the lock's file, to remove by hand
+# when its holder was killed outright).
 #
 # Settings: PI_WIN_TARGET; PI_WIN_STATE (SSH key and known hosts, default ~/.config/pi-windows);
 # PI_WIN_QEMU_DIR (default ~/Developer/VMs/win11), PI_WIN_QEMU_USER (default: your user name on the Mac);
@@ -54,6 +62,7 @@ REMOTE='C:\dev\p4-windows'
 FIXTURE=$APP/../p4/plugins/host-bridge/spec/fixture
 REMOTE_FIXTURE='C:\dev\p4\plugins\host-bridge\spec\fixture'
 PUBLISH='C:\dev\p4-windows-publish'
+PACKAGE='C:\dev\p4-windows-package'
 DEVTOOLS_PORT=9222
 
 # ——— Targets: where the VM is, how to reach it, how to see its screen ———
@@ -312,25 +321,29 @@ C:\\Tools\\desktop-run.ps1 -Exe \$exe -Env 'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENT
 Start-Sleep 2; Get-Process Pi | Select-Object Id, SessionId | Format-Table -AutoSize | Out-String"
 }
 
-# The UI tests launch the app themselves (PI_APP), in the desktop session, where windows and input exist.
-# The lock is handed to the tests: from the call that queues them on, this command no longer releases it (its trap is
-# disarmed before that call), and the tests release it at their own end (tools/ui-test.ps1). The handoff is taken only
-# from this run's own lock; a call cut off on the way leaves the lock held, to remove by hand.
+# The UI tests launch the app themselves (PI_APP), in the desktop session, where windows and input exist; the package's
+# tests are package-test's.
 ui_test() {
 	build
+	run_ui_tests "TestCategory!=Package${1:+&($1)}" "'PI_APP=' + $EXE"
+}
+
+# Builds the UI tests and runs those the filter $1 selects in the desktop session, with the environment $2 (a PowerShell
+# expression of desktop-run.ps1's -Env, after $ARCH). The lock is handed to the tests: from the call that queues them
+# on, this command no longer releases it (its trap is disarmed before that call), and the tests release it at their own
+# end (tools/ui-test.ps1). The handoff is taken only from this run's own lock; a call cut off on the way leaves the lock
+# held, to remove by hand.
+run_ui_tests() {
 	ps "Set-Location '$REMOTE'; $ARCH
 & '$DOTNET' build Pi.UITests\\Pi.UITests.csproj -c Debug -p:Platform=\$platform -v:minimal -nologo
 if (\$LASTEXITCODE) { exit \$LASTEXITCODE }"
 	trap - EXIT
 	ps "Set-Location '$REMOTE'; $ARCH
-if ((Get-Content '$LOCK' -ErrorAction SilentlyContinue) -ne '$LOCK_ID') { Write-Error 'ui-test: the lock is no longer this run''s' }
+if ((Get-Content '$LOCK' -ErrorAction SilentlyContinue) -ne '$LOCK_ID') { Write-Error '$cmd: the lock is no longer this run''s' }
 Set-Content -NoNewline -Path '$LOCK' -Value '$LOCK_ID-tests'
-\$exe = $EXE
-\$filter = '${1:-}'
-\$arguments = 'test Pi.UITests\\Pi.UITests.csproj --no-build -p:Platform=' + \$platform + ' -v:minimal -nologo --logger console;verbosity=normal'
-if (\$filter) { \$arguments += ' --filter ' + \$filter }
+\$arguments = 'test Pi.UITests\\Pi.UITests.csproj --no-build -p:Platform=' + \$platform + ' -v:minimal -nologo --logger console;verbosity=normal --filter $1'
 \$run = '-NoProfile -ExecutionPolicy Bypass -File \"$REMOTE\\tools\\ui-test.ps1\" -DotNet \"$DOTNET\" -Lock \"$LOCK\" -LockId $LOCK_ID-tests -Arguments \"' + \$arguments + '\"'
-C:\\Tools\\desktop-run.ps1 -Exe powershell.exe -Arguments \$run -WorkingDirectory '$REMOTE' -Env ('PI_APP=' + \$exe) -Wait -TimeoutSec 900
+C:\\Tools\\desktop-run.ps1 -Exe powershell.exe -Arguments \$run -WorkingDirectory '$REMOTE' -Env ($2) -Wait -TimeoutSec 900
 exit \$LASTEXITCODE"
 }
 
@@ -404,6 +417,11 @@ unlock() {
 publish() {
 	check_rid "${1:-}"
 	sync
+	publish_synced "${1:-}"
+}
+
+# publish, the sources synced already.
+publish_synced() {
 	ps "Set-Location '$REMOTE'; $ARCH
 if ('${1:-}') { \$rid = '${1:-}' }
 \$target = if (\$rid -eq 'win-arm64') { 'ARM64' } else { 'x64' }
@@ -412,6 +430,67 @@ Get-Process Pi -ErrorAction SilentlyContinue | Where-Object { \$_.Path -eq (Join
 Remove-Item -Recurse -Force \$folder -ErrorAction SilentlyContinue
 & '$DOTNET' publish Pi\\Pi.csproj -c Release -r \$rid -p:Platform=\$target -o ('$PUBLISH\\' + \$rid) -v:minimal -nologo
 if (\$LASTEXITCODE) { exit \$LASTEXITCODE }"
+}
+
+# The test certificate's subject, a stand-in for Earendil Inc.'s (ERNDL-1327), trusted in this VM only. Its CN is the
+# real one's: App Installer names the publisher by the signer's CN, not by the manifest's PublisherDisplayName
+# (measured). Its O tells it apart: the subject is part of the package's identity, so a test package never updates a
+# real one, nor the other way.
+TEST_SUBJECT='CN=Earendil Inc., O=Earendil Inc. (test signing), C=US'
+
+# The VM's test certificate in the SSH user's store (the desktop user's: one account), made the first time (or once
+# the last expired) and trusted by the machine for packages (Trusted People; the SSH session is an administrator's),
+# as Microsoft's signing guide makes one (code signing, no CA): a PowerShell statement leaving it in $cert.
+TEST_CERTIFICATE="\$cert = @(Get-ChildItem Cert:\\CurrentUser\\My | Where-Object { \$_.Subject -eq '$TEST_SUBJECT' -and \$_.NotAfter -gt (Get-Date).AddDays(1) })[0]
+if (-not \$cert) {
+	\$cert = New-SelfSignedCertificate -Type Custom -KeyUsage DigitalSignature -Subject '$TEST_SUBJECT' -FriendlyName 'Pi test packages' -CertStoreLocation Cert:\\CurrentUser\\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+}
+if (-not (Test-Path ('Cert:\\LocalMachine\\TrustedPeople\\' + \$cert.Thumbprint))) {
+	\$cer = Join-Path \$env:TEMP ('pi-test-' + \$cert.Thumbprint + '.cer')
+	Export-Certificate -Cert \$cert -FilePath \$cer | Out-Null
+	Import-Certificate -FilePath \$cer -CertStoreLocation Cert:\\LocalMachine\\TrustedPeople | Out-Null
+	Remove-Item \$cer
+}"
+
+# The package's version, YYYY.MMDD.HHMM.0 (ERNDL-1219): HEAD's commit's UTC minute, as a CI build takes it, or now's
+# when the app's files (or the fixture's the build takes) differ from HEAD's, so that a package of edits is newer.
+# MSIX's parts are numbers: no leading zeros (09:05 on 8 January is 2026.108.905.0).
+package_version() {
+	local stamp year month day hour minute
+	if git -C "$APP" diff --quiet HEAD -- . "$FIXTURE" &&
+		[ -z "$(git -C "$APP" ls-files --others --exclude-standard -- . "$FIXTURE")" ]; then
+		stamp=$(TZ=UTC git -C "$APP" log -1 --format=%cd --date=format-local:'%Y %m %d %H %M')
+	else
+		stamp=$(date -u '+%Y %m %d %H %M')
+	fi
+	read -r year month day hour minute <<<"$stamp"
+	echo "$year.$((10#$month$day)).$((10#$hour$minute)).0"
+}
+
+# Publishes both architectures and packs them into the bundle $PACKAGE\Pi_<version>.msixbundle, signed with the VM's
+# test certificate; leaves BUNDLE naming it. Run while this run holds the lock.
+package() {
+	local version=${1:-}
+	if [ -z "$version" ]; then
+		version=$(package_version)
+	elif ! [[ $version =~ ^[0-9]+(\.[0-9]+){3}$ ]]; then
+		echo "package: a version is four numbers, YYYY.MMDD.HHMM.0" >&2
+		exit 2
+	fi
+	echo "== version $version"
+	sync
+	publish_synced win-arm64
+	publish_synced win-x64
+	BUNDLE="$PACKAGE\\Pi_$version.msixbundle"
+	ps "$TEST_CERTIFICATE
+& '$REMOTE\\Package\\pack.ps1' -Publish '$PUBLISH\\win-arm64', '$PUBLISH\\win-x64' -Version '$version' -Publisher \$cert.Subject -Out '$PACKAGE'
+& '$REMOTE\\Package\\sign.ps1' -Bundle '$BUNDLE' -Thumbprint \$cert.Thumbprint"
+}
+
+# Installs the bundle in the desktop session, as the person would (tools/install-package.ps1).
+install_package() {
+	ps "C:\\Tools\\desktop-run.ps1 -Exe powershell.exe -Arguments '-NoProfile -ExecutionPolicy Bypass -File $REMOTE\\tools\\install-package.ps1 -Bundle $BUNDLE' -Wait -TimeoutSec 600
+exit \$LASTEXITCODE"
 }
 
 # Size, start and memory of the published app (Release, Native AOT), on the stand-in's page and on a blank page that
@@ -529,7 +608,7 @@ tunnel_up() {
 cmd=${1:-}
 shift || true
 case "$cmd" in
-	""|help|-h|--help) sed -n '2,44p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	""|help|-h|--help) sed -n '2,52p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	format) [ $# -eq 0 ] || [ "$*" = "--check" ] || { echo "usage: tools/vm format [--check]" >&2; exit 2; } ;;
 esac
 resolve_target
@@ -545,6 +624,8 @@ case "$cmd" in
 	dev) build; run ;;
 	stop) stop ;;
 	publish) check_rid "${1:-}"; lock publish; publish "${1:-}"; unlock ;;
+	package) lock package; package "${1:-}"; install_package; unlock ;;
+	package-test) lock package-test; package; run_ui_tests "TestCategory=Package" "'PI_BUNDLE=$BUNDLE'" ;;
 	measure) measure "${1:-}" "${2:-}" ;;
 	shot) shot "${1:-}" ;;
 	page-shot) tunnel; node "$HERE/cdp.mjs" "$DEVTOOLS_MAC" screenshot "${1:-/tmp/win11-page.png}" ;;
