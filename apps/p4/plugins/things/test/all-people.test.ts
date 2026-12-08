@@ -120,6 +120,8 @@ describe("every person in the Pi", () => {
 		await store.setRole({ workspace: family, thing: plan, party, role: "viewer", source: BY, by: BY }, context);
 		await store.setRole({ workspace: pi, party, role: "none", source: BY, by: BY }, context);
 		await store.setRole({ workspace: gone, party, role: "admin", source: BY, by: BY }, context);
+		const away = await store.make({ kind: Board.name, name: "Away", workspace: gone, input: {}, by: BY }, context);
+		await store.setRole({ workspace: gone, thing: away, party, role: "editor", source: BY, by: BY }, context);
 		await store.setArchived({ parent: pi, workspace: gone, archived: true }, context);
 		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" } }, context);
 		await store.addToGroup({ group: kids, person: leo.person, source: BY }, context);
@@ -136,7 +138,7 @@ describe("every person in the Pi", () => {
 					[family, "Family", "Plan", "viewer"],
 					[pi, "Pi", null, "none"],
 				].sort((a, b) => String(a).localeCompare(String(b))),
-				"an archived place's row is left out",
+				"an archived place's rows are left out, a thing's there too",
 			);
 			assert.deepEqual(row.groups, [{ group: kids, name: "Kids", managedBy: { kind: "people" } }]);
 			assert.equal(rowOf(ref, owner.person)?.owner, true);

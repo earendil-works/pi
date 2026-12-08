@@ -1559,7 +1559,11 @@ describe("a link's people", () => {
 						.find((row) => row.invite === invite)!
 						.people.map(({ name, goes }) => [name, goes]),
 				);
-			assert.deepEqual(people(), { Mia: true, Bo: true, Ann: false });
+			assert.deepEqual(
+				people(),
+				{ Mia: true, Bo: true, Ann: false },
+				"its rows' people and those it made, each with goes",
+			);
 			await role(other, { kind: "person", person: mia }, "viewer");
 			await until(held.ref.list, () => people().Mia === false, within("Mia kept by a role elsewhere", ctx));
 		});
