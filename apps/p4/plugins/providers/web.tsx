@@ -4,15 +4,7 @@
 // app's Model providers settings section, and its texts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import {
-	CodingSettings,
-	Components,
-	componentOf,
-	interfaceHeading,
-	KeyIcon,
-	pluginTitle,
-	thingPage,
-} from "@earendil-works/p4/v1/web";
+import { Components, componentOf, interfaceHeading, KeyIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
 import { BUILT_IN_MODEL_PROVIDERS, flowOf, ModelProviderV1 } from "./contract.ts";
 import { ModelPicker } from "./contract.web.ts";
 import { BUILT_IN_PROVIDERS } from "./kinds.ts";
@@ -38,16 +30,5 @@ export default defineFacet((_host, self) => {
 		});
 	}
 	self.contribute(Components, [componentOf(ModelPicker, ModelPickerView)]);
-	self.contribute(CodingSettings, [
-		{
-			id: providersPlugin.id("providers"),
-			title: messages.message("modelProviders"),
-			description: messages.message("providersLine"),
-			order: 30,
-			levels: ["root", "place"],
-			type: "kind",
-			kind: ModelProviderV1,
-		},
-	]);
 	self.contribute(Translations, messages.translations);
 });

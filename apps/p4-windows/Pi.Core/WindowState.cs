@@ -2,7 +2,7 @@
 // window as it is (`WindowMachine`: its state and the three fields recovery reads) and an event to the next and its
 // effects. The table is ERNDL-1474's "The window's states (macOS and Windows apps)" with ERNDL-1185's "Recovery" rows,
 // shared with the macOS app: the same states, events, effects and debug strings. Both run as
-// `apps/p4/plugins/host-bridge/test/fixture/reference-window.ts`, whose traces (`conformance.json`, `windowTraces`)
+// `apps/p4/plugins/host-bridge/spec/reference-window.ts`, whose traces (`conformance.json`, `windowTraces`)
 // this table passes (ConformanceTests; the app's `Said` only where the bridge speaks, as the model does). The window's
 // model (PageModel) feeds it what happens (WebView2's navigations, processes and scripts, the channel, the sign-in's
 // scripts, the page's bridge, the person's Reload, Sign in and Show anyway) and runs the effects it returns; how it

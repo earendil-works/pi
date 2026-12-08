@@ -1,0 +1,265 @@
+// Tests of the build memo for test harnesses (ERNDL-1586, `src/node/surfaces/build-memo.ts`): a base bundle kept for
+// the life of the process by its request, under the harness's contract that the memo's directories do not change
+// meanwhile:
+// - what it keeps: one build for repeated lookups; an entry outside its directories built every time, one under a
+//   directory whose name begins with two dots kept and guarded; a base bundle's type whichever build made it; each
+//   part of the request (prefix, platform, conditions, tsconfig) kept apart;
+// - the contract: an edit to an input during the process is not seen (the kept base comes back, by design), and
+//   `changedInputs` names the edited file (a gone one too; nothing under node_modules; nothing when nothing changed);
+// - builds under way: one build for concurrent lookups, one for the joiners of a rejected build, failures never kept,
+//   a joiner's wait ended by its own context while the owner's build is kept;
+// - retention: a dropped memo is collected with its kept bases.
+
+import { createHash } from "node:crypto";
+import { readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
+import { BuildMemo, type BundleRequest } from "../../../src/node/surfaces/build-memo.ts";
+import { type BaseBundle, buildBase } from "../../../src/node/surfaces/bundle.ts";
+import { WEB_PREFIX } from "../../../src/node/surfaces/index.ts";
+import { expectCollected } from "../../support.ts";
+import { tempRoot, writeFiles } from "../plugins/support.ts";
+
+/** A base bundle of `files`' texts as they are now, each recorded as an input it read: a build without esbuild. */
+async function readingBuild(...files: string[]): Promise<BaseBundle> {
+	const texts: string[] = [];
+	const inputs = new Map<string, string>();
+	for (const file of files) {
+		const text = await readFile(file, "utf8");
+		texts.push(text);
+		inputs.set(file, createHash("sha256").update(text).digest("hex"));
+	}
+	const script = texts.join("\n");
+	return {
+		hash: createHash("sha256").update(script).digest("hex"),
+		script,
+		style: undefined,
+		files: new Map(),
+		inputs,
+	};
+}
+
+/** A request for the entry `entry`. */
+const requestOf = (entry: string): BundleRequest => ({
+	entry,
+	platform: "browser",
+	prefix: WEB_PREFIX,
+	resolution: { conditions: [] },
+});
+
+/**
+ * A memo over a new root holding `files`, its `page.ts` the entry, and a lookup that counts its builds, each of which
+ * reads `page.ts` and the files `reads` names.
+ */
+async function memoOver(files: Readonly<Record<string, string>>, reads: readonly string[] = []) {
+	const root = await tempRoot();
+	await writeFiles(root, files);
+	const memo = new BuildMemo({ under: [root] });
+	const request = requestOf(join(root, "page.ts"));
+	let builds = 0;
+	const build = () => {
+		builds++;
+		return readingBuild(request.entry, ...reads.map((file) => join(root, file)));
+	};
+	const base = (asked: BundleRequest = request) => memo.base(asked, build, context);
+	return { root, memo, request, base, build, builds: () => builds };
+}
+
+describe("what the memo keeps", () => {
+	it("keeps a base for its request: repeated lookups build once", async () => {
+		const t = await memoOver({ "page.ts": "one" });
+		const first = await t.base();
+		expect(await t.base()).toBe(first);
+		expect(await t.base()).toBe(first);
+		expect(t.builds()).toBe(1);
+	});
+
+	it("builds an entry outside its directories every time", async () => {
+		const [root, elsewhere] = [await tempRoot(), await tempRoot()];
+		await writeFile(join(root, "page.ts"), "x");
+		const memo = new BuildMemo({ under: [elsewhere] });
+		let builds = 0;
+		const build = () => {
+			builds++;
+			return readingBuild(join(root, "page.ts"));
+		};
+		await memo.base(requestOf(join(root, "page.ts")), build, context);
+		await memo.base(requestOf(join(root, "page.ts")), build, context);
+		expect(builds).toBe(2);
+	});
+
+	it("keeps an entry under a directory whose name begins with two dots (a name, not a `..` component)", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, { "..generated/page.ts": "one" });
+		const memo = new BuildMemo({ under: [root] });
+		const entry = join(root, "..generated", "page.ts");
+		let builds = 0;
+		const build = () => {
+			builds++;
+			return readingBuild(entry);
+		};
+		const first = await memo.base(requestOf(entry), build, context);
+		expect(await memo.base(requestOf(entry), build, context)).toBe(first);
+		expect(builds).toBe(1);
+		await writeFile(entry, "two");
+		expect(memo.changedInputs()).toEqual([entry]);
+	});
+
+	it("types a lookup's result as a base bundle, whichever caller's build made it", () => {
+		expectTypeOf<BuildMemo["base"]>().returns.toEqualTypeOf<Promise<BaseBundle>>();
+		expectTypeOf<BuildMemo["base"]>().parameter(1).toEqualTypeOf<() => Promise<BaseBundle>>();
+	});
+
+	it("keeps each prefix, platform, set of conditions and tsconfig apart", async () => {
+		const t = await memoOver({ "page.ts": "one" });
+		const requests: BundleRequest[] = [
+			t.request,
+			{ ...t.request, prefix: "/elsewhere/" },
+			{ ...t.request, platform: "sandbox" },
+			{ ...t.request, resolution: { conditions: ["special"] } },
+			{ ...t.request, resolution: { conditions: [], tsconfig: join(t.root, "tsconfig.json") } },
+		];
+		for (const request of requests) await t.base(request);
+		for (const request of requests) await t.base(request);
+		expect(t.builds()).toBe(requests.length);
+	});
+});
+
+describe("the contract: the memo's directories do not change during the process", () => {
+	it("serves the kept base after an input's edit, by design; changedInputs names the file", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, {
+			"page.ts": 'import { v } from "./v.ts"; console.log(v);',
+			"v.ts": 'export const v = "one";',
+		});
+		const memo = new BuildMemo({ under: [root] });
+		const request = requestOf(join(root, "page.ts"));
+		const fresh = () => buildBase(request.entry, request.platform, request.prefix, request.resolution, context);
+		const kept = await memo.base(request, fresh, context);
+		expect(memo.changedInputs()).toEqual([]);
+		await writeFile(join(root, "v.ts"), 'export const v = "two";');
+		expect((await fresh()).hash).not.toBe(kept.hash);
+		expect(await memo.base(request, fresh, context)).toBe(kept);
+		expect(memo.changedInputs()).toEqual([join(root, "v.ts")]);
+	});
+
+	it("names a gone input as changed", async () => {
+		const t = await memoOver({ "page.ts": "one", "v.ts": "v" }, ["v.ts"]);
+		await t.base();
+		await rm(join(t.root, "v.ts"));
+		expect(t.memo.changedInputs()).toEqual([join(t.root, "v.ts")]);
+	});
+
+	it("names no input under node_modules (packages change by an install, not an edit)", async () => {
+		const t = await memoOver({ "page.ts": "one", "node_modules/dep/index.js": "old" }, ["node_modules/dep/index.js"]);
+		await t.base();
+		await writeFile(join(t.root, "node_modules", "dep", "index.js"), "new");
+		expect(t.memo.changedInputs()).toEqual([]);
+	});
+
+	it("names nothing of a build under way or one that failed", async () => {
+		const t = await memoOver({ "page.ts": "one" });
+		await expect(t.memo.base(t.request, async () => Promise.reject(new Error("failed")), context)).rejects.toThrow(
+			"failed",
+		);
+		const read = Promise.withResolvers<void>();
+		const finish = Promise.withResolvers<void>();
+		const building = t.memo.base(
+			t.request,
+			async () => {
+				const built = await t.build();
+				read.resolve();
+				await finish.promise;
+				return built;
+			},
+			context,
+		);
+		await read.promise;
+		await writeFile(join(t.root, "page.ts"), "two");
+		expect(t.memo.changedInputs()).toEqual([]);
+		finish.resolve();
+		await building;
+		expect(t.memo.changedInputs()).toEqual([join(t.root, "page.ts")]);
+	});
+});
+
+describe("builds under way", () => {
+	it("runs one build for three concurrent lookups", async () => {
+		const t = await memoOver({ "page.ts": "one" });
+		const results = await Promise.all([t.base(), t.base(), t.base()]);
+		expect(t.builds()).toBe(1);
+		for (const result of results) expect(result).toBe(results[0]);
+	});
+
+	it("runs one build for the joiners of a build that rejected (its owner's context ended)", async () => {
+		const t = await memoOver({ "page.ts": "one" });
+		const owner = t.memo.base(
+			t.request,
+			async () => {
+				throw new Error("the owner's context ended");
+			},
+			context,
+		);
+		const joiners = [t.base(), t.base(), t.base()];
+		await expect(owner).rejects.toThrow("the owner's context ended");
+		const results = await Promise.all(joiners);
+		expect(t.builds()).toBe(1);
+		for (const result of results) expect(result).toBe(results[0]);
+	});
+
+	it("keeps no base whose build rejected", async () => {
+		const t = await memoOver({ "page.ts": "one" });
+		let builds = 0;
+		const failing = async () => {
+			builds++;
+			throw new Error("broken");
+		};
+		await expect(t.memo.base(t.request, failing, context)).rejects.toThrow("broken");
+		await expect(t.memo.base(t.request, failing, context)).rejects.toThrow("broken");
+		expect(builds).toBe(2);
+		await t.base();
+		expect(t.builds()).toBe(1);
+	});
+
+	it("ends a joiner's wait with its own context; the owner's build goes on and is kept", async () => {
+		const t = await memoOver({ "page.ts": "one" });
+		const started = Promise.withResolvers<void>();
+		const finish = Promise.withResolvers<void>();
+		const owner = t.memo.base(
+			t.request,
+			async () => {
+				started.resolve();
+				await finish.promise;
+				return t.build();
+			},
+			context,
+		);
+		await started.promise;
+		const ended = new AbortController();
+		const joiner = t.memo.base(t.request, t.build, withAbortSignal(ended.signal, context));
+		ended.abort(new Error("the joiner closed"));
+		await expect(joiner).rejects.toThrow();
+		finish.resolve();
+		expect(await t.base()).toBe(await owner);
+		expect(t.builds()).toBe(1);
+	});
+});
+
+describe("retention", () => {
+	it("collects a dropped memo with its kept bases", async () => {
+		const root = await tempRoot();
+		await writeFile(join(root, "page.ts"), "x");
+		/** A memo holding one kept base, known only by weak references. */
+		const kept = async () => {
+			const memo = new BuildMemo({ under: [root] });
+			const built = await memo.base(
+				requestOf(join(root, "page.ts")),
+				() => readingBuild(join(root, "page.ts")),
+				context,
+			);
+			return [new WeakRef(memo), new WeakRef(built)];
+		};
+		await expectCollected(...(await kept()));
+	});
+});

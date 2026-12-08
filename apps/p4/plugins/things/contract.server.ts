@@ -85,7 +85,7 @@ import type { RolePlacesSource } from "./role-places.ts";
 import { Role, Rung } from "./rungs.ts";
 import type { Selection } from "./selection-spec.ts";
 import { StarterThing, type WorkspaceKindInfo } from "./workspace.ts";
-import type { Attachment, ChildrenSource, DescendantsSource, GroupAttachment, ViewSource } from "./world.ts";
+import type { Attachment, ChildrenSource, GroupAttachment, ViewSource } from "./world.ts";
 import type { Ref } from "./world-view.ts";
 import type { ViewHold } from "./world-views.ts";
 
@@ -839,16 +839,6 @@ export type AccessHandle = {
 	 */
 	children(
 		source: ChildrenSource,
-		observer: OrderedValueObserver<Ref>,
-		context: Context,
-	): Promise<ViewHold | undefined>;
-	/**
-	 * Attaches a descendants list (`DescendantsList`) to the workspaces of some kinds below `source`'s workspace its
-	 * person is present in: the World view the World builds for it, its rows the workspaces' cached lines; `undefined`
-	 * once ended.
-	 */
-	descendants(
-		source: DescendantsSource,
 		observer: OrderedValueObserver<Ref>,
 		context: Context,
 	): Promise<ViewHold | undefined>;

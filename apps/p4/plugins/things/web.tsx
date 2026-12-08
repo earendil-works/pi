@@ -1,10 +1,10 @@
 // The things plugin's web facet: its page registries and texts (`page-registries.ts`), the page's components behind
-// `/v1/web`'s tokens (target §18, §21: Settings, What is here, Share, the add dialog, the manage dialog, the from
-// label, the Settings button, Share, the invite dialog, the move dialog and its notice, the sheet frame, a person's
-// details, and the views' hosts `PageView` and `HostedView`), the views of persons and groups
-// (`p4.things.person`, `p4.things.group`: the person and group pages, target §10), and
-// two page holds: the install's default app (`DefaultApp`) held for the page's life, so home reads it without a fetch,
-// and the page's view host bound to what the page shows (`PageHostBinding`).
+// `/v1/web`'s tokens (target §18, §21: Settings, an app's "can't show" screen, What is here, Share, the add dialog, the
+// manage dialog, the from label, the Settings button, Share, the invite dialog, the move dialog and its notice, the
+// sheet frame, a person's details, and the views' hosts `PageView` and `HostedView`), the views of persons and groups
+// (`p4.things.person`, `p4.things.group`: the person and group pages, target §10), and two page holds: the install's
+// default app (`DefaultApp`) held for the page's life, so home reads it without a fetch, and the page's view host bound
+// to what the page shows (`PageHostBinding`).
 
 import { DefaultApp, defineFacet } from "@earendil-works/p4/v1";
 // `PageHostBinding` through `/v1/web`, not by path: the page's one view host, which every part's `useViewHost` reaches.
@@ -18,9 +18,11 @@ import {
 	useHeld,
 } from "@earendil-works/p4/v1/web";
 import { AddThing as AddThingView } from "./add-thing.tsx";
+import { AppCannotShowView } from "./app-cannot-show.tsx";
 import { GroupView, PersonView } from "./contract.ts";
 import {
 	AddThing,
+	AppCannotShow,
 	FromLabel,
 	HostedView,
 	Invite,
@@ -64,6 +66,7 @@ export default defineFacet((host, self) => {
 	self.contribute(Components, [
 		componentOf(SheetFrame, FramedSheet),
 		componentOf(Settings, SettingsView),
+		componentOf(AppCannotShow, AppCannotShowView),
 		componentOf(WhatIsHere, WhatIsHereView),
 		componentOf(AddThing, AddThingView),
 		componentOf(NewButton, NewButtonView),

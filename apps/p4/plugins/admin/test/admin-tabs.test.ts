@@ -28,14 +28,15 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 			// Astra, ERNDL-1274 round 1, must 1: the grid's record was written over before it was read.
 			await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
 				const path = `/w/${world.pi}/${world.family}`;
-				await page.open(`${path}?app=p4.admin.app`);
-				await at(page, `${path}/-/w.${world.family}~settings?app=p4.admin.app`);
+				// Super Admin named by `?pick=`: the crumb Pi keeps it, though Pi opens with the coding app.
+				await page.open(`${path}?pick=p4.admin.app`);
+				await at(page, `${path}/-/w.${world.family}~settings?pick=p4.admin.app`);
 				await press(page, `[data-admin-node='${world.coding}']`);
-				await at(page, `${path}/-/w.${world.coding}~settings?app=p4.admin.app`);
+				await at(page, `${path}/-/w.${world.coding}~settings?pick=p4.admin.app`);
 				await press(page, `[data-crumb='${world.pi}']`);
-				await at(page, `/w/${world.pi}/-/w.${world.pi}~settings?app=p4.admin.app`);
+				await at(page, `/w/${world.pi}/-/w.${world.pi}~settings?pick=p4.admin.app`);
 				await page.browser.back();
-				await at(page, `${path}/-/w.${world.coding}~settings?app=p4.admin.app`);
+				await at(page, `${path}/-/w.${world.coding}~settings?pick=p4.admin.app`);
 				await page.browser.wait(`${TABS}.length === 2`);
 				await page.browser.evaluate(PAINTED);
 				const record = adminRecord(world.person.anna, world.family);

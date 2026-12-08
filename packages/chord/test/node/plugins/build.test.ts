@@ -83,6 +83,18 @@ describe("building a facet: the import table", () => {
 		expect(built.digest).toBe(createHash("sha256").update(built.source).digest("hex"));
 	});
 
+	it("records a file of an extension it has no loader of its own for (.txt: esbuild's default) as an input", async () => {
+		const root = await tempRoot();
+		await writePlugin(root, "p", {
+			"worker.ts": 'import message from "./message.txt";\nexport default () => message;',
+			"message.txt": "first_message",
+		});
+		const { plugin } = await discovered(root, "p");
+		const built = script(await buildFacet(plugin, "worker", NODE, context));
+		expect(built.source).toContain("first_message");
+		expect(built.inputs.map(({ file }) => file)).toContain(join(plugin.dir, "message.txt"));
+	});
+
 	it("gives the same script and digest from two checkout paths (relative source maps)", async () => {
 		const first = await tempRoot(["contracts", "notes"]);
 		const second = await tempRoot(["contracts", "notes"]);

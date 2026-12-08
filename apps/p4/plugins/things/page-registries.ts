@@ -17,6 +17,7 @@ import { messages } from "./messages.ts";
 import { MoveOptions } from "./move-options.ts";
 import { servePageHolds } from "./page-holds.ts";
 import { page } from "./page-messages.ts";
+import { PiSettings, piSettingsOf } from "./pi-settings.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { byPlace, Recommended } from "./recommended.ts";
 import {
@@ -60,6 +61,7 @@ export function servePageRegistries(
 	servePageHolds(host);
 	host.serve(Recommended, { compose: (table) => byPlace(table.flatMap(({ value }) => value)) });
 	host.serve(MakeElsewhere, { compose: (table) => byKind(table.flatMap(({ value }) => value)) });
+	host.serve(PiSettings, { compose: (table) => piSettingsOf(table.map(({ value }) => value)) });
 	// Places below places: a plain workspace first at Pi and in a plain workspace.
 	self.contribute(Recommended, [
 		{ place: Pi, kinds: [Plain] },

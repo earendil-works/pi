@@ -36,6 +36,9 @@ import { BY, codingWorld } from "./world.ts";
 /** The page's address now: its path and query. */
 const HERE = "location.pathname + location.search";
 
+/** Records the type of each navigation from now on in `window.navs`. */
+const RECORD_NAVS = `void (window.navs = [], navigation.addEventListener("navigate", (e) => window.navs.push(e.navigationType)))`;
+
 describe("the rail", { skip: BROWSER_SKIP }, () => {
 	it("lists levels and sessions live, and a click pushes the row's address in the app (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
@@ -79,15 +82,31 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 			await browser.click(`[data-coding-fold='${w.p3}']`);
 			await browser.wait(`document.querySelector("[data-coding-row='${w.deployFix}']") !== null`);
 			// One push straight to the app's address: no address without the app replaced in place after it.
-			await browser.evaluate(
-				`void (window.navs = [], navigation.addEventListener("navigate", (e) => window.navs.push(e.navigationType)))`,
-			);
+			await browser.evaluate(RECORD_NAVS);
 			await browser.click(`[data-coding-row='${w.deployFix}']`);
 			await browser.wait(`${HERE} === ${JSON.stringify(w.at([w.pi, w.p3, w.deployFix]))}`);
 			await browser.wait(`document.querySelector("[data-coding-session='${w.deployFix}']") !== null`);
 			assert.deepEqual(await browser.evaluate("window.navs"), ["push"]);
 			await browser.back();
 			await browser.wait(`${HERE} === ${JSON.stringify(w.at([w.pi]))}`);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("opens a place's settings sheet from its ⚙ in one push (desktop)", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi]));
+			const gear = `[data-coding-item='${w.p3}'] [data-coding-row-settings]`;
+			await browser.wait(`document.querySelector(${JSON.stringify(gear)}) !== null`);
+			await browser.evaluate(RECORD_NAVS);
+			await browser.click(gear);
+			await browser.wait(`${HERE} === ${JSON.stringify(pathTo([w.pi, w.p3], "/-/~settings?app=p4.coding.app"))}`);
+			assert.deepEqual(await browser.evaluate("window.navs"), ["push"], "the ⚙ opens the settings in one push");
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
@@ -451,9 +470,7 @@ describe("a place opening with another app in the rail", { skip: BROWSER_SKIP },
 				),
 				"Opens in Global",
 			);
-			await browser.evaluate(
-				`void (window.navs = [], navigation.addEventListener("navigate", (e) => window.navs.push(e.navigationType)))`,
-			);
+			await browser.evaluate(RECORD_NAVS);
 			await browser.click(`[data-coding-row='${w.p3}']`);
 			await browser.wait(`${HERE} === ${JSON.stringify(pathTo([w.pi, w.p3], `?app=${board}`))}`);
 			await browser.wait(shows(`[data-app="${board}"]`));

@@ -93,7 +93,6 @@ import { type ViewHold, Views } from "./world-views.ts";
 
 /** The views the World builds itself, named as the things plugin's (beside registered Selections, in one map). */
 const CHILDREN_VIEW = thingsPlugin.id("children");
-const DESCENDANTS_VIEW = thingsPlugin.id("descendants");
 
 /** The telemetry names this module counts under, the things plugin's (target §2, "Names"). */
 const WORLD_ATTACHES = thingsPlugin.id("world-attaches");
@@ -246,16 +245,6 @@ export type ChildrenSource = { readonly workspace: WorkspaceId; readonly viewer:
 
 /** Whose eyes a children list sees with (see `ChildrenSource`). */
 export type ChildrenViewer = PathAsker | { readonly kind: "server" };
-
-/**
- * Which descendants list one screen asks for (`DescendantsList`): below which workspace, as whom (a person or a
- * session's agents), of which workspace kinds.
- */
-export type DescendantsSource = {
-	readonly workspace: WorkspaceId;
-	readonly viewer: PathAsker;
-	readonly kinds: readonly KindName[];
-};
 
 /** An attached archived list: what it reads, whom it tells, whether it is still held. */
 type ArchivedList = {
@@ -517,32 +506,7 @@ export class World {
 	async attachChildren(source: ChildrenSource, observer: OrderedValueObserver<Ref>): Promise<ViewHold | undefined> {
 		if (!this.open) return undefined;
 		const frame = { viewer: source.viewer, under: this.#resolved(source.workspace) };
-		return this.views.attachBuilt(CHILDREN_VIEW, CHILDREN, true, frame, observer, this.#context);
-	}
-
-	/**
-	 * Attaches a descendants list's `observer` to the workspaces at any depth below `source`'s workspace (outside
-	 * sessions' leaves) its person is present in, of its kinds, by key (`DescendantsList`): a view the World builds
-	 * itself, keyed by its kinds, shared by equal sources.
-	 */
-	async attachDescendants(
-		source: DescendantsSource,
-		observer: OrderedValueObserver<Ref>,
-	): Promise<ViewHold | undefined> {
-		if (!this.open) return undefined;
-		const { workspace, viewer, kinds } = source;
-		const frame = { viewer, under: workspace };
-		const shape: ViewShape = { rows: { kind: "kinds", kinds: [...kinds] }, depth: "below", sort: [] };
-		// Its name keys the view with its kinds, after a `:` and joined by `,`, which no name holds: no registered
-		// Selection (a `<plugin>.<short>`) and no other kind set shares it.
-		return this.views.attachBuilt(
-			`${DESCENDANTS_VIEW}:${kinds.join(",")}`,
-			shape,
-			false,
-			frame,
-			observer,
-			this.#context,
-		);
+		return this.views.attachBuilt(CHILDREN_VIEW, CHILDREN, frame, observer, this.#context);
 	}
 
 	/**

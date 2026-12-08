@@ -2,19 +2,16 @@
 // components. `/v1/web` re-exports them, so any plugin contributes:
 // - `CodingRailSections`: the groups of the rail, in order (Active and Places are the coding plugin's own entries);
 // - `CodingRailRows`: how rows of one kind look in the rail and what their menu adds;
-// - `CodingRailActions`: menu items on rows of any kind;
-// - `CodingSettings`: the sections of the app's settings sheet (standard sections over a kind or an interface, or a
-//   plugin's own component).
-// The rail's and the sheet's look are four component tokens (`RailView`, `RailRowView`, `SettingsSheet`,
-// `SettingsSectionView`) that only render a headless model (`rail-model.ts`, `settings-model.ts`): a plugin replaces
-// one through `Components`, the first in plugin order winning. Every rule lives in the models.
+// - `CodingRailActions`: menu items on rows of any kind.
+// The rail's look is two component tokens (`RailView`, `RailRowView`) that only render a headless model
+// (`rail-model.ts`): a plugin replaces one through `Components`, the first in plugin order winning. Every rule lives in
+// the model. A place's settings are its Settings face (the things layer's `Settings`), shown in the main area.
 
 import type { ChildPresence, Context, KindName, MessageData, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { plugin } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
 import { codingPlugin } from "./plugin.ts";
 import type { RailModel } from "./rail-model.ts";
-import type { SettingsModel, SettingsSectionModel } from "./settings-model.ts";
 
 /**
  * What a rail row is: a workspace (a level row or a session), or, in the things view, a thing listed at a level
@@ -105,48 +102,6 @@ export const CodingRailActions = codingPlugin.registry<readonly RailAction[], re
 	version: 1,
 });
 
-/** Where a settings section shows: the app's root, a place below it, a session. */
-export type SettingsLevel = "root" | "place" | "session";
-
-/** A thing kind or an interface, as a standard section claims its things (`SessionDefaultsKind`, `ModelProviderV1`). */
-export type SectionKind = { readonly kind: "thing" | "interface"; readonly name: KindName };
-
-/** A section of the coding app's settings sheet. */
-export type CodingSettingsSection = {
-	/** Its id: `<plugin>.<name>` (`p4.sessions.defaults`, `acme.ports.ports`); the route names it. */
-	readonly id: string;
-	readonly title: MessageData;
-	/** The line under the title ("What new sessions here start with."). */
-	readonly description?: MessageData;
-	readonly order: number;
-	readonly levels: readonly SettingsLevel[];
-	/** Shown to the install's owners alone (the start app). */
-	readonly owners?: boolean;
-} & (
-	| {
-			/**
-			 * A standard section over a kind or an interface: an override kind's the one in effect, a one-per-place
-			 * kind's the stacked ones, an additive kind's the list; each thing drawn by its kind's own Settings part.
-			 * `Summary`: the phone list's line; left out, the model's.
-			 */
-			readonly type: "kind";
-			readonly kind: SectionKind;
-			readonly Summary?: ComponentType<{ readonly workspace: WorkspaceId }>;
-	  }
-	| {
-			/** Its own component, for what isn't a thing (ports, logs). */
-			readonly type: "custom";
-			readonly Section: ComponentType<{ readonly workspace: WorkspaceId }>;
-			readonly Summary: ComponentType<{ readonly workspace: WorkspaceId }>;
-	  }
-);
-
-/** Every plugin's settings sections, by `order`, ties in plugin order; an id contributed twice is reported. */
-export const CodingSettings = codingPlugin.registry<readonly CodingSettingsSection[], readonly CodingSettingsSection[]>(
-	"settings",
-	{ version: 1 },
-);
-
 /** The coding app's web maker: its component tokens. */
 const codingWeb = plugin("p4.coding");
 
@@ -155,12 +110,3 @@ export const RailView = codingWeb.component<{ readonly model: RailModel }>("rail
 
 /** One rail row over the model: its icon, name (a link), line, fold, ⚙ and "+", and its menu. */
 export const RailRowView = codingWeb.component<{ readonly row: RailRow; readonly model: RailModel }>("rail-row-view");
-
-/** The settings sheet: a modal with a section list on a desktop, a list then a section full screen on a phone. */
-export const SettingsSheet = codingWeb.component<{ readonly model: SettingsModel }>("settings-sheet");
-
-/** One section of the settings sheet over the model. */
-export const SettingsSectionView = codingWeb.component<{
-	readonly section: SettingsSectionModel;
-	readonly model: SettingsModel;
-}>("settings-section-view");

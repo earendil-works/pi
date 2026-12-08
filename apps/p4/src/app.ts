@@ -51,10 +51,8 @@ export const KINDS = {
 			"@base-ui/react/button",
 			"@base-ui/react/collapsible",
 			"@base-ui/react/context-menu",
-			"@base-ui/react/merge-props",
 			"@base-ui/react/popover",
 			"@base-ui/react/tooltip",
-			"@base-ui/react/use-render",
 		],
 	},
 } as const;

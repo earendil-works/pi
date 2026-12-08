@@ -1,12 +1,12 @@
 // A list's rows in one look (`/v1/web`; the add sheet's kinds, the chrome's sheet, the settings sheet's entries): the
 // whole row its control, full width, on one grid: the icon, the name at the start (ellipsized, never wrapping into what
 // follows), the muted end (a plugin, "Override here", a summary, ›, ✓), 48 px tall on a phone; a full-width separator
-// under each. A row with `href` is a link (a plain click navigates on the page, a modified one is the browser's), else a
-// button; `current` marks where the person is; `depth` indents it a step per level (a path); `disabled` holds a button
-// (a call out). A list's rows with no icon (a settings list, a menu) start their names at the row's edge.
+// under each. A row with `href` is a link (the base's listener follows a plain click on the page, a modified one is the
+// browser's), else a button; `current` marks where the person is; `depth` indents it a step per level (a path);
+// `disabled` holds a button (a call out). A list's rows with no icon (a settings list, a menu) start their names at the row's edge.
 
-import { followLink, useLinkHref, useNarrowViewport } from "@earendil-works/p4/v1/web";
-import type { ComponentType, CSSProperties, MouseEvent, ReactNode } from "react";
+import { useLinkHref, useNarrowViewport } from "@earendil-works/p4/v1/web";
+import type { ComponentType, CSSProperties, ReactNode } from "react";
 import styles from "./choice-row.module.css";
 
 /** A list of `ChoiceRow`s. */
@@ -65,14 +65,7 @@ export function ChoiceRow({
 					{content}
 				</button>
 			) : (
-				<a
-					{...shared}
-					href={linkHref(href)}
-					onClick={(event: MouseEvent) => {
-						followLink(event, href);
-						onChoose?.();
-					}}
-				>
+				<a {...shared} href={linkHref(href)} onClick={onChoose}>
 					{content}
 				</a>
 			)}

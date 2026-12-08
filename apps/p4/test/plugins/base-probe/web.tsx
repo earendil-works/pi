@@ -5,9 +5,13 @@
 // `held` (two components holding one `Counter` through `useHeld`, unmounted and mounted again), `hosts` (one reader
 // moved from one Chord host to another: each render's host and value kept in `window.heldReads`), `refused` (two
 // readers of one hold the host refuses, its params outside the schema; hidden and one shown again), `viewport` (a
-// reader of `useNarrowViewport`, rendering again on a click, and unmounted). Test code: plain elements where Elanor's
-// would add nothing to what is tested.
+// reader of `useNarrowViewport`, rendering again on a click, and unmounted), `links` (links the base's listener follows
+// or leaves to the browser: to an address of the page's own, under the link base, prevented by a handler, with a
+// target, a download, a fragment of this page, elsewhere, to a plugin's or the base's route, one its own handler
+// removes, an editable one, one targeting `_SELF`, and an Elanor menu's link item that closes on a click). Test code:
+// plain elements where Elanor's would add nothing to what is tested.
 
+import { Menu } from "@earendil-works/elanor-react";
 import {
 	BACKGROUND_CONTEXT,
 	constant,
@@ -30,7 +34,9 @@ import {
 	SheetFrame,
 	useHeld,
 	useHeldOutcome,
+	useLinkHref,
 	useNarrowViewport,
+	usePopup,
 	useRefState,
 	useRoute,
 	useSheet,
@@ -40,6 +46,7 @@ import {
 	ViewHostProvider,
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { Counter } from "./contract.ts";
 
 /** The probe's names on the page: its component tokens. */
@@ -69,6 +76,7 @@ function BaseProbe() {
 			{probe === "hosts" && <HostsProbe />}
 			{probe === "refused" && <RefusedProbe />}
 			{probe === "viewport" && <ViewportProbe />}
+			{probe === "links" && <LinksProbe />}
 		</main>
 	);
 }
@@ -308,4 +316,106 @@ function RefusedProbe() {
 function RefusedReader() {
 	const outcome = useHeldOutcome(Counter, { id: 1 } as never);
 	return outcome.kind === "refused" ? <p data-refused /> : null;
+}
+
+/**
+ * Links, each marked `data-link` by what it is, one per line, the menu first; the base's listener follows `plain`,
+ * `based`, `removed`, `self` and `menu` alone.
+ */
+function LinksProbe() {
+	const href = useLinkHref();
+	const [removed, setRemoved] = useState(false);
+	return (
+		<ul>
+			<li>
+				<LinkMenu href={href("/me?menu=1")} />
+			</li>
+			<li>
+				<a data-link="plain" href="/me?plain=1">
+					plain
+				</a>
+			</li>
+			<li>
+				<a data-link="based" href={href("/me?based=1")}>
+					under the link base
+				</a>
+			</li>
+			<li>
+				<a data-link="prevented" href="/me?prevented=1" onClick={(event) => event.preventDefault()}>
+					prevented
+				</a>
+			</li>
+			<li>
+				{removed ? null : (
+					// Gone from the document, synchronously, before the click reaches the document's listeners.
+					<a data-link="removed" href="/me?removed=1" onClick={() => flushSync(() => setRemoved(true))}>
+						removed by its own handler
+					</a>
+				)}
+			</li>
+			<li>
+				<a contentEditable data-link="editable" href="/me?editable=1" suppressContentEditableWarning>
+					editable
+				</a>
+			</li>
+			<li>
+				<a data-link="self" href="/me?self=1" target="_SELF">
+					its own target
+				</a>
+			</li>
+			<li>
+				<a data-link="blank" href="/me?blank=1" rel="noopener" target="_blank">
+					blank
+				</a>
+			</li>
+			<li>
+				<a data-link="top" href="/me?top=1" target="_top">
+					top
+				</a>
+			</li>
+			<li>
+				<a data-link="download" download href="/me?download=1">
+					download
+				</a>
+			</li>
+			<li>
+				<a data-link="hash" href="#here">
+					hash
+				</a>
+			</li>
+			<li>
+				<a data-link="other" href="https://other.example/me">
+					elsewhere
+				</a>
+			</li>
+			<li>
+				<a data-link="plugin" href="/x/p4.notes/export">
+					a plugin's route
+				</a>
+			</li>
+			<li>
+				<a data-link="base-route" href="/_p4/probe">
+					the base's route
+				</a>
+			</li>
+		</ul>
+	);
+}
+
+/** An Elanor menu whose one item is a link at `href`, closing the menu on a click. */
+function LinkMenu({ href }: { readonly href: string }) {
+	return (
+		<Menu.Root {...usePopup()}>
+			<Menu.Trigger data-link-menu="">menu</Menu.Trigger>
+			<Menu.Portal>
+				<Menu.Positioner>
+					<Menu.Popup data-link-menu-popup="">
+						<Menu.LinkItem closeOnClick data-link="menu" href={href}>
+							in a menu
+						</Menu.LinkItem>
+					</Menu.Popup>
+				</Menu.Positioner>
+			</Menu.Portal>
+		</Menu.Root>
+	);
 }

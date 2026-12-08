@@ -257,7 +257,7 @@ function Name({
 	if (editing === undefined)
 		return (
 			<button
-				className={styles.titleButton}
+				className={inline ? styles.inlineButton : styles.titleButton}
 				data-things-rename-open=""
 				onClick={() => setEditing(row.name)}
 				type="button"

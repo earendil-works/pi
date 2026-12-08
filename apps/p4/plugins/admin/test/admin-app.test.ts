@@ -1,8 +1,8 @@
-// Super Admin as a global app (admin-app.tsx): home draws it by its tile's address
-// (`/?app=p4.admin.app`), `?app=p4.admin.app` opens it on any path with its `AppProps`,
-// the app switcher lists it under Apps (its pick keeping the path), opened on a path it opens the path's nodes and the
-// focus's tab with its face written in place, and on a phone it shows one tree level or one tab at a time. It fills the
-// page's main area below the bar, in a browser and in an app's titlebar area (ERNDL-1186).
+// Super Admin as a global app (admin-app.tsx): home draws it by its address (`/?app=p4.admin.app`, the owner's account
+// menu's Admin), `?app=p4.admin.app` opens it on any path with its `AppProps`, the app switcher doesn't list it (an app
+// not listed, ERNDL-1550), opened on a path it opens the path's nodes and the focus's tab with its face written in
+// place, and on a phone it shows one tree level or one tab at a time. It fills the page's main area below the bar, in a
+// browser and in an app's titlebar area (ERNDL-1186).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -77,24 +77,21 @@ describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("is listed in the app switcher under Apps, its pick keeping the path (desktop, dark)", async () => {
-		// Opus, ERNDL-1274 round 1, should 6: the switcher with Super Admin installed; a dark case.
+	// Mario, ERNDL-1550: Super Admin is no app anyone picks; the owner reaches it from the account menu.
+	it("isn't in the app switcher on a path, which its address still opens it at (desktop, dark)", async () => {
 		await adminPage(
 			"anna",
 			{ viewport: DESKTOP, colorScheme: "dark" },
 			async (page, world) => {
 				await page.open(`/w/${world.pi}/${world.coding}`);
 				await press(page, "[data-switcher]");
-				// The entry links to its destination once the switcher knows the page's path (its page hold).
-				const entry = "[data-switcher-popup] [data-switcher-app='p4.admin.app']";
-				await page.browser.wait(
-					`document.querySelector(${JSON.stringify(entry)})?.getAttribute("href")
-						?.startsWith("/w/${world.pi}/${world.coding}") === true`,
+				// The other apps' entries are in once the switcher knows the page's path (its page hold).
+				await page.browser.wait(`document.querySelector("[data-switcher-popup] [data-switcher-app]") !== null`);
+				assert.equal(
+					await page.browser.evaluate(`document.querySelector("[data-switcher-app='p4.admin.app']") === null`),
+					true,
 				);
-				await press(page, entry);
-				await page.browser.wait(
-					`location.pathname.startsWith("/w/${world.pi}/${world.coding}") && location.search === "?app=p4.admin.app"`,
-				);
+				await page.open(`/w/${world.pi}/${world.coding}?app=p4.admin.app`);
 				await shows(page, "[data-admin-app='desktop']");
 			},
 			"switcher-dark-desktop",

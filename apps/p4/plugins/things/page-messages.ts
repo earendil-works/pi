@@ -21,8 +21,6 @@ export const page = thingsPlugin.messages(
 			opensWithDefault: "Its default view",
 			// Opens with's default where an Opens with above names an app (it holds below), and its two groups.
 			opensWithAbove: (app: string) => `As above: ${app}`,
-			opensWithViews: "Views",
-			opensWithApps: "Apps",
 			settings: "Settings",
 			settingsOf: (name: string) => `Settings of ${name}`,
 			archive: "Archive",
@@ -30,6 +28,20 @@ export const page = thingsPlugin.messages(
 			fromNamed: (name: string) => `from ${name}`,
 			fromAbove: "from above",
 			showsThings: "Show things from above",
+			showsThingsLine: (place: string) => `Off: nothing from ${place} shows here.`,
+			// A workspace's Settings face (`workspace-settings.tsx`).
+			hereHeading: "Here",
+			fromHeading: (place: string) => `From ${place}`,
+			newHere: "New here",
+			hiddenHere: (count: number) => `Hidden here (${count})`,
+			showHere: "Show",
+			thisPi: "This Pi",
+			ownersOnly: "owners only",
+			startApp: "Start app",
+			startAppLine: "What everyone sees at this Pi's address",
+			searchKind: (kind: string) => `Search ${kind}`,
+			noneFoundHere: "Nothing matches.",
+			topFixed: "The top of this Pi: it can't be moved or archived.",
 			hidden: "Hidden",
 			shownHere: "Shown here",
 			// A fixed thing's lock (target §8, "Things a workspace is made with"), and its Settings' line when its
@@ -37,6 +49,10 @@ export const page = thingsPlugin.messages(
 			fixed: "Part of its workspace",
 			fixedLine: "Part of this workspace: it can't be removed or moved.",
 			notAvailable: "Not available",
+			// An app drawing a place it can't show (`app-cannot-show.tsx`): its line and the ways on.
+			appCannotShow: (app: string, place: string) => `${app} can't show ${place}.`,
+			openDefault: "Open with its default",
+			orOpenIn: "Or open it in:",
 			more: "More",
 			newIn: (name: string) => `New in ${name}`,
 			// "+ New" (target §18): its button, the add sheet's parts, an override kind's row.

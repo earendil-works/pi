@@ -1,10 +1,11 @@
 // p4's API v1 for web facets (`@earendil-works/p4/v1/web`): Chord's React bindings, the page's one slot (`PageRoot`,
 // the chrome plugin's), the connection state, the components plugins offer each other as typed tokens
 // (`plugin(...).component`, `Components`, `useComponent`), the page's address (`route.ts`: `Target`, `Route`,
-// `useRoute`, `targetPath`, `navigate`, `redirect`, a view's piece `ViewRoute`, `RouteShape`, `OnPiece`), and the icons
-// p4 offers. The built-in plugins' web contracts (target-api.md §2, §18): the things layer's (`thingPage`,
-// `pluginTitle`, its hooks and props), the environments plugin's machine picker (`useMachines`) and the sessions
-// plugin's status mark (`markOf`, `SessionMark`); later items add theirs. Browser only.
+// `useRoute`, `targetPath`, `navigate`, `redirect`, a view's piece `ViewRoute`, `RouteShape`, `OnPiece`), the link base
+// (`link.ts`: `LinkBase`, `useLinkHref`), and the icons p4 offers. The built-in plugins' web contracts (target-api.md
+// §2, §18): the things layer's (`thingPage`, `pluginTitle`, its hooks and props), the environments plugin's machine
+// picker (`useMachines`) and the sessions plugin's status mark (`markOf`, `SessionMark`); later items add theirs.
+// Browser only.
 
 /// <reference path="./css.d.ts" />
 
@@ -107,11 +108,11 @@ export {
 // page's one React DOM, which a web facet also imports as the host package `react-dom`.
 export { createPortal } from "react-dom";
 export {
+	AppSwitcher,
 	AppTiles,
 	ChromeMenu,
 	PluginsPage,
 	TopBarSlot,
-	WorkspaceSwitcher,
 } from "../../../plugins/chrome/contract.web.ts";
 export {
 	CodingRailActions,
@@ -119,16 +120,10 @@ export {
 	CodingRailRows,
 	type CodingRailSection,
 	CodingRailSections,
-	CodingSettings,
-	type CodingSettingsSection,
 	type RailAction,
 	type RailRow,
 	RailRowView,
 	RailView,
-	type SectionKind,
-	type SettingsLevel,
-	SettingsSectionView,
-	SettingsSheet,
 } from "../../../plugins/coding/contract.web.ts";
 // The models' types only: a replaced view gets its model as a prop; the models and their fixtures are the coding
 // plugin's (a coding rule or text edit reloads with it).
@@ -142,16 +137,7 @@ export type {
 	RowLook,
 	RowMenu,
 } from "../../../plugins/coding/rail-model.ts";
-export type {
-	AboveRow,
-	FromAbove,
-	OtherHere,
-	OtherRow,
-	SettingsModel,
-	SettingsSectionModel,
-} from "../../../plugins/coding/settings-model.ts";
 export { useMachines } from "../../../plugins/environments/contract.web.ts";
-export { LinkBase, useLinkHref } from "../../../plugins/host-bridge/contract.web.ts";
 export {
 	activatePane,
 	closePanes,
@@ -204,6 +190,7 @@ export {
 	ModelPicker,
 	type ModelPickerHandle,
 	type ModelPickerProps,
+	useModelNotice,
 	useNewSessionModels,
 	useSessionModels,
 } from "../../../plugins/providers/contract.web.ts";
@@ -211,6 +198,7 @@ export {
 	FirstLogin,
 	LocationPicker,
 	type LocationPickerProps,
+	SessionLocation,
 	SessionMark,
 	type SessionMarkProps,
 	StartLocationPicker,
@@ -221,10 +209,12 @@ export {
 	type Action,
 	ActionRow,
 	AddThing,
+	AppCannotShow,
 	type AppPick,
 	type AppProps,
 	Apps,
 	type AppView,
+	appOfMove,
 	appView,
 	CheckRow,
 	ChoiceList,
@@ -248,7 +238,6 @@ export {
 	interfaceViews,
 	KindMake,
 	type KindMakeProps,
-	keepsApp,
 	type ListFrom,
 	type ListKind,
 	type ListScreen,
@@ -273,6 +262,7 @@ export {
 	type Names,
 	NewButton,
 	type OnePerPlaceState,
+	type OpensWithRow,
 	type OverriddenStart,
 	type OverrideState,
 	onePerPlaceStateOf,
@@ -290,6 +280,8 @@ export {
 	type PersonViewProps,
 	type PickOption,
 	PickRow,
+	type PiSetting,
+	PiSettings,
 	PluginTitles,
 	PrivateChoice,
 	pageHold,
@@ -327,7 +319,6 @@ export {
 	useAgentName,
 	useAgentsPicker,
 	useArchived,
-	useDescendants,
 	useDialog,
 	useDrawingApp,
 	useErrorText,
@@ -422,6 +413,7 @@ export {
 	toolCard,
 	useSessionSide,
 } from "../../../plugins/transcript/contract.web.ts";
+export { followLinks } from "./follow-links.ts";
 export {
 	type Follow,
 	type FollowOptions,
@@ -432,12 +424,14 @@ export {
 	useHeldAll,
 	useHeldOutcome,
 } from "./held.ts";
+export { LinkBase, useLinkHref } from "./link.ts";
+// The Pi mark, the pixel π: the chrome's way Home and the coding app's start.
+export { PiMark } from "./pi-mark.tsx";
 export { type Popup, usePopup } from "./popup.ts";
 export {
+	type AppChoice,
 	type Face,
-	followLink,
 	homePath,
-	type LinkClick,
 	navigate,
 	type OnPiece,
 	type Route,

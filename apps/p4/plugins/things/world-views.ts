@@ -301,24 +301,22 @@ export class Views implements WorldReads {
 		observer: OrderedValueObserver<Ref>,
 		context: Context,
 	): ViewHold {
-		return this.#hold({ name, registered, built: false, inert: false }, frame, observer, context);
+		return this.#hold({ name, registered, built: false }, frame, observer, context);
 	}
 
 	/**
 	 * Attaches one screen's `observer` to the view the things layer builds itself as `name` with `shape` (a children
-	 * list's, a descendants list's), as `frame` sees it: `attach`'s, but no registration changes it (`reregistered`
-	 * leaves it). `inert`: it shows the workspaces toward its viewer's presence too (a children list), else only those
-	 * they are present in.
+	 * list's), as `frame` sees it: `attach`'s, but no registration changes it (`reregistered` leaves it), and it shows the
+	 * workspaces toward its viewer's presence too (inert).
 	 */
 	attachBuilt(
 		name: string,
 		shape: ViewShape,
-		inert: boolean,
 		frame: ViewFrame,
 		observer: OrderedValueObserver<Ref>,
 		context: Context,
 	): ViewHold {
-		return this.#hold({ name, registered: shape, built: true, inert }, frame, observer, context);
+		return this.#hold({ name, registered: shape, built: true }, frame, observer, context);
 	}
 
 	#hold(named: Named, frame: ViewFrame, observer: OrderedValueObserver<Ref>, context: Context): ViewHold {
@@ -370,8 +368,9 @@ export class Views implements WorldReads {
 		const spec = specOf(registered, frame);
 		const resolved = this.#resolveNamed(name, registered, spec);
 		const state = this.#viewer(spec.viewer);
-		// A children list shows the workspaces toward its viewer's presence too (inert): it reads their paths.
-		const paths = named.inert ? this.#pathsOf(spec.viewer) : undefined;
+		// A children list (the one view built here) shows the workspaces toward its viewer's presence too (inert): it reads
+		// their paths.
+		const paths = named.built ? this.#pathsOf(spec.viewer) : undefined;
 		const view = new View(key, spec, resolved ?? UNRESOLVED, state, this, paths);
 		view.redeclare(resolved);
 		for (const mark of view.resolved.marks.keys()) this.#readMarks(state, mark);
@@ -1075,14 +1074,13 @@ const NOTHING_REGISTERED: ViewShape = { rows: { kind: "kinds", kinds: [] }, dept
 
 /**
  * What a view is opened as: its name, its spec (`undefined`: no plugin registers the name), and whether the things
- * layer builds it itself (a children list's: no registration changes it).
+ * layer builds it itself (a children list's: no registration changes it, and it shows the workspaces toward its
+ * viewer's presence too, inert).
  */
 type Named = {
 	readonly name: string;
 	registered: ViewShape | undefined;
 	readonly built: boolean;
-	/** Whether it shows the workspaces toward its viewer's presence too (inert: a children list's). */
-	readonly inert: boolean;
 };
 
 /** What a view that does not resolve resolves to: nothing. */

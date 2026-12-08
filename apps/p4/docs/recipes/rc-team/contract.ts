@@ -1,8 +1,8 @@
 // The team plugin's kinds: the workspace kind `acme.team.team` (a place for a group's notebooks: people
 // may make one anywhere but in a leaf; a new team gives everyone present Make for notebooks, Link, Hide and Rename, and
 // its agents Make for notebooks; a quiet team starts without the things from above), and the plugin's one message of
-// the day in Pi (`acme.team.motd`: everyone reads it, people with Edit change it), the app's root kind
-// `acme.team.hub`, and the Selection of a workspace's sessions.
+// the day in Pi (`acme.team.motd`: everyone reads it, people with Edit change it), the hub
+// `acme.team.hub` (it opens with the hub app), and the Selection of a workspace's sessions.
 import { bool, editor, type IdOf, method, obj, opt, SessionWorkspace, str, viewer } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 import { teamPlugin } from "./plugin.ts";
@@ -10,7 +10,7 @@ import { teamPlugin } from "./plugin.ts";
 /** A team's board (`acme.team.board`), the team kind's own view. */
 export const BoardView = teamPlugin.view("board");
 
-/** The hub app (`acme.team.hub`), anchored to a hub. */
+/** The hub app (`acme.team.hub`), which a hub opens with. */
 export const HubApp = teamPlugin.app("hub");
 
 /** A person's badge (`acme.team.badge`), a view of persons. */
@@ -50,7 +50,7 @@ export const MotdKind = teamPlugin.thing("motd", {
 export type MotdId = IdOf<typeof MotdKind>;
 export const MotdId = str<MotdId>();
 
-/** The hub: the team app's root kind. Its teams below draw in the team app. */
+/** The hub: it opens with the hub app (`server.ts`), so it and its teams below draw in it. */
 export const Hub = teamPlugin.workspace("hub", {
 	leaf: false,
 	make: { atLeast: editor, for: "people" },

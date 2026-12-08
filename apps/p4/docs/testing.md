@@ -54,6 +54,16 @@ the Plugins tab and `server.plugins` name each by its folder's path there (`poll
 replaced by a root of links, one per kept folder, each a repository of its own (the built-ins' `package.json` stays
 behind: they have no dependencies), and relative imports between them resolve as in `apps/p4/plugins/`.
 
+**The page base kept per test process** (ERNDL-1586): in a checkout, the page base the first `testServer` of a test
+process builds serves every later one (Chord's `BuildMemo`), so a page test's server forks no base child and builds no
+base after the file's first; plugin facets build per server, as before. The contract: a test process never edits the
+checkout (a test edits a copy). The harness checks it at the process's exit: a kept base's input outside
+`node_modules` that changed or is gone fails the process, naming the files. So a developer's edit made during a run
+reaches the test processes started after it, and fails the test processes then running whose base read the file (at
+their exit, though their tests passed: their results may come from the old base); rerun those files. The check sees
+only those inputs: an install, a changed `package.json`, tsconfig or link, or an edit undone before the exit goes
+unseen, so a run leaves the checkout's dependencies as they are too.
+
 **People in a test.** On `testServer` or `openPage`, `person(server, { name, in?, role? }, ctx)` (`/v1/testing`) makes
 a person, given `role` (Editor by default) in each workspace of `in` as the owner would by hand, and
 `owner(server, ctx)` names the machine's owner;
@@ -248,13 +258,23 @@ afterEach(() => n.close());
   `p4.things.locate` and the thing's hold, sent before any answer (`gatedFrames` returns too early);
   release; assert `sentFrames` has no `follow` for those hold ids.
 - **An app from the switcher:** `openPage` with `plugins: []` for a built-in app, its rows made in `as(server, ctx)`;
-  open `/me`; click `[data-switcher]` (desktop) or `[data-place]` (phone), then `[data-switcher-root="<id>"]` (also
-  `-app`, `-home`, `-pi`); assert what opened is visible.
+  open `/me`; click `[data-switcher]` (desktop) or `[data-place]` (phone), then `[data-switcher-app="<app>"]` (also
+  `-home`, `-pi`); assert what opened is visible. An app not listed (`listed: false`, Super Admin) has no entry: open
+  its address, or for Super Admin the owner's account menu, `[data-account-admin]`.
 - **Switching sessions in one document:** a second `page.open` reloads and can't catch state kept across a switch.
   Go with `history.pushState({ p4entry: crypto.randomUUID() }, "", path)` in `evaluate`
   (`plugins/transcript/test/session-view.test.ts:188-196`), or `test/plugins/page-opener` (`openTarget`); entries at
   chosen times come from `test/plugins/transcript-answer`. Test A → B → A: going to a session the page doesn't hold
   remounts anyway, so a missing key shows only on the way back to a still-held one (`:249-262`).
+- **A link under a framing host's link base:** pass `test/plugins/framing-host` in `plugins`: it gives `LinkBase` a
+  fixed base (`LINK_BASE`, its `link-base.ts`), so a link site's `href` is checked without a framing host;
+  `changeBase(base)` is a page expression giving another base (`null`: none), and `hrefIs` (its `href-is.ts`) waits for
+  the expected `href` only: the first render draws without the base, so an earlier `href` is never final.
+  A link site's click needs no case of its own: the base's one listener follows it, and its rules (the modifier keys
+  among them) are pinned once, in `test/follow-links.test.ts`; a site's case clicks the link and waits for the address
+  (`at`). The real new-tab clicks are the switcher's and the places sheet's (`plugins/chrome/test/`,
+  `clickElsewhere`): the platform's new-tab modifier, Cmd on macOS (where Ctrl and a click is a context menu, no click)
+  and Ctrl elsewhere.
 - **An apply while open:** a new plugin goes into `server.userRoot`; the next `apply` loads it (no dirty mark comes:
   `plugins/chrome/test/plugins-chip.test.ts:46-49`). A built-in: copy it into one root with every built-in it imports by
   path (transcript imports `things/`: alone it fails to build), `leaveOut` the originals and pass the copies in
@@ -301,7 +321,7 @@ await browser.click("[data-tab-close]");
   an edit and an apply `plugins/notes/test/e2e.test.ts:30-71`.
 - A facet alone: `plugins/runner/test/worker.test.ts:51-77` (`testPlugin`, mocked timers).
 - Pages: a plugin's own view, `plugins/sessions/test/web.test.ts` (`:104-145`: the frame gate holds a save);
-  `plugins/chrome/test/history-moves.test.ts:21-118` (exact history calls), `plugins/chrome/test/breadcrumb.test.ts:74-101`
+  `plugins/chrome/test/history-moves.test.ts:21-118` (exact history calls), `plugins/chrome/test/breadcrumb.test.ts:109-135`
   (visibility by hit test).
 - A unit with a GC case: `plugins/transcript/test/conversation-model.test.ts`.
 - Helpers: `test/until.ts`, `test/mutate.ts:119-165`, `plugins/things/test/kind-server.ts:93-209`,

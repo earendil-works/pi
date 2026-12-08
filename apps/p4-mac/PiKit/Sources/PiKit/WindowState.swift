@@ -2,7 +2,7 @@
 // page and the sign-in): a pure function from a state and an event to the next state and its effects. The table is
 // ERNDL-1474's section "The window's states (macOS and Windows apps)" with ERNDL-1185's "Recovery" rows, shared with
 // the Windows app: the same states, events, effects and debug strings. Both run as
-// `apps/p4/plugins/host-bridge/test/fixture/reference-window.ts`, whose traces (`conformance.json`, `windowTraces`)
+// `apps/p4/plugins/host-bridge/spec/reference-window.ts`, whose traces (`conformance.json`, `windowTraces`)
 // this table passes (ConformanceTests.swift). The window model (PiWindowModel.swift) feeds it what happens (WebKit's
 // navigations, the command channel, the sign-in's scripts, the page's bridge, the person's Reload, Sign in and Show
 // anyway) and runs the effects it returns; how it derives the events from WebKit's is written there. The cover shows
@@ -31,7 +31,7 @@
 // Reload and Show anyway over a page that has not said `ready`.
 //
 // The cover follows the bridge's rules (ERNDL-1474, section 4, "The host"; the shared traces in
-// `apps/p4/plugins/host-bridge/test/fixture/conformance.json` run against this state and the bridge's numbers):
+// `apps/p4/plugins/host-bridge/spec/fixture/conformance.json` run against this state and the bridge's numbers):
 //
 // - The window covers the page at each commit, at each page `hello` in any version and at each `bye`. A commit and a
 //   page `hello` in the app's version have the app send its `hello` (`Effect.hello`), whose number the state then

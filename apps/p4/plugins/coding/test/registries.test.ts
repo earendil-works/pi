@@ -6,9 +6,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { RegistryConflict } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import type { CodingRailRow, CodingRailSection, CodingSettingsSection, RailAction } from "../contract.web.ts";
+import type { CodingRailRow, CodingRailSection, RailAction } from "../contract.web.ts";
 import { messages } from "../messages.ts";
-import { composeActions, composeRows, composeSections, composeSettings } from "../registries.ts";
+import { composeActions, composeRows, composeSections } from "../registries.ts";
 
 /** A stand-in component. */
 const Stub = () => null;
@@ -60,21 +60,12 @@ describe("the coding app's registries", () => {
 		assert.deepEqual(reported, [{ message: '"x.one" is contributed twice', plugins: ["a", "b"] }]);
 	});
 
-	it("does the same for actions and settings sections", () => {
+	it("does the same for actions", () => {
 		const action = (id: string, order: number): RailAction => ({
 			id,
 			order,
 			title: messages.message("open"),
 			run: async () => {},
-		});
-		const setting = (id: string, order: number): CodingSettingsSection => ({
-			id,
-			order,
-			title: messages.message("open"),
-			levels: ["root"],
-			type: "custom",
-			Section: Stub,
-			Summary: Stub,
 		});
 		const { reported, context } = reporting();
 		assert.deepEqual(
@@ -82,10 +73,6 @@ describe("the coding app's registries", () => {
 				(one) => one.id,
 			),
 			["b.c", "a.b"],
-		);
-		assert.deepEqual(
-			composeSettings(table(["a", [setting("a.s", 30)]], ["b", [setting("b.s", 10)]]), context).map((one) => one.id),
-			["b.s", "a.s"],
 		);
 		assert.equal(reported.length, 1);
 	});

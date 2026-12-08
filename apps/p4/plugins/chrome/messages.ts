@@ -1,5 +1,5 @@
-// The chrome's texts (everything that reaches the page is a message): the bar, the breadcrumb, the app switcher, the
-// View menu and sheet, the Plugins chip, the connection, the account menu, the corner button, `/me` and its sign-ins,
+// The chrome's texts (everything that reaches the page is a message): the bar, the app switcher, the View sheet, a
+// title row's Settings, the Plugins chip, the connection, the account menu, the corner button, `/me` and its sign-ins,
 // the page's notes and what a view that throws shows.
 
 import { formatTime } from "@earendil-works/p4/v1";
@@ -13,20 +13,13 @@ export const messages = chromePlugin.messages({
 	en: {
 		// The plugin's title (its `pluginTitle`: the Plugins page, the add sheet's rows).
 		plugin: "Page frame",
-		wordmark: "Pi",
 		home: "Home",
-		workspaces: "Workspaces",
 		apps: "Apps",
-		whereYouAre: "Where you are",
 		more: "More",
-		breadcrumb: "Where you are",
 		view: "View",
-		viewOf: (name: string) => `View of ${name}`,
 		settings: "Settings",
+		settingsOf: (name: string) => `Settings of ${name}`,
 		thisTab: "This tab",
-		thisWorkspace: "This workspace",
-		useAsHome: "Use as home for everyone",
-		piSettings: "Pi settings",
 		pluginsChanged: (count: number) => (count === 1 ? "1 plugin changed" : `${count} plugins changed`),
 		applyFailed: "Apply failed",
 		restartNeeded: "Restart needed",
@@ -68,6 +61,7 @@ export const messages = chromePlugin.messages({
 		account: "Account",
 		signedInAs: (name: string) => `Signed in as ${name}`,
 		me: "Your page",
+		admin: "Admin",
 		signOut: "Sign out",
 		signOutFailed: "Signing out didn't work. Check the connection and try again.",
 		signOutRefused: "This sign-in can't be ended here: another sign-in provider made it.",

@@ -1,5 +1,5 @@
 // The packages probe (`test/host-packages.test.ts`, `test/check-value.test.ts`): a web facet with no packages of its
-// own that imports every host package the page shares beside React and Elanor (React DOM, Marked, the eight Base UI
+// own that imports every host package the page shares beside React and Elanor (React DOM, Marked, the six Base UI
 // parts) and the icons `/v1/web` offers for Max roam, and renders each; it builds only while each is a host package and
 // loads only while the page hands each out. What one shared instance makes possible is shown on the page: React DOM's
 // `createPortal` is `/v1/web`'s, Base UI's collapsible parts are Elanor's (its trigger and panel open inside Elanor's
@@ -9,11 +9,9 @@ import { Accordion } from "@base-ui/react/accordion";
 import { Button } from "@base-ui/react/button";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { ContextMenu } from "@base-ui/react/context-menu";
-import { mergeProps } from "@base-ui/react/merge-props";
 import { Popover } from "@base-ui/react/popover";
 import { Tooltip } from "@base-ui/react/tooltip";
-import { useRender } from "@base-ui/react/use-render";
-import { Collapsible as ElanorCollapsible } from "@earendil-works/elanor-react";
+import { Collapsible as ElanorCollapsible, mergeProps, useRender } from "@earendil-works/elanor-react";
 import { checkValue, defineFacet, int, obj } from "@earendil-works/p4/v1";
 import {
 	ArrowDownwardIcon,
@@ -120,7 +118,7 @@ function PackagesProbe() {
 	);
 }
 
-/** An element through Base UI's `useRender`, its props merged with `mergeProps`. */
+/** An element through Elanor's `useRender`, its props merged with its `mergeProps` (Base UI's, re-exported). */
 function Rendered({ render }: { readonly render: ReactElement }) {
 	return useRender({ render, props: mergeProps({ "data-rendered": "a" }, { title: "merged" }) });
 }

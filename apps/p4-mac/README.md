@@ -129,8 +129,8 @@ manifest's sha256 and checks it there. A Debug build carries no payload and show
   `/_p4/signed-in` (`PageSignIn.swift`), each Pi's own website data store (`PiDataStore.swift`), the safe areas and how
   the window's frames become them (`SafeAreas.swift`, `ChromeTracker.swift`; the window buttons as drawn in
   `WindowButtons.swift`), the host bridge's app side (`HostBridge.swift`; the spec is ERNDL-1474, the wire format
-  `apps/p4/plugins/host-bridge/bridge.ts`, and the unit tests load its shared stand-in page and conformance cases from
-  `apps/p4/plugins/host-bridge/test/fixture/`; origins compared as a browser serializes them in `Origin.swift`), window
+  `apps/p4/plugins/host-bridge/spec/schemas.ts`, and the unit tests load its shared stand-in page and conformance cases from
+  `apps/p4/plugins/host-bridge/spec/fixture/`; origins compared as a browser serializes them in `Origin.swift`), window
   dragging (`TitlebarDrag.swift`, on `EventMonitor.swift`; the pointer as the page hears of it in `PagePointer.swift`),
   the full-screen bar's two modes and the Debug menu (`FullScreenBar.swift`, `FullScreenClickForwarder.swift`), links
   (`PageNavigation.swift`), dialogs (`PageDialogs.swift`), the keyboard held from a covered page (`PageKeyboard.swift`)

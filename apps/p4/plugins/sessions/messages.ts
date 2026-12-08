@@ -54,6 +54,11 @@ export const messages = sessionsPlugin.messages({
 		folderDenied: "This folder can't be read.",
 		folderHidden: "This is Pi's own data: it isn't shown.",
 		retry: "Retry",
+		// Where a session runs (`session-location.tsx`).
+		whereItRuns: "Where it runs",
+		machine: "Machine",
+		folder: "Folder",
+		folderOn: (machine: string, folder: string) => `${machine} · ${folder}`,
 		modelAndWhere: (model: string, where: string) => `${model} · ${where}`,
 		shared: "Shared with people here",
 		markFailed: "Failed",

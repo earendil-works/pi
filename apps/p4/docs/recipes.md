@@ -570,17 +570,20 @@ See: target [§8 "A workspace kind"](target-api.md#a-workspace-kind).
 
 ### I want an app
 
-An app draws the whole main area for a path and a focus, its own way. Anchor it to a workspace kind (`root`): it
-draws wherever a workspace of that kind is on the address's path. It gets the path rows from Pi (inert ancestors
-named), the focus, and its own piece after `-`, and decides what the focus shows. The hub app's piece is `~settings`
-or nothing ([a settings screen per level](#i-want-a-settings-screen-per-level-in-my-app)).
+An app draws the whole main area for a path and a focus, its own way. It draws wherever a place on the address's path
+opens with it (Opens with, holding below) or the address names it (`?app=`, or `?pick=` where picked from the switcher);
+a workspace kind whose workspaces should open in it answers `opensWith` from its `making`. It gets how the address names
+it (`choice`: a link it builds to another place names `appOfMove(choice, rows, apps)`, so a pick stays), the path rows
+from Pi (inert ancestors named), the focus, and its own piece after `-`, decides what the focus shows, and says so where
+it can't show a place (`AppCannotShow`). The hub app's piece is `~settings` or nothing ([a settings screen per
+level](#i-want-a-settings-screen-per-level-in-my-app)).
 
 ```ts
 // rc-team/contract.ts
 import { editor, obj } from "@earendil-works/p4/v1";
 import { teamPlugin } from "./plugin.ts";
 
-/** The hub: the team app's root kind. Its teams below draw in the team app. */
+/** The hub: it opens with the hub app (`server.ts`), so it and its teams below draw in it. */
 export const Hub = teamPlugin.workspace("hub", {
   leaf: false,
   make: { atLeast: editor, for: "people" },
@@ -590,39 +593,39 @@ export const Hub = teamPlugin.workspace("hub", {
 ```ts
 // rc-team/server.ts
 import { workspaceServer } from "@earendil-works/p4/v1/server";
-import { Hub } from "./contract.ts";
+import { Hub, HubApp } from "./contract.ts";
 
-  workspaceServer(host, Hub, {}); // no hooks: registered, so it can be made
+  /** A hub opens with the hub app from its first commit: it and the teams below draw in it (Settings may change it). */
+  workspaceServer(host, Hub, { making: async () => ({ opensWith: { kind: "app", app: HubApp } }) });
 ```
 ```tsx
 // rc-team/web.tsx
 import { appView, GroupIcon, workspacePage } from "@earendil-works/p4/v1/web";
-import { Hub } from "./contract.ts";
-import { HubApp } from "./hub-app.tsx";
+import { Hub, HubApp } from "./contract.ts";
+import { HubAppView } from "./hub-app.tsx";
 import { hubRoute } from "./hub-route.ts";
 import { messages } from "./messages.ts";
-import { teamPlugin } from "./plugin.ts";
 
   workspacePage(self, Hub, { title: messages.message("hub"), Icon: GroupIcon });
   appView(self, {
-    app: teamPlugin.app("hub"),
+    app: HubApp,
     title: messages.message("hub"),
     Icon: GroupIcon,
-    root: Hub,
-    View: HubApp,
+    View: HubAppView,
     route: hubRoute,
   });
 ```
 ```tsx
 // rc-team/hub-app.tsx
 import { Stack, Text } from "@earendil-works/elanor-react";
-import { type AppProps, useMessages } from "@earendil-works/p4/v1/web";
+import { AppCannotShow, type AppProps, useMessages } from "@earendil-works/p4/v1/web";
+import { HubApp } from "./contract.ts";
 import type { HubMode } from "./hub-route.ts";
 import { messages } from "./messages.ts";
 
-export function HubApp({ root, path, focus, route }: AppProps<HubMode>) {
+export function HubAppView({ root, path, focus, route }: AppProps<HubMode>) {
   const { t } = useMessages(messages);
-  if (root === null) return <Text>{t("noHub")}</Text>;
+  if (root === null) return focus === null ? <Text>{t("noHub")}</Text> : <AppCannotShow app={HubApp} target={focus} />;
   return (
     <Stack direction="row" gap="medium">
       <Teams root={root} />
@@ -658,7 +661,9 @@ function Focused({ target, route }: { readonly target: Target; readonly route: V
 ```
 
 - The focus shows its view by the view order, hosted with the app's piece; no view: its Settings face.
-- `root === null` (no hub on the path) is its own screen, before any hook needing the root.
+- `root === null` (no place opening with the hub app reaches the target: the switcher's pick, or home) comes before any
+  hook needing the root: at home a line, for a target `AppCannotShow` ("Hub can't show <place>.", its own view, the
+  other apps).
 - Which app draws; `openTarget` inside it: [`apps.md`](apps.md), [`page.md`](page.md).
 - A guest of one team gets the app, the hub an inert path row; the rail opens present rows.
 
@@ -2271,13 +2276,13 @@ import { Sessions } from "./sessions.tsx";
 
 See: target [§21 "Views and apps", "Which app or view draws"](target-api.md#views-and-apps).
 
-### I want a global app (home)
+### I want an app for home
 
-Home is drawn by an app with no path and no focus: `?app=`, the install's default (an owner's "Use as home for
-everyone" in the app switcher), the first global app in plugin order. A Pi's default is the home plugin's launcher
-(`p4.home.app`, set at its first start), so a new global app shows there as a tile and in the
-switcher's Apps, and draws home only by `?app=` or when an owner makes it everyone's home. A global app is an `appView`
-without `root`; it also draws anywhere `?app=` names it.
+Home is drawn by an app with no path and no focus: `?app=` or `?pick=`, the install's default (an owner's "Use as
+home for everyone" in the app switcher), the first listed app in plugin order. A Pi's default is the home plugin's
+launcher (`p4.home.app`, set at its first start), so a new app shows there as a tile and in the switcher's Apps (unless
+it registers `listed: false`, as Super Admin does), and draws home only by its tile or entry (`?pick=`), `?app=`, or
+when an owner makes it everyone's home. Every app is an `appView`; it also draws anywhere the address names it.
 
 ```tsx
 // rc-team/web.tsx

@@ -23,16 +23,7 @@ import {
 import { codingRoute } from "./app-route.ts";
 import { CodingAppView } from "./coding-app.tsx";
 import { CodingApp, Project, ProjectView } from "./contract.ts";
-import {
-	CodingRailActions,
-	CodingRailRows,
-	CodingRailSections,
-	CodingSettings,
-	RailRowView,
-	RailView,
-	SettingsSectionView,
-	SettingsSheet,
-} from "./contract.web.ts";
+import { CodingRailActions, CodingRailRows, CodingRailSections, RailRowView, RailView } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { codingPlugin } from "./plugin.ts";
 import { ProjectMake } from "./project-make.tsx";
@@ -40,17 +31,13 @@ import { ProjectScreen } from "./project-screen.tsx";
 import { RailRowViewImpl } from "./rail-row-view.tsx";
 import { PlacesSection } from "./rail-sections.tsx";
 import { RailViewImpl } from "./rail-view.tsx";
-import { composeActions, composeRows, composeSections, composeSettings } from "./registries.ts";
+import { composeActions, composeRows, composeSections } from "./registries.ts";
 import { SessionMarkIcon, SessionTime } from "./session-rows.tsx";
-import { SettingsSectionViewImpl } from "./settings-section-view.tsx";
-import { SettingsSheetImpl } from "./settings-sheet.tsx";
-import { StartAppSection, StartAppSummary } from "./start-app.tsx";
 
 export default defineFacet((host, self) => {
 	host.serve(CodingRailSections, { compose: composeSections });
 	host.serve(CodingRailRows, { compose: composeRows });
 	host.serve(CodingRailActions, { compose: composeActions });
-	host.serve(CodingSettings, { compose: composeSettings });
 	pluginTitle(self, { plugin: codingPlugin.name, title: messages.message("plugin"), Icon: CodeIcon });
 	workspacePage(self, Project, {
 		title: messages.message("project"),
@@ -69,12 +56,7 @@ export default defineFacet((host, self) => {
 	});
 	self.contribute(CodingRailSections, [{ id: codingPlugin.id("places"), order: 50, Section: PlacesSection }]);
 	self.contribute(CodingRailRows, [{ kind: SessionWorkspace.name, Icon: SessionMarkIcon, Line: SessionTime }]);
-	self.contribute(Components, [
-		componentOf(RailView, RailViewImpl),
-		componentOf(RailRowView, RailRowViewImpl),
-		componentOf(SettingsSheet, SettingsSheetImpl),
-		componentOf(SettingsSectionView, SettingsSectionViewImpl),
-	]);
+	self.contribute(Components, [componentOf(RailView, RailViewImpl), componentOf(RailRowView, RailRowViewImpl)]);
 	// In the coding app, Pi and plain workspaces put sessions and projects first; a project, drawn by any app or its own
 	// view, puts sessions first (its rules join when an instructions plugin recommends them).
 	self.contribute(Recommended, [
@@ -84,20 +66,9 @@ export default defineFacet((host, self) => {
 	]);
 	// A new session, wherever the page offers one outside Super Admin, starts on the app's start screen at its place.
 	self.contribute(MakeElsewhere, [
-		{ kind: SessionWorkspace.name, open: (place) => navigate(homePath(["~new", place], CodingApp)) },
-	]);
-	// The start app at the root, for the install's owners alone.
-	self.contribute(CodingSettings, [
 		{
-			id: codingPlugin.id("start-app"),
-			title: messages.message("startApp"),
-			description: messages.message("startAppLine"),
-			order: 90,
-			levels: ["root"],
-			owners: true,
-			type: "custom",
-			Section: StartAppSection,
-			Summary: StartAppSummary,
+			kind: SessionWorkspace.name,
+			open: (place) => navigate(homePath(["~new", place], { kind: "app", app: CodingApp })),
 		},
 	]);
 	self.contribute(Translations, messages.translations);

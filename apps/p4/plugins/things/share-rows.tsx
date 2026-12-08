@@ -1,4 +1,5 @@
-// A thing's Share as rows (its Settings face, `thing-settings.tsx`): each party with a role on it (`usePeople`, owners
+// A thing's or a workspace's Share as rows (their Settings faces, `thing-settings.tsx`, `workspace-settings.tsx`): each
+// party with a role on it (`usePeople`, owners
 // first, then by name: `shareOrder`) as one row, its kind's icon, its name, its role and where it is set at the end
 // ("Owner · from Pi", "Editor"); pressing it opens the party's sheet: its name (a link to its page where that admits
 // the reader), its role (the role menu for a Share holder, an owner's locked), where it is set, and why. For a Share
@@ -31,18 +32,22 @@ import { useFromText } from "./from-label.tsx";
 import { LinksList } from "./links-list.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { usePartyLabel } from "./party-label.ts";
+import { PrivateSwitch } from "./private-switch.tsx";
 import { type RoleChoice, RoleMenu, roleText } from "./role-menu.tsx";
 import { labelsOf, write } from "./share.tsx";
 import { shareOrder } from "./share-order.ts";
 import { usePluginRoles, useShareTicks } from "./share-ticks.ts";
 import { WhyLine } from "./share-why.tsx";
 
-/** Thing `thing`'s Share at `workspace`, as rows (see the file's head). */
-export function ShareRows({ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing: ThingId }) {
+/**
+ * Thing `thing`'s Share at `workspace`, or the workspace's own without `thing`, as rows (see the file's head); a
+ * workspace's ends with its Private switch for a Share holder.
+ */
+export function ShareRows({ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing?: ThingId }) {
 	const { t } = useMessages(page);
 	const people = usePeople(workspace, { thing });
 	const share = useShareTicks(workspace, thing);
-	const located = useLocate({ workspace, thing });
+	const located = useLocate(thing === undefined ? undefined : { workspace, thing });
 	const kind =
 		located.kind === "ready" && located.placement !== "people" && located.placement !== "workspace"
 			? located.row.kind
@@ -65,7 +70,7 @@ export function ShareRows({ workspace, thing }: { readonly workspace: WorkspaceI
 	return (
 		<>
 			<RowHeading>{t("share")}</RowHeading>
-			<RowList data={{ "data-things-share": thing }}>
+			<RowList data={{ "data-things-share": thing ?? workspace }}>
 				{sorted?.map((row) => (
 					<PartyRow key={row.partyKey} onOpen={() => setParty(row.partyKey)} roles={labelsOf(roles)} row={row} />
 				))}
@@ -86,6 +91,9 @@ export function ShareRows({ workspace, thing }: { readonly workspace: WorkspaceI
 					</>
 				)}
 			</RowList>
+			{thing === undefined && share !== undefined ? (
+				<PrivateSwitch rows={sorted} share={share} workspace={workspace} />
+			) : null}
 			<ActionError failure={people.kind === "failed" ? people.error : undefined} text={action.error} />
 			{share === undefined ? null : <LinksList onlyAny share={share} thing={thing} workspace={workspace} />}
 			{share !== undefined && open === "add" ? (
@@ -108,6 +116,7 @@ export function ShareRows({ workspace, thing }: { readonly workspace: WorkspaceI
 					editable={share !== undefined}
 					error={action.error}
 					onClose={() => setParty(undefined)}
+					onThing={thing !== undefined}
 					pending={action.pending}
 					roles={roles}
 					row={shown}
@@ -169,6 +178,7 @@ function PartySheet({
 	error,
 	choose,
 	onClose,
+	onThing,
 }: {
 	readonly row: ShareRow;
 	readonly roles: ReturnType<typeof usePluginRoles>;
@@ -177,6 +187,8 @@ function PartySheet({
 	readonly error: string | undefined;
 	readonly choose: (choice: RoleChoice) => void;
 	readonly onClose: () => void;
+	/** The Share of a thing (a role on the thing), not of a workspace. */
+	readonly onThing: boolean;
 }) {
 	const label = usePartyLabel();
 	const name = label(row.party, row.name);
@@ -188,7 +200,7 @@ function PartySheet({
 						disabled={pending}
 						name={name}
 						onChoose={choose}
-						onThing
+						onThing={onThing}
 						roles={row.party.kind === "agent" ? roles.agents : roles.people}
 						row={row}
 					/>
@@ -197,7 +209,7 @@ function PartySheet({
 						<RoleLine roles={labelsOf(roles)} row={row} />
 					</Text>
 				)}
-				<WhyLine onThing roles={labelsOf(roles)} row={row} />
+				<WhyLine onThing={onThing} roles={labelsOf(roles)} row={row} />
 				<ActionError text={error} />
 			</Stack>
 		</SheetFrame>

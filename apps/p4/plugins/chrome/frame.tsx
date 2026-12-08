@@ -1,9 +1,10 @@
 // The page's frame, the chrome's `PageRoot` (target §21 "The chrome"): what the page shows comes from the page host,
 // asked once (`usePageView`), so the frame knows the view's area before the view renders; `PageView` renders it. Around
 // it the top bar (the desktop's or the phone's, by the viewport), or for a whole-page view (`area: "page"`) only the
-// corner button no view can hide; on a phone an app drawing its own bar (`phoneBar: "own"`) gets none, its
-// `ChromeMenu` the chrome's way in (`OwnBar`). The view keeps one place in the tree whatever the frame shows around it, so it keeps
-// its state. The document stays at the window's height and the main area below the bar scrolls (frame.module.css): its
+// corner button no view can hide; on a phone an app drawing its own bar (`phoneBar: "own"`) gets none: it places the
+// chrome's `AppSwitcher` (which draws the page the frame gives it, `ShownPage`) and `ChromeMenu` (the account, `OwnBar`)
+// itself. A page no app draws gets its title row above its view (`TargetTitle`). The view keeps one place in the tree
+// whatever the frame shows around it, so it keeps its state. The document stays at the window's height and the main area below the bar scrolls (frame.module.css): its
 // position is kept per history entry, and it takes the focus where the page arrives with nothing focused
 // (`entry-scroll.ts`). `/me` and an unknown path are the chrome's own; home without an app says there is nothing yet.
 // The page's holds (`pageHold`) render here, outside every view, for the page's life.
@@ -20,8 +21,7 @@ import {
 	useRegistry,
 	useRoute,
 } from "@earendil-works/p4/v1/web";
-import { useLayoutEffect, useRef, useState } from "react";
-import { crumbsOf } from "./breadcrumb.tsx";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { OwnBar } from "./chrome-menu.tsx";
 import { DesktopCorner, PhoneCorner } from "./corner-button.tsx";
 import { useEntryScroll } from "./entry-scroll.ts";
@@ -31,10 +31,11 @@ import { MePage } from "./me-page.tsx";
 import { messages } from "./messages.ts";
 import { PhoneBar } from "./phone-bar.tsx";
 import { usePluginsChip } from "./plugins-chip.tsx";
+import { ShownPage } from "./shown-page.ts";
+import { TargetTitle } from "./target-title.tsx";
 import { TopBar } from "./top-bar.tsx";
 import { SlotProvider, useSlotFilled } from "./top-bar-slot.tsx";
 import { ViewBoundary } from "./view-boundary.tsx";
-import { useViewMenu } from "./view-menu.tsx";
 
 /** The frame: the page's holds, the slot for the top view's controls, the chrome and the view. */
 export function Frame() {
@@ -60,8 +61,6 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 	const next = usePageView();
 	const page = useDrawnPage(next);
 	const narrow = useNarrowViewport();
-	const crumbs = crumbsOf(page);
-	const menu = useViewMenu(page);
 	const chip = usePluginsChip();
 	const slot = useSlotFilled();
 	const route = useRoute();
@@ -69,40 +68,29 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 	const main = useRef<HTMLElement>(null);
 	const whole = page.kind === "target" && page.area === "page";
 	useEntryScroll(main, next.kind === "loading" ? "loading" : whole ? "page" : "main");
-	const home = page.kind === "nothing" || (page.kind === "app" && page.target === undefined);
 	const own = narrow && page.kind === "app" && page.app.phoneBar === "own";
+	// What an app's own bar gets: one object while the chip's state is the same, so its menu renders only for a change.
+	const ownBar = useMemo(() => ({ chip }), [chip]);
 	const bar = narrow ? (
-		<PhoneBar
-			chip={chip}
-			crumbs={crumbs}
-			home={home}
-			menu={menu}
-			onSlot={onSlot}
-			page={page}
-			slot={slot}
-			shown={shownView(page)}
-		/>
+		<PhoneBar chip={chip} onSlot={onSlot} slot={slot} shown={shownView(page)} />
 	) : (
-		<TopBar chip={chip} crumbs={crumbs} home={home} menu={menu} page={page} />
+		<TopBar chip={chip} />
 	);
 	return (
-		<Layout.Root className={styles.frame} data-area={whole ? "page" : "main"} data-frame={page.kind}>
-			{whole || own ? null : bar}
-			<Layout.Main className={styles.main} ref={main}>
-				<OwnBar.Provider value={own ? { page, crumbs, menu, chip } : undefined}>
-					<ViewBoundary code={[route, codeOf(page), components]} details={t("details")} title={t("stopped")}>
-						<Shown page={page} />
-					</ViewBoundary>
-				</OwnBar.Provider>
-			</Layout.Main>
-			{whole ? (
-				narrow ? (
-					<PhoneCorner crumbs={crumbs} menu={menu} page={page} />
-				) : (
-					<DesktopCorner crumbs={crumbs} menu={menu} page={page} />
-				)
-			) : null}
-		</Layout.Root>
+		<ShownPage.Provider value={page}>
+			<Layout.Root className={styles.frame} data-area={whole ? "page" : "main"} data-frame={page.kind}>
+				{whole || own ? null : bar}
+				<Layout.Main className={styles.main} ref={main}>
+					<OwnBar.Provider value={own ? ownBar : undefined}>
+						{page.kind === "target" && !whole ? <TargetTitle page={page} /> : null}
+						<ViewBoundary code={[route, codeOf(page), components]} details={t("details")} title={t("stopped")}>
+							<Shown page={page} />
+						</ViewBoundary>
+					</OwnBar.Provider>
+				</Layout.Main>
+				{whole ? narrow ? <PhoneCorner page={page} /> : <DesktopCorner page={page} /> : null}
+			</Layout.Root>
+		</ShownPage.Provider>
 	);
 }
 

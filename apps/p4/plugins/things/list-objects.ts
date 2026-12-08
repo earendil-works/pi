@@ -20,9 +20,6 @@ import {
 	allow,
 	CallerKey,
 	constant,
-	type DescendantRow,
-	DescendantRowOrder,
-	DescendantsList,
 	deny,
 	type FacetHost,
 	type FollowAttachment,
@@ -36,7 +33,6 @@ import {
 	ManagedRowOrder,
 	ManagedThingsList,
 	type OrderedRows,
-	type OrderedValueObserver,
 	oneOf,
 	type P4Principal,
 	PersonId,
@@ -58,17 +54,13 @@ import {
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
 import type { ArchivedSource } from "./archived-lists.ts";
-import type { WorkspaceLine } from "./caches.ts";
 import { callerOfKey, callerOfPrincipal } from "./callers.ts";
 import { AccessHandles, attachToWorld, Gives, OnPath } from "./contract.server.ts";
 import type { ComputedSource } from "./list-rows.ts";
 import { messages } from "./messages.ts";
 import { thingsPlugin } from "./plugin.ts";
 import type { PathAsker } from "./presence-paths.ts";
-import { pathOf } from "./tables.ts";
 import { PlacedAnswer, ThingPlace } from "./thing-place.ts";
-import type { DescendantsSource } from "./world.ts";
-import type { Ref } from "./world-view.ts";
 
 /** How many rows a paged list's first page and each `more` take (target §14: a page of 50). */
 const PAGE = 50;
@@ -118,13 +110,6 @@ const ArchivedRows = thingsPlugin.local("archived-rows", {
 	members: { rows: ArchivedRowOrder },
 });
 
-/** The live workspaces below one, at any depth, one caller is present in, of some kinds (`DescendantsList`). */
-const DescendantRows = thingsPlugin.local("descendant-rows", {
-	version: 1,
-	params: { workspace: WorkspaceId, callerKey: CallerKey, kinds: str() },
-	members: { rows: DescendantRowOrder },
-});
-
 /** The workspaces at or below one where one caller has a role, of some kinds (`RolePlaces`). */
 const RolePlaceRows = thingsPlugin.local("role-place-rows", {
 	version: 2,
@@ -137,7 +122,6 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 	serveLocate(host);
 	servePlace(host);
 	serveArchived(host);
-	serveDescendants(host);
 	serveRolePlaces(host);
 	host.serve(ThingRows, ({ workspace, callerKey: caller, kind, from }, self) => ({
 		rows: rowsOf(self, { list: "things", workspace, asker: callerOfKey(caller), kind, from }),
@@ -251,41 +235,6 @@ function serveArchived(host: FacetHost<P4Principal>): void {
 }
 
 /**
- * Serves `DescendantsList` over its source object: the World view of the workspaces of its kinds below its workspace
- * (`World.attachDescendants`), read whole, for a caller present in its workspace (a person or a session's agents).
- */
-function serveDescendants(host: FacetHost<P4Principal>): void {
-	host.serve(DescendantRows, ({ workspace, callerKey: caller, kinds }, self) => {
-		const handles = self.registry(AccessHandles);
-		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
-		self.retryOn(handles);
-		// The admission lets in persons and agents only.
-		const viewer = callerOfKey(caller) as DescendantsSource["viewer"];
-		// The `,`-joined kind names the page sent (no kind's name holds a `,`).
-		const source = { workspace, viewer, kinds: kinds === "" ? [] : (kinds.split(",") as KindName[]) };
-		return {
-			rows: self.ordered(
-				(observer: OrderedValueObserver<Ref>, ctx) =>
-					attachToWorld(handles, (handle) => handle.descendants(source, observer, ctx), ctx),
-				// A descendants view selects workspace kinds only (`World.attachDescendants`): its rows are lines.
-				{ project: (ref: Ref) => descendantRowOf(ref as WorkspaceLine) },
-			),
-		};
-	});
-	host.serve(
-		DescendantsList,
-		({ workspace, kinds }, principal, _admitted, self) => ({
-			list: self.list("rows", self.get(DescendantRows, { workspace, callerKey: callerKey(principal), kinds }).rows)
-				.value,
-		}),
-		{
-			admit: (params, principal, self) =>
-				principal.kind === "server" ? constant(NOT_A_PARTY) : admitPresent(params, principal, self),
-		},
-	);
-}
-
-/**
  * Serves `RolePlaces` over its source object: the World's view of the workspaces at or below its `under` where the
  * caller has a role (`World.attachRolePlaces`, `role-places.ts`), read whole, for a caller present or inert at `under`
  * (a person or a session's agents).
@@ -326,11 +275,6 @@ function serveRolePlaces(host: FacetHost<P4Principal>): void {
 				principal.kind === "server" ? constant(NOT_A_PARTY) : admitStanding({ workspace: under }, principal, self),
 		},
 	);
-}
-
-/** A workspace's line as `DescendantsList` shows it: its id, kind and name, and its ids from Pi (`pathText`: `<id>/` each). */
-function descendantRowOf(line: WorkspaceLine): DescendantRow {
-	return { workspace: line.workspace, kind: line.kind, name: line.name, path: pathOf(line.pathText) };
 }
 
 /** Where one target sits for one caller (`Locate`): the World's keyed answer, followed. */
@@ -497,7 +441,7 @@ type Present = Record<string, never>;
 /** A present caller's admission: one value, so an unchanged one re-admits nobody. */
 const PRESENT: Admission<Present> = allow({});
 
-/** The archived fold and the descendants list are a person's or a session's agents': never the server's. */
+/** The archived fold and a person's role places are a person's or a session's agents': never the server's. */
 const NOT_A_PARTY: Admission<never> = deny(
 	"things: this list is a person's or an agent's",
 	messages.message("notGiven"),

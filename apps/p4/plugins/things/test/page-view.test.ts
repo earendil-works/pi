@@ -1,21 +1,21 @@
 // The page host in a browser (`page-view.ts`, `page-view.tsx`, `path-rows.ts`, `app-order.ts`, `hosted-view.tsx`), on
 // the test app (`test/plugins/test-app/`): an address naming another path than the target's real one (a missing
-// ancestor, an extra one, a bare id) is "Not available", naming nothing, for a member and a guest alike; the anchored
-// app draws for a member and for a guest whose root is inert, with its `AppProps` (root, path with inert rows, focus);
-// the nearest anchored app is the deepest; `?app=` of the global app on the same path; `?view=` means no app, an asked
-// view not offered replaced by the order's; what draws is written into an address lacking it in place (no Back step),
-// the piece kept; the app's start has no focus; the app's piece after `-` steps with Back; the Settings face's stray
-// piece and choice are replaced away; a thing whose kind and interface have no view (the chrome's fixture tag, as a
-// session's agent thing) opens in its Settings face, by its address and from What is here, written in place, Back as
-// for any page, at the phone's and the desktop's width, light and dark; home: `/` pinned in place to the first global
-// app by plugin name, the install's default over it and the address's app over that, a stale `?app=` replaced and the
-// piece kept, an anchored app at home with no root, at the phone's and the desktop's width, light and dark; the tabs
-// host keeps the focused tab's piece in the address and the others' in storage, a reload restoring them; a thing's link
-// naming its view shows nothing of it to a reader not let in (Not available) and the view to one who is, and a stale
-// view id is replaced keeping the piece the confirmed view accepts; a path `Locate` rejects lets go of the address's
-// own objects (the held-flood probe, `test/plugins/held-flood/`, shows them lingering); an app whose target turns
-// unreadable is kept only at the address it drew (not at the target's Settings face). Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// ancestor, an extra one, a bare id) is "Not available", naming nothing, for a member and a guest alike; the app a
+// place opens with draws for a member and for a guest whose root is inert, with its `AppProps` (root, path with inert
+// rows, focus); the deepest place's app draws; `?app=` of the global app on the same path; `?view=` means no app, an
+// asked view not offered replaced by the order's; what draws is written into an address lacking it in place (no Back
+// step), the piece kept; the app's start has no focus; the app's piece after `-` steps with Back; the Settings face's
+// stray piece and choice are replaced away; a thing whose kind and interface have no view (the chrome's fixture tag, as
+// a session's agent thing) opens in its Settings face, by its address and from What is here, written in place, Back as
+// for any page, at the phone's and the desktop's width, light and dark; home: `/` pinned in place to the first app by
+// plugin name, the install's default over it and the address's app over that, a stale `?app=` replaced and the piece
+// kept, an app named at home with no root, at the phone's and the desktop's width, light and dark; the tabs host keeps
+// the focused tab's piece in the address and the others' in storage, a reload restoring them; a thing's link naming its
+// view shows nothing of it to a reader not let in (Not available) and the view to one who is, and a stale view id is
+// replaced keeping the piece the confirmed view accepts; a path `Locate` rejects lets go of the address's own objects
+// (the held-flood probe, `test/plugins/held-flood/`, shows them lingering); an app whose target turns unreadable is
+// kept only at the address it drew (not at the target's Settings face). Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -71,7 +71,7 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("draws the anchored app for a member and for a guest whose root is inert, with its props", async () => {
+	it("draws the app a place opens with for a member and for a guest whose root is inert, with its props", async () => {
 		for (const who of ["anna", "kim"] as const) {
 			await paging(who, async (page, { pi, A, C }) => {
 				await page.open(pathTo([pi, A, C]));
@@ -199,7 +199,7 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 		);
 	});
 
-	it("takes the deepest anchored app on the path", async () => {
+	it("takes the deepest place's app on the path", async () => {
 		await paging("anna", async (page, { pi, A, N, M }) => {
 			await page.open(pathTo([pi, A, N, M]));
 			await at(page, pathTo([pi, A, N, M], "?app=p4-test-app.nested"));
@@ -332,7 +332,7 @@ describe("a thing whose kind has no view", { skip: BROWSER_SKIP }, () => {
 	}
 });
 
-// The built-in apps left out (`WITHOUT_APPS`): the first global app by plugin name is the test app's.
+// The built-in apps left out (`WITHOUT_APPS`): the first app by plugin name is the test app's.
 describe("home", { skip: BROWSER_SKIP }, () => {
 	for (const [width, viewport] of [
 		["phone", PHONE],
@@ -341,7 +341,7 @@ describe("home", { skip: BROWSER_SKIP }, () => {
 		for (const colorScheme of ["light", "dark"] as const) {
 			const look = `${width}, ${colorScheme}`;
 
-			it(`pins the first global app by plugin name in place, a stale one replaced and the piece kept (${look})`, async () => {
+			it(`pins the first app by plugin name in place, a stale one replaced and the piece kept (${look})`, async () => {
 				await paging(
 					"anna",
 					async (page) => {
@@ -375,11 +375,11 @@ describe("home", { skip: BROWSER_SKIP }, () => {
 						await page.open("/-/x?app=p4-test-app.global");
 						await app(page, "tab", "x");
 						assert.equal(await page.browser.evaluate("location.search"), "?app=p4-test-app.global");
-						// An anchored app named at home draws with no root: its own empty state.
+						// An app named at home draws with no root.
 						await page.open("/?app=p4-test-app.app");
 						await app(page, "app", "p4-test-app.app");
 						await app(page, "root", "");
-						// A default no app has is skipped: the first global app by plugin name draws.
+						// A default no app has is skipped: the first app by plugin name draws.
 						await page.server.host.root(
 							async (ctx) => (await ctx.get(ThingsStore, {})).setDefaultApp({ app: ids.view("gone.app") }, ctx),
 							context,

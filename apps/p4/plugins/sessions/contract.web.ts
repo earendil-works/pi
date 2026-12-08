@@ -1,11 +1,12 @@
 // The sessions plugin's page contract (target §20, "Sessions in lists"; `/v1/web` re-exports it): the tokens of a
 // session row's status mark (`SessionMark`; its component is the web facet's, `session-mark.tsx`, so a live apply
 // changes it on every open page), drawing `markOf`'s answer (`status.ts`), of the first-login ask (`FirstLogin`,
-// `first-login.tsx`), and of the folder picker (`LocationPicker`, `location-picker.tsx`; the start screen's pill,
-// `StartLocationPicker`, over it). A list takes the mark's component once (`useComponent(SessionMark)`) and draws it per row, so its
-// rows share one read of the components' registry.
+// `first-login.tsx`), of the folder picker (`LocationPicker`, `location-picker.tsx`; the start screen's pill,
+// `StartLocationPicker`, over it) and of where a session runs (`SessionLocation`, `session-location.tsx`). A list takes
+// the mark's component once (`useComponent(SessionMark)`) and draws it per row, so its rows share one read of the
+// components' registry.
 
-import type { Location, MessageData, WorkspaceId } from "@earendil-works/p4/v1";
+import type { Location, MessageData, SessionId, WorkspaceId } from "@earendil-works/p4/v1";
 import { plugin } from "@earendil-works/p4/v1/web";
 import type { RowStatus } from "./status.ts";
 
@@ -63,3 +64,10 @@ export const StartLocationPicker = sessionsWeb.component<{
 	readonly value: Location | null;
 	readonly onChange: (location: Location | null) => void;
 }>("start-location-picker");
+
+/**
+ * Where session `session` runs, the line under its title in a session's header: its main conversation's machine and
+ * folder ("slayer · /home/me/code/webshop"; on This device the folder alone), muted, a press opening them whole (a
+ * popover on a desktop, a sheet on a phone), read only; nothing while it loads or when it works nowhere.
+ */
+export const SessionLocation = sessionsWeb.component<{ readonly session: SessionId }>("session-location");

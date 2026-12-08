@@ -1,13 +1,13 @@
 // The page's address (target §21, "The address"): the base owns the front, `/`, `/me`,
 // `/w/<id>/<id>/…[/t/<thing> | /p/<person> | /g/<group>][/settings]` (the full path of workspace ids from Pi down to
-// the target's workspace; a Settings face only for a workspace or a thing), `?app=` and `?view=` (which app or view
-// draws the main area); everything after a `-` segment is the piece of what draws it (at home too: `/-/<piece>`). A
-// view or an app never writes the address: its host hands it a `ViewRoute` over its piece and receives each change
-// (`OnPiece`), and it declares its piece's shape (`RouteShape`). Here: the address as a `Route`, the one formatter
-// (`targetPath`, `homePath`), the history steps hosts make (`navigate`, `redirect`, through the page's history owner,
-// `page-history.ts`; `followLink`, a link's plain pick as a `navigate`, any other click the browser's), the page's
-// start of its history (`startPageHistory`: one owner per page) and the screen's id (`useScreenId`: the history entry's
-// key). Browser only, but `routeOf` and the formatters are pure.
+// the target's workspace; a Settings face only for a workspace or a thing), `?app=`, `?pick=` and `?view=` (which app
+// or view draws the main area; `?pick=` an app the reader picked from the switcher, which moves keep); everything after
+// a `-` segment is the piece of what draws it (at home too: `/-/<piece>`). A view or an app never writes the address:
+// its host hands it a `ViewRoute` over its piece and receives each change (`OnPiece`), and it declares its piece's
+// shape (`RouteShape`). Here: the address as a `Route`, the one formatter (`targetPath`, `homePath`), the history steps
+// hosts make (`navigate`, `redirect`, through the page's history owner, `page-history.ts`; a link's plain click is a
+// `navigate` too, `follow-links.ts`), the page's start of its history (`startPageHistory`: one owner per page) and the
+// screen's id (`useScreenId`: the history entry's key). Browser only, but `routeOf` and the formatters are pure.
 
 import { useMemo, useSyncExternalStore } from "react";
 import type { GroupId, PersonId, ThingId, ViewId, WorkspaceId } from "./ids.ts";
@@ -28,23 +28,29 @@ export type Target =
 
 /**
  * How a target shows: its Settings face (`/settings`: the base's, no app draws it), or what the address names to draw
- * the main area: an app (`?app=`), a view (`?view=`: no app), or nothing yet (the page host resolves it, in place).
+ * the main area: an app (`?app=`: the one the path's Opens with gives, or a move from an app), an app the reader picked
+ * from the switcher (`?pick=`: every move keeps it until another is picked), a view (`?view=`: no app), or nothing yet
+ * (the page host resolves it, in place).
  */
 export type Face =
 	| { readonly kind: "settings" }
 	| { readonly kind: "app"; readonly app: ViewId }
+	| { readonly kind: "pick"; readonly app: ViewId }
 	| { readonly kind: "view"; readonly view: ViewId }
 	| { readonly kind: "none" };
 
+/** How the address names an app: `?app=` or `?pick=` (see `Face`). */
+export type AppChoice = Extract<Face, { readonly app: ViewId }>;
+
 /**
- * Where the page is: home (`/`, the app `?app=` names, `undefined` while it names none, and the app's piece), the
- * person's own page (`/me`), a target at its path (every workspace id from Pi down to `target.workspace`, the last) in
- * a face with its piece, or an address that is none of these (both `?app=` and `?view=` anywhere among them, and a
- * Settings face of a person or a group, which have none). `stray`: the Settings face carries a choice anyway (`?app=`
- * or `?view=`), which the page host replaces away.
+ * Where the page is: home (`/`, the app `?app=` or `?pick=` names, `undefined` while it names none, and the app's
+ * piece), the person's own page (`/me`), a target at its path (every workspace id from Pi down to `target.workspace`,
+ * the last) in a face with its piece, or an address that is none of these (two of `?app=`, `?pick=` and `?view=`
+ * anywhere among them, and a Settings face of a person or a group, which have none). `stray`: the Settings face carries
+ * a choice anyway (`?app=`, `?pick=` or `?view=`), which the page host replaces away.
  */
 export type Route =
-	| { readonly kind: "home"; readonly app: ViewId | undefined; readonly piece: readonly string[] }
+	| { readonly kind: "home"; readonly app: AppChoice | undefined; readonly piece: readonly string[] }
 	| { readonly kind: "me" }
 	| {
 			readonly kind: "target";
@@ -80,7 +86,10 @@ export type RouteShape<R> = {
 /** How a hosted part records a change of its piece: a history entry (`push`), or in place (`replace`). */
 export type OnPiece = (piece: readonly string[], how: "push" | "replace") => void;
 
-/** A view's or an app's id's characters (in `?view=`, `?app=`, a tab's `~v.<view>`): `/v1`'s `VIEW_ID_PATTERN`. */
+/**
+ * A view's or an app's id's characters (in `?view=`, `?app=`, `?pick=`, a tab's `~v.<view>`): `/v1`'s
+ * `VIEW_ID_PATTERN`.
+ */
 export const VIEW_ID = new RegExp(VIEW_ID_PATTERN);
 
 /** The segment after which the piece of what draws the main area starts. */
@@ -101,9 +110,13 @@ export function routeOf(at: string): Route {
 	const segments = segmentsOf(url.pathname);
 	if (segments === undefined) return UNKNOWN;
 	// Whether the address names a choice is read off the query as it is; only the id is minted from a valid value.
-	const asked = { app: url.searchParams.get("app"), view: url.searchParams.get("view") };
-	if (asked.app !== null && asked.view !== null) return UNKNOWN;
-	const app = choiceOf(asked.app);
+	const asked = {
+		app: url.searchParams.get("app"),
+		pick: url.searchParams.get("pick"),
+		view: url.searchParams.get("view"),
+	};
+	if ([asked.app, asked.pick, asked.view].filter((value) => value !== null).length > 1) return UNKNOWN;
+	const app = appChoiceOf("app", asked.app) ?? appChoiceOf("pick", asked.pick);
 	const view = choiceOf(asked.view);
 	const [first, ...after] = segments;
 	if (first === "me") return segments.length === 1 ? ME : UNKNOWN;
@@ -127,11 +140,11 @@ export function routeOf(at: string): Route {
 	if (settings && (target.kind === "person" || target.kind === "group")) return UNKNOWN;
 	if (settings) rest = rest.slice(1);
 	if (rest.length > 0 && rest[0] !== PIECE) return UNKNOWN;
-	const named = asked.app !== null || asked.view !== null;
+	const named = asked.app !== null || asked.pick !== null || asked.view !== null;
 	const face: Face = settings
 		? SETTINGS
 		: app !== undefined
-			? { kind: "app", app }
+			? app
 			: view !== undefined
 				? { kind: "view", view }
 				: NONE;
@@ -154,10 +167,10 @@ export function targetPath(
 	return withChoice(pathOf(segments), face);
 }
 
-/** The address of home drawn by app `app` (none: the page host resolves it) with that app's `piece`. */
-export function homePath(piece: readonly string[], app?: ViewId): string {
+/** The address of home drawn by the app `app` names (none: the page host resolves it) with that app's `piece`. */
+export function homePath(piece: readonly string[], app?: AppChoice): string {
 	const path = piece.length === 0 ? "/" : pathOf([PIECE, ...piece]);
-	return withChoice(path, app === undefined ? NONE : { kind: "app", app });
+	return withChoice(path, app ?? NONE);
 }
 
 /**
@@ -166,27 +179,6 @@ export function homePath(piece: readonly string[], app?: ViewId): string {
  */
 export function navigate(path: string): void {
 	historyOf(window).push(path, () => ({ [ENTRY]: crypto.randomUUID() }));
-}
-
-/** A link's click, as React or the DOM gives it: which button, which modifier keys, and its default to prevent. */
-export type LinkClick = {
-	readonly button: number;
-	readonly ctrlKey: boolean;
-	readonly metaKey: boolean;
-	readonly shiftKey: boolean;
-	readonly altKey: boolean;
-	preventDefault(): void;
-};
-
-/**
- * Follows a click on a link to `path` (its `href`) on the page: a plain pick (the primary button, no modifier key) is a
- * `navigate`, the browser's own following prevented; any other click (Ctrl or Cmd for a new tab, Shift for a window,
- * Alt for a download, the middle button) stays the browser's, the page left as it is.
- */
-export function followLink(event: LinkClick, path: string): void {
-	if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-	event.preventDefault();
-	navigate(path);
 }
 
 /**
@@ -252,10 +244,16 @@ function segmentsOf(pathname: string): string[] | undefined {
 	}
 }
 
+/** A query's `?app=` or `?pick=` value as the app it names (see `choiceOf`), `kind` saying which. */
+function appChoiceOf(kind: AppChoice["kind"], value: string | null): AppChoice | undefined {
+	const app = choiceOf(value);
+	return app === undefined ? undefined : { kind, app };
+}
+
 /**
- * A query's `?app=` or `?view=` value as an id, made here: `undefined` when absent or no id's characters (`VIEW_ID`),
- * so a malformed one names nothing, as a missing app or view does, and the formatter, which writes ids as they are,
- * writes the address back unchanged.
+ * A query's `?app=`, `?pick=` or `?view=` value as an id, made here: `undefined` when absent or no id's characters
+ * (`VIEW_ID`), so a malformed one names nothing, as a missing app or view does, and the formatter, which writes ids as
+ * they are, writes the address back unchanged.
  */
 function choiceOf(value: string | null): ViewId | undefined {
 	return value !== null && VIEW_ID.test(value) ? (value as ViewId) : undefined;
@@ -288,12 +286,14 @@ function targetSegments(target: Target): string[] {
 	}
 }
 
-/** `path` with the query `face` names: `?app=`, `?view=`, or none (nothing named, or the Settings face). */
+/** `path` with the query `face` names: `?app=`, `?pick=`, `?view=`, or none (nothing named, or the Settings face). */
 function withChoice(path: string, face: Face): string {
 	switch (face.kind) {
 		// A view's or an app's id holds only characters a query value carries as they are (`VIEW_ID_PATTERN`).
 		case "app":
 			return `${path}?app=${face.app}`;
+		case "pick":
+			return `${path}?pick=${face.app}`;
 		case "view":
 			return `${path}?view=${face.view}`;
 		case "settings":
