@@ -2,12 +2,14 @@
 // phone and desktop, a world per case: a sent chip that opens what it names shows its whole label, a person's (`@Leo`,
 // Elanor's `Mention`) and a thing's (the generic chip), never cut to `@…`; it is a button named by the said words and
 // what it is; the message's text, as copied, is the said text (`@Card`, not `Card`); a mention typed after `> ` is
-// drawn as its chip in the quote; on a desktop the chips' one tooltip says what a hovered chip names.
+// drawn as its chip in the quote; on a desktop the chips' one tooltip says what a hovered chip names. In the composer,
+// phone and desktop in both schemes, a person's or an agent's chip, short (`pi`) or long, shows its whole label and
+// fills its place in the field, no gap after it, and still does once sent.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
-import { closing, LOOKS, type MentionsWorld, mentionsWorld, pick } from "./mentions-world.ts";
+import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { closing, LOOKS, type Look, type MentionsWorld, mentionsWorld, pick } from "./mentions-world.ts";
 
 const PERSON = '[data-transcript-user] [data-mention-type="pi.mentions.party"]';
 const CARD = '[data-transcript-user] [data-mention-type="p4-test-mention-kind.card"]';
@@ -114,6 +116,74 @@ describe("a mention's chip", { skip: BROWSER_SKIP }, () => {
 						`[...document.querySelectorAll("[role=tooltip], [data-side]")].some((element) => element.textContent === "Leo · person")`,
 					);
 				});
+		});
+	}
+});
+
+/** Every width in every scheme. */
+const EVERY_LOOK: readonly Look[] = [
+	{ name: "phone", viewport: PHONE, scheme: "light" },
+	{ name: "phone", viewport: PHONE, scheme: "dark" },
+	{ name: "desktop", viewport: DESKTOP, scheme: "light" },
+	{ name: "desktop", viewport: DESKTOP, scheme: "dark" },
+];
+
+/** A long person's name: past a short chip's width, short of the field's. */
+const LONG = "Mitsuhiko Ronacher";
+
+/**
+ * How each mention chip in the composer's field draws: its label, whether it shows whole (no ellipsis), and the gap
+ * between the chip and the end of the place the field keeps for it (Elanor's chip content).
+ */
+const composerChips = (w: MentionsWorld) =>
+	w.world.page.browser.evaluate<{ readonly label: string; readonly whole: boolean; readonly gap: number }[]>(`(() =>
+		[...document.querySelectorAll("[data-message] [data-chip-content]")].map((place) => {
+			const chip = place.querySelector("[data-mention]");
+			const text = chip.querySelector("*") ?? chip;
+			return {
+				label: chip.textContent,
+				whole: text.scrollWidth <= text.clientWidth,
+				gap: place.getBoundingClientRect().right - chip.getBoundingClientRect().right,
+			};
+		}))()`);
+
+// The owner, live: in the composer `@pi` drew as `@.` and `@mitsuhiko` as `@Mits…`, with space after the chip.
+describe("a person's or an agent's chip in the composer", { skip: BROWSER_SKIP }, () => {
+	for (const look of EVERY_LOOK) {
+		describe(`${look.name}, ${look.scheme}`, () => {
+			let w: MentionsWorld;
+			beforeEach(async () => {
+				w = await mentionsWorld(look);
+				await w.world.person(LONG, w.world.team);
+			});
+			afterEach(() => closing(w));
+
+			it("shows its whole label, short or long, with no gap after it, and still does once sent", async () => {
+				const browser = w.world.page.browser;
+				await w.show();
+				await browser.type("[data-message]", "@p");
+				await pick(w.world, "pi");
+				await browser.call("Input.insertText", { text: "@Mits" });
+				await pick(w.world, LONG);
+				await browser.wait(
+					`document.querySelectorAll("[data-message] [data-chip-content] [data-mention]").length === 2`,
+				);
+				const chips = await composerChips(w);
+				assert.deepEqual(
+					chips.map(({ label }) => label),
+					["@pi", `@${LONG}`],
+				);
+				for (const { label, whole, gap } of chips) {
+					assert.ok(whole, `${label} shows whole in the composer`);
+					assert.ok(gap < 1, `${label} fills its place: a gap of ${gap} px after it`);
+				}
+				await browser.click("[data-composer-send]");
+				await browser.wait(`document.querySelectorAll('${PERSON}').length === 2`);
+				const sent = await browser.evaluate<boolean[]>(
+					`[...document.querySelectorAll('${PERSON}')].map((chip) => { const text = chip.querySelector("*") ?? chip; return text.scrollWidth <= text.clientWidth; })`,
+				);
+				assert.deepEqual(sent, [true, true], "whole once sent");
+			});
 		});
 	}
 });

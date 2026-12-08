@@ -578,6 +578,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/markdown.test.ts`],
 		fails: "an own link under the link base",
 	},
+	{
+		rule: "a person's or an agent's chip in the composer fills its place in the field, its label whole",
+		file: `${T}/mention-chip.module.css`,
+		find: ".inField > * {\n\tmax-inline-size: 100%;\n}",
+		replace: "",
+		tests: [`${T}/test/mention-chip.test.ts`],
+		fails: "shows whole in the composer",
+	},
 ];
 
 await mutate(MUTATIONS);
