@@ -27,6 +27,7 @@ import { ErrorLine } from "./error-line.tsx";
 import { messages } from "./messages.ts";
 import { page } from "./page-messages.ts";
 import styles from "./row-sheet.module.css";
+import { NAME_MAX } from "./workspace.ts";
 
 /** Test and probe hooks a sheet carries. */
 export type Data = Readonly<Record<`data-${string}`, string>>;
@@ -136,6 +137,7 @@ export function RowSheetView({ Icon, title, line, onClose, children, note, onRen
 										data-things-row-rename=""
 										ref={field}
 										disabled={action.pending}
+										maxLength={NAME_MAX}
 										onBlur={save}
 										onChange={(event) => setEditing(event.currentTarget.value)}
 										onKeyDown={(event: KeyboardEvent) => {

@@ -50,6 +50,7 @@ import styles from "./page-parts.module.css";
 import { Recommended, recommendedAt } from "./recommended.ts";
 import { ChoiceList, ChoiceRow } from "./rows.tsx";
 import { headingOf, InterfaceHeadings, PluginTitles, ThingPages, WorkspacePages } from "./thing-page.ts";
+import { NAME_MAX } from "./workspace.ts";
 
 /** What the sheet starts on: one kind's make form, and the thing it overrides (Override here). */
 export type AddStart = { readonly kind: KindName; readonly overrides?: ThingId };
@@ -574,6 +575,7 @@ export function NameInPlace({
 			autoFocus
 			className={makeStyles.titleInput}
 			data-things-make-name=""
+			maxLength={NAME_MAX}
 			onBlur={() => setBefore(undefined)}
 			onChange={(event) => onChange(event.currentTarget.value)}
 			onKeyDown={(event: KeyboardEvent) => {

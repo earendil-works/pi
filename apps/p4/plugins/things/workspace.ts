@@ -93,8 +93,11 @@ const MINUTE = 60_000;
 /** A day, in ms: an invite is valid at most 90 of them (the wire's bound: a link is not a standing door). */
 const DAY = 24 * 60 * MINUTE;
 
-/** A name people give a thing or a workspace: 1 to 200 characters. */
-const Name = str({ min: 1, max: 200 });
+/** The most characters a name people give a thing, a workspace, a person or a group has (the wire's bound). */
+export const NAME_MAX = 200;
+
+/** A name people give a thing or a workspace: 1 to `NAME_MAX` characters. */
+const Name = str({ min: 1, max: NAME_MAX });
 
 /** A make's request over the wire: the kind (a thing kind, or a workspace kind), the name, its input. */
 const MakeArgs = obj({ kind: KindName, name: Name, input: unknown() });

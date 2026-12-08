@@ -11,6 +11,7 @@ import { type KeyboardEvent, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { messages } from "./messages.ts";
 import styles from "./thing-title.module.css";
+import { NAME_MAX } from "./workspace.ts";
 
 /** `name` as the title (see the file's head); `onRename` saves a new name, none: read only. */
 export function TitleInPlace({
@@ -66,6 +67,7 @@ export function TitleInPlace({
 				className={inline ? styles.inlineInput : styles.titleInput}
 				data-things-rename=""
 				disabled={action.pending}
+				maxLength={NAME_MAX}
 				onBlur={save}
 				onChange={(event) => setEditing(event.currentTarget.value)}
 				onKeyDown={(event: KeyboardEvent) => {
