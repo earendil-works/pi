@@ -217,7 +217,13 @@ afterEach(() => n.close());
 - **The driver** (`Browser`, `src/api/v1/browser.ts`): `wait(expression)`, `click(selector)` (waits until enabled,
   visible and on top), `type(selector, text)` (inserts text, no key events), `settled`, `evaluate`, `back`/`history()`;
   it keeps `console`, `errors`. `back` returns before the navigation lands: wait with `at`. A `wait` expression
-  that throws counts as "not yet".
+  that throws counts as "not yet". `wait` takes the expression's value as it is: a promise is truthy, so a check that
+  awaits polls `evaluate` with `eventually` (`test/installable-page.test.ts`).
+- **The service worker is on** in every page test, as in production (`src/web/public/sw.js`, page.md "Installable and
+  offline"): each page's browser context and origin are its own, so no test meets another's worker. It keeps the page
+  and its code, never data; a page opened again while its server is down starts from it (`page.open` succeeds, the
+  chrome says offline), not with the browser's error page. Its context is off the record, so Chromium's installability
+  check answers `in-incognito` only.
 - **One Chromium per test process** (ERNDL-1587): each `Browser` (an `openPage`'s too) is a page in a browser context
   and window of its own in the process's Chromium, so cookies, storage, cache and permissions are the page's alone, and
   each page emulates focus. The Chromium starts at the first page, again once it died, and closes when the file's tests

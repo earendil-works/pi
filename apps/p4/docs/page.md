@@ -202,6 +202,33 @@ list, call `useComponent(Token)` once, before any early return, and pass the imp
   invisible sheet keeps a history entry (`plugins/coding/app-frame.tsx`).
 - Panes: `PaneLayout` (splits and tabs on a desktop, chips on a phone), a host's grid in `useStoredGrid`.
 
+## Installable and offline
+
+The page is an app a phone or a desktop installs, and it starts without the network (target-api §21, "The chrome").
+The base does all of it; a plugin does nothing for it.
+
+| What | Where |
+| --- | --- |
+| the manifest, the Pi mark's icons, the service worker | `src/web/public/`, served to anyone by `src/installable.ts` (a home screen fetches them without the page's sign-in) |
+| the head's manifest, icons and bar colours | `INSTALLABLE_HEAD`, in `pageHtml` (`src/server.ts`) |
+| the CSP letting the page load the manifest and register the worker | `INSTALLABLE_CSP` (`manifest-src`, `worker-src`), the base's page facet |
+| the registration | `src/web/page.tsx` |
+
+What the worker (`src/web/public/sw.js`) keeps, by request:
+
+| Request | Rule |
+| --- | --- |
+| a navigation to an app address: `/`, `/me`, `/-/…`, `/w/…` | the network; the kept page when it fails or has not answered in 3 s. Only a 200 HTML page naming its base bundle is kept: one page, the same at every address |
+| `/_chord/web/…` but the base hash | the cache, then the network (kept in the page's version's cache): named by content, never stale. The newest two base versions are kept |
+| `/tokens.css`, `/fonts/…` | the network (kept); the kept copy when it fails |
+| everything else: `/_p4/…`, a plugin's `/x/…`, `/_chord/web/base`, non-GET, other origins | the network, untouched |
+
+No data is kept: offline, the page starts from the worker, its holds wait, and the chrome's connection says offline.
+A plugin's web script and assets are kept as the page loads them (content-named). A changed worker reaches the
+browser with the next page (`/sw.js` is `no-cache`); a new base reaches it as always (the page's check of the base
+hash reloads it). Behind a proxy that asks for credentials, let the installable files through: Chrome fetches the
+manifest without them, and iOS fetches the touch icon on its own.
+
 ## Back and history
 
 - **Only the history owner moves the history** (`page-history.ts`). Page code uses `navigate(path)` (a step),

@@ -4818,6 +4818,16 @@ views above.
   base at `/fonts/inter/` (a pinned package), a deliberate override of the pi brand's serif UI token until Elanor brings
   a sans; prose keeps the serif (`--semantic-font-family-prose`). A plugin's text set in the UI token, Elanor's
   components among it, is in Inter.
+- **Installable, and starting offline:** the base makes the page an app a phone or a desktop adds to its home screen: a
+  web manifest (`/manifest.webmanifest`: "Pi", standalone, the Pi mark at 192 and 512 px, one maskable), the icons
+  and iOS's touch icon, served to anyone (a home screen fetches them without the page's sign-in), named in the page's
+  head with the bar's colours (the brand's canvas, light and dark). The page registers a service worker (`/sw.js`)
+  that keeps the app itself, never data: the page at an app address (`/`, `/me`, `/-/…`, `/w/…`) from the network,
+  the kept one when the network fails or has not answered within 3 s; the web surface's files (named by their content)
+  from the cache, those of the newest two base versions kept; the page's own stylesheets and fonts from the network,
+  the kept copy when it fails. Sign-in links, plugin routes and the base hash are the network's. Offline, the page
+  starts from the worker and the chrome says it is offline; back online, a page whose base is outdated reloads, as
+  always.
 - **Phone** (below 48rem of the viewport): the wordmark, where the page is (a button with a chevron; a tap opens the
   places sheet: the crumbs, the inert ones as text, and the app switcher's Home and grouped apps, each a link to its
   destination, then "Pi settings" for a reader present at Pi and an owner's "Use as home for everyone" at home), the
