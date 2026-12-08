@@ -14,6 +14,7 @@ import {
 	BACKGROUND_CONTEXT,
 	type Context,
 	type GroupId,
+	type KindName,
 	type ParamsOf,
 	type PersonId,
 	reportError,
@@ -277,7 +278,8 @@ type WholeContract =
 	| typeof DescendantsList
 	| typeof ShareList
 	| typeof InviteLinks
-	| typeof PickerList;
+	| typeof PickerList
+	| typeof RolePlaces;
 
 /** `Type(params)` held as a whole list of `R`, its own row (see `WholeHold`). */
 function useWhole<R, C extends WholeContract = WholeContract>(Type: C, params: ParamsOf<C>): WholeHold<R> {
