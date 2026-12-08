@@ -1799,10 +1799,10 @@ Project rules, which people may later change or remove. Rule: a workspace kind's
 is made with, each fixed or not, and they are made in the workspace's own make commit:
 
 ```ts
-// sessions/server.ts: the agent thing comes with the session, in one commit, fixed
-making: async ({ workspace, parent, input, by }, ctx) => ({ ...,   // model, location, shared resolved in here
-  private: !shared,                                               // people from above don't see an unshared session
-  things: [{ kind: AgentKind, name: "Agent", input: { model, location }, fixed: true }] }),
+// sessions/session.ts: the agent thing comes with the session, in one commit, fixed
+making: async ({ workspace, parent, name, input, by }, ctx) => ({ ...,   // model, location, shared, standIn resolved in here
+  private: !shared,                                                     // people from above don't see an unshared session
+  things: [{ kind: AgentKind, name: "Agent", input: { model, location, standIn }, fixed: true }] }),
 ```
 
 - **One commit:** each thing's input is checked against its kind's on the server and its kind's `making` runs before
