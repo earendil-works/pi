@@ -101,7 +101,7 @@ not yet agreed; OPEN = undecided. Supersedes the overnight story ((scratch notes
 23. DECIDED: whoever brings a thing into a workspace accepts that everyone there may use it as its kind's first rows
     allow; only whoever has Set up edits ticks; "only for me" = link it into a workspace only you are in.
 24. DECIDED: Files and Terminals are their own things (one each in Pi); a machine keeps Work here (agents) and Manage.
-    Location is per conversation ({ machine, folder }), moved with `location_move` (checked: machine visible here,
+    Location is per conversation ({ machine, folder }), moved with the agents' `p4__sessions__agent__move` (checked: machine visible here,
     Work here) or by a person with Manage. Panes open from a workspace action bar (a registry kinds contribute to) at
     the conversation's location. One terminal, many viewers, each with their own handle.
 25. PROPOSED: a stream (terminal bytes, a download) holds its own reference as the person and closes when it is denied

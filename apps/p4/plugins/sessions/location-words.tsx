@@ -2,14 +2,23 @@
 // and the folder, the folder as `~/…` below the machine's home once that home is known (holding `Folders` reaches the
 // machine and tells it).
 
-import { type FolderPath, Folders, type MachineId, type WorkspaceId } from "@earendil-works/p4/v1";
-import { useHeld, useLive, useMachines, useMessages, useMessageText, useWatch } from "@earendil-works/p4/v1/web";
+import { type FolderPath, Folders, type MachineId, ThisDevice, type WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	useHeld,
+	useLive,
+	useMachines,
+	useMessages,
+	useMessageText,
+	useThings,
+	useWatch,
+} from "@earendil-works/p4/v1/web";
 import type { LocationPickerProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 
 /**
- * A location in plain words: the machine and the folder (a pill: machine first; a row: folder first), the folder as
- * `~/…` below the machine's home once known; `null` This device's home (`~`), or `empty`'s words.
+ * A location in plain words: the machine and the folder (a pill: machine first; a row: folder first; a header's line:
+ * machine first, on This device the folder alone, as the session's read-only line), the folder as `~/…` below the
+ * machine's home once known; `null` This device's home (`~`), or `empty`'s words.
  */
 export function LocationWords({
 	workspace,
@@ -21,6 +30,7 @@ export function LocationWords({
 	const text = useMessageText();
 	const machines = useMachines(workspace);
 	const home = useHome(workspace, value?.machine);
+	const devices = useThings(workspace, { kind: ThisDevice });
 	if (value === null && empty !== undefined) return <>{text(empty)}</>;
 	// A machine no row names any more (deleted, out of reach): said so, once the machines are known.
 	const machine =
@@ -29,7 +39,10 @@ export function LocationWords({
 			: (machines?.find((row) => row.machine === value.machine)?.name ??
 				(machines === undefined ? "" : t("machineGone")));
 	const folder = value === null ? HOME : shortened(value.folder, home);
-	return <>{look === "pill" ? t("machineFolder", machine, folder) : t("machineFolder", folder, machine)}</>;
+	if (look === "row") return <>{t("machineFolder", folder, machine)}</>;
+	// This device is where p4 runs: on a header's line its folder alone says where.
+	const here = value === null || (devices.kind === "ready" && devices.rows.some((row) => row.thing === value.machine));
+	return <>{look === "line" && here ? folder : t("machineFolder", machine, folder)}</>;
 }
 
 /** How a home folder reads. */
