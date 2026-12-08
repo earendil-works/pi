@@ -209,8 +209,17 @@ export const AgentKindV1 = sessionsPlugin.thing("agent", {
  * migrates; from version 2 on, A's `made` stores its input with each pending make, so a later change to the input
  * must accept stored ones.
  */
-export const AgentKind = AgentKindV1.evolve((e) => e, {
+export const AgentKindV2 = AgentKindV1.evolve((e) => e, {
 	input: obj({ model: ModelChoiceOrNull, location: StartLocation }),
+});
+
+/**
+ * Version 3: the input's stand-in name (`standIn`: the make's name when its maker chose none, which the session's
+ * first message replaces; absent or `""`: a name someone chose). Optional, so the inputs version 2's pending makes
+ * stored still pass. The members are version 1's.
+ */
+export const AgentKind = AgentKindV2.evolve((e) => e, {
+	input: obj({ model: ModelChoiceOrNull, location: StartLocation, standIn: opt(str({ max: 200 })) }),
 });
 
 /** A session's agent thing's id (see `AgentKind`). */
@@ -256,7 +265,8 @@ export const ViewOrNull = union([ViewId, nul()]);
 /**
  * A session (target §9): a leaf workspace with its own agents, made by people and by agents with Make; its make input
  * what the form may set (a field left out comes from the nearest session defaults; `location: null`: This device's
- * home), its agents may make the content kinds in it, and its rows' summary is `SessionSummary`. Its data is its agent
+ * home; `nameFromFirstMessage`: the make's name is a stand-in, which the session's first message replaces while
+ * the session still has it), its agents may make the content kinds in it, and its rows' summary is `SessionSummary`. Its data is its agent
  * thing's (`AgentKind`), its fixed thing.
  */
 export const SessionWorkspace = sessionsPlugin.workspace("session", {
@@ -268,6 +278,7 @@ export const SessionWorkspace = sessionsPlugin.workspace("session", {
 		model: opt(ModelChoiceOrNull),
 		location: opt(LocationOrNull),
 		opensWith: opt(ViewOrNull),
+		nameFromFirstMessage: opt(bool()),
 	}),
 	summary: SessionSummary,
 });
@@ -400,14 +411,22 @@ export type FollowedSettings = Static<typeof FollowedSettings>;
  * agent thing's row is there) and each conversation's own choices (`choices`, whole), and its reports, fenced by the
  * worker's incarnation and `seq`. A report's count is the worker's own: `busy` the reported conversations with a run,
  * the main one included; a conversation's run changing names it in `conversations`, and the main one's is `run` too.
+ * `naming`: the session waits for its first message to name it (made with a stand-in name, not named yet); `name`
+ * names it so, renaming it while it still has its stand-in, and then it waits no more.
  */
 export const OwnAgent = sessionsPlugin.remote("own-agent", {
-	version: 1,
+	// 2: `naming` and `name`; the worker and the server restart together (an older holder waits `contract_mismatch`).
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { settings: union([FollowedSettings, nul()]), choices: listOf(ConversationSetting) },
-	methods: { report: method(Report, ReportAnswer) },
+	state: { settings: union([FollowedSettings, nul()]), choices: listOf(ConversationSetting), naming: bool() },
+	methods: {
+		report: method(Report, ReportAnswer),
+		// The name the first message gives: at most 100 characters (`nameFrom`), within a name's bounds; `""`: none (the
+		// session keeps its stand-in).
+		name: method(obj({ name: str({ max: 200 }) })),
+	},
 });
 
 /** One thing the session's agent party is given: its id, kind, the interface its kind implements, how far above. */

@@ -7,8 +7,8 @@ server and worker side.
 
 | Host | Sessions plugin (`plugins/sessions/`) | Transcript plugin (`plugins/transcript/`) |
 | --- | --- | --- |
-| server | `session.ts` the workspace kind; `agent-thing.ts` the agent thing over `store.ts`/`tables.ts`; `session-access.ts` (`SessionAccess`); `own-agent.ts` (the worker's object); `facts.ts` (row facts); `start-pass.ts`, `sweep.ts`; `defaults.ts` | – |
-| worker | `holding.ts` (what the agent holds, and the session's objects: its `Workspace` and agent thing, held as its worker; a list published only while both are live), `tools.ts` (the agents' tools: session defaults' make, read and edit, the session make), `settings.ts` (what it follows), `reporter.ts` (what it reports), `start.ts`; `agent-conversation.ts`: `AgentConversation`, one follow per conversation | – |
+| server | `session.ts` the workspace kind; `agent-thing.ts` the agent thing over `store.ts`/`tables.ts`; `session-access.ts` (`SessionAccess`); `own-agent.ts` (the worker's object), `first-message-name.ts` (its naming); `facts.ts` (row facts); `start-pass.ts`, `sweep.ts`; `defaults.ts` | – |
+| worker | `holding.ts` (what the agent holds, and the session's objects: its `Workspace` and agent thing, held as its worker; a list published only while both are live), `tools.ts` (the agents' tools: session defaults' make, read and edit, the session make), `settings.ts` (what it follows), `reporter.ts` (what it reports), `naming.ts` (the session's name from its first input), `start.ts`; `agent-conversation.ts`: `AgentConversation`, one follow per conversation | – |
 | page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`); the folder picker `location-picker.tsx` (`LocationPicker`, the start screen's pill `StartLocationPicker`), its choices `location-sheet.tsx` (Browse… the files plugin's `FolderPicker`), its words `location-words.tsx`; `session-location.tsx` (`SessionLocation`); `defaults-form.tsx` (the session defaults' rows) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `toolCard`, `entryRenderer`, `composerPart` (`ComposerParts`); the view `p4.transcript.session` |
 
 The shared names come through `/v1`: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary`, `AgentConversation`,
@@ -27,6 +27,10 @@ start. Its `making` resolves the input and names the agent thing as its **fixed 
   maker's Use (an agent's Work) on the start machine.
 - **Private** (`shared: false`): `making` answers `private`, so the session is Private from its make's one commit: rows
   from above stop at it (an Admin's pass), and its maker (Admin) and its own agents (Editor) are in it from that commit.
+- **Its name** (target §9, "A session's name"): a make with `nameFromFirstMessage` (the add sheet's form, which asks
+  no name; the coding app's start) keeps the make's name as a stand-in on A's row; the worker finds the main
+  conversation's first input in Durable and hands its name to `OwnAgent.name`, which renames the session, as the
+  server, while its name is still the stand-in, then clears it. A name someone chose stays.
 - **Where it starts** (`start-location.ts`): an asked location if the maker may use its machine (else refused); else a
   usable preset; else This device's home (`machineHome`, resolved at the make through the keeper: the server option
   `home`, `os.homedir()` unless given; a connect that fails refuses the make); else nowhere. Nothing is made on disk.

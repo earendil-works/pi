@@ -17,6 +17,7 @@ import {
 	type Context,
 	type Contract,
 	type KindName,
+	type ManagedRow,
 	type P4Principal,
 	type PersonId,
 	type ThingId,
@@ -69,6 +70,7 @@ export {
 } from "./lists-page.ts";
 export { useLongPress } from "./long-press.ts";
 export { MakeElsewhere, type MakeElsewhereEntry } from "./make-elsewhere.ts";
+export { useMakeState } from "./make-state.ts";
 export {
 	type DraggedWorkspace,
 	type DragProps,
@@ -203,6 +205,16 @@ export const AppCannotShow = thingsWeb.component<{ readonly target: Target; read
  */
 export const WhatIsHere = thingsWeb.component<{ readonly workspace: WorkspaceId; readonly kind?: ListKind }>(
 	"what-is-here",
+);
+
+/**
+ * The things living at `workspace` as its Settings face's Here lists them (`rows`, the place's management rows living
+ * there, as the caller chose them): by kind, a kind with one thing its row, one with more a row "<Kind> N" whose sheet
+ * lists them with a search; a row opens its thing through the view host (`useViewHost`), so a host providing its own
+ * opens it where it shows things. Rows only: placed in a `RowList`.
+ */
+export const HereRows = thingsWeb.component<{ readonly workspace: WorkspaceId; readonly rows: readonly ManagedRow[] }>(
+	"here-rows",
 );
 
 /** What an add made: a thing, or a workspace right below. */

@@ -21,7 +21,7 @@ import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { collected, within } from "../../../test/until.ts";
 import { TestBox } from "../../environments/test/test-machine.ts";
 import { refused } from "../../things/test/kind-server.ts";
-import { AgentKind, AgentKindV1, type ConversationInfo, type Report } from "../contract.ts";
+import { AgentKind, AgentKindV1, AgentKindV2, type ConversationInfo, type Report } from "../contract.ts";
 import { SESSIONS, type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "./sessions.ts";
 
 let s: SessionsServer;
@@ -93,20 +93,25 @@ describe("the kind", () => {
 		await assert.rejects(s.n.granted(ann, secret, await s.agentOf(secret)));
 	});
 	// Opus and Astra, round 1: version 2 changed only the input; a holder built against version 1 binds through
-	// `accepts` and reads the session's location.
-	it("serves a holder of version 1 through `accepts`: it reads the agent as it is", async () => {
+	// `accepts` and reads the session's location; version 3 (ERNDL-1593) the same for holders of 1 and 2.
+	it("serves holders of versions 1 and 2 through `accepts`: each reads the agent as it is", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		const ann = await s.n.person("Ann");
-		const location = await s.n.host.root(
-			async (ctx) => {
-				const held = await ctx.get(AgentKindV1.contract, { workspace: session, thing: agent });
-				return held.location.value;
-			},
-			context,
-			{ principal: ann },
-		);
-		assert.equal(location?.folder, s.home, "the version 1 holder reads the location");
+		for (const [version, Kind] of [
+			[1, AgentKindV1],
+			[2, AgentKindV2],
+		] as const) {
+			const location = await s.n.host.root(
+				async (ctx) => {
+					const held = await ctx.get(Kind.contract, { workspace: session, thing: agent });
+					return held.location.value;
+				},
+				context,
+				{ principal: ann },
+			);
+			assert.equal(location?.folder, s.home, `the version ${version} holder reads the location`);
+		}
 	});
 });
 

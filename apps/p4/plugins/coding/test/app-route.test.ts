@@ -1,10 +1,12 @@
 // The coding app's piece (`app-route.ts`): none is its main area (every segment the hosted view's piece), `~settings`
 // the focus's Settings face (anything after it is malformed: the page's start replaces it), `~side/<part>` a session's
-// side pane on that entry with the entry's own piece after it (`~side` without a part is malformed), and each value
-// formats back to the segments it parses from.
+// area's focused side entry with the entry's own piece after it, `~thing/<thing>` its focused thing with that view's
+// piece after it (`~side` or `~thing` without a name is malformed), and each value formats back to the segments it
+// parses from.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { codingRoute, MAIN, SETTINGS } from "../app-route.ts";
 
 describe("the coding app's route", () => {
@@ -35,5 +37,15 @@ describe("the coding app's route", () => {
 		});
 		assert.equal(codingRoute.parse(["~side"]), undefined);
 		assert.deepEqual(codingRoute.format({ kind: "side", part: "p4.files.pane" }), ["~side", "p4.files.pane"]);
+	});
+
+	it("parses a thing with its view's piece after it; `~thing` alone is malformed; formats it back", () => {
+		assert.deepEqual(codingRoute.parse(["~thing", "t1", "notes", "2"]), {
+			value: { kind: "thing", thing: "t1" },
+			inner: ["notes", "2"],
+		});
+		assert.equal(codingRoute.parse(["~thing"]), undefined);
+		assert.equal(codingRoute.parse(["~thing", ""]), undefined);
+		assert.deepEqual(codingRoute.format({ kind: "thing", thing: ids.thing("t1") }), ["~thing", "t1"]);
 	});
 });

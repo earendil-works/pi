@@ -17,7 +17,7 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
-import { address, moved, settledPane } from "../../coding/test/side-world.ts";
+import { address, moved, settledArea } from "../../coding/test/area-world.ts";
 import { at, historyMoves } from "../../things/test/test-app-page.ts";
 import { drop, filesWorld, holdCall, lists, noErrors, PANE, pick, piece, showing, text } from "./files-world.ts";
 
@@ -32,7 +32,7 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			await at(page, address(w.path, ["~side", PANE]));
 			await showing(w, w.dir);
 			seen = await moved(page, seen, ["pushState"], "the toggle opens the pane");
-			await settledPane(page);
+			await settledArea(page);
 			await page.browser.click(`[data-files-entry="src"]`);
 			await lists(w, "app.ts");
 			seen = await moved(page, seen, [], "a folder expands in place");
@@ -57,7 +57,7 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			await text(w, "export const app = 1;");
 			await page.open(address(w.path, piece(w, join(w.dir, "src"))));
 			await showing(w, join(w.dir, "src"));
-			await settledPane(page);
+			await settledArea(page);
 			await page.browser.click(`[data-files-crumb=${JSON.stringify(w.dir)}]`);
 			await at(page, address(w.path, piece(w, w.dir)));
 			await showing(w, w.dir);
@@ -239,7 +239,7 @@ describe("the Files pane on a phone", { skip: BROWSER_SKIP }, () => {
 			await page.open(address(w.path));
 			await page.browser.click(`[data-coding-side-toggle='${PANE}']`);
 			await showing(w, w.dir);
-			await settledPane(page);
+			await settledArea(page);
 			await page.browser.click(`[data-files-entry="a.txt"]`);
 			await at(page, address(w.path, piece(w, join(w.dir, "a.txt"))));
 			await text(w, "first line");

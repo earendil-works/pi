@@ -1,6 +1,8 @@
-/* A group's tab bar: Elanor's tabs scrolling sideways, "+n" at its end, the drop's insertion mark while dragging. */
+/* A group's tab bar: Elanor's tabs scrolling sideways, "+n" at its end, the drop's insertion mark while dragging; a
+   group of one pane: its title (a drag handle), its × at the end; a new pane's dot. */
 .bar {
 	align-items: center;
+	padding-inline: var(--semantic-dimension-space-padding-xx-small);
 	border-bottom: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	display: flex;
 	gap: var(--semantic-dimension-space-gap-x-small);
@@ -31,4 +33,32 @@
 	background: var(--semantic-color-border-information);
 	flex: none;
 	width: var(--semantic-dimension-border-width-large);
+}
+
+.solo {
+	align-items: center;
+	display: inline-flex;
+	flex: 0 1 auto;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-width: 0;
+	touch-action: none;
+}
+
+/* The title reads as the pane's name, as a tab's does, not as a link. */
+.soloTitle {
+	color: var(--semantic-color-text-primary);
+	cursor: grab;
+	min-width: 0;
+}
+
+.soloClose {
+	margin-inline-start: auto;
+}
+
+.unseen {
+	background: var(--semantic-color-icon-information);
+	block-size: 0.5rem;
+	border-radius: 50%;
+	flex: none;
+	inline-size: 0.5rem;
 }

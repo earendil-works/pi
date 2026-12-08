@@ -1,10 +1,11 @@
-// The side pane's page tests' parts (test code): two side entries of `SessionParts` and a tool card that opens one.
+// The session area's page tests' parts (test code): two side entries of `SessionParts`, a tool card that opens one, and
+// one that opens a thing (`thing_open`: with the focus, or without it as the agent's `open` does).
 // `notes` has a piece of one segment, a page's name (none: its start, `start`), and buttons that move it: `go` to a
 // page (a history step on a desktop), `replace` with another; `other` has no piece. The tool card of `side_open`
 // (written by `test/plugins/transcript-answer`'s `call`) opens `notes` at the call's `what` through `useSessionSide`,
 // and says so when there is no side pane to open (a session's own view). Both entries count their mounts on the page.
 
-import { defineFacet, type SessionId, Translations } from "@earendil-works/p4/v1";
+import { defineFacet, type SessionId, type ThingId, Translations } from "@earendil-works/p4/v1";
 import {
 	DescriptionIcon,
 	plugin,
@@ -72,6 +73,24 @@ function OtherPane({ session }: { readonly session: SessionId }) {
 	return <div data-side-entry="other" data-side-session={session} />;
 }
 
+/** The thing card's result: opens the thing `what` with the focus, or without it (the agent's way). */
+function ThingResult({ what }: { readonly what: string }) {
+	const side = useSessionSide();
+	if (side === undefined) return <p data-side-none="" />;
+	// The call's `what` is a thing's id the test wrote.
+	const thing = what as ThingId;
+	return (
+		<>
+			<button data-thing-open={what} onClick={() => side.open(thing)} type="button">
+				open
+			</button>
+			<button data-thing-show={what} onClick={() => side.open(thing, { focus: false })} type="button">
+				show
+			</button>
+		</>
+	);
+}
+
 /** The card's result: opens the notes at the call's `what`, or says there is no side pane. */
 function OpenResult({ what }: { readonly what: string }) {
 	const side = useSessionSide();
@@ -109,6 +128,17 @@ export default defineFacet((_host, self) => {
 		}),
 		hasResult: () => "after",
 		Result: ({ call }) => <OpenResult what={call.args.kind === "object" ? String(call.args.value.what) : ""} />,
+	});
+	toolCard(self, "thing_open", {
+		describe: (call) => ({
+			label: {
+				kind: "tool",
+				verb: messages.message("opened"),
+				object: call.args.kind === "object" ? String(call.args.value.what) : undefined,
+			},
+		}),
+		hasResult: () => "after",
+		Result: ({ call }) => <ThingResult what={call.args.kind === "object" ? String(call.args.value.what) : ""} />,
 	});
 	self.contribute(Translations, messages.translations);
 });

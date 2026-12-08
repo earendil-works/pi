@@ -1,7 +1,7 @@
 // The session's own view (`p4.transcript.session`, target §21): the main conversation's transcript above its composer,
 // no header. It opens where no app draws the session (`?view=p4.transcript.session`, a Super Admin tab, a session
 // outside Coding); inside the coding app the app draws its own frame from the same parts and the plugins'
-// `SessionParts`, which this view doesn't show (no header items, no side pane: `useSessionSide()` is `undefined` here).
+// `SessionParts`, which this view doesn't show (no header items, no area: `useSessionSide()` is `undefined` here).
 // A reader who may write (Send) gets the composer and quotes an answer into it; one who may not gets neither, whichever
 // composer `Components` has (as the coding app's frame). What shows a session marks it read, never the transcript: the
 // view writes the reader's `ReadAt` with the newest answer the transcript reports shown (`onShown`), as target §20's

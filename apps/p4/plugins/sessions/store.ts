@@ -1,12 +1,13 @@
 // The agent thing's store (`AgentStore`, target §9): its tables' rows as named queries and every write: A's row made
 // before the session's commit (`insert`), the choices people and agents make (`setModel`, `moveLocation`,
 // `setCompaction`), the recent folders of the person who made a session (`remember`, from the make's values after its
-// commit) or moved it (with the move) (`recent`), the worker's reports through the fence (`report`), A's removal with
-// the worker's data (`remove`), and the reads a move's report counts the stored choices naming things by
-// (`agentChoices`, `settingChoices`; `references.ts`). Each write is one transaction; the store object holds its line
-// from a body through its commit, so a body's reads are at its commit's turn. Every write but `insert` changes only
-// rows that exist: after A went, a late report or choice writes nothing. Server code of this plugin only: it checks no
-// caller (A's admission gives the methods; the checks a method makes beyond its tick are made before it is called).
+// commit) or moved it (with the move) (`recent`), the worker's reports through the fence (`report`), the session's
+// stand-in name cleared once its first message named it (`named`), A's removal with the worker's data (`remove`), and
+// the reads a move's report counts the stored choices naming things by (`agentChoices`, `settingChoices`;
+// `references.ts`). Each write is one transaction; the store object holds its line from a body through its commit, so a
+// body's reads are at its commit's turn. Every write but `insert` changes only rows that exist: after A went, a late
+// report or choice writes nothing. Server code of this plugin only: it checks no caller (A's admission gives the
+// methods; the checks a method makes beyond its tick are made before it is called).
 
 import {
 	and,
@@ -69,7 +70,10 @@ import {
 	Settings,
 } from "./tables.ts";
 
-/** An agent thing's row as the store's queries answer it: its session, desired values, fence and observed state. */
+/**
+ * An agent thing's row as the store's queries answer it: its session, desired values, fence and observed state, and
+ * the session's stand-in name (`""`: none).
+ */
 export const AgentRow = obj({
 	agentThing: AgentThingId,
 	session: SessionId,
@@ -83,6 +87,7 @@ export const AgentRow = obj({
 	lastMessageAt: EpochMs,
 	answeredAt: EpochMs,
 	wakeAt: EpochMs,
+	standIn: str(),
 });
 
 /** An agent thing's row (see `AgentRow`). */
@@ -104,8 +109,9 @@ export type ChoiceRow = Static<typeof ChoiceRow>;
 
 /** The agent thing's store: its rows as named queries (each a key or index search), and every write. */
 export const AgentStore = sessionsPlugin.local("store", {
-	// 3: `insert` takes the resolved location and its maker; `moveLocation` its mover; `recent`.
-	version: 3,
+	// 3: `insert` takes the resolved location and its maker; `moveLocation` its mover; `recent`. 4: the row's `standIn`,
+	// `insert`'s, and `named`.
+	version: 4,
 	params: {},
 	members: {
 		/**
@@ -127,10 +133,16 @@ export const AgentStore = sessionsPlugin.local("store", {
 		recent: queries(FolderPath, { ofMachine: obj({ person: PersonId, machine: str<MachineId>() }) }),
 		/**
 		 * Writes agent thing `agentThing`'s row for session `session` (before the commit that makes it), at the start
-		 * location its making resolved.
+		 * location its making resolved, with the session's stand-in name (`""`: none).
 		 */
 		insert: method(
-			obj({ agentThing: AgentThingId, session: SessionId, model: ModelChoiceOrNull, location: LocationOrNull }),
+			obj({
+				agentThing: AgentThingId,
+				session: SessionId,
+				model: ModelChoiceOrNull,
+				location: LocationOrNull,
+				standIn: str(),
+			}),
 		),
 		/**
 		 * Records `person`'s make of agent thing `agentThing` at `location` (its `made`, after the make's commit: a refused
@@ -158,6 +170,8 @@ export const AgentStore = sessionsPlugin.local("store", {
 				person: opt(PersonId),
 			}),
 		),
+		/** Clears the session's stand-in name: its first message named it, or found it renamed (`first-message-name.ts`). */
+		named: method(obj({ agentThing: AgentThingId })),
 		/** Sets a conversation's own compaction (`null`: cleared). */
 		setCompaction: method(
 			obj({ agentThing: AgentThingId, conversation: ConversationKey, compaction: CompactionOrNull }),
@@ -261,7 +275,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					ofMachine: ({ person, machine }: { person: PersonId; machine: MachineId }) => recentOf(person, machine),
 				},
 			),
-			insert: ({ agentThing, session, model, location }, ctx) =>
+			insert: ({ agentThing, session, model, location, standIn }, ctx) =>
 				self.tx(async (tx) => {
 					tx.put(agents, {
 						agentThing,
@@ -279,6 +293,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						lastMessageAt: NO_TIME,
 						answeredAt: NO_TIME,
 						wakeAt: NO_TIME,
+						standIn,
 					});
 					return null;
 				}, ctx),
@@ -328,6 +343,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					},
 					ctx,
 				),
+			named: ({ agentThing }, ctx) =>
+				onRow(agentThing, async (tx) => tx.update(agents, { agentThing }, { standIn: "" }), ctx),
 			setCompaction: ({ agentThing, conversation, compaction }, ctx) =>
 				onRow(
 					agentThing,

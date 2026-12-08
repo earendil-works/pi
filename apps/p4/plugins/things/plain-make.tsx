@@ -10,11 +10,12 @@ import {
 	PrivateChoice,
 	useDrawingApp,
 	useHeld,
+	useMakeState,
 	useMessages,
 	useRegistry,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ThingKindsView } from "./kinds-view.ts";
 import { useKindIcon } from "./names.ts";
 import { useKindTitle } from "./offers-hold.tsx";
@@ -43,7 +44,7 @@ export function PlainMake({ onState }: MakeProps<{ readonly private?: boolean }>
 	const things: StarterThing[] = offered
 		.filter((kind) => ticked.includes(kind))
 		.map((kind) => ({ kind, name: titleOf(kind), input: {} }));
-	useEffect(() => onState({ kind: "ready", input: priv ? { private: true } : {}, things }));
+	useMakeState(onState, { kind: "ready", input: priv ? { private: true } : {}, things });
 	return (
 		<div data-things-plain-make="">
 			<RowList>

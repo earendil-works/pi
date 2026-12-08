@@ -10,6 +10,7 @@ import { EdgeRow, GapRow } from "./edge-row.tsx";
 import { EntryRow } from "./entry-row.tsx";
 import { FailedRow, QueuedRow, RunFailedRow, ThoughtRow } from "./live-rows.tsx";
 import { CompactingRow, MarkerRow } from "./marker-row.tsx";
+import { LiveNestedRow, NestedRow } from "./nested-row.tsx";
 import { UserRow } from "./user-row.tsx";
 
 /** `row`, by its kind. */
@@ -27,6 +28,10 @@ export const RowView = memo(function RowView({ row }: { readonly row: AnyRow }) 
 			return <ActivityRow rowKey={row.key} calls={row.calls} open={row.open} />;
 		case "call":
 			return <CallRow call={row.call} />;
+		case "nested":
+			return <NestedRow call={row.call} toolCall={row.toolCall} />;
+		case "live-nested":
+			return <LiveNestedRow parent={row.parent} toolCall={row.toolCall} />;
 		case "thought":
 			return <ThoughtRow entry={row.entry} />;
 		case "entry":

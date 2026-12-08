@@ -3,7 +3,9 @@
 // how the worker learns its session's work ended: section "Archived"). It gives what the worker's agents follow (the
 // agent thing's desired values, live, and each conversation's own choices, a whole list) and takes its reports: the
 // store applies one through the fence with the worker's incarnation (Chord's, never the report's); once applied, the
-// session's facts are published (`facts.ts`: only when the World shows others) before the report is answered.
+// session's facts are published (`facts.ts`: only when the World shows others) before the report is answered. While
+// the session keeps a stand-in name it says so (`naming`), and takes the name its first message gives
+// (`first-message-name.ts`).
 
 import {
 	type Admission,
@@ -16,10 +18,11 @@ import {
 	type SessionId,
 	type Watchable,
 } from "@earendil-works/p4/v1";
-import { callerKey } from "@earendil-works/p4/v1/server";
+import { callerKey, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { Gives } from "../things/contract.server.ts";
 import { type AgentThingId, type FollowedSettings, OwnAgent } from "./contract.ts";
 import { FactsPublisher } from "./facts.ts";
+import { nameSession } from "./first-message-name.ts";
 import { messages } from "./messages.ts";
 import { AgentStore } from "./store.ts";
 
@@ -30,6 +33,7 @@ export function serveOwnAgent(host: FacetHost<P4Principal>): void {
 		({ session }, _principal, _admitted, self) => {
 			const store = self.get(AgentStore, {});
 			const facts = self.get(FactsPublisher, {});
+			const runtime = self.registry(ServerRuntime);
 			const row = self.liveQuery(store.agents.ofSession, { session }, { first: 1 });
 			// No agent thing has the empty id: while A's row isn't there, the choices read are none.
 			const agentThing = self.derive([row], ([{ rows }]) => ({ agentThing: rows[0]?.agentThing ?? NO_AGENT_THING }));
@@ -39,11 +43,16 @@ export function serveOwnAgent(host: FacetHost<P4Principal>): void {
 					return own === undefined ? null : { model: own.model, location: own.location };
 				}),
 				choices: self.list("choices", [[store.settings.ofAgentThing, agentThing]]).value,
+				naming: self.derive([row], ([{ rows }]) => (rows[0]?.standIn ?? "") !== ""),
 				report: async (report, ctx) => {
 					const answer = await store.report({ session, incarnation: ctx.incarnation, report }, ctx);
 					if (answer.kind !== "applied") return answer;
 					await facts.publish({ session }, ctx);
 					return answer;
+				},
+				name: async ({ name }, ctx) => {
+					await nameSession(store, runtime.value.host, session, name, ctx);
+					return null;
 				},
 			};
 		},

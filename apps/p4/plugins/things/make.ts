@@ -164,7 +164,13 @@ export async function make<O extends "thing" | "workspace">(
 							"workspace",
 							(hooks) => {
 								const workspace = thing as WorkspaceId;
-								const made = { thing: workspace, workspace, parent: request.workspace, input: request.input };
+								const made = {
+									thing: workspace,
+									workspace,
+									parent: request.workspace,
+									name: request.name,
+									input: request.input,
+								};
 								return hooks.makingWorkspace?.({ ...made, by: request.by }, ctx);
 							},
 							ctx,

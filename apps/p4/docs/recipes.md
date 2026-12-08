@@ -690,30 +690,36 @@ shows").
 ### I want a header item or a side pane in a session
 
 What any plugin adds to a session view is `SessionParts` (`/v1/web`): header items, and side entries with their own
-piece of the address. The coding app's session frame shows them; the session's own view shows none of them yet.
-Contribute from your web facet (`rc-team/web.tsx`, `rc-team/session-chip.tsx` for a header item):
+piece of the address. The coding app's session frame shows them; the session's own view shows none of them yet. A side
+entry has a token in your `contract.web.ts`, its type parameter the value its piece holds; contribute from your web
+facet (`rc-team/web.tsx`, `rc-team/session-chip.tsx` for a header item):
 
 ```tsx
+// files/contract.web.ts
+export const FilesPane = filesWeb.sidePart<FilesSpot | undefined>("pane");
+// files/web.tsx
 self.contribute(SessionParts, [
 	{ slot: "header", part: teamPlugin.id("chip"), component: SessionChip }, // gets { session }
-	sidePart({ part: filesPlugin.id("pane"), title: messages.message("files"), Icon: FolderIcon,
-		component: FilesPane, route: filesRoute }), // FilesPane gets { session, route: ViewRoute<FilesRoute> }
+	sidePart({ token: FilesPane, title: messages.message("files"), Icon: FolderIcon,
+		component: FilesPaneView, route: filesRoute }), // FilesPaneView gets { session, route: ViewRoute<FilesSpot | undefined> }
 ]);
 ```
 
-- `header` items show after the gear, every plugin's, in plugin order. `side` entries show in the side pane, one as a
-  pane, several as tabs in plugin order, opened from their toggle in the header.
-- `part` is a name of yours (`<plugin>Plugin.id(short)`): the address carries a side entry's, `~side/<part>/<piece…>`.
-- A side entry's piece is its own: declare its `RouteShape` (as a view's), read `route.value`, move with `route.go`
-  (opening a file: a Back step on a desktop) or `route.replace` (another folder). On a phone the pane is a sheet and
-  every move inside it is a replace: don't rely on Back inside the pane.
-- `sidePart` keeps your component and your route shape of one route type, and parses the piece itself: a component
-  that reads `route.value` needs the shape (without one, `route.value` is `undefined`).
-- To open the pane from inside the session (a tool card's "open beside"): `useSessionSide()?.open(part, piece)`. It
-  is `undefined` where a session shows without a side pane (its own view, a Super Admin tab): offer nothing there.
+- `header` items show after the gear, every plugin's, in plugin order. Each `side` entry gets a toggle in the header
+  and opens as a view of the session's area: beside the transcript, as a tab, or wherever the person drags it.
+- The token's part is `<plugin>.<short>`: the address carries the focused entry's, `~side/<part>/<piece…>`.
+- A side entry's piece is its own: declare its `RouteShape` of the token's type (as a view's), read `route.value`,
+  move with `route.go` (opening a file: a Back step on a desktop) or `route.replace` (another folder). On a phone one
+  view shows at a time and a `go` there is a replace: don't rely on Back inside the entry.
+- `sidePart` keeps the token, your component and your route shape of one type, and parses the piece itself: a
+  component that reads `route.value` needs the shape (without one, the token's type is `undefined`).
+- To open it from inside the session (a tool card's "open beside"): `useSessionSide()?.open(FilesPane, spot)`, or a
+  thing by its id: `useSessionSide()?.open(thing)`; `{ focus: false }` places it without moving the person's focus.
+  `useSessionSide()` is `undefined` where a session shows without an area (its own view, a Super Admin tab): offer
+  nothing there.
 
 See: target [§18](target-api.md#18-reusing-built-ins) (`SessionParts`), [§20](target-api.md#20-writing-an-app-the-coding-app)
-("The session frame", "The side pane").
+("The session frame", "The session's area").
 
 ### I want another transcript or composer for every session
 
@@ -2441,6 +2447,11 @@ import { messages } from "./messages.ts";
   `interrupted` (a restart cut it) counts as an error. `call.session` is the session, for `useThing` in a card.
 - The first card in plugin order wins a tool name; a second is reported.
 - The transcript draws `Result` and `Detail` only when the call's activity row is open; keep them cheap.
+- A call people should see without opening anything: `standalone: true`. A script's call of the tool is then also a
+  row of its own right after the script's, drawn by `CallDetail`; a top-level call is a card row outside the activity.
+- To react when a call ends while someone watches (not on a reload): `arrived(call, { reader, side })`, once per call
+  that ends without error; the agents' `open` opens its thing for the person it was shown to there
+  (`apps/p4/plugins/things/open-card.tsx`).
 
 Test: `apps/p4/plugins/transcript/test/transcript-view.test.ts`, "tool cards", with the probe's card
 (`apps/p4/test/plugins/transcript-probe/web.tsx`). See: target [§18](target-api.md#tool-cards).

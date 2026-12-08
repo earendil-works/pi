@@ -21,6 +21,7 @@ import {
 	RowNote,
 	useAction,
 	useHeld,
+	useMakeState,
 	useMessages,
 	useMessageText,
 	useNarrowViewport,
@@ -62,12 +63,11 @@ export function signInMake(
 	return function SignInMake({ onState }) {
 		const { t } = useMessages(messages);
 		const [done, setDone] = useState<AttemptId | undefined>(undefined);
-		useEffect(() =>
-			onState(
-				done === undefined
-					? { kind: "missing", line: t("finishSignIn") }
-					: { kind: "ready", input: { attempt: done } },
-			),
+		useMakeState(
+			onState,
+			done === undefined
+				? { kind: "missing", line: t("finishSignIn") }
+				: { kind: "ready", input: { attempt: done } },
 		);
 		return (
 			<SignInForm flow={flow} onDone={setDone} onUndone={() => setDone(undefined)} providerName={providerName} />

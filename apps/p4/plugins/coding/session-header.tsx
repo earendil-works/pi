@@ -1,10 +1,11 @@
 // The session frame's header (`MainHeader`): the session's name after its status mark in a slot of its own, as the
 // rail's rows have it (the icon column and its gap; an idle session its own icon, so the name never moves), from its
-// row facts in `info`; under it where it runs (`SessionLocation`: its machine and folder); then the plugins' hook points
-// (target §20, "The session frame"): the header items of `SessionParts` in plugin order, then a toggle per side entry
-// (its plugin's icon, named by its title, its tooltip, pressed while its tab shows): a press opens the side pane on that
-// tab, or closes the pane when the tab shows; then the gear (the session's settings sheet, in the app). No model chip:
-// the composer's pickers are the one place to see and set the model.
+// row facts in `info`; under it where it runs (`SessionLocation`: its machine and folder); then Things · N on a desktop
+// (the things living in the session: `session-things.tsx`; on a phone the area's strip ends with it); then the plugins'
+// hook points (target §20, "The session frame"): the header items of `SessionParts` in plugin order, then a toggle per
+// side entry (its plugin's icon, named by its title, its tooltip, pressed while the entry is open in the session's
+// area): a press opens it there with the focus, or closes it when open; then the gear (the session's settings sheet, in
+// the app). No model chip: the composer's pickers are the one place to see and set the model.
 
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
 import type { SessionId, Workspace } from "@earendil-works/p4/v1";
@@ -18,6 +19,7 @@ import {
 	useMessageText,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
+import type { ReactNode } from "react";
 import styles from "./coding.module.css";
 import { MainHeader } from "./main-header.tsx";
 import type { HeaderPart, SidePart } from "./session-parts.ts";
@@ -27,22 +29,25 @@ const NO_MARKS = {};
 
 /**
  * The header of session `session` (held as `workspace`), with the registry's header `items` and a toggle per side
- * entry (`side`; `shown` the part the pane shows).
+ * entry (`side`; `open` the parts open in the area).
  */
 export function SessionHeader({
 	session,
 	workspace,
 	items,
 	side,
-	shown,
+	open,
 	onToggle,
+	things,
 }: {
 	readonly session: SessionId;
 	readonly workspace: ThingHold<typeof Workspace>;
 	readonly items: readonly HeaderPart[];
 	readonly side: readonly SidePart[];
-	readonly shown: string | undefined;
+	readonly open: ReadonlySet<string>;
 	readonly onToggle: (part: string) => void;
+	/** Things · N, the header's on a desktop (on a phone it ends the area's strip); none: not here. */
+	readonly things: ReactNode;
 }) {
 	const info = useWatch(workspace.kind === "ready" ? workspace.ref.info : undefined);
 	const text = useMessageText();
@@ -50,6 +55,7 @@ export function SessionHeader({
 		<MainHeader
 			actions={
 				<>
+					{things}
 					{items.map(({ part, component: Item }) => (
 						<span data-coding-header-item={part} key={part}>
 							<Item session={session} />
@@ -61,7 +67,7 @@ export function SessionHeader({
 								render={
 									<IconButton
 										aria-label={text(title)}
-										aria-pressed={shown === part}
+										aria-pressed={open.has(part)}
 										className={styles.gear}
 										data-coding-side-toggle={part}
 										hierarchy="tertiary"

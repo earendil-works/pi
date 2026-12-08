@@ -6,9 +6,9 @@
 // bar's "+n" menu lists the hidden tabs and shows one picked, the pick one push in its click ("Close others" keeping
 // the focused tab moves nothing). A drag changes the arrangement only: dragging the focused tab or another one to a
 // group's edge adds no history entry and keeps the focus (the address). A bar reads each pane a bounded number of
-// times, however many tabs it has. Its form is the viewport's: only ever chips on a phone and splits on a desktop,
-// from the first render (every form recorded; light and dark), following the viewport across 48rem; a pane's body is
-// the query container of the view in it (a view's `@container` rule follows its pane, in both forms). Skipped without
+// times, however many tabs it has. Its form is the viewport's: only ever chips on a phone and splits on a desktop, from
+// the first render (every form recorded; light and dark), following the viewport across 48rem; a pane's body is the
+// query container of the view in it (a view's `@container` rule follows its pane, in both forms). Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -85,6 +85,42 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
+	it("give a group of one pane its bar, no tab strip: its title drags it, a tab dropped on it joins the group", async () => {
+		await nested(async (page) => {
+			const body = await page.browser.box("[data-items] [data-pane-body]");
+			await page.browser.drag(
+				"[data-items] [data-pane-tab='p2'] [role='tab']",
+				body.x + body.width - 4,
+				body.y + body.height / 2,
+			);
+			await page.browser.wait(`document.querySelectorAll("[data-items] [data-pane-solo]").length === 2`);
+			assert.equal(
+				await page.browser.evaluate(`document.querySelector("[data-items] [role='tab']") === null`),
+				true,
+				"no tab strip for a group of one pane",
+			);
+			assert.equal(
+				await page.browser.evaluate(
+					`document.querySelector("[data-items] [data-pane-solo='p2'] [data-pane-tab='p2']")?.textContent`,
+				),
+				"p2",
+				"its title",
+			);
+			const bar = await page.browser.box("[data-items] [data-pane-solo='p1']");
+			await page.browser.drag(
+				"[data-items] [data-pane-solo='p2'] [data-pane-tab='p2'] button",
+				bar.x + bar.width - 8,
+				bar.y + bar.height / 2,
+			);
+			await page.browser.wait(`document.querySelectorAll("[data-items] [data-pane-group]").length === 1`);
+			assert.equal(
+				await page.browser.evaluate(`document.querySelectorAll("[data-items] [role='tab']").length`),
+				2,
+				"two tabs: a strip again",
+			);
+		});
+	});
+
 	it("drop nothing of an inner layout onto the outer one", async () => {
 		await nested(async (page) => {
 			const bar = await page.browser.box("[data-tabs] > [data-pane-layout] [data-pane-tabs]");
@@ -150,21 +186,23 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 			);
 			await page.browser.wait(`document.querySelector("[data-items] [data-pane-tab='p2']") === null`);
 			assert.deepEqual((await historyMoves(page)).slice(before), [], "the focused tab stays: no move");
-			// The last tab has none to its right.
+			// The pane left alone has its bar, whose menu closes it only.
+			await page.browser.wait(`document.querySelector("[data-items] [data-pane-solo='p1']") !== null`);
 			await page.browser.evaluate(
 				`(() => { const tab = document.querySelector("[data-items] [data-pane-tab='p1']"); const r = tab.getBoundingClientRect(); tab.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: r.left + 4, clientY: r.top + 4 })); })()`,
 			);
 			await page.browser.wait(`document.querySelector("[data-pane-menu='p1']") !== null`);
-			assert.equal(
+			assert.deepEqual(
 				await page.browser.evaluate(
-					`[...document.querySelectorAll("[data-pane-menu='p1'] [role='menuitem']")].find((item) => item.textContent === "Close to the right").hasAttribute("data-disabled")`,
+					`[...document.querySelectorAll("[data-pane-menu='p1'] [role='menuitem']")].map((item) => item.textContent)`,
 				),
-				true,
+				["Close"],
+				"a lone pane's menu",
 			);
 			await page.browser.escape();
 			await page.browser.wait(`document.querySelector("[data-pane-menu='p1']") === null`);
 			await page.browser.evaluate(
-				`document.querySelector("[data-items] [data-pane-tab='p1'] [role='tab']").dispatchEvent(new MouseEvent("auxclick", { bubbles: true, button: 1 }))`,
+				`document.querySelector("[data-items] [data-pane-tab='p1'] button").dispatchEvent(new MouseEvent("auxclick", { bubbles: true, button: 1 }))`,
 			);
 			await page.browser.wait(`document.querySelector("[data-items] [data-pane-tab='p1']") === null`);
 		});
