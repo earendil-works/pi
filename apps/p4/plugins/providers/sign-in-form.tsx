@@ -1,6 +1,7 @@
 // The sign-in form (target §7, §15): one flow's sign-in on the person's own page, over `CredentialSignIn`, as rows.
 // Each model provider kind's make step is this form for its flow (`signInMake`), and so is its Settings part's Sign in
-// again. It picks the method (a pick row: the flows' long method names never fit a segmented control on a phone),
+// again. It picks the method (one choice row per method, the chosen one checked: their long names never fit a phone's
+// segmented control),
 // starts the person's attempt (or resumes their running one of this flow and method, after a reload or on another
 // device), and shows what the flow sends in the order it sends it, its steps numbered as they come: an address to open
 // (a row opening it in a new tab, never navigating the page), a device code (its row with Copy, then the address), a
@@ -12,9 +13,11 @@ import { Button, CopyButton, Text } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
+	CheckIcon,
+	ChoiceList,
+	ChoiceRow,
 	InputRow,
 	type MakeProps,
-	PickRow,
 	RowList,
 	RowNote,
 	useAction,
@@ -117,17 +120,21 @@ export function SignInForm({ flow, providerName, onDone }: SignInFormProps) {
 	return (
 		<div className={styles.form} data-providers-sign-in={flow}>
 			{methods.length > 1 && chosen !== undefined ? (
-				<RowList>
-					<PickRow
-						data={{ "data-providers-method": "" }}
-						label={t("method")}
-						onPick={(next) => {
-							if (next !== chosen) start(next);
-						}}
-						options={methods.map(({ method: id, label }) => ({ value: id, label: text(label) }))}
-						value={chosen}
-					/>
-				</RowList>
+				<ChoiceList>
+					{methods.map(({ method: id, label }) => (
+						<ChoiceRow
+							current={id === chosen}
+							data={{ "data-providers-method-item": id }}
+							end={id === chosen ? <CheckIcon /> : undefined}
+							Icon={undefined}
+							key={id}
+							name={text(label)}
+							onChoose={() => {
+								if (id !== chosen) start(id);
+							}}
+						/>
+					))}
+				</ChoiceList>
 			) : null}
 			{mine === undefined || mine.method !== chosen ? null : (
 				<AttemptSteps

@@ -1,7 +1,7 @@
 // The coding app's start (target §20; Mario, 2026-12-08: "p2 shows 'what do you want to do' and lets me type a message
 // which starts a new session"; the start screen mock 2, its pickers moved under the question): one block centred in
-// the main area (at most 620 px wide): the Pi mark, "What do you want to do?", and right under it, centred, one row of
-// where the session is made and where it works, in the model picker's ghost look, each truncating in its own width:
+// the main area (at most 620 px wide): the Pi mark, "What do you want to do?", and right under it, centred, each on a
+// line of its own, where the session is made and where it works, in the model picker's ghost look, each truncating:
 // Where (`PlacePicker`: the place it is made in, preset to the screen's place, any place at or below the rail's root)
 // and its machine and folder (the sessions plugin's `StartLocationPicker`, starting from the Defaults in effect at the
 // chosen place, again from them when the place changes; a pick is this session's only). Then the first-login ask while
