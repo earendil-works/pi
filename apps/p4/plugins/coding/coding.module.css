@@ -181,3 +181,26 @@
 	overflow: hidden;
 	border-radius: 0;
 }
+
+/* The start at a place: what to do, the composer of a session not made yet, what it starts with under it. */
+.startComposer {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	inline-size: 100%;
+	max-inline-size: 48rem;
+	margin-inline: auto;
+	padding: var(--semantic-dimension-space-padding-medium);
+	box-sizing: border-box;
+}
+
+.startFooter {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+}

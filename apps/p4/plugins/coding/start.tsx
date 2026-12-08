@@ -1,32 +1,42 @@
-// The coding app's start (ERNDL-1275): the main area when the address ends at the rail's root with no other focus:
-// "Pick a project or a session", "+ New" (what it makes opening in the app), the gear, and the first-login ask. The
-// gear opens the root's settings sheet over it. On a phone the rail takes the main area at the start instead
-// (`app-frame.tsx`), under the root's gear (`StartGear`).
+// The coding app's start (ERNDL-1275): the main area when the address ends at the rail's root with no other focus, at
+// both widths: the app's one header row (on a phone ☰, the root's name with ▾ for the chrome's sheet, its gear, the
+// chrome's menu; on a desktop the name and the gear), then the start composer at the root (`start-composer.tsx`). The
+// gear opens the root's settings sheet over it.
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
-import { FirstLogin, NewButton, useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { ChromeMenu, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { RailButton } from "./app-frame.tsx";
 import styles from "./coding.module.css";
-import { Empty } from "./empty.tsx";
-import { messages } from "./messages.ts";
 import { SettingsGear } from "./settings-gear.tsx";
+import { StartComposer } from "./start-composer.tsx";
 
 /** The start screen of the app rooted at `root`. */
 export function Start({ root }: { readonly root: WorkspaceId }) {
-	const { t } = useMessages(messages);
 	return (
 		<div className={styles.screen} data-coding-start="">
-			<FirstLogin workspace={root} />
-			<Empty data="pick" text={t("pick")}>
-				<NewButton opens workspace={root} />
-				<StartGear root={root} />
-			</Empty>
+			<PlaceHeader workspace={root} />
+			<div className={styles.hosted}>
+				<StartComposer place={root} />
+			</div>
 		</div>
 	);
 }
 
-/** The root's gear: its settings sheet (on the start, and above a phone's rail in the start's place). */
-export function StartGear({ root }: { readonly root: WorkspaceId }) {
-	const held = useWorkspace(root);
+/** A place's header row: ☰, its name (with ▾ for the chrome's sheet on a phone), its gear, the chrome's menu. */
+export function PlaceHeader({ workspace }: { readonly workspace: WorkspaceId }) {
+	const held = useWorkspace(workspace);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
-	return <SettingsGear name={info?.name} />;
+	return (
+		<div className={styles.header} data-coding-place-header={workspace}>
+			<RailButton />
+			<ChromeMenu>
+				<span className={styles.titleLine}>
+					<span className={styles.title}>{info?.name ?? ""}</span>
+				</span>
+			</ChromeMenu>
+			<span className={styles.fill} />
+			<SettingsGear name={info?.name} />
+			<ChromeMenu />
+		</div>
+	);
 }

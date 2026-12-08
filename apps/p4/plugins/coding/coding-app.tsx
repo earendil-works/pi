@@ -36,9 +36,9 @@ import { RailProvider, useRail } from "./rail-data.tsx";
 import { SessionFrame } from "./session-frame.tsx";
 import { SessionMarks } from "./session-rows.tsx";
 import { useSettingsModel } from "./settings-data.tsx";
-import { SettingsGear, SettingsOpener, ThingSettingsGear } from "./settings-gear.tsx";
+import { SettingsOpener, ThingSettingsGear } from "./settings-gear.tsx";
 import { type SideWidth, useSideWidth } from "./side-width.ts";
-import { Start, StartGear } from "./start.tsx";
+import { PlaceHeader, Start } from "./start.tsx";
 
 /** The coding app: its frame with the rail and the main area by focus (see the file's head). */
 export function CodingAppView({ root, path, focus, route }: AppProps<CodingRoute>) {
@@ -79,7 +79,7 @@ function Frame({
 		<RailProvider focus={focus} key={railRoot} path={path} root={railRoot}>
 			<SessionMarks.Provider value={Mark}>
 				<SettingsOpener.Provider value={() => route.go(SETTINGS_LIST)}>
-					<AppFrame rail={<Rail />} start={focus === null} startActions={<StartGear root={railRoot} />}>
+					<AppFrame rail={<Rail />}>
 						<Focus
 							focus={focus}
 							root={railRoot}
@@ -183,18 +183,17 @@ function Sheet({
 function HostedFocus({ target, route }: { readonly target: Target; readonly route: ViewRoute<CodingRoute> }) {
 	const { t } = useMessages(messages);
 	const pick = useViewOrder(target, { where: "tab" });
-	const header = (
-		<div className={styles.header}>
-			<RailButton />
-			<span className={styles.title} />
-			{target.kind === "workspace" ? (
-				<SettingsGear name={undefined} />
-			) : target.kind === "thing" ? (
-				<ThingSettingsGear target={target} />
-			) : null}
-			<ChromeMenu />
-		</div>
-	);
+	const header =
+		target.kind === "workspace" ? (
+			<PlaceHeader workspace={target.workspace} />
+		) : (
+			<div className={styles.header}>
+				<RailButton />
+				<span className={styles.title} />
+				{target.kind === "thing" ? <ThingSettingsGear target={target} /> : null}
+				<ChromeMenu />
+			</div>
+		);
 	if (pick.kind === "loading") return <div className={styles.screen}>{header}</div>;
 	if (pick.kind === "settings" && (target.kind === "workspace" || target.kind === "thing"))
 		return (
