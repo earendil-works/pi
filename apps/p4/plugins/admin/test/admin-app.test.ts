@@ -93,7 +93,7 @@ describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
 				);
 				await press(page, entry);
 				await page.browser.wait(
-					`location.pathname.startsWith("/w/${world.pi}/${world.coding}") && location.search === "?app=p4.admin.app"`,
+					`location.pathname.startsWith("/w/${world.pi}/${world.coding}") && location.search === "?pick=p4.admin.app"`,
 				);
 				await shows(page, "[data-admin-app='desktop']");
 			},

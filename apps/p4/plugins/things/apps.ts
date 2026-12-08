@@ -1,9 +1,10 @@
 // Apps (target §20, §21): an app draws the whole main area under the chrome for a path and a focus, its own way.
 // `appView(self, { app, title, Icon, View, route? })` registers one; every app is global: it draws wherever the address
-// names it (`?app=`) or a place on the path opens with it (its Opens with, holding below), and at home as the
-// install's default or the first app (`app-order.ts`); the page host hands it `AppProps` (`page-view.tsx`). An app
-// shows what it handles and says so for anything else (`AppCannotShow`). Page data only: the server never reads the
-// apps (a page reads `Apps` with `useRegistry`). Tokens and data: the base bundle carries this file through `/v1/web`.
+// names it (`?app=`, or `?pick=` for one picked from the switcher) or a place on the path opens with it (its Opens
+// with, holding below), and at home as the install's default or the first app (`app-order.ts`); the page host hands it
+// `AppProps` (`page-view.tsx`). An app shows what it handles and says so for anything else (`AppCannotShow`). Page data
+// only: the server never reads the apps (a page reads `Apps` with `useRegistry`). Tokens and data: the base bundle
+// carries this file through `/v1/web`.
 
 import type {
 	FacetHost,
@@ -15,18 +16,21 @@ import type {
 	ViewId,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import type { RouteShape, Target, ViewRoute } from "@earendil-works/p4/v1/web";
+import type { AppChoice, RouteShape, Target, ViewRoute } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
 import { collect, collectedByKey } from "./collect.ts";
 import { thingsPlugin } from "./plugin.ts";
 
 /**
- * What an app gets: its root on the path (the highest workspace of the run of path rows naming it in Opens with that
- * reaches down to the address's workspace; `null` with none, as at home or where only `?app=` names it), the path rows
- * from Pi down to the address's workspace, the focus (`null` at home and at the app's start: the path ending at its
- * root with no thing, person or group), and its own piece of the address (after `-`), as views get theirs.
+ * What an app gets: how the address names it (`choice`: `?app=`, or `?pick=` for an app picked from the switcher; an
+ * app's own links to other places name the app `appOfMove` answers from it, so a pick stays), its root on the path (the
+ * highest workspace of the run of path rows naming it in Opens with that reaches down to the address's workspace;
+ * `null` with none, as at home or where only the address names it), the path rows from Pi down to the address's
+ * workspace, the focus (`null` at home and at the app's start: the path ending at its root with no thing, person or
+ * group), and its own piece of the address (after `-`), as views get theirs.
  */
 export type AppProps<R = undefined> = {
+	readonly choice: AppChoice;
 	readonly root: WorkspaceId | null;
 	readonly path: readonly PathRow[];
 	readonly focus: Target | null;

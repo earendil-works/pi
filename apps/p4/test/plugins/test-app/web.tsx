@@ -108,11 +108,15 @@ const ONE: RouteShape<string | undefined> = {
 	format: (value) => (value === undefined ? [] : [value]),
 };
 
-/** The app bound to its kind: a focus with no workspace of `p4-test-app.app` on its path, it can't show. */
+/**
+ * The app bound to its kind: a place with no workspace of `p4-test-app.app` on its path (the focus, else the path's own
+ * workspace at the app's start), it can't show; home (no path) it shows.
+ */
 function KindApp(props: AppProps<string | undefined>) {
 	const { focus, path } = props;
-	if (focus !== null && !path.some(({ kind }) => kind === TestApp.name))
-		return <AppCannotShow app={TestAppApp} target={focus} />;
+	const at = path.at(-1);
+	if (at !== undefined && !path.some(({ kind }) => kind === TestApp.name))
+		return <AppCannotShow app={TestAppApp} target={focus ?? { kind: "workspace", workspace: at.workspace }} />;
 	return <AppProbe {...props} app={TestAppApp} />;
 }
 
@@ -134,15 +138,17 @@ function GlobalApp(props: AppProps<string | undefined>) {
 }
 
 /**
- * An app as the tests read it: its id, root, path (inert rows in parentheses), focus and tab as `data-`; the opening
- * probe; two tabs; for a workspace focus, the items view hosted with the rest of the piece.
+ * An app as the tests read it: its id, how the address names it (`app` or `pick`), root, path (inert rows in
+ * parentheses), focus and tab as `data-`; the opening probe; two tabs; for a workspace focus, the items view hosted
+ * with the rest of the piece.
  */
-function AppProbe({ app, root, path, focus, route }: AppProps<string | undefined> & { readonly app: string }) {
+function AppProbe({ app, choice, root, path, focus, route }: AppProps<string | undefined> & { readonly app: string }) {
 	const tab = route.value;
 	const onItems: OnPiece = (inner, how) => (how === "push" ? route.go(tab, inner) : route.replace(tab, inner));
 	return (
 		<section
 			data-app={app}
+			data-choice={choice.kind}
 			data-focus={focus === null ? "" : keyOf(focus)}
 			data-path={path.map(({ workspace, present }) => (present ? workspace : `(${workspace})`)).join("/")}
 			data-root={root ?? ""}

@@ -2,12 +2,12 @@
 // app, whose `p4-test-app.app` shows only targets below one of its kind's places: "<App> can't show <place>." with the
 // place's name (a workspace's, a thing's), Open with its default replacing the address with the target's own view (the
 // one the page host resolves with no app named: `["replaceState"]`, so Back skips the screen that couldn't show it),
-// then the other apps as tiles, the drawing app's left out, a tile a push keeping the path with its app, Back
-// returning; 48 px targets on a phone. Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// then the other apps as tiles, the drawing app's left out, a tile a push keeping the path with its app picked
+// (`?pick=`), Back returning; 48 px targets on a phone; also at the app's start, a place opening with it. Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
 import { at, historyMoves, paging, pathTo, personOf, recordHistory } from "./test-app-page.ts";
 
 const CANNOT = "[data-things-app-cannot-show='p4-test-app.app']";
@@ -73,7 +73,8 @@ describe("an app that can't show a place", { skip: BROWSER_SKIP }, () => {
 					await page.browser.wait(`${tiles} === "p4-test-app.global p4-test-app.nested p4-test-home.launcher"`);
 					const moves = (await historyMoves(page)).length;
 					await page.browser.click(`${CANNOT} [data-app-tile="p4-test-home.launcher"]`);
-					await at(page, pathTo([pi, plain], `/t/${plans}?app=p4-test-home.launcher`));
+					// A tile is the switcher's pick: `?pick=`.
+					await at(page, pathTo([pi, plain], `/t/${plans}?pick=p4-test-home.launcher`));
 					assert.deepEqual((await historyMoves(page)).slice(moves), ["pushState"]);
 					await page.browser.back();
 					await at(page, start);
@@ -83,4 +84,23 @@ describe("an app that can't show a place", { skip: BROWSER_SKIP }, () => {
 			);
 		});
 	}
+
+	// Astra, ERNDL-1550 round 1: at its own start (no focus) the kind-bound test app drew a place not of its kind.
+	it("says so at a place that opens with it but isn't of its kind, the app's start", async () => {
+		await paging(
+			"anna",
+			async (page, tree, writes) => {
+				const plain = await writes.workspace("Plain", tree.pi);
+				await writes.role(personOf(tree, "anna"), "editor", { workspace: plain });
+				const app = ids.view("p4-test-app.app");
+				await writes.store((s, ctx) => s.setOpensWith({ workspace: plain, opensWith: { kind: "app", app } }, ctx));
+				const path = pathTo([tree.pi, plain]);
+				await page.open(path);
+				await at(page, `${path}?app=${app}`);
+				await page.browser.wait(`document.querySelector(${JSON.stringify(CANNOT)}) !== null`);
+				assert.equal(await text(page, `${CANNOT} h2`), "App can't show Plain.");
+			},
+			{ chrome: true },
+		);
+	});
 });

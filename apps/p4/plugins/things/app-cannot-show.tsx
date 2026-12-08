@@ -36,7 +36,8 @@ export function AppCannotShowView({ target, app }: { readonly target: Target; re
 	const pick = useViewOrder(target, { where: "page" });
 	const shown = usePageView();
 	if (rows.kind !== "ready") return null;
-	const place = rows.end ?? rows.rows.at(-1)?.name ?? "";
+	// A ready path holds Pi's row at least.
+	const place = rows.end ?? rows.rows.at(-1)!.name;
 	const fallback = defaultPath(rows.rows, target, pick);
 	return (
 		<EmptyState.Root data-things-app-cannot-show={app}>

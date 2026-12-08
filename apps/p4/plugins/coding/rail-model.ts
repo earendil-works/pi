@@ -4,15 +4,15 @@
 // - Sections: `CodingRailSections` as composed, the coding plugin's Places left out while the tree is hidden.
 // - Levels: a held level's places (by name) and sessions (newest activity first); with things on, its things (living
 //   here, then from above, each by name; the hidden ones, a Hide holder's only, apart, folded by the view).
-// - Links (`hrefOf`): a row's full path with `?app=` naming the app a move from the coding app goes to there (the
-//   base's `appOfMove` from the app's root on the address, `appRoot`): picked from the switcher (no root), the coding
-//   app; else the app the row's levels from the rail's root down pick through Opens with (the rail's root is the top of
-//   the run naming the coding app, so no row above it changes the answer), the row itself if it is a place, else its
-//   levels (a session's own Opens with never read, held or not), else the coding app.
-//   A level on the way that the frame holds, or that the tree is about to hold, whose Opens with isn't in yet gives no
-//   link yet (`undefined`), nor does a registry not in yet: a link given before would name the wrong app. A thing the
-//   reader only manages opens its Settings face. `linkOf` is the link's `href`, under the host's link base (`linkHref`). `opensIn` says which other app, and whether the row's own Opens with
-//   names it (the row then draws that app's icon).
+// - Links (`hrefOf`): a row's full path naming the app a move from the coding app goes to there (the base's `appOfMove`
+//   from how the address names the app, `choice`): picked from the switcher (`?pick=`), the coding app with `?pick=`
+//   kept, at once, no level read; else (`?app=`) the app the row's levels from the rail's root down pick through Opens
+//   with (the rail's root is the top of the run naming the coding app, so no row above it changes the answer), the row
+//   itself if it is a place, else its levels (a session's own Opens with never read, held or not), else the coding app.
+//   There a level on the way that the frame holds, or that the tree is about to hold, whose Opens with isn't in yet
+//   gives no link yet (`undefined`), nor does a registry not in yet: a link given before would name the wrong app. A
+//   thing the reader only manages opens its Settings face. `linkOf` is the link's `href`, under the host's link base (`linkHref`). `opensIn` says which other app, and whether the row's own
+//   Opens with names it (the row then draws that app's icon).
 // - The row menu (`menu`): the base items by the roles rules, then the row kind's `CodingRailRows` actions and every
 //   `CodingRailActions` item that applies, by `order` (target §20's table). Ticks come from the frame's held
 //   `Workspace`s: a level row's own and its level's are held already while the tree shows them; any other the row
@@ -33,11 +33,11 @@ import type {
 } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1";
 import {
+	type AppChoice,
 	appOfMove,
 	compareNames,
 	type OpensWithRow,
 	type PagedHold,
-	type RegisteredApp,
 	type RegisteredApps,
 	targetPath,
 	type WholeHold,
@@ -45,7 +45,7 @@ import {
 import type { ComponentType } from "react";
 import type { CodingRailRow, CodingRailSection, RailAction, RailRow } from "./contract.web.ts";
 import { messages } from "./messages.ts";
-import { APP, CodingApp } from "./plugin.ts";
+import { CodingApp } from "./plugin.ts";
 
 /** The coding plugin's Places section's id: the tree, which the tree switch hides. */
 export const PLACES_SECTION = "p4.coding.places";
@@ -101,8 +101,8 @@ export type RailActs = {
 /** What the model is computed from: the frame's holds, the composed registries, the page's lookups, the callbacks. */
 export type RailInputs = {
 	readonly root: WorkspaceId;
-	/** The app's root on the address (`AppProps.root`; `null`: picked from the switcher), what links move from. */
-	readonly appRoot: WorkspaceId | null;
+	/** How the address names the app (`AppProps.choice`; `?pick=`: picked from the switcher), what links move from. */
+	readonly choice: AppChoice;
 	readonly sections: readonly CodingRailSection[];
 	readonly rows: ReadonlyMap<KindName, CodingRailRow>;
 	readonly actions: readonly RailAction[];
@@ -270,14 +270,14 @@ export function railModelOf(inputs: RailInputs): RailModel {
 			const href = hrefOf(row);
 			return href === undefined ? undefined : inputs.linkHref(href);
 		},
-		opensIn: (row) => opensInOf(row, rootIndex, inputs),
+		opensIn: (row) => opensInOf(row, rootIndex, heldOf, inputs),
 		menu: (row) => menuOf(row, heldOf, hrefOf, inputs),
 		openMenu: act.openMenu,
 		newIn: (row) =>
 			row.kind === "workspace" && row.presence.kind === "present" && (heldOf(row.workspace)?.makes?.length ?? 0) > 0,
 		settingsOf: (row) =>
 			row.kind === "workspace" && row.presence.kind === "present" && row.workspaceKind !== SessionWorkspace.name
-				? settingsPath(row)
+				? settingsPath(row, inputs.choice)
 				: undefined,
 	};
 	return model;
@@ -392,14 +392,16 @@ function lookOf(row: RailRow, inputs: RailInputs): RowLook {
 }
 
 /**
- * The app a move from the coding app to `row` goes to (`appOfMove`), over its path's levels from the rail's root down
- * to its own workspace (a place's; for a session or a thing, its level), sessions passed held or not (a held one by its
- * kind, one the tree lists by its parent's children: a folded one is never held, so never read); `UNKNOWN`: the
- * registry, or a level on the way, isn't known yet (see the file's head).
+ * How the address names the app a move from the coding app to `row` goes to (`appOfMove`): picked, the coding app at
+ * once; else over its path's levels from the rail's root down to its own workspace (a place's; for a session or a
+ * thing, its level), sessions passed held or not (a held one by its kind, one the tree lists by its parent's children:
+ * a folded one is never held, so never read); `UNKNOWN`: the registry, or a level on the way, isn't known yet (see the
+ * file's head).
  */
-function moveOf(row: RailRow, rootIndex: number, inputs: RailInputs): RegisteredApp | typeof UNKNOWN {
-	const coding = inputs.apps?.byId.get(CodingApp)?.value;
-	if (inputs.apps === undefined || coding === undefined) return UNKNOWN;
+function moveOf(row: RailRow, rootIndex: number, inputs: RailInputs): AppChoice | typeof UNKNOWN {
+	// A pick stays whatever the levels say: nothing to wait for, nothing to read.
+	if (inputs.choice.kind === "pick") return inputs.choice;
+	if (inputs.apps === undefined) return UNKNOWN;
 	const own =
 		row.kind === "workspace" && row.workspaceKind === SessionWorkspace.name
 			? row.path.length - 2
@@ -419,7 +421,7 @@ function moveOf(row: RailRow, rootIndex: number, inputs: RailInputs): Registered
 		if (held.opensWith === undefined) return UNKNOWN;
 		rows.push({ workspace, opensWith: held.opensWith });
 	}
-	return appOfMove(coding, inputs.appRoot, rows, inputs.apps);
+	return appOfMove(inputs.choice, rows, inputs.apps);
 }
 
 /** A level on a row's path, or the registry, not known yet (see `moveOf`). */
@@ -456,25 +458,35 @@ function treeHolds(path: readonly WorkspaceId[], at: number, rootIndex: number, 
 	return true;
 }
 
-/** The other registered app `row` opens in, if any (see the file's head). */
-function opensInOf(row: RailRow, rootIndex: number, inputs: RailInputs): OpensInApp | undefined {
+/**
+ * The other registered app `row` opens in, if any (see the file's head), its own Opens with read as its link's walk
+ * reads it (`heldOf`: the tree's level, else the open menu's).
+ */
+function opensInOf(
+	row: RailRow,
+	rootIndex: number,
+	heldOf: (workspace: WorkspaceId) => HeldLevel | undefined,
+	inputs: RailInputs,
+): OpensInApp | undefined {
 	const to = moveOf(row, rootIndex, inputs);
 	if (to === UNKNOWN || to.app === CodingApp) return undefined;
-	const opensWith = row.kind === "workspace" ? inputs.levels.get(row.workspace)?.opensWith : undefined;
+	// Another app than the coding app: the path picked it among the registered ones.
+	const app = inputs.apps?.byId.get(to.app)?.value;
+	if (app === undefined) return undefined;
+	const opensWith = row.kind === "workspace" ? heldOf(row.workspace)?.opensWith : undefined;
 	return {
-		app: to.app,
-		title: to.title,
-		Icon: to.Icon,
-		own: opensWith?.kind === "app" && opensWith.app === to.app,
+		app: app.app,
+		title: app.title,
+		Icon: app.Icon,
+		own: opensWith?.kind === "app" && opensWith.app === app.app,
 	};
 }
 
-/** `row`'s link: its full path in app `to`; a thing the reader only manages, its Settings face. */
-function hrefWith(row: RailRow, to: RegisteredApp): string {
-	const app = { kind: "app", app: to.app } as const;
-	if (row.kind === "workspace") return targetPath(row.path, { kind: "workspace", workspace: row.workspace }, app);
+/** `row`'s link: its full path in the app `to` names; a thing the reader only manages, its Settings face. */
+function hrefWith(row: RailRow, to: AppChoice): string {
+	if (row.kind === "workspace") return targetPath(row.path, { kind: "workspace", workspace: row.workspace }, to);
 	const target = { kind: "thing", workspace: row.workspace, thing: row.thing } as const;
-	return row.letIn ? targetPath(row.path, target, app) : targetPath(row.path, target, SETTINGS_FACE);
+	return row.letIn ? targetPath(row.path, target, to) : targetPath(row.path, target, SETTINGS_FACE);
 }
 
 const SETTINGS_FACE = { kind: "settings" } as const;
@@ -482,9 +494,12 @@ const SETTINGS_FACE = { kind: "settings" } as const;
 /** The coding app's settings piece (`app-route.ts`). */
 const SETTINGS_PIECE = ["~settings"];
 
-/** A workspace row's settings in the coding app (`-/~settings`): its level the focus behind the sheet. */
-function settingsPath(row: Extract<RailRow, { readonly kind: "workspace" }>): string {
-	return targetPath(row.path, { kind: "workspace", workspace: row.workspace }, APP, SETTINGS_PIECE);
+/**
+ * A workspace row's settings in the coding app (`-/~settings`), named as the address names it (`choice`, so a pick
+ * stays): its level the focus behind the sheet.
+ */
+function settingsPath(row: Extract<RailRow, { readonly kind: "workspace" }>, choice: AppChoice): string {
+	return targetPath(row.path, { kind: "workspace", workspace: row.workspace }, choice, SETTINGS_PIECE);
 }
 
 /** `row`'s menu (target §20's table), loading until the ticks it needs are held. */
@@ -539,7 +554,7 @@ function menuOf(
 			group: "open",
 			order: 30,
 			kind: "run",
-			run: async () => act.navigate(settingsPath(row)),
+			run: async () => act.navigate(settingsPath(row, inputs.choice)),
 		});
 		if (own.may.rename)
 			ordered.push({

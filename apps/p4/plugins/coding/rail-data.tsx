@@ -24,6 +24,7 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import {
+	type AppChoice,
 	Apps,
 	navigate,
 	type Target,
@@ -82,19 +83,19 @@ export function useRail(): RailModel {
 /** Holds the rail's data for the app rooted at `root` and provides its model to `children` (see the file's head). */
 export function RailProvider({
 	root,
-	appRoot,
+	choice,
 	path,
 	focus,
 	children,
 }: {
 	readonly root: WorkspaceId;
-	/** The app's root on the address (`AppProps.root`): where its rows' links count Opens with from. */
-	readonly appRoot: WorkspaceId | null;
+	/** How the address names the app (`AppProps.choice`): what its rows' links move from. */
+	readonly choice: AppChoice;
 	readonly path: readonly PathRow[];
 	readonly focus: Target | null;
 	readonly children: ReactNode;
 }) {
-	const { model, holds } = useRailModel(root, appRoot, path, focus);
+	const { model, holds } = useRailModel(root, choice, path, focus);
 	return (
 		<RailContext.Provider value={model}>
 			{holds}
@@ -116,13 +117,12 @@ type PublishThings = (workspace: WorkspaceId, things: WholeHold<ManagedRow> | un
 const APP_SCREEN = codingPlugin.id("app");
 
 /**
- * Gathers the rail's inputs at the frame (`root`, the app's root on the address, the address's `path` and `focus`) and
- * computes its model; `holds` is
- * what the frame renders to hold them.
+ * Gathers the rail's inputs at the frame (`root`, how the address names the app, the address's `path` and `focus`) and
+ * computes its model; `holds` is what the frame renders to hold them.
  */
 export function useRailModel(
 	root: WorkspaceId,
-	appRoot: WorkspaceId | null,
+	choice: AppChoice,
 	path: readonly PathRow[],
 	focus: Target | null,
 ): { readonly model: RailModel; readonly holds: ReactNode } {
@@ -213,7 +213,7 @@ export function useRailModel(
 		() =>
 			railModelOf({
 				root,
-				appRoot,
+				choice,
 				sections,
 				rows,
 				actions,
@@ -232,7 +232,7 @@ export function useRailModel(
 			}),
 		[
 			root,
-			appRoot,
+			choice,
 			sections,
 			rows,
 			actions,

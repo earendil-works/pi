@@ -9,7 +9,6 @@
 
 import { EmptyState, Layout } from "@earendil-works/elanor-react";
 import {
-	Apps,
 	Components,
 	PageHolds,
 	type PageShown,
@@ -58,7 +57,7 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 	const { t } = useMessages(messages);
 	const page = usePageView();
 	const narrow = useNarrowViewport();
-	const crumbs = crumbsOf(page, useRegistry(Apps));
+	const crumbs = crumbsOf(page);
 	const menu = useViewMenu(page);
 	const chip = usePluginsChip();
 	const slot = useSlotFilled();

@@ -1,21 +1,24 @@
-// The app switcher's entries (target §21 "The chrome"): every registered app, in plugin order, named by its title,
-// and, for a reader present at Pi (an owner, anyone put in there), "Pi settings", a link to Pi's Settings face
+// The app switcher's entries (target §21 "The chrome"): every registered app, in plugin order, named by its title, and,
+// for a reader present at Pi (an owner, anyone put in there), "Pi settings", a link to Pi's Settings face
 // (`/w/<pi>/settings`), which the menu shows at its bottom. With no target (at home) the app home resolves to (the
 // install's default, else the first app: `pickHomeApp` with no `?app=`) is left out: its entry would open Home's own
 // address. On a target it stays, opening the target's path with the app (a different screen: Super Admin's tree
-// starting there). Each entry carries its address, so a link holds its real destination: the current path with
-// `?app=` (with no path, as on a denied or loading page or at home, home with `?app=`), whatever Opens with says on
-// the path: a pick is the explicit choice of an app for the place the reader is at. The trigger names the app drawing
-// the page by its title, else the highest workspace of the path the reader is present in, Home at home with no app,
-// else "Apps". At home an owner (`DefaultApp`'s `set`) gets "Use as home for everyone" for the app home shows, while
-// another one, or none, is the default. `useSwitcherEntries` is the entries alone (the app tiles' too). What it reads
-// are page-wide holds (the `Apps` registry, Pi, `DefaultApp`): opening it fetches nothing.
+// starting there). Each entry carries its address, so a link holds its real destination: the current path with `?pick=`
+// (with no path, as on a denied or loading page or at home, home with `?pick=`), whatever Opens with says on the path:
+// a pick is the explicit choice of an app, which every move keeps until another is picked. The entry of the app the
+// path itself opens with writes `?app=` instead: picking the place's own app ends a pick (as Home does), and its moves
+// hand over again. The trigger names the app drawing the page by its title, else the highest workspace of the path the
+// reader is present in, Home at home with no app, else "Apps". At home an owner (`DefaultApp`'s `set`) gets "Use as
+// home for everyone" for the app home shows, while another one, or none, is the default. `useSwitcherEntries` is the
+// entries alone (the app tiles' too). What it reads are page-wide holds (the `Apps` registry, Pi, `DefaultApp`):
+// opening it fetches nothing.
 
 import { type Context, DefaultApp, type PathRow, type ViewId, withTicks } from "@earendil-works/p4/v1";
 import {
 	Apps,
 	homePath,
 	type PageShown,
+	pickApp,
 	pickHomeApp,
 	type RegisteredApp,
 	type RegisteredApps,
@@ -33,7 +36,7 @@ import { useMemo } from "react";
 import { messages } from "./messages.ts";
 
 /** One entry: an app, and `path`, where choosing it goes. */
-export type SwitcherEntry = { readonly app: RegisteredApp; readonly path: string; readonly key: string };
+export type SwitcherEntry = { readonly app: RegisteredApp; readonly path: string };
 
 /**
  * The switcher of `page`: its trigger's text, the address of "Pi settings" (none for a reader not present at Pi), its
@@ -109,14 +112,20 @@ function entriesOf(
 	target: Target | undefined,
 ): SwitcherEntry[] {
 	const ids = path.map(({ workspace }) => workspace);
+	// The app the path opens with: its entry names it with `?app=`, ending a pick.
+	const own = pickApp(NO_FACE, path, apps);
 	const entries: SwitcherEntry[] = [];
 	for (const { value: app } of apps.byId.values()) {
 		if (target === undefined && app.app === home) continue;
-		const to = target === undefined ? homePath([], app.app) : targetPath(ids, target, { kind: "app", app: app.app });
-		entries.push({ app, path: to, key: `app:${app.app}` });
+		const kind = own.kind === "app" && own.app === app ? "app" : "pick";
+		const to =
+			target === undefined ? homePath([], { kind, app: app.app }) : targetPath(ids, target, { kind, app: app.app });
+		entries.push({ app, path: to });
 	}
 	return entries;
 }
+
+const NO_FACE = { kind: "none" } as const;
 
 /** The trigger's text for `page` (see the file's head). */
 function currentOf(page: PageShown, home: string, apps: string, text: ReturnType<typeof useMessageText>): string {

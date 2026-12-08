@@ -2,11 +2,11 @@
 // plugin and the test model provider's kind: `/` draws it (the install's default, written in place as
 // `?app=p4.home.app`) with the Coding tile (a global app's, opening it at home with its rail at Pi) and, for the owner,
 // the first-login card, gone live once a model provider reaches Pi and back once the last goes, reading Pi's providers
-// list and never a provider's models; the Coding tile opens the coding app and Back returns home; Sign in opens the add
-// dialog over the model provider kinds at Pi; Super Admin is a tile and stays in the switcher's Apps, which list no
-// second Home (the app home resolves to); a member present in Pi gets the tiles and a line that the owner signs in, and
-// no owner's action (Sign in, "Use as home for everyone"). Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// list and never a provider's models; the Coding tile opens the coding app picked (`?pick=`) and Back returns home;
+// Sign in opens the add dialog over the model provider kinds at Pi; Super Admin is a tile and stays in the switcher's
+// Apps, which list no second Home (the app home resolves to); a member present in Pi gets the tiles and a line that the
+// owner signs in, and no owner's action (Sign in, "Use as home for everyone"). Desktop and phone. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -60,8 +60,8 @@ async function freshPi(
 	return { page, pi };
 }
 
-/** The selector of the coding app's tile: a global app's, opening it at home (its rail at Pi). */
-const CODING_TILE = `[data-app-tile="p4.coding.app"]:not([data-app-tile-root])`;
+/** The selector of the coding app's tile, opening it at home (its rail at Pi). */
+const CODING_TILE = `[data-app-tile="p4.coding.app"]`;
 
 /** Whether `selector` matches, as a page script. */
 function present(selector: string): string {
@@ -83,7 +83,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await browser.evaluate(present(`[data-app-tile="p4.home.app"]`)), false);
 				assert.equal(
 					await browser.evaluate(`document.querySelector('[data-app-tile="p4.admin.app"]')?.getAttribute("href")`),
-					"/?app=p4.admin.app",
+					"/?pick=p4.admin.app",
 				);
 				await browser.wait(present(`[data-home-first-login="owner"] [data-home-sign-in]`));
 				assert.equal(await browser.evaluate(present("[data-home-about-radius]")), true);
@@ -93,11 +93,11 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				// The tile opens the coding app at home, its rail rooted at Pi.
 				assert.equal(
 					await browser.evaluate(`document.querySelector('${CODING_TILE}')?.getAttribute("href")`),
-					"/?app=p4.coding.app",
+					"/?pick=p4.coding.app",
 				);
 				await browser.click(CODING_TILE);
 				await browser.wait(present(`[data-coding-rail='${pi}']`));
-				assert.equal(await browser.evaluate("location.search"), "?app=p4.coding.app");
+				assert.equal(await browser.evaluate("location.search"), "?pick=p4.coding.app");
 				// The tile was a push: Back is home again.
 				await browser.back();
 				await browser.wait(`${present(CODING_TILE)} && location.search === "?app=p4.home.app"`);

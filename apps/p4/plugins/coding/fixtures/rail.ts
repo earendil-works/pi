@@ -376,8 +376,8 @@ function fixture(state: State): RailFixture {
 	};
 	const inputs: RailInputs = {
 		root: RAIL.pi,
-		// Pi opens with the coding app: the app's root on the address.
-		appRoot: RAIL.pi,
+		// Pi opens with the coding app: the address names it with `?app=`.
+		choice: { kind: "app", app: APPS.coding },
 		// As composed: by order.
 		sections: [...(state.sections ?? BUILT_IN_SECTIONS)].sort((a, b) => a.order - b.order),
 		rows: new Map((state.rows ?? BUILT_IN_ROWS).map((row) => [row.kind, row])),

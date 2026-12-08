@@ -42,7 +42,7 @@ export function usePluginsChip(): ChipState {
 }
 
 /** Super Admin's Plugins tab, in the home form (the app's id and the tab's key are Super Admin's, ERNDL-1274). */
-const PLUGINS_TAB = homePath(["plugins"], AdminApp);
+const PLUGINS_TAB = homePath(["plugins"], { kind: "app", app: AdminApp });
 
 /**
  * The chip, for a state that shows one: its icon and words, on a phone its icon alone; its words its accessible name

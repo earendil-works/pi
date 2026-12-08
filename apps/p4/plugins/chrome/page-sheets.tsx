@@ -53,7 +53,7 @@ export function PlacesSheet(props: {
 				<SideNavigation.GroupLabel>{t("apps")}</SideNavigation.GroupLabel>
 				<SideNavigation.List>
 					{switcher.entries.map((entry) => (
-						<Entry data={{ "data-switcher-app": entry.app.app }} href={href(entry.path)} key={entry.key}>
+						<Entry data={{ "data-switcher-app": entry.app.app }} href={href(entry.path)} key={entry.app.app}>
 							{text(entry.app.title)}
 						</Entry>
 					))}

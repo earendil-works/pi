@@ -35,9 +35,9 @@ export function WorkspaceSwitcherPart({ page }: { readonly page: PageShown }) {
 					<ProjectSwitcher.GroupLabel>{t("apps")}</ProjectSwitcher.GroupLabel>
 					{switcher.entries.map((entry) => (
 						<SwitcherLink
-							data={{ "data-switcher-entry": entry.key, "data-switcher-app": entry.app.app }}
+							data={{ "data-switcher-app": entry.app.app }}
 							href={href(entry.path)}
-							key={entry.key}
+							key={entry.app.app}
 						>
 							{text(entry.app.title)}
 						</SwitcherLink>

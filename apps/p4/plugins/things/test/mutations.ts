@@ -141,7 +141,7 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 pickApp: a registered `?app=` wins over the path's app",
 		file: `${T}/app-order.ts`,
-		find: 'if (asked !== undefined) return { kind: "app", app: asked, root: onPath?.app === asked ? onPath.root : null };',
+		find: 'if (asked !== undefined) return { kind: "app", app: asked, root: onPath?.app === asked ? onPath.root : null, apps };',
 		replace: "",
 		tests: [`${T}/test/app-order.test.ts`],
 		fails: "expected: 'p4.admin.app@-'",
@@ -157,7 +157,7 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1550 pickApp: with no choice, the app an Opens with on the path names draws",
 		file: `${T}/app-order.ts`,
-		find: 'return onPath === undefined ? NONE : { kind: "app", ...onPath };',
+		find: 'return onPath === undefined ? NONE : { kind: "app", ...onPath, apps };',
 		replace: "return NONE;",
 		tests: [`${T}/test/app-order.test.ts`],
 		fails: "expected: 'p4.coding.app@pi'",
@@ -181,7 +181,7 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 pickHomeApp: a registered `?app=` wins at home",
 		file: `${T}/app-order.ts`,
-		find: 'if (named !== undefined) return { kind: "app", app: named, root: null };',
+		find: 'if (named !== undefined) return { kind: "app", app: named, root: null, apps };',
 		replace: "",
 		tests: [`${T}/test/app-order.test.ts`],
 		fails: "expected: 'test.launcher@-'",
@@ -205,16 +205,16 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 home: the picked app is written into the address in place (in a browser)",
 		file: `${T}/page-view.ts`,
-		find: 'if (route.app !== app.app.app) return { kind: "replace", path: homePath(route.piece, app.app.app) };',
-		replace: "",
+		find: '\t\t\tif (choice?.app !== app.app.app)\n\t\t\t\treturn { kind: "replace", path: homePath(route.piece, { kind: "app", app: app.app.app }) };\n',
+		replace: "\t\t\tif (choice === undefined) return WAIT;\n",
 		tests: [`${T}/test/page-view.test.ts`],
 		fails: "/?app=p4-test-app.global",
 	},
 	{
 		rule: "ERNDL-1409 home: the piece is kept when the app is written in (in a browser)",
 		file: `${T}/page-view.ts`,
-		find: "path: homePath(route.piece, app.app.app)",
-		replace: "path: homePath([], app.app.app)",
+		find: 'path: homePath(route.piece, { kind: "app", app: app.app.app })',
+		replace: 'path: homePath([], { kind: "app", app: app.app.app })',
 		tests: [`${T}/test/page-view.test.ts`],
 		fails: "/-/x?app=p4-test-app.global",
 	},
@@ -255,7 +255,7 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 the view host keeps the app inside an app (in a browser)",
 		file: `${T}/view-host.ts`,
-		find: 'return face.kind === "view" && to !== drawing.app ? face : { kind: "app", app: to.app };',
+		find: 'return face.kind === "view" && to.app !== drawing.app.app ? face : to;',
 		replace: "return face;",
 		tests: [`${T}/test/view-host.test.ts`],
 		fails: "location.pathname + location.search ===",
@@ -263,16 +263,16 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1550 the view host moves to the app the target's path picks (in a browser)",
 		file: `${T}/view-host.ts`,
-		find: "const to = appOfMove(drawing.app, drawing.root, path, drawing.apps);",
-		replace: "const to = drawing.app;",
+		find: "const to = appOfMove(drawing.choice, path, drawing.apps);",
+		replace: "const to = drawing.choice;",
 		tests: [`${T}/test/view-host.test.ts`],
 		fails: "location.pathname + location.search ===",
 	},
 	{
 		rule: "ERNDL-1550 the view host names a view asked where the move leaves the app (in a browser)",
 		file: `${T}/view-host.ts`,
-		find: 'return face.kind === "view" && to !== drawing.app ? face : { kind: "app", app: to.app };',
-		replace: 'return { kind: "app", app: to.app };',
+		find: 'return face.kind === "view" && to.app !== drawing.app.app ? face : to;',
+		replace: "return to;",
 		tests: [`${T}/test/view-host.test.ts`],
 		fails: "p4-test-app.wide",
 	},
@@ -336,9 +336,9 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 the page's view host is bound to every page's screen, the chrome's own too (in a browser)",
 		file: `${T}/view-host.ts`,
-		find: "useLayoutEffect(() => host.show(shownOf(page, apps, screen)), [host, page, apps, screen]);",
+		find: "useLayoutEffect(() => host.show(shownOf(page, screen)), [host, page, screen]);",
 		replace:
-			'useLayoutEffect(() => { if (page.kind === "app" || page.kind === "target") host.show(shownOf(page, apps, screen)); }, [host, page, apps, screen]);',
+			'useLayoutEffect(() => { if (page.kind === "app" || page.kind === "target") host.show(shownOf(page, screen)); }, [host, page, screen]);',
 		tests: ["plugins/chrome/test/frame.test.ts"],
 	},
 	{
@@ -377,16 +377,17 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1550 a move goes to the app its target's path picks (in a browser)",
 		file: `${T}/app-order.ts`,
-		find: "return pathApp(path, apps)?.app ?? from;",
-		replace: "return from;",
+		find: 'return { kind: "app", app: pathApp(path, apps)?.app.app ?? from.app };',
+		replace: 'return { kind: "app", app: from.app };',
 		tests: [`${T}/test/view-host.test.ts`, "plugins/chrome/test/breadcrumb.test.ts"],
 		fails: "location.pathname + location.search ===",
 	},
 	{
 		rule: "ERNDL-1550 a move keeps the app where nothing on the path picks one (in a browser)",
 		file: `${T}/app-order.ts`,
-		find: "return pathApp(path, apps)?.app ?? from;",
-		replace: "return pathApp(path, apps)?.app ?? [...apps.byId.values()].at(-1)!.value;",
+		find: 'return { kind: "app", app: pathApp(path, apps)?.app.app ?? from.app };',
+		replace:
+			'return { kind: "app", app: pathApp(path, apps)?.app.app ?? [...apps.byId.values()].at(-1)!.value.app };',
 		tests: [`${T}/test/view-host.test.ts`, "plugins/chrome/test/breadcrumb.test.ts"],
 		fails: "location.pathname + location.search ===",
 	},
@@ -1391,8 +1392,8 @@ const MAKING_4A: readonly Mutation[] = [
 	{
 		rule: "4a the run: a row naming another app ends it",
 		file: `${T}/app-order.ts`,
-		find: "else if (named !== found) break;",
-		replace: "else if (named !== found) continue;",
+		find: "if (found !== undefined && named !== found.app) break;",
+		replace: "if (found !== undefined && named !== found.app) continue;",
 		tests: [`${T}/test/app-order.test.ts`],
 	},
 	{
@@ -1406,16 +1407,49 @@ const MAKING_4A: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1550 appOfMove: an app a place opens with hands over to the app the path picks",
 		file: `${T}/app-order.ts`,
-		find: "return pathApp(path, apps)?.app ?? from;",
-		replace: "return from;",
+		find: 'return { kind: "app", app: pathApp(path, apps)?.app.app ?? from.app };',
+		replace: 'return { kind: "app", app: from.app };',
 		tests: [`${T}/test/app-order.test.ts`],
 	},
 	{
 		rule: "ERNDL-1550 appOfMove: an app picked from the switcher stays",
 		file: `${T}/app-order.ts`,
-		find: "\tif (root === null) return from;\n",
+		find: '\tif (from.kind === "pick") return from;\n',
 		replace: "",
 		tests: [`${T}/test/app-order.test.ts`],
+	},
+	{
+		rule: "ERNDL-1550 `?pick=` draws its app as `?app=` does",
+		file: `${T}/app-order.ts`,
+		find: 'return face.kind === "app" || face.kind === "pick" ? face : undefined;',
+		replace: 'return face.kind === "app" ? face : undefined;',
+		tests: [`${T}/test/app-order.test.ts`],
+	},
+	{
+		rule: "ERNDL-1550 the page names the app as the address does: a pick stays a pick (in a browser)",
+		file: `${T}/page-view.ts`,
+		find: "app: app.app, choice, root: app.root,",
+		replace: 'app: app.app, choice: { kind: "app" as const, app: app.app.app }, root: app.root,',
+		tests: ["plugins/chrome/test/app-pick.test.ts"],
+		fails: "d.choice",
+	},
+	{
+		rule: "ERNDL-1550 a moved target keeps its pick (in a browser)",
+		file: `${T}/page-view.ts`,
+		find: 'return { kind: "replace", path: targetPath(ids, target, face, piece) };',
+		replace:
+			'return { kind: "replace", path: targetPath(ids, target, face.kind === "pick" ? { kind: "app", app: face.app } : face, piece) };',
+		tests: [`${T}/test/page-follow.test.ts`],
+		fails: "?pick=",
+	},
+	{
+		rule: "ERNDL-1550 an app's piece moves keep its pick (in a browser)",
+		file: `${T}/page-view.tsx`,
+		find: "step(target === undefined ? homePath(next, choice) : at(ids, target, choice, next), how)",
+		replace:
+			'step(target === undefined ? homePath(next, choice) : at(ids, target, { kind: "app", app: app.app }, next), how)',
+		tests: ["plugins/chrome/test/app-pick.test.ts"],
+		fails: "?pick=",
 	},
 	{
 		rule: "4a What is here: From above leaves override and one-per-place kinds to their parts",

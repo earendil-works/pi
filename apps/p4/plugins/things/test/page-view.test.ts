@@ -332,7 +332,7 @@ describe("a thing whose kind has no view", { skip: BROWSER_SKIP }, () => {
 	}
 });
 
-// The built-in apps left out (`WITHOUT_APPS`): the first global app by plugin name is the test app's.
+// The built-in apps left out (`WITHOUT_APPS`): the first app by plugin name is the test app's.
 describe("home", { skip: BROWSER_SKIP }, () => {
 	for (const [width, viewport] of [
 		["phone", PHONE],
@@ -341,7 +341,7 @@ describe("home", { skip: BROWSER_SKIP }, () => {
 		for (const colorScheme of ["light", "dark"] as const) {
 			const look = `${width}, ${colorScheme}`;
 
-			it(`pins the first global app by plugin name in place, a stale one replaced and the piece kept (${look})`, async () => {
+			it(`pins the first app by plugin name in place, a stale one replaced and the piece kept (${look})`, async () => {
 				await paging(
 					"anna",
 					async (page) => {

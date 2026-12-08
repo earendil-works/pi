@@ -1,13 +1,14 @@
 // The page's view host and leaving for a workspace (`view-host.ts`), in a browser on the test app
 // (`test/plugins/test-app/`, its opening probe): `openTarget` of a workspace on the shown path navigates at once, a
 // prefix of the path; one off the path navigates once `Locate` answered, with its full path; inside an app it names the
-// app the move goes to (`appOfMove`: the app the rows of the target's path below the app's root, none: Pi, pick through
-// Opens with, else the app kept), a view asked named only where the move leaves the app; outside no choice is written
-// and the page host resolves it in place; a newer call drops a pending one, and so do Back (its late answer moves
-// nothing), Back from a sheet over the same screen that asked it, and any first departure from its entry, even when the
-// page comes back to it; a denied target shows "Not available" in place, with no history move, until the next move to
-// another screen, and Back or Forward to its entry shows the page again; `useOpenWorkspace` keeps no app, and a
-// workspace denied or gone shows "Not available" in place. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// app the move goes to (`appOfMove`: an app picked from the switcher stays, `?pick=` kept; an app named by `?app=`
+// hands over to the app the target's path picks through Opens with, else stays), a view asked named only where the move
+// leaves the app; outside no choice is written and the page host resolves it in place; a newer call drops a pending
+// one, and so do Back (its late answer moves nothing), Back from a sheet over the same screen that asked it, and any
+// first departure from its entry, even when the page comes back to it; a denied target shows "Not available" in place,
+// with no history move, until the next move to another screen, and Back or Forward to its entry shows the page again;
+// `useOpenWorkspace` keeps no app, and a workspace denied or gone shows "Not available" in place. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -286,7 +287,7 @@ describe("openTarget in a Settings face", { skip: BROWSER_SKIP }, () => {
 
 describe("openTarget inside an app", { skip: BROWSER_SKIP }, () => {
 	// ERNDL-1550 (Mario's rule): an app a place opens with hands over to the app the target's path picks; an app picked
-	// from the switcher stays until another is picked.
+	// from the switcher stays until another is picked, every move keeping `?pick=`.
 	it("hands an app a place opens with over, keeps a picked one; a view asked only where the move leaves the app", async () => {
 		await paging("anna", async (page, { pi, A, C, N, M, O, person }, writes) => {
 			// Below N (opening with the nested app) a workspace opening with the test app: the move goes there.
@@ -306,11 +307,18 @@ describe("openTarget inside an app", { skip: BROWSER_SKIP }, () => {
 			// A, above N, opens with the test app: the nested app hands over to it.
 			await opening(page, "open-target", A);
 			await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
+			await page.open(pathTo([pi, A, C], "?pick=p4-test-app.global"));
+			await page.browser.wait(HAS_APP);
+			// The global app is picked (`?pick=`): it stays, picked, though A opens with the test app; a view asked too.
+			await opening(page, "open-target", O);
+			await at(page, pathTo([pi, A, O], "?pick=p4-test-app.global"));
+			await opening(page, "open-view", N);
+			await at(page, pathTo([pi, A, N], "?pick=p4-test-app.global"));
+			// Named by `?app=` instead, it hands over to the app O's path picks (A's).
 			await page.open(pathTo([pi, A, C], "?app=p4-test-app.global"));
 			await page.browser.wait(HAS_APP);
-			// The global app is picked (no root): it stays, though A opens with the test app.
 			await opening(page, "open-target", O);
-			await at(page, pathTo([pi, A, O], "?app=p4-test-app.global"));
+			await at(page, pathTo([pi, A, O], "?app=p4-test-app.app"));
 			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
 			await page.browser.wait(HAS_APP);
 			// The plain workspace: nothing on its path picks an app, the test app (A's) stays, and can't show it.

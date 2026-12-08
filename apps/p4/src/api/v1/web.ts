@@ -404,6 +404,7 @@ export {
 export { LinkBase, useLinkHref } from "./link.ts";
 export { type Popup, usePopup } from "./popup.ts";
 export {
+	type AppChoice,
 	type Face,
 	homePath,
 	navigate,

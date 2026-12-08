@@ -1,21 +1,19 @@
 // The breadcrumb (target §21 "The chrome"): the address's path rows from Pi down to its workspace, then a thing's,
 // person's or group's name. A row the reader is present in is a button to that workspace's address; an inert one (a
 // workspace above the reader's presence, named: workspace names on a reader's own path) is text, never clickable. While
-// an app draws, a crumb names the app the move goes to (`appOfMove`: the app the rows of its prefix below the app's
-// root pick through Opens with, else the app drawing the page); every crumb with no app names no choice, so the page
-// host picks an app Opens with or the view order. Elanor has no breadcrumb: tertiary buttons with a chevron between
-// them. Each crumb truncates its own name with an ellipsis when the row is short of room (its text whole, its
-// accessible name), so every crumb stays visible.
+// an app draws, a crumb names the app the move goes to (`appOfMove`: an app picked from the switcher stays, `?pick=`
+// kept, so a crumb never ends a pick; an app named by `?app=` hands over to the app its prefix picks through Opens
+// with, else stays); every crumb with no app names no choice, so the page host picks an app Opens with or the view
+// order. Elanor has no breadcrumb: tertiary buttons with a chevron between them. Each crumb truncates its own name with
+// an ellipsis when the row is short of room (its text whole, its accessible name), so every crumb stays visible.
 
 import { Button } from "@earendil-works/elanor-react";
-import type { PathRow, WorkspaceId } from "@earendil-works/p4/v1";
+import type { PathRow } from "@earendil-works/p4/v1";
 import {
 	appOfMove,
 	ChevronRightIcon,
 	navigate,
 	type PageShown,
-	type RegisteredApp,
-	type RegisteredApps,
 	targetPath,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
@@ -25,25 +23,20 @@ import { messages } from "./messages.ts";
 
 /**
  * What the breadcrumb shows: the path rows from Pi down to the address's workspace, its own name (`end`: a thing's,
- * person's or group's), and the app drawing the page with its root and the registered apps, from which a crumb names
- * the app its move goes to (`appOfMove`).
+ * person's or group's), and the page an app draws (none where no app draws), from which a crumb names the app its move
+ * goes to (`appOfMove`).
  */
 export type Crumbs = {
 	readonly path: readonly PathRow[];
 	readonly end: string | undefined;
-	readonly app:
-		| { readonly app: RegisteredApp; readonly root: WorkspaceId | null; readonly apps: RegisteredApps }
-		| undefined;
+	readonly app: Extract<PageShown, { readonly kind: "app" }> | undefined;
 };
 
-/** The crumbs of `page` (none at home, `/me`, while it loads, when denied), `apps` registered. */
-export function crumbsOf(page: PageShown, apps: RegisteredApps | undefined): Crumbs | undefined {
+/** The crumbs of `page` (none at home, `/me`, while it loads, when denied). */
+export function crumbsOf(page: PageShown): Crumbs | undefined {
 	switch (page.kind) {
 		case "app":
-			// The page picked the app from the registry: it is in by now.
-			return page.target === undefined || apps === undefined
-				? undefined
-				: { path: page.path, end: page.end, app: { app: page.app, root: page.root, apps } };
+			return page.target === undefined ? undefined : { path: page.path, end: page.end, app: page };
 		case "target":
 			return { path: page.path, end: page.end, app: undefined };
 		default:
@@ -60,7 +53,7 @@ export function crumbPath(crumbs: Crumbs, at: number): string | undefined {
 	return targetPath(
 		prefix.map(({ workspace }) => workspace),
 		{ kind: "workspace", workspace: row.workspace },
-		app === undefined ? NONE : { kind: "app", app: appOfMove(app.app, app.root, prefix, app.apps).app },
+		app === undefined ? NONE : appOfMove(app.choice, prefix, app.apps),
 	);
 }
 

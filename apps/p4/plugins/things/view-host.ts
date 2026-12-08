@@ -9,13 +9,14 @@
 // pending at a time: a newer one, any move to another screen (Back, Forward, a navigation), and the first departure
 // from the history entry it was asked from (Back from a sheet over the same screen: a drawer's pick; a return to that
 // entry doesn't revive it) drop it, so a late answer never moves the page. Inside an app it names the app the move goes
-// to (`appOfMove`: the app the rows of the target's path below the app's root pick, else the app it leaves); a view
-// asked names that view unless the move stays in the app; elsewhere it names the face asked, or no choice, which the
-// page host resolves in place. The Settings face never keeps an app, and a person or group, which has none, opens
-// naming no choice. Leaving for a workspace's own address (`useOpenWorkspace`) is the same resolution naming no choice.
-// A target `Locate` denies moves nothing: the page shows "Not available" in place until the next move. Named apart from
-// Chord React's `useHost`/`HostProvider`, which `/v1/web` re-exports and which mean a Chord host (where code runs).
-// Browser only: the base bundle carries this file through `/v1/web`, the one copy the page's view and every part share.
+// to (`appOfMove`: an app picked from the switcher stays, `?pick=` kept; an app named by `?app=` hands over to the app
+// the target's path picks, else stays); a view asked names that view unless the move stays in the app; an app asked
+// names itself; elsewhere it names the face asked, or no choice, which the page host resolves in place. The Settings
+// face never keeps an app, and a person or group, which has none, opens naming no choice. Leaving for a workspace's own
+// address (`useOpenWorkspace`) is the same resolution naming no choice. A target `Locate` denies moves nothing: the
+// page shows "Not available" in place until the next move. Named apart from Chord React's `useHost`/`HostProvider`,
+// which `/v1/web` re-exports and which mean a Chord host (where code runs). Browser only: the base bundle carries this
+// file through `/v1/web`, the one copy the page's view and every part share.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -27,18 +28,9 @@ import {
 	type WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import {
-	type Face,
-	navigate,
-	type Target,
-	targetPath,
-	useHost,
-	useRegistry,
-	useScreenId,
-} from "@earendil-works/p4/v1/web";
+import { type Face, navigate, type Target, targetPath, useHost, useScreenId } from "@earendil-works/p4/v1/web";
 import { createContext, useContext, useLayoutEffect, useSyncExternalStore } from "react";
 import { appOfMove } from "./app-order.ts";
-import { Apps, type RegisteredApp, type RegisteredApps } from "./apps.ts";
 import { Locate, NOT_ASKED } from "./locate.ts";
 import type { PageShown } from "./page-view.ts";
 import { locateOf } from "./path-rows.ts";
@@ -72,8 +64,7 @@ export function useViewHost(): ViewHost {
 export function useBindPageHost(page: PageShown): void {
 	const host = pageHostOf(useHost());
 	const screen = useScreenId();
-	const apps = useRegistry(Apps);
-	useLayoutEffect(() => host.show(shownOf(page, apps, screen)), [host, page, apps, screen]);
+	useLayoutEffect(() => host.show(shownOf(page, screen)), [host, page, screen]);
 	useLayoutEffect(() => () => host.show(NOTHING_SHOWN), [host]);
 }
 
@@ -89,9 +80,9 @@ export function usePageRefused(): boolean {
 }
 
 /**
- * The app drawing the page (`?app=`, or an Opens with on the path naming it, as the page host picked it), `undefined`
- * where none draws: what `Recommended` entries naming an app are read against. A reading of
- * the page host's bound `PageShown`, following it.
+ * The app drawing the page (`?app=` or `?pick=`, or an Opens with on the path naming it, as the page host picked it),
+ * `undefined` where none draws: what `Recommended` entries naming an app are read against. A reading of the page host's
+ * bound `PageShown`, following it.
  */
 export function useDrawingApp(): ViewId | undefined {
 	const host = pageHostOf(useHost());
@@ -109,30 +100,25 @@ export function useOpenWorkspace(): (workspace: WorkspaceId) => void {
 }
 
 /**
- * What the page's host navigates from: the shown path's rows, the app drawing the page with the registered apps a move
- * from it picks among (none where no app draws), and the screen (the history entry's key).
+ * What the page's host navigates from: the shown path's rows, the page an app draws (none where no app draws: a move
+ * from it names the app `appOfMove` answers), and the screen (the history entry's key).
  */
 type ShownPage = {
 	readonly path: readonly PathRow[];
-	readonly app: Drawing | undefined;
+	readonly app: AppPage | undefined;
 	readonly screen: string;
 };
 
-/** The app drawing the page, its root (`AppProps.root`) and the registered apps (see `ShownPage`). */
-type Drawing = { readonly app: RegisteredApp; readonly root: WorkspaceId | null; readonly apps: RegisteredApps };
+/** A page an app draws. */
+type AppPage = Extract<PageShown, { readonly kind: "app" }>;
 
 const NOTHING_SHOWN: ShownPage = { path: [], app: undefined, screen: "" };
 
-/** What the page's host navigates from while `page` shows on `screen`, `apps` registered. */
-function shownOf(page: PageShown, apps: RegisteredApps | undefined, screen: string): ShownPage {
+/** What the page's host navigates from while `page` shows on `screen`. */
+function shownOf(page: PageShown, screen: string): ShownPage {
 	switch (page.kind) {
 		case "app":
-			// The page picked the app from the registry: it is in by now.
-			return {
-				path: page.path,
-				app: apps === undefined ? undefined : { app: page.app, root: page.root, apps },
-				screen,
-			};
+			return { path: page.path, app: page, screen };
 		case "target":
 			return { path: page.path, app: undefined, screen };
 		default:
@@ -253,7 +239,7 @@ function currentEntry(): string | undefined {
 }
 
 /** `target`'s address at `path` (its rows from Pi) as `opening` names it, from a page `app` draws (if any). */
-function addressOf(target: Target, path: readonly PathRow[], opening: Opening, app: Drawing | undefined): string {
+function addressOf(target: Target, path: readonly PathRow[], opening: Opening, app: AppPage | undefined): string {
 	return targetPath(
 		path.map(({ workspace }) => workspace),
 		target,
@@ -262,20 +248,21 @@ function addressOf(target: Target, path: readonly PathRow[], opening: Opening, a
 }
 
 /** What `addressOf` names (see the file's head). */
-function faceOf(target: Target, path: readonly PathRow[], opening: Opening, drawing: Drawing | undefined): Face {
+function faceOf(target: Target, path: readonly PathRow[], opening: Opening, drawing: AppPage | undefined): Face {
 	if (opening.kind === "leave") return NONE;
 	const { face } = opening;
 	switch (face.kind) {
 		case "settings":
 			return target.kind === "workspace" || target.kind === "thing" ? SETTINGS : NONE;
 		case "app":
+		case "pick":
 			return face;
 		case "view":
 		case "none": {
 			if (drawing === undefined) return face;
-			const to = appOfMove(drawing.app, drawing.root, path, drawing.apps);
+			const to = appOfMove(drawing.choice, path, drawing.apps);
 			// A view asked names itself unless the move stays in the app it leaves.
-			return face.kind === "view" && to !== drawing.app ? face : { kind: "app", app: to.app };
+			return face.kind === "view" && to.app !== drawing.app.app ? face : to;
 		}
 	}
 }
