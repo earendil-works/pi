@@ -88,7 +88,6 @@
 
 .end {
 	display: inline-flex;
-	justify-content: flex-end;
 	min-inline-size: 0;
 	overflow: hidden;
 	align-items: center;
@@ -106,6 +105,7 @@
 
 /* A summary at the end ellipsizes before it ever pushes the name out. */
 .end > :not(svg) {
+	flex: 0 1 auto;
 	min-inline-size: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
