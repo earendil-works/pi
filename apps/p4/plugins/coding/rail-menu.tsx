@@ -1,8 +1,8 @@
 // A rail row's menu (target §20, "The rail"): on a desktop its right click and its ⋯ (Elanor's `ContextMenu` and
-// `Menu`, each root with `usePopup`, so Back closes it); on a phone a long press (or its ⋯) opens it as an action sheet
-// (Elanor's `Drawer` from the bottom, sized to its items, the row's name small above them under a drag handle; one
-// history entry: Back, a tap outside or a swipe down closes it). Each item has its icon, 48 px rows on a phone on one
-// grid; Remove comes last after one thin separator, in the danger colour. The items are the model's (`menu(row)`:
+// `Menu`, each root with `usePopup`, so Back closes it); on a phone its ⋯ (only: no long press) opens it as an action
+// sheet (Elanor's `Drawer` from the bottom, sized to its items, the row's name small above them under a drag handle;
+// one history entry: Back, a tap outside or a swipe down closes it). Each item has its icon, 48 px rows on a phone on
+// one grid; Remove comes last after one thin separator, in the danger colour. The items are the model's (`menu(row)`:
 // loading until the ticks it needs are held, which opening asks for through `openMenu`); an item that runs keeps the
 // menu open while it runs and shows a refusal above the items, closing once it is done; one that opens a dialog closes
 // the menu and draws the dialog (`rail-dialogs.tsx`), the row's menu kept open for the model while the dialog is (what
@@ -22,7 +22,6 @@ import {
 	PersonAddIcon,
 	SettingsIcon,
 	useAction,
-	useLongPress,
 	useMessages,
 	useMessageText,
 	usePopup,
@@ -222,8 +221,8 @@ function DesktopActions({
 }
 
 /**
- * The phone's row: a long press (or its ⋯) opens the menu as a sheet. An item that opens a dialog closes the sheet
- * first; one that navigates does so with the sheet open (the page takes its entry); one that calls closes it once done.
+ * The phone's row: its ⋯ opens the menu as a sheet. An item that opens a dialog closes the sheet first; one that
+ * navigates does so with the sheet open (the page takes its entry); one that calls closes it once done.
  */
 function PhoneActions({
 	row,
@@ -247,10 +246,9 @@ function PhoneActions({
 		setMounted(true);
 		sheet.open(MENU, { ended: () => opener.current.openMenu(undefined) });
 	};
-	const press = useLongPress(open);
 	return (
 		<>
-			<div className={styles.line} data-coding-long-press="" {...press}>
+			<div className={styles.line}>
 				{children}
 				<IconButton
 					aria-label={t("actions", name)}
