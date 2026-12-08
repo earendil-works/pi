@@ -3,9 +3,9 @@
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { Components, componentOf, FolderIcon, SessionParts, sidePart } from "@earendil-works/p4/v1/web";
-import { FILES_PANE, FileLink, FilePicker, FolderBrowse, FolderPicker } from "./contract.web.ts";
+import { FileLink, FilePicker, FilesPane, FolderBrowse, FolderPicker } from "./contract.web.ts";
 import { FileLinkPart } from "./file-link.tsx";
-import { FilesPane } from "./files-pane.tsx";
+import { FilesPane as FilesPaneView } from "./files-pane.tsx";
 import { messages } from "./messages.ts";
 import { FilePickerSheet, FolderBrowseButton, FolderPickerSheet } from "./picker.tsx";
 import { filesRoute } from "./spot.ts";
@@ -13,10 +13,10 @@ import { filesRoute } from "./spot.ts";
 export default defineFacet((_host, self) => {
 	self.contribute(SessionParts, [
 		sidePart({
-			part: FILES_PANE,
+			token: FilesPane,
 			title: messages.message("title"),
 			Icon: FolderIcon,
-			component: FilesPane,
+			component: FilesPaneView,
 			route: filesRoute,
 		}),
 	]);

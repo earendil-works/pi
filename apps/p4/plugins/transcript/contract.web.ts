@@ -31,7 +31,6 @@ import type {
 	SessionId,
 	TableItem,
 	ThingId,
-	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import {
 	type EntryRecord,
@@ -380,17 +379,24 @@ export function toolCard(self: FacetSelf, tool: string, card: ToolCard): void {
 export type SessionPartProps = { readonly session: SessionId };
 
 /** What a side entry's component gets: the session, and its own piece of the address (after `~side/<part>`). */
-export type SidePartProps<R> = { readonly session: SessionId; readonly route: ViewRoute<R> };
+export type SidePartProps<V> = { readonly session: SessionId; readonly route: ViewRoute<V> };
 
 /** What a host renders a side entry with: the session, the entry's piece as segments, and where its moves go. */
 type SideHostProps = { readonly session: SessionId; readonly piece: readonly string[]; readonly onPiece: OnPiece };
 
 /**
+ * A side entry's token, declared once in its plugin's `contract.web.ts` (`filesWeb.sidePart<FilesSpot | undefined>
+ * ("pane")`): its `part`, `<plugin>.<short>` (the address carries it), and by type the value its piece holds, which
+ * `sidePart` registers the entry with and `useSessionSide().open` opens it at.
+ */
+export type SidePartToken<V> = { readonly part: string; readonly "~value"?: (value: V) => V };
+
+/**
  * One part a plugin adds to a session view, by its preferred placement: an item in its header, or an entry of its side
- * pane (`title` and `Icon` name it on its toggle and tab). `part` is a name the plugin makes
- * (`<plugin>Plugin.id(short)`), unique across plugins: the address carries a side entry's. A side entry is made by
- * `sidePart`: its `component` parses the piece with the entry's own shape and hands the entry the route, so a host
- * passes segments and never a value.
+ * pane (`title` and `Icon` name it on its toggle and tab). `part` is a name the plugin makes, unique across plugins: a
+ * side entry's is its token's, which the address carries. A side entry is made by `sidePart`: its `component` parses
+ * the piece with the entry's own shape and hands the entry the route, and `pieceOf` formats a value of the token's type
+ * into a piece, so a host passes segments and never a value.
  */
 export type SessionPart =
 	| { readonly slot: "header"; readonly part: string; readonly component: ComponentType<SessionPartProps> }
@@ -400,28 +406,38 @@ export type SessionPart =
 			readonly title: MessageData;
 			readonly Icon: ComponentType;
 			readonly component: ComponentType<SideHostProps>;
+			/** The piece of `value`, a value of the entry's token's type (`useSessionSide().open` passes one). */
+			readonly pieceOf: (value: unknown) => readonly string[];
 	  };
 
-/** A side entry as a plugin gives it, its component of route type `R`. */
-type SideEntry<R> = {
-	readonly part: string;
+/** A side entry as a plugin gives it: its token, its name and icon, and its component over the token's value. */
+type SideEntry<V> = {
+	readonly token: SidePartToken<V>;
 	readonly title: MessageData;
 	readonly Icon: ComponentType;
-	readonly component: ComponentType<SidePartProps<R>>;
+	readonly component: ComponentType<SidePartProps<V>>;
 };
 
 /**
- * A side entry of `SessionParts`: a component with the shape of its piece, of one route type `R`; with no shape (no
- * segments of its own), a component whose route's value is `undefined`.
+ * A side entry of `SessionParts`: its token, and a component with the shape of its piece (`route`, a `RouteShape` of the
+ * token's value); with no shape (no segments of its own), a token of `undefined`.
  */
-export function sidePart<R>(entry: SideEntry<R> & { readonly route: RouteShape<R> }): SessionPart;
+export function sidePart<V>(entry: SideEntry<V> & { readonly route: RouteShape<V> }): SessionPart;
 export function sidePart(entry: SideEntry<undefined> & { readonly route?: undefined }): SessionPart;
-export function sidePart<R>(entry: SideEntry<R> & { readonly route?: RouteShape<R> }): SessionPart {
+export function sidePart<V>(entry: SideEntry<V> & { readonly route?: RouteShape<V> }): SessionPart {
 	const { component: Entry, route: shape } = entry;
-	// The entry's route is parsed here, with its own shape, so its one `R` never leaves this function.
+	// The entry's route is parsed here, with its own shape, so its one `V` never leaves this function.
 	const Hosted = ({ session, piece, onPiece }: SideHostProps) =>
 		createElement(Entry, { session, route: useHostedRoute(shape, piece, onPiece) });
-	return { slot: "side", part: entry.part, title: entry.title, Icon: entry.Icon, component: Hosted };
+	return {
+		slot: "side",
+		part: entry.token.part,
+		title: entry.title,
+		Icon: entry.Icon,
+		component: Hosted,
+		// A value `open` passes is typed by this entry's own token: the same `V` as `shape`'s.
+		pieceOf: (value) => (shape === undefined ? [] : shape.format(value as V)),
+	};
 }
 
 /**
@@ -434,14 +450,6 @@ export const SessionParts = transcriptPlugin.registry<readonly SessionPart[], re
 });
 
 /**
- * What a session area opens as a view: a side entry of `SessionParts` at a piece of its own (none: its start), or a
- * thing as seen from a workspace (where it lives, as the agent's `open` names it).
- */
-export type SideTarget =
-	| { readonly kind: "part"; readonly part: string; readonly piece?: readonly string[] }
-	| { readonly kind: "thing"; readonly workspace: WorkspaceId; readonly thing: ThingId };
-
-/**
  * How a view opens: `focus` (the default) makes it the focused view, named by the address (a history step); `false`
  * leaves the focus and the address alone: the view is placed, active only in a pane other than the focused one, and
  * marked unseen until it is first shown (the phone's strip: a dot).
@@ -449,15 +457,14 @@ export type SideTarget =
 export type SideOpenOptions = { readonly focus?: boolean };
 
 /**
- * What a session area offers what it shows: open a view in it. A view open already stays where it is; else it goes as
- * a tab into the pane that last took a view other than the transcript, else beside the transcript (a split to its right
- * the first time). `open(part, piece?)` is `open({ kind: "part", part, piece })`.
+ * What a session area offers what it shows: open a view in it, a side entry by its token at `value` (none: where it
+ * was, else its start), or a thing by its id (where it lives is resolved, `ThingPlace`). A view open already stays where
+ * it is; else it goes as a tab into the pane that last took a view other than the transcript, else beside the
+ * transcript (a split to its right the first time).
  */
 export type SessionSide = {
-	readonly open: {
-		(part: string, piece?: readonly string[]): void;
-		(target: SideTarget, options?: SideOpenOptions): void;
-	};
+	open<V>(entry: SidePartToken<V>, value?: V, options?: SideOpenOptions): void;
+	open(thing: ThingId, options?: SideOpenOptions): void;
 };
 
 /** The session area's opener around a component; none outside one. */

@@ -4,12 +4,13 @@
 
 import type { MachineId, SessionId, WorkspaceId } from "@earendil-works/p4/v1";
 import { plugin } from "@earendil-works/p4/v1/web";
+import type { FilesSpot } from "./spot.ts";
 
-/** The plugin's names on the page: its side entry's part and its component tokens. */
+/** The plugin's names on the page: its side entry's token and its component tokens. */
 const filesWeb = plugin("p4.files");
 
-/** The Files pane's part in `SessionParts`: the address names it (`~side/p4.files.pane/…`). */
-export const FILES_PANE = filesWeb.id("pane");
+/** The Files pane, a side entry of `SessionParts` at a spot: the address names it (`~side/p4.files.pane/…`). */
+export const FilesPane = filesWeb.sidePart<FilesSpot | undefined>("pane");
 
 /**
  * Path `path` of session `session` (full, or relative to the session's location), as a link that opens it in the Files
