@@ -40,6 +40,17 @@ export const HarnessPlugins = harnessPlugin.registry<readonly Extension[], Reado
 	{ version: 1 },
 );
 
+/**
+ * The text tagged section `key` showed last (`shown`, Durable's sections in effect: each as `<key>\n…\n</key>`), its
+ * tags taken off; `undefined` when it shows none. What a section renders while what it reads is not there yet (a cold
+ * worker's first request): kept, never dropped and added again later, which would make Durable send the whole prompt
+ * again.
+ */
+export function shownText(shown: Readonly<Record<string, string>>, key: string): string | undefined {
+	const text = shown[key];
+	return text?.slice(`<${key}>\n`.length, -`\n</${key}>`.length);
+}
+
 /** Durable's run settings a plugin may give (its extension selection stays the harness's: every installed one). */
 export type RunSettings = Omit<DurableSettings, "extensions">;
 

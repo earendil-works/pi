@@ -254,9 +254,9 @@ export function HereRowsView({
 }) {
 	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
 	const held = useWorkspace(workspace);
-	// The place's name for its rows' sheets ("Lives in <place>").
-	const place = useWatch(held.kind === "ready" ? held.ref.info : undefined)?.name ?? "";
-	return kinds === undefined ? null : <KindGroups kinds={kinds} place={place} rows={rows} workspace={workspace} />;
+	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	if (kinds === undefined || info?.present !== true) return null;
+	return <KindGroups kinds={kinds} place={info.name} rows={rows} workspace={workspace} />;
 }
 
 /**
