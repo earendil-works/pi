@@ -4874,8 +4874,10 @@ A conversation's prompt varies through its extension selection, its
 skills does not select the skills extension, and a cwd section renders
 `input.env.cwd`; no section checks whether it runs in a subagent.
 Renderers must be deterministic for equal inputs: any change in rendered text,
-such as an embedded timestamp, appends a system delta and invalidates provider
-prompt caches.
+such as an embedded timestamp, appends a system delta. That delta always costs
+tokens; on providers with mid-conversation system messages it follows the
+earlier messages and the cached prefix holds, while pi-ai folds it into the
+leading system prompt for the others, which can invalidate their prompt caches.
 
 Replay applies messages in transcript order. Non-empty `content` appends
 instructions. A section string adds or replaces that name without moving an
@@ -4886,8 +4888,8 @@ so a same-name replacement gets the new declaration and position.
 Preparation compares section values, not their order. It emits the minimal
 patch: each changed or new section's text and `null` for each section gone, in
 one `pi.system` entry, or nothing when the values are equal. A section keeps the
-place the model has it in; one that is new, or comes back after a removal,
-appends. So between baselines the model may see the sections in the order they
+place the model has it in, also when its value changes; one that is new, or
+comes back after a removal, appends. So between baselines the model may see the sections in the order they
 appeared rather than in the agent's order. Restoring that order would take
 removing every section and re-adding all of them, which re-sends the whole
 prompt (thousands of tokens kept in context until the next compaction) for no
@@ -4905,12 +4907,12 @@ the case when the active context has a head marker and no `pi.system` entry
 was appended after that marker (has a higher ID), the new
 `pi.system` entry adds `ContextEdit` omissions for every earlier `pi.system`
 entry still retained after the cut. Its own message is then a complete baseline
-containing every desired section in order and every effective tool declaration.
+containing every desired section and every effective tool declaration, in the
+agent's order.
 Model-context replay sees the new baseline instead of the omitted retained
 deltas. Preparation writes this baseline even when it restates the replayed
 values, so every later preparation finds a `pi.system` entry after the marker.
-Head rebaselining takes precedence over the minimal patch, and its baseline
-lists the sections in the agent's order.
+Head rebaselining takes precedence over the minimal patch.
 
 Tool changes ride on the section patch's entry, or on one entry of their own
 when sections are unchanged. They are pi-ai's `getToolStateChanges()` between
@@ -4922,7 +4924,7 @@ re-added in the same message. Order is not compared either: replay keeps the
 offered tools in place and appends additions (a changed declaration moves to
 the end), so the same tools in another order send nothing, and the offered
 order may differ from the agent's until the next baseline. A head rebaseline
-adds every desired tool in the agent's order.
+adds every desired tool.
 
 The rendered strings stored in historical `SystemMessage.sections` remain
 authoritative even if the current renderer changes. Pi-ai decides whether to
@@ -7328,11 +7330,15 @@ These are contracts, not invitations to add defensive machinery:
   environment again, with the conversation's current `cwd`, which may differ
   from the first attempt's.
 - **Moving default selections:** a conversation on the default selection changes
-  whenever the settings or the installed extensions change; each change appends
-  `pi.system` entries and misses the provider prompt cache.
+  whenever the settings or the installed extensions change; each change of a
+  section's text or a tool's declaration appends a `pi.system` entry (a change
+  of order alone appends nothing). The entry costs tokens; on providers without
+  mid-conversation system messages pi-ai folds it into the leading system
+  prompt, which can miss the provider prompt cache.
 - **Unstable prompt text:** a section renderer whose output changes without a
-  real content change, for example by embedding the time, appends system deltas
-  and defeats provider prompt caching.
+  real content change, for example by embedding the time, appends a system delta
+  at every request: tokens every time, and on providers without mid-conversation
+  system messages a prompt cache miss every time.
 - **Non-cooperative code at close:** close joins every invocation. A task
   handler, tool, or hook that ignores its signal keeps `close()` pending and
   Storage open until it returns; cancelling the close wait does not end it.

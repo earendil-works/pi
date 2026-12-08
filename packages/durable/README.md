@@ -479,7 +479,7 @@ The system prompt is built from the selected extensions' sections, rendered in o
 section("cwd", (input) => input.env?.cwd); // rendered as <cwd>\n...\n</cwd>; undefined omits it
 ```
 
-A conversation's `instructions` render last, as the section `instructions`. Sections and tool changes are stored as positional system entries in the transcript. Only what changed is sent again, which keeps provider prompt caches warm. A section or tool that is new, changed or back is appended after the others; a compaction's baseline lists them in order again. A section that returns something different every time, such as the current time, defeats that.
+A conversation's `instructions` render last, as the section `instructions`. Sections and tool changes are stored as positional system entries in the transcript: a request appends one only when a section's text or a tool's declaration changed (the same ones in another order send nothing), and it carries only what changed. Providers with mid-conversation system messages get it after the earlier messages, so their cached prefix holds; for the others pi-ai folds it into the leading system prompt, which can cost the cached prefix. A section that returns something different every time, such as the current time, sends an update with every request. A changed section keeps its place; a new one, one back after a removal, or a changed tool comes after the others until a compaction's baseline lists them in order again.
 
 ## Per-Conversation Agent
 

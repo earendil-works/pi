@@ -55,22 +55,24 @@ export async function renderSections<Tool extends ToolRegistration>(
 type SystemDraft = TypedEntryDraft<never>;
 
 /**
- * Plan the `pi.system` entries that make the replayed sections and tools of `view` equal `desired` and `tools` in values.
+ * Plan the `pi.system` entry that makes the replayed sections and tools of `view` equal `desired` and `tools` in values;
+ * `undefined` when they are equal already.
  *
- * - A head marker with no later `pi.system` entry in context: one complete baseline in the desired order that omits
- *   every retained earlier `pi.system` entry, written even when it restates the replayed values.
- * - Otherwise one entry with the minimal section patch (changed values, new sections, `null` removals) and the minimal
- *   tool changes (pi-ai's `getToolStateChanges`, as the coding agent declares them: new and changed declarations added,
- *   gone and changed ones removed), or nothing. Sections and tools keep the place the model has them in: one that is
- *   new, changed or comes back appends, so the shown order may differ from the desired one until the next baseline
- *   (restating everything to restore the order would re-send the whole prompt or tool set for no change in meaning).
+ * - A head marker with no later `pi.system` entry in context: a complete baseline in the desired order that omits every
+ *   retained earlier `pi.system` entry, written even when it restates the replayed values.
+ * - Otherwise the minimal section patch (changed values, new sections, `null` removals) with the minimal tool changes
+ *   (pi-ai's `getToolStateChanges`, as the coding agent declares them: new and changed declarations added, gone and
+ *   changed ones removed). A section keeps the place the model has it in, also when its value changes; a new one or one
+ *   that comes back appends. A tool keeps its place unless its declaration changed: new and changed ones append. So
+ *   the shown order may differ from the desired one until the next baseline (restating everything to restore the order
+ *   would re-send the whole prompt or tool set for no change in meaning).
  */
-export function planSystemEntries(
+export function planSystemEntry(
 	view: ContextView,
 	desired: ReadonlyMap<string, string>,
 	tools: readonly Tool[],
 	timestamp: number,
-): SystemDraft[] {
+): SystemDraft | undefined {
 	const head = view.head;
 	if (head !== undefined && !view.entries.some((entry) => SystemEntry.is(entry) && entry.id > head.id)) {
 		const edits: ContextEdit[] = view.entries
@@ -81,18 +83,17 @@ export function planSystemEntries(
 			{ toolsRemoved: [], toolsAdded: tools.map(toToolDeclaration) },
 			timestamp,
 		);
-		return [edits.length === 0 ? baseline : { ...baseline, edits }];
+		return edits.length === 0 ? baseline : { ...baseline, edits };
 	}
 	const sections = planSections(replaySections(view.messages), desired);
 	const changes = getToolStateChanges(getCurrentTools(view.messages), tools);
 	const toolsChanged = changes.toolsRemoved.length > 0 || changes.toolsAdded.length > 0;
-	if (sections === undefined && !toolsChanged) return [];
-	return [systemEntry(sections, changes, timestamp)];
+	return sections === undefined && !toolsChanged ? undefined : systemEntry(sections, changes, timestamp);
 }
 
 /**
  * The minimal section patch from `shown` to `desired`: each changed or new value, `null` for each section gone;
- * `undefined` when the values are equal. Order is not compared (see `planSystemEntries`).
+ * `undefined` when the values are equal. Order is not compared (see `planSystemEntry`).
  */
 function planSections(
 	shown: ReadonlyMap<string, string>,
