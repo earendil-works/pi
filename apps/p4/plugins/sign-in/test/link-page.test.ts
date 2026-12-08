@@ -3,8 +3,8 @@
 // field and the button at least 48 px high); the name typed joins as a new person of that name, signed in, at the
 // workspace; the link used up, the page says so; each refusal worded by its reason (no such link, a place gone).
 // A refused link (an owner link or an invite) in a browser still signed in says so too, naming the person (as text)
-// and Pi's own address for next time, with a Continue to Pi link (a phone's touch target) that opens Pi on that sign-in; a browser signed in as no one, or whose
-// sign-in ended, sees only the refusal.
+// and Pi's own address for next time, with a Continue to Pi link (a phone's touch target) that opens Pi on that
+// sign-in; a browser signed in as no one, or whose sign-in ended, sees only the refusal.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";

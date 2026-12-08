@@ -37,8 +37,8 @@ export function serveOwner(host: FacetHost<P4Principal>): void {
 				"POST /": async (request, ctx) => {
 					const body = (await request.json()) as { readonly token?: unknown } | null;
 					// A trust boundary: anyone may post here.
-					if (typeof body?.token !== "string" || !ownerLink.consume(body.token))
-						return linkRefused(await signedInPerson(ctx));
+					if (typeof body?.token !== "string") return linkRefused(undefined);
+					if (!ownerLink.consume(body.token)) return linkRefused(await signedInPerson(ctx));
 					// The machine's owner as the things store has them now.
 					const owner = await (await ctx.get(ThingsStore, {})).machineOwner({}, ctx);
 					const flow = await ctx.get(SignInFlow, {});
