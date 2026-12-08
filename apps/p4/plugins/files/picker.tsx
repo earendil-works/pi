@@ -3,7 +3,7 @@
 // rule, hidden folders refused), at the caller's folder resolved through `info` (a link, a trailing `/`, `..`), else at
 // the machine's home, so every folder shown is resolved. A folder's entries come a page at a time (folders first, then
 // by name); the folder picker shows only folders and reads no page past them (a link sorts with the files, so a linked
-// folder is not offered: the caller's field takes its path typed). Moving between folders is the picker's own state,
+// folder is not offered: a folder reached only through a link is picked by browsing to where the link leads). Moving between folders is the picker's own state,
 // never a history step (a navigation from inside a sheet would take its entry); its close button and Back close it,
 // Back with the sheets under it (the base's stack). The folder picker picks the folder shown, the file picker a file by
 // a tap (a link resolved first: to a folder it opens). Every answer belongs to the machine, the folder and the open
