@@ -62,7 +62,7 @@ function Plugins({ plugins }: { readonly plugins: Reference<typeof ControlPlugin
 	// What an apply would take: the plugins changed, needing install, or failed and changed since.
 	const changes = listed.filter(({ state }) => applies(state)).length;
 	return (
-		<Stack className={styles.plugins} data-admin-plugins="" gap="medium">
+		<Stack align="stretch" className={styles.plugins} data-admin-plugins="" gap="medium">
 			{marks.base.length > 0 ? <RestartBanner files={marks.base} /> : null}
 			{changes === 0 ? null : (
 				<Stack align="center" direction="row" gap="small">
