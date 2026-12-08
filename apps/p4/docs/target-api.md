@@ -2394,9 +2394,10 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   sign-in, and a retry is a new redemption, a new person (several uses make distinct people by design). Any link is
   revoked from Share (`revokeInvite`). Both link pages (the owner link's too) post with the browser's own sign-in as a
   bearer token when it keeps one: a refused link in a browser still signed in as a person who exists answers that
-  person's name (as they are named now) beside its reason, and the page says "You're still signed in here as
-  <name>." with Open Pi (`/`), so nobody asks for a fresh link they don't need. It names only whom the request proved
-  to be and grants nothing; a valid link is still used first, whoever is signed in. A person sees and ends their own sign-ins on `/me` through
+  person's name (as they are named now) beside its reason, and the page says "You're already signed in as <name>.",
+  "Next time, open Pi at <its address>: no link needed." and offers Continue to Pi (`/`), so nobody asks for a fresh
+  link they don't need. It names only whom the request proved to be and grants nothing; a valid link is still used
+  first, whoever is signed in. A person sees and ends their own sign-ins on `/me` through
   `MySignIns` (`/v1`, the page's object beside the server's `SignIns`: `list`, all their sign-ins, the latest used first
   (`rows.ofPersonByLastUse`, paged by `more`), each with its label, its provider and that provider's title as people
   read it (`via`, from the providers there now); and `revoke({ signIn })`, which ends one of theirs and closes its links).

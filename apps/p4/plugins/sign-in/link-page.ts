@@ -3,7 +3,8 @@
 // (origin-scoped: scheme, host and port; no cookie) and opens the place it answers. An invite link's page asks a
 // newcomer their name first, when the route answers that it asks. Both pages post with the browser's kept sign-in as
 // a bearer token: a refused link answers the name of the person the browser is still signed in as, and the page then
-// says so and offers Pi's start (`/`), so nobody asks for a fresh link they don't need. The page is plain HTML before
+// says so, names Pi's own address for next time and offers to continue to Pi (`/`), so nobody asks for a fresh link
+// they don't need. The page is plain HTML before
 // any sign-in (no page bundle), so it links the page's own stylesheets (its fonts and the brand's tokens, the stable
 // files every page of p4 links) and the provider's `link.css` (`linkStylesheet`), which sets it in Elanor's tokens:
 // the CSP allows stylesheets only from the origin, no inline style.
@@ -126,12 +127,11 @@ const PAGE_STYLESHEETS = ["/fonts/inter/index.css", "/tokens.css"];
 const LINK_STYLESHEET = "link.css";
 
 /**
- * A link page: the status line, the line for a browser still signed in (hidden; its message's slot is `<strong
- * id=who>`, filled with the name as text) with the link into Pi, then `body`, in a centred column; then `script` (its
- * lines) with `nonce`.
+ * A link page: the status line, the lines for a browser still signed in (hidden: who it is, `<strong id=who>` filled
+ * with the name as text; Pi's address for next time, `<a id=address>` filled with the page's own host) with the link
+ * into Pi, then `body`, in a centred column; then `script` (its lines) with `nonce`.
  */
 function page(nonce: string, body: string, script: readonly string[]): string {
-	const [before = "", after = ""] = messages("stillSignedIn", NAME_SLOT).split(NAME_SLOT);
 	return [
 		"<!doctype html>",
 		'<html lang="en">',
@@ -142,8 +142,9 @@ function page(nonce: string, body: string, script: readonly string[]): string {
 		"<main>",
 		`<p id=status>${messages("signingIn")}</p>`,
 		"<div id=still hidden>",
-		`<p>${before}<strong id=who></strong>${after}</p>`,
-		`<a id=open href="/">${messages("openPi")}</a>`,
+		`<p>${slotted(messages("stillSignedIn", SLOT), "<strong id=who></strong>")}</p>`,
+		`<p>${slotted(messages("nextTime", SLOT), '<a id=address href="/"></a>')}</p>`,
+		`<a id=open href="/">${messages("continueToPi")}</a>`,
 		"</div>",
 		body,
 		"</main>",
@@ -153,8 +154,13 @@ function page(nonce: string, body: string, script: readonly string[]): string {
 	].join("\n");
 }
 
-/** Where the name goes in `stillSignedIn`: a text no name or translation holds. */
-const NAME_SLOT = "\u0000";
+/** Where a value goes in a message the page fills in: a text no value or translation holds. */
+const SLOT = "\u0000";
+
+/** `text` with its slot replaced by `element` (markup the page's script fills with text): a translation's own order. */
+function slotted(text: string, element: string): string {
+	return text.split(SLOT).join(element);
+}
 
 /**
  * The script's start: the fragment's token read and dropped from the address, `status`, `headers` with the browser's
@@ -170,6 +176,7 @@ function prelude(path: string): string[] {
 		"if (kept) headers.authorization = 'Bearer ' + kept;",
 		"const still = (answer) => { if (typeof answer?.signedIn !== 'string' || answer.signedIn === '') return;",
 		"  document.getElementById('who').textContent = answer.signedIn;",
+		"  document.getElementById('address').textContent = location.host;",
 		"  document.getElementById('still').hidden = false; };",
 		`const post = (body) => fetch(${JSON.stringify(path)}, { method: 'POST', headers, body: JSON.stringify(body) })`,
 		// A refusal is a 403 that may say why (an invite's reason): read as JSON when it is.
@@ -205,6 +212,7 @@ label { font: var(--semantic-typography-ui-label); }
 .hint { margin: 0; font: var(--semantic-typography-ui-secondary); color: var(--semantic-color-text-secondary); }
 #still { display: flex; flex-direction: column; gap: var(--semantic-dimension-space-gap-small); }
 #still p { margin: 0; overflow-wrap: anywhere; }
+#address { color: var(--semantic-color-text-link); font-weight: 600; }
 input, button, #open {
 	box-sizing: border-box;
 	min-block-size: var(--semantic-dimension-size-x-large);

@@ -14,7 +14,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\"if (kept) headers.authorization = 'Bearer ' + kept;\",",
 		replace: "",
 		tests: [`${S}/test/link-page.test.ts`],
-		fails: "You're still signed in here as",
+		fails: "You're already signed in as",
 	},
 	{
 		rule: "a refused link names the person still signed in",
