@@ -228,6 +228,11 @@ describe("in the coding app", { skip: BROWSER_SKIP }, () => {
 			await browser.click("[data-coding-start-composer] [data-composer-send]");
 			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
 			const session = await browser.evaluate<string>(`location.pathname.split("/").at(-1)`);
+			await w.page.server.host.root(async (ctx) => {
+				const ref = await ctx.get(Workspace, { workspace: ids.session(session) });
+				const name = "Ship the rail to everyone";
+				await until(ref.info, (info) => info.name === name, within("the start screen's session named", ctx));
+			}, context);
 			await browser.wait(
 				`document.querySelector("[data-coding-row='${session}']")?.textContent.includes("Ship the rail to everyone")`,
 			);

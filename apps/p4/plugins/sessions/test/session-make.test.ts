@@ -76,8 +76,13 @@ describe("the session's make form", { skip: BROWSER_SKIP }, () => {
 				await w.probe("add-start", { w: nested, start: SESSION });
 				// The nearest the person reads are Pi's: shared, so Private unticked.
 				await w.shows('[data-things-private-choice][aria-checked="false"]');
-				assert.ok(await w.gone("[data-things-make-name]"), "no name asked: the first message names the session");
-				await w.shows("[data-sessions-make-go]:not([disabled])");
+				// No name asked (`namedLater`): the kind's title, which the first message replaces.
+				assert.ok(
+					await w.gone("[data-things-make-name-open]"),
+					"no name asked: the first message names the session",
+				);
+				await w.shows("[data-things-make-named-later]");
+				await w.shows("[data-things-make-go]:not([disabled])");
 				// Team's readable defaults, keeping sessions Private, come while the page's read of them is held back.
 				await gateFrames(w.page, "");
 				const readable = await makeDefaults(w, w.team, "Readable", false);
@@ -87,13 +92,13 @@ describe("the session's make form", { skip: BROWSER_SKIP }, () => {
 						(frames) => frames.some((frame) => frame.kind === "hold" && frame.params.includes(readable)),
 					);
 					// Listed, not read yet: Make waits for what the form will show.
-					await w.shows("[data-sessions-make-go][disabled]");
+					await w.shows("[data-things-make-go][disabled]");
 				} finally {
 					await releaseFrames(w.page);
 				}
 				await w.shows('[data-things-private-choice][aria-checked="true"]');
-				await w.shows("[data-sessions-make-go]:not([disabled])");
-				await browser.click("[data-sessions-make-go]");
+				await w.shows("[data-things-make-go]:not([disabled])");
+				await browser.click("[data-things-make-go]");
 				await browser.wait(
 					`document.querySelector("[data-added]").textContent !== "" || document.querySelector("[data-things-error]") !== null`,
 				);
@@ -159,14 +164,14 @@ describe("the session's make form", { skip: BROWSER_SKIP }, () => {
 					"false",
 				);
 				await browser.click("[data-things-private-choice]");
-				await w.shows("[data-sessions-make-go]:not([disabled])");
-				await browser.click("[data-sessions-make-go]");
+				await w.shows("[data-things-make-go]:not([disabled])");
+				await browser.click("[data-things-make-go]");
 				await browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
 				assert.deepEqual(await sessions(w), [true]);
 				// Untouched, Private shows the nearest readable defaults' (shared), and that is what is sent.
 				await browser.click("[data-open-dialog]");
-				await w.shows("[data-sessions-make-go]:not([disabled])");
-				await browser.click("[data-sessions-make-go]");
+				await w.shows("[data-things-make-go]:not([disabled])");
+				await browser.click("[data-things-make-go]");
 				const both = await eventually(
 					() => sessions(w),
 					(made) => made.length === 2,

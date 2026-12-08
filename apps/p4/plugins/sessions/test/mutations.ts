@@ -751,10 +751,26 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1593: the session's make form asks its first message to name the session",
 		file: `${S}/session-make.tsx`,
-		find: "onReady({ model: shownModel, shared: !shownPrivate, nameFromFirstMessage: true });",
-		replace: "onReady({ model: shownModel, shared: !shownPrivate, nameFromFirstMessage: false as true });",
+		find: "input: { model: shownModel, shared: !shownPrivate, nameFromFirstMessage: true }",
+		replace: "input: { model: shownModel, shared: !shownPrivate, nameFromFirstMessage: false as true }",
 		tests: MAKE_FORMS,
 		fails: "the add sheet's session keeps the kind's title as its stand-in",
+	},
+	{
+		rule: "ERNDL-1593: the make step asks no name for a kind whose make names it later",
+		file: `${S}/web.tsx`,
+		find: "namedLater: true,",
+		replace: "",
+		tests: MAKE_FORMS,
+		fails: "no name asked: the first message names the session",
+	},
+	{
+		rule: "ERNDL-1593: the start screen's make names the session from its first message",
+		file: "plugins/coding/start-composer.tsx",
+		find: "nameFromFirstMessage: true,",
+		replace: "",
+		tests: NAMING,
+		fails: "the start screen's session named",
 	},
 ];
 
