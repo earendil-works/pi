@@ -45,5 +45,7 @@ export const messages = filesPlugin.messages({
 		browse: "Browse",
 		/** What a file mention is, to a screen reader and in its chip's tooltip. */
 		fileMention: "file",
+		/** The first item of a path completion's step: the folder being listed, mentioned itself. */
+		mentionFolder: "Mention this folder",
 	},
 });

@@ -52,11 +52,17 @@ export type SourceProps<R extends JsonValue> = {
 	readonly report: (found: Found<R>) => void;
 };
 
-/** What a source found for `query`: its items (20 at most), and whether more may still come (`done: false`). */
+/**
+ * What a source found for `query`: its items (20 at most), whether more may still come (`done: false`), whether they
+ * are one step of a path (`step`: a folder's entries, as a shell lists them; its group shows more of them), and, when
+ * the search failed, what the list says instead of "Nothing found" (`error`).
+ */
 export type Found<R extends JsonValue> = {
 	readonly query: string;
 	readonly items: readonly SourceItem<R>[];
 	readonly done: boolean;
+	readonly step?: boolean;
+	readonly error?: string;
 };
 
 /** One thing a source found. */
@@ -72,6 +78,11 @@ export type SourceItem<R extends JsonValue> = {
 	readonly Icon?: ComponentType;
 	/** `rankLabel`'s, or a server's on the same scale: the list orders a group by it, then by label. */
 	readonly score: number;
+	/**
+	 * What a pick does instead of inserting a chip: the typed query becomes this text (after the trigger) and the list
+	 * stays open on it, as a shell completes a folder's path and goes on inside it (a folder descended into).
+	 */
+	readonly continueWith?: string;
 };
 
 /**

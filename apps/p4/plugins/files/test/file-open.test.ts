@@ -2,14 +2,16 @@
 // pane at its own spot, the piece its machine then its path's names; a subject whose path has `.`, `..` or empty names,
 // or whose machine isn't one plain segment of the address, is refused (stored, it shows as its words and opens nothing),
 // so no address normalization moves a click to another machine's pane or another folder; a search's entry becomes a
-// full path that checks.
+// full path that checks; a query is a path when it starts with `/`, `~/` or `../` or holds a `/`, its step the folder
+// it names (from the root, home or the working folder) and the name begun; a path is said relative in the working
+// folder, `~/…` in home, else in full.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { checkValue, type MachineId } from "@earendil-works/p4/v1";
 import { FILES_PANE } from "../contract.web.ts";
 import { FileSubject } from "../file-mention.ts";
-import { fileOpenAt, filePath } from "../file-open.ts";
+import { fileOpenAt, filePath, isPathQuery, pathLabel, pathStep } from "../file-open.ts";
 
 const M1 = "machine-1" as MachineId;
 
@@ -37,5 +39,44 @@ describe("a file mention's spot", () => {
 		assert.equal(filePath("/a/b/", "c/d.txt"), "/a/b/c/d.txt");
 		assert.equal(filePath("/", "c.txt"), "/c.txt");
 		assert.equal(checkValue(FileSubject, { machine: M1, path: filePath("/a/./b//", "c.txt") }), undefined);
+	});
+});
+
+describe("the path completion's reading of a query", () => {
+	it("takes a query as a path when it starts with /, ~/ or ../, or holds a /", () => {
+		for (const query of ["/", "/us", "~/", "~/Dev", "../", "src/ap", "a/"])
+			assert.ok(isPathQuery(query), `${query} a path`);
+		for (const query of ["", "app", "~", "..", "dev.md"]) assert.ok(!isPathQuery(query), query);
+	});
+
+	it("splits it at its last / into the folder it names and the name begun", () => {
+		const home = "/Users/anna";
+		const start = "/Users/anna/webshop";
+		assert.deepEqual(pathStep("/", home, start), { folder: "/", prefix: "", typed: "/" });
+		assert.deepEqual(pathStep("/usr/lo", home, start), { folder: "/usr", prefix: "lo", typed: "/usr/" });
+		assert.deepEqual(pathStep("~/Dev", home, start), { folder: home, prefix: "Dev", typed: "~/" });
+		assert.deepEqual(pathStep("../", home, start), { folder: home, prefix: "", typed: "../" });
+		assert.deepEqual(pathStep("src/ap", home, start), { folder: `${start}/src`, prefix: "ap", typed: "src/" });
+		assert.deepEqual(pathStep("../../../../x", home, start), { folder: "/", prefix: "x", typed: "../../../../" });
+	});
+
+	it("says a path relative in the working folder, ~/… in home, else in full", () => {
+		const home = "/Users/anna";
+		const start = "/Users/anna/webshop";
+		assert.equal(pathLabel("/Users/anna/webshop/src/app.ts", start, home), "src/app.ts", "src/app.ts said relative");
+		assert.equal(pathLabel("/Users/anna/webshop", start, home), "~/webshop");
+		assert.equal(pathLabel("/Users/anna/notes.md", start, home), "~/notes.md");
+		assert.equal(pathLabel("/Users/anna", start, home), "~");
+		assert.equal(pathLabel("/etc/hosts", start, home), "/etc/hosts");
+		assert.equal(pathLabel("/", start, home), "/");
+		assert.equal(pathLabel("/Users/anna/notes.md", undefined, home), "~/notes.md");
+	});
+
+	// Opus and Astra, ERNDL-710 path completion review: the roots weren't normalized, and a home of `/` said `~`.
+	it("normalizes the working folder and home first, and never says ~ for a home at the root", () => {
+		assert.equal(pathLabel("/work/src/app.ts", "/work/", "/Users/anna"), "src/app.ts", "a working folder with a /");
+		assert.equal(pathLabel("/a/b/c.txt", "/a/./b", "/Users/anna"), "c.txt", "a working folder with a .");
+		assert.equal(pathLabel("/", undefined, "/"), "/", "the root with home at the root");
+		assert.equal(pathLabel("/etc/hosts", undefined, "/"), "/etc/hosts");
 	});
 });

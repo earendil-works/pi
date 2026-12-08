@@ -1054,7 +1054,18 @@ places the expansions after the said text; pages draw chips from the data, never
   names, not paths), else a breadth-first walk over `openDirReader` that prunes Pi's data folder (never opened); one
   cancellable deadline of 2 s for the whole listing and 20,000 entries counted as read (skipped ones too), a cut by
   either `partial`; the caller's cancellation stops it; ranked with `rankLabel` on the path relative to the folder, the
-  best 20; one listing per settled query (`useMentionSearch`'s pause), no cache. A subject's machine is one plain
+  best 20; one listing per settled query (`useMentionSearch`'s pause), no cache. A path-shaped query (it starts with
+  `/`, `~/` or `../`, or holds a `/`) completes one folder at a time instead, as a shell does: the folder up to its last
+  `/` (from the root, the machine's home folder, or the working folder), read once on the server
+  (`Files.complete({ folder, prefix })`: at most 5,000 entries and a 2 s deadline, which also bounds entries the
+  machine skips itself; Pi's data folder left out, also a link into it, a hidden folder or a link to it refused by
+  path; the best links resolved, one to a folder offered as a folder), its entries matching the name begun
+  (`rankLabel`), folders first, the best 20, after "Mention this folder" (the folder listed, first: other sources find
+  nothing for a query holding a `/`); a step's group shows 12 (6 on a phone). A folder picked goes on inside it
+  (`SourceItem.continueWith`: the query becomes its path and a `/`, no chip yet) unless its name holds what ends the
+  `@` match (a space, `,;:!?"`): then it is mentioned. A file picked is mentioned. Labels are relative in the working
+  folder, `~/…` in home (never for a home at the root), else full. Home is asked for only by a query that needs it, kept
+  once found. A step's refusal other than "no such folder" (an unreachable machine) says why in the list. A subject's machine is one plain
   segment and its path absolute without `.`, `..` or empty names, so a click on a sent one opens the Files pane beside
   the conversation at exactly it (`OpenAt`'s `side`). On the worker it reads as the conversation's tools would, through
   `ExpandAt.tools`: the conversation's location read once and the environment the installed parts give at exactly that
@@ -3517,7 +3528,10 @@ A mention type's page side (`mentionType(self, Type, page)`, `MentionTypes`, the
   open?: (subject: R, where: MentionWhere) => OpenAt | undefined;   // { kind: "target", target, face? } | { kind: "side", part, piece }
   describe?: (subject: R) => MessageData }             // what a screen reader says it is; none: the title
 // SourceProps<R>: { query, where, purpose: "insert" | "open", report(found: { query, items, done }) }
-// SourceItem<R>:  { key, subject, label, hint?, Icon?, score }   // score on rankLabel's scale
+// SourceItem<R>:  { key, subject, label, hint?, Icon?, score, continueWith? }   // score on rankLabel's scale;
+//                 continueWith: a pick replaces the query with it, the list kept open, no chip (a folder gone into)
+// Found<R>:       { query, items, done, step?, error? }   // step: a path's step, its group shown longer (12, 6 on a
+//                 phone); error: why a search failed, said instead of "Nothing found" (useMentionSearch's on a refusal)
 // ChipProps<R>:   { subject, label, where, place: "composer" | "transcript", outcome?, WithTooltip }
 //                 WithTooltip: the list's one tooltip, ChipTooltipProps { render, tooltip, children? }
 ```
@@ -3536,7 +3550,8 @@ A mention type's page side (`mentionType(self, Type, page)`, `MentionTypes`, the
   on a phone.
 - **`rankLabel(query, label)`:** exact 100, prefix 80, every query word starting a word (`matchesWords`) 60 (only for a
   query with a letter or digit), substring 50, characters in order 1 to 20, else 0 (left out); folded; lengths in
-  UTF-16 code units. A server ranks on the same scale.
+  UTF-16 code units; a query holding a `/` (a path) matches only labels holding one. A server ranks on the same
+  scale.
 - **Things here** (`thingMention` on the page): a thing's hint is its kind's title and, for one coming down from above,
   the workspace it comes from ("Notes · from Team"). A source's `purpose: "open"` (cmd+K, ERNDL-1000) is not built
   yet: the things source looks only where the composer is.
