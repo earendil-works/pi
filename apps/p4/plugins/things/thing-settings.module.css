@@ -11,6 +11,16 @@
 	box-sizing: border-box;
 }
 
+/* Hidden while its parts load: it shows whole (thing-settings.tsx's `useDrawn`). */
+.face[data-drawing] {
+	visibility: hidden;
+}
+
+/* The kind's part, as if its rows were the face's own. */
+.part {
+	display: contents;
+}
+
 .head {
 	display: flex;
 	align-items: flex-start;
@@ -72,8 +82,10 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
+/* The status line: the line's small size in the text's weight and colour (it says how the thing stands). */
 .status {
 	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-typography-ui-primary-font-weight);
 }
 
 /* A kind's status line is its own text (a paragraph): it takes the line's small type. */

@@ -10,6 +10,8 @@
 // - Manage, for a thing living here: Opens with (a kind with views), Move…, Delete in the danger colour; a fixed thing
 //   the one 🔒 line saying why it has none.
 // A row the reader isn't let in on (they manage it here: Move, Hide or Share) shows the head, Share and Manage only.
+// The face shows at once, whole: hidden while its parts load (the kind's part and status line, each drawn by its own
+// plugin once its hold answers, and Share's list), at most `DRAW_WAIT_MS`, so it never arrives in stages.
 
 import { Button, Heading, Input, Stack, Switch, Text } from "@earendil-works/elanor-react";
 import {
@@ -37,12 +39,13 @@ import {
 	useMessages,
 	useMessageText,
 	useNames,
+	usePeople,
 	useRegistry,
 	useViewHost,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { type KeyboardEvent, useState } from "react";
+import { type KeyboardEvent, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { ActionError } from "./action-error.tsx";
 import { useDialog } from "./dialog.ts";
 import { ThingKindsView } from "./kinds-view.ts";
@@ -50,25 +53,73 @@ import { OpensWithRow, viewOpensWith } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
 import { ShareRows } from "./share-rows.tsx";
 import { useShareTicks } from "./share-ticks.ts";
-import { WorkspacePages } from "./thing-page.ts";
+import { ThingPages, WorkspacePages } from "./thing-page.ts";
 import styles from "./thing-settings.module.css";
 
 /** Thing `thing` as seen from `workspace` (see the file's head). */
 export function ThingSettings({ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing: ThingId }) {
+	// Another thing is another face: it shows whole again.
+	return <Face key={thing} thing={thing} workspace={workspace} />;
+}
+
+/** The face (see the file's head). */
+function Face({ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing: ThingId }) {
 	const located = useLocate({ workspace, thing });
 	const share = useShareTicks(workspace, thing);
+	const people = usePeople(workspace, { thing });
+	const pages = useRegistry(ThingPages);
+	const root = useRef<HTMLDivElement>(null);
+	const drawn = useDrawn(root, pages === undefined || people.kind === "loading");
 	if (located.kind !== "ready" || located.placement === "people" || located.placement === "workspace") return null;
 	const { row, path } = located;
 	const here = row.from === null;
+	const page = pages?.get(row.kind)?.value;
 	return (
-		<div className={styles.face} data-things-thing-settings={here ? "here" : "above"}>
-			<Head path={path} row={row} workspace={workspace} />
+		<div
+			className={styles.face}
+			data-drawing={drawn ? undefined : ""}
+			data-things-thing-settings={here ? "here" : "above"}
+			ref={root}
+		>
+			<Head awaits={page?.Status !== undefined} path={path} row={row} workspace={workspace} />
 			{here ? null : <FromLine path={path} row={row} workspace={workspace} />}
-			{row.letIn ? <ThingPart part="Settings" readOnly={!here} thing={thing} workspace={workspace} /> : null}
+			{row.letIn ? (
+				<div className={styles.part} data-things-awaits={page?.Settings === undefined ? undefined : ""}>
+					<ThingPart part="Settings" readOnly={!here} thing={thing} workspace={workspace} />
+				</div>
+			) : null}
 			{row.letIn || share !== undefined ? <ShareRows thing={thing} workspace={workspace} /> : null}
 			{here ? <Manage row={row} workspace={workspace} /> : null}
 		</div>
 	);
+}
+
+/** How long a face waits for its parts before it shows without them (a part that draws nothing for this reader). */
+const DRAW_WAIT_MS = 400;
+
+/**
+ * Whether the face under `root` has drawn: nothing is `waiting` (the face's own reads) and every part it awaits
+ * (`data-things-awaits`) has drawn something, or `DRAW_WAIT_MS` passed; once drawn it stays so.
+ */
+function useDrawn(root: RefObject<HTMLDivElement | null>, waiting: boolean): boolean {
+	const [drawn, setDrawn] = useState(false);
+	useLayoutEffect(() => {
+		const element = root.current;
+		if (drawn || element === null) return;
+		const check = () => {
+			const parts = element.querySelectorAll("[data-things-awaits]");
+			if (!waiting && [...parts].every((part) => part.firstElementChild !== null)) setDrawn(true);
+		};
+		check();
+		const observer = new MutationObserver(check);
+		observer.observe(element, { childList: true, subtree: true });
+		const timer = setTimeout(() => setDrawn(true), DRAW_WAIT_MS);
+		return () => {
+			observer.disconnect();
+			clearTimeout(timer);
+		};
+	}, [root, drawn, waiting]);
+	return drawn;
 }
 
 /** The name of the workspace `at` on `path` (the thing's place or the one it comes from), once known. */
@@ -76,15 +127,20 @@ function placeName(path: readonly PathRow[], at: WorkspaceId): string {
 	return path.find((step) => step.workspace === at)?.name ?? "";
 }
 
-/** The head: the kind's icon, the name (renamed in place), what it is and where, the kind's status line. */
+/**
+ * The head: the kind's icon, the name (renamed in place), what it is and where, the kind's status line (`awaits`: the
+ * kind has one, the face waits for it).
+ */
 function Head({
 	workspace,
 	row,
 	path,
+	awaits,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly row: ManagedRow;
 	readonly path: readonly PathRow[];
+	readonly awaits: boolean;
 }) {
 	const { t } = useMessages(page);
 	const names = useNames();
@@ -110,7 +166,7 @@ function Head({
 				<Name row={row} workspace={workspace} />
 				<Text className={styles.line}>{line}</Text>
 				{row.letIn ? (
-					<div className={styles.status}>
+					<div className={styles.status} data-things-awaits={awaits ? "" : undefined}>
 						<ThingPart part="Status" readOnly={row.from !== null} thing={row.thing} workspace={workspace} />
 					</div>
 				) : null}

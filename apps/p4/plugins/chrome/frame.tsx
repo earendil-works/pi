@@ -57,7 +57,8 @@ export function Frame() {
 /** The chrome around the page's view. */
 function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => void }) {
 	const { t } = useMessages(messages);
-	const page = usePageView();
+	const next = usePageView();
+	const page = useDrawnPage(next);
 	const narrow = useNarrowViewport();
 	const crumbs = crumbsOf(page);
 	const menu = useViewMenu(page);
@@ -67,7 +68,7 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 	const components = useRegistry(Components);
 	const main = useRef<HTMLElement>(null);
 	const whole = page.kind === "target" && page.area === "page";
-	useEntryScroll(main, page.kind === "loading" ? "loading" : whole ? "page" : "main");
+	useEntryScroll(main, next.kind === "loading" ? "loading" : whole ? "page" : "main");
 	const home = page.kind === "nothing" || (page.kind === "app" && page.target === undefined);
 	const own = narrow && page.kind === "app" && page.app.phoneBar === "own";
 	const bar = narrow ? (
@@ -103,6 +104,19 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 			) : null}
 		</Layout.Root>
 	);
+}
+
+/**
+ * The page the frame draws: `page`, or while the next address loads the one it drew last, so an app's bar and view
+ * stay up until the next page is decided (no frame of the bar an app hides, no empty main area between two screens).
+ * Loading at the first address: nothing drawn yet.
+ */
+function useDrawnPage(page: PageShown): PageShown {
+	const drawn = useRef(page);
+	useLayoutEffect(() => {
+		if (page.kind !== "loading") drawn.current = page;
+	});
+	return page.kind === "loading" ? drawn.current : page;
 }
 
 /** What the main area shows for `page`: `/me`, a note, or the page host's rendering. */
