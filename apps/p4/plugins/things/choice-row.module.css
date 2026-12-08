@@ -18,7 +18,8 @@
 
 .row {
 	display: grid;
-	grid-template-columns: var(--semantic-dimension-size-icon) minmax(0, 1fr) auto;
+	/* The name keeps at least half the row: a long end ellipsizes first. */
+	grid-template-columns: var(--semantic-dimension-size-icon) minmax(min(50%, max-content), 1fr) minmax(0, max-content);
 	align-items: center;
 	column-gap: var(--semantic-dimension-space-gap-medium);
 	inline-size: 100%;
@@ -43,7 +44,7 @@
 }
 
 .row[data-iconless] {
-	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-columns: minmax(min(50%, max-content), 1fr) minmax(0, max-content);
 }
 
 .row:hover {
@@ -89,7 +90,6 @@
 	display: inline-flex;
 	justify-content: flex-end;
 	min-inline-size: 0;
-	max-inline-size: 60vw;
 	overflow: hidden;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
@@ -99,6 +99,7 @@
 }
 
 .end > svg {
+	flex: none;
 	inline-size: var(--semantic-dimension-size-icon);
 	block-size: var(--semantic-dimension-size-icon);
 }
