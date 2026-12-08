@@ -76,7 +76,7 @@ async function reopen(link: string): Promise<void> {
 const stillSignedIn = (refusal: string, name: string) =>
 	`document.getElementById("status")?.textContent === ${JSON.stringify(refusal)} && ${drawn("#still")} && ` +
 	`document.getElementById("still").textContent.includes(${JSON.stringify(`You're already signed in as ${name}.`)}) && ` +
-	`document.getElementById("still").textContent.includes(${JSON.stringify(`Next time, open Pi at 127.0.0.1:${server.port}: no link needed.`)}) && ` +
+	`document.getElementById("still").textContent.includes(${JSON.stringify(`Next time, open Pi at 127.0.0.1:${server.port}: this browser stays signed in.`)}) && ` +
 	`document.getElementById("address").getAttribute("href") === "/" && ` +
 	`document.getElementById("who").textContent === ${JSON.stringify(name)} && ${drawn("#open")}`;
 

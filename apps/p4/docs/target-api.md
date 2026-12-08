@@ -2395,8 +2395,8 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   revoked from Share (`revokeInvite`). Both link pages (the owner link's too) post with the browser's own sign-in as a
   bearer token when it keeps one: a refused link in a browser still signed in as a person who exists answers that
   person's name (as they are named now) beside its reason, and the page says "You're already signed in as <name>.",
-  "Next time, open Pi at <its address>: no link needed." and offers Continue to Pi (`/`), so nobody asks for a fresh
-  link they don't need. It names only whom the request proved to be and grants nothing; a valid link is still used
+  "Next time, open Pi at <its address>: this browser stays signed in." and offers Continue to Pi (`/`), so nobody
+  asks for a fresh link they don't need. It names only whom the request proved to be and grants nothing; a valid link is still used
   first, whoever is signed in. A person sees and ends their own sign-ins on `/me` through
   `MySignIns` (`/v1`, the page's object beside the server's `SignIns`: `list`, all their sign-ins, the latest used first
   (`rows.ofPersonByLastUse`, paged by `more`), each with its label, its provider and that provider's title as people
