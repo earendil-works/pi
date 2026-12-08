@@ -19,6 +19,7 @@ import {
 	forbidden,
 	idOf,
 	type KindName,
+	type MessageData,
 	method,
 	obj,
 	type P4Principal,
@@ -75,16 +76,27 @@ export function machineAvailable(caller: Caller, answer: MachineAnswer): boolean
 	return tick === undefined || answer?.ticks.includes(tick) === true;
 }
 
+/** Why the machine rule refuses a caller: the text for logs and agents, the message the person or agent reads. */
+export type MachineDenial = { readonly text: string; readonly message: MessageData };
+
 /**
- * Refuses `caller` machine `machine` unless `machineAvailable`, with the message the person or agent reads: not
- * available here (no answer), no Use (a person let in otherwise), no Work (an agent let in otherwise).
+ * Why the machine rule refuses `caller` machine `machine`, given its answer there: none when `machineAvailable`; else
+ * not available here (no answer), no Use (a person let in otherwise), no Work (an agent let in otherwise). What
+ * `checkMachine` throws, and what an admission over the rule denies with (Files).
  */
-export function checkMachine(machine: ThingId, caller: Caller, answer: MachineAnswer): void {
-	if (machineAvailable(caller, answer)) return;
+export function machineDenial(machine: ThingId, caller: Caller, answer: MachineAnswer): MachineDenial | undefined {
+	if (machineAvailable(caller, answer)) return undefined;
 	const key = answer === undefined ? "notHere" : caller.kind === "agent" ? "noWork" : "noUse";
-	throw forbidden(`environments: machine ${machine} is not available to the caller here (${key})`, {
+	return {
+		text: `environments: machine ${machine} is not available to the caller here (${key})`,
 		message: messages.message(key),
-	});
+	};
+}
+
+/** Refuses `caller` machine `machine` unless `machineAvailable`, with `machineDenial`'s words. */
+export function checkMachine(machine: ThingId, caller: Caller, answer: MachineAnswer): void {
+	const denial = machineDenial(machine, caller, answer);
+	if (denial !== undefined) throw forbidden(denial.text, { message: denial.message });
 }
 
 /**

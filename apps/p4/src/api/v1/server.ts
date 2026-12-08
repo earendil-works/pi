@@ -6,9 +6,9 @@
 // their hooks' types, the things a workspace kind is made with and its requirements among them, `Things`, `People`,
 // `SecretRecords`, `OneThing`, `makeThing`, `callerOf`, `callerOfPrincipal`, `givesTo`,
 // `abortWhenLost`, the owner check `OwnerAccess` and `admitOwner`), the environments plugin's machine rule
-// (`machineTick`, `machineAvailable`, `checkMachine`), its machine kinds' connectors (`MachineHosts`) and the keeper of
-// their connections (`MachineConnections`, `reachMachine`, `machineGone`, `reconnectMachine`, `machineStatus`),
-// and the sessions plugin's `SessionStart`; later items add theirs.
+// (`machineTick`, `machineAvailable`, `machineDenial`, `checkMachine`), its machine kinds' connectors (`MachineHosts`)
+// and the keeper of their connections (`MachineConnections`, `reachMachine`, `machineGone`, `reconnectMachine`,
+// `machineStatus`), and the sessions plugin's `SessionStart`; later items add theirs.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
@@ -106,12 +106,14 @@ export {
 	type MachineConnection,
 	MachineConnections,
 	type MachineConnector,
+	type MachineDenial,
 	type MachineHost,
 	MachineHosts,
 	type MachineKeep,
 	type MachinePlatform,
 	machineAnswer,
 	machineAvailable,
+	machineDenial,
 	machineGone,
 	machineStatus,
 	machineTick,

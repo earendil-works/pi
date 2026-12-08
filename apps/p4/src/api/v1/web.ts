@@ -4,8 +4,8 @@
 // `useRoute`, `targetPath`, `navigate`, `redirect`, a view's piece `ViewRoute`, `RouteShape`, `OnPiece`), the link base
 // (`link.ts`: `LinkBase`, `useLinkHref`), and the icons p4 offers. The built-in plugins' web contracts (target-api.md
 // §2, §18): the things layer's (`thingPage`, `pluginTitle`, its hooks and props), the environments plugin's machine
-// picker (`useMachines`) and the sessions plugin's status mark (`markOf`, `SessionMark`); later items add theirs.
-// Browser only.
+// picker (`useMachines`), the sessions plugin's status mark (`markOf`, `SessionMark`) and the files plugin's `FileLink`;
+// later items add theirs. Browser only.
 
 /// <reference path="./css.d.ts" />
 
@@ -142,6 +142,8 @@ export type {
 	SettingsSectionModel,
 } from "../../../plugins/coding/settings-model.ts";
 export { useMachines } from "../../../plugins/environments/contract.web.ts";
+// The files plugin's link to a path, opening in the Files pane (tool cards).
+export { FileLink } from "../../../plugins/files/contract.web.ts";
 export {
 	activatePane,
 	closePanes,

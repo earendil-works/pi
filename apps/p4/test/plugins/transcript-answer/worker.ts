@@ -46,14 +46,21 @@ export default defineFacet((host) => {
 					);
 					return null;
 				},
-				call: async ({ tool, what, result }, ctx) => {
+				call: async ({ tool, what, result, path }, ctx) => {
 					const id = `call-${Date.now()}`;
 					await (await open(ctx)).durable.commit(async (tx) => {
 						await tx.appendEntry(AssistantEntry, MAIN, {
 							model: [
 								{
 									role: "assistant",
-									content: [{ type: "toolCall", id, name: tool, arguments: { what } }],
+									content: [
+										{
+											type: "toolCall",
+											id,
+											name: tool,
+											arguments: path === undefined ? { what } : { what, path },
+										},
+									],
 									api: "faux",
 									provider: "faux",
 									model: "m1",

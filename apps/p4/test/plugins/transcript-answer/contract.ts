@@ -14,8 +14,11 @@ export const TranscriptAnswer = transcriptAnswerPlugin.remote("writer", {
 	methods: {
 		/** Appends a finished answer of `text` to the main conversation, written at `at` (now without). */
 		answer: method(obj({ text: str(), at: opt(int({ min: 0 })) })),
-		/** Appends a call of tool `tool` with the argument `what`, and its result `result`, to the main conversation. */
-		call: method(obj({ tool: str(), what: str(), result: str() })),
+		/**
+		 * Appends a call of tool `tool` with the argument `what` (and `path`, if given), and its result `result`, to the
+		 * main conversation.
+		 */
+		call: method(obj({ tool: str(), what: str(), result: str(), path: opt(str()) })),
 	},
 });
 

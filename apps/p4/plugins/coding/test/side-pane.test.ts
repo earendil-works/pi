@@ -29,6 +29,7 @@ import {
 	gone,
 	goneWorld,
 	moved,
+	NO_FILES,
 	NOTES,
 	nameOf,
 	noErrors,
@@ -169,7 +170,7 @@ describe("the side pane on a desktop", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("follows one pointer per drag and stores its width once, where the pointer let go", async () => {
-		const w = await codingWorld(DESKTOP, "light", "owner", [SIDE]);
+		const w = await codingWorld(DESKTOP, "light", "owner", [SIDE], NO_FILES);
 		const deployFix = [w.pi, w.p3, w.deployFix];
 		try {
 			const { page } = w;
@@ -202,7 +203,7 @@ describe("the side pane on a desktop", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("keeps a width the device's storage refuses as the person moves to another session", async () => {
-		const w = await codingWorld(DESKTOP, "light", "owner", [SIDE]);
+		const w = await codingWorld(DESKTOP, "light", "owner", [SIDE], NO_FILES);
 		try {
 			const { page } = w;
 			await beforeLoad(page.browser, countWrites(true));
@@ -290,7 +291,7 @@ describe("the side pane on a desktop", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("renders no transcript row again as the pane opens, switches tabs or resizes", async () => {
-		const w = await codingWorld(DESKTOP, "light", "owner", [SIDE, ANSWER]);
+		const w = await codingWorld(DESKTOP, "light", "owner", [SIDE, ANSWER], NO_FILES);
 		try {
 			const { page } = w;
 			const deployFix = [w.pi, w.p3, w.deployFix];
@@ -346,7 +347,7 @@ describe("the side pane's last entry going", { skip: BROWSER_SKIP }, () => {
 describe("a tool card opening the side pane", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE])
 		it(`opens it at the call's piece (${viewport.phone ? "phone" : "desktop"})`, async () => {
-			const w = await codingWorld(viewport, "light", "owner", [SIDE, ANSWER]);
+			const w = await codingWorld(viewport, "light", "owner", [SIDE, ANSWER], NO_FILES);
 			try {
 				const { page } = w;
 				const deployFix = [w.pi, w.p3, w.deployFix];
@@ -371,7 +372,7 @@ describe("a tool card opening the side pane", { skip: BROWSER_SKIP }, () => {
 		});
 
 	it("has no side pane to open in the session's own view", async () => {
-		const w = await codingWorld(DESKTOP, "light", "owner", [SIDE, ANSWER]);
+		const w = await codingWorld(DESKTOP, "light", "owner", [SIDE, ANSWER], NO_FILES);
 		try {
 			const { page } = w;
 			await page.server.host.root(async (ctx) => {

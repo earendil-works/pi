@@ -78,7 +78,8 @@ first apply; a release records none, its code changes by an upgrade).
   `sessions` (the session workspace kind and its agent thing); `transcript` (a conversation, and on the page the
   transcript and the composer, with its parts: buttons and completions); `mentions` (mention types: `@` in the composer,
   mentions stored in an input and expanded for the agent at send, people and agents as the first type); `notes` (the
-  model kind); `tools` (the coding tools: read, write, edit, bash);
+  model kind); `tools` (the coding tools: read, write, edit, bash, and the file tools' cards); `files` (a machine's
+  files from a session: `Files` on the server, the download route, the side pane, `FileLink`);
   `prompt` (instructions: a text people write that reaches the agents' prompt; AGENTS.md files: `AGENTS.md` files from
   the server's and the session's machine in the agents' prompt, by three switches, one seeded in Pi);
   `environments` (the machine interface, This device, the machine rule, the keeper of machine connections); `providers`

@@ -1256,13 +1256,14 @@ contract, checked in the types and again at runtime, in the declaration and in e
   (`machineStatus(self, machine)` in a kind's `implement`: `unavailable` after a failed connect until one succeeds). The
   keeper's side is the registry `MachineConnections` (`MachineKeep`), and `reachMachine(things, keep, workspace,
   machine, ctx)` finds a machine's native `MachineHost` through it (`env`, its files and commands; `hidden`, the
-  folders it never shows; `platform`, `MachinePlatform`: `posix` or `windows`, as its connector knows it) by the kind of the server's answer there (built with the backup's folder target; Files and
-  Terminals use it with ERNDL-1557 and ERNDL-1263, planned). A host is valid until the keeper drops its connection (a
-  closed pi-env connection never works again): reach again for each use, never keep one. This device runs on Node by
-  default, for speed (`LocalExecutionEnv`: `listFiles` through this machine's pi-env daemon where `piEnvDaemons` finds
-  one, else `NodeExecutionEnv` without it), and wholly through the daemon with `P4_LOCAL_PI_ENV=1`
-  (`RemoteExecutionEnv`, on the server and on the worker, so tests run the remote machines' path anywhere); the flag
-  without a daemon throws in the environments plugin's setup, so the server refuses to start. The providers plugin
+  folders it never shows; `platform`, `MachinePlatform`: `posix` or `windows`, as its connector knows it) by the kind
+  of the server's answer there (the backup's folder target and Files use it; Terminals with ERNDL-1263, planned). A
+  host is valid until the keeper drops its connection (a closed pi-env connection never works again): reach again for
+  each use, never keep one. This device runs on Node by default, for speed (`LocalExecutionEnv`: `listFiles` through
+  this machine's pi-env daemon where `piEnvDaemons` finds one, else `NodeExecutionEnv` without it), and wholly through
+  the daemon with `P4_LOCAL_PI_ENV=1` (`RemoteExecutionEnv`, on the server and on the worker, so tests run the remote
+  machines' path anywhere); the flag without a daemon throws in the environments plugin's setup, so the server refuses
+  to start. The providers plugin
   similarly has per-kind sign-in and model code. Secrets is intentionally different: the MVP resolves its fixed
   `p4.secrets.file` thing directly and uses its built-in file key custodian. There is no public vault backend registry,
   and registering another kind that implements `VaultV1` does not make it eligible for writes. Native handles and
@@ -3109,10 +3110,12 @@ Pickers use actor projections, not raw rows:
   things drop out), no query of its own: one pass per change of either answer map, which Chord diffs, so a change no
   row shows sends nothing. It admits a person or an agent present in the workspace (an answer on its own row), else
   denied with `notHere`. The server answers the rows in id order; `useMachines` sorts them by name (`compareNames`).
-  **The machine rule** (`machineTick`, `machineAvailable`, `checkMachine`; `/v1/server`) is the same in the picker,
-  Files (streamed transfers included), Terminals, a new session's start location (R41) and a move: a person needs Use,
-  an agent Work; server code always may. `checkMachine` refuses with the message the person or agent reads: not
-  available here (no answer), no Use (a person let in by another tick, an SSH host's Edit), no Work (an agent).
+  **The machine rule** (`machineTick`, `machineAvailable`, `machineDenial`, `checkMachine`; `/v1/server`) is the same
+  in the picker, Files (streamed transfers included), Terminals, a new session's start location (R41) and a move: a
+  person needs Use, an agent Work; server code always may. `checkMachine` refuses with the message the person or agent
+  reads: not available here (no answer), no Use (a person let in by another tick, an SSH host's Edit), no Work (an
+  agent); `machineDenial` answers the same words as data, for an admission over the rule (`Files`, which admits a
+  person with Use on the machine in the workspace, live, and denies with them).
 
 ---
 
@@ -3529,7 +3532,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | server | `serveThingReferences` (`p4.things.thing-references`) | a plugin's stored choices naming things (a location's machine, a model's login), counted for a move's report (section 8) (new) | |
 | server | `Http` (`chord.http`) | HTTP routes and CSP (terminal attach, file transfers); a plugin's routes under `/x/<plugin>/` | kept |
 | server | `MachineHosts` (`p4.environments.hosts`) | a machine kind's connector to a machine's host (`{ kind, connect }`, answering `{ host, close }`), read only by the keeper | kept, fed by each machine kind's connector |
-| server | `MachineConnections` (`p4.environments.connections`) | the environments plugin's keeper alone (`MachineKeep`: a machine's kept host, its status), read through `reachMachine` by the backup's folder target, and by Files and Terminals (ERNDL-1557 and ERNDL-1263, planned), and through `machineStatus` by machine kinds (new) | |
+| server | `MachineConnections` (`p4.environments.connections`) | the environments plugin's keeper alone (`MachineKeep`: a machine's kept host, its status), read through `reachMachine` by the backup's folder target and Files, and by Terminals (ERNDL-1263, planned), and through `machineStatus` by machine kinds (new) | |
 | server | `BackupTargets` (`p4.backup.targets`, the backup plugin's) | a backup target type: its name, its settings' schema, how to open a target with them, and whether two settings name the same place (another place is another target, its sessions uploaded whole); the folder first, one Pi's alone (two Pis never share a backup folder: a folder is on a machine's own disk, and a Pi restored on a new machine backs up to its own); the first in plugin order wins a name (not promised yet: through `/v1/server` with its first other contributor) | kept |
 | server | `TerminalHosts` (`p4.environments.terminals`) | the terminal daemon's host (ERNDL-1263, planned) | kept, private to environments and terminals |
 | server | `SignInProviders` (`p4.sign-in.providers`, the sign-in plugin's) | a sign-in provider: its name, title and routes under `/_p4/sign-in/<name>/` (new) | |

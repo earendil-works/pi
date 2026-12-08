@@ -43,13 +43,15 @@ export type CodingWorld = {
 
 /**
  * Opens the world at `viewport` in `colorScheme`, signed in as the machine's owner, as Kim, a guest of Deploy fix only,
- * or as Leo, a member of p3 (each by an invite), with the test plugins `plugins` (paths from `apps/p4`) besides.
+ * or as Leo, a member of p3 (each by an invite), with the test plugins `plugins` (paths from `apps/p4`) besides and the
+ * built-in plugins `leaveOut` left out.
  */
 export async function codingWorld(
 	viewport: Viewport,
 	colorScheme: "light" | "dark" = "light",
 	role: "owner" | "guest" | "member" = "owner",
 	plugins: readonly string[] = [],
+	leaveOut: readonly string[] = [],
 ): Promise<CodingWorld> {
 	const made: { pi: WorkspaceId; p3: WorkspaceId; deployFix: SessionId; loose: SessionId } = {
 		pi: NOT_MADE,
@@ -60,6 +62,7 @@ export async function codingWorld(
 	const page = await openPage(
 		{
 			plugins: [TEST_MODEL_PROVIDER, ...plugins],
+			leaveOut,
 			viewport,
 			colorScheme,
 			as: (server, ctx) =>
