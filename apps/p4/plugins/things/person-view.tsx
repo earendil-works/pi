@@ -10,7 +10,6 @@ import { ButtonLink, Chip, Heading, PageHeader } from "@earendil-works/elanor-re
 import type { GroupId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	FromLabel,
-	followLink,
 	PersonDetails,
 	type PersonViewProps,
 	useLinkHref,
@@ -52,13 +51,7 @@ export function PersonScreen({ workspace, person }: PersonViewProps) {
 			<PersonDetails person={person} />
 			{own ? (
 				<div>
-					<ButtonLink
-						data-things-person-account=""
-						hierarchy="secondary"
-						href={href("/me")}
-						// A plain pick through the page's history; Ctrl, Cmd, Shift, Alt or the middle button the browser's.
-						onClick={(event) => followLink(event, "/me")}
-					>
+					<ButtonLink data-things-person-account="" hierarchy="secondary" href={href("/me")}>
 						{t("account")}
 					</ButtonLink>
 				</div>

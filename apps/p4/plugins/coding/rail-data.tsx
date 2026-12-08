@@ -19,12 +19,12 @@ import {
 	type Reference,
 	SessionWorkspace,
 	ThingKindsView,
-	type ViewId,
 	type Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import {
+	type AppChoice,
 	Apps,
 	navigate,
 	type Target,
@@ -62,7 +62,6 @@ import {
 	type HeldLevel,
 	type LevelMay,
 	type RailActs,
-	type RailApp,
 	type RailModel,
 	type RailSwitches,
 	railModelOf,
@@ -81,16 +80,19 @@ export function useRail(): RailModel {
 /** Holds the rail's data for the app rooted at `root` and provides its model to `children` (see the file's head). */
 export function RailProvider({
 	root,
+	choice,
 	path,
 	focus,
 	children,
 }: {
 	readonly root: WorkspaceId;
+	/** How the address names the app (`AppProps.choice`): what its rows' links move from. */
+	readonly choice: AppChoice;
 	readonly path: readonly PathRow[];
 	readonly focus: Target | null;
 	readonly children: ReactNode;
 }) {
-	const { model, holds } = useRailModel(root, path, focus);
+	const { model, holds } = useRailModel(root, choice, path, focus);
 	return (
 		<RailContext.Provider value={model}>
 			{holds}
@@ -109,11 +111,12 @@ type Publish = (workspace: WorkspaceId, held: Held | undefined) => void;
 type PublishThings = (workspace: WorkspaceId, things: WholeHold<ManagedRow> | undefined) => void;
 
 /**
- * Gathers the rail's inputs at the frame (`root`, the address's `path` and `focus`) and computes its model; `holds` is
- * what the frame renders to hold them.
+ * Gathers the rail's inputs at the frame (`root`, how the address names the app, the address's `path` and `focus`) and
+ * computes its model; `holds` is what the frame renders to hold them.
  */
 export function useRailModel(
 	root: WorkspaceId,
+	choice: AppChoice,
 	path: readonly PathRow[],
 	focus: Target | null,
 ): { readonly model: RailModel; readonly holds: ReactNode } {
@@ -194,13 +197,6 @@ export function useRailModel(
 				: focus.kind === "thing"
 					? focus.thing
 					: undefined;
-	const appOf = useCallback(
-		(app: ViewId): RailApp | undefined => {
-			const registered = apps?.byId.get(app)?.value;
-			return registered === undefined ? undefined : { title: registered.title, Icon: registered.Icon };
-		},
-		[apps],
-	);
 	const isOverride = useCallback(
 		(kind: string) => (kinds === undefined ? undefined : kinds[kind]?.override === true),
 		[kinds],
@@ -209,11 +205,12 @@ export function useRailModel(
 		() =>
 			railModelOf({
 				root,
+				choice,
 				sections,
 				rows,
 				actions,
 				iconOf,
-				appOf,
+				apps,
 				isOverride,
 				thingName: names.thing,
 				switches,
@@ -221,15 +218,17 @@ export function useRailModel(
 				expanded,
 				selected,
 				menuLevels,
+				linkHref,
 				act,
 			}),
 		[
 			root,
+			choice,
 			sections,
 			rows,
 			actions,
 			iconOf,
-			appOf,
+			apps,
 			isOverride,
 			names,
 			switches,
@@ -237,6 +236,7 @@ export function useRailModel(
 			expanded,
 			selected,
 			menuLevels,
+			linkHref,
 			act,
 		],
 	);

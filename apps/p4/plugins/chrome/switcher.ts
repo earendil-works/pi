@@ -1,31 +1,21 @@
-// The app switcher's entries (target §21 "The chrome"; Mario's rule: every app the reader can reach, the path's first):
-// the apps, grouped (Pi's settings are reached as any place's: its gear; the start app is Pi's settings' own). An
-// anchored app reaching two or more workspaces of its root kind has a group of its own
-// under its title, an entry per workspace, named by the workspace (those on the current path first, then the rest from
-// `app-reach.tsx`); one reaching exactly one is an entry under Apps, named by the app, opening that workspace. Apps
-// holds, in order, those one-place apps whose workspace is on the current path, the global apps, and the other
-// one-place apps; but, with no target (at home), not the global app home resolves to (the install's default, else the
-// first global app: `pickHomeApp` with no `?app=`): its entry would open Home's own address. On a target it stays,
-// opening the target's path with the app (a different screen: Super Admin's tree starting there). The groups of the
-// anchored apps with a root on the current path come first, then Apps, then the other anchored apps' groups. Each entry
-// carries its address, so a link holds its real destination:
-// - a global app: the current path with `?app=` (with no path, as on a denied or loading page or at home, home with
-//   `?app=`);
-// - an anchored app at the nearest workspace of its root kind on the current path (the root it draws there): the
-//   current path with `?app=`; at another, outer one of that kind: that workspace's address with `?app=` where the
-//   reader is present in it, none where inert (it would draw rooted at the nearer one; it is listed where another of
-//   the reader's roots reaches it drawing rooted at it);
-// - an anchored app at a root reached elsewhere: where that root opens (its address, or the reader's own root below an
-//   inert one), with `?app=`.
-// The trigger names the app drawing the page (an anchored one by its root's name, a global one by its title), else the
-// highest workspace of the path the reader is present in, Home at home with no app, else "Apps".
-// `useSwitcherGroups` is the groups alone (the app tiles' too).
+// The app switcher's entries (target §21 "The chrome"): every listed app (`appView`'s `listed`), in plugin order, named
+// by its title (Pi's settings are reached as any place's: its gear; the start app is Pi's settings' own). With no
+// target (at home) the app home resolves to (the install's default, else the first app: `pickHomeApp` with no `?app=`)
+// is left out: its entry would open Home's own address. On a target it stays, opening the target's path with the app (a different screen: Super Admin's tree
+// starting there). Each entry carries its address, so a link holds its real destination: the current path with `?pick=`
+// (with no path, as on a denied or loading page or at home, home with `?pick=`), whatever Opens with says on the path:
+// a pick is the explicit choice of an app, which every move keeps until another is picked. The entry of the app the
+// path itself opens with writes `?app=` instead: picking the place's own app ends a pick (as Home does), and its moves
+// hand over again. The trigger names the app drawing the page by its title, else the highest workspace of the path the
+// reader is present in, Home at home with no app, else "Apps". `useSwitcherEntries` is the entries alone (the app
+// tiles' too). What it reads are page-wide holds (the `Apps` registry, `DefaultApp`): opening it fetches nothing.
 
-import { DefaultApp, type PathRow, type ViewId, type WorkspaceId } from "@earendil-works/p4/v1";
+import { DefaultApp, type PathRow, type ViewId } from "@earendil-works/p4/v1";
 import {
 	Apps,
 	homePath,
 	type PageShown,
+	pickApp,
 	pickHomeApp,
 	type RegisteredApp,
 	type RegisteredApps,
@@ -38,44 +28,15 @@ import {
 	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
-import { useReached } from "./app-reach.tsx";
 import { messages } from "./messages.ts";
-import type { ReachedRoot } from "./reach-store.ts";
 
-/** One entry: a global app, or an anchored app at one of its roots; `path` is where choosing it goes. */
-export type SwitcherEntry =
-	| { readonly kind: "global"; readonly app: RegisteredApp; readonly path: string; readonly key: string }
-	| {
-			readonly kind: "root";
-			readonly app: RegisteredApp;
-			readonly root: Pick<ReachedRoot, "workspace" | "name">;
-			readonly path: string;
-			readonly key: string;
-	  };
+/** One entry: an app, and `path`, where choosing it goes. */
+export type SwitcherEntry = { readonly app: RegisteredApp; readonly path: string };
 
-/** An anchored app's entry at one of its roots. */
-type RootEntry = Extract<SwitcherEntry, { readonly kind: "root" }>;
-
-/**
- * A group of entries: Apps (the global apps and the anchored apps reaching one workspace), or one anchored app's
- * roots (an app reaching two or more).
- */
-export type SwitcherGroup =
-	| { readonly kind: "apps"; readonly entries: readonly SwitcherEntry[]; readonly key: string }
-	| {
-			readonly kind: "app";
-			readonly app: RegisteredApp;
-			readonly entries: readonly RootEntry[];
-			readonly key: string;
-	  };
-
-/**
- * The switcher of `page`: its trigger's text, the address of "Pi settings" (none for a reader not present at Pi), its
- * groups, and an owner's call that makes home's app everyone's.
- */
+/** The switcher of `page`: its trigger's text and its entries. */
 export type Switcher = {
 	readonly current: string;
-	readonly groups: readonly SwitcherGroup[];
+	readonly entries: readonly SwitcherEntry[];
 };
 
 /** The switcher of `page` (see the file's head). */
@@ -84,125 +45,68 @@ export function useSwitcher(page: PageShown): Switcher {
 	const text = useMessageText();
 	return {
 		current: currentOf(page, t("home"), t("apps"), text),
-		groups: useSwitcherGroups(page),
+		entries: useSwitcherEntries(page),
 	};
 }
 
-/** The switcher's groups at `page` (see the file's head). */
-export function useSwitcherGroups(page: PageShown): readonly SwitcherGroup[] {
+/** The switcher's entries at `page` (see the file's head). */
+export function useSwitcherEntries(page: PageShown): readonly SwitcherEntry[] {
 	const apps = useRegistry(Apps);
 	// The things plugin holds `DefaultApp` for the page's life: this is that reference.
 	const home = homeApp(apps, useWatch(useHeld(DefaultApp, {})?.app));
-	const reached = useReached();
 	const path = page.kind === "app" || page.kind === "target" ? page.path : NO_PATH;
 	const target = page.kind === "app" || page.kind === "target" ? page.target : undefined;
 	return useMemo(
-		() =>
-			apps === undefined
-				? []
-				: groupsOf(
-						[...apps.byId.values()].map(({ value }) => value),
-						home,
-						path,
-						target,
-						reached,
-					),
-		[apps, home, path, target, reached],
+		() => (apps === undefined ? NO_ENTRIES : entriesOf(apps, home, path, target)),
+		[apps, home, path, target],
 	);
 }
 
+const NO_PATH: readonly never[] = [];
+
+const NO_ENTRIES: readonly never[] = [];
+
 /**
  * The id of the app home resolves to with no `?app=` (the install's default `installDefault` where registered, else the
- * first global app), the things plugin's own rule; none while either is loading or with none registered.
+ * first app), the things plugin's own rule; none while either is loading or with none registered.
  */
 function homeApp(apps: RegisteredApps | undefined, installDefault: ViewId | null | undefined): ViewId | undefined {
 	const pick = pickHomeApp(undefined, installDefault, apps);
 	return pick.kind === "app" ? pick.app.app : undefined;
 }
 
-const NO_PATH: readonly never[] = [];
-
 /**
- * The groups for `apps` (in plugin order) at `path` showing `target` (none: no path), with what is `reached`; with no
- * target, the global app `home` (home's, none while unknown) left out; an anchored app reaching one workspace is an
- * entry under Apps, one reaching more a group.
+ * The entries for `apps` (in plugin order) at `path` showing `target` (none: no path); with no target, the app `home`
+ * (home's, none while unknown) left out.
  */
-function groupsOf(
-	apps: readonly RegisteredApp[],
+function entriesOf(
+	apps: RegisteredApps,
 	home: ViewId | undefined,
 	path: readonly PathRow[],
 	target: Target | undefined,
-	reached: readonly ReachedRoot[],
-): SwitcherGroup[] {
+): SwitcherEntry[] {
 	const ids = path.map(({ workspace }) => workspace);
-	const appAt = (app: RegisteredApp) =>
-		target === undefined ? homePath([], app.app) : targetPath(ids, target, { kind: "app", app: app.app });
-	const global: SwitcherEntry[] = apps
-		.filter(({ root, app }) => root === undefined && (target !== undefined || app !== home))
-		.map((app) => ({ kind: "global", app, path: appAt(app), key: `app:${app.app}` }));
-	const onPath: SwitcherGroup[] = [];
-	const elsewhere: SwitcherGroup[] = [];
-	const oneHere: RootEntry[] = [];
-	const oneThere: RootEntry[] = [];
-	for (const app of apps) {
-		if (app.root === undefined) continue;
-		const here = onPathEntries(app, path, appAt(app));
-		// Only the roots listed here are left out there: an inert outer root left out here (it would draw rooted at the
-		// nearer one) is listed where another of the reader's roots reaches it drawing rooted at it.
-		const listed = new Set(here.map(({ root }) => root.workspace));
-		const there = reached
-			.filter(({ workspace, kind }) => kind === app.root && !listed.has(workspace))
-			.map((root) =>
-				rootEntry(app, root, targetPath(root.opens, workspaceOf(root.opens), { kind: "app", app: app.app })),
-			);
-		const entries = [...here, ...there];
-		if (entries.length === 0) continue;
-		if (entries.length === 1) (here.length > 0 ? oneHere : oneThere).push(entries[0]!);
-		else (here.length > 0 ? onPath : elsewhere).push({ kind: "app", app, entries, key: `group:${app.app}` });
+	// The app the path opens with: its entry names it with `?app=`, ending a pick.
+	const own = pickApp(NO_FACE, path, apps);
+	const entries: SwitcherEntry[] = [];
+	for (const { value: app } of apps.byId.values()) {
+		// An app not listed (Super Admin) is reached another way; at home, home's own app is Home.
+		if (!app.listed || (target === undefined && app.app === home)) continue;
+		const kind = own.kind === "app" && own.app === app ? "app" : "pick";
+		const to =
+			target === undefined ? homePath([], { kind, app: app.app }) : targetPath(ids, target, { kind, app: app.app });
+		entries.push({ app, path: to });
 	}
-	const inApps = [...oneHere, ...global, ...oneThere];
-	const appsGroup: SwitcherGroup[] = inApps.length === 0 ? [] : [{ kind: "apps", entries: inApps, key: "group:apps" }];
-	return [...onPath, ...appsGroup, ...elsewhere];
+	return entries;
 }
 
-/**
- * Anchored `app`'s entries at its roots on `path` (see the file's head): the nearest one keeps the path (`current`),
- * an outer present one opens itself, an outer inert one is left out.
- */
-function onPathEntries(app: RegisteredApp, path: readonly PathRow[], current: string): RootEntry[] {
-	const nearest = path.findLastIndex(({ kind }) => kind === app.root);
-	return path.flatMap((row, at) => {
-		if (row.kind !== app.root) return [];
-		if (at === nearest) return [rootEntry(app, row, current)];
-		if (!row.present) return [];
-		const ids = path.slice(0, at + 1).map(({ workspace }) => workspace);
-		return [rootEntry(app, row, targetPath(ids, workspaceOf(ids), { kind: "app", app: app.app }))];
-	});
-}
-
-/** The workspace target at the end of `ids`. */
-function workspaceOf(ids: readonly WorkspaceId[]): Target {
-	return { kind: "workspace", workspace: ids.at(-1)! };
-}
-
-/** An anchored app's entry at `root`, going to `path`. */
-function rootEntry(app: RegisteredApp, root: Pick<ReachedRoot, "workspace" | "name">, path: string): RootEntry {
-	return {
-		kind: "root",
-		app,
-		root: { workspace: root.workspace, name: root.name },
-		path,
-		key: `root:${app.app}:${root.workspace}`,
-	};
-}
+const NO_FACE = { kind: "none" } as const;
 
 /** The trigger's text for `page` (see the file's head). */
 function currentOf(page: PageShown, home: string, apps: string, text: ReturnType<typeof useMessageText>): string {
 	switch (page.kind) {
-		case "app": {
-			const root = page.root === null ? undefined : page.path.find(({ workspace }) => workspace === page.root);
-			return root?.name ?? text(page.app.title);
-		}
+		case "app":
+			return text(page.app.title);
 		case "target":
 			return page.path.find(({ present }) => present)?.name ?? apps;
 		case "nothing":

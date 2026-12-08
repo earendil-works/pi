@@ -1,8 +1,8 @@
 // A settings sheet section drawing a kind's own Settings part (`settings-section-view.tsx`; target §20, §18's
 // ModelPicker), Model and folder's session defaults: a form turned read-only (Use the one above again of the one here,
 // Edit revoked) drops the unsaved edit and shows the stored value; the chosen model still shows when its last provider
-// is hidden (From above's Hide); the picker's sheet lost while open gives its history entry back, also when a provider
-// stays but its account offers no model any more.
+// is hidden (From above's Hide); the picker's list lost while open closes and leaves the history as it was, also when a
+// provider stays but its account offers no model any more.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -180,7 +180,7 @@ describe("a section's Settings part, read only and its picker", { skip: BROWSER_
 
 	for (const chosen of [false, true]) {
 		const choice = chosen ? "a model chosen" : "no model chosen";
-		it(`the picker's sheet lost while open gives its history entry back (phone, ${choice}; Astra M5)`, async () => {
+		it(`the picker's list lost while open closes, the history as it was (phone, ${choice}; Astra M5)`, async () => {
 			const w = await codingWorld(PHONE);
 			try {
 				const { browser } = w.page;
@@ -211,12 +211,11 @@ describe("a section's Settings part, read only and its picker", { skip: BROWSER_
 				}
 				await browser.wait(shown(`${DEFAULTS} [data-providers-model-trigger]`));
 				await browser.click(`${DEFAULTS} [data-providers-model-trigger]`);
-				await browser.wait(`history.state?.p4sheet && document.querySelector("[data-providers-search]")`);
+				await browser.wait(`document.querySelector("[data-providers-search]") !== null`);
 				await w.store((store, ctx) =>
 					store.setSwitch({ workspace: w.p3, item: { kind: "thing", thing: provider }, shown: false }, ctx),
 				);
 				await browser.wait(`!document.querySelector("[data-providers-search]")`);
-				await browser.wait("!history.state?.p4sheet");
 				// Back leaves the section for the sheet's list: no stray entry of the picker's.
 				await browser.back();
 				await browser.wait(`location.pathname.endsWith("/-/~settings")`);
@@ -227,7 +226,7 @@ describe("a section's Settings part, read only and its picker", { skip: BROWSER_
 			}
 		});
 	}
-	it("an account left with no models gives the picker's sheet back and leaves no chip (phone; Astra recheck)", async () => {
+	it("an account left with no models closes the picker's list and leaves no chip (phone; Astra recheck)", async () => {
 		const w = await codingWorld(PHONE);
 		try {
 			const { browser } = w.page;
@@ -261,7 +260,7 @@ describe("a section's Settings part, read only and its picker", { skip: BROWSER_
 			await pick(w, DEFAULTS_SECTION);
 			await browser.wait(drawn(w.p3));
 			await browser.click(`${DEFAULTS} [data-providers-model-trigger]`);
-			await browser.wait(`history.state?.p4sheet && document.querySelector("[data-providers-model]")`);
+			await browser.wait(`document.querySelector("[data-providers-model]") !== null`);
 			// Signing in again recomputes the account's models: none now; the provider stays, offering nothing.
 			await w.page.server.host.root(
 				async (ctx) =>
@@ -282,7 +281,6 @@ describe("a section's Settings part, read only and its picker", { skip: BROWSER_
 				context,
 			);
 			await browser.wait(`document.querySelectorAll("[data-providers-model]").length === 0`);
-			await browser.wait("!history.state?.p4sheet");
 			await browser.wait(`!document.querySelector("[data-providers-search]")`);
 			assert.equal(await browser.evaluate(shown(`${DEFAULTS} [data-providers-model-trigger]`)), false);
 			assert.equal(await browser.evaluate(shown(`${DEFAULTS} [data-providers-picker="none"]`)), true);

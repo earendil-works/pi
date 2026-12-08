@@ -37,6 +37,10 @@ export const page = thingsPlugin.messages(
 			fixed: "Part of its workspace",
 			fixedLine: "Part of this workspace: it can't be removed or moved.",
 			notAvailable: "Not available",
+			// An app drawing a place it can't show (`app-cannot-show.tsx`): its line and the ways on.
+			appCannotShow: (app: string, place: string) => `${app} can't show ${place}.`,
+			openDefault: "Open with its default",
+			orOpenIn: "Or open it in:",
 			more: "More",
 			newIn: (name: string) => `New in ${name}`,
 			// "+ New" (target §18): its button, the add sheet's parts, an override kind's row.

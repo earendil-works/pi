@@ -84,7 +84,10 @@ export default defineFacet((host, self) => {
 	]);
 	// A new session, wherever the page offers one outside Super Admin, starts on the app's start screen at its place.
 	self.contribute(MakeElsewhere, [
-		{ kind: SessionWorkspace.name, open: (place) => navigate(homePath(["~new", place], CodingApp)) },
+		{
+			kind: SessionWorkspace.name,
+			open: (place) => navigate(homePath(["~new", place], { kind: "app", app: CodingApp })),
+		},
 	]);
 	// The start app at the root, for the install's owners alone.
 	self.contribute(CodingSettings, [

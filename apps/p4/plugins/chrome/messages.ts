@@ -37,6 +37,7 @@ export const messages = chromePlugin.messages({
 		account: "Account",
 		signedInAs: (name: string) => `Signed in as ${name}`,
 		me: "Your page",
+		admin: "Admin",
 		signOut: "Sign out",
 		signOutFailed: "Signing out didn't work. Check the connection and try again.",
 		signOutRefused: "This sign-in can't be ended here: another sign-in provider made it.",

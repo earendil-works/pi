@@ -1,6 +1,6 @@
 // "Start app" (D958), a section of the coding app's settings sheet at the rail's root for the install's owners alone
 // (`owners`): the app home draws for everyone whose address names none (`DefaultApp`). Its summary the app now; its
-// section the global apps as rows, the current one ✓, a tap making it the start app (`DefaultApp.setApp`, the owner's
+// section the listed apps as rows, the current one ✓, a tap making it the start app (`DefaultApp.setApp`, the owner's
 // `set` tick) at once.
 
 import { Text } from "@earendil-works/elanor-react";
@@ -27,7 +27,7 @@ export function StartAppSummary(_props: { readonly workspace: WorkspaceId }) {
 	return <>{app === undefined ? "" : text(app.title)}</>;
 }
 
-/** The global apps as rows, the start app ✓; a tap sets it. */
+/** The listed apps as rows, the start app ✓; a tap sets it. */
 export function StartAppSection(_props: { readonly workspace: WorkspaceId }) {
 	const text = useMessageText();
 	const apps = useRegistry(Apps);
@@ -36,11 +36,11 @@ export function StartAppSection(_props: { readonly workspace: WorkspaceId }) {
 	const current = useWatch(held?.app);
 	const setter = live === undefined ? undefined : withTicks(live, "set");
 	const action = useAction();
-	const global = [...(apps?.byId.values() ?? [])].map(({ value }) => value).filter((app) => app.root === undefined);
+	const listed = [...(apps?.byId.values() ?? [])].map(({ value }) => value).filter((app) => app.listed);
 	return (
 		<>
 			<ChoiceList>
-				{global.map((app) => (
+				{listed.map((app) => (
 					<ChoiceRow
 						current={app.app === current}
 						data={{ "data-coding-start-app": app.app }}

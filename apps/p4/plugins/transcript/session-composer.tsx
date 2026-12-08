@@ -3,6 +3,7 @@
 // agent works for a holder with Stop; in its footer, `ModelPicker` over the session's agent thing (the conversation's
 // choice, set with `setModel` by a holder of Configure, plain text for anyone else; a pick shows at once, a refused one
 // comes back with a notice above the field; a pick or a close puts the focus back in the text, not on a touch screen).
+// No model to answer (none offered here, or the choice no longer offered) is said above the field, a state notice.
 // A pick and a send go out at once, unordered against each other: the session's settings reach the worker eventually,
 // so a send right after a pick may still go to the previous model. Nothing for a reader without Send (no disabled
 // composer). It holds the same feed as the transcript (`useHeld`) and keeps the conversation's model following while
@@ -30,11 +31,20 @@ import {
 	type ModelPickerHandle,
 	useHeld,
 	useLive,
+	useModelNotice,
 	useSessionModels,
 	useThings,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { type RefObject, useCallback, useImperativeHandle, useMemo, useRef, useSyncExternalStore } from "react";
+import {
+	type RefObject,
+	useCallback,
+	useImperativeHandle,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import {
 	Composer,
 	type ComposerHandle,
@@ -94,6 +104,16 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 	);
 	const models = useSessionModels(session);
 	const choice = useModelChoice(saved, setter, models);
+	// The choice loads with the agent thing: until then, as the models loading.
+	const shownModels = saved === undefined ? undefined : models;
+	const noModel = useModelNotice(shownModels, choice.chosen);
+	// Announced only when it starts while the person watches: one there as the models and the choice arrive is no news.
+	const [answering, setAnswering] = useState(false);
+	if (!answering && models !== undefined && choice.chosen !== undefined && noModel === undefined) setAnswering(true);
+	const state = useMemo(
+		() => (noModel === undefined ? undefined : { text: noModel, live: answering }),
+		[noModel, answering],
+	);
 	const picker = useRef<ModelPickerHandle>(null);
 	const field = useRef<ComposerHandle>(null);
 	useImperativeHandle(
@@ -107,15 +127,14 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 	const footer = useMemo(
 		() => (
 			<FooterPicker
-				// The choice loads with the agent thing: until then, as the models loading.
-				models={saved === undefined ? undefined : models}
+				models={shownModels}
 				onChange={setter === undefined ? undefined : choice.choose}
 				picker={picker}
 				session={session}
 				value={choice.chosen ?? null}
 			/>
 		),
-		[saved, models, setter, choice.chosen, choice.choose, session],
+		[shownModels, setter, choice.chosen, choice.choose, session],
 	);
 	const send = useCallback(
 		(parts: readonly SendPart[], ctx: Context) =>
@@ -139,6 +158,7 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 			stop={busy ? stop : undefined}
 			footer={footer}
 			notice={choice.notice}
+			state={state}
 			ref={field}
 		/>
 	);

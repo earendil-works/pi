@@ -721,18 +721,3 @@ export function rolePlacesFrom(all: Everything, under: string, caller: Caller): 
 	}
 	return rows.sort();
 }
-
-/** `DescendantsList` (target §14): the workspaces of `kinds` at any depth below `workspace` the caller is present in. */
-export function descendantsFrom(
-	all: Everything,
-	workspace: string,
-	caller: Caller,
-	kinds: readonly string[],
-): string[] {
-	return all.workspaces
-		.filter((w) => w.id !== workspace && kinds.includes(w.kind))
-		.filter((w) => (wayUp(all, w.id) ?? []).some((up) => up.id === workspace))
-		.filter((w) => roleAtFrom(all, caller, w.id) !== "none")
-		.map((w) => w.id)
-		.sort();
-}

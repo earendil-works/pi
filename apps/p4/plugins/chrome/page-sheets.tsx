@@ -10,11 +10,11 @@
 
 import { SegmentedControl, SideNavigation, Text } from "@earendil-works/elanor-react";
 import {
+	AccountTreeIcon,
 	type Action,
 	CheckIcon,
 	ChoiceList,
 	ChoiceRow,
-	followLink,
 	LogoutIcon,
 	navigate,
 	type PageShown,
@@ -26,8 +26,9 @@ import {
 	useLinkHref,
 	useMe,
 	useMessages,
+	useMessageText,
 } from "@earendil-works/p4/v1/web";
-import type { MouseEvent, ReactNode } from "react";
+import { useAdminPath } from "./account-menu.tsx";
 import { type Crumbs, crumbPath } from "./breadcrumb.tsx";
 import type { ChipState } from "./chip-state.ts";
 import { ConnectionStatus } from "./connection.tsx";
@@ -38,7 +39,6 @@ import { PluginsChip } from "./plugins-chip.tsx";
 import { signingOut } from "./sign-out.ts";
 import { useSwitcher } from "./switcher.ts";
 import { choiceKey, choicePath, useChoiceTitle, type ViewMenuChoices } from "./view-menu.tsx";
-import { useSwitcherTexts } from "./workspace-switcher.tsx";
 
 /**
  * The places sheet: where the page is, then with `menu` the View menu's choices, then the app switcher's Home and apps;
@@ -55,7 +55,7 @@ export function PlacesSheet(props: {
 	const { t } = useMessages(messages);
 	const { sheet, crumbs, menu, page } = props;
 	const switcher = useSwitcher(page);
-	const texts = useSwitcherTexts();
+	const text = useMessageText();
 	const action = useAction();
 	const icon = useKindIcon();
 	const drawing = page.kind === "app" ? page.app.app : undefined;
@@ -109,22 +109,17 @@ export function PlacesSheet(props: {
 				<section className={styles.group}>
 					<Text className={styles.label}>{t("apps")}</Text>
 					<ChoiceList>
-						{switcher.groups.flatMap((group) =>
-							group.entries.map((entry) => (
-								<ChoiceRow
-									current={entry.app.app === drawing && entry.kind === "global"}
-									data={{
-										"data-switcher-app": entry.app.app,
-										...(entry.kind === "root" ? { "data-switcher-root": entry.root.workspace } : {}),
-									}}
-									end={entry.app.app === drawing && entry.kind === "global" ? <CheckIcon /> : undefined}
-									href={entry.path}
-									Icon={entry.app.Icon}
-									key={entry.key}
-									name={texts.entry(group, entry)}
-								/>
-							)),
-						)}
+						{switcher.entries.map((entry) => (
+							<ChoiceRow
+								current={entry.app.app === drawing}
+								data={{ "data-switcher-app": entry.app.app }}
+								end={entry.app.app === drawing ? <CheckIcon /> : undefined}
+								href={entry.path}
+								Icon={entry.app.Icon}
+								key={entry.app.app}
+								name={text(entry.app.title)}
+							/>
+						))}
 					</ChoiceList>
 				</section>
 				{props.account === true ? <AccountRows action={action} /> : null}
@@ -181,13 +176,17 @@ export function AccountSheet({ sheet, chip }: { readonly sheet: Sheet; readonly 
 	);
 }
 
-/** The account's rows: the person's own page and Sign out (only what is about the person). */
+/** The account's rows: the person's own page, Admin for an owner, and Sign out (only what is about the person). */
 function AccountRows({ action }: { readonly action: Action }) {
 	const { t } = useMessages(messages);
+	const admin = useAdminPath();
 	return (
 		<section className={styles.group}>
 			<ChoiceList>
 				<ChoiceRow data={{ "data-account-me": "" }} href="/me" Icon={PersonIcon} name={t("me")} />
+				{admin === undefined ? null : (
+					<ChoiceRow data={{ "data-account-admin": "" }} href={admin} Icon={AccountTreeIcon} name={t("admin")} />
+				)}
 				<ChoiceRow
 					data={{ "data-account-sign-out": "" }}
 					Icon={LogoutIcon}
@@ -249,7 +248,6 @@ function Choices({ menu }: { readonly menu: ViewMenuChoices }) {
 							active={choice === menu.shown}
 							data-view-choice={choiceKey(choice)}
 							href={href(choicePath(menu, choice))}
-							onClick={(event: MouseEvent) => followLink(event, choicePath(menu, choice))}
 						>
 							{title(choice)}
 						</SideNavigation.Link>
@@ -257,28 +255,5 @@ function Choices({ menu }: { readonly menu: ViewMenuChoices }) {
 				))}
 			</SideNavigation.List>
 		</SideNavigation.Group>
-	);
-}
-
-/**
- * One entry of a sheet's list: a link to `path`, which a plain pick follows on the page (`followLink`), at `href` (the
- * owner's `useLinkHref()` of `path`: under the host's link base where one is given).
- */
-function _Entry(props: {
-	readonly path: string;
-	readonly href: string;
-	readonly data: Readonly<Record<string, string>>;
-	readonly children: ReactNode;
-}) {
-	return (
-		<SideNavigation.Item>
-			<SideNavigation.Link
-				{...props.data}
-				href={props.href}
-				onClick={(event: MouseEvent) => followLink(event, props.path)}
-			>
-				{props.children}
-			</SideNavigation.Link>
-		</SideNavigation.Item>
 	);
 }

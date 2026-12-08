@@ -51,8 +51,8 @@ QEMU_DIR=${PI_WIN_QEMU_DIR:-$HOME/Developer/VMs/win11}
 REMOTE='C:\dev\p4-windows'
 # The host bridge's shared fixture (ERNDL-1474, section 8), which the app's stand-in serves and its unit tests run: in
 # the VM where the projects find it, beside the app's folder as in the repo.
-FIXTURE=$APP/../p4/plugins/host-bridge/test/fixture
-REMOTE_FIXTURE='C:\dev\p4\plugins\host-bridge\test\fixture'
+FIXTURE=$APP/../p4/plugins/host-bridge/spec/fixture
+REMOTE_FIXTURE='C:\dev\p4\plugins\host-bridge\spec\fixture'
 PUBLISH='C:\dev\p4-windows-publish'
 DEVTOOLS_PORT=9222
 

@@ -1,10 +1,10 @@
 // The coding app's default `RailRowView` (target §20, "The rail"): one line over the rail's model. A workspace row: its
 // icon (its kind's `CodingRailRows` look: a session's status mark; else the kind's own, a place's folder), its name as
-// a link (`hrefOf`: a plain click navigates, a modified or middle click is the browser's), after it the fold (a present
-// place, or with things on a present session), the app it opens in when its own Opens with names another app ("Opens
-// in <App>"), its line (a session's last activity), and for a place where the reader may make anything "+" (the add
-// sheet there at Recommended, what it made opening in the app; no "+" on a session); an inert row is its name alone. A thing row:
-// its icon, its name as a link, greyed when it comes from above (no mark of a fixed one or of where it comes from: its
+// a link (`linkOf`, the rail's `useLinkHref()` of `hrefOf`: the base's listener follows a plain click, a modified or
+// middle click is the browser's), after it the fold (a present place, or with things on a present session), the app it
+// opens in when its own Opens with names another app ("Opens in <App>"), its line (a session's last activity), and for
+// a place where the reader may make anything "+" (the add sheet there at Recommended, what it made opening in the app;
+// no "+" on a session); an inert row is its name alone. A thing row: its icon, its name as a link, greyed when it comes from above (no mark of a fixed one or of where it comes from: its
 // menu and its Settings face say so). Every row has its menu (`rail-menu.tsx`). The model's derived values go to a
 // memoized line, so a model computed again for another row's change renders this row's line only for its own.
 
@@ -15,13 +15,11 @@ import {
 	AddThing,
 	ExpandLessIcon,
 	ExpandMoreIcon,
-	followLink,
-	useLinkHref,
 	useMessages,
 	useMessageText,
 	useNarrowViewport,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, type MouseEvent, memo, useState } from "react";
+import { type ComponentType, memo, useState } from "react";
 import type { RailRow } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./rail.module.css";
@@ -41,7 +39,7 @@ export function RailRowViewImpl({ row, model }: { readonly row: RailRow; readonl
 				appIcon={opens?.own === true ? opens.Icon : undefined}
 				appTitle={opens?.own === true ? opens.title : undefined}
 				folds={model.folds(row)}
-				href={model.hrefOf(row)}
+				href={model.linkOf(row)}
 				// The look's parts, not the look object (new per call): the line stays memoized.
 				kindIcon={look.icon.kind === "kind" ? look.icon.Icon : undefined}
 				rowIcon={look.icon.kind === "row" ? look.icon.Icon : undefined}
@@ -86,7 +84,6 @@ const RowLine = memo(function RowLine({
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const narrow = useNarrowViewport();
-	const linkHref = useLinkHref();
 	const [adding, setAdding] = useState(false);
 	const newSession = useNewSession();
 	if (row.kind === "workspace" && row.presence.kind === "inert")
@@ -102,11 +99,10 @@ const RowLine = memo(function RowLine({
 				<SideNavigation.Link
 					active={selected}
 					className={row.kind === "thing" && row.from !== null ? styles.fromAbove : styles.link}
-					// No link while the app it opens in isn't known (`hrefOf`): one given before would name the wrong app.
+					// No link while the app it opens in isn't known (`linkOf`): one given before would name the wrong app.
 					data-coding-link-pending={href === undefined ? "" : undefined}
-					href={href === undefined ? undefined : linkHref(href)}
+					href={href}
 					iconStart={<RowIcon kindIcon={kindIcon} row={row} rowIcon={rowIcon} />}
-					onClick={href === undefined ? undefined : (event: MouseEvent) => followLink(event, href)}
 					{...marker}
 				>
 					<span className={styles.name}>{row.name}</span>

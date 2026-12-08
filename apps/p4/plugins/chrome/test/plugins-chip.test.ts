@@ -1,15 +1,18 @@
 // The owner's Plugins chip (`plugins-chip.tsx`) in a browser, on p4's real `p4.control.plugins`: a
 // loaded plugin of the user root edited shows "1 plugin changed" to the owner, an apply that builds it clears the chip,
 // a failed build shows "Apply failed", its accessible name; a person who isn't an owner sees no chip and never holds
-// `p4.control.plugins` (the page's link frames). Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// `p4.control.plugins` (the page's link frames); under a framing host's link base the chip's `href` is under it.
+// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, owner } from "@earendil-works/p4/v1/testing";
+import { hrefIs } from "../../../test/plugins/framing-host/href-is.ts";
+import { LINK_BASE } from "../../../test/plugins/framing-host/link-base.ts";
 import { WITHOUT_APPS } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
 import { recordFrames, sentHolds } from "../../things/test/page-world.ts";
@@ -19,6 +22,12 @@ import { statusNames } from "./chrome-page.ts";
 const WEB_OK = 'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n';
 
 const CHIP = `document.querySelector("[data-plugins-chip]")`;
+
+/** A framing host's link base (`LINK_BASE`), as the host bridge gives one. */
+const FRAMING_HOST = fileURLToPath(new URL("../../../test/plugins/framing-host/", import.meta.url));
+
+/** Super Admin's Plugins tab, where the chip links. */
+const PLUGINS_TAB = "/-/plugins?app=p4.admin.app";
 
 /** Whether the page's links sent a hold of `p4.control.plugins` (since `recordFrames`). */
 const heldPlugins = async (page: OpenedPage) =>
@@ -87,6 +96,28 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await page.browser.evaluate(`${CHIP} === null`), true);
 			// Me is in (the account menu shows): the page decided, and asked for no p4.control.plugins.
 			assert.equal(await heldPlugins(page), false);
+			assert.deepEqual(page.browser.errors, []);
+		} finally {
+			await page.close(context);
+		}
+	});
+
+	it("links to the Plugins tab under a framing host's link base", async () => {
+		const page = await openPage({ plugins: [FRAMING_HOST], as: owner, viewport: DESKTOP }, context);
+		try {
+			await mkdir(page.server.userRoot, { recursive: true });
+			await writeFile(join(page.server.userRoot, "probe.web.tsx"), WEB_OK);
+			await page.server.apply(context);
+			await page.open("/");
+			await writeFile(join(page.server.userRoot, "probe.web.tsx"), `${WEB_OK}// edited\n`);
+			await hrefIs(
+				() =>
+					page.browser.evaluate<string | null>(
+						`document.querySelector("[data-plugins-link]")?.getAttribute("href") ?? null`,
+					),
+				`${LINK_BASE}${PLUGINS_TAB}`,
+				"the chip's href under the link base",
+			);
 			assert.deepEqual(page.browser.errors, []);
 		} finally {
 			await page.close(context);

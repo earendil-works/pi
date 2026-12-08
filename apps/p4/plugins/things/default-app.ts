@@ -8,7 +8,7 @@ import { messages } from "./messages.ts";
 import { thingsPlugin } from "./plugin.ts";
 
 /**
- * The install's default app, for every signed-in person: `app` its id (`null`: none set, the first global app by plugin
+ * The install's default app, for every signed-in person: `app` its id (`null`: none set, the first app by plugin
  * name draws home). The tick `set`, granted to owners only (live with their flag), gives `setApp`.
  */
 export const DefaultApp = thingsPlugin.remote("default-app", {

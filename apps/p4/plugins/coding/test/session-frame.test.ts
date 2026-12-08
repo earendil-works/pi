@@ -69,10 +69,8 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			);
 			// The default composer: no plugin swaps it.
 			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
-			// The model is the composer's: its pickers, no chip in the header.
-			await browser.wait(
-				`document.querySelector("[data-coding-session] [data-composer-footer] [data-providers-picker]") !== null`,
-			);
+			// The model is the composer's: with no model here, its state above the field; no chip in the header.
+			await browser.wait(`document.querySelector("[data-coding-session] [data-composer-state]") !== null`);
 			assert.equal(
 				await browser.evaluate(
 					`document.querySelector("[data-coding-session-header] [data-providers-picker]") === null`,

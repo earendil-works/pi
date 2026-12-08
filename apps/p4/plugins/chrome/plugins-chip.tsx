@@ -9,9 +9,9 @@ import { Chip, Link } from "@earendil-works/elanor-react";
 import { AdminApp, ControlPlugins, type Reference } from "@earendil-works/p4/v1";
 import {
 	ErrorIcon,
-	followLink,
 	homePath,
 	useHeld,
+	useLinkHref,
 	useLive,
 	useMe,
 	useMessages,
@@ -43,7 +43,7 @@ export function usePluginsChip(): ChipState {
 }
 
 /** Super Admin's Plugins tab, in the home form (the app's id and the tab's key are Super Admin's, ERNDL-1274). */
-const PLUGINS_TAB = homePath(["plugins"], AdminApp);
+const PLUGINS_TAB = homePath(["plugins"], { kind: "app", app: AdminApp });
 
 /**
  * The chip, for a state that shows one: its icon and words, on a phone its icon alone; its words its accessible name
@@ -65,6 +65,7 @@ export function PluginsChip({
 			: state.kind === "restart"
 				? t("restartShort")
 				: t("changesShort", state.count);
+	const href = useLinkHref();
 	const text =
 		state.kind === "failed"
 			? t("applyFailed")
@@ -73,7 +74,7 @@ export function PluginsChip({
 				: t("pluginsChanged", state.count);
 	const Icon = state.kind === "failed" ? ErrorIcon : WarningIcon;
 	return (
-		<Link data-plugins-link="" href={PLUGINS_TAB} onClick={(event) => followLink(event, PLUGINS_TAB)}>
+		<Link data-plugins-link="" href={href(PLUGINS_TAB)}>
 			<Chip.Root
 				aria-label={text}
 				data-plugins-chip={state.kind}
