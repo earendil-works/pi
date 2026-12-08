@@ -4,7 +4,7 @@
 // effect at each level, Change here with bash off). The tool cards come with ERNDL-1278.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { BuildIcon, CodingSettings, pluginTitle, TerminalIcon, thingPage } from "@earendil-works/p4/v1/web";
+import { BuildIcon, pluginTitle, TerminalIcon, thingPage } from "@earendil-works/p4/v1/web";
 import { CodingToolsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { toolsPlugin } from "./plugin.ts";
@@ -19,16 +19,5 @@ export default defineFacet((_host, self) => {
 		Make: CodingToolsMake,
 		Settings: CodingToolsSettings,
 	});
-	self.contribute(CodingSettings, [
-		{
-			id: toolsPlugin.id("tools"),
-			title: messages.message("toolsSection"),
-			description: messages.message("toolsLine"),
-			order: 20,
-			levels: ["root", "place", "session"],
-			type: "kind",
-			kind: CodingToolsKind,
-		},
-	]);
 	self.contribute(Translations, messages.translations);
 });

@@ -5,7 +5,6 @@
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import {
-	CodingSettings,
 	Components,
 	componentOf,
 	interfaceHeading,
@@ -38,16 +37,5 @@ export default defineFacet((_host, self) => {
 		});
 	}
 	self.contribute(Components, [componentOf(ModelPicker, ModelPickerView)]);
-	self.contribute(CodingSettings, [
-		{
-			id: providersPlugin.id("providers"),
-			title: messages.message("modelProviders"),
-			description: messages.message("providersLine"),
-			order: 30,
-			levels: ["root", "place"],
-			type: "kind",
-			kind: ModelProviderV1,
-		},
-	]);
 	self.contribute(Translations, messages.translations);
 });

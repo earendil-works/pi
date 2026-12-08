@@ -27,6 +27,7 @@ import {
 	type RunningHost,
 } from "@earendil-works/p4/v1";
 import {
+	navigate,
 	PluginTitles,
 	RowHeading,
 	RowList,
@@ -44,13 +45,39 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, useState } from "react";
 import { messages } from "./messages.ts";
-import { useOwnerPlugins } from "./plugins-chip.tsx";
+import { PLUGINS_PAGE, useOwnerPlugins, usePluginsChip } from "./plugins-chip.tsx";
 import styles from "./plugins-page.module.css";
 
 /** The page (see the file's head); `titled: "host"`, without its icon and title (the host's header names it). */
 export function PluginsPage({ titled }: { readonly titled?: "host" }) {
 	const plugins = useOwnerPlugins();
 	return plugins === undefined ? null : <Plugins plugins={plugins} titled={titled} />;
+}
+
+/**
+ * Pi's "This Pi → Plugins" row (`PiSettings`, the owners' group of Pi's Settings face): its state in a few words when
+ * there is something to say, opening the Plugins page.
+ */
+export function PluginsSettingRow() {
+	const { t } = useMessages(messages);
+	const state = usePluginsChip();
+	const value =
+		state.kind === "none"
+			? undefined
+			: state.kind === "failed"
+				? t("applyFailedShort")
+				: state.kind === "restart"
+					? t("restartShort")
+					: t("changesShort", state.count);
+	return (
+		<ValueRow
+			data={{ "data-chrome-plugins-row": "" }}
+			Icon={ShapesIcon}
+			label={t("plugins")}
+			onChoose={() => navigate(PLUGINS_PAGE)}
+			value={value}
+		/>
+	);
 }
 
 /** One plugin as the list shows it: its row, state, title and icon. */

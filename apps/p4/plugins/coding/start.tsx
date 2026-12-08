@@ -6,7 +6,7 @@
 
 import { Heading } from "@earendil-works/elanor-react";
 import { type KindName, SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
-import { ChromeMenu, PluginsPage, useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { ChromeMenu, PluginsPage, Settings, useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { createContext, useContext, useMemo } from "react";
 import { RailButton } from "./app-frame.tsx";
 import styles from "./coding.module.css";
@@ -59,8 +59,20 @@ export function PluginsScreen() {
 	);
 }
 
+/** A place's Settings face in the main area, under the place's header (its gear left out: this is where it leads). */
+export function PlaceSettings({ workspace }: { readonly workspace: WorkspaceId }) {
+	return (
+		<div className={styles.screen} data-coding-place-settings={workspace}>
+			<PlaceHeader gear={false} workspace={workspace} />
+			<div className={styles.hosted} data-coding-hosted-settings="">
+				<Settings target={{ kind: "workspace", workspace }} />
+			</div>
+		</div>
+	);
+}
+
 /** A place's header row: ☰, its name (with ▾ for the chrome's sheet on a phone), its gear, the chrome's menu. */
-export function PlaceHeader({ workspace }: { readonly workspace: WorkspaceId }) {
+export function PlaceHeader({ workspace, gear = true }: { readonly workspace: WorkspaceId; readonly gear?: boolean }) {
 	const held = useWorkspace(workspace);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
 	return (
@@ -74,7 +86,7 @@ export function PlaceHeader({ workspace }: { readonly workspace: WorkspaceId }) 
 				</span>
 			</ChromeMenu>
 			<span className={styles.fill} />
-			<SettingsGear name={info?.name} />
+			{gear ? <SettingsGear name={info?.name} /> : null}
 			<ChromeMenu />
 		</div>
 	);

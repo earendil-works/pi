@@ -5,7 +5,6 @@
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import {
 	BuildIcon,
-	CodingSettings,
 	ComputerIcon,
 	interfaceHeading,
 	pluginTitle,
@@ -19,16 +18,5 @@ export default defineFacet((_host, self) => {
 	pluginTitle(self, { plugin: environmentsPlugin.name, title: messages.message("plugin"), Icon: ComputerIcon });
 	interfaceHeading(self, MachineV1, { title: messages.message("machines"), Icon: BuildIcon });
 	thingPage(self, ThisDevice, { title: messages.message("thisDevice"), Icon: ComputerIcon, views: [] });
-	self.contribute(CodingSettings, [
-		{
-			id: environmentsPlugin.id("machines"),
-			title: messages.message("machines"),
-			description: messages.message("machinesLine"),
-			order: 40,
-			levels: ["root", "place"],
-			type: "kind",
-			kind: MachineV1,
-		},
-	]);
 	self.contribute(Translations, messages.translations);
 });

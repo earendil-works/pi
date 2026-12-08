@@ -48,7 +48,7 @@ export function usePluginsChip(): ChipState {
 const PLUGINS_TAB = homePath(["plugins"], AdminApp);
 
 /** The coding app's Plugins page, in the home form (the app's id and its piece are the coding app's). */
-const PLUGINS_PAGE = homePath(["~plugins"], CodingApp);
+export const PLUGINS_PAGE = homePath(["~plugins"], CodingApp);
 
 /**
  * The chip, for a state that shows one: its icon and words, on a phone its icon alone; its words its accessible name

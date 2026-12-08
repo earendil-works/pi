@@ -117,16 +117,10 @@ export {
 	CodingRailRows,
 	type CodingRailSection,
 	CodingRailSections,
-	CodingSettings,
-	type CodingSettingsSection,
 	type RailAction,
 	type RailRow,
 	RailRowView,
 	RailView,
-	type SectionKind,
-	type SettingsLevel,
-	SettingsSectionView,
-	SettingsSheet,
 } from "../../../plugins/coding/contract.web.ts";
 // The models' types only: a replaced view gets its model as a prop; the models and their fixtures are the coding
 // plugin's (a coding rule or text edit reloads with it).
@@ -140,14 +134,6 @@ export type {
 	RowLook,
 	RowMenu,
 } from "../../../plugins/coding/rail-model.ts";
-export type {
-	AboveRow,
-	FromAbove,
-	OtherHere,
-	OtherRow,
-	SettingsModel,
-	SettingsSectionModel,
-} from "../../../plugins/coding/settings-model.ts";
 export { useMachines } from "../../../plugins/environments/contract.web.ts";
 export { LinkBase, useLinkHref } from "../../../plugins/host-bridge/contract.web.ts";
 export {
@@ -286,6 +272,8 @@ export {
 	type PersonViewProps,
 	type PickOption,
 	PickRow,
+	type PiSetting,
+	PiSettings,
 	PluginTitles,
 	PrivateChoice,
 	pageHold,

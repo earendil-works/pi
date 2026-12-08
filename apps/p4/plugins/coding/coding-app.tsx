@@ -29,19 +29,18 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useEffect } from "react";
 import { AppFrame } from "./app-frame.tsx";
-import { type CodingRoute, MAIN, SETTINGS_LIST } from "./app-route.ts";
+import { type CodingRoute, MAIN, SETTINGS } from "./app-route.ts";
 import styles from "./coding.module.css";
-import { RailView, SettingsSheet } from "./contract.web.ts";
+import { RailView } from "./contract.web.ts";
 import { Empty } from "./empty.tsx";
 import { FocusHeader } from "./focus-header.tsx";
 import { messages } from "./messages.ts";
 import { RailProvider, useRail } from "./rail-data.tsx";
 import { SessionFrame } from "./session-frame.tsx";
 import { SessionMarks } from "./session-rows.tsx";
-import { useSettingsModel } from "./settings-data.tsx";
 import { SettingsGear, SettingsOpener } from "./settings-gear.tsx";
 import { type SideWidth, useSideWidth } from "./side-width.ts";
-import { PlaceHeader, PluginsScreen, Start, StartOpener } from "./start.tsx";
+import { PlaceHeader, PlaceSettings, PluginsScreen, Start, StartOpener } from "./start.tsx";
 
 /** The coding app: its frame with the rail and the main area by focus (see the file's head). */
 export function CodingAppView({ root, path, focus, route }: AppProps<CodingRoute>) {
@@ -82,7 +81,7 @@ function Frame({
 		<RailProvider focus={focus} key={railRoot} path={path} root={railRoot}>
 			<SessionMarks.Provider value={Mark}>
 				<SettingsOpener.Provider
-					value={(section) => route.go(section === undefined ? SETTINGS_LIST : { kind: "settings", section })}
+					value={() => route.go(SETTINGS)}
 				>
 					<StartOpener.Provider value={(place) => route.go({ kind: "start", place })}>
 						<AppFrame rail={<Rail />}>
@@ -94,8 +93,6 @@ function Frame({
 								sideWidth={sideWidth}
 							/>
 						</AppFrame>
-						{/* Beside the frame, not in its main area (a phone's start draws the rail there). */}
-						<SettingsOver focus={focus} path={path} root={railRoot} route={route} />
 					</StartOpener.Provider>
 				</SettingsOpener.Provider>
 			</SessionMarks.Provider>
@@ -107,36 +104,6 @@ function Frame({
 function Rail() {
 	return <RailView model={useRail()} />;
 }
-
-/** The settings sheet of the focus's level (the rail's root at the start) while the piece names it. */
-function SettingsOver({
-	root,
-	path,
-	focus,
-	route,
-}: {
-	readonly root: WorkspaceId;
-	readonly path: readonly PathRow[];
-	readonly focus: Target | null;
-	readonly route: ViewRoute<CodingRoute>;
-}) {
-	const settings = route.value.kind === "settings" ? route.value.section : NO_SHEET;
-	const level = focus === null ? root : focus.kind === "workspace" ? focus.workspace : undefined;
-	// `~settings` names a level's sheet, or a thing's Settings face in the main area (its list, no section): a person or
-	// a group has neither, so the address falls back to the main area in place (target §21: a piece that names nothing
-	// is replaced by the start).
-	const thingFace = focus?.kind === "thing" && settings === undefined;
-	const misplaced = settings !== NO_SHEET && level === undefined && !thingFace;
-	useEffect(() => {
-		if (misplaced) route.replace(MAIN);
-	}, [misplaced, route]);
-	if (settings === NO_SHEET || level === undefined) return null;
-	const kind = path.find((row) => row.workspace === level)?.kind;
-	return <Sheet key={level} kind={kind} level={level} root={root} route={route} section={settings} />;
-}
-
-/** No settings sheet: the piece names the main area. */
-const NO_SHEET = Symbol("no sheet");
 
 /** The main area by the focus (`sessionFocus`: a session's; its frame gets the app's side pane width). */
 function Focus({
@@ -155,6 +122,11 @@ function Focus({
 	// The start screen asked for ("New session" anywhere in the app), with its Where preset; else the app's own start.
 	if (route.value.kind === "start") return <Start key={route.value.place} place={route.value.place} />;
 	if (route.value.kind === "plugins") return <PluginsScreen />;
+	// A place's Settings face, opened by its gear: the rail's root at the start, the focused workspace (a session too).
+	if (route.value.kind === "settings" && (focus === null || focus.kind === "workspace")) {
+		const place = focus === null ? root : focus.workspace;
+		return <PlaceSettings key={place} workspace={place} />;
+	}
 	if (focus === null) return <Start place={root} />;
 	// A session draws in the app's own frame.
 	if (focus.kind === "workspace" && sessionFocus)
@@ -162,28 +134,6 @@ function Focus({
 			<SessionFrame key={focus.workspace} route={route} session={sessionOf(focus.workspace)} sideWidth={sideWidth} />
 		);
 	return <HostedFocus route={route} target={focus} />;
-}
-
-/** The settings sheet of `level` over its model; an unknown section in the address is replaced by the list in place. */
-function Sheet({
-	level,
-	kind,
-	root,
-	section,
-	route,
-}: {
-	readonly level: WorkspaceId;
-	readonly kind: KindName | undefined;
-	readonly root: WorkspaceId;
-	readonly section: string | undefined;
-	readonly route: ViewRoute<CodingRoute>;
-}) {
-	const model = useSettingsModel(level, kind, root, section, route);
-	const unknown = model.ready && section !== undefined && !model.known(section);
-	useEffect(() => {
-		if (unknown) route.replace(SETTINGS_LIST);
-	}, [unknown, route]);
-	return <SettingsSheet model={model} />;
 }
 
 /**

@@ -5,7 +5,7 @@
 // AGENTS.md files, an override kind: the one in effect), and its texts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { CodingSettings, DescriptionIcon, EditSquareIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
+import { DescriptionIcon, EditSquareIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
 import { AgentsFilesMake, AgentsFilesSettings } from "./agents-files-form.tsx";
 import { AgentsFilesKind, InstructionsKind } from "./contract.ts";
 import { InstructionsSettings } from "./instructions-settings.tsx";
@@ -27,25 +27,5 @@ export default defineFacet((_host, self) => {
 		Make: AgentsFilesMake,
 		Settings: AgentsFilesSettings,
 	});
-	self.contribute(CodingSettings, [
-		{
-			id: promptPlugin.id("instructions"),
-			title: messages.message("instructionsSection"),
-			description: messages.message("instructionsLine"),
-			order: 50,
-			levels: ["root", "place", "session"],
-			type: "kind",
-			kind: InstructionsKind,
-		},
-		{
-			id: promptPlugin.id("agents-files"),
-			title: messages.message("agentsFilesSection"),
-			description: messages.message("agentsFilesLine"),
-			order: 55,
-			levels: ["root", "place", "session"],
-			type: "kind",
-			kind: AgentsFilesKind,
-		},
-	]);
 	self.contribute(Translations, messages.translations);
 });
