@@ -106,7 +106,8 @@ contribute(host, controlPlugin.id("stop"), (self) => {
 
 **What is base:** what the server's, the workers' and the page's bases read: `src/`, the `/v1*` modules, **every
 plugin file they re-export** (each built-in kind's `contract.ts`, the things layer's shared files), and Chord.
-`test/bases.test.ts` lists them.
+`test/bases.test.ts` lists them. Files the server reads at its start (the fonts, the tokens, `src/web/public/`) are not
+among them: an edit of one applies with a restart that no apply names.
 
 **One apply path:** `ServerRuntime.apply`, behind `p4 apply`, `ControlPlugins`' `apply()` and `testServer.apply`.
 One at a time; a requester's abort counts only before the rollout's first step; recorded in

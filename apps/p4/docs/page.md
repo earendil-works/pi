@@ -214,13 +214,15 @@ The base does all of it; a plugin does nothing for it.
 | the CSP letting the page load the manifest and register the worker | `INSTALLABLE_CSP` (`manifest-src`, `worker-src`), the base's page facet |
 | the registration | `src/web/page.tsx` |
 
-What the worker (`src/web/public/sw.js`) keeps, by request:
+The worker (`src/web/public/sw.js`) is p2's (`apps/p2/public/sw.js`), ported line by line: only p4's addresses, its
+version marker (the base bundle's file) and its cache names differ, plus one rule of p4's own for the stylesheets and
+fonts its page links outside the bundle. What it keeps, by request:
 
 | Request | Rule |
 | --- | --- |
-| a navigation to an app address: `/`, `/me`, `/-/…`, `/w/…` | the network; the kept page when it fails or has not answered in 3 s. Only a 200 HTML page naming its base bundle is kept: one page, the same at every address |
-| `/_chord/web/…` but the base hash | the cache, then the network (kept in the page's version's cache): named by content, never stale. The newest two base versions are kept |
-| `/tokens.css`, `/fonts/…` | the network (kept); the kept copy when it fails |
+| a top-level navigation to an app address: `/`, `/me`, `/-/…`, `/w/…` | the network; the kept page when it fails or has not answered in 3 s. Only an ok HTML page naming its base bundle is kept, with the web surface's files it names: one page, the same at every address. A framed page (in the Radius shell's frame) is the network's |
+| `/_chord/web/…` but the base hash | the cache, then the network (kept in the kept page's version's cache): named by content, never stale. The newest two base versions are kept |
+| `/tokens.css`, `/fonts/…` (p4 only) | the network, the last copy kept in the shell cache; that copy when the network fails |
 | everything else: `/_p4/…`, a plugin's `/x/…`, `/_chord/web/base`, non-GET, other origins | the network, untouched |
 
 No data is kept: offline, the page starts from the worker, its holds wait, and the chrome's connection says offline.
