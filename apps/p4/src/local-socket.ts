@@ -53,6 +53,8 @@ export type ServerStatus =
 			readonly version: string;
 			/** When it listened. */
 			readonly startedAt: EpochMs;
+			/** What an apply in flight waits on, and since when; `null` with none. */
+			readonly applying: { readonly on: string; readonly since: EpochMs } | null;
 	  };
 
 /** What the server answers a `command`, or a request it does not know. */
@@ -396,4 +398,17 @@ function isPids(value: unknown): value is readonly number[] {
 /** Whether `value` can be another process's pid: an integer above 1 (never 0, -1 or init, which `kill` reads apart). */
 function isPid(value: unknown): value is number {
 	return Number.isInteger(value) && (value as number) > 1;
+}
+
+/**
+ * Why an apply on `dataDir` gave no answer within `waited` ms (the command's line), from the server's `status` (if it
+ * answered one): what the apply in flight waits on, since when.
+ */
+export function applyNotDone(dataDir: string, waited: number, status: ServerStatus | NoAnswer | undefined): string {
+	const waiting = status?.kind === "running" ? status.applying : null;
+	const what =
+		waiting === null
+			? "the server does not say what it waits on"
+			: `it waits on ${waiting.on} since ${new Date(waiting.since).toISOString()}`;
+	return `p4: the apply on ${dataDir} did not finish within ${waited / 60_000} min; ${what}`;
 }

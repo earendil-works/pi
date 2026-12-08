@@ -28,6 +28,7 @@ import {
 import { COMMAND, INSTALLED, PLUGINS, SUPERVISOR, version, WORKER } from "./install.ts";
 import {
 	ASK_MS,
+	applyNotDone,
 	askServer,
 	askSupervisor,
 	type NoAnswer,
@@ -351,6 +352,10 @@ async function status(path: string): Promise<void> {
 async function apply(path: string): Promise<void> {
 	const dataDir = await existingDataDir(path);
 	const reply = dataDir === undefined ? NONE : await askServer(dataDir, { kind: "command", name: "apply" }, APPLY_MS);
+	if (dataDir !== undefined && reply.kind === "silent") {
+		// The server holds the apply: its status says what that apply waits on.
+		throw new Error(applyNotDone(dataDir, APPLY_MS, await serverOn(dataDir).catch(() => undefined)));
+	}
 	if (reply.kind !== "answered" || reply.answer.kind !== "answer") {
 		throw new Error(`p4: no apply on ${dataDir ?? path}: ${described(reply)}`);
 	}

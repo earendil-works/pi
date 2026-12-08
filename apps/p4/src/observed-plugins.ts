@@ -4,10 +4,11 @@
 // new one is turned into `ControlPlugins`' rows, published only when a row changed, so an apply that found the same
 // plugins publishes nothing. No polling: a discovery happens only inside a call, and every call passes here. The page's
 // first set of web scripts tells its failed builds (`PluginFailures.webStarted`). Its base files are the ones whose
-// code changed (`BaseCodeChanges`): each base record is hashed as code too, and the files Chord names (the marks'
-// `base`, an apply's `restartNeeded`, `changedBase`) are compared by their code. The marks are one value fed by one
-// watch of Chord's `state` (started by the first follower, stopped at the close), the files compared when Chord's list
-// or the records change; a file Chord names already is not published again when its bytes change once more, so a code
+// code changed (`BaseCodeChanges`): each base record is hashed as code too, beside Chord's record and never waited
+// for (a file still being hashed counts as changed), and the files Chord names (the marks' `base`, an apply's
+// `restartNeeded`, `changedBase`) are compared by their code. The marks are one value fed by one watch of Chord's
+// `state` (started by the first follower, stopped at the close), compared again when Chord's list changes and when a
+// record is hashed; a file Chord names already is not published again when its bytes change once more, so a code
 // edit after an edit that changed no code shows at the next apply.
 
 import type { Context } from "@earendil-works/chord/context";
@@ -54,7 +55,7 @@ export class ObservedPlugins implements Plugins {
 	/** What `ControlPlugins` follows of the last discovery. */
 	readonly discoveryRows: FollowedValue<DiscoveryRows>;
 	/** Which of the base files Chord names changed their code. */
-	readonly #code = new BaseCodeChanges();
+	readonly #code: BaseCodeChanges;
 	/** The marks, once the first follower started their watch. */
 	#marks:
 		| Promise<{ readonly value: FollowedValue<PluginMarks>; readonly watch: WatchHandle<PluginMarks> }>
@@ -65,10 +66,14 @@ export class ObservedPlugins implements Plugins {
 		records: 0,
 		changed: [],
 	};
+	/** The marks' last comparison started: only its outcome is set. */
+	#marksSeq = 0;
 
-	constructor(inner: Plugins, failures: PluginFailures) {
+	/** Over `inner`; `code` compares the base files' code (a test's own while it holds a record open). */
+	constructor(inner: Plugins, failures: PluginFailures, code = new BaseCodeChanges()) {
 		this.#inner = inner;
 		this.#failures = failures;
+		this.#code = code;
 		this.#seen = inner.discovery;
 		this.discoveryRows = new FollowedValue(rowsOf(inner.discovery));
 	}
@@ -95,9 +100,19 @@ export class ObservedPlugins implements Plugins {
 		const value = new FollowedValue(await this.#withCodeChanges(watch.value));
 		watch.start(async (call) => {
 			// Chord's marks are computed in its process: they never fail; a failed call keeps the last value.
-			if (call.kind === "value") value.set(await this.#withCodeChanges(call.value));
+			if (call.kind === "value") await this.#setMarks(value, call.value);
 		});
 		return { value, watch };
+	}
+
+	/**
+	 * Sets `value` to Chord's `marks` with their base files compared. Chord's next value and a record's end each compare
+	 * on their own: one started later always wins, so a slower earlier one never sets a stale list.
+	 */
+	async #setMarks(value: FollowedValue<PluginMarks>, marks: PluginMarks): Promise<void> {
+		const seq = ++this.#marksSeq;
+		const shown = await this.#withCodeChanges(marks);
+		if (seq === this.#marksSeq) value.set(shown);
 	}
 
 	/** `marks` with their base files those whose code changed, compared again when the list or the records changed. */
@@ -154,8 +169,15 @@ export class ObservedPlugins implements Plugins {
 		return this.#seenAfter(this.#inner.installDependencies(name, context));
 	}
 
-	async watchBase(inputs: BaseInputs): Promise<void> {
-		await Promise.all([this.#inner.watchBase(inputs), this.#code.record(inputs)]);
+	/**
+	 * Chord's record of a base; its code is hashed beside it, never waited for: once it is, the marks compare again (its
+	 * files count as changed meanwhile).
+	 */
+	watchBase(inputs: BaseInputs): Promise<void> {
+		void this.#code.record(inputs, () => {
+			void this.#marks?.then(({ value, watch }) => this.#setMarks(value, watch.value));
+		});
+		return this.#inner.watchBase(inputs);
 	}
 
 	async changedBase(context: Context): Promise<readonly string[]> {

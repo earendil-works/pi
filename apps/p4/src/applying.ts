@@ -9,7 +9,9 @@
 // a control object restarted by the apply it asked for, or a `p4 apply` that hung up, leaves a whole rollout and its
 // record. The server's and the page's steps report their hosts' complete failure lists into the base's entries (the
 // step says which, never a host's name, which a session may share); a worker's reports come from its runner. The apply
-// path edits no other host's failures.
+// path edits no other host's failures. What an apply in flight waits on (`waiting`: the bases' comparison, or a
+// rollout step) is kept for the server's status and told every minute it goes on (`onWaiting`), so a stuck apply says
+// where it is.
 
 import {
 	awaitWithContext,
@@ -19,7 +21,7 @@ import {
 	withoutAbortSignal,
 } from "@earendil-works/chord/context";
 import type { AppliedChanges, Built, Plugins, RolloutHost, RolloutStep } from "@earendil-works/chord/plugins";
-import { type AppliedHost, type ApplyRecord, type BaseComparison, epochNow } from "@earendil-works/p4/v1";
+import { type AppliedHost, type ApplyRecord, type BaseComparison, type EpochMs, epochNow } from "@earendil-works/p4/v1";
 import type { ApplyResult } from "@earendil-works/p4/v1/server";
 import type { ApplyRecords } from "./apply-records.ts";
 import type { Bases } from "./base-code.ts";
@@ -37,13 +39,28 @@ export type ApplyingOptions = {
 	steps(): { readonly server: RolloutStep; readonly workers: RolloutStep; readonly web: RolloutStep };
 	readonly records: ApplyRecords;
 	readonly failures: PluginFailures;
+	/** Told every minute an apply goes on, with what it waits on. */
+	readonly onWaiting: (waiting: ApplyWaiting) => void;
 };
+
+/** What an apply in flight waits on, and since when: "comparing the bases", or a rollout step ("rollout: workers"). */
+export type ApplyWaiting = { readonly on: string; readonly since: EpochMs };
+
+/** How often an apply in flight tells what it waits on. */
+const TELL_MS = 60_000;
 
 /** The base's one apply path. */
 export class Applying {
 	readonly #options: ApplyingOptions;
 	/** The server's own work: its close ends a rollout once the requester no longer can. */
 	readonly #own: Context;
+	/** What the apply in flight waits on now; `undefined` with none. */
+	#waiting: ApplyWaiting | undefined;
+
+	/** What the apply in flight waits on now (the server's status says it); `undefined` with none. */
+	get waiting(): ApplyWaiting | undefined {
+		return this.#waiting;
+	}
 
 	constructor(options: ApplyingOptions, own: Context) {
 		this.#options = options;
@@ -55,27 +72,54 @@ export class Applying {
 	 * comparison and the wait for its turn; once the rollout's first step started, its abort ends only this call's wait.
 	 */
 	async apply(requester: Context): Promise<ApplyResult> {
-		const { plugins, bases } = this.#options;
-		const comparison = await bases.compared(requester);
+		const { plugins, bases, onWaiting } = this.#options;
+		const waits = (on: string) => {
+			this.#waiting = { on, since: epochNow() };
+		};
+		// Told every minute while this apply runs; the process may end meanwhile: the timer keeps nothing alive.
+		const telling = setInterval(() => this.#waiting !== undefined && onWaiting(this.#waiting), TELL_MS);
+		telling.unref();
+		const done = () => {
+			clearInterval(telling);
+			this.#waiting = undefined;
+		};
+		waits("comparing the bases");
+		const comparison = await bases.compared(requester).catch((error: unknown) => {
+			done();
+			throw error;
+		});
 		const steps = this.#options.steps();
 		const run = rolloutContext(requester, this.#own);
 		const server: RolloutStep = {
 			...steps.server,
 			reload: (built, context) => {
 				run.started();
+				waits("rollout: server");
 				return this.#baseStep(steps.server, "server", built, context);
+			},
+		};
+		const workers: RolloutStep = {
+			...steps.workers,
+			reload: (built, context) => {
+				waits("rollout: workers");
+				return steps.workers.reload(built, context);
 			},
 		};
 		const web: RolloutStep = {
 			...steps.web,
-			reload: (built, context) => this.#baseStep(steps.web, "web", built, context),
+			reload: (built, context) => {
+				waits("rollout: web");
+				return this.#baseStep(steps.web, "web", built, context);
+			},
 		};
 		const recorded = (async () => {
 			try {
-				const applied = await plugins.apply([server, steps.workers, web], run.context);
+				waits("building");
+				const applied = await plugins.apply([server, workers, web], run.context);
 				return { ...applied, comparison, record: this.#record(applied, comparison) };
 			} finally {
 				run.release();
+				done();
 			}
 		})();
 		// A requester that stopped waiting leaves the apply's own outcome to nobody: it is recorded or built nothing.

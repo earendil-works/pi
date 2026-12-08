@@ -150,7 +150,9 @@ export type ServerError =
 	/** A base did not build (the page's) or scan (the server's, the workers'): not compared until it does. */
 	| { readonly kind: "base"; readonly base: ServerBase; readonly error: unknown }
 	/** The last apply's record could not be read at the start (taken as none) or written after an apply. */
-	| { readonly kind: "apply_record"; readonly error: unknown };
+	| { readonly kind: "apply_record"; readonly error: unknown }
+	/** An apply still in flight after another minute: what it waits on, since when. */
+	| { readonly kind: "apply_waiting"; readonly error: string };
 
 /** A running server. */
 export type RunningServer = {
@@ -174,7 +176,12 @@ export const SERVER_MODULE = import.meta.filename;
 /** Starts the server: resolves once its plugins are loaded and it listens; a failure closes what it opened. */
 export async function startServer(options: ServerOptions, context: Context): Promise<RunningServer> {
 	const dataDir = await openDataDir(options.dataDir);
-	const answering: Answering = { status: { kind: "starting" }, host: undefined, runner: undefined };
+	const answering: Answering = {
+		status: { kind: "starting" },
+		host: undefined,
+		runner: undefined,
+		applying: undefined,
+	};
 	const taken = await takeSocket(serverSocket(dataDir), context, (request) => answer(request, answering, context));
 	if (taken.kind === "held") throw new Error(`p4: another server runs on ${dataDir}`);
 	const closers: ((context: Context) => Promise<void> | void)[] = [() => taken.socket.release()];
@@ -355,9 +362,15 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				steps: () => ({ server: plugins.step("server", host), workers, web: web.step("web") }),
 				records,
 				failures,
+				onWaiting: ({ on, since }) =>
+					options.onError({
+						kind: "apply_waiting",
+						error: `an apply waits on ${on} since ${new Date(since).toISOString()}`,
+					}),
 			},
 			own.context,
 		);
+		answering.applying = applying;
 		let listening: ListenAddress | undefined;
 		const runtime: ServerRuntime = {
 			dataDir,
@@ -548,6 +561,8 @@ type Answering = {
 		| { readonly kind: "running"; readonly port: number; readonly version: string; readonly startedAt: EpochMs };
 	host: Host<P4Principal> | undefined;
 	runner: UsedRunner | undefined;
+	/** The apply path, once made: a status says what an apply in flight waits on. */
+	applying: Applying | undefined;
 };
 
 /** The server's answer to the command's `request` (`local-socket.ts`). */
@@ -560,7 +575,9 @@ async function answer(request: unknown, answering: Answering, context: Context):
 	// Asked at each status: `p4 stop` kills the workers by the pids it gets right before.
 	const status = async (): Promise<ServerStatus> => {
 		const own = { pid: process.pid, workers: (await answering.runner?.last(context))?.pids() ?? [] };
-		return answering.status.kind === "starting" ? { kind: "starting", ...own } : { ...answering.status, ...own };
+		return answering.status.kind === "starting"
+			? { kind: "starting", ...own }
+			: { ...answering.status, ...own, applying: answering.applying?.waiting ?? null };
 	};
 	if (kind === "status") return status();
 	if (kind !== "command" || typeof name !== "string") return { kind: "invalid" };

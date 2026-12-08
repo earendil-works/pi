@@ -3,7 +3,8 @@
 // outcomes as lines, the server's and the page's steps' reports taken as those hosts' complete failures (a worker's
 // never edited here; the same lists again publish nothing); a requester aborted before the rollout's first step builds
 // nothing and records nothing; one aborted during the rollout gets its abort while the rollout runs to its end under
-// the server's own context and is recorded; the server's close ends it.
+// the server's own context and is recorded; the server's close ends it; an apply in flight says what it waits on (a
+// rollout step), told every minute, and nothing once it ended.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
@@ -69,6 +70,7 @@ beforeEach(async () => {
 	records = await ApplyRecords.open(dataDir, (error) => assert.fail(String(error)));
 	failures = new PluginFailures();
 	own = withCancel(context);
+	told = [];
 });
 
 afterEach(async () => {
@@ -89,12 +91,37 @@ function applying(chord: ReturnType<typeof chordApply>, workers?: Promise<void>)
 			}),
 			records,
 			failures,
+			onWaiting: (waiting) => told.push(waiting.on),
 		},
 		own.context,
 	);
 }
 
+/** What the path told it waits on, each minute an apply went on. */
+let told: string[] = [];
+
 describe("the one apply path", () => {
+	it("says what an apply in flight waits on, now and every minute it goes on, and nothing once it ended", async (t) => {
+		t.mock.timers.enable({ apis: ["setInterval"] });
+		let release = () => {};
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const path = applying(chordApply(Promise.resolve()), held);
+		const applied = path.apply(context);
+		await eventually(
+			() => path.waiting?.on,
+			(on) => on === "rollout: workers",
+		);
+		t.mock.timers.tick(60_000);
+		assert.deepEqual(told, ["rollout: workers"]);
+		release();
+		await applied;
+		assert.equal(path.waiting, undefined);
+		t.mock.timers.tick(60_000);
+		assert.deepEqual(told, ["rollout: workers"]);
+	});
+
 	it("records each apply with the next number, its hosts' failures as lines, the base steps' reports as their hosts' failures", async () => {
 		failures.serverStarted({ failed: [{ plugin: "a", error: new Error("a: broken") }] });
 		const path = applying(chordApply(Promise.resolve()));
@@ -177,6 +204,7 @@ describe("the one apply path", () => {
 				}),
 				records,
 				failures,
+				onWaiting: () => {},
 			},
 			own.context,
 		);
@@ -200,6 +228,7 @@ describe("the one apply path", () => {
 				}),
 				records,
 				failures,
+				onWaiting: () => {},
 			},
 			own.context,
 		);

@@ -14,6 +14,7 @@ import { createPlugins } from "@earendil-works/chord/plugins";
 import type { PluginMarks } from "@earendil-works/p4/v1";
 import type { DiscoveryRows } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { BaseCodeChanges, codeOf } from "../src/base-code-changes.ts";
 import { ObservedPlugins } from "../src/observed-plugins.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
 import { recording } from "./observer.ts";
@@ -22,6 +23,8 @@ import { eventually } from "./until.ts";
 let root: string;
 let failures: PluginFailures;
 let plugins: ObservedPlugins;
+/** The code comparison `plugins` hashes base records with. */
+let code: BaseCodeChanges;
 
 beforeEach(async () => {
 	root = await realpath(await mkdtemp(join(tmpdir(), "p4-observed-")));
@@ -30,6 +33,7 @@ beforeEach(async () => {
 	// Keep the fixture writes before the watcher starts, including on sub-millisecond file systems.
 	await new Promise((resolve) => setTimeout(resolve, 20));
 	failures = new PluginFailures();
+	code = new BaseCodeChanges();
 	plugins = new ObservedPlugins(
 		createPlugins(
 			{
@@ -43,6 +47,7 @@ beforeEach(async () => {
 			context,
 		),
 		failures,
+		code,
 	);
 });
 
@@ -114,12 +119,17 @@ describe("the base code", () => {
 	let base: string;
 	let file: string;
 
-	/** Records `file` as a base read it now (its bytes' hash). */
+	/** Records `file` as a base read it now (its bytes' hash), and waits until its code is hashed too. */
 	const record = async () => {
 		const hash = createHash("sha256")
 			.update(await readFile(file))
 			.digest("hex");
+		const before = code.records;
 		await plugins.watchBase(new Map([[file, hash]]));
+		await eventually(
+			() => code.records,
+			(records) => records > before,
+		);
 	};
 
 	beforeEach(async () => {
@@ -197,7 +207,59 @@ describe("the base code", () => {
 			.update(await readFile(file))
 			.digest("hex");
 		await writeFile(file, `// Only a comment.\n${await readFile(file, "utf8")}`);
+		const before = code.records;
 		await plugins.watchBase(new Map([[file, hash]]));
+		await eventually(
+			() => code.records,
+			(records) => records > before,
+		);
 		assert.deepEqual(await plugins.changedBase(context), [file]);
+	});
+
+	it("answers an apply while a record's code is still hashed, and drops the file from the marks once it is", async () => {
+		// The hash of every file held until the test lets it go; `asked` once the record read the file and asks for it.
+		let release = () => {};
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let ask = () => {};
+		const asked = new Promise<void>((resolve) => {
+			ask = resolve;
+		});
+		const hold = new ObservedPlugins(
+			createPlugins(
+				{
+					roots: [{ path: root, required: false }],
+					kinds: { server: { platform: "node", hostPackages: [] } },
+					onError: () => {},
+				},
+				context,
+			),
+			new PluginFailures(),
+			new BaseCodeChanges({
+				codeOf: async (path, bytes) => {
+					ask();
+					await held;
+					return codeOf(path, bytes);
+				},
+			}),
+		);
+		const hash = createHash("sha256")
+			.update(await readFile(file))
+			.digest("hex");
+		await hold.watchBase(new Map([[file, hash]]));
+		const observer = recording<PluginMarks>();
+		const attached = await hold.marks(observer, context);
+		await asked;
+		await writeFile(file, `// A comment only.\n${await readFile(file, "utf8")}`);
+		// Chord names the file; its code isn't hashed yet: the apply answers at once, the file in its list.
+		assert.deepEqual((await hold.apply([], context)).restartNeeded, [file]);
+		release();
+		await eventually(
+			() => observer.values.at(-1)?.base,
+			(named) => named !== undefined && named.length === 0,
+		);
+		attached?.detach();
+		hold.close();
 	});
 });

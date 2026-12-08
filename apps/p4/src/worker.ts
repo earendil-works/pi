@@ -4,7 +4,7 @@
 // host, serves `WorkerRuntime` (with the worker's one image processor and code mode's thread entry) and `WorkerBusy`,
 // loads the shipped plugins, says `ready` with what it runs and applies reloads, each answered with what it runs then
 // (`PluginRuntime.runs`). It stops on `WorkerRuntime.close` (saying `closed` first: a clean exit) or after
-// `WorkerRuntime.end`'s step (an ending worker takes no reload), `shutdown`, a disconnect or a signal: it closes its
+// `WorkerRuntime.end`'s step (an ending worker takes no reload: it answers `ending` at once), `shutdown`, a disconnect or a signal: it closes its
 // host, then its store (which settles the queued commits), and exits 0, non-zero when a close failed or did not finish
 // in 3 s. Control messages travel beside the link's frames on the same IPC channel (`api/v1/control.ts`).
 
@@ -110,8 +110,12 @@ function runWorker(): void {
 	};
 	// The runner sends a reload only once the previous one was answered, and the plugin runtime queues a host's reloads.
 	const reload = async (scripts: readonly PluginScript[]): Promise<void> => {
-		// An ending worker takes no reload: its session's next worker runs the new code.
-		if (started === undefined || stopping || started.ending) return;
+		if (started === undefined) return;
+		// An ending worker takes no reload: it says so at once (its session's next worker runs the new code).
+		if (stopping || started.ending) {
+			void sent({ kind: "ending" });
+			return;
+		}
 		try {
 			const report = await runtime.reload(started.host, scripts, context);
 			void sent({ kind: "reloaded", report: crossedReport(report), runs: runtime.runs(started.host) });

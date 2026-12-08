@@ -1125,7 +1125,7 @@ describe("the local runner with the real worker", () => {
 		assert.ok(Date.now() - began >= FORCED_EXIT_MS - 100);
 		assert.deepEqual(t.runner.state()[A], { status: "failed", reason: "exited (code 1)" });
 	});
-	it("an ending worker takes no reload while its end's step runs, then stops: a rollout finds it stopped", async () => {
+	it("an ending worker takes no reload while its end's step runs, answering at once: a rollout finds it stopped", async () => {
 		const ending = only(await workerScripts(WORKERS, context), "ending");
 		t.scripts = async () => ending;
 		await t.runner.start(Session({ session: A }), context);
@@ -1134,15 +1134,18 @@ describe("the local runner with the real worker", () => {
 		assert.deepEqual(await worker.next(), { event: "started", scripts: "" });
 		worker.say("end");
 		assert.deepEqual(await worker.next(), { event: "ending", scripts: "" });
-		// A changed set while it ends (the gated plugin added): the reload reaches the process, which answers none, and
-		// the rollout settles with its exit.
+		// A changed set while it ends (the gated plugin added): the reload reaches the process, which answers that it ends
+		// at once, its end's step still running, so the rollout finds it stopped without waiting for its exit.
 		const gated = only(await workerScripts(WORKERS, context), "gated");
 		t.scripts = async () => [...ending, ...gated];
 		const shipping = rollout(t);
 		assert.deepEqual(await worker.next(), { event: "reload", scripts: "" });
-		worker.say("go");
 		assert.deepEqual(await shipping, [{ kind: "stopped", host: "a" }]);
-		assert.deepEqual(t.runner.state(), {}, "a clean exit");
+		worker.say("go");
+		await eventually(
+			() => t.runner.state(),
+			(state) => Object.keys(state).length === 0,
+		);
 		assert.equal(await storeClosed(t), true, "its store was closed");
 	});
 

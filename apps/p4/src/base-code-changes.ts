@@ -1,19 +1,22 @@
 // What a restart would change of the base code (target §2): Chord names the base files whose bytes differ from what a
 // running base read; a file whose code is the same (only comments, whitespace or types changed) changes nothing a
 // restart would load, so p4 leaves it out of "restart needed" (the marks, an apply's `restartNeeded`, `changedBase`).
-// A file's code is its bytes as esbuild transforms them for its loader with whitespace minified and comments dropped
-// (`codeOf`; module syntax kept verbatim: an `import` that turns into `import type` is a code change). Each record a
-// base adds (`record`) is hashed so from the bytes it read: the file is read again and its code hashed when the bytes
+// A file's code is its bytes as esbuild builds them for its loader with whitespace minified and comments dropped
+// (`codeOf`; module syntax kept verbatim: an `import` that turns into `import type` is a code change), through Chord's
+// counted `esbuildBuild` (its stdin): the process's one esbuild service stops only while no counted build runs, so it
+// is never stopped under a hash (a direct call left one pending for good when the idle stop landed on it). Each record
+// a base adds (`record`) is hashed so from the bytes it read: the file is read again and its code hashed when the bytes
 // are still the ones the record names; a file edited since (or gone, or a page base that never built) has no code to
-// compare and stays changed until a restart. The comparison (`changed`) reads each named file now; the code of the
-// bytes last seen at a path is kept, so a list that names the same unchanged bytes again transforms nothing. Nothing
-// under `node_modules` is base code (Chord never names it).
+// compare and stays changed until a restart. The comparison (`changed`) never waits for a record: a named file whose
+// records aren't all hashed yet counts as changed (the marks compare again once they are, `onRecorded`). It reads each
+// named file now; the code of the bytes last seen at a path is kept, so a list that names the same unchanged bytes
+// again builds nothing. Nothing under `node_modules` is base code (Chord never names it).
 
 import { createHash } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
 import { extname, sep } from "node:path";
-import type { BaseInputs } from "@earendil-works/chord/plugins";
-import { type Loader, transform } from "esbuild";
+import { type BaseInputs, esbuildBuild } from "@earendil-works/chord/plugins";
+import type { Loader } from "esbuild";
 
 /** A file's bytes' hash and its code's hash. */
 type Hashed = { readonly bytes: string; readonly code: string };
@@ -27,33 +30,51 @@ export class BaseCodeChanges {
 	readonly #recorded = new Map<string, Map<string, string | undefined>>();
 	/** The bytes last compared at each named path and their code. */
 	readonly #seen = new Map<string, Hashed>();
-	/** The records being hashed: `changed` waits for them. */
-	readonly #recording = new Set<Promise<void>>();
+	/** The paths of the records still being hashed (each record's own set): such a path counts as changed. */
+	readonly #pending = new Set<ReadonlySet<string>>();
 	/** Counts the records hashed: a list named again compares again once one was added. */
 	#records = 0;
+	/** How the code of some bytes is hashed: `codeOf` (a test's own while it holds a record open). */
+	readonly #codeOf: (path: string, bytes: Buffer) => Promise<string>;
+
+	constructor(options: { readonly codeOf?: (path: string, bytes: Buffer) => Promise<string> } = {}) {
+		this.#codeOf = options.codeOf ?? codeOf;
+	}
 
 	/** How many records were hashed (a comparison made before a later one is made again). */
 	get records(): number {
 		return this.#records;
 	}
 
-	/** Hashes the code of base record `inputs` (each file's bytes' hash, by path) while its files are those bytes. */
-	record(inputs: BaseInputs): Promise<void> {
-		const recording = this.#record(inputs).finally(() => {
-			this.#recording.delete(recording);
+	/**
+	 * Hashes the code of base record `inputs` (each file's bytes' hash, by path) while its files are those bytes, then
+	 * calls `onRecorded` (the marks compare again). Its files count as changed until it is done, which the answer tells
+	 * (nothing waits for it but a test).
+	 */
+	record(inputs: BaseInputs, onRecorded: () => void): Promise<void> {
+		const paths = new Set(inputs.keys());
+		this.#pending.add(paths);
+		return this.#record(inputs).finally(() => {
+			this.#pending.delete(paths);
 			this.#records++;
+			onRecorded();
 		});
-		this.#recording.add(recording);
-		return recording;
 	}
 
-	/** `named` (Chord's changed base files, real paths) without the files whose code is what every record read. */
+	/**
+	 * `named` (Chord's changed base files, real paths) without the files whose code is what every record read; never
+	 * waits for a record: a file a record still hashes stays.
+	 */
 	async changed(named: readonly string[]): Promise<string[]> {
-		if (named.length === 0) return [];
-		await Promise.all(this.#recording);
 		const changed: string[] = [];
-		for (const path of named) if (await this.#codeChanged(path)) changed.push(path);
+		for (const path of named) if (this.#hashing(path) || (await this.#codeChanged(path))) changed.push(path);
 		return changed;
+	}
+
+	/** Whether a record still being hashed names `path` (by the paths the record gives, as Chord names them). */
+	#hashing(path: string): boolean {
+		for (const paths of this.#pending) if (paths.has(path)) return true;
+		return false;
 	}
 
 	async #record(inputs: BaseInputs): Promise<void> {
@@ -86,7 +107,7 @@ export class BaseCodeChanges {
 		const hash = bytesHash(bytes);
 		const seen = this.#seen.get(path);
 		if (seen?.bytes === hash) return seen.code;
-		const code = await codeOf(path, bytes);
+		const code = await this.#codeOf(path, bytes);
 		this.#seen.set(path, { bytes: hash, code });
 		return code;
 	}
@@ -107,20 +128,23 @@ const LOADERS: Readonly<Record<string, Loader>> = {
 };
 
 /**
- * The hash of `bytes`' code at `path`: esbuild's transform for its loader, whitespace minified and comments dropped,
- * module syntax kept as written; a file it can't transform (a save mid-edit) or of no loader is its bytes.
+ * The hash of `bytes`' code at `path`: esbuild's build of it alone for its loader (Chord's counted `esbuildBuild`, its
+ * stdin, no bundling, nothing written), whitespace minified and comments dropped, module syntax kept as written; a file
+ * it can't build (a save mid-edit) or of no loader is its bytes.
  */
 export async function codeOf(path: string, bytes: Buffer): Promise<string> {
 	const loader = LOADERS[extname(path)];
 	if (loader === undefined) return `bytes:${bytesHash(bytes)}`;
 	try {
-		const { code } = await transform(bytes, {
-			loader,
+		const built = await esbuildBuild({
+			stdin: { contents: bytes.toString("utf8"), loader, sourcefile: path },
+			write: false,
+			logLevel: "silent",
 			minifyWhitespace: true,
 			legalComments: "none",
 			tsconfigRaw: { compilerOptions: { verbatimModuleSyntax: true } },
 		});
-		return `code:${createHash("sha256").update(code).digest("hex")}`;
+		return `code:${createHash("sha256").update(built.outputFiles[0]!.contents).digest("hex")}`;
 	} catch {
 		return `bytes:${bytesHash(bytes)}`;
 	}

@@ -71,7 +71,7 @@ type WorkerRuns =
  * answers, or one queued after it).
  */
 type ReloadReply =
-	| Extract<FromWorker, { readonly kind: "reloaded" | "reload_failed" }>
+	| Extract<FromWorker, { readonly kind: "reloaded" | "reload_failed" | "ending" }>
 	| { readonly kind: "unsent"; readonly error: Error }
 	| { readonly kind: "exited" };
 
@@ -303,6 +303,8 @@ export class WorkerProcess {
 				return { kind: "failed", host, error: uncrossed(reply.error) };
 			case "unsent":
 				return { kind: "failed", host, error: reply.error };
+			case "ending":
+				return { kind: "stopped", host };
 			case "exited":
 				return this.#exit?.kind === "crash"
 					? {
@@ -349,6 +351,10 @@ export class WorkerProcess {
 				return;
 			case "reload_failed":
 				this.#runs = { kind: "said", runs: message.runs };
+				this.#reloaded?.(message);
+				return;
+			case "ending":
+				// It takes no reload while it ends: the rollout goes on, its session's next worker runs the new code.
 				this.#reloaded?.(message);
 		}
 	}
