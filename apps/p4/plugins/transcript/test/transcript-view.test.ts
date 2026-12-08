@@ -31,6 +31,7 @@ import {
 	COUNT_MEASURES,
 	COUNT_RENDERS,
 	frames,
+	leaveTheEnd,
 	loadAll,
 	NO_OVERFLOW_ANCHOR,
 	rest,
@@ -893,6 +894,46 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					const settled = (await scrolled(w.page.browser)).rows.map((row) => row.key).join();
 					await frames(w.page.browser, 2);
 					assert.equal((await scrolled(w.page.browser)).rows.map((row) => row.key).join(), settled);
+					if (id !== undefined)
+						await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: id });
+				});
+			}
+
+			// Mario, on the live site: scrolling up to the top stopped the view with React's "Maximum update depth
+			// exceeded". An answer far taller than its estimate (many short paragraphs) came into the range above the
+			// viewport: the browser's anchor moved the scroll position by the difference, so the range placed against the
+			// estimate dropped the row, whose leaving moved the position back, and so on within one commit. A row is
+			// measured in the commit that draws it.
+			for (const anchoring of ["the browser's", "by hand (Safari)"]) {
+				it(`scrolling up past a row far taller than its estimate draws each step and reaches the top (${anchoring})`, async () => {
+					const id =
+						anchoring === "the browser's" ? undefined : await beforeLoad(w.page.browser, NO_OVERFLOW_ANCHOR);
+					const tall = await w.session(`Tall answer, ${anchoring}`);
+					await w.writer(tall, async (probe) => {
+						await probe.seed({ from: w.reader, count: 10 }, context);
+						const paragraphs = Array.from({ length: 300 }, (_, i) => `Line ${i}.`).join("\n\n");
+						await probe.stream({ text: paragraphs, deltas: 1 }, context);
+						await probe.seed({ from: w.reader, count: 60 }, context);
+					});
+					await w.show(tall);
+					await settled(w);
+					await leaveTheEnd(w.page.browser);
+					// Up 300 px a step; 120 steps cover this content, the tall answer's height included.
+					let tallDrawn = false;
+					let at = await scrolled(w.page.browser);
+					for (let step = 0; step < 120 && at.top > 0; step++) {
+						await read(w, `document.querySelector("[data-transcript-scroller]").scrollTop -= 300`);
+						await frames(w.page.browser);
+						at = await scrolled(w.page.browser);
+						assert.ok(
+							at.rows.some((row) => row.top < at.client && row.top + row.height > 0),
+							`a row drawn in the viewport at ${at.top}`,
+						);
+						tallDrawn ||= await read<boolean>(w, `document.body.textContent.includes("Line 299.")`);
+					}
+					assert.equal(at.top, 0, "the top reached");
+					assert.ok(tallDrawn, "the tall answer drawn on the way");
+					assert.deepEqual(w.page.browser.errors, []);
 					if (id !== undefined)
 						await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: id });
 				});

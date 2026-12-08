@@ -1,9 +1,9 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the transcript's rules (ERNDL-1267): the rows' identity
 // cache, the live slices notified per key once per frame, the open block's lex, the DOM bound, anchoring by hand, the
-// kept heights' bound, a row leaving the DOM unobserved, following only the reader's input, the end holding only
-// measured room, and rows memoized; who sent a message (ERNDL-1485); the session view's composer only with Send; a
-// side entry's route of one type from the entry to its host, parsed by its own shape. `AgentConversation`'s rules
-// (images as references, who sends) are the sessions plugin's.
+// kept heights' bound, a row measured as it is drawn, a row leaving the DOM unobserved, following only the reader's
+// input, the end holding only measured room, and rows memoized; who sent a message (ERNDL-1485); the session view's
+// composer only with Send; a side entry's route of one type from the entry to its host, parsed by its own shape.
+// `AgentConversation`'s rules (images as references, who sends) are the sessions plugin's.
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/transcript/test/mutations.ts
 
@@ -69,9 +69,17 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a row leaving the DOM is no longer observed (no height of 0)",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "return () => observer?.unobserve(element);",
-		replace: "return () => {};",
+		find: "\t\t\t\tentered.delete(element);\n\t\t\t\tobserver?.unobserve(element);\n",
+		replace: "\t\t\t\tentered.delete(element);\n",
 		tests: PAGE,
+	},
+	{
+		rule: "a row is measured in the commit that draws it, before the rows are placed again",
+		file: `${T}/list/virtual-list.tsx`,
+		find: "for (const row of s.entered) if (take(row, row.getBoundingClientRect().height)) changed = true;",
+		replace: "",
+		tests: PAGE,
+		fails: "the top reached",
 	},
 	{
 		rule: "only the reader's own input stops following the end",

@@ -1,13 +1,16 @@
 // The transcript's virtual list: only the rows overlapping the viewport and 1.5 viewports each way are in the DOM,
-// between two spacers; the rest are heights in the `Layout`, measured by one `ResizeObserver` once drawn (kept per
-// conversation) or estimated. Scroll positions count from the top, so content arriving below the reader needs no
-// correction. At the end the list follows the end as rows grow; scrolling away stops following, and "Jump to latest"
-// brings it back. While the agent writes, the end holds its measured room (a row replaced by a shorter one leaves room
-// the next content fills; an estimate never holds room). Content changing above the reader keeps the first visible row
-// in place: the browser's `overflow-anchor` where it has it (the spacers are never anchors), else by hand (Safari):
-// held as a transform of the rows while a finger is down or a fling runs, written to `scrollTop` at rest. A range
-// change that would drop exactly the rows the last one added keeps them (no oscillation at an edge). A hidden list (a
-// phone pane not shown) measures nothing.
+// between two spacers; the rest are heights in the `Layout`, measured once drawn (kept per conversation) or estimated.
+// A row is measured in the commit that draws it, before the rows are placed again: drawn above the viewport, its
+// height's difference from its estimate moves the scroll position (the browser's anchor), and a place read against the
+// estimate would draw another range without it, whose change moves the position back, and so on within the commit.
+// One `ResizeObserver` measures the drawn rows' changes after that. Scroll positions count from the top, so content
+// arriving below the reader needs no correction. At the end the list follows the end as rows grow; scrolling away stops
+// following, and "Jump to latest" brings it back. While the agent writes, the end holds its measured room (a row
+// replaced by a shorter one leaves room the next content fills; an estimate never holds room). Content changing above
+// the reader keeps the first visible row in place: the browser's `overflow-anchor` where it has it (the spacers are
+// never anchors), else by hand (Safari): held as a transform of the rows while a finger is down or a fling runs,
+// written to `scrollTop` at rest. A range change that would drop exactly the rows the last one added keeps them (no
+// oscillation at an edge). A hidden list (a phone pane not shown) measures nothing.
 
 import { Button } from "@earendil-works/elanor-react";
 import { ArrowDownwardIcon } from "@earendil-works/p4/v1/web";
@@ -68,6 +71,8 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		hidden: false,
 		frame: 0,
 		programmatic: -1,
+		/** The rows that entered the DOM since the last layout effect: it measures them. */
+		entered: new Set<HTMLElement>(),
 	});
 	const latest = useRef(props);
 	latest.current = props;
@@ -122,11 +127,32 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		}
 	}, []);
 
-	// After every layout: follow the end, or keep the first visible row where the rows above changed.
+	/** Row `row` is `height` high: kept, and in the layout; whether its height there changed. */
+	const take = useCallback((row: HTMLElement, height: number) => {
+		const current = layoutRef.current;
+		const { rows: shown, heights: kept, measured } = latest.current;
+		const key = row.dataset.rowKey!;
+		const index = current.indexOf(key);
+		if (index === undefined) return false;
+		kept.set(key, height);
+		if (!current.setHeight(index, height)) return false;
+		measured(shown[index]!, height);
+		return true;
+	}, []);
+
+	// After every layout: measure the rows that entered the DOM (a hidden list measures nothing, its rows read 0), and
+	// draw again if that changed the layout (the end's held room counts from its total); then follow the end, or keep
+	// the first visible row where the rows above changed; then place the rows.
 	useLayoutEffect(() => {
 		const s = state.current;
 		const element = scroller.current;
 		if (element === null) return;
+		let changed = false;
+		if (element.clientHeight > 0) {
+			for (const row of s.entered) if (take(row, row.getBoundingClientRect().height)) changed = true;
+		}
+		s.entered.clear();
+		if (changed) redraw((n) => n + 1);
 		if (s.following) pin();
 		else if (byHand && s.anchor !== undefined) {
 			const index = layout.indexOf(s.anchor.key);
@@ -176,8 +202,6 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 			}
 			// Hidden, the rows report a size of 0: nothing is measured (nor drawn anew) until the list shows again.
 			if (hidden) return;
-			const current = layoutRef.current;
-			const { rows: shown, heights: kept, measured } = latest.current;
 			let changed = false;
 			for (const entry of entries) {
 				const row = entry.target as HTMLElement;
@@ -189,30 +213,28 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 					changed = true;
 					continue;
 				}
-				const key = row.dataset.rowKey!;
-				const index = current.indexOf(key);
-				if (index === undefined) continue;
-				const height = entry.borderBoxSize[0]?.blockSize ?? row.offsetHeight;
-				kept.set(key, height);
-				if (current.setHeight(index, height)) {
-					measured(shown[index]!, height);
-					changed = true;
-				}
+				if (take(row, entry.borderBoxSize[0]?.blockSize ?? row.offsetHeight)) changed = true;
 			}
 			// While the agent writes, the end keeps the most room the rows had, as measured: an estimate never counts (a
 			// new row's estimate held would stay as empty room below it once it measured shorter).
-			if (latest.current.holding) s.held = Math.max(s.held, current.total);
+			if (latest.current.holding) s.held = Math.max(s.held, layoutRef.current.total);
 			if (changed) redraw((n) => n + 1);
 		});
 		return observing;
-	}, [pin]);
+	}, [pin, take]);
 	useEffect(() => () => observer?.disconnect(), [observer]);
 
-	// A row leaving the DOM is no longer observed (an observed element that left reports a size of 0).
+	// A row entering the DOM is measured by the commit's layout effect, then observed; one leaving it is no longer
+	// observed (an observed element that left reports a size of 0).
 	const observeRow = useCallback(
 		(element: HTMLDivElement) => {
+			const { entered } = state.current;
+			entered.add(element);
 			observer?.observe(element);
-			return () => observer?.unobserve(element);
+			return () => {
+				entered.delete(element);
+				observer?.unobserve(element);
+			};
 		},
 		[observer],
 	);
