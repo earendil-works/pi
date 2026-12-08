@@ -6,7 +6,6 @@ import {
 	type TelemetryContext,
 	type TelemetrySpan,
 } from "@earendil-works/pi-telemetry";
-import { BUILTIN_ENTRY_KINDS } from "../entries.ts";
 import { ConversationBusy, ConversationIdle, ReadAfterWrite } from "../errors.ts";
 import type { ObservedCommit, SessionImpl } from "../session/session.ts";
 import { isSettled } from "../signals.ts";
@@ -197,15 +196,13 @@ class SubmissionHandle implements Submission {
 }
 
 /**
- * Reject an input entry an untyped caller got wrong: its kind must be a non-empty string and none of Durable's own
- * entry kinds (`BUILTIN_ENTRY_KINDS`). Other `pi.` kinds are pi core's, the app's built-ins among them.
+ * Reject an input entry an untyped caller got wrong: its kind must be a non-empty string. `pi.` kinds are pi core's by
+ * convention (spec section 12, "Reserved `pi.` names"), not checked.
  */
 function checkInputEntry(entry: InputEntry): void {
 	const { kind } = entry;
-	if (typeof kind !== "string" || kind.length === 0 || BUILTIN_ENTRY_KINDS.has(kind)) {
-		throw new TypeError(
-			`An input entry's kind must be a non-empty string and none of Durable's own entry kinds, got ${String(kind)}`,
-		);
+	if (typeof kind !== "string" || kind.length === 0) {
+		throw new TypeError(`An input entry's kind must be a non-empty string, got ${String(kind)}`);
 	}
 }
 

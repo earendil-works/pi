@@ -32,8 +32,3 @@ export const ResetEntry = defineEntry("pi.reset");
  * compaction tasks, directly or through a write submission.
  */
 export const CompactionEntry = defineEntry<{ reason: CompactionReason }>("pi.compaction");
-
-/** Durable's own entry kinds: what an input entry may not be placed as (`checkInputEntry`). */
-export const BUILTIN_ENTRY_KINDS: ReadonlySet<string> = new Set(
-	[UserEntry, AssistantEntry, SystemEntry, ToolResultEntry, ResetEntry, CompactionEntry].map((entry) => entry.kind),
-);

@@ -9,7 +9,7 @@
 
 ### Changed
 
-- `pi.` names belong to pi core, the Harness's built-ins and the app built on Durable, instead of the Harness alone. An input entry's kind is refused only when it is one of Durable's own entry kinds (`pi.user`, `pi.assistant`, `pi.system`, `pi.tool-result`, `pi.reset`, `pi.compaction`), not for any `pi.` prefix, and a hook is refused only a built-in task (`pi.generation`, `pi.tool`, `pi.compaction`), so an app's own `pi.<plugin>.<name>` entry kinds and tasks work
+- `pi.` names are reserved for pi core (the Harness's built-ins and the pi app built on Durable) by convention only: an input entry's kind may start with `pi.`, and a hook is refused only the built-in tasks (`pi.generation`, `pi.tool`, `pi.compaction`) instead of every `pi.` task name
 - `docs["pi.live"].generation.retry` and a compaction status's `retry` carry `from`, when the backoff was scheduled, beside `at`, when it is due, so a client that joins during a backoff can show how much of it has passed ([ERNDL-1581](https://linear.app/earendil/issue/ERNDL-1581)). `pi.live` is version 4: a backoff stored by an earlier version gets `from` set to its `at`
 - The `codemode` section starts with what the tools the model is offered resolve to in scripts when that is not their text (`` `tools.bash()` to `{ output, exitCode, ... }` ``), which their declarations do not say; without it, models guessed the shape and spent a script finding out
 - Code mode scripts that write a tool's name in another case or punctuation (`tools.Bash`) call the one tool it names
