@@ -1,6 +1,6 @@
 // The picker as the components show it (Share's Add people, a group's Add member): the one search field (`SearchField`,
 // bounded by the query's wire bound, so a paste never makes a call the host refuses), then the rows on the rows' grid
-// (`ChoiceRow`: the party's icon and name, ✓ on the one picked), a failed list's reason. Persons and groups come whole
+// (`ChoiceRow`: the party's mark and name, ✓ on the one picked), a failed list's reason. Persons and groups come whole
 // and are filtered on the page as typed (the server's word rule, `matchesWords`), sorted by name: no request per
 // keystroke. The sessions' agents are read a page at a time (`useAgentsPicker`), the query debounced, More while pages
 // follow.
@@ -27,7 +27,7 @@ import { ActionError } from "./action-error.tsx";
 import { useDebounced } from "./debounced.ts";
 import type { MoreRows } from "./folded-rows.tsx";
 import { page } from "./page-messages.ts";
-import { partyIcon, usePartyLabel } from "./party-label.ts";
+import { usePartyLabel, usePartyMark } from "./party-label.ts";
 
 /**
  * The persons and groups (`people`) or the sessions' agents (`agents`) offered in `workspace`, searched;
@@ -54,14 +54,13 @@ export function PartyPicker({
 	const [query, setQuery] = useState("");
 	const partyLabel = usePartyLabel();
 	const render = (row: PickerRow) => (
-		<ChoiceRow
-			data={{ "data-things-pick": row.partyKey }}
+		<PartyChoice
 			disabled={disabled}
-			end={row.partyKey === picked ? <CheckIcon /> : undefined}
-			Icon={partyIcon(row.party)}
 			key={row.partyKey}
 			name={partyLabel(row.party, row.name)}
-			onChoose={() => onPick(row)}
+			onPick={onPick}
+			picked={row.partyKey === picked}
+			row={row}
 		/>
 	);
 	return (
@@ -73,6 +72,32 @@ export function PartyPicker({
 				<WholeRows parties={parties} query={query} render={render} workspace={workspace} />
 			)}
 		</Stack>
+	);
+}
+
+/** One party as a choice: its mark and name, ✓ when picked. */
+function PartyChoice({
+	row,
+	name,
+	picked,
+	disabled,
+	onPick,
+}: {
+	readonly row: PickerRow;
+	readonly name: string;
+	readonly picked: boolean;
+	readonly disabled: boolean;
+	readonly onPick: (row: PickerRow) => void;
+}) {
+	return (
+		<ChoiceRow
+			data={{ "data-things-pick": row.partyKey }}
+			disabled={disabled}
+			end={picked ? <CheckIcon /> : undefined}
+			Icon={usePartyMark(row.party, name)}
+			name={name}
+			onChoose={() => onPick(row)}
+		/>
 	);
 }
 

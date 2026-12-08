@@ -14,7 +14,6 @@ import {
 	CheckRow,
 	GroupIcon,
 	LinkIcon,
-	PersonIcon,
 	RowHeading,
 	RowList,
 	RowNote,
@@ -27,6 +26,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import styles from "./link-rows.module.css";
 import { page, RUNG_WORD } from "./page-messages.ts";
+import { PersonRow } from "./person-row.tsx";
 import { ConfirmSheet } from "./row-sheet.tsx";
 import type { ShareTicks } from "./share-ticks.ts";
 import { useSetterText } from "./share-why.tsx";
@@ -182,14 +182,14 @@ export function LinkSheet({
 							<RowHeading>{t("linkCame")}</RowHeading>
 							<RowList data={{ "data-things-link-people": String(shown.people.length) }}>
 								{shown.people.map(({ person, name: named, opens }) => (
-									<ValueRow
+									<PersonRow
 										data={{ "data-things-link-person": person }}
-										Icon={PersonIcon}
 										key={person}
-										label={named}
+										name={named}
 										onChoose={
 											opens ? () => host.openTarget({ kind: "person", workspace, person }) : undefined
 										}
+										person={person}
 									/>
 								))}
 							</RowList>

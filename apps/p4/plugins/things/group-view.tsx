@@ -32,7 +32,6 @@ import {
 	useViewHost,
 	useWatch,
 	useWorkspace,
-	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { ActionError } from "./action-error.tsx";
@@ -42,6 +41,7 @@ import { Group, type GroupMember } from "./group.ts";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { PartyPicker } from "./party-picker.tsx";
 import { type Joined, joinedBy, type PeopleTexts, useManagingWorkspace, usePeopleTexts } from "./people-lines.ts";
+import { PersonRow } from "./person-row.tsx";
 import { RUNGS } from "./rungs.ts";
 import { useThingHold } from "./thing-page.ts";
 import styles from "./thing-settings.module.css";
@@ -125,12 +125,12 @@ function Members({
 			<RowHeading>{t("members")}</RowHeading>
 			<RowList data={{ "data-things-members": "" }}>
 				{joined.map((each) => (
-					<ValueRow
+					<PersonRow
 						data={{ "data-things-member": each.row.person }}
-						Icon={PersonIcon}
 						key={each.row.person}
-						label={each.row.name}
+						name={each.row.name}
 						onChoose={() => setOpen(each.row.person)}
+						person={each.row.person}
 						value={texts.sources(each.sources)}
 					/>
 				))}

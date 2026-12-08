@@ -43,7 +43,7 @@ import { useFromText } from "./from-label.tsx";
 import { LinkRows } from "./link-rows.tsx";
 import { MakeGroup } from "./make-group.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
-import { partyIcon, usePartyLabel } from "./party-label.ts";
+import { partyIcon, usePartyLabel, usePartyMark } from "./party-label.ts";
 import { PrivateSwitch } from "./private-switch.tsx";
 
 import { RUNGS } from "./rungs.ts";
@@ -252,11 +252,12 @@ function PartyRow({
 	readonly onOpen: () => void;
 }) {
 	const label = usePartyLabel();
+	const name = label(row.party, row.name);
 	return (
 		<ValueRow
 			data={{ "data-things-share-row": row.partyKey }}
-			Icon={partyIcon(row.party)}
-			label={label(row.party, row.name)}
+			Icon={usePartyMark(row.party, name)}
+			label={name}
 			onChoose={onOpen}
 			value={<RoleLine roles={roles} row={row} />}
 		/>
