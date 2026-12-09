@@ -10,6 +10,7 @@ import { describe, it, type TestContext } from "node:test";
 import {
 	type Context,
 	BACKGROUND_CONTEXT as context,
+	NotesKind,
 	type Provider,
 	type Reference,
 	type ThingId,
@@ -25,7 +26,7 @@ import { type ProvidersServer, providersServer, storedProvider } from "../../pro
 import { SecretRecordWrites } from "../../things/secret-records.ts";
 import { FileVaultKind } from "../contract.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
-import { FileVaultCustodian, fileVaultKeyPath, provisionFileVaultKey } from "../file-vault.ts";
+import { FileVaults, fileVaultKeyPath, provisionFileVaultKey } from "../file-vault.ts";
 import { secretsPlugin } from "../plugin.ts";
 import { creationLock, VaultMigration } from "../vault-migration.ts";
 import type { RegisteredVault, VaultSelection } from "../vault-selection.ts";
@@ -40,7 +41,7 @@ async function storesOf(server: ProvidersServer) {
 	const vault = (await server.host.get(OneThing, { kind: FileVaultKind.name }, context)).thing.value;
 	assert.ok(vault);
 	const dataDir = dirname(server.w.path);
-	return { secrets, things, values, migration, vault, dataDir, files: new FileVaultCustodian(() => dataDir) };
+	return { secrets, things, values, migration, vault, dataDir, files: new FileVaults(() => dataDir) };
 }
 
 type Stores = Awaited<ReturnType<typeof storesOf>>;
@@ -65,7 +66,7 @@ async function prepareVault(
 	ctx: Context = context,
 ) {
 	const { person } = await server.things.machineOwner({}, context);
-	return migration.prepare({ person }, ctx);
+	return migration.prepare({ kind: FileVaultKind.name, person, name: "Secondary key vault", input: {} }, ctx);
 }
 
 async function readSaved({ secrets }: Stores, thing: ThingId, token: string) {
@@ -112,7 +113,7 @@ function assertMoving(state: VaultSelection) {
 }
 
 describe("the private file migration", () => {
-	it("adds an ordinary vault Thing without changing the built-in vault or using its key during preparation", async () => {
+	it("uses a second vault of the same kind without consulting the source key during preparation", async () => {
 		const server = await providersServer();
 		try {
 			const stores = await storesOf(server);
@@ -149,29 +150,49 @@ describe("the private file migration", () => {
 		}
 	});
 
-	it("refuses to provision a target that is not a vault Thing", async () => {
+	it("refuses to provision a missing or non-vault Thing", async () => {
 		const server = await providersServer();
 		try {
 			const stores = await storesOf(server);
 			const thing = await server.thing();
-			await stores.values.advance({ kind: "prepare", vault: thing }, context);
-			await assert.rejects(prepareVault(server, stores.migration));
-			await assert.rejects(stat(fileVaultKeyPath(stores.dataDir, thing)), { code: "ENOENT" });
-			await stores.migration.cancel({}, context);
+			const { person } = await server.things.machineOwner({}, context);
+			await assert.rejects(
+				stores.migration.prepare({ kind: NotesKind.name, person, name: "Not a vault", input: {} }, context),
+				{ code: "pi.secrets.vault-failed" },
+			);
+			assert.ok(!server.w.rows("things").some((row) => row.name === "Not a vault"));
+			const removed = await makeVault(server);
+			await server.things.remove({ workspace: server.pi, thing: removed }, context);
+			for (const vault of [thing, removed]) {
+				await stores.values.advance({ kind: "prepare", vault }, context);
+				await assert.rejects(prepareVault(server, stores.migration), { code: "pi.secrets.vault-failed" });
+				await assert.rejects(stat(fileVaultKeyPath(stores.dataDir, vault)), { code: "ENOENT" });
+				await stores.migration.cancel({}, context);
+			}
 			assert.equal((await stores.migration.status({}, context)).primaryVault?.vault, stores.vault);
 		} finally {
 			await server.close();
 		}
 	});
 
-	it("refuses to switch to a deleted destination Thing", async () => {
+	it("refuses to switch when the destination is deleted after its key is loaded", async (t) => {
 		const server = await providersServer();
 		try {
 			const { migration, vault } = await storesOf(server);
 			const ready = await prepareVault(server, migration);
 			assertPrepared(ready);
-			await server.things.remove({ workspace: server.pi, thing: ready.activeMigration.target.vault }, context);
-			await assert.rejects(migration.switchVault({}, context));
+			const target = ready.activeMigration.target.vault;
+			const load = FileVaults.prototype.loadKey;
+			t.mock.method(
+				FileVaults.prototype,
+				"loadKey",
+				async function (this: FileVaults, ...args: Parameters<typeof load>) {
+					const key = await load.call(this, ...args);
+					if (args[0] === target) await server.things.remove({ workspace: server.pi, thing: target }, context);
+					return key;
+				},
+			);
+			await assert.rejects(migration.switchVault({}, context), { code: "pi.secrets.vault-failed" });
 			assert.deepEqual(await migration.status({}, context), ready);
 			await migration.cancel({}, context);
 			assert.equal((await migration.status({}, context)).primaryVault?.vault, vault);
@@ -204,6 +225,36 @@ describe("the private file migration", () => {
 		}
 	});
 
+	it("a lost reply to destination registration leaves the primary vault unchanged", async (t) => {
+		const server = await providersServer();
+		try {
+			const stores = await storesOf(server);
+			const thing = await server.thing();
+			const token = await stores.secrets.put({ thing, value: VALUE }, context);
+			const interrupted = interruptAfterCommit(t, () => {
+				using db = new DatabaseSync(server.w.path, { readOnly: true });
+				return (
+					db
+						.prepare(`SELECT 1 FROM chord_revisions r JOIN chord_documents d ON r.document_id=d.id
+					WHERE d.kind='pi.secrets.vault-custody' AND json_type(r.content, '$.activeMigration.target')='object'`)
+						.get() !== undefined
+				);
+			});
+			await assert.rejects(prepareVault(server, stores.migration, interrupted), /interrupted after commit/);
+			const state = await stores.migration.status({}, context);
+			assert.ok(state.activeMigration && "target" in state.activeMigration);
+			const { vault: target, fingerprint } = state.activeMigration.target;
+			assert.equal(fingerprint, null);
+			assert.equal(state.primaryVault?.vault, stores.vault);
+			await readSaved(stores, thing, token);
+			const ready = await prepareVault(server, stores.migration);
+			assertPrepared(ready);
+			assert.equal(ready.activeMigration.target.vault, target);
+		} finally {
+			await server.close();
+		}
+	});
+
 	it("reuses a prepared key across restart, refuses a substituted key, and can cancel before cutover", async () => {
 		let server = await providersServer();
 		try {
@@ -212,14 +263,18 @@ describe("the private file migration", () => {
 			const token = await stores.secrets.put({ thing, value: VALUE }, context);
 			const target = await makeVault(server);
 			const preparing = await stores.values.advance({ kind: "prepare", vault: target }, context);
-			assert.deepEqual(preparing.activeMigration, { target: { vault: target, fingerprint: null } });
+			assert.deepEqual(preparing.activeMigration, {
+				target: { vault: target, fingerprint: null },
+			});
 			await assert.rejects(stores.migration.switchVault({}, context), { code: "pi.secrets.vault-failed" });
 			const fingerprint = await provisionFileVaultKey(stores.dataDir, target);
 			await server.w.crash(context);
 			server = await server.restart();
 			stores = await storesOf(server);
 			const ready = await prepareVault(server, stores.migration);
-			assert.deepEqual(ready.activeMigration, { target: { vault: target, fingerprint } });
+			assert.deepEqual(ready.activeMigration, {
+				target: { vault: target, fingerprint },
+			});
 			assert.deepEqual(ready.primaryVault, preparing.primaryVault);
 			const path = fileVaultKeyPath(stores.dataDir, target);
 			await rename(dirname(path), `${dirname(path)}.retained`);
@@ -437,11 +492,11 @@ describe("the private file migration", () => {
 			await prepareVault(server, migration);
 			const encrypting = Promise.withResolvers<void>();
 			const deliver = Promise.withResolvers<void>();
-			const loadKey = FileVaultCustodian.prototype.loadKey;
+			const loadKey = FileVaults.prototype.loadKey;
 			const gate = t.mock.method(
-				FileVaultCustodian.prototype,
+				FileVaults.prototype,
 				"loadKey",
-				async function (this: FileVaultCustodian, ...args: Parameters<typeof loadKey>) {
+				async function (this: FileVaults, ...args: Parameters<typeof loadKey>) {
 					gate.mock.restore();
 					const key = await loadKey.apply(this, args);
 					encrypting.resolve();
@@ -571,11 +626,11 @@ describe("the private file migration", () => {
 				await Promise.race([refreshing.promise, refresh.then(() => assert.fail("provider did not refresh"))]);
 				const encrypting = Promise.withResolvers<void>();
 				const deliver = Promise.withResolvers<void>();
-				const loadKey = FileVaultCustodian.prototype.loadKey;
+				const loadKey = FileVaults.prototype.loadKey;
 				const gate = t.mock.method(
-					FileVaultCustodian.prototype,
+					FileVaults.prototype,
 					"loadKey",
-					async function (this: FileVaultCustodian, ...args: Parameters<typeof loadKey>) {
+					async function (this: FileVaults, ...args: Parameters<typeof loadKey>) {
 						gate.mock.restore();
 						assert.equal(args[0], stores.vault);
 						const key = pause === "after source lookup" ? await loadKey.apply(this, args) : undefined;
@@ -625,11 +680,11 @@ describe("the private file migration", () => {
 			await prepareVault(server, stores.migration);
 			const reading = Promise.withResolvers<void>();
 			const deliver = Promise.withResolvers<void>();
-			const exact = FileVaultCustodian.prototype.loadKey;
+			const exact = FileVaults.prototype.loadKey;
 			const gate = t.mock.method(
-				FileVaultCustodian.prototype,
+				FileVaults.prototype,
 				"loadKey",
-				async function (this: FileVaultCustodian, ...args: Parameters<typeof exact>) {
+				async function (this: FileVaults, ...args: Parameters<typeof exact>) {
 					gate.mock.restore();
 					reading.resolve();
 					await deliver.promise;
@@ -699,11 +754,11 @@ describe("the private file migration", () => {
 			assert.ok(switched.primaryVault);
 			const reading = Promise.withResolvers<void>();
 			const deliver = Promise.withResolvers<void>();
-			const exact = FileVaultCustodian.prototype.loadKey;
+			const exact = FileVaults.prototype.loadKey;
 			const gate = t.mock.method(
-				FileVaultCustodian.prototype,
+				FileVaults.prototype,
 				"loadKey",
-				async function (this: FileVaultCustodian, ...args: Parameters<typeof exact>) {
+				async function (this: FileVaults, ...args: Parameters<typeof exact>) {
 					gate.mock.restore();
 					const key = await exact.apply(this, args);
 					reading.resolve();
@@ -749,11 +804,11 @@ describe("the private file migration", () => {
 			await stores.migration.switchVault({}, context);
 			const reading = Promise.withResolvers<void>();
 			const deliver = Promise.withResolvers<void>();
-			const loadKey = FileVaultCustodian.prototype.loadKey;
+			const loadKey = FileVaults.prototype.loadKey;
 			const gate = t.mock.method(
-				FileVaultCustodian.prototype,
+				FileVaults.prototype,
 				"loadKey",
-				async function (this: FileVaultCustodian, ...args: Parameters<typeof loadKey>) {
+				async function (this: FileVaults, ...args: Parameters<typeof loadKey>) {
 					gate.mock.restore();
 					const key = await loadKey.apply(this, args);
 					reading.resolve();
@@ -827,12 +882,12 @@ describe("the private file migration", () => {
 			assertMoving(switched);
 			assert.ok(switched.primaryVault);
 			const interrupted = withCancel(context);
-			const exact = FileVaultCustodian.prototype.loadKey;
+			const exact = FileVaults.prototype.loadKey;
 			let sourceReads = 0;
 			const gate = t.mock.method(
-				FileVaultCustodian.prototype,
+				FileVaults.prototype,
 				"loadKey",
-				async function (this: FileVaultCustodian, ...args: Parameters<typeof exact>) {
+				async function (this: FileVaults, ...args: Parameters<typeof exact>) {
 					if (args[0] === stores.vault && ++sourceReads === 2)
 						interrupted.cancel(new Error("interrupted rewrite"));
 					return exact.apply(this, args);
@@ -865,8 +920,17 @@ describe("the private file migration", () => {
 			const preparedAgain = await prepareVault(server, stores.migration);
 			assertPrepared(preparedAgain);
 			assert.equal(preparedAgain.primaryVault?.vault, targetVault);
-			assert.notEqual(preparedAgain.activeMigration.target.vault, targetVault);
-			await stores.migration.cancel({}, context);
+			const nextVault = preparedAgain.activeMigration.target.vault;
+			assert.notEqual(nextVault, stores.vault);
+			assert.notEqual(nextVault, targetVault);
+			assert.ok((await stat(fileVaultKeyPath(stores.dataDir, nextVault))).isFile());
+			await assert.rejects(stat(keyPath), { code: "ENOENT" }, "retired key was recreated");
+			await stores.migration.switchVault({}, context);
+			await stores.migration.finish({}, context);
+			for (const token of [...saved, newWrite]) {
+				assert.equal((await rowOf(stores, thing, token)).row.vault, nextVault);
+				await readSaved(stores, thing, token);
+			}
 		} finally {
 			await server.close();
 		}

@@ -2,34 +2,38 @@
 
 import {
 	type Context,
-	type Ctx,
 	type FacetHost,
+	KindName,
 	method,
 	obj,
 	type P4Principal,
 	PersonId,
 	type Reference,
+	str,
 	type ThingId,
+	unknown,
 } from "@earendil-works/p4/v1";
-import { makeThing, OneThing, SecretRecords, Secrets, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
+import { OneThing, SecretRecords, Secrets, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
 import { FileVaultKind } from "./contract.ts";
 import { EncryptedValueStore } from "./encrypted-value-store.ts";
-import { FileVaultCustodian, provisionFileVaultKey } from "./file-vault.ts";
 import { secretsPlugin } from "./plugin.ts";
-import { decrypt, encryptForVault, withVaultKey } from "./secret-encryption.ts";
-import { secretError, type VaultKeyLoader } from "./vault-backends.ts";
+import { decrypt, encryptForVault, provisionVault, withVaultKey } from "./secret-encryption.ts";
+import { secretError, type VaultBackendLookup, vaultBackendLookup } from "./vault-backends.ts";
 import { keyFor, VaultSelection } from "./vault-selection.ts";
 
 type Records = Reference<typeof SecretRecords>;
 type Values = Reference<typeof EncryptedValueStore>;
 
-/** Server-private control for vault migration; currently uses file-backed custodians. */
+/** Server-private control for migration to a newly made vault Thing. */
 export const VaultMigration = secretsPlugin.local("vault-migration", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		status: method(obj({}), VaultSelection),
-		prepare: method(obj({ person: PersonId }), VaultSelection),
+		prepare: method(
+			obj({ kind: KindName, person: PersonId, name: str({ min: 1, max: 200 }), input: unknown() }),
+			VaultSelection,
+		),
 		cancel: method(obj({})),
 		switchVault: method(obj({}), VaultSelection),
 		finish: method(obj({})),
@@ -50,7 +54,7 @@ export function serveVaultMigration(host: FacetHost<P4Principal>): void {
 			const records = self.get(SecretRecords, {});
 			const things = self.get(Things, {});
 			const runtime = self.registry(ServerRuntime);
-			const custodian = new FileVaultCustodian(() => runtime.value.dataDir);
+			const backends = vaultBackendLookup(self);
 			// Preparation must not race a later switch or a reloaded control's provisioning.
 			const control = <T>(ctx: Context, run: () => Promise<T>) =>
 				navigator.locks.request(
@@ -58,13 +62,14 @@ export function serveVaultMigration(host: FacetHost<P4Principal>): void {
 					ctx.abortSignal === undefined ? {} : { signal: ctx.abortSignal },
 					run,
 				);
-			const requireTarget = async (vault: ThingId, ctx: Ctx<P4Principal>) => {
-				const workspace = await things.pi({}, ctx);
-				await ctx.get(FileVaultKind.contract, { workspace, thing: vault });
+			const requireTarget = async (vault: ThingId, ctx: Context) => {
+				const backend = await backends.forVault(vault, ctx);
+				if (backend === undefined) throw secretError("vault-failed");
+				return backend;
 			};
 			return {
 				status: (_args, ctx) => values.vaultSelection({}, ctx),
-				prepare: async ({ person }, ctx) => {
+				prepare: async ({ kind, person, name, input }, ctx) => {
 					await ctx.get(Secrets, {});
 					return control(ctx, async () => {
 						let state = await values.vaultSelection({}, ctx);
@@ -72,30 +77,33 @@ export function serveVaultMigration(host: FacetHost<P4Principal>): void {
 							if (
 								state.primaryVault === null ||
 								(await ctx.get(OneThing, { kind: FileVaultKind.name })).thing.value === ""
-							) {
+							)
 								throw secretError("vault-failed");
-							}
-							const { thing } = await makeThing(
-								things,
-								FileVaultKind,
+							backends.byKind(kind);
+							// Never select an old Thing: its key may still be required by backups, even if its registration is gone.
+							const { thing: vault } = await things.make(
 								{
+									kind,
 									workspace: await things.pi({}, ctx),
-									name: "Secondary key vault",
-									input: {},
-									// Keep OneThing's plugin-made seed unique even when the same kind has other instances.
+									name,
+									input,
 									by: { kind: "person", person },
 								},
 								ctx,
 							);
-							state = await values.advance({ kind: "prepare", vault: thing }, ctx);
+							state = await values.advance({ kind: "prepare", vault }, ctx);
 						}
 						const migration = state.activeMigration;
-						if (migration === null || !("target" in migration)) return state;
-						const vault = migration.target.vault;
-						await requireTarget(vault, ctx);
-						if (migration.target.fingerprint !== null) return state;
-						const fingerprint = await provisionFileVaultKey(runtime.value.dataDir, vault);
-						return values.advance({ kind: "verify", target: { vault, fingerprint } }, ctx);
+						if (migration === null || state.primaryVault === null) throw secretError("vault-failed");
+						const { vault, fingerprint } = "source" in migration ? state.primaryVault : migration.target;
+						const backend = await requireTarget(vault, ctx);
+						if (backend.kind !== kind) throw secretError("vault-failed");
+						if (fingerprint !== null) {
+							await withVaultKey(backend, { vault, fingerprint }, ctx, () => {});
+							return state;
+						}
+						const target = await provisionVault(backend, vault, ctx);
+						return values.advance({ kind: "verify", target }, ctx);
 					});
 				},
 				cancel: (_args, ctx) =>
@@ -110,16 +118,21 @@ export function serveVaultMigration(host: FacetHost<P4Principal>): void {
 						const migration = state.activeMigration;
 						if (migration === null) throw secretError("vault-failed");
 						if ("source" in migration) return state;
-						const { vault, fingerprint } = migration.target;
+						const { fingerprint } = migration.target;
 						if (fingerprint === null) throw secretError("vault-failed");
-						await withVaultKey(custodian, { vault, fingerprint }, ctx, () => {});
+						await withVaultKey(
+							await requireTarget(migration.target.vault, ctx),
+							{ ...migration.target, fingerprint },
+							ctx,
+							() => {},
+						);
 						return navigator.locks.request(
 							creationLock(runtime.value.dataDir),
 							ctx.abortSignal === undefined ? {} : { signal: ctx.abortSignal },
 							async () => {
 								// Wait behind any admitted Things promotion whose reply was lost.
 								await records.pending({}, ctx);
-								await requireTarget(vault, ctx);
+								await requireTarget(migration.target.vault, ctx);
 								return values.advance({ kind: "switch" }, ctx);
 							},
 						);
@@ -132,7 +145,7 @@ export function serveVaultMigration(host: FacetHost<P4Principal>): void {
 						if (state.activeMigration === null) return null;
 						if (!("source" in state.activeMigration) || state.primaryVault === null)
 							throw secretError("vault-failed");
-						await moveCiphertext(records, values, custodian, state, ctx);
+						await moveCiphertext(records, values, backends, state, ctx);
 						await values.advance({ kind: "complete" }, ctx);
 						return null;
 					});
@@ -149,7 +162,7 @@ const MOVE_PAGE = 16;
 async function moveCiphertext(
 	things: Records,
 	values: Values,
-	custodian: VaultKeyLoader,
+	backends: VaultBackendLookup,
 	state: VaultSelection,
 	context: Context,
 ): Promise<void> {
@@ -164,11 +177,14 @@ async function moveCiphertext(
 				if (row.vault !== active.vault) await values.discard({ ...binding, vault: row.vault }, context);
 				continue;
 			}
-			const value = await withVaultKey(custodian, keyFor(state, row.vault), context, (key) => decrypt(row, key));
+			const registration = keyFor(state, row.vault);
+			const value = await withVaultKey(backends.forKey(registration.vault, context), registration, context, (key) =>
+				decrypt(row, key),
+			);
 			try {
 				// Authenticate even rows that already name the destination.
 				if (row.vault === active.vault) continue;
-				const next = await encryptForVault(custodian, binding, active, value, context);
+				const next = await encryptForVault(backends, binding, active, value, context);
 				await values.move({ row: next }, context);
 			} finally {
 				value.fill(0);

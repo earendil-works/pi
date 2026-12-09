@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context, PluginError } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { FileVaultCustodian, fileVaultKeyPath, provisionFileVaultKey } from "../file-vault.ts";
+import { FileVaults, fileVaultKeyPath, provisionFileVaultKey } from "../file-vault.ts";
 import { messages } from "../messages.ts";
 import { secretsPlugin } from "../plugin.ts";
 import { SECRET_KEY_BYTES } from "../vault-backends.ts";
@@ -24,7 +24,7 @@ async function setup(t: TestContext) {
 	await mkdir(dataDir, { mode: 0o700 });
 	const path = fileVaultKeyPath(dataDir, VAULT);
 	// The custodian resolves the current Pi data directory at each call.
-	return { root, dataDir, path, custodian: new FileVaultCustodian(() => dataDir) };
+	return { root, dataDir, path, custodian: new FileVaults(() => dataDir) };
 }
 
 const ERROR_MESSAGES = {

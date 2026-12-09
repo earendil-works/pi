@@ -1,9 +1,16 @@
 // Authenticated Secrets rows: ciphertext is bound to its token, thing and vault.
 
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import type { Context, ThingId } from "@earendil-works/p4/v1";
 import { MAX_SECRET_VALUE_BYTES } from "./contract.server.ts";
-import { SECRET_KEY_BYTES, sanitizeVaultError, secretError, type VaultKeyLoader } from "./vault-backends.ts";
+import { secretsPlugin } from "./plugin.ts";
+import {
+	SECRET_KEY_BYTES,
+	sanitizeVaultError,
+	secretError,
+	type VaultBackend,
+	type VaultBackendLookup,
+} from "./vault-backends.ts";
 import type { RegisteredVault } from "./vault-selection.ts";
 
 /** The row identity and vault authenticated with every value. */
@@ -17,30 +24,51 @@ type BoundValue = Pick<ValueBinding, "token" | "thing">;
 
 /** Encrypts without passing value bytes to the key custodian. */
 export function encryptForVault(
-	custodian: VaultKeyLoader,
+	backends: VaultBackendLookup,
 	binding: BoundValue,
 	vault: RegisteredVault,
 	value: Uint8Array,
 	context: Context,
 ) {
 	const row = { ...binding, vault: vault.vault };
-	return withVaultKey(custodian, vault, context, (key) => ({
+	return withVaultKey(backends.forKey(vault.vault, context), vault, context, (key) => ({
 		...row,
 		...encrypt(row, value, key),
 	}));
 }
 
+/** Provisions an unregistered vault and verifies its independently loaded key before publishing the fingerprint. */
+export async function provisionVault(
+	backend: VaultBackend,
+	vault: ThingId,
+	context: Context,
+): Promise<RegisteredVault> {
+	try {
+		const fingerprint = await backend.provisionKey(vault, context);
+		const registered = { vault, fingerprint };
+		await withVaultKey(backend, registered, context, () => {});
+		return registered;
+	} catch (error) {
+		throw keyFailure(error);
+	}
+}
+
 /** Uses the vault's registered key for both reads and writes, then clears the owned copy. */
 export async function withVaultKey<T>(
-	custodian: VaultKeyLoader,
+	backend: VaultBackend | Promise<VaultBackend>,
 	vault: RegisteredVault,
 	context: Context,
 	use: (key: Uint8Array) => T,
 ): Promise<T> {
 	let key: Uint8Array | undefined;
 	try {
-		key = await custodian.loadKey(vault.vault, vault.fingerprint, context);
+		try {
+			key = await (await backend).loadKey(vault.vault, vault.fingerprint, context);
+		} catch (error) {
+			throw keyFailure(error);
+		}
 		if (key.byteLength !== SECRET_KEY_BYTES) throw secretError("vault-failed");
+		if (createHash("sha256").update(key).digest("hex") !== vault.fingerprint) throw secretError("key-missing");
 		context.abortSignal?.throwIfAborted();
 		return use(key);
 	} catch (error) {
@@ -48,6 +76,12 @@ export async function withVaultKey<T>(
 	} finally {
 		if (key !== undefined) Uint8Array.prototype.fill.call(key, 0);
 	}
+}
+
+// A backend can fail to read its key, not the encrypted value. Only decryption can declare that value unreadable.
+function keyFailure(error: unknown) {
+	const safe = sanitizeVaultError(error);
+	return safe.code === secretsPlugin.id("item-unreadable") ? secretError("vault-failed") : safe;
 }
 
 const NONCE_BYTES = 12;

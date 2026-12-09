@@ -29,7 +29,7 @@ import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { eventually } from "../../../test/until.ts";
 import { FileVaultKind } from "../../secrets/contract.ts";
-import { FileVaultCustodian, fileVaultKeyPath } from "../../secrets/file-vault.ts";
+import { FileVaults, fileVaultKeyPath } from "../../secrets/file-vault.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { SecretRecordWrites } from "../../things/secret-records.ts";
 import { ModelProviderStore } from "../contract.server.ts";
@@ -275,11 +275,11 @@ describe("refreshing", () => {
 		await store.create({ provider: thing, providerType: TEST_OAUTH, credential: EXPIRED }, context);
 		const reached = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
-		const loadKey = FileVaultCustodian.prototype.loadKey;
+		const loadKey = FileVaults.prototype.loadKey;
 		const gate = t.mock.method(
-			FileVaultCustodian.prototype,
+			FileVaults.prototype,
 			"loadKey",
-			async function (this: FileVaultCustodian, ...args: Parameters<typeof loadKey>) {
+			async function (this: FileVaults, ...args: Parameters<typeof loadKey>) {
 				gate.mock.restore();
 				const key = await loadKey.call(this, ...args);
 				reached.resolve();
@@ -558,11 +558,11 @@ describe("a new credential", () => {
 	it("releases the refresh lease when the selected credential becomes unreadable", async (t) => {
 		await store.create({ provider: thing, providerType: TEST_OAUTH, credential: EXPIRED }, context);
 		const token = tokenOf(thing);
-		const loadKey = FileVaultCustodian.prototype.loadKey;
+		const loadKey = FileVaults.prototype.loadKey;
 		const gate = t.mock.method(
-			FileVaultCustodian.prototype,
+			FileVaults.prototype,
 			"loadKey",
-			async function (this: FileVaultCustodian, ...args: Parameters<typeof loadKey>) {
+			async function (this: FileVaults, ...args: Parameters<typeof loadKey>) {
 				gate.mock.restore();
 				const key = await loadKey.apply(this, args);
 				// The first read has its authentic row; the read under the lease sees the damaged one.
@@ -581,11 +581,11 @@ describe("a new credential", () => {
 		corruptCredential(thing, tokenOf(thing));
 		const reached = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
-		const loadKey = FileVaultCustodian.prototype.loadKey;
+		const loadKey = FileVaults.prototype.loadKey;
 		const gate = t.mock.method(
-			FileVaultCustodian.prototype,
+			FileVaults.prototype,
 			"loadKey",
-			async function (this: FileVaultCustodian, ...args: Parameters<typeof loadKey>) {
+			async function (this: FileVaults, ...args: Parameters<typeof loadKey>) {
 				gate.mock.restore();
 				const key = await loadKey.apply(this, args);
 				reached.resolve();
@@ -614,11 +614,11 @@ describe("a new credential", () => {
 		await store.create({ provider: thing, providerType: TEST_OAUTH, credential: EXPIRED }, context);
 		const reached = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
-		const loadKey = FileVaultCustodian.prototype.loadKey;
+		const loadKey = FileVaults.prototype.loadKey;
 		const gate = t.mock.method(
-			FileVaultCustodian.prototype,
+			FileVaults.prototype,
 			"loadKey",
-			async function (this: FileVaultCustodian, ...args: Parameters<typeof loadKey>) {
+			async function (this: FileVaults, ...args: Parameters<typeof loadKey>) {
 				gate.mock.restore();
 				reached.resolve();
 				await release.promise;
@@ -818,11 +818,11 @@ describe("a new credential", () => {
 		);
 		const entered = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
-		const loadKey = FileVaultCustodian.prototype.loadKey;
+		const loadKey = FileVaults.prototype.loadKey;
 		const gate = t.mock.method(
-			FileVaultCustodian.prototype,
+			FileVaults.prototype,
 			"loadKey",
-			async function (this: FileVaultCustodian, ...args: Parameters<typeof loadKey>) {
+			async function (this: FileVaults, ...args: Parameters<typeof loadKey>) {
 				gate.mock.restore();
 				const key = await loadKey.apply(this, args);
 				entered.resolve();

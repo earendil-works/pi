@@ -3,6 +3,7 @@
 import {
 	BACKGROUND_CONTEXT,
 	type Context,
+	contribute,
 	defineFacet,
 	method,
 	obj,
@@ -20,10 +21,18 @@ import {
 } from "@earendil-works/p4/v1/server";
 import { FileVaultKind, VaultV1 } from "./contract.ts";
 import { EncryptedValueStore, serveEncryptedValueStore } from "./encrypted-value-store.ts";
-import { FileVaultCustodian, provisionFileVaultKey } from "./file-vault.ts";
+import { FileVaults, provisionFileVaultKey } from "./file-vault.ts";
 import { secretsPlugin } from "./plugin.ts";
-import { decrypt, encryptForVault, type ValueBinding, withVaultKey } from "./secret-encryption.ts";
-import { sanitizeVaultError, secretError, type VaultKeyLoader } from "./vault-backends.ts";
+import { decrypt, encryptForVault, provisionVault, type ValueBinding, withVaultKey } from "./secret-encryption.ts";
+import {
+	sanitizeVaultError,
+	secretError,
+	serveVaultBackends,
+	type VaultBackendLookup,
+	VaultBackends,
+	vaultBackendByKind,
+	vaultBackendLookup,
+} from "./vault-backends.ts";
 import { creationLock, serveVaultMigration } from "./vault-migration.ts";
 import { keyFor, type RegisteredVault } from "./vault-selection.ts";
 
@@ -44,30 +53,41 @@ const FileVaultProvisioner = secretsPlugin.local("file-provisioner", {
 export default defineFacet((host) => {
 	serveEncryptedValueStore(host);
 	serveVaultMigration(host);
+	serveVaultBackends(host);
+	contribute(host, secretsPlugin.id("file-backend"), (self) => {
+		const runtime = self.registry(ServerRuntime);
+		const custodian = new FileVaults(() => runtime.value.dataDir);
+		self.contribute(VaultBackends, {
+			kind: FileVaultKind.name,
+			provisionKey: (vault) => provisionFileVaultKey(runtime.value.dataDir, vault),
+			loadKey: (vault, fingerprint, ctx) => custodian.loadKey(vault, fingerprint, ctx),
+		});
+	});
 	thingInterface(host, VaultV1);
 	thingServer(host, FileVaultKind, {
 		implement: () => ({}),
 		making: async ({ thing, by }, ctx) => {
-			// Only the plugin-made seed vault provisions the initial key;
+			// Only the plugin-made seed vault provisions the initial key.
 			if (by.kind === "plugin" && by.plugin === secretsPlugin.name) {
 				await (await ctx.get(FileVaultProvisioner, {})).provision({ vault: thing }, ctx);
 			}
 		},
 	});
 	host.serve(FileVaultProvisioner, (_params, self) => {
-		const runtime = self.registry(ServerRuntime);
 		const values = self.get(EncryptedValueStore, {});
-		const custodian = new FileVaultCustodian(() => runtime.value.dataDir);
+		const byKind = vaultBackendByKind(self);
 		return {
 			provision: async ({ vault }, context) => {
+				// During initial making the seed's Things row does not yet exist, and migration cannot have begun.
+				const backend = byKind(FileVaultKind.name);
 				const { primaryVault: active } = await values.vaultSelection({}, context);
 				if (active !== null) {
 					// Publication can survive an interrupted Thing make. Keep its exact key when seeding retries.
-					(await custodian.loadKey(active.vault, active.fingerprint, context)).fill(0);
+					await withVaultKey(backend, active, context, () => {});
 					return null;
 				}
-				const fingerprint = await provisionFileVaultKey(runtime.value.dataDir, vault);
-				return values.registerKey({ vault, fingerprint }, context);
+				const registered = await provisionVault(backend, vault, context);
+				return values.registerKey(registered, context);
 			},
 		};
 	});
@@ -77,7 +97,7 @@ export default defineFacet((host) => {
 			const things = self.get(SecretRecords, {});
 			const values = self.get(EncryptedValueStore, {});
 			const runtime = self.registry(ServerRuntime);
-			const custodian = new FileVaultCustodian(() => runtime.value.dataDir);
+			const backends = vaultBackendLookup(self);
 			const builtInVault = self.get(OneThing, { kind: FileVaultKind.name });
 			self.open(
 				(ctx) => recoverWrites(things, values, ctx),
@@ -88,7 +108,7 @@ export default defineFacet((host) => {
 					put(
 						things,
 						values,
-						custodian,
+						backends,
 						() => builtInVault.thing.value,
 						runtime.value.dataDir,
 						thing,
@@ -99,11 +119,18 @@ export default defineFacet((host) => {
 					const binding = await requiredBinding(things, thing, token, context);
 					const current = await requiredRow(values, binding, context);
 					try {
-						return await withVaultKey(custodian, current.vault, context, (key) => decrypt(current.row, key));
+						return await withVaultKey(
+							backends.forKey(current.vault.vault, context),
+							current.vault,
+							context,
+							(key) => decrypt(current.row, key),
+						);
 					} catch (error) {
 						const next = await requiredRow(values, binding, context);
 						if (next.row.vault === current.row.vault) throw error;
-						return withVaultKey(custodian, next.vault, context, (key) => decrypt(next.row, key));
+						return withVaultKey(backends.forKey(next.vault.vault, context), next.vault, context, (key) =>
+							decrypt(next.row, key),
+						);
 					}
 				},
 				replace: async ({ thing, token, value }, context) => {
@@ -113,7 +140,7 @@ export default defineFacet((host) => {
 						const { active } = await requiredRow(values, binding, context);
 						let row: Awaited<ReturnType<typeof encryptForVault>>;
 						try {
-							row = await encryptForVault(custodian, binding, active, value, context);
+							row = await encryptForVault(backends, binding, active, value, context);
 						} catch (error) {
 							if ((await requiredVault(values, context)).vault === active.vault) throw error;
 							continue;
@@ -141,7 +168,7 @@ export default defineFacet((host) => {
 async function put(
 	things: SecretRecordStore,
 	values: ValueStore,
-	custodian: VaultKeyLoader,
+	backends: VaultBackendLookup,
 	builtInVault: () => ThingId,
 	dataDir: string,
 	thing: ThingId,
@@ -168,7 +195,7 @@ async function put(
 		};
 		let row: Awaited<ReturnType<typeof encryptForVault>>;
 		try {
-			row = await encryptForVault(custodian, pending, vault, value, context);
+			row = await encryptForVault(backends, pending, vault, value, context);
 		} catch (error) {
 			await cancel().catch(() => {});
 			throw error;

@@ -39,7 +39,7 @@ import { Board, HOOKS } from "../../things/test/kinds.ts";
 import { type World, world } from "../../things/test/world.ts";
 import { MAX_SECRET_VALUE_BYTES } from "../contract.server.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
-import { FileVaultCustodian, fileVaultKeyPath, provisionFileVaultKey } from "../file-vault.ts";
+import { FileVaults, fileVaultKeyPath, provisionFileVaultKey } from "../file-vault.ts";
 import { messages } from "../messages.ts";
 import { secretsPlugin } from "../plugin.ts";
 import secretsServer from "../server.ts";
@@ -77,11 +77,11 @@ function custodian(t: TestContext) {
 	let failure: unknown;
 	let paused: { readonly started: () => void; readonly wait: Promise<void> } | undefined;
 
-	const loadKey = FileVaultCustodian.prototype.loadKey;
+	const loadKey = FileVaults.prototype.loadKey;
 	t.mock.method(
-		FileVaultCustodian.prototype,
+		FileVaults.prototype,
 		"loadKey",
-		async function (this: FileVaultCustodian, ...args: Parameters<typeof loadKey>) {
+		async function (this: FileVaults, ...args: Parameters<typeof loadKey>) {
 			calls.push(args[0]);
 			const gate = paused;
 			paused = undefined;
@@ -133,10 +133,10 @@ async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] =
 		for (const instance of [...opened].reverse()) await instance.close(context);
 		await rm(root, { recursive: true, force: true });
 	});
-	const probe = custodian(t);
 	const one = await running.host.get(OneThing, { kind: FileVaultKind.name }, context);
 	const vault = await until(one.thing, (thing) => thing !== "", within("the file vault", context));
 	one.release();
+	const probe = custodian(t);
 	const things = await running.host.get(ThingsStore, {}, context);
 	const secrets = await running.host.get(Secrets, {}, context);
 	const thingSecrets = await running.host.get(SecretRecords, {}, context);
@@ -890,7 +890,10 @@ describe("Secrets operations", () => {
 			if (code === "access-denied") {
 				const migration = await next.host.get(VaultMigration, {}, context);
 				const { person } = await (await next.host.get(ThingsStore, {}, context)).machineOwner({}, context);
-				await refused(migration.prepare({ person }, context), code);
+				await refused(
+					migration.prepare({ kind: FileVaultKind.name, person, name: "Secondary key vault", input: {} }, context),
+					code,
+				);
 			}
 			assert.equal(encryptedValueCount(next), 1);
 			assert.equal(pendingSecretCount(next), 0);

@@ -7,10 +7,10 @@ import { constants, type Stats } from "node:fs";
 import { chmod, lstat, mkdtemp, open, rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { Context, ThingId } from "@earendil-works/p4/v1";
-import { SECRET_KEY_BYTES, sanitizeVaultError, secretError, type VaultKeyLoader } from "./vault-backends.ts";
+import { SECRET_KEY_BYTES, sanitizeVaultError, secretError } from "./vault-backends.ts";
 
 /** The built-in file key custodian, which returns fresh key buffers and keeps no in-memory cache. */
-export class FileVaultCustodian implements VaultKeyLoader {
+export class FileVaults {
 	readonly #dataDir: () => string;
 
 	constructor(dataDir: () => string) {
