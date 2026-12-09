@@ -120,15 +120,21 @@ export {
 	StreamableHttpTransport,
 } from "@earendil-works/pi-mcp";
 // pi-mcp's OAuth, for the MCP servers that sign in (the mcp plugin): the sign-in's two halves with the loopback address
-// the browser returns to, and the auth provider a connection sends and refreshes the stored tokens with.
+// the browser returns to, a server's challenge, the errors a sign-in tells apart, and the auth provider a connection
+// sends and refreshes the stored tokens with.
 export {
 	completeMcpSignIn,
 	createMcpAuthProvider,
 	listenForLoopbackSignIn,
+	type McpAuthProvider,
 	type McpClientMetadataDocuments,
 	McpOAuthAuthorizationRequiredError,
 	type McpOAuthServerStore,
 	type McpOAuthState,
+	McpSignInCancelledError,
+	type OAuthChallenge,
+	OAuthError,
+	parseWwwAuthenticate,
 	startMcpSignIn,
 	waitForLoopbackSignIn,
 } from "@earendil-works/pi-mcp/oauth";

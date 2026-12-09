@@ -3,9 +3,9 @@
 // Use, `reconnect` under Edit), and its hooks. A make and `setTransport` store the transport: an address that parses;
 // a stdio one runs a program on This device, so a person must pass the machine rule there, in the place they make or
 // change it, as the session they start would (`checkMachine`): Use of This device. Server code may. `signIn` adopts the
-// caller's finished sign-in of the MCP server flow (`sign-in-flow.ts`) at the server's address, puts its credential
-// into Secrets and selects it in the store. `deleted` drops the stored data (Secrets drops the thing's secrets); the
-// connection ends with its last holder.
+// caller's finished sign-in of the MCP server flow (`sign-in-flow.ts`) that `startSignIn` started for this server, and
+// keeps it (`McpSignIns`, the store's one writer, with Secrets); `signOut` drops it. `deleted` drops the stored data
+// (Secrets drops the thing's secrets); the connection ends with its last holder.
 
 import {
 	type AttemptId,
@@ -15,6 +15,7 @@ import {
 	forbidden,
 	invalid,
 	type P4Principal,
+	type PersonId,
 	ThisDevice,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -24,14 +25,14 @@ import {
 	machineAnswer,
 	machineAvailable,
 	OneThing,
-	Secrets,
 	Things,
 	thingServer,
 } from "@earendil-works/p4/v1/server";
 import { McpConnection } from "./connection.ts";
 import { MCP_FLOW, type McpServerId, McpServerKind, type McpTransport } from "./contract.ts";
-import { encodeCredential, type McpCredential } from "./credential.ts";
+import type { McpCredential } from "./credential.ts";
 import { messages } from "./messages.ts";
+import { McpSignIns } from "./sign-ins.ts";
 import { McpStore } from "./store.ts";
 
 /** Serves the MCP server kind on `host`. */
@@ -39,22 +40,33 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 	thingServer(host, McpServerKind, {
 		implement: ({ thing, workspace, caller, self }) => {
 			const store = self.get(McpStore, {});
+			const signIns = self.get(McpSignIns, {});
 			const connection = self.get(McpConnection, { server: thing });
 			// Pinned for this object: loaded before it goes live, kept while it lives.
 			const stored = store.servers.at(thing);
 			return {
 				transport: () => self.derive([stored], ([value]) => value.transport),
+				signedIn: () => self.derive([stored], ([value]) => value.token !== ""),
 				status: () => connection.status,
 				tools: () => connection.tools,
 				inputSchemas: () => connection.inputSchemas,
 				setTransport: async ({ transport }, ctx) => {
 					await checkTransport(transport, workspace, caller, ctx);
-					await store.setTransport({ server: thing, transport }, ctx);
+					await signIns.setTransport({ server: thing, transport }, ctx);
 					return null;
 				},
 				reconnect: (ctx) => connection.reconnect(ctx),
+				startSignIn: async ({ method }, ctx) => {
+					// The flow is started for this server here, behind Edit: a page can't name a thing to sign in for.
+					const sign = await ctx.get(CredentialSignIns, { person: personOf(caller) });
+					return sign.start({ flow: MCP_FLOW, method, thing }, ctx);
+				},
 				signIn: async ({ attempt }, ctx) => {
-					await keepSignIn(thing, caller, attempt, ctx);
+					await keepSignIn(thing, personOf(caller), attempt, ctx);
+					return null;
+				},
+				signOut: async (_args, ctx) => {
+					await signIns.drop({ server: thing }, ctx);
 					return null;
 				},
 				call: (args, ctx) => connection.call(args, ctx),
@@ -62,7 +74,7 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 		},
 		making: async ({ thing, workspace, input, by }, ctx) => {
 			await checkTransport(input.transport, workspace, callerOf(by), ctx);
-			await (await ctx.get(McpStore, {})).setTransport({ server: thing, transport: input.transport }, ctx);
+			await (await ctx.get(McpSignIns, {})).setTransport({ server: thing, transport: input.transport }, ctx);
 		},
 		deleted: async (thing, ctx) => {
 			await (await ctx.get(McpStore, {})).clear({ server: thing }, ctx);
@@ -70,38 +82,22 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 	});
 }
 
-/**
- * Keeps `caller`'s finished sign-in `attempt` as MCP server `thing`'s: adopted (once, the person's own), its credential
- * put into Secrets and selected in the store while the server is still at the address it signed in at (else the secret
- * goes again and the sign-in is refused).
- */
-async function keepSignIn(
-	thing: McpServerId,
-	caller: Caller,
-	attempt: AttemptId,
-	ctx: Ctx<P4Principal>,
-): Promise<void> {
+/** The person `caller` is: Edit, which gives the sign-in, is people's (server code signs in nowhere). */
+function personOf(caller: Caller): PersonId {
 	if (caller.kind !== "person") throw invalid("args", "mcp: only a person signs in at an MCP server");
-	const adopted = await (await ctx.get(CredentialSignIns, { person: caller.person })).adopt({ attempt }, ctx);
-	if (adopted.flow !== MCP_FLOW) {
-		throw invalid("args", "mcp: that sign-in is not an MCP server's", { message: messages.message("notThisSignIn") });
-	}
-	// The MCP server flow's answer (its flow checked): `McpCredential`.
-	const credential = adopted.credential as McpCredential;
-	const secrets = await ctx.get(Secrets, {});
-	const value = encodeCredential(credential.state);
-	let secret: string;
-	try {
-		secret = await secrets.put({ thing, value }, ctx);
-	} finally {
-		value.fill(0);
-	}
-	const store = await ctx.get(McpStore, {});
-	if (await store.setSecret({ server: thing, secret, url: credential.url }, ctx)) return;
-	await secrets.remove({ thing, token: secret }, ctx);
-	throw invalid("args", "mcp: the server's address changed during the sign-in", {
-		message: messages.message("addressChanged"),
-	});
+	return caller.person;
+}
+
+/**
+ * Keeps `person`'s finished sign-in `attempt` as MCP server `thing`'s: adopted (once; only one `startSignIn` started for
+ * this server), then kept while the server is still at the address it signed in at (`McpSignIns.keep`).
+ */
+async function keepSignIn(thing: McpServerId, person: PersonId, attempt: AttemptId, ctx: Ctx<P4Principal>) {
+	const sign = await ctx.get(CredentialSignIns, { person });
+	const adopted = await sign.adopt({ attempt, flow: MCP_FLOW, thing }, ctx);
+	// The MCP server flow's answer (its flow checked by the adopt).
+	const { url, state } = adopted.credential as McpCredential;
+	await (await ctx.get(McpSignIns, {})).keep({ server: thing, url, state }, ctx);
 }
 
 /**

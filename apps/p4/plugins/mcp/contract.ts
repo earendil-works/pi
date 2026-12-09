@@ -1,16 +1,18 @@
 // The MCP server (`pi.mcp.server`): a Model Context Protocol server Pi's server connects to, over HTTP (its address)
 // or as a program it starts on This device and talks to over the program's input and output (stdio). People make one
 // at Editor (a stdio one only while they may use This device: it runs code there, `mcp-server.ts`); Edit (people's)
-// gives how it connects (`transport`), a new one (`setTransport`), `reconnect`, and `signIn`, which keeps the caller's
-// finished sign-in at an HTTP server asking for one (OAuth, `sign-in-flow.ts`). Read (everyone's, Viewer) gives the
+// gives how it connects (`transport`), a new one (`setTransport`), `reconnect`, and an HTTP server's sign-in (OAuth,
+// `sign-in-flow.ts`): whether one is kept (`signedIn`), starting the caller's (`startSignIn`), keeping their finished
+// one (`signIn`) and dropping it (`signOut`). Read (everyone's, Viewer) gives the
 // connection's status, its problem when it fails, and the tools the server lists (their names and descriptions); Use
 // (the agents', Viewer) gives the tools' input schemas and `call`, a tool called on the server. A make hands over the transport, never a secret. No view: opened anywhere, its
-// Settings face shows its Settings part. Data only, with one pure read of a status (`statusProblem`): every facet
-// imports it.
+// Settings face shows its Settings part. Data only, with two pure reads (a status's problem, `statusProblem`; whether
+// two transports are the same, `sameTransport`): every facet imports it.
 
 import {
 	AttemptId,
 	arr,
+	bool,
 	editor,
 	FolderPath,
 	flowOf,
@@ -90,57 +92,87 @@ export type McpTool = Static<typeof McpTool>;
 /** A tool to call: its name and its arguments (an object, as the tool's input schema says). */
 export const McpToolCall = obj({ tool: str({ min: 1, max: 1024 }), arguments: map(unknown()) });
 
+/** Whether `a` and `b` reach a server the same way, field by field. */
+export function sameTransport(a: McpTransport, b: McpTransport): boolean {
+	switch (a.kind) {
+		case "http":
+			return b.kind === "http" && a.url === b.url;
+		case "stdio":
+			return (
+				b.kind === "stdio" &&
+				a.command === b.command &&
+				a.folder === b.folder &&
+				a.args.length === b.args.length &&
+				a.args.every((arg, at) => arg === b.args[at])
+			);
+	}
+}
+
 /** What a make hands over: how the server is reached. */
 export const McpServerInput = obj({ transport: McpTransport });
 
 /** What a make hands over (see `McpServerInput`). */
 export type McpServerInput = Static<typeof McpServerInput>;
 
-/** An MCP server (see the file's head). */
-export const McpServerKind = mcpPlugin.thing("server", {
+/** Version 1 of the MCP server: its tools with their input schemas under Read, no sign-in. */
+const McpServerV1 = mcpPlugin.thing("server", {
 	version: 1,
-	// It may run code on This device or reach out from it: people only.
 	make: { atLeast: editor, for: "people" },
 	state: {
-		/** How the server is reached (`null`: nothing stored, only once it went). */
 		transport: union([McpTransport, nul()]),
 		status: McpStatus,
-		/** The tools the server listed last: kept while it reconnects, emptied by a new transport. */
-		tools: arr(McpTool),
-		/** The listed tools' input JSON Schemas by tool name, as the server gave them: what a caller needs. */
-		inputSchemas: map(unknown()),
+		tools: arr(obj({ name: str(), title: str(), description: str(), inputSchema: unknown() })),
 	},
 	methods: {
-		/** Replaces how the server is reached; the connection starts over. */
 		setTransport: method(obj({ transport: McpTransport }), nul()),
-		/** Starts the connection over now (a server that asked for a sign-in, or one waiting to try again). */
 		reconnect: method(undefined, nul()),
-		/**
-		 * Keeps the caller's finished sign-in `attempt` (the MCP server flow's, at this server's address) as the server's
-		 * sign-in, replacing the last; the connection starts over with it.
-		 */
-		signIn: method(obj({ attempt: AttemptId }), nul()),
-		/** Calls tool `tool` with `arguments`: the server's `CallToolResult` (a failed tool says so in it). */
 		call: method(McpToolCall, unknown()),
 	},
 	ticks: {
 		read: { label: messages.message("tickRead"), gives: ["status", "tools"], atLeast: viewer },
-		use: {
-			label: messages.message("tickUse"),
-			for: "agents",
-			gives: ["read", "inputSchemas", "call"],
-			atLeast: viewer,
-		},
-		// An editing tick gives the reading one (target §3).
+		use: { label: messages.message("tickUse"), for: "agents", gives: ["read", "call"], atLeast: viewer },
 		edit: {
 			label: messages.message("tickEdit"),
 			for: "people",
-			gives: ["read", "transport", "setTransport", "reconnect", "signIn"],
+			gives: ["read", "transport", "setTransport", "reconnect"],
 			atLeast: editor,
 		},
 	},
 	input: McpServerInput,
 });
+
+/**
+ * An MCP server (see the file's head). Version 2: Read's tools without their input schemas (`inputSchemas`, Use's),
+ * and the sign-in (`signedIn`, `startSignIn`, `signIn`, `signOut`, Edit's); version 1's holders are refused (a page
+ * from before reloads).
+ */
+export const McpServerKind = McpServerV1.evolve(
+	(e) =>
+		e
+			/** The tools the server listed last: kept while it reconnects, emptied by a new transport. */
+			.state("tools", arr(McpTool))
+			/** The listed tools' input JSON Schemas by tool name, as the server gave them: what a caller needs. */
+			.addState("inputSchemas", map(unknown()))
+			/** Whether a sign-in is kept for the server (its credential in Secrets). */
+			.addState("signedIn", bool())
+			/**
+			 * Starts the caller's sign-in at this HTTP server by `method` (the MCP server flow, `CredentialSignIns`);
+			 * answers the attempt's id, which their page follows (`SignInForm`).
+			 */
+			.addMethod("startSignIn", obj({ method: str({ min: 1, max: 100 }) }), AttemptId)
+			/**
+			 * Keeps the caller's finished sign-in `attempt` (one `startSignIn` started for this server, at its address
+			 * now) as the server's sign-in, replacing the last; the connection starts over with it.
+			 */
+			.addMethod("signIn", obj({ attempt: AttemptId }), nul())
+			/** Drops the server's sign-in (its credential leaves Secrets); the connection starts over without it. */
+			.addMethod("signOut", obj({}), nul())
+			.changeTick("use", { gives: ["read", "inputSchemas", "call"] })
+			.changeTick("edit", {
+				gives: ["read", "transport", "signedIn", "setTransport", "reconnect", "startSignIn", "signIn", "signOut"],
+			}),
+	{ input: McpServerInput },
+);
 
 /** The MCP server's sign-in flow's name (`CredentialFlows`, `sign-in-flow.ts`): the kind's. */
 export const MCP_FLOW = flowOf(McpServerKind);

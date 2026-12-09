@@ -3,7 +3,9 @@
 // metadata, dynamic client registration, an authorization that redirects at once (no person at a page), PKCE, and
 // rotating refresh tokens (each used once). `/mcp` answers only a request carrying an access token it issued and has not
 // let run out (`expire`), else 401 with its resource metadata's address. `refuseRefresh` answers every refresh with
-// `invalid_grant`, as a revoked grant. `browse` follows an authorization address as a browser does, up to the redirect.
+// `invalid_grant`, as a revoked grant. With `metadataAt` its resource metadata is at that path only, which its 401
+// names (`resource_metadata`), not at the well-known one. `browse` follows an authorization address as a browser does,
+// up to the redirect.
 
 import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -24,7 +26,8 @@ export type OAuthMcp = {
 };
 
 /** Starts the fake server. */
-export async function oauthMcp(): Promise<OAuthMcp> {
+export async function oauthMcp(options: { readonly metadataAt?: string } = {}): Promise<OAuthMcp> {
+	const metadataPath = options.metadataAt ?? "/.well-known/oauth-protected-resource/mcp";
 	const state: FakeState = { tools: FIRST_TOOLS };
 	const access = new Set<string>();
 	const refresh = new Set<string>();
@@ -43,7 +46,7 @@ export async function oauthMcp(): Promise<OAuthMcp> {
 	const answer = async (request: IncomingMessage, response: ServerResponse) => {
 		const url = new URL(request.url ?? "/", origin);
 		switch (url.pathname) {
-			case "/.well-known/oauth-protected-resource/mcp":
+			case metadataPath:
 				return json(response, 200, { resource: `${origin}/mcp`, authorization_servers: [origin] });
 			case "/.well-known/oauth-authorization-server":
 				return json(response, 200, {
@@ -95,7 +98,7 @@ export async function oauthMcp(): Promise<OAuthMcp> {
 	const mcp = async (request: IncomingMessage, response: ServerResponse) => {
 		const bearer = request.headers.authorization?.replace(/^Bearer /, "") ?? "";
 		if (!access.has(bearer)) {
-			const metadata = `${origin}/.well-known/oauth-protected-resource/mcp`;
+			const metadata = `${origin}${metadataPath}`;
 			response.writeHead(401, { "www-authenticate": `Bearer resource_metadata="${metadata}"` }).end();
 			return;
 		}

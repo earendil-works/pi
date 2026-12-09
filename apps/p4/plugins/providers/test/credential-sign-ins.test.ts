@@ -17,7 +17,7 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { within } from "../../../test/until.ts";
 import { refused } from "../../things/test/kind-server.ts";
-import { CredentialFlows } from "../contract.server.ts";
+import { CredentialFlows, CredentialSignIns } from "../contract.server.ts";
 import { type Attempt, type AttemptId, BUILT_IN_MODEL_PROVIDERS, flowOf } from "../contract.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
@@ -237,7 +237,7 @@ describe("signing in", () => {
 			}
 		});
 	});
-	it("runs a sign-in for a thing: the flow gets it, the attempt names it; without one both say none", async () => {
+	it("runs a sign-in its kind started for a thing: the flow gets it, the attempt and the adopt name it", async () => {
 		const seen: (string | null)[] = [];
 		const forThing = defineFacet((_host, self) =>
 			self.contribute(CredentialFlows, [
@@ -254,16 +254,53 @@ describe("signing in", () => {
 		s = await providersServer([], [{ name: "test-thing", facet: forThing }]);
 		const ann = await s.person("Ann");
 		const thing = ids.thing("t1");
+		const other = ids.thing("t2");
+		const flow = own.flow("test.thing");
+		// Server code (a kind, behind its thing's tick) starts it, with the person's own sign-ins.
+		const sign = await s.host.get(CredentialSignIns, { person: ann.person }, context);
+		try {
+			const attempt = await sign.start({ flow, method: "oauth", thing }, context);
+			const done = await until(sign.attempt, (value) => at(value, attempt, "done"), within("done", context));
+			assert.equal(done?.thing, thing);
+			await refused(sign.adopt({ attempt, flow, thing: other }, context), "invalid", "noAttempt");
+			await refused(sign.adopt({ attempt, flow: own.flow("test.other"), thing }, context), "invalid", "noAttempt");
+			assert.deepEqual(await sign.adopt({ attempt, flow, thing }, context), { flow, thing, credential: {} });
+		} finally {
+			sign.release();
+		}
+		assert.deepEqual(seen, [thing]);
+	});
+
+	it("starts no sign-in for a thing from a page: its flow runs for none", async () => {
+		const seen: (string | null)[] = [];
+		const forThing = defineFacet((_host, self) =>
+			self.contribute(CredentialFlows, [
+				{
+					flow: own.flow("test.thing"),
+					methods: [{ method: "oauth", label: { namespace: "test", key: "oauth", params: [] } }],
+					run: async (_interaction, { thing }) => {
+						seen.push(thing);
+						return {};
+					},
+				},
+			]),
+		);
+		s = await providersServer([], [{ name: "test-thing", facet: forThing }]);
+		const ann = await s.person("Ann");
+		const named = { flow: own.flow("test.thing"), method: "oauth", thing: ids.thing("t1") };
 		await s.signInAs(ann, async (sign, ctx) => {
-			for (const given of [thing, undefined]) {
-				const attempt = await sign.start(
-					{ flow: own.flow("test.thing"), method: "oauth", ...(given === undefined ? {} : { thing: given }) },
-					ctx,
-				);
-				const done = await until(sign.attempt, (value) => at(value, attempt, "done"), within("done", context));
-				assert.equal(done?.thing, given ?? null);
+			const started = await sign.start(named, ctx).then(
+				(attempt) => attempt,
+				() => undefined,
+			);
+			if (started !== undefined) {
+				const done = await until(sign.attempt, (value) => at(value, started, "done"), within("done", context));
+				assert.equal(done?.thing, null);
 			}
 		});
-		assert.deepEqual(seen, [thing, null]);
+		assert.ok(
+			seen.every((thing) => thing === null),
+			"a page's start names no thing",
+		);
 	});
 });

@@ -1,8 +1,7 @@
 // How an MCP server is reached as a person types it (`TransportDraft`: text in the fields of `transport-fields.tsx`)
 // and as the kind takes it (`McpTransport`): the transport the text gives or what is missing (`checkedTransport`), the
-// text a transport shows as (`draftOf`), whether two transports are the same (`sameTransport`, for Settings' Save),
-// and the name a transport suggests for a new server (`nameOf`). A command line is quoted as a shell reads it
-// (`command-line.ts`).
+// text a transport shows as (`draftOf`), and the name a transport suggests for a new server (`nameOf`). A command line
+// is quoted as a shell reads it (`command-line.ts`).
 
 import type { FolderPath } from "@earendil-works/p4/v1";
 import { formatCommandLine, parseCommandLine } from "./command-line.ts";
@@ -52,22 +51,6 @@ export function checkedTransport(draft: TransportDraft): Checked {
 			const at = folder === "" ? {} : { folder: folder as FolderPath };
 			return { kind: "ready", transport: { kind: "stdio", command: words.command, args: [...words.args], ...at } };
 		}
-	}
-}
-
-/** Whether `a` and `b` reach a server the same way, field by field. */
-export function sameTransport(a: McpTransport, b: McpTransport): boolean {
-	switch (a.kind) {
-		case "http":
-			return b.kind === "http" && a.url === b.url;
-		case "stdio":
-			return (
-				b.kind === "stdio" &&
-				a.command === b.command &&
-				a.folder === b.folder &&
-				a.args.length === b.args.length &&
-				a.args.every((arg, at) => arg === b.args[at])
-			);
 	}
 }
 

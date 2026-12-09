@@ -11,7 +11,7 @@
 // its message with Try again. Leaving the form while the attempt runs cancels it. The credential is never in the page.
 
 import { Button, CopyButton, Input, Text } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	CheckIcon,
@@ -30,7 +30,7 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentType, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import {
 	type Attempt,
 	type AttemptId,
@@ -63,14 +63,12 @@ export function signInMake(
 					: { kind: "ready", input: { attempt: done } },
 			[done, t],
 		);
-		return (
-			<SignInFormView flow={flow} onDone={setDone} onUndone={() => setDone(undefined)} providerName={providerName} />
-		);
+		return <SignInFormView flow={flow} name={providerName} onDone={setDone} onUndone={() => setDone(undefined)} />;
 	};
 }
 
 /** The form: see the file's head. */
-export function SignInFormView({ flow, thing, providerName, onDone, onUndone }: SignInFormProps) {
+export function SignInFormView({ flow, name: providerName, onDone, onUndone, forThing }: SignInFormProps) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const sign = useHeld(CredentialSignIn, {});
@@ -80,15 +78,20 @@ export function SignInFormView({ flow, thing, providerName, onDone, onUndone }: 
 	const methods = flows?.find((offered) => offered.flow === flow)?.methods;
 	// The person's attempt of this flow for this thing, if any (a running one is resumed, whichever method it runs).
 	const mine =
-		attempt !== null && attempt !== undefined && attempt.flow === flow && attempt.thing === (thing ?? null)
+		attempt !== null && attempt !== undefined && attempt.flow === flow && attempt.thing === (forThing?.thing ?? null)
 			? attempt
 			: undefined;
 	const [method, setMethod] = useState<string | undefined>(undefined);
 	const chosen = method ?? mine?.method ?? methods?.[0]?.method;
-	const forThing = useMemo(() => (thing === undefined ? {} : { thing }), [thing]);
+	// A sign-in for a thing starts through the thing; one for none through the person's own sign-ins.
+	const startBy = useCallback(
+		(by: string, context: Context) =>
+			forThing === undefined ? sign!.start({ flow, method: by }, context) : forThing.start(by, context),
+		[sign, flow, forThing],
+	);
 	const start = (next: string) => {
 		setMethod(next);
-		if (sign !== undefined) action.run((ctx) => sign.start({ flow, method: next, ...forThing }, ctx));
+		if (sign !== undefined) action.run((ctx) => startBy(next, ctx));
 	};
 	// A running attempt is cancelled when the form goes (Cancel, Escape, Back); a finished one stays for the make.
 	const running = useRef<{ readonly attempt: Attempt | undefined; readonly cancel: (id: AttemptId) => void }>(
@@ -112,8 +115,8 @@ export function SignInFormView({ flow, thing, providerName, onDone, onUndone }: 
 		if (started.current || sign === undefined || chosen === undefined || attempt === undefined) return;
 		started.current = true;
 		if (mine !== undefined && mine.method === chosen && mine.status !== "ended") return;
-		action.run((ctx) => sign.start({ flow, method: chosen, ...forThing }, ctx));
-	}, [sign, chosen, attempt, mine, flow, forThing, action]);
+		action.run((ctx) => startBy(chosen, ctx));
+	}, [sign, chosen, attempt, mine, startBy, action]);
 	// The finished attempt handed on last: only the one shown counts (its method the chosen one).
 	const handed = useRef<AttemptId | undefined>(undefined);
 	const finished = mine?.status === "done" && mine.method === chosen ? mine.attempt : undefined;

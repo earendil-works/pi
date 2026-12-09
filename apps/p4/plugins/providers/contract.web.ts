@@ -81,16 +81,23 @@ export type ModelPickerHandle = {
 export const ModelPicker = providersWeb.component<ModelPickerProps>("model-picker");
 
 /**
- * What the sign-in form takes: the flow, the thing it signs in for when the flow signs in for one (an MCP server), the
- * name its address step opens (a provider's, a server's), and where a finished attempt goes (and, with `onUndone`, that
- * the attempt shown is no longer a finished one: another method picked, or one started again).
+ * What the sign-in form takes: the flow, the name its address step opens (a provider's, a server's), where a finished
+ * attempt goes (and, with `onUndone`, that the attempt shown is no longer a finished one: another method picked, or one
+ * started again), and for a sign-in for a thing (an MCP server's) the thing and how its attempt starts: through the
+ * thing, whose tick decides (a page starts only a sign-in for no thing itself).
  */
 export type SignInFormProps = {
 	readonly flow: FlowName;
-	readonly thing?: ThingId;
-	readonly providerName: string;
+	readonly name: string;
 	readonly onDone: (attempt: AttemptId) => void;
 	readonly onUndone?: () => void;
+	readonly forThing?: SignInForThing;
+};
+
+/** A sign-in for a thing: the thing, and its attempt's start by `method` through it. */
+export type SignInForThing = {
+	readonly thing: ThingId;
+	readonly start: (method: string, context: Context) => Promise<AttemptId>;
 };
 
 /**

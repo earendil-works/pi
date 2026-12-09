@@ -213,6 +213,7 @@ export {
 	type ModelPickerProps,
 	SignInForm,
 	type SignInFormProps,
+	type SignInForThing,
 	useModelNotice,
 	useNewSessionModels,
 	useSessionModels,

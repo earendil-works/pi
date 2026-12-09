@@ -414,7 +414,7 @@ describe("changes", () => {
 });
 
 describe("who may", () => {
-	it("gives Read to all, Edit (the transport, its change, Reconnect, Sign in) to people, Use (the input schemas, the call) to agents", async () => {
+	it("gives Read to all, Edit (the transport, its change, Reconnect, the sign-in) to people, Use (the input schemas, the call) to agents", async () => {
 		const ann = await k.person("Ann");
 		const session = ids.session("s1");
 		const here = await k.workspace(session);
@@ -428,6 +428,9 @@ describe("who may", () => {
 			"reconnect",
 			"setTransport",
 			"signIn",
+			"signOut",
+			"signedIn",
+			"startSignIn",
 			"status",
 			"tools",
 			"transport",

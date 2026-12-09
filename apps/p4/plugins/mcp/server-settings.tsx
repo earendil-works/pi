@@ -2,15 +2,17 @@
 // Connecting…, Can't connect, Needs a sign-in), and its Settings part (`McpServerSettings`): what went wrong in plain
 // words with the details to expand or copy, "Tools 3 ›" opening the tools the server lists in a sheet, then for Edit
 // (unless the part is read-only) how it is reached (`TransportFields`) with Save once changed, Sign in while the server
-// asks for it (the providers plugin's sign-in form in a sheet, its finished attempt handed to `signIn`), and Reconnect.
+// asks for it, Sign in again and Sign out while a sign-in is kept (the providers plugin's sign-in form in a sheet,
+// started through the server, its finished attempt handed to `signIn`), and Reconnect.
 // A reader without Edit sees the status, the problem and the tools. One column, desktop and phone alike.
 
 import { Button, CodeSnippet, Collapsible, CopyButton, Stack, Text } from "@earendil-works/elanor-react";
-import { type WithTicks, withTicks } from "@earendil-works/p4/v1";
+import { type Context, type WithTicks, withTicks } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	ErrorLine,
 	KeyIcon,
+	LogoutIcon,
 	RefreshIcon,
 	RowList,
 	RowNote,
@@ -31,11 +33,12 @@ import {
 	type McpTool,
 	type McpTransport,
 	type Problem,
+	sameTransport,
 	statusProblem,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./server-settings.module.css";
-import { checkedTransport, draftOf, nameOf, sameTransport } from "./transport-draft.ts";
+import { checkedTransport, draftOf, nameOf } from "./transport-draft.ts";
 import { TransportFields } from "./transport-fields.tsx";
 
 /** The tools' sheet. */
@@ -68,9 +71,20 @@ export function McpServerSettings({ thing, ref, readOnly }: ThingSettingsProps<t
 	const tools = useWatch(read?.tools);
 	const edit = readOnly ? undefined : withTicks(ref, "edit");
 	const transport = useWatch(edit?.transport);
+	const signedIn = useWatch(edit?.signedIn);
 	const action = useAction();
+	// The sign-in starts through the server (Edit decides): the form follows its attempt.
+	const forThing = useMemo(
+		() =>
+			edit === undefined
+				? undefined
+				: { thing, start: (method: string, context: Context) => edit.startSignIn({ method }, context) },
+		[edit, thing],
+	);
 	if (status === undefined || tools === undefined) return null;
 	const problem = statusProblem(status);
+	const signIn: SignInRow =
+		transport?.kind !== "http" ? "none" : status.kind === "signIn" ? "ask" : signedIn === true ? "again" : "none";
 	return (
 		<Stack align="stretch" data-mcp-settings gap="small">
 			{problem === null ? null : <ProblemLines problem={problem} retrying={status.kind === "failed"} />}
@@ -87,7 +101,8 @@ export function McpServerSettings({ thing, ref, readOnly }: ThingSettingsProps<t
 				<Editing
 					edit={edit}
 					key={thing}
-					onSignIn={status.kind === "signIn" ? () => sheet.open(SIGN_IN_SHEET) : undefined}
+					onSignIn={() => sheet.open(SIGN_IN_SHEET)}
+					signIn={signIn}
 					transport={transport}
 				/>
 			)}
@@ -95,14 +110,14 @@ export function McpServerSettings({ thing, ref, readOnly }: ThingSettingsProps<t
 				<SheetFrame onClose={sheet.close} title={t("signInAction")}>
 					<SignInForm
 						flow={MCP_FLOW}
+						forThing={forThing}
+						name={nameOf(transport)}
 						onDone={(attempt) =>
 							action.run(async (ctx) => {
 								await edit.signIn({ attempt }, ctx);
 								sheet.close();
 							})
 						}
-						providerName={nameOf(transport)}
-						thing={thing}
 					/>
 					<ErrorLine text={action.error} />
 				</SheetFrame>
@@ -142,15 +157,23 @@ function ProblemLines({ problem, retrying }: { readonly problem: Problem; readon
 /** The server's reference with Edit. */
 type Edit = WithTicks<typeof McpServerKind.contract, ["edit"]>;
 
-/** How the server is reached, Save once changed, Sign in (with `onSignIn`: the server asks for it), and Reconnect. */
+/**
+ * Which sign-in rows Settings shows: Sign in (the server asks for one), Sign in again with Sign out (one is kept), or
+ * none.
+ */
+type SignInRow = "ask" | "again" | "none";
+
+/** How the server is reached, Save once changed, the sign-in's rows (`signIn`, opening with `onSignIn`), Reconnect. */
 function Editing({
 	edit,
 	transport,
+	signIn,
 	onSignIn,
 }: {
 	readonly edit: Edit;
 	readonly transport: McpTransport;
-	readonly onSignIn: (() => void) | undefined;
+	readonly signIn: SignInRow;
+	readonly onSignIn: () => void;
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction();
@@ -174,14 +197,23 @@ function Editing({
 				</Button>
 			</div>
 			<RowList>
-				{onSignIn === undefined ? null : (
+				{signIn === "none" ? null : (
 					<ActionRow
-						data={{ "data-mcp-sign-in": "" }}
+						data={{ "data-mcp-sign-in": signIn }}
 						Icon={KeyIcon}
-						label={t("signInAction")}
+						label={t(signIn === "ask" ? "signInAction" : "signInAgainAction")}
 						onChoose={onSignIn}
 					/>
 				)}
+				{signIn === "again" ? (
+					<ActionRow
+						data={{ "data-mcp-sign-out": "" }}
+						disabled={action.pending}
+						Icon={LogoutIcon}
+						label={t("signOut")}
+						onChoose={() => action.run((ctx) => edit.signOut({}, ctx))}
+					/>
+				) : null}
 				<ActionRow
 					data={{ "data-mcp-reconnect": "" }}
 					disabled={action.pending}

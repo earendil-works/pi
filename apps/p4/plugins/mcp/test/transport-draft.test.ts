@@ -1,11 +1,12 @@
 // How a server is reached as typed: an address is http(s) with a host; a command line gives the program and its
-// arguments, a folder is a full path or none; a transport shows as the text that gives it back; two transports compare
-// field by field; a new server is named after the address's host or the package a command starts.
+// arguments, a folder is a full path or none; a transport shows as the text that gives it back; a new server is named
+// after the address's host or the package a command starts.
+
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/p4/v1/testing";
-import type { McpTransport } from "../contract.ts";
-import { checkedTransport, draftOf, NO_DRAFT, nameOf, sameTransport } from "../transport-draft.ts";
+import { type McpTransport, sameTransport } from "../contract.ts";
+import { checkedTransport, draftOf, NO_DRAFT, nameOf } from "../transport-draft.ts";
 
 describe("the fields' text", () => {
 	it("gives an address only when it is http or https", () => {
@@ -41,17 +42,6 @@ describe("the fields' text", () => {
 			const back = checkedTransport(draftOf(transport));
 			assert.ok(back.kind === "ready" && sameTransport(back.transport, transport), JSON.stringify(transport));
 		}
-	});
-});
-
-describe("two transports", () => {
-	it("are the same only field by field", () => {
-		const stdio: McpTransport = { kind: "stdio", command: "uvx", args: ["a"] };
-		assert.ok(sameTransport(stdio, { kind: "stdio", command: "uvx", args: ["a"] }));
-		assert.ok(!sameTransport(stdio, { ...stdio, args: ["a", "b"] }));
-		assert.ok(!sameTransport(stdio, { ...stdio, folder: ids.folder("/srv") }));
-		assert.ok(!sameTransport(stdio, { kind: "http", url: "https://acme.dev" }));
-		assert.ok(!sameTransport({ kind: "http", url: "https://a.dev" }, { kind: "http", url: "https://b.dev" }));
 	});
 });
 

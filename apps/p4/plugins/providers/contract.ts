@@ -272,7 +272,7 @@ export type Notice = Static<typeof Notice>;
  * A person's sign-in (one per person at a time), tagged by `status`: `working` (perhaps waiting for an answer to
  * `prompt`), `done` (its credential waits on the server for the make or sign-in again that hands over `attempt`, for a
  * while), or `ended` (failed, expired, interrupted), with its message. `thing` is the thing it signs in for, when its
- * flow signs in for one (an MCP server's), else `null`.
+ * kind started it for one (an MCP server's), else `null`.
  */
 export const Attempt = union([
 	obj({
@@ -318,7 +318,7 @@ export type FlowChoice = Static<typeof FlowChoice>;
  * credential stays on the server, with the person who signed in, until then.
  */
 export const CredentialSignIn = providersPlugin.remote("credential-sign-in", {
-	// 2: a sign-in for a thing (`start`'s `thing`, an attempt's); a page from before reloads.
+	// 2: an attempt's `thing` (a sign-in its kind started for it); a page from before reloads.
 	version: 2,
 	params: {},
 	hostAddress: () => Server(),
@@ -326,10 +326,10 @@ export const CredentialSignIn = providersPlugin.remote("credential-sign-in", {
 	state: { flows: arr(FlowChoice), attempt: union([Attempt, nul()]) },
 	methods: {
 		/**
-		 * Starts a sign-in of `flow` by `method` (for `thing`, when the flow signs in for one), ending the caller's
-		 * unfinished one; answers its id.
+		 * Starts a sign-in of `flow` by `method`, for no thing (one for a thing starts through the thing), ending the
+		 * caller's unfinished one; answers its id.
 		 */
-		start: method(obj({ flow: FlowName, method: str(), thing: opt(ThingId) }), AttemptId),
+		start: method(obj({ flow: FlowName, method: str() }), AttemptId),
 		/** Answers the current sign-in's question `prompt`. */
 		answer: method(obj({ prompt: PromptId, value: str({ max: 100_000 }) })),
 		/** Ends the caller's sign-in `attempt` (a finished one's credential is dropped). */

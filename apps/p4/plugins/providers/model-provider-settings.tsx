@@ -105,7 +105,7 @@ function ModelProviderSettings({
 								sheet.close();
 							})
 						}
-						providerName={info.providerName}
+						name={info.providerName}
 					/>
 				</SheetFrame>
 			) : null}

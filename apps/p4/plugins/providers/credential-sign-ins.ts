@@ -5,7 +5,8 @@
 // the person who started it, usable once): one running at a time per person, a finished one dropped by the next start,
 // a cancel, its time running out, or the object's end (a reload, the person's last page gone a while). Server code
 // holds a credential the same way for a model provider it makes (`hold`). `CredentialSignIn` forwards a person's page
-// to their own object.
+// to their own object, for a sign-in for no thing (one for a thing starts through it). A flow its plugin replaced or
+// removed (a reload) interrupts the attempt running it, so the old code's work (a listener) stops.
 
 import {
 	type Admission,
@@ -55,8 +56,13 @@ const KEPT_MS = 15 * 60_000;
 /** How long a new start waits for the flow it replaces to end (a provider's flow may ignore its abort). */
 const REPLACE_MS = 5_000;
 
-/** A finished sign-in's credential, waiting, and the timer that drops it. */
-type Held = { readonly flow: FlowName; readonly credential: JsonValue; readonly timer: ReturnType<typeof setTimeout> };
+/** A finished sign-in's credential, waiting, with its flow and thing, and the timer that drops it. */
+type Held = {
+	readonly flow: FlowName;
+	readonly thing: ThingId | null;
+	readonly credential: JsonValue;
+	readonly timer: ReturnType<typeof setTimeout>;
+};
 
 /** Serves `CredentialSignIns` and `CredentialSignIn` on `host`. */
 export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
@@ -83,6 +89,13 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 					held.clear();
 				});
 			});
+			// A flow its plugin replaced or removed (a reload) ends the attempt running it: the old code's work stops.
+			self.on(flows, ({ value }) => {
+				const running = current;
+				if (running !== undefined && ![...value.values()].some((entry) => entry.value === running.flow)) {
+					running.interrupt();
+				}
+			});
 			const show = (next: Attempt | null) => {
 				if (!closed) attempt.set(next);
 			};
@@ -91,8 +104,8 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 				held.delete(id);
 				if (attempt.value?.attempt === id) show(null);
 			};
-			const keep = (id: AttemptId, flow: FlowName, credential: JsonValue) => {
-				held.set(id, { flow, credential, timer: setTimeout(() => drop(id), KEPT_MS) });
+			const keep = (id: AttemptId, flow: FlowName, thing: ThingId | null, credential: JsonValue) => {
+				held.set(id, { flow, thing, credential, timer: setTimeout(() => drop(id), KEPT_MS) });
 			};
 			/** Ends the current flow, and drops the credential the person's last sign-in left waiting. */
 			const replace = async () => {
@@ -112,7 +125,7 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 						}
 						await replace();
 						// A new attempt's id, made here.
-						const running = new Running(crypto.randomUUID() as AttemptId, lifetime.signal);
+						const running = new Running(crypto.randomUUID() as AttemptId, flow, lifetime.signal);
 						current = running;
 						const base = { attempt: running.attempt, flow: name, method, thing: thing ?? null };
 						let state: Attempt = { status: "working", ...base, prompt: null, notices: [] };
@@ -134,7 +147,7 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 								});
 								// A flow ended meanwhile keeps nothing: after the object's end nothing would ever drop it.
 								if (running.signal.aborted) return;
-								keep(running.attempt, name, credential);
+								keep(running.attempt, name, base.thing, credential);
 								update({ status: "done", ...base, notices: state.notices });
 							} catch (error) {
 								const why = running.why();
@@ -166,22 +179,25 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 						drop(id);
 						return null;
 					}),
-				adopt: ({ attempt: id }) =>
+				adopt: ({ attempt: id, flow, thing }) =>
 					turns.run("moves", async () => {
 						const found = held.get(id);
-						if (found === undefined) {
+						const other =
+							found !== undefined &&
+							((flow !== undefined && found.flow !== flow) || (thing !== undefined && found.thing !== thing));
+						if (found === undefined || other) {
 							throw invalid("args", "providers: no such sign-in of this person (used or expired)", {
 								message: messages.message("noAttempt"),
 							});
 						}
 						drop(id);
-						return { flow: found.flow, credential: found.credential };
+						return { flow: found.flow, thing: found.thing, credential: found.credential };
 					}),
 				hold: async ({ flow, credential }) => {
 					// A held credential's attempt id, made here.
 					const id = crypto.randomUUID() as AttemptId;
 					// Server code of this plugin hands a flow's credential: JSON.
-					keep(id, flow, credential as JsonValue);
+					keep(id, flow, null, credential as JsonValue);
 					return id;
 				},
 			};
@@ -230,6 +246,8 @@ type Ending = "ended" | "failed" | "expired" | "stopped";
 /** One running sign-in: its deadline, how it ends and why, and its open question. */
 class Running {
 	readonly attempt: AttemptId;
+	/** The flow it runs: one its plugin replaced or removed interrupts it (`interrupt`). */
+	readonly flow: CredentialFlow;
 	readonly signal: AbortSignal;
 	done: Promise<void> = Promise.resolve();
 	readonly #lifetime: AbortSignal;
@@ -237,10 +255,12 @@ class Running {
 	readonly #deadline: ReturnType<typeof setTimeout>;
 	#expired = false;
 	#ended = false;
+	#interrupted = false;
 	#question: { readonly prompt: Prompt; readonly resolve: (value: string) => void } | undefined;
 
-	constructor(attempt: AttemptId, lifetime: AbortSignal) {
+	constructor(attempt: AttemptId, flow: CredentialFlow, lifetime: AbortSignal) {
 		this.attempt = attempt;
+		this.flow = flow;
 		this.#lifetime = lifetime;
 		this.signal = AbortSignal.any([lifetime, this.#controller.signal]);
 		this.#deadline = setTimeout(() => {
@@ -254,6 +274,12 @@ class Running {
 	/** Ends the flow (replaced or cancelled: nothing of it is shown any more). */
 	end(): void {
 		this.#ended = true;
+		this.#controller.abort();
+	}
+
+	/** Ends the flow as interrupted (its code went: what it opened, a listener, closes with it). */
+	interrupt(): void {
+		this.#interrupted = true;
 		this.#controller.abort();
 	}
 
@@ -299,7 +325,7 @@ class Running {
 	why(): Ending {
 		if (this.#ended) return "ended";
 		if (this.#expired) return "expired";
-		return this.#lifetime.aborted ? "stopped" : "failed";
+		return this.#lifetime.aborted || this.#interrupted ? "stopped" : "failed";
 	}
 
 	/** Withdraws what the flow left open (a manual-code question raced by a callback that won) and its deadline. */
