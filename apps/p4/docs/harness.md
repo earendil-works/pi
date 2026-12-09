@@ -127,7 +127,11 @@ function add() {
   values where none is).
 - **Arguments are parsed JSON:** one left out is absent, never `undefined`. A make passes its input on by rest-spread
   (`execute: async ({ workspace, name, ...input }) => …`); an Override here merges `{ ...from, ...given }`.
-- **No list tool:** the agent finds things with `p4__things__workspace__things` and places with `__workspaces`.
+- **No list tool:** the agent finds things with `p4__things__workspace__things` and places with `__workspaces`. A
+  `things` row names the namespace of the tools the calling conversation's scripts can call for its kind, else for its
+  interface (`toolsIn`): any such tool the kind's extension or its interface's installs makes it one, `thingTools`'
+  verbs and a part's own `tools` alike (the model providers' `models` comes from the interface-wide part, so every
+  provider row has `toolsIn: "p4__providers__model_provider"`).
 - **No rename or remove tool per kind:** the things layer's `p4__things__workspace__rename({ name, workspace?, thing?
   })` and `__remove({ thing?, workspace? })` rename and delete the session (rename only), a place, or a thing living at
   a place, for every kind (target §6); a kind's tools leave them to it.
@@ -220,6 +224,14 @@ with a note after it.
   first extension with a tool name keeps it. Many actions: one tool per verb, never a flag parameter.
 - **Ids** come from `p4__things__workspace__things`, `__workspaces` or a make's answer; each description names the
   source of every id it takes (the table above).
+- **Describe every field the model reads.** Chord's schema builders take no annotations; wrap a parameter's or an
+  answer's field in `described(schema, text)` (`/v1`): code mode shows the text beside the field's type in the
+  declaration `api()` gives. Say what a value means and what takes it, not its type; nothing that can be false in some
+  case (a role "below", a path "yours"). From `plugins/things/agent-tools.ts`:
+  `thing: described(ThingId, "The thing's id: what to pass when a tool takes one for it.")`, which `api()` shows as
+  `thing: string /* The thing's id: what to pass when a tool takes one for it */`. The other built-in tools follow with
+  [ERNDL-1597 Chord: schema helpers take field descriptions, so tools explain their fields to the model](https://linear.app/earendil/issue/ERNDL-1597),
+  which moves descriptions into Chord's helpers.
 - **Values for scripts.** A tool behind code mode declares `structuredOutputSchema` and returns `structuredOutput`
   (`answered(value)` gives both; `HarnessTool`'s type requires the schema, not the value); `output` is the model's text.
   A text-only tool declares `str()`.

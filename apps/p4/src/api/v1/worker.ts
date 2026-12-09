@@ -89,7 +89,9 @@ export {
 	type Tx,
 	type Wake,
 } from "@earendil-works/pi-durable";
-export { CODEMODE_TOOL_NAME, createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
+// `namespacesOf`: the namespace of each tool an agent's extensions bring, what `api()` lists a tool under (the things
+// plugin's lookup says which kinds have tools in the calling conversation).
+export { CODEMODE_TOOL_NAME, createCodemodeExtension, namespacesOf } from "@earendil-works/pi-durable/codemode";
 export type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 export { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 export { createFitImagesExtension, fitImages } from "@earendil-works/pi-durable/images/fit";

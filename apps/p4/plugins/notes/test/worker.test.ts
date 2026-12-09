@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+	agentKind,
 	BACKGROUND_CONTEXT as context,
 	type EpochMs,
 	type ExpandedMention,
@@ -235,7 +236,7 @@ describe("a mentioned notebook", () => {
 			return { notebook };
 		`)) as { notebook: ThingId };
 		assert.deepEqual(texts(await expanded(notebook)), [
-			`<mention n="1" type="${NotesKind.name}" kind="${NotesKind.name}" thing="${notebook}" label="Plan">`,
+			`<mention n="1" type="${agentKind(NotesKind.name)}" kind="${agentKind(NotesKind.name)}" thing="${notebook}" label="Plan">`,
 			// In its order: newest first.
 			"- 2. retry\n- 1. rate-limit",
 			"</mention>",

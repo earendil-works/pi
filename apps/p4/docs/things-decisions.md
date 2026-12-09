@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 231, newest last, with who decided
+The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 235, newest last, with who decided
 and why. Later items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items
 marked RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. Items
 228 and 229 (roles, making) list the items they supersede in their own text; of those, only the newest two (225, 227)
@@ -2822,6 +2822,40 @@ builds it.
      each saying whether such a revoke removes them (`goes`). Rejected: "the link's people made by its maker" (removes
      someone who existed before); a new stored column (a version bump for the same result). Persons made before keep
      their maker as `madeBy`: All people removes them.
+
+## What the agents see where they are (ERNDL-1596, 2026-12-08)
+
+234. DECIDED (main session, 2026-12-08, with Mario's "need to ensure the model knows exactly what is going on";
+     [ERNDL-1596 Agents see where they are: their path, one kind name everywhere, which things have tools](https://linear.app/earendil/issue/ERNDL-1596),
+     from a real agent's report; target §6). Adds to 230's "Looking around":
+     - **The path:** `__workspaces` without `kind` also answers every ancestor of its rows' places (at or below
+       `under`) where the agents have no rung, as `{ workspace, name, inert: true, path }`: no kind, no role, no
+       children or siblings, as people see inert names on their own path. `RolePlaces` is unchanged (its rows' paths
+       carry them); each path is walked up from the row's parent to the first step listed already. Rejected: a kind on
+       inert rows (a `RolePlaces` contract change, or a `Locate` per row, for nothing an agent can use there).
+     - **`toolsIn`:** each `__things` row names the code-mode namespace of the tools the calling conversation's scripts
+       can call for its kind, else for its interface (every model provider shares one); absent when there is none. A
+       namespace, not a promise that a tool takes the row's id (a selection may leave only `make`). Read from the agent
+       the call's task phase resolved: what `api()` shows for that same agent (a selection changed while a script runs
+       can reach the nested call before the script's lookups; no synchronization). Named for what it is, a namespace
+       to call (Mario), not `tools`. Rejected: from the registries (they can't tell whether a part gives a namespace).
+     - **What the descriptions claim:** `may` is the ticks as seen from the queried place (a tool checks again when it
+       opens the thing, through the session or where it lives); `role` the effective role at that workspace; `home` a
+       place on the queried place's path; an inert row an ancestor of a listed workspace. A generic thing mention gives
+       the kind and id only, no claim that a tool takes it.
+     - **Every field described where the model reads it:** both tools' parameters and rows carry a description per
+       field (`described(schema, text)`, `/v1`: Chord's builders take no annotations; [ERNDL-1597 Chord: schema helpers
+       take field descriptions, so tools explain their fields to the model](https://linear.app/earendil/issue/ERNDL-1597)
+       moves them there and describes the other built-in tools), which `api()` shows beside each field's type.
+     - **The `where` section names the make tools the model may use there:** `You may make things here with
+       p4__notes__notes__make.`: the session's `makes` whose make tool the model is offered directly, or its scripts
+       can call while it is offered code mode; read from the open harness's objects (no hold of its own). It now also
+       changes with a role there, a plugin installed or removed, a one-per-place thing made there, a make tool offered
+       or withdrawn (rare: the prompt cache once each; a notebook made changes nothing). Things in reach stay out of
+       the prompt (a make would change it every time); `toolsIn` answers for them.
+     - **One kind name:** every listing the agents read writes names in agent form; the mention block's `type`, a
+       thing mention's `kind` and its text were the declared names and are now agent forms. The report of
+       `sessions__agent` came from the agent's own script stripping `p4__` in one of its two branches, not from p4.
 
 ## Hiding an override thing hides its kind from above (2026-12-08)
 

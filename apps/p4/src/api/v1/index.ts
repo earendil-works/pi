@@ -1,16 +1,16 @@
-// p4's API, version 1, for every host kind (`@earendil-works/p4/v1`): Chord's plugin surface re-exported once, less
-// its definers of names, `plugin()` (the one way a plugin makes a name: target §2, "Names"), pi-ai's types of
-// providers, `defineFacet` typed with p4's principals, p4's host kinds, and the helpers for plugins: `withTicks`
-// (`with-ticks.ts`), `checkValue` (`check-value.ts`: a value from outside checked against a schema), `contribute`,
-// `until` and `reportError`. Plugins import this module, never Chord: their builds leave it out and each process passes
-// its own instance in. Browser-safe: no Node module. The built-in plugins' promised declarations (target-api.md §2):
-// the things layer's shared names and kinds (`Workspace`, the shared types), every built-in kind and interface
-// (`NotesKind`, the environments plugin's `MachineV1`, `ThisDevice` and its picker `Machines`, the secrets plugin's
-// `VaultV1` and `FileVaultKind`, the backup plugin's `BackupKind`, the tools plugin's `CodingToolsKind`, the prompt
-// plugin's `InstructionsKind`), the control plugin's `ControlPlugins` and the files plugin's `Files`; later items add
-// theirs. Their files are base files. Those files import this module in turn: what they use of it at their top level
-// is Chord's (a re-export, evaluated first) or `plugin()` (declarations only at its module's top level), never another
-// name this module defines itself.
+// p4's API, version 1, for every host kind (`@earendil-works/p4/v1`): Chord's plugin surface re-exported once, less its
+// definers of names, `plugin()` (the one way a plugin makes a name: target §2, "Names"), pi-ai's types of providers,
+// `defineFacet` typed with p4's principals, p4's host kinds, and the helpers for plugins: `withTicks`
+// (`with-ticks.ts`), `checkValue` (`check-value.ts`: a value from outside checked against a schema), `described`
+// (`described.ts`: a field's description a model reads), `contribute`, `until` and `reportError`. Plugins import this
+// module, never Chord: their builds leave it out and each process passes its own instance in. Browser-safe: no Node
+// module. The built-in plugins' promised declarations (target-api.md §2): the things layer's shared names and kinds
+// (`Workspace`, the shared types), every built-in kind and interface (`NotesKind`, the environments plugin's
+// `MachineV1`, `ThisDevice` and its picker `Machines`, the secrets plugin's `VaultV1` and `FileVaultKind`, the backup
+// plugin's `BackupKind`, the tools plugin's `CodingToolsKind`, the prompt plugin's `InstructionsKind`), the control
+// plugin's `ControlPlugins` and the files plugin's `Files`; later items add theirs. Their files are base files. Those files import this module in
+// turn: what they use of it at their top level is Chord's (a re-export, evaluated first) or `plugin()` (declarations
+// only at its module's top level), never another name this module defines itself.
 
 import type { TableDefinition } from "@earendil-works/chord";
 import {
@@ -649,6 +649,7 @@ export {
 } from "../../app.ts";
 export { agentKind, agentTool, kindOfAgent, toolOfAgent } from "./agent-names.ts";
 export { checkValue } from "./check-value.ts";
+export { described } from "./described.ts";
 export {
 	CallerKey,
 	EpochMs,
@@ -756,7 +757,7 @@ export async function until<T>(source: NativeWatchable<T>, done: (value: T) => b
  * throws: any value is a valid `error`, a cyclic object or a BigInt included.
  */
 export function reportError(what: string, error: unknown, _context: Context): void {
-	console.error(`${new Date().toISOString()} ${what}: ${described(error)}`);
+	console.error(`${new Date().toISOString()} ${what}: ${errorLine(error)}`);
 }
 
 /**
@@ -765,7 +766,7 @@ export function reportError(what: string, error: unknown, _context: Context): vo
  * nobody expected, with its stack. A value nothing of this can show (a throwing getter or `toJSON`) is shown by its
  * type alone: describing it again could run its code again.
  */
-function described(error: unknown): string {
+function errorLine(error: unknown): string {
 	try {
 		if (isChordError(error)) return `${error.code}: ${error.message}${causeOf(error)}`;
 		if (error instanceof PluginError) return `${error.code}: ${error.message}${detailsOf(error)}${causeOf(error)}`;
@@ -776,7 +777,7 @@ function described(error: unknown): string {
 		// `this[key]` is the value before its `toJSON` (Chord's errors have one): errors are described, not serialized.
 		return JSON.stringify(error, function (this: Record<string, unknown>, key, value: unknown) {
 			const raw = this[key];
-			if (isChordError(raw) || raw instanceof Error) return described(raw);
+			if (isChordError(raw) || raw instanceof Error) return errorLine(raw);
 			if (typeof value === "bigint") return `${value}n`;
 			if (typeof value !== "object" || value === null) return value;
 			while (ancestors.length > 0 && ancestors.at(-1) !== this) ancestors.pop();
@@ -797,7 +798,7 @@ function detailsOf(error: PluginError): string {
 /** `error`'s cause, when it has one, as " (cause: ...)". */
 function causeOf(error: Error): string {
 	if (error.cause === undefined) return "";
-	return ` (cause: ${error.cause instanceof Error ? error.cause.message : described(error.cause)})`;
+	return ` (cause: ${error.cause instanceof Error ? error.cause.message : errorLine(error.cause)})`;
 }
 
 // The built-in kinds, last: their contracts call `defineThing` as they load, so the things layer's modules (re-exported

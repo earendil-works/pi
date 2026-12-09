@@ -4,9 +4,11 @@
 // session's agents: through the session, else at its place), so a mention reads exactly what a tool could. A thing is
 // readable while it opens with a tick granted; refused (gone, of another kind, no role where it is) it is unavailable.
 // Its expansion is the kind's own `expand` with the reference opened for the call, else the generic one: no content,
-// its id and kind, so the model's tools of that kind can take it.
+// its id and kind only (whether any tool takes it is the agents' own lookup: no namespace is looked up per mention).
+// The kind is written in agent form (`p4__notes__notes`), as every listing the agents read names it.
 
 import {
+	agentKind,
 	type Ctx,
 	type FacetSelf,
 	type IdOf,
@@ -73,7 +75,7 @@ export function thingMention<K extends MentionableKind>(
 			const ref = await opened(subject, ctx);
 			if (ref === undefined) return { kind: "unavailable" };
 			const attributes = [
-				["kind", Kind.name],
+				["kind", agentKind(Kind.name)],
 				["thing", subject.thing],
 			] as const;
 			if (parts.expand === undefined)
@@ -83,7 +85,7 @@ export function thingMention<K extends MentionableKind>(
 					content: [
 						{
 							type: "text",
-							text: `A thing of kind ${Kind.name}, id ${subject.thing}: tools of its kind take the id.`,
+							text: `A thing of kind ${agentKind(Kind.name)}, id ${subject.thing}.`,
 						},
 					],
 				};

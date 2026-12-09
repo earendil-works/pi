@@ -10,6 +10,7 @@
 // fits them to the model). Nothing here runs inside a Durable commit.
 
 import {
+	agentKind,
 	awaitWithContext,
 	BACKGROUND_CONTEXT,
 	type Context,
@@ -150,7 +151,7 @@ async function expandOne(
 	bound: Context,
 	send: Context,
 ): Promise<Expanded> {
-	if (entry === undefined) return { kind: "failed", reason: `this Pi has no mention type ${mention.type}` };
+	if (entry === undefined) return { kind: "failed", reason: `this Pi has no mention type ${agentKind(mention.type)}` };
 	try {
 		// Checked against its type's schema (`expand`): a subject of the type's own.
 		const subject = mention.subject as JsonValue;
@@ -271,7 +272,8 @@ function attributesText(
 	const words = (value: string): string => (value.length > WORDS_MAX ? `${value.slice(0, WORDS_MAX)}…` : value);
 	const all: Attribute[] = [
 		["n", String(n)],
-		["type", sent.type],
+		// In agent form, as every name the agents read (a thing kind's type is the kind: its tools' namespace).
+		["type", agentKind(sent.type)],
 		...attributes,
 		["label", words(sent.label)],
 		...extra.map(([name, value]): Attribute => [name, words(value)]),

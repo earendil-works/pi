@@ -134,7 +134,7 @@ describe("mentions' expansions", () => {
 		{ type: "text", text: '<sender kind="person" person="p1" name="Ann"/>' },
 		{ type: "text", text: "@Plan and this" },
 		{ type: "image", data: PNG, mimeType: "image/png" },
-		{ type: "text", text: '<mention n="1" type="test.note" note="n1" label="Plan">' },
+		{ type: "text", text: '<mention n="1" type="test__note" note="n1" label="Plan">' },
 		{ type: "image", data: PNG, mimeType: "image/png" },
 		{ type: "text", text: "</mention>" },
 	];

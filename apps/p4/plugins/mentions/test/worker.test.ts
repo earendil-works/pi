@@ -236,10 +236,10 @@ describe("a send's mentions", () => {
 		assert.deepEqual(blocks(input), [
 			`<sender kind="person" person="${ann.person}" name="Ann"/>`,
 			"@Plan and @Ann",
-			'<mention n="1" type="test.note" note="n1" label="Plan">',
+			'<mention n="1" type="test__note" note="n1" label="Plan">',
 			"note n1",
 			"</mention>",
-			`<mention n="2" type="p4.mentions.party" person="${ann.person}" label="Ann"/>`,
+			`<mention n="2" type="p4__mentions__party" person="${ann.person}" label="Ann"/>`,
 		]);
 		assert.deepEqual(
 			inputMentions(input).map(({ type, label, at, end, blocks, outcome }) => [
@@ -262,7 +262,9 @@ describe("a send's mentions", () => {
 		const ann = await s.n.person("Ann");
 		texts.set("secret", "the secret text");
 		const input = await send(ann, ["see ", mention(NoteMention, { id: "secret" }, "Q3 plan")]);
-		assert.deepEqual(blocks(input).slice(2), ['<mention n="1" type="test.note" label="Q3 plan" available="false"/>']);
+		assert.deepEqual(blocks(input).slice(2), [
+			'<mention n="1" type="test__note" label="Q3 plan" available="false"/>',
+		]);
 		assert.ok(!JSON.stringify(input.model).includes("secret"), "neither its id nor its text reaches the model");
 		assert.equal(inputMentions(input)[0]?.outcome, "unavailable");
 	});
@@ -317,7 +319,7 @@ describe("a send's mentions", () => {
 		assert.equal(outcomes[20], "over", "the 21st not read");
 		assert.equal(
 			blocks(input).at(-1),
-			'<mention n="21" type="test.note" label="n" over="past this message\'s first 20 mentions: not read"/>',
+			'<mention n="21" type="test__note" label="n" over="past this message\'s first 20 mentions: not read"/>',
 		);
 		assert.equal(counted("expansions"), 20);
 	});
@@ -346,7 +348,7 @@ describe("a send's mentions", () => {
 		);
 		assert.equal(
 			blocks(input)[2],
-			'<mention n="1" type="test.slow" label="slow" failed="it took too long to read"/>',
+			'<mention n="1" type="test__slow" label="slow" failed="it took too long to read"/>',
 		);
 		assert.ok(Date.now() - started >= READY_MS - 1000, "the deadline is the submit's, `READY_MS` from its start");
 	});
@@ -365,12 +367,12 @@ describe("a send's mentions", () => {
 			const text = blocks(input);
 			assert.equal(
 				text[2],
-				'<mention n="1" type="test.throwing" label="Tally" failed="it could not be read"/>',
+				'<mention n="1" type="test__throwing" label="Tally" failed="it could not be read"/>',
 				"an error: a fixed reason",
 			);
 			assert.equal(
 				text[3],
-				'<mention n="2" type="test.throwing" label="Other" available="false"/>',
+				'<mention n="2" type="test__throwing" label="Other" available="false"/>',
 				"a forbidden: unavailable",
 			);
 			assert.ok(!JSON.stringify(input.model).includes("you may not"), "the error's words stay out");
@@ -434,7 +436,7 @@ describe("a send's mentions", () => {
 		assert.equal(inputMentions(input)[0]?.subject, null, "a subject nothing checked is not stored");
 		assert.equal(
 			blocks(input)[2],
-			'<mention n="1" type="test.gone" label="Gone" failed="this Pi has no mention type test.gone"/>',
+			'<mention n="1" type="test__gone" label="Gone" failed="this Pi has no mention type test__gone"/>',
 		);
 	});
 
@@ -442,7 +444,7 @@ describe("a send's mentions", () => {
 		const ann = await s.n.person("Ann");
 		const input = await send(ann, [mention(PartyMention, { kind: "agent", session }, "pi"), " look"]);
 		assert.deepEqual(blocks(input).slice(2), [
-			`<mention n="1" type="p4.mentions.party" session="${session}" label="pi">`,
+			`<mention n="1" type="p4__mentions__party" session="${session}" label="pi">`,
 			"You: this session's agent.",
 			"</mention>",
 		]);

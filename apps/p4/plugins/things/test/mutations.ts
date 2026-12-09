@@ -2715,8 +2715,8 @@ const AGENT_TOOLS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: a hidden override thing is never in effect",
 		file: `${T}/agent-tools.ts`,
-		find: "if (!overrides(row) || row.hidden) continue;",
-		replace: "if (!overrides(row)) continue;",
+		find: "if (!facts.overrides(row) || row.hidden) continue;",
+		replace: "if (!facts.overrides(row)) continue;",
 		tests: [`${T}/test/agent-tools.test.ts`],
 	},
 	{
@@ -2758,15 +2758,23 @@ const AGENT_TOOLS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: things takes its list's snapshot once per call",
 		file: `${T}/agent-tools.ts`,
-		find: "\tconst rows = await readOnce(list.list, ctx);\n",
-		replace: "\tawait readOnce(list.list, ctx);\n\tconst rows = await readOnce(list.list, ctx);\n",
+		find: "\tconst rows = await readOnce(list.list, ctx);\n\t// Where each row lives",
+		replace:
+			"\tawait readOnce(list.list, ctx);\n\tconst rows = await readOnce(list.list, ctx);\n\t// Where each row lives",
 		tests: [`${T}/test/agent-tools.test.ts`],
 	},
 	{
-		rule: "ERNDL-1547: things' description says what the override marks, hidden and home mean",
+		rule: "ERNDL-1596: every field of things' rows is described in its schema",
 		file: `${T}/agent-tools.ts`,
-		find: 'For a kind where only the nearest applies (session defaults, coding tools), `inEffect` " +',
-		replace: 'For a kind where only the nearest applies (session defaults, coding tools), " +',
+		find: 'from: described(\n\t\toneOf("here", "above"),',
+		replace: 'from: (<S>(schema: S, _text: string) => schema)(\n\t\toneOf("here", "above"),',
+		tests: [`${T}/test/agent-tools.test.ts`],
+	},
+	{
+		rule: "ERNDL-1596: every field of workspaces' inert rows is described in its schema",
+		file: `${T}/agent-tools.ts`,
+		find: "inert: described(\n\t\t\tlit(true),",
+		replace: "inert: (<S>(schema: S, _text: string) => schema)(\n\t\t\tlit(true),",
 		tests: [`${T}/test/agent-tools.test.ts`],
 	},
 	{
@@ -2786,9 +2794,133 @@ const AGENT_TOOLS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: the where section is silent until the session's path is live",
 		file: `${T}/agent-tools.ts`,
-		find: 'where.value.state.value.kind === "live"\n\t\t\t\t\t\t\t? whereText(where.value.located.value)\n\t\t\t\t\t\t\t: shownText(shown, "where"),',
-		replace: "whereText(where.value.located.value),",
+		find: 'where.value.state.value.kind === "live"\n\t\t\t\t\t\t\t? whereText(where.value.located.value, makeableHere(harness.value?.objects?.here, agent))\n\t\t\t\t\t\t\t: shownText(shown, "where"),',
+		replace: "whereText(where.value.located.value, makeableHere(harness.value?.objects?.here, agent)),",
 		tests: [`${T}/test/agent-tools.test.ts`],
+	},
+];
+
+/** ERNDL-1596: what the agents see where they are (`agent-tools.ts`, the mentions plugin's blocks). */
+const WHERE_THEY_ARE: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1596: a row's toolsIn falls back to its interface's namespace",
+		file: `${T}/agent-tools.ts`,
+		find: "\tconst shared = agentKind(row.implements);\n\treturn namespaces.has(shared) ? shared : undefined;",
+		replace: "\treturn undefined;",
+		tests: [`${T}/test/agent-tools.test.ts`],
+	},
+	{
+		rule: "ERNDL-1596: a row's toolsIn names only a namespace the conversation has",
+		file: `${T}/agent-tools.ts`,
+		find: "\tif (namespaces.has(own)) return own;",
+		replace: "\treturn own;",
+		tests: [`${T}/test/agent-tools.test.ts`],
+	},
+	{
+		rule: "ERNDL-1596: a namespace whose tools no script may call has no tools",
+		file: `${T}/agent-tools.ts`,
+		find: "\tfor (const tool of agent.callable) {",
+		replace: "\tfor (const tool of agent.extensions.flatMap((extension) => extension.tools ?? [])) {",
+		tests: [`${T}/test/agent-tools.test.ts`],
+	},
+	{
+		rule: "ERNDL-1596: workspaces lists the inert places on its rows' paths",
+		file: `${T}/agent-tools.ts`,
+		find: "\t\t\tanswered.push({ workspace: at, name, inert: true, path: path.slice(0, i + 1) });\n",
+		replace: "",
+		tests: [`${T}/test/agent-tools.test.ts`],
+	},
+	{
+		rule: "ERNDL-1596: an inert place is listed once and never a place with a role",
+		file: `${T}/agent-tools.ts`,
+		find: "\t\t\tif (listed.has(at)) break;\n\t\t\tlisted.add(at);\n",
+		replace: "",
+		tests: [`${T}/test/agent-tools.test.ts`],
+	},
+	{
+		rule: "ERNDL-1596: inert places start at under",
+		file: `${T}/agent-tools.ts`,
+		find: "\t\t\tif (at === under) break;\n",
+		replace: "",
+		tests: [`${T}/test/agent-tools.test.ts`],
+	},
+	{
+		rule: "ERNDL-1596: a row that is under itself adds no inert place",
+		file: `${T}/agent-tools.ts`,
+		find: "\t\tif (workspace === under) continue;\n",
+		replace: "",
+		tests: [`${T}/test/agent-tools.test.ts`],
+	},
+	{
+		rule: "ERNDL-1596: the walk up stops at the first listed step: one read per row of a subtree",
+		file: `${T}/agent-tools.ts`,
+		find: "\t\t\tif (listed.has(at)) break;\n",
+		replace: "\t\t\tif (listed.has(at)) continue;\n",
+		tests: [`${T}/test/agent-tools.test.ts`],
+	},
+	{
+		rule: "ERNDL-1596: workspaces with a kind lists no inert place",
+		file: `${T}/agent-tools.ts`,
+		find: "kind === undefined ? withInert(rows, root) : placed(rows)",
+		replace: "withInert(rows, root)",
+		tests: [`${T}/test/agent-tools.test.ts`],
+	},
+	{
+		rule: "ERNDL-1596: the where section names only kinds with a make tool",
+		file: `${T}/agent-tools.ts`,
+		find: ".filter((tool) => offered.has(tool) || scripts?.has(tool) === true)",
+		replace: ".filter(() => offered.size > 0)",
+		tests: [`${T}/test/agent-tools.test.ts`],
+	},
+	{
+		rule: "ERNDL-1596: the where section names nothing to make until the session's Workspace is live",
+		file: `${T}/agent-tools.ts`,
+		find: 'if (here === undefined || here.state.value.kind !== "live" || here.makes === undefined) return [];',
+		replace: "if (here === undefined || here.makes === undefined) return [];",
+		tests: [`${T}/test/agent-tools.test.ts`],
+	},
+	{
+		rule: "ERNDL-1596: the where section counts a script-callable make only while the model is offered code mode",
+		file: `${T}/agent-tools.ts`,
+		find: "const scripts = offered.has(CODEMODE_TOOL_NAME) ? new Set",
+		replace: "const scripts = true ? new Set",
+		tests: [`${T}/test/agent-tools.test.ts`],
+	},
+	{
+		rule: "ERNDL-1596: the where section counts a make the model is offered directly",
+		file: `${T}/agent-tools.ts`,
+		find: ".filter((tool) => offered.has(tool) || scripts?.has(tool) === true)",
+		replace: ".filter((tool) => scripts?.has(tool) === true)",
+		tests: [`${T}/test/agent-tools.test.ts`],
+	},
+	{
+		rule: "ERNDL-1596: the where section says what may be made there",
+		file: `${T}/agent-tools.ts`,
+		find: "return makeable.length === 0 ? at :",
+		replace: "return at; //",
+		tests: [`${T}/test/agent-tools.test.ts`],
+	},
+	{
+		rule: "ERNDL-1596: a thing mention's kind is in agent form",
+		file: "plugins/mentions/things-type.ts",
+		find: '["kind", agentKind(Kind.name)],',
+		replace: '["kind", Kind.name],',
+		tests: ["plugins/mentions/test/things-type.test.ts"],
+	},
+	{
+		rule: "ERNDL-1596: a generic thing mention gives its kind and id only, no tool promised",
+		file: "plugins/mentions/things-type.ts",
+		// Split so the text is no template placeholder.
+		find: "id $" + "{subject.thing}.`,",
+		replace: "id $" + "{subject.thing}: tools of its kind take the id.`,",
+		tests: ["plugins/mentions/test/things-type.test.ts"],
+	},
+	{
+		rule: "ERNDL-1596: a mention block's type is in agent form",
+		file: "plugins/mentions/expansion.ts",
+		find: '["type", agentKind(sent.type)],',
+		replace: '["type", sent.type],',
+		tests: ["plugins/mentions/test/worker.test.ts"],
 	},
 ];
 
@@ -5401,6 +5533,7 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/coding/test/coding-app.test.ts"],
 		fails: "data-coding-start-composer",
 	},
+	...WHERE_THEY_ARE,
 ];
 
 await mutate(MUTATIONS);
