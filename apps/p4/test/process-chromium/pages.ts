@@ -1,7 +1,8 @@
 // The process-Chromium test's own test file (`test/browser.test.ts` runs it under `node --test`, its CHROMIUM_BIN
 // `chromium.sh` counting launches): two pages started at once and a third after their close share one Chromium; with
 // that Chromium killed under an open page, the page's waiting call fails and the next page starts a new one. The file's
-// last hook then closes the second Chromium. `P4_CHROMIUM_LAUNCHES` names the launches' file.
+// root `after` hook (the driver's, the file's end) then closes the second Chromium. `P4_CHROMIUM_LAUNCHES` names the
+// launches' file.
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";

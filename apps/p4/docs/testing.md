@@ -19,7 +19,7 @@ goes wholly through the daemon, the path remote machines take. A test that pins 
 | `npm run check` | Biome and TypeScript, `bench/**` included (the root check skips `apps/`) |
 | `node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 <file>` | one test file |
 | `npm test` | the whole suite: the gates and the daily run only |
-| `P4_BROWSER_TESTS=1 CHROMIUM_BIN=/home/badlogic/.local/bin/chromium-docker node … --test <file>` | a browser test (skipped without them) |
+| `P4_BROWSER_TESTS=1 CHROMIUM_BIN=/home/badlogic/.local/bin/chromium-docker node … --test <file>` | a browser test (skipped without them); `CHROMIUM_BIN` is Chromium or a wrapper that exits only once its Chromium did (`test/browser.test.ts` checks it) |
 | `P4_LOCAL_PI_ENV=1 node … --test plugins/environments/test/*.test.ts` | a suite with This device wholly through pi-env's daemon |
 | `node --conditions=source --disable-warning=ExperimentalWarning plugins/<p>/test/mutations.ts --rule=<rule>` | the mutation check |
 
@@ -221,12 +221,15 @@ afterEach(() => n.close());
 - **One Chromium per test process** (ERNDL-1587): each `Browser` (an `openPage`'s too) is a page in a browser context
   and window of its own in the process's Chromium, so cookies, storage, cache and permissions are the page's alone, and
   each page emulates focus. The Chromium starts at the first page, again once it died, and closes when the file's tests
-  end; outside the test runner (a bench, a script), when its last page closed. A process killed with SIGKILL leaves its
-  profile (`p4-browser-*`) behind: no hook runs then. A DevTools call that acts on the whole browser names the page's
-  context, `browser.context`: `Browser.grantPermissions` takes it as `browserContextId` (without one the grant goes to
-  Chromium's default context), and `Target.getTargets` lists every page of the process (filter by `browserContextId`,
-  `plugins/chrome/test/chrome-page.ts` `openPages`). The clipboard is Chromium's, shared by every page of the process:
-  a test that reads it checks for text only it wrote (a look's own, `plugins/transcript/test/transcript-view.test.ts`
+  end (one still starting then is cancelled: its process stopped, its profile removed); a page asked for after that (a
+  case that timed out and goes on) is refused, as nothing would close its Chromium. That close is the driver's root
+  `after` hook, the root's first: a file's own root-level `after` runs after it, so it can't open a page. Outside the
+  test runner (a bench, a script) it closes when its last page closed. A process killed with SIGKILL leaves its profile
+  (`p4-browser-*`) behind: no hook runs then. A DevTools call that acts on the whole browser names the page's context,
+  `browser.context`: `Browser.grantPermissions` takes it as `browserContextId` (without one the grant goes to Chromium's
+  default context), and `Target.getTargets` lists every page of the process (filter by `browserContextId`,
+  `plugins/chrome/test/chrome-page.ts` `openPages`). The clipboard is Chromium's, shared by every page of the process: a
+  test that reads it checks for text only it wrote (a look's own, `plugins/transcript/test/transcript-view.test.ts`
   "Copy on an answer").
 - **Every look:** `PHONE`, `DESKTOP`, light and dark; each case ends with `page.browser.errors` and
   `page.server.errors` empty. `onEveryPage` runs a component on its probe without the chrome;

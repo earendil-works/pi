@@ -5,7 +5,8 @@
 // is written; the page's errors are kept; the close ends browser and server. The process's Chromium (ERNDL-1587): two
 // pages at once share no cookies or storage and both have focus; a closed page's context is gone and the next page
 // works; one Chromium serves a process's pages, a new one starts once it died, and each one's profile is removed by the
-// file's end (`test/process-chromium/`, run as a test file of its own).
+// file's end; one still starting then is cancelled (also one that exited or never answers on DevTools), and none starts
+// after it (`test/process-chromium/`, run as a test file of its own).
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -132,28 +133,51 @@ describe("the browser driver", { skip: BROWSER_SKIP }, () => {
 });
 
 /**
- * Runs `script` of `test/process-chromium/` in its own process: under its own `node --test` as the gates run a file
- * (`--test-force-exit`; 60 s a case: its report comes before this case's timeout) or as a plain script, with
- * `chromium.sh` as CHROMIUM_BIN recording each launch in `launches`. Killed when `signal` aborts (this case timed out).
- * Its exit code and output.
+ * How `alone` runs a script: under its own `node --test` as the gates run a file (`test`: `--test-force-exit`) or to
+ * its natural end (`test-unforced`: nothing may keep it alive), each case 60 s (its report comes before this case's
+ * timeout); or as a plain script.
+ */
+type Runner = "test" | "test-unforced" | "plain";
+
+/** The runner's flags. */
+const RUNNER_FLAGS: Readonly<Record<Runner, readonly string[]>> = {
+	test: ["--test", "--test-timeout=60000", "--test-force-exit"],
+	"test-unforced": ["--test", "--test-timeout=60000"],
+	plain: [],
+};
+
+/**
+ * Runs `script` of `test/process-chromium/` in its own process as `runner` says, with a CHROMIUM_BIN recording each
+ * launch in `launches`: `chromium.sh` (the real Chromium), or with `silent` `silent-chromium.sh`, which exits or lives
+ * on without answering on DevTools. Killed when `signal` aborts (this case timed out). Its exit code and output.
  */
 async function alone(
 	script: string,
-	runner: "test" | "plain",
+	runner: Runner,
 	launches: string,
 	signal: AbortSignal,
+	silent?: "exits" | "stalls",
 ): Promise<{ readonly code: number | null; readonly output: string }> {
-	const flags = runner === "test" ? ["--test", "--test-timeout=60000", "--test-force-exit"] : [];
 	const run = spawn(
 		process.execPath,
-		["--conditions=source", "--disable-warning=ExperimentalWarning", ...flags, `test/process-chromium/${script}`],
+		[
+			"--conditions=source",
+			"--disable-warning=ExperimentalWarning",
+			...RUNNER_FLAGS[runner],
+			`test/process-chromium/${script}`,
+		],
 		{
 			// A run of its own: not a test file reporting to this file's runner.
 			env: {
 				...process.env,
 				NODE_TEST_CONTEXT: undefined,
-				CHROMIUM_BIN: join(import.meta.dirname, "process-chromium", "chromium.sh"),
+				CHROMIUM_BIN: join(
+					import.meta.dirname,
+					"process-chromium",
+					silent === undefined ? "chromium.sh" : "silent-chromium.sh",
+				),
 				P4_REAL_CHROMIUM: process.env.CHROMIUM_BIN,
+				P4_LAUNCH: silent,
 				P4_CHROMIUM_LAUNCHES: launches,
 			},
 			stdio: ["ignore", "pipe", "pipe"],
@@ -279,6 +303,73 @@ describe("the process's Chromium", { skip: BROWSER_SKIP }, () => {
 			assert.equal(profiles.length, 2, "each page's Chromium closed with it");
 			for (const profile of profiles) await assert.rejects(stat(profile), { code: "ENOENT" });
 		});
+	});
+
+	/**
+	 * Runs `start-at-end.ts` (a page asked for just before the file's end): it ends by itself and passes, its one launch
+	 * cancelled and its profile removed, a page asked for after the file's end refused. Its output.
+	 */
+	async function startAtEnd(runner: Runner, signal: AbortSignal, silent?: "exits" | "stalls"): Promise<string> {
+		let ended = "";
+		await launching(async (launches) => {
+			const { code, output } = await alone("start-at-end.ts", runner, launches, signal, silent);
+			assert.equal(code, 0, output);
+			assert.match(output, /a page asked for after the file's end: refused/);
+			const profiles = await profilesOf(launches);
+			assert.equal(profiles.length, 1, "the Chromium asked for just before the file's end, none after it");
+			await assert.rejects(stat(profiles[0]!), { code: "ENOENT" }, "its profile is removed");
+			ended = output;
+		});
+		return ended;
+	}
+
+	it("cancels a Chromium still starting at the file's end and starts none after it: no profile left", async (t) => {
+		const output = await startAtEnd("test", t.signal);
+		assert.match(output, /just before the file's end: refused: Browser: the file's tests ended/);
+	});
+
+	// Astra, ERNDL-1587 follow-up: a start's poll for the port went on after its process exited (at the file's end, a
+	// second timeout in the hook), and the file's end waited for a start whose process lived on without answering.
+	it("fails a start at once whose Chromium exited before it answered on DevTools; its profile removed", async (t) => {
+		await launching(async (launches) => {
+			const { code, output } = await alone("exits.ts", "plain", launches, t.signal, "exits");
+			assert.equal(code, 0, output);
+			assert.match(output, /a start whose Chromium exited: failed/);
+			const [profile] = await profilesOf(launches);
+			await assert.rejects(stat(profile!), { code: "ENOENT" }, "its profile is removed");
+		});
+	});
+
+	it("cancels a start whose Chromium never answers on DevTools: its process stopped, the file ends by itself", async (t) => {
+		const output = await startAtEnd("test-unforced", t.signal, "stalls");
+		assert.match(output, /just before the file's end: refused: Browser: the file's tests ended/);
+	});
+
+	// Opus, ERNDL-1587 follow-up: a wrapper that exited at once on SIGTERM left Chromium writing its profile again for up
+	// to a second after the driver removed it (chromium-docker's shell, 2026-12-08).
+	it("has a CHROMIUM_BIN that exits only once its Chromium did: nothing answers on its port after a SIGTERM", async (t) => {
+		const dir = await mkdtemp(join(tmpdir(), "p4-chromium-bin-"));
+		const child = spawn(
+			process.env.CHROMIUM_BIN!,
+			["--headless=new", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "about:blank"],
+			{ stdio: "ignore", signal: t.signal },
+		);
+		child.on("error", () => {});
+		const exited = once(child, "exit");
+		try {
+			const port = await eventually(
+				() => readFile(join(dir, "DevToolsActivePort"), "utf8").catch(() => ""),
+				(text) => text.includes("\n"),
+			);
+			const version = `http://127.0.0.1:${port.split("\n")[0]}/json/version`;
+			assert.equal((await fetch(version)).status, 200, "Chromium answers on its port");
+			child.kill("SIGTERM");
+			await exited;
+			await assert.rejects(fetch(version), "its Chromium ended with it");
+		} finally {
+			child.kill("SIGKILL");
+			await rm(dir, { recursive: true, force: true });
+		}
 	});
 
 	it("ends the file's Chromium when it never answers the close: the stop's signals, the profile removed", async (t) => {
