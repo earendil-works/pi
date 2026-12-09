@@ -11,8 +11,9 @@
 // start of one, then what is no HTTP; `/redirect-loop`: a redirect to itself; `/alert`: a document that alerts as it
 // starts; the root is the stand-in page too if asked for), recording each document's path and each sign-in it was asked
 // about. Its answers can be held back (`hold`, all but the sign-in's document, to keep a navigation provisional;
-// `holdSignInDocument`, that one alone; `holdRedeems`, the owner links' posts; `holdChecks`, a sign-in's checks), and
-// its pages made unreachable (`resetPages`, all but the sign-in's document).
+// `holdSignInDocument`, that one alone; `holdRedeems`, the owner links' posts; `holdChecks`, a sign-in's checks), its
+// pages made unreachable (`resetPages`, all but the sign-in's document), and its status said as a starting Pi's
+// (`answerStarting`).
 import Darwin
 import AppKit
 import Foundation
@@ -38,6 +39,8 @@ final class TestPi: @unchecked Sendable {
 	/// Whether the root is the stand-in page.
 	private let standInRoot: Bool
 	private let silent = Countdown()
+	/// Whether its status says it is starting (no port yet), as a Pi's server does before it listens.
+	private let startingStatus = Switch()
 	private var pageRequests: [String] = []
 	/// Whether `/cut-once` was cut.
 	private var cutOnce = false
@@ -63,16 +66,23 @@ final class TestPi: @unchecked Sendable {
 		let named = self.named
 		let links = self.links
 		let silent = self.silent
+		let startingStatus = self.startingStatus
 		channel = try HeldSocket { request in
 			// Nil keeps the connection open, unanswered.
 			guard !silent.take() else { return nil }
 			let port = named.port
 			guard request != #"{"kind":"status"}"# else {
+				if startingStatus.on { return #"{"kind":"starting","pid":4242,"workers":[]}"# }
 				return #"{"kind":"running","pid":4242,"workers":[],"port":\#(port),"version":"0.0.1","startedAt":1}"#
 			}
 			return #"{"kind":"answer","value":"http://127.0.0.1:\#(port)/_p4/sign-in/owner/#\#(links.next())"}"#
 		}
 		accept(on: fd)
+	}
+
+	/// Has the Pi's status say it is starting (`on`), or running again.
+	func answerStarting(_ on: Bool) {
+		startingStatus.on = on
 	}
 
 	/// Has the Pi also listen on another port, which its channel names from now on, as a Pi started again with the
@@ -379,6 +389,17 @@ final class TestPi: @unchecked Sendable {
 }
 
 /// The port a TestPi's channel names.
+/// A switch other threads read.
+private final class Switch: @unchecked Sendable {
+	private let lock = NSLock()
+	private var value = false
+
+	var on: Bool {
+		get { lock.withLock { value } }
+		set { lock.withLock { value = newValue } }
+	}
+}
+
 private final class NamedPort: @unchecked Sendable {
 	private let lock = NSLock()
 	private var current: Int

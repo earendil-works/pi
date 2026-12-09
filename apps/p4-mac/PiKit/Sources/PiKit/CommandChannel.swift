@@ -2,8 +2,8 @@
 // owner's OS user can reach (p4's `apps/p4/src/local-socket.ts`). One JSON line each way per connection. The app asks
 // it two things, each one step of the window's sign-in (WindowState.swift): whether the Pi runs and on which port
 // (`status`: the effect `ask`), and a fresh one-time owner link (the sign-in plugin's command `owner-link`: the effect
-// `redeem`), which the app redeems to sign the Pi's data store in as the owner (PageSignIn.swift). The app never starts
-// or stops a Pi.
+// `redeem`), which the app redeems to sign the Pi's data store in as the owner (PageSignIn.swift). The start's model asks
+// it too, at launch and at the person's Start Pi, before it starts a Pi (LocalPi.swift).
 //
 // The answer decides which origin the window trusts, so the app first makes sure the socket is the owner's, as p4 does
 // with its data directory (`apps/p4/src/files.ts`): the directory is this user's and private (no access for group or

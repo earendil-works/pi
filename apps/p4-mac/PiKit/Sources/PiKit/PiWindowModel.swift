@@ -6,7 +6,8 @@
 // time in the current run's task group, which brings their results back as events (with no run going on they are
 // dropped, and a load waits: the next run starts a sign-in step over and the load). A result of a sign-in before, or of
 // a run given up, belongs to no window any more and is dropped. So the model signs in (asks the Pi's command channel
-// for its origin, every second while no Pi answers: the app never starts one; checks the sign-in kept in the Pi's own
+// for its origin, every second while no Pi answers: the window starts none, the app's start is LocalPi.swift's, whose
+// end ends the wait at once; checks the sign-in kept in the Pi's own
 // data store, PiDataStore.swift, and redeems an owner link only when none is kept or the kept one is refused,
 // PageSignIn.swift), and loads the window's last known route (the Pi's root when there is none) once the window's safe
 // areas are measured, so the app has values to answer the page's `hello` with. The page shows by itself only once it
@@ -97,20 +98,30 @@ final class PiWindowModel {
 
 	isolated deinit {
 		follower?.cancel()
+		if let localFollower { localPi?.unfollow(localFollower) }
 	}
 
-	/// The data directory of the Pi the app shows: the user default `PiDataDirectory` (as `p4 --dir`), else the
-	/// default Pi's, `~/.pi/p4/default`.
+	/// The Pi the app shows: the one in the data directory the user default `PiDataDirectory` names (as `p4 --dir`),
+	/// else the default Pi.
+	static var choice: PiChoice {
+		guard let path = UserDefaults.standard.string(forKey: "PiDataDirectory") else { return .defaultPi }
+		return .directory(URL(filePath: (path as NSString).expandingTildeInPath, directoryHint: .isDirectory))
+	}
+
+	/// The data directory of the Pi the app shows (`choice`): the default Pi's is `~/.pi/p4/default`.
 	static var dataDirectory: URL {
-		if let path = UserDefaults.standard.string(forKey: "PiDataDirectory") {
-			return URL(filePath: (path as NSString).expandingTildeInPath, directoryHint: .isDirectory)
+		switch choice {
+		case .directory(let directory): directory
+		case .defaultPi: URL.homeDirectory.appending(path: ".pi/p4/default", directoryHint: .isDirectory)
 		}
-		return URL.homeDirectory.appending(path: ".pi/p4/default", directoryHint: .isDirectory)
 	}
 
-	/// The model of a window showing the Pi in `dataDirectory` (the one the app shows by default); a link to another
-	/// site goes to `open` (the person's browser).
-	init(dataDirectory: URL = PiWindowModel.dataDirectory, open: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }) {
+	/// The model of a window showing the Pi in `dataDirectory` (the one the app shows by default), which `localPi`
+	/// starts (none: nothing starts it); a link to another site goes to `open` (the person's browser).
+	init(
+		dataDirectory: URL = PiWindowModel.dataDirectory, localPi: LocalPi? = nil,
+		open: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
+	) {
 		// Resolved once, for the channel and the store alike: a link moved meanwhile cannot sign another Pi in here.
 		let directory = piDataDirectory(dataDirectory)
 		channel = CommandChannel(dataDirectory: directory)
@@ -129,6 +140,19 @@ final class PiWindowModel {
 		bridge.onScript = { [weak self] outcome in self?.scriptEnded(outcome) }
 		tracker.onChange = { [weak self] areas in self?.measured(areas) }
 		follower = Self.follow(page, for: self)
+		self.localPi = localPi
+		localFollower = localPi?.follow { [weak self] state in self?.localPiChanged(state) }
+	}
+
+	/// What starts the Pi this window shows, if anything.
+	@ObservationIgnored private(set) var localPi: LocalPi?
+	@ObservationIgnored private var localFollower: UUID?
+
+	/// A start that ended ends the window's wait for the Pi at once, in the same turn: its cover never shows the
+	/// start's end over a Pi that is there by now, and the page comes up to a second sooner.
+	private func localPiChanged(_ local: LocalPiState) {
+		guard case .started = local, case .waitingForPi = state, pending != nil else { return }
+		apply(.waited)
 	}
 
 	/// The window is there: measure it, drag it, pass the full-screen bar's clicks on, until it closes.

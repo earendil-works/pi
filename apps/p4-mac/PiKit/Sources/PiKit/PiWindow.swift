@@ -19,6 +19,8 @@ public struct PiWindow: View {
 	private let dataDirectory: URL?
 	/// Made once for the window, in its task: a value made in `init` would be made again with each new `PiWindow`.
 	@State private var model: PiWindowModel?
+	/// What starts the Pi the app shows (the app gives it), if anything.
+	@Environment(LocalPi.self) private var localPi: LocalPi?
 
 	public init(dataDirectory: URL? = nil) {
 		self.dataDirectory = dataDirectory
@@ -36,7 +38,9 @@ public struct PiWindow: View {
 			}
 			let state = model?.state ?? .connecting
 			if !state.isShown {
-				Cover(state: state, signIn: { model?.signIn() }, showAnyway: { model?.showAnyway() })
+				Cover(
+					state: state, local: model?.localPi?.state, signIn: { model?.signIn() },
+					showAnyway: { model?.showAnyway() }, start: { model?.localPi?.startAsked() })
 			}
 		}
 		.ignoresSafeArea()
@@ -44,7 +48,11 @@ public struct PiWindow: View {
 		.toolbar(removing: .title)
 		.toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
 		.task {
-			let model = self.model ?? PiWindowModel(dataDirectory: dataDirectory ?? PiWindowModel.dataDirectory)
+			// The app's start is for the Pi it shows: a window given another Pi has none.
+			let model =
+				self.model
+				?? PiWindowModel(
+					dataDirectory: dataDirectory ?? PiWindowModel.dataDirectory, localPi: dataDirectory == nil ? localPi : nil)
 			self.model = model
 			await model.run()
 		}
@@ -57,13 +65,21 @@ public struct PiWindow: View {
  window's state as a plain debug line and a loading indicator while it is on its way to the page. Signed out, it says
  so and offers Sign in (owner, 2026-12-04). The fallback, and a page slow to say `ready`, say what happened and offer
  Reload, plus Show anyway where a document of the Pi is there (ERNDL-1185, "Recovery"; the words proposed there).
+ While the window waits for the Pi, it says where the app's start of it is (ERNDL-1198, decision 4, owner 2026-12-09;
+ the words proposals until ERNDL-1213): the move to Applications, the runtime's copy, the start, and a failed start
+ with p4's line, Try Again and Show Log; a Pi that does not answer after a start or with none under way gets Start Pi;
+ a build that carries no runtime says how to start one.
  */
 private struct Cover: View {
 	let state: WindowState
+	/// Where the app's start of the Pi is, if the app starts it.
+	let local: LocalPiState?
 	/// Signs in again: the cover's Sign in and Reload.
 	let signIn: () -> Void
 	/// Shows the page as it is: the cover's Show anyway.
 	let showAnyway: () -> Void
+	/// Starts the Pi: the cover's Start Pi and Try Again.
+	let start: () -> Void
 
 	var body: some View {
 		ZStack {
@@ -74,6 +90,7 @@ private struct Cover: View {
 					Text("Signed out of Pi", bundle: .module)
 					Button(String(localized: "Sign In", bundle: .module), action: signIn)
 				}
+				if case .waitingForPi = state, let local { LocalPiLine(state: local, start: start) }
 				if let trouble = state.trouble {
 					Text(Self.words(for: trouble))
 					HStack {
@@ -100,6 +117,54 @@ private struct Cover: View {
 		case .signInRefused: String(localized: "Couldn't sign in.", bundle: .module)
 		case .notReady: String(localized: "The page isn't responding.", bundle: .module)
 		}
+	}
+}
+
+/// The cover's line about the app's start of the Pi.
+private struct LocalPiLine: View {
+	let state: LocalPiState
+	let start: () -> Void
+
+	var body: some View {
+		switch state {
+		case .idle, .offeringMove, .checking:
+			EmptyView()
+		case .moving, .moved:
+			ProgressView().controlSize(.small)
+			Text("Moving Pi to Applications…", bundle: .module)
+		case .copying:
+			ProgressView().controlSize(.small)
+			Text("Setting up Pi…", bundle: .module)
+		case .warming, .starting:
+			ProgressView().controlSize(.small)
+			Text("Starting Pi…", bundle: .module)
+		case .attached, .started:
+			Text("Pi isn't answering.", bundle: .module)
+			Button(String(localized: "Start Pi", bundle: .module), action: start)
+		case .failed(let reason, let log):
+			Text("Pi didn't start.", bundle: .module)
+			Text(verbatim: reason)
+				.font(.caption)
+				.foregroundStyle(.secondary)
+				.textSelection(.enabled)
+				.multilineTextAlignment(.center)
+				.frame(maxWidth: 480)
+			HStack {
+				Button(String(localized: "Try Again", bundle: .module), action: start)
+				if let log {
+					Button(String(localized: "Show Log", bundle: .module)) { Self.show(log) }
+				}
+			}
+		case .unavailable:
+			Text("Start a Pi with p4 to see it here.", bundle: .module)
+		}
+	}
+
+	/// Opens `log` in Console.
+	private static func show(_ log: URL) {
+		NSWorkspace.shared.open(
+			[log], withApplicationAt: URL(filePath: "/System/Applications/Utilities/Console.app"),
+			configuration: NSWorkspace.OpenConfiguration())
 	}
 }
 

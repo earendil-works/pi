@@ -64,6 +64,62 @@
     "The page isn't responding.": {
       "comment": "Says on the window's cover that Pi's page did not say it is ready",
       "extractionState": "manual"
+    },
+    "Move Pi to Applications?": {
+      "comment": "Heads the alert at launch when Pi runs from its disk image or a read-only place: offers to move the app to the Applications folder",
+      "extractionState": "manual"
+    },
+    "Pi is running from its disk image. In Applications it starts in seconds and stays when the disk image is ejected.": {
+      "comment": "The text of the alert offering to move Pi to the Applications folder",
+      "extractionState": "manual"
+    },
+    "Move to Applications": {
+      "comment": "A button of the alert at launch: moves Pi to the Applications folder and opens it from there",
+      "extractionState": "manual"
+    },
+    "Not Now": {
+      "comment": "A button of the alert at launch: Pi runs from where it is, and asks again at its next launch from there",
+      "extractionState": "manual"
+    },
+    "Pi couldn't be moved to Applications.": {
+      "comment": "Heads an alert when moving Pi to the Applications folder failed; the reason follows",
+      "extractionState": "manual"
+    },
+    "Moving Pi to Applications…": {
+      "comment": "Says on the window's cover that the app copies itself to the Applications folder",
+      "extractionState": "manual"
+    },
+    "Setting up Pi…": {
+      "comment": "Says on the window's cover that the app prepares the Pi it carries (copies it out of the app), before it starts it",
+      "extractionState": "manual"
+    },
+    "Starting Pi…": {
+      "comment": "Says on the window's cover that the app starts the Pi on this Mac",
+      "extractionState": "manual"
+    },
+    "Pi isn't answering.": {
+      "comment": "Says on the window's cover that the Pi on this Mac does not answer, and the app is not starting it",
+      "extractionState": "manual"
+    },
+    "Start Pi": {
+      "comment": "A button on the window's cover: starts the Pi on this Mac",
+      "extractionState": "manual"
+    },
+    "Pi didn't start.": {
+      "comment": "Says on the window's cover that starting the Pi on this Mac failed; the reason follows",
+      "extractionState": "manual"
+    },
+    "Try Again": {
+      "comment": "A button on the window's cover after the Pi failed to start: starts it again",
+      "extractionState": "manual"
+    },
+    "Show Log": {
+      "comment": "A button on the window's cover after the Pi failed to start: opens the Pi's log in Console",
+      "extractionState": "manual"
+    },
+    "Start a Pi with p4 to see it here.": {
+      "comment": "Says on the window's cover of a development build, which carries no Pi of its own, that no Pi runs: p4 is the command that starts one",
+      "extractionState": "manual"
     }
   },
   "version": "1.0"

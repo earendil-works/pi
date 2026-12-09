@@ -19,7 +19,8 @@ open build/dd/Build/Products/Debug/Pi.app
 
 Or `open Pi.xcodeproj` and run. The app shows the default Pi (`~/.pi/p4/default`); another one with `-PiDataDirectory
 <path>` (the data directory `p4 --dir` names) as a launch argument or `defaults write com.earendil.pi.dev
-PiDataDirectory <path>`. It never starts or stops a Pi: while none answers, it waits.
+PiDataDirectory <path>`. A Debug build carries no runtime and starts no Pi: while none answers, it waits, and its
+window says to start one with `p4`. The packaged app starts its own ("Starting the Pi", below).
 
 ## Test
 
@@ -116,7 +117,7 @@ release; Xcode's own builds stay ad hoc without the hardened runtime (ERNDL-1326
 (`scripts/node.entitlements`) are V8's JIT. Notarizing and stapling are CI's (ERNDL-1089).
 
 The app carries its own Node and this commit's p4 (ERNDL-1375) in `Contents/Resources/runtime/`. `package-app.sh` runs
-four scripts, one per step of CI's jobs (ERNDL-1089):
+four scripts, one per step of CI's jobs (ERNDL-1089), then `scripts/start-test.sh` ("Starting the Pi", below):
 
 - `scripts/payload.sh` builds the payload: Node v26.13.1, the official build checked against its pinned sha256
   (`scripts/node.env`); the `node_modules` of `npm run release:p4:local`'s isolated install, built by that Node (p4, its
@@ -139,6 +140,40 @@ manifest's sha256 and checks it there. So the payload's Mach-O files stay in `Co
 Apple's placement rules (code in `Contents/MacOS` or `Contents/Helpers`), each signed one by one and never by `--deep`
 (owner, ERNDL-1326 decision 5): CI's first notarization is the test, moving them to `Contents/Helpers/` the fallback.
 A Debug build carries no payload and shows the checkout's p4, as before.
+
+## Starting the Pi
+
+The packaged app starts the Pi it shows when none runs (ERNDL-1198, part A), as an explicit table of its own
+(`LocalPiState.swift`, run by `LocalPi.swift`) beside the window's, which it leaves as it is: that table is shared with
+the Windows app, and a start is the Pi's, which all its windows share.
+
+- **Where the app runs.** From a read-only volume (its mounted disk image, or a path macOS translocated it to) it first
+  offers to move itself to Applications (`/Applications`, else `~/Applications`) and relaunch from there (owner,
+  2026-12-05): copying the runtime out of the DMG takes 97 s, moving the app 25 to 27 s and its copy then about 1 s.
+  The move copies the app with `ditto`, takes the quarantine off every file (else macOS translocates it again), renames
+  it into place (an older app there goes to the Trash, unless it runs), starts it once this one quit and ejects the
+  disk image (`AppLocation.swift`). Not Now goes on from where the app is.
+- **When.** At launch, and when the person asks (the cover's Start Pi or Try Again); never by itself later (owner,
+  2026-12-09: over the socket a stop looks like a crash, and a stop must stay a stop). One at a time.
+- **How.** A running Pi is used as it is. Otherwise the app copies its own payload (`copyRuntime` into
+  `~/Library/Application Support/Pi/Runtime/<key>/`, reused while the build is the same; `Current`, backups and
+  pruning are the updater's, ERNDL-1385), runs the copy's Node once (macOS checks a new executable at its first run),
+  and runs the copy's `p4 start`: without `--dir` for the default Pi, as a person's `p4` starts it, with it for a
+  `PiDataDirectory`. It runs in the login shell's environment (`LoginEnvironment.swift`: the agent's tools find what
+  the person's Terminal finds), read while the runtime is copied, from the home folder; its output, which carries an
+  owner link, is never read. `p4 start` waits for a Pi that is starting and leaves a supervisor that runs in charge.
+  The supervisor has a session of its own, so the Pi outlives the app's quit. Every step is bounded
+  (`ChildProcess.swift`).
+- **What the window shows.** While it waits for the Pi, its cover says the step (moving, setting up, starting); a failed
+  start shows p4's last line, Try Again, and Show Log for the log that line names (the app hardcodes no path of the
+  Pi's files); a Pi that does not answer gets Start Pi. A start that ended ends the windows' wait for the Pi at once.
+
+`scripts/start-test.sh <Pi.app>` checks it end to end on the packaged app (`package-app.sh` runs it): launched on a new
+data directory, the app copies its runtime, starts p4 from it and shows the page; the Pi outlives its quit; the next
+launch uses it. It prints the steps' times. Measured on an M2 under load (2026-12-09): copy 1.0 to 1.4 s, Node's first
+run 1.7 to 2.1 s, `p4 start` 1.3 to 1.5 s; then a new Pi's first page took 1 to 88 s from its load to `ready` (p4
+builds its page at the first request), 7 to 93 s from launch to the page; a launch with the Pi running shows it in
+0.8 s.
 
 ## CI
 
@@ -188,8 +223,9 @@ is `scripts/keychain.sh`'s. The signed run's `Pi.dmg` and `Pi.zip` (the stapled 
   `apps/p4/plugins/host-bridge/spec/fixture/`; origins compared as a browser serializes them in `Origin.swift`), window
   dragging (`TitlebarDrag.swift`, on `EventMonitor.swift`; the pointer as the page hears of it in `PagePointer.swift`),
   the full-screen bar's two modes and the Debug menu (`FullScreenBar.swift`, `FullScreenClickForwarder.swift`), links
-  (`PageNavigation.swift`), dialogs (`PageDialogs.swift`), the keyboard held from a covered page (`PageKeyboard.swift`)
-  and the copy of the payload the Pi runs from (`Runtime.swift`).
+  (`PageNavigation.swift`), dialogs (`PageDialogs.swift`), the keyboard held from a covered page (`PageKeyboard.swift`),
+  the copy of the payload the Pi runs from (`Runtime.swift`), and the start of the Pi (`LocalPiState.swift`,
+  `LocalPi.swift`, `LoginEnvironment.swift`, `AppLocation.swift`, `ChildProcess.swift`, `PiAppDelegate.swift`).
 - `Pi.xcodeproj`: a thin project with the app target (`App/`: the entry point, the icon and the asset catalog) and the
   UI tests (`UITests/`). Swift Package Manager alone builds no app bundle and runs no UI tests. Its build settings are
   all in `Config/*.xcconfig`, its folders are synchronized with the disk, so adding a file never changes the project

@@ -524,8 +524,8 @@ struct WindowMachine: Equatable {
 enum WindowState: Equatable {
 	/// Asking the Pi's command channel for its origin.
 	case connecting
-	/// No Pi answered on this Mac, or the Pi could not be reached: asked again after a second (the app never starts
-	/// one).
+	/// No Pi answered on this Mac, or the Pi could not be reached: asked again after a second (the window starts
+	/// none: the app's start is beside the table, LocalPi.swift).
 	case waitingForPi
 	/// Loading `origin/_p4/signed-in`, where the sign-in is checked and kept; `document`: it committed.
 	case opening(origin: URL, document: Bool)

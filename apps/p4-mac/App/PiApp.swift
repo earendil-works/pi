@@ -2,13 +2,16 @@
 // PiKit package (PiKit/). Windows showing the page of a p4 running on this Mac (ERNDL-1084): File > New Pi Window opens
 // another (owner, 2026-12-02: Pi is a multi-window app), the windows of one Pi sharing its one sign-in (owner,
 // 2026-12-04). Until a window can be given another Pi (the Pi switcher, ERNDL-1207), each shows the default Pi, or the
-// one `PiDataDirectory` names.
+// one `PiDataDirectory` names; at launch the app starts that Pi when none answers (ERNDL-1198, PiAppDelegate.swift).
 import AppKit
 import PiKit
 import SwiftUI
 
 @main
 struct PiApp: App {
+	/// Starts the Pi the app shows when none runs, at launch (ERNDL-1198).
+	@NSApplicationDelegateAdaptor(PiAppDelegate.self) private var delegate
+
 	init() {
 		// No system window tabs: any tabs are the page's (ERNDL-1107), and a tab bar grows the bar the page's
 		// titlebar area is measured from. Off before the first window: windows tabbed together as they come on screen
@@ -19,6 +22,7 @@ struct PiApp: App {
 	var body: some Scene {
 		WindowGroup("Pi", id: "pi") {
 			PiWindow()
+				.environment(delegate.localPi)
 		}
 		.defaultSize(width: 1100, height: 720)
 		.windowToolbarStyle(.unified)
