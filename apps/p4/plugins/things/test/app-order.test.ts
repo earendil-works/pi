@@ -3,9 +3,9 @@
 // deepest row whose Opens with names a registered app, holding below (an inert row counting), an Opens with naming an
 // unregistered app passed over and a view Opens with never drawing, rooted at the top of the run naming it (a view or
 // an unregistered app passes, another registered app ends it). `?app=`'s root: that run's top where the path picks the
-// same app, else none; `?pick=` the same. Where a move from an app goes (`appOfMove`): an app picked from the switcher
-// (`?pick=`) stays, the pick kept; an app named by `?app=` hands over to the app the target's path picks, else stays.
-// Home: `?app=` or `?pick=` where registered, the install's default where registered, the first app, else none;
+// same app, else none. Where a move to a place from an app goes (`appOfMove`): the app the target's path picks, from
+// any app (the switcher's view of a place in another app ends at the next move), else the app it moves from.
+// Home: `?app=` where registered, the install's default where registered, the first app, else none;
 // loading while the apps, or (with no registered choice) the install's default, are.
 
 import assert from "node:assert/strict";
