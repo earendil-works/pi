@@ -24,17 +24,25 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.type("[data-things-add-query]", "anthropic");
 				await w.shows(`[data-things-make="${KIND}"]`);
 				await w.page.browser.click(`[data-things-make="${KIND}"]`);
-				// OAuth first: its question, then the provider's address in a new tab (the step's press opens it, the page
-				// stays: `window.open` recorded here instead of a tab).
+				// OAuth first: its question, then the provider's address as a link to a new tab, not a script's
+				// `window.open` (docs/page.md, "Back and history"). Its click is left to the browser (the page's own link
+				// listener takes none of it) and stopped last on `window`, so no tab loads Anthropic's page.
 				await w.shows(`[data-providers-sign-in="${KIND}"] [data-providers-option="copy_code"]`);
 				await w.page.browser.click(`[data-providers-option="copy_code"]`);
 				await w.shows("[data-providers-open]");
 				const at = await w.page.browser.evaluate("location.href");
+				assert.deepEqual(
+					await w.page.browser.evaluate(
+						`(({ localName, origin, pathname, target, rel }) => [localName, origin + pathname, target, rel])(document.querySelector("[data-providers-open]"))`,
+					),
+					["a", "https://claude.ai/oauth/authorize", "_blank", "noopener"],
+				);
 				await w.page.browser.evaluate(
-					`window.opened = []; window.open = (...args) => { window.opened.push(args.slice(1)); return null; }`,
+					`window.addEventListener("click", (event) => { window.leftToBrowser = !event.defaultPrevented; event.preventDefault(); }, { once: true })`,
 				);
 				await w.page.browser.click("[data-providers-open]");
-				assert.deepEqual(await w.page.browser.evaluate("window.opened"), [["_blank", "noopener"]]);
+				assert.equal(await w.page.browser.evaluate("window.leftToBrowser"), true, "the browser opens the link");
+				assert.equal(await w.page.browser.evaluate("location.href"), at, "the page stays");
 				// The API key instead: the attempt replaced, the key masked until shown.
 				await w.page.browser.click(`[data-providers-method-item="api_key"]`);
 				await w.shows(`[data-providers-prompt="secret"]`);

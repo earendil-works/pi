@@ -243,11 +243,6 @@ function repeats(note: string, question: string): boolean {
 	return opening(note) !== "" && opening(note) === opening(question);
 }
 
-/** Opens `url` in a new tab, never navigating the page. */
-function openTab(url: string): void {
-	window.open(url, "_blank", "noopener");
-}
-
 /** A muted note between the steps. */
 function NoteRow({ children }: { readonly children: ReactNode }) {
 	return (
@@ -327,7 +322,8 @@ function NoticeRows({
 
 /**
  * A step opening `url` in a new tab (never navigating the page): its number, its words in the link colour wrapping as
- * long as they are, an arrow after them.
+ * long as they are, an arrow after them. A link, not a script's `window.open`: it can be copied and opened as the
+ * person likes, and opens in the browser in every host (docs/page.md, "Back and history").
  */
 function StepLink({
 	n,
@@ -343,7 +339,7 @@ function StepLink({
 	const StepNumber = numberIcon(n);
 	return (
 		<li className={styles.stepItem}>
-			<button className={styles.step} onClick={() => openTab(url)} type="button" {...data}>
+			<a className={styles.step} href={url} rel="noopener" target="_blank" {...data}>
 				<StepNumber />
 				<span className={styles.stepLabel}>
 					{label}
@@ -351,7 +347,7 @@ function StepLink({
 						↗
 					</span>
 				</span>
-			</button>
+			</a>
 		</li>
 	);
 }

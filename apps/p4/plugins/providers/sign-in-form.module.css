@@ -106,12 +106,9 @@
 	min-block-size: var(--semantic-dimension-size-x-large);
 	padding-block: var(--semantic-dimension-space-padding-x-small);
 	padding-inline: var(--semantic-dimension-space-padding-small);
-	border: 0;
-	background: none;
 	color: var(--semantic-color-text-link);
 	font: var(--semantic-typography-ui-primary);
-	text-align: start;
-	cursor: pointer;
+	text-decoration: none;
 }
 
 .step:hover {
