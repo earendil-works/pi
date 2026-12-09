@@ -1,0 +1,484 @@
+# Builds the macOS app of p4 (apps/p4-mac) with what it carries, Node and this commit's p4 (ERNDL-1375), and on main
+# signs it with Developer ID, notarizes it and checks it as Gatekeeper does (ERNDL-1089). Publishing it for the updater
+# is ERNDL-1384's: its job goes at the end (see "publish" below).
+#
+# Two paths:
+#   unsigned  pull requests, pushes to main (both path-filtered), a dispatch from a branch other than main: test,
+#             build, and the app signed ad hoc and smoke-tested. No environment, no secret.
+#   signed    the nightly schedule and a dispatch on main: test and build, then the app is signed, notarized and
+#             stapled; the DMG made from the stapled app is signed, notarized and stapled too; both are verified.
+#             It builds the newest commit on main whose CI (ci.yml) succeeded, or the one a dispatch names, which must
+#             have succeeded there too: a commit CI rejected is never signed (owner, 2026-12-08).
+#
+# Each job runs on a fresh runner and gets only the secrets of the environment it names:
+#   pick      the commit every other job checks out
+#   test      PiKit's tests
+#   build     payload.sh with the released pi-env's daemons, build-app.sh: the unsigned app. No key.
+#   smoke     the unsigned path only: the app signed ad hoc, smoke-app.sh without a team, dmg.sh's size limit. No key.
+#   release   the release environment (the certificate and the notary key): sign-app.sh, the app notarized and
+#             stapled, dmg.sh's DMG of the stapled app signed, notarized and stapled. It runs only Apple's tools and
+#             this checkout's scripts: no npm, no build, nothing of the app.
+#   verify    verify-release.sh (Gatekeeper's view of both), smoke-app.sh (each signature, then the app's Pi). No key.
+# The app travels from build to release as scripts/app-zip.sh's zip (file modes kept, GitHub's own zips drop them),
+# uploaded and downloaded as it is (`archive: false`, `skip-decompress`); release checks its sha256 against build's,
+# then every entry, before it unpacks it. Pi.zip (the stapled app) and Pi.dmg go to verify the same way.
+#
+# What this does not stop: whoever controls the build job (this commit's code, its npm dependencies, the runner image)
+# controls what the app does, and release signs and notarizes that. It checks the app's shape (sign-app.sh: no links,
+# the bundle id, the pinned Node, only the listed Mach-O files), not its JavaScript. Notarization is Apple's automated
+# scan, not a review.
+#
+# The environments (owner, 2026-12-08), with deployments from the branch main only (no tags), the keys as their
+# secrets only:
+#   pi-mac-release          MACOS_CERTIFICATE_P12 (base64 of the Developer ID Application certificate with its key,
+#                           .p12; the runner image has Apple's Developer ID G2 intermediate), MACOS_CERTIFICATE_PASSWORD,
+#                           APPLE_NOTARY_KEY (base64 of an App Store Connect API key, .p8), APPLE_NOTARY_KEY_ID,
+#                           APPLE_NOTARY_ISSUER. Until Armin has created it, release uses p2-mac's p2-mac-release, which
+#                           holds the same secrets; nothing here reads its Sparkle key.
+#   pi-mac-nightly-publish  the nightly channel's Sparkle key, for the publish job (below).
+# The team (RELEASE_TEAM) and the kind of certificate (RELEASE_IDENTITY) are this file's, so changing an environment alone cannot change
+# what is signed or what verify accepts.
+
+name: p4-mac
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ["apps/p4-mac/**", "apps/p4/**", "packages/**", "package.json", "package-lock.json", ".github/workflows/p4-mac.yml"]
+  push:
+    branches: [main]
+    paths: ["apps/p4-mac/**", "apps/p4/**", "packages/**", "package.json", "package-lock.json", ".github/workflows/p4-mac.yml"]
+  schedule:
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Full commit SHA to sign, on main and passed by CI (default: the newest such commit)"
+        required: false
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: p4-mac-${{ github.event_name }}-${{ github.ref }}
+  # Pull requests and pushes check their newest commit only; a signed run is never cut off halfway.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+
+env:
+  # Xcode 27.2 (27B52), the one the app is developed with, on the runner image `xcode-27` (actions/runner-images'
+  # xcode-27-arm64 image); xcrun and xcodebuild follow DEVELOPER_DIR.
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+  # The Apple team a release is signed by and verified against, and the kind of its certificate (ERNDL-1089): Armin's
+  # team for now, Earendil's once it exists (ERNDL-1611). The steps that need them set them as DEVELOPMENT_TEAM and
+  # CODE_SIGN_IDENTITY, Xcode's names, which the scripts read (ERNDL-1326).
+  RELEASE_TEAM: ZRL6J4P42H
+  RELEASE_IDENTITY: Developer ID Application
+
+defaults:
+  run:
+    shell: bash
+    working-directory: apps/p4-mac
+
+jobs:
+  # The commit this run builds, by its SHA, which every checkout takes: a branch name would build whatever the branch
+  # holds by then. The signed path's is the newest commit whose ci.yml run for a push to main succeeded, or the
+  # dispatch's input if such a run succeeded for it (which also says it is on main); the unsigned path's is this run's.
+  pick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read # ci.yml's runs
+    defaults:
+      run:
+        working-directory: .
+    outputs:
+      signed: ${{ steps.pick.outputs.signed }}
+      sha: ${{ steps.pick.outputs.sha }}
+    steps:
+      - name: Pick the commit
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          INPUT_SHA: ${{ inputs.sha }}
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ] || { [ "$EVENT" != schedule ] && [ "$EVENT" != workflow_dispatch ]; }; then
+            [ -z "$INPUT_SHA" ] || { echo "::error::A commit to sign is named in a dispatch on main only"; exit 1; }
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1"
+          if [ -n "$INPUT_SHA" ]; then
+            [[ "$INPUT_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Not a full commit SHA: $INPUT_SHA"; exit 1; }
+            runs="$runs&head_sha=$INPUT_SHA"
+          fi
+          sha="$(gh api "$runs" --jq '.workflow_runs[0].head_sha // empty')"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No commit ${INPUT_SHA:-on main} whose CI succeeded on main"; exit 1; }
+          echo "::notice::Signing $sha, whose CI succeeded on main"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: pick
+    runs-on: xcode-27
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.pick.outputs.sha }}
+          persist-credentials: false
+
+      - name: PiKit's tests
+        working-directory: apps/p4-mac/PiKit
+        run: swift test
+
+  build:
+    needs: pick
+    runs-on: xcode-27
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.pick.outputs.sha }}
+          persist-credentials: false
+
+      # The Node the payload carries also installs the checkout: one Node in the build.
+      - name: Read the payload's Node version
+        id: node
+        run: |
+          source scripts/node.env
+          echo "version=${NODE_VERSION#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+
+      - name: Install the checkout
+        working-directory: .
+        run: |
+          npm ci --ignore-scripts
+          npm run hydrate:model-data
+
+      # pi-env's daemons, which p4's release ships: those of the released pi-env that scripts/pi-env-daemons.txt pins,
+      # every file by sha256 and mode, which payload.sh and sign-app.sh check (ERNDL-1375, decision 7).
+      - name: Get pi-env's daemons
+        working-directory: .
+        run: |
+          version="$(sed -n 's/^version //p' apps/p4-mac/scripts/pi-env-daemons.txt)"
+          mkdir "$RUNNER_TEMP/pi-env"
+          npm pack "@earendil-works/pi-env@$version" --pack-destination "$RUNNER_TEMP/pi-env"
+          tar -xzf "$RUNNER_TEMP/pi-env/earendil-works-pi-env-$version.tgz" -C "$RUNNER_TEMP/pi-env"
+          mkdir -p packages/env/bin
+          ditto "$RUNNER_TEMP/pi-env/package/bin" packages/env/bin
+          chmod -R 755 packages/env/bin
+
+      - name: Build the payload
+        run: ./scripts/payload.sh
+
+      - name: Build the app, unsigned
+        run: ./scripts/build-app.sh
+
+      - name: Pack the app
+        id: pack
+        run: |
+          sha256="$(./scripts/app-zip.sh pack build/Pi.app "$RUNNER_TEMP/out/Pi-unsigned.zip")"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/out/Pi-unsigned.zip
+          archive: false
+          retention-days: 7
+          if-no-files-found: error
+
+  # The unsigned path's check that the app runs: signed ad hoc (no key), the smoke test without a team, the DMG's size.
+  # The signed path runs the same checks on the signed app in verify.
+  smoke:
+    needs: [pick, build]
+    if: needs.pick.outputs.signed != 'true'
+    runs-on: xcode-27
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.pick.outputs.sha }}
+          persist-credentials: false
+
+      - name: Download the app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Pi-unsigned.zip
+          path: ${{ runner.temp }}/in
+          skip-decompress: true
+
+      - name: Unpack the app
+        env:
+          SHA256: ${{ needs.build.outputs.sha256 }}
+        run: ./scripts/app-zip.sh unpack "$RUNNER_TEMP/in/Pi-unsigned.zip" "$SHA256" "$RUNNER_TEMP/app"
+
+      - name: Sign the app ad hoc
+        run: ./scripts/sign-app.sh "$RUNNER_TEMP/app/Pi.app"
+
+      - name: Read the payload's Node version
+        id: node
+        run: |
+          source scripts/node.env
+          echo "version=${NODE_VERSION#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+
+      # As in verify: the release test needs the packages' `dist/`, built offline so the checkout stays unchanged.
+      - name: Install and build the checkout
+        working-directory: .
+        run: |
+          npm ci --ignore-scripts
+          npm run hydrate:model-data
+          npm run build:offline
+
+      - name: Run the app's Pi
+        run: ./scripts/smoke-app.sh "$RUNNER_TEMP/app/Pi.app"
+
+      - name: Make the DMG
+        run: ./scripts/dmg.sh "$RUNNER_TEMP/app/Pi.app"
+
+  # Holds the keys: the certificate and the notary key, of one environment (owner, 2026-12-08). It runs only Apple's
+  # tools and this checkout's scripts on the app, nothing of the app itself.
+  release:
+    needs: [pick, build, test]
+    if: needs.pick.outputs.signed == 'true'
+    runs-on: xcode-27
+    # p2-mac's environment (deployments from main) until pi-mac-release exists; it holds the same secrets.
+    environment: p2-mac-release
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    outputs:
+      app-sha256: ${{ steps.app.outputs.sha256 }}
+      dmg-sha256: ${{ steps.dmg.outputs.sha256 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.pick.outputs.sha }}
+          persist-credentials: false
+
+      # The keys go only to the release scripts of this workflow's own revision: an older green commit is signed only
+      # when its apps/p4-mac/scripts are the same, so a fixed script never runs in its old form with today's keys. No
+      # script of the checkout runs in this job unless this passed (the keychain's cleanup asks for it too).
+      - name: Check the release scripts
+        id: scripts
+        run: |
+          git fetch --quiet --depth=1 origin "$GITHUB_WORKFLOW_SHA"
+          git diff --quiet HEAD FETCH_HEAD -- scripts ||
+            { echo "::error::apps/p4-mac/scripts of $(git rev-parse HEAD) differ from this workflow's ($GITHUB_WORKFLOW_SHA): sign a newer commit"; exit 1; }
+
+      - name: Download the app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Pi-unsigned.zip
+          path: ${{ runner.temp }}/in
+          skip-decompress: true
+
+      - name: Unpack the app
+        env:
+          SHA256: ${{ needs.build.outputs.sha256 }}
+        run: ./scripts/app-zip.sh unpack "$RUNNER_TEMP/in/Pi-unsigned.zip" "$SHA256" "$RUNNER_TEMP/app"
+
+      - name: Create the signing keychain
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: ./scripts/keychain.sh create "$RUNNER_TEMP/signing.keychain-db"
+
+      - name: Sign the app
+        env:
+          DEVELOPMENT_TEAM: ${{ env.RELEASE_TEAM }}
+          CODE_SIGN_IDENTITY: ${{ env.RELEASE_IDENTITY }}
+        run: |
+          ./scripts/sign-app.sh "$RUNNER_TEMP/app/Pi.app"
+          ./scripts/app-zip.sh pack "$RUNNER_TEMP/app/Pi.app" "$RUNNER_TEMP/Pi-signed.zip"
+
+      # The certificate is there only while something is signed, not through the notary service's waits.
+      - name: Delete the signing keychain
+        if: always() && steps.scripts.outcome == 'success'
+        run: ./scripts/keychain.sh delete "$RUNNER_TEMP/signing.keychain-db"
+
+      # The signed app's zip is the submission; the app it was made of gets the ticket.
+      - name: Notarize the app
+        env:
+          APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
+        run: ./scripts/notarize.sh submit "$RUNNER_TEMP/Pi-signed.zip"
+
+      - name: Staple the app
+        id: app
+        run: |
+          ./scripts/notarize.sh staple "$RUNNER_TEMP/app/Pi.app"
+          sha256="$(./scripts/app-zip.sh pack "$RUNNER_TEMP/app/Pi.app" "$RUNNER_TEMP/out/Pi.zip")"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Create the signing keychain again
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: ./scripts/keychain.sh create "$RUNNER_TEMP/dmg.keychain-db"
+
+      # The DMG holds the stapled app, so a copy dragged out of it opens offline (ERNDL-1384).
+      - name: Make and sign the DMG
+        env:
+          DEVELOPMENT_TEAM: ${{ env.RELEASE_TEAM }}
+          CODE_SIGN_IDENTITY: ${{ env.RELEASE_IDENTITY }}
+        run: |
+          ./scripts/dmg.sh "$RUNNER_TEMP/app/Pi.app"
+          mv build/dist/Pi.dmg "$RUNNER_TEMP/out/Pi.dmg"
+
+      - name: Delete the signing keychain again
+        if: always() && steps.scripts.outcome == 'success'
+        run: ./scripts/keychain.sh delete "$RUNNER_TEMP/dmg.keychain-db"
+
+      - name: Notarize the DMG
+        env:
+          APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
+        run: ./scripts/notarize.sh submit "$RUNNER_TEMP/out/Pi.dmg"
+
+      - name: Staple the DMG
+        id: dmg
+        run: |
+          ./scripts/notarize.sh staple "$RUNNER_TEMP/out/Pi.dmg"
+          sha256="$(shasum -a 256 "$RUNNER_TEMP/out/Pi.dmg" | cut -c1-64)"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/out/Pi.zip
+          archive: false
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload the DMG
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/out/Pi.dmg
+          archive: false
+          retention-days: 30
+          if-no-files-found: error
+
+  verify:
+    needs: [pick, release]
+    runs-on: xcode-27
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.pick.outputs.sha }}
+          persist-credentials: false
+
+      - name: Download the app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Pi.zip
+          path: ${{ runner.temp }}/in
+          skip-decompress: true
+
+      - name: Download the DMG
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Pi.dmg
+          path: ${{ runner.temp }}/in
+          skip-decompress: true
+
+      - name: Unpack the app and check the DMG
+        env:
+          APP_SHA256: ${{ needs.release.outputs.app-sha256 }}
+          DMG_SHA256: ${{ needs.release.outputs.dmg-sha256 }}
+        run: |
+          ./scripts/app-zip.sh unpack "$RUNNER_TEMP/in/Pi.zip" "$APP_SHA256" "$RUNNER_TEMP/app"
+          echo "$DMG_SHA256  $RUNNER_TEMP/in/Pi.dmg" | shasum -a 256 -c -
+
+      - name: Check them as Gatekeeper does
+        env:
+          DEVELOPMENT_TEAM: ${{ env.RELEASE_TEAM }}
+        run: ./scripts/verify-release.sh "$RUNNER_TEMP/app/Pi.app" "$RUNNER_TEMP/in/Pi.dmg"
+
+      - name: Read the payload's Node version
+        id: node
+        run: |
+          source scripts/node.env
+          echo "version=${NODE_VERSION#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+
+      # The smoke test's release test imports the checkout's test support, whose packages resolve to their built
+      # `dist/` (pi-ai's utils have no source export). `build:offline`, as release:p4:local builds: `build` would
+      # regenerate pi-ai's tracked model files from today's catalogs, and the smoke test refuses a changed checkout. The
+      # app's Pi itself runs on the app's own Node.
+      - name: Install and build the checkout
+        working-directory: .
+        run: |
+          npm ci --ignore-scripts
+          npm run hydrate:model-data
+          npm run build:offline
+
+      - name: Check every signature and run the app's Pi
+        env:
+          DEVELOPMENT_TEAM: ${{ env.RELEASE_TEAM }}
+        run: ./scripts/smoke-app.sh "$RUNNER_TEMP/app/Pi.app"
+
+      - name: Report the sizes
+        run: |
+          runtime="$RUNNER_TEMP/app/Pi.app/Contents/Resources/runtime"
+          {
+            echo "| | size |"
+            echo "| -- | -- |"
+            echo "| Pi.dmg | $(stat -f %z "$RUNNER_TEMP/in/Pi.dmg") bytes (limit 100 MB) |"
+            echo "| Pi.zip | $(stat -f %z "$RUNNER_TEMP/in/Pi.zip") bytes |"
+            echo "| Pi.app installed | $(du -sk "$RUNNER_TEMP/app/Pi.app" | cut -f1) KiB |"
+            echo "| Node | $(du -sk "$runtime/node" | cut -f1) KiB |"
+            echo "| p4 with its node_modules | $(du -sk "$runtime/p4" | cut -f1) KiB |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # publish (ERNDL-1384, with ERNDL-1218's Sparkle), to dl.earendil.com (ERNDL-1608; earendil-pkg's README,
+  # "dl.earendil.com"), where the app is registered as pi-mac-dev: this file on main, and each channel's environment.
+  # A job of its own after verify, per channel:
+  #   environment   pi-mac-nightly-publish (stable later: pi-mac-stable-publish, with required reviewers): the channel's
+  #                 Sparkle key; dl takes a channel only from a token whose `environment` claim is its environment
+  #   permissions   contents: read, id-token: write (this job alone), no stored upload token: each request gets its own
+  #                 GitHub OIDC token for the audience https://dl.earendil.com
+  #   concurrency   { group: dl-pi-mac-dev-<channel>, cancel-in-progress: false }: one publish per channel at a time
+  # It downloads Pi.dmg and Pi.zip as verify checked them (their sha256 from release), makes the
+  # appcast and the deltas from the channel's current feed (generate_appcast, --download-url-prefix
+  # https://dl.earendil.com/pi-mac-dev/<channel>/files/; the nightly feed lists 7 versions), uploads the files, then the
+  # feed, https://dl.earendil.com/pi-mac-dev/<channel>/appcast.xml, which moves the channel; dl removes what no feed
+  # lists after 30 days. Nothing of the release runs there either. A channel that already has the picked commit is
+  # skipped (dl's JSON for the channel names its commit), and so the nightly signs and notarizes nothing twice: the
+  # check goes into pick then.
