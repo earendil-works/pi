@@ -2,8 +2,9 @@
 // the life of the process by its request, under the harness's contract that the memo's directories do not change
 // meanwhile:
 // - what it keeps: one build for repeated lookups; an entry outside its directories built every time, one under a
-//   directory whose name begins with two dots kept and guarded; a base bundle's type whichever build made it; each
-//   part of the request (prefix, platform, conditions, tsconfig) kept apart;
+//   directory whose name begins with two dots kept and guarded, and one naming such a directory itself (a trailing
+//   separator); a base bundle's type whichever build made it; each part of the request (prefix, platform, conditions,
+//   tsconfig) kept apart;
 // - the contract: an edit to an input during the process is not seen (the kept base comes back, by design), and
 //   `changedInputs` names the edited file (a gone one too; nothing under node_modules; nothing when nothing changed);
 // - builds under way: one build for concurrent lookups, one for the joiners of a rejected build, failures never kept,
@@ -12,7 +13,7 @@
 
 import { createHash } from "node:crypto";
 import { readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
 import { BuildMemo, type BundleRequest } from "../../../src/node/surfaces/build-memo.ts";
@@ -104,6 +105,25 @@ describe("what the memo keeps", () => {
 		expect(builds).toBe(1);
 		await writeFile(entry, "two");
 		expect(memo.changedInputs()).toEqual([entry]);
+	});
+
+	// Astra, ERNDL-1588 round 1: the directory itself, spelled with a trailing separator (esbuild resolves its
+	// index.ts).
+	it("keeps a base whose entry names one of its directories itself, as a directory entry", async () => {
+		const root = await tempRoot();
+		await writeFile(join(root, "index.ts"), 'console.log("page");');
+		const memo = new BuildMemo({ under: [root] });
+		const request = requestOf(`${root}${sep}`);
+		let builds = 0;
+		const fresh = () => {
+			builds++;
+			return buildBase(request.entry, request.platform, request.prefix, request.resolution, context);
+		};
+		const first = await memo.base(request, fresh, context);
+		expect(await memo.base(request, fresh, context)).toBe(first);
+		expect(builds).toBe(1);
+		await writeFile(join(root, "index.ts"), 'console.log("edit");');
+		expect(memo.changedInputs()).toEqual([join(root, "index.ts")]);
 	});
 
 	it("types a lookup's result as a base bundle, whichever caller's build made it", () => {

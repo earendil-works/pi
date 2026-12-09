@@ -1,8 +1,9 @@
 // Tests of evaluation (slice 7c §3): host packages as the host's instances (`instanceof ChordError` across a plugin),
 // default and named imports of ESM and CommonJS host packages, chord.external packages and builtins from the plugin,
-// `pluginFile` and its `..` refusal (and a single-file plugin's, slice 12 §4), an import-time throw, a non-facet export,
-// a refused require, a computed import(), the filename.
+// `pluginFile` and its `..` refusal (a `..notes` folder is the plugin's own; a single-file plugin's refusal, slice 12 §4),
+// an import-time throw, a non-facet export, a refused require, a computed import(), the filename.
 
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { local, str } from "../../../src/contracts/index.ts";
@@ -108,6 +109,17 @@ describe("evaluating a facet", () => {
 		);
 		// Outside an evaluated facet it has none.
 		expect(() => pluginFile("x")).toThrow("only a plugin's facet script");
+	});
+
+	it("gives pluginFile a path under a folder whose name starts with `..` as the plugin's own (ERNDL-1588)", async () => {
+		const root = await tempRoot();
+		await writePlugin(root, "dots", {
+			"worker.ts":
+				'import { pluginFile } from "@earendil-works/chord/plugins";\nexport default { setup: () => {}, file: () => pluginFile("..notes/a.txt") };',
+		});
+		const { script, plugin } = await built(root, "dots");
+		const probe = evaluateFacet(script, { hostPackages: HOSTS, plugin }) as unknown as Probe;
+		expect((probe.file as () => string)()).toBe(join(plugin.dir, "..notes", "a.txt"));
 	});
 
 	it("refuses pluginFile in a single-file plugin: it has no directory of its own (slice 12 §4)", async () => {

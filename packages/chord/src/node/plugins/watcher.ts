@@ -41,13 +41,14 @@ import { awaitWithContext, BACKGROUND_CONTEXT, type Context, withAbortSignal } f
 import type { JsonValue } from "../../json.ts";
 import { type Batch, Source } from "../../state/internal.ts";
 import { type BaseInputs, contentHash } from "./base-inputs.ts";
-import { type BuiltFacet, inside } from "./build.ts";
+import type { BuiltFacet } from "./build.ts";
 import { type ContentRead, ContentReads, entriesNow, identityOf, outOfDescriptors } from "./content-reads.ts";
 import {
 	type Discovery,
 	FACET_EXTENSIONS,
 	facetKey,
 	facetKeys,
+	inside,
 	installedRoot,
 	type Plugin,
 	type PluginRoot,

@@ -1,7 +1,8 @@
 // Tests of discovery (slice 7c §1, slice 12 §1, §2, §4; decision "A plugin is a folder of a repository"): a root of
 // repositories or a root that is one, a repository of one plugin (facet files at its top or in `src/`) or of its
 // `chord.plugins` folders, scope folders, names as folders' paths, the nearest `package.json` and its install top,
-// what is reported, the first root winning a name, overlapping roots, symlinks, required roots, single-file plugins.
+// what is reported, the first root winning a name, overlapping roots, symlinks, required roots, single-file plugins;
+// `inside` (a `..x` name lies inside, a `..` component leaves).
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, type Stats } from "node:fs";
@@ -11,7 +12,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
-import { discoveryIo, listPluginRoot, type Plugin, samePlugin } from "../../../src/node/plugins/discover.ts";
+import { discoveryIo, inside, listPluginRoot, type Plugin, samePlugin } from "../../../src/node/plugins/discover.ts";
 import { discoverPlugins } from "../../../src/node/plugins/index.ts";
 import { KINDS, tempRoot, writeFiles, writePlugin } from "./support.ts";
 
@@ -388,6 +389,37 @@ describe("discovery: repositories of several plugins (chord.plugins)", () => {
 		]);
 	});
 
+	it("lists a folder whose name starts with `..` (`..generated`): it lies inside the repository (ERNDL-1588)", async () => {
+		const root = await tempRoot();
+		await writeFiles(join(root, "bob"), {
+			"package.json": JSON.stringify({ chord: { plugins: ["..generated", "../a"] } }),
+			"..generated/worker.ts": "",
+		});
+		await writeFiles(join(root, "a"), { "worker.ts": "" });
+		const { plugins, problems } = await discoverPlugins([root], { kinds: KINDS }, context);
+		const real = await realpath(root);
+		expect(problems.map(({ error }) => error)).toEqual(['package.json: chord.plugins "../a" leaves the repository']);
+		expect(plugins.map(({ name }) => name)).toEqual(["a"]);
+		await writeFiles(join(root, "bob"), { "package.json": JSON.stringify({ chord: { plugins: ["..generated"] } }) });
+		// A repository whose workspaces name its `..x` folder: that folder's package installs at the repository's top.
+		await writeFiles(join(root, "sue"), {
+			"package.json": JSON.stringify({ chord: { plugins: ["..generated"] }, workspaces: ["..generated"] }),
+			"..generated/package.json": JSON.stringify({ dependencies: {} }),
+			"..generated/worker.ts": "",
+		});
+		const again = await discoverPlugins([root], { kinds: KINDS }, context);
+		expect(again.problems).toEqual([]);
+		expect(named(again.plugins, real)).toEqual([
+			["a", "a"],
+			["bob/..generated", "bob/..generated"],
+			["sue/..generated", "sue/..generated"],
+		]);
+		const [, bob, sue] = again.plugins;
+		// Its package is the repository's (the nearest package.json above it, inside the repository).
+		expect(bob!.package?.dir).toBe(join(real, "bob"));
+		expect(sue!.package).toMatchObject({ dir: join(real, "sue", "..generated"), top: join(real, "sue") });
+	});
+
 	it("finds a member's install top as npm's workspaces match it: braces and `!` exclusions", async () => {
 		const root = await tempRoot();
 		await writeFiles(join(root, "suite"), {
@@ -572,6 +604,18 @@ describe("a call that finds no descriptor (D207)", () => {
 			}
 		}
 		expect((await discoverPlugins([root], { kinds: KINDS }, context)).plugins.map(({ name }) => name)).toEqual(["p"]);
+	});
+});
+
+describe("inside: a `..` component leaves a directory, a name starting with `..` does not (ERNDL-1588)", () => {
+	it("counts a path under the directory, a `..x` name included, and nothing else", () => {
+		expect(inside("/r", "/r/a/b.ts")).toBe(true);
+		expect(inside("/r", "/r/..generated/page.ts")).toBe(true);
+		expect(inside("/r", "/r/...")).toBe(true);
+		expect(inside("/r", "/r")).toBe(false);
+		expect(inside("/r", "/")).toBe(false);
+		expect(inside("/r", "/r2/a.ts")).toBe(false);
+		expect(inside("/r/a", "/r/b/c.ts")).toBe(false);
 	});
 });
 

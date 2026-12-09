@@ -580,15 +580,15 @@ async function manifestPlugins(
 	for (const entry of entries.filter((each) => !each.startsWith("!"))) {
 		const matched = /[*?]/.test(entry) ? await globFolders(dir, posix(entry), io) : [resolve(dir, entry)];
 		for (const folder of matched) {
+			if (!within(dir, folder)) return problem(`"${entry}" leaves the repository`);
 			const rest = relative(dir, folder);
-			if (rest.startsWith("..") || isAbsolute(rest)) return problem(`"${entry}" leaves the repository`);
 			if (!excludes.some((exclude) => matchesGlob(posix(rest) || ".", exclude))) folders.add(folder);
 		}
 	}
 	// One plugin inside another's directory would make the outer one's imports of it its own files, not copies.
 	const sorted = [...folders].sort();
 	for (const inner of sorted) {
-		const outer = sorted.find((folder) => insideDir(folder, inner));
+		const outer = sorted.find((folder) => inside(folder, inner));
 		if (outer !== undefined) {
 			const shown = (folder: string) => posix(relative(dir, folder)) || ".";
 			return problem(`lists "${shown(inner)}" inside the listed "${shown(outer)}"`);
@@ -603,8 +603,7 @@ async function manifestPlugins(
 			continue;
 		}
 		const real = await io.realpath(folder);
-		const rest = relative(dir, real);
-		if (rest.startsWith("..") || isAbsolute(rest)) {
+		if (!within(dir, real)) {
 			found.push({ kind: "problem", path: folder, error: "listed in chord.plugins, links out of the repository" });
 			continue;
 		}
@@ -625,10 +624,28 @@ function posix(path: string): string {
 	return path.split(sep).join("/").replace(/^\.\//, "");
 }
 
-/** Whether `path` lies inside directory `dir` (both absolute). */
-function insideDir(dir: string, path: string): boolean {
+/**
+ * Whether `path` lies inside directory `dir` (both absolute; not `dir` itself, however spelled): a `..` component
+ * leaves it, a name starting with `..` (`..generated`) does not.
+ */
+export function inside(dir: string, path: string): boolean {
 	const rest = relative(dir, path);
-	return rest !== "" && !rest.startsWith("..") && !isAbsolute(rest);
+	return rest !== "" && !leaves(rest);
+}
+
+/**
+ * Whether `path` is directory `dir` (however spelled: a trailing separator, a case the platform ignores) or inside it.
+ */
+export function within(dir: string, path: string): boolean {
+	return !leaves(relative(dir, path));
+}
+
+/**
+ * Whether `rest`, a path relative to a directory, leaves it: a `..` component (not a name starting with `..`) or
+ * another root.
+ */
+function leaves(rest: string): boolean {
+	return rest === ".." || rest.startsWith(`..${sep}`) || isAbsolute(rest);
 }
 
 /**
@@ -719,7 +736,7 @@ async function globFolders(dir: string, pattern: string, io: DiscoveryIo): Promi
 			if (matchesGlob(rest, pattern)) found.push(path);
 			if (depth >= GLOB_DEPTH || !mayMatchBelow(rest, segments)) continue;
 			const real = linked ? await io.realpath(path) : path;
-			if (chain.has(real) || (real !== dir && !insideDir(dir, real))) continue;
+			if (chain.has(real) || !within(dir, real)) continue;
 			await walk(path, new Set([...chain, real]), depth + 1);
 		}
 	};
@@ -803,7 +820,7 @@ async function packageOf(
 				above?.kind === "read" ? contentHash(Buffer.from(`${manifest.hash}:${above.hash}`)) : manifest.hash;
 			return { kind: "package", package: { dir, top, dependencies: packages, external, hash } };
 		}
-		if (dir === repository || !insideDir(repository, dir)) return { kind: "package", package: undefined };
+		if (!inside(repository, dir)) return { kind: "package", package: undefined };
 	}
 }
 
@@ -832,7 +849,7 @@ export async function packageAbove(
  * `dir` itself.
  */
 async function installTop(dir: string, repository: string, manifests: Manifests): Promise<string> {
-	for (let above = dir; above !== repository && insideDir(repository, above); ) {
+	for (let above = dir; inside(repository, above); ) {
 		above = dirname(above);
 		const manifest = await manifests.of(above);
 		if (manifest.kind !== "read") continue;

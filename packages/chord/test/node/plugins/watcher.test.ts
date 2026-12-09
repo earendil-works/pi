@@ -236,6 +236,13 @@ describe("the watcher's marks", () => {
 		watcher.close();
 	});
 
+	it("dirties the plugin of a file in its folder whose name starts with `..`, not the root's set (ERNDL-1588)", async () => {
+		const { root, watcher } = await watched();
+		watcher.mark(join(root, "a", "..generated", "value.ts"));
+		expect(watcher.value).toEqual({ dirty: ["a"], install: [], set: false, base: [] });
+		watcher.close();
+	});
+
 	it("dirties the plugin of a file no facet read yet; asks for an install for a package.json", async () => {
 		const { root, watcher } = await watched();
 		watcher.mark(join(root, "a", "new.ts"));
