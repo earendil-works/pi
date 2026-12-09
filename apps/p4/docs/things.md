@@ -31,7 +31,7 @@ move: ({ caller, ...args }, ctx) =>
    cleared one: `workspaceGone` hooks), sign-outs (`sign-outs.ts`).
 4. Chord adopts the commit into the caches; `self.subscribeCommit` runs `World.apply` inside the commit's
    publication, so every frame the commit causes goes out before the write answers.
-5. After the commit: the archived folds it changed are read again; pending `made` hooks of removed things abort.
+5. After the commit: the archive lists it changed are read again; pending `made` hooks of removed things abort.
 
 **Making** (`make.ts`): the kind and its hooks are looked up once (the make keeps that registration); the input is
 checked; a wire caller's kind is checked against `makes` before anything is written; each part with `making` is written
@@ -45,7 +45,7 @@ kind's seeded thing in Pi through the same path.
 
 **Archive and removal.** An archive (`archive.ts`) stamps one `archivedAt` on every live row of a subtree in one commit.
 The caches keep only rows with `archivedAt` 0, so the subtree leaves the World in that commit: every hold at or below it
-is denied, and only its parent's archived fold lists it. A restore brings back exactly what that archive took. A removal
+is denied, and only the archive lists at and above its parent list it. A restore brings back exactly what that archive took. A removal
 cuts the top line in one commit (the subtree gives nothing from then on), then `pi.things.remove` clears
 it one workspace per background commit, found by parent, deepest first.
 
@@ -81,7 +81,7 @@ choices naming a lost thing, and flags archived lines below with one index seek 
 | Open views | `world-views.ts`, `world-view.ts`, `selection-spec.ts`, `expiries.ts` | Selections (a person's or the server's), `Workspace.children`, descendants: one sorted array of cached records per spec and frame, shared, settled per commit; rows held through a time window re-checked as it ends (one timer queue, the World's clock) |
 | Presence paths | `presence-paths.ts`, `list-watches.ts` | Each reader's workspaces on a path to presence: inert ancestors and children read it |
 | Lines | `line-infos.ts` | `Workspace.info` per held workspace |
-| Archived folds | `archived-lists.ts` | Read from the store (three statements), only while open |
+| Archive lists | `archived-lists.ts`, `list-watches.ts` | Read from the store, only while open: the archived lines by path, each seek starting past the subtree of the last row a restore brings back; one statement for the reader's role rows at the rows |
 | Locate | `located.ts`, `locate.ts` | Path rows plus the target's row, O(depth); one identical `denied` for every case no list shows |
 | Facts, marks | `row-facts.ts`, `summaries.ts`, `marks.ts`, `my-marks.ts`, `kind-forms.ts` | `touchedAt`, `attention`, summaries (cached columns) and marks (one table) |
 
@@ -120,7 +120,7 @@ denied.
 | A make is refused | `make.ts`, `requires.ts`, `makes.ts` (the offer), `tree.ts` refusal functions |
 | A `made` hook never ran or keeps failing | `pending-makes.ts`; `Things.madePending` |
 | A `deleted` or `workspaceGone` hook | `lifecycle.ts`, `removal.ts`, `jobs.ts` |
-| An archived workspace, its fold | `archive.ts`, `archived-lists.ts` |
+| An archived workspace, the archive list | `archive.ts`, `archived-lists.ts`; what asks the list again: `list-watches.ts` |
 | Inert crumbs or children | `presence-paths.ts`, `world-view.ts` |
 | A page says Not available, or the wrong view or app opens | `page-view.ts`, `located.ts`, `view-order.ts`, `app-order.ts` (the last two pure: one rule per step) |
 | A rung's ticks, a kind's table | `rung-table.ts` (the table, computed at declaration: `kind.ts`), `rungs.ts` (a tick's reach), `kind-forms.ts` (the table's record), `role-at.ts` (`roleAt`, who wins), `thing-rung.ts` (rule (c): the rung of a thing reached from below its place), `rules.ts` (what a place has, a role's ticks), `role-rows.ts` (the system's rows, the role writes) |
@@ -177,7 +177,7 @@ adapter). Use the counters to pin a plugin's own cost and to see whether a cost 
 | `world-computes` | workspace access computed (memo misses) |
 | `world-makes` | `makes` computed |
 | `world-lists` / `world-patches` | computed lists asked again whole / patched by key |
-| `world-group-asks`, `world-paths`, `world-archived` | group views asked, presence paths built, archived folds read |
+| `world-group-asks`, `world-paths`, `world-archived`, `archived-seeks` | group views asked, presence paths built, archive lists read, their seeks |
 | `world-aged` | rows re-checked as their time window ended |
 | `picker-reads` | person, group and session lines a picker read |
 | `world-apply` (histogram) | the World's time inside each commit |
@@ -190,8 +190,8 @@ Models: `world.test.ts`, `list-objects.test.ts` ("a commit recomputes only the l
   values stay out of listed tables ([plugins.md](plugins.md) §7).
 - A person's or agent's admission reads its answer from the World in memory and runs no query; the server's follows
   the thing's row (`serverRow` in `admission.ts`).
-- Whole lists come whole ([plugins.md](plugins.md) §7); what grows without bound is paged (Selections, the archived
-  fold, the agents picker).
+- Whole lists come whole ([plugins.md](plugins.md) §7); what grows without bound is paged (Selections, the archive
+  list, the agents picker).
 - `Things.archivedOf` never asks the World: one keyed read of the lines, and one of their ancestors when some are
   missing (`archivedOf` in `store.ts`). Use it for many workspaces at once.
 

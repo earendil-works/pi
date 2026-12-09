@@ -139,8 +139,8 @@ for (let round = 0; round < ROUNDS; round++) {
 			await until(fold.list, (list) => list !== undefined && list.rows.length > 0, ctx);
 			opens.push(performance.now() - started);
 			held.push((await heap()) - before);
-			// One more session archived, named to sort before every other (each round's before the last's): until the fold
-			// shows it first.
+			// One more session archived, the newest: until the list shows it first (its name kept from when the list was
+			// ordered by name, so the results stay comparable).
 			const next = await session(project, `!${String(ROUNDS - round).padStart(3, "0")}`);
 			const archivedAt = performance.now();
 			await store.setArchived({ parent: project, workspace: next, archived: true }, context);

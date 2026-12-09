@@ -124,10 +124,36 @@
 	white-space: nowrap;
 }
 
-/* An archived place or session: greyed, its name only. */
+/* An archived place or session: greyed, its name and, quieter, where it is ("Fix · in Mono"); each ends in an
+ * ellipsis when longer than its room, the place giving way first. */
 .archived {
+	display: flex;
+	flex: 1;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
 	padding-inline: var(--semantic-dimension-space-padding-medium);
 	color: var(--semantic-color-text-secondary);
+}
+
+.archivedName,
+.archivedPlace {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.archivedName {
+	flex: 0 1 auto;
+}
+
+.archivedPlace {
+	flex: 0 100 auto;
+}
+
+.archivedPlace::before {
+	content: "· ";
 }
 
 /* A thing from above: greyed. */

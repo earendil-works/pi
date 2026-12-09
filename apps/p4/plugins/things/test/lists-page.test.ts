@@ -57,6 +57,7 @@ type Shown = {
 	readonly workspace?: string;
 	readonly partyKey?: string;
 	readonly name?: string;
+	readonly archivedAt?: number;
 };
 
 /** A shown row's key: its thing, workspace or party key, whichever its list's rows carry. */
@@ -215,7 +216,8 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 					probe: "archived",
 					params: {},
 					alone: true,
-					row: { workspace: archived, kind: ids.kind("pi.things.plain"), name: "C", sort: "c" },
+					// `archivedAt`: the archive's own value, its time (taken from the row shown).
+					row: { workspace: archived, kind: ids.kind("pi.things.plain"), name: "C", parent: team, archivedAt: 0 },
 				},
 				{
 					probe: "people",
@@ -247,11 +249,8 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				await shows(w.page, `a.kind === "ready" && a.rows.length ${alone ? "=== 1" : "> 0"}`);
 				const rows = (await answer(w.page)).rows!;
 				if (alone) assert.equal(rows.length, 1, probe);
-				assert.deepEqual(
-					rows.find((shown) => keyOf(shown) === keyOf(row)),
-					row,
-					probe,
-				);
+				const found = rows.find((shown) => keyOf(shown) === keyOf(row));
+				assert.deepEqual(found, "archivedAt" in row ? { ...row, archivedAt: found?.archivedAt } : row, probe);
 			}
 			// Team's hold: present, its info's parent Pi's id, Sub among its children, `makes` given.
 			await w.probe("children");

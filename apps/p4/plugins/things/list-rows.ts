@@ -57,14 +57,16 @@ import type { Computed, RowKey, RowsSpec } from "./world-rows.ts";
 
 /**
  * What the rows are computed over: the access rules (the World's, with its memos), its caches, the kinds now; the count
- * of the person and group lines a picker reads (`PICKER_READS`, `world.ts`); and the World's clock (an invite link's
- * expiry).
+ * of the person and group lines a picker reads (`PICKER_READS`, `world.ts`) and of an archive list's seeks; and the
+ * World's clock (an invite link's expiry).
  */
 export type ListReads = {
 	readonly rules: AccessRules;
 	readonly c: Caches;
 	readonly kinds: () => Kinds;
 	readonly pickerRead: () => void;
+	/** Counts one seek of an archive list's read (`archived-lists.ts`). */
+	readonly archivedSeek: () => void;
 	readonly now: () => number;
 };
 

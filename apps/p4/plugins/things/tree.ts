@@ -199,7 +199,7 @@ export class TreeWrites {
 		if (line.parent === NO_PARENT) return invalid("args", "things: Pi is never removed");
 		tx.delete(this.#t.workspaces, { workspace });
 		changes.cut.push({ workspace, kind: line.kind });
-		// An archived one leaves its parent's archived children.
+		// An archived one leaves the archive lists at and above its parent.
 		if (line.archivedAt !== NOT_ARCHIVED) changes.archivedUnder.add(line.parent);
 		return null;
 	}

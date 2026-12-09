@@ -15,7 +15,8 @@
 // have their menus, the main area's gear opens the Settings face and Back returns; a plugin's thing rows and sessions
 // below a folded place have their menus, Hide on a shown override thing with things off; a plugin's thing in a folded
 // session linked as the rail knows it; a folded session renamed from its menu; a row's menu over a fixture's model runs
-// its item; a redesign replacing `RailView` with `replaces`.
+// its item; a redesign replacing `RailView` with `replaces`; the root's Archive listing a session archived inside a
+// project "in" it, Restore bringing it back.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -365,6 +366,50 @@ describe("the rail over its fixtures", { skip: BROWSER_SKIP }, () => {
 				assert.deepEqual(browser.errors, []);
 			} finally {
 				await page.close(context);
+			}
+		});
+	}
+});
+
+describe("the rail's Archive", { skip: BROWSER_SKIP }, () => {
+	for (const viewport of [DESKTOP, PHONE]) {
+		const form = viewport.phone ? "phone" : "desktop";
+		it(`lists a session archived inside a project, in it; Restore brings it back (${form})`, async () => {
+			const w = await codingWorld(viewport);
+			try {
+				const { browser } = w.page;
+				await w.store((store, ctx) =>
+					store.setArchived({ parent: w.p3, workspace: w.deployFix, archived: true }, ctx),
+				);
+				await w.page.open(w.at([w.pi]));
+				if (viewport.phone) {
+					await browser.wait(shows("[data-coding-rail-open]"));
+					await browser.click("[data-coding-rail-open]");
+				}
+				await browser.wait(shows("[data-coding-archive-fold]"));
+				await browser.click("[data-coding-archive-fold]");
+				const row = `[data-coding-archived-row='${w.deployFix}']`;
+				await browser.wait(shows(`${row} [data-coding-archived-in='${w.p3}']`));
+				assert.equal(await browser.text(`${row} [data-coding-archived-in]`), "in p3");
+				await browser.screenshot(join(SHOTS, `rail-archive-${form}.png`));
+				// The place's room gives way before the name's, and Restore stays a full touch target on a phone.
+				const [name, restore] = await browser.evaluate<[number, number]>(`(() => {
+					const row = document.querySelector(${JSON.stringify(row)});
+					return [row.querySelector("span span").getBoundingClientRect().width,
+						row.querySelector("[data-coding-restore]").getBoundingClientRect().height];
+				})()`);
+				assert.ok(name > 0);
+				if (viewport.phone) assert.ok(restore >= 40, `Restore is ${restore}px high`);
+				await browser.click(`[data-coding-restore='${w.deployFix}']`);
+				await browser.wait(none(row));
+				await w.store(async (store, ctx) => {
+					const [line] = await store.archivedOf({ workspaces: [w.deployFix] }, ctx);
+					assert.equal(line?.archived, false);
+				});
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
 			}
 		});
 	}

@@ -4,7 +4,7 @@
 // answers loading, failed (the hold itself refused), denied (not present there; for the pickers, no Share there), or
 // ready with its rows: a whole list (`WholeHold`: things, the management listing, people, the people and groups
 // picker) with every row, one object for every component and screen asking it; a
-// paged one (`PagedHold`: the agents picker's read-now pages; a Selection and the archived fold, one object per screen,
+// paged one (`PagedHold`: the agents picker's read-now pages; a Selection and the archive list, one object per screen,
 // `useScreenId` or the `screen` a page-wide caller names) with the rows loaded so far, whether more follow and `more`
 // (a window told with no row while more follow asks its next page itself). The page sorts and filters whole lists
 // itself (`compareNames`, `matchesWords`). Filters take tokens and the hook sends their names. Hooks only: the base
@@ -198,8 +198,9 @@ export function useAgentsPicker(workspace: WorkspaceId, filter: { readonly query
 }
 
 /**
- * The archived fold of `workspace` (`ArchivedList`): the archived workspaces right below it the caller would be
- * present in, for a caller present or inert there, by name, a page at a time.
+ * The archive list of `workspace` (`ArchivedList`): the archived workspaces anywhere below it that a restore brings
+ * back, those the caller would be present in and whose parent they stand at, for a caller present or inert there, the
+ * newest archived first, a page at a time.
  */
 export function useArchived(workspace: WorkspaceId, options: ListScreen = {}): PagedHold<ArchivedRow> {
 	const screen = useView(options);

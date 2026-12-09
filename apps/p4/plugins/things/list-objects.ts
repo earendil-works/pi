@@ -1,11 +1,11 @@
 // The things layer's computed lists on the server (target §14): each list object of `lists.ts`, admitted for a caller
 // present in its workspace, a person or a session's agents alike (the pickers and the invite links: holding Share
-// there; the archived fold: present or inert there). A whole list (things, the management listing, Share's list, the
+// there; the archive list: present or inert there). A whole list (things, the management listing, Share's list, the
 // invite links, the people and groups picker) is one object per question and caller: its rows a Chord list read whole (`self.list` without a page size) over the
 // ordered member of a source object per list, workspace, caller and filter, which follows the World through the handle
 // the store contributes (`AccessHandles`, as `Gives` does): the World computes the rows and tells their splices in the
 // commit that changed them (`world-rows.ts`, `list-rows.ts`), so a list comes whole and then as row diffs. The paged
-// ones keep a window: the agents' pages read now by `agents` (`picker.ts`), the archived fold read from the store
+// ones keep a window: the agents' pages read now by `agents` (`picker.ts`), the archive list read from the store
 // (`archived-lists.ts`), a page at a time. And `Locate`, a keyed answer followed the same way (one source object per
 // target and caller), whose admission is its answer: denied wherever no list would show the target; `ThingPlace` the
 // same, where one thing lives for a caller let in on it there. The owners' All people also carries their acts on a
@@ -112,9 +112,9 @@ const ManagedRows = thingsPlugin.local("managed-rows", {
 	members: { rows: ManagedRowOrder },
 });
 
-/** The archived fold of a workspace for one caller (`ArchivedList`), read from the store. */
+/** The archive list of a workspace for one caller (`ArchivedList`), read from the store. */
 const ArchivedRows = thingsPlugin.local("archived-rows", {
-	version: 1,
+	version: 2,
 	params: { workspace: WorkspaceId, callerKey: CallerKey },
 	members: { rows: ArchivedRowOrder },
 });
@@ -264,7 +264,7 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 }
 
 /**
- * Serves `ArchivedList` over its source object: the archived fold read from the store through the World
+ * Serves `ArchivedList` over its source object: the archive list read from the store through the World
  * (`World.attachArchived`), for a caller present or inert in its workspace (a person or a session's agents).
  */
 function serveArchived(host: FacetHost<P4Principal>): void {
@@ -485,7 +485,7 @@ function admitSharer(
 }
 
 /**
- * The archived fold's admission: the caller present in its workspace, or inert there (on a path to where they are
+ * The archive list's admission: the caller present in its workspace, or inert there (on a path to where they are
  * present: `OnPath`), live.
  */
 function admitStanding(
@@ -507,7 +507,7 @@ type Present = Record<string, never>;
 /** A present caller's admission: one value, so an unchanged one re-admits nobody. */
 const PRESENT: Admission<Present> = allow({});
 
-/** The archived fold and a person's role places are a person's or a session's agents': never the server's. */
+/** The archive list and a person's role places are a person's or a session's agents': never the server's. */
 const NOT_A_PARTY: Admission<never> = deny(
 	"things: this list is a person's or an agent's",
 	messages.message("notGiven"),

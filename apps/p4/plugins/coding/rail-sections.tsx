@@ -3,12 +3,14 @@
 // model's first few, "N older" opens the rest in place, open by itself while the selected session is among them), then
 // its places by name, each with its level below while expanded; then with things on its things (living here; those from
 // above behind one fold, "▸ 3 from above", opening them in place, greyed; the hidden ones folded for a Hide holder,
-// "▸ 2 hidden"; with things on a session folds, its things below it); at the end the root's Archive, a fold opening its
-// archived places and sessions in place (each with Restore for a Move holder), read only while open. Rows draw through
-// `RailRowView`, so a replaced row look applies here too.
+// "▸ 2 hidden"; with things on a session folds, its things below it); at the end the root's Archive, a fold opening in
+// place every archived place and session below the root that a restore brings back, the newest archived first, each
+// "in <place>" where it isn't right below the root and with Restore for a Move holder at its place (through that place's
+// own hold: one per distinct place, so at most a page's rows' worth, shared by the rows and with the tree), read only
+// while open. Rows draw through `RailRowView`, so a replaced row look applies here too.
 
 import { Button, IconButton, SideNavigation, Text } from "@earendil-works/elanor-react";
-import { SessionWorkspace, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import { type ArchivedRow, SessionWorkspace, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
 	ArchiveIcon,
 	ChevronRightIcon,
@@ -21,6 +23,7 @@ import {
 	useErrorText,
 	useMessages,
 	useNarrowViewport,
+	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
@@ -39,7 +42,7 @@ export function PlacesSection({ root, model }: { readonly root: WorkspaceId; rea
 	);
 }
 
-/** The root's Archive: a fold that opens its archived places and sessions in place, read only while open. */
+/** The root's Archive: a fold that opens the archived places and sessions below it in place, read only while open. */
 function ArchiveFold({ root }: { readonly root: WorkspaceId }) {
 	const { t } = useMessages(messages);
 	const narrow = useNarrowViewport();
@@ -63,41 +66,18 @@ function ArchiveFold({ root }: { readonly root: WorkspaceId }) {
 	);
 }
 
-/** The archived workspaces right below the root, by name, a page at a time; each with Restore for a Move holder. */
+/** The archived workspaces below the root, the newest archived first, a page at a time (see the file's head). */
 function ArchivedRows({ root }: { readonly root: WorkspaceId }) {
 	const { t } = useMessages(messages);
-	const narrow = useNarrowViewport();
 	const action = useAction();
 	const archived = useArchived(root);
-	const held = useWorkspace(root);
-	const move = withTicks(held.kind === "ready" ? held.ref : undefined, "move");
 	if (archived.kind !== "ready") return null;
 	if (archived.rows.length === 0) return <Text className={styles.quiet}>{t("nothingArchived")}</Text>;
 	return (
 		<SideNavigation.Root data-coding-archived={root}>
 			<SideNavigation.List>
 				{archived.rows.map((row) => (
-					<SideNavigation.Item data-coding-archived-row={row.workspace} key={row.workspace}>
-						<div className={styles.line}>
-							<span className={`${styles.archived} ${styles.name}`}>{row.name}</span>
-							{move === undefined ? null : (
-								<IconButton
-									aria-label={t("restore", row.name)}
-									className={narrow ? styles.touch : undefined}
-									data-coding-restore={row.workspace}
-									density="compact"
-									hierarchy="tertiary"
-									onClick={() =>
-										action.run((ctx) =>
-											move.archiveWorkspace({ workspace: row.workspace, archived: false }, ctx),
-										)
-									}
-								>
-									<UnarchiveIcon />
-								</IconButton>
-							)}
-						</div>
-					</SideNavigation.Item>
+					<ArchivedItem key={row.workspace} root={root} row={row} />
 				))}
 				{archived.moreAfter ? (
 					<SideNavigation.Item>
@@ -112,6 +92,45 @@ function ArchivedRows({ root }: { readonly root: WorkspaceId }) {
 				) : null}
 			</SideNavigation.List>
 		</SideNavigation.Root>
+	);
+}
+
+/** An archived row: its name, "in <place>" below the root, and Restore where its place gives Move. */
+function ArchivedItem({ row, root }: { readonly row: ArchivedRow; readonly root: WorkspaceId }) {
+	const { t } = useMessages(messages);
+	const narrow = useNarrowViewport();
+	const action = useAction();
+	const place = useWorkspace(row.parent);
+	const ref = place.kind === "ready" ? place.ref : undefined;
+	const info = useWatch(ref?.info);
+	const move = withTicks(ref, "move");
+	return (
+		<SideNavigation.Item data-coding-archived-row={row.workspace}>
+			<div className={styles.line}>
+				<span className={styles.archived}>
+					<span className={styles.archivedName}>{row.name}</span>
+					{row.parent === root || info === undefined ? null : (
+						<span className={styles.archivedPlace} data-coding-archived-in={row.parent}>
+							{t("archivedIn", info.name)}
+						</span>
+					)}
+				</span>
+				{move === undefined ? null : (
+					<IconButton
+						aria-label={t("restore", row.name)}
+						className={narrow ? styles.touch : undefined}
+						data-coding-restore={row.workspace}
+						density="compact"
+						hierarchy="tertiary"
+						onClick={() =>
+							action.run((ctx) => move.archiveWorkspace({ workspace: row.workspace, archived: false }, ctx))
+						}
+					>
+						<UnarchiveIcon />
+					</IconButton>
+				)}
+			</div>
+		</SideNavigation.Item>
 	);
 }
 

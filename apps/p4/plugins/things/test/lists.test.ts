@@ -7,9 +7,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+	ArchivedList,
 	ArchivedRowOrder,
 	ChildRow,
 	ChildRowOrder,
+	epochOf,
 	Locate,
 	ManagedRow,
 	ManagedThingsList,
@@ -106,17 +108,18 @@ describe("the lists' orders", () => {
 		);
 	});
 
-	it("the archived fold pages by its folded name, the id breaking ties", () => {
-		const archived = (id: string, sort: string) => ({
+	it("the archive list pages the newest archived first, the id breaking ties", () => {
+		const archived = (id: string, at: number) => ({
 			workspace: ids.workspace(id),
 			kind: ids.kind("pi.things.plain"),
-			name: sort,
-			sort,
+			name: id,
+			parent: ids.workspace("p"),
+			archivedAt: epochOf(at),
 		});
-		const rows = [archived("w2", "a"), archived("w1", "a"), archived("w0", "b")];
+		const rows = [archived("w2", 1), archived("w1", 1), archived("w0", 2)];
 		assert.deepEqual(
 			rows.sort((a, b) => ArchivedRowOrder.compare(a, b)).map(({ workspace }) => workspace),
-			["w1", "w2", "w0"],
+			["w0", "w2", "w1"],
 		);
 	});
 });
@@ -163,10 +166,11 @@ describe("the rows", () => {
 // `Workspace.invitePreview`; round 2 rows' `opens`; round 3 `whenPrivate`'s `null` on a thing's list and the preview's
 // `agents` as the things alone; ERNDL-1547's `ticks` on thing rows moved the things lists and `Locate` to their next
 // versions. ERNDL-1607 added the store's `removePerson` and `endSignIns` at version 5: methods of the things plugin's own
-// server object, which only its own facets call and which restart with it; no stored member changed.
+// server object, which only its own facets call and which restart with it; no stored member changed. The archive list
+// across the subtree changed `ArchivedRow` (`parent`, `archivedAt`; no `sort`) and its order: `ArchivedList` version 2.
 describe("the lists' contracts", () => {
 	it("change their declaration only with their version", () => {
-		const pinned = [ThingsList, ManagedThingsList, ShareList, Locate, Workspace, ThingsStore].map(
+		const pinned = [ThingsList, ManagedThingsList, ShareList, Locate, Workspace, ThingsStore, ArchivedList].map(
 			({ name, version, fingerprint }) => [name, version, fingerprint],
 		);
 		assert.deepEqual(pinned, [
@@ -176,12 +180,14 @@ describe("the lists' contracts", () => {
 			["pi.things.locate", 2, "164876e45567700f"],
 			["pi.things.workspace", 1, "7994d43f8ea2918e"],
 			["pi.things.store", 5, "0c536af646e95127"],
+			["pi.things.archived-list", 2, "24f9a72bd0638b38"],
 		]);
 	});
 });
 
 // The lists' own sources (local contracts, `list-objects.ts`) change their declaration only with their version too:
-// ERNDL-1547's row ticks changed the things lists' and `Locate`'s sources' members, so they moved to version 2.
+// ERNDL-1547's row ticks changed the things lists' and `Locate`'s sources' members, so they moved to version 2; the
+// archive list's rows moved its source to version 2.
 describe("the lists' sources' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const served: [string, number, string][] = [];
@@ -191,11 +197,17 @@ describe("the lists' sources' contracts", () => {
 		};
 		// The served contracts are all `serveLists` hands its host.
 		serveLists(host as unknown as Parameters<typeof serveLists>[0]);
-		const sources = ["pi.things.thing-rows", "pi.things.managed-rows", "pi.things.located"];
+		const sources = [
+			"pi.things.thing-rows",
+			"pi.things.managed-rows",
+			"pi.things.located",
+			"pi.things.archived-rows",
+		];
 		assert.deepEqual(
 			served.filter(([name]) => sources.includes(name)),
 			[
 				["pi.things.located", 2, "c31ec12e03b2a701"],
+				["pi.things.archived-rows", 2, "fdd1d5ae600e649d"],
 				["pi.things.thing-rows", 2, "758886128d6cca81"],
 				["pi.things.managed-rows", 2, "758886128d6cca81"],
 			],

@@ -530,7 +530,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				return write(
 					(tx, changes) =>
 						archived
-							? archive.archive(tx, args, permission, check(tx), changes)
+							? archive.archive(tx, args, permission, check(tx))
 							: archive.restore(tx, args, permission, check(tx), changes),
 					ctx,
 				);

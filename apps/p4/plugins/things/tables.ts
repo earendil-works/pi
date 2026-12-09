@@ -151,8 +151,9 @@ export const Workspaces = thingsPlugin.table("workspaces", {
 	// Children by parent (and kind); a subtree by the path text's prefix (and kind); a scope's lines by activity and by
 	// attention (the views' plans); a kind's lines by folded name and by activity (the agents' picker walks); the live
 	// lines (the cache's load); the lines one archive took under a path (a restore's); whether any archived line lies
-	// under a path (a move's report: `archived` an equality, so the subtree's range seeks); a parent's archived children
-	// (the archived children list, sorted in memory).
+	// under a path (a move's report, and the archive list's seeks past each archived subtree: `archived` an equality, so
+	// the subtree's range seeks); a parent's archived children (read by nothing since the archive list seeks by path;
+	// dropping it is a table version of its own).
 	indexes: {
 		live: ["archivedAt", "workspace"],
 		archived_under: ["archivedAt", "pathText"],
@@ -366,9 +367,9 @@ export type Changes = {
 	/** The workspaces the write cleared: their kinds are told they are gone after it. */
 	readonly cleared: WorkspaceId[];
 	/**
-	 * The live workspaces whose archived children the write changed (an archive, a restore, the removal of an archived
-	 * workspace: the only writes of archived rows a caller makes): their archived folds, and every archived roots list,
-	 * are asked after it (the caches tell nothing of an archived row).
+	 * The live workspaces whose archived children the write changed (a restore, the removal of an archived workspace:
+	 * with the archive, whose lines leaving the caches tell the lists, the only writes of archived rows a caller makes):
+	 * the archive lists at and above them are asked after it (the caches tell nothing of an archived row).
 	 */
 	readonly archivedUnder: Set<WorkspaceId>;
 	readonly retiring: Retiring;

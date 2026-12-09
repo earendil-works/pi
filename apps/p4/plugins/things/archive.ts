@@ -2,8 +2,8 @@
 // value no other archive has (`ArchiveClock`), on every live row of its subtree: the lines, the things living there and
 // their places, the role rows at its workspaces and on its things, the switches there; the role rows naming its
 // sessions' agents elsewhere; the marks on all of these. The store's caches keep only live rows (`caches.ts`), so the commit takes them out of the World:
-// the subtree is no workspace of anyone's until it is restored (nothing holds it, nothing lists it but its parent's
-// archive, read on disk). A restore is one commit too, through the nearest live workspace above: exactly what that
+// the subtree is no workspace of anyone's until it is restored (nothing holds it, nothing lists it but the archive lists
+// at and above its parent, read on disk). A restore is one commit too, through the nearest live workspace above: exactly what that
 // archive took (a row archived before by another archive keeps its own value), and each archived workspace between
 // with every row at it (its line, things, role rows, switches, marks; not its other children), since a live row's
 // ancestors are live. A role row sits at a workspace or on a thing (which lives in one workspace, archived with it). A
@@ -11,8 +11,8 @@
 // agent sits at a place too: an archive of either takes it while it is live, and an archived one keeps the stamp it
 // has), and a restore is one
 // computation over that rule: a row of an archive it involves comes back iff every workspace it names is live after it,
-// else it takes the stamp of one it names that stays archived. Each tells the archived folds it changes after its commit
-// (`Changes.archivedUnder`): the caches tell nothing of archived rows.
+// else it takes the stamp of one it names that stays archived. A restore tells the archive lists it changes after its
+// commit (`Changes.archivedUnder`): the caches tell nothing of archived rows (an archive's lines leaving them do).
 //
 // Every read is in the write's own transaction, before its writes: the transaction holds the store's line from its
 // start through its commit, so the caches (what an archive takes is live: their rows) and its SQL (what a restore
@@ -134,19 +134,18 @@ export class ArchiveWrites {
 
 	/**
 	 * Archives workspace `workspace`, right below `parent`, with everything live in its subtree, under `permission` (none:
-	 * server code): one value for every row it takes. One archived already changes nothing.
+	 * server code): one value for every row it takes. One archived already changes nothing. Its lines leave the caches in
+	 * its commit, which asks the archive lists at, above and below them (`list-watches.ts`).
 	 */
 	async archive(
 		tx: Tx,
 		args: ArchiveArgs,
 		permission: Permission | undefined,
 		check: CheckIn,
-		changes: Pick<Changes, "archivedUnder">,
 	): Promise<ArchivedAfter> {
 		const found = await this.#archiving(tx, args.workspace);
 		check({ permission, structure: (asks) => archiveRefusal(asks.reads, args, found) });
 		if (found.kind !== "archive") return ARCHIVED;
-		changes.archivedUnder.add(args.parent);
 		const value = await this.#nextValue(tx);
 		const t = this.#t;
 		const set = { archivedAt: value };
@@ -174,8 +173,8 @@ export class ArchiveWrites {
 		const found = await this.#restoring(tx, args);
 		check({ permission, structure: (asks) => restoreRefusal(asks.reads, args, found) });
 		if (found.kind !== "restore") return LIVE;
-		// The first workspace coming back leaves the parent's archived children; those between were archived, so no fold
-		// below them is open.
+		// The first workspace coming back changes the archive lists at and above the parent; those between were archived, so
+		// no list at them is open.
 		changes.archivedUnder.add(args.parent);
 		this.#writeRestore(tx, await this.#restorePlan(tx, found));
 		return LIVE;

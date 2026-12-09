@@ -352,7 +352,7 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds(), no
 		const after = await self.tx(
 			(tx) =>
 				archived
-					? archives.archive(tx, { parent, workspace }, undefined, () => {}, changes)
+					? archives.archive(tx, { parent, workspace }, undefined, () => {})
 					: archives.restore(tx, { parent, workspace }, undefined, () => {}, changes),
 			context,
 		);

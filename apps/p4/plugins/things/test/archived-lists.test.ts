@@ -1,9 +1,11 @@
-// The archived fold (`archived-lists.ts`, `ArchivedList`, `list-watches.ts`; target §14): the archived workspaces
-// right below a workspace that a person would be present in (hidden or private ones only for whom is put in), for a
-// person present or inert there, by folded name, a page at a time; read from the store at the fold's opening and again
-// after a commit that reaches it (the archive-family writes, a change of who is present at or above it, the person's
-// groups), nothing read for a commit that doesn't, once per write; nobody but a person holds it, and a caller off every
-// path to their presence is denied.
+// The archive list (`archived-lists.ts`, `ArchivedList`, `list-watches.ts`; target §14): the archived workspaces
+// anywhere below a workspace that a restore brings back (their parent live), those a person would be present in (hidden
+// or private ones only for whom is put in) and whose parent they are present or inert at, for a person present or
+// inert there, the newest archived first, a page at a time; found by one seek per row, however much an archived
+// workspace holds; read from the store at the list's opening and again after a commit that reaches it (the
+// archive-family writes, a role row of the reader's at, above or below it, a line there moved, gone or made private, the
+// person's groups), nothing read for a commit that doesn't, once per write; nobody but a person or a session's agents
+// holds it, and a caller off every path to their presence is denied.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -54,13 +56,13 @@ async function person(name: string, where?: string) {
 	return { principal, party };
 }
 
-/** An archived row as the fold shows it. */
-type Row = { readonly workspace: WorkspaceId; readonly name: string };
+/** An archived row as the list shows it. */
+type Row = { readonly workspace: WorkspaceId; readonly name: string; readonly parent: WorkspaceId };
 
-/** The fold as a page holds it, and its rows now. */
+/** The list as a page holds it, and its rows now. */
 type Held = { readonly ref: Reference<typeof ArchivedList>; rows(): readonly Row[] };
 
-/** Runs `fn` as `principal` holding `workspace`'s archived fold, its list followed. */
+/** Runs `fn` as `principal` holding `workspace`'s archive list, its list followed. */
 function holding(
 	principal: P4Principal,
 	workspace: WorkspaceId,
@@ -89,8 +91,8 @@ const shows = (held: Held, expected: readonly string[], ctx: Ctx<P4Principal>) =
 		within(expected.join() || "none", ctx),
 	);
 
-describe("the archived fold", () => {
-	it("folds the archived children the caller would be present in: a private one, or one with their None row, not", async () => {
+describe("the archive list", () => {
+	it("lists the archived children the caller would be present in: a private one, or one with their None row, not", async () => {
 		const team = await workspace(pi, "Team");
 		const ann = await person("Ann", team);
 		const bo = await person("Bo", team);
@@ -104,17 +106,17 @@ describe("the archived fold", () => {
 		for (const thing of [open, closed, hidden, session]) {
 			await store.setArchived({ parent: team, workspace: thing, archived: true }, context);
 		}
-		const fold = (principal: P4Principal) =>
+		const list = (principal: P4Principal) =>
 			new Promise<readonly string[]>((resolve, reject) =>
 				holding(principal, team, async (held) => resolve(names(held.rows()))).catch(reject),
 			);
-		assert.deepEqual(await fold(ann.principal), ["Open", "Session"]);
-		assert.deepEqual(await fold(bo.principal), ["Closed", "Hidden", "Open", "Session"]);
+		assert.deepEqual(await list(ann.principal), ["Session", "Open"]);
+		assert.deepEqual(await list(bo.principal), ["Session", "Hidden", "Closed", "Open"]);
 		const owner = { kind: "person", person: (await store.machineOwner({}, context)).person, name: "Owner" } as const;
-		assert.deepEqual(await fold(owner), ["Closed", "Hidden", "Open", "Session"]);
+		assert.deepEqual(await list(owner), ["Session", "Hidden", "Closed", "Open"]);
 	});
 
-	it("reads the fold again as the caller's groups change and as what decides access above changes", async () => {
+	it("reads the list again as the caller's groups change and as what decides access above changes", async () => {
 		const team = await workspace(pi, "Team");
 		const ann = await person("Ann", team);
 		assert.ok(ann.party.kind === "person");
@@ -136,7 +138,7 @@ describe("the archived fold", () => {
 			assert.deepEqual(names(archived.rows()), []);
 			// Ann joins Crew: present in both.
 			await store.addToGroup({ group: crew.group, person: annId, source: BY }, context);
-			await shows(archived, ["Closed", "Shown"], ctx);
+			await shows(archived, ["Shown", "Closed"], ctx);
 			// Crew's row in Pi gone: its role no longer passes Shown's Private.
 			await store.unsetRole({ workspace: pi, party: crew }, context);
 			await shows(archived, ["Closed"], ctx);
@@ -166,8 +168,8 @@ describe("the archived fold", () => {
 	});
 });
 
-describe("what the archived fold costs", () => {
-	it("reads the store again only for a commit that reaches an open archived fold", async () => {
+describe("what the archive list costs", () => {
+	it("reads the store again only for a commit that reaches an open archive list", async () => {
 		const team = await workspace(pi, "Team");
 		const other = await workspace(pi, "Other");
 		const ann = await person("Ann", team);
@@ -176,13 +178,13 @@ describe("what the archived fold costs", () => {
 		await holding(ann.principal, team, async (held, ctx) => {
 			assert.deepEqual(names(held.rows()), ["Kids"]);
 			const reads = w.count(thingsPlugin.id("world-archived"));
-			// Elsewhere: a workspace made, a person put in, a rename.
+			// Elsewhere: a workspace made, the reader put in, a rename.
 			const away = await workspace(other, "Away");
 			await store.setRole({ workspace: away, party: ann.party, role: "editor", source: BY, by: BY }, context);
 			await store.renameWorkspace({ workspace: other, name: "Elsewhere" }, context);
 			assert.equal(w.count(thingsPlugin.id("world-archived")), reads);
-			// At Team and right below it, what decides no one's presence: a live child made, renamed and reporting its
-			// facts, a thing made at Team and a role on it, a person given a role at a live sibling (Opus, round 8).
+			// At Team and below it, what decides nothing the list shows: a live child made, renamed and reporting its
+			// facts, a thing made at Team, another person given a role at a live child.
 			const live = await workspace(team, "Live");
 			await store.renameWorkspace({ workspace: live, name: "Lively" }, context);
 			for (let i = 0; i < 3; i++)
@@ -190,24 +192,20 @@ describe("what the archived fold costs", () => {
 					{ row: live, kind: ids.kind("pi.things.plain"), touchedAt: ids.epochMs(100 + i) },
 					context,
 				);
-			const plan = await store.make({ kind: Board.name, name: "Plan", workspace: team, input: {}, by: BY }, context);
-			await store.setRole(
-				{ workspace: team, thing: plan, party: ann.party, role: "viewer", source: BY, by: BY },
-				context,
-			);
+			await store.make({ kind: Board.name, name: "Plan", workspace: team, input: {}, by: BY }, context);
 			const bo = await person("Bo");
 			await store.setRole({ workspace: live, party: bo.party, role: "editor", source: BY, by: BY }, context);
 			assert.equal(w.count(thingsPlugin.id("world-archived")), reads);
-			// A child archived right below Team: read again once, after the archive's commit.
+			// A child archived below Team: read again once, after the archive's commit.
 			await store.setArchived({ parent: team, workspace: live, archived: true }, context);
-			await shows(held, ["Kids", "Lively"], ctx);
+			await shows(held, ["Lively", "Kids"], ctx);
 			assert.equal(w.count(thingsPlugin.id("world-archived")), reads + 1);
 		});
 	});
 });
 
-describe("the archived folds, told by the writes that change them (Astra, round 8)", () => {
-	it("an archived workspace deleted from its parent's open fold leaves it", async () => {
+describe("the archive lists, told by the writes that change them", () => {
+	it("an archived workspace deleted leaves the open list", async () => {
 		const team = await workspace(pi, "Team");
 		const b = await workspace(team, "B");
 		const owner = (await store.machineOwner({}, context)).person;
@@ -221,7 +219,7 @@ describe("the archived folds, told by the writes that change them (Astra, round 
 		});
 	});
 
-	it("a live child's activity reports don't read its parent's archived fold again", async () => {
+	it("a live child's activity reports don't read the archive list again", async () => {
 		const team = await workspace(pi, "Team");
 		const live = await workspace(team, "Live");
 		const gone = await workspace(team, "Gone");
@@ -239,7 +237,7 @@ describe("the archived folds, told by the writes that change them (Astra, round 
 		});
 	});
 
-	it("an archived fold detached lets go of its observer while the World lives", async () => {
+	it("an archive list detached lets go of its observer while the World lives", async () => {
 		const { w: other, engine } = await worldWithEngine(context);
 		try {
 			const things = await other.host.get(ThingsStore, {}, context);
@@ -269,8 +267,8 @@ describe("the archived folds, told by the writes that change them (Astra, round 
 	});
 });
 
-describe("an archived fold reads once per write that changes it (Astra, round 9)", () => {
-	it("reads an open archived fold once for an archive and once for a restore, though its commit asks it too", async () => {
+describe("an archive list reads once per write that changes it", () => {
+	it("reads an open archive list once for an archive and once for a restore, though its commit asks it too", async () => {
 		const team = await workspace(pi, "Team");
 		const b = await workspace(team, "B");
 		const ann = await person("Ann", team);
@@ -287,7 +285,7 @@ describe("an archived fold reads once per write that changes it (Astra, round 9)
 		});
 	});
 
-	it("reads no archived fold again for a thing's switch: it decides nobody's presence", async () => {
+	it("reads no archive list again for a thing's switch: it decides nobody's presence", async () => {
 		const team = await workspace(pi, "Team");
 		const kid = await workspace(team, "Kid");
 		const ann = await person("Ann", team);
@@ -300,5 +298,142 @@ describe("an archived fold reads once per write that changes it (Astra, round 9)
 			await store.setSwitch({ workspace: team, item: { kind: "thing", thing }, shown: true }, context);
 			assert.equal(w.count(thingsPlugin.id("world-archived")) - start, 0);
 		});
+	});
+});
+
+describe("the archive list, across the subtree", () => {
+	/** Archives `workspace`, right below `parent`. */
+	const archive = (parent: WorkspaceId, workspace: WorkspaceId) =>
+		store.setArchived({ parent, workspace, archived: true }, context);
+	/** The rows of `held` as `name in parent` (the parent named by `named`). */
+	const placed = (rows: readonly Row[], named: ReadonlyMap<WorkspaceId, string>) =>
+		rows.map(({ name, parent }) => `${name} in ${named.get(parent)}`);
+
+	it("lists what a restore brings back anywhere below, the newest archived first; what is inside an archived one comes back with it", async () => {
+		const team = await workspace(pi, "Team");
+		const ann = await person("Ann", team);
+		const mono = await workspace(team, "Mono");
+		const feature = await workspace(mono, "Feature");
+		const fix = await workspace(feature, "Fix", TestLeaf.name);
+		const old = await workspace(mono, "Old");
+		const a = await workspace(old, "A", TestLeaf.name);
+		const b = await workspace(old, "B", TestLeaf.name);
+		const early = await workspace(old, "Early", TestLeaf.name);
+		const named = new Map([
+			[team, "Team"],
+			[mono, "Mono"],
+			[feature, "Feature"],
+			[old, "Old"],
+		]);
+		// Fix two levels below Mono; Early archived on its own, then Old with A and B.
+		await archive(feature, fix);
+		await archive(old, early);
+		await archive(mono, old);
+		await holding(ann.principal, team, async (held, ctx) => {
+			assert.deepEqual(placed(held.rows(), named), ["Old in Mono", "Fix in Feature"]);
+			const [first, second] = held.ref.list.value.rows;
+			assert.ok(first!.archivedAt > second!.archivedAt);
+			// B restored through Mono: Old comes back with it; A (Old's archive) and Early (its own) are what a restore
+			// brings back now, below Old.
+			await store.setArchived({ parent: mono, workspace: b, archived: false }, context);
+			await until(
+				held.ref.list,
+				(list) => list !== undefined && placed(list.rows, named).join() === "A in Old,Early in Old,Fix in Feature",
+				within("B restored", ctx),
+			);
+			assert.deepEqual(
+				held.rows().map(({ workspace }) => workspace),
+				[a, early, fix],
+			);
+		});
+		// Mono's list is its part of Team's; Feature's has Fix only.
+		await holding(ann.principal, mono, async (held) => assert.deepEqual(names(held.rows()), ["A", "Early", "Fix"]));
+		await holding(ann.principal, feature, async (held) => assert.deepEqual(names(held.rows()), ["Fix"]));
+	});
+
+	it("leaves out one whose parent the reader doesn't stand at, though a restore would give them a role there", async () => {
+		const team = await workspace(pi, "Team");
+		const ann = await person("Ann", team);
+		const bo = await person("Bo");
+		const secret = await workspace(team, "Secret");
+		await store.setPrivate({ workspace: secret, private: true }, context);
+		await store.setRole({ workspace: secret, party: bo.party, role: "editor", source: BY, by: BY }, context);
+		const hers = await workspace(secret, "Hers", TestLeaf.name);
+		await store.setRole({ workspace: hers, party: ann.party, role: "editor", source: BY, by: BY }, context);
+		const live = await workspace(secret, "Live", TestLeaf.name);
+		const open = await workspace(team, "Open", TestLeaf.name);
+		await archive(secret, hers);
+		await archive(team, open);
+		await holding(ann.principal, team, async (held, ctx) => {
+			assert.deepEqual(names(held.rows()), ["Open"]);
+			// Ann put into Live: inert at Secret, Hers' parent, now.
+			await store.setRole({ workspace: live, party: ann.party, role: "editor", source: BY, by: BY }, context);
+			await shows(held, ["Open", "Hers"], ctx);
+			await store.unsetRole({ workspace: live, party: ann.party }, context);
+			await shows(held, ["Open"], ctx);
+			// Ann put into Secret: present there.
+			await store.setRole({ workspace: secret, party: ann.party, role: "viewer", source: BY, by: BY }, context);
+			await shows(held, ["Open", "Hers"], ctx);
+			await store.unsetRole({ workspace: secret, party: ann.party }, context);
+			await shows(held, ["Open"], ctx);
+		});
+		await holding(bo.principal, secret, async (held) => assert.deepEqual(names(held.rows()), ["Hers"]));
+	});
+
+	it("follows a place holding archived ones moved out, and one removed", async () => {
+		const team = await workspace(pi, "Team");
+		const other = await workspace(pi, "Other");
+		const ann = await person("Ann", team);
+		const mono = await workspace(team, "Mono");
+		const fix = await workspace(mono, "Fix", TestLeaf.name);
+		const docs = await workspace(team, "Docs");
+		const draft = await workspace(docs, "Draft", TestLeaf.name);
+		await archive(mono, fix);
+		await archive(docs, draft);
+		await holding(ann.principal, team, async (held, ctx) => {
+			assert.deepEqual(names(held.rows()), ["Draft", "Fix"]);
+			await store.moveWorkspace({ parent: team, workspace: mono, to: other }, context);
+			await shows(held, ["Draft"], ctx);
+			await store.removeWorkspace({ workspace: docs }, context);
+			await shows(held, [], ctx);
+		});
+	});
+
+	it("pages the newest archived first, with more", async () => {
+		const team = await workspace(pi, "Team");
+		const ann = await person("Ann", team);
+		const mono = await workspace(team, "Mono");
+		const made: string[] = [];
+		for (let i = 0; i < 55; i++) {
+			const session = await workspace(mono, `S${i}`, TestLeaf.name);
+			await archive(mono, session);
+			made.unshift(`S${i}`);
+		}
+		await holding(ann.principal, team, async (held, ctx) => {
+			assert.deepEqual(names(held.rows()), made.slice(0, 50));
+			assert.equal(held.ref.list.value.moreAfter, true);
+			await held.ref.more(ctx);
+			await shows(held, made, ctx);
+		});
+	});
+
+	it("seeks past an archived workspace's subtree, however much it holds", async () => {
+		const team = await workspace(pi, "Team");
+		const ann = await person("Ann", team);
+		const big = await workspace(team, "Big");
+		for (let i = 0; i < 200; i++) {
+			const session = await workspace(big, `S${i}`, TestLeaf.name);
+			// Every fourth archived on its own first: archived lines inside, of several archives.
+			if (i % 4 === 0) await archive(big, session);
+		}
+		const small = await workspace(team, "Small", TestLeaf.name);
+		await archive(team, big);
+		await archive(team, small);
+		const seeks = () => w.count(thingsPlugin.id("archived-seeks"));
+		const start = seeks();
+		await holding(ann.principal, team, async (held) => assert.deepEqual(names(held.rows()), ["Small", "Big"]));
+		// Big's 200 archived lines are four seeks' worth: the first seek meets Big (Small before or after it), the second
+		// starts past Big's subtree.
+		assert.ok(seeks() - start <= 2, `${seeks() - start} seeks`);
 	});
 });

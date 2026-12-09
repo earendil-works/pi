@@ -892,7 +892,10 @@ export type AccessHandle = {
 		observer: FollowObserver<unknown>,
 		context: Context,
 	): Promise<FollowAttachment<LineInfo | null> | undefined>;
-	/** Attaches to an archived fold (`ArchivedList`), read from the store, its rows by name; `undefined` once ended. */
+	/**
+	 * Attaches to an archive list (`ArchivedList`), read from the store, the newest archived first; `undefined` once
+	 * ended.
+	 */
 	archived(
 		source: ArchivedSource,
 		observer: FollowObserver<unknown>,

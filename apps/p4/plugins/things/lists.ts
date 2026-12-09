@@ -3,12 +3,12 @@
 // people list) and its invite links, the people and groups picker) is one object per question and caller, shared by
 // every component and screen asking it (no screen id): its rows come whole and then as row diffs, in its order (the
 // things list nearest last by each row's `level`, the rest by key; a page sorts by name with `compareNames` of
-// `/v1/web`). A paged list (a Selection, the archived fold) keeps its order fields and one object per screen (`screen`:
+// `/v1/web`). A paged list (a Selection, the archive list) keeps its order fields and one object per screen (`screen`:
 // the screen's id, `useScreenId`), its rows a window a screen loads more of. The agents picker reads pages now
 // (`agents`): no window, no screen id, one object per workspace and caller. A workspace's children are its `Workspace`
 // hold's (`children`, `workspace.ts`). Filters are flat params: a kind's or interface's name (`kind`, `""`: any), where
 // things come from (`from`). Admitted for the caller present in its workspace, a person or a session's agents alike
-// (`PickerList`, `AgentsPicker` and `InviteLinks`: Share there, Admin; the archived fold: present or inert there). The server side (who sees what) is the
+// (`PickerList`, `AgentsPicker` and `InviteLinks`: Share there, Admin; the archive list: present or inert there). The server side (who sees what) is the
 // things layer's World; the page side is `lists-page.ts`.
 //
 // Import order: `/v1` is the entry (see `contract.ts`).
@@ -116,7 +116,7 @@ export type ChildPresence = Static<typeof ChildPresence>;
 
 /**
  * A workspace right below, as `Workspace.children` shows it: its id, workspace kind, name and how the caller stands
- * there (`presence`). Whether it is archived is the archived fold's: a workspace anyone holds is live.
+ * there (`presence`). Whether it is archived is the archive list's: a workspace anyone holds is live.
  */
 export const ChildRow = obj({ workspace: WorkspaceId, kind: KindName, name: str(), presence: ChildPresence });
 
@@ -301,12 +301,19 @@ export const PickerRow = obj({ partyKey: PartyKey, party: Party, name: str(), un
 export type PickerRow = Static<typeof PickerRow>;
 
 /**
- * An archived workspace right below, as the archived fold shows it: its id, workspace kind, name, and `sort` (its name
- * folded: case and accents dropped), what the fold's pages are ordered by.
+ * An archived workspace below, as the archive list shows it: its id, workspace kind, name, `parent` (the live workspace
+ * right above it, where Restore is asked; on the reader's own path, so a page names it through its own hold), and
+ * `archivedAt` (the value of the archive holding it out: when it was archived), what the list's pages are ordered by.
  */
-export const ArchivedRow = obj({ workspace: WorkspaceId, kind: KindName, name: str(), sort: str() });
+export const ArchivedRow = obj({
+	workspace: WorkspaceId,
+	kind: KindName,
+	name: str(),
+	parent: WorkspaceId,
+	archivedAt: EpochMs,
+});
 
-/** An archived workspace right below (see `ArchivedRow`). */
+/** An archived workspace below (see `ArchivedRow`). */
 export type ArchivedRow = Static<typeof ArchivedRow>;
 
 /**
@@ -327,8 +334,12 @@ export const PiPersonRowOrder = ordered(PiPersonRow, { key: ["person"] });
 export const PickerRowOrder = ordered(PickerRow, { key: ["partyKey"] });
 export const RolePlaceRowOrder = ordered(RolePlaceRow, { key: ["workspace"] });
 
-/** The archived fold's order, paged: by the folded name, the id breaking ties. */
-export const ArchivedRowOrder = ordered(ArchivedRow, { key: ["workspace"], order: ["sort", "workspace"] });
+/** The archive list's order, paged: the newest archived first, the id breaking ties. */
+export const ArchivedRowOrder = ordered(ArchivedRow, {
+	key: ["workspace"],
+	order: ["archivedAt", "workspace"],
+	direction: "desc",
+});
 
 /** Where things in a list come from: here, above, or both (`""`). */
 const From = oneOf("", "here", "above");
@@ -494,11 +505,13 @@ export const AgentsPicker = thingsPlugin.remote("agents-picker", {
 });
 
 /**
- * The archived fold of `workspace` (`useArchived`), one per screen: the archived workspaces right below it the caller
- * would be present in, for a caller present or inert there, by name, a page at a time.
+ * The archive list of `workspace` (`useArchived`), one per screen: every archived workspace anywhere below it whose
+ * parent is live (what a restore brings back; those inside an archived one come back with it), for a reader present or
+ * inert there, listed where they would have a role once restored and are present or inert at its parent now; the
+ * newest archived first, a page at a time.
  */
 export const ArchivedList = thingsPlugin.remote("archived-list", {
-	version: 1,
+	version: 2,
 	params: { workspace: WorkspaceId, screen: str() },
 	hostAddress: () => Server(),
 	admission: obj({}),
