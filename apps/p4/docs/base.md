@@ -104,7 +104,7 @@ contribute(host, controlPlugin.id("stop"), (self) => {
 | Changed | What happens |
 | --- | --- |
 | a plugin's files | **Live reload:** server, running workers (the runner's `reload` step), page. Running calls finish on the old code; tables stay; a plugin whose new code fails keeps its old code. Each apply also finds plugins added to or removed from a root. |
-| the base | **Restart needed:** the apply changes nothing of it and names the files. `p4 restart`, or the Plugins page's Restart on a supervised server (the agents' `pi__control__plugins__restart`, arriving), applies them: workers resume through Durable, pages reload if the page base changed. The loop around it: [developing.md](developing.md). |
+| the base | **Restart needed:** the apply changes nothing of it and names the files. `p4 restart`, or the Plugins page's Restart on a supervised server (the agents' `pi__control__plugins__restart`), applies them: workers resume through Durable, pages reload if the page base changed. The loop around it: [developing.md](developing.md). |
 | a base file that won't resolve | **Base not compared**, with why; compared again next apply |
 | a release | shipped plugins are installed (never watched), no base is compared: only an upgrade changes them |
 
@@ -114,7 +114,7 @@ plugin file they re-export** (each built-in kind's `contract.ts`, the things lay
 among them: an edit of one applies with a restart that no apply names.
 
 **One apply path:** `ServerRuntime.apply`, behind `p4 apply`, `ControlPlugins`' `apply()` and `testServer.apply` (and
-the agents' `pi__control__plugins__apply`, arriving).
+the agents' `pi__control__plugins__apply`).
 One at a time; a requester's abort counts only before the rollout's first step; recorded in
 `server/last-apply.json`. Base files are recorded at the first apply or once the owner holds `ControlPlugins`.
 

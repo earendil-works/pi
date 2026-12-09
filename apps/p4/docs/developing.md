@@ -41,9 +41,10 @@ here** → Instructions) so every session knows the loop, written out in full (t
 
 ```text
 You work on p4 in its checkout ~/pi; the Pi you run in is served from it (--pi dev).
-After editing plugin files, apply them:
-  node --conditions=source --disable-warning=ExperimentalWarning apps/p4/src/bin.ts apply --pi dev
-If the apply says "restart needed", check (cd apps/p4 && npm run check), then ask me to restart.
+After editing plugin files, apply them from a script: await tools.pi__control__plugins__apply({})
+  (or in your shell: node --conditions=source --disable-warning=ExperimentalWarning apps/p4/src/bin.ts apply --pi dev).
+If the apply says "restart needed", check (cd apps/p4 && npm run check), then restart from a script:
+  await tools.pi__control__plugins__restart({}); your run goes on after it. Never p4 restart from your shell.
 Commit small, by explicit paths (docs/process.md).
 ```
 
@@ -56,9 +57,10 @@ Commit small, by explicit paths (docs/process.md).
      `reloaded`, `stopped` or `failed: <plugins>` with the failure's `file:line:column: text` under it, and
      `restart needed: <files>` for base files;
    - the owner's **Apply** on the Plugins page (the chip opens it);
-   - (arriving) the agent's tool `pi__control__plugins__apply({})`, behind code mode, answering `{ plugins, record }`
-     with the same record; for a session whose agents hold Work on This device, the power `p4 apply` has from a
-     shell there.
+   - the agent's tool `pi__control__plugins__apply({})`, behind code mode, answering `{ plugins, record }`: the
+     plugins it changed and the same record (an error result, the record still its value, when something failed); for
+     a session whose agents hold Work on This device, the power `p4 apply` has from a shell there. The apply reloads
+     the agent's own worker too; its call goes on.
 
    The server, every running worker and the pages reload the changed plugins; running calls finish on the old code;
    tables stay. A plugin whose new code fails keeps its old code: the failure shows on the Plugins page and in the
@@ -70,7 +72,10 @@ Commit small, by explicit paths (docs/process.md).
    run check`, the base's tests the change touches: a type error or a throw at start is a Pi that doesn't come back).
    Then:
    - the owner's **Restart** on the Plugins page (shown only on a supervised server), or
-   - (arriving) the agent's tool `pi__control__plugins__restart({})`, refused on a server no supervisor runs.
+   - the agent's tool `pi__control__plugins__restart({})` (Work on This device, as the apply), refused on a server no
+     supervisor runs. Its call answers after the restart: once the server took it, the call waits for its worker's
+     end (the server's close stops it), runs again on the next worker, sees a newer server and answers `{ restarted:
+     true }` without asking again; the run goes on from there.
 
    The server closes and its supervisor starts it again at once on the new base; open pages come back on it (a page
    whose base changed reloads); the session's worker comes back and the agent's run goes on through Durable (a read

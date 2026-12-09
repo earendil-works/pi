@@ -237,7 +237,9 @@ with a note after it.
   (`answered(value)` gives both; `HarnessTool`'s type requires the schema, not the value); `output` is the model's text.
   A text-only tool declares `str()`.
 - **Replay.** Reads set `replay: "safe"`; writes keep Durable's default (`"unsafe"`): a restart answers them
-  `interrupted` instead of running them twice.
+  `interrupted` instead of running them twice. A write whose call must outlive a restart is replay safe with its own
+  idempotency, memoized before its effect (`api.memo`): the control plugin's `pi__control__plugins__restart` memoizes
+  the server it asked, so its rerun on the next worker answers instead of restarting again (`control/worker.ts`).
 - **Checked at the call.** A kind's tool opens its thing with `getThingWith(Kind, thing, "write", ctx)`: the tick at
   the call, or the refusal with what the agents may do and the fix. A part's tool offers from `granted` and checks the
   reference again at the call.
@@ -476,6 +478,8 @@ Paths under `apps/p4/plugins/`.
 - A part reading a registry from an object, following a thing's state with `againWhen` and checking it again at the
   call: `tools/worker.ts` (its facet's `contribute`, `codingTool`).
 - A part with `env` and a prompt section: `environments/worker.ts` (`machinePart`, `whereSection`).
+- An always-installed extension whose tools call a server object for one call, one of them a replay-safe write that
+  outlives a restart: `control/worker.ts` (the agents' apply and restart, [developing.md](developing.md)).
 - Testing a part over real references: `environments/test/worker.test.ts` (`giving`); testing a kind's tools:
   `notes/test/worker.test.ts` (scripts through `testHarness`).
 - The part's types: `things/contract.worker.ts` (`HeldThing`, `HarnessTool`, `HarnessPart`).
@@ -496,8 +500,6 @@ Paths under `apps/p4/plugins/`.
   and `__ask_role` ([ERNDL-1551 Agents ask for a role](https://linear.app/earendil/issue/ERNDL-1551)) in the things
   plugin's namespace. Once they land, `getThingWith`'s refusal names them as its fix (today "ask a person for a role
   there"), one place for every kind's tools.
-- The control plugin's `pi__control__plugins__apply` and `__restart`, the agents' apply and restart (arriving;
-  [developing.md](developing.md)).
 - A sleeping worker stops ([ERNDL-1414 The waker: sleeping workers stop, the server wakes them (takes over Durable's sleeps)](https://linear.app/earendil/issue/ERNDL-1414)).
 - Subagents: [sessions.md](sessions.md).
 
