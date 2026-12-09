@@ -1,7 +1,9 @@
 // This device's programs on Node (`node-process.ts`), the mode without a daemon: a program runs directly in its folder
 // with its variables, piped both ways, its exit code once its output was read; when it exits, what it left running in
-// its process group goes with it (a wrapper such as `npx`); `close` kills it and its group and rejects `exited`; a
-// program or folder that is missing fails the start; closing the programs kills those running and refuses new ones.
+// its process group goes with it (a wrapper such as `npx`); `close` kills it and its group and rejects `exited`, and
+// after its exit signals nothing; a signal's end answers 128 + its number; a descendant of another group holding its
+// output holds up no end; a program or folder that is missing fails the start; closing the programs kills those
+// running (their ends lost) and refuses new ones.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
@@ -85,7 +87,45 @@ describe("a program on Node", { skip: process.platform === "win32" }, () => {
 	it("goes when the programs close, and none starts after", async () => {
 		const program = await shell("sleep 1000");
 		programs.close();
-		await assert.rejects(program.exited, /SIGKILL/);
+		await assert.rejects(program.exited, /lost/);
 		await assert.rejects(shell("true"), /closed/);
+	});
+
+	it("answers 128 + the signal's number for a program a signal ended", async () => {
+		const program = await shell("kill -TERM $$");
+		assert.equal(await program.exited, 143);
+	});
+
+	it("never signals its group once it exited, however often it is closed", async () => {
+		const program = await shell("true");
+		assert.equal(await program.exited, 0);
+		const kill = process.kill;
+		const signalled: number[] = [];
+		process.kill = ((pid: number, signal?: string | number) => {
+			signalled.push(pid);
+			return kill(pid, signal);
+		}) as typeof process.kill;
+		try {
+			program.close();
+			program.close();
+		} finally {
+			process.kill = kill;
+		}
+		assert.deepEqual(signalled, []);
+	});
+
+	it("tells its end although a descendant of another group keeps its output open", async () => {
+		const lines: string[] = [];
+		const spawnOne = `const c = require("node:child_process").spawn("sleep", ["1000"], { detached: true, stdio: ["ignore", "inherit", "inherit"] }); console.log(c.pid); c.unref();`;
+		const program = await programs.start(dir, {
+			argv: [process.execPath, "-e", spawnOne],
+			onStdout: (bytes) => lines.push(...new TextDecoder().decode(bytes).split("\n").filter(Boolean)),
+		});
+		try {
+			assert.equal(await program.exited, 0);
+		} finally {
+			const descendant = Number(lines[0]);
+			if (descendant > 0) process.kill(descendant, "SIGKILL");
+		}
 	});
 });
