@@ -263,8 +263,7 @@ A kind whose input needs a form registers it (`thingPage`'s or `workspacePage`'s
 a make is out, the thing it overrides for Override here) and draws only its rows, as its Settings part does; the add
 sheet draws the name (the title, renamed in place) and the one Make. At each change the form tells the sheet how it
 stands through `onState`: ready with its input, missing something (the line shown over Make), or waiting on what it
-reads. A workspace kind whose make names it later says `namedLater` on `workspacePage`: the sheet
-asks no name and makes with the kind's title, a stand-in its make replaces. A kind without a form is made at once, named by its kind's title:
+reads. A kind without a form is made at once, named by its kind's title:
 
 ```tsx
 function PosterMake({ onState }: MakeProps<{ title: string }>) {
