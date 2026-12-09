@@ -205,7 +205,8 @@ export const SessionModels = providersPlugin.remote("session-models", {
 		 */
 		definition: method(obj({ provider: ProviderId, model: ModelId }), unknown()),
 		/**
-		 * The listed providers' rows, merged in their order, filtered by provider and model name (each word a prefix).
+		 * The listed providers' rows, merged in their order, filtered by `query` (`search.ts`:
+		 * each token's characters in order in the model's name, id or provider's name).
 		 */
 		list: method(obj({ query: opt(str({ max: 200 })) }), arr(ProviderRows)),
 	},

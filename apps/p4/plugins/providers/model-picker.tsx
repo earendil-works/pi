@@ -57,7 +57,7 @@ import {
 } from "./model-list.ts";
 import styles from "./model-picker.module.css";
 import { useReturnFocus } from "./return-focus.ts";
-import { searchWords } from "./search.ts";
+import { searchTokens } from "./search.ts";
 
 /** A thinking level (the harness's). */
 type ThinkingLevel = ModelChoice["thinking"];
@@ -480,8 +480,8 @@ type Shown = {
 /**
  * The model list's state: `root`, its root's props, which hand a pick to `picked` (Base UI's, also of the model
  * selected already); `shown`, what the list shows; `opened`, called as the list opens: it starts with an empty search,
- * the providers ordered by the device's latest picks. The rows' words are folded once per change of `models`; a
- * keystroke folds only the query.
+ * the providers ordered by the device's latest picks. The rows' search texts are folded once per change of
+ * `models`; a keystroke folds only the query.
  */
 function useModelList(
 	models: readonly ProviderRows[],
@@ -495,7 +495,7 @@ function useModelList(
 	const current = value?.provider;
 	const groups = useMemo(() => groupedModels(listed, recent, current), [listed, recent, current]);
 	const all = useMemo(() => groups.flatMap((group) => group.models), [groups]);
-	const typed = useMemo(() => searchWords(query), [query]);
+	const typed = useMemo(() => searchTokens(query), [query]);
 	const searching = typed.length > 0;
 	const found = useMemo(() => (searching ? rankedModels(groups, typed) : all), [searching, groups, typed, all]);
 	const selected = useMemo(

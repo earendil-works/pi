@@ -15,7 +15,8 @@ export function modelsTool(inUse: ModelsInUse) {
 		description:
 			"The models this session's agents may use, with each one's provider and id. Grouped by model provider: each " +
 			"provider's id (`provider`) and `providerName` and its models (`model`, `name`, `reasoning`, `contextWindow`, " +
-			"`cost` per million tokens). `query` filters by provider and model name, each word a prefix.",
+			"`cost` per million tokens). `query` filters by model name, id and provider name: each word's characters in " +
+			'order ("opus55" finds "Claude Opus 5.5").',
 		parameters: obj({ query: opt(str({ max: 200 })) }),
 		structuredOutputSchema: arr(ProviderRows),
 		replay: "safe",
