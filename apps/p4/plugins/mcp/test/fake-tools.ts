@@ -1,14 +1,15 @@
 // The fake MCP server the mcp plugin's tests connect to, its answers only: `respond` answers one JSON-RPC message the
 // way a server of protocol 2025-06-18 does, with the tools it lists (`echo` at first). `echo` answers its `text`;
 // `where` answers the folder the server runs in; `grow` lists a tool more (`grown`), and the server then says its tools
-// changed; `quit` answers, then the program ends. The HTTP server (`http-server.ts`) and the program
-// (`stdio-server.ts`) carry the answers.
+// changed; `quit` answers, then the program ends. A server without tools (`withoutTools`) offers no tools capability
+// and refuses `tools/list`, as a server of prompts or resources only does. The HTTP server (`http-server.ts`) and the
+// program (`stdio-server.ts`) carry the answers.
 
 /** A tool the fake server lists. */
 type FakeTool = { readonly name: string; readonly description: string; readonly inputSchema: object };
 
-/** The fake server's tools, changed by `grow`. */
-export type FakeState = { tools: readonly FakeTool[] };
+/** The fake server's tools, changed by `grow`, and whether it offers none at all. */
+export type FakeState = { tools: readonly FakeTool[]; readonly withoutTools?: true };
 
 /** What a message asks of the server: the answer to send (none for a notification), and what follows it. */
 export type Response = { readonly reply?: object; readonly after?: "listChanged" | "quit" };
@@ -34,13 +35,14 @@ export function respond(
 			return {
 				reply: ok({
 					protocolVersion: "2025-06-18",
-					capabilities: { tools: { listChanged: true } },
+					capabilities: state.withoutTools === true ? { prompts: {} } : { tools: { listChanged: true } },
 					serverInfo: { name: "fake", version: "1.0.0" },
 				}),
 			};
 		case "ping":
 			return { reply: ok({}) };
 		case "tools/list":
+			if (state.withoutTools === true) break;
 			return { reply: ok({ tools: state.tools }) };
 		case "tools/call":
 			switch (message.params?.name) {
@@ -59,7 +61,6 @@ export function respond(
 				default:
 					return { reply: ok({ content: [{ type: "text", text: "no such tool" }], isError: true }) };
 			}
-		default:
-			return { reply: { jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "not found" } } };
 	}
+	return { reply: { jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "not found" } } };
 }

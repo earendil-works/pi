@@ -1,11 +1,11 @@
 // The MCP server kind on the server (`thingServer`): its object over the store (how it is reached, under Edit) and its
-// connection (`McpConnection`, shared by every holder: status and tools under Read, `call` under Use, `reconnect` under
-// Edit), and its hooks. A make and `setTransport` store the transport; a stdio one runs a program on This device, so
-// a person (or an agent) must pass the machine rule there, in the place they make or change it, as the session they
-// start would (`checkMachine`): Use of This device. Server code may. `signIn` adopts the caller's finished sign-in of
-// the MCP server flow (`sign-in-flow.ts`) at the server's address, puts its credential into Secrets and selects it in
-// the store. `deleted` drops the stored data (Secrets drops the thing's secrets); the connection ends with its last
-// holder.
+// connection (`McpConnection`, shared by every holder: status and tools under Read, input schemas and `call` under
+// Use, `reconnect` under Edit), and its hooks. A make and `setTransport` store the transport: an address that parses;
+// a stdio one runs a program on This device, so a person must pass the machine rule there, in the place they make or
+// change it, as the session they start would (`checkMachine`): Use of This device. Server code may. `signIn` adopts the
+// caller's finished sign-in of the MCP server flow (`sign-in-flow.ts`) at the server's address, puts its credential
+// into Secrets and selects it in the store. `deleted` drops the stored data (Secrets drops the thing's secrets); the
+// connection ends with its last holder.
 
 import {
 	type AttemptId,
@@ -29,14 +29,14 @@ import {
 	thingServer,
 } from "@earendil-works/p4/v1/server";
 import { McpConnection } from "./connection.ts";
-import { MCP_FLOW, McpServer, type McpServerId, type McpTransport } from "./contract.ts";
+import { MCP_FLOW, type McpServerId, McpServerKind, type McpTransport } from "./contract.ts";
 import { encodeCredential, type McpCredential } from "./credential.ts";
 import { messages } from "./messages.ts";
 import { McpStore } from "./store.ts";
 
 /** Serves the MCP server kind on `host`. */
 export function serveMcpServer(host: FacetHost<P4Principal>): void {
-	thingServer(host, McpServer, {
+	thingServer(host, McpServerKind, {
 		implement: ({ thing, workspace, caller, self }) => {
 			const store = self.get(McpStore, {});
 			const connection = self.get(McpConnection, { server: thing });
@@ -46,8 +46,9 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 				transport: () => self.derive([stored], ([value]) => value.transport),
 				status: () => connection.status,
 				tools: () => connection.tools,
+				inputSchemas: () => connection.inputSchemas,
 				setTransport: async ({ transport }, ctx) => {
-					await checkProgram(transport, workspace, caller, ctx);
+					await checkTransport(transport, workspace, caller, ctx);
 					await store.setTransport({ server: thing, transport }, ctx);
 					return null;
 				},
@@ -60,7 +61,7 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 			};
 		},
 		making: async ({ thing, workspace, input, by }, ctx) => {
-			await checkProgram(input.transport, workspace, callerOf(by), ctx);
+			await checkTransport(input.transport, workspace, callerOf(by), ctx);
 			await (await ctx.get(McpStore, {})).setTransport({ server: thing, transport: input.transport }, ctx);
 		},
 		deleted: async (thing, ctx) => {
@@ -104,16 +105,20 @@ async function keepSignIn(
 }
 
 /**
- * Refuses `caller` a stdio `transport` in `workspace` unless the machine rule lets them use This device there (a
- * person's Use, an agent's Work); server code always may, and an HTTP server runs nothing.
+ * Refuses an HTTP `transport` whose address doesn't parse (the schema checks its shape only), and `caller` a stdio one
+ * in `workspace` unless the machine rule lets them use This device there; server code always may.
  */
-async function checkProgram(
+async function checkTransport(
 	transport: McpTransport,
 	workspace: WorkspaceId,
 	caller: Caller,
 	ctx: Ctx<P4Principal>,
 ): Promise<void> {
-	if (transport.kind !== "stdio" || caller.kind === "server") return;
+	if (transport.kind === "http") {
+		if (URL.canParse(transport.url)) return;
+		throw invalid("args", "mcp: the server's address is no web address", { message: messages.message("missingUrl") });
+	}
+	if (caller.kind === "server") return;
 	const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;
 	const answer =
 		device === "" ? undefined : await machineAnswer(await ctx.get(Things, {}), workspace, device, caller, ctx);

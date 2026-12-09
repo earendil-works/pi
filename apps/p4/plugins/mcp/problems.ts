@@ -1,7 +1,7 @@
 // What a failed MCP connection says to a person: in plain words (an address that can't be reached, an HTTP status, an
-// answer that isn't MCP, a program that wasn't found or ended, no answer in time), and the error's own words with the
-// end of what the program wrote to its error output as the details the person may expand or copy. An unknown failure
-// says Pi couldn't connect, its words in the details.
+// answer that isn't MCP, an error the server answered, a program that wasn't found or ended, a server that ended the
+// connection, no answer in time), and the error's own words with the end of what the program wrote to its error output
+// as the details the person may expand or copy. An unknown failure says Pi couldn't connect, its words in the details.
 
 import type { MessageData } from "@earendil-works/p4/v1";
 import {
@@ -9,14 +9,18 @@ import {
 	McpError,
 	McpHttpError,
 	McpInitializeRejectedError,
+	McpSessionExpiredError,
 	McpTimeoutError,
 } from "@earendil-works/p4/v1/server";
-import type { Problem } from "./contract.ts";
+import type { McpTransport, Problem } from "./contract.ts";
 import { messages } from "./messages.ts";
 
-/** The problem `error` is, a failed connect of a server whose program wrote `stderr` (`""`: none, or no program). */
-export function problemOf(error: unknown, stderr: string): Problem {
-	return { message: messageOf(error), details: detailsOf(wordsOf(error), stderr) };
+/**
+ * The problem `error` is, a failed connection over a transport of `kind` whose program wrote `stderr` (`""`: none, or
+ * no program).
+ */
+export function problemOf(error: unknown, kind: McpTransport["kind"], stderr: string): Problem {
+	return { message: messageOf(error, kind), details: detailsOf(wordsOf(error), stderr) };
 }
 
 /** The problem of a connection the server ended, whose program wrote `stderr`. */
@@ -24,15 +28,18 @@ export function closedProblem(stderr: string): Problem {
 	return { message: messages.message("closed"), details: stderr.trim() };
 }
 
-/** The plain words for `error`. */
-function messageOf(error: unknown): MessageData {
+/** The plain words for `error` over a transport of `kind`. */
+function messageOf(error: unknown, kind: McpTransport["kind"]): MessageData {
+	// The server no longer knows the session (it restarted): it ended the connection.
+	if (error instanceof McpSessionExpiredError) return messages.message("closed");
 	if (error instanceof McpHttpError) {
 		// A 2xx with another content type is a web page or another API, not an MCP server.
 		return error.status >= 400 ? messages.message("httpStatus", error.status) : messages.message("notMcp");
 	}
-	if (error instanceof McpInitializeRejectedError || error instanceof McpError) return messages.message("notMcp");
+	if (error instanceof McpInitializeRejectedError) return messages.message("notMcp");
+	if (error instanceof McpError) return messages.message("serverError");
 	if (error instanceof McpTimeoutError) return messages.message("timedOut");
-	if (error instanceof McpConnectionClosedError) return messages.message("exited");
+	if (error instanceof McpConnectionClosedError) return messages.message(kind === "stdio" ? "exited" : "closed");
 	const code = codeOf(error) ?? codeOf(causeOf(error));
 	if (code === "ENOENT" || code === "EACCES") return messages.message("noProgram");
 	if (code !== undefined && UNREACHABLE.has(code)) return messages.message("unreachable");

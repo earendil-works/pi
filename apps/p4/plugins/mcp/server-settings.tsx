@@ -25,7 +25,14 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";
-import { MCP_FLOW, type McpServer, type McpTool, type McpTransport, type Problem, statusProblem } from "./contract.ts";
+import {
+	MCP_FLOW,
+	type McpServerKind,
+	type McpTool,
+	type McpTransport,
+	type Problem,
+	statusProblem,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./server-settings.module.css";
 import { checkedTransport, draftOf, nameOf, sameTransport } from "./transport-draft.ts";
@@ -38,7 +45,7 @@ const TOOLS_SHEET = "tools";
 const SIGN_IN_SHEET = "sign-in";
 
 /** The status line under the server's name: see the file's head. */
-export function McpServerStatus({ ref }: ThingSettingsProps<typeof McpServer>) {
+export function McpServerStatus({ ref }: ThingSettingsProps<typeof McpServerKind>) {
 	const { t } = useMessages(messages);
 	const read = withTicks(ref, "read");
 	const status = useWatch(read?.status);
@@ -53,7 +60,7 @@ export function McpServerStatus({ ref }: ThingSettingsProps<typeof McpServer>) {
 }
 
 /** The Settings part: see the file's head. */
-export function McpServerSettings({ thing, ref, readOnly }: ThingSettingsProps<typeof McpServer>) {
+export function McpServerSettings({ thing, ref, readOnly }: ThingSettingsProps<typeof McpServerKind>) {
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
 	const read = withTicks(ref, "read");
@@ -133,7 +140,7 @@ function ProblemLines({ problem, retrying }: { readonly problem: Problem; readon
 }
 
 /** The server's reference with Edit. */
-type Edit = WithTicks<typeof McpServer.contract, ["edit"]>;
+type Edit = WithTicks<typeof McpServerKind.contract, ["edit"]>;
 
 /** How the server is reached, Save once changed, Sign in (with `onSignIn`: the server asks for it), and Reconnect. */
 function Editing({

@@ -42,6 +42,7 @@ export const messages = mcpPlugin.messages({
 		unreachable: "The server can't be reached. Check the address, and that the server is running.",
 		httpStatus: (status: number) => `The server answered HTTP ${status}. Check the address.`,
 		notMcp: "The server didn't answer as an MCP server.",
+		serverError: "The server answered with an error.",
 		noProgram: "The program wasn't found. Check the command, and the folder if you gave one.",
 		exited: "The program ended before it answered.",
 		closed: "The server ended the connection.",

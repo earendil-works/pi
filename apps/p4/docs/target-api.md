@@ -202,7 +202,8 @@ kinds' connections (`Connection`, `LocalExecutionEnv`, `RemoteExecutionEnv`, an 
 relayed connection's `Transport` and `TransportEvents`, and `openProcess`, a program there with plain pipes), pi-mcp's
 client for the MCP servers the server connects to (`McpClient`, `StreamableHttpTransport`, `StdioTransport`, the type
 `McpTransport`, and the errors a failed connect tells apart: `McpAuthRequiredError`, `McpHttpError`, `McpError`,
-`McpTimeoutError`, `McpConnectionClosedError`, `McpInitializeRejectedError`) and its OAuth for the servers that sign in
+`McpTimeoutError`, `McpConnectionClosedError`, `McpInitializeRejectedError`, `McpSessionExpiredError`; the revision whose
+tool changes need a subscription, `STATELESS_PROTOCOL_VERSION`) and its OAuth for the servers that sign in
 (`startMcpSignIn`, `completeMcpSignIn`, `listenForLoopbackSignIn`, `waitForLoopbackSignIn`, `createMcpAuthProvider`,
 `McpOAuthAuthorizationRequiredError`, the types `McpOAuthState`, `McpOAuthServerStore`, `McpClientMetadataDocuments`),
 its process lock (`processLock`), and

@@ -104,7 +104,7 @@ export {
 	type TransportEvents,
 } from "@earendil-works/pi-env";
 // pi-mcp's client, for the MCP servers Pi's server connects to (the mcp plugin): over HTTP or as a program on This
-// device, with the errors a failed connect tells apart.
+// device, with the errors a failed connect tells apart and the revision whose tool changes need a subscription.
 export {
 	McpAuthRequiredError,
 	McpClient,
@@ -112,8 +112,10 @@ export {
 	McpError,
 	McpHttpError,
 	McpInitializeRejectedError,
+	McpSessionExpiredError,
 	McpTimeoutError,
 	type McpTransport,
+	STATELESS_PROTOCOL_VERSION,
 	StdioTransport,
 	StreamableHttpTransport,
 } from "@earendil-works/pi-mcp";

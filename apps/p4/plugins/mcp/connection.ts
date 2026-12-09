@@ -1,14 +1,17 @@
 // One MCP server's connection on Pi's server (`McpConnection { server }`): a local object every holder of the server
 // thing shares, so the server is connected while anyone holds it (Settings open, an agent's session working) and the
 // connection (a program on This device with it) ends with the last holder. It follows the server's stored transport
-// and sign-in: a new transport empties the tools and starts over, a new sign-in starts over. The connection (`Link`, a
-// native) tries until it connects, then lists the tools and lists them again at each
-// `notifications/tools/list_changed`; when the server ends the connection or a connect fails, it tries again after a
-// pause (1 s, doubling to 60 s; from 1 s again after a connection that lasted a minute), keeping the tools listed
-// meanwhile. With a sign-in, its requests carry the sign-in's access token, refreshed when it runs out (the rotated
-// tokens written back to Secrets, `credential.ts`). A server answering HTTP 401 that no refresh satisfies waits for a
-// sign-in (or `reconnect`). `reconnect` starts over at once. `call` calls a tool while it is connected. Status and tools
-// live in memory: a restart lists them again.
+// and sign-in: a new transport empties the tools and starts over, a new sign-in starts over. Its attempts (`Attempts`)
+// connect, then list the tools (none for a server without the tools capability) and list them again at each change the
+// server announces (on the 2026-07-28 revision, over a `subscriptions/listen` stream kept open); calls go out only
+// once the first listing is in. An error the client reports, or a call failing outside JSON-RPC, checks that the
+// server still answers (`ping`): one that doesn't, or a server that ended the connection, starts over after a pause
+// (1 s, doubling to 60 s; from 1 s again after a connection that lasted a minute), the tools kept meanwhile. Chord's
+// own routine backoff doesn't serve: a server that is down would report `routine_failed` at every try, and Reconnect
+// or a new transport must skip the pause. With a sign-in, requests carry its access token, refreshed when it runs out
+// (the rotated tokens written back to Secrets, `credential.ts`); a 401 that no refresh satisfies waits for a sign-in
+// (or `reconnect`). An attempt that ends closes its client and waits for a connect still under way, so a program never
+// outlives its attempt. Status and tools live in memory: a restart lists them again.
 
 import {
 	arr,
@@ -18,6 +21,7 @@ import {
 	type FacetHost,
 	invalid,
 	type JsonValue,
+	map,
 	method,
 	nul,
 	type P4Principal,
@@ -33,13 +37,15 @@ import {
 	createMcpAuthProvider,
 	McpAuthRequiredError,
 	McpClient,
+	McpError,
 	McpOAuthAuthorizationRequiredError,
 	Secrets,
 	ServerRuntime,
+	STATELESS_PROTOCOL_VERSION,
 	StdioTransport,
 	StreamableHttpTransport,
 } from "@earendil-works/p4/v1/server";
-import { McpServerId, McpStatus, McpTool, statusProblem, ToolCall } from "./contract.ts";
+import { McpServerId, McpStatus, McpTool, McpToolCall, statusProblem } from "./contract.ts";
 import { PI_CLIENT, SecretOAuthStore } from "./credential.ts";
 import { messages } from "./messages.ts";
 import { mcpPlugin } from "./plugin.ts";
@@ -54,10 +60,11 @@ export const McpConnection = mcpPlugin.local("connection", {
 	members: {
 		status: McpStatus,
 		tools: arr(McpTool),
+		inputSchemas: map(unknown()),
 		/** Starts the connection over now. */
 		reconnect: method(undefined, nul()),
 		/** Calls a tool while connected (refused otherwise): the server's `CallToolResult`. */
-		call: method(ToolCall, unknown()),
+		call: method(McpToolCall, unknown()),
 	},
 });
 
@@ -65,25 +72,27 @@ export const McpConnection = mcpPlugin.local("connection", {
 export function serveConnection(host: FacetHost<P4Principal>): void {
 	host.serve(McpConnection, ({ server }, self) => {
 		const store = self.get(McpStore, {});
-		const secrets = self.get(Secrets, {});
 		const runtime = self.registry(ServerRuntime);
 		const status = self.writable<McpStatus>(FIRST_CONNECT);
-		const tools = self.writable<ListedTool[]>(NO_TOOLS);
-		const link = self.open(
-			async () => new Link({ server, secrets, status, tools, home: () => runtime.value.home }),
-			(opened) => opened.close(),
-		);
-		self.on(store.servers.at(server), ({ value }) => link.value.use(value));
-		self.onLive((ctx) => link.value.run(ctx));
+		const tools = self.writable<readonly ListedTool[]>(NO_TOOLS);
+		const secrets = self.get(Secrets, {});
+		const attempts = new Attempts({ server, secrets, status, tools, home: () => runtime.value.home });
+		self.on(store.servers.at(server), ({ value }) => attempts.follow(value));
+		self.onLive((ctx) => attempts.run(ctx));
 		return {
 			// A native writable becomes state through a derive (state carries Chord's ops).
 			status: self.derive([status], ([value]) => value),
-			tools: self.derive([tools], ([value]) => value),
+			tools: self.derive([tools], ([value]) =>
+				value.map(({ name, title, description }) => ({ name, title, description })),
+			),
+			inputSchemas: self.derive([tools], ([value]) =>
+				Object.fromEntries(value.map(({ name, inputSchema }) => [name, inputSchema])),
+			),
 			reconnect: async () => {
-				link.value.restart();
+				attempts.restart();
 				return null;
 			},
-			call: ({ tool, arguments: args }, ctx) => link.value.call(tool, args, ctx),
+			call: ({ tool, arguments: args }, ctx) => attempts.call(tool, args, ctx),
 		};
 	});
 }
@@ -91,10 +100,13 @@ export function serveConnection(host: FacetHost<P4Principal>): void {
 /** The status before the first connect. */
 const FIRST_CONNECT: McpStatus = { kind: "connecting", problem: null };
 
-/** No tools listed. */
-const NO_TOOLS: ListedTool[] = [];
+/** The status while connected. */
+const CONNECTED: McpStatus = { kind: "connected" };
 
-/** How Pi's server names itself to MCP servers (`initialize`'s `clientInfo`): the API version it speaks as. */
+/** No tools listed. */
+const NO_TOOLS: readonly ListedTool[] = [];
+
+/** How Pi's server names itself to MCP servers (`initialize`'s `clientInfo`): p4's API version, `/v1`. */
 const CLIENT = { name: "pi", title: "Pi", version: "1" };
 
 /** The first pause before trying again; it doubles up to the last. */
@@ -103,6 +115,12 @@ const LAST_PAUSE_MS = 60_000;
 
 /** How long a connection lasts to start the pauses over at the first. */
 const STEADY_MS = 60_000;
+
+/** How long a check waits for the server's answer. */
+const CHECK_MS = 10_000;
+
+/** How long a tools subscription that ended waits before it opens again. */
+const LISTEN_PAUSE_MS = 5_000;
 
 /** How much of a program's error output the details keep (its end). */
 const STDERR_BYTES = 4_096;
@@ -113,21 +131,30 @@ type Stored = StoredServer["transport"];
 /** A transport opened for one connect, with what its program wrote to its error output so far (`""`: none). */
 type Opened = { readonly transport: ClientTransport; readonly stderr: () => string };
 
-/** What a connection is made of: its server, the Secrets its sign-in is in, its state, and This device's home. */
-type LinkParts = {
+/** A tool as listed: what Read shows (`McpTool`), and its input schema, the JSON the server sent. */
+type ListedTool = McpTool & { readonly inputSchema: JsonValue };
+
+/** What the attempts are made of: their server, the Secrets its sign-in is in, its state, and This device's home. */
+type Parts = {
 	readonly server: McpServerId;
 	readonly secrets: Reference<typeof Secrets>;
 	readonly status: Writable<McpStatus>;
-	readonly tools: Writable<ListedTool[]>;
+	readonly tools: Writable<readonly ListedTool[]>;
 	readonly home: () => string;
 };
 
+/** A connection calls may use: its client, and the check a failed call asks for. */
+type Live = { readonly client: McpClient; readonly check: () => void };
+
+/** How an attempt ended: the server ended the connection, or it failed. */
+type Outcome = { readonly kind: "ended" } | { readonly kind: "failed"; readonly error: unknown };
+
 /**
- * The connection's native: the transport and sign-in it follows, the client of the attempt under way, and the loop of
- * attempts (`run`, the object's routine). Writes the object's status and tools, from that routine and `use` only.
+ * The connection's attempts: the transport and sign-in they follow, the connection calls may use, and their loop
+ * (`run`, the object's routine). Writes the object's status and tools, from that routine and `follow` only.
  */
-class Link {
-	readonly #parts: LinkParts;
+class Attempts {
+	readonly #parts: Parts;
 	/** The transport followed; `undefined` until the store's first value. */
 	#transport: Stored | undefined = undefined;
 	/** The sign-in followed: its Secrets token (`""`: none). */
@@ -136,10 +163,10 @@ class Link {
 	#credential: SecretOAuthStore | undefined = undefined;
 	/** The attempt under way: cancelling it starts the next one. */
 	#attempt: { readonly cancel: () => void } | undefined = undefined;
-	/** The client while it is connected. */
-	#client: McpClient | undefined = undefined;
+	/** The connection while connected (its first listing in). */
+	#live: Live | undefined = undefined;
 
-	constructor(parts: LinkParts) {
+	constructor(parts: Parts) {
 		this.#parts = parts;
 	}
 
@@ -147,7 +174,7 @@ class Link {
 	 * Follows the server's stored data: another transport empties the tools and starts over, another sign-in starts
 	 * over (the transport compared field by field: a write of the sign-in alone leaves it the same).
 	 */
-	use({ transport, secret }: StoredServer): void {
+	follow({ transport, secret }: StoredServer): void {
 		const first = this.#transport === undefined;
 		const moved = first || !sameStored(this.#transport ?? null, transport);
 		if (!moved && secret === this.#secret) return;
@@ -159,14 +186,10 @@ class Link {
 		this.restart();
 	}
 
-	/** Ends the attempt under way: the loop starts the next at once. */
+	/** Ends the attempt under way (no call goes to it any more): the loop starts the next at once. */
 	restart(): void {
+		this.#live = undefined;
 		this.#attempt?.cancel();
-	}
-
-	/** The native's close: the attempt under way ends, closing its client (the object's routine ends with it). */
-	close(): void {
-		this.restart();
 	}
 
 	/**
@@ -186,16 +209,22 @@ class Link {
 		}
 	}
 
-	/** Calls `tool` with `args` on the connected client, for `ctx`'s caller. */
+	/** Calls `tool` with `args` while connected, for `ctx`'s caller; a failure outside JSON-RPC checks the server. */
 	async call(tool: string, args: Record<string, unknown>, ctx: Ctx<P4Principal>): Promise<unknown> {
-		const client = this.#client;
-		if (client === undefined) {
+		const live = this.#live;
+		if (live === undefined) {
 			throw invalid("args", `mcp: server ${this.#parts.server} is not connected`, {
 				message: messages.message("notConnected"),
 			});
 		}
 		const signal = ctx.abortSignal;
-		return client.callTool(tool, args, signal === undefined ? {} : { signal });
+		try {
+			return await live.client.callTool(tool, args, signal === undefined ? {} : { signal });
+		} catch (error) {
+			// A JSON-RPC error is the call's own; anything else may be the connection's.
+			if (!(error instanceof McpError)) live.check();
+			throw error;
+		}
 	}
 
 	/**
@@ -211,32 +240,43 @@ class Link {
 		}
 		const { status } = this.#parts;
 		status.set({ kind: "connecting", problem: statusProblem(status.value) });
-		const opened = this.#open(transport, ctx);
-		const client = new McpClient(CLIENT);
+		let opened: Opened | undefined;
+		let client: McpClient | undefined;
+		let connecting: Promise<unknown> = Promise.resolve();
+		let lasted = 0;
 		let outcome: Outcome;
 		try {
-			await awaitWithContext(owned(client.connect(opened.transport)), context);
-			this.#client = client;
+			opened = this.#open(transport, ctx);
+			client = new McpClient(CLIENT);
+			connecting = owned(client.connect(opened.transport));
+			await awaitWithContext(connecting, context);
 			const since = performance.now();
-			await this.#connected(client, context);
-			outcome = performance.now() - since >= STEADY_MS ? { kind: "ended", steady: true } : { kind: "ended" };
+			try {
+				await this.#connected(client, context);
+			} finally {
+				lasted = performance.now() - since;
+			}
+			outcome = { kind: "ended" };
 		} catch (error) {
 			outcome = { kind: "failed", error };
 		} finally {
-			this.#client = undefined;
-			await client.close();
+			this.#live = undefined;
+			// A connect the attempt's end left behind goes on: closed here and waited for, so its program is gone first.
+			await client?.close();
+			await connecting.catch(() => undefined);
 		}
 		if (context.abortSignal?.aborted === true) return FIRST_PAUSE_MS;
 		if (outcome.kind === "failed" && asksSignIn(outcome.error)) {
 			const key = this.#secret === "" ? "signInNeeded" : "signInAgainNeeded";
-			status.set({ kind: "signIn", problem: { message: messages.message(key), details: detailsOf(outcome.error) } });
+			status.set({ kind: "signIn", problem: { message: messages.message(key), details: wordsOf(outcome.error) } });
 			await untilAborted(context);
 			return FIRST_PAUSE_MS;
 		}
+		const stderr = opened?.stderr() ?? "";
 		const problem =
-			outcome.kind === "failed" ? problemOf(outcome.error, opened.stderr()) : closedProblem(opened.stderr());
+			outcome.kind === "failed" ? problemOf(outcome.error, transport.kind, stderr) : closedProblem(stderr);
 		status.set({ kind: "failed", problem });
-		const wait = outcome.kind === "ended" && outcome.steady === true ? FIRST_PAUSE_MS : pause;
+		const wait = lasted >= STEADY_MS ? FIRST_PAUSE_MS : pause;
 		try {
 			await sleep(wait, context);
 		} catch {
@@ -280,26 +320,92 @@ class Link {
 
 	/**
 	 * While `client` is connected: lists the tools, and again at each change the server announces; resolves once the
-	 * server ended the connection, rejects when a listing fails, and settles when `context` ends.
+	 * server ended the connection or `context` ended, rejects when a listing or a check fails.
 	 */
 	async #connected(client: McpClient, context: Context): Promise<void> {
-		const closed = new Promise<"closed">((resolve) => client.onClose(() => resolve("closed")));
-		let changed = Promise.withResolvers<"changed">();
-		client.onNotification("notifications/tools/list_changed", () => changed.resolve("changed"));
-		const aborted = untilAborted(context).then(() => "aborted" as const);
-		for (;;) {
-			// A change announced while listing lists again after it.
-			const listing = changed;
-			const signal = context.abortSignal;
-			const listed = await awaitWithContext(
-				owned(client.listTools(signal === undefined ? {} : { signal })),
-				context,
+		let wake = Promise.withResolvers<void>();
+		let changed = false;
+		let end: Outcome | undefined;
+		const stop = (outcome: Outcome) => {
+			end ??= outcome;
+			wake.resolve();
+		};
+		let checking = false;
+		const check = () => {
+			if (checking || end !== undefined) return;
+			checking = true;
+			client.ping({ timeoutMs: CHECK_MS }).then(
+				() => {
+					checking = false;
+				},
+				(error: unknown) => stop({ kind: "failed", error }),
 			);
-			this.#parts.tools.set(listed.map(toolOf));
-			this.#parts.status.set(CONNECTED);
-			const next = await Promise.race([closed, listing.promise, aborted]);
-			if (next !== "changed") return;
-			changed = Promise.withResolvers<"changed">();
+		};
+		const ended = () => stop({ kind: "ended" });
+		const offs = [
+			client.onClose(ended),
+			client.onError(check),
+			client.onNotification("notifications/tools/list_changed", () => {
+				changed = true;
+				wake.resolve();
+			}),
+		];
+		context.abortSignal?.addEventListener("abort", ended, { once: true });
+		const capability = client.serverCapabilities?.tools;
+		try {
+			if (client.protocolVersion === STATELESS_PROTOCOL_VERSION && capability?.listChanged === true) {
+				void this.#subscribe(client, context, () => {
+					changed = true;
+					wake.resolve();
+				});
+			}
+			do {
+				changed = false;
+				// A server without the tools capability (prompts or resources only) doesn't answer `tools/list`.
+				const signal = context.abortSignal;
+				const listed =
+					capability === undefined
+						? []
+						: await awaitWithContext(owned(client.listTools(signal === undefined ? {} : { signal })), context);
+				this.#parts.tools.set(listed.map(toolOf));
+				this.#live = { client, check };
+				this.#parts.status.set(CONNECTED);
+				while (!changed && end === undefined) {
+					await wake.promise;
+					wake = Promise.withResolvers<void>();
+				}
+			} while (end === undefined);
+			if (end.kind === "failed") throw end.error;
+		} finally {
+			for (const off of offs) off();
+			context.abortSignal?.removeEventListener("abort", ended);
+		}
+	}
+
+	/**
+	 * Keeps a `subscriptions/listen` stream for tool changes open on `client` (a server on the 2026-07-28 revision sends
+	 * them only there) until `context` ends, opening it again after it ended; `changed` after each reopening, as changes
+	 * in between went unannounced.
+	 */
+	async #subscribe(client: McpClient, context: Context, changed: () => void): Promise<void> {
+		const signal = context.abortSignal;
+		for (let opened = 0; signal?.aborted !== true; opened++) {
+			try {
+				const subscription = await client.listen(
+					{ toolsListChanged: true },
+					signal === undefined ? {} : { signal },
+				);
+				if (subscription.notifications.toolsListChanged !== true) return subscription.close();
+				if (opened > 0) changed();
+				await subscription.closed;
+			} catch {
+				// A failed subscription opens again like one that ended; a server gone ends the attempt (its check).
+			}
+			try {
+				await sleep(LISTEN_PAUSE_MS, context);
+			} catch {
+				return;
+			}
 		}
 	}
 }
@@ -314,8 +420,8 @@ function asksSignIn(error: unknown): boolean {
 	return error instanceof McpAuthRequiredError || error instanceof McpOAuthAuthorizationRequiredError;
 }
 
-/** What a sign-in problem's details say: the error's own words. */
-function detailsOf(error: unknown): string {
+/** `error`'s own words. */
+function wordsOf(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
@@ -328,18 +434,7 @@ function owned<T>(promise: Promise<T>): Promise<T> {
 	return promise;
 }
 
-/** How an attempt ended: the server ended the connection (after a minute or more: `steady`), or it failed. */
-type Outcome =
-	| { readonly kind: "ended"; readonly steady?: true }
-	| { readonly kind: "failed"; readonly error: unknown };
-
-/** The status while connected. */
-const CONNECTED: McpStatus = { kind: "connected" };
-
-/** A tool as the kind shows it (`McpTool`), its input schema the JSON the server sent. */
-type ListedTool = Omit<McpTool, "inputSchema"> & { readonly inputSchema: JsonValue };
-
-/** A listed tool as the kind shows it. */
+/** A listed tool as the kind keeps it. */
 function toolOf(tool: {
 	readonly name: string;
 	readonly title?: string;

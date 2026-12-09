@@ -14,7 +14,7 @@ import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { LOOKS, type PageWorld, pageWorld } from "../../things/test/page-world.ts";
-import { McpServer, type McpServerId, type McpTransport } from "../contract.ts";
+import { type McpServerId, McpServerKind, type McpTransport } from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";
 import { McpStore } from "../store.ts";
 import { httpMcp } from "./http-server.ts";
@@ -31,8 +31,9 @@ function fake(w: PageWorld, transport: McpTransport): Promise<McpServerId> {
 	return w.page.server.host.root(async (ctx) => {
 		const by = { kind: "person", person: personOf(w) } as const;
 		const things = await ctx.get(Things, {});
-		return (await makeThing(things, McpServer, { workspace: w.team, name: "Fake", input: { transport }, by }, ctx))
-			.thing;
+		return (
+			await makeThing(things, McpServerKind, { workspace: w.team, name: "Fake", input: { transport }, by }, ctx)
+		).thing;
 	}, context);
 }
 
@@ -54,7 +55,7 @@ describe("making an MCP server", { skip: BROWSER_SKIP }, () => {
 				await w.shows("[data-things-make-choices]");
 				await w.page.browser.settled("[data-things-add-query]");
 				await w.page.browser.type("[data-things-add-query]", "MCP");
-				await w.page.browser.click(`[data-things-make="${McpServer.name}"]`);
+				await w.page.browser.click(`[data-things-make="${McpServerKind.name}"]`);
 				await w.shows("[data-mcp-make] [data-mcp-url]");
 				await w.page.browser.type("[data-mcp-url]", http.url);
 				await w.page.browser.wait(
@@ -67,7 +68,8 @@ describe("making an MCP server", { skip: BROWSER_SKIP }, () => {
 					() =>
 						w.store(
 							async (store, ctx) =>
-								(await store.things.ofMaker.page({ sourceKey: maker, kind: McpServer.name }, 1, ctx)).items[0],
+								(await store.things.ofMaker.page({ sourceKey: maker, kind: McpServerKind.name }, 1, ctx))
+									.items[0],
 						),
 					(row) => row !== undefined,
 				);
@@ -172,7 +174,7 @@ describe("an MCP server's Settings", { skip: BROWSER_SKIP }, () => {
 				const things = await ctx.get(Things, {});
 				const by = { kind: "plugin", plugin: mcpPlugin.name } as const;
 				const input = { transport: { kind: "http" as const, url: http.url } };
-				return (await makeThing(things, McpServer, { workspace: w.team, name: "Fake", input, by }, ctx)).thing;
+				return (await makeThing(things, McpServerKind, { workspace: w.team, name: "Fake", input, by }, ctx)).thing;
 			}, context);
 			await w.probe("settings-thing", { t: server });
 			await w.shows(`[data-mcp-status="connected"]`);

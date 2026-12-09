@@ -4,7 +4,7 @@
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { LanIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
-import { McpServer } from "./contract.ts";
+import { McpServerKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { mcpPlugin } from "./plugin.ts";
 import { McpServerMake } from "./server-make.tsx";
@@ -12,7 +12,7 @@ import { McpServerSettings, McpServerStatus } from "./server-settings.tsx";
 
 export default defineFacet((_host, self) => {
 	pluginTitle(self, { plugin: mcpPlugin.name, title: messages.message("plugin"), Icon: LanIcon });
-	thingPage(self, McpServer, {
+	thingPage(self, McpServerKind, {
 		title: messages.message("kindTitle"),
 		Icon: LanIcon,
 		views: [],

@@ -31,7 +31,7 @@ import { serveCredentialFlows } from "../../providers/credential-flows.ts";
 import { serveCredentialSignIns } from "../../providers/credential-sign-ins.ts";
 import secretsServer from "../../secrets/server.ts";
 import { type KindServer, kindServer, type Person } from "../../things/test/kind-server.ts";
-import { MCP_FLOW, McpServer, type McpServerId, type McpStatus, type McpTransport } from "../contract.ts";
+import { MCP_FLOW, type McpServerId, McpServerKind, type McpStatus, type McpTransport } from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";
 import mcpServer from "../server.ts";
 import { McpStore } from "../store.ts";
@@ -45,7 +45,7 @@ const signIns = defineFacet((host) => {
 	serveCredentialSignIns(host);
 });
 
-let k: KindServer<typeof McpServer>;
+let k: KindServer<typeof McpServerKind>;
 let dir: string;
 let fake: OAuthMcp;
 
@@ -61,7 +61,7 @@ beforeEach(async () => {
 			}),
 		),
 	};
-	k = await kindServer({ name: mcpPlugin.name, root: ROOT, server: mcpServer }, McpServer, context, [
+	k = await kindServer({ name: mcpPlugin.name, root: ROOT, server: mcpServer }, McpServerKind, context, [
 		runtime,
 		{ name: "pi.secrets", facet: secretsServer },
 		{ name: "pi.environments", facet: environmentsServer },
@@ -87,7 +87,7 @@ function makeAs(person: Person, transport: McpTransport = { kind: "http", url: f
 	// The make made a thing of the MCP server kind.
 	return k.things.make(
 		{
-			kind: McpServer.name,
+			kind: McpServerKind.name,
 			name: "Fake",
 			workspace: k.pi,
 			input: { transport },

@@ -21,6 +21,7 @@ import {
 	type FolderPath,
 	type P4Principal,
 	type PluginFacet,
+	sleep,
 	ThisDevice,
 	until,
 	withTicks,
@@ -31,7 +32,7 @@ import { eventually, within } from "../../../test/until.ts";
 import environmentsServer from "../../environments/server.ts";
 import secretsServer from "../../secrets/server.ts";
 import { type KindServer, kindServer, type Person, refused } from "../../things/test/kind-server.ts";
-import { McpServer, type McpServerId, type McpStatus, type McpTransport } from "../contract.ts";
+import { type McpServerId, McpServerKind, type McpStatus, type McpTransport } from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";
 import mcpServer from "../server.ts";
 import { McpStore } from "../store.ts";
@@ -47,7 +48,7 @@ function stdio(...more: string[]): Extract<McpTransport, { kind: "stdio" }> {
 	return { kind: "stdio", command: process.execPath, args: [PROGRAM, ...more] };
 }
 
-let k: KindServer<typeof McpServer>;
+let k: KindServer<typeof McpServerKind>;
 let dir: string;
 let home: FolderPath;
 let http: HttpMcp;
@@ -66,7 +67,7 @@ beforeEach(async () => {
 			}),
 		),
 	};
-	k = await kindServer({ name: mcpPlugin.name, root: ROOT, server: mcpServer }, McpServer, context, [
+	k = await kindServer({ name: mcpPlugin.name, root: ROOT, server: mcpServer }, McpServerKind, context, [
 		runtime,
 		// The store removes a replaced sign-in's secret (`sign-in.test.ts`).
 		{ name: "pi.secrets", facet: secretsServer },
@@ -89,7 +90,7 @@ function makeAs(person: Person, transport: McpTransport, where = k.pi): Promise<
 	// The make made a thing of the MCP server kind.
 	return k.things.make(
 		{
-			kind: McpServer.name,
+			kind: McpServerKind.name,
 			name: "Fake",
 			workspace: where,
 			input: { transport },
@@ -125,6 +126,33 @@ describe("connecting", () => {
 		const server = await makeAs(ann, { kind: "http", url: http.url });
 		const { tools } = await statusOf(ann, server, is("connected"));
 		assert.deepEqual(tools, ["echo"]);
+	});
+
+	it("connects a server without tools (prompts only), listing none", async () => {
+		const ann = await k.person("Ann");
+		const prompts = await httpMcp({ withoutTools: true });
+		try {
+			const server = await makeAs(ann, { kind: "http", url: prompts.url });
+			const { tools } = await statusOf(ann, server, is("connected"));
+			assert.deepEqual(tools, []);
+		} finally {
+			await prompts.close();
+		}
+	});
+
+	it("gives Use the tools' input schemas, Read their names and descriptions only", async () => {
+		const ann = await k.person("Ann");
+		const session = ids.session("s1");
+		const here = await k.workspace(session);
+		const server = await makeAs(ann, { kind: "http", url: http.url }, here);
+		await k.holding({ kind: "worker", session }, here, server, async (ref, ctx) => {
+			const use = withTicks(ref, "use")!;
+			await until(use.status, is("connected"), within("connected", ctx));
+			assert.deepEqual(use.tools.value, [{ name: "echo", title: "", description: "Answers its text." }]);
+			assert.deepEqual(use.inputSchemas.value, {
+				echo: { type: "object", properties: { text: { type: "string" } } },
+			});
+		});
 	});
 
 	it("starts a stdio server's program in its folder, else in This device's home", async () => {
@@ -239,6 +267,59 @@ describe("problems", () => {
 		});
 	});
 
+	it("notices a server gone after connecting at the next failed call", async () => {
+		const ann = await k.person("Ann");
+		const session = ids.session("s1");
+		const here = await k.workspace(session);
+		const leaving = await httpMcp();
+		const server = await makeAs(ann, { kind: "http", url: leaving.url }, here);
+		await k.holding({ kind: "worker", session }, here, server, async (ref, ctx) => {
+			const use = withTicks(ref, "use")!;
+			await until(use.status, is("connected"), within("connected", ctx));
+			await leaving.close();
+			await assert.rejects(use.call({ tool: "echo", arguments: { text: "hi" } }, ctx));
+			const status = await until(use.status, is("failed"), within("failed", ctx));
+			assert.equal(problemKey(status), "unreachable");
+		});
+	});
+
+	it("asks for a sign-in when the server answers 401 after connecting", async () => {
+		const ann = await k.person("Ann");
+		const session = ids.session("s1");
+		const here = await k.workspace(session);
+		const server = await makeAs(ann, { kind: "http", url: http.url }, here);
+		await k.holding({ kind: "worker", session }, here, server, async (ref, ctx) => {
+			const use = withTicks(ref, "use")!;
+			await until(use.status, is("connected"), within("connected", ctx));
+			http.refuse(401);
+			await assert.rejects(use.call({ tool: "echo", arguments: { text: "hi" } }, ctx));
+			const status = await until(use.status, is("signIn"), within("a sign-in asked", ctx));
+			assert.equal(problemKey(status), "signInNeeded");
+		});
+	});
+
+	it("refuses a call until the tools are listed", async () => {
+		const ann = await k.person("Ann");
+		const session = ids.session("s1");
+		const here = await k.workspace(session);
+		const release = http.stallListing();
+		const server = await makeAs(ann, { kind: "http", url: http.url }, here);
+		await k.holding({ kind: "worker", session }, here, server, async (ref, ctx) => {
+			const use = withTicks(ref, "use")!;
+			await eventually(
+				() => http.connects(),
+				(count) => count === 1,
+			);
+			assert.equal(use.status.value.kind, "connecting");
+			await refused(use.call({ tool: "echo", arguments: { text: "hi" } }, ctx), "invalid", "notConnected");
+			release();
+			await until(use.status, is("connected"), within("connected", ctx));
+			assert.deepEqual(await use.call({ tool: "echo", arguments: { text: "hi" } }, ctx), {
+				content: [{ type: "text", text: "hi" }],
+			});
+		});
+	});
+
 	it("refuses a call while the server isn't connected", async () => {
 		const ann = await k.person("Ann");
 		const session = ids.session("s1");
@@ -279,6 +360,44 @@ describe("changes", () => {
 		});
 	});
 
+	it("ends a program slow to go before the next one starts", async () => {
+		const ann = await k.person("Ann");
+		const first = join(dir, "first");
+		const second = join(dir, "second");
+		const server = await makeAs(ann, stdio("--stuck", "--pid", first));
+		await k.holding(ann, k.pi, server, async (ref, ctx) => {
+			const edit = withTicks(ref, "edit")!;
+			const pid = Number(
+				await eventually(
+					() => readFile(first, "utf8").catch(() => ""),
+					(text) => text !== "",
+				),
+			);
+			// Its refused connect closes it meanwhile (2 s): the change comes during that close.
+			await sleep(300, context);
+			await edit.setTransport({ transport: stdio("--pid", second) }, ctx);
+			await eventually(
+				() => readFile(second, "utf8").catch(() => ""),
+				(text) => text !== "",
+			);
+			assert.equal(alive(pid), false, "the first program ended before the second started");
+			await until(edit.status, is("connected"), within("connected", ctx));
+		});
+	});
+
+	it("refuses an address that doesn't parse, in a make and a change", async () => {
+		const ann = await k.person("Ann");
+		await refused(makeAs(ann, { kind: "http", url: "https://[" }), "invalid", "missingUrl");
+		const server = await makeAs(ann, { kind: "http", url: http.url });
+		await k.holding(ann, k.pi, server, (ref, ctx) =>
+			refused(
+				withTicks(ref, "edit")!.setTransport({ transport: { kind: "http", url: "https://[" } }, ctx),
+				"invalid",
+				"missingUrl",
+			),
+		);
+	});
+
 	it("drops the stored transport once deleted, again without harm", async () => {
 		const ann = await k.person("Ann");
 		const server = await makeAs(ann, { kind: "http", url: http.url });
@@ -295,7 +414,7 @@ describe("changes", () => {
 });
 
 describe("who may", () => {
-	it("gives Read to all, Edit (the transport, its change, Reconnect, Sign in) to people, Use (the call) to agents", async () => {
+	it("gives Read to all, Edit (the transport, its change, Reconnect, Sign in) to people, Use (the input schemas, the call) to agents", async () => {
 		const ann = await k.person("Ann");
 		const session = ids.session("s1");
 		const here = await k.workspace(session);
@@ -315,6 +434,7 @@ describe("who may", () => {
 		]);
 		assert.deepEqual(await k.granted({ kind: "worker", session }, here, server), [
 			"call",
+			"inputSchemas",
 			"read",
 			"status",
 			"tools",

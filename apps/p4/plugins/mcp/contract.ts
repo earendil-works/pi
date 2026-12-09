@@ -3,8 +3,8 @@
 // at Editor (a stdio one only while they may use This device: it runs code there, `mcp-server.ts`); Edit (people's)
 // gives how it connects (`transport`), a new one (`setTransport`), `reconnect`, and `signIn`, which keeps the caller's
 // finished sign-in at an HTTP server asking for one (OAuth, `sign-in-flow.ts`). Read (everyone's, Viewer) gives the
-// connection's status, its problem when it fails, and the tools the server lists; Use (the agents', Viewer) gives
-// `call`, a tool called on the server. A make hands over the transport, never a secret. No view: opened anywhere, its
+// connection's status, its problem when it fails, and the tools the server lists (their names and descriptions); Use
+// (the agents', Viewer) gives the tools' input schemas and `call`, a tool called on the server. A make hands over the transport, never a secret. No view: opened anywhere, its
 // Settings face shows its Settings part. Data only, with one pure read of a status (`statusProblem`): every facet
 // imports it.
 
@@ -81,17 +81,14 @@ export function statusProblem(status: McpStatus): Problem | null {
 	return status.kind === "connected" ? null : status.problem;
 }
 
-/**
- * A tool the server lists: its name, its title and description (`""`: none) and its input's JSON Schema, as the server
- * gave them.
- */
-export const McpTool = obj({ name: str(), title: str(), description: str(), inputSchema: unknown() });
+/** A tool the server lists: its name, its title and description (`""`: none), as the server gave them. */
+export const McpTool = obj({ name: str(), title: str(), description: str() });
 
 /** A tool the server lists (see `McpTool`). */
 export type McpTool = Static<typeof McpTool>;
 
 /** A tool to call: its name and its arguments (an object, as the tool's input schema says). */
-export const ToolCall = obj({ tool: str({ min: 1, max: 1024 }), arguments: map(unknown()) });
+export const McpToolCall = obj({ tool: str({ min: 1, max: 1024 }), arguments: map(unknown()) });
 
 /** What a make hands over: how the server is reached. */
 export const McpServerInput = obj({ transport: McpTransport });
@@ -100,7 +97,7 @@ export const McpServerInput = obj({ transport: McpTransport });
 export type McpServerInput = Static<typeof McpServerInput>;
 
 /** An MCP server (see the file's head). */
-export const McpServer = mcpPlugin.thing("server", {
+export const McpServerKind = mcpPlugin.thing("server", {
 	version: 1,
 	// It may run code on This device or reach out from it: people only.
 	make: { atLeast: editor, for: "people" },
@@ -110,6 +107,8 @@ export const McpServer = mcpPlugin.thing("server", {
 		status: McpStatus,
 		/** The tools the server listed last: kept while it reconnects, emptied by a new transport. */
 		tools: arr(McpTool),
+		/** The listed tools' input JSON Schemas by tool name, as the server gave them: what a caller needs. */
+		inputSchemas: map(unknown()),
 	},
 	methods: {
 		/** Replaces how the server is reached; the connection starts over. */
@@ -122,11 +121,16 @@ export const McpServer = mcpPlugin.thing("server", {
 		 */
 		signIn: method(obj({ attempt: AttemptId }), nul()),
 		/** Calls tool `tool` with `arguments`: the server's `CallToolResult` (a failed tool says so in it). */
-		call: method(ToolCall, unknown()),
+		call: method(McpToolCall, unknown()),
 	},
 	ticks: {
 		read: { label: messages.message("tickRead"), gives: ["status", "tools"], atLeast: viewer },
-		use: { label: messages.message("tickUse"), for: "agents", gives: ["read", "call"], atLeast: viewer },
+		use: {
+			label: messages.message("tickUse"),
+			for: "agents",
+			gives: ["read", "inputSchemas", "call"],
+			atLeast: viewer,
+		},
 		// An editing tick gives the reading one (target §3).
 		edit: {
 			label: messages.message("tickEdit"),
@@ -139,10 +143,10 @@ export const McpServer = mcpPlugin.thing("server", {
 });
 
 /** The MCP server's sign-in flow's name (`CredentialFlows`, `sign-in-flow.ts`): the kind's. */
-export const MCP_FLOW = flowOf(McpServer);
+export const MCP_FLOW = flowOf(McpServerKind);
 
 /** An MCP server's id. */
-export type McpServerId = IdOf<typeof McpServer>;
+export type McpServerId = IdOf<typeof McpServerKind>;
 
 /** An MCP server's id as a schema. */
 export const McpServerId = str<McpServerId>();
