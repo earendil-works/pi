@@ -118,7 +118,7 @@ for (const { name, viewport, phone } of LOOKS) {
 				if (phone) assert.equal(await countText(w), "2");
 				await browser.screenshot(join(SHOTS, `here-header-${name}.png`));
 				await browser.click("[data-coding-here]");
-				await browser.wait(`document.querySelector("[data-coding-here-now]") !== null`);
+				await browser.wait(`document.querySelectorAll("[data-coding-here-person]").length === 3`);
 				const rows = await browser.evaluate<string[]>(
 					`[...document.querySelectorAll("[data-coding-here-person]")].map((row) => row.dataset.codingHerePerson)`,
 				);

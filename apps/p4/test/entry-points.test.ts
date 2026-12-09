@@ -213,6 +213,7 @@ describe("the entry points", () => {
 			"ServerBase",
 			"Session",
 			"SessionDefaultsKind",
+			"SessionHere",
 			"SessionId",
 			"SessionModels",
 			"SessionPresence",

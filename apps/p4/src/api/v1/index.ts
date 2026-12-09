@@ -862,7 +862,8 @@ export { BUILT_IN_PROVIDERS, providerTypeOf } from "../../../plugins/providers/k
 export { FileVaultKind, VaultV1 } from "../../../plugins/secrets/contract.ts";
 // The sessions plugin's shared names (target §9, §20): the agent thing, the session workspace kind, its summary and
 // its readers' read mark, the session defaults, a conversation's run, where a session starts, the nullable choices,
-// who has a session open now (`SessionPresence`, with `PresentPerson`), and an agent conversation on the session's worker (`AgentConversation`, "Reaching the worker") with what its members
+// who has a session open now (`SessionPresence`: how many and the first few; `SessionHere`: everyone, a page at a time;
+// with `PresentPerson`), and an agent conversation on the session's worker (`AgentConversation`, "Reaching the worker") with what its members
 // take and answer.
 export {
 	AgentConversation,
@@ -881,6 +882,7 @@ export {
 	Send,
 	SendPart,
 	SessionDefaultsKind,
+	SessionHere,
 	SessionPresence,
 	SessionSummary,
 	SessionWorkspace,

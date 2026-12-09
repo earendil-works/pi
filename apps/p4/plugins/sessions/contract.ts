@@ -566,15 +566,37 @@ export const PresentPerson = obj({ person: PersonId, name: str() });
 export type PresentPerson = Static<typeof PresentPerson>;
 
 /**
+ * How many people a presence names by name (`SessionPresence.first`): an indicator's three faces of others, and the
+ * reader, who may be one of the first.
+ */
+export const FIRST_HERE = 4;
+
+/**
  * Who has session `session` open now (target §9, "Who is here"), on the server: every page showing the session holds it,
- * and `here` lists the people holding it (one row per person, however many tabs; by name), live. Holding it is being
- * here: nothing is stored, nothing is sent to say so, and a closed tab, a dropped link or a lost access (a revoked
- * invite, a removal) takes the person out. Anyone let in on the session's agent thing (`SessionAccess`) holds it.
+ * and it says how many people hold it (`count`, each person once however many tabs) and the first `FIRST_HERE` of them
+ * by name (`first`; the page leaves the reader out): a join or a leave sends its holders a number, and a face only when the first ones change. Holding
+ * it is being here: nothing is stored, nothing is sent to say so, and a closed tab, a dropped link or a lost access (a
+ * revoked invite, a removal) takes the person out. Anyone let in on the session's agent thing (`SessionAccess`) holds
+ * it. Everyone by name is `SessionHere`'s.
  */
 export const SessionPresence = sessionsPlugin.remote("presence", {
+	// 2: `count` and `first` instead of everyone (`here`); nothing stored, a page from before reloads.
+	version: 2,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { count: int({ min: 0 }), first: arr(PresentPerson, { max: FIRST_HERE }) },
+});
+
+/**
+ * Everyone who has session `session` open now, by name, a page at a time (`more`), live: held only while someone looks
+ * at the list (the Share sheet's Here now). Admitted as `SessionPresence`.
+ */
+export const SessionHere = sessionsPlugin.remote("here", {
 	version: 1,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { here: arr(PresentPerson) },
+	state: { list: listOf(PresentPerson) },
+	methods: { more: method() },
 });
