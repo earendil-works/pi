@@ -141,6 +141,10 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 			await page.browser.click("[data-me] [data-things-rename-open]");
 			await page.browser.wait(`document.querySelector("[data-things-rename]") === document.activeElement`);
 			await page.browser.evaluate(`document.querySelector("[data-things-rename]").select()`);
+			// The field stops at the name's wire bound (200): a paste past it never reaches the rename.
+			await page.browser.call("Input.insertText", { text: "n".repeat(260) });
+			assert.equal(await page.browser.evaluate(`document.querySelector("[data-things-rename]").value.length`), 200);
+			await page.browser.evaluate(`document.querySelector("[data-things-rename]").select()`);
 			await page.browser.call("Input.insertText", { text: "anna Maria" });
 			await page.browser.enter();
 			await page.browser.wait(
