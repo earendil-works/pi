@@ -73,8 +73,12 @@ describe("the add dialog", { skip: BROWSER_SKIP }, () => {
 				await browser.click(`${step} [data-things-make="${ANTHROPIC}"]`);
 				await w.shows(`[data-things-make-step="${ANTHROPIC}"]`);
 				assert.equal(await browser.text("[data-things-make-back]"), "Model provider");
+				// Its sign-in's rows shown first: the centred dialog grows as they come, moving its back control.
+				await w.shows(`[data-things-make-step="${ANTHROPIC}"] [data-providers-method-item]`);
+				await browser.settled("[data-things-make-back]");
 				await browser.click("[data-things-make-back]");
 				await w.shows(step);
+				await browser.settled("[data-things-interface-back]");
 				await browser.click("[data-things-interface-back]");
 				await w.shows(row);
 				// The search still finds a kind by its own name.

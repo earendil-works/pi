@@ -80,7 +80,10 @@ for (const [form, viewport] of [
 				await w.shows(`[data-things-from-line="hide"]`);
 				for (const absent of ["[data-things-delete]", "[data-things-move-open]", "[data-things-share]"])
 					assert.ok(await w.gone(absent), absent);
-				// The switch works: hidden here, and shown again.
+				// The switch works: hidden here, and shown again. Pressed once the face is drawn and still (its parts come as
+				// they load, moving the rows).
+				await w.shows("[data-things-thing-settings]:not([data-drawing])");
+				await w.page.browser.settled(`[data-things-hide="${notes}"]`);
 				await w.page.browser.click(`[data-things-hide="${notes}"]`);
 				await w.page.browser.wait(
 					`document.querySelector(${JSON.stringify(`[data-things-hide="${notes}"]`)})?.getAttribute("aria-checked") === "false"`,
