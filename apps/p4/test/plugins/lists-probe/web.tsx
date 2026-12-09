@@ -34,6 +34,7 @@ import {
 	useAgentsPicker,
 	useArchived,
 	useLocate,
+	useMakeState,
 	useManagedThings,
 	usePeople,
 	usePicker,
@@ -45,7 +46,7 @@ import {
 	useWorkspace,
 	type WholeHold,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { listsProbePlugin } from "./plugin.ts";
 import { ByPlace, Here, Recent } from "./views.ts";
 
@@ -69,8 +70,10 @@ export default defineFacet((_host, self) => {
 /** Poster's make step: missing its title until its button gives one, then ready with it. */
 function PosterMake({ onState }: MakeProps<{ title: string }>) {
 	const [title, setTitle] = useState<string | undefined>(undefined);
-	useEffect(() =>
-		onState(title === undefined ? { kind: "missing", line: "No title" } : { kind: "ready", input: { title } }),
+	useMakeState(
+		onState,
+		() => (title === undefined ? { kind: "missing", line: "No title" } : { kind: "ready", input: { title } }),
+		[title],
 	);
 	return (
 		<button type="button" data-poster-make onClick={() => setTitle("made")}>
