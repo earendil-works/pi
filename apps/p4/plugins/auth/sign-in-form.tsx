@@ -1,11 +1,5 @@
-// The sign-in form (target §7, §15): one flow's sign-in on the person's own page, over
-// `CredentialSignIn`. Each model provider kind's make step is this form for its flow (`signInMake`), and so is its
-// Settings part's Sign in again. It picks the method (a segmented control when the flow offers more than one), starts
-// the person's attempt (or resumes their running one of this flow and method, after a reload or on another device),
-// shows the flow's steps (an address opened in a new tab, never navigating the page; a device code with its copy
-// button; progress and notes) and each question as a field (text, a secret masked with a show toggle, a choice, a
-// pasted code), and hands the finished attempt's id on. An ended attempt shows its message with Try again. Leaving the
-// form while the attempt runs cancels it. The credential is never in the page.
+// The sign-in form: runs or resumes a flow, draws its questions and notices, and hands on its finished attempt id.
+// Leaving the form while an attempt runs cancels it. The credential is never in the page.
 
 import {
 	Button,
@@ -18,57 +12,15 @@ import {
 	Text,
 } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";
-import { type MakeProps, useAction, useHeld, useMessages, useMessageText, useWatch } from "@earendil-works/p4/v1/web";
-import { type ComponentType, useEffect, useRef, useState } from "react";
-import {
-	type Attempt,
-	type AttemptId,
-	CredentialSignIn,
-	type FlowName,
-	type Notice,
-	type Prompt,
-	type PromptId,
-} from "./contract.ts";
+import { useAction, useHeld, useMessages, useMessageText, useWatch } from "@earendil-works/p4/v1/web";
+import { useEffect, useRef, useState } from "react";
+import { type Attempt, type AttemptId, CredentialSignIn, type Notice, type Prompt, type PromptId } from "./contract.ts";
+import type { SignInFormProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./sign-in-form.module.css";
 
-/** What the form needs: the flow, the provider's name (its address button), and where a finished attempt goes. */
-export type SignInFormProps = {
-	readonly flow: FlowName;
-	readonly providerName: string;
-	readonly onDone: (attempt: AttemptId) => void;
-};
-
-/**
- * The make form of the model provider kind whose flow is `flow` (signing in to `providerName`): the sheet's name, the
- * sign-in, and Make once the attempt is done.
- */
-export function signInMake(
-	flow: FlowName,
-	providerName: string,
-): ComponentType<MakeProps<{ readonly attempt: AttemptId }>> {
-	return function SignInMake({ name, submit, blocked, onReady }) {
-		const [done, setDone] = useState<AttemptId | undefined>(undefined);
-		return (
-			<Stack gap="small">
-				{name}
-				<SignInForm flow={flow} onDone={setDone} providerName={providerName} />
-				<div>
-					<Button
-						data-providers-make=""
-						disabled={done === undefined || blocked}
-						onClick={() => done !== undefined && onReady({ attempt: done })}
-					>
-						{submit}
-					</Button>
-				</div>
-			</Stack>
-		);
-	};
-}
-
-/** The form: see the file's head. */
-export function SignInForm({ flow, providerName, onDone }: SignInFormProps) {
+/** Runs the sign-in form for the given flow. */
+export function SignInFormView({ flow, serviceName, onDone }: SignInFormProps) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const sign = useHeld(CredentialSignIn, {});
@@ -116,12 +68,12 @@ export function SignInForm({ flow, providerName, onDone }: SignInFormProps) {
 	}, [mine, onDone]);
 	if (methods === undefined) return <Text>{flows === undefined ? t("working") : t("noSignIn")}</Text>;
 	return (
-		<Stack className={styles.form} data-providers-sign-in={flow} gap="small">
+		<Stack className={styles.form} data-auth-sign-in={flow} gap="small">
 			{methods.length > 1 && chosen !== undefined ? (
 				<Field.Root>
 					<Field.Label>{t("method")}</Field.Label>
 					<SegmentedControl.Root
-						data-providers-method
+						data-auth-method
 						onValueChange={(values: string[]) => {
 							const next = values[0];
 							if (next !== undefined && next !== chosen) start(next);
@@ -129,7 +81,7 @@ export function SignInForm({ flow, providerName, onDone }: SignInFormProps) {
 						value={[chosen]}
 					>
 						{methods.map(({ method: id, label }) => (
-							<SegmentedControl.Item data-providers-method-item={id} key={id} value={id}>
+							<SegmentedControl.Item data-auth-method-item={id} key={id} value={id}>
 								{text(label)}
 							</SegmentedControl.Item>
 						))}
@@ -141,7 +93,7 @@ export function SignInForm({ flow, providerName, onDone }: SignInFormProps) {
 					attempt={mine}
 					onAnswer={(prompt, value) => action.run((ctx) => sign!.answer({ prompt, value }, ctx))}
 					onRetry={() => start(mine.method)}
-					providerName={providerName}
+					serviceName={serviceName}
 				/>
 			)}
 			{action.error === undefined ? null : (
@@ -156,32 +108,32 @@ export function SignInForm({ flow, providerName, onDone }: SignInFormProps) {
 /** The attempt's steps: its notices, its question, its end. */
 function AttemptSteps({
 	attempt,
-	providerName,
+	serviceName,
 	onAnswer,
 	onRetry,
 }: {
 	readonly attempt: Attempt;
-	readonly providerName: string;
+	readonly serviceName: string;
 	readonly onAnswer: (prompt: PromptId, value: string) => void;
 	readonly onRetry: () => void;
 }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	return (
-		<Stack data-providers-attempt={attempt.status} gap="small">
+		<Stack data-auth-attempt={attempt.status} gap="small">
 			{attempt.notices.map((notice, at) => (
 				// biome-ignore lint/suspicious/noArrayIndexKey: notices only ever append, so a place is a notice's identity.
-				<NoticeLine key={at} notice={notice} providerName={providerName} />
+				<NoticeLine key={at} notice={notice} serviceName={serviceName} />
 			))}
 			{attempt.status === "working" && attempt.prompt !== null ? (
 				<PromptField key={attempt.prompt.prompt} onAnswer={onAnswer} prompt={attempt.prompt} />
 			) : null}
 			{attempt.status === "working" && attempt.prompt === null ? <Text>{t("working")}</Text> : null}
-			{attempt.status === "done" ? <Text data-providers-done>{t("done")}</Text> : null}
+			{attempt.status === "done" ? <Text data-auth-done>{t("done")}</Text> : null}
 			{attempt.status === "ended" ? (
 				<Stack align="start" gap="xSmall">
 					<Text role="alert">{text(attempt.message)}</Text>
-					<Button data-providers-retry hierarchy="secondary" onClick={onRetry}>
+					<Button data-auth-retry hierarchy="secondary" onClick={onRetry}>
 						{t("tryAgain")}
 					</Button>
 				</Stack>
@@ -191,7 +143,7 @@ function AttemptSteps({
 }
 
 /** One step the flow told: information (with its links), the provider's address, a device code, progress. */
-function NoticeLine({ notice, providerName }: { readonly notice: Notice; readonly providerName: string }) {
+function NoticeLine({ notice, serviceName }: { readonly notice: Notice; readonly serviceName: string }) {
 	const { t } = useMessages(messages);
 	switch (notice.type) {
 		case "info":
@@ -208,8 +160,8 @@ function NoticeLine({ notice, providerName }: { readonly notice: Notice; readonl
 		case "auth_url":
 			return (
 				<Stack align="start" gap="xxSmall">
-					<ButtonLink data-providers-open href={notice.url} hierarchy="primary" rel="noopener" target="_blank">
-						{t("openProvider", providerName)}
+					<ButtonLink data-auth-open href={notice.url} hierarchy="primary" rel="noopener" target="_blank">
+						{t("openProvider", serviceName)}
 					</ButtonLink>
 					{notice.instructions === undefined ? null : <Text>{notice.instructions}</Text>}
 				</Stack>
@@ -219,13 +171,13 @@ function NoticeLine({ notice, providerName }: { readonly notice: Notice; readonl
 				<Stack gap="xxSmall">
 					<Text>{t("deviceCode")}</Text>
 					<Stack align="center" direction="row" gap="xSmall">
-						<code className={styles.code} data-providers-device-code>
+						<code className={styles.code} data-auth-device-code>
 							{notice.userCode}
 						</code>
 						<CopyButton aria-label={t("copy")} copiedLabel={t("copied")} value={notice.userCode} />
 					</Stack>
 					<ButtonLink href={notice.verificationUri} hierarchy="secondary" rel="noopener" target="_blank">
-						{t("openProvider", providerName)}
+						{t("openProvider", serviceName)}
 					</ButtonLink>
 				</Stack>
 			);
@@ -252,7 +204,7 @@ function PromptField({
 				<Stack align="start" gap="xxSmall">
 					{prompt.options.map(({ option, label, description }) => (
 						<Button
-							data-providers-option={option}
+							data-auth-option={option}
 							hierarchy="secondary"
 							key={option}
 							onClick={() => onAnswer(prompt.prompt, option)}
@@ -281,20 +233,20 @@ function PromptField({
 					<Input
 						autoComplete="off"
 						autoFocus
-						data-providers-prompt={prompt.type}
+						data-auth-prompt={prompt.type}
 						onChange={(event) => setValue(event.currentTarget.value)}
 						placeholder={prompt.placeholder}
 						type={secret && !shown ? "password" : "text"}
 						value={value}
 					/>
 					{secret ? (
-						<Button data-providers-show hierarchy="tertiary" onClick={() => setShown(!shown)} type="button">
+						<Button data-auth-show hierarchy="tertiary" onClick={() => setShown(!shown)} type="button">
 							{shown ? t("hide") : t("show")}
 						</Button>
 					) : null}
 				</Stack>
 			</Field.Root>
-			<Button data-providers-submit disabled={secret && value.length === 0} hierarchy="primary" type="submit">
+			<Button data-auth-submit disabled={secret && value.length === 0} hierarchy="primary" type="submit">
 				{t("submit")}
 			</Button>
 		</form>

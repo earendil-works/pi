@@ -5,15 +5,16 @@ import { rename } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context, until, type WorkspaceId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, flowOf, until, type WorkspaceId } from "@earendil-works/p4/v1";
 import { OneThing, SecretRecords } from "@earendil-works/p4/v1/server";
 import { ids, owner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
+import { CredentialSignIn } from "../../auth/contract.ts";
 import { FileVaultKind } from "../../secrets/contract.ts";
 import { fileVaultKeyPath } from "../../secrets/file-vault.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { ModelProviderStore } from "../contract.server.ts";
-import { BUILT_IN_MODEL_PROVIDERS, CredentialSignIn, flowOf, type ProviderId } from "../contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, type ProviderId } from "../contract.ts";
 import { own } from "./own-ids.ts";
 import { storedProvider } from "./server-world.ts";
 

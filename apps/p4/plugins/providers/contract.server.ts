@@ -1,15 +1,7 @@
-// The providers plugin's server-side contract: the model providers' store (`ModelProviderStore`: each one's opaque Secrets
-// token, its account's model ids, the refresh lease, its request auth), the sign-in flows (`CredentialFlows`,
-// a registry: one entry per flow) and the people's attempts (`CredentialSignIns`, one object per person), pi-ai's
-// providers the built-in kinds sign in with, each loaded at its first use (`ModelProviderTypes`, this plugin's own
-// registry), one model provider's
-// account models (`ModelProviderAccount`), and the one computation of which model providers reach a session's agent or
-// a new session's agents (`SessionModelSet`, `NewSessionModelSet`). Server code of this plugin only (the flows registry is the extension
-// point MCP and Radius sign-ins add flows to later).
+// The providers plugin's server-side contract: the model providers' store, provider types, model definitions,
+// account models and the computation of which model providers agents may use.
 
 import {
-	type AuthEvent,
-	type AuthPrompt,
 	arr,
 	type Brand,
 	bool,
@@ -17,7 +9,6 @@ import {
 	EpochMs,
 	type JsonValue,
 	KindName,
-	type MessageData,
 	map,
 	method,
 	nul,
@@ -25,7 +16,6 @@ import {
 	oneOf,
 	opt,
 	type P4Principal,
-	PersonId,
 	type Provider,
 	queries,
 	SessionId,
@@ -36,19 +26,7 @@ import {
 	unknown,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import {
-	Attempt,
-	AttemptId,
-	FlowName,
-	ModelId,
-	ModelInfo,
-	PromptId,
-	ProviderId,
-	ProviderRows,
-	ProviderTypeId,
-	RequestAuth,
-	SignInMethod,
-} from "./contract.ts";
+import { ModelId, ModelInfo, ProviderId, ProviderRows, ProviderTypeId, RequestAuth, SignInMethod } from "./contract.ts";
 import { providersPlugin } from "./plugin.ts";
 
 /**
@@ -140,66 +118,6 @@ export const ModelDefinitions = providersPlugin.registry<
 	readonly ModelDefinitionSource[],
 	ReadonlyMap<KindName, TableItem<ModelDefinitionSource>>
 >("model-definitions", { version: 1 });
-
-/** What a flow asks and tells the person while it runs (pi-ai's login interaction). */
-export type CredentialInteraction = {
-	readonly signal: AbortSignal;
-	prompt(prompt: AuthPrompt): Promise<string>;
-	notify(event: AuthEvent): void;
-};
-
-/** One way a flow signs in: its id (`"oauth"`, `"api_key"`) and its label. */
-export type CredentialMethod = { readonly method: string; readonly label: MessageData };
-
-/**
- * A sign-in flow: its name (a model provider kind's flow is named as the kind), how it signs in, and running it, which
- * answers the credential (JSON, held on the server until a make or a sign-in again adopts it).
- */
-export type CredentialFlow = {
-	readonly flow: FlowName;
-	readonly methods: readonly CredentialMethod[];
-	run(
-		interaction: CredentialInteraction,
-		options: { readonly method: string },
-		ctx: Ctx<P4Principal>,
-	): Promise<JsonValue>;
-};
-
-/** The sign-in flows, by flow name: one entry per flow; the first by plugin name wins, a duplicate is reported. */
-export const CredentialFlows = providersPlugin.registry<
-	readonly CredentialFlow[],
-	ReadonlyMap<FlowName, TableItem<CredentialFlow>>
->("credential-flows", { version: 1 });
-
-/** A finished sign-in, adopted: its flow and its credential. */
-export const Adopted = obj({ flow: FlowName, credential: unknown() });
-
-/**
- * Person `person`'s sign-ins (`person`: their id), in memory: the one running (`attempt`) and the credentials of
- * finished ones, each waiting for a while for the make or sign-in again that adopts it. Server code of this plugin
- * only: `CredentialSignIn` forwards a person's page to their own object.
- */
-export const CredentialSignIns = providersPlugin.local("credential-sign-ins", {
-	version: 1,
-	params: { person: PersonId },
-	members: {
-		/** The person's current sign-in: running, finished (its credential waiting), or ended; `null`: none. */
-		attempt: union([Attempt, nul()]),
-		/** Starts a sign-in of `flow` by `method`, ending the unfinished one; answers its id. */
-		start: method(obj({ flow: FlowName, method: str() }), AttemptId),
-		/** Answers the running sign-in's question `prompt`. */
-		answer: method(obj({ prompt: PromptId, value: str({ max: 100_000 }) })),
-		/** Ends sign-in `attempt` (a finished one's credential is dropped). */
-		cancel: method(obj({ attempt: AttemptId })),
-		/**
-		 * Takes finished sign-in `attempt`'s credential, once (for the thing that will keep it): refused for an attempt
-		 * this person has not finished, used or let run out.
-		 */
-		adopt: method(obj({ attempt: AttemptId }), Adopted),
-		/** Holds `credential` of `flow` as a finished sign-in of this person, for server code's own make; its id. */
-		hold: method(obj({ flow: FlowName, credential: unknown() }), AttemptId),
-	},
-});
 
 /**
  * Model provider `provider`'s account at pi-ai's provider `providerType` (its kind's), the same for every holder: its

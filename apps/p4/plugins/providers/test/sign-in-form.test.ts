@@ -24,27 +24,27 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 				await w.shows(`[data-things-make="${KIND}"]`);
 				await w.page.browser.click(`[data-things-make="${KIND}"]`);
 				// OAuth first: its question, then the provider's address in a new tab.
-				await w.shows(`[data-providers-sign-in="${KIND}"] [data-providers-option="copy_code"]`);
-				await w.page.browser.click(`[data-providers-option="copy_code"]`);
-				await w.shows("[data-providers-open]");
+				await w.shows(`[data-auth-sign-in="${KIND}"] [data-auth-option="copy_code"]`);
+				await w.page.browser.click(`[data-auth-option="copy_code"]`);
+				await w.shows("[data-auth-open]");
 				const at = await w.page.browser.evaluate("location.href");
 				assert.deepEqual(
 					await w.page.browser.evaluate(
-						`(() => { const a = document.querySelector("[data-providers-open]"); return [a.target, a.rel]; })()`,
+						`(() => { const a = document.querySelector("[data-auth-open]"); return [a.target, a.rel]; })()`,
 					),
 					["_blank", "noopener"],
 				);
 				// The API key instead: the attempt replaced, the key masked until shown.
-				await w.page.browser.click(`[data-providers-method-item="api_key"]`);
-				await w.shows(`[data-providers-prompt="secret"]`);
+				await w.page.browser.click(`[data-auth-method-item="api_key"]`);
+				await w.shows(`[data-auth-prompt="secret"]`);
 				assert.equal(
-					await w.page.browser.evaluate(`document.querySelector("[data-providers-prompt]").type`),
+					await w.page.browser.evaluate(`document.querySelector("[data-auth-prompt]").type`),
 					"password",
 				);
-				await w.page.browser.click("[data-providers-show]");
-				await w.page.browser.wait(`document.querySelector("[data-providers-prompt]").type === "text"`);
-				await w.page.browser.type(`[data-providers-prompt]`, "sk-browser");
-				await w.page.browser.click("[data-providers-submit]");
+				await w.page.browser.click("[data-auth-show]");
+				await w.page.browser.wait(`document.querySelector("[data-auth-prompt]").type === "text"`);
+				await w.page.browser.type(`[data-auth-prompt]`, "sk-browser");
+				await w.page.browser.click("[data-auth-submit]");
 				// One form, one Make: the sheet's name above the sign-in, Make once the attempt is done.
 				await w.shows("[data-things-make-name]");
 				await w.shows("[data-providers-make]:not([disabled])");
@@ -77,10 +77,10 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 			await w.shows(`[data-things-make="pi.providers.github-copilot"]`);
 			await w.page.browser.click(`[data-things-make="pi.providers.github-copilot"]`);
 			// Its first question, before any call to GitHub: the enterprise address, blank for github.com.
-			await w.shows(`[data-providers-prompt="text"]`);
+			await w.shows(`[data-auth-prompt="text"]`);
 			assert.deepEqual(
 				await w.page.browser.evaluate(
-					`(() => { const form = document.querySelector("[data-providers-prompt]").closest("form"); return [/blank/.test(form.textContent), form.querySelector("[data-providers-submit]").disabled]; })()`,
+					`(() => { const form = document.querySelector("[data-auth-prompt]").closest("form"); return [/blank/.test(form.textContent), form.querySelector("[data-auth-submit]").disabled]; })()`,
 				),
 				[true, false],
 			);

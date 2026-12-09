@@ -102,6 +102,7 @@ describe("the entry points", () => {
 			"Files",
 			"FilesCursor",
 			"FilesPage",
+			"FlowName",
 			"FolderPath",
 			"Group",
 			"GroupId",
@@ -297,6 +298,7 @@ describe("the entry points", () => {
 		assert.deepEqual(missing(server, http), []);
 		assert.deepEqual(own(server, http), [
 			"Connection",
+			"CredentialFlows",
 			"CredentialSignIns",
 			"FileError",
 			"FileSyncStateStore",
@@ -540,6 +542,7 @@ describe("the entry points", () => {
 				"SettingsSheet",
 				"Share",
 				"SheetFrame",
+				"SignInForm",
 				"ThingPart",
 				"ToolCards",
 				"TopBarSlot",

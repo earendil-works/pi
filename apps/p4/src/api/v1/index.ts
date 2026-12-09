@@ -800,6 +800,8 @@ function causeOf(error: Error): string {
 // above) are evaluated first. A module's imports evaluate in the order they are written, wherever they stand.
 // Super Admin's app token.
 export { AdminApp } from "../../../plugins/admin/contract.ts";
+// External authentication: the attempt and flow names shared with consumers.
+export { AttemptId, FlowName, flowOf } from "../../../plugins/auth/contract.ts";
 // The backup plugin's kind: the one backup thing in Pi, whose Settings part any app's settings screen embeds.
 export { BackupKind } from "../../../plugins/backup/contract.ts";
 // The coding app's token (from a module of its own: the coding plugin's contract reads the built-in kinds as it loads).
@@ -839,10 +841,8 @@ export { type InstructionsId, InstructionsKind } from "../../../plugins/prompt/c
 // The providers plugin's contract (target §7, §14): the model provider interface, its built-in kinds, a model's summary
 // and the model lists.
 export {
-	AttemptId,
 	BUILT_IN_MODEL_PROVIDERS,
 	type BuiltInModelProvider,
-	flowOf,
 	ModelId,
 	ModelInfo,
 	ModelProviderInfo,

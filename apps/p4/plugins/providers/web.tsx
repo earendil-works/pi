@@ -3,7 +3,7 @@
 // Settings part), the model picker's component (its token and hooks are `contract.web.ts`'s, `/v1/web`), the coding
 // app's Model providers settings section, and its texts.
 
-import { defineFacet, Translations } from "@earendil-works/p4/v1";
+import { defineFacet, flowOf, Translations } from "@earendil-works/p4/v1";
 import {
 	CodingSettings,
 	Components,
@@ -12,14 +12,14 @@ import {
 	KeyIcon,
 	thingPage,
 } from "@earendil-works/p4/v1/web";
-import { BUILT_IN_MODEL_PROVIDERS, flowOf, ModelProviderV1 } from "./contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1 } from "./contract.ts";
 import { ModelPicker } from "./contract.web.ts";
 import { BUILT_IN_PROVIDERS } from "./kinds.ts";
 import { messages } from "./messages.ts";
 import { ModelPickerView } from "./model-picker.tsx";
 import { modelProviderSettings } from "./model-provider-settings.tsx";
 import { providersPlugin } from "./plugin.ts";
-import { signInMake } from "./sign-in-form.tsx";
+import { signInMake } from "./sign-in-make.tsx";
 
 export default defineFacet((_host, self) => {
 	interfaceHeading(self, ModelProviderV1, { title: messages.message("modelProviders"), Icon: KeyIcon });

@@ -4,8 +4,10 @@
 // the part is shown read-only, see the same without the button.
 
 import { Button, KeyValue, List, Search, Stack, Text } from "@earendil-works/elanor-react";
+import type { FlowName } from "@earendil-works/p4/v1";
 import {
 	SheetFrame,
+	SignInForm,
 	type ThingSettingsProps,
 	useAction,
 	useMessages,
@@ -13,11 +15,10 @@ import {
 	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, useState } from "react";
-import type { BuiltInModelProvider, FlowName, ModelInfo } from "./contract.ts";
+import type { BuiltInModelProvider, ModelInfo } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./model-provider-settings.module.css";
 import { filteredModels } from "./search.ts";
-import { SignInForm } from "./sign-in-form.tsx";
 
 /** From how many models on the list offers a search field. */
 const SEARCH_FROM = 12;
@@ -77,7 +78,7 @@ function ModelProviderSettings({
 								sheet.close();
 							})
 						}
-						providerName={info.providerName}
+						serviceName={info.providerName}
 					/>
 				</SheetFrame>
 			) : null}

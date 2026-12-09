@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
 	AgentKind,
+	type AttemptId,
 	type AuthPrompt,
 	and,
 	arr,
@@ -18,6 +19,8 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	eq,
+	type FlowName,
+	flowOf,
 	type Host,
 	json,
 	type KindName,
@@ -39,9 +42,11 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { callerKey, OneThing, ServerRuntime, SessionAccess } from "@earendil-works/p4/v1/server";
+import { CredentialFlows, callerKey, OneThing, ServerRuntime, SessionAccess } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
+import { type Attempt, CredentialSignIn } from "../../auth/contract.ts";
+import authFacet from "../../auth/server.ts";
 import { FileVaultKind } from "../../secrets/contract.ts";
 import secretsFacet from "../../secrets/server.ts";
 import { serveAgentThing } from "../../sessions/agent-thing.ts";
@@ -53,17 +58,9 @@ import { ThingsStore } from "../../things/contract.server.ts";
 import { NO_PARENT } from "../../things/tables.ts";
 import { Board } from "../../things/test/kinds.ts";
 import { type World, world } from "../../things/test/world.ts";
-import { CredentialFlows, ModelProviderTypes } from "../contract.server.ts";
-import {
-	type Attempt,
-	type AttemptId,
-	CredentialSignIn,
-	type FlowName,
-	flowOf,
-	ModelProviderV1,
-	type ProviderId,
-} from "../contract.ts";
-import { modelProviderFlow, type SignInLabels } from "../credential-flows.ts";
+import { ModelProviderTypes } from "../contract.server.ts";
+import { ModelProviderV1, type ProviderId } from "../contract.ts";
+import { modelProviderFlow, type SignInLabels } from "../model-provider-flow.ts";
 import providersFacet from "../server.ts";
 import { own } from "./own-ids.ts";
 
@@ -186,6 +183,7 @@ async function startProvidersServer(
 			),
 		},
 		{ name: "pi.sessions", facet: sessionsLite },
+		{ name: "pi.auth", facet: authFacet },
 		{ name: "pi.providers", facet: providersFacet },
 		{ name: "pi.secrets", facet: secretsFacet },
 		{ name: "providers-test", facet: testFacet(providers) },

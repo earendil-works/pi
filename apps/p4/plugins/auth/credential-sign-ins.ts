@@ -3,8 +3,8 @@
 // and tells its steps through the person's attempt, and a finished one's credential waits in the person's object, in
 // memory, for the make or sign-in again that adopts it (`adopt`, bound to the person who started it, usable once): one
 // running at a time per person, a finished one dropped by the next start, a cancel, its time running out, or the
-// object's end (a reload, the person's last page gone a while). Server code holds a credential the same way for a model
-// provider it makes (`hold`). `CredentialSignIn` forwards a person's page to their own object.
+// object's end (a reload, the person's last page gone a while). Server code can also hold credentials (`hold`).
+// `CredentialSignIn` forwards a person's page to their own object.
 
 import {
 	type Admission,
@@ -37,8 +37,6 @@ import {
 	type PromptId,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { nameOf } from "./model-provider-store.ts";
-import { Turns } from "./turns.ts";
 
 /** How long a sign-in may take before it ends. */
 const DEADLINE_MS = 10 * 60_000;
@@ -64,7 +62,17 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 			const flows = self.registry(CredentialFlows);
 			const attempt = self.writable<Attempt | null>(null);
 			const held = new Map<AttemptId, Held>();
-			const turns = new Turns();
+			// Serialize moves even when the previous one failed.
+			let last = Promise.resolve();
+			const move = <T>(fn: () => Promise<T>): Promise<T> => {
+				const run = last.then(fn);
+				// The queue must not retain an adopted credential as its last result.
+				last = run.then(
+					() => {},
+					() => {},
+				);
+				return run;
+			};
 			let current: Running | undefined;
 			/** Set as the object ends, before its flows abort: nothing is shown after its state ended. */
 			let closed = false;
@@ -102,10 +110,10 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 			return {
 				attempt: self.derive([attempt], ([value]) => value),
 				start: ({ flow: name, method }) =>
-					turns.run("moves", async () => {
+					move(async () => {
 						const flow = flows.value.get(name)?.value;
 						if (flow === undefined || !flow.methods.some((offered) => offered.method === method)) {
-							throw invalid("args", `providers: ${name} offers no sign-in by ${method}`);
+							throw invalid("args", `auth: ${name} offers no sign-in by ${method}`);
 						}
 						await replace();
 						// A new attempt's id, made here.
@@ -133,11 +141,12 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 								if (running.signal.aborted) return;
 								keep(running.attempt, name, credential);
 								update({ status: "done", ...base, notices: state.notices });
-							} catch (error) {
+							} catch {
 								const why = running.why();
 								// Replaced or cancelled: nothing of it is shown any more (the next start or the cancel drops it).
 								if (why === "ended") return;
-								if (why === "failed") reportError(`providers: a sign-in of ${name} failed`, nameOf(error), ctx);
+								// An external service's error can contain credentials; report no details from it.
+								if (why === "failed") reportError(`auth: a sign-in of ${name} failed`, "an error", ctx);
 								update({ status: "ended", ...base, message: messages.message(why), notices: state.notices });
 							} finally {
 								running.close();
@@ -147,12 +156,12 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 						return running.attempt;
 					}),
 				answer: async ({ prompt, value }) => {
-					if (current === undefined) throw invalid("args", "providers: no sign-in is running");
+					if (current === undefined) throw invalid("args", "auth: no sign-in is running");
 					current.answer(prompt, value);
 					return null;
 				},
 				cancel: ({ attempt: id }) =>
-					turns.run("moves", async () => {
+					move(async () => {
 						if (current?.attempt === id) {
 							// Ended at once, not waited for: a flow that ignores its abort holds up no later move, and its late
 							// outcome changes nothing (its signal is aborted and it is no longer the current one).
@@ -163,10 +172,10 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 						return null;
 					}),
 				adopt: ({ attempt: id }) =>
-					turns.run("moves", async () => {
+					move(async () => {
 						const found = held.get(id);
 						if (found === undefined) {
-							throw invalid("args", "providers: no such sign-in of this person (used or expired)", {
+							throw invalid("args", "auth: no such sign-in of this person (used or expired)", {
 								message: messages.message("noAttempt"),
 							});
 						}
@@ -176,7 +185,7 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 				hold: async ({ flow, credential }) => {
 					// A held credential's attempt id, made here.
 					const id = crypto.randomUUID() as AttemptId;
-					// Server code of this plugin hands a flow's credential: JSON.
+					// Trusted server code hands a flow's credential: JSON.
 					keep(id, flow, credential as JsonValue);
 					return id;
 				},
@@ -206,7 +215,7 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 
 /** Any person; nobody else signs in on a page. */
 const PERSON: Admission<Record<never, never>> = allow({});
-const NOT_A_PERSON = deny("providers: only a person signs in here", messages.message("noAttempt"));
+const NOT_A_PERSON = deny("auth: only a person signs in here", messages.message("noAttempt"));
 
 /** Admits any person principal (an attempt alone makes nothing: Make is checked at the make). */
 function admitPerson(_params: object, principal: P4Principal, _self: AdmitSelf): Watchable<Admission<object>> {
@@ -283,10 +292,10 @@ class Running {
 	answer(prompt: PromptId, value: string): void {
 		const question = this.#question;
 		if (question === undefined || question.prompt.prompt !== prompt) {
-			throw invalid("args", "providers: that question is no longer asked");
+			throw invalid("args", "auth: that question is no longer asked");
 		}
 		if (question.prompt.type === "select" && !question.prompt.options.some(({ option }) => option === value)) {
-			throw invalid("args", "providers: pick one of the options");
+			throw invalid("args", "auth: pick one of the options");
 		}
 		question.resolve(value);
 	}

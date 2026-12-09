@@ -1,15 +1,15 @@
 // The providers plugin reloaded while used: a rotation outlives its original store and remains leased until written,
-// a superseded refresh cannot release the new credential's lease, a sign-in ended by reload can run again, and
+// a superseded refresh cannot release the new credential's lease, a sign-in ended by Auth reload can run again, and
 // a session's held model list comes back complete.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type Provider, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, flowOf, type Provider, until } from "@earendil-works/p4/v1";
 import { Secrets, withSecret } from "@earendil-works/p4/v1/server";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { within } from "../../../test/until.ts";
 import { ModelProviderStore } from "../contract.server.ts";
-import { BUILT_IN_MODEL_PROVIDERS, flowOf, SessionModels } from "../contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, SessionModels } from "../contract.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer, storedProvider } from "./server-world.ts";
 
@@ -197,7 +197,7 @@ describe("a reload of the providers plugin while used", () => {
 		);
 	});
 
-	it("runs a new sign-in after a reload ended the one running", async () => {
+	it("runs a new sign-in after an Auth reload ended the one running", async () => {
 		s = await providersServer();
 		const ann = await s.person("Ann");
 		await s.signInAs(ann, async (sign, ctx) => {
@@ -207,7 +207,7 @@ describe("a reload of the providers plugin while used", () => {
 				(value) => value?.attempt === attempt && value.status === "working",
 				within("the question", context),
 			);
-			await s!.w.reload(PLUGIN, context);
+			await s!.w.reload("pi.auth", context);
 		});
 		// The reload ended the person's object with its flows: the page signs in again.
 		assert.ok(await s.signIn(ann, flowOf(Anthropic), "api_key"));

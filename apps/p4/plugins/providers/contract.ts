@@ -1,20 +1,13 @@
-// The providers plugin's contract (target §7, §14; promised through `/v1`): the model provider interface
-// (`pi.providers.model-provider`, `ModelProviderV1`) with one kind per pi-ai built-in provider
-// (`pi.providers.<id>`), a model's summary as pickers show it, the model lists (`ModelProviderModels`,
-// one model provider's, shared by every holder; `SessionModels`, which model providers a session's agent may Use;
-// `NewSessionModels`, which a new session's agents in a workspace would get), and the sign-in a person runs on their
-// own page before a model provider exists (`CredentialSignIn`). A finished sign-in's credential stays on the server;
-// only its attempt id reaches a make. Data only: every facet imports it.
+// The providers plugin's contract: the model provider interface, its built-in kinds and model lists.
+// Data only: every facet imports it. A make or sign-in again takes an Auth attempt id, never a credential.
 
 import {
+	AttemptId,
 	arr,
 	type Brand,
 	bool,
 	editor,
 	type IdOf,
-	type KindName,
-	lit,
-	MessageSchema,
 	map,
 	method,
 	nul,
@@ -43,23 +36,6 @@ export const ModelId = str<ModelId>();
 /** A pi-ai provider's id (`anthropic`): what a built-in kind signs in, refreshes and lists models with. */
 export type ProviderTypeId = Brand<string, "pi.providers.providerType">;
 export const ProviderTypeId = str<ProviderTypeId>();
-
-/** A sign-in attempt's id: made when the attempt starts (or is held for server code's make). */
-export type AttemptId = Brand<string, "pi.providers.attempt">;
-export const AttemptId = str<AttemptId>();
-
-/** A sign-in flow's name (a model provider kind's flow is named as the kind): made where the flow is contributed. */
-export type FlowName = Brand<string, "pi.providers.flow">;
-export const FlowName = str<FlowName>();
-
-/** The sign-in flow of model provider kind `Kind`: named as the kind (the flow's name is made here). */
-export function flowOf(Kind: { readonly name: KindName }): FlowName {
-	return Kind.name as string as FlowName;
-}
-
-/** A sign-in's question's id: made when the sign-in asks it. */
-export type PromptId = Brand<string, "pi.providers.prompt">;
-export const PromptId = str<PromptId>();
 
 /** How a model provider signs in: an API key (perhaps with provider settings) or OAuth. */
 export const SignInMethod = oneOf("api_key", "oauth");
@@ -228,93 +204,4 @@ export const NewSessionModels = providersPlugin.remote("new-session-models", {
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { complete: bool(), providers: arr(ProviderId) },
-});
-
-/** A question a sign-in waits for: text, a secret, one of some options, or a code pasted from the provider's page. */
-export const Prompt = union([
-	obj({ prompt: PromptId, type: lit("text"), message: str(), placeholder: opt(str()) }),
-	obj({ prompt: PromptId, type: lit("secret"), message: str(), placeholder: opt(str()) }),
-	obj({
-		prompt: PromptId,
-		type: lit("select"),
-		message: str(),
-		// An option's `option` is what an answer to it sends (pi-ai's option id).
-		options: arr(obj({ option: str(), label: str(), description: opt(str()) })),
-	}),
-	obj({ prompt: PromptId, type: lit("manual_code"), message: str(), placeholder: opt(str()) }),
-]);
-
-/** A question a sign-in waits for (see `Prompt`). */
-export type Prompt = Static<typeof Prompt>;
-
-/** What a sign-in told the person so far: information, an address to open, a device code, progress. */
-export const Notice = union([
-	obj({ type: lit("info"), message: str(), links: opt(arr(obj({ url: str(), label: opt(str()) }))) }),
-	obj({ type: lit("auth_url"), url: str(), instructions: opt(str()) }),
-	obj({
-		type: lit("device_code"),
-		userCode: str(),
-		verificationUri: str(),
-		intervalSeconds: opt(num()),
-		expiresInSeconds: opt(num()),
-	}),
-	obj({ type: lit("progress"), message: str() }),
-]);
-
-/** What a sign-in told the person so far (see `Notice`). */
-export type Notice = Static<typeof Notice>;
-
-/**
- * A person's sign-in (one per person at a time), tagged by `status`: `working` (perhaps waiting for an answer to
- * `prompt`), `done` (its credential waits on the server for the make or sign-in again that hands over `attempt`, for a
- * while), or `ended` (failed, expired, interrupted), with its message.
- */
-export const Attempt = union([
-	obj({
-		status: lit("working"),
-		attempt: AttemptId,
-		flow: FlowName,
-		method: str(),
-		prompt: union([Prompt, nul()]),
-		notices: arr(Notice),
-	}),
-	obj({ status: lit("done"), attempt: AttemptId, flow: FlowName, method: str(), notices: arr(Notice) }),
-	obj({
-		status: lit("ended"),
-		attempt: AttemptId,
-		flow: FlowName,
-		method: str(),
-		message: MessageSchema,
-		notices: arr(Notice),
-	}),
-]);
-
-/** A person's sign-in (see `Attempt`). */
-export type Attempt = Static<typeof Attempt>;
-
-/** A sign-in flow a person may start, and how it signs in (a model provider kind's flow is named as the kind). */
-export const FlowChoice = obj({ flow: FlowName, methods: arr(obj({ method: str(), label: MessageSchema })) });
-
-/** A sign-in flow a person may start (see `FlowChoice`). */
-export type FlowChoice = Static<typeof FlowChoice>;
-
-/**
- * Signing in, on the person's own page, for any person: the flows there are, the caller's current sign-in and its
- * steps. A finished sign-in's attempt id is what a make or a sign-in again hands over (Make is checked there); the
- * credential stays on the server, with the person who signed in, until then.
- */
-export const CredentialSignIn = providersPlugin.remote("credential-sign-in", {
-	version: 1,
-	params: {},
-	hostAddress: () => Server(),
-	admission: obj({}),
-	state: { flows: arr(FlowChoice), attempt: union([Attempt, nul()]) },
-	methods: {
-		/** Starts a sign-in of `flow` by `method`, ending the caller's unfinished one; answers its id. */
-		start: method(obj({ flow: FlowName, method: str() }), AttemptId),
-		/** Answers the current sign-in's question `prompt`. */
-		answer: method(obj({ prompt: PromptId, value: str({ max: 100_000 }) })),
-		/** Ends the caller's sign-in `attempt` (a finished one's credential is dropped). */
-		cancel: method(obj({ attempt: AttemptId })),
-	},
 });

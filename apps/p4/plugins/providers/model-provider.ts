@@ -5,8 +5,11 @@
 // provider itself loaded where it is used (the store, the account).
 
 import {
+	type AttemptId,
 	type Ctx,
 	type FacetHost,
+	type FlowName,
+	flowOf,
 	invalid,
 	type P4Principal,
 	type PersonId,
@@ -14,21 +17,9 @@ import {
 	type Self,
 	type Watchable,
 } from "@earendil-works/p4/v1";
-import { thingServer } from "@earendil-works/p4/v1/server";
-import {
-	CredentialSignIns,
-	ModelProviderAccount,
-	ModelProviderStore,
-	type ModelProviderType,
-} from "./contract.server.ts";
-import {
-	type AttemptId,
-	type BuiltInModelProvider,
-	type FlowName,
-	flowOf,
-	type ModelProviderInfo,
-	type ProviderId,
-} from "./contract.ts";
+import { CredentialSignIns, thingServer } from "@earendil-works/p4/v1/server";
+import { ModelProviderAccount, ModelProviderStore, type ModelProviderType } from "./contract.server.ts";
+import type { BuiltInModelProvider, ModelProviderInfo, ProviderId } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /** Who makes or signs in again: a person (a credential is a person's decision), by their id. */

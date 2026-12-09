@@ -104,6 +104,14 @@ export {
 // `ws`'s WebSocket client, for server code whose refused upgrade must say why (Node's own WebSocket hides the response's
 // status): a Radius machine's channel.
 export { WebSocket } from "ws";
+// External authentication: contribute flows and adopt or hold credentials on the server.
+export {
+	type CredentialFlow,
+	CredentialFlows,
+	type CredentialInteraction,
+	type CredentialMethod,
+	CredentialSignIns,
+} from "../../../plugins/auth/contract.server.ts";
 // The machine rule, the machine kinds' connectors, and the keeper of their connections, for server code that works with
 // a machine's files (the backup's folder target, Files) and for machine kinds (`machineGone`, `reconnectMachine`,
 // `machineStatus`).
@@ -128,11 +136,7 @@ export {
 	reconnectMachine,
 } from "../../../plugins/environments/contract.server.ts";
 // The providers plugin's model definitions by kind: where a model provider kind defines its models (target §7).
-export {
-	CredentialSignIns,
-	type ModelDefinitionSource,
-	ModelDefinitions,
-} from "../../../plugins/providers/contract.server.ts";
+export { type ModelDefinitionSource, ModelDefinitions } from "../../../plugins/providers/contract.server.ts";
 // Whether a model provider list offers a model: the things layer's `model` requirement, the sessions plugin's choices.
 export { listOffers } from "../../../plugins/providers/list-offers.ts";
 export { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "../../../plugins/secrets/contract.server.ts";

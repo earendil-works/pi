@@ -7,6 +7,7 @@
 import { type Mutation, mutate } from "../../../test/mutate.ts";
 
 const P = "plugins/providers";
+const A = "plugins/auth";
 
 const MUTATIONS: readonly Mutation[] = [
 	{
@@ -18,7 +19,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "an attempt is adopted once",
-		file: `${P}/credential-sign-ins.ts`,
+		file: `${A}/credential-sign-ins.ts`,
 		find: "drop(id);\n\t\t\t\t\t\treturn { flow: found.flow, credential: found.credential };",
 		replace: "return { flow: found.flow, credential: found.credential };",
 		tests: [`${P}/test/model-provider.test.ts`],
@@ -229,7 +230,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a cancelled sign-in holds up no later one",
-		file: `${P}/credential-sign-ins.ts`,
+		file: `${A}/credential-sign-ins.ts`,
 		find: "current.end();\n\t\t\t\t\t\t\tcurrent = undefined;",
 		replace: "current.end();\n\t\t\t\t\t\t\tawait current.done;",
 		tests: [`${P}/test/credential-sign-ins.test.ts`],
@@ -278,10 +279,10 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a sign-in cancelled while its provider loads starts no login",
-		file: `${P}/credential-flows.ts`,
+		file: `${P}/model-provider-flow.ts`,
 		find: "interaction.signal.throwIfAborted();\n\t\t\tlet credential",
 		replace: "let credential",
-		tests: [`${P}/test/credential-flows.test.ts`],
+		tests: [`${P}/test/model-provider-flow.test.ts`],
 	},
 	{
 		rule: "a provider's models are shared by its accounts",

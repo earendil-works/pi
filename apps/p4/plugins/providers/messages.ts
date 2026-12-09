@@ -1,5 +1,5 @@
 // The providers plugin's texts people see (decision 65): the interface's ticks' labels, the add dialog's heading, the
-// sign-in form's, the Settings part's and the model picker's texts, and the refusals a person can cause. Imported by
+// Settings part's and the model picker's texts, and the refusals a person can cause. Imported by
 // the contract, the server's objects and every facet that renders.
 
 import { providersPlugin } from "./plugin.ts";
@@ -13,24 +13,6 @@ export const messages = providersPlugin.messages({
 		tickManage: "Manage",
 		/** A text the provider gives as it is (a sign-in method's name: "Anthropic API key"). */
 		providerText: (text: string) => text,
-		// The sign-in form.
-		method: "How to sign in",
-		openProvider: (provider: string) => `Open ${provider} to sign in`,
-		deviceCode: "Your code",
-		copy: "Copy",
-		copied: "Copied",
-		submit: "Continue",
-		show: "Show",
-		hide: "Hide",
-		working: "Signing in…",
-		done: "Signed in",
-		tryAgain: "Try again",
-		cancel: "Cancel",
-		noSignIn: "This provider has no sign-in here.",
-		// Why a sign-in ended.
-		failed: "The sign-in failed.",
-		expired: "The sign-in took too long.",
-		stopped: "The sign-in was interrupted. Start it again.",
 		// The Settings part.
 		provider: "Provider",
 		status: "Status",

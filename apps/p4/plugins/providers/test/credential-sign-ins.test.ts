@@ -7,18 +7,21 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import {
+	type AttemptId,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	flowOf,
 	type JsonValue,
 	type Provider,
 	until,
 } from "@earendil-works/p4/v1";
+import { CredentialFlows } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { within } from "../../../test/until.ts";
+import type { Attempt } from "../../auth/contract.ts";
 import { refused } from "../../things/test/kind-server.ts";
-import { CredentialFlows } from "../contract.server.ts";
-import { type Attempt, type AttemptId, BUILT_IN_MODEL_PROVIDERS, flowOf } from "../contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS } from "../contract.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 

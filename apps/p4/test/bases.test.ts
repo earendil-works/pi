@@ -41,6 +41,8 @@ function ownFiles(inputs: ReadonlyMap<string, string>): string[] {
  * kind, and the transcript plugin's contract (ERNDL-1267).
  */
 const PROMISED = [
+	"plugins/auth/contract.ts",
+	"plugins/auth/plugin.ts",
 	"plugins/admin/contract.ts",
 	"plugins/admin/plugin.ts",
 	"plugins/backup/contract.ts",
@@ -52,6 +54,8 @@ const PROMISED = [
 	"plugins/environments/contract.ts",
 	"plugins/environments/messages.ts",
 	"plugins/environments/plugin.ts",
+	"plugins/files/contract.ts",
+	"plugins/files/plugin.ts",
 	"plugins/harness/contract.ts",
 	"plugins/harness/plugin.ts",
 	"plugins/home/contract.ts",
@@ -108,6 +112,8 @@ const PROMISED = [
  */
 const SHARED = [
 	...PROMISED,
+	"plugins/mentions/rank.ts",
+	"plugins/things/fold.ts",
 	"src/api/v1/agent-names.ts",
 	"src/api/v1/check-value.ts",
 	"src/api/v1/control.ts",
@@ -128,9 +134,11 @@ describe("the bases", () => {
 				...PROMISED,
 				// The page's own marked (apps/p4 pins its version apart from the workspace's): installed under apps/p4.
 				"node_modules/marked/lib/marked.esm.js",
+				"plugins/auth/contract.web.ts",
 				"plugins/chrome/contract.web.ts",
 				"plugins/coding/contract.web.ts",
 				"plugins/environments/contract.web.ts",
+				"plugins/files/contract.web.ts",
 				"plugins/layout/contract.web.ts",
 				"plugins/layout/grid-store.ts",
 				"plugins/layout/pane-drag.ts",
@@ -253,6 +261,7 @@ describe("the bases", () => {
 			ownFiles(inputs),
 			[
 				...SHARED,
+				"plugins/auth/contract.server.ts",
 				"plugins/environments/contract.server.ts",
 				"plugins/providers/contract.server.ts",
 				"plugins/providers/list-offers.ts",

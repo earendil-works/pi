@@ -37,6 +37,7 @@ import {
 import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
 import { usedRunner } from "../../../src/server.ts";
 import { within } from "../../../test/until.ts";
+import authServer from "../../auth/server.ts";
 import environmentsServer from "../../environments/server.ts";
 import { BOXES } from "../../environments/test/test-machine.ts";
 import providersServer from "../../providers/server.ts";
@@ -54,6 +55,7 @@ export const WITH_MACHINES: readonly PluginFacet<P4Principal>[] = [
 
 /** The providers plugin and the test model provider (`testModelProvider`): models a session's agents are offered. */
 export const WITH_MODELS: readonly PluginFacet<P4Principal>[] = [
+	{ name: "pi.auth", facet: authServer },
 	{ name: "pi.providers", facet: providersServer },
 	{ name: "pi.test-model-provider", facet: fauxServer },
 ];

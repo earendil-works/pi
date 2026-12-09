@@ -1,5 +1,5 @@
-// The login import on the server (`server.ts`): its facet beside the things layer and the environments and providers
-// plugins, on SQLite, this device's login shell a stand-in. The owner finds rows naming where each key was, none
+// The login import on the server (`server.ts`): its facet beside Things, Environments and Auth, on SQLite,
+// this device's login shell a stand-in. The owner finds rows naming where each key was, none
 // carrying it; holding a pick makes the owner's finished sign-in of that provider's flow, whose credential is the key
 // found; what `find` read is used once, and gone after a reload; anyone but the owner (a person, a session's agent) is
 // refused.
@@ -22,8 +22,8 @@ import {
 import { CredentialSignIns, OneThing } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
+import authServer from "../../auth/server.ts";
 import environmentsServer from "../../environments/server.ts";
-import providersServer from "../../providers/server.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { BY, refused } from "../../things/test/kind-server.ts";
 import { type World, world } from "../../things/test/world.ts";
@@ -56,7 +56,7 @@ beforeEach(async () => {
 	process.env.SHELL = path;
 	w = await world(context, [
 		{ name: "pi.environments", facet: environmentsServer },
-		{ name: "pi.providers", facet: providersServer },
+		{ name: "pi.auth", facet: authServer },
 		{ name: NAME, facet: loginImportServer },
 	]);
 	const { person, name } = await (await w.host.get(ThingsStore, {}, context)).machineOwner({}, context);

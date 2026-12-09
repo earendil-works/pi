@@ -6,10 +6,15 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BUILT_IN_MODEL_PROVIDERS, BACKGROUND_CONTEXT as context, SessionDefaultsKind } from "@earendil-works/p4/v1";
+import {
+	BUILT_IN_MODEL_PROVIDERS,
+	BACKGROUND_CONTEXT as context,
+	flowOf,
+	SessionDefaultsKind,
+} from "@earendil-works/p4/v1";
+import { CredentialSignIns } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, testModelProvider } from "@earendil-works/p4/v1/testing";
-import { CredentialSignIns, ModelProviderStore } from "../../providers/contract.server.ts";
-import { flowOf } from "../../providers/contract.ts";
+import { ModelProviderStore } from "../../providers/contract.server.ts";
 import { own } from "../../providers/test/own-ids.ts";
 import type { SessionDefaultsId } from "../../sessions/contract.ts";
 import { DefaultsStore } from "../../sessions/defaults.ts";

@@ -104,6 +104,7 @@ export {
 // React DOM's portal, for a component that renders into an element elsewhere on the page (the top bar's slot): the
 // page's one React DOM, which a web facet also imports as the host package `react-dom`.
 export { createPortal } from "react-dom";
+export { SignInForm, type SignInFormProps } from "../../../plugins/auth/contract.web.ts";
 export { AppTiles, TopBarSlot, WorkspaceSwitcher } from "../../../plugins/chrome/contract.web.ts";
 export {
 	CodingRailActions,

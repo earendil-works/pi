@@ -110,12 +110,12 @@ describe("the session's make form", { skip: BROWSER_SKIP }, () => {
 				await w.probe("add-start", { start: SESSION });
 				await browser.click("[data-sessions-sign-in]");
 				await browser.click('[data-things-make="pi.providers.anthropic"]');
-				await browser.click('[data-providers-method-item="api_key"]');
-				await w.shows('[data-providers-prompt="secret"]');
-				await browser.type("[data-providers-prompt]", "sk-test-no-network");
+				await browser.click('[data-auth-method-item="api_key"]');
+				await w.shows('[data-auth-prompt="secret"]');
+				await browser.type("[data-auth-prompt]", "sk-test-no-network");
 				await gateFrames(w.page, "");
 				try {
-					await browser.click("[data-providers-submit]");
+					await browser.click("[data-auth-submit]");
 					await gatedFrames(w.page);
 					const calls = (await heldFrames(w.page)).filter((frame) => frame.kind === "call");
 					assert.equal(calls.length, 1, "the sign-in's answer alone");

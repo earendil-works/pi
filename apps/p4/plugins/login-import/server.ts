@@ -1,7 +1,7 @@
 // The login import on the server (`LoginImport`, the owner's only): `find` reads each machine the page names (its
 // connection, the caller's machine rule checked first) and answers the deduplicated rows (`found.ts`); the credentials
 // stay in this object's memory, never in its state, a reply or a log, until `hold` turns the picked ones into the
-// caller's finished sign-ins through the providers plugin (`CredentialSignIns.hold`), or until `KEPT_MS` passes. The
+// caller's finished sign-ins through Auth (`CredentialSignIns.hold`), or until `KEPT_MS` passes. The
 // page then makes each login with its attempt, as after any sign-in.
 
 import {

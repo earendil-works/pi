@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	flowOf,
 	type Provider,
 	type Reference,
 	until,
@@ -33,7 +34,7 @@ import { FileVaults, fileVaultKeyPath } from "../../secrets/file-vault.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { SecretRecordWrites } from "../../things/secret-records.ts";
 import { ModelProviderStore } from "../contract.server.ts";
-import { flowOf, ModelProviderInput, ModelProviderV1, type ProviderId } from "../contract.ts";
+import { ModelProviderInput, ModelProviderV1, type ProviderId } from "../contract.ts";
 import { serveBuiltInKind } from "../model-provider.ts";
 import { providersPlugin } from "../plugin.ts";
 import { own } from "./own-ids.ts";
