@@ -401,6 +401,23 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "no file read on the second request",
 	},
 	{
+		rule: "ERNDL-1592: a request without an environment gets no folder's file",
+		file: "plugins/prompt/loads.ts",
+		find: "if (env !== undefined) return this.#filesThrough(switches, env, context);",
+		replace:
+			"if (env !== undefined || this.#binding !== undefined) return this.#filesThrough(switches, env ?? this.#binding!.env, context);",
+		tests: ["plugins/prompt/test/loads.test.ts"],
+		fails: "no environment: not the folder's file",
+	},
+	{
+		rule: "ERNDL-1592: a load lets the folder's watchers go when a request has no environment",
+		file: "plugins/prompt/loads.ts",
+		find: "await Promise.all(binding.into.watchers.splice(0).map((watcher) => watcher.stop(BACKGROUND_CONTEXT)));",
+		replace: "",
+		tests: ["plugins/prompt/test/loads.test.ts"],
+		fails: "the folder's watcher stopped",
+	},
+	{
 		rule: "ERNDL-1417: closing the loads stops their watchers",
 		file: "plugins/prompt/loads.ts",
 		find: "await Promise.all(loads.map((load) => load.close()));",

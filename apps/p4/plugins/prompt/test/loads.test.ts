@@ -3,7 +3,8 @@
 // environment at a location): a second request reads no file; an edit is read at the first request after the watcher
 // reported it; a move warms the new folder (read before any request) and stops the old one's watcher; a subagent's own
 // folder adds a load and its leaving removes it; where the environment can't watch, every request reads; closing stops
-// every watcher and keeps no load.
+// every watcher and keeps no load; a request with no environment (Work withdrawn) gets only the server's file, the
+// folder's watcher stopping, and its next request with one watches and reads again.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -41,6 +42,8 @@ let watching: Map<string, number>;
 let cannotWatch: boolean;
 /** Where each conversation works now. */
 let locations: Record<ConversationKey, Location>;
+/** Whether the machine gives no environment now (Work withdrawn), though the conversations still work there. */
+let withdrawn: boolean;
 let loads: AgentsLoads;
 
 beforeEach(async () => {
@@ -52,11 +55,9 @@ beforeEach(async () => {
 	watching = new Map();
 	cannotWatch = false;
 	locations = {};
+	withdrawn = false;
 	loads = new AgentsLoads(counted(new NodeExecutionEnv({ cwd: "/" }), "server"));
-	loads.attach({
-		location: async (key: ConversationKey) => locations[key],
-		env: async (location: Location) => counted(new NodeExecutionEnv({ cwd: location.folder }), location.folder),
-	} as unknown as OpenHarness);
+	loads.attach({ location: async (key: ConversationKey) => locations[key], env: envAt } as unknown as OpenHarness);
 });
 
 afterEach(async () => {
@@ -94,6 +95,11 @@ function counted(env: ExecutionEnv, name: string): ExecutionEnv {
 	});
 }
 
+/** The environment the machine gives at `location` now: a new one each time, as a request gets; none once withdrawn. */
+async function envAt(location: Location): Promise<ExecutionEnv | undefined> {
+	return withdrawn ? undefined : counted(new NodeExecutionEnv({ cwd: location.folder }), location.folder);
+}
+
 /** A working folder `name` below the test's folder with its AGENTS.md saying `text`; its location. */
 async function workIn(name: string, text: string): Promise<Location> {
 	await mkdir(join(folder, name), { recursive: true });
@@ -101,8 +107,12 @@ async function workIn(name: string, text: string): Promise<Location> {
 	return { machine: MACHINE, folder: ids.folder(join(folder, name)) };
 }
 
-/** The files (tagged) for a request of the main conversation, joined. */
-const request = async (conversation = MAIN) => (await loads.files(conversation, undefined, ON, context)).join("\n\n");
+/** The files (tagged) for a request of `conversation`, joined, with the environment the harness gives it (none: none). */
+async function request(conversation = MAIN): Promise<string> {
+	const at = locations[conversationKey(conversation)];
+	const env = at === undefined ? undefined : await envAt(at);
+	return (await loads.files(conversation, env, ON, context)).join("\n\n");
+}
 
 /** The reads of the folder `location` names. */
 const readsOf = (location: Location) => reads.get(location.folder) ?? 0;
@@ -189,6 +199,30 @@ describe("the AGENTS.md loads", () => {
 			"no watcher left",
 		);
 		// No harness any more: a request reads through its own environment, keeping nothing.
-		assert.equal(await request(), "");
+		assert.match(await request(), /Use npm\./);
+		assert.deepEqual(
+			[...watching.values()].filter((count) => count !== 0),
+			[],
+			"no watcher started",
+		);
+	});
+
+	it("give a request without an environment only the server's file, letting the folder go; bind again when it has one", async () => {
+		const work = await workIn("work", "Use npm.");
+		locations = { [MAIN_CONVERSATION]: work };
+		loads.sync(locations);
+		await loads.ready(context);
+		assert.match(await request(), /Use npm\./);
+		// Work withdrawn: the conversation still works there, but the machine gives no environment.
+		withdrawn = true;
+		assert.doesNotMatch(await request(), /Use npm\./, "no environment: not the folder's file");
+		assert.equal(watching.get(work.folder), 0, "the folder's watcher stopped");
+		// Back: watched and read again, then a second request reads nothing.
+		withdrawn = false;
+		assert.match(await request(), /Use npm\./);
+		assert.equal(watching.get(work.folder), 1);
+		const before = readsOf(work);
+		assert.match(await request(), /Use npm\./);
+		assert.equal(readsOf(work), before, "no file read on the second request");
 	});
 });

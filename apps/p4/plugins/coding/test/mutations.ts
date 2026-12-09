@@ -100,6 +100,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: APP,
 	},
 	{
+		rule: "a target gone while shown goes up to the nearest place left, past every place gone with it",
+		file: "plugins/things/page-view.ts",
+		find: "setWalk({ route, at: at - 1 });",
+		replace: "setWalk({ route, at: 0 });",
+		tests: [`${C}/test/back-stack.test.ts`],
+		fails: "a place whose ancestor is archived while shown goes up past every place gone with it",
+	},
+	{
 		rule: "an open is dropped at the first departure from the entry it was asked from",
 		file: "plugins/things/view-host.ts",
 		find: `window.navigation.addEventListener("currententrychange", left, { signal: stop.signal });`,

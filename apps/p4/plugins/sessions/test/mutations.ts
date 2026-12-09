@@ -844,6 +844,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${S}/test/presence.test.ts`],
 	},
 	{
+		rule: "presence: the people sorted in the pages' declared order (a join past a page's end pulls nothing in)",
+		file: `${S}/presence.ts`,
+		find: ".sort((a, b) => HereOrder.compare(a, b))",
+		replace: ".sort((a, b) => a.name.localeCompare(b.name) || (a.person < b.person ? -1 : 1))",
+		tests: [`${S}/test/presence.test.ts`],
+	},
+	{
 		rule: "presence: the header shows only the others here (nothing while alone)",
 		file: "plugins/coding/session-here.tsx",
 		find: "const others = count - 1;",

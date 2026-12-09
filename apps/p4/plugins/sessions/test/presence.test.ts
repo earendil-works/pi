@@ -188,7 +188,11 @@ describe("who is here", () => {
 			"a join past the end pulls nothing in",
 		);
 		await here.more(context);
-		const all = await until(here.list, (list) => list?.rows.length === names.length + 1, within("every page", context));
+		const all = await until(
+			here.list,
+			(list) => list?.rows.length === names.length + 1,
+			within("every page", context),
+		);
 		assert.deepEqual(
 			[all.rows.map((row) => row.person), all.moreAfter],
 			[[...sorted, z].map((each) => each.person), false],
