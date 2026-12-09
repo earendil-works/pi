@@ -38,7 +38,10 @@ const Presences = sessionsPlugin.local("presences", {
 /** Who is in each session, by session id (plain data, never changed once made). */
 type BySession = Record<string, PresentPerson[]>;
 
-/** A session's people in `SessionHere`'s order: by name, then by id (`bySession`'s). */
+/**
+ * A session's people in `SessionHere`'s order: by name, then by id, as Chord compares them (by UTF-16 code unit), so
+ * `bySession`, sorted by it, and the pages' ends agree: a join past a page's end never pulls rows into it.
+ */
 const HereOrder = ordered(PresentPerson, { key: ["person"], order: ["name", "person"] });
 
 /** A session's people as an ordered member, for `SessionHere`'s pages (a list reads it through a reference). */
@@ -152,16 +155,11 @@ export function bySession(
 	}
 	const next: BySession = {};
 	for (const [session, people] of grouped) {
-		const row = [...people.values()].sort(byName);
+		const row = [...people.values()].sort((a, b) => HereOrder.compare(a, b));
 		const kept = previous[session];
 		next[session] = kept !== undefined && samePeople(kept, row) ? kept : row;
 	}
 	return next;
-}
-
-/** By name, then by id: one order for everyone. */
-function byName(a: PresentPerson, b: PresentPerson): number {
-	return a.name.localeCompare(b.name) || (a.person < b.person ? -1 : a.person > b.person ? 1 : 0);
 }
 
 /** Whether `a` and `b` list the same people with the same names, in the same order. */

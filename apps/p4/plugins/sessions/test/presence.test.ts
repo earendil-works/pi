@@ -3,7 +3,8 @@
 // once, a released hold and a dropped link take them out, a lost access (their role removed) denies their hold and
 // takes them out for everyone; another session's presence is its own, and its change leaves this one's first ones the
 // same array; a worker is never let in. A join past the first four tells the holders only the count (`first` the same
-// array). `SessionHere` lists everyone by name, a page at a time (60 people: 50, then 60 after `more`), live.
+// array). `SessionHere` lists everyone by name, a page at a time (60 people: 50, then 60 after `more`), live, in
+// Chord's order of the list (mixed case by code unit, ties by id): a join past a page's end leaves the page.
 // `bySession` (pure): people only, once per person, by name, an unchanged session's row kept.
 
 import assert from "node:assert/strict";
@@ -146,6 +147,52 @@ describe("who is here", () => {
 		await here.more(context);
 		const all = await until(here.list, (list) => list?.rows.length === 60, within("every page", context));
 		assert.deepEqual([all.rows.map((row) => row.name), all.moreAfter], [names, false]);
+		here.release();
+	});
+
+	it("pages in Chord's order (mixed case, ties by id): a join past the first page's end leaves it, More brings the rest", async () => {
+		const session = await s.session("Names");
+		const names = [
+			...Array.from({ length: 48 }, (_, i) => `a${String(i).padStart(2, "0")}`),
+			"Same",
+			"Same",
+			"b",
+			...Array.from({ length: 10 }, (_, i) => `C${i}`),
+		];
+		const people = await Promise.all(names.map((name) => person(name, session)));
+		// By UTF-16 code unit ("C" before "a"), then by id: the declared order, which the pages' ends compare by.
+		const inOrder = (rows: readonly { readonly name: string; readonly person: string }[]) =>
+			[...rows].sort((x, y) =>
+				x.name !== y.name ? (x.name < y.name ? -1 : 1) : x.person < y.person ? -1 : x.person > y.person ? 1 : 0,
+			);
+		const sorted = inOrder(people);
+		const watcher = await tab(people[0]!, session);
+		await Promise.all(people.slice(1).map((each) => tab(each, session)));
+		await lists(
+			watcher.presence,
+			sorted.map((each) => each.name),
+		);
+		const here = watcher.page.hold(SessionHere, { session }, context, { follow: ["list"] });
+		const page = await until(here.list, (list) => list?.rows.length === 50, within("the first page", context));
+		assert.deepEqual(
+			page.rows.map((row) => row.person),
+			sorted.slice(0, 50).map((each) => each.person),
+		);
+		// "z" sorts after every row: past the first page's end, which stays as it was.
+		const z = await person("z", session);
+		await tab(z, session);
+		await until(watcher.presence.count, (count) => count === names.length + 1, within("z here", context));
+		assert.deepEqual(
+			here.list.value?.rows.map((row) => row.person),
+			sorted.slice(0, 50).map((each) => each.person),
+			"a join past the end pulls nothing in",
+		);
+		await here.more(context);
+		const all = await until(here.list, (list) => list?.rows.length === names.length + 1, within("every page", context));
+		assert.deepEqual(
+			[all.rows.map((row) => row.person), all.moreAfter],
+			[[...sorted, z].map((each) => each.person), false],
+		);
 		here.release();
 	});
 });
