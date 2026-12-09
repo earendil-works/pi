@@ -11,7 +11,7 @@ import {
 	type EpochMs,
 	epochNow,
 	epochPlus,
-	int,
+	num,
 	obj,
 	opt,
 	type Schema,
@@ -65,8 +65,9 @@ const DeviceAnswer = open(
 		device_code: str({ min: 1 }),
 		user_code: str({ min: 1 }),
 		verification_uri: str({ min: 1 }),
-		expires_in: int({ min: 1 }),
-		interval: opt(int({ min: 0 })),
+		// Seconds, which Radius may answer with a fraction.
+		expires_in: num({ min: 1 }),
+		interval: opt(num({ min: 0 })),
 	}),
 );
 
@@ -88,9 +89,9 @@ export async function startDeviceCode(gateway: string, signal: AbortSignal): Pro
 	return {
 		code: answer.user_code,
 		uri: uri.href,
-		expiresAt: epochPlus(epochNow(), answer.expires_in * 1000),
+		expiresAt: epochPlus(epochNow(), Math.round(answer.expires_in * 1000)),
 		device: answer.device_code,
-		intervalMs: Math.max(LEAST_INTERVAL_MS, (answer.interval ?? DEFAULT_INTERVAL_MS / 1000) * 1000),
+		intervalMs: Math.max(LEAST_INTERVAL_MS, Math.round((answer.interval ?? DEFAULT_INTERVAL_MS / 1000) * 1000)),
 	};
 }
 
@@ -185,7 +186,7 @@ type TokenAnswer =
 
 /** `POST /v1/oauth/token`'s answer (the fields read here). */
 const TokenGranted = open(
-	obj({ access_token: str({ min: 1 }), refresh_token: str({ min: 1 }), expires_in: int({ min: 0 }) }),
+	obj({ access_token: str({ min: 1 }), refresh_token: str({ min: 1 }), expires_in: num({ min: 0 }) }),
 );
 
 /** An OAuth error answer (RFC 6749 §5.2; the field read here). */
@@ -208,7 +209,7 @@ async function tokenAnswer(gateway: string, body: Record<string, string>, signal
 	const value = await json(response);
 	if (response.ok) {
 		const granted = checked(TokenGranted, value);
-		const lifeMs = granted.expires_in * 1000;
+		const lifeMs = Math.round(granted.expires_in * 1000);
 		const expires = epochPlus(epochNow(), lifeMs - Math.min(EXPIRY_SKEW_MS, lifeMs / 2));
 		return {
 			kind: "credential",

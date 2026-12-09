@@ -93,6 +93,26 @@ describe("a device code", () => {
 		await assert.rejects(startDeviceCode(gateway, AbortSignal.timeout(10_000)), says("radiusFailed"));
 	});
 
+	it("takes an interval and lifetimes in fractional seconds, as Radius answers them", async () => {
+		script = [
+			{
+				status: 200,
+				body: {
+					device_code: "d",
+					user_code: "u",
+					verification_uri: `${gateway}/device`,
+					expires_in: 600,
+					interval: 1.5,
+				},
+			},
+		];
+		const code = await startDeviceCode(gateway, AbortSignal.timeout(10_000));
+		assert.equal(code.intervalMs, 1500);
+		script = [{ status: 200, body: { access_token: "a", refresh_token: "r", expires_in: 3599.5 } }];
+		const credential = await pollDeviceCode(gateway, device(), AbortSignal.timeout(30_000));
+		assert.equal(credential.access, "a");
+	});
+
 	it("waits through pending and a failed poll, then answers the token", async () => {
 		script = [{ status: 400, body: { error: "authorization_pending" } }, { status: 502, body: "not json" }, GRANTED];
 		const credential = await pollDeviceCode(gateway, device(), AbortSignal.timeout(30_000));
