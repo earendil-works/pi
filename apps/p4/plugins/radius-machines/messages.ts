@@ -16,6 +16,7 @@ export const messages = radiusMachinesPlugin.messages({
 		unknown: "Unknown",
 		lastSeen: (when: string) => `Last seen ${when}`,
 		pick: "Use this machine",
+		pickFirst: "Choose a machine.",
 		picked: "Chosen",
 		addMachine: "Add a machine",
 		addHint:

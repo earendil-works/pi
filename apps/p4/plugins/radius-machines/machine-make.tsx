@@ -1,12 +1,22 @@
-// The Radius machine's Make form, in one sheet, for owners (a machine connects with the owner's Radius sign-in; anyone
-// else is told so): the owner's machines at Radius with their state (online, offline, last seen), refreshed every 10
-// seconds while the form shows, one picked (the name follows the machine's until the person edits it); and "Add a
-// machine": a new enrollment code with its expiry and the commands that install pi-env's agent with it (macOS and
-// Linux, Windows), each with a copy button; the machine then shows in the list. One column, desktop and phone alike.
+// The Radius machine's make form, under the make step's frame (`MakeProps`), for owners (a machine connects with the
+// owner's Radius sign-in; anyone else is told so, Make held): the owner's machines at Radius with their state (online,
+// offline, last seen), refreshed every 10 seconds while the form shows, one picked (the frame's name follows the
+// machine's until the person edits it, `suggestName`; Make held until one is picked); and "Add a machine": a new
+// enrollment code with its expiry and the commands that install pi-env's agent with it (macOS and Linux, Windows), each
+// with a copy button; the machine then shows in the list. One column, desktop and phone alike.
 
 import { Button, CodeSnippet, CopyButton, Heading, Stack, Text } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, type Context, formatTime } from "@earendil-works/p4/v1";
-import { type MakeProps, useAction, useHeld, useLive, useMe, useMessages } from "@earendil-works/p4/v1/web";
+import {
+	type MakeProps,
+	type MakeState,
+	useAction,
+	useHeld,
+	useLive,
+	useMakeState,
+	useMe,
+	useMessages,
+} from "@earendil-works/p4/v1/web";
 import { useEffect, useState } from "react";
 import {
 	type Enrollment,
@@ -22,7 +32,7 @@ import { ProblemNotice, problemFrom } from "./problem-notice.tsx";
 const REFRESH_MS = 10_000;
 
 /** The form: see the file's head. */
-export function RadiusMachineMake({ name, submit, blocked, onReady, suggestName }: MakeProps<RadiusMachineInput>) {
+export function RadiusMachineMake({ onState, suggestName }: MakeProps<RadiusMachineInput>) {
 	const { t } = useMessages(messages);
 	const me = useMe();
 	const owner = me?.kind === "person" && me.owner;
@@ -31,10 +41,19 @@ export function RadiusMachineMake({ name, submit, blocked, onReady, suggestName 
 	const action = useAction();
 	const [picked, setPicked] = useState<ListedMachine | undefined>(undefined);
 	const [enrollment, setEnrollment] = useState<Enrollment | undefined>(undefined);
+	useMakeState(
+		onState,
+		(): MakeState<RadiusMachineInput> =>
+			!owner
+				? { kind: "missing", line: t("ownerOnly") }
+				: picked === undefined
+					? { kind: "missing", line: t("pickFirst") }
+					: { kind: "ready", input: { server: picked.server } },
+		[owner, picked, t],
+	);
 	if (!owner) {
 		return (
 			<Stack data-radius-make gap="medium">
-				{name}
 				<Text data-radius-owner-only>{t("ownerOnly")}</Text>
 			</Stack>
 		);
@@ -49,7 +68,6 @@ export function RadiusMachineMake({ name, submit, blocked, onReady, suggestName 
 		});
 	return (
 		<Stack data-radius-make gap="medium">
-			{name}
 			<Stack gap="small">
 				<Heading level={4}>{t("machines")}</Heading>
 				{listing.kind === "failed" ? <ProblemNotice problem={listing.problem} /> : null}
@@ -76,17 +94,6 @@ export function RadiusMachineMake({ name, submit, blocked, onReady, suggestName 
 				</Button>
 				{enrollment === undefined ? null : <EnrollmentShown enrollment={enrollment} />}
 			</Stack>
-			<div>
-				<Button
-					data-radius-make-go
-					disabled={picked === undefined || blocked || action.pending}
-					onClick={() => {
-						if (picked !== undefined) onReady({ server: picked.server });
-					}}
-				>
-					{submit}
-				</Button>
-			</div>
 			{action.error === undefined ? null : <Text role="alert">{action.error}</Text>}
 		</Stack>
 	);
