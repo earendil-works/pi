@@ -25,7 +25,6 @@ import {
 	useMessageText,
 	useNames,
 	useRegistry,
-	useViewHost,
 	useWatch,
 	useWorkspace,
 	VisibilityOffIcon,
@@ -36,6 +35,7 @@ import { ThingKindsView } from "./kinds-view.ts";
 import { page } from "./page-messages.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
 import { ThingPages, WorkspacePages } from "./thing-page.ts";
+import { useOpenThing } from "./use-view-order.ts";
 
 /** `row`'s sheet at `workspace`, `from` the name of the place it comes from (or lives in). */
 export function ThingRowSheet({
@@ -52,7 +52,7 @@ export function ThingRowSheet({
 	const { t } = useMessages(page);
 	const names = useNames();
 	const icon = useKindIcon();
-	const host = useViewHost();
+	const openThing = useOpenThing();
 	const held = useWorkspace(workspace);
 	const ref = held.kind === "ready" ? held.ref : undefined;
 	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
@@ -109,7 +109,8 @@ export function ThingRowSheet({
 								data={{ "data-things-row-open": row.thing }}
 								Icon={ChevronRightIcon}
 								label={t("open")}
-								onChoose={() => host.openTarget({ kind: "thing", workspace, thing: row.thing })}
+								// In the view its row's facts pick, named by the address: one wave, no `Locate` first.
+								onChoose={() => openThing(workspace, row.thing, row)}
 								plain
 							/>
 						) : null}

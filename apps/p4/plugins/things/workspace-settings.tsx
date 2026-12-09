@@ -72,6 +72,7 @@ import { headingOf, InterfaceHeadings, WorkspacePages } from "./thing-page.ts";
 import { ThingRowSheet } from "./thing-row-sheet.tsx";
 import styles from "./thing-settings.module.css";
 import { PlaceName } from "./thing-title.tsx";
+import { useOpenThing } from "./use-view-order.ts";
 
 /** Workspace `workspace`'s Settings face (see the file's head). */
 export function WorkspaceSettings({
@@ -271,7 +272,7 @@ function KindGroups({
 	const { t } = useMessages(page);
 	const names = useNames();
 	const icon = useKindIcon();
-	const host = useViewHost();
+	const openThing = useOpenThing();
 	const sheet = useSheet();
 	const groupOf = useGroupOf(kinds);
 	// The thing whose row's sheet is open.
@@ -290,8 +291,7 @@ function KindGroups({
 	const ordered = [...groups.values()].sort(
 		(a, b) => ranked(a.group) - ranked(b.group) || a.group.title.localeCompare(b.group.title),
 	);
-	const open = (row: ManagedRow) =>
-		tap === "open" ? host.openTarget({ kind: "thing", workspace, thing: row.thing }) : setChosen(row);
+	const open = (row: ManagedRow) => (tap === "open" ? openThing(workspace, row.thing, row) : setChosen(row));
 	// With `tap: "open"`, a thing's sheet is its ⋯'s.
 	const more = (row: ManagedRow, name: string): More | undefined =>
 		tap === "open"
