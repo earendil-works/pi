@@ -23,17 +23,17 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.type("[data-things-add-query]", "anthropic");
 				await w.shows(`[data-things-make="${KIND}"]`);
 				await w.page.browser.click(`[data-things-make="${KIND}"]`);
-				// OAuth first: its question, then the provider's address in a new tab.
+				// OAuth first: its question, then the provider's address in a new tab (the step's press opens it, the page
+				// stays: `window.open` recorded here instead of a tab).
 				await w.shows(`[data-providers-sign-in="${KIND}"] [data-providers-option="copy_code"]`);
 				await w.page.browser.click(`[data-providers-option="copy_code"]`);
 				await w.shows("[data-providers-open]");
 				const at = await w.page.browser.evaluate("location.href");
-				assert.deepEqual(
-					await w.page.browser.evaluate(
-						`(() => { const a = document.querySelector("[data-providers-open]"); return [a.target, a.rel]; })()`,
-					),
-					["_blank", "noopener"],
+				await w.page.browser.evaluate(
+					`window.opened = []; window.open = (...args) => { window.opened.push(args.slice(1)); return null; }`,
 				);
+				await w.page.browser.click("[data-providers-open]");
+				assert.deepEqual(await w.page.browser.evaluate("window.opened"), [["_blank", "noopener"]]);
 				// The API key instead: the attempt replaced, the key masked until shown.
 				await w.page.browser.click(`[data-providers-method-item="api_key"]`);
 				await w.shows(`[data-providers-prompt="secret"]`);
