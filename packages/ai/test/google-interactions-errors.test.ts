@@ -130,7 +130,7 @@ describe("classifyGoogleInteractionsError", () => {
 				.message,
 		).toBe("403 Request had insufficient authentication scopes. Run /login to sign in again.");
 		expect(classify(403, errorInfo("SERVICE_DISABLED")).message).toBe(
-			"403 Permission denied. The Google AI Ultra plan is currently unavailable in pi.",
+			"403 Permission denied. The Google AI Ultra plan is currently unavailable in Pi.",
 		);
 		expect(classify(403, JSON.stringify({ error: { message: "Permission denied." } })).message).toBe(
 			"403 Permission denied. Your Google account does not have an eligible Google AI Ultra plan. Upgrade at https://ai.dev/ultra, or use a Gemini API key.",

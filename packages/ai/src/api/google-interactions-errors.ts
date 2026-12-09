@@ -121,7 +121,7 @@ function hintFor(status: number, error: ErrorBody, modelId: string): string | un
 		status === 403 &&
 		(error.reason === "SERVICE_DISABLED" || /oauth client is not authorized/i.test(error.message))
 	) {
-		return "The Google AI Ultra plan is currently unavailable in pi.";
+		return "The Google AI Ultra plan is currently unavailable in Pi.";
 	}
 	if (status === 402 || status === 403) {
 		return `Your Google account does not have an eligible Google AI Ultra plan. Upgrade at ${UPGRADE_URL}, or use a Gemini API key.`;
