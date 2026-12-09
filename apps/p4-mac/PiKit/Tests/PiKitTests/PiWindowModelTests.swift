@@ -53,7 +53,7 @@ import Testing
 import WebKit
 @testable import PiKit
 
-@Suite(.serialized) @MainActor struct PiWindowModelTests {
+@Suite(.serialized, .timeLimit(.minutes(1))) @MainActor struct PiWindowModelTests {
 	/// A model for `pi`, given to `body` with what holds it (`Held`; another window's model of the same Pi too). Their
 	/// runs and windows end with `body`, also after a failure (Astra, review round 18): its loads stopped first (a held
 	/// or slow load would keep the store in use past its removal: Astra, review round 21), every run cancelled and

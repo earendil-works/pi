@@ -363,16 +363,15 @@ final class TestPi: @unchecked Sendable {
 	}
 
 	/// Removes the app's persistent data store for this Pi, waiting while WebKit still holds it ("in use", also "by
-	/// network process": it releases a page's store asynchronously), up to 10 s (5 s ran out under load, with the
-	/// checks running beside the tests, round 20).
+	/// network process": it releases a page's store asynchronously). No deadline of its own: the suite's `.timeLimit`
+	/// bounds it, as it bounds `until`.
 	@MainActor
 	func removeStore() async throws {
 		let id = piDataStoreID(for: piDataDirectory(dataDirectory))
-		let deadline = ContinuousClock.now + .seconds(10)
 		while true {
 			do {
 				return try await WKWebsiteDataStore.remove(forIdentifier: id)
-			} catch let error as NSError where error.domain == "WKWebSiteDataStore" && error.code == 1 && ContinuousClock.now < deadline {
+			} catch let error as NSError where error.domain == "WKWebSiteDataStore" && error.code == 1 {
 				try await Task.sleep(for: .milliseconds(50))
 			}
 		}

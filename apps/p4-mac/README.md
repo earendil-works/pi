@@ -62,6 +62,8 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the Windows app fol
 - A stand-in Pi (`TestPi.swift`, `scripts/stand-in-pi.mjs`) acts as a Pi from outside: it answers the command channel
   and serves the host bridge's shared stand-in page.
 - Measured values are never hardcoded: the bar's height is read from the window.
+- Waits have no deadline of their own (`until`, `Until.swift`): Swift Testing's `.timeLimit(.minutes(1))` on the suites
+  that wait bounds each test and cancels it, which records what it still waited for (owner, 2026-12-09).
 - Every rule is mutation-checked: undo it, and a test must fail (`apps/p4/docs/testing.md`, rule 12).
 
 ## Measure

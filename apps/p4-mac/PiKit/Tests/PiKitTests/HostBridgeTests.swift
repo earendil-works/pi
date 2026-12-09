@@ -12,7 +12,7 @@ import Testing
 import WebKit
 @testable import PiKit
 
-@Suite struct HostBridgeTests {
+@Suite(.timeLimit(.minutes(1))) struct HostBridgeTests {
 	let pi = Origin(URL(string: "http://127.0.0.1:8789")!)
 
 	/// Whether a main frame of `scheme`, `host` and `port` (as WebKit gives them) is on the origin of `url`.
