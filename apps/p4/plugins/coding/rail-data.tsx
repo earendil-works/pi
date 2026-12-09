@@ -74,6 +74,11 @@ export function useRail(): RailModel {
 	return useContext(RailContext)!;
 }
 
+/** The rail's root where the app's frame provides the rail; `undefined` outside the app (a view drawn alone). */
+export function useRailRoot(): WorkspaceId | undefined {
+	return useContext(RailContext)?.root;
+}
+
 /** Holds the rail's data for the app rooted at `root` and provides its model to `children` (see the file's head). */
 export function RailProvider({
 	root,
