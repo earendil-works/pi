@@ -3899,8 +3899,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   in place, and its stored area is dropped. The transcript and the composer are the `Transcript` and `SessionComposer` tokens: a plugin
   replaces either everywhere (the coding app, the session's own view, a hosted view) with `componentOf(Transcript,
   TerseTranscript, { replaces: true })`; with a preference of its own, it contributes a watchable holding that entry
-  only while on. **Things · N** (ERNDL-1314) counts the things living in the session, its own agent thing left out
-  (none: no button), and lists them as the session's Settings face's Here does (`HereRows`: by kind, a kind with more
+  only while on. **Things · N** (ERNDL-1314) counts the things living in the session but its fixed parts, of any kind
+  (its own agent thing among them; none: no button), and lists them as the session's Settings face's Here does (`HereRows`: by kind, a kind with more
   than one a row "<Kind> N" with its sheet), a popover on a desktop and a sheet on a phone; a row's tap opens the thing
   in the session's area (`useSessionSide().open(thing)`, focused), its ⋯ the row's one sheet (`HereRows`' `tap:
   "open"`): the rows open through a `ViewHostProvider` of its own.

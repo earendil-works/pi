@@ -1,22 +1,25 @@
 // The agents' `open` on a session's page (ERNDL-1314), on the coding world at the phone's width (400 px) and a
 // desktop's (1300 px): a script calling `open` for the reader (written as Durable writes it, step by step, by
 // `test/plugins/transcript-answer`) shows its card as a row of its own after the script's, while it runs and once it
-// settled ("Plan · shown to Anna", Open), at the same row; a guest of the session, not let in on a notebook made in another session, sees "Showed something ·
-// Not available" and no Open. Things · N in the session's header counts the session's things (not its agent) and lists
-// them as Settings' Here does, a popover on a desktop and a sheet on a phone. Shots of each, looked at.
-
+// settled ("Plan · shown to Anna", Open), at the same row; a guest of the session, not let in on a notebook made in
+// another session, sees "Showed something · Not available" and no Open. Things · N in the session's header counts the
+// session's things but its fixed parts (its agent thing; `session-things-rows.test.ts` for another kind's) and lists
+// them as Settings' Here does, a popover on a desktop and a sheet on a phone; Settings' Here, its own path, lists a
+// place's fixed part of another kind (a crew's badge, `test/plugins/fixed-probe`). Shots of each, looked at.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	type InputAuthor,
+	type KindName,
 	NotesKind,
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
+import { pathTo } from "../../things/test/test-app-page.ts";
 import { BY, type CodingWorld, codingWorld } from "./world.ts";
 
 /** Writes a script's `open` call into the session's conversation. */
@@ -98,6 +101,27 @@ for (const { name, viewport } of LOOKS) {
 					"Showed something · Not available",
 				);
 				assert.equal(await browser.evaluate(`document.querySelector("[data-things-shown-open]") === null`), true);
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it("lists a place's fixed part of another kind in Settings' Here (Things · N leaves fixed parts out)", async () => {
+			const w = await codingWorld(viewport, "light", "owner", ["test/plugins/fixed-probe"]);
+			try {
+				const { browser } = w.page;
+				// A crew starts with its fixed badge (`test/plugins/fixed-probe`).
+				const crew = await w.store((store, ctx) =>
+					store.makeWorkspace(
+						{ kind: "p4-test-fixed-probe.crew" as KindName, workspace: w.pi, name: "Crew", input: {}, by: BY },
+						ctx,
+					),
+				);
+				await w.page.open(pathTo([w.pi, crew], "/-/~settings?app=p4.coding.app"));
+				await browser.wait(
+					`[...document.querySelectorAll("[data-things-here] [data-things-row]")].some((row) => row.textContent.includes("Badge"))`,
+				);
 				assert.deepEqual(browser.errors, []);
 			} finally {
 				await w.close();
