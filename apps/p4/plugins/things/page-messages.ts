@@ -126,7 +126,6 @@ export const page = thingsPlugin.messages(
 			inviteLinkOpen: "Invite link",
 			roleOf: (name: string) => `Role of ${name}`,
 			useInherited: (role: string, from: string) => `Use inherited (${role} ${from})`,
-			why: "Why?",
 			whyLine: (role: string, where: string, by: string) => `${role}, set ${where} by ${by}`,
 			whyLinkLine: (role: string, where: string, maker: string) =>
 				`${role}, set ${where} through an invite link from ${maker}`,

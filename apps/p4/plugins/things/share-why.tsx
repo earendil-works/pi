@@ -2,48 +2,17 @@
 // words: "Participant, set at Webshop by Badlogic", "Admin, set here by the system, as its maker", "Viewer, set here
 // through an invite link from Ann"; where a thing from above caps that rung here, "Editor, set at Team by Ann, limited to
 // Participant here". Who set it is named under the hidden-names rule (`ShareBy`): an agent the reader may not name is "an
-// agent", someone since removed "someone removed". A disclosure: the line shows once asked.
+// agent", someone since removed "someone removed". The party's sheet shows the line (`share-rows.tsx`).
 
-import { Button, Text } from "@earendil-works/elanor-react";
+import { Text } from "@earendil-works/elanor-react";
 import type { RoleValue, ShareRow, ShareSetter, WorkspaceId } from "@earendil-works/p4/v1";
-import { useMessages, useMessageText, useNarrowViewport, useWatch } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { useMessages, useMessageText, useWatch } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { roleText } from "./share.ts";
 import { useThingHold } from "./thing-page.ts";
 import { Workspace } from "./workspace.ts";
-
-/** `row`'s Why? button and, once pressed, its line; `onThing`: the list is a thing's (a row here sits on it). */
-export function Why({
-	row,
-	roles,
-	onThing,
-}: {
-	readonly row: ShareRow;
-	readonly roles: readonly RoleValue[];
-	readonly onThing: boolean;
-}) {
-	const { t } = useMessages(page);
-	const narrow = useNarrowViewport();
-	const [shown, setShown] = useState(false);
-	return (
-		<>
-			<Button
-				aria-expanded={shown}
-				className={narrow ? styles.touch : undefined}
-				data-things-why={row.partyKey}
-				density={narrow ? undefined : "compact"}
-				hierarchy="tertiary"
-				onClick={() => setShown(!shown)}
-			>
-				{t("why")}
-			</Button>
-			{shown ? <WhyLine onThing={onThing} roles={roles} row={row} /> : null}
-		</>
-	);
-}
 
 /** The words of `row`'s Why? (see the file's head). */
 export function WhyLine({
