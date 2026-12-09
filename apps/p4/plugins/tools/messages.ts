@@ -10,6 +10,8 @@ export const messages = toolsPlugin.messages({
 		// The plugin's title (its `pluginTitle`: the Plugins page, the add sheet's rows).
 		plugin: "Coding tools",
 		kindTitle: "Coding tools",
+		// What hiding the coding tools from above means at a place (`thingPage`'s `hiddenLine`).
+		hiddenLine: "Hidden here: agents here and below get no coding tools.",
 		tickRead: "See which tools are on",
 		tickUse: "Use the tools switched on",
 		tickEdit: "Switch tools on and off",

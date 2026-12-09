@@ -432,7 +432,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 		/**
 		 * Shows or hides a thing from above in live workspace `workspace` (target §8); `shown` left out removes the switch
 		 * (the default decides). Checked at the write's turn: Hide there for `caller`, then the thing coming down from
-		 * above (`fromAboveOnly`, for any other), never hiding one of an `override` kind (`overrideNotHidden`).
+		 * above (`fromAboveOnly`, for any other). One of an `override` kind hidden hides every one of its kind from above
+		 * there but one shown there by its own switch (target §8).
 		 */
 		setSwitch: method(obj({ workspace: WorkspaceId, item: Item, shown: opt(bool()), caller: opt(Caller) })),
 		/** Sets whether things from above show in live `workspace` by default; Hide there for `caller`. */

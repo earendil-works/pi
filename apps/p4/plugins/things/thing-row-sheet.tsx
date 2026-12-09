@@ -4,9 +4,10 @@
 // - A thing living here: Open, Rename (its name in place, Rename's tick), Move… and Delete (Move's tick, behind a
 //   question); a fixed thing (This device, the vault) no Move or Delete, its line saying why.
 // - A thing from above: Open, Override here (an override kind: the add sheet on its form, starting from this one),
-//   Hide here (Hide's tick: hidden here and below; it stays where it lives).
+//   Hide here (Hide's tick: hidden here and below; it stays where it lives; for an override kind none of the kind
+//   from above applies here and below, its note in the kind's words: `thingPage`'s `hiddenLine`).
 
-import { type ManagedRow, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import { type KindName, type ManagedRow, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	AddThing,
@@ -34,7 +35,7 @@ import { ErrorLine } from "./error-line.tsx";
 import { ThingKindsView } from "./kinds-view.ts";
 import { page } from "./page-messages.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
-import { WorkspacePages } from "./thing-page.ts";
+import { ThingPages, WorkspacePages } from "./thing-page.ts";
 
 /** `row`'s sheet at `workspace`, `from` the name of the place it comes from (or lives in). */
 export function ThingRowSheet({
@@ -65,6 +66,7 @@ export function ThingRowSheet({
 	const here = row.from === null;
 	const override = !here && kinds?.[row.kind]?.override === true;
 	const fixedLine = useFixedLine(workspace);
+	const hiddenLine = useHiddenLine(row.kind);
 	const note = here
 		? row.fixed
 			? fixedLine
@@ -73,7 +75,9 @@ export function ThingRowSheet({
 				: t("deleteNote")
 		: hide === undefined
 			? undefined
-			: t("hideNote", from);
+			: override
+				? hiddenLine
+				: t("hideNote", from);
 	return (
 		<RowSheet
 			data={{ "data-things-thing-sheet": row.thing }}
@@ -198,6 +202,14 @@ export function ThingRowSheet({
 			)}
 		</RowSheet>
 	);
+}
+
+/** What hiding one of override kind `kind` from above means here: its kind's words (`hiddenLine`), else the generic. */
+function useHiddenLine(kind: KindName): string {
+	const { t } = useMessages(page);
+	const text = useMessageText();
+	const line = useRegistry(ThingPages)?.get(kind)?.value.hiddenLine;
+	return line === undefined ? t("hiddenOverride") : text(line);
 }
 
 /** Why a fixed thing has no Move or Delete: its workspace kind's words (`fixedLine`), else the things layer's. */

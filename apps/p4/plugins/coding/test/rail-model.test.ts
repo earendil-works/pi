@@ -5,7 +5,8 @@
 // links there with its icon, the rows below it too, a nested place opening with the coding app again links back, a view
 // Opens with and an unregistered app give the coding app, the walk stops at the rail's root; picked from the switcher
 // (`?pick=`), every row stays in the coding app, linked at once, no level read; the icon read as the link is), the menu
-// table row by row (each item offered and not by its tick, Hide never on a shown override thing, Show on a hidden one,
+// table row by row (each item offered and not by its tick, Hide on every thing from above, override kinds' too, Show on
+// a hidden one,
 // nothing on an inert row, the root's own items, the plugins' items by order and `appliesTo`), `newIn` and
 // `settingsOf`, and its caches letting go of what the frame lets go of (GC).
 
@@ -405,16 +406,6 @@ describe("the rail model's menus", () => {
 		]);
 	});
 
-	// Opus, 4b round 1: with the kinds view not held (things off), every kind read as not override and Hide came.
-	it("a thing from above waits for the kinds before it offers Hide; a hidden one doesn't", () => {
-		const fixture = railFixtures.things();
-		const model = railModelOf({ ...fixture.inputs, isOverride: () => undefined });
-		const things = model.level(RAIL.project)!.things;
-		if (things?.kind !== "ready") assert.fail("things not ready");
-		assert.equal(menuOf(model, things.above[0]!), "loading");
-		assert.notEqual(menuOf(model, things.hidden[0]!), "loading");
-	});
-
 	// Opus and Astra, 4b round 1: a row the tree doesn't hold reads the ticks the menu holds for it.
 	it("a thing row of a level only the menu holds has its items", () => {
 		const fixture = railFixtures.things();
@@ -429,7 +420,7 @@ describe("the rail model's menus", () => {
 		assert.ok(menuOf(held, row).includes("p4.coding.rename"));
 	});
 
-	it("things: Rename, Share, Move, Remove living here; Hide from above, never on a shown override thing; Show on a hidden one", () => {
+	it("things: Rename, Share, Move, Remove living here; Hide from above, an override kind's too; Show on a hidden one", () => {
 		const model = modelOf("things");
 		const things = model.level(RAIL.project)!.things;
 		if (things?.kind !== "ready") assert.fail("things not ready");
@@ -459,7 +450,13 @@ describe("the rail model's menus", () => {
 			"p4.coding.copy-link",
 			"p4.coding.hide",
 		]);
-		assert.deepEqual(menuOf(model, tools!), ["p4.coding.open", "p4.coding.settings", "p4.coding.copy-link"]);
+		// An override kind's (coding tools): Hide too, which hides its kind from above here.
+		assert.deepEqual(menuOf(model, tools!), [
+			"p4.coding.open",
+			"p4.coding.settings",
+			"p4.coding.copy-link",
+			"p4.coding.hide",
+		]);
 		const show = model.menu(hidden!);
 		assert.equal(show.kind === "ready" && show.items.find((item) => item.id === "p4.coding.hide")?.title.key, "show");
 	});

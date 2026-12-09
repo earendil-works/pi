@@ -320,14 +320,16 @@ describe("removing, hiding, renaming", () => {
 		assert.deepEqual([line?.name, line?.showsThings], ["Team B", false]);
 	});
 
-	// Hiding (things-decisions 228): an override thing from above is never hidden by itself (that would bring back the
-	// one above), but in a quiet place one may be shown again (among the shown ones the nearest applies).
-	it("refuses hiding an override thing from above, and allows showing one", async () => {
+	// Hiding (things-decisions 235, superseding 228's refusal): an override thing from above may be hidden (its kind from
+	// above then applies nowhere here and below), and shown again; in a quiet place one may be shown (the nearest shown
+	// applies).
+	it("hides an override thing from above and shows it again", async () => {
 		const team = await plain(pi, "Team");
 		const ada = await person("Ada", team);
 		const defaults = await board(pi, "Pi's Defaults", Defaults.name);
 		await holding(ada.principal, team, async (ref, ctx) => {
-			await refused(ref.hideThing!({ thing: defaults, shown: false }, ctx), "invalid", "overrideNotHidden");
+			await ref.hideThing!({ thing: defaults, shown: false }, ctx);
+			await ref.hideThing!({ thing: defaults, shown: true }, ctx);
 			await ref.setShowsThings!({ shown: false }, ctx);
 			await ref.hideThing!({ thing: defaults, shown: true }, ctx);
 		});

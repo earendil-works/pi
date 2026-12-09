@@ -40,6 +40,7 @@ import {
 	type Answer,
 	accessHere,
 	GONE,
+	type KindsLookup,
 	type ThingHere,
 	thingAnswerOf,
 	ticksOfRole,
@@ -730,30 +731,34 @@ export class AccessRules implements Asks {
 }
 
 /**
- * What workspace `id` has available, computed from its entries and its parent's result (`accessOf`); `undefined` when
- * it does not exist. The one computation the World memoizes and a check runs anew.
+ * What workspace `id` has available, computed from its entries, its parent's result (`accessOf`) and which kinds
+ * override (`kinds`); `undefined` when it does not exist. The one computation the World memoizes and a check runs anew.
  */
 export function computeAccess(
 	reads: Reads,
 	id: WorkspaceId,
 	accessOf: (workspace: WorkspaceId) => WorkspaceAccess,
+	kinds: Pick<KindsLookup, "overrides">,
 ): { readonly access: WorkspaceAccess; readonly parent: WorkspaceId } | undefined {
 	const entries = entriesOf(reads, id);
 	if (entries === undefined) return undefined;
 	const above = entries.parent === NO_PARENT ? ABOVE_THE_ROOT : accessOf(entries.parent);
-	return { access: accessHere(above, entries), parent: entries.parent };
+	return { access: accessHere(above, entries, kinds), parent: entries.parent };
 }
 
 /**
  * A step check's `accessOf` over `reads`: each workspace on the paths it asks about computed once, kept for that one
  * check (a workspace that does not exist, or whose line above is cut, has nothing).
  */
-export function stepAccess(reads: Reads): (workspace: WorkspaceId) => WorkspaceAccess {
+export function stepAccess(
+	reads: Reads,
+	kinds: Pick<KindsLookup, "overrides">,
+): (workspace: WorkspaceId) => WorkspaceAccess {
 	const known = new Map<WorkspaceId, WorkspaceAccess>();
 	const accessOf = (id: WorkspaceId): WorkspaceAccess => {
 		const kept = known.get(id);
 		if (kept !== undefined) return kept;
-		const access = computeAccess(reads, id, accessOf)?.access ?? GONE;
+		const access = computeAccess(reads, id, accessOf, kinds)?.access ?? GONE;
 		known.set(id, access);
 		return access;
 	};

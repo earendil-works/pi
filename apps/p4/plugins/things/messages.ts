@@ -35,7 +35,6 @@ export const messages = thingsPlugin.messages({
 		ownersOnly: "Only an owner can do this.",
 		ownerNotRemoved: "Owners can't be removed or signed out here.",
 		fromAboveOnly: "Only what comes down from above can be hidden or shown here.",
-		overrideNotHidden: "This can't be hidden: make your own here instead (Override here).",
 		// Target §11: a session whose agents hold a role outside it stays Private until those rows are gone.
 		staysPrivate: "This stays Private while its agents have a role outside it.",
 		ownerRow: "The owner's role in Pi comes with being an owner: it can't be changed here.",

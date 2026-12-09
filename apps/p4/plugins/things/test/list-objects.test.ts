@@ -244,18 +244,20 @@ describe("hidden things and the management listing", () => {
 		assert.deepEqual(await listings(dan.principal, team), { managed: [[open, true]], things: [open] });
 	});
 
-	it("gives a Hide holder a bare row of a thing from above, never of an override kind's", async () => {
+	it("gives a Hide holder a bare row of a thing from above, an override kind's too", async () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team);
 		const dan = await person("Dan", team, "participant");
-		// Kinds no person is let in on (ticks for agents only); the kit an override kind. A thing from above lets an
-		// Editor below in at Participant (rule (c)), so a person-facing kind would let both in.
+		// Kinds no person is let in on (ticks for agents only); the kit an override kind, which Hide hides with its kind
+		// from above (things-decisions 235). A thing from above lets an Editor below in at Participant (rule (c)), so a
+		// person-facing kind would let both in.
 		const tools = await board(pi, "tools", Tools.name);
 		const kit = await board(pi, "kit", Kit.name);
-		assert.deepEqual(await listings(ann.principal, team), { managed: [[tools, false]], things: [] });
+		const both = { managed: [[kit, false] as const, [tools, false] as const], things: [] };
+		assert.deepEqual(await listings(ann.principal, team), both);
 		// Hidden here: still Ann's to show again (her bare row, hidden), nobody else's.
 		await store.setSwitch({ workspace: team, item: { kind: "thing", thing: tools }, shown: false }, context);
-		assert.deepEqual(await listings(ann.principal, team), { managed: [[tools, false]], things: [] });
+		assert.deepEqual(await listings(ann.principal, team), both);
 		assert.deepEqual(await listings(dan.principal, team), { managed: [], things: [] });
 		// The kit's Share holder (the owner: Admin where it lives) has its bare row, below too.
 		const owner = await store.machineOwner({}, context);

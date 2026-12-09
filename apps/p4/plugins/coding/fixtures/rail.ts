@@ -378,7 +378,6 @@ function fixture(state: State): RailFixture {
 		actions: state.actions ?? [],
 		iconOf: () => Stub,
 		apps: FIXTURE_APPS,
-		isOverride: (kind) => kind === KINDS.defaults || kind === KINDS.tools,
 		thingName: (_kind, name) => name,
 		switches: state.switches ?? { showThings: false },
 		levels,

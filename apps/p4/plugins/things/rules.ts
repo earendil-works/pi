@@ -1,5 +1,6 @@
 // The rules of access, without any state (target §8, §11; ERNDL-1503): what things a workspace has available (living
-// there, or coming down from above unless hidden there: its switch, else its default), and what a caller's role on one
+// there, or coming down from above unless hidden there: its switch, else its default; one of an `override` kind
+// hidden there hides that kind from above, things-decisions 235), and what a caller's role on one
 // of them gives (the kind's rung table: `rung-table.ts`). Who has which role is `role-at.ts`'s (who wins over the walk)
 // and `thing-rung.ts`'s (a thing from above); the World (`world.ts`) and a write's check (`access-rules.ts`) compute
 // with these and nothing else. Whom something is available to is a role, never a list of parties: what a workspace
@@ -69,19 +70,50 @@ export const GONE: WorkspaceAccess = { things: new Map(), own: undefined };
 
 /**
  * What a workspace has available (target §8, "Things come down"): from above, what is shown here (the switch for it,
- * else the default); then the things living here. A map from above is shared, so it is copied, never changed.
+ * else the default); then the things living here. One of an `override` kind hidden here makes the place quiet for
+ * that kind: every one of it from above is hidden here as in a quiet place, but one shown here by its own switch
+ * (none falling back to one further up). A map from above is shared, so it is copied, never changed.
  */
-export function accessHere(above: WorkspaceAccess, own: WorkspaceEntries): WorkspaceAccess {
+export function accessHere(
+	above: WorkspaceAccess,
+	own: WorkspaceEntries,
+	kinds: Pick<KindsLookup, "overrides">,
+): WorkspaceAccess {
 	if (above === GONE) return GONE;
 	if (own.showsThings && own.things.size === 0 && own.switches.size === 0) {
 		return { things: above.things, own: own.workspace };
 	}
+	const quiet = quietKinds(above, own, kinds);
 	const here = new Map<ThingId, ThingHere>();
 	for (const [thing, given] of above.things) {
-		if (own.switches.get(thingItemKey(thing)) ?? own.showsThings) here.set(thing, given);
+		const shownByDefault = own.showsThings && !quiet?.has(given.kind);
+		if (own.switches.get(thingItemKey(thing)) ?? shownByDefault) here.set(thing, given);
 	}
 	for (const [thing, kind] of own.things) here.set(thing, { kind, at: own.workspace });
 	return { things: here, own: own.workspace };
+}
+
+/**
+ * The `override` kinds quiet at a workspace: those of the things from above its switches hide (`undefined`: no switch
+ * hides anything). Read only where a switch hides something: one more pass over what comes down, a keyed read each.
+ */
+function quietKinds(
+	above: WorkspaceAccess,
+	own: WorkspaceEntries,
+	kinds: Pick<KindsLookup, "overrides">,
+): ReadonlySet<KindName> | undefined {
+	if (!hidesAny(own.switches)) return undefined;
+	const quiet = new Set<KindName>();
+	for (const [thing, given] of above.things) {
+		if (own.switches.get(thingItemKey(thing)) === false && kinds.overrides(given.kind)) quiet.add(given.kind);
+	}
+	return quiet;
+}
+
+/** Whether any of a workspace's switches hides its thing. */
+function hidesAny(switches: ReadonlyMap<ItemKey, boolean>): boolean {
+	for (const shown of switches.values()) if (!shown) return true;
+	return false;
 }
 
 /**

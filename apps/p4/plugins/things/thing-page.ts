@@ -102,6 +102,12 @@ export type ThingPageParts<K extends AnyKind, Rs extends readonly unknown[] = re
 	/** A one-line status under the thing's name on its Settings face ("Signed in", "Last backup 5 min ago"). */
 	readonly Status?: ComponentType<ThingSettingsProps<K>>;
 	readonly Make?: ComponentType<MakeProps<InputOf<K>>>;
+	/**
+	 * An `override` kind's words for what hiding one from above means at a place: none of the kind from above applies
+	 * there and below (target §8, Hide), shown as the note of a from-above row's sheet ("Hidden here: agents here and
+	 * below get no coding tools."); the things layer's generic line when left out.
+	 */
+	readonly hiddenLine?: MessageData;
 };
 
 /** A kind's view ids as its declaration typed them (any ids for a kind typed loosely, as `AnyKind`). */
@@ -134,6 +140,7 @@ export type ThingPage = {
 	readonly Settings?: ComponentType<SettingsPartTarget>;
 	readonly Status?: ComponentType<SettingsPartTarget>;
 	readonly Make?: ComponentType<MakeProps<unknown>>;
+	readonly hiddenLine?: MessageData;
 };
 
 /** Every kind's page entry, by kind name (the first by plugin name wins a kind; a second is reported). */
@@ -165,7 +172,7 @@ export function thingPage<K extends AnyKind, const Rs extends readonly unknown[]
 		]);
 		return;
 	}
-	const { title, Icon, Settings, Status, Make } = parts;
+	const { title, Icon, Settings, Status, Make, hiddenLine } = parts;
 	// The tuple type is the declaration's ids, one view each.
 	const views = parts.views as readonly ThingView<K>[];
 	checkViews(Kind.name, "thingPage", Kind.info.views, views);
@@ -185,6 +192,7 @@ export function thingPage<K extends AnyKind, const Rs extends readonly unknown[]
 		...(Status === undefined ? {} : { Status: holdingSettings(Kind, Status) }),
 		// The page hands a kind's make step only input of the kind's own schema.
 		...(Make === undefined ? {} : { Make: Make as ComponentType<MakeProps<unknown>> }),
+		...(hiddenLine === undefined ? {} : { hiddenLine }),
 	};
 	collect(self, ThingPages, [entry]);
 }

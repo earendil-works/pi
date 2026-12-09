@@ -178,8 +178,9 @@ export const Workspace = thingsPlugin.remote("workspace", {
 		/** Sets the view `thing`, living here, opens with ("Opens with"); `null` clears it. */
 		setView: method(obj({ thing: ThingId, view: union([str<ViewId>({ max: 256 }), nul()]) })),
 		/**
-		 * Hides or shows one thing from above here (and below), never a thing living here; hiding (`shown: false`) a
-		 * thing of an `override` kind is refused (it would bring back the one above); showing one is allowed.
+		 * Hides or shows one thing from above here (and below), never a thing living here; hiding (`shown: false`) one of
+		 * an `override` kind hides every one of its kind from above here, but one shown here by its own switch (none
+		 * falls back to one further up).
 		 */
 		hideThing: method(obj({ thing: ThingId, shown: bool() })),
 		/**

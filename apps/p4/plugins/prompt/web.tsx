@@ -26,6 +26,7 @@ export default defineFacet((_host, self) => {
 		views: [],
 		Make: AgentsFilesMake,
 		Settings: AgentsFilesSettings,
+		hiddenLine: messages.message("agentsFilesHidden"),
 	});
 	self.contribute(Translations, messages.translations);
 });

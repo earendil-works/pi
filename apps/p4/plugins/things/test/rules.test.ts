@@ -1,6 +1,6 @@
 // The pure rules of what a workspace has and what a role gives (`rules.ts`; target §8, §11): `accessHere` (from above
-// what is shown here, by its switch else the place's default, `showsThings`; then the things living here; a gone place
-// has nothing), and `ticksOfRole` (a role's ticks from a kind's rung table per audience, plugin roles adding theirs;
+// what is shown here, by its switch else the place's default, `showsThings`; one of an override kind hidden makes the
+// place quiet for its kind, but one shown by its own switch; then the things living here; a gone place has nothing), and `ticksOfRole` (a role's ticks from a kind's rung table per audience, plugin roles adding theirs;
 // none for `none`).
 
 import assert from "node:assert/strict";
@@ -24,6 +24,10 @@ const P = ids.workspace("p");
 const S = ids.workspace("s");
 const NOTE = ids.kind("test.note");
 const DEFAULTS = ids.kind("test.defaults");
+const TOOLS = ids.kind("test.tools");
+
+/** Which kinds override: Defaults and tools (a nearer one replaces those above), the note adds up. */
+const KINDS = { overrides: (kind: ReturnType<typeof ids.kind>) => kind === DEFAULTS || kind === TOOLS };
 
 /** What P has: a note and Defaults living there. */
 const ABOVE: WorkspaceAccess = {
@@ -57,24 +61,76 @@ const listed = (access: WorkspaceAccess) => [...access.things].map(([thing, { at
 
 describe("accessHere", () => {
 	it("shares what comes down when nothing here changes it (no copy)", () => {
-		const here = accessHere(ABOVE, entries(true));
+		const here = accessHere(ABOVE, entries(true), KINDS);
 		assert.equal(here.things, ABOVE.things);
 		assert.equal(here.own, S);
 	});
 
 	it("shows from above by the switch, else the default: a quiet place has nothing from above, override kinds' too", () => {
-		assert.deepEqual(listed(accessHere(ABOVE, entries(false))), []);
-		assert.deepEqual(listed(accessHere(ABOVE, entries(false, { d: true }))), ["d@p"], "shown again by its switch");
-		assert.deepEqual(listed(accessHere(ABOVE, entries(true, { n: false }))), ["d@p"], "hidden by its switch");
+		assert.deepEqual(listed(accessHere(ABOVE, entries(false), KINDS)), []);
+		assert.deepEqual(
+			listed(accessHere(ABOVE, entries(false, { d: true }), KINDS)),
+			["d@p"],
+			"shown again by its switch",
+		);
+		assert.deepEqual(listed(accessHere(ABOVE, entries(true, { n: false }), KINDS)), ["d@p"], "hidden by its switch");
+	});
+
+	// Mario, 2026-12-08: an override kind's one from above hidden here means none of the kind applies here, no fallback.
+	it("hides every one of an override kind from above where one of it is hidden, but one shown by its own switch", () => {
+		const above: WorkspaceAccess = {
+			things: new Map<ReturnType<typeof ids.thing>, ThingHere>([
+				...ABOVE.things,
+				[ids.thing("pd"), { kind: DEFAULTS, at: ids.workspace("pi") }],
+				[ids.thing("n2"), { kind: NOTE, at: ids.workspace("pi") }],
+				[ids.thing("t"), { kind: TOOLS, at: P }],
+			]),
+			own: P,
+		};
+		assert.deepEqual(
+			listed(accessHere(above, entries(true, { d: false }), KINDS)),
+			["n2@pi", "n@p", "t@p"],
+			"no fallback",
+		);
+		assert.deepEqual(
+			listed(accessHere(above, entries(true, { pd: false }), KINDS)),
+			["n2@pi", "n@p", "t@p"],
+			"nor nearer",
+		);
+		assert.deepEqual(
+			listed(accessHere(above, entries(true, { d: false, pd: true }), KINDS)),
+			["n2@pi", "n@p", "pd@pi", "t@p"],
+			"one shown by its own switch applies",
+		);
+		assert.deepEqual(
+			listed(accessHere(above, entries(true, { n: false, pd: true }), KINDS)),
+			["d@p", "n2@pi", "pd@pi", "t@p"],
+			"a shown one quiets nothing",
+		);
+		assert.deepEqual(
+			listed(accessHere(above, entries(true, { n: false }), KINDS)),
+			["d@p", "n2@pi", "pd@pi", "t@p"],
+			"an additive kind: only the one hidden",
+		);
+		assert.deepEqual(
+			listed(accessHere(above, entries(true, { d: false }, { own: DEFAULTS }), KINDS)),
+			["n2@pi", "n@p", "own@s", "t@p"],
+			"the one here still applies",
+		);
+		assert.deepEqual(
+			listed(accessHere(above, entries(true, { gone: false }), KINDS)),
+			["d@p", "n2@pi", "n@p", "pd@pi", "t@p"],
+			"a switch naming nothing from above quiets nothing",
+		);
 	});
 
 	it("adds what lives here, at its place here", () => {
-		assert.deepEqual(listed(accessHere(ABOVE, entries(false, {}, { own: DEFAULTS }))), ["own@s"]);
-		assert.deepEqual(listed(accessHere(ABOVE, entries(true, {}, { own: NOTE }))), ["d@p", "n@p", "own@s"]);
+		assert.deepEqual(listed(accessHere(ABOVE, entries(false, {}, { own: DEFAULTS }), KINDS)), ["own@s"]);
+		assert.deepEqual(listed(accessHere(ABOVE, entries(true, {}, { own: NOTE }), KINDS)), ["d@p", "n@p", "own@s"]);
 	});
 
 	it("gives a place below a gone one nothing", () => {
-		assert.equal(accessHere(GONE, entries(true, {}, { own: NOTE })), GONE);
+		assert.equal(accessHere(GONE, entries(true, {}, { own: NOTE }), KINDS), GONE);
 	});
 });
 

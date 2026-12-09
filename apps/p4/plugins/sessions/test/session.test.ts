@@ -1,6 +1,7 @@
 // The session workspace kind (target §9; ERNDL-1250 test 10): a session made through `makeWorkspace` comes with its
 // agent thing, fixed, in its own commit, with what `making` resolved as A's input, and lists it marked fixed; a field
-// the form left out comes from the nearest session defaults (read as the server), an explicit `null` stays; a model the
+// the form left out comes from the nearest session defaults (read as the server; hidden from above at its place, the
+// first defaults: none from above applies there, things-decisions 235), an explicit `null` stays; a model the
 // new session's agents aren't offered refuses the make, and the agent thing's `making` is undone (its `deleted` ran);
 // an unshared session is Private from its make's one commit, its maker (Admin) and its own agents (Editor) in it from
 // then, people from above never shown it; where it starts follows R41's five rows (the machine rule judged in the
@@ -166,7 +167,7 @@ describe("making a session", () => {
 		assert.equal((await rowOf(none))?.model, null);
 	});
 
-	it("takes the nearest defaults from the things list: a nearer one wins; hidden where made, the one above", async () => {
+	it("takes the nearest defaults from the things list: a nearer one wins; a quiet place shows one again; hidden, none", async () => {
 		const ann = await s.n.person("Ann");
 		const provider = ids.thing(
 			await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context),
@@ -183,18 +184,26 @@ describe("making a session", () => {
 			);
 		const project = await plain(s.n.pi, "Project");
 		const defaults = { model: near, location: null, shared: true, opensWith: null };
-		await s.n.things.make(
+		const projects = await s.n.things.make(
 			{ kind: SessionDefaultsKind.name, workspace: project, name: "Defaults", input: { defaults }, by: BY },
 			context,
 		);
 		assert.deepEqual((await rowOf(await s.session("Near", {}, project)))?.model, near);
 		const below = await plain(project, "Below");
-		// A quiet place hides it with everything from above (one override thing is never hidden by itself); Pi's shown
-		// there again (with the provider its model is of) is the nearest shown, which applies (target §8).
+		// A quiet place hides it with everything from above; Pi's shown there again (with the provider its model is of) is
+		// the nearest shown, which applies (target §8).
 		await s.n.things.setDefaults({ workspace: below, showsThings: false }, context);
 		for (const thing of [pis, provider])
 			await s.n.things.setSwitch({ workspace: below, item: { kind: "thing", thing }, shown: true }, context);
 		assert.deepEqual((await rowOf(await s.session("Hidden", {}, below)))?.model, far);
+		// The project's hidden at a place below it (things-decisions 235): none from above applies there, Pi's neither:
+		// the first defaults (no model).
+		const plainer = await plain(project, "Plainer");
+		await s.n.things.setSwitch(
+			{ workspace: plainer, item: { kind: "thing", thing: projects }, shown: false },
+			context,
+		);
+		assert.equal((await rowOf(await s.session("No defaults", {}, plainer)))?.model, FIRST_DEFAULTS.model);
 	});
 
 	it("refuses a model the new session's agents aren't offered there, its agent thing's making undone", async () => {

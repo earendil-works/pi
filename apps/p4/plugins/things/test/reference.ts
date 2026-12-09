@@ -335,17 +335,33 @@ function roleAtPlace(all: Everything, caller: Caller, workspace: string): Held {
 
 /**
  * Where `thing` lives and whether it comes down to `workspace`: its place on `workspace`'s way, and not hidden at a
- * place below it on the way (a switch there, else that place's `showsThings`).
+ * place below it on the way (a switch there, else that place's `showsThings`, and for an `override` kind not quiet
+ * there: no switch there hiding one of its kind that comes down to that place's parent).
  */
-function placeOf(all: Everything, workspace: string, thing: string): { at: string; kind: string } | undefined {
+function placeOf(
+	all: Everything,
+	kinds: KindTicks,
+	workspace: string,
+	thing: string,
+): { at: string; kind: string } | undefined {
 	const way = wayUp(all, workspace);
 	const link = all.places.find((l) => l.thing === thing);
 	if (way === undefined || link === undefined) return undefined;
 	const index = way.findIndex((w) => w.id === link.workspace);
 	if (index === -1) return undefined;
-	for (const below of way.slice(0, index)) {
+	const override = kinds.get(link.kind)?.override === true;
+	for (const [i, below] of way.slice(0, index).entries()) {
 		const shown = all.switches.find((s) => s.workspace === below.id && s.thing === thing)?.shown;
-		if (!(shown ?? below.showsThings)) return undefined;
+		const quiet =
+			override &&
+			all.switches.some(
+				(s) =>
+					s.workspace === below.id &&
+					!s.shown &&
+					all.places.find((l) => l.thing === s.thing)?.kind === link.kind &&
+					placeOf(all, kinds, way[i + 1]!.id, s.thing) !== undefined,
+			);
+		if (!(shown ?? (below.showsThings && !quiet))) return undefined;
 	}
 	return { at: link.workspace, kind: link.kind };
 }
@@ -364,7 +380,7 @@ export function answerFrom(
 	thing: string,
 	caller: Caller,
 ): Answer {
-	const place = placeOf(all, workspace, thing);
+	const place = placeOf(all, kinds, workspace, thing);
 	if (place === undefined) return undefined;
 	const held = thingHeld(all, partiesOf(all, caller), workspace, thing, place.at);
 	const ticks = ticksFor(kinds, place.kind, held.role, caller.kind === "person" ? "people" : "agents", held.extras);
@@ -510,9 +526,14 @@ function ticksOn(
 }
 
 /** Where `thing` comes down to the workspace above `workspace` from (its place), when it does; none at the root. */
-function fromAbove(all: Everything, workspace: string, thing: string): { at: string; kind: string } | undefined {
+function fromAbove(
+	all: Everything,
+	kinds: KindTicks,
+	workspace: string,
+	thing: string,
+): { at: string; kind: string } | undefined {
 	const parent = all.workspaces.find((w) => w.id === workspace)?.parent;
-	return parent === undefined || parent === "" ? undefined : placeOf(all, parent, thing);
+	return parent === undefined || parent === "" ? undefined : placeOf(all, kinds, parent, thing);
 }
 
 /**
@@ -531,7 +552,7 @@ export type ListRow = {
  * `ThingsList` (target §14): for a caller present at `workspace`, every thing available there they are let in on, and,
  * for a Hide holder there, every thing hidden there (from above, not available here) they would be let in on shown.
  * `managed`: also a bare row of each thing (available, or hidden for a Hide holder) of a kind with a tick at all they
- * have an action on there: Move (it lives here, not fixed), Hide (from above; never hiding one of an `override` kind),
+ * have an action on there: Move (it lives here, not fixed), Hide (from above, hiding a shown one or showing a hidden one),
  * Share (Share there, Admin on it seen from there, not hidden).
  */
 export function thingsListFrom(
@@ -545,8 +566,8 @@ export function thingsListFrom(
 	const own = workspaceTicks(all, kinds, caller, workspace);
 	const rows: ListRow[] = [];
 	for (const { thing, kind } of all.places) {
-		const available = placeOf(all, workspace, thing);
-		const given = available ?? (own.includes("hide") ? fromAbove(all, workspace, thing) : undefined);
+		const available = placeOf(all, kinds, workspace, thing);
+		const given = available ?? (own.includes("hide") ? fromAbove(all, kinds, workspace, thing) : undefined);
 		if (given === undefined) continue;
 		const hidden = available === undefined;
 		const from = given.at === workspace ? null : given.at;
@@ -558,7 +579,7 @@ export function thingsListFrom(
 		if (!managed || (kinds.get(kind)?.ticks.size ?? 0) === 0) continue;
 		const fixed = all.things.find((t) => t.thing === thing)?.fixed === true;
 		const move = given.at === workspace && !fixed && own.includes("move");
-		const hide = given.at !== workspace && own.includes("hide") && (hidden || kinds.get(kind)?.override !== true);
+		const hide = given.at !== workspace && own.includes("hide");
 		const held = thingHeld(all, partiesOf(all, caller), workspace, thing, given.at);
 		const share = !move && !hide && !hidden && own.includes("share") && held.role === "admin";
 		if (move || hide || share) rows.push({ thing, from, hidden, letIn: false, ticks: [] });
@@ -607,7 +628,7 @@ export function shareListFrom(
 ): ShareRowSeen[] {
 	if (roleAtFrom(all, caller, workspace) === "none") return [];
 	const way = wayUp(all, workspace)!;
-	const place = thing === "" ? undefined : placeOf(all, workspace, thing);
+	const place = thing === "" ? undefined : placeOf(all, kinds, workspace, thing);
 	if (thing !== "") {
 		if (place === undefined) return [];
 		const letIn = ticksOn(all, kinds, caller, workspace, thing, place.at).length > 0;
@@ -656,7 +677,7 @@ export function locateFrom(
 	thing: string,
 ): string {
 	if (roleAtFrom(all, caller, workspace) === "none") {
-		const place = placeOf(all, workspace, thing);
+		const place = placeOf(all, kinds, workspace, thing);
 		if (place === undefined || place.at !== workspace) return "denied";
 		return ticksOn(all, kinds, caller, workspace, thing, place.at).length > 0 ? "here let in" : "denied";
 	}
@@ -700,7 +721,7 @@ export function linksFrom(all: Everything, kinds: KindTicks, workspace: string, 
 	if (!workspaceTicks(all, kinds, caller, workspace).includes("share")) return [];
 	return all.invites
 		.filter((i) => i.workspace === workspace && i.expiresAt > now && (i.uses === "unlimited" || i.used < i.uses))
-		.filter((i) => i.target === "" || placeOf(all, workspace, i.target) !== undefined)
+		.filter((i) => i.target === "" || placeOf(all, kinds, workspace, i.target) !== undefined)
 		.map((i) => i.invite)
 		.sort();
 }
