@@ -23,7 +23,6 @@ import {
 	type Host,
 	type HostError,
 	keyedEntries,
-	localeChoiceFacet,
 	type PluginFailure,
 	type RegistryTable,
 	type RegistryValue,
@@ -96,6 +95,7 @@ import { WEB_ENTRY } from "./install.ts";
 import { A_DAY, INSTALLABLE_CSP, INSTALLABLE_HEAD, installableFiles } from "./installable.ts";
 import { SignInLinks } from "./links.ts";
 import { type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
+import { personalLocaleFacet } from "./locale-choice.ts";
 import { ObservedPlugins } from "./observed-plugins.ts";
 import { PluginFailures } from "./plugin-failures.ts";
 import { RouteRecovery } from "./route-recovery.ts";
@@ -414,9 +414,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		const core = [
 			{ name: "chord.http", facet: http.facet },
 			{ name: "chord.web", facet: web.facet },
-			// Every page holds the caller's language choice (`LocaleChoice`) on the server: Chord's `startPage` follows it
-			// for the page's language. Without this facet each page load leaves a hold nobody serves (`unbound_long`).
-			{ name: "chord.locale.choice", facet: localeChoiceFacet<P4Principal>() },
+			// Chord's startPage follows LocaleChoice; p4 serves it from the person's preference.
+			{ name: "chord.locale.choice", facet: personalLocaleFacet },
 			{ name: "pi.page", facet: pageFacet(await pageAssets()) },
 			{ name: "pi.server", facet: serverCoreFacet(runtime) },
 			{ name: "pi.signed-in", facet: SIGNED_IN },

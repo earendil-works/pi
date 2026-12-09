@@ -9,7 +9,9 @@
 // use it: an edit of any of them then answers "restart needed", as every base file's does. ERNDL-1391 moves
 // `checkValue` into `/v1` (`check-value.ts`), so every base reads it. ERNDL-1276 adds the sessions plugin's page
 // contract (`SessionMark`'s token) and a session row's status (`markOf`, `status.ts`) to `/v1/web`, so the page's base
-// reads them. What else the bases read (Chord's, Durable's, pi-ai's sources) is outside p4 and not listed.
+// reads them. The server's language follower also reads the internal preference contract and Chrome's language
+// declaration, so that the kit's LocaleChoice and /me use the same stored value. What else the bases read
+// (Chord's, Durable's, pi-ai's sources) is outside p4 and not listed.
 
 import assert from "node:assert/strict";
 import { relative } from "node:path";
@@ -266,7 +268,10 @@ describe("the bases", () => {
 			ownFiles(inputs),
 			[
 				...SHARED,
+				"plugins/chrome/plugin.ts",
+				"plugins/chrome/language-preference.ts",
 				"plugins/environments/contract.server.ts",
+				"plugins/preferences/contract.ts",
 				"plugins/preferences/contract.server.ts",
 				"plugins/preferences/plugin.ts",
 				"plugins/providers/contract.server.ts",
@@ -301,6 +306,7 @@ describe("the bases", () => {
 				"src/install.ts",
 				"src/installable.ts",
 				"src/links.ts",
+				"src/locale-choice.ts",
 				"src/local-socket.ts",
 				"src/failure-lines.ts",
 				"src/followed-value.ts",

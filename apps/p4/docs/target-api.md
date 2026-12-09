@@ -3656,8 +3656,8 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
 
 ## 16. Preferences
 
-The preferences plugin owns the shared infrastructure; Chrome's theme is the first integration (ERNDL-1283).
-Language, Start in, Home app, the coding sidebar, remembered workspace views and native host appearance remain planned.
+The preferences plugin owns the shared infrastructure; Chrome's theme and language use it.
+Start in, Home app, the coding sidebar, remembered workspace views and native host appearance remain planned.
 
 Preferences are per person and key, not things. A plugin declares one in shared code and registers it on the server:
 
@@ -3693,7 +3693,17 @@ function ThemePicker() {
   optional.
 - **Theme:** System (the default) follows the device; Light and Dark override it throughout the signed-in web page.
   Changes follow the person live across sign-ins and survive a reload.
-- **Further examples (planned):** language, Start in, the coding sidebar's arrangement (`pi.coding.sidebar`: order,
+- **Language:** Browser language (`null`, the default), or a language tag from the page's `Translations` registry.
+  The server base always serves `LocaleChoice` (the kit's page holds it even without Chrome) through the preferences
+  plugin's `MyPreferences`. It reads Chrome's `language-preference.ts` declaration; that file is a base input, unlike
+  the theme declaration. Both the kit's contract and `/me` read and write `pi.chrome.language` in the same store.
+  The former `chord.locale.picks` document has no built-in editor and is not migrated; any picks made by other
+  plugins through that contract before the change start from the new preference's default.
+  Chord resolves the saved choice, the browser's languages, then English. A saved language whose catalog is
+  unavailable is retained so it can take effect when the plugin returns. All signed-in pages of the person update
+  live; the signed-out base page still uses English. The German catalogs and their completeness check remain
+  planned ([ERNDL-1658](https://linear.app/earendil/issue/ERNDL-1658/pi-in-other-languages-a-language-preference-and-a-translation-plugin)).
+- **Further examples (planned):** Start in, the coding sidebar's arrangement (`pi.coding.sidebar`: order,
   collapsed groups, time windows; section 20; fixed defaults until step 5; its pins are the coding app's mark
   `pi.coding.pinned`, not a preference: section 20), `views` (per workspace, the view id the person
   chose: the order's "remembered choice" step, section 21; gone workspaces' entries dropped; and the home view the

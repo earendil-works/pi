@@ -1,7 +1,7 @@
 // The chrome plugin's web facet: the page's root (`PageRoot`, the frame), the components it offers (the app switcher,
 // the app tiles, the top bar's slot, the account's way in from an app's own phone bar, the person for an app placing
 // the account itself, the Plugins page), Pi's This Pi
-// → Plugins row (`PiSettings`), its texts, the person's Theme (a preference and its editor on `/me`), and the page's
+// → Plugins row (`PiSettings`), its texts, the person's Theme and Language editors on `/me`, and the page's
 // holds it brings: `Me`, Pi, the owner's `pi.control.plugins` (the Plugins chip) and the appearance, held from the
 // page's start for its life.
 
@@ -24,6 +24,8 @@ import { AppTilesPart } from "./app-tiles.tsx";
 import { ChromeMenuPart } from "./chrome-menu.tsx";
 import { Account, AppSwitcher, AppTiles, ChromeMenu, PersonInitial, PluginsPage, TopBarSlot } from "./contract.web.ts";
 import { Frame } from "./frame.tsx";
+import { LanguagePicker } from "./language.tsx";
+import { Language } from "./language-preference.ts";
 import { messages } from "./messages.ts";
 import { PersonInitialPart } from "./person-initial.tsx";
 import { chromePlugin } from "./plugin.ts";
@@ -52,6 +54,7 @@ export default defineFacet((_host, self) => {
 	pageHold(self, OwnerPluginsHold);
 	pageHold(self, AppearanceHold);
 	preferenceView(self, { preference: Theme, title: messages.message("theme"), View: ThemePicker });
+	preferenceView(self, { preference: Language, title: messages.message("language"), View: LanguagePicker });
 });
 
 /** Who the person is, held for the page's life (the account menu, the owner's chip, every `useMe`). */

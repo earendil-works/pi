@@ -7,6 +7,22 @@ import { type Mutation, mutate } from "./mutate.ts";
 /** The mutations, one per rule the design names. */
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "the language follower reads the person's saved preference",
+		file: "src/locale-choice.ts",
+		find: "return current.value as string | null;",
+		replace: "return Language.default;",
+		tests: ["test/locale-choice.test.ts"],
+		fails: "the follower reads the saved preference",
+	},
+	{
+		rule: "the language contract writes the same personal preference",
+		file: "src/locale-choice.ts",
+		find: "choose: (value, ctx) => mine.set({ version: Language.version, value }, ctx),",
+		replace: "choose: async () => null,",
+		tests: ["test/locale-choice.test.ts"],
+		fails: "choose writes the personal preference",
+	},
+	{
 		rule: "ERNDL-1331: the agent's session is its workspace's id, so the holding holds what it is given there",
 		file: "src/api/v1/test-harness.ts",
 		find: "const session = sessionOf(workspace);",
