@@ -1,6 +1,6 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the providers plugin's rules (the model picker's
 // included; its page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), the harness's interface-wide parts and
-// readiness, and the things layer's `model` requirement. Run by hand (through `heavy.sh
+// readiness, the things layer's `model` requirement, and the mentions of models and thinking levels (ERNDL-1612). Run by hand (through `heavy.sh
 // test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/providers/test/mutations.ts [--rule=<rule>...]
 
@@ -9,6 +9,65 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 const P = "plugins/providers";
 
 const MUTATIONS: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1612: models are listed only for a match of 50 or more",
+		file: `${P}/model-mention-web.ts`,
+		find: "if (score < MATCH_MIN) continue;",
+		replace: "if (score <= 0) continue;",
+		tests: [`${P}/test/model-mention-web.test.ts`],
+		fails: "letters merely in order are left out",
+	},
+	{
+		rule: "ERNDL-1612: thinking levels keep Durable's order among equal matches",
+		file: `${P}/model-mention-web.ts`,
+		find: "score: score - at / 100 }",
+		replace: "score }",
+		tests: [`${P}/test/model-mention-web.test.ts`],
+		fails: "equal matches in Durable's order",
+	},
+	{
+		rule: "ERNDL-1612: a model the session's providers don't offer is unavailable",
+		file: `${P}/model-expansion.ts`,
+		find: "if (error instanceof PluginError && error.code === NOT_OFFERED) return undefined;",
+		replace:
+			'if (error instanceof PluginError && error.code === NOT_OFFERED) return { model: { name: "" }, listed: models };',
+		tests: [`${P}/test/model-expansion.test.ts`],
+		fails: "a model not offered is unavailable",
+	},
+	{
+		rule: "ERNDL-1612: a model's offer is asked once the session's list is complete",
+		file: `${P}/model-expansion.ts`,
+		find: "await until(models.complete, (complete) => complete, waiting);",
+		replace: "",
+		tests: [`${P}/test/model-expansion.test.ts`],
+		fails: "an offered model is readable",
+	},
+	{
+		rule: "ERNDL-1612: a Use taken back while a model's block is made leaves it unavailable",
+		file: `${P}/model-expansion.ts`,
+		find: 'if (!found.listed.providers.value.includes(subject.provider)) return { kind: "unavailable" };',
+		replace: "",
+		tests: [`${P}/test/model-expansion.test.ts`],
+		fails: "no id goes out once the Use is gone",
+	},
+	{
+		rule: "ERNDL-1612: a model's block cuts its names",
+		file: `${P}/model-expansion.ts`,
+		find: "return name.length > NAME_MAX ?",
+		// The cut kept as it is, only never taken.
+		replace: "return false ?",
+		tests: [`${P}/test/model-expansion.test.ts`],
+		fails: "each name cut to 200",
+	},
+	{
+		rule: "ERNDL-1612: the composer's check of a model takes at most CHECK_MS",
+		file: `${P}/model-expansion.ts`,
+		find: "resolve(UNAVAILABLE);\n\t\t\t\tcancel();",
+		replace: "",
+		tests: [`${P}/test/model-expansion.test.ts`],
+		// The check never ends: the case times out.
+		fails: "✖ is marked unreadable by the composer's check after 5 seconds of",
+	},
 	{
 		rule: "an attempt of another flow makes nothing",
 		file: `${P}/model-provider.ts`,

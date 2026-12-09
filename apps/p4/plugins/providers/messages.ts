@@ -1,6 +1,6 @@
 // The providers plugin's texts people see (decision 65): the interface's ticks' labels, the add dialog's heading, the
-// sign-in form's, the Settings part's and the model picker's texts, and the refusals a person can cause. Imported by
-// the contract, the server's objects and every facet that renders.
+// sign-in form's, the Settings part's and the model picker's texts, the model mentions' groups and descriptions, and
+// the refusals a person can cause. Imported by the contract, the server's objects and every facet that renders.
 
 import { providersPlugin } from "./plugin.ts";
 
@@ -55,6 +55,11 @@ export const messages = providersPlugin.messages({
 		thinkingLevel: "Thinking level",
 		pickedModel: (name: string, provider: string) => `Model: ${name} (${provider})`,
 		pickedLevel: (level: string) => `Thinking level: ${level}`,
+		// The model choice's mention types: their groups in the `@` suggestions, and what a chip is to a screen reader.
+		modelsTitle: "Models",
+		modelMention: "model",
+		thinkingTitle: "Thinking levels",
+		thinkingMention: "thinking level",
 		// Refusals a person can cause.
 		noAttempt: "That sign-in is not yours, was used, or ran out. Sign in again.",
 		otherFlow: "That sign-in was for another provider.",

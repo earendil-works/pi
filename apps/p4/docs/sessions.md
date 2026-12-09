@@ -69,7 +69,10 @@ Every explicit choice goes through A: `setModel` / `moveLocation` with `conversa
 the session's providers offer, a conversation of the session, the machine rule for a move. On the worker the sessions
 plugin publishes the choices as `SessionSettings` and the harness writes them into each conversation's Durable agent
 (`configure`, applied from the next request). A model is written only once the providers offer it. A submit configures
-nothing; it waits until the current choices are applied.
+nothing; it waits until the current choices are applied. The agents switch their own conversation's model or thinking
+level with `pi__sessions__agent__set_model` (`tools.ts`), which writes the whole choice through `setModel`, the part
+left out as the conversation runs now (a model choice is one value: of two changes at once the last wins); its `model`
+takes what a model mention (`pi.providers.model`) carries.
 
 ### Reaching the worker
 

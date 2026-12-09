@@ -4,18 +4,28 @@
 // there with the given fields replacing them (a field left out keeps the value inherited there, not the first one);
 // read and edit by id, an edit refused below Admin with its fix; two edits of one script at once both hold (each
 // changes only its fields, in the store's commit). Sessions: a make refused where the agents have no role, made where
-// they may, its own agents Editor of it and the maker Admin, `shared: false` making it Private.
+// they may, its own agents Editor of it and the maker Admin, `shared: false` making it Private. The agent's model:
+// `set_model` writes the calling conversation's choice on the server's agent thing, a thinking level alone keeping the
+// model it runs on now and a model (by a model mention's ids) keeping its thinking level; a call naming nothing, and a
+// model the session's providers don't offer, are refused; so is a call once the agents lost Configure (the reference
+// decides at the call), and one sets again once it is back. On stand-ins: a subagent's call writes its own
+// conversation's choice, the part left out as that conversation runs now; two calls at once each write the whole
+// choice (the last commit wins); a thinking level alone with no model yet is refused, writing nothing.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
+	type Host,
+	MAIN_CONVERSATION,
+	type P4Principal,
 	type Party,
 	Plain,
 	type Reference,
 	SessionDefaultsKind,
 	type SessionId,
 	sessionOf,
+	until,
 	type ViewId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -28,14 +38,24 @@ import {
 	testHarness,
 	testServer,
 } from "@earendil-works/p4/v1/testing";
-import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import {
+	fauxAssistantMessage,
+	fauxText,
+	fauxToolCall,
+	type SessionObjects,
+	withChordHost,
+} from "@earendil-works/p4/v1/worker";
+import { within } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import type { Role } from "../../things/rungs.ts";
 import { FIRST_DEFAULTS, type SessionDefaults } from "../contract.ts";
+import { AgentStore } from "../store.ts";
+import { AGENT_THING_TOOLS } from "../tools.ts";
 
 let t: TestServer;
 let h: TestHarness;
 let store: Reference<typeof ThingsStore>;
+let agentStore: Reference<typeof AgentStore>;
 let pi: WorkspaceId;
 let by: { readonly kind: "person"; readonly person: Awaited<ReturnType<typeof machineOwner>>["person"] };
 
@@ -44,6 +64,7 @@ before(async () => {
 	by = { kind: "person", person: (await machineOwner(t, context)).person };
 	h = await testHarness(t, { plugins: [] }, context);
 	store = await t.host.get(ThingsStore, {}, context);
+	agentStore = await t.host.get(AgentStore, {}, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 });
 
@@ -188,5 +209,143 @@ describe("the session make", () => {
 			],
 			["admin", "editor", true],
 		);
+	});
+});
+
+/** The calling conversation's own model choice as the server's agent thing has it, once it is `model`'s. */
+async function chosenOnServer(model: string): Promise<unknown> {
+	const objects = (await h.harness(context)).objects!;
+	const list = await until(
+		objects.agent.settings,
+		(settings) => settings.rows.some((row) => row.conversation === MAIN_CONVERSATION && row.model?.model === model),
+		within("the choice on the server", context),
+	);
+	return list.rows.find((row) => row.conversation === MAIN_CONVERSATION)?.model;
+}
+
+// The fixture's settings are fixed, so the conversation's Durable agent runs faux-1 at `off` in every case, whatever an
+// earlier case wrote on the server: each case asserts only what it wrote.
+describe("the agent's model", () => {
+	it("sets the calling conversation's thinking level, its model kept as it runs now", async () => {
+		const set = (await script(`return await tools.pi__sessions__agent__set_model({ thinking: "high" });`)) as {
+			provider: string;
+			model: string;
+			thinking: string;
+		};
+		assert.deepEqual([set.model, set.thinking], ["faux-1", "high"], "the model kept as the conversation runs on it");
+		assert.deepEqual(await chosenOnServer("faux-1"), set);
+	});
+
+	it("sets a model by the ids a model mention carries, the thinking level kept as it runs now", async () => {
+		const set = await script(`
+			// The provider the conversation runs on: the faux one's thing, as its choice names it.
+			const { provider } = await tools.pi__sessions__agent__set_model({ thinking: "off" });
+			return await tools.pi__sessions__agent__set_model({ model: { provider, model: "faux-thinking" } });
+		`);
+		assert.deepEqual(await chosenOnServer("faux-thinking"), set);
+		assert.equal((set as { thinking: string }).thinking, "off");
+	});
+
+	it("refuses a call naming nothing, and a model the session's providers don't offer", async () => {
+		assert.deepEqual(
+			await script("return await tools.pi__sessions__agent__set_model({});"),
+			{ error: "Error: sessions: set_model takes `model`, `thinking` or both" },
+			"a call naming nothing is refused",
+		);
+		const refused = (await script(`
+			const { provider } = await tools.pi__sessions__agent__set_model({ thinking: "off" });
+			return await tools.pi__sessions__agent__set_model({ model: { provider, model: "faux-missing" } });
+		`)) as { error: string };
+		assert.match(refused.error, /is not offered to session/);
+	});
+
+	it("refuses once the agents lose Configure on their agent thing, and sets again once it is back", async () => {
+		const agentThing = (await agentStore.agents.ofSession.page({ session: sessionOf(h.workspace) }, 1, context))
+			.items[0]!.agentThing;
+		const objects = (await h.harness(context)).objects!;
+		await store.setRole(
+			{ workspace: h.workspace, thing: agentThing, party: agents(), role: "participant", source: by, by },
+			context,
+		);
+		try {
+			await until(
+				objects.agent.state,
+				() => !objects.agent.granted.has("configure"),
+				within("Configure gone", context),
+			);
+			assert.deepEqual(
+				await script(`return await tools.pi__sessions__agent__set_model({ thinking: "low" });`),
+				{ error: "Error: sessions: you may not choose this session's models (ask a person for Configure)" },
+				"refused while Configure is gone",
+			);
+		} finally {
+			await store.unsetRole({ workspace: h.workspace, thing: agentThing, party: agents() }, context);
+		}
+		await until(objects.agent.state, () => objects.agent.granted.has("configure"), within("Configure back", context));
+		const set = (await script(`return await tools.pi__sessions__agent__set_model({ thinking: "low" });`)) as {
+			thinking: string;
+		};
+		assert.equal(set.thinking, "low");
+	});
+});
+
+/**
+ * `set_model` on stand-ins: the agent thing as held (live, Configure granted, its `setModel` recorded) and a call from
+ * conversation `conversationId` whose agent runs `agent` now. Only what the tool reads of them is given.
+ */
+function stubbedSetModel(conversationId: number, agent: { model?: object; thinkingLevel: string }) {
+	const written: unknown[] = [];
+	const ref = {
+		state: { value: { kind: "live" } },
+		granted: new Set(["read", "configure"]),
+		setModel: async (args: unknown) => {
+			written.push(args);
+			return null;
+		},
+	};
+	const objects = { here: undefined, agent: ref, given: undefined } as unknown as SessionObjects;
+	const tool = AGENT_THING_TOOLS.tools(objects).find(({ name }) => name === "set-model")!;
+	const api = { conversationId, agent: async () => agent };
+	const host = { root: (fn: (scope: unknown) => Promise<unknown>) => fn({}) } as unknown as Host<P4Principal>;
+	const run = (args: object) => tool.execute(args as never, api as never, withChordHost(host, context));
+	return { written, run };
+}
+
+describe("the agent's model in another conversation", () => {
+	it("writes the calling conversation's choice, the part left out as that conversation runs now", async () => {
+		const runs = { model: { provider: "p1", modelId: "m1" }, thinkingLevel: "medium" };
+		const thinking = stubbedSetModel(3, runs);
+		await thinking.run({ thinking: "high" });
+		const model = stubbedSetModel(3, runs);
+		await model.run({ model: { provider: "p2", model: "m2" } });
+		assert.deepEqual(
+			[...thinking.written, ...model.written],
+			[
+				{ conversation: "3", model: { provider: "p1", model: "m1", thinking: "high" } },
+				{ conversation: "3", model: { provider: "p2", model: "m2", thinking: "medium" } },
+			],
+			"the subagent's own choice, kept parts from its agent",
+		);
+	});
+
+	it("writes the whole choice at each of two calls at once, the other's part as the conversation runs now", async () => {
+		const runs = { model: { provider: "p1", modelId: "m1" }, thinkingLevel: "medium" };
+		const both = stubbedSetModel(1, runs);
+		await Promise.all([both.run({ thinking: "high" }), both.run({ model: { provider: "p2", model: "m2" } })]);
+		// Neither merges the other's part: the last commit decides (a model choice is one value).
+		assert.deepEqual(
+			both.written,
+			[
+				{ conversation: "1", model: { provider: "p1", model: "m1", thinking: "high" } },
+				{ conversation: "1", model: { provider: "p2", model: "m2", thinking: "medium" } },
+			],
+			"each call wrote the whole choice",
+		);
+	});
+
+	it("refuses a thinking level alone for a conversation with no model yet, writing nothing", async () => {
+		const none = stubbedSetModel(3, { thinkingLevel: "off" });
+		await assert.rejects(none.run({ thinking: "high" }), /this conversation has no model yet: give `model`/);
+		assert.deepEqual(none.written, []);
 	});
 });

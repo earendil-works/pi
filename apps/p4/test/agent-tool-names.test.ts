@@ -68,6 +68,7 @@ const INVENTORY = [
 	"pi__notes__notes__read",
 	"pi__notes__notes__remove",
 	"pi__providers__model_provider__models",
+	"pi__sessions__agent__set_model",
 	"pi__sessions__defaults__edit",
 	"pi__sessions__defaults__make",
 	"pi__sessions__defaults__read",

@@ -1075,6 +1075,23 @@ places the expansions after the said text; pages draw chips from the data, never
   WebP by its bytes, whatever its name, at most 20 MB) one image block the harness fits, a text file its start within
   the budget saying where it stopped and to read on with `read`, a binary file its size (the opened file's), a path not
   found `failed`.
+- **Models and thinking levels** (the providers plugin's `model` and `thinking` types, `pi.providers.model` and
+  `pi.providers.thinking`): a model by its model provider (the thing's id) and its id there, and a thinking level, so a
+  message names a model choice ("switch to @Claude Opus 4.5 with @thinking high") and the agent reads the ids a
+  `ModelChoice` takes. The models' source lists those the session's agents may use (`SessionModels`' rows, on a
+  new-session screen `NewSessionModels`', held once per page with the composer's model picker, and only while a query
+  can list), matched by the model's name, its id, or its provider's name with its name, labelled by the model's name
+  with its provider's name as the hint; the levels' source lists Durable's levels, labelled `thinking <level>` (the
+  same in every language: the label is what the message says). Both list only what a typed query matches by a word, a
+  prefix or a substring (`rankLabel` 50 or more), never for a bare `@` nor for letters merely in order, so they never
+  bury people, things and files; cmd+K opens neither, and their chips are the generic ones. On the worker a model is
+  readable while the session's model providers offer it to the agents (`SessionModels.definition`, held for the call as
+  the session's worker, asked once its list is complete; the composer's check of one takes at most 5 s, then marks it
+  unreadable; a Use taken back while the block is made leaves it unavailable): `<mention n
+  type="pi.providers.model" provider model name providerName label/>`, each name cut to 200 characters, no content; else
+  unavailable. A level is always readable (the harness clamps it to the model):
+  `<mention n type="pi.providers.thinking" level label/>`. A mention switches nothing: the agent's own
+  `pi__sessions__agent__set_model` does, when asked (section 9, "Models and locations: one writer").
 - **What a send carries:** `Send.parts`, words and `MentionPart`s (`{ kind: "mention", type, subject, label }`); the
   said text is the words with each mention as `@<label>` (what Copy gives and a page without the type shows).
   `AgentConversation.submit` builds it, asks `Expansion` (only when there are mentions), then `SessionHarness.submit`.
@@ -2182,6 +2199,15 @@ What the session does with it:
   follows its owner again); without, the session's default for new top-level conversations. A new top-level
   conversation is made with the default as it is then, so a changed default reaches the conversations made after it
   (and a main conversation that has no model yet), never one that has a model; nothing is resolved at a submit.
+- **The agents switch their own model** with `pi__sessions__agent__set_model({ model?, thinking? })` (the sessions
+  plugin's tool on A, behind code mode): it writes the calling conversation's whole choice through `setModel`, the part
+  left out taken from the conversation's agent as it runs now (Durable's `agent()`, which follows A's row once the
+  worker applied it). A model choice is one value (plugins.md §2's exception): the composer's picker writes it whole
+  too, from A's row and its pick in flight; of two changes at once the last commit wins, so the tool asks for both parts
+  in one call. `model` takes a model mention's `provider` and `model`, `thinking` a level. It answers the choice as
+  written, which applies once the worker takes it, usually from the next request. A call naming neither is refused; a
+  model the providers don't offer is refused by `setModel`'s check; Configure is checked at the call. No transcript
+  entry is written: each answer records the model that gave it.
 - **Spawn with an explicit model** creates the conversation, reports its id, and commits `A.setModel` for it before its
   first message is dispatched. A refused or interrupted setup refuses the whole spawn, so a subagent never starts on
   the inherited model.
