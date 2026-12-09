@@ -36,7 +36,7 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type ComponentType, type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { type Offer, offersOf, type ThingChoice } from "./add-offers.ts";
 import type { Added } from "./contract.web.ts";
 import { useDialog } from "./dialog.ts";
@@ -464,6 +464,14 @@ function MakeStep({
 	// A workspace kind whose make names it later (a session's first message): no name asked, the kind's title sent.
 	const namedLater = workspaces?.get(offer.kind)?.value.namedLater === true;
 	const [name, setName] = useState(offer.title);
+	// Once the person edits the name, a form's proposals no longer replace it.
+	const [named, setNamed] = useState(false);
+	const suggestName = useCallback(
+		(proposed: string) => {
+			if (!named) setName(proposed === "" ? offer.title : proposed);
+		},
+		[named, offer.title],
+	);
 	const [state, setState] = useState<MakeState<unknown>>(WAITING);
 	const blocked = make === undefined || action.pending || madeAlready;
 	const run = (input: unknown, starters: readonly StarterThing[] | undefined) =>
@@ -512,7 +520,13 @@ function MakeStep({
 							{offer.title}
 						</Heading>
 					) : (
-						<NameInPlace onChange={setName} value={name} />
+						<NameInPlace
+							onChange={(edited) => {
+								setNamed(true);
+								setName(edited);
+							}}
+							value={name}
+						/>
 					)}
 					<Text className={makeStyles.line}>
 						{name.trim() === offer.title ? t("inPlace", place) : t("kindIn", offer.title, place)}
@@ -525,6 +539,7 @@ function MakeStep({
 					kind={offer.kind}
 					onState={setState}
 					overrides={overrides}
+					suggestName={suggestName}
 					workspace={workspace}
 				/>
 			) : null}

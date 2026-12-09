@@ -330,6 +330,25 @@ describe.skipIf(sshd === undefined)("SSH bootstrap", () => {
 		}
 	}, 60_000);
 
+	it("runs over the application's master connection (controlPath), needing no credentials of its own", async () => {
+		const controlPath = join(root, "m.sock");
+		const master = spawn("ssh", ["-M", "-N", ...sshArguments({ ...target, controlPath })], { stdio: "ignore" });
+		try {
+			for (let attempt = 0; attempt < 200 && !existsSync(controlPath); attempt++) {
+				await new Promise((resolve) => setTimeout(resolve, 20));
+			}
+			// No key of its own: only the master's session can sign this connection in.
+			const muxed = { ...target, identityFile: join(root, "no-such-key"), controlPath };
+			const { connection } = await connectSsh({ ...muxed, binary: daemon });
+			connection.close();
+			master.kill();
+			await new Promise((resolve) => master.once("exit", resolve));
+			await expect(connectSsh({ ...muxed, binary: daemon })).rejects.toThrow();
+		} finally {
+			master.kill();
+		}
+	}, 60_000);
+
 	it("authenticates with the agent key the public identity file names (IdentityAgent)", async () => {
 		const socket = join(root, "agent.sock");
 		const agent = spawn("ssh-agent", ["-D", "-a", socket], { stdio: "ignore" });

@@ -2,14 +2,15 @@
 // previous), made for `p4` by the command `owner-link` over the data directory's socket (any process of the owner's OS
 // user may ask it: a stated non-goal). Its page posts the fragment's token; the route signs in the machine's
 // owner (read from the things store when the link is used) through `SignInFlow`, the identity (`owner`, the owner's
-// person) mapped to that person.
+// person) mapped to that person. A valid link always signs in, whoever the browser is; a refused one answers the name
+// of the person the browser is still signed in as (`linkRefused`), so its page offers Pi instead of a fresh link.
 
 import { contribute, type EpochMs, epochNow, epochPlus, type FacetHost, type P4Principal } from "@earendil-works/p4/v1";
 import { hashToken, matchesHash, newToken, ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ThingsStore } from "../things/contract.server.ts";
 import { browserLabel } from "./browser-label.ts";
 import { SIGN_IN_PREFIX, SignInFlow, SignInProviders } from "./contract.server.ts";
-import { linkAnswer, linkPage, linkStylesheet } from "./link-page.ts";
+import { linkAnswer, linkPage, linkRefused, linkStylesheet, signedInPerson } from "./link-page.ts";
 import { messages } from "./messages.ts";
 import { signInPlugin } from "./plugin.ts";
 
@@ -36,8 +37,8 @@ export function serveOwner(host: FacetHost<P4Principal>): void {
 				"POST /": async (request, ctx) => {
 					const body = (await request.json()) as { readonly token?: unknown } | null;
 					// A trust boundary: anyone may post here.
-					if (typeof body?.token !== "string" || !ownerLink.consume(body.token))
-						return { kind: "error", status: 403 };
+					if (typeof body?.token !== "string") return linkRefused(undefined);
+					if (!ownerLink.consume(body.token)) return linkRefused(await signedInPerson(ctx));
 					// The machine's owner as the things store has them now.
 					const owner = await (await ctx.get(ThingsStore, {})).machineOwner({}, ctx);
 					const flow = await ctx.get(SignInFlow, {});

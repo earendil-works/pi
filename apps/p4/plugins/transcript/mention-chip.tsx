@@ -1,8 +1,9 @@
 // A mention's chip, wherever one shows (target §18): the composer's prompt and a sent message's words. Its type's own
 // `Chip`, else the generic one (the type's icon and the label, the type's title in the tooltip). A mention whose type
 // this page doesn't have, or whose subject its type's schema refuses (a type changed since it was sent), shows as its
-// words, `@<label>`, and opens nothing. In a sent message a chip with somewhere to go is a button that opens it, named
-// by the said words, what it is and the warning. A mention the agent couldn't read (or, composing, can't) shows the
+// words, `@<label>`, and opens nothing. In a sent message a chip with somewhere to go (a target, or an entry of the
+// session view's side pane where the session shows with one) is a button that opens it, named by the said words, what
+// it is and the warning. A mention the agent couldn't read (or, composing, can't) shows the
 // warning look and says so. The chips of one list (a transcript, a composer) share one registry read and one tooltip
 // (`ChipsProvider`): a long transcript mounts no tooltip per chip. A chip's text, as copied and read aloud, is the
 // said text's `@<label>`.
@@ -23,6 +24,7 @@ import {
 	useMessages,
 	useMessageText,
 	useRegistry,
+	useSessionSide,
 	useViewHost,
 } from "@earendil-works/p4/v1/web";
 import { cloneElement, createContext, type ReactElement, type ReactNode, use, useMemo, useState } from "react";
@@ -82,6 +84,7 @@ function Known(
 	props: Omit<MentionChipViewProps, "subject"> & { readonly entry: MentionTypeEntry; readonly subject: JsonValue },
 ) {
 	const host = useViewHost();
+	const side = useSessionSide();
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const { entry, subject, label, where, place, outcome } = props;
@@ -89,7 +92,8 @@ function Known(
 	const chip: ChipProps<JsonValue> = { subject, label, where, place, outcome, WithTooltip };
 	const drawn = Own === undefined ? <GenericChip {...chip} entry={entry} /> : <Own {...chip} />;
 	const at = place === "transcript" ? entry.page.open?.(subject, where) : undefined;
-	if (at === undefined) return drawn;
+	// A side entry opens only where the session shows with a side pane.
+	if (at === undefined || (at.kind === "side" && side === undefined)) return drawn;
 	const what = text(entry.page.describe?.(subject) ?? entry.page.title);
 	const warning = notRead(outcome, place);
 	return (
@@ -99,7 +103,7 @@ function Known(
 			}
 			className={styles.open}
 			data-mention-open={entry.type.name}
-			onClick={() => host.openTarget(at.target, at.face)}
+			onClick={() => (at.kind === "target" ? host.openTarget(at.target, at.face) : side?.open(at.part, at.piece))}
 			type="button"
 		>
 			{drawn}

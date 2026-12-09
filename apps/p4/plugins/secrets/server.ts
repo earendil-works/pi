@@ -19,11 +19,13 @@ import {
 	thingServer,
 } from "@earendil-works/p4/v1/server";
 import { FileVaultKind, VaultV1 } from "./contract.ts";
-import { EncryptedValueStore, serveEncryptedValueStore, type VaultKey } from "./encrypted-value-store.ts";
+import { EncryptedValueStore, serveEncryptedValueStore } from "./encrypted-value-store.ts";
 import { FileVaultCustodian, provisionFileVaultKey } from "./file-vault.ts";
 import { secretsPlugin } from "./plugin.ts";
-import { decrypt, encrypt, type ValueBinding } from "./secret-encryption.ts";
-import { SECRET_KEY_BYTES, sanitizeVaultError, secretError } from "./vault-backends.ts";
+import { decrypt, encryptForVault, type ValueBinding, withVaultKey } from "./secret-encryption.ts";
+import { sanitizeVaultError, secretError, type VaultKeyLoader } from "./vault-backends.ts";
+import { creationLock, serveVaultMigration } from "./vault-migration.ts";
+import { keyFor, type RegisteredVault } from "./vault-selection.ts";
 
 const PUT_ATTEMPTS = 4;
 const CLEANUP_PAGE = 50;
@@ -41,11 +43,15 @@ const FileVaultProvisioner = secretsPlugin.local("file-provisioner", {
 
 export default defineFacet((host) => {
 	serveEncryptedValueStore(host);
+	serveVaultMigration(host);
 	thingInterface(host, VaultV1);
 	thingServer(host, FileVaultKind, {
 		implement: () => ({}),
-		making: async ({ thing }, ctx) => {
-			await (await ctx.get(FileVaultProvisioner, {})).provision({ vault: thing }, ctx);
+		making: async ({ thing, by }, ctx) => {
+			// Only the plugin-made seed vault provisions the initial key;
+			if (by.kind === "plugin" && by.plugin === secretsPlugin.name) {
+				await (await ctx.get(FileVaultProvisioner, {})).provision({ vault: thing }, ctx);
+			}
 		},
 	});
 	host.serve(FileVaultProvisioner, (_params, self) => {
@@ -54,7 +60,7 @@ export default defineFacet((host) => {
 		const custodian = new FileVaultCustodian(() => runtime.value.dataDir);
 		return {
 			provision: async ({ vault }, context) => {
-				const active = await values.custody({}, context);
+				const { primaryVault: active } = await values.vaultSelection({}, context);
 				if (active !== null) {
 					// Publication can survive an interrupted Thing make. Keep its exact key when seeding retries.
 					(await custodian.loadKey(active.vault, active.fingerprint, context)).fill(0);
@@ -72,24 +78,49 @@ export default defineFacet((host) => {
 			const values = self.get(EncryptedValueStore, {});
 			const runtime = self.registry(ServerRuntime);
 			const custodian = new FileVaultCustodian(() => runtime.value.dataDir);
-			const fileVault = self.get(OneThing, { kind: FileVaultKind.name });
+			const builtInVault = self.get(OneThing, { kind: FileVaultKind.name });
 			self.open(
 				(ctx) => recoverWrites(things, values, ctx),
 				() => {},
 			);
 			return {
 				put: ({ thing, value }, context) =>
-					put(things, values, custodian, () => fileVault.thing.value, thing, value, context),
+					put(
+						things,
+						values,
+						custodian,
+						() => builtInVault.thing.value,
+						runtime.value.dataDir,
+						thing,
+						value,
+						context,
+					),
 				get: async ({ thing, token }, context) => {
 					const binding = await requiredBinding(things, thing, token, context);
-					const { row, vault } = await requiredRow(values, binding, context);
-					return withVaultKey(custodian, vault, context, (key) => decrypt(row, key));
+					const current = await requiredRow(values, binding, context);
+					try {
+						return await withVaultKey(custodian, current.vault, context, (key) => decrypt(current.row, key));
+					} catch (error) {
+						const next = await requiredRow(values, binding, context);
+						if (next.row.vault === current.row.vault) throw error;
+						return withVaultKey(custodian, next.vault, context, (key) => decrypt(next.row, key));
+					}
 				},
 				replace: async ({ thing, token, value }, context) => {
 					const binding = await requiredBinding(things, thing, token, context);
-					const { vault } = await requiredRow(values, binding, context);
-					const row = await encryptForVault(custodian, binding, vault, value, context);
-					return values.replace({ row }, context);
+					// Retry a concurrent cutover once, with the same bytes rather than another provider refresh.
+					for (let attempt = 0; attempt < 2; attempt++) {
+						const { active } = await requiredRow(values, binding, context);
+						let row: Awaited<ReturnType<typeof encryptForVault>>;
+						try {
+							row = await encryptForVault(custodian, binding, active, value, context);
+						} catch (error) {
+							if ((await requiredVault(values, context)).vault === active.vault) throw error;
+							continue;
+						}
+						if (await values.replace({ row }, context)) return null;
+					}
+					throw secretError("vault-failed");
 				},
 				remove: async ({ thing, token }, context) => {
 					const binding = await bindingFor(things, thing, token, context);
@@ -110,15 +141,16 @@ export default defineFacet((host) => {
 async function put(
 	things: SecretRecordStore,
 	values: ValueStore,
-	custodian: FileVaultCustodian,
-	fileVault: () => ThingId,
+	custodian: VaultKeyLoader,
+	builtInVault: () => ThingId,
+	dataDir: string,
 	thing: ThingId,
 	value: Uint8Array,
 	context: Context,
 ): Promise<string> {
 	for (let attempt = 0; attempt < PUT_ATTEMPTS; attempt++) {
 		await things.checkOwner({ thing }, context);
-		if (fileVault() === "") throw secretError("vault-failed");
+		if (builtInVault() === "") throw secretError("vault-failed");
 		const vault = await requiredVault(values, context);
 		const token = newToken();
 		const pending = { token, thing };
@@ -141,31 +173,44 @@ async function put(
 			await cancel().catch(() => {});
 			throw error;
 		}
-		let inserted: Awaited<ReturnType<typeof values.insert>>;
-		try {
-			inserted = await values.insert({ row }, context);
-		} catch (error) {
-			// Cancellation may hide a committed insert. The association guard cannot delete a different secret.
-			await abandon();
-			throw error;
-		}
-		if (inserted.kind === "collision") {
-			await cancel().catch(() => {});
-			continue;
-		}
-		try {
-			const result = await things.commit(pending, context);
-			if (result.kind === "committed") return token;
-		} catch (error) {
-			// A cancelled delivery may hide a commit. Keep ciphertext if the read-behind itself is inconclusive.
-			try {
-				if (!(await things.isBound(pending, BACKGROUND_CONTEXT))) await abandon();
-			} catch {
-				// Startup recovery resolves the ambiguous pending or unreferenced row without risking committed ciphertext.
-			}
-			throw error;
-		}
-		await abandon();
+		// Cutover excludes insertion through promotion, not potentially slow key retrieval.
+		const committed = await navigator.locks.request(
+			creationLock(dataDir),
+			{ mode: "shared", ifAvailable: true },
+			async (lock) => {
+				if (lock === null) {
+					await cancel().catch(() => {});
+					throw secretError("vault-failed");
+				}
+				let inserted: Awaited<ReturnType<typeof values.insert>>;
+				try {
+					inserted = await values.insert({ row }, context);
+				} catch (error) {
+					await abandon();
+					throw error;
+				}
+				if (inserted.kind !== "inserted") {
+					await cancel().catch(() => {});
+					if (inserted.kind === "collision") return false;
+					throw secretError("vault-failed");
+				}
+				try {
+					const result = await things.commit(pending, context);
+					if (result.kind === "committed") return true;
+				} catch (error) {
+					// A cancelled delivery may hide a commit. Keep ciphertext if the read-behind itself is inconclusive.
+					try {
+						if (!(await things.isBound(pending, BACKGROUND_CONTEXT))) await abandon();
+					} catch {
+						// Startup recovery resolves the ambiguous pending or unreferenced row.
+					}
+					throw error;
+				}
+				await abandon();
+				return false;
+			},
+		);
+		if (committed) return token;
 	}
 	throw secretError("vault-failed");
 }
@@ -202,59 +247,37 @@ async function requiredBinding(
 	return binding;
 }
 
-/** Reads only the owner's encrypted value in the registered active vault. */
+/** Resolves a row against the current vault selection, allowing for completion between the two reads. */
 async function requiredRow(values: ValueStore, binding: BoundValue, context: Context) {
-	const row = await values.read(binding, context).catch(() => {
-		throw secretError("access-denied");
+	const read = async () => {
+		const row = await values.read(binding, context).catch(() => {
+			throw secretError("access-denied");
+		});
+		if (row === null) throw secretError("item-missing");
+		return row;
+	};
+	let row = await read();
+	const state = await values.vaultSelection({}, context).catch((error: unknown) => {
+		throw sanitizeVaultError(error);
 	});
-	if (row === null) throw secretError("item-missing");
-	const vault = await requiredVault(values, context);
-	if (row.vault !== vault.vault) throw secretError("access-denied");
-	return { row, vault };
+	const { primaryVault, activeMigration } = state;
+	if (primaryVault === null) throw secretError("key-missing");
+	// A concurrent migration may have moved the row and dropped its old source mapping.
+	if (
+		row.vault !== primaryVault.vault &&
+		(activeMigration === null || !("source" in activeMigration) || row.vault !== activeMigration.source.vault)
+	)
+		row = await read();
+	return { row, vault: keyFor(state, row.vault), active: primaryVault };
 }
 
 /** Requires a published vault; a missing registration never triggers provisioning. */
-async function requiredVault(values: ValueStore, context: Context): Promise<VaultKey> {
-	const vault = await values.custody({}, context).catch((error: unknown) => {
+async function requiredVault(values: ValueStore, context: Context): Promise<RegisteredVault> {
+	const { primaryVault: vault } = await values.vaultSelection({}, context).catch((error: unknown) => {
 		throw sanitizeVaultError(error);
 	});
 	if (vault === null) throw secretError("key-missing");
 	return vault;
-}
-
-/** Encrypts without passing value bytes to the key custodian. */
-function encryptForVault(
-	custodian: FileVaultCustodian,
-	binding: BoundValue,
-	vault: VaultKey,
-	value: Uint8Array,
-	context: Context,
-) {
-	const row = { ...binding, vault: vault.vault };
-	return withVaultKey(custodian, vault, context, (key) => ({
-		...row,
-		...encrypt(row, value, key),
-	}));
-}
-
-/** Uses the vault's registered key for both reads and writes, then clears the owned copy. */
-async function withVaultKey<T>(
-	custodian: FileVaultCustodian,
-	vault: VaultKey,
-	context: Context,
-	use: (key: Uint8Array) => T,
-): Promise<T> {
-	let key: Uint8Array | undefined;
-	try {
-		key = await custodian.loadKey(vault.vault, vault.fingerprint, context);
-		if (key.byteLength !== SECRET_KEY_BYTES) throw secretError("vault-failed");
-		context.abortSignal?.throwIfAborted();
-		return use(key);
-	} catch (error) {
-		throw sanitizeVaultError(error);
-	} finally {
-		if (key !== undefined) Uint8Array.prototype.fill.call(key, 0);
-	}
 }
 
 /** One Thing's secret row by its opaque token. */

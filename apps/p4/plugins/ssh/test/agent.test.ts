@@ -111,13 +111,13 @@ describe("a key leaving the agent", () => {
 			const blob = key.publicKey.split(" ").slice(0, 2).join(" ");
 			await agent.load(BOX, key.publicKey, key.privateKey);
 			assert.deepEqual(listed(), [blob]);
-			await agent.remove(BOX, key.publicKey);
+			await agent.remove(key.publicKey);
 			assert.deepEqual(listed(), [], "the key is gone, confirmed");
 			await agent.load(BOX, key.publicKey, key.privateKey);
 			const pid = await pidOf();
 			// The socket gone: neither the removal nor the list can be asked, so nothing confirms it.
 			await rm(paths.socket);
-			await agent.remove(BOX, key.publicKey);
+			await agent.remove(key.publicKey);
 			assert.ok(!alive(pid), "an unconfirmed removal stops the agent");
 			await agent.socket();
 			assert.notEqual(await pidOf(), pid, "the next need starts a new agent");

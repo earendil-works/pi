@@ -1,8 +1,13 @@
-// The secrets plugin's stable errors and encryption-key requirements at the file-custody boundary.
+// The key-loading contract and stable errors at the vault backend boundary.
 
-import { PluginError } from "@earendil-works/p4/v1";
+import { type Context, PluginError, type ThingId } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 import { secretsPlugin } from "./plugin.ts";
+
+/** Supplies caller-owned key bytes for the exact registered vault and fingerprint. */
+export interface VaultKeyLoader {
+	loadKey(vault: ThingId, fingerprint: string, context: Context): Promise<Uint8Array>;
+}
 
 /** Required size of an encryption key supplied to Secrets. */
 export const SECRET_KEY_BYTES = 32;

@@ -1,24 +1,161 @@
-// The SSH host's Make step: the address form; Trust hands the address and the trusted host keys to the make. Pi's key,
-// if chosen, is made with the host: its public key shows in Settings then.
+// The SSH host's make form, as rows under the make step's frame (`MakeProps`): the address (Host, Port, User), the
+// sign-in, then Test connection, its steps shown live; the frame's name follows `user@host` until the person edits it
+// (`suggestName`). Leaving Host or Port starts the host-key check by itself; a new key waits for the person's Trust,
+// which tests again with it. The frame's Make is held until a test passed, or, when the test failed (a host offline
+// now), until the person chose Save anyway. Secrets reach the server only as `SshDraft` stages them (at a test, or at
+// Save anyway): the make's input carries their handles. One column, desktop and phone alike.
 
-import { type MakeProps, useMessages } from "@earendil-works/p4/v1/web";
-import { useEffect } from "react";
-import { AddressForm } from "./address-form.tsx";
-import type { SshHostInput } from "./contract.ts";
+import { Button, Stack, Text } from "@earendil-works/elanor-react";
+import {
+	type MakeProps,
+	type MakeState,
+	useAction,
+	useHeld,
+	useLive,
+	useMakeState,
+	useMessages,
+	useWatch,
+} from "@earendil-works/p4/v1/web";
+import { useEffect, useState } from "react";
+import { type AddressDraft, AddressFields, addressOf, NO_ADDRESS } from "./address-fields.tsx";
+import { type SignInChoice, SshDraft, type SshHostInput, type TestArgs, type TestRun } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { freshSignIn, readySignIn, SignInFields, signInComplete } from "./sign-in-fields.tsx";
+import { TestPanel } from "./test-panel.tsx";
 
-/** The make step: see the file's head. */
-export function SshHostMake({ workspace, onState }: MakeProps<SshHostInput>) {
+/** The form: see the file's head. */
+export function SshHostMake({ workspace, onState, suggestName }: MakeProps<SshHostInput>) {
 	const { t } = useMessages(messages);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: held until Trust, once at the mount.
-	useEffect(() => onState({ kind: "missing", line: t("trustFirst") }), []);
-	return (
-		<AddressForm
-			initial={undefined}
-			onSubmit={(address, hostKeys) => onState({ kind: "ready", input: { address, hostKeys } })}
-			submitLabel={t("trust")}
-			trusted={undefined}
-			workspace={workspace}
-		/>
+	const draft = useLive(useHeld(SshDraft, { workspace }));
+	const run = useWatch(draft?.run);
+	const action = useAction();
+	const [address, setAddress] = useState<AddressDraft>(NO_ADDRESS);
+	const [signIn, setSignIn] = useState(() => freshSignIn("managed"));
+	const [trusted, setTrusted] = useState<readonly string[]>([]);
+	// The run this form started, while nothing it tested has changed since (the person's last run may be another tab's),
+	// and the sign-in it staged for it.
+	const [current, setCurrent] = useState<{ readonly run: string; readonly signIn?: SignInChoice } | undefined>(
+		undefined,
 	);
+	// The sign-in staged by Save anyway, while nothing changed since.
+	const [anyway, setAnyway] = useState<SignInChoice | undefined>(undefined);
+	const shown = run !== null && run !== undefined && run.run === current?.run ? run : undefined;
+	const checked = addressOf(address);
+	useEffect(() => {
+		const host = address.host.trim();
+		const user = address.user.trim();
+		suggestName(host === "" ? "" : user === "" ? host : t("nameFrom", user, host));
+	}, [address.host, address.user, suggestName, t]);
+	const stageManaged = () =>
+		action.run(async (ctx) => {
+			if (draft === undefined) return;
+			const managed = await draft.stageManagedKey(ctx);
+			setSignIn((now) => ({ ...now, managed }));
+		});
+	// Pi's key is the first choice: made at once, so its public key shows before the host exists.
+	const ready = draft !== undefined;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: staged once, when the person's draft is held.
+	useEffect(() => {
+		if (ready) stageManaged();
+	}, [ready]);
+	const test = (keys: readonly string[], withSignIn: boolean) =>
+		action.run(async (ctx) => {
+			if (draft === undefined || checked === undefined) return;
+			const prepared = withSignIn && signInComplete(signIn) ? await readySignIn(signIn, draft, ctx) : undefined;
+			if (prepared !== undefined) setSignIn(prepared.draft);
+			const args: TestArgs = {
+				address: checked,
+				hostKeys: [...keys],
+				...(prepared === undefined ? {} : { signIn: prepared.choice }),
+				...(prepared?.install === undefined ? {} : { install: prepared.install }),
+			};
+			const started = await draft.test(args, ctx);
+			setCurrent(prepared === undefined ? { run: started } : { run: started, signIn: prepared.choice });
+		});
+	const changed = () => {
+		setCurrent(undefined);
+		setAnyway(undefined);
+	};
+	const passed = shown !== undefined && shown.status === "passed" && stepPassed(shown, "pi");
+	const failed = shown !== undefined && shown.status === "failed";
+	const saveAnyway = () =>
+		action.run(async (ctx) => {
+			if (draft === undefined) return;
+			const staged = await readySignIn(signIn, draft, ctx);
+			setSignIn(staged.draft);
+			setAnyway(staged.choice);
+		});
+	const chosen = passed ? current?.signIn : anyway;
+	useMakeState(
+		onState,
+		(): MakeState<SshHostInput> =>
+			checked !== undefined && chosen !== undefined
+				? { kind: "ready", input: { address: checked, hostKeys: [...trusted], signIn: chosen } }
+				: action.pending
+					? { kind: "waiting" }
+					: { kind: "missing", line: t("testFirst") },
+		[checked, chosen, trusted, action.pending, t],
+	);
+	return (
+		<Stack data-ssh-make gap="medium">
+			<AddressFields
+				onChange={(next) => {
+					// A new host or port has other keys: what was trusted for the old one doesn't carry over.
+					if (next.host !== address.host || next.port !== address.port) setTrusted([]);
+					setAddress(next);
+					changed();
+				}}
+				onSettled={() => {
+					if (checked !== undefined && trusted.length === 0) test([], false);
+				}}
+				value={address}
+			/>
+			<SignInFields
+				onChange={(next) => {
+					setSignIn(next);
+					changed();
+				}}
+				onManaged={stageManaged}
+				value={signIn}
+			/>
+			<Stack direction="row" gap="small" wrap="wrap">
+				<Button
+					data-ssh-test-run
+					disabled={checked === undefined || !signInComplete(signIn) || action.pending || draft === undefined}
+					hierarchy={passed ? "secondary" : "primary"}
+					onClick={() => test(trusted, true)}
+				>
+					{action.pending ? t("testing") : t("test")}
+				</Button>
+			</Stack>
+			{shown === undefined ? null : (
+				<TestPanel
+					onTrust={(keys) => {
+						setTrusted(keys);
+						test(keys, true);
+					}}
+					run={shown}
+				/>
+			)}
+			{failed && anyway === undefined ? (
+				<Stack align="start" gap="xxSmall">
+					<Text>{t("saveAnywayHint")}</Text>
+					<Button
+						data-ssh-save-anyway
+						disabled={action.pending || !signInComplete(signIn)}
+						hierarchy="secondary"
+						onClick={saveAnyway}
+					>
+						{t("saveAnyway")}
+					</Button>
+				</Stack>
+			) : null}
+			{action.error === undefined ? null : <Text role="alert">{action.error}</Text>}
+		</Stack>
+	);
+}
+
+/** Whether `run`'s step `name` passed. */
+export function stepPassed(run: TestRun, name: TestRun["steps"][number]["step"]): boolean {
+	return run.steps.some((step) => step.step === name && step.status === "passed");
 }

@@ -251,6 +251,7 @@ function Make({ kind, w }: { readonly kind: KindName; readonly w: WorkspaceId })
 				onState={(state) => {
 					if (state.kind === "ready") setInput(state.input);
 				}}
+				suggestName={() => {}}
 				workspace={w}
 			/>
 			<p data-ready>{input === undefined ? "" : JSON.stringify(input)}</p>

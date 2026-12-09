@@ -42,6 +42,12 @@ export interface SshTarget {
 	ssh?: string;
 	/** An `ssh` configuration file instead of `~/.ssh/config` (`-F`). */
 	configFile?: string;
+	/**
+	 * The socket of a master connection the application keeps (`ControlPath`): this connection runs over it and opens
+	 * none of its own (`ControlMaster=no`), so it needs no credentials; without a master there, ssh connects itself as
+	 * the other options say. Default: no shared connection.
+	 */
+	controlPath?: string;
 }
 
 /** The remote host's key is not in `knownHostsFile`; `scanHostKey` shows it so the owner can accept it. */
@@ -78,7 +84,8 @@ function configPath(name: string, path: string): string {
 }
 
 /**
- * Arguments for `ssh` up to the host: no prompts, no forwarding of any kind, no shared connections, no commands from
+ * Arguments for `ssh` up to the host: no prompts, no forwarding of any kind, no shared connections (but over the
+ * application's own master, `controlPath`), no commands from
  * the configuration, no locale forwarding (the remote uses its own), and host keys checked strictly against the
  * application's own file under a fixed alias, with every other source of trust off (no global file, no known-hosts
  * command, no DNS fingerprints) and no automatic changes to the pins (`UpdateHostKeys`). ssh takes the first value of
@@ -106,7 +113,9 @@ export function sshArguments(
 		...option("ForwardAgent=no"),
 		...option("ForwardX11=no"),
 		...option("ControlMaster=no"),
-		...option("ControlPath=none"),
+		...option(
+			`ControlPath=${target.controlPath === undefined ? "none" : configPath("control path", target.controlPath)}`,
+		),
 		...option("RemoteCommand=none"),
 		...option("PermitLocalCommand=no"),
 		...option("SendEnv=-*"),

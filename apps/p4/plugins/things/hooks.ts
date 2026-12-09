@@ -160,6 +160,11 @@ export type MakeProps<Input> = {
 	readonly overrides?: ThingId;
 	readonly blocked: boolean;
 	readonly onState: (state: MakeState<Input>) => void;
+	/**
+	 * Proposes a name from the form's own fields (an SSH host's `user@host`): the step's name shows it while the person
+	 * hasn't edited the name; `""` goes back to the kind's title.
+	 */
+	readonly suggestName: (name: string) => void;
 };
 
 /** How a make form stands (`MakeProps.onState`). */

@@ -8,7 +8,8 @@
 // that person, so a failed sign-in spends nothing and a second post signs the same person in, asked for no name; of two
 // completions racing, only the one that spends the link keeps its sign-in (the other's is revoked and refused, as one
 // whose spend fails). The page keeps the token and opens the workspace at its full path; a refusal answers 403 with its
-// reason (`RefusalReason`), which the page words.
+// reason (`RefusalReason`), which the page words, and for a browser signed in the person's name (`linkRefused`), so the
+// page offers Pi instead of a fresh link.
 
 import {
 	type Ctx,
@@ -22,11 +23,10 @@ import {
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import type { HttpResponse } from "@earendil-works/p4/v1/server";
-import { INVITE_PATH, type RefusalReason, type Spent, ThingsStore } from "../things/contract.server.ts";
+import { INVITE_PATH, type Spent, ThingsStore } from "../things/contract.server.ts";
 import { browserLabel } from "./browser-label.ts";
 import { SignInFlow, SignInProviders, SignIns } from "./contract.server.ts";
-import { inviteLinkPage, linkAnswer, linkStylesheet } from "./link-page.ts";
+import { inviteLinkPage, linkAnswer, linkRefused, linkStylesheet, signedInPerson } from "./link-page.ts";
 import { messages } from "./messages.ts";
 import { signInPlugin } from "./plugin.ts";
 
@@ -45,21 +45,21 @@ export function serveInvite(host: FacetHost<P4Principal>): void {
 				"POST /": async (request, ctx) => {
 					const body = (await request.json()) as { readonly token?: unknown; readonly name?: unknown } | null;
 					// A trust boundary: anyone may post here.
-					if (typeof body?.token !== "string") return refused("invalid");
+					if (typeof body?.token !== "string") return linkRefused(undefined, "invalid");
 					const name = postedName(body.name);
 					if (name.kind === "bad") return { kind: "error", status: 400 };
 					const link = body.token;
 					const store = await ctx.get(ThingsStore, {});
-					const signedIn = await personOf(ctx, store);
+					const signedIn = await signedInPerson(ctx);
 					if (signedIn !== undefined) {
-						const joined = await store.redeemInvite({ link, person: signedIn }, ctx);
+						const joined = await store.redeemInvite({ link, person: signedIn.person }, ctx);
 						if (joined.kind === "joined") return linkAnswer(open(joined));
-						return refused(joined.kind === "refused" ? joined.reason : "invalid");
+						return linkRefused(signedIn, joined.kind === "refused" ? joined.reason : "invalid");
 					}
 					const made = await store.redeemInvite(name.kind === "named" ? { link, name: name.name } : { link }, ctx);
 					if (made.kind === "asks") return { kind: "json", value: { ask: { note: made.note } } };
-					if (made.kind === "refused") return refused(made.reason);
-					if (made.kind !== "made") return refused("invalid");
+					if (made.kind === "refused") return linkRefused(undefined, made.reason);
+					if (made.kind !== "made") return linkRefused(undefined, "invalid");
 					const flow = await ctx.get(SignInFlow, {});
 					await flow.identify({ provider: INVITE, subject: made.person, person: made.person }, ctx);
 					const done = await flow.complete(
@@ -74,20 +74,15 @@ export function serveInvite(host: FacetHost<P4Principal>): void {
 						ctx,
 					);
 					// The person gone meanwhile, or another completion of the link won: as used up.
-					if (done.kind !== "signed-in") return refused("invalid");
+					if (done.kind !== "signed-in") return linkRefused(undefined, "invalid");
 					if (!made.several && !(await spent(store, link, made.person, done.issued.signIn, ctx))) {
-						return refused("invalid");
+						return linkRefused(undefined, "invalid");
 					}
 					return linkAnswer(open(made), done.issued.token);
 				},
 			},
 		});
 	});
-}
-
-/** A refused link's answer: 403 with its reason, which the link's page words. */
-function refused(reason: RefusalReason): HttpResponse {
-	return { kind: "json", status: 403, value: { refused: reason } };
 }
 
 /** The longest name a newcomer may give, as `Person` takes it. */
@@ -142,15 +137,4 @@ async function spent(
 function open({ path, thing }: { readonly path: readonly WorkspaceId[]; readonly thing: ThingId }): string {
 	const workspace = `/w/${path.map(encodeURIComponent).join("/")}`;
 	return thing === "" ? workspace : `${workspace}/t/${encodeURIComponent(thing)}`;
-}
-
-/**
- * The person the request is signed in as, if it is a person's sign-in and the person still exists (a browser signed in
- * as a removed person redeems as an anonymous one).
- */
-async function personOf(ctx: Ctx, store: Reference<typeof ThingsStore>): Promise<PersonId | undefined> {
-	// The server authenticated it: a p4 principal (Chord types an HTTP route's principal as any app's).
-	const me = ctx.principal as P4Principal | undefined;
-	if (me?.kind !== "person") return undefined;
-	return (await store.persons.one.page({ person: me.person }, 1, ctx)).items.length > 0 ? me.person : undefined;
 }

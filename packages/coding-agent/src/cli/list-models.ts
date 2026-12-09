@@ -40,7 +40,11 @@ export async function listModels(
 	// Apply fuzzy filter if search pattern provided
 	let filteredModels: Model<Api>[] = models;
 	if (searchPattern) {
-		filteredModels = fuzzyFilter(models, searchPattern, (m) => `${m.provider} ${m.id}`);
+		filteredModels = fuzzyFilter(
+			models,
+			searchPattern,
+			(m) => `${m.provider} ${m.id}${m.label ? ` ${m.label}` : ""}`,
+		);
 	}
 
 	if (filteredModels.length === 0) {
@@ -48,12 +52,10 @@ export async function listModels(
 		return;
 	}
 
-	// Sort by provider, then by model id
-	filteredModels.sort((a, b) => {
-		const providerCmp = a.provider.localeCompare(b.provider);
-		if (providerCmp !== 0) return providerCmp;
-		return a.id.localeCompare(b.id);
-	});
+	// Sort by provider, then by the provider's rank, then by model id
+	filteredModels.sort(
+		(a, b) => a.provider.localeCompare(b.provider) || (a.rank ?? 0) - (b.rank ?? 0) || a.id.localeCompare(b.id),
+	);
 
 	// Calculate column widths
 	const rows = filteredModels.map((m) => ({

@@ -1,22 +1,30 @@
 // Secrets' private ciphertext table: exact binding checks and atomic replacement, with no plaintext or keys.
 
 import {
+	bool,
 	type FacetHost,
 	lit,
 	method,
 	nul,
 	obj,
+	opt,
 	type P4Principal,
 	queries,
 	query,
-	type Static,
 	str,
 	ThingId,
 	union,
 } from "@earendil-works/p4/v1";
-import { checkValue } from "@earendil-works/p4/v1/server";
 import { secretsPlugin } from "./plugin.ts";
 import { secretError } from "./vault-backends.ts";
+import {
+	advanceVaultSelection,
+	checkedVaultSelection,
+	keyFor,
+	RegisteredVault,
+	VaultSelection,
+	VaultSelectionChange,
+} from "./vault-selection.ts";
 
 const ASSOCIATION = { token: str(), thing: ThingId };
 const VALUE_COLUMNS = { ...ASSOCIATION, vault: ThingId, nonce: str(), ciphertext: str(), tag: str() };
@@ -28,21 +36,20 @@ const EncryptedValues = secretsPlugin.table("encrypted-values", {
 	key: ["token"],
 });
 
-const VaultKey = obj({ vault: ThingId, fingerprint: str({ pattern: "^[a-f0-9]{64}$" }) });
-
-/** The active physical vault and its immutable key fingerprint. */
-export type VaultKey = Static<typeof VaultKey>;
-
-const CustodyState = obj({ active: union([VaultKey, nul()]) });
-const VaultCustody = secretsPlugin.document("vault-custody", {
-	schema: CustodyState,
-	version: 1,
-	initial: () => ({ active: null }),
+const VaultSelectionDocument = secretsPlugin.document("vault-custody", {
+	schema: VaultSelection,
+	version: 2,
+	initial: (): VaultSelection => ({ primaryVault: null, activeMigration: null }),
+	migrate: (old) => ({ primaryVault: old.active as RegisteredVault | null, activeMigration: null }),
 	persist: true,
 	checkpointWhen: () => true,
 });
 
-const InsertResult = union([obj({ kind: lit("inserted") }), obj({ kind: lit("collision") })]);
+const InsertResult = union([
+	obj({ kind: lit("inserted") }),
+	obj({ kind: lit("collision") }),
+	obj({ kind: lit("changed") }),
+]);
 
 /** Local encrypted-value storage. Neither plaintext nor encryption keys are accepted by this contract. */
 export const EncryptedValueStore = secretsPlugin.local("encrypted-value-store", {
@@ -50,12 +57,14 @@ export const EncryptedValueStore = secretsPlugin.local("encrypted-value-store", 
 	params: {},
 	members: {
 		rows: queries(EncryptedValue, { all: obj({}) }),
-		custody: method(obj({}), union([VaultKey, nul()])),
-		registerKey: method(VaultKey),
+		vaultSelection: method(obj({}), VaultSelection),
+		advance: method(VaultSelectionChange, VaultSelection),
+		registerKey: method(RegisteredVault),
 		insert: method(obj({ row: EncryptedValue }), InsertResult),
 		read: method(obj(ASSOCIATION), union([EncryptedValue, nul()])),
-		replace: method(obj({ row: EncryptedValue })),
-		discard: method(obj(ASSOCIATION)),
+		replace: method(obj({ row: EncryptedValue }), bool()),
+		move: method(obj({ row: EncryptedValue })),
+		discard: method(obj({ ...ASSOCIATION, vault: opt(ThingId) })),
 		remove: method(obj(ASSOCIATION)),
 	},
 });
@@ -66,7 +75,7 @@ export function serveEncryptedValueStore(host: FacetHost<P4Principal>): void {
 		EncryptedValueStore,
 		(_params, self) => {
 			const values = self.table(EncryptedValues);
-			const custody = self.document(VaultCustody);
+			const selection = self.document(VaultSelectionDocument);
 			return {
 				rows: self.queries(
 					values,
@@ -78,16 +87,25 @@ export function serveEncryptedValueStore(host: FacetHost<P4Principal>): void {
 						all: (_params: Record<string, never>) => query(EncryptedValues).orderBy((row) => row.token, "asc"),
 					},
 				),
-				custody: async () => {
-					// Persisted documents at the current version are loaded without rechecking their schema.
-					if (checkValue(CustodyState, custody.value) !== undefined) throw secretError("access-denied");
-					return custody.value.active;
+				vaultSelection: async () => checkedVaultSelection(selection.value),
+				advance: async (change, context) => {
+					await self.tx(async (tx) => {
+						const next = advanceVaultSelection(checkedVaultSelection(selection.value), change);
+						const state = await tx.draft(selection);
+						state.primaryVault = next.primaryVault;
+						state.activeMigration = next.activeMigration;
+					}, context);
+					return selection.value;
 				},
 				registerKey: (key, context) =>
 					self.tx(async (tx) => {
-						const state = await tx.draft(custody);
-						if (state.active === null) state.active = key;
-						else if (state.active.vault !== key.vault || state.active.fingerprint !== key.fingerprint) {
+						checkedVaultSelection(selection.value);
+						const state = await tx.draft(selection);
+						if (state.primaryVault === null) state.primaryVault = key;
+						else if (
+							state.primaryVault.vault !== key.vault ||
+							state.primaryVault.fingerprint !== key.fingerprint
+						) {
 							throw secretError("key-missing");
 						}
 						return null;
@@ -95,6 +113,8 @@ export function serveEncryptedValueStore(host: FacetHost<P4Principal>): void {
 				insert: ({ row }, context) =>
 					self.tx(async (tx) => {
 						if ((await tx.get(values, { token: row.token })) !== undefined) return { kind: "collision" };
+						if (checkedVaultSelection(selection.value).primaryVault?.vault !== row.vault)
+							return { kind: "changed" };
 						tx.put(values, row);
 						return { kind: "inserted" };
 					}, context),
@@ -107,20 +127,40 @@ export function serveEncryptedValueStore(host: FacetHost<P4Principal>): void {
 					}, context),
 				replace: ({ row }, context) =>
 					self.tx(async (tx) => {
-						const { token, nonce, ciphertext, tag } = row;
+						const { token, vault, nonce, ciphertext, tag } = row;
 						const current = await tx.get(values, { token });
 						if (current === undefined) throw secretError("item-missing");
 						checkBinding(current, row);
-						if (current.vault !== row.vault) throw secretError("access-denied");
-						tx.update(values, { token }, { nonce, ciphertext, tag });
+						const state = checkedVaultSelection(selection.value);
+						keyFor(state, current.vault);
+						if (state.primaryVault?.vault !== vault) return false;
+						tx.update(values, { token }, { vault, nonce, ciphertext, tag });
+						return true;
+					}, context),
+				move: ({ row }, context) =>
+					self.tx(async (tx) => {
+						const { primaryVault, activeMigration } = checkedVaultSelection(selection.value);
+						if (activeMigration === null || !("source" in activeMigration) || primaryVault?.vault !== row.vault) {
+							throw secretError("vault-failed");
+						}
+						const { token, vault, nonce, ciphertext, tag } = row;
+						const current = await tx.get(values, { token });
+						if (current === undefined) return null;
+						checkBinding(current, row);
+						// Once active changes, ordinary replacements can only write the destination.
+						if (current.vault === vault) return null;
+						if (current.vault !== activeMigration.source.vault) throw secretError("access-denied");
+						tx.update(values, { token }, { vault, nonce, ciphertext, tag });
 						return null;
 					}, context),
 				discard: (binding, context) =>
 					self.tx(async (tx) => {
 						const { token } = binding;
 						const row = await tx.get(values, { token });
-						// A provisional insert may have collided with another association.
-						if (row?.thing === binding.thing) tx.delete(values, { token });
+						// Sweep cleanup must not discard a destination row based on an earlier source snapshot.
+						if (row?.thing === binding.thing && (binding.vault === undefined || row.vault === binding.vault)) {
+							tx.delete(values, { token });
+						}
 						return null;
 					}, context),
 				remove: (binding, context) =>

@@ -15,7 +15,7 @@ import type {
 	Watchable,
 	Workspace,
 } from "@earendil-works/p4/v1";
-import type { HeldThing, SessionObjects } from "@earendil-works/p4/v1/worker";
+import type { ExecutionEnv, HeldThing, SessionObjects } from "@earendil-works/p4/v1/worker";
 import type {
 	CompactionSettings,
 	HarnessSettings as DurableSettings,

@@ -1,9 +1,10 @@
 // Authenticated Secrets rows: ciphertext is bound to its token, thing and vault.
 
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import type { ThingId } from "@earendil-works/p4/v1";
+import type { Context, ThingId } from "@earendil-works/p4/v1";
 import { MAX_SECRET_VALUE_BYTES } from "./contract.server.ts";
-import { secretError } from "./vault-backends.ts";
+import { SECRET_KEY_BYTES, sanitizeVaultError, secretError, type VaultKeyLoader } from "./vault-backends.ts";
+import type { RegisteredVault } from "./vault-selection.ts";
 
 /** The row identity and vault authenticated with every value. */
 export type ValueBinding = {
@@ -11,6 +12,43 @@ export type ValueBinding = {
 	readonly thing: ThingId;
 	readonly vault: ThingId;
 };
+
+type BoundValue = Pick<ValueBinding, "token" | "thing">;
+
+/** Encrypts without passing value bytes to the key custodian. */
+export function encryptForVault(
+	custodian: VaultKeyLoader,
+	binding: BoundValue,
+	vault: RegisteredVault,
+	value: Uint8Array,
+	context: Context,
+) {
+	const row = { ...binding, vault: vault.vault };
+	return withVaultKey(custodian, vault, context, (key) => ({
+		...row,
+		...encrypt(row, value, key),
+	}));
+}
+
+/** Uses the vault's registered key for both reads and writes, then clears the owned copy. */
+export async function withVaultKey<T>(
+	custodian: VaultKeyLoader,
+	vault: RegisteredVault,
+	context: Context,
+	use: (key: Uint8Array) => T,
+): Promise<T> {
+	let key: Uint8Array | undefined;
+	try {
+		key = await custodian.loadKey(vault.vault, vault.fingerprint, context);
+		if (key.byteLength !== SECRET_KEY_BYTES) throw secretError("vault-failed");
+		context.abortSignal?.throwIfAborted();
+		return use(key);
+	} catch (error) {
+		throw sanitizeVaultError(error);
+	} finally {
+		if (key !== undefined) Uint8Array.prototype.fill.call(key, 0);
+	}
+}
 
 const NONCE_BYTES = 12;
 const TAG_BYTES = 16;

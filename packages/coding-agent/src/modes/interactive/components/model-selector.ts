@@ -12,7 +12,7 @@ import {
 } from "@earendil-works/pi-tui";
 import type { ModelRuntime } from "../../../core/model-runtime.ts";
 import { refreshModelCatalogs } from "../model-catalog-refresh.ts";
-import { getDistinctModelName, getModelSelectorSearchText } from "../model-search.ts";
+import { getDistinctModelName, getModelSearchPenalty, getModelSelectorSearchText } from "../model-search.ts";
 import { theme } from "../theme/theme.ts";
 import { DynamicBorder } from "./dynamic-border.ts";
 import { keyDisplayText, keyHint } from "./keybinding-hints.ts";
@@ -284,10 +284,15 @@ export class ModelSelectorComponent extends Container implements Focusable {
 
 	private filterModels(query: string, preferredModel?: Model<any>): void {
 		if (query) {
-			const filtered = fuzzyFilter(this.activeModels, query, (item) => {
-				const defaultText = this.isDefaultModel(item.model) ? " default" : "";
-				return `${getModelSelectorSearchText({ id: item.id, provider: item.provider, name: item.model.name })}${defaultText}`;
-			});
+			const filtered = fuzzyFilter(
+				this.activeModels,
+				query,
+				(item) => {
+					const defaultText = this.isDefaultModel(item.model) ? " default" : "";
+					return `${getModelSelectorSearchText(item.model)}${defaultText}`;
+				},
+				(item) => getModelSearchPenalty(item.model),
+			);
 			if (this.isDefaultSearch(query)) {
 				const defaultItems = this.activeModels.filter((item) => this.isDefaultModel(item.model));
 				const defaultKeys = new Set(defaultItems.map((item) => `${item.provider}\0${item.id}`));
@@ -336,8 +341,9 @@ export class ModelSelectorComponent extends Container implements Focusable {
 			const modelText = isSelected ? theme.fg("accent", item.id) : item.id;
 			const name = getDistinctModelName({ id: item.id, name: item.model.name });
 			const nameText = name ? theme.fg("muted", ` (${name})`) : "";
+			const labelText = item.model.label ? theme.fg("muted", ` · ${item.model.label}`) : "";
 			const providerBadge = theme.fg("muted", `[${item.provider}]`);
-			const line = `${cursor}${currentMarker}${modelText}${nameText} ${providerBadge}${defaultBadge}`;
+			const line = `${cursor}${currentMarker}${modelText}${nameText}${labelText} ${providerBadge}${defaultBadge}`;
 
 			this.listContainer.addChild(new Text(line, 0, 0));
 		}

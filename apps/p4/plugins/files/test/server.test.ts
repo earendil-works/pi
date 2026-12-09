@@ -2,7 +2,8 @@
 // the process's `P4_LOCAL_PI_ENV` picks (the gates run this file in both). Pins: the machine rule on every member and
 // on the route (a person with Use is let in; Use withheld refuses with the rule's message; Use withdrawn while held
 // ends the hold and a running download); never anyone but a person; Pi's data folder refused, also through a link, and
-// left out of its parent's listing, in any spelling (macOS's Data volume); a folder's entries folders first, then by
+// left out of its parent's listing and search, in any spelling (macOS's Data volume); a search's files relative to its
+// folder (ERNDL-710); a folder's entries folders first, then by
 // name, a page at a time; a file read as text up to the limit, else only its size; the home folder; the route's ranges,
 // its single-use URL (signed in as the calling sign-in, for its file only), its 400 and 404.
 
@@ -217,6 +218,7 @@ describe("Pi's data folder", () => {
 		await refused(files.info({ path: join(data, "plugins") }, context), "invalid", "hidden");
 		await refused(files.read({ path: join(data, "plugins") }, context), "invalid", "hidden");
 		await refused(files.download({ path: data }, context), "invalid", "hidden");
+		await refused(files.search({ folder: data, query: "plugins" }, context), "invalid", "hidden");
 	});
 
 	it("is refused through a link", async () => {
@@ -256,6 +258,31 @@ describe("Pi's data folder", () => {
 			after = page.next;
 		} while (after !== undefined);
 		assert.ok(!listed.includes(data), "no data folder");
+	});
+
+	it("is left out of its parent's search", async () => {
+		const data = await realpath(server.dataDir);
+		const parent = data.slice(0, data.lastIndexOf("/"));
+		const name = data.slice(data.lastIndexOf("/") + 1);
+		const { files } = await filesOf(await someone());
+		const found = await files.search({ folder: parent, query: name }, context);
+		assert.ok(!found.files.some(({ path }) => path === name || path.startsWith(`${name}/`)), "no data folder");
+	});
+});
+
+// ERNDL-710: the `file` mention type's source.
+describe("a search", () => {
+	it("answers the files below a folder best matching the query, their paths relative to it", async () => {
+		await mkdir(join(dir, "src"));
+		await writeFile(join(dir, "src", "deploy.ts"), "");
+		await writeFile(join(dir, "notes.md"), "");
+		const { files } = await filesOf(await someone());
+		const found = await files.search({ folder: dir, query: "deploy" }, context);
+		assert.deepEqual(
+			found.files.map(({ path, kind }) => [path, kind]),
+			[["src/deploy.ts", "file"]],
+		);
+		assert.equal(found.partial, false);
 	});
 });
 

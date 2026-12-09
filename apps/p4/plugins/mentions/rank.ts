@@ -3,10 +3,11 @@
 // page's lists filter; only for a query with a letter or digit: one of punctuation alone has no words, which every label
 // would match), a substring 50, its characters in order 1 to 20 (the closer together, the higher), else 0 (left out).
 // Case and accents are folded first. Lengths and places are UTF-16 code units throughout, so a character outside the
-// Basic Multilingual Plane (an emoji) counts as its two units on both sides.
+// Basic Multilingual Plane (an emoji) counts as its two units on both sides. Pure, on every host: `/v1` and `/v1/web`
+// export `rankLabel` (a server's search ranks with it); `matchesWords` comes from the things layer's file, which is.
 
 import type { JsonValue } from "@earendil-works/p4/v1";
-import { matchesWords } from "@earendil-works/p4/v1/web";
+import { matchesWords } from "../things/fold.ts";
 import type { SourceItem } from "./contract.web.ts";
 
 /** How well `label` matches `query`, from 0 (no match: leave it out) to 100 (the same); an empty query: 1. */

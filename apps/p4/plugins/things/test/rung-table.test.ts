@@ -320,7 +320,7 @@ describe("the built-in kinds' tables (ERNDL-1534)", () => {
 				["p4.environments.this-device", "This device", false],
 				["p4.tools.coding", "Coding tools", true],
 				["p4.backup.backup", "Backup", false],
-				["p4.secrets.file", "Local key vault", false],
+				["p4.secrets.file", "Built-in key vault", false],
 			],
 		);
 	});

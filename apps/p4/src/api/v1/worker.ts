@@ -98,7 +98,8 @@ export { createFitImagesExtension, fitImages } from "@earendil-works/pi-durable/
 export { StoreStorage } from "@earendil-works/pi-durable/storage/store";
 export { createCodingTools, type ImageProcessor, imageLimits } from "@earendil-works/pi-durable/tools";
 // pi-env's client, for machine kinds' environments (This device through its daemon, remote machines: an SSH host's
-// connection); the daemons it starts are found by `piEnvDaemons` (exported below).
+// connection, a Radius machine's relayed channel as a `Transport`); the daemons it starts are found by `piEnvDaemons`
+// (exported below).
 export {
 	Connection,
 	LocalExecutionEnv,
@@ -106,6 +107,8 @@ export {
 	type RemotePlatform,
 	type SshConnectOptions,
 	sshConnection,
+	type Transport,
+	type TransportEvents,
 } from "@earendil-works/pi-env";
 export { type MachineEnvironment, MachineEnvs } from "../../../plugins/environments/contract.worker.ts";
 export { againWhen } from "../../../plugins/harness/again-when.ts";
@@ -133,6 +136,7 @@ export {
 	MentionExpanders,
 	type MentionTypeWorker,
 	mentionExpander,
+	type ToolsAt,
 } from "../../../plugins/mentions/contract.worker.ts";
 export { type ThingMentionWorker, thingMention } from "../../../plugins/mentions/things-type.ts";
 // The providers plugin's request code by kind: a model provider kind's requests on the worker (target §7, §19).

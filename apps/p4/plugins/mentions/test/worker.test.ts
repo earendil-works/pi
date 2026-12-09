@@ -41,7 +41,15 @@ import {
 	str,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { type EntryRecord, fauxAssistantMessage, mentionExpander } from "@earendil-works/p4/v1/worker";
+import { ids } from "@earendil-works/p4/v1/testing";
+import {
+	type EntryRecord,
+	type ExecutionEnv,
+	fauxAssistantMessage,
+	mentionExpander,
+	type OpenHarness,
+	type SessionObjects,
+} from "@earendil-works/p4/v1/worker";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { eventually } from "../../../test/until.ts";
 import { READY_MS } from "../../harness/runtime.ts";
@@ -57,7 +65,7 @@ import {
 import { serveAgentConversation } from "../../sessions/agent-conversation.ts";
 import { AgentConversation } from "../../sessions/contract.ts";
 import { type SessionsServer, sessionsServer } from "../../sessions/test/sessions.ts";
-import { cutText, INPUT_BUDGET, MENTION_BUDGET } from "../expansion.ts";
+import { cutText, expandAt, INPUT_BUDGET, MENTION_BUDGET } from "../expansion.ts";
 import { MENTIONS_TEXT } from "../section.ts";
 import mentionsWorker from "../worker.ts";
 
@@ -548,6 +556,33 @@ describe("the composer's check", () => {
 				`a ${principal.kind} refused`,
 			);
 		}
+	});
+});
+
+// Opus and Astra, ERNDL-710 review: the location was read again for the environment, so a move between the two reads
+// gave machine B's environment under machine A's location.
+describe("where a mention is read", () => {
+	it("is the conversation's location read once, its environment asked for exactly that place", async () => {
+		const a = { machine: ids.thing("machine-a"), folder: ids.folder("/a") };
+		const b = { machine: ids.thing("machine-b"), folder: ids.folder("/b") };
+		const reads: string[] = [];
+		const asked: unknown[] = [];
+		const env = {} as ExecutionEnv;
+		// A stand-in harness whose conversation moves after its first read.
+		const open = {
+			location: async () => {
+				reads.push("location");
+				return reads.length === 1 ? a : b;
+			},
+			env: async (location: unknown) => {
+				asked.push(location);
+				return env;
+			},
+		} as unknown as OpenHarness;
+		const tools = await expandAt(open, {} as SessionObjects, MAIN_CONVERSATION).tools(context);
+		assert.deepEqual(reads, ["location"], "the location read once");
+		assert.deepEqual(asked, [a], "the environment of the place read");
+		assert.deepEqual(tools, { location: a, env });
 	});
 });
 
