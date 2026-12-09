@@ -42,13 +42,27 @@ async function withKids(w: PageWorld, workspace = w.team): Promise<{ readonly ki
 	return { kids: ids.group(kids), leo };
 }
 
+/** Opens member `person`'s sheet (a tap on their row) and waits for it. */
+async function memberSheet(w: PageWorld, person: string): Promise<void> {
+	await w.page.browser.click(`[data-things-member="${person}"]`);
+	await w.shows(`[data-things-member-sheet="${person}"]`);
+}
+
+/** Closes the open sheet with Escape and waits until it is gone. */
+async function closeSheet(w: PageWorld): Promise<void> {
+	await w.page.browser.escape();
+	await w.page.browser.wait(`document.querySelector("[data-things-member-sheet]") === null`);
+}
+
 describe("a group's page on every page", { skip: BROWSER_SKIP }, () => {
 	onEveryPage("group-page", async (w, role) => {
 		const { kids, leo } = await withKids(w);
 		// Every reader present where Kids is sees it, a guest (a Viewer by invite) too: anyone with a role there sees
 		// the people list.
 		await w.probe("group", { g: kids });
-		await w.page.browser.wait(`document.querySelector("[data-things-group] h1")?.textContent === "Kids"`);
+		await w.page.browser.wait(
+			`document.querySelector("[data-things-group] [data-things-name]")?.textContent === "Kids"`,
+		);
 		await w.shows(`[data-things-group-manager]`);
 		// One row for Leo, with both his sources.
 		await w.page.browser.wait(
@@ -56,7 +70,10 @@ describe("a group's page on every page", { skip: BROWSER_SKIP }, () => {
 		);
 		assert.equal(await w.page.browser.evaluate(`document.querySelectorAll("[data-things-member]").length`), 1);
 		assert.equal(await w.gone("[data-things-add-member]"), role !== "owner");
+		// His sheet: Remove from the group for the owner only.
+		await memberSheet(w, leo);
 		assert.equal(await w.gone(`[data-things-member-remove="${leo}"]`), role !== "owner");
+		await closeSheet(w);
 	});
 });
 
@@ -98,7 +115,9 @@ describe("a group's manager", { skip: BROWSER_SKIP }, () => {
 			await w.recordFrames();
 			await w.probe("group", { g: kids });
 			await w.shows(`[data-things-member="${ann}"]`);
+			await memberSheet(w, ann);
 			assert.ok(await w.gone(`[data-things-member-remove="${ann}"]`), "a provider's row stays: no Remove");
+			await closeSheet(w);
 			// The picker is held only while the sheet is open.
 			assert.ok(!(await w.holds()).some(({ contract }) => contract === "p4.things.picker-list"));
 			await w.page.browser.click("[data-things-add-member]");
@@ -122,11 +141,13 @@ describe("a group's manager", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.wait(`document.querySelector("[data-things-add-member-sheet]") === null`);
 			await w.shows(`[data-things-group="${kids}"]`);
 			// Remove takes Leo's own row; his provider's keeps him in.
+			await memberSheet(w, leo);
 			await w.page.browser.click(`[data-things-member-remove="${leo}"]`);
 			await w.page.browser.wait(
 				`!document.querySelector('[data-things-member="${leo}"]')?.textContent.includes("Added by hand")`,
 			);
-			await w.shows(`[data-things-member="${leo}"]`);
+			await w.page.browser.wait(`document.querySelector("[data-things-member-sheet]") === null`);
+			await memberSheet(w, leo);
 			assert.ok(await w.gone(`[data-things-member-remove="${leo}"]`));
 			assert.deepEqual(w.page.browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
@@ -141,9 +162,10 @@ describe("a group's manager", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { kids, leo } = await withKids(w);
 			await w.probe("group", { g: kids });
+			await memberSheet(w, leo);
 			await w.page.browser.click(`[data-things-member-open="${leo}"]`);
 			await w.page.browser.wait(
-				`document.querySelector('[data-tab="person"] [data-things-person="${leo}"] h1')?.textContent === "Leo"`,
+				`document.querySelector('[data-tab="person"] [data-things-person="${leo}"] [data-things-name]')?.textContent === "Leo"`,
 			);
 			await w.page.browser.wait(
 				`document.querySelector('[data-things-person-through="${kids}"]')?.textContent === "through Kids"`,
@@ -226,7 +248,7 @@ describe("the Add member sheet", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("a member's row on a phone", { skip: BROWSER_SKIP }, () => {
-	it("wraps a long name, keeps Remove on screen under it, and both cover a 48 px tap target", async () => {
+	it("keeps a long name within the row and its sheet, Open and Remove on screen, each a 48 px tap target", async () => {
 		// Astra, ERNDL-1273 round 1: a 100-character name pushed Remove to x=1,022 at 390 px.
 		const w = await pageWorld({ as: "owner", viewport: PHONE });
 		try {
@@ -236,6 +258,9 @@ describe("a member's row on a phone", { skip: BROWSER_SKIP }, () => {
 				store.addToGroup({ group: ids.group(kids), person: ids.person(long), source: { kind: "manual" } }, ctx),
 			);
 			await w.probe("group", { g: kids });
+			await w.shows(`[data-things-member="${long}"]`);
+			assert.equal(await w.page.browser.evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
+			await memberSheet(w, long);
 			await w.shows(`[data-things-member-remove="${long}"]`);
 			const fits = await w.page.browser.evaluate<{
 				scroll: boolean;

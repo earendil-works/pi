@@ -28,7 +28,9 @@ describe("a person's page on every page", { skip: BROWSER_SKIP }, () => {
 		await w.recordFrames();
 		await w.probe("person", { p: leo });
 		// Every reader present sees Leo's page, a guest too.
-		await w.page.browser.wait(`document.querySelector("[data-things-person] h1")?.textContent === "Leo"`);
+		await w.page.browser.wait(
+			`document.querySelector("[data-things-person] [data-things-name]")?.textContent === "Leo"`,
+		);
 		if (role === "owner") await w.shows(`[data-things-person-details="${leo}"] [data-things-person-groups]`);
 		else {
 			assert.ok(await w.gone("[data-things-person-details]"));
@@ -36,7 +38,7 @@ describe("a person's page on every page", { skip: BROWSER_SKIP }, () => {
 			assert.ok(!(await w.holds()).some(({ contract }) => contract === "p4.things.person"));
 		}
 		// Only Leo renames Leo.
-		assert.ok(await w.gone("[data-things-rename-input]"));
+		assert.ok(await w.gone("[data-things-rename-open]"));
 		assert.ok(await w.gone("[data-things-person-account]"));
 	});
 });
@@ -66,10 +68,13 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 			await w.probe("person", { p: me });
 			await w.shows(`[data-things-person="${me}"] [data-things-person-mark="you"]`);
 			await w.shows("[data-things-person-account]");
-			await w.page.browser.type("[data-things-rename-input]", " Maria");
-			await w.page.browser.click("[data-things-rename]");
+			await w.page.browser.click("[data-things-person] [data-things-rename-open]");
+			await w.page.browser.wait(`document.querySelector("[data-things-rename]") === document.activeElement`);
+			await w.page.browser.evaluate(`document.querySelector("[data-things-rename]").select()`);
+			await w.page.browser.call("Input.insertText", { text: "Anna Maria" });
+			await w.page.browser.enter();
 			await w.page.browser.wait(
-				`document.querySelector("[data-things-person] h1")?.textContent.startsWith("Anna Maria")`,
+				`document.querySelector("[data-things-person] [data-things-name]")?.textContent.startsWith("Anna Maria")`,
 			);
 			const name = await w.store(
 				async (store, ctx) => (await store.persons.one.page({ person: me }, 1, ctx)).items[0]?.name,
@@ -133,7 +138,7 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 		try {
 			const leo = await w.person("Leo");
 			const browser = w.page.browser;
-			const heading = `document.querySelector("[data-things-person] h1")?.textContent`;
+			const heading = `document.querySelector("[data-things-person] [data-things-name]")?.textContent`;
 			await w.recordFrames();
 			await browser.call("Page.addScriptToEvaluateOnNewDocument", {
 				source: `window.gate.match = "p4.things.person"`,
@@ -175,7 +180,9 @@ describe("a person here through a group", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { kids, leo } = await throughKids(w);
 			await w.probe("person", { p: leo });
-			await w.page.browser.wait(`document.querySelector("[data-things-person] h1")?.textContent === "Leo"`);
+			await w.page.browser.wait(
+				`document.querySelector("[data-things-person] [data-things-name]")?.textContent === "Leo"`,
+			);
 			await w.shows(`[data-things-person-through="${kids}"]`);
 			await w.store((store, ctx) =>
 				store.removeFromGroup({ group: ids.group(kids), person: leo, source: { kind: "manual" } }, ctx),
