@@ -8,7 +8,7 @@ import AppKit
 import Testing
 @testable import PiKit
 
-@Suite(.serialized) @MainActor struct PageDialogsTests {
+@Suite(.serialized, .timeLimit(.minutes(1))) @MainActor struct PageDialogsTests {
 	@Test func aDialogOfAFrameOnAnotherOriginSaysWhoseItIsThePisOwnNothing() {
 		// Owner, 2026-12-03. Real frames: PiWindowModelTests.
 		let pi = Origin(URL(string: "http://127.0.0.1:8789")!)

@@ -7,7 +7,7 @@ import QuartzCore
 import Testing
 @testable import PiKit
 
-@Suite @MainActor struct ChromeTrackerTests {
+@Suite(.timeLimit(.minutes(1))) @MainActor struct ChromeTrackerTests {
 	/// A content view that counts the display links made for it.
 	private final class CountingView: NSView {
 		var displayLinks = 0

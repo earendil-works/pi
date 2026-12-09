@@ -9,8 +9,9 @@
 // fixed order: people and agents, things here, then the others in plugin order; a group that arrives late joins below
 // the groups shown, so it never moves what Enter picks. Within a group by score, then label; 5 per group (3 on a
 // phone), 12 (6) for a group answering a path's step (`Found.step`: a folder's entries). A failed search says why in
-// place of "Nothing found" (`Found.error`). Nothing yet while a source still searches: "Searching…" (so Escape can close it); "Nothing found" only once
-// every source is done. A pick inserts a mention chip, or a plain completion's text.
+// place of "Nothing found" (`Found.error`). Nothing yet while a source still searches: "Searching…" (so Escape can
+// close it); "Nothing found" only once every source is done. A query holding a space (a trigger that allows them, `@`)
+// says neither: without items the list closes, so the words typed after a trigger not picked from keep no list open. A pick inserts a mention chip, or a plain completion's text.
 // A pick, Escape or a click outside closes the trigger and unmounts its sources (a running search is cancelled); a pick
 // that continues the query (`SourceItem.continueWith`: a folder descended into) replaces the typed query with its text
 // and keeps the list open on it, no chip inserted.
@@ -230,7 +231,7 @@ function useSuggestionList(match: ComposerSuggestionMatch, groups: readonly Grou
 
 /**
  * Elanor's list for `match`: `shown` (none yet: empty), "Searching…" until `done`, then "Nothing found", or why a
- * search failed (`error`).
+ * search failed (`error`); for a query holding a space, none of the three, and no list once it answered with nothing.
  */
 function SuggestionsPopup(props: {
 	readonly match: ComposerSuggestionMatch;
@@ -242,6 +243,10 @@ function SuggestionsPopup(props: {
 	const { t } = useMessages(messages);
 	const { insert } = Composer.useActions<MessageChip>();
 	const { match, shown, done, error, onClosed } = props;
+	// Words typed on after a trigger nobody picked from: no list unless something matches them. Elanor keeps an open list
+	// open, so one answering this query with nothing is not rendered at all.
+	const quiet = match.query.includes(" ");
+	if (quiet && shown?.results.match.query === match.query && shown.results.items.length === 0) return null;
 	let index = 0;
 	return (
 		<Composer.Suggestions
@@ -281,9 +286,11 @@ function SuggestionsPopup(props: {
 								</Composer.SuggestionGroup>
 							))}
 						</Composer.SuggestionList>
-						<Composer.SuggestionEmpty>
-							{done ? (error ?? t("nothingFound")) : t("searching")}
-						</Composer.SuggestionEmpty>
+						{quiet ? null : (
+							<Composer.SuggestionEmpty>
+								{done ? (error ?? t("nothingFound")) : t("searching")}
+							</Composer.SuggestionEmpty>
+						)}
 					</Composer.SuggestionPopup>
 				</Composer.SuggestionPositioner>
 			</Composer.SuggestionPortal>

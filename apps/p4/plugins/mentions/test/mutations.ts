@@ -6,7 +6,8 @@
 // bytes, the blocks' own text counted; a type's error gives a fixed reason, its forbidden unavailable; a subject
 // nothing checked is not stored; no lines left keeps nothing; the composer's check is a person's; the feed empties the
 // expansions; on the page, obsolete reports are dropped, a late check rechecks, a draft's subject is checked, the
-// groups keep their fixed order, the things list is split once, punctuation matches no words. Run by hand (through
+// groups keep their fixed order, the things list is split once, punctuation matches no words; the `@` query holds two
+// spaces, and words matching nothing after it show no list (ERNDL-1612). Run by hand (through
 // `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/mentions/test/mutations.ts
 
@@ -20,6 +21,22 @@ const MARKS = ["plugins/transcript/test/mention-marks.test.ts"];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1612: the @ query holds two spaces, so a name of words completes",
+		file: `${M}/web.tsx`,
+		find: 'trigger: { character: "@", spaces: 2 },',
+		replace: 'trigger: { character: "@" },',
+		tests: PAGE,
+		fails: "✖ a query holds up to two spaces",
+	},
+	{
+		rule: "ERNDL-1612: words matching nothing after an @ show no list",
+		file: "plugins/transcript/suggestions.tsx",
+		find: 'const quiet = match.query.includes(" ");',
+		replace: "const quiet = false;",
+		tests: PAGE,
+		fails: "✖ a query holds up to two spaces",
+	},
 	{
 		rule: "a thing the agents can't open is unavailable: no id, no content",
 		file: `${M}/things-type.ts`,

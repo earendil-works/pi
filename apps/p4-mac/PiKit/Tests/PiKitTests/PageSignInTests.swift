@@ -15,7 +15,7 @@ import Testing
 import WebKit
 @testable import PiKit
 
-@Suite(.serialized) @MainActor struct PageSignInTests {
+@Suite(.serialized, .timeLimit(.minutes(1))) @MainActor struct PageSignInTests {
 	@Test func aRedeemedLinksTokenIsPostedFromTheDocumentAndP4sSignInKept() async throws {
 		let pi = try RecordingServer(Self.p4 { _ in Self.answer(#"{"token":"signed-in","open":"/elsewhere"}"#) })
 		defer { pi.close() }

@@ -7,7 +7,8 @@
 // late group joins below; a thing's hint says where it comes from; an answer for an older query never shows, from a
 // source that reports directly too, and a changed query cancels its search; Escape closes the list and cancels the
 // running search; the composer's parts: a button beside Send inserts, a `/` completion inserts its text, two `@`
-// entries whose triggers match alike merge; a refused send comes back with its chips; a stored draft of the old shape
+// entries whose triggers match alike merge; a query holds two spaces (a name of words completes) and words matching
+// nothing after an `@` show no list; a refused send comes back with its chips; a stored draft of the old shape
 // is dropped; a reload of a page facet with the composer open keeps the draft and drops a retired source's report.
 
 import assert from "node:assert/strict";
@@ -229,6 +230,23 @@ describe("mentions", { skip: BROWSER_SKIP }, () => {
 					"the plans once, though two entries complete them",
 				);
 				await browser.escape();
+			});
+
+			it("a query holds up to two spaces: a name of words completes; words matching nothing show no list", async () => {
+				const browser = w.world.page.browser;
+				await w.show();
+				await browser.type("[data-message]", "ask @open pl");
+				await pick(w.world, "Open plan");
+				await w.world.shows(`[data-message] [data-mention-type="${PlanMention.name}"]`);
+				// Typed on after an `@` nobody picked from: the list Leo opened closes once the words match nothing, and no
+				// "Nothing found" follows them.
+				await browser.call("Input.insertText", { text: "then @Leo" });
+				await w.world.shows('[data-suggestions]:not([data-stale]) [data-suggestion="Leo"]');
+				await browser.call("Input.insertText", { text: " is" });
+				await browser.wait(`document.querySelector("[data-suggestions]") === null`);
+				assert.equal(await w.world.gone("[data-suggestions]"), true, "no list for words that match nothing");
+				await browser.call("Input.insertText", { text: " here" });
+				await browser.wait(`document.querySelector("[data-message]").textContent.endsWith("then @Leo is here")`);
 			});
 
 			it("a refused send comes back with its chips", async () => {

@@ -44,7 +44,7 @@ export default defineFacet((_host, self) => {
 	composerPart(self, {
 		slot: "suggestions",
 		part: mentionProbePlugin.id("plans"),
-		trigger: { character: "@", position: "word-start", spaces: false },
+		trigger: { character: "@", position: "word-start", spaces: 2 },
 		completes: { kind: "mentions", types: [PlanMention.name] },
 	});
 	composerPart(self, {

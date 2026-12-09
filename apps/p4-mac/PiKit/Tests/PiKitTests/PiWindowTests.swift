@@ -14,7 +14,7 @@ import Testing
 import WebKit
 @testable import PiKit
 
-@Suite(.serialized) @MainActor struct PiWindowTests {
+@Suite(.serialized, .timeLimit(.minutes(1))) @MainActor struct PiWindowTests {
 	init() {
 		_ = NSApplication.shared
 	}
