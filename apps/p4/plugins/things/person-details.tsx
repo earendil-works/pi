@@ -27,6 +27,9 @@ import type { Person, PersonGroup } from "./person.ts";
 import { PersonActs, PersonRoles, useSignInsByPerson } from "./person-manage.tsx";
 import { TitleInPlace } from "./title-in-place.tsx";
 
+/** The person's hold names their groups: the first answer carries them. */
+const GROUPS = { follow: ["groups"] } as const;
+
 /** Person `person`'s details, for themself and the owners. */
 export function PersonDetails({ person }: { readonly person: PersonId }) {
 	const ref = usePerson(useAdmitted(person), GROUPS);
@@ -35,7 +38,8 @@ export function PersonDetails({ person }: { readonly person: PersonId }) {
 
 /** Person `person`'s name as the head's title, renamed in place by themself; nothing for anyone else. */
 export function PersonName({ person }: { readonly person: PersonId }) {
-	const ref = usePerson(useAdmitted(person));
+	// The details' hold, the same one: its first answer carries the groups, and nothing more is followed for the name.
+	const ref = usePerson(useAdmitted(person), GROUPS);
 	return ref === undefined ? null : <NamePart person={ref} />;
 }
 
@@ -44,9 +48,6 @@ function useAdmitted(person: PersonId): PersonId | undefined {
 	const me = useMe();
 	return me?.kind === "person" && (me.person === person || me.owner) ? person : undefined;
 }
-
-/** The person's hold names their groups: the first answer carries them. */
-const GROUPS = { follow: ["groups"] } as const;
 
 /** The held person's name as the title; for themself (the tick `rename` gives `renamePerson`) renamed in place. */
 function NamePart({ person }: { readonly person: Reference<typeof Person> }) {
