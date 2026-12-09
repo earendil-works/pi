@@ -84,7 +84,8 @@ first apply; a release records none, its code changes by an upgrade).
   `prompt` (instructions: a text people write that reaches the agents' prompt; AGENTS.md files: `AGENTS.md` files from
   the server's and the session's machine in the agents' prompt, by three switches, one seeded in Pi);
   `environments` (the machine interface, This device, the machine rule, the keeper of machine connections); `ssh` (the
-  SSH host machine kind: its connections, keys, the owners' ssh aliases); `radius`
+  SSH host machine kind: its connections, keys, the owners' ssh aliases); `mcp` (the MCP server kind: a Model Context
+  Protocol server Pi's server connects to over HTTP or as a program on This device, its status and tools); `radius`
   (the Pi's one Radius sign-in on the Radius thing in Pi, `RadiusAccess`; the Radius machines, synced from the owner's
   machines at Radius; the Radius model provider, one kept in Pi while signed in unless switched off); `providers`
   (the model provider interface and its kinds); `login-import` (the owner's model logins found on the server's machine,

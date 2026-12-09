@@ -103,6 +103,20 @@ export {
 	type Transport,
 	type TransportEvents,
 } from "@earendil-works/pi-env";
+// pi-mcp's client, for the MCP servers Pi's server connects to (the mcp plugin): over HTTP or as a program on This
+// device, with the errors a failed connect tells apart.
+export {
+	McpAuthRequiredError,
+	McpClient,
+	McpConnectionClosedError,
+	McpError,
+	McpHttpError,
+	McpInitializeRejectedError,
+	McpTimeoutError,
+	type McpTransport,
+	StdioTransport,
+	StreamableHttpTransport,
+} from "@earendil-works/pi-mcp";
 // `ws`'s WebSocket client, for server code whose refused upgrade must say why (Node's own WebSocket hides the response's
 // status): a Radius machine's channel.
 export { WebSocket } from "ws";
