@@ -1,9 +1,9 @@
 // Which tool calls ended while a transcript watched (`arrivals.ts`): a script's call seen running and then ending (its
 // slot's summary) is told once, with its last details and its script's turn's author; one ending in the same moment as
-// its script is told from the script's result (its details the last seen); a call never seen running (over when the
-// transcript came) and one that ended with an error are never told; a top-level call ends with its result entry (its
-// details), not before; only the tools asked for are followed.
-
+// its script is told from the script's result (its details the last seen); a running script's call first seen ended,
+// or only in its result (its argument from the cut text), is told too, but not one already ended when the script was
+// first seen (a reload); a call over when the transcript came and one that ended with an error are never told; a
+// top-level call ends with its result entry (its details), not before; only the tools asked for are followed.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { InputAuthor, SessionId } from "@earendil-works/p4/v1";
@@ -127,6 +127,12 @@ describe("arrivals", () => {
 			]),
 		);
 		assert.deepEqual(told, []);
+		// A top-level call already done when first seen, then its result: never told.
+		const late = arrivals();
+		late.a.items([]);
+		late.a.live(new Map([["s9", { callId: "s9", name: OPEN, status: "done" } as LiveSlot]]), new Map());
+		late.a.items([result("s9", OPEN, DETAILS)]);
+		assert.deepEqual(late.told, []);
 	});
 
 	it("tells a top-level call when its result entry comes, with the result's details", () => {
@@ -137,6 +143,39 @@ describe("arrivals", () => {
 		assert.deepEqual(told, []);
 		a.items([result("s1", OPEN, DETAILS)]);
 		assert.deepEqual(told, [{ name: OPEN, session: SESSION, args: { code: "x" }, details: DETAILS, turn: ANNA }]);
+	});
+
+	it("tells a running script's calls first seen ended, or only in its result; never those ended before it was seen", () => {
+		const { a, told } = arrivals();
+		a.items([]);
+		// The transcript shown first, then the script with its call already ended (it took milliseconds).
+		a.live(new Map(), new Map());
+		a.live(script(), nested({ status: "done", details: DETAILS, summary: { isError: false } }));
+		assert.deepEqual(
+			told.map((call) => call.details),
+			[DETAILS],
+			"first seen ended: told",
+		);
+		// A second call that never showed: told by the script's result, its argument from the cut text.
+		a.items([
+			result("s1", "codemode", {
+				calls: [
+					{ id: 1, name: OPEN, args: '{"thing":"t1"}', status: "ok" },
+					{ id: 2, name: OPEN, args: '{"thing":"t2"}', status: "ok" },
+				],
+			}),
+		]);
+		assert.deepEqual(
+			told.map((call) => call.args),
+			[{ thing: "t1" }, { thing: "t2" }],
+		);
+		// A reload while a script runs: its calls already ended when it is first seen are never told.
+		const reload = arrivals();
+		reload.a.items([]);
+		// The first slots the transcript reads: what is there it found when it came.
+		reload.a.live(script(), nested({ status: "done", details: DETAILS, summary: { isError: false } }));
+		reload.a.items([result("s1", "codemode", { calls: [{ id: 1, name: OPEN, args: "{}", status: "ok" }] })]);
+		assert.deepEqual(reload.told, []);
 	});
 
 	it("follows only the tools asked for", () => {

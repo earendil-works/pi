@@ -3684,17 +3684,20 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   without one): while the script runs from its live nested slot, settled from the script's `details.calls` (cut
   arguments, no details), both keyed `n:<call id>` so the list keeps the row. A top-level call of one is a card row of
   its own outside its turn's activity row.
-- **`arrived`:** called once for each call of the tool, top-level or a script's, that ends without error while a
-  transcript of its conversation is shown and saw it running (a slot not done, a nested slot without its summary): a
-  top-level call ends with its result entry (its details), a script's call with its summary, or, when the script ends
-  in the same moment (the live slices keep a frame's newest state only), with its line in the script's result (its
-  details then the last seen). Calls already over when the transcript came are never told, so a reload tells nothing.
-  `reader` is the person reading (`undefined` for an agent), `side` the session area around the transcript. What it
-  keeps is bounded by the calls running.
-- **The agents' `open`** (the things plugin's card, ERNDL-1314): "📋 Release checklist · shown to Anna" with **Open**,
-  the thing named by the reader's own `Locate` (where the call's details say it lives; settled, from the session, else
-  its place by `ThingPlace`); a reader not let in sees "Showed something · Not available" and no Open; the asker's
-  name from the details, else the turn's author ("· shown" until it loads). Open opens it in the session area
+- **`arrived`:** called once for each call of the tool, top-level or a script's, that ends without error in a
+  top-level call the transcript saw running (its slot not done yet): a top-level call ends with its result entry (its
+  details); a script's call when it first shows ended (its summary), or, when it never showed (a script's calls take
+  milliseconds and the live slices keep a frame's newest state only), with its line in the script's result (its
+  arguments the cut text, its details the last seen, if any). What had ended when the transcript came is never told:
+  a top-level call already over, and the calls of a script running then that had ended by then, so a reload tells
+  nothing. `reader` is the person reading (`undefined` for an agent), `side` the session area around the transcript.
+  What it keeps is bounded by the calls running.
+- **The agents' `open`** (the things plugin's card, ERNDL-1314): an item card, Elanor's `FileCard` (as the Files
+  panel's): the kind's icon, "Release checklist" (its press opens it), "shown to Anna", **Open**; a script's several
+  shown things a list of such cards, one row each. The thing named by the reader's own `Locate` (where the call's
+  details say it lives; settled, from the session, else its place by `ThingPlace`); a reader not let in sees "Showed
+  something", "Not available" and no Open; the asker's name from the details, else the turn's author ("shown" until it
+  loads). Open opens it in the session area
   (`useSessionSide().open(thing)`, focused), else through the view host. `standalone`; its `arrived` opens the thing
   in the asker's session area without the focus (`open(thing, { focus: false })`); everyone else gets only the card.
 - **One card per tool name;** the first in plugin order wins, a second is reported.
@@ -4036,9 +4039,13 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     alone at first (no bar: nothing to drag it to); the person drags tabs and panes anywhere in the area to split, move
     or tab them, and resizes by the dividers; a pane of one view has its bar, no tab strip. Closing the last view gives
     the transcript the whole area.
-  - **Phone:** no grid: one view full screen under the session's strip of chips: Chat (the transcript), each open
-    view with its × and its dot while unseen, then Things · N; no strip while there is only Chat and nothing to end
-    it with. The transcript stays mounted while a view shows. The same stored area, read flat in the area's order.
+  - **Phone:** no grid: one view full screen under the session's strip of chips: Chat (the transcript) pinned at the
+    start, Things · N pinned at the end, and between them every open view in a row that scrolls sideways (no
+    scrollbar, momentum, fading edges), each chip readable however many there are (its name cut at about twelve
+    characters, at least 5.5rem wide, its dot while unseen and its × inside); the shown chip scrolls into view when it
+    changes, and a view opened unseen scrolls its chip into view so its dot is seen. No strip while there is only Chat
+    and nothing to end it with. The transcript stays mounted while a view shows. The same stored area, read flat in the
+    area's order.
   - **The address:** the focused view and its own piece are the app's piece: none (the transcript),
     `~side/<part>/<entry piece…>`, `~thing/<thing>/<view piece…>` (section 21), so a link, a reload or Back lands on
     them; an address naming a view the area doesn't hold opens it by the rule above. Every other view keeps its last

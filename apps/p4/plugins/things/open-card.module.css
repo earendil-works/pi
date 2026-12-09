@@ -1,32 +1,7 @@
-/* The `open` tool's card line (`open-card.tsx`): the kind's icon, the thing's name and whom it was shown to, Open. */
+/* The `open` tool's card (open-card.tsx): Elanor's `FileCard`, as wide as the transcript's column. */
 
-.line {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
+.card {
+	flex: 1 1 auto;
 	min-inline-size: 0;
-}
-
-.icon {
-	display: inline-flex;
-	flex: none;
-	color: var(--semantic-color-text-secondary);
-}
-
-.words {
-	flex: 1;
-	min-inline-size: 0;
-	margin: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font: var(--semantic-typography-ui-secondary);
-}
-
-.name {
-	color: var(--semantic-color-text-primary);
-}
-
-.to {
-	color: var(--semantic-color-text-secondary);
+	max-inline-size: none;
 }

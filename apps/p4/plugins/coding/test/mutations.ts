@@ -353,6 +353,22 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the stored area dropped",
 	},
 	{
+		rule: "a phone's view chips keep a readable width, however many there are",
+		file: `${C}/coding.module.css`,
+		find: "\tflex: none;\n\tmin-inline-size: 5.5rem;",
+		replace: "\tflex: 1 1 0;\n\tmin-inline-size: 0;",
+		tests: STRIP,
+		fails: "chips keep their min width",
+	},
+	{
+		rule: "the shown chip scrolls into view when it changes",
+		file: `${C}/session-strip.tsx`,
+		find: "for (const chip of row.children) resized.observe(chip);\n\t\treturn () => resized.disconnect();",
+		replace: "return () => resized.disconnect();",
+		tests: STRIP,
+		fails: "the shown chip is in view",
+	},
+	{
 		rule: "ERNDL-1314: a pane of one view has its bar, no tab strip",
 		file: "plugins/layout/pane-splits.tsx",
 		find: "{group.tabs.length > 1 ? (",

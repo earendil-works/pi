@@ -2488,10 +2488,24 @@ const OPEN: readonly Mutation[] = [
 		tests: [`${T}/test/open-shown.test.ts`],
 	},
 	{
+		rule: "ERNDL-1314: a running script's calls are told though the transcript never saw them run",
+		file: "plugins/transcript/arrivals.ts",
+		find: "const before = this.#started\n\t\t\t\t\t? []\n\t\t\t\t\t: ",
+		replace: "const before = ",
+		tests: ["plugins/transcript/test/arrivals.test.ts"],
+	},
+	{
+		rule: "ERNDL-1314: a running script's calls ended before the transcript came are never told (a reload)",
+		file: "plugins/transcript/arrivals.ts",
+		find: "const before = this.#started",
+		replace: "const before = true",
+		tests: ["plugins/transcript/test/arrivals.test.ts"],
+	},
+	{
 		rule: "ERNDL-1314: a call over when the transcript came is never told (a reload opens nothing)",
 		file: "plugins/transcript/arrivals.ts",
-		find: "if (slot.summary !== undefined || !this.#wanted(slot.name)) return;",
-		replace: "if (!this.#wanted(slot.name)) return;",
+		find: 'if (watched === undefined && slot.status !== "done") {',
+		replace: "if (watched === undefined) {",
 		tests: ["plugins/transcript/test/arrivals.test.ts"],
 	},
 	{

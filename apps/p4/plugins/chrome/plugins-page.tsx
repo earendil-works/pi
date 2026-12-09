@@ -328,7 +328,7 @@ function PluginSheet({ listed, failures }: { readonly listed: Listed; readonly f
 			<RowList>
 				<ValueRow
 					label={t("pluginState")}
-					value={state.kind === "loaded" ? t("running") : <StateWord state={state} />}
+					value={state.kind === "loaded" ? t("stateRunning") : <StateWord state={state} />}
 				/>
 				<ValueRow label={t("pluginRuns")} value={row.facets.join(", ")} />
 			</RowList>

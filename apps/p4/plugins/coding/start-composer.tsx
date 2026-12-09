@@ -1,18 +1,18 @@
 // The coding app's start (target §20; Mario, 2026-12-08: "p2 shows 'what do you want to do' and lets me type a message
-// which starts a new session"; the start screen mock 2, its pickers moved under the question): one block centred in
-// the main area (at most 620 px wide): the Pi mark, "What do you want to do?", and right under it, centred, each on a
-// line of its own, where the session is made and where it works, in the model picker's ghost look, each truncating:
-// Where (`PlacePicker`: the place it is made in, preset to the screen's place, any place at or below the rail's root)
-// and its machine and folder (the sessions plugin's `StartLocationPicker`, starting from the Defaults in effect at the
-// chosen place, again from them when the place changes; a pick is this session's only). Then the first-login ask while
-// no model reaches a new session there, and the session composer's own layout: the field (its draft the screen's own)
-// and its footer with the model and thinking level (the model picker, as in a session: the models a new session there
-// gets, prefilled from the nearest Defaults the person reads, else the first model the nearest provider offers).
-// Nothing under it. Send makes the session in the chosen place as the session kind's make does (the model, the privacy
-// the Defaults there give, the location; named by the kind's title, a stand-in its first message replaces:
-// `nameFromFirstMessage`), then sends the message as its first input through the new session's conversation, and opens
-// the session in the app (a push: Back returns to the start). A failed make or send gives the message back to the
-// field with its reason.
+// which starts a new session"; the start screen mock 2, its pickers moved under the question): one block centred in the
+// main area (at most 620 px wide): the Pi mark, "What do you want to do?", and right under it, centred, each on a line
+// of its own, where the session is made and where it works, in the model picker's ghost look, each truncating: Where
+// (`PlacePicker`: the place it is made in, preset to the screen's place, any place at or below the rail's root, or the
+// screen's place outside the app) and its machine and folder (the sessions plugin's `StartLocationPicker`, starting
+// from the Defaults in effect at the chosen place, again from them when the place changes; a pick is this session's
+// only). Then the first-login ask while no model reaches a new session there, and the session composer's own layout:
+// the field (its draft the screen's own) and its footer with the model and thinking level (the model picker, as in a
+// session: the models a new session there gets, prefilled from the nearest Defaults the person reads, else the first
+// model the nearest provider offers). Nothing under it. Send makes the session in the chosen place as the session
+// kind's make does (the model, the privacy the Defaults there give, the location; named by the kind's title, a stand-in
+// its first message replaces: `nameFromFirstMessage`), then sends the message as its first input through the new
+// session's conversation, and opens the session in the app (a push: Back returns to the start). A failed make or send
+// gives the message back to the field with its reason.
 
 import { Heading } from "@earendil-works/elanor-react";
 import {
@@ -47,7 +47,7 @@ import { useEffect, useRef, useState } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 import { PlacePicker } from "./place-picker.tsx";
-import { useRail } from "./rail-data.tsx";
+import { useRailRoot } from "./rail-data.tsx";
 
 /** A first message on its way into a session just made: its parts, the context of its send, and its outcome. */
 type FirstMessage = {
@@ -60,7 +60,9 @@ type FirstMessage = {
 /** The start composer, its Where preset to `place` (see the file's head). */
 export function StartComposer({ place }: { readonly place: WorkspaceId }) {
 	const { t } = useMessages(messages);
-	const { root } = useRail();
+	// The places Where offers: at or below the rail's root; outside the app (a project's view drawn alone), at or
+	// below the screen's place.
+	const root = useRailRoot() ?? place;
 	// Where the session is made: the screen's place until the person picks another.
 	const [where, setWhere] = useState(place);
 	const held = useWorkspace(where);

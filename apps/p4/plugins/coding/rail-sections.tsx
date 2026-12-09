@@ -125,12 +125,11 @@ function LevelView({ workspace, model }: { readonly workspace: WorkspaceId; read
 	return (
 		<SideNavigation.Root data-coding-level={workspace}>
 			<SideNavigation.List>
-				{level.sessions.map((row) => (
+				{/* One list, so a session crossing into or out of the newest few keeps its row (no remount). */}
+				{(older ? [...level.sessions, ...level.older] : level.sessions).map((row) => (
 					<WorkspaceItem key={rowKey(row)} model={model} row={row} />
 				))}
-				{level.older.length === 0 ? null : older ? (
-					level.older.map((row) => <WorkspaceItem key={rowKey(row)} model={model} row={row} />)
-				) : (
+				{level.older.length === 0 || older ? null : (
 					<SideNavigation.Item>
 						<Button
 							className={styles.foldButton}
