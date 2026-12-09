@@ -7,9 +7,12 @@
 // its maker (Manage), Sign in again. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
+import { ModelProviderV1 } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
 import { LOOKS, pageWorld } from "../../things/test/page-world.ts";
+import { storedProvider } from "./server-world.ts";
 
 const KIND = "pi.providers.anthropic";
 
@@ -61,6 +64,20 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 					"its models listed",
 				);
 				await w.shows("[data-providers-sign-in-again]");
+				const store = { path: join(w.page.server.dataDir, "server", "store.sqlite") };
+				const provider = ids.thing(made, ModelProviderV1);
+				const before = storedProvider(store, provider)?.token;
+				assert.ok(typeof before === "string");
+				await w.page.browser.click("[data-providers-sign-in-again]");
+				await w.shows('[data-auth-method-item="api_key"]');
+				await w.page.browser.click('[data-auth-method-item="api_key"]');
+				await w.shows('[data-auth-prompt="secret"]');
+				await w.page.browser.type("[data-auth-prompt]", "sk-browser-reconnected");
+				await w.page.browser.click("[data-auth-submit]");
+				await w.page.browser.wait('document.querySelector("[data-auth-sign-in]") === null');
+				await w.shows('[data-providers-status="signedIn"]');
+				const after = storedProvider(store, provider)?.token;
+				assert.ok(typeof after === "string" && after !== before, "sign-in again did not replace the credential");
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();

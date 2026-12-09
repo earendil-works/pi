@@ -244,6 +244,22 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the replaced flow ends",
 	},
 	{
+		rule: "switching flows starts a new sign-in form",
+		file: `${A}/sign-in-form.tsx`,
+		find: "<SignIn key={props.flow} {...props} />",
+		replace: "<SignIn {...props} />",
+		tests: [`${A}/test/sign-in-form.test.ts`],
+		fails: "data-auth-sign-in",
+	},
+	{
+		rule: "retry uses a method the replacement flow offers",
+		file: `${A}/sign-in-form.tsx`,
+		find: "const chosen = methods?.find(({ method }) => method === preferred)?.method ?? methods?.[0]?.method;",
+		replace: "const chosen = preferred ?? methods?.[0]?.method;",
+		tests: [`${A}/test/sign-in-form.test.ts`],
+		fails: "✖ retries a replaced flow with its new method",
+	},
+	{
 		rule: "the page keeps only the current references' rows",
 		file: `${P}/contract.web.ts`,
 		find: "return new Map([...before].filter(([ref]) => current.has(ref)));",
