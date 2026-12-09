@@ -31,6 +31,8 @@ export async function openChannel(
 ): Promise<Transport> {
 	if (access === undefined) throw radiusError(messages.message("notSignedIn"), "");
 	const bearer = await access.token(context);
+	// Ended while the bearer came: the listener below would never hear it, and the channel would open for no one.
+	context.abortSignal?.throwIfAborted();
 	const url = new URL(`/v1/servers/${encodeURIComponent(server)}/connect`, access.gateway);
 	url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
 	const socket = new WebSocket(url, CLIENT_SUBPROTOCOL, {

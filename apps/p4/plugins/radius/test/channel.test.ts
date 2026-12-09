@@ -1,6 +1,6 @@
 // A Radius machine's channel (`channel.ts`) and the server's relay (`relay.ts`, with `relayed.ts`), against a stand-in
 // Radius serving each channel with a real `pi-env serve`: a channel sends the head with the pi-env token and the
-// owner's bearer, then carries pi-env's protocol; a refused upgrade says why from its own status (offline, removed, the
+// owner's bearer, then carries pi-env's protocol; an opening ended while its bearer came opens nothing; a refused upgrade says why from its own status (offline, removed, the
 // sign-in refused), with the listing down; no Radius body reaches a problem (the bearer echoed in one stays out, and the
 // server's log has it redacted); a connection through the relay works with its ticket, an unknown or revoked ticket is
 // refused, revoking closes an open channel, and a refusal crosses the relay as its message key alone.
@@ -10,7 +10,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/p4/v1";
 import { Connection, type RadiusAccessValue } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
@@ -102,6 +102,22 @@ describe("a Radius machine's channel", { skip: DAEMON_SKIP }, () => {
 				connection.close();
 			}
 		}
+	});
+
+	it("opens nothing for an opening ended while its bearer came", async () => {
+		const server = radius.add("Laptop");
+		const stop = new AbortController();
+		const ending: RadiusAccessValue = {
+			...access(),
+			token: async () => {
+				stop.abort();
+				return BEARER;
+			},
+		};
+		const heads = radius.heads.length;
+		const events = { data: () => {}, log: () => {}, end: () => {} };
+		await assert.rejects(openChannel(ending, server, "ab", events, withAbortSignal(stop.signal, context)));
+		assert.equal(radius.heads.length, heads, "no channel opened at Radius");
 	});
 
 	it("keeps Radius's body out of every problem, and the bearer out of the server's log", async () => {
