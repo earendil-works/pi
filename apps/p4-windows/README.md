@@ -290,10 +290,9 @@ by Earendil Inc. Development builds stay unpackaged, with the same data folder.
   bridge does. The cover's scripts (`PageInert.cs`) use the page's own `MutationObserver`, `matches` and `inert`: a page
   that replaces them can stay inert once shown, or reachable under the cover.
 - Downloads, permission prompts and script dialogs (`alert`, `beforeunload`) are WebView2's own, also while the cover
-  is up: the host bridge's downloads are ERNDL-1204, the permissions ERNDL-1225.
+  is up: downloads are ERNDL-1233, the permissions ERNDL-1225.
 - A page's `requestFullscreen` is not handled: WebView2 fills the window with the element but the window stays as it
-  is (its caption buttons over the page, no full screen). The app's answer to it, as the macOS app's, is ERNDL-1211
-  and ERNDL-1204.
+  is (its caption buttons over the page, no full screen). Out of scope until a view asks for it (ERNDL-1211).
 
 ## How it is built
 
