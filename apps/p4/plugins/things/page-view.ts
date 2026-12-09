@@ -18,8 +18,9 @@
 // new path, `?view=`, a registered app's `?app=` and the piece kept (nobody moved the page). That holds for the open
 // page and for a Back or Forward to an entry from before the move. A target the page showed at the address's path that
 // is gone for the reader (deleted, archived, access lost: `Locate` denies it now) is left for the nearest place above it
-// the reader still sees, in place (no history step, so Back never returns to it): its own workspace for a thing, person
-// or group, the parent for a workspace, else Pi, the address's app kept; a cold link to it stays "Not available". Hooks
+// the reader still sees, in place (no history step, so Back never returns to it): tried from its own workspace for a
+// thing, person or group, the parent for a workspace, up to Pi, the address's app kept; a cold link to it stays "Not
+// available". Hooks
 // only: the base bundle carries this file through `/v1/web`.
 
 import type { Contract, ParamsOf, PathRow, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
@@ -36,7 +37,7 @@ import {
 	useRoute,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { type AppPick, appNamed, pickApp, pickHomeApp } from "./app-order.ts";
 import { Apps, type RegisteredApp, type RegisteredApps } from "./apps.ts";
 import { DefaultApp } from "./default-app.ts";
@@ -167,23 +168,28 @@ function useDecided(): Decided {
 
 /**
  * Where the page goes from `route`'s target, gone while shown (see the file's head): the nearest place above it the
- * reader still sees, its parent (its own workspace for a thing, person or group) else Pi, the address's app kept, in
- * place; waiting while they load; `undefined` with no such route, or where neither is readable (still "Not
- * available").
+ * reader still sees, tried from its parent (its own workspace for a thing, person or group) up to Pi, one at a time, the
+ * address's app kept, in place; waiting while one loads; `undefined` with no such route, or where none is readable
+ * (still "Not available").
  */
 function useWayUp(route: Extract<Route, { readonly kind: "target" }> | undefined): Decided | undefined {
-	const at =
+	const start =
 		route === undefined ? -1 : route.target.kind === "workspace" ? route.path.length - 2 : route.path.length - 1;
-	const parent = useWorkspaceRows(at >= 0 ? route?.path[at] : undefined);
-	const pi = useWorkspaceRows(at > 0 && parent.kind === "denied" ? route?.path[0] : undefined);
+	// The place tried now, for this route (`useRoute`'s, one object per address): a denied one moves it a place up.
+	const [walk, setWalk] = useState<{ readonly route: typeof route; readonly at: number }>({ route, at: start });
+	const at = walk.route === route ? walk.at : start;
+	const rows = useWorkspaceRows(route !== undefined && at >= 0 ? route.path[at] : undefined);
 	if (route === undefined || at < 0) return undefined;
-	const found = parent.kind === "ready" ? parent.rows : pi.kind === "ready" ? pi.rows : undefined;
-	if (found !== undefined) {
-		const ids = found.map(({ workspace }) => workspace);
+	if (rows.kind === "ready") {
+		const ids = rows.rows.map(({ workspace }) => workspace);
 		const workspace = ids.at(-1)!;
 		return { kind: "replace", path: targetPath(ids, { kind: "workspace", workspace }, appNamed(route.face) ?? NONE) };
 	}
-	return parent.kind === "loading" || pi.kind === "loading" ? WAIT : undefined;
+	if (rows.kind === "denied" && at > 0) {
+		setWalk({ route, at: at - 1 });
+		return WAIT;
+	}
+	return rows.kind === "loading" ? WAIT : undefined;
 }
 
 /** `workspace`'s path rows (none asked: loading). */

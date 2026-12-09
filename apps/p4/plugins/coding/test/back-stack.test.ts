@@ -6,8 +6,8 @@
 // and its ⋯ "Open in Coding" shows it in the coding app once; a row of the screen shown makes no entry; a thing's or a
 // place's `/settings` address shows in the coding app in place; deleting the place one is on goes up to its parent in
 // place, Back returning to where one was before (also when that was the parent: no second entry of it); a place
-// archived or removed by someone else while shown goes up the same way; a session's side view toggled on and off, or
-// a view's × on a phone, leaves no entry to Back through. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// archived or removed by someone else while shown goes up the same way, past every place archived with it; a
+// session's side view toggled on and off, or a view's × on a phone, leaves no entry to Back through. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -313,6 +313,28 @@ describe("the coding app's back stack", { skip: BROWSER_SKIP }, () => {
 				await w.store((store, ctx) => store.removeWorkspace({ workspace: removed }, ctx));
 				await at(w, w.at([w.pi, w.p3, archived]));
 				assert.equal(await index(w), before + 1);
+				await w.store((store, ctx) =>
+					store.setArchived({ parent: w.p3, workspace: archived, archived: true }, ctx),
+				);
+				await at(w, w.at([w.pi, w.p3]));
+				assert.equal(await index(w), before + 1);
+				clean(w);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it(`a place whose ancestor is archived while shown goes up past every place gone with it (${form})`, async () => {
+			const w = await world(viewport);
+			try {
+				const archived = await place(w, w.p3, "Archived away");
+				const child = await place(w, archived, "Child");
+				const grandchild = await place(w, child, "Grandchild");
+				await w.page.open(w.at([w.pi]));
+				const before = await index(w);
+				await w.page.open(w.at([w.pi, w.p3, archived, child, grandchild]));
+				await w.page.browser.wait(shows("[data-coding-app]"));
+				// Its parent and grandparent gone with the archive: p3, not Pi, in place.
 				await w.store((store, ctx) =>
 					store.setArchived({ parent: w.p3, workspace: archived, archived: true }, ctx),
 				);
