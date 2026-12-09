@@ -1,10 +1,10 @@
 // `MoveDialog` (`move-dialog.tsx`; target §8 "Moving a workspace"), in a browser on the move probe, over the real
-// things store: the destination picked level by level (Up, Into, a level itself), the moved workspace never a
-// destination nor entered; opened on the destination given, at its level; where it is now and a leaf never a
-// destination (a leaf held for nothing); the report read for the destination (nothing
-// lost, a thing that stops coming named); the kinds' options as checkboxes on at first as they say, run after the
-// move; Move commits through the parent's `Workspace` and the sheet closes; Back closes the sheet first. Desktop and
-// phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// things store, on rows: the destination picked level by level (Up, a workspace holding others gone into, "Move to" the
+// level itself), the moved workspace never a destination nor entered; opened on the destination given, at its level,
+// chosen; where it is now and a leaf never a destination (a leaf held for nothing); the report read for the destination
+// (nothing lost, a thing that stops coming named); the kinds' options as checkboxes on at first as they say, run after
+// the move; Move commits through the parent's `Workspace` and the sheet closes; Back closes the sheet first. Desktop
+// and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -51,8 +51,10 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 				);
 				assert.ok(await w.gone(`[data-things-move-into="${moved}"]`));
 				await w.page.browser.click("[data-things-move-up]");
-				await w.shows(`[data-things-move-destination="${b}"]`);
-				await w.page.browser.click(`[data-things-move-destination="${b}"]`);
+				// B holds workspaces: gone into, then its "Move to B" chosen.
+				await w.page.browser.click(`[data-things-move-into="${b}"]`);
+				await w.page.browser.wait(`document.querySelector('[data-things-move-here="${b}"]')?.disabled === false`);
+				await w.page.browser.click(`[data-things-move-here="${b}"]`);
 				// A's things stop coming: named (the owner is let in on them).
 				await w.page.browser.wait(
 					`document.querySelector("[data-things-move-lost]")?.textContent.includes("Notes of A") === true`,
@@ -131,16 +133,16 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 			const moved = await w.workspace("W", ids.workspace(a));
 			await w.probe("dialog", { w: a, ws: moved, to: c });
 			await w.shows("[data-things-move-here]");
-			const here = await w.page.browser.evaluate<{ level: string; hierarchy: string }>(
-				`(({ dataset }) => ({ level: dataset.thingsMoveHere, hierarchy: dataset.hierarchy }))(document.querySelector("[data-things-move-here]"))`,
+			const here = await w.page.browser.evaluate<{ level: string; current: boolean }>(
+				`(({ dataset }) => ({ level: dataset.thingsMoveHere, current: dataset.current !== undefined }))(document.querySelector("[data-things-move-here]"))`,
 			);
-			assert.deepEqual(here, { level: c, hierarchy: "primary" }, "opened on the destination's level, chosen");
+			assert.deepEqual(here, { level: c, current: true }, "opened on the destination's level, chosen");
 		} finally {
 			await w.close();
 		}
 	});
 
-	it("never offers where the workspace is now: its parent's Move here and row disabled", async () => {
+	it("never offers where the workspace is now: its parent's Move here disabled", async () => {
 		const w = await pageWorld({ as: "owner", plugins: PLUGINS });
 		try {
 			const a = await w.workspace("A", w.team);
@@ -150,11 +152,9 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 			await w.shows(`[data-things-move-here="${a}"]`);
 			assert.equal(await disabled(w, `[data-things-move-here="${a}"]`), true, "its parent's Move here is disabled");
 			await w.page.browser.click("[data-things-move-up]");
-			// B enabled once its Move is read; A, drawn in the same pass, is decided without a hold.
-			await w.page.browser.wait(
-				`document.querySelector('[data-things-move-destination="${b}"]')?.disabled === false`,
-			);
-			assert.equal(await disabled(w, `[data-things-move-destination="${a}"]`), true, "its parent's row is disabled");
+			// B's Move to B enabled once its Move is read.
+			await w.page.browser.click(`[data-things-move-into="${b}"]`);
+			await w.page.browser.wait(`document.querySelector('[data-things-move-here="${b}"]')?.disabled === false`);
 		} finally {
 			await w.close();
 		}
@@ -171,11 +171,10 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 				leaves.push(await w.workspace(`leaf${i}`, w.team, ids.kind("p4.sessions.session")));
 			await w.recordFrames();
 			await w.probe("dialog", { ws: moved });
-			// The container's hold, sent in the same pass as any leaf's would be: then the leaves have none.
-			const holds = await eventually(
-				() => w.holds(),
-				(sent) => sent.some(({ contract, params }) => contract === "p4.things.workspace" && params.includes(box)),
-			);
+			// The level drawn whole: the container a way in (no hold either), every leaf drawn disabled.
+			await w.shows(`[data-things-move-into="${box}"]`);
+			for (const leaf of leaves) await w.shows(`[data-things-move-destination="${leaf}"][disabled]`);
+			const holds = await w.holds();
 			const leafHolds = holds.filter(
 				({ contract, params }) => contract === "p4.things.workspace" && leaves.some((id) => params.includes(id)),
 			);
