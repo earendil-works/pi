@@ -1,5 +1,5 @@
 // The Radius model provider the plugin keeps in Pi (`provider-sync.ts`), on a real server against a stand-in Radius,
-// signed in through the real plugin: one is made at sign-in with the switch on (named "Radius", by the owner), none
+// signed in through the real plugin: one is made at sign-in with the switch on (named "Radius models", by the owner), none
 // with it off; turning it off deletes it and on makes it again; deleted by hand it stays deleted and the switch reads
 // off; signed out it stays; a provider an owner made by hand is left alone; the switch is an owner's.
 
@@ -70,7 +70,7 @@ describe("the Radius model provider kept in Pi", () => {
 		assert.deepEqual(await providers(), [], "none while signed out");
 		await w.signIn();
 		const [made] = await providersUntil((now) => now.length === 1);
-		assert.equal(made?.name, "Radius");
+		assert.equal(made?.name, "Radius models");
 		const row = await w.t.host.root(async (ctx) => {
 			const store = await ctx.get(ThingsStore, {});
 			return (await store.things.one.page({ thing: made!.thing }, 1, ctx)).items[0];

@@ -1,6 +1,6 @@
 // The Radius model provider the plugin keeps in Pi (`ProviderSync`, server code of this plugin only). While the Pi is
 // signed in and its switch is on (it is until an owner turns it off), exactly one Radius model provider made by the
-// plugin lives in Pi: made by the owner, named "Radius", at a sign-in, when the switch is turned on, and at the start
+// plugin lives in Pi: made by the owner, named "Radius models", at a sign-in, when the switch is turned on, and at the start
 // when it is missing. Turned off, the plugin deletes the one it made; on again, it makes one again. Deleted by hand, it
 // is remembered by turning the switch off, so it isn't made again. Signed out, it stays (its `info` says to sign in
 // again). Only the plugin's own one is tracked: a provider an owner made from "+ New" is left alone. Passes run one
@@ -68,7 +68,7 @@ const Provided = radiusPlugin.document("provider", {
 const MAKING: Place = { kind: "making" };
 
 /** What the plugin names its provider. */
-const NAME = "Radius";
+const NAME = "Radius models";
 
 /** Serves `ProviderSync` on `host`. */
 export function serveProviderSync(host: FacetHost<P4Principal>): void {
