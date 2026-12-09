@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type SessionId } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, SHOTS } from "@earendil-works/p4/v1/testing";
+import { eventually } from "../../../test/until.ts";
 import { at, historyMoves } from "../../things/test/test-app-page.ts";
 import { areaGridKey } from "../area-grid.ts";
 import {
@@ -99,7 +100,8 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			// Its toggle, pressed while it is open, closes it in place.
 			await page.browser.click(`[data-coding-side-toggle='${NOTES}']`);
 			await at(page, address(deployFix));
-			await moved(page, seen, ["replaceState"], "the toggle closes");
+			// In place, and back onto the entry below it, which shows the transcript already.
+			await moved(page, seen, ["replaceState", "traverseTo"], "the toggle closes");
 			noErrors(w);
 		} finally {
 			await w.close();
@@ -242,10 +244,12 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			await w.store((store, ctx) =>
 				store.setArchived({ parent: w.p3, workspace: w.deployFix, archived: true }, ctx),
 			);
-			await page.browser.wait(`document.querySelector("[data-coding-empty='not-available']") !== null`);
-			// Drawn for good: the frame's effects, the drop among them, have run.
-			await page.browser.settled("[data-coding-empty='not-available']");
-			assert.equal(await page.browser.evaluate(storedArea(w.deployFix)), false, "the stored area dropped");
+			// The page goes up to the project; the frame met the session archived on its way and dropped its area.
+			await at(page, address([w.pi, w.p3]));
+			await eventually(
+				() => page.browser.evaluate<boolean>(storedArea(w.deployFix)),
+				(stored) => !stored,
+			);
 			// Restored, the session starts afresh: the transcript alone.
 			await w.store((store, ctx) =>
 				store.setArchived({ parent: w.p3, workspace: w.deployFix, archived: false }, ctx),
