@@ -3,7 +3,7 @@
 // (`test/rail-model.test.ts`) and for rendering a view over one state at both widths with no running Pi
 // (`test/rail-view.test.ts`, through the `coding-fixtures` test plugin). A redesign checks its views against every
 // state here. The world: Pi › Loose ends (a session); Pi › pi (a project, present) › Fix deploy and Rate limit
-// (sessions); Pi › webshop (a project, folded); Pi › Experiments (a plain workspace that opens in a board app); a
+// (sessions); Pi › webshop (a project, folded); Pi › Experiments (a board plugin's room that opens in its app); a
 // guest's inert way in; a fresh Pi with one session.
 
 import {
@@ -13,7 +13,6 @@ import {
 	type KindName,
 	type ManagedRow,
 	NotesKind,
-	Plain,
 	SessionDefaultsKind,
 	SessionWorkspace,
 	type ThingId,
@@ -45,7 +44,6 @@ export const RAIL = {
 
 /** The kinds the fixtures name. */
 export const KINDS = {
-	plain: Plain.name,
 	project: "pi.coding.project" as KindName,
 	session: SessionWorkspace.name,
 	defaults: SessionDefaultsKind.name,
@@ -54,6 +52,7 @@ export const KINDS = {
 	provider: "pi.providers.anthropic" as KindName,
 	agent: AgentKind.name,
 	board: "acme.boards.board" as KindName,
+	room: "acme.boards.room" as KindName,
 } as const;
 
 /** The apps the fixtures name: the coding app and a board app. */
@@ -240,7 +239,7 @@ function treeLevels(): HeldLevel[] {
 				place(RAIL.project, "pi"),
 				session(RAIL.loose, "Loose ends", 30),
 				place(RAIL.webshop, "webshop"),
-				{ ...place(RAIL.experiments, "Experiments"), kind: KINDS.plain },
+				{ ...place(RAIL.experiments, "Experiments"), kind: KINDS.room },
 			],
 		}),
 		level(RAIL.project, [RAIL.pi, RAIL.project], {
@@ -248,7 +247,7 @@ function treeLevels(): HeldLevel[] {
 		}),
 		level(RAIL.webshop, [RAIL.pi, RAIL.webshop], { children: undefined }),
 		level(RAIL.experiments, [RAIL.pi, RAIL.experiments], {
-			kind: KINDS.plain,
+			kind: KINDS.room,
 			opensWith: { kind: "app", app: APPS.board },
 			children: [session("ws-board-work" as WorkspaceId, "Board work", 3)],
 		}),

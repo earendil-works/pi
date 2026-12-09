@@ -61,7 +61,7 @@ export async function codingWorld(
 	};
 	const page = await openPage(
 		{
-			plugins: [TEST_MODEL_PROVIDER, ...plugins],
+			plugins: [TEST_MODEL_PROVIDER, "test/plugins/places", ...plugins],
 			leaveOut,
 			viewport,
 			colorScheme,

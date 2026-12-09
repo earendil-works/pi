@@ -24,6 +24,7 @@ import {
 import { ServerRuntime, SignIns } from "@earendil-works/p4/v1/server";
 import { DESKTOP, ids, type OpenedPage, openPage, type Viewport } from "@earendil-works/p4/v1/testing";
 import { BellKind } from "../../../test/plugins/hooks-probe/contract.ts";
+import { Place } from "../../../test/plugins/places/contract.ts";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import { NO_PARENT } from "../tables.ts";
@@ -135,7 +136,7 @@ export async function hooksWorld(
 	let secret = "";
 	const page = await openPage(
 		{
-			plugins: ["test/plugins/hooks-probe", ...(options.plugins ?? [])],
+			plugins: ["test/plugins/hooks-probe", "test/plugins/places", ...(options.plugins ?? [])],
 			leaveOut: ["chrome", "home", ...(options.leaveOut ?? [])],
 			viewport: options.viewport ?? DESKTOP,
 			colorScheme: options.colorScheme,
@@ -146,7 +147,7 @@ export async function hooksWorld(
 					const make = (name: string) =>
 						store.makeWorkspace(
 							{
-								kind: ids.kind("pi.things.plain"),
+								kind: Place.name,
 								workspace: ids.workspace(pi),
 								name,
 								input: {},

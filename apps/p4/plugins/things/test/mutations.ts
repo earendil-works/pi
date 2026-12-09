@@ -1354,13 +1354,6 @@ const MAKING_4A: readonly Mutation[] = [
 		tests: [`${T}/test/one-per-place-state.test.ts`],
 	},
 	{
-		rule: "4a starterKinds: never a kind with a form of its own or one only agents make",
-		file: `${T}/starter-kinds.ts`,
-		find: 'if (make === undefined || make === null || make.for === "agents") continue;',
-		replace: "if (make === undefined) continue;",
-		tests: [`${T}/test/starter-kinds.test.ts`],
-	},
-	{
 		rule: "4a the run: a row naming another app ends it",
 		file: `${T}/app-order.ts`,
 		find: "if (found !== undefined && named !== found.app) break;",
@@ -1481,13 +1474,6 @@ const MAKING_4A: readonly Mutation[] = [
 		find: "if (opens !== true) return sheet.close();",
 		replace: "",
 		tests: [`${T}/test/add-thing.test.ts`],
-	},
-	{
-		rule: "4a a private plain workspace is made Private in its commit",
-		file: `${T}/server.ts`,
-		find: "making: async ({ input }) => ({ private: input.private ?? false })",
-		replace: "making: async () => ({ private: false })",
-		tests: [`${T}/test/making-rules.test.ts`],
 	},
 	{
 		rule: "a make form keeps what it first read of the thing it overrides once it can't read it any more",
@@ -2413,15 +2399,7 @@ const AGENT_MAKE: readonly Mutation[] = [
 		file: `${T}/agent-make.ts`,
 		find: "const leaf = workspaceKind !== undefined && kinds.workspaceKinds.value[placeKind]?.leaf === true;",
 		replace: "const leaf = false;",
-		tests: [`${T}/test/plain-tools.test.ts`],
-	},
-	{
-		rule: "ERNDL-1547: the agents' Plain make passes `private` on: Private in its make's commit when asked",
-		file: `${T}/plain-tools.ts`,
-		find: "execute: async ({ workspace, name, ...input }, _api, context) =>",
-		replace: "execute: async ({ workspace, name, private: _, ...input }, _api, context) =>",
-		tests: [`${T}/test/plain-tools.test.ts`],
-		fails: "made Private in its make's commit when asked",
+		tests: [`${T}/test/make-workspace-tool.test.ts`],
 	},
 	{
 		rule: "ERNDL-1547: the thing in effect at a place is the last row not hidden there",
@@ -4277,7 +4255,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/world.ts`,
 		find: 'const CHILDREN: ViewShape = { rows: { kind: "lines" }, depth: "here", sort: [] };',
 		replace:
-			'const CHILDREN: ViewShape = { rows: { kind: "kinds", kinds: ["pi.things.plain"] }, depth: "here", sort: [] };',
+			'const CHILDREN: ViewShape = { rows: { kind: "kinds", kinds: ["test.area"] }, depth: "here", sort: [] };',
 		tests: [WORKSPACE_OBJECT],
 	},
 	{

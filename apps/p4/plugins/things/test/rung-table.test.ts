@@ -15,7 +15,6 @@ import {
 	FileVaultKind,
 	NotesKind,
 	Pi,
-	Plain,
 	participant,
 	plugin,
 	SessionDefaultsKind,
@@ -280,7 +279,6 @@ describe("the built-in kinds' tables (ERNDL-1534)", () => {
 			BackupKind,
 			FileVaultKind,
 			Pi,
-			Plain,
 			SessionWorkspace,
 			Project,
 		].map((kind) => [kind.name, kind.info.make]);
@@ -295,7 +293,6 @@ describe("the built-in kinds' tables (ERNDL-1534)", () => {
 			"pi.backup.backup": undefined,
 			"pi.secrets.file": undefined,
 			"pi.things.pi": undefined,
-			"pi.things.plain": { atLeast: { people: editor, agents: editor }, for: "all" },
 			"pi.sessions.session": { atLeast: { people: editor, agents: editor }, for: "all" },
 			"pi.coding.project": { atLeast: { people: editor, agents: editor }, for: "all" },
 		});

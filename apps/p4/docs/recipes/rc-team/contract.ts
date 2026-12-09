@@ -19,7 +19,7 @@ export const BadgeView = teamPlugin.view("badge");
 /** The overview (`acme.team.overview`), a view of every workspace. */
 export const OverviewView = teamPlugin.view("overview");
 
-/** The sessions view (`acme.team.sessions`), on plain workspaces. */
+/** The sessions view (`acme.team.sessions`), on teams. */
 export const SessionsView = teamPlugin.view("sessions");
 
 /** The teams' home (`acme.team.home`), a global app. */

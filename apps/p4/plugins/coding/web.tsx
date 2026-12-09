@@ -6,7 +6,7 @@
 // rail as its two component tokens' implementations; what "+ New" recommends; a new session's start elsewhere (the
 // app's start screen at the place, `MakeElsewhere`); its texts.
 
-import { defineFacet, NotesKind, Pi, Plain, SessionWorkspace, Translations } from "@earendil-works/p4/v1";
+import { defineFacet, NotesKind, Pi, SessionWorkspace, Translations } from "@earendil-works/p4/v1";
 import {
 	appView,
 	CodeIcon,
@@ -60,11 +60,10 @@ export default defineFacet((host, self) => {
 	self.contribute(CodingRailSections, [{ id: codingPlugin.id("places"), order: 50, Section: PlacesSection }]);
 	self.contribute(CodingRailRows, [{ kind: SessionWorkspace.name, Icon: SessionMarkIcon, Line: SessionTime }]);
 	self.contribute(Components, [componentOf(RailView, RailViewImpl), componentOf(RailRowView, RailRowViewImpl)]);
-	// In the coding app, Pi and plain workspaces put sessions and projects first; a project, drawn by any app or its own
-	// view, puts sessions first (its rules join when an instructions plugin recommends them).
+	// In the coding app, Pi puts sessions and projects first; a project, drawn by any app or its own view, puts sessions
+	// first (its rules join when an instructions plugin recommends them).
 	self.contribute(Recommended, [
 		{ place: Pi, app: CodingApp, kinds: [SessionWorkspace, Project] },
-		{ place: Plain, app: CodingApp, kinds: [SessionWorkspace, Project] },
 		{ place: Project, kinds: [SessionWorkspace, NotesKind] },
 	]);
 	// A new session, wherever the page offers one, starts on the app's start screen at its place.

@@ -55,7 +55,7 @@ import { callerKeyOf, sessionOf } from "../plugins/things/contract.ts";
 import { NOT_ASKED } from "../plugins/things/locate.ts";
 import { moveLosses } from "../plugins/things/move-report.ts";
 import { NO_PARENT } from "../plugins/things/tables.ts";
-import { Board, TestLeaf } from "../plugins/things/test/kinds.ts";
+import { Board, TestArea, TestLeaf } from "../plugins/things/test/kinds.ts";
 import { type World as TestWorld, world } from "../plugins/things/test/world.ts";
 import { subtreeOf } from "../plugins/things/thing-references.ts";
 import { World } from "../plugins/things/world.ts";
@@ -135,7 +135,7 @@ type Tree = {
 	readonly lostThings: readonly ThingId[];
 	readonly sessions: readonly { readonly id: SessionId; readonly board: ThingId }[];
 	session(where: WorkspaceId, name: string): Promise<{ id: SessionId; board: ThingId }>;
-	plain(parent: WorkspaceId, name: string): Promise<WorkspaceId>;
+	area(parent: WorkspaceId, name: string): Promise<WorkspaceId>;
 	person(name: string): Promise<PersonId>;
 	putIn(workspace: WorkspaceId, person: PersonId): Promise<unknown>;
 };
@@ -144,16 +144,16 @@ type Tree = {
 async function plant(w: TestWorld, count: number, archived: number): Promise<Tree> {
 	const store = await w.host.get(ThingsStore, {}, context);
 	const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
-	const plain = (parent: WorkspaceId, name: string) =>
-		store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	const area = (parent: WorkspaceId, name: string) =>
+		store.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
 	const person = (name: string) => store.createPerson({ name, madeBy: BY }, context);
 	const putIn = (workspace: WorkspaceId, id: PersonId) =>
 		store.setRole({ workspace, party: { kind: "person", person: id }, role: "editor", source: BY, by: BY }, context);
-	const org = await plain(pi, "Org");
-	const codingA = await plain(org, "Coding A");
-	const codingB = await plain(org, "Coding B");
-	const elsewhere = await plain(org, "Elsewhere");
-	const project = await plain(codingA, "Project");
+	const org = await area(pi, "Org");
+	const codingA = await area(org, "Coding A");
+	const codingB = await area(org, "Coding B");
+	const elsewhere = await area(org, "Elsewhere");
+	const project = await area(codingA, "Project");
 	const maker = await person("Maker");
 	await putIn(project, maker);
 	const member = await person("Member");
@@ -202,7 +202,7 @@ async function plant(w: TestWorld, count: number, archived: number): Promise<Tre
 		lostThings,
 		sessions,
 		session,
-		plain,
+		area,
 		person,
 		putIn,
 	};
@@ -410,7 +410,7 @@ results.time("the largest project moved with 50 presence askers held below: the 
 // where, and 50 people's small views elsewhere (each a workspace of 10 sessions of their own).
 const unrelated: { person: PersonId; workspace: WorkspaceId }[] = [];
 for (let i = 0; i < UNRELATED; i++) {
-	const workspace = await tree.plain(elsewhere, `Team ${i}`);
+	const workspace = await tree.area(elsewhere, `Team ${i}`);
 	const id = await tree.person(`Person ${i}`);
 	await tree.putIn(workspace, id);
 	for (let s = 0; s < 10; s++) await tree.session(workspace, `t${i}-${s}`);

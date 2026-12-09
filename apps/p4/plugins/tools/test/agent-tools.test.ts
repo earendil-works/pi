@@ -26,7 +26,6 @@ import {
 	Locate,
 	type P4Principal,
 	type Party,
-	Plain,
 	type Presence,
 	type Reference,
 	sessionOf,
@@ -52,6 +51,7 @@ import {
 	type SessionObjects,
 	withChordHost,
 } from "@earendil-works/p4/v1/worker";
+import { Place } from "../../../test/plugins/places/contract.ts";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import type { Role } from "../../things/rungs.ts";
@@ -68,7 +68,7 @@ let pi: WorkspaceId;
 let by: { readonly kind: "person"; readonly person: Awaited<ReturnType<typeof machineOwner>>["person"] };
 
 before(async () => {
-	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+	t = await testServer({ plugins: ["test/plugins/places", TEST_MODEL_PROVIDER] }, context);
 	by = { kind: "person", person: (await machineOwner(t, context)).person };
 	h = await testHarness(t, { plugins: [TOOLS] }, context);
 	store = await t.host.get(ThingsStore, {}, context);
@@ -363,11 +363,11 @@ const ownCodingTools = () =>
 		return rows;
 	}, context);
 
-/** A plain workspace right below `parent`, made by the machine's owner. */
+/** A workspace right below `parent`, made by the machine's owner. */
 const placeBelow = (parent: WorkspaceId, name: string) =>
 	t.host.root(
 		async (ctx) =>
-			(await makeWorkspace(await ctx.get(Things, {}), Plain, { workspace: parent, name, input: {}, by }, ctx))
+			(await makeWorkspace(await ctx.get(Things, {}), Place, { workspace: parent, name, input: {}, by }, ctx))
 				.workspace,
 		context,
 	);

@@ -24,6 +24,7 @@ import { Group } from "../group.ts";
 import { thingsPlugin } from "../plugin.ts";
 import { NO_PARENT } from "../tables.ts";
 import { refused } from "./kind-server.ts";
+import { TestArea } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
@@ -40,9 +41,9 @@ beforeEach(async () => {
 
 afterEach(() => w.close(context));
 
-/** A plain workspace under `parent`. */
+/** A workspace under `parent`. */
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
 
 /** A person (put into `workspace`, if given); their principal. */
 async function person(name: string, workspace?: WorkspaceId): Promise<Extract<P4Principal, { kind: "person" }>> {

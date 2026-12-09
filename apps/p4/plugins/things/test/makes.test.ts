@@ -6,16 +6,19 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { type KindName, oneOf, plugin, type TableItem } from "@earendil-works/p4/v1";
+import { type KindName, obj, oneOf, plugin, type TableItem } from "@earendil-works/p4/v1";
 import type { KindInfo } from "../kind.ts";
 import { catalogOf, makesOf, mayMake, mayMakeKind, sameCatalog, sameMakes } from "../makes.ts";
 import { admin, editor, participant, type Role, viewer } from "../rungs.ts";
-import { Pi, Plain, type WorkspaceKindInfo } from "../workspace.ts";
+import { Pi, type WorkspaceKindInfo } from "../workspace.ts";
 import { Board, Defaults, Login, TestArea, TestLeaf, TestSession, Tools } from "./kinds.ts";
 
 const testNames = plugin("test");
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
+
+/** A workspace kind holding workspaces, made by Editors (people and agents), registered from the start. */
+const Space = testNames.workspace("space", { leaf: false, make: { atLeast: editor }, input: obj({}) });
 
 /** A kind only for people (no tick for agents), made by Participants. */
 const Note = testNames.thing("note", {
@@ -44,15 +47,15 @@ const KINDS = new Map<KindName, TableItem<KindInfo>>(
 	[Board, Login, Tools, Note, Ssh, Defaults].map((kind) => [kind.name, item(kind.info)] as const),
 );
 
-/** The registered workspace kinds: Pi, plain, the leaf, the session, and more when asked. */
+/** The registered workspace kinds: Pi, the space, the leaf, the session, and more when asked. */
 function workspaceKinds(...more: { readonly name: KindName; readonly info: WorkspaceKindInfo }[]) {
-	return new Map([Pi, Plain, TestLeaf, TestSession, ...more].map((kind) => [kind.name, item(kind.info)] as const));
+	return new Map([Pi, Space, TestLeaf, TestSession, ...more].map((kind) => [kind.name, item(kind.info)] as const));
 }
 
 const CATALOG = catalogOf(KINDS, workspaceKinds());
 
 /** What a caller of `audience` with `role` may make in a workspace of kind `here` (no override thing living there). */
-const makes = (role: Role, audience: "people" | "agents", here: KindName = Plain.name, lives: KindName[] = []) =>
+const makes = (role: Role, audience: "people" | "agents", here: KindName = Space.name, lives: KindName[] = []) =>
 	makesOf(CATALOG, here, role, audience, (kind) => lives.includes(kind));
 
 describe("what a caller may make", () => {
@@ -60,15 +63,15 @@ describe("what a caller may make", () => {
 		assert.deepEqual(makes("none", "people"), []);
 		assert.deepEqual(makes(viewer, "people"), []);
 		assert.deepEqual(makes(participant, "people"), [Note.name]);
-		// Sorted by name: the things plugin's `p4.…` first; Pi's and the tools' have no make (only their plugin's).
+		// Sorted by name; Pi's and the tools' have no make (only their plugin's).
 		assert.deepEqual(makes(editor, "people"), [
-			Plain.name,
 			Board.name,
 			Defaults.name,
 			TestLeaf.name,
 			Login.name,
 			Note.name,
 			TestSession.name,
+			Space.name,
 			Ssh.name,
 		]);
 		assert.deepEqual(makes(admin, "people"), makes(editor, "people"));
@@ -76,32 +79,32 @@ describe("what a caller may make", () => {
 
 	it("for agents: their own rung per kind, only kinds for all that give agents a tick", () => {
 		// The login and the machine are for people (`for: "people"`); the note gives agents no tick.
-		assert.deepEqual(makes(editor, "agents"), [Plain.name, Board.name, TestLeaf.name, TestSession.name]);
+		assert.deepEqual(makes(editor, "agents"), [Board.name, TestLeaf.name, TestSession.name, Space.name]);
 		// The defaults: an agent at Admin (configuring is people's Editor and agents' Admin).
 		assert.deepEqual(makes(admin, "agents"), [
-			Plain.name,
 			Board.name,
 			Defaults.name,
 			TestLeaf.name,
 			TestSession.name,
+			Space.name,
 		]);
 	});
 
 	it("offers no workspace kind in a leaf, nor in a workspace whose kind no plugin registers", () => {
 		const inLeaf = makes(editor, "people", TestLeaf.name);
-		assert.ok(!inLeaf.includes(Plain.name) && !inLeaf.includes(TestLeaf.name) && inLeaf.includes(Board.name));
+		assert.ok(!inLeaf.includes(Space.name) && !inLeaf.includes(TestLeaf.name) && inLeaf.includes(Board.name));
 		const unknown = makes(editor, "people", "test.gone" as KindName);
-		assert.ok(!unknown.includes(Plain.name) && unknown.includes(Board.name));
+		assert.ok(!unknown.includes(Space.name) && unknown.includes(Board.name));
 	});
 
 	it("offers an override kind only where none of it lives", () => {
 		assert.ok(makes(editor, "people").includes(Defaults.name));
-		assert.ok(!makes(editor, "people", Plain.name, [Defaults.name]).includes(Defaults.name));
+		assert.ok(!makes(editor, "people", Space.name, [Defaults.name]).includes(Defaults.name));
 	});
 
 	it("offers a workspace kind registered later once the catalog has it", () => {
 		const withArea = catalogOf(KINDS, workspaceKinds(TestArea));
-		assert.ok(makesOf(withArea, Plain.name, editor, "people", () => false).includes(TestArea.name));
+		assert.ok(makesOf(withArea, Space.name, editor, "people", () => false).includes(TestArea.name));
 		assert.ok(!makes(editor, "people").includes(TestArea.name));
 	});
 });
@@ -115,7 +118,7 @@ describe("mayMakeKind", () => {
 		assert.equal(mayMakeKind(kind(Note.name), admin, "agents", true), false);
 		assert.equal(mayMakeKind(kind(Defaults.name), editor, "agents", true), false);
 		assert.equal(mayMakeKind(kind(Defaults.name), admin, "agents", true), true);
-		assert.equal(mayMakeKind(kind(Plain.name), editor, "people", false), false);
+		assert.equal(mayMakeKind(kind(Space.name), editor, "people", false), false);
 		assert.equal(mayMakeKind(kind(Tools.name), admin, "people", true), false);
 		assert.equal(mayMakeKind(kind(Board.name), "none", "people", true), false);
 	});

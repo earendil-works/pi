@@ -26,6 +26,7 @@ import promptServer from "../../prompt/server.ts";
 import { DefaultsStore } from "../../sessions/defaults.ts";
 import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "../../sessions/test/sessions.ts";
 import { BY, refused } from "../../things/test/kind-server.ts";
+import { TestArea } from "../../things/test/kinds.ts";
 import toolsServer from "../../tools/server.ts";
 import { Project } from "../contract.ts";
 import codingServer from "../server.ts";
@@ -89,7 +90,7 @@ async function locationOf(session: SessionId) {
 
 describe("the project kind", () => {
 	it("is made anywhere workspaces are (no place of its own: the making spec's row 11)", async () => {
-		const plain = await make(ids.kind("pi.things.plain"), s.n.pi, "Family", {});
+		const plain = await make(TestArea.name, s.n.pi, "Family", {});
 		await make(Project.name, s.n.pi, "p3", { folder: "/p3" });
 		await make(Project.name, plain, "Stray", { folder: "/stray" });
 	});
@@ -170,7 +171,7 @@ describe("the project kind", () => {
 		const person = { kind: "person", person: ann.person } as const;
 		const machine = await device();
 		// Hidden in Team: the machine isn't there for her (her None row on it would do it too).
-		const team = await make(ids.kind("pi.things.plain"), s.n.pi, "Team", {});
+		const team = await make(TestArea.name, s.n.pi, "Team", {});
 		await s.n.things.setSwitch({ workspace: team, item: { kind: "thing", thing: machine }, shown: false }, context);
 		// Refused at once by the machine rule (not only by the commit's requirement).
 		await refused(make(Project.name, team, "p3", { folder: "/p3" }, person), "forbidden", "notHere");

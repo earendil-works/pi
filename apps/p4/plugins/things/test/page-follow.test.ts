@@ -84,7 +84,7 @@ it(
 	async () => {
 		await paging("kim", async (page, tree, writes) => {
 			const { pi, secret } = tree;
-			// A plain place with Kim's own workspace in it: nothing on their path opens with an app.
+			// A place with Kim's own workspace in it: nothing on their path opens with an app.
 			const plain = await writes.workspace("Plain", pi);
 			const own = await writes.workspace("Own", plain);
 			await writes.role({ kind: "person", person: tree.person.kim }, "editor", { workspace: own });

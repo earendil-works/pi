@@ -22,7 +22,6 @@ import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	type PersonId,
-	Plain,
 	SessionWorkspace,
 	until,
 	Workspace,
@@ -42,6 +41,7 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall, Harness, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { type CounterId, CounterKind } from "./plugins/harness-probe/contract.ts";
+import { Place } from "./plugins/places/contract.ts";
 import { within } from "./until.ts";
 
 const PROBE = fileURLToPath(new URL("./plugins/harness-probe/", import.meta.url));
@@ -110,7 +110,7 @@ describe("a part with its plugin's server", () => {
 	let owner: PagePerson;
 
 	beforeEach(async () => {
-		t = await testServer({ plugins: [PROBE, TEST_MODEL_PROVIDER] }, context);
+		t = await testServer({ plugins: ["test/plugins/places", PROBE, TEST_MODEL_PROVIDER] }, context);
 		owner = await machineOwner(t, context);
 		h = await testHarness(t, { plugins: [PROBE] }, context);
 	});
@@ -138,7 +138,7 @@ describe("a part with its plugin's server", () => {
 			const things = await ctx.get(Things, {});
 			const by = { kind: "person", person: owner.person } as const;
 			const pi = await things.pi({}, ctx);
-			return (await makeWorkspace(things, Plain, { workspace: pi, name: "Other", input: {}, by }, ctx)).workspace;
+			return (await makeWorkspace(things, Place, { workspace: pi, name: "Other", input: {}, by }, ctx)).workspace;
 		}, context);
 		const there = await counterIn(t, owner.person, elsewhere);
 		const held = await h.held(here, () => true, within("the counter held", context));

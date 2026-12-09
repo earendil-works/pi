@@ -97,7 +97,7 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 	});
 
 	// Opus S1, ERNDL-1410 round 1: an inert target opens no view, also a workspace of a kind with no app.
-	it("shows Not available at a plain workspace the reader holds inert, on the way to where they are present", async () => {
+	it("shows Not available at a workspace the reader holds inert, on the way to where they are present", async () => {
 		await paging("kim", async (page, tree, writes) => {
 			const outer = await writes.workspace("Outer", tree.pi);
 			const inner = await writes.workspace("Inner", ids.workspace(outer));

@@ -24,6 +24,7 @@ import { ThingsStore } from "../contract.server.ts";
 import { partyKey, type Source } from "../contract.ts";
 import { NO_PARENT } from "../tables.ts";
 import { refused } from "./kind-server.ts";
+import { TestArea } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
@@ -46,7 +47,7 @@ afterEach(async () => {
 });
 
 const plain = (name: string) =>
-	store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: pi, name, input: {}, by: BY }, context);
+	store.makeWorkspace({ kind: TestArea.name, workspace: pi, name, input: {}, by: BY }, context);
 
 const person = (name: string) => store.createPerson({ name, madeBy: BY }, context);
 

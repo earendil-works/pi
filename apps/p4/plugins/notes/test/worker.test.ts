@@ -19,7 +19,6 @@ import {
 	type MentionTypeName,
 	NotesKind,
 	type Party,
-	Plain,
 	type Reference,
 	SessionDefaultsKind,
 	sessionOf,
@@ -36,6 +35,7 @@ import {
 	testServer,
 } from "@earendil-works/p4/v1/testing";
 import { Expansion, fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import { Place } from "../../../test/plugins/places/contract.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import type { Role } from "../../things/rungs.ts";
 
@@ -52,7 +52,7 @@ let pi: WorkspaceId;
 let by: { readonly kind: "person"; readonly person: Awaited<ReturnType<typeof machineOwner>>["person"] };
 
 before(async () => {
-	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+	t = await testServer({ plugins: ["test/plugins/places", TEST_MODEL_PROVIDER] }, context);
 	by = { kind: "person", person: (await machineOwner(t, context)).person };
 	h = await testHarness(t, { plugins: [NOTES, MENTIONS] }, context);
 	store = await t.host.get(ThingsStore, {}, context);
@@ -70,11 +70,11 @@ after(async () => {
 /** The session's agents as a party. */
 const agents = (): Party => ({ kind: "agent", session: sessionOf(h.workspace) });
 
-/** A plain workspace below Pi where the session's agents have `role` (none: no row). */
+/** A workspace below Pi where the session's agents have `role` (none: no row). */
 async function place(name: string, role?: Role): Promise<WorkspaceId> {
 	const workspace = await t.host.root(
 		async (ctx) =>
-			(await makeWorkspace(await ctx.get(Things, {}), Plain, { workspace: pi, name, input: {}, by }, ctx)).workspace,
+			(await makeWorkspace(await ctx.get(Things, {}), Place, { workspace: pi, name, input: {}, by }, ctx)).workspace,
 		context,
 	);
 	if (role !== undefined) await store.setRole({ workspace, party: agents(), role, source: by, by }, context);

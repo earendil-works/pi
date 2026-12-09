@@ -448,7 +448,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			hooks: () => hooks.value,
 			write: (fn, ctx, checked) => write(fn, ctx, checked),
 			makeRefusal: async (workspace, caller, kind) => world!.makeRefusalNow(workspace, caller, kind),
-			catalog: () => catalogOf(kindTable(), workspaceKinds.value),
 			offered: modelOffered(() => runtime.value.host),
 			tree,
 			pending: pendingRun,

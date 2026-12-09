@@ -22,7 +22,7 @@ import { callerKeyOf, type Source } from "../contract.ts";
 import { NO_PARENT } from "../tables.ts";
 import { thingServer } from "../thing-server.ts";
 import { TreeWrites } from "../tree.ts";
-import { Board, LEAF, TestLeaf } from "./kinds.ts";
+import { Board, LEAF, TestArea, TestLeaf } from "./kinds.ts";
 import { THINGS, type World, world } from "./world.ts";
 
 const testNames = plugin("test");
@@ -47,7 +47,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 /** A workspace of workspace kind `kind` under `parent`. */
-const space = (parent: WorkspaceId, name: string, kind = "pi.things.plain") =>
+const space = (parent: WorkspaceId, name: string, kind: string = TestArea.name) =>
 	store.makeWorkspace({ kind: ids.kind(kind), workspace: parent, name, input: {}, by: BY }, context);
 
 describe("a workspace's removal", () => {

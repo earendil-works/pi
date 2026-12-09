@@ -19,6 +19,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { DESKTOP, ids, type OpenedPage, openPage, type Viewport } from "@earendil-works/p4/v1/testing";
+import { Place } from "../../../test/plugins/places/contract.ts";
 import { WITHOUT_APPS } from "../../../test/support.ts";
 import { eventually, within } from "../../../test/until.ts";
 import { OneThing, ThingKinds, ThingsStore } from "../contract.server.ts";
@@ -66,6 +67,8 @@ export async function paging(
 ): Promise<void> {
 	const plugins = [
 		"test/plugins/test-app",
+		// Secret is a place.
+		"test/plugins/places",
 		...(options.chrome === true ? [] : ["test/plugins/test-frame"]),
 		...(options.plugins ?? []),
 	];
@@ -175,7 +178,7 @@ async function plantTree(name: string, who: Who, ctx: Ctx<P4Principal>): Promise
 	const O = await make(ids.kind("p4-test-app.other"), A, "Other");
 	const N = await make(ids.kind("p4-test-app.nested"), A, "Nested");
 	const M = await make(ids.kind("p4-test-app.child"), N, "Inner");
-	const secret = await make(ids.kind("pi.things.plain"), pi, "Secret");
+	const secret = await make(Place.name, pi, "Secret");
 	const person = async (each: Who, workspace: WorkspaceId) => {
 		const id = await store.createPerson({ name: each === who ? name : each, madeBy: BY }, ctx);
 		await store.setRole(

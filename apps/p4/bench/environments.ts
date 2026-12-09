@@ -52,7 +52,7 @@ import { BOXES, BoxConnects, connectedBoxes, TestBox } from "../plugins/environm
 import { ThingsStore } from "../plugins/things/contract.server.ts";
 import type { Source } from "../plugins/things/contract.ts";
 import { NO_PARENT } from "../plugins/things/tables.ts";
-import { Board } from "../plugins/things/test/kinds.ts";
+import { Board, TestArea } from "../plugins/things/test/kinds.ts";
 import { type Recording, type World, world } from "../plugins/things/test/world.ts";
 import { InterfaceHarnessParts } from "../plugins/things/thing-harness.ts";
 import thingsWorker from "../plugins/things/worker.ts";
@@ -98,7 +98,7 @@ async function seeded(recording: Recording, persons: number): Promise<Seeded> {
 	const store = await w.host.get(ThingsStore, {}, context);
 	const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	const team = await store.makeWorkspace(
-		{ kind: ids.kind("pi.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
+		{ kind: TestArea.name, workspace: pi, name: "Team", input: {}, by: BY },
 		context,
 	);
 	for (let i = 0; i < BOARDS; i++)

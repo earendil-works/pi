@@ -30,7 +30,7 @@ afterEach(async () => {
 describe("the page's holds", () => {
 	it("answers every plugin's holds in plugin order, keyed by plugin and place", async () => {
 		host = createHost<P4Principal>({ readyTimeout: 2000, onError: (error) => assert.fail(JSON.stringify(error)) });
-		const things = defineFacet((served, self) => servePageRegistries(served, self, () => null));
+		const things = defineFacet((served, self) => servePageRegistries(served, self));
 		const two = defineFacet((_host, self) => {
 			pageHold(self, First);
 			pageHold(self, Second);

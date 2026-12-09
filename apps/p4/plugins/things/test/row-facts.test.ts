@@ -38,7 +38,7 @@ import type { ViewSpec } from "../selection-spec.ts";
 import { Summaries } from "../summaries.ts";
 import { NO_PARENT } from "../tables.ts";
 import type { World as TheWorld } from "../world.ts";
-import { Board } from "./kinds.ts";
+import { Board, TestArea } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 
 const testNames = plugin("test");
@@ -580,7 +580,7 @@ describe("facts and the World", () => {
 		const t2 = await fresh.host.get(Things, {}, context);
 		const root = (await s.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		const team = await s.makeWorkspace(
-			{ kind: ids.kind("pi.things.plain"), workspace: root, name: "Team", input: {}, by: BY },
+			{ kind: TestArea.name, workspace: root, name: "Team", input: {}, by: BY },
 			context,
 		);
 		const chat = await s.makeWorkspace({ kind: Chat.name, workspace: team, name: "c", input: {}, by: BY }, context);

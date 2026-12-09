@@ -58,7 +58,6 @@ export const catalog = {
 		notOffered: "Du darfst dies hier nicht erstellen.",
 		privateChoice: "Privat",
 		privateChoiceHint: "Nur du und Personen, die du hinzufügst, sehen es.",
-		startWith: "Beginnen mit",
 		search: "Suchen",
 		fromAboveTitle: "Geerbt",
 		removeThing: "Entfernen",

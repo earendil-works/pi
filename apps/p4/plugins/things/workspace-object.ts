@@ -103,11 +103,8 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 				makeThing: async ({ kind, name, input }, ctx) => ({
 					thing: await store.make({ kind, workspace, name, input, by: actor, caller }, ctx),
 				}),
-				makeWorkspace: async ({ kind, name, input, things }, ctx) => ({
-					workspace: await store.makeWorkspace(
-						{ kind, workspace, name, input, by: actor, ...(things === undefined ? {} : { things }), caller },
-						ctx,
-					),
+				makeWorkspace: async ({ kind, name, input }, ctx) => ({
+					workspace: await store.makeWorkspace({ kind, workspace, name, input, by: actor, caller }, ctx),
 				}),
 				removeThing: ({ thing }, ctx) => store.remove({ workspace, thing, caller }, ctx),
 				moveThing: ({ thing, from }, ctx) => store.move({ workspace, from, thing, caller }, ctx),

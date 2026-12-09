@@ -26,11 +26,11 @@ import {
 	BACKGROUND_CONTEXT as context,
 	epochNow,
 	epochPlus,
-	Plain,
 	SessionWorkspace,
 } from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { Place } from "../../../test/plugins/places/contract.ts";
 import { gatedFrames, gateFrames, recordFrames, releaseFrames } from "../../things/test/page-world.ts";
 import { pathTo } from "../../things/test/test-app-page.ts";
 import { Project } from "../contract.ts";
@@ -576,7 +576,7 @@ describe("a place opening with Home in the rail", { skip: BROWSER_SKIP }, () => 
 				const place = (name: string) =>
 					w.store(async (store, ctx) => {
 						const made = await store.makeWorkspace(
-							{ kind: Plain.name, workspace: w.pi, by: BY, name, input: {} },
+							{ kind: Place.name, workspace: w.pi, by: BY, name, input: {} },
 							ctx,
 						);
 						await store.setOpensWith({ workspace: made, opensWith: { kind: "app", app: home } }, ctx);
@@ -818,7 +818,7 @@ describe("a rail link before the app it opens in is known", { skip: BROWSER_SKIP
 			const app = ids.view("p4-test-app.global");
 			const blog = await w.store(async (store, ctx) => {
 				const made = await store.makeWorkspace(
-					{ kind: Plain.name, workspace: w.p3, by: BY, name: "Blog", input: {} },
+					{ kind: Place.name, workspace: w.p3, by: BY, name: "Blog", input: {} },
 					ctx,
 				);
 				await store.setOpensWith({ workspace: made, opensWith: { kind: "app", app } }, ctx);

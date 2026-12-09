@@ -28,7 +28,7 @@ import { ThingsStore } from "../contract.server.ts";
 import { managedByKey, NO_KIND, type Party, type Source, sessionOf, sourceKey } from "../contract.ts";
 import type { ThingListRow } from "../lists.ts";
 import { NO_PARENT } from "../tables.ts";
-import { Board, Defaults, Tools } from "./kinds.ts";
+import { Board, Defaults, TestArea, Tools } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 import { probe } from "./world-probe.ts";
 
@@ -245,7 +245,7 @@ describe("through the store", () => {
 	}
 
 	const plain = (parent: WorkspaceId, name: string) =>
-		store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+		store.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
 	const make = (workspace: WorkspaceId, name: string, kind = Board.name) =>
 		store.make({ kind, workspace, name, input: {}, by: BY }, context);
 	const role = (

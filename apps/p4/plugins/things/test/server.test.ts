@@ -1,9 +1,9 @@
-// The things plugin's server facet (`server.ts`): every registered kind's data for workers and pages
-// (`ThingKindsView`: ticks with labels, whom each is for and what it gives, as the registered contract has them; the
-// version, the default ticks, the plugin that registered it), for a session's worker and a person alike; every
-// registered workspace kind's data (Pi and a plain workspace, the things plugin's); a kind implementing an interface
-// with its interface's ticks and its own, the interface named (a kind's plugin uninstalled gone from the list); a
-// page's view of them over a link runs no query on the server and follows a kind's uninstall and reinstall while held.
+// The things plugin's server facet (`server.ts`): every registered kind's data for workers and pages (`ThingKindsView`:
+// ticks with labels, whom each is for and what it gives, as the registered contract has them; the version, the default
+// ticks, the plugin that registered it), for a session's worker and a person alike; every registered workspace kind's
+// data (Pi, the things plugin's, and a test plugin's area); a kind implementing an interface with its interface's ticks
+// and its own, the interface named (a kind's plugin uninstalled gone from the list); a page's view of them over a link
+// runs no query on the server and follows a kind's uninstall and reinstall while held.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -19,7 +19,7 @@ import { within } from "../../../test/until.ts";
 import { THINGS_PLUGIN } from "../contract.ts";
 import { ThingKindsView } from "../kinds-view.ts";
 import { DEVICES, Device, Local, NO_REMOTE, REMOTE, Remote } from "./devices.ts";
-import { BOARD_PLUGIN, Board } from "./kinds.ts";
+import { BOARD_PLUGIN, Board, TestArea } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 let w: World;
@@ -61,16 +61,16 @@ describe("the things plugin on the server", () => {
 		}
 	});
 
-	it("gives every workspace kind's data: Pi and a plain workspace, the things plugin's", async () => {
+	it("gives every workspace kind's data: Pi, the things plugin's, and a test plugin's area", async () => {
 		const view = await w.host.get(ThingKindsView, {}, context);
 		const table = await until(
 			view.workspaceKinds,
-			(kinds) => kinds["pi.things.pi"] !== undefined && kinds["pi.things.plain"] !== undefined,
+			(kinds) => kinds["pi.things.pi"] !== undefined && kinds[TestArea.name] !== undefined,
 			within("the workspace kinds", context),
 		);
 		assert.deepEqual(
-			[table["pi.things.pi"]?.plugin, table["pi.things.plain"]?.plugin, table["pi.things.plain"]?.leaf],
-			[THINGS_PLUGIN, THINGS_PLUGIN, false],
+			[table["pi.things.pi"]?.plugin, table[TestArea.name]?.plugin, table[TestArea.name]?.leaf],
+			[THINGS_PLUGIN, BOARD_PLUGIN, false],
 		);
 		view.release();
 	});

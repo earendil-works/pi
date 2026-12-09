@@ -34,7 +34,7 @@ import { Gives, ThingsStore } from "../contract.server.ts";
 import { callerKeyOf, NEW_AGENTS, type Source } from "../contract.ts";
 import { NO_PARENT } from "../tables.ts";
 import { workspaceServer } from "../thing-server.ts";
-import { Board, Defaults, FIXED_FACET, resetFixed, TestCrew, TestLeaf, TestRoom } from "./kinds.ts";
+import { Board, Defaults, FIXED_FACET, resetFixed, TestArea, TestCrew, TestLeaf, TestRoom } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const testNames = plugin("test");
@@ -109,7 +109,7 @@ beforeEach(async () => {
 
 afterEach(() => w.close(context));
 
-const make = (parent: WorkspaceId, name: string, kind = "pi.things.plain") =>
+const make = (parent: WorkspaceId, name: string, kind: string = TestArea.name) =>
 	store.makeWorkspace({ kind: ids.kind(kind), workspace: parent, name, input: {}, by: BY }, context);
 
 /** Every line on disk, live or archived, by id: its parent and path text. */

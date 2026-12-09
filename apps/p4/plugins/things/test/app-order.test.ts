@@ -58,7 +58,7 @@ const BOARD = app("acme.board.app");
 const LAUNCHER = app("test.launcher");
 const APPS = registered(GLOBAL, CODING, BOARD, LAUNCHER);
 const PI = ids.kind("pi.things.pi");
-const PLAIN = ids.kind("pi.things.plain");
+const TEAM = ids.kind("acme.team.team");
 const PROJECT = ids.kind("pi.coding.project");
 const SESSION = ids.kind("pi.sessions.session");
 
@@ -66,11 +66,7 @@ const SESSION = ids.kind("pi.sessions.session");
 const PATH = [opening(row("pi", PI, false), "pi.coding.app"), row("p3", PROJECT), row("s", SESSION)];
 
 /** Pi (the coding app) › blog (Board) › S, the issue's trace. */
-const BLOG = [
-	opening(row("pi", PI), "pi.coding.app"),
-	opening(row("blog", PLAIN), "acme.board.app"),
-	row("s", SESSION),
-];
+const BLOG = [opening(row("pi", PI), "pi.coding.app"), opening(row("blog", TEAM), "acme.board.app"), row("s", SESSION)];
 
 /** What a pick names: an app with its root, `none` or `loading`. */
 function named(pick: ReturnType<typeof pickApp>): string {
@@ -87,7 +83,7 @@ describe("which app draws a target", () => {
 		assert.equal(named(pickApp(asked("test.global"), PATH, APPS)), "test.global@-");
 		assert.equal(named(pickApp({ kind: "view", view: ids.view("pi.notes.notes") }, PATH, APPS)), "none");
 		assert.equal(named(pickApp(NO_FACE, PATH, APPS)), "pi.coding.app@pi");
-		assert.equal(named(pickApp(NO_FACE, [row("pi", PI), row("f", PLAIN)], APPS)), "none");
+		assert.equal(named(pickApp(NO_FACE, [row("pi", PI), row("f", TEAM)], APPS)), "none");
 	});
 
 	it("passes over an unregistered `?app=` as if absent", () => {
@@ -95,9 +91,9 @@ describe("which app draws a target", () => {
 	});
 
 	it("an Opens with naming an app on the target, or on an ancestor (holding below), an inert one counting", () => {
-		const here = [row("pi", PI), opening(row("f", PLAIN), "acme.board.app")];
+		const here = [row("pi", PI), opening(row("f", TEAM), "acme.board.app")];
 		assert.equal(named(pickApp(NO_FACE, here, APPS)), "acme.board.app@f");
-		const below = [opening(row("pi", PI, false), "acme.board.app"), row("f", PLAIN, false), row("s", SESSION)];
+		const below = [opening(row("pi", PI, false), "acme.board.app"), row("f", TEAM, false), row("s", SESSION)];
 		assert.equal(named(pickApp(NO_FACE, below, APPS)), "acme.board.app@pi");
 	});
 
@@ -107,24 +103,24 @@ describe("which app draws a target", () => {
 	});
 
 	it("passes over an Opens with naming an unregistered app, and never draws by a view Opens with", () => {
-		const gone = [opening(row("pi", PI), "acme.board.app"), opening(row("f", PLAIN), "gone.app"), row("s", SESSION)];
+		const gone = [opening(row("pi", PI), "acme.board.app"), opening(row("f", TEAM), "gone.app"), row("s", SESSION)];
 		assert.equal(named(pickApp(NO_FACE, gone, APPS)), "acme.board.app@pi");
-		const view = [row("pi", PI), opening(row("f", PLAIN), "pi.notes.notes", "view")];
+		const view = [row("pi", PI), opening(row("f", TEAM), "pi.notes.notes", "view")];
 		assert.equal(named(pickApp(NO_FACE, view, APPS)), "none");
 	});
 
 	it("roots an app at the top of the run naming it: a view or an unregistered app passes, another app ends it", () => {
 		const run = [
 			opening(row("pi", PI), "pi.coding.app"),
-			opening(row("f", PLAIN), "pi.notes.notes", "view"),
-			opening(row("g", PLAIN), "gone.app"),
+			opening(row("f", TEAM), "pi.notes.notes", "view"),
+			opening(row("g", TEAM), "gone.app"),
 			opening(row("w", PROJECT), "pi.coding.app"),
 			row("s", SESSION),
 		];
 		assert.equal(named(pickApp(NO_FACE, run, APPS)), "pi.coding.app@pi");
 		const ended = [
 			opening(row("pi", PI), "pi.coding.app"),
-			opening(row("f", PLAIN), "acme.board.app"),
+			opening(row("f", TEAM), "acme.board.app"),
 			opening(row("w", PROJECT), "pi.coding.app"),
 		];
 		assert.equal(named(pickApp(NO_FACE, ended, APPS)), "pi.coding.app@w");
@@ -137,7 +133,7 @@ describe("which app draws a target", () => {
 		assert.equal(named(pickApp(asked("acme.board.app"), BLOG, APPS)), "acme.board.app@blog");
 		assert.equal(named(pickApp(asked("test.global"), [row("pi", PI)], APPS)), "test.global@-");
 		// An unregistered app's row between passes: the same root as the pick without `?app=`.
-		const gone = [opening(row("pi", PI), "pi.coding.app"), opening(row("f", PLAIN), "gone.app"), row("s", SESSION)];
+		const gone = [opening(row("pi", PI), "pi.coding.app"), opening(row("f", TEAM), "gone.app"), row("s", SESSION)];
 		assert.equal(named(pickApp(asked("pi.coding.app"), gone, APPS)), named(pickApp(NO_FACE, gone, APPS)));
 	});
 
@@ -148,7 +144,7 @@ describe("which app draws a target", () => {
 
 describe("where a move from an app goes", () => {
 	const S2 = row("s2", SESSION);
-	const BLOG_BOARD = opening(row("blog", PLAIN), "acme.board.app");
+	const BLOG_BOARD = opening(row("blog", TEAM), "acme.board.app");
 	const PI_CODING = opening(row("pi", PI), "pi.coding.app");
 	/** `?app=<app>`: a place's Opens with, the switcher's view, or a move. */
 	const opened = (app: RegisteredApp) => ({ kind: "app", app: app.app }) as const;
@@ -174,8 +170,8 @@ describe("where a move from an app goes", () => {
 	it("an app named by `?app=` stays where nothing on the path picks one (a view and an unregistered app pass)", () => {
 		const path = [
 			row("pi", PI),
-			opening(row("f", PLAIN), "pi.notes.notes", "view"),
-			opening(row("g", PLAIN), "gone.app"),
+			opening(row("f", TEAM), "pi.notes.notes", "view"),
+			opening(row("g", TEAM), "gone.app"),
 		];
 		assert.deepEqual(appOfMove(opened(CODING), path, APPS), opened(CODING));
 	});

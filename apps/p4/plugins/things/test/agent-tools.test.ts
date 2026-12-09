@@ -4,9 +4,9 @@
 // conversation's scripts can call (a namespace whose tools none may call is none); the make tools the model may use in
 // the session (offered directly, or script-callable while code mode is offered; sorted; none without objects or until
 // live); the inert ancestors of the agents' places (once each, no siblings or children, from `under`, never a place
-// with a role; one step read per row of a subtree); `workspaces`' order by path; the `where` line (a plain parent, a
-// project's word, right below Pi, then the make tools), on a cold worker the line shown last (none at first) until
-// the session's path has come.
+// with a role; one step read per row of a subtree); `workspaces`' order by path; the `where` line (a parent by its
+// kind's word, right below Pi, then the make tools), on a cold worker the line shown last (none at first) until the
+// session's path has come.
 // Through a real session's worker (with the notes, providers and tools plugins, as in production) on a faux model:
 // `things` lists what is in the session and comes down to it with what the agents may do, where each lives, named, and
 // the namespace of its kind's or interface's callable tools (a model provider's the interface's, the agent thing's its
@@ -40,7 +40,6 @@ import {
 	NotesKind,
 	type P4Principal,
 	PI_WORKSPACE,
-	Plain,
 	type Presence,
 	type Reference,
 	RolePlaces,
@@ -73,6 +72,7 @@ import {
 	HarnessPlugins,
 	withChordHost,
 } from "@earendil-works/p4/v1/worker";
+import { Place } from "../../../test/plugins/places/contract.ts";
 import { FIRST_DEFAULTS } from "../../sessions/contract.ts";
 import {
 	byPath,
@@ -252,7 +252,7 @@ describe("what the agents' conversation can call", () => {
 describe("the inert places on the agents' paths", () => {
 	const place = (ids: string[], role: RolePlaceRow["role"] = "editor"): RolePlaceRow => ({
 		workspace: id(ids.at(-1)!),
-		kind: "pi.things.plain" as KindName,
+		kind: "acme.team.team" as KindName,
 		name: ids.at(-1)!,
 		role,
 		path: ids.map((workspace) => ({ workspace: id(workspace), name: workspace })),
@@ -271,7 +271,7 @@ describe("the inert places on the agents' paths", () => {
 	const placed = (ids: string[], role: RolePlaceRow["role"] = "editor"): PlaceRow => ({
 		workspace: id(ids.at(-1)!),
 		name: ids.at(-1)!,
-		kind: "pi__things__plain",
+		kind: "acme__team__team",
 		role,
 		path: pathTo(ids, ids.at(-1)!),
 	});
@@ -303,7 +303,7 @@ describe("the inert places on the agents' paths", () => {
 		const rows = Array.from({ length: 64 }, (_, i) => ({
 			workspace: id(`w${i}`),
 			name: `w${i}`,
-			kind: "pi.things.plain" as KindName,
+			kind: "acme.team.team" as KindName,
 			role: "admin" as const,
 			path: counted(Array.from({ length: i + 1 }, (_, j) => `w${j}`)),
 		}));
@@ -329,7 +329,7 @@ describe("workspaces' order", () => {
 	it("is by path: a parent before its children though their ids sort otherwise", () => {
 		const place = (ids: string[]): RolePlaceRow => ({
 			workspace: id(ids.at(-1)!),
-			kind: "pi.things.plain" as KindName,
+			kind: "acme.team.team" as KindName,
 			name: ids.at(-1)!,
 			role: "editor",
 			path: ids.map((workspace) => ({ workspace: id(workspace), name: workspace })),
@@ -353,20 +353,20 @@ describe("the where line", () => {
 	});
 	const session = step("s1", "pi.sessions.session", "Fix deploy");
 	const pi = step("pi", "pi.things.pi", "Pi");
-	it("names the session and its parent by their kinds' words, a plain one a workspace, or in no workspace; then what may be made", () => {
+	it("names the session and its parent by their kinds' words, or in no workspace; then what may be made", () => {
 		const where = (path: PathRow[], makeable: readonly string[] = []) =>
 			whereText({ kind: "ready", placement: "workspace", path, row: path.at(-1)! }, makeable);
 		assert.deepEqual(
 			[
 				where([pi, step("w1", "pi.coding.project", "webshop"), session]),
-				where([pi, step("f1", "pi.things.plain", "Family"), session]),
+				where([pi, step("f1", "acme.team.team", "Family"), session]),
 				where([pi, session]),
 				where([pi, session], ["pi__notes__notes__make", "pi__tools__coding__make"]),
 				whereText({ kind: "denied" }, ["pi__notes__notes__make"]),
 			],
 			[
 				'You are in session "Fix deploy" (s1), in project "webshop" (w1).',
-				'You are in session "Fix deploy" (s1), in workspace "Family" (f1).',
+				'You are in session "Fix deploy" (s1), in team "Family" (f1).',
 				'You are in session "Fix deploy" (s1), in no workspace: right below the root, which people see as Global.',
 				'You are in session "Fix deploy" (s1), in no workspace: right below the root, which people see as Global. You may make things here with ' +
 					"pi__notes__notes__make, pi__tools__coding__make.",
@@ -410,7 +410,7 @@ describe("the extension in a session", () => {
 	let owner: Awaited<ReturnType<typeof machineOwner>>;
 
 	before(async () => {
-		t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+		t = await testServer({ plugins: ["test/plugins/places", TEST_MODEL_PROVIDER] }, context);
 		owner = await machineOwner(t, context);
 		h = await testHarness(t, { plugins: [NOTES, PROVIDERS, TOOLS] }, context);
 		store = await t.host.get(ThingsStore, {}, context);
@@ -449,14 +449,14 @@ describe("the extension in a session", () => {
 		return JSON.parse(text.slice(text.indexOf("["), text.lastIndexOf("]") + 1));
 	}
 
-	/** A plain workspace right below `parent`, made by the machine's owner. */
-	const plainBelow = (parent: WorkspaceId, name: string) =>
+	/** A place right below `parent`, made by the machine's owner. */
+	const placeBelow = (parent: WorkspaceId, name: string) =>
 		t.host.root(
 			async (ctx) =>
 				(
 					await makeWorkspace(
 						await ctx.get(Things, {}),
-						Plain,
+						Place,
 						{ workspace: parent, name, input: {}, by: by() },
 						ctx,
 					)
@@ -534,7 +534,7 @@ describe("the extension in a session", () => {
 				(
 					await makeWorkspace(
 						await ctx.get(Things, {}),
-						Plain,
+						Place,
 						{ workspace: pi, name: "Other", input: {}, by: by() },
 						ctx,
 					)
@@ -612,8 +612,8 @@ describe("the extension in a session", () => {
 
 	it("show a setup agent, Admin of a place, it and every place below, and its things with Admin's ticks", async () => {
 		// P › Q, the agents Admin of P; P has session defaults of its own over Pi's.
-		const p = await plainBelow(pi, "Setup's place");
-		const q = await plainBelow(p, "Below it");
+		const p = await placeBelow(pi, "Setup's place");
+		const q = await placeBelow(p, "Below it");
 		await store.setRole({ workspace: p, party: agents(), role: "admin", source: by(), by: by() }, context);
 		const own = await t.host.root(
 			async (ctx) =>
@@ -736,7 +736,7 @@ describe("the extension in a session", () => {
 	it("fails with 'try again' when a place moves between the list and the path: never an unnamed home", async () => {
 		// The session below Before, where notebook Plan lives (it comes down to the session).
 		const { parent } = (await store.workspaces.one.page({ workspace: h.workspace }, 1, context)).items[0]!;
-		const before = await plainBelow(pi, "Before");
+		const before = await placeBelow(pi, "Before");
 		await store.moveWorkspace({ parent, workspace: h.workspace, to: before }, context);
 		await t.host.root(
 			async (ctx) =>
@@ -889,10 +889,10 @@ describe("the extension in a session", () => {
 
 	it("describes a role place's role, an inert ancestor and a home without the session's path: another place's", async () => {
 		// The agents Admin of Grant in Team, where they have no role; a Private place below Grant, an unused sibling.
-		const team = await plainBelow(pi, "Team");
-		const grant = await plainBelow(team, "Grant");
-		const below = await plainBelow(grant, "Private child");
-		await plainBelow(team, "Unused sibling");
+		const team = await placeBelow(pi, "Team");
+		const grant = await placeBelow(team, "Grant");
+		const below = await placeBelow(grant, "Private child");
+		await placeBelow(team, "Unused sibling");
 		await store.setPrivate({ workspace: below, private: true }, context);
 		await store.setRole({ workspace: grant, party: agents(), role: "admin", source: by(), by: by() }, context);
 		try {
@@ -923,7 +923,7 @@ describe("the extension in a session", () => {
 
 	it("gives a row's ticks as seen from the queried place: a tool opening the thing checks its own", async () => {
 		// A notebook in Pi, seen from a place where the agents are Viewer and from their session (Editor).
-		const at = await plainBelow(pi, "Read-only place");
+		const at = await placeBelow(pi, "Read-only place");
 		await store.setRole({ workspace: at, party: agents(), role: "viewer", source: by(), by: by() }, context);
 		try {
 			const notebook = await t.host.root(
@@ -976,14 +976,14 @@ describe("the extension in a session", () => {
 				"pi__notes__notes__make.\n</where>",
 		);
 		const { parent } = (await store.workspaces.one.page({ workspace: h.workspace }, 1, context)).items[0]!;
-		const family = await plainBelow(pi, "Family");
+		const family = await placeBelow(pi, "Family");
 		await store.moveWorkspace({ parent, workspace: h.workspace, to: family }, context);
 		await store.renameWorkspace({ workspace: family, name: "Home" }, context);
 		try {
 			await script("return 2;");
 			assert.equal(
 				h.sections().get("where"),
-				`<where>\nYou are in session "Agent" (${h.workspace}), in workspace "Home" (${family}). You may make ` +
+				`<where>\nYou are in session "Agent" (${h.workspace}), in place "Home" (${family}). You may make ` +
 					"things here with pi__notes__notes__make.\n</where>",
 			);
 		} finally {

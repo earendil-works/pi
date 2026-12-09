@@ -1,4 +1,4 @@
-// The sessions view on plain workspaces: the sessions right in one, newest first, a page at a time, each with its
+// The sessions view on teams: the sessions right in one, newest first, a page at a time, each with its
 // status mark, bold while unread for the reader.
 import { Button, Stack } from "@earendil-works/elanor-react";
 import type { SelectionRow, WorkspaceId } from "@earendil-works/p4/v1";

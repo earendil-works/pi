@@ -26,7 +26,7 @@ import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
 import type { Requirement } from "../requires.ts";
 import { NO_PARENT } from "../tables.ts";
-import { Board, FIXED, FIXED_FACET, Fixture, resetFixed, Seeded, TestRoom } from "./kinds.ts";
+import { Board, FIXED, FIXED_FACET, Fixture, resetFixed, Seeded, TestArea, TestRoom } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
@@ -42,10 +42,7 @@ beforeEach(async () => {
 	store = await w.host.get(ThingsStore, {}, context);
 	await until(await w.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(TestRoom.name), context);
 	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
-	team = await store.makeWorkspace(
-		{ kind: ids.kind("pi.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
-		context,
-	);
+	team = await store.makeWorkspace({ kind: TestArea.name, workspace: pi, name: "Team", input: {}, by: BY }, context);
 	const person = await store.createPerson({ name: "Ada", madeBy: BY }, context);
 	ada = { source: { kind: "person", person }, party: { kind: "person", person }, person };
 	await store.setRole({ workspace: team, party: ada.party, role: "editor", source: BY, by: BY }, context);
@@ -168,7 +165,7 @@ describe("a `model` requirement (ERNDL-1260)", () => {
 		const ada = await p.person("Ada");
 		const space = await p.things.makeWorkspace(
 			{
-				kind: ids.kind("pi.things.plain"),
+				kind: TestArea.name,
 				workspace: ids.workspace(p.pi),
 				name: "Space",
 				input: {},

@@ -21,24 +21,25 @@ import { Things } from "@earendil-works/p4/v1/server";
 import { ids, owner, person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../plugins/things/contract.server.ts";
 import { Me } from "../plugins/things/me.ts";
+import { Place } from "./plugins/places/contract.ts";
 import { within } from "./until.ts";
 
 let t: TestServer;
 let pi: WorkspaceId;
 
 beforeEach(async () => {
-	t = await testServer({}, context);
+	t = await testServer({ plugins: ["test/plugins/places"] }, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 });
 
 afterEach(() => t.close(context));
 
-/** A plain workspace in Pi, made as the server. */
+/** A workspace in Pi, made as the server. */
 function workspaceInPi(name: string): Promise<WorkspaceId> {
 	return t.host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
 		const args = {
-			kind: ids.kind("pi.things.plain"),
+			kind: Place.name,
 			workspace: pi,
 			name,
 			input: {},

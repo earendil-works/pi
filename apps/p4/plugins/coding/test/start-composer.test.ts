@@ -13,7 +13,8 @@ import {
 	SessionDefaultsKind,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, ids, owner, PHONE, testModelProvider } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, owner, PHONE, testModelProvider } from "@earendil-works/p4/v1/testing";
+import { Place } from "../../../test/plugins/places/contract.ts";
 import { eventually } from "../../../test/until.ts";
 import { gatedFrames, gateFrames, heldFrames, recordFrames, releaseFrames } from "../../things/test/page-world.ts";
 import { BY, type CodingWorld, codingWorld } from "./world.ts";
@@ -61,10 +62,7 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 				);
 				const plain = (name: string, parent: WorkspaceId) =>
 					w.store((store, ctx) =>
-						store.makeWorkspace(
-							{ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY },
-							ctx,
-						),
+						store.makeWorkspace({ kind: Place.name, workspace: parent, name, input: {}, by: BY }, ctx),
 					);
 				const mid = await plain("Mid", w.p3);
 				const nested = await plain("Nested", mid);

@@ -18,7 +18,6 @@ import {
 	memberNames,
 	type P4Principal,
 	type ParamsOf,
-	Plain,
 	type PluginFacet,
 	type Reference,
 	type SessionId,
@@ -36,6 +35,7 @@ import type { Role } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
 import { ThingHarnessParts } from "../thing-harness.ts";
 import { Workspace } from "../workspace.ts";
+import { TestArea } from "./kinds.ts";
 import { type Recording, type World, world } from "./world.ts";
 
 /** A person's principal. */
@@ -62,7 +62,7 @@ export type KindServer<K extends ThingKind> = {
 	readonly pi: WorkspaceId;
 	/** Makes person `name`, an Editor in `workspace` (Pi by default); their principal. */
 	person(name: string, workspace?: WorkspaceId): Promise<Person>;
-	/** A plain workspace under Pi where session `session`'s agents are Editors (as in a session of their own). */
+	/** A workspace under Pi where session `session`'s agents are Editors (as in a session of their own). */
 	workspace(session: SessionId): Promise<WorkspaceId>;
 	/** Makes a thing of the kind named `name` in `where`, by the test (no maker's grant), with `input`; its id. */
 	thingIn(where: WorkspaceId, name?: string, input?: JsonValue): Promise<IdOf<K>>;
@@ -147,7 +147,7 @@ export async function kindServer<K extends ThingKind>(
 		},
 		workspace: async (session) => {
 			const id = await things.makeWorkspace(
-				{ kind: Plain.name, workspace: pi, name: session, input: {}, by: BY },
+				{ kind: TestArea.name, workspace: pi, name: session, input: {}, by: BY },
 				context,
 			);
 			await things.setRole(

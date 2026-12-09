@@ -13,7 +13,7 @@ import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { CleanupSource, Source } from "../contract.ts";
 import { NO_PARENT } from "../tables.ts";
-import { Board } from "./kinds.ts";
+import { Board, TestArea } from "./kinds.ts";
 import { signOutsStub, type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
@@ -169,7 +169,7 @@ describe("the cleanup of a source", () => {
 
 	it("keeps a person someone else gave something: a role at a place, a member of another group, a role on a thing", async () => {
 		const team = await store.makeWorkspace(
-			{ kind: ids.kind("pi.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
+			{ kind: TestArea.name, workspace: pi, name: "Team", input: {}, by: BY },
 			context,
 		);
 		const thing = await store.make({ kind: Board.name, name: "x", workspace: pi, input: {}, by: BY }, context);

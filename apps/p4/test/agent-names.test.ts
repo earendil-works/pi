@@ -65,7 +65,7 @@ describe("the agent form", () => {
 			.map(({ name }) => name)
 			.filter((name) => typeof name === "string" && name.startsWith("pi."));
 		assert.ok(
-			names.includes("pi.notes.notes") && names.includes("pi.things.workspace") && names.includes("pi.things.plain"),
+			names.includes("pi.notes.notes") && names.includes("pi.things.workspace") && names.includes("pi.things.pi"),
 		);
 		for (const name of names) {
 			assert.equal(kindOfAgent(agentKind(name)), name, name);

@@ -33,7 +33,7 @@ import { messages } from "../messages.ts";
 import type { Role } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
 import { thingServer } from "../thing-server.ts";
-import { BOARD_PATH, Board, boardFacet, Login } from "./kinds.ts";
+import { BOARD_PATH, Board, boardFacet, Login, TestArea } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
@@ -51,7 +51,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
 const board = (workspace: WorkspaceId, name = "Plan") =>
 	store.make({ kind: Board.name, workspace, name, input: {}, by: BY }, context) as Promise<IdOf<typeof Board>>;
 const give = (workspace: WorkspaceId, party: Party, role: Role, thing?: ThingId) =>

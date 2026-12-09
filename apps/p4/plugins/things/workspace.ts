@@ -11,8 +11,8 @@
 // (target §8, "Inert ancestors"). Two ticks are internal, granted by the admission, never by rung (decision 173):
 // `present`, which gives `makes`, to everyone present (an inert holder has no `makes`), and `make`, which gives
 // `makeThing` and `makeWorkspace`, while `makes` offers anything (each kind's `make` decides). Changed in place at
-// version 1 (the roles build starts from fresh data). The things plugin declares its two workspace kinds itself,
-// `pi.things.pi`, the root, and `pi.things.plain`.
+// version 1 (the roles build starts from fresh data). The things plugin declares one workspace kind itself,
+// `pi.things.pi`, the root; every other workspace kind is a plugin's (target §8, "The built-in workspace kinds").
 
 import {
 	arr,
@@ -103,15 +103,6 @@ const Name = str({ min: 1, max: NAME_MAX });
 const MakeArgs = obj({ kind: KindName, name: Name, input: unknown() });
 
 /**
- * A thing a new workspace starts with (`makeWorkspace`'s `things`): made in the workspace's own commit, each checked
- * against what the caller may make in the new workspace, as its maker (Admin there).
- */
-export const StarterThing = obj({ kind: KindName, name: Name, input: unknown() });
-
-/** A thing a new workspace starts with (see `StarterThing`). */
-export type StarterThing = Static<typeof StarterThing>;
-
-/**
  * A workspace, held by anyone present there (target §8, §11): its info, what the caller may make here, the workspaces
  * right below (`children`: whole and live, followed only while watched: watching it is expanding the node), and every
  * change one of its ticks gives; held inert on a path to where they are present (`info` without facts, `children`
@@ -123,7 +114,8 @@ export type StarterThing = Static<typeof StarterThing>;
  * `PickerList`'s); the internal tick `make` gives `makeThing` and `makeWorkspace`.
  */
 export const Workspace = thingsPlugin.remote("workspace", {
-	version: 1,
+	// 2: `makeWorkspace` takes no starter things.
+	version: 2,
 	// `""` is Pi, resolved on the server: a page starts a reader's tree at `useWorkspace(PI_WORKSPACE)` without naming
 	// Pi's id (a param can't be optional: Chord's params are required scalars).
 	params: { workspace: WorkspaceId },
@@ -139,13 +131,9 @@ export const Workspace = thingsPlugin.remote("workspace", {
 		makeThing: method(MakeArgs, obj({ thing: ThingId })),
 		/**
 		 * Makes a workspace of workspace kind `kind` right below here, as the caller: only a kind `makes` offers at the
-		 * make's commit; `input` checked against the kind's schema on the server; `things` made in it in the same commit,
-		 * each one the caller may make there as its maker (Admin). Answers its id.
+		 * make's commit; `input` checked against the kind's schema on the server. Answers its id.
 		 */
-		makeWorkspace: method(
-			obj({ kind: KindName, name: Name, input: unknown(), things: opt(arr(StarterThing)) }),
-			obj({ workspace: WorkspaceId }),
-		),
+		makeWorkspace: method(MakeArgs, obj({ workspace: WorkspaceId })),
 		/** Removes `thing`, living here: removing is deleting (its kind's `deleted` runs); a fixed one stays. */
 		removeThing: method(obj({ thing: ThingId })),
 		/**
@@ -373,14 +361,4 @@ export const WORKSPACE_ITEM: TableItem<KindInfo> = { value: WorkspaceContractKin
 export const Pi = thingsPlugin.workspace("pi", {
 	leaf: false,
 	input: obj({}),
-});
-
-/**
- * A plain workspace (a project, Family): holds things, people and workspaces; made by Editors, Private when its make
- * asks (`private`: people from above never see it; its maker is Admin there, so it is theirs alone until they share it).
- */
-export const Plain = thingsPlugin.workspace("plain", {
-	leaf: false,
-	make: { atLeast: editor },
-	input: obj({ private: opt(bool()) }),
 });

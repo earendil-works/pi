@@ -155,7 +155,7 @@ export const BackupKind = backupPlugin.thing("backup", {
 		 * once: one that does not open now is refused with why (the folder not there, the machine not reachable).
 		 */
 		setTarget: method(union([TargetChoice, nul()])),
-		/** Whether this Pi is new: no session anywhere and no plain workspace. Only a new Pi is restored. */
+		/** Whether this Pi is new: no session anywhere. Only a new Pi is restored. */
 		isNew: method(obj({}), bool()),
 		/** The Pis' backups in the target `choice` (a folder the owner names), by device: what a restore offers. */
 		backupsIn: method(TargetChoice, arr(str())),

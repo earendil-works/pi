@@ -29,7 +29,7 @@ import { type Party, partyKey, type Source, sessionOf } from "../contract.ts";
 import { NO_PARENT } from "../tables.ts";
 import { TreeWrites } from "../tree.ts";
 import type { World as TheWorld } from "../world.ts";
-import { Board, FIXED_FACET, Fixture, resetFixed, TestLeaf, TestRoom, TestSession } from "./kinds.ts";
+import { Board, FIXED_FACET, Fixture, resetFixed, TestArea, TestLeaf, TestRoom, TestSession } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 
 const testNames = plugin("test");
@@ -60,7 +60,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 /** A workspace of kind `kind` (plain) under `parent`. */
-const workspace = (parent: WorkspaceId, name: string, kind = "pi.things.plain") =>
+const workspace = (parent: WorkspaceId, name: string, kind: string = TestArea.name) =>
 	store.makeWorkspace({ kind: ids.kind(kind), workspace: parent, name, input: {}, by: BY }, context);
 
 /** A board made in `workspace`. */

@@ -1,7 +1,7 @@
 // Restoring a new Pi from a backup, the onboarding's "Restore from a backup": the owner chooses a target (a folder) and
 // whose backup in it, and this Pi becomes that one. Offered at the very start of a Pi's first use, and done only on a new
-// Pi (`isNew`: no session anywhere, archived ones too, and no plain workspace), since a restore replaces the Pi whole.
-// The workspace kinds `/v1` promises are those two: a Coding or a project with no session in it isn't seen.
+// Pi (`isNew`: no session anywhere, archived ones too), since a restore replaces the Pi whole. The session is the
+// workspace kind `/v1` promises that people make: a project with no session in it isn't seen.
 // The server cannot replace its own open stores: the restore writes the Pi into the data directory's staging folder
 // (`stagedDir`), marks it complete (`completeStaged`), and restarts the server (`ServerRuntime.restart`), which takes the
 // staged data before it opens anything. A restore cut off leaves no mark: its staged data is dropped at the next start,
@@ -17,7 +17,6 @@ import {
 	method,
 	obj,
 	type P4Principal,
-	Plain,
 	type Reference,
 	SessionWorkspace,
 	str,
@@ -36,7 +35,7 @@ export const Onboarding = backupPlugin.local("onboarding", {
 	version: 1,
 	params: {},
 	members: {
-		/** Whether this Pi is new: no session anywhere and no plain workspace (see `USED_BY`). */
+		/** Whether this Pi is new: no session anywhere (see `USED_BY`). */
 		isNew: method(obj({}), bool()),
 		/** The Pis' backups in the target `choice`, by device. */
 		backupsIn: method(TargetChoice, arr(str())),
@@ -83,8 +82,8 @@ export function serveOnboarding(host: FacetHost<P4Principal>): void {
 	});
 }
 
-/** The workspace kinds one workspace of which makes a Pi used: a session (anywhere), a plain workspace. */
-const USED_BY = [SessionWorkspace, Plain] as const;
+/** The workspace kinds one workspace of which makes a Pi used: a session (anywhere). */
+const USED_BY = [SessionWorkspace] as const;
 
 /** Whether the Pi has a workspace of a kind in `USED_BY`, live or archived (one indexed read per kind). */
 async function used(things: Reference<typeof Things>, context: Context): Promise<boolean> {

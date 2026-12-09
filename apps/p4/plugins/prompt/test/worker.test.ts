@@ -20,6 +20,7 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import type { HarnessPart, HeldThing, PromptSection } from "@earendil-works/p4/v1/worker";
 import { within } from "../../../test/until.ts";
 import { BY, type KindServer, kindServer, refused } from "../../things/test/kind-server.ts";
+import { TestArea } from "../../things/test/kinds.ts";
 import { ThingHarnessParts } from "../../things/thing-harness.ts";
 import { AgentsFilesKind, type InstructionsId, InstructionsKind } from "../contract.ts";
 import promptServer from "../server.ts";
@@ -73,9 +74,9 @@ describe("the instructions kind's harness part", () => {
 
 	it("puts all instructions in one prompt section, nearest last, skipping empty ones", async () => {
 		// One per place: Pi's, s1's and those of a workspace below s1, where s1's agents are Editors too (s1 stands in
-		// for a session: a plain workspace where its agents are Editors).
+		// for a session: a workspace where its agents are Editors).
 		const inner = await n.things.makeWorkspace(
-			{ kind: ids.kind("pi.things.plain"), workspace: s1, name: "Inner", input: {}, by: BY },
+			{ kind: TestArea.name, workspace: s1, name: "Inner", input: {}, by: BY },
 			context,
 		);
 		const base = await n.thingIn(n.pi, "Base instructions", { text: "Run the tests first." });

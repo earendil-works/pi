@@ -18,7 +18,7 @@ import type { Caller, Source } from "../contract.ts";
 import type { Role } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
 import type { World as TheWorld } from "../world.ts";
-import { BOARD_PATH, Board } from "./kinds.ts";
+import { BOARD_PATH, Board, TestArea } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
@@ -38,7 +38,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
 
 const board = (workspace: WorkspaceId, name: string) =>
 	store.make({ kind: Board.name, workspace, name, input: {}, by: BY }, context);
@@ -103,7 +103,7 @@ describe("a checked write decides the caller's permission before its target", ()
 				() =>
 					store.makeWorkspace(
 						{
-							kind: ids.kind("pi.things.plain"),
+							kind: TestArea.name,
 							workspace: ids.workspace("missing"),
 							name: "x",
 							input: {},

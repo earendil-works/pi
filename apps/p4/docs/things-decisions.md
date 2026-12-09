@@ -2669,7 +2669,8 @@ builds it.
      - **No migrations** (Mario, 2026-12-06: "too big of a change"): the access tables change in place; the landing
        deploys with fresh data.
 
-229. DECIDED (Mario, 2026-12-05 to 07; ERNDL-1503; target §3, §8, §18, §19, §21): **making.**
+229. Its starter things on the make request are superseded by 240. DECIDED (Mario, 2026-12-05 to 07; ERNDL-1503;
+     target §3, §8, §18, §19, §21): **making.**
      - **Who may make:** `make: { atLeast, for? }` on the kind (people and agents with that rung at the place, or one
        rung each, `{ people, agents }`; `for: "people"`: a person signs in, an agent asks with
        `pi__things__workspace__request`, planned with ERNDL-1280); no `make`: only its plugin makes it. Replaces Make
@@ -2957,3 +2958,20 @@ builds it.
      in its own make commit; no empty "Project rules". Instructions at a project are made by people in its Settings
      (+ New here) like anywhere else. Why: an empty instructions thing in every project is clutter nobody asked for.
      A workspace kind's `making` still names starter things (`fixed: false`) where a kind wants them (205).
+
+## No plain workspace kind (2026-12-09)
+
+240. DECIDED (Mario, 2026-12-09: "we should remove the plain workspace"; supersedes 229's starter things on the make
+     request): **the things layer declares no workspace kind but Pi.** `pi.things.plain` goes with its make form, its
+     agents' make tool and its recommendations; `/v1` no longer exports `Plain`. Pi, projects and sessions are the
+     built-in workspace kinds; a plugin that wants a place to hold things declares its own workspace kind (target §8).
+     - **No starter things on a make request:** `makeWorkspace` takes no `things` and `StarterThing` goes (its one user
+       was the plain workspace's "Start with"); what a workspace starts with is its kind's `making`'s (195, 205). The
+       `Workspace` contract and the store's object move to their next versions.
+     - **Workspaces of a removed kind stay:** no migration; they are answered as a workspace kind no plugin registers
+       (readable with everything in them, no new workspaces below, not moved; target §8), as an uninstalled thing
+       kind's things are (184).
+     - **The backup's "new Pi"** is one with no session anywhere: a workspace of another kind leaves it new.
+     - **Tests** use the test kinds instead: the things store's tests the area (`test.area`,
+       `plugins/things/test/kinds.ts`), tests on a real server the places test plugin (`test/plugins/places`, with a
+       make form and a make tool).

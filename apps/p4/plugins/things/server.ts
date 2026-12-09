@@ -5,8 +5,7 @@
 // every installed interface's owner and history), and the registries kinds and admissions meet in: `ThingKinds` (each
 // kind's data), `WorkspaceKinds` (each workspace kind's), `KindHooks` (their hooks), `ThingInterfaces` (each
 // interface's owner registration), `AccessHandles` (the store's index, decision 84) and `SignOuts` (the sign-in
-// plugin's); and the things plugin's workspace kinds `pi.things.pi` and
-// `pi.things.plain`.
+// plugin's); and the things plugin's workspace kind `pi.things.pi`, the root.
 
 import { defineFacet, type KindName, keyedEntries, type TableItem } from "@earendil-works/p4/v1";
 import { serveGives } from "./admission.ts";
@@ -38,7 +37,7 @@ import { serveInterfaceReports } from "./thing-interface.ts";
 import { ThingReferencesRegistry } from "./thing-references.ts";
 import { workspaceServer } from "./thing-server.ts";
 import { serveThingsObjects } from "./things-object.ts";
-import { Pi, Plain } from "./workspace.ts";
+import { Pi } from "./workspace.ts";
 import { serveWorkspace } from "./workspace-object.ts";
 
 export default defineFacet((host) => {
@@ -82,10 +81,8 @@ export default defineFacet((host) => {
 			Object.fromEntries([...table].map(([name, item]) => [name, workspaceKindView(item.value)])),
 		),
 	}));
-	// The things plugin's own workspace kinds.
+	// The things plugin's own workspace kind, the root.
 	workspaceServer(host, Pi, {});
-	// A private make is one commit: no row from above ever sees it.
-	workspaceServer(host, Plain, { making: async ({ input }) => ({ private: input.private ?? false }) });
 	serveStore(host);
 	serveSecretRecords(host);
 	serveInterfaceReports(host);

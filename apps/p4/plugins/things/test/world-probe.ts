@@ -14,8 +14,10 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
+	editor,
 	type KindName,
 	method,
+	obj,
 	openStore,
 	type P4Principal,
 	type Party,
@@ -63,7 +65,7 @@ import {
 	Things,
 	Workspaces,
 } from "../tables.ts";
-import { Plain, WORKSPACE_ITEM, type WorkspaceKind } from "../workspace.ts";
+import { WORKSPACE_ITEM, type WorkspaceKind } from "../workspace.ts";
 import { World, type WorldSources } from "../world.ts";
 import { FakeClock } from "./fake-clock.ts";
 import { BOARD_PATH, Board } from "./kinds.ts";
@@ -118,7 +120,10 @@ function readArchived(self: StoreSelf<P4Principal>, t: Tables, world: () => Worl
 		}, context);
 }
 
-/** The probe's kinds: the board, plain workspaces and `more` workspace kinds; `marks` declared. */
+/** The probe's own workspace kind: a place holding things and workspaces, what a line is unless it names another. */
+export const ProbePlace = plugin("test").workspace("place", { leaf: false, make: { atLeast: editor }, input: obj({}) });
+
+/** The probe's kinds: the board, its places and `more` workspace kinds; `marks` declared. */
 export function probeKinds(more: readonly WorkspaceKind[] = [], marks: readonly Mark[] = []): ProbeKinds {
 	const board = { plugin: BOARD_PATH, value: Board.info };
 	return {
@@ -131,12 +136,14 @@ export function probeKinds(more: readonly WorkspaceKind[] = [], marks: readonly 
 		),
 		catalog: catalogOf(
 			new Map([[Board.name, board]]),
-			new Map([Plain, ...more].map((kind) => [kind.name, { plugin: THINGS_PLUGIN, value: kind.info }] as const)),
+			new Map(
+				[ProbePlace, ...more].map((kind) => [kind.name, { plugin: THINGS_PLUGIN, value: kind.info }] as const),
+			),
 		),
 		marks: new Map(marks.map((mark) => [mark.name, { plugin: "test", value: mark }] as const)),
 		declared: new Map([
 			[Board.name, Board.info.summary],
-			...[Plain, ...more].map((kind) => [kind.name, kind.info.summary] as const),
+			...[ProbePlace, ...more].map((kind) => [kind.name, kind.info.summary] as const),
 		]),
 		selections: new Map(),
 	};
@@ -268,7 +275,7 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds(), no
 			paths.set(workspace, path);
 			tx.put(tables.workspaces, {
 				workspace,
-				kind: more.kind ?? Plain.name,
+				kind: more.kind ?? ProbePlace.name,
 				name: workspace,
 				sort: foldName(workspace),
 				view: ids.view(""),

@@ -19,6 +19,7 @@ import {
 import { ids } from "@earendil-works/p4/v1/testing";
 import { INVITE_PATH, ThingsStore } from "../../things/contract.server.ts";
 import type { Party, Source } from "../../things/contract.ts";
+import { TestArea } from "../../things/test/kinds.ts";
 import { SignIns } from "../contract.server.ts";
 import { request, SIGN_IN, type SignInWorld, signInWorld } from "./support.ts";
 
@@ -35,7 +36,7 @@ beforeEach(async () => {
 	store = await w.host.get(ThingsStore, {}, context);
 	pi = (await store.workspaces.children.page({ parent: ids.workspace("") }, 1, context)).items[0]!.workspace;
 	family = await store.makeWorkspace(
-		{ kind: ids.kind("pi.things.plain"), workspace: pi, name: "Family", input: {}, by: BY },
+		{ kind: TestArea.name, workspace: pi, name: "Family", input: {}, by: BY },
 		context,
 	);
 	anna = await store.createPerson({ name: "Anna", madeBy: BY }, context);
@@ -401,7 +402,7 @@ describe("a link to one thing", () => {
 		assert.equal(await opened(link), `/w/${pi}/${family}/t/${plan}`);
 		// Made from a workspace below the thing's home: it opens at the home all the same.
 		const kids = await store.makeWorkspace(
-			{ kind: ids.kind("pi.things.plain"), workspace: family, name: "Kids", input: {}, by: BY },
+			{ kind: TestArea.name, workspace: family, name: "Kids", input: {}, by: BY },
 			context,
 		);
 		const below = await store.createInvite({ workspace: kids, target: plan, role: "viewer", uses: 3, by }, context);

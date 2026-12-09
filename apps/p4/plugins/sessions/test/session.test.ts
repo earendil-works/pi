@@ -24,7 +24,6 @@ import {
 	mayMake,
 	type P4Principal,
 	type Party,
-	Plain,
 	type PluginFacet,
 	type SessionId,
 	sessionOf,
@@ -44,6 +43,7 @@ import { NotesKind } from "../../notes/contract.ts";
 import notesServer from "../../notes/server.ts";
 import { NO_KIND } from "../../things/contract.ts";
 import { BY, refused } from "../../things/test/kind-server.ts";
+import { TestArea } from "../../things/test/kinds.ts";
 import {
 	FIRST_DEFAULTS,
 	type SessionDefaults,
@@ -97,9 +97,9 @@ async function piDefaults(defaults: SessionDefaults): Promise<SessionDefaultsId>
 	return sessionDefaults;
 }
 
-/** Makes plain workspace `name` below `parent`, as server code; its id. */
+/** Makes workspace `name` below `parent`, as server code; its id. */
 const plainIn = (parent: WorkspaceId, name: string) =>
-	s.n.things.makeWorkspace({ kind: Plain.name, workspace: parent, name, input: {}, by: BY }, context);
+	s.n.things.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
 
 /** Workspace `workspace`'s line in the World's table. */
 const lineOf = (workspace: WorkspaceId) => s.n.world.rows("workspaces").find((row) => row.workspace === workspace);
@@ -178,10 +178,7 @@ describe("making a session", () => {
 		const pis = await piDefaults({ model: far, location: null, shared: true, opensWith: null });
 		assert.deepEqual((await rowOf(await s.session("In Pi")))?.model, far);
 		const plain = (parent: WorkspaceId, name: string) =>
-			s.n.things.makeWorkspace(
-				{ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY },
-				context,
-			);
+			s.n.things.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
 		const project = await plain(s.n.pi, "Project");
 		const defaults = { model: near, location: null, shared: true, opensWith: null };
 		const projects = await s.n.things.make(

@@ -27,7 +27,7 @@ const offer = (kind: KindName, plugin: string, title: string, face = "", makes: 
 const NOTES = ids.kind("pi.notes.notes");
 const DEFAULTS = ids.kind("pi.sessions.defaults");
 const MACHINE = ids.kind("pi.environments.machine");
-const PLAIN = ids.kind("pi.things.plain");
+const TEAM = ids.kind("acme.team.team");
 const SESSION = ids.kind("pi.sessions.session");
 const RULES = ids.kind("pi.prompt.instructions");
 
@@ -38,7 +38,7 @@ describe("the sheet's parts", () => {
 		offer(ids.kind("env.cloud"), "env", "Cloud box", MACHINE),
 		offer(NOTES, "notes", "Notes"),
 		offer(ids.kind("check.list"), "check", "Checklist"),
-		offer(PLAIN, "things", "Plain workspace", "", "workspace"),
+		offer(TEAM, "team", "Team", "", "workspace"),
 		offer(SESSION, "sessions", "Session", "", "workspace"),
 	];
 
@@ -124,7 +124,7 @@ const READ: KindsRead = {
 		[RULES]: kindView(RULES, "prompt"),
 		[ids.kind("env.cloud")]: kindView(ids.kind("env.cloud"), "env", { implements: MACHINE }),
 	},
-	workspaceKinds: { [PLAIN]: { name: PLAIN, plugin: ids.plugin("things") } as unknown as WorkspaceKindView },
+	workspaceKinds: { [TEAM]: { name: TEAM, plugin: ids.plugin("team") } as unknown as WorkspaceKindView },
 };
 
 /** A Defaults row of the place's things list: `from` null lives here. */
@@ -157,22 +157,22 @@ describe("makes as offers", () => {
 	const piDefaults = defaults("d-pi", "pi");
 
 	it("a thing kind and a workspace kind, each with its plugin; a kind not in the kinds view yet left out", () => {
-		const made = offersFrom([NOTES, PLAIN, ids.kind("not.yet")], READ, undefined, NONE, title);
+		const made = offersFrom([NOTES, TEAM, ids.kind("not.yet")], READ, undefined, NONE, title);
 		assert.deepEqual(made, [
 			{ ...offer(NOTES, "notes", title(NOTES)) },
-			{ ...offer(PLAIN, "things", title(PLAIN), "", "workspace") },
+			{ ...offer(TEAM, "team", title(TEAM), "", "workspace") },
 		]);
 	});
 
 	it("narrows to a kind or an interface", () => {
-		const all = [NOTES, PLAIN, ids.kind("env.cloud")];
+		const all = [NOTES, TEAM, ids.kind("env.cloud")];
 		assert.deepEqual(
 			offersFrom(all, READ, MACHINE, NONE, title).map(({ kind }) => kind),
 			[ids.kind("env.cloud")],
 		);
 		assert.deepEqual(
-			offersFrom(all, READ, PLAIN, NONE, title).map(({ kind }) => kind),
-			[PLAIN],
+			offersFrom(all, READ, TEAM, NONE, title).map(({ kind }) => kind),
+			[TEAM],
 		);
 	});
 

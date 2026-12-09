@@ -31,6 +31,7 @@ import {
 	SHOTS,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
+import { Place } from "../../../test/plugins/places/contract.ts";
 import { eventually, within } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { NO_PARENT } from "../../things/tables.ts";
@@ -69,14 +70,14 @@ async function pickerWorld(viewport: Viewport, role: "owner" | "noUse" = "owner"
 	let team = ids.workspace("");
 	const page = await openPage(
 		{
-			plugins: [PROBE],
+			plugins: ["test/plugins/places", PROBE],
 			viewport,
 			as: (server, ctx) =>
 				server.host.root(async (rctx) => {
 					const store = await rctx.get(ThingsStore, {});
 					pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
 					team = await store.makeWorkspace(
-						{ kind: ids.kind("pi.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
+						{ kind: Place.name, workspace: pi, name: "Team", input: {}, by: BY },
 						ctx,
 					);
 					const owner = (await store.machineOwner({}, ctx)).person;

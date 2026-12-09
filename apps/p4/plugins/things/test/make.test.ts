@@ -8,7 +8,7 @@
 // each kind's `making` before it, `made` after it, every started part's `deleted` after a refused commit; an
 // unregistered kind and two of one kind refused with nothing written; a starter thing (`fixed: false`) an ordinary
 // thing after it; a private make in one commit; the workspace kind's requirements. A make's `making` job only where a
-// make that doesn't stand has something to clear: a plain workspace's make is one commit with none, a workspace kind
+// make that doesn't stand has something to clear: an area's make is one commit with none, a workspace kind
 // with `making` and `deleted` is written down and its `deleted` runs after a refused commit.
 
 import assert from "node:assert/strict";
@@ -37,14 +37,14 @@ import { eventually, within } from "../../../test/until.ts";
 import { Gives, type KindHook, KindHooks, ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import { callerKeyOf, type Party, type Source } from "../contract.ts";
 import { type MakeStore, make as makeFrom } from "../make.ts";
-import { catalogOf, mayMake } from "../makes.ts";
+import { mayMake } from "../makes.ts";
 import { PendingMakesRun } from "../pending-makes.ts";
 import { thingsPlugin } from "../plugin.ts";
 import type { Role } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
 import { thingServer, workspaceServer } from "../thing-server.ts";
 import { TreeWrites } from "../tree.ts";
-import { defineWorkspace, Plain, Workspace, type WorkspaceKindInfo } from "../workspace.ts";
+import { defineWorkspace, Workspace, type WorkspaceKindInfo } from "../workspace.ts";
 import { World } from "../world.ts";
 import {
 	Badge,
@@ -124,9 +124,9 @@ async function reopen(more: readonly { readonly name: string; readonly facet: Re
 	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 }
 
-/** A plain workspace under `parent`, made by server code. */
+/** A workspace under `parent`, made by server code. */
 const plain = (parent: WorkspaceId, name = "Team") =>
-	store.makeWorkspace({ kind: Plain.name, workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
 
 /** A person put into `workspace`: their principal and party. */
 async function person(
@@ -535,7 +535,7 @@ describe("the commit's checks", () => {
 		);
 		const below = (parent: WorkspaceId, kind: KindName) =>
 			refusal(store.makeWorkspace({ kind, name: "x", workspace: parent, input: {}, by: BY }, context));
-		assert.equal(await below(leaf, Plain.name), "invalid leafHoldsNoWorkspaces");
+		assert.equal(await below(leaf, TestArea.name), "invalid leafHoldsNoWorkspaces");
 		await store.makeWorkspace({ kind: TestArea.name, name: "a", workspace: pi, input: {}, by: BY }, context);
 	});
 
@@ -616,8 +616,8 @@ describe("the jobs of a make", () => {
 		const asked = (kind: KindName) => ({ kind, name: "x", workspace: pi, input: {}, by: BY });
 		const inPi = (kind: KindName) => () => store.make(asked(kind), context);
 		const workspaceInPi = (kind: KindName) => () => store.makeWorkspace(asked(kind), context);
-		// A plain workspace's `making` only computes its answer (Private, from its input): no job, nothing to clear.
-		assert.deepEqual(await jobsOf(workspaceInPi(Plain.name)), [0, 0]);
+		// An area's `making` only computes its answer (Private, from its input): no job, nothing to clear.
+		assert.deepEqual(await jobsOf(workspaceInPi(TestArea.name)), [0, 0]);
 		// The leaf has a `making` only and no `deleted`: nothing to clear either.
 		assert.deepEqual(await jobsOf(workspaceInPi(TestLeaf.name)), [0, 0]);
 		// A workspace kind with `making` and `deleted` is written down.
@@ -659,11 +659,11 @@ describe("the jobs of a make", () => {
 });
 
 describe("a make's making job", () => {
-	it("a plain workspace's make is one commit: no making job is written down", async (t) => {
+	it("an area's make is one commit: no making job is written down", async (t) => {
 		// `begin` is the making job's own commit, the one a make writes besides its commit.
 		const begun = t.mock.method(PendingMakesRun.prototype, "begin");
 		const made = await store.makeWorkspace(
-			{ kind: Plain.name, workspace: pi, name: "Private", input: { private: true }, by: BY },
+			{ kind: TestArea.name, workspace: pi, name: "Private", input: { private: true }, by: BY },
 			context,
 		);
 		assert.equal(begun.mock.callCount(), 0);
@@ -865,7 +865,6 @@ describe("things a workspace is made with", () => {
 			kinds: () => new Map(),
 			workspaceKinds: () => kinds.value,
 			hooks: () => hooks!.value,
-			catalog: () => catalogOf(new Map(), kinds.value),
 			makeRefusal: async () => {
 				await w.reload(FIXED_PLUGIN, context);
 				await until(hooks!, (table) => table.get(TestRoom.name)?.value !== before, context);
@@ -928,7 +927,7 @@ describe("things a workspace is made with", () => {
 		await holding(ada.principal, team, async (ref, ctx) => {
 			await until(ref.state, () => ref.makeWorkspace !== undefined, within("Make", ctx));
 			const fixed = [{ kind: Seeded.name, name: "s", input: {} }];
-			const asked = { kind: Plain.name, name: "p", input: {}, fixed } as Parameters<
+			const asked = { kind: TestArea.name, name: "p", input: {}, fixed } as Parameters<
 				NonNullable<typeof ref.makeWorkspace>
 			>[0];
 			assert.match(await refusal(ref.makeWorkspace!(asked, ctx)), /^invalid/);

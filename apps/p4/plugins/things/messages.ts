@@ -63,7 +63,6 @@ export const messages = thingsPlugin.messages({
 		workspaces: "Workspaces",
 		// The root workspace as people read it (its stored name is no one's to read, `names.ts` `place`).
 		root: "Global",
-		plainWorkspace: "Workspace",
 		anAgent: "an agent",
 		groupOutsideSubtree: "This group belongs to another workspace: it can be used only there and below it.",
 		notHere: "This is not here.",

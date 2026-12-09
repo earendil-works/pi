@@ -33,7 +33,7 @@ import { lookupOf } from "../lookup.ts";
 import type { Role } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
 import { WORKSPACE_ITEM } from "../workspace.ts";
-import { Board, Login } from "./kinds.ts";
+import { Board, Login, TestArea } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 import { probe, probeKinds } from "./world-probe.ts";
 
@@ -52,7 +52,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
 const make = (workspace: WorkspaceId, name: string, kind = Board.name) =>
 	store.make({ kind, workspace, name, input: {}, by: BY }, context);
 const give = (workspace: WorkspaceId, party: Party, role: Role, thing?: ThingId) =>

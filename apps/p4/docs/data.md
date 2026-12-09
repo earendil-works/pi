@@ -34,6 +34,11 @@ registration](https://linear.app/earendil/issue/ERNDL-1539) (`notes.notes` to `@
 package.json)](https://linear.app/earendil/issue/ERNDL-1542) (to `pi.notes.notes`; [target-api.md](target-api.md) §2
 "Names", §23). Since then every stored change bumps its version again.
 
+Removing a kind (a thing kind or a workspace kind) migrates nothing: its rows keep its name, and the things layer
+answers them as a kind no plugin registers, the same as when its plugin is uninstalled. Its things stay as unavailable
+rows (target-api §7, "An uninstalled kind"); its workspaces stay readable with everything in them, hold no new
+workspaces and don't move (§8, "The built-in workspace kinds"). A plugin registering the kind again brings it all back.
+
 ## A table: `evolveTable`
 
 ```ts

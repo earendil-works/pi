@@ -25,7 +25,6 @@ import {
 	obj,
 	opt,
 	type P4Principal,
-	Plain,
 	type PluginFacet,
 	type Provider,
 	plugin,
@@ -51,7 +50,7 @@ import { serveSessionWorkspace } from "../../sessions/session.ts";
 import { serveStore } from "../../sessions/store.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { NO_PARENT } from "../../things/tables.ts";
-import { Board } from "../../things/test/kinds.ts";
+import { Board, TestArea } from "../../things/test/kinds.ts";
 import { type World, world } from "../../things/test/world.ts";
 import { CredentialFlows, ModelProviderTypes } from "../contract.server.ts";
 import {
@@ -112,7 +111,7 @@ export type ProvidersServer = {
 	/** Makes person `name`, put into `workspace` (Pi by default); their principal. */
 	person(name: string, workspace?: WorkspaceId): Promise<Person>;
 	/**
-	 * A session's workspace: a plain workspace named `name` under `parent` (Pi) with the agent of the session of its id
+	 * A session's workspace: a workspace named `name` under `parent` (Pi) with the agent of the session of its id
 	 * put in (a session's workspace has the session's id); its id.
 	 */
 	workspace(name: string, parent?: WorkspaceId): Promise<SessionId>;
@@ -250,7 +249,7 @@ async function startProvidersServer(
 		workspace: async (name, parent = pi) => {
 			// A session's workspace has the session's id.
 			const id = sessionOf(
-				await things.makeWorkspace({ kind: Plain.name, workspace: parent, name, input: {}, by: BY }, context),
+				await things.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context),
 			);
 			await things.setRole(
 				{ workspace: id, party: { kind: "agent", session: id }, role: "editor", source: BY, by: BY },

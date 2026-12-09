@@ -33,7 +33,7 @@ import { NO_PARENT } from "../tables.ts";
 import { thingInterface } from "../thing-interface.ts";
 import { thingServer } from "../thing-server.ts";
 import { DEVICE_HOOKS, DEVICES, Device, Local, NO_REMOTE, REMOTE, Remote } from "./devices.ts";
-import { BOARD_PATH, Board, boardFacet, HOOKS } from "./kinds.ts";
+import { BOARD_PATH, Board, boardFacet, HOOKS, TestArea } from "./kinds.ts";
 import { storedRows, THINGS, type World, world } from "./world.ts";
 
 const testNames = plugin("test");
@@ -135,7 +135,7 @@ describe("a plugin's one thing", () => {
 		const at = await machineWorld(t, calls);
 		const thing = await oneThing(at.w, Machine.name);
 		const leaf = await at.store.makeWorkspace(
-			{ kind: ids.kind("pi.things.plain"), workspace: at.pi, name: "leaf", input: {}, by: BY },
+			{ kind: TestArea.name, workspace: at.pi, name: "leaf", input: {}, by: BY },
 			context,
 		);
 		assert.equal(await refusal(at.store.remove({ workspace: at.pi, thing }, context)), "invalid fixedStays");
@@ -158,7 +158,7 @@ describe("a plugin's one thing", () => {
 		const thing = await oneThing(at.w, Machine.name);
 		const { person, name } = await at.store.machineOwner({}, context);
 		const leaf = await at.store.makeWorkspace(
-			{ kind: ids.kind("pi.things.plain"), workspace: at.pi, name: "leaf", input: {}, by: BY },
+			{ kind: TestArea.name, workspace: at.pi, name: "leaf", input: {}, by: BY },
 			context,
 		);
 		await at.w.host.root(

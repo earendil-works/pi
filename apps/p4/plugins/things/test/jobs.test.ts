@@ -35,7 +35,7 @@ import { type CleanupSource, callerKeyOf, type Source } from "../contract.ts";
 import { thingsPlugin } from "../plugin.ts";
 import { NO_PARENT } from "../tables.ts";
 import { thingServer } from "../thing-server.ts";
-import { BOARD_PATH } from "./kinds.ts";
+import { BOARD_PATH, TestArea } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const testNames = plugin("test");
@@ -328,10 +328,10 @@ describe("a refused make's undo (`pi.things.retire`)", () => {
 });
 
 describe("a workspace's removal (`pi.things.remove`) and its telling (`pi.things.gone`)", () => {
-	/** A plain workspace `name` under `parent` in `w`. */
+	/** A workspace `name` under `parent` in `w`. */
 	const space = async (w: World, parent: WorkspaceId, name: string) =>
 		(await w.host.get(ThingsStore, {}, context)).makeWorkspace(
-			{ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY },
+			{ kind: TestArea.name, workspace: parent, name, input: {}, by: BY },
 			context,
 		);
 
@@ -451,7 +451,7 @@ describe("a reload of the things plugin while a store job runs", () => {
 		let at = pi;
 		for (let i = 0; i < 4; i++) {
 			at = await store.makeWorkspace(
-				{ kind: ids.kind("pi.things.plain"), workspace: at, name: `w${i}`, input: {}, by: BY },
+				{ kind: TestArea.name, workspace: at, name: `w${i}`, input: {}, by: BY },
 				context,
 			);
 		}

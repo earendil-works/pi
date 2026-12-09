@@ -1,8 +1,8 @@
 // The team plugin on the page: the team workspace kind's look and board, the hub app (which hubs open with) with its
-// piece, a badge view of persons, an overview on every workspace and a sessions view on plain workspaces, the teams'
+// piece, a badge view of persons, an overview on every workspace and a sessions view on teams, the teams'
 // home app, a chip in coding sessions' headers and its parts of the coding app's rail and settings (`coding.tsx`), the
 // message of the day registered with no look of its own; its texts.
-import { defineFacet, Plain, Translations } from "@earendil-works/p4/v1";
+import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import {
 	appView,
 	CodingRailActions,
@@ -61,7 +61,7 @@ export default defineFacet((_host, self) => {
 		view: SessionsView,
 		title: messages.message("sessions"),
 		View: Sessions,
-		kinds: [Plain],
+		kinds: [Team],
 	});
 	appView(self, { app: TeamsHomeApp, title: messages.message("home"), Icon: GroupIcon, View: TeamsHome });
 	self.contribute(SessionParts, [{ slot: "header", part: teamPlugin.id("chip"), component: SessionChip }]);

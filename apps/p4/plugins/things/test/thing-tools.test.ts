@@ -14,7 +14,6 @@ import {
 	type HostError,
 	obj,
 	type P4Principal,
-	Plain,
 	type PluginFacet,
 	str,
 } from "@earendil-works/p4/v1";
@@ -54,11 +53,11 @@ const read = defineTool({
 	execute: async ({ board }) => ({ output: [{ type: "text", text: board }], structuredOutput: board }),
 });
 
-/** A plain workspace's make tool (the tools builder gets the session's objects). */
+/** An area's make tool (the tools builder gets the session's objects). */
 const make = (objects: SessionObjects) =>
 	defineTool({
 		name: "make",
-		description: "Makes a plain workspace.",
+		description: "Makes an area.",
 		parameters: obj({ name: str() }),
 		structuredOutputSchema: str(),
 		execute: async ({ name }) => ({ output: [], structuredOutput: `${name} in ${String(objects.here)}` }),
@@ -72,8 +71,7 @@ describe("an acting kind's tools", () => {
 		});
 		const worker = await workerHost([{ name: "test-board", facet }]);
 		const tools = (await worker.registry(KindTools, context)).value;
-		// The things plugin's own (Plain's) beside the test's.
-		assert.deepEqual([...tools.keys()].sort(), [Board.name, Plain.name, TestArea.name].sort());
+		assert.deepEqual([...tools.keys()].sort(), [Board.name, TestArea.name].sort());
 		assert.equal(tools.get(Board.name)?.plugin, "test-board");
 		assert.deepEqual(
 			tools

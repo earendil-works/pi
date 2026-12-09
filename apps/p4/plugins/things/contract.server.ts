@@ -84,7 +84,7 @@ import type { PathAsker } from "./presence-paths.ts";
 import type { RolePlacesSource } from "./role-places.ts";
 import { Role, Rung } from "./rungs.ts";
 import type { Selection } from "./selection-spec.ts";
-import { StarterThing, type WorkspaceKindInfo } from "./workspace.ts";
+import type { WorkspaceKindInfo } from "./workspace.ts";
 import type { Attachment, ChildrenSource, GroupAttachment, ViewSource } from "./world.ts";
 import type { Ref } from "./world-view.ts";
 import type { ViewHold } from "./world-views.ts";
@@ -300,7 +300,8 @@ export type WorldFacts = Static<typeof WorldFacts>;
 
 /** The things plugin's store: every table's rows as named queries (each a key or index search), and every write. */
 export const ThingsStore = thingsPlugin.local("store", {
-	version: 5,
+	// 6: `makeWorkspace` takes no starter things.
+	version: 6,
 	params: {},
 	members: {
 		things: queries(ThingRow, {
@@ -346,11 +347,11 @@ export const ThingsStore = thingsPlugin.local("store", {
 		/**
 		 * Makes a workspace of workspace kind `kind` right below `workspace` (see `make`): its `making`, then one commit:
 		 * its line, its maker's row (`(W, maker, Admin)`), its own agents' row for a kind with a session's agents, Private
-		 * when `making` says so, the things its `making` names and the starter `things` the request names (each one the
-		 * caller may make there as its maker), checked against its requirements; then its `made`, retried until it
-		 * succeeds. With `caller` (`Workspace.makeWorkspace`'s), only a kind its `makes` offers there. Answers its id.
+		 * when `making` says so, and the things its `making` names, checked against its requirements; then its `made`,
+		 * retried until it succeeds. With `caller` (`Workspace.makeWorkspace`'s), only a kind its `makes` offers there.
+		 * Answers its id.
 		 */
-		makeWorkspace: method(obj({ ...MAKE_FIELDS, things: opt(arr(StarterThing)), caller: opt(Caller) }), WorkspaceId),
+		makeWorkspace: method(obj({ ...MAKE_FIELDS, caller: opt(Caller) }), WorkspaceId),
 		/**
 		 * Removes thing `thing`, living in `workspace`: removing is deleting (target §8; its kind's `deleted` runs after the
 		 * commit); a fixed one is refused (`fixedStays`). With `caller` (`Workspace.removeThing`'s, not the server), Move
@@ -644,14 +645,14 @@ export const SecretRecords = thingsPlugin.local("secret-records", {
  * gets for a thing now. Trusted: server code only.
  */
 export const Things = thingsPlugin.local("things", {
-	// 2: `remove`, `rename`, `nameOf`, `owner`.
-	version: 2,
+	// 2: `remove`, `rename`, `nameOf`, `owner`. 3: `makeWorkspace` takes no starter things.
+	version: 3,
 	params: {},
 	members: {
 		/** Makes a thing (see `ThingsStore.make`); answers its id. */
 		make: method(MakeArgs, obj({ thing: ThingId })),
-		/** Makes a workspace, with starter `things` (see `ThingsStore.makeWorkspace`); answers its id. */
-		makeWorkspace: method(obj({ ...MAKE_FIELDS, things: opt(arr(StarterThing)) }), obj({ workspace: WorkspaceId })),
+		/** Makes a workspace (see `ThingsStore.makeWorkspace`); answers its id. */
+		makeWorkspace: method(MakeArgs, obj({ workspace: WorkspaceId })),
 		/**
 		 * Deletes `thing` wherever it lives now (see `ThingsStore.remove`: its kind's `deleted` runs; a fixed one is
 		 * refused); one gone already is left. Safe to repeat.

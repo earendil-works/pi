@@ -15,7 +15,7 @@
 // `onAdded` gets it. The maker is Admin of what they made.
 
 import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
-import { type KindName, type StarterThing, type ThingId, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import { type KindName, type ThingId, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
 	type Action,
 	ArrowBackIcon,
@@ -477,17 +477,12 @@ function MakeStep({
 	);
 	const [state, setState] = useState<MakeState<unknown>>(WAITING);
 	const blocked = make === undefined || action.pending || madeAlready;
-	const run = (input: unknown, starters: readonly StarterThing[] | undefined) =>
+	const run = (input: unknown) =>
 		action.run(async (ctx) => {
 			if (make === undefined) return;
 			const args = { kind: offer.kind, name: name.trim(), input };
 			if (offer.makes === "workspace")
-				onAdded({
-					kind: "workspace",
-					workspace: (
-						await make.makeWorkspace(starters === undefined ? args : { ...args, things: [...starters] }, ctx)
-					).workspace,
-				});
+				onAdded({ kind: "workspace", workspace: (await make.makeWorkspace(args, ctx)).workspace });
 			else onAdded({ kind: "thing", thing: (await make.makeThing(args, ctx)).thing });
 		});
 	// A kind without a make form: made once, as soon as the make tick is in.
@@ -495,15 +490,15 @@ function MakeStep({
 	useEffect(() => {
 		if (form !== false || make === undefined || atOnce.current) return;
 		atOnce.current = true;
-		run({}, undefined);
+		run({});
 	});
 	const missing =
 		name.trim() === "" ? t("nameMissing") : form === true && state.kind === "missing" ? state.line : undefined;
 	const ready = !blocked && name.trim() !== "" && (form === false || state.kind === "ready");
 	const go = () => {
 		if (!ready) return;
-		if (state.kind === "ready") run(state.input, state.things);
-		else run({}, undefined);
+		if (state.kind === "ready") run(state.input);
+		else run({});
 	};
 	const place = info === undefined ? "" : names.place(info.kind, info.name);
 	return (

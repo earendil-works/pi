@@ -8,7 +8,6 @@ import type { Ctx, P4Principal, ThingId, ThingOrWorkspaceId, ViewId, WorkspaceId
 import type { OpensWith, Source } from "./contract.ts";
 import type { ThingKind } from "./kind.ts";
 import type { Requirement } from "./requires.ts";
-import type { StarterThing } from "./workspace.ts";
 
 /**
  * What `making` gets about a thing being made: its new id, the workspace it is made in, its input as the kind's `input`
@@ -167,6 +166,6 @@ export type MakeProps<Input> = {
 
 /** How a make form stands (`MakeProps.onState`). */
 export type MakeState<Input> =
-	| { readonly kind: "ready"; readonly input: Input; readonly things?: readonly StarterThing[] }
+	| { readonly kind: "ready"; readonly input: Input }
 	| { readonly kind: "missing"; readonly line: string }
 	| { readonly kind: "waiting" };

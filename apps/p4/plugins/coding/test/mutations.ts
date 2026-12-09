@@ -1,19 +1,19 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the coding app's rules: the project's fixed Defaults
-// from its make input and the nearest defaults (its one thing), the machine rule at its make, the main area by focus (a thing with no
-// view its Settings face), the rail kept while the page loads, an archived focus shown in the app, an open dropped at
-// its entry's first departure, an app kept only at the address it drew, the drawer closed on widening, the registry's
-// slot rule and header order, the read mark written by the frame with the rise refusal taken as done, the frame's Quote
-// into its composer and neither a Quote nor a composer without Send, code mode's card with its result, a part
-// contributed twice kept once, the session's area (ERNDL-1314: the placement rule, a drag's last group, the agent's
-// open moving no history, a phone's Back to Chat, a session met archived dropping its stored area, a one-view pane's
-// bar), a picked machine kept when its row goes, the project's make form; and ERNDL-1503 step 4b's ("4b ..."): the
-// rail's model (levels, things, switches, links under Opens with, the menu table, + New and ⚙), the registries'
-// composition, the settings sheet's model (levels, claims, override sections, an unknown section), one-per-place state,
-// the route's section id, the starter pass, the rail's root at home, the sheet's route moves, the rail's holds and its
-// rows' cost; and ERNDL-1438's: a folder picked fills the project's field, This device left out of its input and
-// listed once. Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not
-// by `npm test`:
-//   node --conditions=source --disable-warning=ExperimentalWarning plugins/coding/test/mutations.ts
+// from its make input and the nearest defaults (its one thing), the machine rule at its make, the main area by focus (a
+// thing with no view its Settings face), the rail kept while the page loads, an archived focus shown in the app, an
+// open dropped at its entry's first departure, an app kept only at the address it drew, the drawer closed on widening,
+// the registry's slot rule and header order, the read mark written by the frame with the rise refusal taken as done,
+// the frame's Quote into its composer and neither a Quote nor a composer without Send, code mode's card with its
+// result, a part contributed twice kept once, the session's area (ERNDL-1314: the placement rule, a drag's last group,
+// the agent's open moving no history, a phone's Back to Chat, a session met archived dropping its stored area, a
+// one-view pane's bar), a picked machine kept when its row goes, the project's make form; and ERNDL-1503 step 4b's ("4b
+// ..."): the rail's model (levels, things, switches, links under Opens with, the menu table, + New and ⚙), the
+// registries' composition, the settings sheet's model (levels, claims, override sections, an unknown section),
+// one-per-place state, the route's section id, the starter pass, the rail's root at home, the sheet's route moves, the
+// rail's holds and its rows' cost; and ERNDL-1438's: a folder picked fills the project's field, This device left out of
+// its input and listed once. Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`), not by `npm test`: node --conditions=source --disable-warning=ExperimentalWarning
+// plugins/coding/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
 

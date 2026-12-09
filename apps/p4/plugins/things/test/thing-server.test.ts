@@ -33,9 +33,8 @@ import type { WorkspaceMaking } from "../hooks.ts";
 import { NO_PARENT } from "../tables.ts";
 import { thingServer, workspaceServer } from "../thing-server.ts";
 import { makeThing, makeWorkspace } from "../things-object.ts";
-import { Plain } from "../workspace.ts";
 import { DEVICES, Device, REMOTE, Remote } from "./devices.ts";
-import { BOARD_PATH, Board, FAIL, HOOKS, TestLeaf } from "./kinds.ts";
+import { BOARD_PATH, Board, FAIL, HOOKS, TestArea, TestLeaf } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const testNames = plugin("test");
@@ -198,9 +197,9 @@ describe("the make path", () => {
 			context,
 		);
 		assert.deepEqual(HOOKS, [`making ${thing} first`]);
-		const made = await makeWorkspace(things, Plain, { workspace: pi, name: "Team", input: {}, by: BY }, context);
+		const made = await makeWorkspace(things, TestArea, { workspace: pi, name: "Team", input: {}, by: BY }, context);
 		const [line] = (await store.workspaces.one.page({ workspace: made.workspace }, 1, context)).items;
-		assert.deepEqual([line?.kind, line?.parent, line?.path], ["pi.things.plain", pi, [pi, made.workspace]]);
+		assert.deepEqual([line?.kind, line?.parent, line?.path], [TestArea.name, pi, [pi, made.workspace]]);
 		// A workspace is no thing: it has its line, no row of `pi.things.things`.
 		assert.deepEqual((await store.things.one.page({ thing: ids.thing(made.workspace) }, 1, context)).items, []);
 		const leaf = await makeWorkspace(
@@ -210,7 +209,7 @@ describe("the make path", () => {
 			context,
 		);
 		await assert.rejects(
-			makeWorkspace(things, Plain, { workspace: leaf.workspace, name: "x", input: {}, by: BY }, context),
+			makeWorkspace(things, TestArea, { workspace: leaf.workspace, name: "x", input: {}, by: BY }, context),
 			/holds no workspaces/,
 		);
 		// A thing kind is no workspace kind, and the other way round: each make looks in its own registry.
@@ -219,7 +218,7 @@ describe("the make path", () => {
 			/no workspace kind/,
 		);
 		await assert.rejects(
-			things.make({ kind: Plain.name, workspace: pi, name: "x", input: {}, by: BY }, context),
+			things.make({ kind: TestArea.name, workspace: pi, name: "x", input: {}, by: BY }, context),
 			/no kind/,
 		);
 		things.release();
@@ -291,7 +290,7 @@ describe("`Things` for server code", () => {
 	it("deletes a thing wherever it lives, safe to repeat; renames and names it; a gone one has no name", async () => {
 		const things = await w.host.get(Things, {}, context);
 		const team = await store.makeWorkspace(
-			{ kind: Plain.name, workspace: pi, name: "Team", input: {}, by: BY },
+			{ kind: TestArea.name, workspace: pi, name: "Team", input: {}, by: BY },
 			context,
 		);
 		const thing = await store.make({ kind: Board.name, name: "Plan", workspace: pi, input: {}, by: BY }, context);

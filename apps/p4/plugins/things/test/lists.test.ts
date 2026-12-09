@@ -29,6 +29,7 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../contract.server.ts";
 import { partyKey } from "../contract.ts";
 import { serveLists } from "../list-objects.ts";
+import { TestArea } from "./kinds.ts";
 
 /** A person's party key, from their id's text. */
 const personKey = (id: string) => partyKey({ kind: "person", person: ids.person(id) });
@@ -96,7 +97,7 @@ describe("the lists' orders", () => {
 		);
 		const child = (id: string, name: string): ChildRow => ({
 			workspace: ids.workspace(id),
-			kind: ids.kind("pi.things.plain"),
+			kind: TestArea.name,
 			name,
 			presence: { kind: "inert" },
 		});
@@ -111,7 +112,7 @@ describe("the lists' orders", () => {
 	it("the archive list pages the newest archived first, the id breaking ties", () => {
 		const archived = (id: string, at: number) => ({
 			workspace: ids.workspace(id),
-			kind: ids.kind("pi.things.plain"),
+			kind: TestArea.name,
 			name: id,
 			parent: ids.workspace("p"),
 			archivedAt: epochOf(at),
@@ -135,7 +136,7 @@ describe("the rows", () => {
 	it("a child row is present with its facts and marks, or inert with none", () => {
 		const present = {
 			workspace: ids.workspace("w"),
-			kind: ids.kind("pi.things.plain"),
+			kind: TestArea.name,
 			name: "W",
 			presence: { kind: "present", touchedAt: ids.epochMs(1), attention: "none", summary: null, marks: {} },
 		};
@@ -143,7 +144,7 @@ describe("the rows", () => {
 		assert.equal(
 			checkValue(ChildRow, {
 				workspace: ids.workspace("w"),
-				kind: ids.kind("pi.things.plain"),
+				kind: TestArea.name,
 				name: "W",
 				presence: { kind: "inert" },
 			}),
@@ -151,7 +152,7 @@ describe("the rows", () => {
 		);
 		const leaked = {
 			workspace: ids.workspace("w"),
-			kind: ids.kind("pi.things.plain"),
+			kind: TestArea.name,
 			name: "W",
 			presence: { kind: "inert", touchedAt: ids.epochMs(1) },
 		};
@@ -168,6 +169,8 @@ describe("the rows", () => {
 // versions. ERNDL-1607 added the store's `removePerson` and `endSignIns` at version 5: methods of the things plugin's own
 // server object, which only its own facets call and which restart with it; no stored member changed. The archive list
 // across the subtree changed `ArchivedRow` (`parent`, `archivedAt`; no `sort`) and its order: `ArchivedList` version 2.
+// A workspace's make took starter things until a make request stopped naming any: `Workspace` version 2, the store's
+// version 6.
 describe("the lists' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const pinned = [ThingsList, ManagedThingsList, ShareList, Locate, Workspace, ThingsStore, ArchivedList].map(
@@ -178,8 +181,8 @@ describe("the lists' contracts", () => {
 			["pi.things.managed-things-list", 2, "1d1cbd22f9c92cfd"],
 			["pi.things.share-list", 1, "a281b3ed9aaf5b46"],
 			["pi.things.locate", 2, "164876e45567700f"],
-			["pi.things.workspace", 1, "7994d43f8ea2918e"],
-			["pi.things.store", 5, "0c536af646e95127"],
+			["pi.things.workspace", 2, "e4266f3698729fcf"],
+			["pi.things.store", 6, "25eb4aef165cbb3e"],
 			["pi.things.archived-list", 2, "24f9a72bd0638b38"],
 		]);
 	});

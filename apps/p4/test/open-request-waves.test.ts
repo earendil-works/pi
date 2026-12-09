@@ -33,6 +33,7 @@ import {
 import { starterOpensWith } from "../plugins/coding/test/starter-coding.ts";
 import { ThingsStore } from "../plugins/things/contract.server.ts";
 import { NO_PARENT } from "../plugins/things/tables.ts";
+import { Place } from "./plugins/places/contract.ts";
 
 /**
  * The link's delay each way: long enough that the waves of one open never blur into each other, also on a loaded
@@ -103,7 +104,7 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 	let tree: Tree = { pi: "", team: "", project: "", team2: "", notes: [] };
 	const page = await openPage(
 		{
-			plugins: [],
+			plugins: ["test/plugins/places"],
 			viewport,
 			as: (server, ctx) =>
 				server.host.root(async (r) => {
@@ -112,7 +113,7 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 					const make = (workspace: string, name: string) =>
 						store.makeWorkspace(
 							{
-								kind: ids.kind("pi.things.plain"),
+								kind: Place.name,
 								workspace: ids.workspace(workspace),
 								name,
 								input: {},

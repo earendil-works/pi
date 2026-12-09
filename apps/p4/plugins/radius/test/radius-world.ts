@@ -10,7 +10,6 @@ import {
 	type KindName,
 	type P4Principal,
 	type Party,
-	Plain,
 	type Reference,
 	type Role,
 	type SessionId,
@@ -23,6 +22,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { OneThing, RadiusAccess, type RadiusAccessValue, Things } from "@earendil-works/p4/v1/server";
 import { owner as machineOwner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { Place } from "../../../test/plugins/places/contract.ts";
 import { within } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { BY } from "../../things/test/kind-server.ts";
@@ -61,7 +61,7 @@ export type RadiusWorld = {
 	ownerAtPi<T>(fn: (pi: Reference<typeof Workspace>, ctx: Ctx<P4Principal>) => Promise<T>): Promise<T>;
 	/** Sets `party`'s row at `workspace`, or on `thing` there, to `role`. */
 	role(workspace: WorkspaceId, party: Party, role: Role, thing?: ThingId): Promise<void>;
-	/** A plain workspace right below Pi where session `session`'s agents are Editors (as in a session of their own). */
+	/** A workspace right below Pi where session `session`'s agents are Editors (as in a session of their own). */
 	workspace(session: SessionId): Promise<WorkspaceId>;
 	/** Holds Radius machine `thing` in `workspace` as `principal`. */
 	holding<T>(
@@ -77,7 +77,7 @@ export type RadiusWorld = {
 export async function radiusWorld(): Promise<RadiusWorld> {
 	const radius = await startRadius();
 	process.env.P4_RADIUS_GATEWAY = radius.gateway;
-	const t = await testServer({}, context).catch(async (error: unknown) => {
+	const t = await testServer({ plugins: ["test/plugins/places"] }, context).catch(async (error: unknown) => {
 		await radius.close();
 		throw error;
 	});
@@ -122,7 +122,7 @@ export async function radiusWorld(): Promise<RadiusWorld> {
 		},
 		workspace: async (session) => {
 			const made = await store.makeWorkspace(
-				{ kind: Plain.name, workspace: pi, name: session, input: {}, by: BY },
+				{ kind: Place.name, workspace: pi, name: session, input: {}, by: BY },
 				context,
 			);
 			await store.setRole(

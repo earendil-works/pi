@@ -65,7 +65,6 @@ import { PageViewPart } from "./page-view.tsx";
 import { PersonDetails as PersonDetailsView, PersonName as PersonNameView } from "./person-details.tsx";
 import { PersonScreen } from "./person-view.tsx";
 import { PickerShell as PickerShellView } from "./picker-shell.tsx";
-import { PlainMake } from "./plain-make.tsx";
 import { PrivateChoice as PrivateChoiceView } from "./private-choice.tsx";
 import { REMOVE_CARD, REMOVE_TOOL } from "./remove-card.ts";
 import { RENAME_CARD, RENAME_TOOL } from "./rename-card.ts";
@@ -94,7 +93,7 @@ import { TitleRow as TitleRowView } from "./title-row.tsx";
 import { HereRowsView } from "./workspace-settings.tsx";
 
 export default defineFacet((host, self) => {
-	servePageRegistries(host, self, PlainMake);
+	servePageRegistries(host, self);
 	self.contribute(Components, [
 		componentOf(SheetFrame, FramedSheet),
 		componentOf(RowSheet, RowSheetView),

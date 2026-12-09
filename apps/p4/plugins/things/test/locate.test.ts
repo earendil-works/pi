@@ -39,7 +39,7 @@ import { thingsPlugin } from "../plugin.ts";
 import type { Role } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
 import type { World as Engine } from "../world.ts";
-import { Board, FIXED_FACET, Fixture, TestRoom } from "./kinds.ts";
+import { Board, FIXED_FACET, Fixture, TestArea, TestRoom } from "./kinds.ts";
 import { type World, world, worldWithEngine } from "./world.ts";
 import { probe } from "./world-probe.ts";
 
@@ -62,7 +62,7 @@ const managed = {
 };
 const step = {
 	workspace: ids.workspace("w"),
-	kind: ids.kind("pi.things.plain"),
+	kind: TestArea.name,
 	name: "W",
 	present: true,
 	opensWith: { kind: "app", app: ids.view("test.app") },
@@ -116,7 +116,7 @@ describe("Locate, served by the World", () => {
 	afterEach(() => w.close(context));
 
 	const plain = (parent: WorkspaceId, name: string) =>
-		store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+		store.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
 	const board = (workspace: WorkspaceId, name: string) =>
 		store.make({ kind: Board.name, workspace, name, input: {}, by: BY }, context);
 
@@ -672,7 +672,7 @@ describe("Locate, served by the World", () => {
 			return group;
 		});
 		const lab = await s.makeWorkspace(
-			{ kind: ids.kind("pi.things.plain"), workspace: root, name: "Lab", input: {}, by: BY },
+			{ kind: TestArea.name, workspace: root, name: "Lab", input: {}, by: BY },
 			context,
 		);
 		const agent: Party = { kind: "agent", session: sessionOf(lab) };
@@ -721,10 +721,7 @@ describe("Locate, served by the World", () => {
 		const root = (await s.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		let leaf = root;
 		for (const name of ["Org", "Team", "Subteam", "Project"])
-			leaf = await s.makeWorkspace(
-				{ workspace: leaf, kind: ids.kind("pi.things.plain"), name, input: {}, by: BY },
-				context,
-			);
+			leaf = await s.makeWorkspace({ workspace: leaf, kind: TestArea.name, name, input: {}, by: BY }, context);
 		const reader = (await s.machineOwner({}, context)).person;
 		const pat = await s.createPerson({ name: "Pat", madeBy: BY }, context);
 		const groups: GroupId[] = [];

@@ -29,7 +29,6 @@ import { type AnyKind, type IdOf, type InputOf, idOf } from "./kind.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { mayMake } from "./makes.ts";
 import { messages } from "./messages.ts";
-import { thingsPlugin } from "./plugin.ts";
 import { Workspace, type WorkspaceKind } from "./workspace.ts";
 
 /** The sentence every make tool's description ends with. */
@@ -187,13 +186,10 @@ async function mayNotMake(
 	});
 }
 
-/** A workspace kind as the agents' texts name it: its name's last part, `workspace` for a plain one. */
+/** A workspace kind as the agents' texts name it: its name's last part. */
 export function kindWord(kind: KindName): string {
-	return kind === PLAIN ? "workspace" : kind.slice(kind.lastIndexOf(".") + 1);
+	return kind.slice(kind.lastIndexOf(".") + 1);
 }
-
-/** The plain workspace kind's name. */
-const PLAIN = thingsPlugin.kindName("plain");
 
 /** A rung as a refusal names it. */
 const RUNG_NAMES = { viewer: "Viewer", participant: "Participant", editor: "Editor", admin: "Admin" } as const;

@@ -33,7 +33,7 @@ describe("the things bench", () => {
 			["a leaf change: the index's adopt (recorded)", "ms", TIME, undefined, false, 10],
 			["a worker's first question, cold", "ms", TIME, undefined, false, 100],
 			["a worker's holds starting", "ms", TIME, undefined, false, 100],
-			["a plain workspace made by server code", "ms", TIME, undefined, false, 200],
+			["a workspace made by server code", "ms", TIME, undefined, false, 200],
 			["a removal's first commit", "ms", TIME, undefined, false, 200],
 			["a source's cleanup with the persons it made", "ms", TIME, undefined, false, 100],
 			["a rename: its write", "ms", TIME, undefined, false, 10],

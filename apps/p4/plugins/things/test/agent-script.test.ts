@@ -7,13 +7,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import {
-	BACKGROUND_CONTEXT as context,
-	NotesKind,
-	Plain,
-	type Reference,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, NotesKind, type Reference, type WorkspaceId } from "@earendil-works/p4/v1";
 import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import {
 	TEST_MODEL_PROVIDER,
@@ -23,6 +17,7 @@ import {
 	testServer,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall, HeldThings } from "@earendil-works/p4/v1/worker";
+import { Place } from "../../../test/plugins/places/contract.ts";
 import { ThingsStore } from "../contract.server.ts";
 
 /** The notes plugin's folder: its worker facet is the session's. */
@@ -34,7 +29,7 @@ let store: Reference<typeof ThingsStore>;
 let pi: WorkspaceId;
 
 before(async () => {
-	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+	t = await testServer({ plugins: ["test/plugins/places", TEST_MODEL_PROVIDER] }, context);
 	h = await testHarness(t, { plugins: [NOTES] }, context);
 	store = await t.host.get(ThingsStore, {}, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
@@ -92,7 +87,7 @@ describe("a script with the agents' tools", () => {
 			const by = { kind: "person", person: (await store.machineOwner({}, ctx)).person } as const;
 			const made = await makeWorkspace(
 				await ctx.get(Things, {}),
-				Plain,
+				Place,
 				{ workspace: pi, name: "Elsewhere", input: {}, by },
 				ctx,
 			);

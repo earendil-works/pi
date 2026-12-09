@@ -17,7 +17,7 @@ import { BY } from "./kind-server.ts";
 import { gatedFrames, gateFrames, heldFrames, type PageWorld, pageWorld, releaseFrames } from "./page-world.ts";
 
 const NOTES = "pi.notes.notes";
-const PLAIN = "pi.things.plain";
+const PLACE = "p4-test-places.place";
 
 /** Session defaults made in `workspace` (Team unless named) as the store (`name`). */
 function makeDefaults(w: PageWorld, name: string, workspace: WorkspaceId = w.team) {
@@ -71,16 +71,16 @@ describe("the add sheet makes once", { skip: BROWSER_SKIP }, () => {
 				await w.recordFrames();
 				await w.probe("add-closed");
 				await openList(w);
-				// A plain workspace: a kind with a form, so its make step shows (one without makes at once).
-				const plain = `[data-things-recommended] [data-things-make="${PLAIN}"]`;
-				await browser.click(plain);
+				// A place: a kind with a form, so its make step shows (one without makes at once).
+				const place = `[data-things-recommended] [data-things-make="${PLACE}"]`;
+				await browser.click(place);
 				await w.shows("[data-things-make-go]:not([disabled])");
 				await gateFrames(w.page, "");
 				try {
 					await browser.click("[data-things-make-go]");
 					await gatedFrames(w.page);
 					await browser.click("[data-things-make-back]");
-					await browser.click(plain);
+					await browser.click(place);
 					await w.shows("[data-things-make-go]");
 					assert.equal(await browser.evaluate(`document.querySelector("[data-things-make-go]").disabled`), true);
 					assert.equal(await heldCalls(w), 1, "one make call");
@@ -99,7 +99,7 @@ describe("the add sheet makes once", { skip: BROWSER_SKIP }, () => {
 				await w.recordFrames();
 				await w.probe("add-opens");
 				await openList(w);
-				await browser.click(`[data-things-recommended] [data-things-make="${PLAIN}"]`);
+				await browser.click(`[data-things-recommended] [data-things-make="${PLACE}"]`);
 				await w.shows("[data-things-make-go]:not([disabled])");
 				await gateFrames(w.page, "pi.things.locate");
 				try {
@@ -183,7 +183,7 @@ describe("an override kind's offer", { skip: BROWSER_SKIP }, () => {
 				const { browser } = w.page;
 				await w.probe("add-closed");
 				await openList(w);
-				await browser.click(`[data-things-recommended] [data-things-make="${PLAIN}"]`);
+				await browser.click(`[data-things-recommended] [data-things-make="${PLACE}"]`);
 				await w.shows("[data-things-make-go]:not([disabled])");
 				await typeName(w, " draft");
 				const draft = await browser.evaluate<string>(NAME_SHOWN);

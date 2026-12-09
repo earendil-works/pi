@@ -49,6 +49,7 @@ import {
 	Seeded,
 	SPACES_PLUGIN,
 	spacesFacet,
+	TestArea,
 	TestRoom,
 	TestStudio,
 } from "./kinds.ts";
@@ -442,7 +443,7 @@ describe("`made`", () => {
 	it("a removal of many pending things aborts their `made` in one pass over the runs", async (t) => {
 		MADE.madeFails = 1_000;
 		const team = await store.makeWorkspace(
-			{ kind: ids.kind("pi.things.plain"), name: "T", workspace: pi, input: {}, by: BY },
+			{ kind: TestArea.name, name: "T", workspace: pi, input: {}, by: BY },
 			context,
 		);
 		const things: ThingId[] = [];
@@ -618,7 +619,7 @@ describe("a workspace kind's `made`", () => {
 		const gate = Promise.withResolvers<void>();
 		FIXED.studioMadeGate = gate.promise;
 		const team = await store.makeWorkspace(
-			{ kind: ids.kind("pi.things.plain"), name: "Team", workspace: pi, input: {}, by: BY },
+			{ kind: TestArea.name, name: "Team", workspace: pi, input: {}, by: BY },
 			context,
 		);
 		const made = await studio(team);
@@ -685,7 +686,7 @@ describe("a workspace kind's `made`", () => {
 		const subject = await make(After.name, pi);
 		await started.promise;
 		// Children whose lines the sweep clears after the cut: the cut alone must end the job.
-		for (let i = 0; i < 8; i++) await make(ids.kind("pi.things.plain"), subject);
+		for (let i = 0; i < 8; i++) await make(TestArea.name, subject);
 		await store.removeWorkspace({ workspace: subject }, context);
 		assert.ok(!w.rows("workspaces").some((row) => row.workspace === subject));
 		gate.resolve();
@@ -701,7 +702,7 @@ describe("a workspace kind's `made`", () => {
 			if (fails) throw new Error("tried again later");
 			sent.push(workspace);
 		});
-		const team = await make(ids.kind("pi.things.plain"), pi);
+		const team = await make(TestArea.name, pi);
 		const child = await make(After.name, team);
 		await eventually(
 			() => store.madePending.value[0]?.attempts,
@@ -825,7 +826,7 @@ describe("a workspace kind's `made`", () => {
 			sent.push(workspace);
 		};
 		const make = await afterWorld(made);
-		const team = await make(ids.kind("pi.things.plain"), pi);
+		const team = await make(TestArea.name, pi);
 		const child = await make(After.name, team);
 		await eventually(
 			() => store.madePending.value[0]?.attempts,
@@ -861,7 +862,7 @@ describe("a workspace kind's `made`", () => {
 			await close;
 		});
 		const a = await make(After.name, pi);
-		const b = await make(ids.kind("pi.things.plain"), pi);
+		const b = await make(TestArea.name, pi);
 		await started.promise;
 		return { a, b, told: told.promise };
 	}

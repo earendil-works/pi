@@ -1,23 +1,24 @@
-// The project kind's own view (`project-screen.tsx`, `ProjectView`), in a browser: a project inside a plain workspace,
+// The project kind's own view (`project-screen.tsx`, `ProjectView`), in a browser: a project inside a workspace,
 // where no app draws it (Pi opening with nothing), shows its view by the order (the start composer, a new session's
 // folder the project's, from its Defaults); in the coding app the same view is hosted under the app's header. Desktop.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP, ids } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
+import { Place } from "../../../test/plugins/places/contract.ts";
 import { pathTo } from "../../things/test/test-app-page.ts";
 import { Project } from "../contract.ts";
 import { BY, codingWorld } from "./world.ts";
 
 describe("the project's own view", { skip: BROWSER_SKIP }, () => {
-	it("draws a project in a plain workspace by the view order, and hosted in the coding app (desktop)", async () => {
+	it("draws a project in a workspace by the view order, and hosted in the coding app (desktop)", async () => {
 		const w = await codingWorld(DESKTOP, "light", "owner");
 		try {
 			const { browser } = w.page;
 			const [family, web] = await w.store(async (store, ctx) => {
 				const plain = await store.makeWorkspace(
-					{ kind: ids.kind("pi.things.plain"), workspace: w.pi, name: "Family", input: {}, by: BY },
+					{ kind: Place.name, workspace: w.pi, name: "Family", input: {}, by: BY },
 					ctx,
 				);
 				const project = await store.makeWorkspace(

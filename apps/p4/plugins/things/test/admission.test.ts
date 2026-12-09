@@ -38,7 +38,7 @@ import type { Role } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
 import { thingServer } from "../thing-server.ts";
 import { DEVICE_BUILDS, DEVICES, Local, NO_REMOTE, REMOTE, Remote } from "./devices.ts";
-import { BOARD, BOARD_PATH, BOARD_PLUGIN, Board, BUILDS, boardFacet, GATE } from "./kinds.ts";
+import { BOARD, BOARD_PATH, BOARD_PLUGIN, Board, BUILDS, boardFacet, GATE, TestArea } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const testNames = plugin("test");
@@ -66,9 +66,9 @@ const grant = (workspace: WorkspaceId, thing: ThingId, party: Party, role: Role,
 const board = (workspace: WorkspaceId, name = "b") =>
 	store.make({ kind: Board.name, name, workspace, input: {}, by: BY }, context);
 
-/** A plain workspace under `parent`. */
+/** A workspace under `parent`. */
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
 
 /** Runs `fn` as `principal`. */
 function as<T>(principal: P4Principal, fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {

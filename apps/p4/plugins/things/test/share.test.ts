@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Party } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { Place } from "../../../test/plugins/places/contract.ts";
 import { partyKey } from "../contract.ts";
 import { pageWorld } from "./page-world.ts";
 import {
@@ -48,7 +49,7 @@ for (const [form, viewport] of [
 				// A workspace Kim made: her maker's row there.
 				const lab = await w.store((store, ctx) =>
 					store.makeWorkspace(
-						{ kind: ids.kind("pi.things.plain"), workspace: w.team, name: "Lab", input: {}, by: person(kim) },
+						{ kind: Place.name, workspace: w.team, name: "Lab", input: {}, by: person(kim) },
 						ctx,
 					),
 				);

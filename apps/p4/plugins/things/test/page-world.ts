@@ -34,6 +34,7 @@ import {
 	SHOTS,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
+import { Place } from "../../../test/plugins/places/contract.ts";
 import { ThingsStore } from "../contract.server.ts";
 import { asThing, asWorkspace, callerKeyOf, type Item } from "../contract.ts";
 import { NO_PARENT } from "../tables.ts";
@@ -43,6 +44,9 @@ const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 /** The probe a component test loads unless it names others. */
 const PROBE = ["test/plugins/things-probe"];
+
+/** The places test plugin, always loaded: Team and the workspaces a case makes are places. */
+const PLACES = "test/plugins/places";
 
 /**
  * Who a component test's page is signed in as: the owner, a person with that role in Team, or a guest of Team (by a
@@ -66,7 +70,7 @@ export type StoreWrites = {
 	person(name: string, workspace?: WorkspaceId): Promise<PersonId>;
 	/** Makes a group named `name` that owners manage, an Editor in `workspace`; answers its id. */
 	group(name: string, workspace?: WorkspaceId): Promise<GroupId>;
-	/** Makes a workspace of `kind` (a plain one by default) named `name` right below `parent`; answers its id. */
+	/** Makes a workspace of `kind` (a place by default) named `name` right below `parent`; answers its id. */
 	workspace(name: string, parent: WorkspaceId, kind?: KindName): Promise<WorkspaceId>;
 	/**
 	 * Sets `party`'s row in `workspace`, or on `thing` there, to `role` (`none` included); `undefined` removes the row.
@@ -103,7 +107,7 @@ export function storeWrites(page: OpenedPage, defaults: { readonly workspace: Wo
 				await s.setRole({ workspace, party: { kind: "group", group }, role: "editor", source: BY, by: BY }, ctx);
 				return group;
 			}),
-		workspace: (name, parent, kind = ids.kind("pi.things.plain")) =>
+		workspace: (name, parent, kind = Place.name) =>
 			store((s, ctx) => s.makeWorkspace({ kind, workspace: parent, name, input: {}, by: BY }, ctx)),
 		role: async (party, role, { workspace = here, thing } = {}) => {
 			const on = thing === undefined ? {} : { thing };
@@ -173,7 +177,7 @@ export async function pageWorld(
 	let party: Party | undefined;
 	const page = await openPage(
 		{
-			plugins: options.plugins ?? PROBE,
+			plugins: [...(options.plugins ?? PROBE), PLACES],
 			leaveOut: ["chrome", "home"],
 			viewport: options.viewport ?? DESKTOP,
 			colorScheme: options.colorScheme,
@@ -182,7 +186,7 @@ export async function pageWorld(
 					const store = await rctx.get(ThingsStore, {});
 					pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
 					team = await store.makeWorkspace(
-						{ kind: ids.kind("pi.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
+						{ kind: Place.name, workspace: pi, name: "Team", input: {}, by: BY },
 						ctx,
 					);
 					const name = options.name ?? "Anna";

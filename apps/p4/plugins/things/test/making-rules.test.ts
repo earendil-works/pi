@@ -3,7 +3,7 @@
 // session's agents only kinds giving agents a tick; never a kind without `make` (only its plugin makes it), a workspace
 // kind in a leaf, an `override` kind with one living here; a make `makes` doesn't offer is refused before anything is
 // written, `forbidden`, its message naming why; a fixed thing stays (`fixedStays`). Each row: kind, caller and rung,
-// in `makes`, and what a make (or a removal) answers. Rows 12, 13, 16, 17 and 25 are step 4's (26, a private project and
+// in `makes`, and what a make (or a removal) answers. Rows 12, 13 and 25 are step 4's (26, a private project and
 // session: `coding/test/project.test.ts`, `sessions/test/session.test.ts`); a kind installed
 // later (row 14) is `workspace-object.test.ts`'s ("follows a workspace kind registered and removed"); hiding (rows
 // 21-23) here, as in `roles-world.test.ts`; 13b: an override thing hidden at a place hides its kind from above there
@@ -34,7 +34,7 @@ import { callerKeyOf, NO_KIND, type Party, partyKey, type Source, sessionOf } fr
 import { mayMake } from "../makes.ts";
 import type { Role } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
-import { Plain, type StarterThing, Workspace } from "../workspace.ts";
+import { Workspace } from "../workspace.ts";
 import { Board, Defaults, FIXED_FACET, Guide, Login, TestArea, TestCrew, TestSession, Tools } from "./kinds.ts";
 import { type World, world, worldWithEngine } from "./world.ts";
 
@@ -301,11 +301,11 @@ describe("the making table (step 2's rows)", () => {
 	});
 });
 
-/** Makes `kind` named `name` in `workspace` as `principal` with `input` and `things`: its id, or the refusal's key. */
+/** Makes `kind` named "New" in `workspace` as `principal` with `input`: its id, or the refusal's key. */
 function makeAs(
 	principal: P4Principal,
 	workspace: WorkspaceId,
-	ask: { readonly kind: KindName; readonly input: unknown; readonly things?: StarterThing[] },
+	ask: { readonly kind: KindName; readonly input: unknown },
 ): Promise<string> {
 	return w.host.root(
 		async (ctx: Ctx<P4Principal>) => {
@@ -323,7 +323,7 @@ function makeAs(
 }
 
 /** The things at `workspace` that live there, by kind and name, as the server. */
-async function livingAt(workspace: WorkspaceId): Promise<readonly string[]> {
+async function _livingAt(workspace: WorkspaceId): Promise<readonly string[]> {
 	return (await store.places.here.page({ workspace }, 50, context)).items.map(({ kind, name }) => `${kind} ${name}`);
 }
 
@@ -418,40 +418,11 @@ describe("the making table (step 4's rows)", () => {
 		assert.deepEqual(await none(), [own, own, own]);
 	});
 
-	it("16: a plain workspace with a starter thing: the workspace, its maker Admin, the thing, one commit", async () => {
-		await role(p, kim.party, "editor");
-		const made = await makeAs(kim.principal, p, {
-			kind: Plain.name,
-			input: {},
-			things: [{ kind: Board.name, name: "Board", input: {} }],
-		});
-		assert.doesNotMatch(made, /^refused/);
-		const workspace = ids.workspace(made);
-		assert.deepEqual(await livingAt(workspace), [`${Board.name} Board`]);
-		const rows = (await store.roles.at.page({ at: workspace }, 10, context)).items;
-		assert.deepEqual(
-			rows.map((row) => [partyKey(row.party), row.role]),
-			[[partyKey(kim.party), "admin"]],
-		);
-	});
-
-	it("17: a starter of a kind without `make` is refused, and nothing is made", async () => {
-		await role(p, kim.party, "editor");
-		const before = (await store.workspaces.children.page({ parent: p }, 50, context)).items.length;
-		const made = await makeAs(kim.principal, p, {
-			kind: Plain.name,
-			input: {},
-			things: [{ kind: Tools.name, name: "Tools", input: {} }],
-		});
-		assert.match(made, /^refused/);
-		assert.equal((await store.workspaces.children.page({ parent: p }, 50, context)).items.length, before);
-	});
-
-	it("25: a private plain workspace is one commit: Leo, an Editor at P, never sees it", async () => {
+	it("25: a private workspace is one commit: Leo, an Editor at P, never sees it", async () => {
 		await role(p, kim.party, "editor");
 		const leo = await store.createPerson({ name: "Leo", madeBy: BY }, context);
 		await role(p, { kind: "person", person: leo }, "editor");
-		const made = ids.workspace(await makeAs(kim.principal, p, { kind: Plain.name, input: { private: true } }));
+		const made = ids.workspace(await makeAs(kim.principal, p, { kind: TestArea.name, input: { private: true } }));
 		const [line] = (await store.workspaces.one.page({ workspace: made }, 1, context)).items;
 		assert.equal(line?.private, true);
 		const gives = await w.host.get(
@@ -461,7 +432,7 @@ describe("the making table (step 4's rows)", () => {
 		);
 		assert.deepEqual(gives.answers.value, {}, "nothing for Leo, from its first value on");
 		await gives.release();
-		const open = await makeAs(kim.principal, p, { kind: Plain.name, input: {} });
+		const open = await makeAs(kim.principal, p, { kind: TestArea.name, input: {} });
 		const [shared] = (await store.workspaces.one.page({ workspace: ids.workspace(open) }, 1, context)).items;
 		assert.equal(shared?.private, false, "left out, it is shared");
 	});
@@ -578,10 +549,7 @@ describe("a kind one per place (`onePerPlace`)", () => {
 	});
 
 	it("lists every one on the path, Pi's first and the nearest last; each hideable, all hidden by a quiet place", async () => {
-		const q = await store.makeWorkspace(
-			{ kind: ids.kind("pi.things.plain"), workspace: p, name: "Q", input: {}, by: BY },
-			context,
-		);
+		const q = await store.makeWorkspace({ kind: TestArea.name, workspace: p, name: "Q", input: {}, by: BY }, context);
 		const ones = [await guide(pi), await guide(p), await guide(q)];
 		const listed = async () => {
 			let things: readonly string[] = [];

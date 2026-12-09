@@ -2,11 +2,11 @@
 // address's `?probe=`: `dialog` (`MoveDialog` of workspace `ws=` of kind `kind=`, right below `w=`, opened on `to=`
 // when given; what it moved to shown), `tree` (the workspaces right below `w=` as rows a workspace can be dragged from
 // and dropped on, through `useWorkspaceDrag` and `useMoveDrop`, `w=` itself a drop target above them, with buttons
-// dropping one row on another without a pointer). A move option for `pi.things.plain` workspaces when
+// dropping one row on another without a pointer). A move option for places (the places test plugin's) when
 // `option=on` (`MoveOptions`): its line (`probeStep`), on at first, and its step's runs shown; its texts (its server's
 // stored choices in a report). Test code: plain elements.
 
-import { defineFacet, type KindName, Plain, Translations, type WorkspaceId } from "@earendil-works/p4/v1";
+import { defineFacet, type KindName, Translations, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	MoveDialog,
 	moveOption,
@@ -18,6 +18,7 @@ import {
 	useWorkspaceDrag,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
+import { Place } from "../places/contract.ts";
 import { messages } from "./messages.ts";
 import { moveProbePlugin } from "./plugin.ts";
 
@@ -28,7 +29,7 @@ export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, MoveProbe);
 	self.contribute(Translations, messages.translations);
 	moveOption(self, {
-		kinds: [Plain.name],
+		kinds: [Place.name],
 		offer: async ({ to }) =>
 			new URLSearchParams(location.search).get("option") === "on"
 				? {
@@ -72,7 +73,7 @@ function Dialog({ query, w }: { readonly query: URLSearchParams; readonly w: Wor
 			{open ? (
 				<MoveDialog
 					moving="workspace"
-					kind={(query.get("kind") ?? "pi.things.plain") as KindName}
+					kind={(query.get("kind") ?? Place.name) as KindName}
 					onClose={() => setOpen(false)}
 					onMoved={setMoved}
 					parent={w}

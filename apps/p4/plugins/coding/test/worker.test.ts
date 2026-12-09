@@ -6,13 +6,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import {
-	BACKGROUND_CONTEXT as context,
-	Plain,
-	type Reference,
-	sessionOf,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type Reference, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import {
 	owner as machineOwner,
@@ -23,6 +17,7 @@ import {
 	testServer,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import { Place } from "../../../test/plugins/places/contract.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 
 /** The coding plugin's folder: its worker facet is the session's. */
@@ -35,7 +30,7 @@ let pi: WorkspaceId;
 let by: { readonly kind: "person"; readonly person: Awaited<ReturnType<typeof machineOwner>>["person"] };
 
 before(async () => {
-	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+	t = await testServer({ plugins: ["test/plugins/places", TEST_MODEL_PROVIDER] }, context);
 	by = { kind: "person", person: (await machineOwner(t, context)).person };
 	h = await testHarness(t, { plugins: [CODING] }, context);
 	store = await t.host.get(ThingsStore, {}, context);
@@ -70,7 +65,7 @@ describe("the project make", () => {
 		const place = async (name: string) =>
 			t.host.root(
 				async (ctx) =>
-					(await makeWorkspace(await ctx.get(Things, {}), Plain, { workspace: pi, name, input: {}, by }, ctx))
+					(await makeWorkspace(await ctx.get(Things, {}), Place, { workspace: pi, name, input: {}, by }, ctx))
 						.workspace,
 				context,
 			);
@@ -104,7 +99,7 @@ describe("the project make", () => {
 				(
 					await makeWorkspace(
 						await ctx.get(Things, {}),
-						Plain,
+						Place,
 						{ workspace: pi, name: "Mine2", input: {}, by },
 						ctx,
 					)

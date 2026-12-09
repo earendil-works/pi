@@ -5,7 +5,7 @@
 import type { Context, KindName, Reference, WorkspaceId } from "@earendil-works/p4/v1";
 import type { ThingsStore } from "../../plugins/things/contract.server.ts";
 import type { Source } from "../../plugins/things/contract.ts";
-import { Plain } from "../../plugins/things/workspace.ts";
+import { TestArea } from "../../plugins/things/test/kinds.ts";
 
 /** The team's workspaces: Coding, its projects in order, and each project's sessions in order, flat. */
 export type Team = {
@@ -22,7 +22,7 @@ export async function plantTeam(
 	context: Context,
 ): Promise<Team> {
 	const { sessionKind, by } = options;
-	const make = (parent: WorkspaceId, name: string, kind = Plain.name) =>
+	const make = (parent: WorkspaceId, name: string, kind = TestArea.name) =>
 		store.makeWorkspace({ kind, workspace: parent, name, input: {}, by }, context);
 	const coding = await make(pi, "Coding");
 	const projects: WorkspaceId[] = [];

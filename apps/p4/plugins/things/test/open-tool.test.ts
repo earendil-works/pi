@@ -11,7 +11,6 @@ import {
 	BACKGROUND_CONTEXT as context,
 	INPUT_ENTRY,
 	NotesKind,
-	Plain,
 	type Reference,
 	type SessionId,
 	sessionOf,
@@ -33,6 +32,7 @@ import {
 	HarnessPlugins,
 	withChordHost,
 } from "@earendil-works/p4/v1/worker";
+import { Place } from "../../../test/plugins/places/contract.ts";
 import { ThingsStore } from "../contract.server.ts";
 import { OPEN_TOOL } from "../open-shown.ts";
 import { thingsPlugin } from "../plugin.ts";
@@ -44,7 +44,7 @@ let pi: WorkspaceId;
 let store: Reference<typeof ThingsStore>;
 
 before(async () => {
-	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+	t = await testServer({ plugins: ["test/plugins/places", TEST_MODEL_PROVIDER] }, context);
 	owner = await machineOwner(t, context);
 	h = await testHarness(t, { plugins: [] }, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
@@ -132,7 +132,7 @@ describe("open from a script", () => {
 				(
 					await makeWorkspace(
 						await ctx.get(Things, {}),
-						Plain,
+						Place,
 						{ workspace: pi, name: "Other", input: {}, by: by() },
 						ctx,
 					)
@@ -157,7 +157,7 @@ describe("open from a script", () => {
 				(
 					await makeWorkspace(
 						await ctx.get(Things, {}),
-						Plain,
+						Place,
 						{ workspace: pi, name: "Shared", input: {}, by: by() },
 						ctx,
 					)

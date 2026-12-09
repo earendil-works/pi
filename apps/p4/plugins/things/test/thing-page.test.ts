@@ -27,7 +27,6 @@ import {
 	obj,
 	type P4Principal,
 	Pi,
-	Plain,
 	type PluginFacet,
 	plugin,
 	Translations,
@@ -60,7 +59,7 @@ import {
 import { GroupViews, groupView, PersonViews, personView, WorkspaceViews, workspaceView } from "../views.ts";
 import { Device, Remote } from "./devices.ts";
 import { BY, closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
-import { Board, Defaults, TestLeaf } from "./kinds.ts";
+import { Board, Defaults, TestArea, TestLeaf } from "./kinds.ts";
 
 const testNames = plugin("test");
 
@@ -70,7 +69,7 @@ const title = (key: string) => ({ namespace: "test", key, params: [] });
 const View = () => null;
 
 /** The things plugin's web facet without its components (`web.tsx` imports them; Node loads no `.tsx`). */
-const thingsWeb = defineFacet((served, self) => servePageRegistries(served, self, View));
+const thingsWeb = defineFacet((served, self) => servePageRegistries(served, self));
 
 let host: Host<P4Principal> | undefined;
 let errors: HostError[] = [];
@@ -323,7 +322,7 @@ describe("a workspace kind's declared views", () => {
 		input: obj({}),
 		views: [ids.view("test.own"), ids.view("test.named")],
 	});
-	const Plain = testNames.workspace("plain", {
+	const Place = testNames.workspace("plain", {
 		leaf: false,
 		make: { atLeast: "editor", for: "people" },
 		input: obj({}),
@@ -336,7 +335,7 @@ describe("a workspace kind's declared views", () => {
 			[Declaring, undefined],
 			[Declaring, [own]],
 			[Declaring, [admin, own]],
-			[Plain, [own]],
+			[Place, [own]],
 		] as const) {
 			// The types refuse each of these too (below); a JavaScript caller or a cast reaches the load's check.
 			const facet = defineFacet((_host, self) => {
@@ -358,7 +357,7 @@ describe("a workspace kind's declared views", () => {
 		}
 		const facet = defineFacet((_host, self) => {
 			workspacePage(self, Declaring, { title: title("kind"), Icon: View, views: [own, admin] });
-			workspacePage(self, Plain, { title: title("plain"), Icon: View });
+			workspacePage(self, Place, { title: title("plain"), Icon: View });
 		});
 		const page = await pageHost([{ name: "test-views", facet }]);
 		const entry = (await page.registry(WorkspacePages, context)).value.get(Declaring.name)?.value;
@@ -375,8 +374,8 @@ describe("a workspace kind's declared views", () => {
 			// @ts-expect-error another order
 			workspacePage(self, Declaring, { title: title("kind"), Icon: View, views: [admin, own] });
 			// @ts-expect-error a view the kind doesn't declare
-			workspacePage(self, Plain, { title: title("plain"), Icon: View, views: [own] });
-			workspacePage(self, Plain, { title: title("plain"), Icon: View, views: [] });
+			workspacePage(self, Place, { title: title("plain"), Icon: View, views: [own] });
+			workspacePage(self, Place, { title: title("plain"), Icon: View, views: [] });
 		};
 	});
 });
@@ -393,7 +392,7 @@ describe("the things plugin's web facet", () => {
 			["test-board", "plugin"],
 		]);
 		const workspaceKinds = (await page.registry(WorkspacePages, context)).value;
-		assert.deepEqual([...workspaceKinds.keys()].sort(), ["pi.things.pi", "pi.things.plain"]);
+		assert.deepEqual([...workspaceKinds.keys()].sort(), ["pi.things.pi"]);
 		const catalogs = (await page.registry(Translations, context)).value.catalogs;
 		assert.ok(catalogs.get("pi.things")?.get("en") !== undefined);
 	});
@@ -401,11 +400,13 @@ describe("the things plugin's web facet", () => {
 	it("composes Recommended by the place's workspace kind, each facet's array whole, in plugin order", async () => {
 		const first = defineFacet((_host, self) =>
 			self.contribute(Recommended, [
-				{ place: Plain, kinds: [Board] },
+				{ place: TestArea, kinds: [Board] },
 				{ place: Pi, kinds: [Defaults] },
 			]),
 		);
-		const second = defineFacet((_host, self) => self.contribute(Recommended, [{ place: Plain, kinds: [TestLeaf] }]));
+		const second = defineFacet((_host, self) =>
+			self.contribute(Recommended, [{ place: TestArea, kinds: [TestLeaf] }]),
+		);
 		const page = await pageHost([
 			{ name: "test-b", facet: second },
 			{ name: "test-a", facet: first },
@@ -413,8 +414,8 @@ describe("the things plugin's web facet", () => {
 		const places = (await page.registry(Recommended, context)).value;
 		const kindsAt = (place: string) =>
 			places.get(ids.kind(place))?.flatMap((entry) => entry.kinds.map(({ name }) => name));
-		assert.deepEqual(kindsAt("pi.things.plain"), [Plain.name, Board.name, TestLeaf.name]);
-		assert.deepEqual(kindsAt("pi.things.pi"), [Plain.name, Defaults.name]);
+		assert.deepEqual(kindsAt(TestArea.name), [Board.name, TestLeaf.name]);
+		assert.deepEqual(kindsAt("pi.things.pi"), [Defaults.name]);
 	});
 });
 

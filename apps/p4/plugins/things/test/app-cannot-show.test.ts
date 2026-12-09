@@ -27,7 +27,7 @@ describe("an app that can't show a place", { skip: BROWSER_SKIP }, () => {
 				"anna",
 				async (page, tree, writes) => {
 					const { pi } = tree;
-					// A plain place Anna is in: nothing on its path opens with the test app.
+					// A place Anna is in: nothing on its path opens with the test app.
 					const plain = await writes.workspace("Plain", pi);
 					await writes.role(personOf(tree, "anna"), "editor", { workspace: plain });
 					// The address its own view resolves to, with no app named.

@@ -11,15 +11,10 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import {
-	CodingToolsKind,
-	BACKGROUND_CONTEXT as context,
-	NotesKind,
-	Plain,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { CodingToolsKind, BACKGROUND_CONTEXT as context, NotesKind, type WorkspaceId } from "@earendil-works/p4/v1";
 import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
+import { Place } from "../../../test/plugins/places/contract.ts";
 import { eventually } from "../../../test/until.ts";
 import { pathTo } from "../../things/test/test-app-page.ts";
 import { BY, type CodingWorld, codingWorld } from "./world.ts";
@@ -84,10 +79,10 @@ async function menu(w: CodingWorld, viewport: Viewport, row: string, item: strin
 	await w.page.browser.click(`[data-coding-action='${item}']`);
 }
 
-/** A plain place `name` made in `parent` by the world's maker. */
+/** A place `name` made in `parent` by the world's maker. */
 function place(w: CodingWorld, parent: WorkspaceId, name: string): Promise<WorkspaceId> {
 	return w.store((store, ctx) =>
-		store.makeWorkspace({ kind: Plain.name, workspace: parent, name, input: {}, by: BY }, ctx),
+		store.makeWorkspace({ kind: Place.name, workspace: parent, name, input: {}, by: BY }, ctx),
 	);
 }
 

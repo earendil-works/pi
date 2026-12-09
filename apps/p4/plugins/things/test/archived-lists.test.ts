@@ -27,7 +27,7 @@ import { thingsPlugin } from "../plugin.ts";
 import { NO_PARENT } from "../tables.ts";
 import { Workspace } from "../workspace.ts";
 import { refused } from "./kind-server.ts";
-import { Board, TestLeaf } from "./kinds.ts";
+import { Board, TestArea, TestLeaf } from "./kinds.ts";
 import { type World, world, worldWithEngine } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
@@ -44,7 +44,7 @@ beforeEach(async () => {
 
 afterEach(() => w.close(context));
 
-const workspace = (parent: WorkspaceId, name: string, kind = "pi.things.plain") =>
+const workspace = (parent: WorkspaceId, name: string, kind: string = TestArea.name) =>
 	store.makeWorkspace({ kind: ids.kind(kind), workspace: parent, name, input: {}, by: BY }, context);
 
 /** A person put into `where` (when given): their principal and party. */
@@ -192,10 +192,7 @@ describe("what the archive list costs", () => {
 			const live = await workspace(team, "Live");
 			await store.renameWorkspace({ workspace: live, name: "Lively" }, context);
 			for (let i = 0; i < 3; i++)
-				await store.setFacts(
-					{ row: live, kind: ids.kind("pi.things.plain"), touchedAt: ids.epochMs(100 + i) },
-					context,
-				);
+				await store.setFacts({ row: live, kind: TestArea.name, touchedAt: ids.epochMs(100 + i) }, context);
 			await store.make({ kind: Board.name, name: "Plan", workspace: team, input: {}, by: BY }, context);
 			const bo = await person("Bo");
 			await store.setRole({ workspace: live, party: bo.party, role: "editor", source: BY, by: BY }, context);
@@ -233,10 +230,7 @@ describe("the archive lists, told by the writes that change them", () => {
 			assert.deepEqual(names(held.rows()), ["Gone"]);
 			const reads = w.count(thingsPlugin.id("world-archived"));
 			for (let i = 0; i < 8; i++)
-				await store.setFacts(
-					{ row: live, kind: ids.kind("pi.things.plain"), touchedAt: ids.epochMs(123 + i) },
-					context,
-				);
+				await store.setFacts({ row: live, kind: TestArea.name, touchedAt: ids.epochMs(123 + i) }, context);
 			assert.equal(w.count(thingsPlugin.id("world-archived")), reads);
 		});
 	});
@@ -247,7 +241,7 @@ describe("the archive lists, told by the writes that change them", () => {
 			const things = await other.host.get(ThingsStore, {}, context);
 			const root = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 			const team = await things.makeWorkspace(
-				{ kind: ids.kind("pi.things.plain"), workspace: root, name: "Team", input: {}, by: BY },
+				{ kind: TestArea.name, workspace: root, name: "Team", input: {}, by: BY },
 				context,
 			);
 			const ann = await things.createPerson({ name: "Ann", madeBy: BY }, context);
@@ -613,10 +607,7 @@ describe("the archive list, across the subtree", () => {
 			const count = () => w.count(thingsPlugin.id("world-archived"));
 			const start = count();
 			await store.renameWorkspace({ workspace: elsewhere, name: "Renamed" }, context);
-			await store.setFacts(
-				{ row: elsewhere, kind: ids.kind("pi.things.plain"), touchedAt: ids.epochMs(100) },
-				context,
-			);
+			await store.setFacts({ row: elsewhere, kind: TestArea.name, touchedAt: ids.epochMs(100) }, context);
 			assert.equal(count() - start, 0);
 		});
 	});

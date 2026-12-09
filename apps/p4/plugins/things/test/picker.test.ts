@@ -53,7 +53,7 @@ import type { Role } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
 import type { World as Engine } from "../world.ts";
 import { refused } from "./kind-server.ts";
-import { TestSession } from "./kinds.ts";
+import { TestArea, TestSession } from "./kinds.ts";
 import { seeded } from "./seeded.ts";
 import { type World, worldWithEngine } from "./world.ts";
 import { probe } from "./world-probe.ts";
@@ -74,7 +74,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
 
 /** A person put into each of `workspaces`: their principal, party and caller. */
 async function person(name: string, ...workspaces: WorkspaceId[]) {
@@ -677,7 +677,7 @@ async function randomRun(t: TestContext, seed: number, writes: number): Promise<
 		);
 		await give(at, party, "admin");
 	}
-	// Sessions of the test kind (their named agent put in at their make), beside the plain workspaces.
+	// Sessions of the test kind (their named agent put in at their make), beside the workspaces.
 	const sessions: SessionId[] = [];
 	for (let i = 0; i < 4; i++) {
 		sessions.push(

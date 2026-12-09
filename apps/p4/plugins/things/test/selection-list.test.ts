@@ -41,7 +41,7 @@ import { foldName } from "../fold.ts";
 import { NO_PARENT } from "../tables.ts";
 import type { World as Engine } from "../world.ts";
 import type { Ref } from "../world-view.ts";
-import { TestSession } from "./kinds.ts";
+import { TestArea, TestSession } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 
 const testNames = plugin("test");
@@ -130,7 +130,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
 
 /** A session named `name` in `parent`, touched at `at`. */
 async function session(parent: WorkspaceId, name: string, at: number) {

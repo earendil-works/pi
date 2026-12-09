@@ -14,12 +14,12 @@ import {
 	epochNow,
 	epochPlus,
 	ManagedThingsList,
-	Plain,
 	SessionWorkspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { Place } from "../../../test/plugins/places/contract.ts";
 import {
 	gatedFrames,
 	gateFrames,
@@ -369,7 +369,7 @@ describe("a folded level's children", { skip: BROWSER_SKIP }, () => {
 			await frames(browser);
 			await browser.evaluate("void (window.received = [])");
 			await w.store((store, ctx) =>
-				store.makeWorkspace({ kind: Plain.name, workspace: w.p3, name: "FOLDED_CHILD", input: {}, by: BY }, ctx),
+				store.makeWorkspace({ kind: Place.name, workspace: w.p3, name: "FOLDED_CHILD", input: {}, by: BY }, ctx),
 			);
 			// A change the rail does follow, made after: once it shows, the child's change has come if it was sent.
 			await w.store((store, ctx) => store.renameWorkspace({ workspace: w.p3, name: "p3 renamed" }, ctx));

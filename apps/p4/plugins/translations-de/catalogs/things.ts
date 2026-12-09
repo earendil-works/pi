@@ -60,7 +60,6 @@ export const catalog = {
 		aThing: "Ein Ding",
 		workspaces: "Arbeitsbereiche",
 		root: "Global",
-		plainWorkspace: "Arbeitsbereich",
 		anAgent: "ein Agent",
 		groupOutsideSubtree:
 			"Diese Gruppe gehört zu einem anderen Arbeitsbereich: Sie kann nur dort und darunter verwendet werden.",

@@ -5,25 +5,24 @@
 // checked against its `makes` (each kind's `make` against their rung there, `makes.ts`) before anything is written; a
 // new id; the make is written down (`pending-makes.ts`, phase `making`) when the kind has a `making` hook and the part
 // has something to clear if the make doesn't stand (its kind has a `deleted`, or it is a thing, whose `making` may
-// write secrets: a workspace part whose kind's `making` has no `deleted` has none); `making` runs
-// if the registration is still the one the input was checked by (a throw makes nothing). A thing kind's `making` may
-// answer its view. A workspace kind's gets the new workspace and its parent and resolves its one input inside itself;
-// it may answer whether it is Private, whether things from above show, what it opens with, the things it is made with
-// and its requirements. A workspace make request may name starter things (target §8, "Starter things"), each a thing
-// kind the caller may make in the new workspace as its maker (Admin there: its `make` and `for`). Each thing a
-// workspace is made with (target §8: a thing kind registered now, one per kind, fixed or a starter thing) gets a new id,
-// its kind's data and hooks read with its input's check, all before the first of their `making`; then each kind's
-// `making` runs in turn, each part written down as the workspace was. Then one commit writes the thing (or the
-// workspace's line), its place, the maker's row (and a session's own agents'), every thing the workspace is made with
-// (its place in the new workspace, marked `fixed` when it is fixed, the maker's row on it), and the `made` job of every
-// part whose kind has a `made` (a workspace kind's with no input: the make stores none). The commit is checked first:
-// for a caller over the wire, that `makes` still offers the kind there (their rung still reaching its `make`); for every
-// caller, that every part's registration is still that one (an uninstall, a reinstall or a reload of its plugin
-// refuses it; another plugin's reload doesn't), the tree's rules (the parent and every workspace above it there, a leaf
-// holds no workspaces, one `override` thing per workspace) and the workspace kind's requirements (`requires.ts`). When
-// a `making` throws or the commit is refused, every part whose `making` started has its kind's `deleted` run as the
-// lifecycle's `pi.things.retire` job (started under the store's own context, so a cancelled call still clears what it
-// prepared); a part whose `making` never started clears nothing, and no `made` runs.
+// write secrets: a workspace part whose kind's `making` has no `deleted` has none); `making` runs if the registration
+// is still the one the input was checked by (a throw makes nothing). A thing kind's `making` may answer its view. A
+// workspace kind's gets the new workspace and its parent and resolves its one input inside itself; it may answer
+// whether it is Private, whether things from above show, what it opens with, the things it is made with and its
+// requirements. Each thing a workspace is made with (target §8: a thing kind registered now, one per kind, fixed or a
+// starter thing) gets a new id, its kind's data and hooks read with its input's check, all before the first of their
+// `making`; then each kind's `making` runs in turn, each part written down as the workspace was. Then one commit writes
+// the thing (or the workspace's line), its place, the maker's row (and a session's own agents'), every thing the
+// workspace is made with (its place in the new workspace, marked `fixed` when it is fixed, the maker's row on it), and
+// the `made` job of every part whose kind has a `made` (a workspace kind's with no input: the make stores none). The
+// commit is checked first: for a caller over the wire, that `makes` still offers the kind there (their rung still
+// reaching its `make`); for every caller, that every part's registration is still that one (an uninstall, a reinstall
+// or a reload of its plugin refuses it; another plugin's reload doesn't), the tree's rules (the parent and every
+// workspace above it there, a leaf holds no workspaces, one `override` thing per workspace) and the workspace kind's
+// requirements (`requires.ts`). When a `making` throws or the commit is refused, every part whose `making` started has
+// its kind's `deleted` run as the lifecycle's `pi.things.retire` job (started under the store's own context, so a
+// cancelled call still clears what it prepared); a part whose `making` never started clears nothing, and no `made`
+// runs.
 
 import {
 	type Ctx,
@@ -49,14 +48,14 @@ import type { Caller, Source } from "./contract.ts";
 import { pluginOfName } from "./contract.ts";
 import type { MakingAnswer, RegisteredHooks, WorkspaceMakingAnswer, WorkspaceThing } from "./hooks.ts";
 import type { KindInfo } from "./kind.ts";
-import { type MakeCatalog, type MakeRefusal, mayMake, mayMakeKind } from "./makes.ts";
+import { type MakeRefusal, mayMake } from "./makes.ts";
 import { messages } from "./messages.ts";
 import type { MadeAs, PendingMake, PendingMakesRun } from "./pending-makes.ts";
 import { checkModels, checkRequirements, type ModelOffered, type Requirement } from "./requires.ts";
-import { admin, type Rung } from "./rungs.ts";
+import type { Rung } from "./rungs.ts";
 import { type Changes, NO_VIEW, opensColumnsOf } from "./tables.ts";
 import { type Made, makeRefusal, makeWorkspaceRefusal, type TreeWrites } from "./tree.ts";
-import type { StarterThing, WorkspaceKindInfo } from "./workspace.ts";
+import type { WorkspaceKindInfo } from "./workspace.ts";
 
 /**
  * What the make path needs of the store: the registries now, one write (its check, when given, at the write's turn in
@@ -74,8 +73,6 @@ export type MakeStore = {
 		kind: KindName,
 		ctx: Ctx<P4Principal>,
 	): Promise<MakeRefusal | undefined>;
-	/** The make catalog now (a starter thing's kind, `startersOf`). */
-	catalog(): MakeCatalog;
 	/** Whether a new session's agents in a workspace are offered a model (a `model` requirement). */
 	readonly offered: ModelOffered;
 	readonly tree: TreeWrites;
@@ -85,8 +82,8 @@ export type MakeStore = {
 /**
  * What a make is asked for (target §8's `makeThing` and `makeWorkspace`, with names): a thing of a thing kind, or a
  * workspace of a workspace kind (`makes`); `caller` when it comes over the wire (`Workspace.makeThing`,
- * `Workspace.makeWorkspace`): only a kind the caller's `makes` offers there at the commit is made. A fixed thing a
- * workspace is made with is named only by its workspace kind's `making`; a request names starter things only.
+ * `Workspace.makeWorkspace`): only a kind the caller's `makes` offers there at the commit is made. The things a
+ * workspace is made with are named only by its workspace kind's `making`.
  */
 export type MakeRequest<O extends "thing" | "workspace" = "thing" | "workspace"> = {
 	readonly makes: O;
@@ -95,8 +92,6 @@ export type MakeRequest<O extends "thing" | "workspace" = "thing" | "workspace">
 	readonly name: string;
 	readonly input: unknown;
 	readonly by: Source;
-	/** A workspace's starter things (target §8): thing kinds the caller may make there as its maker. */
-	readonly things?: readonly StarterThing[];
 	readonly caller?: Caller;
 };
 
@@ -194,17 +189,8 @@ export async function make<O extends "thing" | "workspace">(
 							ctx,
 						),
 					);
-		// Things a workspace is made with: its kind's `making`'s and the request's starter things (`newId` made a
-		// workspace's id).
-		const starters = startersOf(store, request, wire);
-		const things = await prepareThings(
-			store,
-			thing as WorkspaceId,
-			[...answer.things, ...starters],
-			request.by,
-			parts,
-			ctx,
-		);
+		// Things a workspace is made with: its kind's `making`'s (`newId` made a workspace's id).
+		const things = await prepareThings(store, thing as WorkspaceId, answer.things, request.by, parts, ctx);
 		// Just before the commit: what no commit can read (the models a new session's agents there are offered).
 		await checkModels(answer.requires, store.offered, ctx);
 		const made: Made = {
@@ -305,32 +291,12 @@ function workspaceAnswerOf(answer: WorkspaceMakingAnswer | void): Prepared {
 }
 
 /**
- * The starter things `request` names (target §8, "Starter things"): each a registered thing kind the caller (over the
- * wire) may make in the new workspace as its maker, Admin there (its `make` and `for`; an agent only kinds giving
- * agents a tick): refused with `mayNotMake` otherwise. Server code's are taken as they are. Starter things are no fixed
- * things.
- */
-function startersOf(store: MakeStore, request: MakeRequest, wire: Caller | undefined): WorkspaceThing[] {
-	const starters = request.things ?? [];
-	if (starters.length === 0) return [];
-	const catalog: MakeCatalog = store.catalog();
-	return starters.map(({ kind, name, input }) => {
-		const registered = catalog.kind(kind);
-		if (registered === undefined || registered.kind !== "thing") throw invalid("args", `things: no kind ${kind}`);
-		const audience = wire?.kind === "agent" ? "agents" : "people";
-		if (wire !== undefined && !mayMakeKind(registered, admin, audience, false))
-			throw mayNotMake({ ...request, kind });
-		return { kind: { kind: "thing", name: kind }, name, input, fixed: false };
-	});
-}
-
-/**
  * Runs `part`'s `making` for its sort `makes` (`run`: its kind's `makingThing` or `makingWorkspace`, called with the
  * make's arguments), only while its registration is the one the make read (a changed one refuses the make before
  * anything was prepared: no `deleted`). It is written down first (its `pi.things.making` job, a commit of its own)
  * where a make that does not stand (a crash, a throw, a refused commit) has something to clear: its kind has a
  * `deleted`, or it is a thing (its `making` may write secrets, which its retirement clears). A workspace kind's `making`
- * without a `deleted` only computes its answer (a plain workspace's Private, from its input): the workspace part has
+ * without a `deleted` only computes its answer (a project's Private, from its input): the workspace part has
  * nothing to clear and no job (the things it is made with have theirs, each by its kind). Answers what it answered
  * (none: its kind has no `making`).
  */

@@ -35,7 +35,7 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { SecretRecordWrites } from "../../things/secret-records.ts";
-import { Board, HOOKS } from "../../things/test/kinds.ts";
+import { Board, HOOKS, TestArea } from "../../things/test/kinds.ts";
 import { type World, world } from "../../things/test/world.ts";
 import { MAX_SECRET_VALUE_BYTES } from "../contract.server.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
@@ -143,11 +143,11 @@ async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] =
 	const values = await running.host.get(EncryptedValueStore, {}, context);
 	const pi = (await things.workspaces.children.page({ parent: ids.workspace("") }, 1, context)).items[0]!.workspace;
 	const parent = await things.makeWorkspace(
-		{ kind: ids.kind("pi.things.plain"), workspace: pi, name: "Parent", input: {}, by: BY },
+		{ kind: TestArea.name, workspace: pi, name: "Parent", input: {}, by: BY },
 		context,
 	);
 	const workspace = await things.makeWorkspace(
-		{ kind: ids.kind("pi.things.plain"), workspace: parent, name: "Workspace", input: {}, by: BY },
+		{ kind: TestArea.name, workspace: parent, name: "Workspace", input: {}, by: BY },
 		context,
 	);
 	const thing = await things.make({ kind: Board.name, workspace, name: "Thing", input: {}, by: BY }, context);

@@ -1,9 +1,10 @@
 // The agents' `remove` tool (`remove-tool.ts`) on a real session's worker with a faux model, called from scripts: a
 // notebook the agents made and one a person made in their session are deleted (their role there gives Move: Editors),
-// and a plain workspace the agents made in a place where they are Editors, each answering `{ removed: true }`; its
-// details carry the name read before the remove. Refused: their own session and a place above it (Pi), a thing where
-// their role gives no Move (Viewer), a thing they can't reach there or one coming down from above, and a workspace
-// they have no role in (each one refusal, existing or not), and a call naming nothing. Mutation rules: `test/mutations.ts` (`REMOVE`).
+// and a place (the places test plugin's workspace) the agents made where they are Editors, each answering
+// `{ removed: true }`; its details carry the name read before the remove. Refused: their own session and a place above
+// it (Pi), a thing where their role gives no Move (Viewer), a thing they can't reach there or one coming down from
+// above, and a workspace they have no role in (each one refusal, existing or not), and a call naming nothing. Mutation
+// rules: `test/mutations.ts` (`REMOVE`).
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -11,7 +12,6 @@ import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	NotesKind,
-	Plain,
 	type Reference,
 	sessionOf,
 	type ThingId,
@@ -33,12 +33,14 @@ import {
 	HarnessPlugins,
 	withChordHost,
 } from "@earendil-works/p4/v1/worker";
+import { Place } from "../../../test/plugins/places/contract.ts";
 import { ThingsStore } from "../contract.server.ts";
 import { thingsPlugin } from "../plugin.ts";
 import { REMOVE_TOOL } from "../remove-card.ts";
 
 /** The notes plugin's folder: its worker facet is the session's (the agents make notebooks). */
 const NOTES = fileURLToPath(new URL("../../notes/", import.meta.url));
+const PLACES = fileURLToPath(new URL("../../../test/plugins/places/", import.meta.url));
 
 let t: TestServer;
 let h: TestHarness;
@@ -47,9 +49,9 @@ let pi: WorkspaceId;
 let store: Reference<typeof ThingsStore>;
 
 before(async () => {
-	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+	t = await testServer({ plugins: [PLACES, TEST_MODEL_PROVIDER] }, context);
 	owner = await machineOwner(t, context);
-	h = await testHarness(t, { plugins: [NOTES] }, context);
+	h = await testHarness(t, { plugins: [NOTES, PLACES] }, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 	store = await t.host.get(ThingsStore, {}, context);
 });
@@ -67,11 +69,11 @@ const by = () => ({ kind: "person", person: owner.person }) as const;
 /** The session's agents as a party. */
 const agents = () => ({ kind: "agent", session: sessionOf(h.workspace) }) as const;
 
-/** A plain workspace right below Pi, made by the owner. */
-const plain = (name: string) =>
+/** A place right below Pi, made by the owner. */
+const place = (name: string) =>
 	t.host.root(
 		async (ctx) =>
-			(await makeWorkspace(await ctx.get(Things, {}), Plain, { workspace: pi, name, input: {}, by: by() }, ctx))
+			(await makeWorkspace(await ctx.get(Things, {}), Place, { workspace: pi, name, input: {}, by: by() }, ctx))
 				.workspace,
 		context,
 	);
@@ -106,12 +108,12 @@ async function script(code: string): Promise<Record<string, unknown>> {
 
 describe("remove from a script", () => {
 	it("deletes a thing the agents made, one a person made in their session, and a workspace they made", async () => {
-		const team = await plain("Team");
+		const team = await place("Team");
 		await store.setRole({ workspace: team, party: agents(), role: "editor", source: by(), by: by() }, context);
 		const persons = await notebook(h.workspace, "Person's");
 		const made = await script(`
 			const { notebook } = await tools.pi__notes__notes__make({ name: "Agent's" });
-			const { workspace } = await tools.pi__things__plain__make({ workspace: "${team}", name: "Scratch" });
+			const { workspace } = await tools.p4_test_places__place__make({ workspace: "${team}", name: "Scratch" });
 			return { notebook, workspace };
 		`);
 		const answers = await script(`
@@ -148,10 +150,10 @@ describe("remove from a script", () => {
 	});
 
 	it("refuses its own session, a place above, no Move, what it can't reach, and nothing named", async () => {
-		const viewed = await plain("Viewed");
+		const viewed = await place("Viewed");
 		await store.setRole({ workspace: viewed, party: agents(), role: "viewer", source: by(), by: by() }, context);
 		const there = await notebook(viewed, "There");
-		const unseen = await plain("Unseen");
+		const unseen = await place("Unseen");
 		const elsewhere = await notebook(unseen, "Elsewhere");
 		const above = await notebook(pi, "From above");
 		const why = await script(`

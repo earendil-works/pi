@@ -43,7 +43,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
 const give = (workspace: WorkspaceId, party: Party, role: Role, thing?: ThingId) =>
 	store.setRole({ workspace, ...(thing === undefined ? {} : { thing }), party, role, source: BY, by: BY }, context);
 const agentsOf = (session: WorkspaceId): Party => ({ kind: "agent", session: sessionOf(session) });

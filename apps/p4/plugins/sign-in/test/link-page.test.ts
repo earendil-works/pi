@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE, type WorkspaceId } from "@earendil-works/p4/v1";
 import { ServerCommands } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, Browser, DESKTOP, ids, PHONE, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { Place } from "../../../test/plugins/places/contract.ts";
 import { INVITE_PATH, ThingsStore } from "../../things/contract.server.ts";
 import { SignIns } from "../contract.server.ts";
 import { signInOf } from "../contract.ts";
@@ -19,7 +20,7 @@ let server: TestServer;
 let browser: Browser;
 
 beforeEach(async () => {
-	server = await testServer({}, context);
+	server = await testServer({ plugins: ["test/plugins/places"] }, context);
 	browser = await Browser.start();
 });
 
@@ -38,10 +39,7 @@ async function invited(): Promise<{ readonly pi: WorkspaceId; readonly family: W
 		const pi = (await store.workspaces.children.page({ parent: ids.workspace("") }, 1, ctx)).items[0]!.workspace;
 		const owner = (await store.machineOwner({}, ctx)).person;
 		const by = { kind: "person", person: owner } as const;
-		const family = await store.makeWorkspace(
-			{ kind: ids.kind("pi.things.plain"), workspace: pi, name: "Family", input: {}, by },
-			ctx,
-		);
+		const family = await store.makeWorkspace({ kind: Place.name, workspace: pi, name: "Family", input: {}, by }, ctx);
 		const { link } = await store.createInvite({ workspace: family, note: "for Leo", role: "editor", by }, ctx);
 		return { pi, family, link };
 	}, context);
@@ -222,7 +220,7 @@ describe("an invite link's page", { skip: BROWSER_SKIP }, () => {
 				const pi = (await store.workspaces.children.page({ parent: ids.workspace("") }, 1, ctx)).items[0]!
 					.workspace;
 				const club = await store.makeWorkspace(
-					{ kind: ids.kind("pi.things.plain"), workspace: pi, name: "Club", input: {}, by },
+					{ kind: Place.name, workspace: pi, name: "Club", input: {}, by },
 					ctx,
 				);
 				const { link } = await store.createInvite({ workspace: club, role: "editor", by }, ctx);

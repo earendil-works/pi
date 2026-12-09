@@ -26,7 +26,7 @@ import { ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
 import { NO_PARENT } from "../tables.ts";
 import { refused } from "./kind-server.ts";
-import { Board } from "./kinds.ts";
+import { Board, TestArea } from "./kinds.ts";
 import { signOutsStub, type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
@@ -78,7 +78,7 @@ async function turnOwner(person: PersonId): Promise<void> {
 }
 
 const plain = (name: string, parent = pi) =>
-	store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
 
 /** A person made by the test plugin; their principal. */
 async function person(name: string): Promise<Extract<P4Principal, { kind: "person" }>> {

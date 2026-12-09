@@ -40,7 +40,7 @@ import { thingsPlugin } from "../plugin.ts";
 import type { Role } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
 import type { World as Engine } from "../world.ts";
-import { Board, FIXED_FACET, Kit, Sealed, TestCrew, TestRoom, Tools } from "./kinds.ts";
+import { Board, FIXED_FACET, Kit, Sealed, TestArea, TestCrew, TestRoom, Tools } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 import { probe } from "./world-probe.ts";
 
@@ -73,7 +73,7 @@ beforeEach(() => openWorld());
 afterEach(() => w.close(context));
 
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
 
 const board = (workspace: WorkspaceId, name: string, kind = Board.name) =>
 	store.make({ kind, workspace, name, input: {}, by: BY }, context);

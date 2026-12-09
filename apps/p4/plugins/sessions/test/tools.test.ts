@@ -11,7 +11,6 @@ import { after, before, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	type Party,
-	Plain,
 	type Reference,
 	SessionDefaultsKind,
 	sessionOf,
@@ -28,6 +27,7 @@ import {
 	testServer,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import { Place } from "../../../test/plugins/places/contract.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import type { Role } from "../../things/rungs.ts";
 import { FIRST_DEFAULTS, type SessionDefaults } from "../contract.ts";
@@ -39,7 +39,7 @@ let pi: WorkspaceId;
 let by: { readonly kind: "person"; readonly person: Awaited<ReturnType<typeof machineOwner>>["person"] };
 
 before(async () => {
-	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+	t = await testServer({ plugins: ["test/plugins/places", TEST_MODEL_PROVIDER] }, context);
 	by = { kind: "person", person: (await machineOwner(t, context)).person };
 	h = await testHarness(t, { plugins: [] }, context);
 	store = await t.host.get(ThingsStore, {}, context);
@@ -60,11 +60,11 @@ const agents = (): Party => ({ kind: "agent", session: sessionOf(h.workspace) })
 /** A view's id a Defaults may open sessions with: not the first value (`null`). */
 const SETTINGS = "pi.things.settings" as ViewId;
 
-/** A plain workspace below `parent` (Pi when left out) where the session's agents have `role` (none: no row). */
+/** A workspace below `parent` (Pi when left out) where the session's agents have `role` (none: no row). */
 async function place(name: string, role?: Role, parent?: WorkspaceId): Promise<WorkspaceId> {
 	const workspace = await t.host.root(
 		async (ctx) =>
-			(await makeWorkspace(await ctx.get(Things, {}), Plain, { workspace: parent ?? pi, name, input: {}, by }, ctx))
+			(await makeWorkspace(await ctx.get(Things, {}), Place, { workspace: parent ?? pi, name, input: {}, by }, ctx))
 				.workspace,
 		context,
 	);

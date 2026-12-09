@@ -31,6 +31,7 @@ import type { Party, Source } from "../contract.ts";
 import type { Role } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
 import { Workspace } from "../workspace.ts";
+import { TestArea } from "./kinds.ts";
 import { signOutsStub, THINGS, type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
@@ -51,9 +52,9 @@ beforeEach(async () => {
 
 afterEach(() => w.close(context));
 
-/** A plain workspace under `parent`. */
+/** A workspace under `parent`. */
 const plain = (name: string, parent = pi) =>
-	store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
 
 /** A person with `role` in `workspace` (by the test plugin); their principal and party. */
 async function person(

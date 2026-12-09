@@ -57,7 +57,7 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "refused: noSession",
 	},
 	{
-		rule: "ERNDL-1160: a Pi is new until it has a session or a plain workspace",
+		rule: "ERNDL-1160: a Pi is new until it has a session",
 		file: `${B}/onboarding.ts`,
 		find: "isNew: async (_args, ctx) => !(await used(things, ctx)),",
 		replace: "isNew: async (_args, ctx) => await used(things, ctx),",
@@ -65,12 +65,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a fresh Pi is new",
 	},
 	{
-		rule: "ERNDL-1160: a plain workspace makes a Pi used",
+		rule: "a workspace of another kind leaves a Pi new: only a session makes it used",
 		file: `${B}/onboarding.ts`,
-		find: "const USED_BY = [SessionWorkspace, Plain] as const;",
-		replace: "const USED_BY = [SessionWorkspace] as const;",
+		find: "const USED_BY = [SessionWorkspace] as const;",
+		replace: 'const USED_BY = [SessionWorkspace, { name: "p4-test-places.place" as never }] as const;',
 		tests: [`${B}/test/onboarding.test.ts`],
-		fails: "a plain workspace makes it used",
+		fails: "only a session makes it used",
 	},
 	{
 		rule: "ERNDL-1160: a restore is refused on a Pi that is not new",

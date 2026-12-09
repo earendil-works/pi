@@ -20,7 +20,7 @@ import type { Party, Source } from "../contract.ts";
 import { makeThrough } from "../held-make.ts";
 import { NO_PARENT } from "../tables.ts";
 import { Workspace } from "../workspace.ts";
-import { Board } from "./kinds.ts";
+import { Board, TestArea } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
@@ -33,10 +33,7 @@ beforeEach(async () => {
 	w = await world(context);
 	store = await w.host.get(ThingsStore, {}, context);
 	const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
-	team = await store.makeWorkspace(
-		{ kind: ids.kind("pi.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
-		context,
-	);
+	team = await store.makeWorkspace({ kind: TestArea.name, workspace: pi, name: "Team", input: {}, by: BY }, context);
 });
 
 afterEach(() => w.close(context));

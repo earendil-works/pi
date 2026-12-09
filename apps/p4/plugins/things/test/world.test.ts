@@ -1,5 +1,5 @@
 // The World's access against the reference model (the differential test, main's randomized proof ported
-// from the access index): random trees (plain workspaces and leaves), things (some of an `override` kind), persons (the
+// from the access index): random trees (workspaces and leaves), things (some of an `override` kind), persons (the
 // machine's owner among them), groups, agents and sources, written through `ThingsStore`; watchers holding `Gives`;
 // then random writes (role rows at places and on things, Private, hiding, moves and removals), renames, archives and
 // restores among them. After every write the dumb reference
@@ -53,7 +53,7 @@ import { EVERY_THING, hereOf, thingAt } from "../list-rows.ts";
 import { thingsPlugin } from "../plugin.ts";
 import { type Reach, type Role, RUNGS } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
-import { Plain, WorkspaceContractKind } from "../workspace.ts";
+import { WorkspaceContractKind } from "../workspace.ts";
 import type { Answers } from "../world.ts";
 import {
 	BOARD_PATH,
@@ -87,7 +87,6 @@ const MAKE_KINDS: MakeKinds = [
 	{ name: Tools.name, agents: true },
 	{ name: Seeded.name, make: make("editor"), agents: true },
 	{ name: "pi.things.pi", agents: true, workspace: { leaf: false } },
-	{ name: "pi.things.plain", make: make("editor"), agents: true, workspace: { leaf: false } },
 	{ name: TestLeaf.name, make: make("editor"), agents: true, workspace: { leaf: true } },
 	{ name: TestArea.name, make: make("editor"), agents: true, workspace: { leaf: false } },
 	{ name: TestSession.name, make: make("editor"), agents: true, workspace: { leaf: true } },
@@ -212,7 +211,7 @@ class Run {
 	async capCase(pi: WorkspaceId): Promise<void> {
 		const plugin: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 		const v = await this.store.makeWorkspace(
-			{ kind: ids.kind("pi.things.plain"), workspace: pi, name: "V", input: {}, by: plugin },
+			{ kind: TestArea.name, workspace: pi, name: "V", input: {}, by: plugin },
 			context,
 		);
 		// A leaf with its agents an Editor there (a session made by the session kind shows nothing from above).
@@ -265,7 +264,7 @@ class Run {
 			const by: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 			// Some are leaves (sessions: their own agents' row written with them): a workspace under one is refused.
 			const roll = this.below(100);
-			const kind = roll < 15 ? TestSession.name : roll < 30 ? TestLeaf.name : roll < 40 ? TestArea.name : Plain.name;
+			const kind = roll < 15 ? TestSession.name : roll < 30 ? TestLeaf.name : TestArea.name;
 			const id = await s.makeWorkspace({ kind, workspace: parent, name: "w", input: {}, by }, context);
 			this.workspaces.push(id);
 			this.parents.set(id, parent);
@@ -676,13 +675,13 @@ describe("an uninstalled kind's things against the reference", () => {
 describe("what a change asks", () => {
 	const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
-	/** A world with Ada present in Team and Club (each a plain workspace under Pi), a board in each. */
+	/** A world with Ada present in Team and Club (each a workspace under Pi), a board in each. */
 	async function teamAndClub(w: World) {
 		const store = await w.host.get(ThingsStore, {}, context);
 		const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
 		const plain = (name: string) =>
-			store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: pi, name, input: {}, by: BY }, context);
+			store.makeWorkspace({ kind: TestArea.name, workspace: pi, name, input: {}, by: BY }, context);
 		const [team, club] = [await plain("Team"), await plain("Club")];
 		for (const at of [team, club])
 			await store.setRole(
@@ -701,7 +700,7 @@ describe("what a change asks", () => {
 		const { store, pi, ada, team, club, plan, log } = await teamAndClub(w);
 		// Plan comes down to Shop below Team, where Ada is too.
 		const shop = await store.makeWorkspace(
-			{ kind: ids.kind("pi.things.plain"), workspace: team, name: "Shop", input: {}, by: BY },
+			{ kind: TestArea.name, workspace: team, name: "Shop", input: {}, by: BY },
 			context,
 		);
 		const views = await Promise.all(
@@ -1125,7 +1124,7 @@ async function counted(t: TestContext) {
 	const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	const by: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 	const plain = (parent: WorkspaceId, name: string) =>
-		store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by }, context);
+		store.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by }, context);
 	const board = (workspace: WorkspaceId, name: string) =>
 		store.make({ kind: Board.name, workspace, name, input: {}, by }, context);
 	return { w, store, engine, pi, by, plain, board };

@@ -1,8 +1,8 @@
 // The things plugin's tests' kinds: a board with the prototype's four ticks, one per rung (read Viewer, write
 // Participant, draw Editor, moderate Admin), a tick only for agents (`bash`, Participant) and one only for people
 // (`look`, Viewer), served with `thingServer` (the members as the ticks give them; hooks that record what they were
-// called with); and the workspace tests' kinds: a leaf workspace kind (a session's shape), a plain one, a kind only
-// people make (a login), and an `override` kind (session defaults).
+// called with); and the workspace tests' kinds: a leaf workspace kind (a session's shape), an area (the tests' generic
+// place, Private when asked), a kind only people make (a login), and an `override` kind (session defaults).
 
 import {
 	bool,
@@ -133,11 +133,14 @@ export const TestLeaf = testNames.workspace("leaf", {
 	input: obj({}),
 });
 
-/** A workspace kind holding workspaces, made by an Editor (people and agents). */
+/**
+ * A workspace kind holding workspaces, made by an Editor (people and agents): the tests' generic place (p4 has none of
+ * its own); `private`: people from above never see it, in its make's one commit.
+ */
 export const TestArea = testNames.workspace("area", {
 	leaf: false,
 	make: { atLeast: editor },
-	input: obj({}),
+	input: obj({ private: opt(bool()) }),
 });
 
 /**
@@ -261,7 +264,7 @@ export function spacesFacetOf({ session }: { readonly session: boolean }) {
 				LEAF.gone.push(workspace);
 			},
 		});
-		workspaceServer(host, TestArea, {});
+		workspaceServer(host, TestArea, { making: async ({ input }) => ({ private: input.private ?? false }) });
 		if (session)
 			workspaceServer(host, TestSession, {
 				making: async ({ workspace }) => {

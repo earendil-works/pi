@@ -207,7 +207,7 @@ describe("the rail model's links under Opens with", () => {
 		const row: RailRow = {
 			kind: "workspace",
 			workspace: nested,
-			workspaceKind: KINDS.plain,
+			workspaceKind: KINDS.room,
 			name: "Nested",
 			path: [RAIL.pi, RAIL.experiments, nested],
 			presence: experiments.children![0]!.presence,

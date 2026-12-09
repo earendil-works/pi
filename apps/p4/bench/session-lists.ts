@@ -30,6 +30,7 @@ import { markOf } from "../plugins/sessions/status.ts";
 import { ActiveSessions, LISTS, ProjectSessions } from "../plugins/sessions/test/lists-plugin.ts";
 import { sessionsServer } from "../plugins/sessions/test/sessions.ts";
 import { BY } from "../plugins/things/test/kind-server.ts";
+import { TestArea } from "../plugins/things/test/kinds.ts";
 import { benchResults } from "./support/result.ts";
 
 const results = benchResults("session-lists");
@@ -42,16 +43,16 @@ const PERSONS = 50;
 const PASSES = 10_000;
 
 const s = await sessionsServer(context, [LISTS], "none");
-const plain = (parent: WorkspaceId, name: string) =>
-	s.n.things.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
-const team = await plain(s.n.pi, "Team");
+const area = (parent: WorkspaceId, name: string) =>
+	s.n.things.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
+const team = await area(s.n.pi, "Team");
 const persons: P4Principal[] = [];
 for (let i = 0; i < PERSONS; i++) persons.push(await s.n.person(`p${i}`, team));
-const project = await plain(team, "p0");
+const project = await area(team, "p0");
 const level: SessionId[] = [];
 for (let i = 0; i < LEVEL; i++) level.push(ids.session(await s.session(`s${String(i).padStart(4, "0")}`, {}, project)));
 for (let p = 1; p <= OTHERS; p++) {
-	const other = await plain(team, `p${p}`);
+	const other = await area(team, `p${p}`);
 	for (let i = 0; i < SMALL; i++) await s.session(`p${p}-s${i}`, {}, other);
 }
 
