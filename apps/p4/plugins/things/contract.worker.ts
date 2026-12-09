@@ -133,6 +133,11 @@ export type CodeModeTool<
 	readonly scope?: "main";
 	readonly direct?: undefined;
 	readonly structuredOutputSchema: object;
+	/**
+	 * With a namespace of its own (`namespace`, an MCP server's): the thing whose tools it holds, so that thing's row
+	 * names it as where its tools are (`toolsIn` of `pi__things__workspace__things`).
+	 */
+	readonly thing?: ThingId;
 };
 
 /** A tool also offered to the model (Durable's coding tools, a subagent tool); scripts may call it too. */

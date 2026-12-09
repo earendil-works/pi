@@ -904,7 +904,10 @@ thingHarness(object, ModelProviderV1, (things, objects) => {
   `live` and grants the tick (`tools/worker.ts`).
 - **Tool names:** a part's own tools behind code mode carry their full names under the kind's agent form
   (`pi__providers__model_provider__models`); direct tools keep theirs (`read`, `bash`); other always-installed tools
-  are `<noun>__<verb>` (names.md).
+  are `<noun>__<verb>` (names.md). The one exception: a code-mode tool may give a namespace of its own (`namespace`,
+  Durable's `ToolNamespace`, with `thing`, the thing whose tools it holds) and is then named under it; that namespace
+  must be an MCP server's, `mcp__<server>`: the MCP server kind's part names its servers' tools as pi names MCP tools,
+  `mcp__<server>__<tool>` (names.md). A direct tool's `namespace` is not checked: give one only to code-mode tools.
 - **Tasks are always installed,** with or without tools now: stored work survives a lost tick.
 - **Images are fitted before they are stored:** the harness installs Durable's `fit-images` in every conversation,
   after every part and `HarnessPlugins` extension (moved back to the end whenever one is appended), with the worker's
@@ -989,8 +992,8 @@ or a thing; removing a place or a thing."):
   and coming down to it, nearest last, each `{ thing, name, kind (its agent form), toolsIn?, from: "here" | "above",
   home: { workspace, name }, may, hidden?, inEffect?, overrides? }`; for an override kind, among its rows not hidden
   the last is in effect and overrides the one before it. **`toolsIn`** is the code-mode namespace of the tools the
-  calling conversation's scripts can call for the thing's kind (its agent form), else for the interface the kind
-  implements (every model provider's is `pi__providers__model_provider`), else absent: a namespace, not a promise that
+  calling conversation's scripts can call for the thing: its own (an MCP server's, `mcp__<server>`, its tools naming
+  it), else its kind's (its agent form), else the interface's the kind implements (every model provider's is `pi__providers__model_provider`), else absent: a namespace, not a promise that
   any of its tools takes this thing's id (a selection may leave only `make`; their parameters say which take the id).
   It is read from the agent the call's own task phase resolved (Durable's `api.agent()`, `namespacesOf` over its
   `callable`): what `api()` shows for that same agent; a change of the tool selection while a script runs can reach

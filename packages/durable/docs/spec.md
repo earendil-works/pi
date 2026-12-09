@@ -5001,7 +5001,11 @@ TypeScript declarations, ungrouped tools first, then every namespace a selected
 extension declares (`Extension.namespace`; a tool several extensions name belongs
 to the first one's), by name, as `## <name>` and its one-line description, listed
 also while it has no tools (an MCP server waiting for sign-in) and without tool
-counts, so the section changes only with the declared tools. Deferred tools are
+counts, so the section changes only with the declared tools. A tool may declare a
+namespace of its own (`ToolRegistration.namespace`), over its extension's: one
+extension then groups its tools in several namespaces (one per MCP server). Such a
+namespace is listed only while one of its tools is there, so it comes and goes with
+its tools: the section changes then, as it does when an extension comes or goes. Deferred tools are
 never declared there. Declarations fit an inline budget of 3000 estimated tokens:
 every namespace places its cheapest tool before any places a second, and what does
 not fit is said so and found with `searchTools()`. A namespace's `instructions`

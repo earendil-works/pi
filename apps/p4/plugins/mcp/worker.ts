@@ -28,6 +28,7 @@ import {
 	isMcpInputSchemaDeclarable,
 	mcpServerSummary,
 	normalizeMcpInputSchema,
+	type ToolNamespace,
 	thingHarness,
 	toMcpModelContent,
 } from "@earendil-works/p4/v1/worker";
@@ -42,9 +43,6 @@ type Server = {
 	readonly use: NonNullable<ReturnType<typeof withUse>>;
 	readonly part: string;
 };
-
-/** A namespace of code mode (Durable's `ToolNamespace`). */
-type Namespace = { readonly name: string; readonly description: string; readonly instructions?: string };
 
 export default defineFacet((_host, self) => {
 	thingHarness(self, McpServerKind, (things) => {
@@ -84,6 +82,7 @@ function withUse(held: Held) {
  */
 function serversOf(things: readonly Held[]): Server[] {
 	const using = things.flatMap((held) => {
+		// Offered by the grant as published (`granted`), read through the reference while it has Use now.
 		const use = held.granted.has("use") ? withUse(held) : undefined;
 		return use === undefined ? [] : [{ held, use, plain: namePart(held.ref.name.value) }];
 	});
@@ -96,11 +95,17 @@ function serversOf(things: readonly Held[]): Server[] {
 }
 
 /**
- * A server's name as a name part: everything but letters, digits and `_` as `_`, as pi names MCP tools, at most
- * `MAX_PART` characters (a tool's name keeps its namespace whole when pi-mcp shortens it to 64).
+ * A server's name as a name part: everything but letters and digits as `_`, as pi names MCP tools, one `_` at most in
+ * a row and none at the ends (a `__` would read as the namespace's end), at most `MAX_PART` characters (a tool's name
+ * keeps its namespace whole when pi-mcp shortens it to 64).
  */
 function namePart(name: string): string {
-	return name.replace(/[^A-Za-z0-9_]/g, "_").slice(0, MAX_PART) || "server";
+	const part = name
+		.replace(/[^A-Za-z0-9]+/g, "_")
+		.replace(/^_|_$/g, "")
+		.slice(0, MAX_PART)
+		.replace(/_$/, "");
+	return part === "" ? "server" : part;
 }
 
 /** The longest server part of a tool's name. */
@@ -115,7 +120,7 @@ function shortHash(text: string): string {
 const MAX_SUMMARY_CHARS = 250;
 
 /** `server`'s namespace: `mcp__<server>`, its name and one-line summary, and its instructions. */
-function namespaceOf({ held, use, part }: Server): Namespace {
+function namespaceOf({ held, use, part }: Server): ToolNamespace {
 	const instructions = use.instructions.value;
 	const summary = [...mcpServerSummary(undefined, instructions)];
 	const line =
@@ -143,19 +148,22 @@ function isObject(value: unknown): value is Record<string, unknown> {
  * schema, its call through the server's thing (checked again at the call), its answer the server's result.
  */
 function mcpTool(
-	{ held }: Server,
+	{ held, use }: Server,
 	tool: McpTool,
 	name: string,
-	namespace: Namespace,
+	namespace: ToolNamespace,
 	schema: Record<string, unknown>,
 ): HarnessTool {
 	const server = held.ref.name.value;
+	const output = use.outputSchemas.value[tool.name];
 	return {
 		name,
 		namespace,
+		thing: held.thing,
 		description: tool.description.trim() || tool.title.trim() || `The MCP tool ${tool.name} of ${server}.`,
 		parameters: normalizeMcpInputSchema(schema),
-		structuredOutputSchema: createMcpResultSchema(undefined),
+		// The tool's own output schema types its `structuredContent` for scripts (a server's JSON: an object, or none).
+		structuredOutputSchema: createMcpResultSchema(isObject(output) ? output : undefined),
 		execute: async (args, _api, context) => {
 			// Loading (a link down a moment, a reload) says nothing about access: the call waits until it settles; in every
 			// other state but live the grant is only its last value: refused.

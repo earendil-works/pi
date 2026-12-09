@@ -86,6 +86,7 @@ export {
 	type TaskId,
 	type TaskRuntime,
 	type ToolExecutionApi,
+	type ToolNamespace,
 	ToolTask,
 	type Tx,
 	type Wake,

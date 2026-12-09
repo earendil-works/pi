@@ -73,6 +73,8 @@ export const McpConnection = mcpPlugin.local("connection", {
 		status: McpStatus,
 		tools: arr(McpTool),
 		inputSchemas: map(unknown()),
+		/** The listed tools' output JSON Schemas by tool name, of those that declare one. */
+		outputSchemas: map(unknown()),
 		/** What the server says of itself and how to use its tools (`initialize`'s `instructions`; `""`: none). */
 		instructions: str(),
 		/** Starts the connection over now. */
@@ -103,6 +105,11 @@ export function serveConnection(host: FacetHost<P4Principal>): void {
 				value.map(({ name, title, description }) => ({ name, title, description })),
 			),
 			instructions: self.derive([instructions], ([value]) => value),
+			outputSchemas: self.derive([tools], ([value]) =>
+				Object.fromEntries(
+					value.flatMap(({ name, outputSchema }) => (outputSchema === undefined ? [] : [[name, outputSchema]])),
+				),
+			),
 			inputSchemas: self.derive([tools], ([value]) =>
 				Object.fromEntries(value.map(({ name, inputSchema }) => [name, inputSchema])),
 			),
@@ -163,8 +170,8 @@ const NO_OUTPUT = () => "";
 /** No refresh to wait for. */
 const NONE = () => Promise.resolve();
 
-/** A tool as listed: what Read shows (`McpTool`), and its input schema, the JSON the server sent. */
-type ListedTool = McpTool & { readonly inputSchema: JsonValue };
+/** A tool as listed: what Read shows (`McpTool`), and its input and output schemas (if any), the JSON the server sent. */
+type ListedTool = McpTool & { readonly inputSchema: JsonValue; readonly outputSchema?: JsonValue };
 
 /** What the attempts are made of: their server, the Secrets its sign-in is in, its state, and This device's home. */
 type Parts = {
@@ -501,6 +508,7 @@ function toolOf(tool: {
 	readonly title?: string;
 	readonly description?: string;
 	readonly inputSchema: Record<string, unknown>;
+	readonly outputSchema?: Record<string, unknown>;
 }): ListedTool {
 	return {
 		name: tool.name,
@@ -508,5 +516,6 @@ function toolOf(tool: {
 		description: tool.description ?? "",
 		// Parsed from the server's JSON-RPC message: JSON, typed loosely by pi-mcp.
 		inputSchema: tool.inputSchema as JsonValue,
+		...(tool.outputSchema === undefined ? {} : { outputSchema: tool.outputSchema as JsonValue }),
 	};
 }

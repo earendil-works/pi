@@ -126,6 +126,7 @@ describe("what plugin refuses", () => {
 
 	it("refuses the base's p4", () => {
 		assert.throws(() => plugin("pi"), /pi's names are the base's/, "no plugin is named pi");
+		assert.throws(() => plugin("mcp.tools"), /MCP servers' tools/, "no plugin's agent forms read as MCP tools");
 	});
 
 	it("refuses a short name that is no kebab case: `.`, `/`, `@`, `_`, `--`, a leading or trailing `-`, a leading digit", () => {

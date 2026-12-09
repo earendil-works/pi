@@ -269,8 +269,8 @@ function kebab(part: string): boolean {
 }
 
 /**
- * Throws unless `name` is a plugin name (dot-separated kebab-case parts, each starting with a letter: `acme.polls`), and
- * not the base's `p4`.
+ * Throws unless `name` is a plugin name (dot-separated kebab-case parts, each starting with a letter: `acme.polls`), not
+ * the base's `p4`, and not starting with `mcp` (its agent forms would read `mcp__…`: MCP servers' tools, names.md).
  */
 function checkName(name: string): void {
 	// Declaration policy: JavaScript callers reach this check.
@@ -279,6 +279,7 @@ function checkName(name: string): void {
 			`plugin ${JSON.stringify(name)}: expected dot-separated kebab-case names starting with a letter (acme.polls, my-app)`,
 		);
 	if (name === "pi") throw new Error(`plugin "${name}": pi's names are the base's`);
+	if (name.split(".")[0] === "mcp") throw new Error(`plugin "${name}": mcp__ names are MCP servers' tools`);
 }
 
 /** Throws unless `short` is a short name: kebab case starting with a letter (no `.`, `_`, `--`, `/` or `@`). */

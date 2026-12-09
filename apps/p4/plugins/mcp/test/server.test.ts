@@ -439,6 +439,7 @@ describe("who may", () => {
 			"call",
 			"inputSchemas",
 			"instructions",
+			"outputSchemas",
 			"read",
 			"status",
 			"tools",

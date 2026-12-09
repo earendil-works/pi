@@ -2,7 +2,7 @@
 // `pi__things__workspace` (the `Workspace` contract's agent form), what lets the agents look around before they act.
 // `things` lists what lives at a place (the session by default) and comes down to it, as the agents see it, with the
 // override marks and, per row, the code-mode namespace of the tools the calling conversation's scripts can call for
-// its kind or its interface (`toolsIn`), read from the agent the call's task phase resolved: what `api()` shows for
+// it: the thing's own (an MCP server's, its tools naming it), else its kind's or its interface's (`toolsIn`), read from the agent the call's task phase resolved: what `api()` shows for
 // that same agent (a selection changed while a script runs can reach this call before the script's own lookups);
 // `workspaces` the places they have a role in, each with that role and its path, and the ancestors of those places
 // where they have none, inert (named, nothing else); `open` shows a thing to the person who started the turn
@@ -66,7 +66,7 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import { kindWord, noPlace, WORKSPACE_FROM } from "./agent-make.ts";
 import { NO_KIND, sessionWorkspace } from "./contract.ts";
-import { answered, defineTool } from "./contract.worker.ts";
+import { answered, type CodeModeTool, defineTool } from "./contract.worker.ts";
 import { unlessNotGiven } from "./get-thing.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { type LocateAnswer, NOT_ASKED } from "./locate.ts";
@@ -270,17 +270,25 @@ function workspaces() {
 
 /**
  * The code-mode namespaces in which `agent`'s scripts can call a tool (those `api()` shows tools of for that agent):
- * each callable tool's extension's namespace.
+ * each callable tool's namespace, and of those of a thing's own (its tools name it: an MCP server's), each by thing.
  */
-export function toolNamespaces(agent: Agent): ReadonlySet<string> {
+export function toolNamespaces(agent: Agent): ToolNamespaces {
 	const of = namespacesOf(agent.extensions);
 	const names = new Set<string>();
+	const things = new Map<ThingId, string>();
 	for (const tool of agent.callable) {
 		const namespace = of.get(tool.name);
-		if (namespace !== undefined) names.add(namespace.name);
+		if (namespace === undefined) continue;
+		names.add(namespace.name);
+		// The harness installs the parts' tools as given: one naming its thing is a code-mode tool (`CodeModeTool`).
+		const thing = (tool as CodeModeTool).thing;
+		if (thing !== undefined) things.set(thing, namespace.name);
 	}
-	return names;
+	return { names, things };
 }
+
+/** The namespaces scripts can call tools in, and those of things' own by thing (see `toolNamespaces`). */
+export type ToolNamespaces = { readonly names: ReadonlySet<string>; readonly things: ReadonlyMap<ThingId, string> };
 
 /**
  * The rows of `things` at `at` of the kind or interface `kind` names (`undefined`: any), each with the namespace among
@@ -289,7 +297,7 @@ export function toolNamespaces(agent: Agent): ReadonlySet<string> {
 async function thingsAt(
 	at: WorkspaceId,
 	kind: string | undefined,
-	namespaces: ReadonlySet<string>,
+	namespaces: ToolNamespaces,
 	ctx: Ctx<P4Principal>,
 ): Promise<ThingRow[]> {
 	const view = await ctx.get(ThingKindsView, {});
@@ -324,15 +332,17 @@ function movedMeanwhile(at: WorkspaceId): Error {
 }
 
 /**
- * The namespace among `namespaces` of the tools callable for `row`'s kind or interface: its kind's agent form, else the
- * agent form of the interface it implements; `undefined` when neither has tools.
+ * The namespace among `namespaces` of the tools callable for `row`: the thing's own (its tools name it), else its kind's
+ * agent form, else the agent form of the interface it implements; `undefined` when none has tools.
  */
-export function toolsIn(row: ThingListRow, namespaces: ReadonlySet<string>): string | undefined {
+export function toolsIn(row: ThingListRow, namespaces: ToolNamespaces): string | undefined {
+	const thing = namespaces.things.get(row.thing);
+	if (thing !== undefined) return thing;
 	const own = agentKind(row.kind);
-	if (namespaces.has(own)) return own;
+	if (namespaces.names.has(own)) return own;
 	if (row.implements === "") return undefined;
 	const shared = agentKind(row.implements);
-	return namespaces.has(shared) ? shared : undefined;
+	return namespaces.names.has(shared) ? shared : undefined;
 }
 
 /** What `marked` reads of a things list's rows besides their order. */

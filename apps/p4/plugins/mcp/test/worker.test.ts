@@ -146,4 +146,18 @@ describe("an MCP server's tools in code mode", () => {
 		)) as { api: string };
 		assert.match(answer.api, /\/\/ mcp__Local\n/, "its namespace");
 	});
+
+	it("names each server's namespace in its row of the things list", async () => {
+		const answer = (await eventually(
+			() =>
+				script(
+					`return { rows: (await tools.pi__things__workspace__things({})).map((row) => [row.name, row.toolsIn ?? null]) };`,
+				),
+			(value) => JSON.stringify(value).includes('"mcp__Local"'),
+		)) as { rows: [string, string | null][] };
+		assert.deepEqual(
+			answer.rows.filter(([name]) => name === "Local"),
+			[["Local", "mcp__Local"]],
+		);
+	});
 });

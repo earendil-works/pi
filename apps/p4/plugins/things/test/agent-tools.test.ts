@@ -163,8 +163,11 @@ describe("things' rows", () => {
 		});
 	});
 
-	it("name the namespace of the tools callable for each: the kind's, else its interface's, else none", () => {
-		const namespaces = new Set(["pi__notes__notes", "pi__providers__model_provider", "pi__things__workspace"]);
+	it("name the namespace of the tools callable for each: the thing's own, else the kind's, else its interface's, else none", () => {
+		const namespaces = {
+			names: new Set(["pi__notes__notes", "pi__providers__model_provider", "pi__things__workspace", "mcp__github"]),
+			things: new Map([[thing("github"), "mcp__github"]]),
+		};
 		const implementing = (name: string, kind: string, implemented: string) => ({
 			...row(name, kind, "pi"),
 			implements: implemented as KindName,
@@ -174,6 +177,7 @@ describe("things' rows", () => {
 			implementing("anthropic", "pi.providers.anthropic", "pi.providers.model-provider"),
 			implementing("device", "pi.environments.this-device", "pi.environments.machine"),
 			row("agent", "pi.sessions.agent", null),
+			row("github", "pi.mcp.server", null),
 		];
 		assert.deepEqual(
 			marked(rows, id("s1"), { ...facts, toolsIn: (r) => toolsIn(r, namespaces) }).map((r) => [r.thing, r.toolsIn]),
@@ -182,6 +186,7 @@ describe("things' rows", () => {
 				["anthropic", "pi__providers__model_provider"],
 				["device", undefined],
 				["agent", undefined],
+				["github", "mcp__github"],
 			],
 		);
 		// No `toolsIn` field at all on a row without tools (absent, never `undefined` in the JSON).
@@ -192,7 +197,13 @@ describe("things' rows", () => {
 describe("what the agents' conversation can call", () => {
 	/** A tool named `name` as an agent resolves it (only its name is read). */
 	const tool = (name: string) => ({ name }) as never;
-	it("is each namespace with a callable tool; a namespace whose tools nobody may call is none", () => {
+	/** An MCP server's tool, in its own namespace, naming its thing. */
+	const github = {
+		name: "mcp__github__list",
+		namespace: { name: "mcp__github", description: "" },
+		thing: "t-github",
+	} as never;
+	it("is each namespace with a callable tool, a thing's own by thing; a namespace whose tools nobody may call is none", () => {
 		const agent = {
 			extensions: [
 				{
@@ -206,10 +217,13 @@ describe("what the agents' conversation can call", () => {
 					tools: [tool("hidden")],
 				},
 				{ name: "plain", tools: [tool("bash")] },
+				{ name: "mcp", tools: [github] },
 			],
-			callable: [tool("pi__notes__notes__add"), tool("bash")],
+			callable: [tool("pi__notes__notes__add"), tool("bash"), github],
 		} as unknown as Agent;
-		assert.deepEqual([...toolNamespaces(agent)], ["pi__notes__notes"]);
+		const { names, things } = toolNamespaces(agent);
+		assert.deepEqual([...names], ["pi__notes__notes", "mcp__github"]);
+		assert.deepEqual([...things], [["t-github", "mcp__github"]]);
 	});
 
 	it("names the make tools the model may use: offered directly, or script-callable with code mode; none until live", () => {
