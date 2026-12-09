@@ -14,7 +14,7 @@
 //   Connecting     the channel is asked for the Pi's origin
 //   WaitingForPi   no Pi answered, or the Pi could not be reached: asked again after a second
 //   Opening        the Pi's `/_p4/signed-in` loads, a document of the Pi's origin the sign-in's scripts run in
-//   Checking       a script there checks the sign-in the web view keeps (`localStorage["p4.sign-in"]`)
+//   Checking       a script there checks the sign-in the web view keeps (`localStorage["pi.sign-in"]`)
 //   Redeeming      none kept, or refused: a script there redeems an owner link the channel gave, and keeps the sign-in
 //   SignedOut      the page said it holds no sign-in (`signedOut`): covered, with Sign in
 //   Measuring      signed in, waiting for the window's first safe areas before the route loads

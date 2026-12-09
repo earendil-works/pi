@@ -1,0 +1,406 @@
+#!/usr/bin/perl
+# Runs the scheme's tests (`xcodebuild test -scheme Pi -derivedDataPath build/dd`, with the arguments given, e.g.
+# `-only-testing:PiUITests/PiUITests/<test>`) so that a run never outlives its caller and one run at a time holds the
+# UI tests' p4 (/tmp/p4-mac-ui), the screen and macOS's automation mode.
+#
+#   scripts/ui-tests [xcodebuild arguments…]
+#
+# Why: XCUITest's runner and the app under test are launched by launchd, not by xcodebuild, so a caller that goes away
+# (an agent's aborted command, a closed terminal, a kill) leaves xcodebuild, the runner, the app and the p4 running, and
+# the Mac's automation mode held ("UI Automation running" with no tests to see). So the run is watched by a supervisor
+# in a session of its own, which outlives a kill of the caller's process group. It ends the run when:
+#   - the caller goes away: this script's parent, or this script (killed, its group killed);
+#   - this script is interrupted or terminated;
+#   - it runs longer than LIMIT seconds.
+# Ending it: xcodebuild's process group gets SIGINT first (xcodebuild then cancels the test session itself) and SIGKILL
+# after GRACE seconds. After every run, also one xcodebuild ended by itself (a crash), the runner, the app under test
+# and the package tests' xctest still running from this checkout's build/dd are stopped, and the UI tests' p4 too when
+# the scheme's post-action did not run.
+#
+# A run that failed because testmanagerd (XCTest's per-user daemon) no longer answers, as a run ended mid-test can leave
+# it ("Timed out … while initiating control session with daemon", "The test runner hung before establishing
+# connection"), kills it when no other test process runs; launchd starts a fresh one for the next run (`launchctl
+# kickstart` is refused under SIP). Otherwise, or when automation mode asks for a password, it says what to do.
+#
+# The lock, LOCK, is a file the supervisor holds with flock(2), which ends with its holder. It records the holder: its
+# pid, its build/dd and its xcodebuild's process group, cleared once the run cleaned up after itself. A record found
+# by the next holder names a run that ended without cleaning up (its supervisor killed): its xcodebuild and leftovers
+# are stopped first. scripts/test-ui-tests-interrupts.sh checks all this with stand-ins; Xcode's ⌘U does not take the
+# lock.
+#
+# Exit status: xcodebuild's; 1 when refused (another run holds the lock); 124 past LIMIT; 129 when the caller went
+# away; 130 or 143 when interrupted or terminated; 137 when the supervisor was killed.
+use strict;
+use warnings;
+use Cwd qw(abs_path);
+use Fcntl qw(:flock O_CREAT O_RDWR SEEK_SET);
+use File::Basename qw(dirname);
+use POSIX qw(setsid sigprocmask SIG_BLOCK SIG_UNBLOCK SIGUSR1 WNOHANG);
+
+my $LIMIT = 1800;
+my $GRACE = 60;
+my $LOCK = "/tmp/p4-mac-ui.lock";
+my $XCODEBUILD = "xcodebuild";
+my $TESTMANAGERD = "/usr/libexec/testmanagerd";
+# The processes of a test run that may be using testmanagerd, by their command line.
+my $CLIENTS = qr{(^|/)(xcodebuild|xctest)(\s|$)|-Runner(\s|$)};
+# The UI tests' p4 data directory, which the app under test is launched with (scripts/ui-test-pi.sh, PiUITests.swift).
+my $DATA = "/tmp/p4-mac-ui";
+# What xcodebuild prints when testmanagerd does not answer.
+my @WEDGED = (
+	'while initiating control session with daemon',
+	'The test runner hung before establishing connection',
+	'Timed out while enabling automation mode',
+);
+
+my $scripts = dirname(abs_path($0));
+my $app = dirname($scripts);
+my $dd = "$app/build/dd";
+my $front = $$;
+my $caller = getppid();
+
+# SIGUSR1 blocked until the supervisor's handler is in place: its default action would kill it.
+my $usr1 = POSIX::SigSet->new(SIGUSR1);
+sigprocmask(SIG_BLOCK, $usr1) or fail("sigprocmask: $!");
+my $supervisor = fork() // fail("fork: $!");
+exit(supervise($usr1)) if $supervisor == 0;
+sigprocmask(SIG_UNBLOCK, $usr1) or fail("sigprocmask: $!");
+# Interrupted or terminated: the supervisor ends the run, and this script waits for it to have done so. The caller gone
+# (this script's parent changed) is told with SIGUSR1: the supervisor, this script's child, sees only this script go.
+$SIG{INT} = sub { kill 'INT', $supervisor };
+$SIG{$_} = sub { kill 'TERM', $supervisor } for qw(TERM HUP);
+my $told = 0;
+while (1) {
+	my $done = waitpid($supervisor, WNOHANG);
+	exit(status($?)) if $done == $supervisor;
+	fail("waitpid: $!") if $done < 0 && !$!{EINTR};
+	if (!$told && getppid() != $caller) {
+		kill 'USR1', $supervisor;
+		$told = 1;
+	}
+	select(undef, undef, undef, 0.5);
+}
+
+# The supervisor's life: the lock, the run, the lock released; its exit status.
+sub supervise {
+	my ($usr1) = @_;
+	# A session of its own: no kill of the caller's group or terminal reaches it. Its messages may go to a reader that is
+	# gone by then; a failed write must not end it before its cleanup.
+	setsid() // fail("setsid: $!");
+	$SIG{PIPE} = 'IGNORE';
+	$SIG{HUP} = 'IGNORE';
+	my %why;
+	$SIG{INT} = sub { $why{signal} //= 'INT' };
+	$SIG{TERM} = sub { $why{signal} //= 'TERM' };
+	$SIG{USR1} = sub { $why{gone} = 1 };
+	sigprocmask(SIG_UNBLOCK, $usr1) or fail("sigprocmask: $!");
+	my $lock = take_lock() // return 1;
+	my $status;
+	if (my $reason = reason(\%why, time + $LIMIT)) {
+		note("not starting the run: $reason->[0]");
+		$status = $reason->[1];
+	} else {
+		$status = run($lock, \%why);
+	}
+	clear_owner($lock);
+	close($lock);
+	return $status;
+}
+
+# Why the run is to end now, with the exit status that says so; undefined while it may go on.
+sub reason {
+	my ($why, $until) = @_;
+	return ["it was sent SIG$why->{signal}", $why->{signal} eq 'INT' ? 130 : 143] if defined $why->{signal};
+	return ['its caller went away', 129] if $why->{gone} || getppid() != $front;
+	return ["it ran longer than $LIMIT s", 124] if time >= $until;
+	return undef;
+}
+
+# xcodebuild in a process group of its own, its output relayed, watched until it ends or is ended; then what it left
+# running is stopped; its status, or the one saying why it was ended.
+sub run {
+	my ($lock, $why) = @_;
+	pipe(my $out, my $in) or fail("pipe: $!");
+	pipe(my $signs, my $signed) or fail("pipe: $!");
+	my $pid = fork() // fail("fork: $!");
+	if ($pid == 0) {
+		setpgrp(0, 0);
+		# The supervisor's dispositions are its own: xcodebuild, its actions and the p4 they start get the defaults.
+		$SIG{$_} = 'DEFAULT' for qw(PIPE HUP INT TERM USR1);
+		open(STDIN, '<', '/dev/null') && open(STDOUT, '>&', $in) && open(STDERR, '>&', $in) or fail("output: $!");
+		exec { $XCODEBUILD } $XCODEBUILD, 'test', '-project', "$app/Pi.xcodeproj", '-scheme', 'Pi', '-derivedDataPath',
+			$dd, @ARGV or fail("$XCODEBUILD: $!");
+	}
+	# Also here: the group must exist before a signal names it, whichever process runs first.
+	setpgrp($pid, $pid);
+	write_owner($lock, $pid);
+	close($in);
+	my $relay = relay($out, $signed, $lock);
+	close($out);
+	close($signed);
+	my %relayed = (open => 1);
+	my $until = time + $LIMIT;
+	my ($status, $ended);
+	while (1) {
+		if (waitpid($pid, WNOHANG) == $pid) {
+			$status = status($?);
+			last;
+		}
+		if (my $reason = reason($why, $until)) {
+			note("ending the run: $reason->[0]");
+			end_group($pid);
+			($status, $ended) = ($reason->[1], 1);
+			last;
+		}
+		read_signs($signs, 1, \%relayed);
+	}
+	end_relay($relay, $signs, \%relayed);
+	my $left = stop_leftovers($dd);
+	if ($ended || $left) {
+		# Its output not to the caller's, which may stall: its status says whether it stopped.
+		system('/bin/sh', '-c', '"$0" stop >/dev/null 2>&1', "$scripts/ui-test-pi.sh") == 0
+			or note("the UI tests' p4 did not stop");
+	}
+	recover($relayed{sign}) if $status != 0 && defined $relayed{sign};
+	return $status;
+}
+
+# Ends xcodebuild's group `$pid`: SIGINT, then SIGKILL after GRACE seconds.
+sub end_group {
+	my ($pid) = @_;
+	kill 'INT', -$pid;
+	my $until = time + $GRACE;
+	my $ended;
+	select(undef, undef, undef, 0.2) until ($ended = waitpid($pid, WNOHANG) == $pid) || time >= $until;
+	note("xcodebuild did not end within $GRACE s of SIGINT: killed it") unless $ended;
+	kill 'KILL', -$pid;
+	waitpid($pid, 0) unless $ended;
+}
+
+# A process that copies xcodebuild's output `$out` to this script's output and writes each sign of a wedged
+# testmanagerd it sees to `$signed`, so the supervisor's watch never waits on a reader (one that stopped reading blocks
+# only the relay). It ends at the output's end, or when the supervisor is gone. Its pid.
+sub relay {
+	my ($out, $signed, $lock) = @_;
+	my $pid = fork() // fail("fork: $!");
+	return $pid if $pid;
+	# The lock is the supervisor's alone: a relay left holding it would hold it after the supervisor ended.
+	close($lock);
+	$SIG{PIPE} = 'IGNORE';
+	my ($tail, $writing) = ('', 1);
+	while (getppid() != 1) {
+		my $ready = '';
+		vec($ready, fileno($out), 1) = 1;
+		next unless select($ready, undef, undef, 1) > 0;
+		my $read = sysread($out, my $chunk, 65536);
+		next if !defined $read && ($!{EINTR} || $!{EAGAIN});
+		last unless $read;
+		# With the end of the chunk before: a sign split across two reads is seen too.
+		my $text = $tail . $chunk;
+		for my $sign (@WEDGED) {
+			syswrite($signed, "$sign\n") if index($text, $sign) >= 0;
+		}
+		$tail = substr($text, -200);
+		# A reader gone: the output is still read to its end, so xcodebuild never blocks on it.
+		$writing = write_all($chunk) if $writing;
+	}
+	POSIX::_exit(0);
+}
+
+# Writes `$text` whole to this script's output; false once that fails or a write waits 5 s (the reader gone, or one
+# that stopped reading: a relay blocked there would outlive a killed supervisor).
+sub write_all {
+	my ($text) = @_;
+	local $SIG{ALRM} = sub { };
+	while (length $text) {
+		alarm 5;
+		my $written = syswrite(STDOUT, $text);
+		alarm 0;
+		return 0 unless defined $written;
+		substr($text, 0, $written) = '';
+	}
+	return 1;
+}
+
+# Reads the signs the relay saw, waiting up to `$wait` seconds for one, into `$relayed` (its last sign).
+sub read_signs {
+	my ($signs, $wait, $relayed) = @_;
+	if (!$relayed->{open}) {
+		select(undef, undef, undef, $wait);
+		return;
+	}
+	my $ready = '';
+	vec($ready, fileno($signs), 1) = 1;
+	return unless select($ready, undef, undef, $wait) > 0;
+	my $read = sysread($signs, my $text, 4096);
+	return if !defined $read && $!{EINTR};
+	if (!$read) {
+		$relayed->{open} = 0;
+		return;
+	}
+	my @lines = grep { length } split /\n/, $text;
+	$relayed->{sign} = $lines[-1] if @lines;
+}
+
+# Lets the relay copy what is left of the output, for 2 s at most (the p4 the run started may hold the output open),
+# then ends it; the last signs it saw are read.
+sub end_relay {
+	my ($relay, $signs, $relayed) = @_;
+	my $until = time + 2;
+	my $ended;
+	read_signs($signs, 0.2, $relayed) until ($ended = waitpid($relay, WNOHANG) == $relay) || time >= $until;
+	if (!$ended) {
+		kill 'KILL', $relay;
+		waitpid($relay, 0);
+	}
+	read_signs($signs, 0, $relayed) while $relayed->{open};
+}
+
+# After a run that failed on testmanagerd (`$sign`, what xcodebuild said): kills it when no other test process runs,
+# else says how to; automation mode that asks for a password is the owner's to change.
+sub recover {
+	my ($sign) = @_;
+	if ($sign =~ /automation mode/ && `automationmodetool 2>&1` =~ /device requires user authentication/) {
+		note("automation mode asks for a password: once, "
+			. "`sudo automationmodetool enable-automationmode-without-authentication`, then run the tests again");
+		return;
+	}
+	my @clients = map { $_->[0] } grep { $_->[2] =~ $CLIENTS } processes();
+	my @daemons = map { $_->[0] } grep { index($_->[2], $TESTMANAGERD) == 0 } processes();
+	return unless @daemons;
+	if (@clients) {
+		note("testmanagerd does not answer (\"$sign\"), and other test processes run (@clients): "
+			. "once they ended, `kill -KILL @daemons` (launchd starts a fresh one), then run the tests again");
+		return;
+	}
+	if (kill('KILL', @daemons) != @daemons) {
+		note("testmanagerd does not answer (\"$sign\"), and killing it (@daemons) failed: $!");
+		return;
+	}
+	note("testmanagerd did not answer (\"$sign\"): killed it (@daemons), launchd starts a fresh one; "
+		. "run the tests again");
+}
+
+# Stops what a run from `$products_of` (a build/dd) left running: XCUITest's runner, the app under test (launched on
+# the UI tests' p4) and the package tests' xctest, which launchd started. Never another use of that build/dd: a build's
+# tools and an app opened by hand are not matched. Whether anything was left.
+sub stop_leftovers {
+	my ($products_of) = @_;
+	my @left = leftovers($products_of);
+	return 0 unless @left;
+	kill 'TERM', @left;
+	my $until = time + 5;
+	select(undef, undef, undef, 0.2) while leftovers($products_of) && time < $until;
+	kill 'KILL', leftovers($products_of);
+	return 1;
+}
+
+# The pids of what a run from `$products_of` may leave running, by the executable its command line starts with.
+sub leftovers {
+	my ($products_of) = @_;
+	my $products = "$products_of/Build/Products/";
+	my $from = sub {
+		my ($command) = @_;
+		return index($command, $products) == 0
+			&& (substr($command, length $products) =~ m{^[^/]+/[^/]+-Runner\.app/}
+				|| index($command, " -PiDataDirectory $DATA") >= 0)
+			|| $command =~ m{/xctest\s} && index($command, " $products") >= 0;
+	};
+	return map { $_->[0] } grep { $from->($_->[2]) } processes();
+}
+
+# Every process but this one: its pid, its process group and its command line.
+sub processes {
+	my @found;
+	open(my $ps, '-|', 'ps', '-axo', 'pid=,pgid=,command=') or fail("ps: $!");
+	while (my $line = <$ps>) {
+		my ($pid, $group, $command) = $line =~ /^\s*(\d+)\s+(\d+)\s+(.*)$/ or next;
+		push @found, [$pid, $group, $command] if $pid != $$;
+	}
+	close($ps);
+	return @found;
+}
+
+# Takes the lock and returns it; first stops what a run that ended without cleaning up left, as its record names.
+# Undefined, saying why, while another run holds it.
+sub take_lock {
+	my $lock;
+	if (!sysopen($lock, $LOCK, O_RDWR | O_CREAT, 0600)) {
+		note("$LOCK: $!");
+		return undef;
+	}
+	if (!flock($lock, LOCK_EX | LOCK_NB)) {
+		my ($pid, $its_dd) = read_owner($lock);
+		my $holder = defined $pid ? "pid $pid, $its_dd" : 'starting';
+		note("another run holds $LOCK ($holder): one run at a time");
+		return undef;
+	}
+	my ($pid, $its_dd, $group) = read_owner($lock);
+	if (defined $its_dd) {
+		note("the run of pid $pid ($its_dd) ended without cleaning up: stopping what it left");
+		stop_stale_xcodebuild($its_dd, $group) if defined $group;
+		stop_leftovers($its_dd);
+	}
+	write_owner($lock, '');
+	return $lock;
+}
+
+# Kills the process group `$group` of a run that ended without cleaning up, if it is still that run's xcodebuild (one
+# of its processes names `$its_dd`): left running, it would stop the next run's p4 in its post-action.
+sub stop_stale_xcodebuild {
+	my ($its_dd, $group) = @_;
+	my @members = grep { $_->[1] == $group } processes();
+	kill 'KILL', -$group if grep { index($_->[2], "-derivedDataPath $its_dd") >= 0 } @members;
+}
+
+# Records the lock's holder: this supervisor's pid, its build/dd and xcodebuild's process group (`$group`, `''` before
+# it starts).
+sub write_owner {
+	my ($lock, $group) = @_;
+	my $record = "$$\n$dd\n$group\n";
+	# Written over the one before, then cut to its length: a supervisor killed in between leaves a whole record.
+	sysseek($lock, 0, SEEK_SET) or fail("$LOCK: $!");
+	syswrite($lock, $record) // fail("$LOCK: $!");
+	truncate($lock, length $record) or fail("$LOCK: $!");
+}
+
+# Clears the lock's record: the run cleaned up after itself.
+sub clear_owner {
+	my ($lock) = @_;
+	truncate($lock, 0) or fail("$LOCK: $!");
+	sysseek($lock, 0, SEEK_SET) or fail("$LOCK: $!");
+}
+
+# The record in the lock: the holder's pid, its build/dd and its xcodebuild's process group; nothing for none.
+sub read_owner {
+	my ($lock) = @_;
+	sysseek($lock, 0, SEEK_SET) or return;
+	sysread($lock, my $text, 4096) or return;
+	my ($pid, $its_dd, $group) = split /\n/, $text;
+	return unless defined $pid && $pid =~ /^\d+$/ && defined $its_dd && $its_dd ne '';
+	return ($pid, $its_dd, defined $group && $group =~ /^\d+$/ ? $group : undef);
+}
+
+# A process's wait status as a shell gives it.
+sub status {
+	my ($wait) = @_;
+	return ($wait & 127) ? 128 + ($wait & 127) : $wait >> 8;
+}
+
+# Says why this script fails and exits 1.
+sub fail {
+	my ($why) = @_;
+	note($why);
+	exit 1;
+}
+
+# Says `$text` on this script's error output, giving up after a second: a reader that stopped reading (the caller's
+# output with `2>&1`, which the relay may have filled) must not stall the supervisor. Perl's handlers are installed
+# without SA_RESTART, so the alarm ends a blocked write.
+sub note {
+	my ($text) = @_;
+	local $SIG{ALRM} = sub { };
+	alarm 1;
+	syswrite(STDERR, "ui-tests: $text\n");
+	alarm 0;
+}

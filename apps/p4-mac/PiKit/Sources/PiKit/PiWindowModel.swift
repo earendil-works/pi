@@ -41,7 +41,10 @@
 //   query and fragment: its history's current entry's, not a load's not yet committed.
 // - The bridge's scripts: the latest `hello` that ran, or can no longer fail (the bridge fell silent with it on its
 //   way, or said none), is `delivered`; a script sent since the latest `hello` that failed is `scriptFailed`
-//   (HostBridge.swift).
+//   (HostBridge.swift), unless the web view has no address then: the page's process ended, which is `crashed` alone.
+//   WebKit fails the scripts under way, and any sent until a new process starts, before WebPage reports the end
+//   (measured): taken as `scriptFailed`, a covered page's script and its fresh `hello` gave the fallback `notReady`
+//   before the crash could reload the page (CI, 2026-12-09).
 // - The page's bridge: `hello`, a `hello` in another version, `bye`, `ready` and `signedOut` (a page with no sign-in,
 //   to the capability `signIn`) are the table's events of those names.
 // - `slow`: 8 s after the window entered `loading`, while it stays there.
@@ -123,7 +126,7 @@ final class PiWindowModel {
 		page.isInspectable = true
 		bridge.page = page
 		bridge.onMessage = { [weak self] message in self?.received(message) }
-		bridge.onScript = { [weak self] outcome in self?.apply(outcome == .delivered ? .delivered : .scriptFailed) }
+		bridge.onScript = { [weak self] outcome in self?.scriptEnded(outcome) }
 		tracker.onChange = { [weak self] areas in self?.measured(areas) }
 		follower = Self.follow(page, for: self)
 	}
@@ -566,6 +569,16 @@ final class PiWindowModel {
 			break
 		@unknown default:
 			break
+		}
+	}
+
+	/// Tells the state how a bridge script ended; a failure while the web view has no address is the page's process's
+	/// end, which `crashed` tells (WebKit clears the address before it fails the scripts).
+	private func scriptEnded(_ outcome: ScriptOutcome) {
+		switch outcome {
+		case .delivered: apply(.delivered)
+		case .failed where page.url == nil: break
+		case .failed: apply(.scriptFailed)
 		}
 	}
 

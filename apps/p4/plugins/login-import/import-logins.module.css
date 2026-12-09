@@ -12,3 +12,7 @@
 .also {
 	color: var(--semantic-color-text-secondary);
 }
+
+.warning {
+	color: var(--semantic-color-text-warning);
+}

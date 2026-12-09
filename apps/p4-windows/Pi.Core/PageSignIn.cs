@@ -1,5 +1,5 @@
 // How the window signs the web view in to p4 (owner, 2026-12-04; the same in the macOS app): as a p4 browser, the web
-// view keeps one sign-in per Pi in its origin's storage (`localStorage["p4.sign-in"]`, p4's `SIGN_IN_STORAGE`), which
+// view keeps one sign-in per Pi in its origin's storage (`localStorage["pi.sign-in"]`, p4's `SIGN_IN_STORAGE`), which
 // p4's page reads as it loads; no cookie. Only a document of that origin can reach that storage, so each step runs as a
 // script in the Pi's `/_p4/signed-in` (p4's `SIGNED_IN_PATH`: without a sign-in a 401 with a text, a document of the
 // Pi's origin all the same), which the window loads covered (WindowState: `Opening`), as p4's own link page and page
@@ -36,7 +36,7 @@ public static class PageSignIn
 	public static bool Is(string uri, Uri origin) => PiOrigin.Contains(uri, origin) && PiOrigin.Path(uri) == Path;
 
 	/// <summary>Where the page keeps its sign-in (p4's <c>SIGN_IN_STORAGE</c>), as script text.</summary>
-	static readonly string Storage = Quoted("p4.sign-in");
+	static readonly string Storage = Quoted("pi.sign-in");
 
 	/// <summary>
 	/// What each of the scripts' requests sets: no cache, no redirect (a sign-in or a token goes to the Pi's origin
