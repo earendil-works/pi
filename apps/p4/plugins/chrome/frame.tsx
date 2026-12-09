@@ -3,7 +3,8 @@
 // it the top bar (the desktop's or the phone's, by the viewport), or for a whole-page view (`area: "page"`) only the
 // corner button no view can hide; on a phone an app drawing its own bar (`phoneBar: "own"`) gets none: it places the
 // chrome's `AppSwitcher` (which draws the page the frame gives it, `ShownPage`) and `ChromeMenu` (the account, `OwnBar`)
-// itself. A page no app draws gets its title row above its view (`TargetTitle`). The view keeps one place in the tree
+// itself; an app that decides on the chrome (`chrome: "app"`) gets the whole page without it until it says, with
+// `useChrome`, that the chrome shows (`ChromeChoice`). A page no app draws gets its title row above its view (`TargetTitle`). The view keeps one place in the tree
 // whatever the frame shows around it, so it keeps its state. The document stays at the window's height and the main area below the bar scrolls (frame.module.css): its
 // position is kept per history entry, and it takes the focus where the page arrives with nothing focused
 // (`entry-scroll.ts`). `/me` and an unknown path are the chrome's own; home without an app says there is nothing yet.
@@ -11,6 +12,7 @@
 
 import { EmptyState, Layout } from "@earendil-works/elanor-react";
 import {
+	ChromeChoice,
 	Components,
 	PageHolds,
 	type PageShown,
@@ -66,7 +68,12 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 	const route = useRoute();
 	const components = useRegistry(Components);
 	const main = useRef<HTMLElement>(null);
-	const whole = page.kind === "target" && page.area === "page";
+	// What an app deciding on the chrome said last: none until it says (hidden), forgotten when it goes. While the
+	// first address loads, nothing is known of what draws it: no chrome yet either, so an app keeping a reader in never
+	// shows it for a moment (a later address keeps the page drawn before it, chrome and all, until it is decided).
+	const [said, setSaid] = useState<boolean | undefined>(undefined);
+	const bare = page.kind === "loading" || (page.kind === "app" && page.app.chrome === "app" && said !== true);
+	const whole = (page.kind === "target" && page.area === "page") || bare;
 	useEntryScroll(main, next.kind === "loading" ? "loading" : whole ? "page" : "main");
 	const own = narrow && page.kind === "app" && page.app.phoneBar === "own";
 	// What an app's own bar gets: one object while the chip's state is the same, so its menu renders only for a change.
@@ -81,14 +88,16 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 			<Layout.Root className={styles.frame} data-area={whole ? "page" : "main"} data-frame={page.kind}>
 				{whole || own ? null : bar}
 				<Layout.Main className={styles.main} ref={main}>
-					<OwnBar.Provider value={own ? ownBar : undefined}>
-						{page.kind === "target" && !whole ? <TargetTitle page={page} /> : null}
-						<ViewBoundary code={[route, codeOf(page), components]} details={t("details")} title={t("stopped")}>
-							<Shown page={page} />
-						</ViewBoundary>
-					</OwnBar.Provider>
+					<ChromeChoice.Provider value={setSaid}>
+						<OwnBar.Provider value={own ? ownBar : undefined}>
+							{page.kind === "target" && !whole ? <TargetTitle page={page} /> : null}
+							<ViewBoundary code={[route, codeOf(page), components]} details={t("details")} title={t("stopped")}>
+								<Shown page={page} />
+							</ViewBoundary>
+						</OwnBar.Provider>
+					</ChromeChoice.Provider>
 				</Layout.Main>
-				{whole ? narrow ? <PhoneCorner page={page} /> : <DesktopCorner page={page} /> : null}
+				{whole && !bare ? narrow ? <PhoneCorner page={page} /> : <DesktopCorner page={page} /> : null}
 			</Layout.Root>
 		</ShownPage.Provider>
 	);

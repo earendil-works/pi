@@ -44,6 +44,12 @@ An app nobody should pick registers with `listed: false`: the switcher, the app 
 with still shows it where it is the choice already), and it is never home's first app; it draws wherever the address
 names it (the test app's `p4-test-app.unlisted`, `test/plugins/test-app/web.tsx`).
 
+An app that decides on the chrome itself (a child's game lab) registers with `chrome: "app"` and calls
+`useChrome(visible)` while it renders: the frame (`chrome/frame.tsx`, through `ChromeChoice`) keeps the chrome hidden
+until the first call, so it never flashes, then shows or hides it as the app says, live; unmounted, the app's choice is
+forgotten. While the page's first address loads, no chrome draws for anyone (what draws it isn't known yet). The lab says `useChrome(editor && !viewAsChild)`: its child gets the robot alone, its parent the chrome and
+the switcher out.
+
 An install's default home app (`DefaultApp`) that is no longer registered, its plugin removed (an owner's earlier pick
 of the removed admin app), is passed over: home draws the first listed app (`pickHomeApp`); nothing to migrate.
 

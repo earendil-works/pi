@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { TestKioskApp } from "../../../test/plugins/test-app/contract.ts";
 import { WITHOUT_APPS } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
 import {
@@ -26,7 +27,7 @@ import {
 	sentFrames,
 	sentHolds,
 } from "../../things/test/page-world.ts";
-import { at, chromePage, pathTo } from "./chrome-page.ts";
+import { at, chromePage, PAINTED, pathTo } from "./chrome-page.ts";
 import { setTitlebarArea, titlebarAreas, token } from "./titlebar-area.ts";
 
 describe("the frame", { skip: BROWSER_SKIP }, () => {
@@ -114,6 +115,66 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 					await page.browser.wait(`document.querySelector("[data-whole]") !== null`);
 					const whole = await page.browser.evaluate<{ inline: string; block: string }>(padding);
 					assert.deepEqual([whole.inline, whole.block], ["0px", "0px"]);
+				},
+				{ viewport },
+			);
+		});
+	}
+
+	// An app deciding on the chrome (`chrome: "app"`, the game lab's: hidden for a child, shown for a parent).
+	for (const [width, viewport] of [
+		["desktop", DESKTOP],
+		["phone", PHONE],
+	] as const) {
+		it(`keeps the chrome hidden around an app deciding on it until it says, then as it says (${width})`, async () => {
+			await chromePage(
+				"anna",
+				async (page, { pi, A }, writes) => {
+					const { browser } = page;
+					const chrome = `document.querySelector("[data-top-bar], [data-corner-button]") !== null`;
+					const drawn = (piece: string) =>
+						browser.wait(
+							`document.querySelector("[data-app='${TestKioskApp}']")?.dataset.tab === ${JSON.stringify(piece)}`,
+						);
+					// Every document of the page notes whether the chrome was ever in it.
+					await browser.call("Page.addScriptToEvaluateOnNewDocument", {
+						source: `window.sawChrome = false; new MutationObserver(() => {
+							if (${chrome}) window.sawChrome = true;
+						}).observe(document, { childList: true, subtree: true });`,
+					});
+					await writes.store((s, ctx) =>
+						s.setOpensWith({ workspace: A, opensWith: { kind: "app", app: TestKioskApp } }, ctx),
+					);
+					// Not said yet: the whole page is the app's, and the chrome never showed.
+					await page.open(`/w/${pi}/${A}/-/silent`);
+					await drawn("silent");
+					assert.equal(await browser.evaluate(`document.querySelector("[data-frame]").dataset.area`), "page");
+					assert.equal(await browser.evaluate(chrome), false);
+					// Said hidden at the first load: never a frame with the chrome.
+					await page.open(`/w/${pi}/${A}/-/hidden`);
+					await drawn("hidden");
+					await browser.evaluate(PAINTED);
+					assert.equal(await browser.evaluate("window.sawChrome"), false);
+					await browser.screenshot(join(SHOTS, `chrome-app-hidden-${width}.png`));
+					// Said shown: the chrome comes, live, and goes again when the app says so.
+					await browser.evaluate(
+						`navigation.navigate(location.pathname.replace("/-/hidden", "/-/shown") + location.search)`,
+					);
+					await drawn("shown");
+					await browser.wait(chrome);
+					await browser.screenshot(join(SHOTS, `chrome-app-shown-${width}.png`));
+					await browser.evaluate(
+						`navigation.navigate(location.pathname.replace("/-/shown", "/-/hidden") + location.search)`,
+					);
+					await drawn("hidden");
+					await browser.wait(`!(${chrome})`);
+					// Said shown at the first load: the chrome from the first frame the app is in.
+					await page.open(`/w/${pi}/${A}/-/shown`);
+					await drawn("shown");
+					assert.equal(await browser.evaluate(chrome), true);
+					// A page no app with the option draws keeps the chrome as always.
+					await page.open(`/w/${pi}/${A}?view=p4-test-app.wide`);
+					await browser.wait(`document.querySelector("[data-wide]") !== null && (${chrome})`);
 				},
 				{ viewport },
 			);
