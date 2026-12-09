@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 237, newest last, with who decided
+The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 238, newest last, with who decided
 and why. Later items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items
 marked RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. Items
 228 and 229 (roles, making) list the items they supersede in their own text; of those, only the newest two (225, 227)
@@ -2541,11 +2541,12 @@ builds it.
 
 ## The prompt plugin's AGENTS.md files built (ERNDL-1529, 2026-12-07)
 
-227. Its makers, `stacking`, `one`, default ticks and people-only Edit are superseded by 228. DECIDED (David,
-     2026-12-07; Mario's and Armin's input on Discord for the switches and the two global files; Mario reviews it on
-     main; built with [ERNDL-1529 Prompt: AGENTS.md](https://linear.app/earendil/issue/ERNDL-1529)): **the `AGENTS.md`
-     files at the session's location reach the agent's prompt through a thing from above with three switches.** Builds
-     14's "AGENTS.md from the location".
+227. Its makers, `stacking`, `one`, default ticks and people-only Edit are superseded by 228, its "no `CLAUDE.md`" by
+     238. DECIDED (David, 2026-12-07; Mario's and Armin's input on Discord for the switches and the two global files;
+     Mario reviews it on main; built with
+     [ERNDL-1529 Prompt: AGENTS.md](https://linear.app/earendil/issue/ERNDL-1529)): **the `AGENTS.md` files at the
+     session's location reach the agent's prompt through a thing from above with three switches.** Builds 14's
+     "AGENTS.md from the location".
      - **A thing, not always on (14):** `pi.prompt.agents-files` ("AGENTS.md files", `AgentsFilesKind`), the prompt
        plugin's (`plugins/prompt`). The plugin's `one`, fixed in Pi (Mario: hidden or overridden in nested workspaces);
        not removable: off is a switch, or the agents' Read unticked, in Pi or below.
@@ -2940,3 +2941,11 @@ builds it.
      - **The number:** measured on an idle machine about 0.4 s for the page's build and each scan; under the gates'
        load the worst seen was 50 s. Three minutes is well above that; a hang holds an apply at most two deadlines
        (the page's, then the scans behind it).
+
+## CLAUDE.md where no AGENTS.md is (ERNDL-1629, 2026-12-09)
+
+238. DECIDED (David, ERNDL-1629; amends 227's names): **a folder's file is the first of pi's five names;
+     `CLAUDE.md` where no `AGENTS.md` is.** In the global folder and in every folder of the walk alike, the first that
+     reads of `AGENTS.override.md`, `AGENTS.md`, `AGENTS.MD`, `CLAUDE.md`, `CLAUDE.MD`, as pi's
+     `loadContextFileFromDir` takes them. Why: a project with only a `CLAUDE.md` gets its instructions in p4 as in pi.
+     The loads watch every one of the names, so a `CLAUDE.md` created or edited reaches the next request.

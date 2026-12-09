@@ -1,8 +1,8 @@
 // The worker's AGENTS.md loads per location (`loads.ts`), over This device's real environments in a temporary
 // folder (a home of its own there), with a stand-in for the open harness (where each conversation works, and the
 // environment at a location): a second request reads no file; an edit is read at the first request after the watcher
-// reported it; a move warms the new folder (read before any request) and stops the old one's watcher; a subagent's own
-// folder adds a load and its leaving removes it; where the environment can't watch, every request reads; closing stops
+// reported it; a CLAUDE.md created in a folder above after the first read is read at the next request; a move warms
+// the new folder (read before any request) and stops the old one's watcher; a subagent's own folder adds a load and its leaving removes it; where the environment can't watch, every request reads; closing stops
 // every watcher and keeps no load; the server's global file is watched once for every load, an edit of it read by each
 // at its next request; a request with no environment (Work withdrawn) gets only the server's file, the
 // folder's watcher stopping, and its next request with one watches and reads again.
@@ -136,6 +136,15 @@ describe("the AGENTS.md loads", () => {
 		await request();
 		await writeFile(join(work.folder, "AGENTS.md"), "Use pnpm.");
 		await eventually(request, (text) => text?.includes("Use pnpm.") === true);
+	});
+
+	it("read a CLAUDE.md created after the first read at the next request", async () => {
+		const work = await workIn("work/webshop", "Use npm.");
+		locations = { [MAIN_CONVERSATION]: work };
+		loads.sync(locations);
+		await request();
+		await writeFile(join(folder, "work", "CLAUDE.md"), "Run the tests.");
+		await eventually(request, (text) => text.includes("Run the tests."));
 	});
 
 	it("warm the folder a move goes to and stop watching the one it leaves", async () => {

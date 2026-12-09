@@ -3902,11 +3902,12 @@ opened as a place appears (a move warms it) and closed as it goes; each watches 
 reads once, and again at the first request after its watcher reported a change or the switches changed; where the
 environment can't watch, at every request; a request with no environment at its place (Work withdrawn, the machine gone)
 gets only the server's file, the load letting the place's watchers and read go until a request has one again), in this
-order, by its switches: `serverGlobal`, the server's machine's `~/.pi/p4/AGENTS.override.md`, else `~/.pi/p4/AGENTS.md`
-(the worker reads it directly); `machineGlobal`, the same path on the hands' machine through the request's environment,
-only when the hands are another machine (on This device it is the server's file, which `serverGlobal` alone decides);
-`workingFolder`, from `/` down to the working folder, in each folder `AGENTS.override.md`, else `AGENTS.md`. The text is
-pi's own: the line "Project-specific instructions and guidelines:", then each file as `<project_instructions
+order, by its switches: `serverGlobal`, the file of the server's machine's `~/.pi/p4` (the worker reads it directly);
+`machineGlobal`, the same folder's on the hands' machine through the request's environment, only when the hands are
+another machine (on This device it is the server's file, which `serverGlobal` alone decides); `workingFolder`, from `/`
+down to the working folder, each folder's file. A folder's file is the first that reads of pi's names, in pi's order:
+`AGENTS.override.md`, `AGENTS.md`, `AGENTS.MD`, `CLAUDE.md`, `CLAUDE.MD` (a `CLAUDE.md` where no `AGENTS.md` is). The
+text is pi's own: the line "Project-specific instructions and guidelines:", then each file as `<project_instructions
 path="…">…</project_instructions>`, globals first, nearest last, no size limit; a folder reached twice is read once. The
 first section carries the heading line before its file; a place with fewer files renders the first as the one line "No
 AGENTS.md files apply here." and the rest empty, so the sections stay (a move to a folder without AGENTS.md and back

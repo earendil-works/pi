@@ -1,16 +1,16 @@
 // The AGENTS.md files kind's prompt sections, `project_context_<n>`: one per `AGENTS.md` file, in file order, as the
 // worker's loads keep them per location (`loads.ts`: watched, read once and again after a change), so an edited file
 // reaches the next request and re-sends only its own section. The nearest AGENTS.md files thing the agent holds
-// decides which files, by its switches, in this order: the server's global file (`serverGlobal`:
-// `~/.pi/p4/AGENTS.override.md` else `~/.pi/p4/AGENTS.md` on the machine the server and this worker run on, read here
-// directly); the hands' global file (`machineGlobal`: the same path through the request's environment, `~` that
-// machine's home, resolved by the environment), only when the hands are another machine (their files another
-// namespace than the server's): on This device it is the server's file, which `serverGlobal` alone decides; then from
-// `/` down to the working folder (`workingFolder`), in each folder `AGENTS.override.md` else `AGENTS.md`, through the
-// request's environment. A name that can't be read as a text file (missing, a folder, unreadable) gives way to the
-// next; a file whose text is empty gives its folder nothing; a byte-order mark is dropped; a folder reached twice on
-// one machine (the same real path: the working folder at or below `~/.pi/p4`, or linked to it) is read once, where it
-// came first. The text is pi's own `project_context`, split by file: the first section a heading line, then its file
+// decides which files, by its switches, in this order: the server's global file (`serverGlobal`: the file of
+// `~/.pi/p4` on the machine the server and this worker run on, read here directly); the hands' global file
+// (`machineGlobal`: the same folder's through the request's environment, `~` that machine's home, resolved by the
+// environment), only when the hands are another machine (their files another namespace than the server's): on This
+// device it is the server's file, which `serverGlobal` alone decides; then from `/` down to the working folder
+// (`workingFolder`), each folder's file, through the request's environment. A folder's file is the first of pi's names
+// that reads: `AGENTS.override.md`, `AGENTS.md`, `AGENTS.MD`, `CLAUDE.md`, `CLAUDE.MD` (`NAMES`). A name that can't be
+// read as a text file (missing, a folder, unreadable) gives way to the next; a file whose text is empty gives its
+// folder nothing; a byte-order mark is dropped; a folder reached twice on one machine (the same real path: the working
+// folder at or below `~/.pi/p4`, or linked to it) is read once, where it came first. The text is pi's own `project_context`, split by file: the first section a heading line, then its file
 // tagged with its path, each later one its file tagged (`tag: false`: the files' own tags), globals first, nearest
 // last, no size limit. The sections stay present: as many as the most files the worker has seen in one place
 // (`AgentsLoads.count`), a place with fewer files rendering the first as a one-line "none" and the rest empty, so a
@@ -91,8 +91,8 @@ export async function projectContextFiles(
 
 /**
  * What to watch for the files a read could take on `fs` (`server`: the global ones only; else also every folder from
- * `/` down to the working folder): each folder's `AGENTS.override.md` and `AGENTS.md`, missing ones too (creating one
- * is a change).
+ * `/` down to the working folder): each folder's file under every one of `NAMES`, missing ones too (creating one is a
+ * change).
  */
 export async function watchTargets(
 	fs: ExecutionEnv,
@@ -175,8 +175,8 @@ async function distinct(folders: readonly Folder[], context: Context): Promise<r
 	});
 }
 
-/** The names a folder's file may have, the first readable one taken. */
-const NAMES = ["AGENTS.override.md", "AGENTS.md"];
+/** The names a folder's file may have, the first readable one taken: pi's, in pi's order. */
+const NAMES = ["AGENTS.override.md", "AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"];
 
 /** `folder`'s file: the first of `NAMES` that reads as a text file, its byte-order mark dropped; none: `undefined`. */
 async function fileIn({ fs, path: folder }: Folder, context: Context): Promise<AgentsFile | undefined> {

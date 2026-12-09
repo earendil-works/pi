@@ -7,12 +7,14 @@
 // pi's format; the global file once when the hands are This device (the server's switch deciding it alone), both when
 // they are another machine (also at the same path), each by its switch; the working folder's files by theirs; no
 // environment, only the server's; a switch turned between two requests followed; a folder's AGENTS.override.md in place
-// of its AGENTS.md, the global one's too; a file edited between two requests read again; an empty file, a folder with a
-// file's name and a file that can't be read left out; an empty AGENTS.override.md silencing its folder; a byte-order
-// mark dropped; a folder reached twice (the working folder in the global folder, or linked to it) read once; a relative
-// working folder; a request stopped while reading gives no section; no file or nothing held, no section; with a
-// nearer one held below Pi's, the nearer one's switches alone. One section per file (`project_context_<n>`), as many as
-// the most files seen; none held or none found, the first says so in one line (ERNDL-1417).
+// of its AGENTS.md, the global one's too; a folder's CLAUDE.md where it has no AGENTS.md, the global one's too, and
+// never beside its AGENTS.md; every folder's CLAUDE.md watched; a file edited between two requests read again; an empty
+// file, a folder with a file's name and a file that can't be read left out; an empty AGENTS.override.md silencing its
+// folder; a byte-order mark dropped; a folder reached twice (the working folder in the global folder, or linked to it)
+// read once; a relative working folder; a request stopped while reading gives no section; no file or nothing held, no
+// section; with a nearer one held below Pi's, the nearer one's switches alone. One section per file
+// (`project_context_<n>`), as many as the most files seen; none held or none found, the first says so in one line
+// (ERNDL-1417).
 
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -38,6 +40,7 @@ import {
 import { within } from "../../../test/until.ts";
 import { type KindServer, kindServer } from "../../things/test/kind-server.ts";
 import { type AgentsFilesId, AgentsFilesKind, type AgentsFilesSwitches } from "../contract.ts";
+import { watchTargets } from "../project-context.ts";
 import promptServer from "../server.ts";
 
 /** The prompt plugin's root. */
@@ -297,6 +300,29 @@ describe("the AGENTS.md files kind's harness part", () => {
 		);
 	});
 
+	it("reads a folder's CLAUDE.md when it has no AGENTS.md", async () => {
+		await write({ "work/CLAUDE.md": "Use pnpm." });
+		assert.equal(
+			await renderedIn(await envIn("work")),
+			expected(shown("work/CLAUDE.md", "Use pnpm.")),
+			"a folder without AGENTS.md gives its CLAUDE.md",
+		);
+	});
+
+	it("reads only a folder's AGENTS.md when it also has a CLAUDE.md", async () => {
+		await write({ "work/AGENTS.md": "Use pnpm.", "work/CLAUDE.md": "Use npm." });
+		assert.equal(
+			await renderedIn(await envIn("work")),
+			expected(shown("work/AGENTS.md", "Use pnpm.")),
+			"a folder's AGENTS.md comes in place of its CLAUDE.md",
+		);
+	});
+
+	it("reads the global CLAUDE.md when there is no global AGENTS.md", async () => {
+		await write({ "home/.pi/p4/CLAUDE.md": "Answer briefly." });
+		assert.equal(await renderedIn(await envIn("work")), expected(shown("home/.pi/p4/CLAUDE.md", "Answer briefly.")));
+	});
+
 	it("reads the files again at each request: an edited file shows up in the next one", async () => {
 		await write({ "work/AGENTS.md": "Use npm." });
 		const env = await envIn("work");
@@ -383,6 +409,13 @@ describe("the AGENTS.md files kind's harness part", () => {
 			);
 		} finally {
 			process.chdir(own);
+		}
+	});
+
+	it("watches every folder's CLAUDE.md, so one created later is noticed", async () => {
+		const targets = (await watchTargets(await envIn("work"), true, context)).map(({ path }) => path);
+		for (const path of ["home/.pi/p4/CLAUDE.md", "CLAUDE.md", "work/CLAUDE.md"]) {
+			assert.ok(targets.includes(join(folder, path)), `${path} is watched`);
 		}
 	});
 

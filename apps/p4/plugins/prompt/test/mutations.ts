@@ -313,10 +313,26 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a folder's AGENTS.override.md comes in place of its AGENTS.md",
 		file: `${P}/project-context.ts`,
-		find: 'const NAMES = ["AGENTS.override.md", "AGENTS.md"];',
-		replace: 'const NAMES = ["AGENTS.md", "AGENTS.override.md"];',
+		find: 'const NAMES = ["AGENTS.override.md", "AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"];',
+		replace: 'const NAMES = ["AGENTS.md", "AGENTS.override.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"];',
 		tests: FILES,
 		fails: "a folder's AGENTS.override.md comes in place of its AGENTS.md",
+	},
+	{
+		rule: "a folder's AGENTS.md comes in place of its CLAUDE.md",
+		file: `${P}/project-context.ts`,
+		find: 'const NAMES = ["AGENTS.override.md", "AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"];',
+		replace: 'const NAMES = ["AGENTS.override.md", "CLAUDE.md", "AGENTS.md", "AGENTS.MD", "CLAUDE.MD"];',
+		tests: FILES,
+		fails: "a folder's AGENTS.md comes in place of its CLAUDE.md",
+	},
+	{
+		rule: "a folder without AGENTS.md gives its CLAUDE.md",
+		file: `${P}/project-context.ts`,
+		find: 'const NAMES = ["AGENTS.override.md", "AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"];',
+		replace: 'const NAMES = ["AGENTS.override.md", "AGENTS.md", "AGENTS.MD"];',
+		tests: FILES,
+		fails: "a folder without AGENTS.md gives its CLAUDE.md",
 	},
 	{
 		rule: "a name that isn't a file gives way to the next",
