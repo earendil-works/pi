@@ -100,6 +100,6 @@ public sealed class PageSignInTests
 		StringAssert.Contains(redeem, "if (response.status !== 200) return \"failed\";");
 		// A refused sign-in is forgotten only while it is still the one read (another window may have kept a new one).
 		StringAssert.Contains(
-			check, "if (localStorage.getItem(\"p4.sign-in\") === token) localStorage.removeItem(\"p4.sign-in\");");
+			check, "if (localStorage.getItem(\"pi.sign-in\") === token) localStorage.removeItem(\"pi.sign-in\");");
 	}
 }

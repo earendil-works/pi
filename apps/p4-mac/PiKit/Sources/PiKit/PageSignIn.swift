@@ -1,6 +1,6 @@
 // The sign-in's steps that run in a document of the Pi (owner, 2026-12-04: the app signs in itself, and reuses the kept
 // sign-in as a p4 browser does; the effects `check` and `redeem` of ERNDL-1474's "The window's states"). p4's page
-// reads its sign-in token from its origin's local storage (`p4.sign-in`; no cookie), which only a document of that
+// reads its sign-in token from its origin's local storage (`pi.sign-in`; no cookie), which only a document of that
 // origin can read and write. So the window first opens `/_p4/signed-in` (p4's own path: it answers 401 without a
 // sign-in, and its document is the origin's all the same), and each step runs as a script there, as p4's own link page
 // does (`apps/p4/plugins/sign-in/link-page.ts`): its requests carry the web view's own user agent, which names the
@@ -16,7 +16,7 @@ import Foundation
 import WebKit
 
 /// Where p4's page reads its sign-in token: the origin's local storage under this key (p4's `SIGN_IN_STORAGE`).
-let signInStorageKey = "p4.sign-in"
+let signInStorageKey = "pi.sign-in"
 
 /// p4's page that answers 200 to a valid sign-in as `Bearer`, 401 otherwise (p4's `SIGNED_IN_PATH`).
 let signedInPath = "/_p4/signed-in"

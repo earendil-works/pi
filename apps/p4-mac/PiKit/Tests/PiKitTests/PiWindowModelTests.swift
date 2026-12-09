@@ -44,7 +44,7 @@
 // covered (the window drags as any then), goes to it once it is shown, and again with a new number, also when away
 // (`nil`), to a document restored from the back-forward cache and to a new bridge in it; a bridge that stops (`bye`)
 // has it given again, its free answer counting no more. The tests name p4's path and key as p4 does (`/_p4/signed-in`,
-// `p4.sign-in`), not by the app's constants.
+// `pi.sign-in`), not by the app's constants.
 import AppKit
 import Foundation
 import SwiftUI
@@ -191,7 +191,7 @@ import WebKit
 
 	/// The sign-in the page's document reads, as p4's page does.
 	private func signIn(of model: PiWindowModel) async throws -> String? {
-		try await model.page.callJavaScript("return localStorage.getItem('p4.sign-in')") as? String
+		try await model.page.callJavaScript("return localStorage.getItem('pi.sign-in')") as? String
 	}
 
 	/// The sign-in the Pi's empty document read at its start, as p4's page head reads it.
@@ -481,7 +481,7 @@ import WebKit
 			try await ready(model)
 			_ = try await model.page.callJavaScript("history.pushState(null, '', '/w/pi?tab=2#end')")
 			// Signed out elsewhere (p4's Sign out removes the kept sign-in and reloads).
-			_ = try await model.page.callJavaScript("localStorage.removeItem('p4.sign-in')")
+			_ = try await model.page.callJavaScript("localStorage.removeItem('pi.sign-in')")
 			_ = model.page.reload()
 			try await until("signed out") { model.state == .signedOut(origin: pi.origin) }
 			#expect(!model.state.isLoading, "the cover offers Sign in, no indicator")
@@ -2098,7 +2098,7 @@ import WebKit
 			let links = pi.counts.links
 			model.signIn()
 			try await until("the group's sign-in asked about, held") { pi.checks.contains(elsewhere) }
-			_ = try await model.page.callJavaScript("localStorage.setItem('p4.sign-in', 'stranger')")
+			_ = try await model.page.callJavaScript("localStorage.setItem('pi.sign-in', 'stranger')")
 			pi.holdChecks(of: nil)
 			try await until("signed in with it, the root loaded") {
 				model.state.page?.document == true && !model.page.isLoading && model.page.url?.path() == "/"

@@ -579,7 +579,7 @@ public sealed class WindowTests
 		Assert.AreEqual($"\"{Route}\"", held.Evaluate(Address));
 		Assert.AreEqual(signIns + 1, int.Parse(held.Evaluate(StandIn.SignInsLoaded), CultureInfo.InvariantCulture),
 			"Reload signed in");
-		Assert.AreEqual(signIn, held.Evaluate("localStorage.getItem('p4.sign-in')"), "with the sign-in kept");
+		Assert.AreEqual(signIn, held.Evaluate("localStorage.getItem('pi.sign-in')"), "with the sign-in kept");
 		// With the keyboard (Astra, the recovery's review round 1): Tab reaches Show anyway, Space presses it, and the
 		// page shown gets the keyboard.
 		var page = StandIn.Watch(held);
@@ -628,7 +628,7 @@ public sealed class WindowTests
 		// checks it, the stand-in refuses it, and an owner link is redeemed in its place.
 		string signIn = Page.SignIn;
 		int signIns = Page.SignIns;
-		Page.DevTools.Evaluate("localStorage.setItem('p4.sign-in', 'never-given')");
+		Page.DevTools.Evaluate("localStorage.setItem('pi.sign-in', 'never-given')");
 		// Numbered as the app's latest hello, which a new handshake gives the test.
 		long asked = Page.Handshake();
 		Page.Post($"{{ kind: 'signedOut', version: {HostBridge.Version}, sequence: {asked} }}");
@@ -645,7 +645,7 @@ public sealed class WindowTests
 		// valid; one it never gave refused and forgotten; a token of no current owner link refused.
 		var pi = new Uri("https://pi-stand-in.example");
 		Assert.AreEqual("\"valid\"", InTheSignInsDocument(again, PageSignIn.Check(pi)));
-		again.DevTools.Evaluate("localStorage.setItem('p4.sign-in', 'never-given')");
+		again.DevTools.Evaluate("localStorage.setItem('pi.sign-in', 'never-given')");
 		Assert.AreEqual("\"refused\"", InTheSignInsDocument(again, PageSignIn.Check(pi)));
 		Assert.AreEqual("null", again.SignIn, "forgotten");
 		Assert.AreEqual("\"refused\"", InTheSignInsDocument(again, PageSignIn.Redeem(pi, "no-link")));
@@ -675,7 +675,7 @@ public sealed class WindowTests
 		}
 		// In any other document of the Pi (the root here) they fail before any request, the storage as it was (Astra,
 		// sign-in review round 3: the guard's place was not pinned).
-		again.DevTools.Evaluate("localStorage.setItem('p4.sign-in', 'kept'); window.piFetches = 0; " +
+		again.DevTools.Evaluate("localStorage.setItem('pi.sign-in', 'kept'); window.piFetches = 0; " +
 			"const realFetch = window.fetch; " +
 			"window.fetch = (...args) => { window.piFetches++; return realFetch(...args); }");
 		Assert.AreEqual("\"failed\"", again.DevTools.Evaluate(PageSignIn.Check(pi)));
@@ -771,8 +771,8 @@ public sealed class WindowTests
 	{
 		string status = devTools.Evaluate(
 			"fetch('/_p4/sign-out', { method: 'POST', headers: { authorization: 'Bearer ' + " +
-			"localStorage.getItem('p4.sign-in') } }).then((response) => { if (response.status === 204) { " +
-			$"localStorage.removeItem('p4.sign-in'); setTimeout(() => {move}, 0); }} return response.status; }})");
+			"localStorage.getItem('pi.sign-in') } }).then((response) => { if (response.status === 204) { " +
+			$"localStorage.removeItem('pi.sign-in'); setTimeout(() => {move}, 0); }} return response.status; }})");
 		Assert.AreEqual("204", status, "signed out");
 	}
 
