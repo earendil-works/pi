@@ -124,8 +124,9 @@ describe("an apply after an edit of p4's own code", () => {
 			await edit(t, "src/bin.ts");
 			await edit(t, "src/server.ts");
 			assert.deepEqual((await apply(server)).restartNeeded, [file("src/bin.ts"), file("src/server.ts")]);
-			// The page's base was built at that apply, from the files as they were then: an edit after it is a change.
-			await edit(t, "src/web/page.tsx");
+			// The page's base was built at that apply, from the files as they were then: an edit of its code after it is a
+			// change (a comment alone would not be, nor a statement esbuild drops: its code is the base's).
+			await edit(t, "src/web/page.tsx", '\nconsole.debug("edited");\n');
 			assert.deepEqual((await apply(server)).restartNeeded, [
 				file("src/bin.ts"),
 				file("src/server.ts"),

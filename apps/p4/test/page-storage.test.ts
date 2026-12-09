@@ -91,8 +91,10 @@ async function page(
 			getElementById: () => ({}),
 			documentElement: { hasAttribute: (name: string) => name === "head-signed-out" && head === "signedOut" },
 		},
-		// A browser with the Navigation API (the page's entry checks for it).
+		// A browser with the Navigation API (the page's entry checks for it), and no service workers (the page
+		// registers its own where they exist: nothing for its sign-out to read).
 		window: { navigation: {} },
+		navigator: {},
 		fetch: () => reply.promise,
 		location: { reload: () => void loads.again++ },
 		localStorage: {

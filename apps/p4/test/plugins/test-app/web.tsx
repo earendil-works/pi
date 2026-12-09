@@ -5,7 +5,8 @@
 // opens with (its `making`, `server.ts`) and which shows only targets with a workspace of that kind on their path
 // (elsewhere `AppCannotShow`), the app `p4-test-app.kiosk` (not listed; it decides on the chrome: hidden at its piece `hidden`,
 // shown at `shown`, never said at `silent`), and
-// the app `p4-test-app.nested`, which `p4-test-app.nested` workspaces open with (its Settings piece `settings`), each
+// the app `p4-test-app.nested`, which `p4-test-app.nested` workspaces open with (its Settings piece `settings`, drawing
+// the focus's Settings face), each
 // printing its `AppProps` and hosting the all-workspace view `p4-test-app.items` (a nested pane layout of two panes)
 // for a workspace focus: the app's tab, then the items' focused pane, in one address; each with an opening probe
 // (`openTarget` of an id typed in, naming no choice or the view `p4-test-app.wide`, and `useOpenWorkspace`). The
@@ -34,6 +35,7 @@ import {
 	paneTree,
 	parsePaneTree,
 	type RouteShape,
+	Settings,
 	startPaneDrag,
 	type Target,
 	TopBarSlot,
@@ -161,7 +163,16 @@ function UnlistedApp(props: AppProps<string | undefined>) {
 
 /** The nested app. */
 function NestedApp(props: AppProps<string | undefined>) {
-	return <AppProbe {...props} app={TestNestedApp} />;
+	const probe = <AppProbe {...props} app={TestNestedApp} />;
+	const { focus } = props;
+	// Its Settings piece draws the focus's Settings face, as an app declaring one does.
+	if (props.route.value !== "settings" || (focus?.kind !== "workspace" && focus?.kind !== "thing")) return probe;
+	return (
+		<>
+			{probe}
+			<Settings target={focus} />
+		</>
+	);
 }
 
 /** The kiosk app: the chrome shown at its piece `shown`, hidden at `hidden`, never said at `silent` (or none). */

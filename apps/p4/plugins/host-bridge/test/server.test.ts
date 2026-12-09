@@ -125,9 +125,18 @@ describe("the signed-out page's script in an app", { skip: BROWSER_SKIP }, () =>
 	});
 
 	it("does not run in a page holding a sign-in: the plugin's bridge speaks, and says no signedOut", async () => {
+		// A sign-in of the sign-in plugin's, as a page signs in (a test server's own token is none the page accepts).
 		const anna = await person(t, { name: "Anna" }, context);
+		const { token } = await t.host.root(
+			async (ctx) =>
+				(await ctx.get(SignIns, {})).issue(
+					{ person: anna.person, name: "Anna", provider: "test", subject: "anna", label: "app", kind: "browser" },
+					ctx,
+				),
+			context,
+		);
 		await browser.call("Page.addScriptToEvaluateOnNewDocument", {
-			source: `localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(t.token(anna))})`,
+			source: `localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(token)})`,
 		});
 		await browser.open(`http://127.0.0.1:${t.port}/?capabilities=signIn`);
 		await browser.wait(`window.__sent.some((m) => m.kind === "ready")`);
