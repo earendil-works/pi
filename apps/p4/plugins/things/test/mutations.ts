@@ -5362,6 +5362,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/pi-lists.test.ts`],
 		fails: "the brief link expired",
 	},
+	{
+		rule: "the add sheet sends a kind made elsewhere there, wherever it is opened (MakeElsewhere)",
+		file: `${T}/add-thing.tsx`,
+		find: " ?? registered?.get(offer.kind)?.open;",
+		replace: ";",
+		tests: ["plugins/coding/test/coding-app.test.ts"],
+		fails: "data-coding-start-composer",
+	},
 ];
 
 await mutate(MUTATIONS);

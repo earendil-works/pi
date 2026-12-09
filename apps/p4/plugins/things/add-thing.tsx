@@ -8,8 +8,8 @@
 // (`MakeProps`: the sheet's name field inside it, one Make; an override kind's form gets the thing it overrides) or,
 // for a kind without one, the name and Make; its back control returns to where it was picked (the list, "All kinds",
 // or the interface's step, its heading), or with `start` (opened on one kind's form: "+ New"'s menu, Override here)
-// closes the sheet. A kind the caller does otherwise (`instead`: the coding app's Session opens its start screen) does
-// that when picked, no make step. Done, with `opens` what was
+// closes the sheet. A kind made elsewhere (the caller's `instead`, else the `MakeElsewhere` registry's entry: the
+// coding app's Session opens its start screen) does that when picked, no make step. Done, with `opens` what was
 // made opens through the view host while the sheet is open (the page takes the sheet's entry, so Back lands where the
 // person was; a make answered after Back opens nothing), then `onAdded` gets it; without, the sheet closes and
 // `onAdded` gets it. The maker is Admin of what they made.
@@ -42,6 +42,7 @@ import type { Added } from "./contract.web.ts";
 import { useDialog } from "./dialog.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { ThingKindsView } from "./kinds-view.ts";
+import { MakeElsewhere } from "./make-elsewhere.ts";
 import makeStyles from "./make-step.module.css";
 import { useKindIcon } from "./names.ts";
 import { OffersHold } from "./offers-hold.tsx";
@@ -55,7 +56,10 @@ import { NAME_MAX } from "./workspace.ts";
 /** What the sheet starts on: one kind's make form, and the thing it overrides (Override here). */
 export type AddStart = { readonly kind: KindName; readonly overrides?: ThingId };
 
-/** Kinds whose pick does what is given (at the sheet's place) instead of their make step (the coding app's Session). */
+/**
+ * Kinds whose pick does what is given (at the sheet's place) instead of their make step, before `MakeElsewhere`'s (the
+ * coding app's own Session, opening its start screen in place).
+ */
 export type AddInstead = ReadonlyMap<KindName, (workspace: WorkspaceId) => void>;
 
 /** The add sheet of `workspace` (see the file's head). */
@@ -155,9 +159,11 @@ function Steps({
 	// The kind being made, kept as it was chosen: a `makes` that drops it meanwhile (another page made the one override
 	// thing here first) leaves the form and the make's refusal in place.
 	const [chosen, setChosen] = useState<Offer | undefined>(undefined);
-	// A pick: the kind's make step, or what the caller does instead (the page takes the sheet's entry if it navigates).
+	const registered = useRegistry(MakeElsewhere);
+	// A pick: the kind's make step, or what the caller or the kind's plugin does instead (the page takes the sheet's
+	// entry if it navigates).
 	const choose = (offer: Offer) => {
-		const elsewhere = instead?.get(offer.kind);
+		const elsewhere = instead?.get(offer.kind) ?? registered?.get(offer.kind)?.open;
 		if (elsewhere === undefined) setChosen(offer);
 		else elsewhere(workspace);
 	};

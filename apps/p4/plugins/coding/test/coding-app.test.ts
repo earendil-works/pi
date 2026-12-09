@@ -171,6 +171,27 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 
+	it("starts a session from a place's Settings face's + New here on the start screen there, as from the rail (desktop)", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			await w.page.open(pathTo([w.pi, w.p3], "/-/~settings?app=p4.coding.app"));
+			await browser.wait(`document.querySelector("[data-things-new-here]") !== null`);
+			await browser.click("[data-things-new-here]");
+			await browser.wait(`document.querySelector('[data-things-make="p4.sessions.session"]') !== null`);
+			await browser.click('[data-things-make="p4.sessions.session"]');
+			// The session kind is made elsewhere (`MakeElsewhere`): the start screen with its Where at p3, no make step.
+			await browser.wait(
+				`document.querySelector('[data-coding-start-composer] [data-coding-where="${w.p3}"]') !== null`,
+			);
+			await browser.wait(`document.querySelector("[data-things-add-thing]") === null`);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
 	it("gives a thing with no view its own Settings face, not its workspace's (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
