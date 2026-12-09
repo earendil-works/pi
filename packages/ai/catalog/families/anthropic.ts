@@ -100,22 +100,13 @@ export function applyClaudeFamilyRules(model: ChatModel, ctx: ProviderContext): 
 	if (idIncludesAny(model.id, XHIGH_AND_MAX_EFFORT)) mergeThinking(model, { xhigh: "xhigh", max: "max" });
 	if (model.id.includes("fable-5")) mergeThinking(model, { xhigh: "xhigh", max: "max" });
 	if (cannotTurnThinkingOff(model, ctx)) mergeThinking(model, { off: null });
-	// Claude Opus 4.7+, Sonnet 5, and Haiku 5.5 reject temperature on every host,
-	// including OpenAI-compatible gateways and Bedrock.
-	if (
-		idIncludesAny(model.id.toLowerCase(), TEMPERATURE_UNSUPPORTED) &&
-		(model.api === "anthropic-messages" ||
-			model.api === "openai-completions" ||
-			model.api === "bedrock-converse-stream")
-	) {
-		mergeCompat(model as Model<"anthropic-messages" | "openai-completions" | "bedrock-converse-stream">, {
-			supportsTemperature: false,
-		});
-	}
 	if (model.api !== "anthropic-messages") return;
 	const messagesModel = model as Model<"anthropic-messages">;
 	if (isClaudeLatestAlias(model.id) || idIncludesAny(model.id, ADAPTIVE_THINKING)) {
 		mergeCompat(messagesModel, { forceAdaptiveThinking: true });
+	}
+	if (idIncludesAny(model.id.toLowerCase(), TEMPERATURE_UNSUPPORTED)) {
+		mergeCompat(messagesModel, { supportsTemperature: false });
 	}
 }
 

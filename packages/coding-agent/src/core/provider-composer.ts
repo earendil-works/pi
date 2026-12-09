@@ -148,11 +148,10 @@ function getAllProviderModels(provider: Provider | undefined): readonly AnyModel
 }
 
 function mergeCompat(
-	api: Api,
 	base: Model<Api>["compat"],
 	override: Model<Api>["compat"] | ModelsJsonModelOverride["compat"],
 ): Model<Api>["compat"] {
-	if (!override) return compatForApi(api, base);
+	if (!override) return base;
 	const merged = { ...base, ...override } as NonNullable<Model<Api>["compat"]>;
 	const baseNested = base as Record<string, unknown> | undefined;
 	const overrideNested = override as Record<string, unknown>;
@@ -167,21 +166,7 @@ function mergeCompat(
 			mergedNested[key] = { ...(baseValue as object | undefined), ...(overrideValue as object | undefined) };
 		}
 	}
-	return compatForApi(api, merged);
-}
-
-// APIs that read supportsTemperature: "effort-none". openai-codex-responses never sends temperature.
-const EFFORT_NONE_TEMPERATURE_APIS = new Set<Api>(["openai-completions", "openai-responses", "azure-openai-responses"]);
-
-/**
- * models.json compat is API-agnostic, so supportsTemperature: "effort-none" can reach APIs that take
- * only a boolean. They send no OpenAI effort, so the model's default effort applies and temperature
- * is rejected: there it means false.
- */
-function compatForApi(api: Api, compat: Model<Api>["compat"]): Model<Api>["compat"] {
-	const temperature = (compat as { supportsTemperature?: boolean | "effort-none" } | undefined)?.supportsTemperature;
-	if (temperature !== "effort-none" || EFFORT_NONE_TEMPERATURE_APIS.has(api)) return compat;
-	return { ...compat, supportsTemperature: false } as Model<Api>["compat"];
+	return merged;
 }
 
 function mergeInputLimits(
@@ -247,7 +232,7 @@ function applyModelOverride(model: Model<Api>, override: ModelsJsonModelOverride
 			model.samplingParamsByThinkingLevel,
 			override.samplingParamsByThinkingLevel,
 		),
-		compat: mergeCompat(model.api, model.compat, override.compat),
+		compat: mergeCompat(model.compat, override.compat),
 	};
 }
 
@@ -288,7 +273,7 @@ function modelFromJson(
 		samplingParams: definition.samplingParams,
 		samplingParamsByThinkingLevel: definition.samplingParamsByThinkingLevel,
 		headers: undefined,
-		compat: mergeCompat(api as Api, providerConfig.compat, definition.compat),
+		compat: mergeCompat(providerConfig.compat, definition.compat),
 	};
 }
 
@@ -368,8 +353,7 @@ function applyModelsJson(
 
 	const models: AnyModel[] = baseModels.map((model) => {
 		const baseUrl = config.oauth === "radius" ? model.baseUrl : (config.baseUrl ?? model.baseUrl);
-		if (isModelType(model, "chat"))
-			return { ...model, baseUrl, compat: mergeCompat(model.api, model.compat, config.compat) };
+		if (isModelType(model, "chat")) return { ...model, baseUrl, compat: mergeCompat(model.compat, config.compat) };
 		// Classifier APIs read their own compat fields, such as how a System One service takes images.
 		if (isModelType(model, "classifier") && config.compat) {
 			return { ...model, baseUrl, compat: { ...model.compat, ...config.compat } };

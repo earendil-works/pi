@@ -84,7 +84,6 @@ import {
 	parseOpenAIReasoningDetail,
 } from "./openai-completions-reasoning.ts";
 import { clampOpenAIPromptCacheKey } from "./openai-prompt-cache.ts";
-import { sendsTemperature } from "./openai-temperature.ts";
 import {
 	buildBaseOptions,
 	clampThinkingBudgetToAnswerRoom,
@@ -773,6 +772,10 @@ function buildParams(
 		}
 	}
 
+	if (options?.temperature !== undefined) {
+		params.temperature = options.temperature;
+	}
+
 	if (transcriptTools.requestTools.length > 0) {
 		params.tools = convertTools(transcriptTools.requestTools, compat);
 		if (compat.zaiToolStream) {
@@ -889,19 +892,6 @@ function buildParams(
 		if (typeof offValue === "string") {
 			(params as any).reasoning_effort = offValue;
 		}
-	}
-
-	// After reasoning: the effort decides whether GPT-5.1+ and GPT-6 accept temperature. OpenRouter
-	// sends it as reasoning.effort, the other formats as reasoning_effort.
-	const sentReasoning = params as { reasoning_effort?: string | null; reasoning?: { effort?: string } };
-	if (
-		options?.temperature !== undefined &&
-		sendsTemperature(
-			compat.supportsTemperature,
-			sentReasoning.reasoning_effort ?? sentReasoning.reasoning?.effort ?? undefined,
-		)
-	) {
-		params.temperature = options.temperature;
 	}
 
 	// Cap reasoning with a top-level budget field. Independent of thinkingFormat: the
@@ -1642,7 +1632,6 @@ function detectCompat(model: Model<"openai-completions">): ResolvedOpenAIComplet
 			isNvidia ||
 			isAntLing
 		),
-		supportsTemperature: true,
 	};
 }
 
@@ -1692,7 +1681,6 @@ function getCompat(model: Model<"openai-completions">): ResolvedOpenAICompletion
 		sendSessionAffinityHeaders: model.compat.sendSessionAffinityHeaders ?? detected.sendSessionAffinityHeaders,
 		sessionAffinityFormat: model.compat.sessionAffinityFormat ?? detected.sessionAffinityFormat,
 		supportsLongCacheRetention: model.compat.supportsLongCacheRetention ?? detected.supportsLongCacheRetention,
-		supportsTemperature: model.compat.supportsTemperature ?? detected.supportsTemperature,
 		promptCacheKeyMode: model.compat.promptCacheKeyMode,
 		vllmPriority: model.compat.vllmPriority,
 	};

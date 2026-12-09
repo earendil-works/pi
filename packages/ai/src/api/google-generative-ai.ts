@@ -385,7 +385,7 @@ function buildParams(
 	const currentTools = getCurrentTools(context.messages);
 
 	const generationConfig: GenerateContentConfig = {};
-	if (options.temperature !== undefined && model.compat?.supportsTemperature !== false) {
+	if (options.temperature !== undefined) {
 		generationConfig.temperature = options.temperature;
 	}
 	if (options.maxTokens !== undefined) {
