@@ -62,8 +62,9 @@ Commit small, by explicit paths (docs/process.md).
      still its value, when something failed); for a session whose agents hold Work on This device, the power `p4
      apply` has from a shell there. The apply reloads the agent's own worker too; its call goes on. One limit: an
      apply that reloads the control plugin's own server code (`plugins/control/*.ts`) can lose its answer when its
-     rollout outlasts the old object's drain (5 s); the tool then answers `{ kind: "replaced" }`, no failure, and the
-     apply goes on to its end: its record is on the Plugins page, and another apply shows what is still changed.
+     rollout outlasts the old object's drain (5 s); the tool then answers `{ kind: "replaced" }`, no failure: a rollout
+     that already started continues (an apply still queued behind it is cancelled), so check the Plugins page for the
+     latest record and pending changes, and apply again if something is still changed.
 
    The server, every running worker and the pages reload the changed plugins; running calls finish on the old code;
    tables stay. A plugin whose new code fails keeps its old code: the failure shows on the Plugins page and in the

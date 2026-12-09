@@ -2,9 +2,9 @@
 // one always-installed extension, its namespace `pi__control__plugins`, its tools behind code mode. Each call holds
 // `pi.control.agent-plugins { session }` on the server for its call scope (`chord`), which asks at the call whether the
 // session's agents hold Work on This device: the power of a shell on the server's machine, where `p4 apply` and
-// `p4 restart` run. `apply` is the base's one apply path and answers its record, or, when the apply reloaded the
-// control plugin's server facet itself (whose object answers the call), that its answer was lost while the apply goes
-// on; `restart` restarts a supervised server, the session's worker with it, and the run goes on after: a rerun of the
+// `p4 restart` run. `apply` is the base's one apply path and answers its record, or, when the object answering the
+// call was replaced before it returned (a reload of the control plugin's server facet), only that: a rollout that
+// already started continues, one still queued does not; `restart` restarts a supervised server, the session's worker with it, and the run goes on after: a rerun of the
 // call after the restart (it is replay safe) finds a server started later than the one it memoized before asking, and
 // answers without asking again.
 
@@ -42,18 +42,19 @@ const RESTART_FROM = "pi.control.restart-from";
 const RESTART_WAIT_MS = 120_000;
 
 /**
- * The apply tool's answer: the apply (`applied`: its plugins and record), or `replaced`: the apply reloaded the
- * control plugin's server facet, whose object answers the call, so the answer was lost; the apply goes on to its end.
+ * The apply tool's answer: the apply (`applied`: its plugins and record), or `replaced`: the object answering the
+ * call was replaced before it returned (a reload of the control plugin's server facet). A rollout that already started
+ * continues; a call still queued behind it was cancelled with it: neither is told as this call's.
  */
 const ApplyToolAnswer = union([obj({ kind: lit("applied"), ...APPLIED }), obj({ kind: lit("replaced") })]);
 
 /** The apply tool's answer (see `ApplyToolAnswer`). */
 type ApplyToolAnswer = Static<typeof ApplyToolAnswer>;
 
-/** What the apply tool says when its answer was lost (see `ApplyToolAnswer`). */
+/** What the apply tool says when the object answering it was replaced (see `ApplyToolAnswer`). */
 const REPLACED =
-	"The apply reloaded the control plugin itself, which answers this call, so its answer was lost; the apply goes on " +
-	"to its end (its record is on the Plugins page). Call apply again to see what is still changed.";
+	"The control object was replaced before this call returned. A rollout that already started continues; check the " +
+	"Plugins page for the latest record and pending changes.";
 
 export default defineFacet((host) => {
 	contribute(host, controlPlugin.id("agent"), (self) => {
@@ -83,8 +84,8 @@ function applyTool(session: SessionId) {
 			"record }`: the plugins it added, changed or removed, and the apply's record (each step's hosts, what failed " +
 			"there with Chord's `file:line:column: text` lines, the step that stopped it, and `restartNeeded`: the files " +
 			`of Pi's own code that changed, which only a restart loads: ${RESTART_TOOL}). An apply that reloads the ` +
-			'control plugin\'s own server code may lose its answer (`{ kind: "replaced" }`) while it goes on. Needs Work ' +
-			"on This device.",
+			'control plugin\'s own server code may answer only `{ kind: "replaced" }`: the object answering it was ' +
+			"replaced; check the Plugins page for the latest record and pending changes. Needs Work on This device.",
 		parameters: obj({}),
 		structuredOutputSchema: ApplyToolAnswer,
 		execute: async (_args, _api, context) => {
@@ -92,8 +93,8 @@ function applyTool(session: SessionId) {
 				async (ctx) => (await ctx.get(AgentPlugins, { session })).apply({}, ctx),
 				context,
 			).catch((error: unknown) => {
-				// The object the call waits on ended under it: the apply replaced it (a reload of this plugin's server
-				// facet), and goes on under the base's own context.
+				// The object the call waits on ended under it (a reload of this plugin's server facet): whether this
+				// call's own rollout runs is not known here (one that started goes on, one still queued is cancelled).
 				if (isChordError(error, "released")) return undefined;
 				throw error;
 			});

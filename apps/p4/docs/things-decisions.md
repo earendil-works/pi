@@ -2906,6 +2906,7 @@ builds it.
        again. Rejected: answering at once (the run went on into the closing server: its next model request failed on
        the closed link, the run ended there).
      - **Known limit, the owner's too:** an apply that reloads the control plugin's own server code replaces the object
-       the call waits on; past the old object's drain the answer is lost while the apply goes on. The tool says so as
-       no failure (`{ kind: "replaced" }`: the record is on the Plugins page). Rejected: retrying the apply, or taking
-       the last record as this call's (another apply's may be it).
+       the call waits on; past the old object's drain the answer is lost. A rollout that already started goes on, an
+       apply still queued behind it is cancelled, and the call can't tell which was its own: the tool says only that,
+       as no failure (`{ kind: "replaced" }`: check the Plugins page for the latest record and pending changes).
+       Rejected: retrying the apply, or taking the last record as this call's (another apply's may be it).

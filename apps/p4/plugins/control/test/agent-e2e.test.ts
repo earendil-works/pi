@@ -106,14 +106,38 @@ async function startedTurn(
 }
 
 /**
- * Waits for the model's `last` answer in the transcript and the tool's own row (`card`, its card's words: the call is
- * `standalone`); the script's calls as its card counts them.
+ * Rejects once the server restarts a second time (a third server after `before`); once `settled` aborts it stops
+ * polling and stays pending. Polls `p4 status` as `eventually` does.
  */
-async function ranThrough(browser: Browser, last: string, card: string, shot: string): Promise<string> {
-	for (const said of [last, card])
-		await browser.wait(
-			`document.querySelector("[data-coding-session]")?.innerText.includes(${JSON.stringify(said)}) === true`,
-		);
+async function restartedAgain(pi: SupervisedPi, before: number, settled: AbortSignal): Promise<never> {
+	const servers = new Set([before]);
+	while (!settled.aborted) {
+		const pid = await pi.serverPid();
+		if (pid !== undefined) servers.add(pid);
+		if (servers.size > 2) throw new Error(`the server restarted again: ${[...servers].join(", ")}`);
+		await new Promise((resolve) => setTimeout(resolve, 100));
+	}
+	return new Promise<never>(() => {});
+}
+
+/**
+ * Waits for the tool's own row to settle (the call is `standalone`): its card's words for a success (`card`) or for a
+ * failure (`failed`), failing at once on the failure, with the row's lines; then for the model's `last` answer after
+ * it. Answers the script's calls as its card counts them.
+ */
+async function ranThrough(
+	browser: Browser,
+	{ last, card, failed }: { readonly last: string; readonly card: string; readonly failed: string },
+	shot: string,
+): Promise<string> {
+	const shown = (said: string) =>
+		`document.querySelector("[data-coding-session]")?.innerText.includes(${JSON.stringify(said)}) === true`;
+	await browser.wait(`${shown(card)} || ${shown(failed)}`);
+	const row = await browser.evaluate<string>(
+		`document.querySelector("[data-control-call]")?.textContent ?? document.querySelector("[data-coding-session]").innerText`,
+	);
+	assert.equal(await browser.evaluate(shown(failed)), false, `the tool's call failed: ${row}`);
+	await browser.wait(shown(last));
 	await browser.screenshot(join(SHOTS, shot));
 	await browser.click("[data-transcript-activity]");
 	await browser.wait(present("[data-transcript-script-calls]"));
@@ -132,7 +156,14 @@ describe("the agents' apply and restart in a real session", { skip: BROWSER_SKIP
 			// A worker facet: the apply reloads the session's worker too, the one whose script asked for it.
 			const edits = { "edited.worker.ts": WORKER_OK };
 			const { browser } = await startedTurn(t, "apply", [callAnswer("codemode", { code }), AFTER_APPLY], edits);
-			assert.equal(await ranThrough(browser, AFTER_APPLY, "Applied plugin changes", "agent-apply.png"), "1 call");
+			assert.equal(
+				await ranThrough(
+					browser,
+					{ last: AFTER_APPLY, card: "Applied plugin changes", failed: "Apply failed" },
+					"agent-apply.png",
+				),
+				"1 call",
+			);
 		},
 	);
 
@@ -143,7 +174,17 @@ describe("the agents' apply and restart in a real session", { skip: BROWSER_SKIP
 			() => pi.serverPid(),
 			(pid) => pid !== undefined && pid !== before,
 		);
-		// The script's one call, the restart, answered after it (run again on the next worker), not failed.
-		assert.equal(await ranThrough(browser, AFTER, "Restarted the server", "agent-restart.png"), "1 call");
+		// The script's one call, the restart, answered after it (run again on the next worker), not failed, and the
+		// server restarted once: a rerun asking again would restart it on and on.
+		const settled = new AbortController();
+		const calls = await Promise.race([
+			ranThrough(
+				browser,
+				{ last: AFTER, card: "Restarted the server", failed: "Restart failed" },
+				"agent-restart.png",
+			),
+			restartedAgain(pi, before, settled.signal),
+		]).finally(() => settled.abort());
+		assert.equal(calls, "1 call");
 	});
 });

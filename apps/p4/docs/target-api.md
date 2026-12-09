@@ -1013,9 +1013,11 @@ if (applied.kind === "applied" && applied.record.restartNeeded.length > 0)
   not run again (its record is in the Plugins page).
 - **Known limit: an apply that reloads the control plugin's own server code** replaces the object the call waits on;
   if its rollout takes longer than the old object's drain (Chord's reload drain bound, 5 s), the call's answer is lost
-  while the apply goes on to its end under the base's own context (the owner's `apply()` has the same limit). The tool
-  says so as no failure, `{ kind: "replaced" }`: "The apply reloaded the control plugin itself … its record is on the
-  Plugins page"; it neither retries the apply nor claims a record it didn't get.
+  (the owner's `apply()` has the same limit). A rollout that already started goes on to its end under the base's own
+  context; an apply still queued behind it is cancelled with the object, so the call can't tell which happened to its
+  own. The tool says only what it knows, as no failure, `{ kind: "replaced" }`: "The control object was replaced
+  before this call returned. A rollout that already started continues; check the Plugins page for the latest record
+  and pending changes." It neither retries the apply nor claims a record it didn't get.
 - **`pi__control__plugins__restart({})`**: restarts the server (section 21, "Plugins": the supervisor starts it again at
   once), which loads the changed base files; the session's worker goes down with it and comes back, and the run goes on
   after the restart, which its description says. The call answers only after the restart: once the server took the
