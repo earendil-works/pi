@@ -4,13 +4,23 @@
 // it) and the owner's `pi.control.plugins` (the Plugins chip), held from the page's start for its life.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { Components, componentOf, PageRoot, pageHold, useMe, useWorkspace } from "@earendil-works/p4/v1/web";
+import {
+	Components,
+	componentOf,
+	PageRoot,
+	pageHold,
+	preferenceView,
+	useMe,
+	useWorkspace,
+} from "@earendil-works/p4/v1/web";
 import { AppReach } from "./app-reach.tsx";
 import { AppTilesPart } from "./app-tiles.tsx";
 import { AppTiles, TopBarSlot, WorkspaceSwitcher } from "./contract.web.ts";
 import { Frame } from "./frame.tsx";
 import { messages } from "./messages.ts";
 import { OwnerPluginsHold } from "./plugins-chip.tsx";
+import { Theme } from "./preferences.ts";
+import { AppearanceHold, ThemePicker } from "./theme.tsx";
 import { TopBarSlotPart } from "./top-bar-slot.tsx";
 import { WorkspaceSwitcherPart } from "./workspace-switcher.tsx";
 
@@ -26,6 +36,8 @@ export default defineFacet((_host, self) => {
 	pageHold(self, PiHold);
 	pageHold(self, AppReach);
 	pageHold(self, OwnerPluginsHold);
+	pageHold(self, AppearanceHold);
+	preferenceView(self, { preference: Theme, title: messages.message("theme"), View: ThemePicker });
 });
 
 /** Who the person is, held for the page's life (the account menu, the owner's chip, every `useMe`). */

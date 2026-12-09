@@ -127,6 +127,8 @@ export {
 	reachMachine,
 	reconnectMachine,
 } from "../../../plugins/environments/contract.server.ts";
+// The declarations of personal preferences (target §16).
+export { Preferences } from "../../../plugins/preferences/contract.server.ts";
 // The providers plugin's model definitions by kind: where a model provider kind defines its models (target §7).
 export {
 	CredentialSignIns,

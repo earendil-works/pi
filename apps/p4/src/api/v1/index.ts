@@ -532,6 +532,8 @@ export {
 } from "../../../plugins/mentions/contract.ts";
 // How a source ranks a label against a query, one scale on every host (a server's search too, target §18).
 export { rankLabel } from "../../../plugins/mentions/rank.ts";
+// A plugin's versioned personal setting.
+export type { Preference } from "../../../plugins/preferences/contract.ts";
 export { MySignIn, MySignIns } from "../../../plugins/sign-in/contract.ts";
 // The things layer's shared names. Its modules import this one in turn, so this module is the entry: importing
 // one of them (`contract.ts`, `interface.ts`, `messages.ts`) before this module throws a `ReferenceError`; plugins

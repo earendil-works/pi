@@ -4,12 +4,13 @@
 // first). This browser's (the sign-in of the token the page started with, wherever it falls) is marked and has Sign
 // out; the others have End (that sign-in's links close). Only they see it. The heading marks an owner ("Owner");
 // between it and the sign-ins, their details (`PersonDetails`, the things plugin's: their name with Rename, their
-// groups); preferences come with the preferences.
+// groups) and the editors contributed to PreferenceViews (target §16).
 
 import { Button, Chip, Heading, PageHeader, Table } from "@earendil-works/elanor-react";
 import { type MySignIn, MySignIns } from "@earendil-works/p4/v1";
 import {
 	PersonDetails,
+	PreferenceViews,
 	pageSignIn,
 	useAction,
 	useHeld,
@@ -17,6 +18,7 @@ import {
 	useMe,
 	useMessages,
 	useMessageText,
+	useRegistry,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useState } from "react";
@@ -24,14 +26,17 @@ import { ErrorLine } from "./error-line.tsx";
 import styles from "./me-page.module.css";
 import { messages } from "./messages.ts";
 import { signingOut } from "./sign-out.ts";
+import { ViewBoundary } from "./view-boundary.tsx";
 
 /** The sign-ins' hold names their list: the first answer carries it. */
 const LIST = { follow: ["list"] } as const;
 
-/** `/me`: the person's name and their sign-ins. */
+/** `/me`: the person's details, preference editors and sign-ins. */
 export function MePage() {
 	const { t } = useMessages(messages);
 	const me = useMe();
+	const preferences = useRegistry(PreferenceViews);
+	const text = useMessageText();
 	const mine = useLive(useHeld(MySignIns, {}, LIST));
 	const list = useWatch(mine?.list);
 	// This page's own sign-in, by the token it started with: the object is the person's, held by all their devices.
@@ -53,6 +58,23 @@ export function MePage() {
 				<PageHeader.Description>{t("meHint")}</PageHeader.Description>
 			</PageHeader.Root>
 			{me?.kind === "person" ? <PersonDetails person={me.person} /> : null}
+			{preferences !== undefined && preferences.length > 0 ? (
+				<section className={styles.section} data-preferences="">
+					<Heading level={2} size={5}>
+						{t("preferences")}
+					</Heading>
+					{preferences.map(({ preference, title, View }) => (
+						<div className={styles.section} key={preference.name}>
+							<Heading level={3} size={6}>
+								{text(title)}
+							</Heading>
+							<ViewBoundary code={[View]} details={t("details")} title={t("stopped")}>
+								<View />
+							</ViewBoundary>
+						</div>
+					))}
+				</section>
+			) : null}
 			<section className={styles.section} data-sign-ins="">
 				<PageHeader.Root>
 					<Heading level={2} size={5}>

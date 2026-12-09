@@ -238,6 +238,7 @@ pollsPlugin.id("poll");                                              // "acme.po
 | `local`, `remote`, `registry`, `table`, `document`, `job`, `columns`, `hostKind` | Chord's contracts, registries, tables, documents, jobs, column sets (other plugins' conditions and joins read them), host kinds |
 | `messages(catalog)`, `messages(catalog, short)` | the plugin's catalog, its namespace the plugin name; a second catalog of its own, `<plugin>.<short>` (the things layer keeps its page components' texts apart from those its base files read) |
 | `mark`, `selection` | a mark, a Selection (section 14) |
+| `preference` | a personal preference's declaration (section 16) |
 | `view(name)`, `app(name)` | a view or app id (section 21), a `ViewId` keeping its name in the type: the token other plugins name it by (`Recommended`, "Opens with", section 8). A plugin exports its tokens from its `contract.ts` (`export const CodingApp = codingPlugin.app("app")`, `export const NotesView = notesPlugin.view("notes")`), `/v1` re-exports the built-ins', and everything naming an app or view takes the token (`appView`'s `app`, a view's `view`, a `Face`, `offerDefaultApp`, a kind's `views`, `Recommended`): no id is written as text. A component drawing a view or app is named apart from its token (`NotesScreen`, `CodingAppView`) |
 | `route(path)` | an HTTP route, `/x/<plugin>/<path>` |
 | `entry(name)` | a Durable entry kind (what `defineEntry` takes) |
@@ -247,9 +248,9 @@ pollsPlugin.id("poll");                                              // "acme.po
 
 `/v1/web`'s `plugin("<name>")` is the same with `component(name)`, a component token (section 18), which is a React
 component and so stays out of `/v1`: a plugin's `contract.web.ts` declares its tokens with it
-(`const pollsWeb = plugin("acme.polls"); export const PollChip = pollsWeb.component<Props>("chip")`). A preference
-(section 16) is named by the item that builds preferences. `plugin()` makes names; facets register with `defineFacet`
-and the things layer's helpers (`thingServer`, `thingPage`, `thingHarness`), which take the names it made.
+(`const pollsWeb = plugin("acme.polls"); export const PollChip = pollsWeb.component<Props>("chip")`). `plugin()` makes
+names; facets register with `defineFacet` and the things layer's helpers (`thingServer`, `thingPage`, `thingHarness`),
+which take the names it made.
 
 - **Only through `plugin()`.** `/v1` exports no raw definer: not `defineThing`, `defineWorkspace`, `defineInterface`,
   `local`, `remote`, `defineRegistry`, `defineTable`, `defineDocument`, `defineJob`, `defineMessages`, `defineColumns`,
@@ -3271,14 +3272,14 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
 
 ## 16. Preferences
 
-Not built yet (planned with the item that builds preferences: none of `Preferences`, `MyPreferences`,
-`usePreference` or `preferenceView` exists on main; `plugin()` gains `preference` with it, section 2 "Names").
+The preferences plugin owns the shared infrastructure; Chrome's theme is the first integration (ERNDL-1283).
+Language, Start in, Home app, the coding sidebar, remembered workspace views and native host appearance remain planned.
 
 Preferences are per person and key, not things. A plugin declares one in shared code and registers it on the server:
 
 ```ts
 // chrome/preferences.ts
-export const Theme = chromePlugin.preference("theme", {             // "pi.chrome.theme"
+export const Theme = chromePlugin.preference<"system" | "light" | "dark">("theme", { // "pi.chrome.theme"
   version: 1,
   schema: oneOf("system", "light", "dark"),
   default: "system",
@@ -3294,16 +3295,20 @@ function ThemePicker() {
 }
 ```
 
-- **The page** reads and writes through `MyPreferences`, a remote object for the signed-in person (from the principal,
-  never an argument); writes are checked against the registered schema.
+- **The page** reads and writes through `MyPreferences`, an internal remote object for one preference key and the
+  signed-in person (from the principal, never an argument). Plugin code imports the declaration maker from `/v1`,
+  `Preferences` from `/v1/server`, and the page hooks and editor helper from `/v1/web`. Writes are checked against the
+  registered schema and version, replacing one person's whole value for that key.
 - **Values:** absent means the default; a key no plugin registers is kept and ignored, and counts again when the
   plugin returns.
 - **`migrate(old, from)`** comes with the first change of meaning: version 2 of a preference declares it, and an older
   value goes through it when read. Version 1 has none.
 - **`usePreference(P)`** answers `[value, set]`; `set(value, ctx)` returns a promise that rejects with the refusal (a
   value the schema refuses), so a form calls it through `useAction`.
-- **Where:** `/me` → Preferences, built from `preferenceView` contributions (replaces `MeSections`).
-- **Examples:** theme, language, Start in, the coding sidebar's arrangement (`pi.coding.sidebar`: order,
+- **Where:** `/me` → Preferences, built from `preferenceView` contributions (replaces `MeSections`); an editor is optional.
+- **Theme:** System (the default) follows the device; Light and Dark override it throughout the signed-in web page.
+  Changes follow the person live across sign-ins and survive a reload.
+- **Further examples (planned):** language, Start in, the coding sidebar's arrangement (`pi.coding.sidebar`: order,
   collapsed groups, time windows; section 20; fixed defaults until step 5; its pins are the coding app's mark
   `pi.coding.pinned`, not a preference: section 20), `views` (per workspace, the view id the person
   chose: the order's "remembered choice" step, section 21; gone workspaces' entries dropped; and the home view the
@@ -5060,7 +5065,7 @@ named):
 | `pi.things.requests` | `request` | workspace, kind (or interface), `why`, the asker, the derived reply address, a server request's plugin and key (unique while open), the `RequestOutcome` and whether it was delivered (section 13) |
 | `pi.things.invites` | `invite` | an invite link (section 10): its secret's hash, workspace, `target` (a thing, or none: the workspace), `role` (a rung), `note`, expiry, `uses` and `used` (a count, or unlimited), the group it joins, its maker (`by`, a person's or an agent's kept for the recheck, or an automated source's), and the new person a one-use link made whose sign-in isn't issued yet (`redeemedBy`); by expiry (the sweep), by maker, by workspace, by group (each a cleanup) |
 | `pi.things.secrets` | `token` | the owning ordinary thing and whether the reservation is committed; indexed by committed state and thing (section 15) |
-| `pi.things.preferences` | `person`, `key` | the value (JSON) and the preference version it was written at (section 16) |
+| `pi.preferences.values` | `person`, `key` | the value (JSON) and the preference version it was written at (section 16) |
 | `pi.things.home` | `mark` | the install's default app, one row (`home`): `app`, its id (section 21, "Home"; `DefaultApp`) |
 
 Ciphertext is not a Things datum. The Secrets plugin's private `pi.secrets.encrypted-values` table

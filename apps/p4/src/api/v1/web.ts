@@ -201,6 +201,12 @@ export { byRank, rankLabel } from "../../../plugins/mentions/rank.ts";
 export { sentValue } from "../../../plugins/mentions/sent-value.ts";
 export { type ThingMentionPage, thingMention } from "../../../plugins/mentions/things-web.ts";
 export {
+	type PreferenceView,
+	PreferenceViews,
+	preferenceView,
+	usePreference,
+} from "../../../plugins/preferences/contract.web.ts";
+export {
 	ModelPicker,
 	type ModelPickerProps,
 	useModelNotice,

@@ -85,7 +85,8 @@ first apply; a release records none, its code changes by an upgrade).
   `environments` (the machine interface, This device, the machine rule, the keeper of machine connections); `providers`
   (the model provider interface and its kinds); `secrets` (encrypted values, startup recovery and the fixed file key
   custodian); `backup` (backup targets, uploads, restore);
-  `layout` (the pane grid); `chrome` (the page's frame, the app switcher and the app tiles); `home` (the home app: a
+  `layout` (the pane grid); `preferences` (versioned personal values and contributed editors); `chrome` (the page's
+  frame, the app switcher and the app tiles, `/me` and personal appearance); `home` (the home app: a
   fresh Pi's home, the app tiles and the first-start cards); `host-bridge` (the page's side of the channel to the desktop
   apps and the Radius shell, the script a page with no sign-in runs to tell its host, `signed-out.ts`, and the fixture
   every host's tests load, `spec/fixture/`); `admin` (Super Admin, the global app `admin.app`); `coding` (the coding

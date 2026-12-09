@@ -28,6 +28,7 @@ describe("plugin's names", () => {
 			polls.columns("refs", { columns: { poll: str() }, key: ["poll"] }).name,
 			polls.hostKind("booth").kind,
 			polls.mark("voted", bool(), false).name,
+			polls.preference("show-results", { version: 1, schema: bool(), default: true }).name,
 			polls.selection("open", { kinds: "all", depth: "here", sort: [] }).name,
 			polls.view("results"),
 			polls.app("app"),
@@ -48,6 +49,7 @@ describe("plugin's names", () => {
 			"acme.polls.refs",
 			"acme.polls.booth",
 			"acme.polls.voted",
+			"acme.polls.show-results",
 			"acme.polls.open",
 			"acme.polls.results",
 			"acme.polls.app",
@@ -57,6 +59,11 @@ describe("plugin's names", () => {
 		]);
 		assert.equal(polls.name, "acme.polls");
 		assert.equal(webPlugin("acme.polls").component<{ readonly id: string }>("chip").name, "acme.polls.chip");
+	});
+
+	it("mints the declared preference name even when reusing another preference's options", () => {
+		const initial = polls.preference("show-results", { version: 1, schema: bool(), default: true });
+		assert.equal(polls.preference("show-summary", initial).name, "acme.polls.show-summary");
 	});
 
 	it("names its catalog by the plugin, a second one by <plugin>.<short>", () => {
@@ -128,16 +135,23 @@ describe("what plugin refuses", () => {
 			assert.throws(() => polls.id(short), /is no short name/, short);
 		assert.throws(() => polls.thing("a_b", { version: 1, ticks: {} }), /is no short name/, "a kind's short name");
 		assert.throws(() => polls.view("my_view"), /is no short name/, "a view's short name");
+		assert.throws(
+			() => polls.preference("my_pref", { version: 1, schema: bool(), default: true }),
+			/is no short name/,
+		);
 		assert.equal(polls.id("ab-9"), "acme.polls.ab-9");
 		assert.equal(polls.id("x2"), "acme.polls.x2");
 	});
 
-	// Astra should 2, round 1: a name past its wire bound is refused at declaration, never minted unusable.
-	it("refuses a view, app or mark name past its wire bound (256), and takes one at it", () => {
+	// A name past its wire bound must be refused at declaration, never minted unusable.
+	it("refuses a view, app, mark or preference name past its wire bound (256), and takes one at it", () => {
 		const long = plugin(`acme.${"a".repeat(209)}`);
 		assert.throws(() => long.view(`v${"x".repeat(46)}`), /longer than a view id may be/, "a long view id is refused");
 		assert.throws(() => long.app(`v${"x".repeat(46)}`), /longer than a view id may be/);
 		assert.equal(long.view(`v${"x".repeat(40)}`).length, 256);
+		const preference = { version: 1, schema: bool(), default: true };
+		assert.throws(() => long.preference(`p${"x".repeat(46)}`, preference), /longer than a preference name may be/);
+		assert.equal(long.preference(`p${"x".repeat(40)}`, preference).name.length, 256);
 		assert.throws(
 			() => long.mark(`m${"x".repeat(46)}`, bool(), false),
 			/longer than a mark's name may be/,
