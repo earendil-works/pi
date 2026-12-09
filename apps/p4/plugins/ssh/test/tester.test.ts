@@ -4,17 +4,20 @@
 // server user's `~/.ssh/known_hosts`, and a changed key (failed, naming both fingerprints); the sign-in step names the
 // methods the host offers when it refuses; the Pi step tells a system p4 has no daemon for; a run without a sign-in
 // stops after the host key; a wrong password through the broker and a master is refused naming the methods; a run
-// never rejects, and ends at its deadline as a failed step with nothing left running. A password that signs in runs in
+// never rejects, and ends at its deadline as a failed step with nothing left running, also when the end comes while an
+// ssh it started still runs, signing in or starting Pi (the run resolves only once that ssh exited). A password that signs in runs in
 // `password.e2e.test.ts` (it needs a real account's password).
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, it } from "node:test";
 import type { MessageData } from "@earendil-works/p4/v1";
 import { piEnvDaemons } from "@earendil-works/p4/v1/server";
+import { eventually } from "../../../test/until.ts";
 import { AskpassBroker } from "../askpass.ts";
 import type { TestRun } from "../contract.ts";
 import { fingerprintOf } from "../fingerprint.ts";
@@ -76,15 +79,56 @@ function local(): TestPlan["address"] {
 	return { host: "127.0.0.1", port: sshd.port, user: userInfo().username };
 }
 
-/** Runs a test of `plan` until `signal` ends it; its last state. */
-function test(plan: Partial<TestPlan>, signal = new AbortController().signal): Promise<TestRun> {
+/** Runs a test of `plan` until `signal` ends it, `report` getting each state; its last state. */
+function test(
+	plan: Partial<TestPlan>,
+	signal = new AbortController().signal,
+	report: (run: TestRun) => void = () => {},
+): Promise<TestRun> {
 	return runTest(
 		"run",
 		{ address: local(), hostKeys: [sshd.hostKey], signIn: undefined, install: undefined, ...plan },
 		{ broker, dir, daemons: piEnvDaemons },
-		() => {},
+		report,
 		signal,
 	);
+}
+
+/** What still runs with the tests' folder's run folders (`<dir>/t-…`) on its command line. */
+function leftRunning(): string {
+	return execFileSync("sh", ["-c", `pgrep -f "${dir}/t-" || true`], { encoding: "utf8" }).trim();
+}
+
+/**
+ * Runs a test signing in with `signIn`, ended while step `step` runs: from that step on, ssh is a stand-in that never
+ * answers and takes a second to exit when stopped (as a loaded machine's may), stopped once it is ready. Its last state.
+ */
+async function endedWhile(step: TestRun["steps"][number]["step"], signIn: TestSignIn): Promise<TestRun> {
+	const slow = join(dir, `slow-ssh-${step}`);
+	const ready = join(slow, "ready");
+	await mkdir(slow, { recursive: true });
+	await writeFile(
+		join(slow, "ssh"),
+		`#!/bin/sh\ntrap 'sleep 1; kill $!; exit 143' TERM\nsleep 30 &\ntouch ${ready}\nwait\n`,
+		{
+			mode: 0o755,
+		},
+	);
+	const path = process.env.PATH;
+	const stop = new AbortController();
+	try {
+		return await test({ signIn }, stop.signal, (now) => {
+			if (!now.steps.some((one) => one.step === step && one.status === "running")) return;
+			// The step's ssh is spawned right after this report: the stand-in's.
+			process.env.PATH = `${slow}:${path}`;
+			void eventually(
+				() => existsSync(ready),
+				(found) => found,
+			).then(() => stop.abort());
+		});
+	} finally {
+		process.env.PATH = path;
+	}
 }
 
 /** Step `name` of `run`. */
@@ -230,8 +274,19 @@ describe("Test connection", { skip: SSHD_SKIP }, () => {
 			run.steps.some(({ status, message }) => status === "failed" && keyOf(message) === "testTimedOut"),
 			"the failed step says the test took too long",
 		);
-		const left = execFileSync("sh", ["-c", `pgrep -f "${dir}/t-" || true`], { encoding: "utf8" }).trim();
-		assert.equal(left, "", "nothing the run started is left running");
+		assert.equal(leftRunning(), "", "nothing the run started is left running");
+	});
+
+	it("ended while ssh signs in, resolves only once that ssh exited", async () => {
+		const run = await endedWhile("signIn", { kind: "system", identityFile: undefined });
+		assert.equal(run.status, "failed", "stopped while signing in");
+		assert.equal(leftRunning(), "", "the sign-in's ssh exited before the run resolved");
+	});
+
+	it("ended while Pi starts on the host, resolves only once its ssh exited", async () => {
+		const run = await endedWhile("pi", withKey(plain));
+		assert.equal(stepOf(run, "pi").status, "failed", "stopped while Pi started");
+		assert.equal(leftRunning(), "", "the detection's ssh exited before the run resolved");
 	});
 
 	it("a run without a sign-in stops after the host key", async () => {

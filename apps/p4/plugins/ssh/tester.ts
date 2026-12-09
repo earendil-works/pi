@@ -428,18 +428,30 @@ function installCommand(publicKey: string): string {
 	return `umask 077; mkdir -p ~/.ssh && touch ~/.ssh/authorized_keys && (grep -qxF ${quoted} ~/.ssh/authorized_keys || printf '%s\\n' ${quoted} >> ~/.ssh/authorized_keys)`;
 }
 
-/** Runs `command` on `target` over ssh, killed when `signal` ends the run; rejects with ssh's own words. */
+/**
+ * Runs `command` on `target` over ssh, killed when `signal` ends the run; rejects with ssh's own words. Settles only
+ * once ssh exited: the run's end removes the files its command line names.
+ */
 function sshRun(target: PiEnvTarget, command: string, signal: AbortSignal): Promise<void> {
 	return new Promise((resolve, reject) => {
+		// Spawned with an aborted signal, ssh would start only to be killed.
+		if (signal.aborted) return reject(signal.reason);
 		const child = spawn("ssh", [...sshArguments(target), command], { stdio: ["ignore", "ignore", "pipe"], signal });
 		let stderr = "";
+		let failure: Error | undefined;
 		child.stderr.on("data", (chunk: Buffer) => {
 			stderr += chunk.toString("utf8");
 		});
-		child.once("error", reject);
-		child.once("close", (code, closeSignal) =>
-			code === 0 ? resolve() : reject(new Error(stderr.trim() || `ssh exited ${code ?? closeSignal}`)),
-		);
+		// An abort tells `error` as it kills ssh, before ssh exited; a program that never started may tell no `close`.
+		child.once("error", (error) => {
+			if (child.pid === undefined) reject(error);
+			else failure = error;
+		});
+		child.once("close", (code, closeSignal) => {
+			if (failure !== undefined) reject(failure);
+			else if (code === 0) resolve();
+			else reject(new Error(stderr.trim() || `ssh exited ${code ?? closeSignal}`));
+		});
 	});
 }
 
@@ -465,6 +477,7 @@ async function piOnHost(target: PiEnvTarget, tools: TestTools, signal: AbortSign
 	} catch (error) {
 		return { status: "failed", ...problemOf(error), facts: [] };
 	} finally {
-		connection.close();
+		// Awaited: a detection or deployment under way stops, and its ssh and the daemon's are gone before the run ends.
+		await connection.close();
 	}
 }
