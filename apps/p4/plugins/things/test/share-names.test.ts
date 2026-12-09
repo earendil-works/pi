@@ -112,7 +112,8 @@ for (const [form, viewport] of [
 				await holder(w);
 				const key = partyKey(person(kim));
 				await openParty(w, key);
-				await w.shows(`${sheetOf(key)} [data-things-party-open="${key}"]`);
+				await w.shows(`${sheetOf(key)} [data-things-why-line="${key}"]`);
+				assert.ok(!(await w.gone(`[data-things-party-open="${key}"]`)), "a person through Crew opens from Share");
 				await closeParty(w, key);
 				assert.equal(await linkPersonTag(w, invite, kim), "BUTTON", "a person through Crew opens from the link");
 				assert.deepEqual(w.page.browser.errors, []);

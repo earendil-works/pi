@@ -30,7 +30,8 @@ describe("Back on a phone with Share's sheets", { skip: BROWSER_SKIP }, () => {
 			await w.shows(`[data-things-workspace-settings] [data-things-share-row="${key}"]`);
 			// A dialog (Share in ManageDialog) with Kim's sheet over it: the sheet dismissed alone leaves the dialog.
 			await w.probe("manage-share");
-			await w.shows("[data-things-manage='share']");
+			// A phone's dialog is the full-screen drawer.
+			await w.shows(`[data-sheet-frame="drawer"] [data-things-manage='share']`);
 			await holder(w);
 			await openParty(w, key);
 			await closeParty(w, key);

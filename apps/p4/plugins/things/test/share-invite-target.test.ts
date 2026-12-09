@@ -38,9 +38,10 @@ for (const [form, viewport] of [
 				await holder(w);
 				await press(w, "[data-things-invite-open]");
 				await w.page.browser.settled("[data-things-invite]");
-				await w.page.browser.wait(
-					`document.querySelector("[data-things-invite-target]")?.lastElementChild.textContent === "Kit"`,
-				);
+				const to = `document.querySelector("[data-things-invite-target]")?.lastElementChild.textContent`;
+				// Once the targets are in: Kit, by name (never "Not available any more").
+				await w.page.browser.wait(`![undefined, "Loading…"].includes(${to})`);
+				assert.equal(await w.page.browser.evaluate(to), "Kit", "the Share-only thing is its own target, by name");
 				await press(w, "[data-things-invite-target]");
 				await w.shows(`${TARGETS} [data-things-pick="${kit}"]`);
 				assert.deepEqual(w.page.browser.errors, []);

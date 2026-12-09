@@ -1,10 +1,11 @@
 // Share's browser tests' helpers (`share*.test.ts`, `invite-sheet.test.ts` and the Settings faces' tests): a party's
 // role rows in the store, the selectors and steps a test drives Share's rows by (a party's sheet, its Role pick, its
-// row's words, its Why line), a `PickRow`'s pick, and whether the page fits a phone's width.
+// row's words, its Why line), a `PickRow`'s pick, a workspace's Settings face and a rename in place, and whether the
+// page fits a phone's width.
 
 import type { Party, PersonId, ThingOrWorkspaceId } from "@earendil-works/p4/v1";
 import { partyKey } from "../contract.ts";
-import type { PageWorld } from "./page-world.ts";
+import type { Paged, PageWorld } from "./page-world.ts";
 
 /** `party`'s role rows, each as `<where> <role>` (`team`, `pi`, `thing`, else the id). */
 export async function rows(w: PageWorld, party: Party, names: Readonly<Record<string, string>> = {}): Promise<string> {
@@ -29,7 +30,7 @@ export const rowOf = (target: string, key: string) =>
  * Clicks `selector` once it is drawn for good (testing.md rule 2): its box the same over three polls, so a row drawn
  * late above it (a list's late rows, a label's final words) can't move it between the aim and the click.
  */
-export async function press(w: PageWorld, selector: string): Promise<void> {
+export async function press(w: { readonly page: Paged }, selector: string): Promise<void> {
 	const at = JSON.stringify(selector);
 	// A wait like every other (the case timeout bounds it): true once the box read the same three polls running.
 	await w.page.browser.wait(`(() => {
@@ -116,6 +117,29 @@ export async function reads(w: PageWorld, key: string, text: string): Promise<vo
 	await w.page.browser.wait(
 		`document.querySelector(${JSON.stringify(`[data-things-share-row="${key}"]`)})?.lastElementChild.textContent === ${JSON.stringify(text)}`,
 	);
+}
+
+/** A workspace's Settings face, drawn. */
+export const FACE = "[data-things-workspace-settings]";
+
+/** Gives the page's person Editor in Pi too (Team's parent). */
+export const inPi = (w: PageWorld) => w.role(w.party, "editor", { workspace: w.pi });
+
+/**
+ * Renames in place: the title (or a row sheet's Rename) pressed open by `open`, the field `field`'s text replaced by
+ * `name`, Enter.
+ */
+export async function renameIn(w: { readonly page: Paged }, open: string, field: string, name: string): Promise<void> {
+	await press(w, open);
+	await w.page.browser.wait(`document.activeElement?.matches(${JSON.stringify(field)}) === true`);
+	await w.page.browser.evaluate(`document.querySelector(${JSON.stringify(field)}).select()`);
+	await w.page.browser.call("Input.insertText", { text: name });
+	await w.page.browser.enter();
+}
+
+/** Whether `selector` is a row that does something when pressed (a button), not words alone. */
+export function pressable(w: PageWorld, selector: string): Promise<boolean> {
+	return w.page.browser.evaluate<boolean>(`document.querySelector(${JSON.stringify(selector)}).tagName === "BUTTON"`);
 }
 
 /** Whether the page is no wider than the viewport (nothing makes a phone zoom out or scroll sideways). */
