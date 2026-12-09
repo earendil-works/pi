@@ -31,8 +31,8 @@ describe("the main area's position per history entry", { skip: BROWSER_SKIP }, (
 				await gateFrames(page, "p4.things.locate");
 				await browser.evaluate(goTo(tall([pi, A, C])));
 				await gatedFrames(page);
-				await browser.wait(`document.querySelector("[data-frame]").dataset.frame === "loading"`);
-				// The person scrolls while C loads: Back has to put A's position back.
+				await at(page, tall([pi, A, C]));
+				// The person scrolls while C loads (the frame keeping A's page drawn): Back has to put A's position back.
 				await scroll(browser, 0);
 				await browser.back();
 				await at(page, tall([pi, A]));

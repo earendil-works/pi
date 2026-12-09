@@ -212,7 +212,7 @@ describe("the frame in an app's window (ERNDL-1209)", { skip: BROWSER_SKIP }, ()
 						[own.y, own.width, own.height],
 						[0, width, await token(browser, "--semantic-dimension-size-top-navigation")],
 					);
-					assert.equal((await browser.box("[data-wordmark]")).x, padding);
+					assert.equal((await browser.box("[data-top-bar] [data-switcher-pi]")).x, padding);
 					assert.equal(await end("[data-top-bar] [data-account-menu]"), width - padding);
 					assert.equal(
 						await browser.evaluate(
@@ -230,14 +230,18 @@ describe("the frame in an app's window (ERNDL-1209)", { skip: BROWSER_SKIP }, ()
 						assert.deepEqual([bar.y, bar.height], [area.y, Math.max(area.height, least)], where);
 						assert.equal((await browser.box("[data-frame] > main")).y, bar.y + bar.height, where);
 						// The content inside the area: the bar's own padding only where the area reaches the window's edge.
-						assert.equal((await browser.box("[data-wordmark]")).x, Math.max(padding, area.x), where);
+						assert.equal(
+							(await browser.box("[data-top-bar] [data-switcher-pi]")).x,
+							Math.max(padding, area.x),
+							where,
+						);
 						assert.equal(
 							await end("[data-top-bar] [data-account-menu]"),
 							Math.min(width - padding, area.x + area.width),
 							where,
 						);
 						// The content in the bar's middle, which is the area's row where the area is high enough.
-						for (const selector of ["[data-wordmark]", "[data-top-bar] [data-account-menu]"]) {
+						for (const selector of ["[data-top-bar] [data-switcher-pi]", "[data-top-bar] [data-account-menu]"]) {
 							const off = Math.abs((await middle(selector)) - (bar.y + bar.height / 2));
 							assert.ok(off <= 2, `${where}: ${selector}`);
 						}

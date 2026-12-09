@@ -1,8 +1,7 @@
 // The app tiles (`app-tiles.tsx`) in a browser: the app switcher's entries as tiles, in its order (every app in plugin
-// order), but for the app drawing the page and, at home, the one home resolves to; each tile names its app and is a
-// link to where the switcher's entry goes (at home the app's home, on a path the path kept with the app, picked:
-// `?pick=`; the place's own app `?app=`), a plain click navigating on the page. Desktop and phone. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// order), but for the app drawing the page; each tile names its app and is a link to where the switcher's entry goes
+// (at home the app's home, on a path the path kept with the app, picked: `?pick=`; the place's own app `?app=`), a
+// plain click navigating on the page. Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -24,10 +23,7 @@ function hrefOf(page: OpenedPage, app: string): Promise<string | null> {
 	return page.browser.evaluate(`document.querySelector('[data-app-tile="${app}"]').getAttribute("href")`);
 }
 
-/**
- * The test plugin drawing the tiles, and a second global app (the test app's `p4-test-app.global` is home's, left out
- * at home as the switcher leaves it out).
- */
+/** The test plugin drawing the tiles, and a second global app. */
 const PLUGINS = ["test/plugins/test-tiles", "test/plugins/test-home"];
 
 describe("the app tiles", { skip: BROWSER_SKIP }, () => {
@@ -39,7 +35,7 @@ describe("the app tiles", { skip: BROWSER_SKIP }, () => {
 				"anna",
 				async (page) => {
 					await page.open("/?app=p4-test-tiles.app");
-					await tiles(page, "p4-test-app.app p4-test-app.nested p4-test-home.launcher");
+					await tiles(page, "p4-test-app.global p4-test-app.app p4-test-app.nested p4-test-home.launcher");
 					// Each tile: the app's title, nothing more.
 					assert.equal(
 						await page.browser.evaluate(
@@ -81,7 +77,7 @@ describe("the app tiles", { skip: BROWSER_SKIP }, () => {
 			async (page) => {
 				await page.open("/?app=p4-test-tiles.app");
 				// Every tile in place first: a click aimed while the grid still fills lands on a neighbour.
-				await tiles(page, "p4-test-app.app p4-test-app.nested p4-test-home.launcher");
+				await tiles(page, "p4-test-app.global p4-test-app.app p4-test-app.nested p4-test-home.launcher");
 				const path = "/?pick=p4-test-app.app";
 				await hrefIs(
 					() =>

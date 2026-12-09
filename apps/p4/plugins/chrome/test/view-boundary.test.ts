@@ -14,8 +14,7 @@ describe("the view's boundary", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(`document.querySelector("[data-view-error]") !== null`);
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-top-bar]") !== null`), true);
 			assert.ok((await page.browser.text("[data-view-error]")).includes("This view stopped with an error."));
-			await page.browser.click("[data-switcher]");
-			await page.browser.click("[data-switcher-home]");
+			await page.browser.click("[data-switcher-pi]");
 			await page.browser.wait(`document.querySelector("[data-app='p4-test-app.global']") !== null`);
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-view-error]") === null`), true);
 			// The boundary reports it (Opus, ERNDL-1271 round 1, N6), React logs what it caught; nothing else.

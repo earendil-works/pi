@@ -1,7 +1,9 @@
 // The main area's position per history entry (`entry-scroll.ts`) in a browser while a page loads: an entry whose page
-// loads again on Back keeps its position over the loading, also when the page leaves it before it drew. The views are
+// loads again on Back keeps its position over the loading (the frame keeping the page it drew meanwhile), also when the
+// page leaves it before it drew. The views are
 // `test/plugins/tall-view`'s (`tall-page.ts`). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
+import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
 import { gateFrames, recordFrames, releaseFrames } from "../../things/test/page-world.ts";
@@ -28,7 +30,8 @@ describe("the main area's position while a page loads", { skip: BROWSER_SKIP }, 
 				await gateFrames(page, "");
 				await browser.back();
 				await at(page, tall([pi, A]));
-				await browser.wait(`document.querySelector("[data-frame]").dataset.frame === "loading"`);
+				// A's page loads again: the frame keeps C's drawn meanwhile, nothing of A's yet.
+				assert.equal(await browser.evaluate(`document.querySelector('[data-tall="${A}"]') === null`), true);
 				await releaseFrames(page);
 				await drawn(browser, A);
 				await browser.wait(`${MAIN}.scrollTop === 520`);
@@ -54,7 +57,8 @@ describe("the main area's position while a page loads", { skip: BROWSER_SKIP }, 
 				await gateFrames(page, "");
 				await browser.back();
 				await at(page, tall([pi, A]));
-				await browser.wait(`document.querySelector("[data-frame]").dataset.frame === "loading"`);
+				// A's page loads again: the frame keeps C's drawn meanwhile, nothing of A's yet.
+				assert.equal(await browser.evaluate(`document.querySelector('[data-tall="${A}"]') === null`), true);
 				// Forward before A's page drew: A has no position of its own to give.
 				await browser.forward();
 				await at(page, tall([pi, A, C]));
