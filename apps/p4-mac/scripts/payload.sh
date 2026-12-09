@@ -33,7 +33,8 @@ scripts="$PWD/scripts"
 root="$(cd ../.. && pwd)"
 source scripts/node.env
 # The daemons release:p4:local will ship, checked before anything is built (sign-app.sh checks the payload's again).
-./scripts/pi-env-daemons.sh "$root/packages/env"
+[ "$(./scripts/pi-env-daemons.sh "$root/packages/env")" = "$(grep -v '^#' scripts/pi-env-daemons.txt)" ] ||
+	{ echo "payload: packages/env/bin is not the daemons scripts/pi-env-daemons.txt pins (README: Package)" >&2; exit 1; }
 
 runtime="$PWD/build/runtime"
 cache="$PWD/build/cache"
@@ -74,7 +75,9 @@ find "$runtime/p4/node_modules" -name .bin -type d -prune -exec rm -rf {} +
 
 # A build of uncommitted changes says so: release:p4:local builds the working tree, not the commit.
 commit="$(git -C "$root" rev-parse HEAD)"
-if [ -n "$(git -C "$root" status --porcelain)" ]; then commit="$commit-dirty"; fi
+# Its own command, so a failed `git status` fails the build instead of reading as a clean checkout.
+changes="$(git -C "$root" status --porcelain --untracked-files=normal)"
+if [ -n "$changes" ]; then commit="$commit-dirty"; fi
 committed="$(TZ=UTC git -C "$root" log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ)"
 printf '{ "commit": "%s", "committedAt": "%s", "node": "%s" }\n' "$commit" "$committed" "$NODE_VERSION" \
 	>"$runtime/build.json"

@@ -32,8 +32,10 @@ runtime="$app/Contents/Resources/runtime"
 # checkout with none; a local build may carry changes (`-dirty`) of its commit.
 built="$(plutil -extract commit raw -o - "$runtime/build.json")"
 head="$(git rev-parse --verify HEAD)"
+# Its own command, so a failed `git status` fails the test instead of reading as a clean checkout.
+changes="$(git status --porcelain --untracked-files=normal)"
 if [ -n "$expected_team" ]; then
-	[ "$built" = "$head" ] && [ -z "$(git status --porcelain)" ] ||
+	[ "$built" = "$head" ] && [ -z "$changes" ] ||
 		{ echo "smoke: a release is tested from a clean checkout of its commit: built $built, checkout $head" >&2; exit 1; }
 else
 	[ "${built%-dirty}" = "$head" ] ||
