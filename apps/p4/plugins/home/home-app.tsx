@@ -7,6 +7,7 @@
 // keeping that path.
 
 import { Container, Heading, Stack } from "@earendil-works/elanor-react";
+import { PI_WORKSPACE } from "@earendil-works/p4/v1";
 import {
 	type AppProps,
 	AppTiles,
@@ -47,7 +48,7 @@ export function HomeAppView(_props: AppProps) {
 
 /** The first-login ask at Pi, for a reader present there (a guest of a workspace below has none: Pi isn't theirs). */
 function PiFirstLogin() {
-	const held = useWorkspace();
+	const held = useWorkspace(PI_WORKSPACE);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
 	return info?.present === true ? <FirstLogin workspace={info.workspace} /> : null;
 }

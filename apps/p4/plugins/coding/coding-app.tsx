@@ -14,7 +14,7 @@
 // (any other focus falls back to the main area).
 
 import type { PathRow } from "@earendil-works/p4/v1";
-import { SessionWorkspace, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
+import { PI_WORKSPACE, SessionWorkspace, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type AppChoice,
 	type AppProps,
@@ -46,7 +46,7 @@ import { PlaceHeader, PlaceSettings, PluginsScreen, Start, StartOpener } from ".
 export function CodingAppView({ choice, root, path, focus, route }: AppProps<CodingRoute>) {
 	// Pi's id, for an app named at home (no path): Pi is held by the page's chrome anyway, so no wave of its own; its
 	// info is read only there (it changes with Pi's activity).
-	const pi = useWorkspace();
+	const pi = useWorkspace(PI_WORKSPACE);
 	const home = root === null && path.length === 0;
 	const piId = useWatch(home && pi.kind === "ready" ? pi.ref.info : undefined)?.workspace;
 	const railRoot = root ?? path[0]?.workspace ?? piId;

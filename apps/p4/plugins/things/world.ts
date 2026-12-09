@@ -1751,7 +1751,7 @@ export class World {
 		return this.#pi;
 	}
 
-	/** The workspace `workspace` names for `Workspace`'s sources: itself, or Pi for `""` (`useWorkspace()`). */
+	/** The workspace `workspace` names for `Workspace`'s sources: itself, or Pi for `""` (`PI_WORKSPACE`). */
 	#resolved(workspace: WorkspaceId): WorkspaceId {
 		return workspace === "" ? this.pi : workspace;
 	}

@@ -1482,7 +1482,7 @@ See: target [§14](target-api.md#14-lists-finding-things).
 A workspace's hold has its level: `useWorkspace(workspace)`'s `children`, the workspaces right below that the reader is
 present in or on their way through (inert: a level that opens nothing), whole and live; name it in the hold's follow set
 (`{ follow: ["children"] }`, [`page.md`](page.md)).
-`useWorkspace()` holds Pi, whose children are the reader's topmost places. Archived ones are their own list, the fold:
+`useWorkspace(PI_WORKSPACE)` holds Pi, whose children are the reader's topmost places. Archived ones are their own list, the fold:
 `useArchived(workspace)`.
 
 ```tsx

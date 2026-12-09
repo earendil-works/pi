@@ -1722,8 +1722,9 @@ removes and renames in every session below P.
   below). `children` is the workspaces right below the caller is present in or on their way through, whole and live
   (`ChildRow`, section 14), followed only while followed: a hold naming it (`useWorkspace(node, { follow:
   ["children"] })`, section 5) or a watch is expanding the node, so which nodes are open is page state, and a level
-  nobody follows costs nothing. `useWorkspace()` with no id holds Pi (`Workspace { workspace: "" }`, whatever Pi's
-  id): a page's topmost places are Pi's children.
+  nobody follows costs nothing. `useWorkspace(PI_WORKSPACE)` holds Pi (`Workspace { workspace: "" }`, whatever Pi's
+  id): a page's topmost places are Pi's children. The id is always given; `useWorkspaceIf(workspace | undefined)`
+  holds nothing without one (a place that may not exist, as a row's place above), never Pi.
 - **Renaming is the workspace's own:** Rename at W renames W (`ws.setName`: a method can't share its tick's name,
   things-decisions 173), so an Editor of a session renames it; Move on the parent removes, archives and moves it.
 - **Removing is deleting**: `removeThing({ thing })` on the `Workspace` where the thing lives
@@ -1769,7 +1770,7 @@ Deploy fix with its facts), and nothing else: no `makes`, no method, no thing li
 
 ```ts
 // Kim, a guest of Deploy fix (Pi › Team › webshop › Deploy fix)
-useWorkspace()          // Pi, inert: info { present: false, workspace: pi, name: "Pi",
+useWorkspace(PI_WORKSPACE) // Pi, inert: info { present: false, workspace: pi, name: "Pi",
                         //   kind: "pi.things.pi", parent: null }
                         //   children: [{ workspace: team, name: "Team", presence: { kind: "inert" } }]
 useWorkspace(webshop)   // inert: children [{ workspace: deployFix, name: "Deploy fix", presence: { kind: "present" } }]
@@ -3275,8 +3276,8 @@ code asks only the few questions it has (a caller's things of a kind or interfac
   8). A level lists every live workspace right below that the caller is present in or on their way through, of a
   registered kind or not (a workspace whose kind's plugin is gone keeps its place, the way to what is below it).
   Whether it is archived is the archived fold's (a workspace anyone holds is live). The caller's topmost places are
-  Pi's children: `useWorkspace()` holds Pi (`Workspace { workspace: "" }`, whatever its id), and a page lists its
-  present children and, in place of each inert one, the places below it.
+  Pi's children: `useWorkspace(PI_WORKSPACE)` holds Pi (`Workspace { workspace: "" }`, whatever its id), and a page
+  lists its present children and, in place of each inert one, the places below it.
 - **Archived workspaces fold:** `useArchived(workspace)` (`ArchivedList { workspace, screen }`, rows `ArchivedRow {
   workspace, kind, name, sort }` by `sort`, the name folded, then the id) lists the archived workspaces right below
   `workspace` that the caller would be present in, for a caller present or inert there (Pi's fold is the caller's
@@ -3800,7 +3801,7 @@ implementations in their plugin, so a live apply of the plugin changes them on e
 
 | Hook | What |
 |---|---|
-| `useWorkspace`, `useThing`, `useThings`, `useManagedThings`, `usePeople`, `usePicker`, `useAgentsPicker`, `useArchived`, `useLocate`, `useSelection`, `useThingAs`, `useMakeIn`, `useFromText` | sections 8, 14 (the nearest and the one here: `useThings`' last row); `useThing` and `useWorkspace` answer `loading`, `denied` or `ready` with `ref` (section 5), `useWorkspace()` holds Pi; a workspace reference's `info` is a `WorkspaceInfo`, tagged by `present` (section 8), its `children` the level below (section 14) |
+| `useWorkspace`, `useWorkspaceIf`, `useThing`, `useThings`, `useManagedThings`, `usePeople`, `usePicker`, `useAgentsPicker`, `useArchived`, `useLocate`, `useSelection`, `useThingAs`, `useMakeIn`, `useFromText` | sections 8, 14 (the nearest and the one here: `useThings`' last row); `useThing` and `useWorkspace` answer `loading`, `denied` or `ready` with `ref` (section 5), `useWorkspace(PI_WORKSPACE)` holds Pi and `useWorkspaceIf` holds nothing without an id; a workspace reference's `info` is a `WorkspaceInfo`, tagged by `present` (section 8), its `children` the level below (section 14) |
 | `useSessionModels`, `useNewSessionModels`, `useModelNotice`, `useMachines` | sections 14, 18, 20 (no `useSessionRows` or `useSessionRowsOf`: a sidebar reads Selections, section 20) |
 | `usePerson(person, { follow? })`, `useGroup(group, { follow? })`, `useMe`, `usePreference` | sections 10, 11, 16 (`usePerson`: the person themself's and the owners' `Person`, held while live as `useGroup` holds a group) |
 | `useWatch`, `useEvents`, `useAction`, `useMessages`, `useErrorText` *(reference)*, `useMessageText` *(reference)*, `useNames`, `useAgentName` | reading, events, calls, texts and names |

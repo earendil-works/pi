@@ -5,7 +5,7 @@
 // holds it brings: `Me`, Pi, the owner's `pi.control.plugins` (the Plugins chip) and the appearance, held from the
 // page's start for its life.
 
-import { defineFacet, Translations } from "@earendil-works/p4/v1";
+import { defineFacet, PI_WORKSPACE, Translations } from "@earendil-works/p4/v1";
 import {
 	Components,
 	componentOf,
@@ -62,6 +62,6 @@ function MeHold() {
 
 /** Pi, held for the page's life (an app drawn at home, with no path, reads it there). */
 function PiHold() {
-	useWorkspace();
+	useWorkspace(PI_WORKSPACE);
 	return null;
 }

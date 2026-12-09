@@ -115,17 +115,17 @@ export type StarterThing = Static<typeof StarterThing>;
  * A workspace, held by anyone present there (target §8, §11): its info, what the caller may make here, the workspaces
  * right below (`children`: whole and live, followed only while watched: watching it is expanding the node), and every
  * change one of its ticks gives; held inert on a path to where they are present (`info` without facts, `children`
- * toward their presence). `workspace` `""` holds Pi, whatever its id (`useWorkspace()`). Method names differ from tick
- * names (decision 173): Move gives `removeThing`, `moveThing` (things), `archiveWorkspace`, `removeWorkspace`,
- * `moveWorkspace` and `moveReport` (a workspace right below); Rename `setName` and `setOpensWith` (the workspace itself),
- * `renameThing` and `setView` (things here); Hide `hideThing` and `setShowsThings`; Share the people calls (`setRole`,
- * `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup`; whom to give a role is `PickerList`'s); the
- * internal tick `make` gives `makeThing` and `makeWorkspace`.
+ * toward their presence). `workspace` `""` holds Pi, whatever its id (`useWorkspace(PI_WORKSPACE)`). Method names
+ * differ from tick names (decision 173): Move gives `removeThing`, `moveThing` (things), `archiveWorkspace`,
+ * `removeWorkspace`, `moveWorkspace` and `moveReport` (a workspace right below); Rename `setName` and `setOpensWith`
+ * (the workspace itself), `renameThing` and `setView` (things here); Hide `hideThing` and `setShowsThings`; Share the
+ * people calls (`setRole`, `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup`; whom to give a role is
+ * `PickerList`'s); the internal tick `make` gives `makeThing` and `makeWorkspace`.
  */
 export const Workspace = thingsPlugin.remote("workspace", {
 	version: 1,
-	// `""` is Pi, resolved on the server: a page starts a reader's tree at `useWorkspace()` without naming Pi's id (a
-	// param can't be optional: Chord's params are required scalars).
+	// `""` is Pi, resolved on the server: a page starts a reader's tree at `useWorkspace(PI_WORKSPACE)` without naming
+	// Pi's id (a param can't be optional: Chord's params are required scalars).
 	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	// The workspace the hold names: itself, or Pi's id for `""`, resolved by the admission for the object.

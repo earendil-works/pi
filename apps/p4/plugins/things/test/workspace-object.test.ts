@@ -1097,7 +1097,7 @@ describe("a workspace's children", () => {
 		await expanded(ann.principal, pi, async (held) => assert.equal(held.info().parent, null));
 	});
 
-	it('holds Pi for `""` (`useWorkspace()`), its info Pi\'s real id', async () => {
+	it('holds Pi for `""` (`useWorkspace(PI_WORKSPACE)`), its info Pi\'s real id', async () => {
 		const team = await level(pi, "Team");
 		const ann = await member("Ann", team);
 		await expanded(ann.principal, ids.workspace(""), async (held) => {

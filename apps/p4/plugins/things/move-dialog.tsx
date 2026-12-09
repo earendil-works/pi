@@ -16,6 +16,7 @@ import {
 	BACKGROUND_CONTEXT,
 	type KindName,
 	type P4Principal,
+	PI_WORKSPACE,
 	type WorkspaceId,
 	withAbortSignal,
 	withTicks,
@@ -218,7 +219,8 @@ function Level({
 }) {
 	const { t } = useMessages(page);
 	const icon = useKindIcon();
-	const held = useWorkspace(at, LEVEL);
+	// No level yet: Pi's.
+	const held = useWorkspace(at ?? PI_WORKSPACE, LEVEL);
 	const ref = held.kind === "ready" ? held.ref : undefined;
 	const info = useWatch(ref?.info);
 	const children = useWatch(ref?.children);

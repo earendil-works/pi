@@ -162,7 +162,7 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 		await ownerPage([], { viewport: PHONE }, async (page) => {
 			await recordFrames(page);
 			await page.open("/");
-			// Pi held as `useWorkspace()` does (`""`): by the frame, with no app to reach, before the sheet opens.
+			// Pi held as `useWorkspace(PI_WORKSPACE)` does (`""`): by the frame, with no app to reach, before the sheet opens.
 			const piHolds = async () =>
 				(await sentHolds(page)).filter(
 					({ contract, params }) => contract === "pi.things.workspace" && JSON.parse(params).workspace === "",

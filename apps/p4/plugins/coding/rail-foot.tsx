@@ -4,7 +4,7 @@
 // present at Pi, shown pressed while it is open.
 
 import { IconButton } from "@earendil-works/elanor-react";
-import type { WorkspaceId } from "@earendil-works/p4/v1";
+import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	Account,
 	type AppChoice,
@@ -29,7 +29,7 @@ export function RailFoot({
 }) {
 	const { t } = useMessages(messages);
 	// Pi: the page's one hold (the chrome holds it for the page's life).
-	const pi = useWorkspace();
+	const pi = useWorkspace(PI_WORKSPACE);
 	const info = useWatch(pi.kind === "ready" ? pi.ref.info : undefined);
 	const piSettings = info !== undefined && settingsOf === info.workspace;
 	return (

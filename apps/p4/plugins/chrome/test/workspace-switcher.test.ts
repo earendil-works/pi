@@ -156,7 +156,7 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 				await page.browser.wait(`${TRIGGER} === "Nested"`);
 				await page.browser.click("[data-switcher-pi]");
 				await at(page, "/?app=p4-test-app.global");
-				// Pi held as `useWorkspace()` does (`""`), once for the page.
+				// Pi held as `useWorkspace(PI_WORKSPACE)` does (`""`), once for the page.
 				const pis = (await sentHolds(page)).filter(
 					({ contract, params }) => contract === "pi.things.workspace" && JSON.parse(params).workspace === "",
 				);
