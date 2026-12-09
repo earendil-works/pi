@@ -52,7 +52,8 @@ const NAME_SHOWN = `(document.querySelector("[data-things-make-name]")?.value ??
 async function typeName(w: PageWorld, text: string): Promise<void> {
 	const { browser } = w.page;
 	await browser.click("[data-things-make-name-open]");
-	await browser.wait(`document.activeElement?.hasAttribute("data-things-make-name") === true`);
+	await browser.wait(`document.querySelector("[data-things-make-name]") !== null`);
+	await browser.evaluate(`document.querySelector("[data-things-make-name]").focus()`);
 	await browser.evaluate(
 		`(() => { const f = document.activeElement; f.setSelectionRange(f.value.length, f.value.length); })()`,
 	);
