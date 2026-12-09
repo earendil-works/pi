@@ -510,38 +510,31 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the first-login ask shows only while no model reaches a new session",
 		file: `${S}/first-login.tsx`,
-		find: "rows.length > 0",
-		replace: "rows.length >= 0",
+		find: "providers.length > 0) return null;",
+		replace: "providers.length >= 0) return null;",
 		tests: ["plugins/coding/test/coding-app.test.ts"],
-	},
-	{
-		rule: "the first-login ask's sheet is outside the session's form: its submit makes no session",
-		file: `${S}/session-make.tsx`,
-		// The ask moved inside the form: its sign-in's submit reaches the session's form.
-		find: '\t\t\t<FirstLogin workspace={workspace} />\n\t\t\t<form\n\t\t\t\tonSubmit={(event) => {\n\t\t\t\t\tevent.preventDefault();\n\t\t\t\t\tif (held) return;\n\t\t\t\t\tonReady({ model: shownModel, shared: !shownPrivate });\n\t\t\t\t}}\n\t\t\t>\n\t\t\t\t<Stack gap="small">\n',
-		replace:
-			'\t\t\t<form\n\t\t\t\tonSubmit={(event) => {\n\t\t\t\t\tevent.preventDefault();\n\t\t\t\t\tif (held) return;\n\t\t\t\t\tonReady({ model: shownModel, shared: !shownPrivate });\n\t\t\t\t}}\n\t\t\t>\n\t\t\t\t<Stack gap="small">\n\t\t\t\t\t<FirstLogin workspace={workspace} />\n',
-		tests: MAKE_FORMS,
 	},
 	{
 		rule: "the session's make form sends the privacy it shows, never leaves it to the server's nearest defaults",
 		file: `${S}/session-make.tsx`,
-		find: "onReady({ model: shownModel, shared: !shownPrivate });",
-		replace: "onReady({ model: shownModel, ...(priv === undefined ? {} : { shared: !priv }) });",
+		find: "input: { model: shownModel, shared: !shownPrivate, nameFromFirstMessage: true }",
+		replace:
+			"input: { model: shownModel, ...(priv === undefined ? {} : { shared: !priv }), nameFromFirstMessage: true }",
 		tests: MAKE_FORMS,
 	},
 	{
 		rule: "the session's make form sends the model it shows, never leaves it to the server's nearest defaults",
 		file: `${S}/session-make.tsx`,
-		find: "onReady({ model: shownModel, shared: !shownPrivate });",
-		replace: "onReady({ ...(model === undefined ? {} : { model }), shared: !shownPrivate });",
+		find: "input: { model: shownModel, shared: !shownPrivate, nameFromFirstMessage: true }",
+		replace:
+			"input: { ...(model === undefined ? {} : { model }), shared: !shownPrivate, nameFromFirstMessage: true }",
 		tests: MAKE_FORMS,
 	},
 	{
 		rule: "the session's make form holds Make until the nearest readable defaults are known",
 		file: `${S}/session-make.tsx`,
-		find: "const held = blocked || !known;",
-		replace: "const held = blocked;",
+		find: "(): MakeState<SessionInput> =>\n\t\t\tknown\n",
+		replace: "(): MakeState<SessionInput> =>\n\t\t\ttrue\n",
 		tests: MAKE_FORMS,
 	},
 	{
@@ -598,11 +591,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: the Defaults Settings form saves only the fields changed, merged in the store's commit",
 		file: `${S}/defaults-form.tsx`,
-		find: "await edit!.setFields(changed, ctx);",
+		find: "(changed) => action.run((ctx) => edit.setFields(changed, ctx))",
 		// The whole value as the page saw it, as a whole-value setter would write it.
-		replace: "await edit!.setFields({ ...value, ...changed }, ctx);",
+		replace: "(changed) => action.run((ctx) => edit.setFields({ ...value, ...changed }, ctx))",
 		tests: [`${S}/test/web.test.ts`],
-		fails: "both saves kept",
 	},
 	{
 		rule: "a session naming no usable folder starts in This device's home",

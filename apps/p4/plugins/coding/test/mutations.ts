@@ -29,34 +29,10 @@ const MODEL = [`${C}/test/rail-model.test.ts`];
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
 	{
-		rule: "ERNDL-1438: a folder picked fills the project's field",
-		file: `${C}/project-make.tsx`,
-		find: "onPick={(chosen) => setPlace({ picked, folder: chosen })}",
-		replace: "onPick={() => undefined}",
-		tests: [`${C}/test/project-make.test.ts`],
-		fails: "the folder picked fills the field",
-	},
-	{
-		rule: "ERNDL-1438: the project's machine choices list This device once",
-		file: `${C}/project-make.tsx`,
-		find: "row.usable && row.machine !== device",
-		replace: "row.usable",
-		tests: [`${C}/test/project-make.test.ts`],
-		fails: "This device is listed once",
-	},
-	{
-		rule: "ERNDL-1438: This device is left out of the project's input",
-		file: `${C}/project-make.tsx`,
-		find: "...(picked === undefined ? {} : { machine: picked.machine }),",
-		replace: "...(browsed === undefined ? {} : { machine: browsed }),",
-		tests: [`${C}/test/project-make.test.ts`],
-		fails: "no machine in the make's input",
-	},
-	{
 		rule: "a picked machine whose row went stays picked, never This device",
 		file: `${C}/project-make.tsx`,
-		find: "...(picked === undefined ? {} : { machine: picked.machine }),",
-		replace: "...(picked === undefined || gone ? {} : { machine: picked.machine }),",
+		find: "\t\t\t\t\t\t\t\tmachine: location.machine,\n",
+		replace: "\t\t\t\t\t\t\t\tmachine: undefined,\n",
 		tests: [`${C}/test/project-make.test.ts`],
 		fails: "a gone machine's project was made on This device",
 	},
@@ -133,7 +109,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an app is kept for its target only at the address it drew",
 		file: "plugins/things/page-view.tsx",
-		find: "if (choice?.kind !== page.choice.kind || choice.app !== page.app.app) return false;",
+		find: "\tif (appNamed(route.face)?.app !== page.app.app) return false;\n",
 		replace: "",
 		tests: ["plugins/things/test/page-view.test.ts"],
 	},

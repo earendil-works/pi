@@ -296,7 +296,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1598: the pickers' crumbs start at ~ below the machine's home",
-		file: `${F}/picker.tsx`,
+		file: `${F}/crumbs.tsx`,
 		find: "const below = home !== undefined && (folder === home || ",
 		replace: "const below = false && home !== undefined && (folder === home || ",
 		tests: ["plugins/sessions/test/location-picker.test.ts"],

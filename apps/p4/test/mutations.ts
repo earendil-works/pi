@@ -366,9 +366,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a set P4_PI_ENV_DAEMONS is the only place a daemon is looked for",
 		file: "src/daemons.ts",
-		find: "? [inDirectory(directory, system)]",
+		find: "if (directory !== undefined) return [inDirectory(directory, wanted)].find(isRegularFile);",
 		replace:
-			"? [inDirectory(directory, system), ...(installed === undefined ? [] : [inDirectory(installed, system)])]",
+			"if (directory !== undefined) return [inDirectory(directory, wanted), ...(installed === undefined ? [] : [inDirectory(installed, wanted)])].find(isRegularFile);",
 		tests: ["test/daemons.test.ts"],
 		fails: "the variable is the only place",
 	},
