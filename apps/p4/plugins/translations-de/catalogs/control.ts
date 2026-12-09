@@ -1,0 +1,22 @@
+// German catalog for pi.control.
+
+import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import type { messages } from "../../control/messages.ts";
+
+export const catalog = {
+	namespace: "pi.control",
+	locale: "de",
+	messages: {
+		noWork:
+			"Zum Anwenden von Änderungen und Neustarten benötigen die Agenten dieser Sitzung das Recht, auf diesem Gerät zu arbeiten.",
+		cardApplying: "Plugin-Änderungen werden angewendet",
+		cardApplied: "Plugin-Änderungen angewendet",
+		cardApplyFailed: "Anwenden fehlgeschlagen",
+		cardApplies: (count: number) =>
+			count === 1 ? "Plugin-Änderungen angewendet" : `Plugin-Änderungen ${count}-mal angewendet`,
+		cardRestarting: "Server wird neu gestartet",
+		cardRestarted: "Server neu gestartet",
+		cardRestartFailed: "Neustart fehlgeschlagen",
+		cardRestarts: (count: number) => (count === 1 ? "Server neu gestartet" : `Server ${count}-mal neu gestartet`),
+	} satisfies Partial<MessagesOf<typeof messages>>,
+} satisfies Translation;

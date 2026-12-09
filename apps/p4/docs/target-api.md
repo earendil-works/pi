@@ -3716,8 +3716,9 @@ function ThemePicker() {
   plugins through that contract before the change start from the new preference's default.
   Chord resolves the saved choice, the browser's languages, then English. A saved language whose catalog is
   unavailable is retained so it can take effect when the plugin returns. All signed-in pages of the person update
-  live; the signed-out base page still uses English. The German catalogs and their completeness check remain
-  planned ([ERNDL-1658](https://linear.app/earendil/issue/ERNDL-1658/pi-in-other-languages-a-language-preference-and-a-translation-plugin)).
+  live; the signed-out base page still uses English. The built-in `translations-de` web plugin contributes German
+  catalogs for the built-in plugins; `npm run check:translations` in `apps/p4` lists untranslated German keys.
+  Other languages can be contributed the same way, without a change to the language preference.
 - **Further examples (planned):** Start in, the coding sidebar's arrangement (`pi.coding.sidebar`: order,
   collapsed groups, time windows; section 20; fixed defaults until step 5; its pins are the coding app's mark
   `pi.coding.pinned`, not a preference: section 20), `views` (per workspace, the view id the person

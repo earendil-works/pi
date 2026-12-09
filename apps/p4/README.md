@@ -94,7 +94,8 @@ first apply; a release records none, its code changes by an upgrade).
   frame, the app switcher and the app tiles, `/me`, personal appearance and language); `home` (the home app: a
   fresh Pi's home, the app tiles and the first-start cards); `host-bridge` (the page's side of the channel to the desktop
   apps and the Radius shell, the script a page with no sign-in runs to tell its host, `signed-out.ts`, and the fixture
-  every host's tests load, `spec/fixture/`); `coding` (the coding app and its workspace kinds).
+  every host's tests load, `spec/fixture/`); `coding` (the coding app and its workspace kinds);
+  `translations-de` (German catalogs for the built-in plugins).
 - `test/`: tests of the base and of the whole (the topology of hosts in one process, end to end against real
   processes, the command, the release, an apply after an edit of a copy's base), their harness (`topology.ts`,
   `support.ts`, `until.ts`, `copied.ts`, `mutate.ts`: the mutation check's runner) and the tests' plugins (`test/plugins/`); a plugin's own tests sit in its
@@ -104,6 +105,10 @@ first apply; a release records none, its code changes by an upgrade).
   `backup.ts`), their result format and readings (`bench/support/`),
   their plugins (`bench/plugins/`) and `npm run bench:compare`, the A/B of a base ref against this checkout
   (`bench/compare/`); their tests in `bench/test/` (`npm run test:bench`).
+
+German is offered automatically in the language preference by the built-in `translations-de` plugin. Its web facet
+contributes catalogs for other plugins to `Translations`, leaving their English catalogs untouched.
+`npm run check:translations` lists untranslated German keys in the built-in catalogs.
 
 From this directory, with Node 26.3.1 or newer: `npm run check`, `npm test`, `npm run bench:compare`
 (`docs/testing.md`); `node --conditions=source --disable-warning=ExperimentalWarning src/bin.ts
