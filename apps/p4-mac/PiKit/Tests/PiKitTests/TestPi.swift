@@ -228,7 +228,7 @@ final class TestPi: @unchecked Sendable {
 			const post = handler.postMessage.bind(handler);
 			handler.postMessage = (message) => { window.posted.push(message?.kind); return post(message); };
 		}
-		window.signInAtStart = localStorage.getItem("p4.sign-in");
+		window.signInAtStart = localStorage.getItem("pi.sign-in");
 		if (window.signInAtStart === null) document.write('<script src="/stand-in-signed-out.js"></scr' + 'ipt>');
 		</script><div id=root></div>
 		"""#

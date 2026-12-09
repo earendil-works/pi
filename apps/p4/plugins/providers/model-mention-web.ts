@@ -2,15 +2,14 @@
 // thinking levels, each a group of its own. Models: those the session's agents may use (`useSessionModels`; on a
 // new-session screen, those its agents would get, `useNewSessionModels`), held whole once per page and shared with the
 // composer's model picker, ranked at each keystroke by the model's name, its id, and its provider's name with its name
-// (`rankLabel`), labelled by the model's name, its hint the provider's name. Thinking levels: Durable's levels in order,
-// labelled `thinking <level>`. Both list only what a typed query matches by a word, a prefix or a substring (a score of
+// (`rankLabel`), the newest first among equal matches, labelled by the model's name, its hint the provider's name.
+// Thinking levels: Durable's levels in order, labelled `thinking <level>`. Both list only what a typed query matches by a word, a prefix or a substring (a score of
 // `MATCH_MIN` or more): a bare `@`, or letters merely in order, would bury people, things and files under every model.
 // Neither is opened by cmd+K (`purpose: "open"`: nothing found) nor by a click on its chip, which is the generic one.
 
 import { type FacetSelf, THINKING_LEVELS } from "@earendil-works/p4/v1";
 import {
 	AutoAwesomeIcon,
-	byRank,
 	mentionType,
 	rankLabel,
 	type SourceItem,
@@ -93,8 +92,15 @@ export function matchingModels(rows: readonly ProviderRows[], query: string): re
 			});
 		}
 	}
-	return items.sort(byRank).slice(0, ITEMS_MAX);
+	// Among equal matches the newest first ("Claude Opus 5.5" before "Claude Opus 4.5": the higher version, as numbers),
+	// as a group shows only its first few and orders equal scores by label; then each item's score is nudged below the
+	// one before it (by less than any two of `rankLabel`'s whole scores differ), so the group keeps this order.
+	items.sort((a, b) => b.score - a.score || NEWEST_FIRST.compare(b.label, a.label));
+	return items.slice(0, ITEMS_MAX).map((item, at) => ({ ...item, score: item.score - at / 1_000 }));
 }
+
+/** Labels compared with their numbers as numbers ("4.10" after "4.9"): the newer model's name the greater. */
+const NEWEST_FIRST = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
 /**
  * How a thinking level is labelled: `thinking <level>`, the same in every language, as the level is Durable's name and

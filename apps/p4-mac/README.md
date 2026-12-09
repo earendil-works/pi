@@ -24,9 +24,22 @@ PiDataDirectory <path>`. It never starts or stops a Pi: while none answers, it w
 ## Test
 
 ```sh
-xcodebuild test -scheme Pi -derivedDataPath build/dd     # UI tests and the package's tests (or ⌘U in Xcode)
+scripts/ui-tests                                         # UI tests and the package's tests (or ⌘U in Xcode)
+scripts/ui-tests -only-testing:PiUITests/PiUITests/<test>
 (cd PiKit && swift test)                                 # the package's tests alone, no Xcode project (windows open briefly, no pointer)
 ```
+
+`scripts/ui-tests` runs `xcodebuild test -scheme Pi -derivedDataPath build/dd` with the arguments given, so that a run
+never outlives its caller: XCUITest's runner and the app are launched by launchd, not by xcodebuild, so a caller that
+went away (an agent's aborted command, a closed terminal) left them, xcodebuild and the UI tests' p4 running and the
+Mac's automation mode held. A supervisor in a session of its own ends the run when its caller goes away, when it is
+interrupted, or after 30 minutes (exit 124): xcodebuild gets SIGINT (it then cancels the test session), SIGKILL a
+minute later. After every run, the runner, the app under test and the package tests' xctest still running from
+`build/dd` are stopped, and the p4 when the scheme's post-action did not run. One run at a time, across checkouts: the
+supervisor holds `/tmp/p4-mac-ui.lock` (flock, which ends with it); a run whose supervisor was killed is stopped by
+the next. A run that failed on a testmanagerd that no longer answers kills it when no other test process runs
+(launchd starts a fresh one), else says what to do. Xcode's ⌘U and a bare `xcodebuild test` take no lock and have no
+supervisor. `scripts/test-ui-tests-interrupts.sh` checks it with stand-ins (the package's tests run it).
 
 Per change, the package's tests and the UI tests the change concerns (`-only-testing:PiUITests/PiUITests/<test>`); the
 whole UI suite in a complete review (owner, 2026-12-04). The scheme's Test action starts a p4 from this checkout for the

@@ -23,28 +23,29 @@
 // and cut off again it gets the fallback, whose Show anyway shows it; a page whose process ended is reloaded in place,
 // never signed in to again, its route loaded when its document had not committed yet, and ended again before it was
 // shown it gets the fallback (also when its document said `ready` during a navigation), whose Reload signs in with the
-// kept sign-in; a covered page whose scripts fail is said one fresh `hello`, then gets the fallback; a page that never
-// says `ready` offers Show anyway after 8 s in `loading`, not after 8 s since an entry before; a document of no origin
-// is no document of the Pi; a load the Pi answered but that ended without a document (a redirect loop) ends only that
-// navigation, and one the Pi garbled after its commit does not sign in again; a run given up changes nothing in the
-// next run's window; a run started again picks the window up where it is (the page stays, a load under way at the
-// restart is followed, a sign-in step starts over once the window's owner link post ended, a navigation between two
-// runs is seen, the 8 s count on); a Pi that went away is waited for a second and signed in to again, one whose page
-// never comes (its channel and its sign-in answering) gets the fallback after the second try, whose Reload shows it,
-// and the document it showed is trusted no more, also once the app signed in again on the same origin: its `ready` does
-// not show it, also after its `hello` was answered; a window that hosts the page anew counts nothing free until the
-// page answers, and a measurement while no run goes on loads no route, the next run loads it, and its drag, forwarder
-// and keyboard are gone with it, a page dialog open on it is answered with cancel and none comes to it any more, as is
-// one whose document another replaced or whose process ended, and none comes while no document of the signed-in Pi is
-// current (signing in, its Pi gone, its root loading), one of the current document does also before its `ready`; a
-// dialog of a frame from another site says whose it is; a window has no tabs; two windows on one Pi are both shown,
-// sharing its one sign-in, also when they open at once with nothing kept (one link redeemed, also when one closes while
-// it waits for its turn); a link to another site opens outside, a script going there opens nothing, and the window
-// stays; the pointer goes to the page, the latest once the one before came, is taken back while a new document loads
-// covered (the window drags as any then), goes to it once it is shown, and again with a new number, also when away
-// (`nil`), to a document restored from the back-forward cache and to a new bridge in it; a bridge that stops (`bye`)
-// has it given again, its free answer counting no more. The tests name p4's path and key as p4 does (`/_p4/signed-in`,
-// `p4.sign-in`), not by the app's constants.
+// kept sign-in; a covered page whose scripts fail is said one fresh `hello`, then gets the fallback, but scripts that
+// fail with the page's process are its end, which reloads it in place or gives the fallback for a crash, and no `hello`
+// goes to the dead page; a page that never says `ready` offers Show anyway after 8 s in `loading`, not after 8 s since
+// an entry before; a document of no origin is no document of the Pi; a load the Pi answered but that ended without a
+// document (a redirect loop) ends only that navigation, and one the Pi garbled after its commit does not sign in again;
+// a run given up changes nothing in the next run's window; a run started again picks the window up where it is (the
+// page stays, a load under way at the restart is followed, a sign-in step starts over once the window's owner link post
+// ended, a navigation between two runs is seen, the 8 s count on); a Pi that went away is waited for a second and
+// signed in to again, one whose page never comes (its channel and its sign-in answering) gets the fallback after the
+// second try, whose Reload shows it, and the document it showed is trusted no more, also once the app signed in again
+// on the same origin: its `ready` does not show it, also after its `hello` was answered; a window that hosts the page
+// anew counts nothing free until the page answers, and a measurement while no run goes on loads no route, the next run
+// loads it, and its drag, forwarder and keyboard are gone with it, a page dialog open on it is answered with cancel and
+// none comes to it any more, as is one whose document another replaced or whose process ended, and none comes while no
+// document of the signed-in Pi is current (signing in, its Pi gone, its root loading), one of the current document does
+// also before its `ready`; a dialog of a frame from another site says whose it is; a window has no tabs; two windows on
+// one Pi are both shown, sharing its one sign-in, also when they open at once with nothing kept (one link redeemed,
+// also when one closes while it waits for its turn); a link to another site opens outside, a script going there opens
+// nothing, and the window stays; the pointer goes to the page, the latest once the one before came, is taken back while
+// a new document loads covered (the window drags as any then), goes to it once it is shown, and again with a new
+// number, also when away (`nil`), to a document restored from the back-forward cache and to a new bridge in it; a
+// bridge that stops (`bye`) has it given again, its free answer counting no more. The tests name p4's path and key as
+// p4 does (`/_p4/signed-in`, `pi.sign-in`), not by the app's constants.
 import AppKit
 import Foundation
 import SwiftUI
@@ -191,7 +192,7 @@ import WebKit
 
 	/// The sign-in the page's document reads, as p4's page does.
 	private func signIn(of model: PiWindowModel) async throws -> String? {
-		try await model.page.callJavaScript("return localStorage.getItem('p4.sign-in')") as? String
+		try await model.page.callJavaScript("return localStorage.getItem('pi.sign-in')") as? String
 	}
 
 	/// The sign-in the Pi's empty document read at its start, as p4's page head reads it.
@@ -220,6 +221,21 @@ import WebKit
 	/// The web content process of `view`'s web view, if it has one.
 	private func process(of view: NSView) -> pid_t? {
 		(view.anyWebView?.value(forKey: "_webProcessIdentifier") as? pid_t).flatMap { $0 > 1 ? $0 : nil }
+	}
+
+	/// Has the covered page hold the app's next script and say `hello`, then ends the page's process (`view`'s) while
+	/// the app's `hello` answering it is under way, held: the process ended.
+	@discardableResult private func holdingTheAppsHello(_ model: PiWindowModel, _ view: NSView) async throws -> pid_t {
+		try await until("the app said hello") { asked(model) != nil }
+		let before = try #require(asked(model))
+		// In one script: one of the app's still on its way would hold the page before a second ran.
+		_ = try await model.page.callJavaScript(
+			"""
+			window.addEventListener('pi-host', () => { for (;;); });
+			window.webkit.messageHandlers.piHost.postMessage({ kind: 'hello', version: 1, appearance: 'system' });
+			""")
+		try await until("the app's hello under way") { asked(model).map { $0 > before } ?? false }
+		return try endProcess(view)
 	}
 
 	/// Waits until the Pi's page loaded.
@@ -481,7 +497,7 @@ import WebKit
 			try await ready(model)
 			_ = try await model.page.callJavaScript("history.pushState(null, '', '/w/pi?tab=2#end')")
 			// Signed out elsewhere (p4's Sign out removes the kept sign-in and reloads).
-			_ = try await model.page.callJavaScript("localStorage.removeItem('p4.sign-in')")
+			_ = try await model.page.callJavaScript("localStorage.removeItem('pi.sign-in')")
 			_ = model.page.reload()
 			try await until("signed out") { model.state == .signedOut(origin: pi.origin) }
 			#expect(!model.state.isLoading, "the cover offers Sign in, no indicator")
@@ -2098,7 +2114,7 @@ import WebKit
 			let links = pi.counts.links
 			model.signIn()
 			try await until("the group's sign-in asked about, held") { pi.checks.contains(elsewhere) }
-			_ = try await model.page.callJavaScript("localStorage.setItem('p4.sign-in', 'stranger')")
+			_ = try await model.page.callJavaScript("localStorage.setItem('pi.sign-in', 'stranger')")
 			pi.holdChecks(of: nil)
 			try await until("signed in with it, the root loaded") {
 				model.state.page?.document == true && !model.page.isLoading && model.page.url?.path() == "/"
@@ -2152,6 +2168,32 @@ import WebKit
 			try await ready(model)
 			#expect(model.state.isShown)
 			#expect(pi.redeemed.count == 1, "the kept sign-in")
+		}
+	}
+
+	@Test func aCoveredPagesScriptsThatFailWithItsProcessAreItsEndAReloadInPlaceThenTheFallbackCrashed() async throws {
+		// CI run 48207555135: WebKit fails the scripts under way as the page's process ends, and the fresh `hello` sent
+		// then, before WebPage reports the end: two `scriptFailed` gave a covered page the fallback `notReady`, and the
+		// crash no reload in place. Here a script is under way at each end: the page holds the app's `hello`.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, window in
+			let view = NSHostingView(rootView: WebView(model.page))
+			window.contentView = view
+			defer { window.contentView = nil }
+			try await loaded(model, pi)
+			let first = try await holdingTheAppsHello(model, view)
+			try await until("reloaded in place, covered") {
+				process(of: view).map { $0 != first } == true && model.state.page?.document == true && model.machine.recovered
+					&& !model.page.isLoading
+			}
+			#expect(model.state.trouble == nil, "\(model.state)")
+			try await holdingTheAppsHello(model, view)
+			try await until("the fallback") { model.state.trouble != nil }
+			#expect(model.state == .fallback(.init(origin: pi.origin, reason: .crashed, document: false)))
+			// Whichever comes first, the end or the failures: the failures asked the dead page fresh `hello`s, also
+			// under the fallback.
+			#expect(model.machine.latestHello == nil, "no hello to a page whose process ended")
 		}
 	}
 
