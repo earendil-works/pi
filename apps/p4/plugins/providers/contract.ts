@@ -26,6 +26,7 @@ import {
 	SessionId,
 	type Static,
 	str,
+	ThingId,
 	union,
 	unknown,
 	viewer,
@@ -48,11 +49,14 @@ export const ProviderTypeId = str<ProviderTypeId>();
 export type AttemptId = Brand<string, "pi.providers.attempt">;
 export const AttemptId = str<AttemptId>();
 
-/** A sign-in flow's name (a model provider kind's flow is named as the kind): made where the flow is contributed. */
+/**
+ * A sign-in flow's name (a kind's flow is named as the kind: a model provider kind's, the MCP server's): made where the
+ * flow is contributed.
+ */
 export type FlowName = Brand<string, "pi.providers.flow">;
 export const FlowName = str<FlowName>();
 
-/** The sign-in flow of model provider kind `Kind`: named as the kind (the flow's name is made here). */
+/** The sign-in flow of kind `Kind` (a model provider kind, the MCP server): named as the kind (the name is made here). */
 export function flowOf(Kind: { readonly name: KindName }): FlowName {
 	return Kind.name as string as FlowName;
 }
@@ -267,7 +271,8 @@ export type Notice = Static<typeof Notice>;
 /**
  * A person's sign-in (one per person at a time), tagged by `status`: `working` (perhaps waiting for an answer to
  * `prompt`), `done` (its credential waits on the server for the make or sign-in again that hands over `attempt`, for a
- * while), or `ended` (failed, expired, interrupted), with its message.
+ * while), or `ended` (failed, expired, interrupted), with its message. `thing` is the thing it signs in for, when its
+ * flow signs in for one (an MCP server's), else `null`.
  */
 export const Attempt = union([
 	obj({
@@ -275,15 +280,24 @@ export const Attempt = union([
 		attempt: AttemptId,
 		flow: FlowName,
 		method: str(),
+		thing: union([ThingId, nul()]),
 		prompt: union([Prompt, nul()]),
 		notices: arr(Notice),
 	}),
-	obj({ status: lit("done"), attempt: AttemptId, flow: FlowName, method: str(), notices: arr(Notice) }),
+	obj({
+		status: lit("done"),
+		attempt: AttemptId,
+		flow: FlowName,
+		method: str(),
+		thing: union([ThingId, nul()]),
+		notices: arr(Notice),
+	}),
 	obj({
 		status: lit("ended"),
 		attempt: AttemptId,
 		flow: FlowName,
 		method: str(),
+		thing: union([ThingId, nul()]),
 		message: MessageSchema,
 		notices: arr(Notice),
 	}),
@@ -304,14 +318,18 @@ export type FlowChoice = Static<typeof FlowChoice>;
  * credential stays on the server, with the person who signed in, until then.
  */
 export const CredentialSignIn = providersPlugin.remote("credential-sign-in", {
-	version: 1,
+	// 2: a sign-in for a thing (`start`'s `thing`, an attempt's); a page from before reloads.
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { flows: arr(FlowChoice), attempt: union([Attempt, nul()]) },
 	methods: {
-		/** Starts a sign-in of `flow` by `method`, ending the caller's unfinished one; answers its id. */
-		start: method(obj({ flow: FlowName, method: str() }), AttemptId),
+		/**
+		 * Starts a sign-in of `flow` by `method` (for `thing`, when the flow signs in for one), ending the caller's
+		 * unfinished one; answers its id.
+		 */
+		start: method(obj({ flow: FlowName, method: str(), thing: opt(ThingId) }), AttemptId),
 		/** Answers the current sign-in's question `prompt`. */
 		answer: method(obj({ prompt: PromptId, value: str({ max: 100_000 }) })),
 		/** Ends the caller's sign-in `attempt` (a finished one's credential is dropped). */

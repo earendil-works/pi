@@ -1,16 +1,19 @@
 // The providers plugin's page contract (target §14, §18; `/v1/web` re-exports it): the model picker's token (its
-// component is the web facet's, `model-picker.tsx`, so a live apply changes it on every open page), the hooks that feed
-// it, and whether a model can answer (`modelOffer`, which the picker draws by) with what a host says above its field
-// when none can (`useModelNotice`). `useSessionModels(session)` and `useNewSessionModels(workspace)` hold the session's
-// or workspace's provider list and each listed provider's `ModelProviderModels` through the page's held objects (one
-// hold per provider for the page, shared across sessions and components), and answer the rows in the list's order,
+// component is the web facet's, `model-picker.tsx`, so a live apply changes it on every open page), the sign-in form's
+// (`sign-in-form.tsx`: another plugin's sign-in shows it, an MCP server's), the hooks that feed the picker, and whether
+// a model can answer (`modelOffer`, which the picker draws by) with what a host says above its field when none can
+// (`useModelNotice`). `useSessionModels(session)` and `useNewSessionModels(workspace)` hold the session's or
+// workspace's provider list and each listed provider's `ModelProviderModels` through the page's held objects (one hold
+// per provider for the page, shared across sessions and components), and answer the rows in the list's order,
 // `undefined` while loading or denied.
 
-import type { Context, ModelChoice, Reference, Watchable } from "@earendil-works/p4/v1";
+import type { Context, ModelChoice, Reference, ThingId, Watchable } from "@earendil-works/p4/v1";
 import { BACKGROUND_CONTEXT, type SessionId, type WorkspaceId, withCancel } from "@earendil-works/p4/v1";
 import { plugin, useHeld, useHeldAll, useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import { type Ref as ReactRef, useEffect, useMemo, useRef, useState } from "react";
 import {
+	type AttemptId,
+	type FlowName,
 	type ModelInfo,
 	ModelProviderModels,
 	NewSessionModels,
@@ -76,6 +79,27 @@ export type ModelPickerHandle = {
  * and never makes a field's one control; in a toolbar (`"ghost"`), the toolbar's own parts (see `variant`).
  */
 export const ModelPicker = providersWeb.component<ModelPickerProps>("model-picker");
+
+/**
+ * What the sign-in form takes: the flow, the thing it signs in for when the flow signs in for one (an MCP server), the
+ * name its address step opens (a provider's, a server's), and where a finished attempt goes (and, with `onUndone`, that
+ * the attempt shown is no longer a finished one: another method picked, or one started again).
+ */
+export type SignInFormProps = {
+	readonly flow: FlowName;
+	readonly thing?: ThingId;
+	readonly providerName: string;
+	readonly onDone: (attempt: AttemptId) => void;
+	readonly onUndone?: () => void;
+};
+
+/**
+ * The sign-in form (`sign-in-form.tsx`): one flow's sign-in on the person's own page, as rows (the method, the address
+ * to open, a question, progress). It starts the person's attempt, or resumes their running one of the flow and thing;
+ * leaving it while the attempt runs cancels it. It hands the finished attempt's id to `onDone`, for a make or a sign-in
+ * again (the credential stays on the server).
+ */
+export const SignInForm = providersWeb.component<SignInFormProps>("sign-in-form");
 
 /** The model a choice names among the rows, with its provider's name. */
 export type OfferedModel = { readonly providerName: string; readonly model: ModelInfo };

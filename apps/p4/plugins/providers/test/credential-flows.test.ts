@@ -79,7 +79,10 @@ describe("a model provider kind's flow", () => {
 		});
 		assert.equal(loads, 0);
 		s = await providersServer();
-		const credential = await s.host.root((ctx) => flow.run(interaction, { method: "api_key" }, ctx), context);
+		const credential = await s.host.root(
+			(ctx) => flow.run(interaction, { method: "api_key", thing: null }, ctx),
+			context,
+		);
 		assert.deepEqual(credential, { type: "api_key", key: "k" });
 		assert.equal(loads, 1);
 	});

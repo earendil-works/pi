@@ -117,6 +117,19 @@ export {
 	StdioTransport,
 	StreamableHttpTransport,
 } from "@earendil-works/pi-mcp";
+// pi-mcp's OAuth, for the MCP servers that sign in (the mcp plugin): the sign-in's two halves with the loopback address
+// the browser returns to, and the auth provider a connection sends and refreshes the stored tokens with.
+export {
+	completeMcpSignIn,
+	createMcpAuthProvider,
+	listenForLoopbackSignIn,
+	type McpClientMetadataDocuments,
+	McpOAuthAuthorizationRequiredError,
+	type McpOAuthServerStore,
+	type McpOAuthState,
+	startMcpSignIn,
+	waitForLoopbackSignIn,
+} from "@earendil-works/pi-mcp/oauth";
 // `ws`'s WebSocket client, for server code whose refused upgrade must say why (Node's own WebSocket hides the response's
 // status): a Radius machine's channel.
 export { WebSocket } from "ws";

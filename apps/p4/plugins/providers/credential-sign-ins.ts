@@ -1,10 +1,11 @@
-// The people's sign-ins (`CredentialSignIns`, one object per person; p3's `sign-in.ts` keyed by flow):
-// a person's page starts a sign-in of a flow (`CredentialFlows`), the flow runs here on the server, asks its questions
-// and tells its steps through the person's attempt, and a finished one's credential waits in the person's object, in
-// memory, for the make or sign-in again that adopts it (`adopt`, bound to the person who started it, usable once): one
-// running at a time per person, a finished one dropped by the next start, a cancel, its time running out, or the
-// object's end (a reload, the person's last page gone a while). Server code holds a credential the same way for a model
-// provider it makes (`hold`). `CredentialSignIn` forwards a person's page to their own object.
+// The people's sign-ins (`CredentialSignIns`, one object per person; p3's `sign-in.ts` keyed by flow): a person's page
+// starts a sign-in of a flow (`CredentialFlows`; for a thing, when the flow signs in for one: an MCP server), the flow
+// runs here on the server, asks its questions and tells its steps through the person's attempt, and a finished one's
+// credential waits in the person's object, in memory, for the make or sign-in again that adopts it (`adopt`, bound to
+// the person who started it, usable once): one running at a time per person, a finished one dropped by the next start,
+// a cancel, its time running out, or the object's end (a reload, the person's last page gone a while). Server code
+// holds a credential the same way for a model provider it makes (`hold`). `CredentialSignIn` forwards a person's page
+// to their own object.
 
 import {
 	type Admission,
@@ -23,6 +24,7 @@ import {
 	type P4Principal,
 	reportError,
 	sleep,
+	type ThingId,
 	untilAborted,
 	type Watchable,
 } from "@earendil-works/p4/v1";
@@ -102,7 +104,7 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 			};
 			return {
 				attempt: self.derive([attempt], ([value]) => value),
-				start: ({ flow: name, method }) =>
+				start: ({ flow: name, method, thing }) =>
 					turns.run("moves", async () => {
 						const flow = flows.value.get(name)?.value;
 						if (flow === undefined || !flow.methods.some((offered) => offered.method === method)) {
@@ -112,7 +114,7 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 						// A new attempt's id, made here.
 						const running = new Running(crypto.randomUUID() as AttemptId, lifetime.signal);
 						current = running;
-						const base = { attempt: running.attempt, flow: name, method };
+						const base = { attempt: running.attempt, flow: name, method, thing: thing ?? null };
 						let state: Attempt = { status: "working", ...base, prompt: null, notices: [] };
 						const update = (next: Attempt) => {
 							state = next;
@@ -125,7 +127,7 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 						running.done = (async () => {
 							const ctx = await live.promise;
 							try {
-								const credential = await signIn(flow, method, running, ctx, {
+								const credential = await signIn(flow, base, running, ctx, {
 									prompt: ask,
 									answered: () => ask(null),
 									notice: (notice) => update({ ...state, notices: [...state.notices, notice] }),
@@ -313,10 +315,10 @@ function failedMessage(error: unknown): MessageData {
 	return why === "" ? messages.message("failed") : messages.message("failedWith", why);
 }
 
-/** Runs `flow` by `method` for `running`, its questions and steps told through `reports`: its credential. */
+/** Runs `flow` by `options` for `running`, its questions and steps told through `reports`: its credential. */
 function signIn(
 	flow: CredentialFlow,
-	method: string,
+	options: { readonly method: string; readonly thing: ThingId | null },
 	running: Running,
 	ctx: Ctx<P4Principal>,
 	reports: Reports,
@@ -328,7 +330,7 @@ function signIn(
 			if (!running.signal.aborted) reports.notice(noticeOf(event));
 		},
 	};
-	return flow.run(interaction, { method }, ctx);
+	return flow.run(interaction, { method: options.method, thing: options.thing }, ctx);
 }
 
 /** The flows people may start, with how, in flow order; those with no method left out. */

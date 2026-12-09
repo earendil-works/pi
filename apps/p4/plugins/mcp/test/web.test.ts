@@ -1,9 +1,10 @@
 // The mcp plugin's page side (`web.tsx`, `server-make.tsx`, `server-settings.tsx`, the transport's fields) in a browser
-// on the real store, against the fake MCP server over HTTP. Making one: found in the add sheet, its Address typed, the
+// on the real store, against the fake MCP servers over HTTP. Making one: found in the add sheet, its Address typed, the
 // name follows the address's host, Make makes it. Settings, at the phone's and the desktop's widths, light and dark:
 // an Editor sees the status line (Connected · 1 tool), the tools in their sheet, the Address with Save once changed,
-// and Reconnect; a server that can't be reached says so with its details; a Viewer sees the status and the tools, no
-// field. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// and Reconnect; a server that can't be reached says so with its details; a server asking for a sign-in offers Sign in,
+// the providers' sign-in form in a sheet, which connects it once the browser returns; a Viewer sees the status and the
+// tools, no field. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -17,6 +18,7 @@ import { McpServer, type McpServerId, type McpTransport } from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";
 import { McpStore } from "../store.ts";
 import { httpMcp } from "./http-server.ts";
+import { browse, oauthMcp } from "./oauth-server.ts";
 
 /** The page's person. */
 function personOf(w: PageWorld) {
@@ -133,6 +135,34 @@ describe("an MCP server's Settings", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 	}
+
+	it("signs in from Settings when the server asks, in the providers' sign-in form", async () => {
+		const oauth = await oauthMcp();
+		const w = await pageWorld({ viewport: PHONE });
+		try {
+			const server = await fake(w, { kind: "http", url: oauth.url });
+			await w.probe("settings-thing", { t: server });
+			await w.shows(`[data-mcp-status="signIn"]`);
+			await w.shows(`[data-mcp-problem="signInNeeded"]`);
+			await w.page.browser.click("[data-mcp-sign-in]");
+			// The address step opens a new tab: kept here instead, for the test's own browser step.
+			await w.page.browser.evaluate(`window.open = (url) => { window.__opened = url; return null; }`);
+			await w.shows("[data-providers-sign-in] [data-providers-open]");
+			await w.shows(`[data-providers-question="manual_code"]`);
+			await w.page.browser.screenshot(join(SHOTS, "mcp-sign-in-phone.png"));
+			await w.page.browser.click("[data-providers-open]");
+			const opened = await w.page.browser.evaluate<string>(`window.__opened`);
+			// The browser returns to Pi's loopback address (the browser on Pi's machine).
+			await fetch(await browse(opened));
+			await w.shows(`[data-mcp-status="connected"]`);
+			assert.ok(await w.gone("[data-providers-sign-in]"), "the sheet closed");
+			assert.ok(await w.gone("[data-mcp-sign-in]"), "no Sign in once connected");
+			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+			await oauth.close();
+		}
+	});
 
 	it("shows a Viewer the status and the tools, no field", async () => {
 		const http = await httpMcp();

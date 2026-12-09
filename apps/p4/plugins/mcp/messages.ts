@@ -1,5 +1,5 @@
-// The mcp plugin's texts people see: the MCP server's title and ticks, its Make form and Settings part, what its
-// connection's status and problems say, and the refusals a person can cause. Imported by the contract and by every
+// The mcp plugin's texts people see: the MCP server's title and ticks, its Make form and Settings part with its
+// sign-in, what its connection's status and problems say, and the refusals a person can cause. Imported by the contract and by every
 // facet that renders.
 
 import { mcpPlugin } from "./plugin.ts";
@@ -47,7 +47,12 @@ export const messages = mcpPlugin.messages({
 		closed: "The server ended the connection.",
 		timedOut: "The server didn't answer in time.",
 		connectFailed: "Pi couldn't connect to the server.",
-		signInNeeded: "The server asks for a sign-in, which Pi can't do for MCP servers yet.",
+		signInNeeded: "The server asks you to sign in.",
+		signInAgainNeeded: "The server's sign-in ran out. Sign in again.",
+		signInBrowser: "Sign in in the browser",
+		signInAction: "Sign in",
+		notThisSignIn: "That sign-in isn't an MCP server's. Sign in again.",
+		addressChanged: "The server's address changed during the sign-in. Sign in again.",
 		stdioNeedsDevice: "Only people who may use This device can run a program on it.",
 		notConnected: "The server isn't connected.",
 	},

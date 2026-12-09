@@ -1,13 +1,13 @@
-// The MCP server kind on the server, beside the things and environments plugins (This device and the machine rule),
-// against fake MCP servers: over HTTP (`http-server.ts`) and as a program on This device (`stdio-server.ts`). A held
-// server connects and lists its tools for Read; a program starts in the server's folder, else This device's home, and
-// ends with the last holder; a tools change the server announces lists them again. A failed connect says why (an
+// The MCP server kind on the server, beside the things, secrets and environments plugins (This device and the machine
+// rule), against fake MCP servers: over HTTP (`http-server.ts`) and as a program on This device (`stdio-server.ts`). A
+// held server connects and lists its tools for Read; a program starts in the server's folder, else This device's home,
+// and ends with the last holder; a tools change the server announces lists them again. A failed connect says why (an
 // address that can't be reached, a program not found, a program that ended, with its error output); a 401 waits for a
-// sign-in until `reconnect`; a connection the server ended connects again after a pause, its tools kept meanwhile. A
-// new transport starts over without the old tools. Read is everyone's, Edit (the transport, its change, Reconnect)
-// people's, Use (`call`) the agents'; a stdio server is refused to a person who may not use This device, in a make and
-// in a change; `call` is refused while not connected. A reload while held connects again; `deleted` drops the stored
-// transport, safe to repeat.
+// sign-in until `reconnect` (signing in: `sign-in.test.ts`); a connection the server ended connects again after a
+// pause, its tools kept meanwhile. A new transport starts over without the old tools. Read is everyone's, Edit (the
+// transport, its change, Reconnect, Sign in) people's, Use (`call`) the agents'; a stdio server is refused to a person
+// who may not use This device, in a make and in a change; `call` is refused while not connected. A reload while held
+// connects again; `deleted` drops the stored transport, safe to repeat.
 
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
@@ -29,6 +29,7 @@ import { OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import environmentsServer from "../../environments/server.ts";
+import secretsServer from "../../secrets/server.ts";
 import { type KindServer, kindServer, type Person, refused } from "../../things/test/kind-server.ts";
 import { McpServer, type McpServerId, type McpStatus, type McpTransport } from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";
@@ -67,6 +68,8 @@ beforeEach(async () => {
 	};
 	k = await kindServer({ name: mcpPlugin.name, root: ROOT, server: mcpServer }, McpServer, context, [
 		runtime,
+		// The store removes a replaced sign-in's secret (`sign-in.test.ts`).
+		{ name: "pi.secrets", facet: secretsServer },
 		{ name: "pi.environments", facet: environmentsServer },
 	]);
 	http = await httpMcp();
@@ -292,7 +295,7 @@ describe("changes", () => {
 });
 
 describe("who may", () => {
-	it("gives Read to all, Edit (the transport, its change, Reconnect) to people, Use (the call) to agents", async () => {
+	it("gives Read to all, Edit (the transport, its change, Reconnect, Sign in) to people, Use (the call) to agents", async () => {
 		const ann = await k.person("Ann");
 		const session = ids.session("s1");
 		const here = await k.workspace(session);
@@ -305,6 +308,7 @@ describe("who may", () => {
 			"read",
 			"reconnect",
 			"setTransport",
+			"signIn",
 			"status",
 			"tools",
 			"transport",

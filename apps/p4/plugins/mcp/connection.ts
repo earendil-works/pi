@@ -1,12 +1,14 @@
 // One MCP server's connection on Pi's server (`McpConnection { server }`): a local object every holder of the server
 // thing shares, so the server is connected while anyone holds it (Settings open, an agent's session working) and the
-// connection (a program on This device with it) ends with the last holder. It follows the server's stored transport:
-// a new one empties the tools and starts over. The connection (`Link`, a native) tries until it connects, then lists
-// the tools and lists them again at each `notifications/tools/list_changed`; when the server ends the connection or a
-// connect fails, it tries again after a pause (1 s, doubling to 60 s; from 1 s again after a connection that lasted a
-// minute), keeping the tools listed meanwhile. A server answering HTTP 401 waits for `reconnect` (its sign-in is
-// planned). `reconnect` starts over at once. `call` calls a tool while it is connected. Status and tools live in
-// memory: a restart lists them again.
+// connection (a program on This device with it) ends with the last holder. It follows the server's stored transport
+// and sign-in: a new transport empties the tools and starts over, a new sign-in starts over. The connection (`Link`, a
+// native) tries until it connects, then lists the tools and lists them again at each
+// `notifications/tools/list_changed`; when the server ends the connection or a connect fails, it tries again after a
+// pause (1 s, doubling to 60 s; from 1 s again after a connection that lasted a minute), keeping the tools listed
+// meanwhile. With a sign-in, its requests carry the sign-in's access token, refreshed when it runs out (the rotated
+// tokens written back to Secrets, `credential.ts`). A server answering HTTP 401 that no refresh satisfies waits for a
+// sign-in (or `reconnect`). `reconnect` starts over at once. `call` calls a tool while it is connected. Status and tools
+// live in memory: a restart lists them again.
 
 import {
 	arr,
@@ -19,6 +21,7 @@ import {
 	method,
 	nul,
 	type P4Principal,
+	type Reference,
 	sleep,
 	unknown,
 	untilAborted,
@@ -27,17 +30,22 @@ import {
 } from "@earendil-works/p4/v1";
 import {
 	type McpTransport as ClientTransport,
+	createMcpAuthProvider,
 	McpAuthRequiredError,
 	McpClient,
+	McpOAuthAuthorizationRequiredError,
+	Secrets,
 	ServerRuntime,
 	StdioTransport,
 	StreamableHttpTransport,
 } from "@earendil-works/p4/v1/server";
 import { McpServerId, McpStatus, McpTool, statusProblem, ToolCall } from "./contract.ts";
+import { PI_CLIENT, SecretOAuthStore } from "./credential.ts";
 import { messages } from "./messages.ts";
 import { mcpPlugin } from "./plugin.ts";
 import { closedProblem, problemOf } from "./problems.ts";
 import { McpStore, type StoredServer } from "./store.ts";
+import { sameTransport } from "./transport-draft.ts";
 
 /** One MCP server's connection: see the file's head. Server code of this plugin only. */
 export const McpConnection = mcpPlugin.local("connection", {
@@ -57,14 +65,15 @@ export const McpConnection = mcpPlugin.local("connection", {
 export function serveConnection(host: FacetHost<P4Principal>): void {
 	host.serve(McpConnection, ({ server }, self) => {
 		const store = self.get(McpStore, {});
+		const secrets = self.get(Secrets, {});
 		const runtime = self.registry(ServerRuntime);
 		const status = self.writable<McpStatus>(FIRST_CONNECT);
 		const tools = self.writable<ListedTool[]>(NO_TOOLS);
 		const link = self.open(
-			async () => new Link(server, status, tools, () => runtime.value.home),
+			async () => new Link({ server, secrets, status, tools, home: () => runtime.value.home }),
 			(opened) => opened.close(),
 		);
-		self.on(store.servers.at(server), ({ value }) => link.value.use(value.transport));
+		self.on(store.servers.at(server), ({ value }) => link.value.use(value));
 		self.onLive((ctx) => link.value.run(ctx));
 		return {
 			// A native writable becomes state through a derive (state carries Chord's ops).
@@ -104,36 +113,49 @@ type Stored = StoredServer["transport"];
 /** A transport opened for one connect, with what its program wrote to its error output so far (`""`: none). */
 type Opened = { readonly transport: ClientTransport; readonly stderr: () => string };
 
+/** What a connection is made of: its server, the Secrets its sign-in is in, its state, and This device's home. */
+type LinkParts = {
+	readonly server: McpServerId;
+	readonly secrets: Reference<typeof Secrets>;
+	readonly status: Writable<McpStatus>;
+	readonly tools: Writable<ListedTool[]>;
+	readonly home: () => string;
+};
+
 /**
- * The connection's native: the transport it follows, the client of the attempt under way, and the loop of attempts
- * (`run`, the object's routine). Writes the object's status and tools, from that routine and `use` only.
+ * The connection's native: the transport and sign-in it follows, the client of the attempt under way, and the loop of
+ * attempts (`run`, the object's routine). Writes the object's status and tools, from that routine and `use` only.
  */
 class Link {
-	readonly #server: McpServerId;
-	readonly #status: Writable<McpStatus>;
-	readonly #tools: Writable<ListedTool[]>;
-	readonly #home: () => string;
+	readonly #parts: LinkParts;
 	/** The transport followed; `undefined` until the store's first value. */
 	#transport: Stored | undefined = undefined;
+	/** The sign-in followed: its Secrets token (`""`: none). */
+	#secret = "";
+	/** The sign-in's store, made at the first attempt that uses it, kept while the sign-in stays (its refreshes' turns). */
+	#credential: SecretOAuthStore | undefined = undefined;
 	/** The attempt under way: cancelling it starts the next one. */
 	#attempt: { readonly cancel: () => void } | undefined = undefined;
 	/** The client while it is connected. */
 	#client: McpClient | undefined = undefined;
 
-	constructor(server: McpServerId, status: Writable<McpStatus>, tools: Writable<ListedTool[]>, home: () => string) {
-		this.#server = server;
-		this.#status = status;
-		this.#tools = tools;
-		this.#home = home;
+	constructor(parts: LinkParts) {
+		this.#parts = parts;
 	}
 
-	/** Follows `transport`, the store's (compared by identity: each write is a new value): a new one starts over. */
-	use(transport: Stored): void {
-		if (transport === this.#transport) return;
+	/**
+	 * Follows the server's stored data: another transport empties the tools and starts over, another sign-in starts
+	 * over (the transport compared field by field: a write of the sign-in alone leaves it the same).
+	 */
+	use({ transport, secret }: StoredServer): void {
 		const first = this.#transport === undefined;
+		const moved = first || !sameStored(this.#transport ?? null, transport);
+		if (!moved && secret === this.#secret) return;
 		this.#transport = transport;
+		if (secret !== this.#secret) this.#credential = undefined;
+		this.#secret = secret;
 		// Another server's tools never show for this one.
-		if (!first) this.#tools.set(NO_TOOLS);
+		if (moved && !first) this.#parts.tools.set(NO_TOOLS);
 		this.restart();
 	}
 
@@ -147,14 +169,17 @@ class Link {
 		this.restart();
 	}
 
-	/** Tries to connect until `context` ends, one attempt after another (see the file's head). */
-	async run(context: Context): Promise<void> {
+	/**
+	 * Tries to connect until `ctx` ends, one attempt after another (see the file's head); a sign-in's store reads and
+	 * writes Secrets under `ctx`, so a refresh an attempt's end interrupts still saves its tokens.
+	 */
+	async run(ctx: Ctx<P4Principal>): Promise<void> {
 		let pause = FIRST_PAUSE_MS;
-		while (context.abortSignal?.aborted !== true) {
-			const attempt = withCancel(context);
+		while (ctx.abortSignal?.aborted !== true) {
+			const attempt = withCancel(ctx);
 			this.#attempt = attempt;
 			try {
-				pause = await this.#attemptOnce(attempt.context, pause);
+				pause = await this.#attemptOnce(attempt.context, pause, ctx);
 			} finally {
 				attempt.cancel();
 			}
@@ -165,7 +190,7 @@ class Link {
 	async call(tool: string, args: Record<string, unknown>, ctx: Ctx<P4Principal>): Promise<unknown> {
 		const client = this.#client;
 		if (client === undefined) {
-			throw invalid("args", `mcp: server ${this.#server} is not connected`, {
+			throw invalid("args", `mcp: server ${this.#parts.server} is not connected`, {
 				message: messages.message("notConnected"),
 			});
 		}
@@ -177,15 +202,16 @@ class Link {
 	 * One attempt, until `context` ends it: connects, lists the tools while connected; after a failure or the server's
 	 * end, the pause before the next. Answers the pause after the next failure.
 	 */
-	async #attemptOnce(context: Context, pause: number): Promise<number> {
+	async #attemptOnce(context: Context, pause: number, ctx: Ctx<P4Principal>): Promise<number> {
 		const transport = this.#transport;
 		// Nothing to connect to yet (or any more): wait for a transport, or the end.
 		if (transport === undefined || transport === null) {
 			await untilAborted(context);
 			return FIRST_PAUSE_MS;
 		}
-		this.#status.set({ kind: "connecting", problem: statusProblem(this.#status.value) });
-		const opened = openTransport(transport, this.#home());
+		const { status } = this.#parts;
+		status.set({ kind: "connecting", problem: statusProblem(status.value) });
+		const opened = this.#open(transport, ctx);
 		const client = new McpClient(CLIENT);
 		let outcome: Outcome;
 		try {
@@ -201,15 +227,15 @@ class Link {
 			await client.close();
 		}
 		if (context.abortSignal?.aborted === true) return FIRST_PAUSE_MS;
-		if (outcome.kind === "failed" && outcome.error instanceof McpAuthRequiredError) {
-			const problem = { message: messages.message("signInNeeded"), details: outcome.error.message };
-			this.#status.set({ kind: "signIn", problem });
+		if (outcome.kind === "failed" && asksSignIn(outcome.error)) {
+			const key = this.#secret === "" ? "signInNeeded" : "signInAgainNeeded";
+			status.set({ kind: "signIn", problem: { message: messages.message(key), details: detailsOf(outcome.error) } });
 			await untilAborted(context);
 			return FIRST_PAUSE_MS;
 		}
 		const problem =
 			outcome.kind === "failed" ? problemOf(outcome.error, opened.stderr()) : closedProblem(opened.stderr());
-		this.#status.set({ kind: "failed", problem });
+		status.set({ kind: "failed", problem });
 		const wait = outcome.kind === "ended" && outcome.steady === true ? FIRST_PAUSE_MS : pause;
 		try {
 			await sleep(wait, context);
@@ -218,6 +244,38 @@ class Link {
 			return FIRST_PAUSE_MS;
 		}
 		return Math.min(wait * 2, LAST_PAUSE_MS);
+	}
+
+	/**
+	 * A transport for one connect to `transport`: over HTTP, with the sign-in's tokens when there is one (its store
+	 * under `ctx`); a program started in its folder, else in This device's home.
+	 */
+	#open(transport: NonNullable<Stored>, ctx: Ctx<P4Principal>): Opened {
+		switch (transport.kind) {
+			case "http": {
+				const { url } = transport;
+				if (this.#secret === "") return { transport: new StreamableHttpTransport({ url }), stderr: () => "" };
+				this.#credential ??= new SecretOAuthStore(this.#parts.secrets, this.#parts.server, this.#secret, ctx);
+				const authProvider = createMcpAuthProvider({
+					serverUrl: url,
+					store: this.#credential,
+					settings: () => ({}),
+					...PI_CLIENT,
+					// A sign-in again discovers the server's metadata itself.
+					onChallenge: () => undefined,
+				});
+				return { transport: new StreamableHttpTransport({ url, authProvider }), stderr: () => "" };
+			}
+			case "stdio": {
+				const stdio = new StdioTransport({
+					command: transport.command,
+					args: transport.args,
+					cwd: transport.folder ?? this.#parts.home(),
+					maxStderrBytes: STDERR_BYTES,
+				});
+				return { transport: stdio, stderr: () => stdio.stderr };
+			}
+		}
 	}
 
 	/**
@@ -237,13 +295,28 @@ class Link {
 				owned(client.listTools(signal === undefined ? {} : { signal })),
 				context,
 			);
-			this.#tools.set(listed.map(toolOf));
-			this.#status.set(CONNECTED);
+			this.#parts.tools.set(listed.map(toolOf));
+			this.#parts.status.set(CONNECTED);
 			const next = await Promise.race([closed, listing.promise, aborted]);
 			if (next !== "changed") return;
 			changed = Promise.withResolvers<"changed">();
 		}
 	}
+}
+
+/** Whether `a` and `b` are the same stored transport (none, or the same one field by field). */
+function sameStored(a: Stored, b: Stored): boolean {
+	return a === null || b === null ? a === b : sameTransport(a, b);
+}
+
+/** Whether `error` says the server asks for a sign-in: HTTP 401 without one, or one no refresh renews. */
+function asksSignIn(error: unknown): boolean {
+	return error instanceof McpAuthRequiredError || error instanceof McpOAuthAuthorizationRequiredError;
+}
+
+/** What a sign-in problem's details say: the error's own words. */
+function detailsOf(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
 }
 
 /**
@@ -262,23 +335,6 @@ type Outcome =
 
 /** The status while connected. */
 const CONNECTED: McpStatus = { kind: "connected" };
-
-/** A transport for one connect to `transport` (a program starts in `home` without a folder of its own). */
-function openTransport(transport: NonNullable<Stored>, home: string): Opened {
-	switch (transport.kind) {
-		case "http":
-			return { transport: new StreamableHttpTransport({ url: transport.url }), stderr: () => "" };
-		case "stdio": {
-			const stdio = new StdioTransport({
-				command: transport.command,
-				args: transport.args,
-				cwd: transport.folder ?? home,
-				maxStderrBytes: STDERR_BYTES,
-			});
-			return { transport: stdio, stderr: () => stdio.stderr };
-		}
-	}
-}
 
 /** A tool as the kind shows it (`McpTool`), its input schema the JSON the server sent. */
 type ListedTool = Omit<McpTool, "inputSchema"> & { readonly inputSchema: JsonValue };

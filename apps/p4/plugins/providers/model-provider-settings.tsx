@@ -23,7 +23,7 @@ import type { BuiltInModelProvider, FlowName, ModelInfo } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./model-provider-settings.module.css";
 import { filteredModels } from "./search.ts";
-import { SignInForm } from "./sign-in-form.tsx";
+import { SignInFormView } from "./sign-in-form.tsx";
 
 /** From how many models on the list offers a search field. */
 const SEARCH_FROM = 12;
@@ -97,7 +97,7 @@ function ModelProviderSettings({
 			) : null}
 			{again !== undefined && sheet.isOpen(SIGN_IN_SHEET) ? (
 				<SheetFrame onClose={sheet.close} title={t("signInAgain")}>
-					<SignInForm
+					<SignInFormView
 						flow={flow}
 						onDone={(attempt) =>
 							action.run(async (ctx) => {

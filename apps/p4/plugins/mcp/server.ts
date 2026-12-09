@@ -1,13 +1,16 @@
 // The mcp plugin on the server: the MCP server kind (`mcp-server.ts`) over its store (`store.ts`) and each server's
-// connection (`connection.ts`).
+// connection (`connection.ts`), and its sign-in flow (`sign-in-flow.ts`).
 
 import { defineFacet } from "@earendil-works/p4/v1";
+import { CredentialFlows } from "@earendil-works/p4/v1/server";
 import { serveConnection } from "./connection.ts";
 import { serveMcpServer } from "./mcp-server.ts";
+import { mcpSignInFlow } from "./sign-in-flow.ts";
 import { serveStore } from "./store.ts";
 
-export default defineFacet((host) => {
+export default defineFacet((host, self) => {
 	serveStore(host);
 	serveConnection(host);
 	serveMcpServer(host);
+	self.contribute(CredentialFlows, [mcpSignInFlow]);
 });

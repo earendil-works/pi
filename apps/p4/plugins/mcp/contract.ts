@@ -1,16 +1,19 @@
 // The MCP server (`pi.mcp.server`): a Model Context Protocol server Pi's server connects to, over HTTP (its address)
 // or as a program it starts on This device and talks to over the program's input and output (stdio). People make one
 // at Editor (a stdio one only while they may use This device: it runs code there, `mcp-server.ts`); Edit (people's)
-// gives how it connects (`transport`), a new one (`setTransport`) and `reconnect`. Read (everyone's, Viewer) gives the
+// gives how it connects (`transport`), a new one (`setTransport`), `reconnect`, and `signIn`, which keeps the caller's
+// finished sign-in at an HTTP server asking for one (OAuth, `sign-in-flow.ts`). Read (everyone's, Viewer) gives the
 // connection's status, its problem when it fails, and the tools the server lists; Use (the agents', Viewer) gives
 // `call`, a tool called on the server. A make hands over the transport, never a secret. No view: opened anywhere, its
 // Settings face shows its Settings part. Data only, with one pure read of a status (`statusProblem`): every facet
 // imports it.
 
 import {
+	AttemptId,
 	arr,
 	editor,
 	FolderPath,
+	flowOf,
 	type IdOf,
 	lit,
 	MessageSchema,
@@ -60,7 +63,8 @@ export type Problem = Static<typeof Problem>;
 
 /**
  * The connection's status: connecting (with the last problem while it tries again, `null` at first), connected, held
- * until the server's sign-in is given (it answered HTTP 401), or failed (it tries again after a pause).
+ * until someone signs in at the server (it answered HTTP 401, or its sign-in ran out), or failed (it tries again after
+ * a pause).
  */
 export const McpStatus = union([
 	obj({ kind: lit("connecting"), problem: union([Problem, nul()]) }),
@@ -112,6 +116,11 @@ export const McpServer = mcpPlugin.thing("server", {
 		setTransport: method(obj({ transport: McpTransport }), nul()),
 		/** Starts the connection over now (a server that asked for a sign-in, or one waiting to try again). */
 		reconnect: method(undefined, nul()),
+		/**
+		 * Keeps the caller's finished sign-in `attempt` (the MCP server flow's, at this server's address) as the server's
+		 * sign-in, replacing the last; the connection starts over with it.
+		 */
+		signIn: method(obj({ attempt: AttemptId }), nul()),
 		/** Calls tool `tool` with `arguments`: the server's `CallToolResult` (a failed tool says so in it). */
 		call: method(ToolCall, unknown()),
 	},
@@ -122,12 +131,15 @@ export const McpServer = mcpPlugin.thing("server", {
 		edit: {
 			label: messages.message("tickEdit"),
 			for: "people",
-			gives: ["read", "transport", "setTransport", "reconnect"],
+			gives: ["read", "transport", "setTransport", "reconnect", "signIn"],
 			atLeast: editor,
 		},
 	},
 	input: McpServerInput,
 });
+
+/** The MCP server's sign-in flow's name (`CredentialFlows`, `sign-in-flow.ts`): the kind's. */
+export const MCP_FLOW = flowOf(McpServer);
 
 /** An MCP server's id. */
 export type McpServerId = IdOf<typeof McpServer>;

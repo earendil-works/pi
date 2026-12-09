@@ -1,8 +1,8 @@
 // The people's sign-ins (`credential-sign-ins.ts`): a key flow and an OAuth flow run to a finished
 // attempt through the person's `CredentialSignIn` (questions, their answers, the flow's notices), the credential in no
 // value the page gets; a cancel ends the attempt; a new start replaces the running one (the old id adopts nothing); a
-// flow of no model provider runs through the same attempts, and adopting it into a model provider is refused; only a
-// person signs in.
+// flow of no model provider runs through the same attempts, and adopting it into a model provider is refused; a sign-in
+// for a thing hands the thing to its flow and names it in its attempt; only a person signs in.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -236,5 +236,34 @@ describe("signing in", () => {
 				assert.deepEqual([shown?.key, shown?.params], [message.key, message.params], method);
 			}
 		});
+	});
+	it("runs a sign-in for a thing: the flow gets it, the attempt names it; without one both say none", async () => {
+		const seen: (string | null)[] = [];
+		const forThing = defineFacet((_host, self) =>
+			self.contribute(CredentialFlows, [
+				{
+					flow: own.flow("test.thing"),
+					methods: [{ method: "oauth", label: { namespace: "test", key: "oauth", params: [] } }],
+					run: async (_interaction, { thing }) => {
+						seen.push(thing);
+						return {};
+					},
+				},
+			]),
+		);
+		s = await providersServer([], [{ name: "test-thing", facet: forThing }]);
+		const ann = await s.person("Ann");
+		const thing = ids.thing("t1");
+		await s.signInAs(ann, async (sign, ctx) => {
+			for (const given of [thing, undefined]) {
+				const attempt = await sign.start(
+					{ flow: own.flow("test.thing"), method: "oauth", ...(given === undefined ? {} : { thing: given }) },
+					ctx,
+				);
+				const done = await until(sign.attempt, (value) => at(value, attempt, "done"), within("done", context));
+				assert.equal(done?.thing, given ?? null);
+			}
+		});
+		assert.deepEqual(seen, [thing, null]);
 	});
 });

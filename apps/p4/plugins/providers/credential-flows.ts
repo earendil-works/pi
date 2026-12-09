@@ -2,7 +2,7 @@
 // with how it signs in and running it to a credential; the attempts (`credential-sign-ins.ts`) run any flow the same
 // way. This plugin contributes the model providers' flows: one per built-in kind, named as the kind, its methods from
 // the built-in list's labels (`kinds.ts`, pinned to pi-ai's `provider.auth`), running its pi-ai provider's own login
-// (OAuth, or an API key), the provider loaded when a sign-in starts. MCP and Radius sign-ins add theirs later.
+// (OAuth, or an API key), the provider loaded when a sign-in starts. Other plugins add theirs (the MCP server's).
 
 import type { Credential, FacetHost, JsonValue, P4Principal, Provider } from "@earendil-works/p4/v1";
 import { type CredentialFlow, CredentialFlows, type CredentialMethod, ModelProviderStore } from "./contract.server.ts";

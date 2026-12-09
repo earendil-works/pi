@@ -1,9 +1,10 @@
-// The sign-in form (target §7, §15): one flow's sign-in on the person's own page, over `CredentialSignIn`, as rows.
-// Each model provider kind's make step is this form for its flow (`signInMake`), and so is its Settings part's Sign in
-// again. It picks the method (one choice row per method, the chosen one checked: their long names never fit a phone's
+// The sign-in form (target §7, §15; its token `SignInForm` is `contract.web.ts`'s, `/v1/web`): one flow's sign-in on
+// the person's own page, over `CredentialSignIn`, as rows. Each model provider kind's make step is this form for its
+// flow (`signInMake`), and so is its Settings part's Sign in again; another plugin's sign-in shows it through the token
+// (an MCP server's, for that server). It picks the method (one choice row per method, the chosen one checked: their long names never fit a phone's
 // segmented control),
-// starts the person's attempt (or resumes their running one of this flow and method, after a reload or on another
-// device), and shows what the flow sends in the order it sends it, its steps numbered as they come: an address to open
+// starts the person's attempt (or resumes their running one of this flow, thing and method, after a reload or on
+// another device), and shows what the flow sends in the order it sends it, its steps numbered as they come: an address to open
 // (a row opening it in a new tab, never navigating the page), a device code (its row with Copy, then the address), a
 // question (a row with its field typed in place: text, a secret masked with Show, a pasted code; a choice as rows),
 // progress and notes (muted lines, with their links). It hands the finished attempt's id on. An ended attempt shows
@@ -29,7 +30,7 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentType, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
 	type Attempt,
 	type AttemptId,
@@ -39,19 +40,9 @@ import {
 	type Prompt,
 	type PromptId,
 } from "./contract.ts";
+import type { SignInFormProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./sign-in-form.module.css";
-
-/**
- * What the form needs: the flow, the provider's name (its address button), and where a finished attempt goes (and,
- * with `onUndone`, that the attempt shown is no longer a finished one: another method picked, or one started again).
- */
-export type SignInFormProps = {
-	readonly flow: FlowName;
-	readonly providerName: string;
-	readonly onDone: (attempt: AttemptId) => void;
-	readonly onUndone?: () => void;
-};
 
 /**
  * The make form of the model provider kind whose flow is `flow` (signing in to `providerName`): the sign-in; the
@@ -73,13 +64,13 @@ export function signInMake(
 			[done, t],
 		);
 		return (
-			<SignInForm flow={flow} onDone={setDone} onUndone={() => setDone(undefined)} providerName={providerName} />
+			<SignInFormView flow={flow} onDone={setDone} onUndone={() => setDone(undefined)} providerName={providerName} />
 		);
 	};
 }
 
 /** The form: see the file's head. */
-export function SignInForm({ flow, providerName, onDone, onUndone }: SignInFormProps) {
+export function SignInFormView({ flow, thing, providerName, onDone, onUndone }: SignInFormProps) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const sign = useHeld(CredentialSignIn, {});
@@ -87,13 +78,17 @@ export function SignInForm({ flow, providerName, onDone, onUndone }: SignInFormP
 	const attempt = useWatch(sign?.attempt);
 	const action = useAction();
 	const methods = flows?.find((offered) => offered.flow === flow)?.methods;
-	// The person's attempt of this flow, if any (a running one is resumed, whichever method it runs).
-	const mine = attempt !== null && attempt !== undefined && attempt.flow === flow ? attempt : undefined;
+	// The person's attempt of this flow for this thing, if any (a running one is resumed, whichever method it runs).
+	const mine =
+		attempt !== null && attempt !== undefined && attempt.flow === flow && attempt.thing === (thing ?? null)
+			? attempt
+			: undefined;
 	const [method, setMethod] = useState<string | undefined>(undefined);
 	const chosen = method ?? mine?.method ?? methods?.[0]?.method;
+	const forThing = useMemo(() => (thing === undefined ? {} : { thing }), [thing]);
 	const start = (next: string) => {
 		setMethod(next);
-		if (sign !== undefined) action.run((ctx) => sign.start({ flow, method: next }, ctx));
+		if (sign !== undefined) action.run((ctx) => sign.start({ flow, method: next, ...forThing }, ctx));
 	};
 	// A running attempt is cancelled when the form goes (Cancel, Escape, Back); a finished one stays for the make.
 	const running = useRef<{ readonly attempt: Attempt | undefined; readonly cancel: (id: AttemptId) => void }>(
@@ -117,8 +112,8 @@ export function SignInForm({ flow, providerName, onDone, onUndone }: SignInFormP
 		if (started.current || sign === undefined || chosen === undefined || attempt === undefined) return;
 		started.current = true;
 		if (mine !== undefined && mine.method === chosen && mine.status !== "ended") return;
-		action.run((ctx) => sign.start({ flow, method: chosen }, ctx));
-	}, [sign, chosen, attempt, mine, flow, action]);
+		action.run((ctx) => sign.start({ flow, method: chosen, ...forThing }, ctx));
+	}, [sign, chosen, attempt, mine, flow, forThing, action]);
 	// The finished attempt handed on last: only the one shown counts (its method the chosen one).
 	const handed = useRef<AttemptId | undefined>(undefined);
 	const finished = mine?.status === "done" && mine.method === chosen ? mine.attempt : undefined;

@@ -211,6 +211,8 @@ export {
 	ModelPicker,
 	type ModelPickerHandle,
 	type ModelPickerProps,
+	SignInForm,
+	type SignInFormProps,
 	useModelNotice,
 	useNewSessionModels,
 	useSessionModels,
