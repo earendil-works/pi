@@ -9,16 +9,16 @@ folders its `package.json` lists in `chord.plugins` (`plugins.md` §1, "Layouts"
 (`plugins/things`) is the shared model: workspaces hold things of kinds; a grant gives a party a tick on a thing; the
 World answers who may do what and serves the lists. Pages are React on Elanor, for desktop and phone.
 
-**Frozen layers.** The API, Chord, Durable, the base, the things layer, host registries and runtimes are frozen; a
-change there is a question for Mario first (`process.md`, "Build").
+**How we work** ([process.md](process.md)): small commits on main, seen running first in a Pi served from your own
+checkout whose agent edits it ([developing.md](developing.md)). Chord and Durable change only with Mario's yes, the API
+and names are his; the base, the things layer and the harness are reviewed before a push.
 
 Read your task's row in order and in full, "Lookup" only on need. Never read whole: `target-api.md`,
 `things-decisions.md`, Chord's design and decisions, Durable's spec. Paths are under `apps/p4/` unless they start with
 `packages/`. Tokens are bytes / 3.5.
 
-**Core** (every task but server code): this README to "Lookup"; `process.md` ("Review" and "Land" when you get there);
-`names.md` ("The words" on need); `plugins.md`; `testing.md` up to "Performance and benches", less the task's skips;
-about 16k.
+**Core** (every task but server code): this README to "Lookup"; `process.md`; `developing.md`; `names.md` ("The
+words" on need); `plugins.md`; `testing.md` up to "Performance and benches", less the task's skips; about 19k.
 
 ## Tasks
 
@@ -112,8 +112,8 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Skip:** `things.md`, `base.md`, `harness.md`; Durable.
 
 ### Server code that makes workspaces, things, people and sessions
-- **Docs:** this README to "Lookup", `process.md`, `names.md`; `plugins.md` §1; `testing.md` "Commands", "What runs
-  where: the tiers", "Helpers", "The rules"; about 11k plus the recipes.
+- **Docs:** this README to "Lookup", `process.md`, `developing.md`, `names.md`; `plugins.md` §1; `testing.md`
+  "Commands", "What runs where: the tiers", "Helpers", "The rules"; about 14k plus the recipes.
 - **Recipes:** "I want to make a workspace and things in it from server code", "I want to give a person a role, invite,
   and remove them", "I want a role on one thing", "I want to make a session and send it an input", "I want to test
   against a real server, with a model".
@@ -146,8 +146,8 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Chord:** design §29, §30; `src/remote/provider.ts` (the flow window).
 - **Skip:** `apps.md`, `sessions.md`; Durable.
 
-### Reviewing an item
-The task's path above, `process.md` "Review", the issue, the diff; the area doc's "Don't copy" list.
+### Reviewing a change
+The task's path above, `process.md` "Review", the diff and its commit messages; the area doc's "Don't copy" list.
 
 ## Lookup
 
@@ -155,7 +155,8 @@ The task's path above, `process.md` "Review", the issue, the diff; the area doc'
 
 | Doc | Tokens | What it holds |
 | --- | --- | --- |
-| `README.md` (to "Lookup"), `process.md`, `names.md` | 6.5k | the map; the process; one name per thing |
+| `README.md` (to "Lookup"), `process.md`, `names.md` | 6.6k | the map; how we work; one name per thing |
+| `developing.md` | 3.0k | a Pi from your checkout that its own agent changes: setup, apply, restart, a broken base |
 | `plugins.md` | 5.7k | plugins and kinds; the shared rules |
 | `data.md` | 2.8k | changing stored data: versions, migrations, the test that opens the old store |
 | `testing.md` | 5.6k | tests |
