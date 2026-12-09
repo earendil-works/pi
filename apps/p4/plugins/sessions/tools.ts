@@ -3,29 +3,9 @@
 // defaults in effect there with the given fields replacing them; `read` and `edit` act on one by id, opened for the
 // call (`getThingWith`), Edit an agent's only at Admin; `edit` changes only the fields given, in the store's commit
 // (`setFields`), so a script's edits at once all hold. Nothing is held for them. The session kind's own tools
-// (`pi__sessions__session`: make, read, edit) are `session-tools.ts`'s. The session's agent thing
-// (`pi__sessions__agent`): `move` moves the calling conversation (target §9, "A move applies from the next run"): the
-// main agent moves the session (its default for new top-level conversations and the main conversation, as a person's
-// pick in the header does), a subagent only itself; through the agent thing's `moveLocation` with its Configure and the
-// server's checks; it applies from the conversation's next run (the harness pins a run's location at its start).
+// (`pi__sessions__session`: make, read, edit; where the agents work is `edit`'s `location`) are `session-tools.ts`'s.
 
-import {
-	agentTool,
-	conversationKey,
-	type FacetSelf,
-	forbidden,
-	invalid,
-	type Location,
-	MAIN_CONVERSATION,
-	type MachineId,
-	Machines,
-	obj,
-	opt,
-	str,
-	Workspace,
-	WorkspaceId,
-	withTicks,
-} from "@earendil-works/p4/v1";
+import { agentTool, type FacetSelf, obj, opt, str, Workspace, WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
 	answered,
 	chord,
@@ -40,7 +20,6 @@ import {
 	workspaceTools,
 } from "@earendil-works/p4/v1/worker";
 import {
-	AgentKind,
 	DefaultsFields,
 	FIRST_DEFAULTS,
 	SessionDefaults,
@@ -60,10 +39,6 @@ export function sessionTools(self: FacetSelf): void {
 		tools: ({ here }) => [makeDefaults(here), readDefaults(), editDefaults()],
 	});
 	workspaceTools(self, SessionWorkspace, SESSION_TOOLS);
-	thingTools(self, AgentKind, {
-		description: "Your session's agents: where you work.",
-		tools: (objects) => [moveSelf(objects)],
-	});
 }
 
 /** `make`: an Override here of the session defaults at a place, from the ones in effect there. */
@@ -128,75 +103,4 @@ function editDefaults() {
 				),
 			),
 	});
-}
-
-/** `move`: the calling conversation moved to another folder, from its next run (see the file's head). */
-function moveSelf({ here, agent }: SessionObjects) {
-	return defineTool({
-		name: "move",
-		description:
-			"Moves you to another folder, or to another machine, from your next run (after this answer): this run's " +
-			"tool calls stay where " +
-			"they are. The main agent moves the session (new conversations start there; subagents following it move at " +
-			"their next run); a subagent moves only itself. `folder`: a full path. `machine`: a machine's id, or a name " +
-			"exactly one machine here has; left out, the one you work on. Needs Work on the machine. Answers where you " +
-			"will work, and `note`: from when.",
-		parameters: obj({
-			folder: str({ min: 1, max: 4096, pattern: "^/" }),
-			machine: opt(str({ min: 1, max: 200 })),
-		}),
-		structuredOutputSchema: obj({ machine: str(), folder: str(), note: str() }),
-		execute: async ({ folder, machine }, api, context) => {
-			const conversation = conversationKey(api.conversationId);
-			const moved = await chord(async (ctx) => {
-				const configured = withTicks(agent, "configure");
-				if (configured === undefined)
-					throw forbidden("pi__sessions__agent__move: you may not move this conversation");
-				const listed = await configured.settings.watch(ctx);
-				// A's own choices are sent only while followed: one look, then let go.
-				const own = (key: string) => listed.value.rows.find((row) => row.conversation === key)?.location;
-				const now = own(conversation) ?? own(MAIN_CONVERSATION) ?? configured.location.value;
-				await listed.stop();
-				const found = await machineOf(here.info.value.workspace, machine, now, ctx);
-				const location: Location = { machine: found.machine, folder: folder as Location["folder"] };
-				// The main agent moves the session: its default too, as a person's pick does.
-				if (conversation === MAIN_CONVERSATION) await configured.moveLocation({ location }, ctx);
-				await configured.moveLocation({ conversation, location }, ctx);
-				return { machine: found.machine as string, folder, name: found.name };
-			}, context);
-			// A script gets the structured output, the model a direct call's text: both say when it applies.
-			const note = `You'll work in ${moved.folder} on ${moved.name} from your next run (after this answer).`;
-			return {
-				output: [{ type: "text" as const, text: note }],
-				structuredOutput: { machine: moved.machine, folder: moved.folder, note },
-			};
-		},
-	});
-}
-
-/**
- * The machine `given` names in `workspace` (its id, or a name exactly one machine there has; none: the one `now` is
- * on), with its name; refused (`invalid`) when it names none or several, or none is given and the conversation works
- * nowhere.
- */
-async function machineOf(
-	workspace: WorkspaceId,
-	given: string | undefined,
-	now: Location | null | undefined,
-	ctx: Parameters<Parameters<typeof chord>[0]>[0],
-): Promise<{ readonly machine: MachineId; readonly name: string }> {
-	const rows = (await ctx.get(Machines, { workspace })).machines.value;
-	const wanted = given ?? now?.machine;
-	if (wanted === undefined)
-		throw invalid("args", "pi__sessions__agent__move: you work nowhere now: give `machine` (an id or a name)");
-	const byId = rows.find((row) => row.machine === wanted);
-	if (byId !== undefined) return { machine: byId.machine, name: byId.name };
-	const named = rows.filter((row) => row.name === wanted);
-	if (named.length === 1) return { machine: named[0]!.machine, name: named[0]!.name };
-	throw invalid(
-		"args",
-		named.length === 0
-			? `pi__sessions__agent__move: no machine here is named or has the id "${wanted}"`
-			: `pi__sessions__agent__move: ${named.length} machines here are named "${wanted}": give its id`,
-	);
 }

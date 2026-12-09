@@ -3,9 +3,8 @@
 // session's own agents (making them needs Admin there), made by agents Admin of a place, starting from those in effect
 // there with the given fields replacing them (a field left out keeps the value inherited there, not the first one);
 // read and edit by id, an edit refused below Admin with its fix; two edits of one script at once both hold (each
-// changes only its fields, in the store's commit). The session kind's own tools: `session-tools.test.ts`. The agents'
-// move (ERNDL-1417): the main agent moves the session's default and the main conversation, saying it applies from the
-// next turn, a machine by name, an unknown one refused, no recent folder recorded for an agent's move.
+// changes only its fields, in the store's commit). The session kind's own tools (where the agents work among them):
+// `session-tools.test.ts`.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -21,7 +20,6 @@ import {
 } from "@earendil-works/p4/v1";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import {
-	ids,
 	owner as machineOwner,
 	TEST_MODEL_PROVIDER,
 	type TestHarness,
@@ -33,7 +31,6 @@ import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4
 import { ThingsStore } from "../../things/contract.server.ts";
 import type { Role } from "../../things/rungs.ts";
 import { FIRST_DEFAULTS, type SessionDefaults } from "../contract.ts";
-import { AgentStore } from "../store.ts";
 
 let t: TestServer;
 let h: TestHarness;
@@ -157,59 +154,6 @@ describe("session defaults' tools", () => {
 		assert.deepEqual(
 			await script(`return await tools.pi__sessions__defaults__edit({ defaults: "${defaults}", shared: false });`),
 			{ error: `Error: you may read ${defaults} but not edit it (ask a person for a role there)` },
-		);
-	});
-});
-
-describe("the agents' move (ERNDL-1417)", () => {
-	/** The session's agent thing's row and its main conversation's own choice, as the server stored them. */
-	const stored = async () => {
-		const agents = await t.host.get(AgentStore, {}, context);
-		const [row] = (await agents.agents.ofSession.page({ session: sessionOf(h.workspace) }, 1, context)).items;
-		const own = (await agents.settings.ofAgentThing.page({ agentThing: row!.agentThing }, 10, context)).items;
-		return { location: row!.location, main: own.find(({ conversation }) => conversation === "1")?.location };
-	};
-
-	it("moves the main agent's session from its next run: its default and the main conversation", async () => {
-		const before = (await stored()).location;
-		assert.ok(before !== null, "the session works somewhere at first");
-		h.respond([
-			fauxAssistantMessage(
-				[
-					fauxToolCall("codemode", {
-						code: `return await tools.pi__sessions__agent__move({ folder: "/srv/moved" });`,
-					}),
-				],
-				{ stopReason: "toolUse" },
-			),
-			fauxAssistantMessage([fauxText("ok")]),
-		]);
-		assert.equal((await h.ask("move", context)).status, "done");
-		const { text, isError } = h
-			.results()
-			.filter(({ tool }) => tool === "codemode")
-			.at(-1)!;
-		assert.equal(isError, false, text);
-		assert.ok(
-			text.includes("You'll work in /srv/moved on This device from your next run (after this answer)."),
-			text,
-		);
-		const moved = { machine: before.machine, folder: "/srv/moved" };
-		assert.deepEqual(await stored(), { location: moved, main: moved }, "the default and the main conversation");
-		const recent = await t.host.get(AgentStore, {}, context);
-		const folders = (await recent.recent.ofMachine.page({ person: by.person, machine: before.machine }, 10, context))
-			.items;
-		assert.ok(!folders.includes(ids.folder("/srv/moved")), "an agent's move is no person's recent folder");
-	});
-
-	it("takes a machine by name and refuses one no machine here has", async () => {
-		const named = (await script(
-			`return await tools.pi__sessions__agent__move({ folder: "/srv/named", machine: "This device" });`,
-		)) as { folder: string };
-		assert.equal(named.folder, "/srv/named");
-		assert.deepEqual(
-			await script(`return await tools.pi__sessions__agent__move({ folder: "/srv/x", machine: "nowhere" });`),
-			{ error: `Error: pi__sessions__agent__move: no machine here is named or has the id "nowhere"` },
 		);
 	});
 });

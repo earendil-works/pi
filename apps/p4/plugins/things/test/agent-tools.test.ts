@@ -768,7 +768,8 @@ describe("the extension in a session", () => {
 				["pi__providers__model_provider"],
 				[null],
 				[null],
-				["pi__sessions__agent"],
+				// The agent thing has no tools of its own: the session's are `pi__sessions__session`'s.
+				[null],
 				true,
 			],
 		);

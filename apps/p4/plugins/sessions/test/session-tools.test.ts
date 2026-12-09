@@ -5,9 +5,11 @@
 // default and the conversation's own choice on the server's agent thing; a model by a model mention's ids with its
 // level; a call naming nothing and a model the providers don't offer are refused; a field whose tick the agents lack
 // refuses the call before any write (Share for `shared`; Configure, taken away, for the model, while a rename still
-// passes). On stand-ins: another top-level conversation writes its own choice, the part left out as it runs now; two
-// edits at once each write the whole choice (the last commit wins); a level alone with no model yet is refused, nothing
-// written.
+// passes). Moving with `location`: the main agent moves the session's default and the main conversation, saying it
+// applies from the next run, a machine by name, an unknown one refused, no recent folder recorded for an agent's move.
+// On stand-ins: the main conversation writes the session's choice and its own, the part left out as it runs now; a
+// subagent only its own, and never the session's other settings; two edits at once each write the whole choice (the
+// last commit wins); a level alone with no model yet is refused, nothing written.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -30,6 +32,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import {
+	ids,
 	owner as machineOwner,
 	TEST_MODEL_PROVIDER,
 	type TestHarness,
@@ -248,6 +251,48 @@ describe("reading and editing the session", () => {
 	});
 });
 
+describe("moving the session with edit", () => {
+	/** The session's agent thing's row and its main conversation's own choice, as the server stored them. */
+	const stored = async () => {
+		const [row] = (await agentStore.agents.ofSession.page({ session: sessionOf(h.workspace) }, 1, context)).items;
+		const own = (await agentStore.settings.ofAgentThing.page({ agentThing: row!.agentThing }, 10, context)).items;
+		return {
+			location: row!.location,
+			main: own.find(({ conversation }) => conversation === MAIN_CONVERSATION)?.location,
+		};
+	};
+
+	it("moves the session from the next run: its default and the main conversation, no recent folder", async () => {
+		const before = (await stored()).location;
+		assert.ok(before !== null, "the session works somewhere at first");
+		const moved = (await script(
+			`return await tools.pi__sessions__session__edit({ location: { folder: "/srv/moved" } });`,
+		)) as { location: unknown; note: string };
+		assert.equal(moved.note, "You'll work in /srv/moved on This device from your next run (after this answer).");
+		const location = { machine: before.machine, folder: "/srv/moved" };
+		assert.deepEqual(moved.location, location);
+		assert.deepEqual(await stored(), { location, main: location }, "the default and the main conversation");
+		const folders = (
+			await agentStore.recent.ofMachine.page({ person: by.person, machine: before.machine }, 10, context)
+		).items;
+		assert.ok(!folders.includes(ids.folder("/srv/moved")), "an agent's move is no person's recent folder");
+	});
+
+	it("takes a machine by name and refuses one no machine here has", async () => {
+		const named = (await script(
+			`return await tools.pi__sessions__session__edit({ location: { folder: "/srv/named", machine: "This device" } });`,
+		)) as { location: { folder: string } };
+		assert.equal(named.location.folder, "/srv/named");
+		assert.deepEqual(
+			await script(
+				`return await tools.pi__sessions__session__edit({ location: { folder: "/srv/x", machine: "nowhere" } });`,
+			),
+			{ error: `Error: sessions: no machine here is named or has the id "nowhere"` },
+			"an unknown machine refused",
+		);
+	});
+});
+
 /** A watchable standing at `value`; its watch ends when its context does. */
 const standing = <T>(value: T) => ({
 	watch: async () => ({ value, closed: new Promise(() => {}), start: () => {}, stop: async () => {} }),
@@ -297,18 +342,30 @@ const THIRD = "3" as ConversationKey;
 describe("editing the session on stand-ins", () => {
 	const running = { model: { provider: "p1", modelId: "m1" }, thinkingLevel: "medium" };
 
-	it("writes the calling conversation's own choice and the session's, the part left out as it runs now", async () => {
-		const edit = stubbedEdit(3, running);
+	it("writes the main conversation's own choice and the session's, the part left out as it runs now", async () => {
+		const edit = stubbedEdit(1, running);
 		await edit.run({ thinking: "high" });
 		const choice = { provider: "p1", model: "m1", thinking: "high" };
 		assert.deepEqual(
 			edit.written,
 			[
 				["setModel", { model: choice }],
-				["setModel", { conversation: THIRD, model: choice }],
+				["setModel", { conversation: MAIN_CONVERSATION, model: choice }],
 			],
 			"the session's default and the calling conversation's own, the model it runs on kept",
 		);
+	});
+
+	it("writes a subagent's own choice only, and refuses it the session's other settings", async () => {
+		const edit = stubbedEdit(3, running);
+		await edit.run({ thinking: "high" });
+		assert.deepEqual(
+			edit.written,
+			[["setModel", { conversation: THIRD, model: { provider: "p1", model: "m1", thinking: "high" } }]],
+			"a subagent's own choice, not the session's",
+		);
+		await assert.rejects(edit.run({ name: "x" }), /a subagent changes only its own model and location/);
+		assert.equal(edit.written.length, 1, "nothing more written");
 	});
 
 	it("writes the whole choice at each of two edits at once", async () => {
@@ -326,7 +383,7 @@ describe("editing the session on stand-ins", () => {
 		assert.deepEqual(
 			wholes.map((whole) => models.filter((model) => isDeepStrictEqual(model, whole)).length),
 			[2, 2],
-			"each edit wrote the whole choice, twice: the session's and the conversation's",
+			"each edit wrote the whole choice, twice: the session's and the main conversation's",
 		);
 	});
 

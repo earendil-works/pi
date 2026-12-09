@@ -491,8 +491,8 @@ Paths under `apps/p4/plugins/`.
 
 ## Planned (target-api §6, §13)
 
-- `pi__things__workspace__request` (target §13, [ERNDL-1280 Inbox: requests](https://linear.app/earendil/issue/ERNDL-1280)) and `__ask_role` ([ERNDL-1551 Agents ask for a role](https://linear.app/earendil/issue/ERNDL-1551)) in the things plugin's namespace; the agent thing's move is the sessions plugin's
-  `pi__sessions__agent__move` ([ERNDL-1417 location_move, the agent's tool to move its
+- `pi__things__workspace__request` (target §13, [ERNDL-1280 Inbox: requests](https://linear.app/earendil/issue/ERNDL-1280)) and `__ask_role` ([ERNDL-1551 Agents ask for a role](https://linear.app/earendil/issue/ERNDL-1551)) in the things plugin's namespace; the agents' move is the sessions plugin's
+  `pi__sessions__session__edit` (its `location`; [ERNDL-1417 location_move, the agent's tool to move its
   conversation](https://linear.app/earendil/issue/ERNDL-1417)).
   Once they land, `getThingWith`'s refusal names them as its fix (today "ask a person for a role there"), one place for
   every kind's tools.

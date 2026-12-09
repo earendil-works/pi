@@ -50,10 +50,12 @@ export const messages = sessionsPlugin.messages({
 		// Where a session runs (`session-location.tsx`).
 		whereItRuns: "Where it runs",
 		fromNextRun: "from the next run",
-		// The agents' move's card (`web.tsx`).
+		// The agents' edit of their session's card (`web.tsx`): a move, or the settings it changes.
 		cardMoving: "Moving to",
 		cardMoved: "From the next run in",
-		cardMovedTimes: (count: number) => `Moved ${count} times`,
+		cardEditing: "Changing",
+		cardEdited: "Changed",
+		cardEditedTimes: (count: number) => `Changed the session ${count} times`,
 		modelAndWhere: (model: string, where: string) => `${model} · ${where}`,
 		shared: "Shared with people here",
 		markFailed: "Failed",

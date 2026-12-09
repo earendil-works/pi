@@ -79,10 +79,11 @@ plugin publishes the choices as `SessionSettings` and the harness writes them in
 (`configure`, applied from the next request). A model is written only once the providers offer it. A submit configures
 nothing; it waits until the current choices are applied. The agents read and edit their own session with
 `pi__sessions__session__read` and `__edit` (`session-tools.ts`): the fields Session defaults have plus `name` and a
-`thinking` level alone; `model` and `location` set the session's default and the calling conversation's own, as a
-person's pick does, each field through the method that owns it (`setModel`, `moveLocation`, `setName`,
-`setOpensWith`, `setPrivate`) with every tick checked first. A model choice is one value: of two changes at once the
-last wins; `model` takes what a model mention (`pi.providers.model`) carries.
+`thinking` level alone; the main agent's `model` and `location` set the session's default and the main conversation's
+own, as a person's pick does (a subagent sets only its own, and nothing else of the session; a `location` is a folder
+and a machine by id or name, applying from the next run), each field through the method that owns it (`setModel`,
+`moveLocation`, `setName`, `setOpensWith`, `setPrivate`) with every tick checked first. A model choice is one value: of
+two changes at once the last wins; `model` takes what a model mention (`pi.providers.model`) carries.
 
 ### Reaching the worker
 

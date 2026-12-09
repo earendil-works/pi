@@ -807,11 +807,19 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1417: the main agent's move moves the session's default too",
-		file: `${S}/tools.ts`,
-		find: "if (conversation === MAIN_CONVERSATION) await configured.moveLocation({ location }, ctx);",
+		file: `${S}/session-tools.ts`,
+		find: "if (session) await configure.moveLocation({ location: to.location }, ctx);",
 		replace: "",
-		tests: ["plugins/sessions/test/tools.test.ts"],
+		tests: [`${S}/test/session-tools.test.ts`],
 		fails: "the default and the main conversation",
+	},
+	{
+		rule: "ERNDL-1612: a subagent's edit changes only its own model and location",
+		file: `${S}/session-tools.ts`,
+		find: "if (session) await configure.setModel({ model }, ctx);",
+		replace: "await configure.setModel({ model }, ctx);",
+		tests: [`${S}/test/session-tools.test.ts`],
+		fails: "a subagent's own choice, not the session's",
 	},
 	{
 		rule: "ERNDL-1598: the folder picker's words read the machine's home from Files",

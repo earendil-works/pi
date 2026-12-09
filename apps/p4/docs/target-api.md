@@ -2332,21 +2332,27 @@ What the session does with it:
   (and a main conversation that has no model yet), never one that has a model; nothing is resolved at a submit.
 - **The agents read and edit their own session** with `pi__sessions__session__read({})` and
   `pi__sessions__session__edit({ name?, model?, thinking?, location?, shared?, opensWith? })` (the sessions plugin's
-  tools on the session kind, behind code mode; `edit` for the main and other top-level conversations, never a
-  subagent): the fields Session defaults have (what a session starts with is what it then has), plus its `name` and a
-  `thinking` level alone. `edit` changes only the fields given, each through the method that owns it, as the agents:
-  `model` and `location` through A's `setModel` and `moveLocation` (Configure), both the session's default for new
-  top-level conversations and the calling conversation's own, as a person's pick in the session does; `name` and
-  `opensWith` through the session's `Workspace`'s `setName` and `setOpensWith` (Rename); `shared` through `setPrivate`
-  (Share, Admin). Every tick is checked before the first write, so a field the agents may not change refuses the call
-  with nothing written; each field is its own commit, the server's checks first (a model the providers don't offer, the
-  machine rule). A model choice is one value (plugins.md §2's exception): `thinking` alone keeps the model the calling
-  conversation runs on now (Durable's `agent()`, which follows A's row once the worker applied it), as the composer's
-  picker writes the whole choice from A's row and its pick in flight; of two changes at once the last commit wins, so
-  the tool asks for model and level in one call. `model` takes a model mention's `provider` and `model` with a level,
-  `thinking` a level. It answers the settings as written, which apply once the worker takes them, usually from the next
-  request; `read` and `edit` give `model` and `location` as the calling conversation's own, else the session's. No
-  transcript entry is written for a model change: each answer records the model that gave it.
+  tools on the session kind, behind code mode): the fields Session defaults have (what a session starts with is what
+  it then has), plus its `name` and a `thinking` level alone. `edit` changes only the fields given, each through the
+  method that owns it, as the agents: `model` and `location` through A's `setModel` and `moveLocation` (Configure);
+  `name` and `opensWith` through the session's `Workspace`'s `setName` and `setOpensWith` (Rename); `shared` through
+  `setPrivate` (Share, Admin). The main agent changes the session: its `model` and `location` are the session's default
+  for new top-level conversations and the main conversation's own, as a person's pick in the header does; a subagent
+  changes only its own model and location, and is refused the session's other settings. `location` is `{ folder,
+  machine? }`: `folder` a full path, `machine` a machine's id or a name exactly one machine of the session has (left
+  out: the one the conversation works on), so a Session defaults' `{ machine, folder }` passes as it is; `null`:
+  nowhere. Every tick is checked before the first write, so a field the agents may not change refuses the call with
+  nothing written; each field is its own commit, the server's checks first (a model the providers don't offer, the
+  machine rule and Work there). A model choice is one value (plugins.md §2's exception): `thinking` alone keeps the
+  model the calling conversation runs on now (Durable's `agent()`, which follows A's row once the worker applied it), as
+  the composer's picker writes the whole choice from A's row and its pick in flight; of two changes at once the last
+  commit wins, so the tool asks for model and level in one call. `model` takes a model mention's `provider` and `model`
+  with a level, `thinking` a level. It answers the settings as written and `note`, when they apply: a model and a
+  location from the conversation's next run (after this answer; a move "You'll work in <folder> on <machine> from your
+  next run (after this answer)."); an agent's move records no recent folder (a person's does). `read` and `edit` give
+  `model` and `location` as the calling conversation's own, else the main conversation's, else the session's. No
+  transcript entry is written for a model change: each answer records the model that gave it; a move's card says the
+  folder.
 - **Spawn with an explicit model** creates the conversation, reports its id, and commits `A.setModel` for it before its
   first message is dispatched. A refused or interrupted setup refuses the whole spawn, so a subagent never starts on
   the inherited model.
@@ -2370,12 +2376,8 @@ What the session does with it:
   p2 waited for quiescence). A subagent with no location of its own takes its owner's at its own next run. The pin is
   the worker's memory: a worker restart mid-run takes the location as it is then for the rest of that run (accepted:
   rare). `OpenHarness.location` answers where a run under way works, so the reporter's `conversations` row shows it.
-- **The agents move themselves** with `pi__sessions__agent__move({ folder, machine? })` (the sessions plugin, behind
-  code mode): `folder` a full path, `machine` a machine's id or a name exactly one machine of the session has (left
-  out: the one the conversation works on). Through A's `moveLocation` with the agents' Configure and the checks below;
-  the main agent moves the session (its default and the main conversation, as a person's pick in the header does), a
-  subagent only itself. It answers `{ machine, folder, note }`, the note "You'll work in <folder> on <machine> from
-  your next run (after this answer)."; an agent's move records no recent folder (a person's does).
+- **The agents move themselves** with `pi__sessions__session__edit`'s `location` (above): the main agent moves the
+  session, a subagent only itself, from the conversation's next run.
 - **Checks:** A's admission gives the method (`configure`; `archive` with ERNDL-1266); A's writes check the rest,
   before their transaction (`choice-checks.ts`): a model the session's model providers offer (`SessionModels`, held as
   the server, through `listOffers`; `null` always); a conversation of S (`MAIN_CONVERSATION`, or one the worker
