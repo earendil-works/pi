@@ -77,9 +77,9 @@ export function offerLabel(offer: Offer, t: (key: "overrideOffer", title: string
 
 /**
  * A kind's title (a thing kind's or a workspace kind's) in the reader's language; its name while none is registered.
- * The same function until the pages or the language change (a make form's state reads it).
+ * The same function until the pages or the language change.
  */
-export function useKindTitle(): (kind: KindName) => string {
+function useKindTitle(): (kind: KindName) => string {
 	const things = useRegistry(ThingPages);
 	const workspaces = useRegistry(WorkspacePages);
 	const text = useMessageText();

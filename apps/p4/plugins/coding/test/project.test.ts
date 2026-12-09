@@ -2,7 +2,7 @@
 // fixed Defaults in its own commit with its folder, machine and model, the fields left out copied from the nearest
 // defaults above; a session made in it starts in that folder; its Edit holder changes the folder and the next session
 // starts there; the Defaults can't be removed; a maker who may not use the machine is refused; the Defaults is the one
-// thing a new project comes with, the instructions kind installed or not.
+// thing a new project comes with, the instructions kind installed.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -90,9 +90,9 @@ async function locationOf(session: SessionId) {
 
 describe("the project kind", () => {
 	it("is made anywhere workspaces are (no place of its own: the making spec's row 11)", async () => {
-		const plain = await make(TestArea.name, s.n.pi, "Family", {});
+		const family = await make(TestArea.name, s.n.pi, "Family", {});
 		await make(Project.name, s.n.pi, "p3", { folder: "/p3" });
-		await make(Project.name, plain, "Stray", { folder: "/stray" });
+		await make(Project.name, family, "Stray", { folder: "/stray" });
 	});
 
 	it("comes with one fixed Defaults: its folder, this device, the model; the rest from the nearest defaults", async () => {
@@ -122,8 +122,8 @@ describe("the project kind", () => {
 			opensWith: ids.view("pi.transcript.session"),
 		};
 		await store.set({ sessionDefaults: ids.thing(pi, SessionDefaultsKind), defaults: above }, context);
-		const plain = await defaultsOf(await make(Project.name, s.n.pi, "plain", { folder: "/plain" }));
-		assert.deepEqual(plain.values, { ...above, location: { machine: await device(), folder: "/plain" } });
+		const bare = await defaultsOf(await make(Project.name, s.n.pi, "bare", { folder: "/bare" }));
+		assert.deepEqual(bare.values, { ...above, location: { machine: await device(), folder: "/bare" } });
 	});
 
 	it("starts its sessions in its folder, and in the new one after its Edit holder changed it", async () => {

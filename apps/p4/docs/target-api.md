@@ -2152,11 +2152,12 @@ app has its projects and the recipes have their team and hub (`docs/recipes/rc-t
 
 **A workspace kind no plugin registers** (its plugin uninstalled, or the kind dropped from it) leaves its workspaces
 in place: their lines, things, roles and the workspaces below them stay readable, as before. Such a workspace holds no
-new workspaces (unregistered, it may have been a leaf: a make below it is refused, `leafHoldsNoWorkspaces`) and does
-not move (`notMovedHere`); things are still made in it, and it is renamed, archived and removed as any workspace (a
+new workspaces (unregistered, it may have been a leaf: a make below it is refused, `leafHoldsNoWorkspaces`, and the
+agents are told so whatever their role) and does not move (`notMovedHere`; the page's move dialog and drag offer it no
+destination); things are still made in it, and it is renamed, archived and removed as any workspace (a
 removal's commit goes through; its kind's `deleted` waits for the kind, as an uninstalled thing kind's does, section
-7). The page names its kind with the generic word and icon and draws it by the all-workspace views, else the generic
-Settings view. A plugin registering the kind again brings everything back.
+7). The page names its kind as any kind no plugin registers, "A thing" with the generic icon, and draws it by the
+all-workspace views, else the generic Settings view. A plugin registering the kind again brings everything back.
 
 ---
 

@@ -158,8 +158,8 @@ export const PlaceRow = union([
 		name: described(str(), "The place's name."),
 		kind: described(
 			str(),
-			"Its workspace kind, as code-mode names write it (`pi__sessions__session`, `pi__coding__project`, " +
-				"`pi__things__plain`): what the `kind` filter takes.",
+			"Its workspace kind, as code-mode names write it (`pi__sessions__session`, `pi__coding__project`): what " +
+				"the `kind` filter takes, for a kind installed now.",
 		),
 		role: described(Rung, "Your effective role at this workspace."),
 		path: PlacePath,

@@ -73,12 +73,13 @@ import {
 	withChordHost,
 } from "@earendil-works/p4/v1/worker";
 import { Place } from "../../../test/plugins/places/contract.ts";
-import { FIRST_DEFAULTS } from "../../sessions/contract.ts";
+import { Project } from "../../coding/contract.ts";
+import { FIRST_DEFAULTS, SessionWorkspace } from "../../sessions/contract.ts";
 import {
 	byPath,
 	makeableHere,
 	marked,
-	type PlaceRow,
+	PlaceRow,
 	type RowFacts,
 	toolNamespaces,
 	toolsIn,
@@ -322,6 +323,18 @@ describe("the inert places on the agents' paths", () => {
 		// A role at `under` itself: nothing above it is listed.
 		const team = ["pi", "team"];
 		assert.deepEqual(byPath(withInert([place(team), place(w2)], id("team"))), [placed(team), placed(w2)]);
+	});
+});
+
+describe("a place's row", () => {
+	it("gives as the kind filter's examples only built-in workspace kinds people make", () => {
+		const [present] = (PlaceRow as unknown as { anyOf: { properties: { kind: { description: string } } }[] }).anyOf;
+		const named = [...present!.properties.kind.description.matchAll(/`(pi__[a-z_]+)`/g)].map(([, name]) => name!);
+		assert.deepEqual(
+			named.map((name) => kindOfAgent(name)),
+			[SessionWorkspace.name, Project.name],
+			"the examples are kinds a Pi has",
+		);
 	});
 });
 

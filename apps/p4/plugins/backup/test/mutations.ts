@@ -67,8 +67,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a workspace of another kind leaves a Pi new: only a session makes it used",
 		file: `${B}/onboarding.ts`,
-		find: "const USED_BY = [SessionWorkspace] as const;",
-		replace: 'const USED_BY = [SessionWorkspace, { name: "p4-test-places.place" as never }] as const;',
+		find: "return things.hasWorkspaceOfKind({ kind: SessionWorkspace.name }, context);",
+		replace:
+			'return Promise.all([SessionWorkspace.name, "test.area" as never].map((kind) => ' +
+			"things.hasWorkspaceOfKind({ kind }, context))).then((found) => found.some(Boolean));",
 		tests: [`${B}/test/onboarding.test.ts`],
 		fails: "only a session makes it used",
 	},

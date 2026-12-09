@@ -28,16 +28,16 @@ describe("an app that can't show a place", { skip: BROWSER_SKIP }, () => {
 				async (page, tree, writes) => {
 					const { pi } = tree;
 					// A place Anna is in: nothing on its path opens with the test app.
-					const plain = await writes.workspace("Plain", pi);
-					await writes.role(personOf(tree, "anna"), "editor", { workspace: plain });
+					const place = await writes.workspace("Place", pi);
+					await writes.role(personOf(tree, "anna"), "editor", { workspace: place });
 					// The address its own view resolves to, with no app named.
-					await page.open(pathTo([pi, plain]));
+					await page.open(pathTo([pi, place]));
 					await page.browser.wait(`location.search.startsWith("?view=")`);
 					const own = await page.browser.evaluate<string>("location.pathname + location.search");
 					await recordHistory(page);
-					await page.open(pathTo([pi, plain], "?app=p4-test-app.app"));
+					await page.open(pathTo([pi, place], "?app=p4-test-app.app"));
 					await page.browser.wait(`document.querySelector(${JSON.stringify(CANNOT)}) !== null`);
-					assert.equal(await text(page, `${CANNOT} h2`), "App can't show Plain.");
+					assert.equal(await text(page, `${CANNOT} h2`), "App can't show Place.");
 					const button = `${CANNOT} [data-things-open-default]`;
 					await page.browser.wait(`document.querySelector(${JSON.stringify(button)})?.disabled === false`);
 					if (viewport.phone) {
@@ -61,10 +61,10 @@ describe("an app that can't show a place", { skip: BROWSER_SKIP }, () => {
 				"anna",
 				async (page, tree, writes) => {
 					const { pi } = tree;
-					const plain = await writes.workspace("Plain", pi);
-					await writes.role(personOf(tree, "anna"), "editor", { workspace: plain });
-					const plans = await writes.thing("Plans", { workspace: plain });
-					const start = pathTo([pi, plain], `/t/${plans}?app=p4-test-app.app`);
+					const place = await writes.workspace("Place", pi);
+					await writes.role(personOf(tree, "anna"), "editor", { workspace: place });
+					const plans = await writes.thing("Plans", { workspace: place });
+					const start = pathTo([pi, place], `/t/${plans}?app=p4-test-app.app`);
 					await recordHistory(page);
 					await page.open(start);
 					await page.browser.wait(`document.querySelector(${JSON.stringify(CANNOT)}) !== null`);
@@ -75,7 +75,7 @@ describe("an app that can't show a place", { skip: BROWSER_SKIP }, () => {
 					const moves = (await historyMoves(page)).length;
 					await page.browser.click(`${CANNOT} [data-app-tile="p4-test-home.launcher"]`);
 					// A tile is the switcher's entry: `?app=`.
-					await at(page, pathTo([pi, plain], `/t/${plans}?app=p4-test-home.launcher`));
+					await at(page, pathTo([pi, place], `/t/${plans}?app=p4-test-home.launcher`));
 					assert.deepEqual((await historyMoves(page)).slice(moves), ["pushState"]);
 					await page.browser.back();
 					await at(page, start);
@@ -91,15 +91,15 @@ describe("an app that can't show a place", { skip: BROWSER_SKIP }, () => {
 		await paging(
 			"anna",
 			async (page, tree, writes) => {
-				const plain = await writes.workspace("Plain", tree.pi);
-				await writes.role(personOf(tree, "anna"), "editor", { workspace: plain });
+				const place = await writes.workspace("Place", tree.pi);
+				await writes.role(personOf(tree, "anna"), "editor", { workspace: place });
 				const app = ids.view("p4-test-app.app");
-				await writes.store((s, ctx) => s.setOpensWith({ workspace: plain, opensWith: { kind: "app", app } }, ctx));
-				const path = pathTo([tree.pi, plain]);
+				await writes.store((s, ctx) => s.setOpensWith({ workspace: place, opensWith: { kind: "app", app } }, ctx));
+				const path = pathTo([tree.pi, place]);
 				await page.open(path);
 				await at(page, `${path}?app=${app}`);
 				await page.browser.wait(`document.querySelector(${JSON.stringify(CANNOT)}) !== null`);
-				assert.equal(await text(page, `${CANNOT} h2`), "App can't show Plain.");
+				assert.equal(await text(page, `${CANNOT} h2`), "App can't show Place.");
 			},
 			{ chrome: true },
 		);

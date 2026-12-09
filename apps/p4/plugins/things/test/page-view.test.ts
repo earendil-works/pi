@@ -284,7 +284,7 @@ describe("a thing whose kind has no view", { skip: BROWSER_SKIP }, () => {
 				await paging(
 					"anna",
 					async (page, tree, writes) => {
-						const P = await writes.workspace("Plain", tree.pi);
+						const P = await writes.workspace("Place", tree.pi);
 						await writes.role(personOf(tree, "anna"), "editor", { workspace: ids.workspace(P) });
 						const tag = await writes.thing("Red", { kind: TagKind.name, workspace: ids.workspace(P) });
 						const face = pathTo([tree.pi, P], `/t/${tag}/settings`);

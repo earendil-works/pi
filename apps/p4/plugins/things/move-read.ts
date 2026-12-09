@@ -84,7 +84,8 @@ export async function moveThingTo(
 /**
  * Whether a workspace of kind `moved.kind` right below `moved.parent` may go into `destination` (of kind
  * `destination.kind`, the reader holding Move there when `destination.move`), by the page's workspace kinds `kinds`:
- * Move there, not where it is now, a kind holding workspaces. Whether the
+ * its own kind registered (the server moves no workspace of a kind no plugin registers), Move there, not where it is
+ * now, a kind holding workspaces. Whether the
  * destination is the moved workspace or below it each picker answers itself (the dialog's levels never enter it; a
  * drag target carries its path).
  */
@@ -94,7 +95,13 @@ export function mayGo(
 	destination: { readonly workspace: WorkspaceId; readonly kind: KindName; readonly move: boolean },
 ): boolean {
 	const holds = kinds[destination.kind];
-	return destination.move && destination.workspace !== moved.parent && holds !== undefined && !holds.leaf;
+	return (
+		kinds[moved.kind] !== undefined &&
+		destination.move &&
+		destination.workspace !== moved.parent &&
+		holds !== undefined &&
+		!holds.leaf
+	);
 }
 
 /**

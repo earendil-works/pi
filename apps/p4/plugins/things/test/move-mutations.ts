@@ -124,6 +124,14 @@ export const MOVES: readonly Mutation[] = [
 		fails: "released over B: dropped there",
 	},
 	{
+		rule: "a workspace of a kind no plugin registers is offered no destination (dialog and drag)",
+		file: `${T}/move-read.ts`,
+		find: "kinds[moved.kind] !== undefined &&",
+		replace: "",
+		tests: [`${T}/test/move-read.test.ts`],
+		fails: "a workspace of an unregistered kind goes nowhere",
+	},
+	{
 		rule: "ERNDL-1343: a destination is never where the workspace is now (dialog and drag)",
 		file: `${T}/move-read.ts`,
 		find: "destination.workspace !== moved.parent &&",

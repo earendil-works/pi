@@ -2257,8 +2257,8 @@ gets `{ workspace, route }`.
 
 ```tsx
 // rc-team/web.tsx
+import { Pi } from "@earendil-works/p4/v1";
 import { workspaceView } from "@earendil-works/p4/v1/web";
-import { Team } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { Overview } from "./overview.tsx";
 import { teamPlugin } from "./plugin.ts";
@@ -2269,7 +2269,7 @@ import { Sessions } from "./sessions.tsx";
     view: teamPlugin.view("sessions"),
     title: messages.message("sessions"),
     View: Sessions,
-    kinds: [Team],
+    kinds: [Pi],
   });
 ```
 

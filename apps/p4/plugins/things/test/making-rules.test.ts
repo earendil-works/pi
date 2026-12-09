@@ -322,11 +322,6 @@ function makeAs(
 	);
 }
 
-/** The things at `workspace` that live there, by kind and name, as the server. */
-async function _livingAt(workspace: WorkspaceId): Promise<readonly string[]> {
-	return (await store.places.here.page({ workspace }, 50, context)).items.map(({ kind, name }) => `${kind} ${name}`);
-}
-
 /** The last row of `kind` Kim's things list at `workspace` shows: the one that applies there. */
 async function applying(workspace: WorkspaceId, kind: KindName): Promise<ThingId | undefined> {
 	return w.host.root(

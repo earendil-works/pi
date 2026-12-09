@@ -61,7 +61,7 @@ export default defineFacet((host, self) => {
 	self.contribute(CodingRailRows, [{ kind: SessionWorkspace.name, Icon: SessionMarkIcon, Line: SessionTime }]);
 	self.contribute(Components, [componentOf(RailView, RailViewImpl), componentOf(RailRowView, RailRowViewImpl)]);
 	// In the coding app, Pi puts sessions and projects first; a project, drawn by any app or its own view, puts sessions
-	// first (its rules join when an instructions plugin recommends them).
+	// first (instructions join when the prompt plugin recommends them).
 	self.contribute(Recommended, [
 		{ place: Pi, app: CodingApp, kinds: [SessionWorkspace, Project] },
 		{ place: Project, kinds: [SessionWorkspace, NotesKind] },

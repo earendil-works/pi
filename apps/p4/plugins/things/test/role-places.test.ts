@@ -30,7 +30,7 @@ import type { RolePlaceRow } from "../lists.ts";
 import type { PathAsker } from "../presence-paths.ts";
 import { ROLE_PLACES_GRANTS, ROLE_PLACES_LINES, ROLE_PLACES_PATHS } from "../role-places.ts";
 import { NO_PARENT } from "../tables.ts";
-import { Board, TestArea } from "./kinds.ts";
+import { Board, TestArea, TestLeaf } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 import { probe, probeKinds } from "./world-probe.ts";
 
@@ -46,7 +46,7 @@ const shown = ({ workspace, role, path }: RolePlaceRow) =>
  * `held` attaches a `RolePlaces` for `asker` at or below `under` and answers its rows now (as told last) and its
  * detach; `fresh` reads them from a new view.
  */
-async function places(t: TestContext, tree: readonly [string, string][], more = probeKinds([TestArea])) {
+async function places(t: TestContext, tree: readonly [string, string][], more = probeKinds([TestLeaf])) {
 	const p = await probe(t, more);
 	await p.write((tx) => {
 		p.put.line(tx, id("pi"));
@@ -162,8 +162,8 @@ describe("RolePlaces' rows", () => {
 	it("filter by kind, ordered by key", async (t) => {
 		const { role, write, put, held } = await places(t, [["b", "pi"]]);
 		await write((tx) => {
-			put.line(tx, id("a"), id("pi"), { kind: TestArea.name });
-			put.line(tx, id("c"), id("b"), { kind: TestArea.name });
+			put.line(tx, id("a"), id("pi"), { kind: TestLeaf.name });
+			put.line(tx, id("c"), id("b"), { kind: TestLeaf.name });
 		});
 		await role("pi", ADA, "viewer");
 		const all = await held("pi");
@@ -171,10 +171,10 @@ describe("RolePlaces' rows", () => {
 			all.rows().map((row) => row.split(":")[0]),
 			["a", "b", "c", "pi"],
 		);
-		const areas = await held("pi", ADA, [TestArea.name]);
-		assert.deepEqual(areas.rows(), ["a:viewer pi=pi/a=a", "c:viewer pi=pi/b=b/c=c"]);
+		const leaves = await held("pi", ADA, [TestLeaf.name]);
+		assert.deepEqual(leaves.rows(), ["a:viewer pi=pi/a=a", "c:viewer pi=pi/b=b/c=c"]);
 		all.detach();
-		areas.detach();
+		leaves.detach();
 	});
 
 	it("with `makes`, keep only the places the caller may make that kind in, an inherited role's too", async (t) => {

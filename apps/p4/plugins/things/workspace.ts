@@ -10,9 +10,9 @@
 // they aren't present themselves, is held inert: `info` without facts, `children` toward their presence, nothing else
 // (target §8, "Inert ancestors"). Two ticks are internal, granted by the admission, never by rung (decision 173):
 // `present`, which gives `makes`, to everyone present (an inert holder has no `makes`), and `make`, which gives
-// `makeThing` and `makeWorkspace`, while `makes` offers anything (each kind's `make` decides). Changed in place at
-// version 1 (the roles build starts from fresh data). The things plugin declares one workspace kind itself,
-// `pi.things.pi`, the root; every other workspace kind is a plugin's (target §8, "The built-in workspace kinds").
+// `makeThing` and `makeWorkspace`, while `makes` offers anything (each kind's `make` decides). The things plugin
+// declares one workspace kind itself, `pi.things.pi`, the root; every other workspace kind is a plugin's (target §8,
+// "The built-in workspace kinds").
 
 import {
 	arr,

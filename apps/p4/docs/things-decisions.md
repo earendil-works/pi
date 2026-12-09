@@ -2972,6 +2972,6 @@ builds it.
        (readable with everything in them, no new workspaces below, not moved; target §8), as an uninstalled thing
        kind's things are (184).
      - **The backup's "new Pi"** is one with no session anywhere: a workspace of another kind leaves it new.
-     - **Tests** use the test kinds instead: the things store's tests the area (`test.area`,
+     - **Tests** use the test kinds instead: tests on an in-process host the area (`test.area`,
        `plugins/things/test/kinds.ts`), tests on a real server the places test plugin (`test/plugins/places`, with a
        make form and a make tool).

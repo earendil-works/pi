@@ -61,7 +61,8 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Docs:** core, `page.md` for its look; about 21k.
 - **Recipes:** "I want a workspace kind".
 - **target-api:** §8 "A workspace kind", "Things a workspace is made with", "`makes` and `make`".
-- **Source:** `plugins/coding/contract.ts`, `project.ts`; `plugins/sessions/session.ts`.
+- **Source:** `plugins/coding/contract.ts`, `project.ts`; `plugins/sessions/session.ts`; a starter thing:
+  `plugins/things/test/kinds.ts` (`Badge`'s "Starter").
 - **Skip:** `things.md`, `base.md`; Durable.
 
 ### The agent: a kind's tools, a harness part, prompt sections, hooks

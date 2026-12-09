@@ -35,7 +35,7 @@ export const Onboarding = backupPlugin.local("onboarding", {
 	version: 1,
 	params: {},
 	members: {
-		/** Whether this Pi is new: no session anywhere (see `USED_BY`). */
+		/** Whether this Pi is new: no session anywhere (see `used`). */
 		isNew: method(obj({}), bool()),
 		/** The Pis' backups in the target `choice`, by device. */
 		backupsIn: method(TargetChoice, arr(str())),
@@ -82,13 +82,9 @@ export function serveOnboarding(host: FacetHost<P4Principal>): void {
 	});
 }
 
-/** The workspace kinds one workspace of which makes a Pi used: a session (anywhere). */
-const USED_BY = [SessionWorkspace] as const;
-
-/** Whether the Pi has a workspace of a kind in `USED_BY`, live or archived (one indexed read per kind). */
-async function used(things: Reference<typeof Things>, context: Context): Promise<boolean> {
-	for (const Kind of USED_BY) if (await things.hasWorkspaceOfKind({ kind: Kind.name }, context)) return true;
-	return false;
+/** Whether the Pi is used: it has a session anywhere, live or archived (one indexed read). */
+function used(things: Reference<typeof Things>, context: Context): Promise<boolean> {
+	return things.hasWorkspaceOfKind({ kind: SessionWorkspace.name }, context);
 }
 
 /**

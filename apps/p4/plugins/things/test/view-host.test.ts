@@ -322,8 +322,8 @@ describe("openTarget inside an app", { skip: BROWSER_SKIP }, () => {
 			// Below N (opening with the nested app) a workspace opening with the test app: the move goes there.
 			const deeper = await writes.workspace("Deeper app", ids.workspace(N), ids.kind("p4-test-app.app"));
 			// Beside A a workspace Anna is in: nothing on its path opens with an app.
-			const plain = await writes.workspace("Plain", pi);
-			await writes.role({ kind: "person", person: person.anna }, "editor", { workspace: plain });
+			const place = await writes.workspace("Place", pi);
+			await writes.role({ kind: "person", person: person.anna }, "editor", { workspace: place });
 			await page.open(pathTo([pi, A, N, M], "?app=p4-test-app.nested"));
 			await page.browser.wait(HAS_APP);
 			await opening(page, "open-target", deeper);
@@ -344,8 +344,8 @@ describe("openTarget inside an app", { skip: BROWSER_SKIP }, () => {
 			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
 			await page.browser.wait(HAS_APP);
 			// The workspace: nothing on its path picks an app, the test app (A's) stays, and can't show it.
-			await opening(page, "open-target", plain);
-			await at(page, pathTo([pi, plain], "?app=p4-test-app.app"));
+			await opening(page, "open-target", place);
+			await at(page, pathTo([pi, place], "?app=p4-test-app.app"));
 			await page.browser.wait(`document.querySelector("[data-things-app-cannot-show]") !== null`);
 			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
 			await page.browser.wait(HAS_APP);

@@ -34,11 +34,10 @@ import {
 } from "@earendil-works/p4/v1/server";
 import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { BackupProbe } from "../../../test/plugins/backup-probe/contract.ts";
-import { Place } from "../../../test/plugins/places/contract.ts";
-import placesServer from "../../../test/plugins/places/server.ts";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { BY, refused } from "../../things/test/kind-server.ts";
+import { SPACES, TestArea } from "../../things/test/kinds.ts";
 import type { TargetChoice } from "../contract.ts";
 import { BackupDevice } from "../device.ts";
 import {
@@ -84,9 +83,6 @@ const restore = (world: BackupWorld, device: string) =>
 /** Whether anything is staged in the world's data directory. */
 const staged = (world: BackupWorld) => existsSync(stagedDir(world.dataDir));
 
-/** The places test plugin on the server: a workspace kind that is no session. */
-const PLACES = { name: "p4-test-places", facet: placesServer };
-
 describe("whether a Pi is new", () => {
 	it("is new with what its first start made", async () => {
 		await withBackup(async (world) => {
@@ -107,11 +103,12 @@ describe("whether a Pi is new", () => {
 		await withBackup(
 			async (world) => {
 				const store = await world.t.host.get(ThingsStore, {}, context);
-				const args = { kind: Place.name, workspace: world.pi, name: "Family", input: {}, by: BY };
+				const args = { kind: TestArea.name, workspace: world.pi, name: "Family", input: {}, by: BY };
 				await store.makeWorkspace(args, context);
 				assert.equal(await isNew(world), true, "only a session makes it used");
 			},
-			[PLACES],
+			// The things store's test area: a workspace kind that is no session.
+			[SPACES],
 		);
 	});
 });

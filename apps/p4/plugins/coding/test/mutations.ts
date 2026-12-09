@@ -12,8 +12,8 @@
 // one-per-place state, the route's section id, the starter pass, the rail's root at home, the sheet's route moves, the
 // rail's holds and its rows' cost; and ERNDL-1438's: a folder picked fills the project's field, This device left out of
 // its input and listed once. Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`), not by `npm test`: node --conditions=source --disable-warning=ExperimentalWarning
-// plugins/coding/test/mutations.ts
+// `CHROMIUM_BIN`), not by `npm test`:
+//   node --conditions=source --disable-warning=ExperimentalWarning plugins/coding/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
 

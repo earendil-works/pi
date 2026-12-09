@@ -9,7 +9,7 @@ import { collectedByKey, collectedByPlugin } from "./collect.ts";
 import { InterfaceHarnessParts, ThingHarnessParts } from "./thing-harness.ts";
 import { KindTools } from "./thing-tools.ts";
 
-export default defineFacet((host, _self) => {
+export default defineFacet((host) => {
 	host.serve(ThingHarnessParts, {
 		compose: (table, { report }) => collectedByKey(table, (part) => part.kind, report),
 	});

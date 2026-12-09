@@ -94,12 +94,12 @@ describe("the answer", () => {
 
 	it("is null for a workspace, an archived session and a private session's outsider", async () => {
 		const ann = await s.n.person("Ann");
-		const plain = await s.n.things.makeWorkspace(
-			{ kind: TestArea.name, workspace: s.n.pi, name: "Plain", input: {}, by: BY },
+		const area = await s.n.things.makeWorkspace(
+			{ kind: TestArea.name, workspace: s.n.pi, name: "Area", input: {}, by: BY },
 			context,
 		);
 		// Asked about a workspace that is no session.
-		await asking({ kind: "server" }, ids.session(plain), callerKey(ann), async (answer) =>
+		await asking({ kind: "server" }, ids.session(area), callerKey(ann), async (answer) =>
 			assert.equal(answer.value, null),
 		);
 		const secret = await s.session("Secret", { shared: false });

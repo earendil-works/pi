@@ -2397,9 +2397,17 @@ const AGENT_MAKE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: a workspace make in a place that holds none is refused as such",
 		file: `${T}/agent-make.ts`,
-		find: "const leaf = workspaceKind !== undefined && kinds.workspaceKinds.value[placeKind]?.leaf === true;",
-		replace: "const leaf = false;",
+		find: "return holding.leaf ? `",
+		replace: "return false ? `",
 		tests: [`${T}/test/make-workspace-tool.test.ts`],
+	},
+	{
+		rule: "a workspace make below a place whose kind no plugin registers is refused as holding none",
+		file: `${T}/agent-make.ts`,
+		find: "\tif (holding === undefined)\n\t\treturn `",
+		replace: "\tif (holding === undefined)\n\t\treturn undefined && `",
+		tests: [`${T}/test/agent-make.test.ts`],
+		fails: "refused: its kind is not installed",
 	},
 	{
 		rule: "ERNDL-1547: the thing in effect at a place is the last row not hidden there",

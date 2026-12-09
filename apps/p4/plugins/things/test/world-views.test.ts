@@ -39,10 +39,10 @@ import { foldName } from "../fold.ts";
 import { type Condition, type SelectionRow, SelectionRowOrder, type ViewSpec } from "../selection-spec.ts";
 import { WorkspaceContractKind } from "../workspace.ts";
 import { isThing, type Ref, type View, type ViewOp } from "../world-view.ts";
-import { Board } from "./kinds.ts";
+import { Board, TestArea } from "./kinds.ts";
 import { kindTicksOf, ownFrom, readEverything } from "./reference.ts";
 import { seeded } from "./seeded.ts";
-import { ProbePlace, probe, probeKinds } from "./world-probe.ts";
+import { probe, probeKinds } from "./world-probe.ts";
 
 const testNames = plugin("test");
 
@@ -102,7 +102,7 @@ function specs(): Map<string, ViewSpec> {
 		all.set(`project-${person}`, relevant(person, ids.workspace("p1")));
 		all.set(`projects-${person}`, {
 			viewer: { kind: "person", person },
-			rows: { kind: "kinds", kinds: [ProbePlace.name] },
+			rows: { kind: "kinds", kinds: [TestArea.name] },
 			under: ids.workspace("coding"),
 			depth: "here",
 			sort: [{ by: "name", dir: "asc" }],
@@ -915,7 +915,7 @@ describe("views, fixed cases", () => {
 			viewer: { kind: "person", person: ids.person("owner") },
 			under: ids.workspace("p2"),
 			depth: "here",
-			rows: { kind: "kinds", kinds: [ProbePlace.name] },
+			rows: { kind: "kinds", kinds: [TestArea.name] },
 			sort: [{ by: "name", dir: "asc" }],
 		});
 		assert.deepEqual(view.rows.map(keyOfRef), ["apple", "Ärger", "Arm", "Zebra"]);
@@ -1075,7 +1075,7 @@ describe("views, fixed cases", () => {
 			() =>
 				world.views.open("plain", {
 					viewer: { kind: "person", person: ids.person("ada") },
-					rows: { kind: "kinds", kinds: [ProbePlace.name] },
+					rows: { kind: "kinds", kinds: [TestArea.name] },
 					under: ids.workspace("coding"),
 					depth: "here",
 					sort: [{ by: "summary", field: "fictional", dir: "asc" }],
@@ -1789,7 +1789,7 @@ describe("a children list's level and its rows (Astra, round 1)", () => {
 				end() {},
 			},
 		))!;
-		world.views.redeclaredFor([ProbePlace.name]);
+		world.views.redeclaredFor([TestArea.name]);
 		assert.equal(told, 1);
 		held.detach();
 	});

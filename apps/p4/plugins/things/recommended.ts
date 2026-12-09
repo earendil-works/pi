@@ -41,11 +41,7 @@ export function byPlace(entries: readonly RecommendedEntry[]): RecommendedByPlac
 }
 
 /** The entries for a place of kind `place` drawn by `app`: those naming no app, and those naming it. */
-export function entriesAt(
-	places: RecommendedByPlace,
-	place: KindName,
-	app: ViewId | undefined,
-): readonly RecommendedEntry[] {
+function entriesAt(places: RecommendedByPlace, place: KindName, app: ViewId | undefined): readonly RecommendedEntry[] {
 	return (places.get(place) ?? []).filter((entry) => entry.app === undefined || entry.app === app);
 }
 
