@@ -84,7 +84,7 @@ first apply; a release records none, its code changes by an upgrade).
   the server's and the session's machine in the agents' prompt, by three switches, one seeded in Pi);
   `environments` (the machine interface, This device, the machine rule, the keeper of machine connections); `radius`
   (the Pi's one Radius sign-in on the Radius thing in Pi, `RadiusAccess`; the Radius machines, synced from the owner's
-  machines at Radius; the Radius model provider); `providers`
+  machines at Radius; the Radius model provider, one kept in Pi while signed in unless switched off); `providers`
   (the model provider interface and its kinds); `secrets` (encrypted values, startup recovery and the fixed file key
   custodian); `backup` (backup targets, uploads, restore);
   `layout` (the pane grid); `preferences` (versioned personal values and contributed editors); `chrome` (the page's

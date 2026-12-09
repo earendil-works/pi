@@ -4,7 +4,7 @@
 // anyone else is told so). Signing in: for an owner the code with its copy button, the link to Radius, how long the
 // code lasts, and Cancel; anyone else reads that an owner is signing in. Signed in: who and which organization, the
 // gateway, and Sign out (an owner's, asked first in the one confirm: Radius machines and Radius models stop); then the
-// machines. Refused by Radius: the same with Sign in again, no machines.
+// switch adding Radius models to Pi (`account-models.tsx`) and the machines. Refused by Radius: the same with Sign in again, no machines.
 
 import { CopyButton, InlineCode, Link, Notice } from "@earendil-works/elanor-react";
 import { formatTime, type WithTicks, withTicks } from "@earendil-works/p4/v1";
@@ -24,6 +24,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { AccountMachines } from "./account-machines.tsx";
+import { AccountModels } from "./account-models.tsx";
 import type { AccountState, RadiusAccount } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { ProblemNotice } from "./problem-notice.tsx";
@@ -45,7 +46,12 @@ export function RadiusAccountSettings({ ref, readOnly }: ThingSettingsProps<type
 		<div className={styles.part} data-radius-account={account.status}>
 			<RowHeading>{t("signInHeading")}</RowHeading>
 			<SignIn account={account} manage={manage} owner={owner} />
-			{account.status === "signedIn" ? <AccountMachines manage={manage} owner={owner} /> : null}
+			{account.status === "signedIn" ? (
+				<>
+					<AccountModels manage={manage} owner={owner} />
+					<AccountMachines manage={manage} owner={owner} />
+				</>
+			) : null}
 		</div>
 	);
 }

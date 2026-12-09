@@ -5,7 +5,7 @@
 // sync of the owner's machines at Radius into Pi `sync.ts`, the owner's machines for their pages `machines.ts` over
 // Radius's API `radius-api.ts`, every channel to a machine through the server's relay `machine-channels.ts`, its
 // connector for the keeper `connector.ts`, and its workers' way to their machines `targets.ts`), and the Radius model
-// provider (`model-provider.ts`, its models `models.ts`).
+// provider (`model-provider.ts`, its models `models.ts`, the one the plugin keeps in Pi `provider-sync.ts`).
 
 import { contribute, defineFacet, type Reference } from "@earendil-works/p4/v1";
 import {
@@ -24,6 +24,7 @@ import { serveMachines } from "./machines.ts";
 import { radiusModelDefinitions, serveModelProvider } from "./model-provider.ts";
 import { serveModels } from "./models.ts";
 import { radiusPlugin } from "./plugin.ts";
+import { serveProviderSync } from "./provider-sync.ts";
 import { serveApi } from "./radius-api.ts";
 import { RadiusSignIn, type SignedIn, serveSignIn } from "./sign-in.ts";
 import { serveStore } from "./store.ts";
@@ -45,6 +46,7 @@ export default defineFacet((host, self) => {
 	});
 	serveModels(host);
 	serveModelProvider(host);
+	serveProviderSync(host);
 	self.contribute(ModelDefinitions, [radiusModelDefinitions]);
 	contribute(host, radiusPlugin.id("access"), (object) => {
 		const signIn = object.get(RadiusSignIn, {});

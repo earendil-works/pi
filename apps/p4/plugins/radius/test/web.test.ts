@@ -3,8 +3,9 @@
 // owner opens the Radius thing's Settings (a fixed thing of Pi), signs the Pi in (the code with its copy button and the
 // link to Radius, then who and which organization once approved), and signs out after confirming in the one confirm; an Admin who is no
 // owner is told only an owner signs in. Signed in, the owner sees their machines at Radius with their state and where
-// each is in Pi, adds back one deleted in Pi, turns the sync off, and opens "Add a machine" (the install commands), which
-// Back closes; an Admin who is no owner reads the machines and the switch, and is offered none of it. Skipped without
+// each is in Pi, adds back one deleted in Pi, turns the sync off and the switch adding Radius models to Pi (its provider
+// goes), and opens "Add a machine" (the install commands), which
+// Back closes; an Admin who is no owner reads the machines and the switches, and is offered none of it. Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -17,7 +18,7 @@ import { eventually, within } from "../../../test/until.ts";
 import { BY } from "../../things/test/kind-server.ts";
 import { LOOKS, type PageWorld, pageWorld } from "../../things/test/page-world.ts";
 import { at } from "../../things/test/test-app-page.ts";
-import { RadiusAccount } from "../contract.ts";
+import { RadiusAccount, RadiusModelProvider } from "../contract.ts";
 import { ORGANIZATION_NAME, signInRadius, USER, USER_CODE } from "./oauth-stand-in.ts";
 import { type StandInRadius, startRadius } from "./radius.ts";
 import { machinesIn, syncNow } from "./radius-world.ts";
@@ -114,10 +115,16 @@ async function signedInWithOneDeleted(w: PageWorld, gone: string): Promise<void>
 	);
 }
 
+/** How many Radius model providers live in `w`'s Pi. */
+async function providersIn(w: PageWorld): Promise<number> {
+	const here = await w.store((store, ctx) => store.places.here.page({ workspace: w.pi }, 1000, ctx));
+	return here.items.filter((place) => place.kind === RadiusModelProvider.name).length;
+}
+
 describe("the Radius thing's machines", { skip: BROWSER_SKIP }, () => {
 	for (const { viewport, colorScheme } of LOOKS) {
 		const look = `${viewport.phone ? "phone" : "desktop"}-${colorScheme}`;
-		it(`the owner sees the machines, adds one back, turns the sync off and adds a machine (${look})`, async () => {
+		it(`the owner sees the machines, adds one back, turns the sync and the models off and adds a machine (${look})`, async () => {
 			radius.machines.splice(0);
 			const kept = radius.add("Build box");
 			const deleted = radius.add("Old laptop", "offline");
@@ -146,6 +153,15 @@ describe("the Radius thing's machines", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.wait(
 					`document.querySelector("[data-radius-sync]")?.getAttribute("aria-checked") === "false"`,
 				);
+				await w.shows('[data-radius-models][aria-checked="true"]');
+				await w.page.browser.click("[data-radius-models]");
+				await w.page.browser.wait(
+					`document.querySelector("[data-radius-models]")?.getAttribute("aria-checked") === "false"`,
+				);
+				await eventually(
+					() => providersIn(w),
+					(count) => count === 0,
+				);
 				await w.page.browser.click("[data-radius-enroll]");
 				await w.shows('[data-radius-enrollment="shown"] [data-radius-install="sh"]');
 				assert.ok(
@@ -166,7 +182,7 @@ describe("the Radius thing's machines", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 
-	it("shows an Admin who is no owner the machines and the switch, offering none of them", async () => {
+	it("shows an Admin who is no owner the machines and the switches, offering none of them", async () => {
 		radius.machines.splice(0);
 		const kept = radius.add("Build box");
 		const deleted = radius.add("Old laptop");
@@ -187,6 +203,13 @@ describe("the Radius thing's machines", { skip: BROWSER_SKIP }, () => {
 				),
 				true,
 				"the switch read only",
+			);
+			assert.equal(
+				await w.page.browser.evaluate(
+					`document.querySelector("[data-radius-models]")?.hasAttribute("data-disabled")`,
+				),
+				true,
+				"the model switch read only",
 			);
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {

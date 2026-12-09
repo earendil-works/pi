@@ -43,6 +43,7 @@ export const messages = radiusPlugin.messages({
 		ownerOnly: "Only an owner may sign this Pi in to Radius: the sign-in is the owner's.",
 		ownerOnlyMachines:
 			"Only an owner may change which Radius machines are in Pi: they connect with the owner's sign-in.",
+		ownerOnlyModels: "Only an owner may change whether Radius models are in Pi: they bill the owner's organization.",
 		ownerOnlyProvider: "Only an owner may add the Radius model provider: it uses the owner's Radius sign-in.",
 		notSignedIn: "This Pi isn't signed in to Radius: an owner signs it in from Radius, in Pi's things.",
 		signInRefused: "Radius didn't accept this Pi's sign-in: an owner signs it in again from Radius, in Pi's things.",
@@ -55,6 +56,10 @@ export const messages = radiusPlugin.messages({
 		syncSwitch: "Add my Radius machines to Pi",
 		syncHint:
 			"Each machine shows in Pi by itself and goes when it leaves Radius. One you delete in Pi stays out until you add it back here.",
+		models: "Radius models",
+		modelsSwitch: "Add Radius models to Pi",
+		modelsHint:
+			"A Radius model provider shows in Pi while this Pi is signed in. Deleting it in Pi turns this off; turning it off deletes it.",
 		noMachines: "No machines at Radius yet: add one above.",
 		listing: "Asking Radius for your machines…",
 		online: "Online",
