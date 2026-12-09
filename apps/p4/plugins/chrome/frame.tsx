@@ -2,13 +2,14 @@
 // asked once (`usePageView`), so the frame knows the view's area before the view renders; `PageView` renders it. Around
 // it the top bar (the desktop's or the phone's, by the viewport), or for a whole-page view (`area: "page"`) only the
 // corner button no view can hide; on a phone an app drawing its own bar (`phoneBar: "own"`) gets none: it places the
-// chrome's `AppSwitcher` (which draws the page the frame gives it, `ShownPage`) and `ChromeMenu` (the account, `OwnBar`)
-// itself; an app that decides on the chrome (`chrome: "app"`) gets the whole page without it until it says, with
-// `useChrome`, that the chrome shows (`ChromeChoice`). A page no app draws gets its title row above its view (`TargetTitle`). The view keeps one place in the tree
-// whatever the frame shows around it, so it keeps its state. The document stays at the window's height and the main area below the bar scrolls (frame.module.css): its
-// position is kept per history entry, and it takes the focus where the page arrives with nothing focused
-// (`entry-scroll.ts`). `/me` and an unknown path are the chrome's own; home without an app says there is nothing yet.
-// The page's holds (`pageHold`) render here, outside every view, for the page's life.
+// chrome's `AppSwitcher` (which draws the page the frame gives it, `ShownPage`) and `ChromeMenu` (the account,
+// `OwnBar`) itself; an app that decides on the chrome (`chrome: "app"`) gets the whole page without it until it says,
+// with `useChrome`, that the chrome shows (`ChromeChoice`). A page no app draws gets its title row above its view
+// (`TargetTitle`). The view keeps one place in the tree whatever the frame shows around it, so it keeps its state. The
+// document stays at the window's height and the main area below the bar scrolls (frame.module.css): its position is
+// kept per history entry, and it takes the focus where the page arrives with nothing focused (`entry-scroll.ts`). `/me`
+// and an unknown path are the chrome's own; home without an app says there is nothing yet. The page's holds
+// (`pageHold`) render here, outside every view, for the page's life.
 
 import { EmptyState, Layout } from "@earendil-works/elanor-react";
 import {

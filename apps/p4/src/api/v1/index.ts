@@ -8,9 +8,9 @@
 // (`Workspace`, the shared types), every built-in kind and interface (`NotesKind`, the environments plugin's
 // `MachineV1`, `ThisDevice` and its picker `Machines`, the secrets plugin's `VaultV1` and `FileVaultKind`, the backup
 // plugin's `BackupKind`, the tools plugin's `CodingToolsKind`, the prompt plugin's `InstructionsKind`), the control
-// plugin's `ControlPlugins` and the files plugin's `Files`; later items add theirs. Their files are base files. Those files import this module in
-// turn: what they use of it at their top level is Chord's (a re-export, evaluated first) or `plugin()` (declarations
-// only at its module's top level), never another name this module defines itself.
+// plugin's `ControlPlugins` and the files plugin's `Files`; later items add theirs. Their files are base files. Those
+// files import this module in turn: what they use of it at their top level is Chord's (a re-export, evaluated first) or
+// `plugin()` (declarations only at its module's top level), never another name this module defines itself.
 
 import type { TableDefinition } from "@earendil-works/chord";
 import {
@@ -865,11 +865,11 @@ export {
 // `ProviderTypeId` (the login import maps a found key's provider to its kind).
 export { BUILT_IN_PROVIDERS, providerTypeOf } from "../../../plugins/providers/kinds.ts";
 export { FileVaultKind, VaultV1 } from "../../../plugins/secrets/contract.ts";
-// The sessions plugin's shared names (target §9, §20): the agent thing, the session workspace kind, its summary and
-// its readers' read mark, the session defaults, a conversation's run, where a session starts, the nullable choices,
-// who has a session open now (`SessionPresence`: how many and the first few; `SessionHere`: everyone, a page at a time;
-// with `PresentPerson`), and an agent conversation on the session's worker (`AgentConversation`, "Reaching the worker") with what its members
-// take and answer.
+// The sessions plugin's shared names (target §9, §20): the agent thing, the session workspace kind, its summary and its
+// readers' read mark, the session defaults, a conversation's run, where a session starts, the nullable choices, who has
+// a session open now (`SessionPresence`: how many and the first few; `SessionHere`: everyone, a page at a time; with
+// `PresentPerson`), and an agent conversation on the session's worker (`AgentConversation`, "Reaching the worker") with
+// what its members take and answer.
 export {
 	AgentConversation,
 	AgentKind,

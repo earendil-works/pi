@@ -9,19 +9,19 @@
 // A navigation first lets the sheets leave their entry (`onNavigate`): with a stack open it replaces the stack's entry.
 // No two entries in a row show one address, so every Back moves the page: a navigation to where the page is makes no
 // entry but renews the current one in place (a new key: a new screen, as a link to the page shown reloads it in a
-// browser; a stack open there closes instead), and a replace that gives the entry the address of the one below it is followed by
-// a traversal back to that entry (a view closed, a page gone up from a place deleted under it).
-// A stack's push tells its asker how it went, in the operation that made it, never inferred from a later event: made,
-// or not made (dropped by the person's traversal while it waited, or refused). Only the owner touches navigation: page
-// code never cancels or intercepts one (target §21), so every traversal the owner starts commits unless the person's
-// own Back or Forward overtakes it; a write the browser refuses (past its rate limit, past its state's size) is
-// reported, nothing more. A callback never runs while its operation is mid-update: `pushState`
-// and `replaceState` fire the Navigation API's events synchronously, so the sheets' landing runs inside the owner's
-// write; a write's result, a sheet's `ended` and each of its subscribers' notices are collected (`later`) and called
-// once the outermost operation (`operation`: each of the owner's and the sheets' entry points, and the events they
-// follow) has written all its state and asked all its moves, also when it threw, so a callback starts from a coherent
-// state and what it asks comes after them. Each is called on its own: a throw is reported, the next is still called.
-// Browser only; the owner takes the window it works on, so its tests give it a recorded one.
+// browser; a stack open there closes instead), and a replace that gives the entry the address of the one below it is
+// followed by a traversal back to that entry (a view closed, a page gone up from a place deleted under it). A stack's
+// push tells its asker how it went, in the operation that made it, never inferred from a later event: made, or not made
+// (dropped by the person's traversal while it waited, or refused). Only the owner touches navigation: page code never
+// cancels or intercepts one (target §21), so every traversal the owner starts commits unless the person's own Back or
+// Forward overtakes it; a write the browser refuses (past its rate limit, past its state's size) is reported, nothing
+// more. A callback never runs while its operation is mid-update: `pushState` and `replaceState` fire the Navigation
+// API's events synchronously, so the sheets' landing runs inside the owner's write; a write's result, a sheet's `ended`
+// and each of its subscribers' notices are collected (`later`) and called once the outermost operation (`operation`:
+// each of the owner's and the sheets' entry points, and the events they follow) has written all its state and asked all
+// its moves, also when it threw, so a callback starts from a coherent state and what it asks comes after them. Each is
+// called on its own: a throw is reported, the next is still called. Browser only; the owner takes the window it works
+// on, so its tests give it a recorded one.
 
 import { BACKGROUND_CONTEXT, reportError } from "./index.ts";
 
@@ -69,7 +69,8 @@ export type Told = { readonly made: () => void; readonly notMade: () => void };
 /**
  * How a navigation makes its entry: a new one (`push`), in place of the entry of the stack of sheets it leaves
  * (`replace`), in place of the current entry where it goes where the page is (`renew`: its state, a new key, no new
- * entry), or none (`stay`: it goes where the page is with a stack open there, which closes, back to the entry under it).
+ * entry), or none (`stay`: it goes where the page is with a stack open there, which closes, back to the entry under
+ * it).
  */
 export type NavigationStep = "push" | "replace" | "renew" | "stay";
 
@@ -129,11 +130,12 @@ export class PageHistory {
 	}
 
 	/**
-	 * A navigation to `url`: the sheets leave their entry first (`onNavigate`), answering whether the new entry replaces
-	 * the stack's entry or is pushed (after a stack's close on its way). A navigation to where the page is (the same path
-	 * and query: a link to the screen shown, a row of the place one is on) makes no entry, so no Back step repeats the
-	 * screen: it renews the current entry in place (a new screen), or closes a stack of sheets open there. While one of the owner's traversals is on its way the page is not yet
-	 * where it goes: the navigation is a step as asked.
+	 * A navigation to `url`: the sheets leave their entry first (`onNavigate`), answering whether the new entry
+	 * replaces the stack's entry or is pushed (after a stack's close on its way). A navigation to where the page is
+	 * (the same path and query: a link to the screen shown, a row of the place one is on) makes no entry, so no Back
+	 * step repeats the screen: it renews the current entry in place (a new screen), or closes a stack of sheets open
+	 * there. While one of the owner's traversals is on its way the page is not yet where it goes: the navigation is a
+	 * step as asked.
 	 */
 	push(url: string, state: EntryState): void {
 		this.operation(() => {

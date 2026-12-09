@@ -148,10 +148,10 @@ export type OpenHarness = {
 	 */
 	location(conversation: ConversationKey, context: Context): Promise<Location | undefined>;
 	/**
-	 * Where each conversation works now, live, by its key (a JSON record, as every watchable's value): a running one where its run started (pinned at the run's first call for
-	 * its environment, until the run ends), else the root and each conversation with a location of its own where the
-	 * settings want them; a conversation working nowhere is left out. What follows the places the agents work in (the
-	 * prompt plugin's AGENTS.md loads) opens and closes by it.
+	 * Where each conversation works now, live, by its key (a JSON record, as every watchable's value): a running one
+	 * where its run started (pinned at the run's first call for its environment, until the run ends), else the root and
+	 * each conversation with a location of its own where the settings want them; a conversation working nowhere is left
+	 * out. What follows the places the agents work in (the prompt plugin's AGENTS.md loads) opens and closes by it.
 	 */
 	readonly locations: Watchable<Readonly<Record<ConversationKey, Location>>>;
 	/** The execution environment at `location`, as the agents' tools get it there (`undefined`: none there). */

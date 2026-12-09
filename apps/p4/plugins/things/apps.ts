@@ -40,8 +40,8 @@ export type AppProps<R = undefined> = {
 /**
  * An app as a plugin registers it: its id (a view id's characters, the plugin's short name first), its title and icon
  * (the switcher's), its component, its piece's shape (none: no segments of its own), and whether the switcher, the app
- * tiles and Opens with offer it (`listed`, default true; `false`: an app reached another way, which still draws wherever the address or an Opens with already set names it, and is never
- * home's first app).
+ * tiles and Opens with offer it (`listed`, default true; `false`: an app reached another way, which still draws
+ * wherever the address or an Opens with already set names it, and is never home's first app).
  */
 export type AppView<R = undefined> = {
 	readonly app: ViewId;

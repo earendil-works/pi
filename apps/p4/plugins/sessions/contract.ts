@@ -267,9 +267,9 @@ export const ViewOrNull = union([ViewId, nul()]);
 /**
  * A session (target §9): a leaf workspace with its own agents, made by people and by agents with Make; its make input
  * what the form may set (a field left out comes from the nearest session defaults; `location: null`: This device's
- * home; `nameFromFirstMessage`: the make's name is a stand-in, which the session's first message replaces while
- * the session still has it), its agents may make the content kinds in it, and its rows' summary is `SessionSummary`. Its data is its agent
- * thing's (`AgentKind`), its fixed thing.
+ * home; `nameFromFirstMessage`: the make's name is a stand-in, which the session's first message replaces while the
+ * session still has it), its agents may make the content kinds in it, and its rows' summary is `SessionSummary`. Its
+ * data is its agent thing's (`AgentKind`), its fixed thing.
  */
 export const SessionWorkspace = sessionsPlugin.workspace("session", {
 	leaf: true,
@@ -573,12 +573,12 @@ export type PresentPerson = Static<typeof PresentPerson>;
 export const FIRST_HERE = 4;
 
 /**
- * Who has session `session` open now (target §9, "Who is here"), on the server: every page showing the session holds it,
- * and it says how many people hold it (`count`, each person once however many tabs) and the first `FIRST_HERE` of them
- * by name (`first`; the page leaves the reader out): a join or a leave sends its holders a number, and a face only when the first ones change. Holding
- * it is being here: nothing is stored, nothing is sent to say so, and a closed tab, a dropped link or a lost access (a
- * revoked invite, a removal) takes the person out. Anyone let in on the session's agent thing (`SessionAccess`) holds
- * it. Everyone by name is `SessionHere`'s.
+ * Who has session `session` open now (target §9, "Who is here"), on the server: every page showing the session holds
+ * it, and it says how many people hold it (`count`, each person once however many tabs) and the first `FIRST_HERE` of
+ * them by name (`first`; the page leaves the reader out): a join or a leave sends its holders a number, and a face only
+ * when the first ones change. Holding it is being here: nothing is stored, nothing is sent to say so, and a closed tab,
+ * a dropped link or a lost access (a revoked invite, a removal) takes the person out. Anyone let in on the session's
+ * agent thing (`SessionAccess`) holds it. Everyone by name is `SessionHere`'s.
  */
 export const SessionPresence = sessionsPlugin.remote("presence", {
 	// 2: `count` and `first` instead of everyone (`here`); nothing stored, a page from before reloads.
