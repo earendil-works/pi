@@ -71,8 +71,8 @@ frames back; `scripts/test-measure-interrupts.sh` checks that without the screen
 ## Package
 
 ```sh
-scripts/package-app.sh [identity]           # build/Pi.app as it ships: payload, unsigned build, signature, smoke test
-scripts/dmg.sh build/Pi.app [identity]      # build/dist/Pi.dmg from the signed app, at most 100 MB
+scripts/package-app.sh       # build/Pi.app as it ships: payload, unsigned build, signature, smoke test
+scripts/dmg.sh build/Pi.app  # build/dist/Pi.dmg from the signed app, at most 100 MB
 ```
 
 It needs the checkout installed (at the root: `npm ci --ignore-scripts`, then `npm run hydrate:model-data`), Xcode,
@@ -81,6 +81,23 @@ of the pi-env release `scripts/pi-env-daemons.txt` pins (the version p4 depends 
 `release:p4:local` requires and ships: `npm pack @earendil-works/pi-env@<version>`, then the tarball's `package/bin/`
 into `packages/env/bin/`, each file mode 0755. `payload.sh` and `sign-app.sh` refuse any other daemon.
 
+Signed ad hoc by default. A release signature (ERNDL-1326) comes from two settings with Xcode's names, the Team ID and
+the kind of certificate, which CI's signing environment sets (ERNDL-1089) and a developer puts into `apps/p4-mac/.env`
+(git ignores it; the environment wins over it, and both set empty sign ad hoc), exactly so:
+
+```sh
+DEVELOPMENT_TEAM=ZRL6J4P42H
+CODE_SIGN_IDENTITY="Developer ID Application"
+```
+
+The scripts sign with the one valid identity of that kind whose certificate is that team's (`scripts/release-env.sh`),
+with the hardened runtime and a secure timestamp. With `DEVELOPMENT_TEAM` set, the smoke test requires the team's
+Developer ID Application certificate and a clean checkout of the app's commit: another kind (an "Apple Development"
+identity, for a local trial of the hardened runtime) signs, but fails the smoke test. Only these scripts sign a
+release; Xcode's own builds stay ad hoc without the hardened runtime (ERNDL-1326, decision 1). The app's entitlements
+(`App/Pi.entitlements`) are the camera and the microphone, which the hardened runtime refuses without them; Node's
+(`scripts/node.entitlements`) are V8's JIT. Notarizing and stapling are CI's (ERNDL-1089).
+
 The app carries its own Node and this commit's p4 (ERNDL-1375) in `Contents/Resources/runtime/`. `package-app.sh` runs
 four scripts, one per step of CI's jobs (ERNDL-1089):
 
@@ -88,21 +105,23 @@ four scripts, one per step of CI's jobs (ERNDL-1089):
   (`scripts/node.env`); the `node_modules` of `npm run release:p4:local`'s isolated install, built by that Node (p4, its
   dependencies, esbuild, pi-env with every system's daemon); and `build.json`, which build this is.
 - `scripts/build-app.sh` makes the Release app without signing it and puts the payload in.
-- `scripts/sign-app.sh <app> [identity]` first checks the artifact against the checkout (no links, the bundle id of
-  `Config/App.xcconfig`, the pinned Node and pi-env daemons, with an identity `App/Pi.entitlements`, which ERNDL-1326
-  adds), then signs the payload's code by name (`scripts/payload-code.txt`: Node with `node.entitlements`, esbuild,
-  pi-env's two darwin daemons) and refuses any other Mach-O file (`scripts/payload-code.sh`). It then writes the
-  payload's `MANIFEST` (each file's sha256 and size) and signs the app. `-`, the default, signs ad hoc; a Developer ID
-  adds the hardened runtime and a secure timestamp (Apple's service).
-- `scripts/smoke-app.sh <app> [team]` checks each signature (with a team, CI's, that the app and the payload's code are
-  that team's, with the hardened runtime and its Developer ID Application certificate), copies the payload with the
-  app's own code (`scripts/copy-runtime.swift`), checks every hash, starts that p4 in a bare environment and signs in
-  with its owner link, has a session's worker fit an image and run a code-mode script, and runs p4's release test
+- `scripts/sign-app.sh <app>` first checks the artifact against the checkout (no links, the bundle id of
+  `Config/App.xcconfig`, the pinned Node and pi-env daemons), then signs the payload's code by name
+  (`scripts/payload-code.txt`: Node with `node.entitlements`, esbuild and pi-env's two darwin daemons without) and
+  refuses any other Mach-O file (`scripts/payload-code.sh`). It then writes the payload's `MANIFEST` (each file's sha256
+  and size) and signs the app with `App/Pi.entitlements`.
+- `scripts/smoke-app.sh <app>` checks each signature and its entitlements (with `DEVELOPMENT_TEAM`, CI's, that the app
+  and its code are that team's Developer ID with the hardened runtime and a secure timestamp), copies the payload with
+  the app's own code (`scripts/copy-runtime.swift`), checks every hash, starts that p4 in a bare environment and signs
+  in with its owner link, has a session's worker fit an image and run a code-mode script, and runs p4's release test
   against it with that Node. It runs the checkout's probe and release test, so the checkout must be the app's commit
-  (checked). `package-app.sh` runs it without a team.
+  (checked).
 
 The Pi never runs from the bundle: `copyRuntime` (`Runtime.swift`) clones the payload into a folder named by its
-manifest's sha256 and checks it there. A Debug build carries no payload and shows the checkout's p4, as before.
+manifest's sha256 and checks it there. So the payload's Mach-O files stay in `Contents/Resources/runtime/`, against
+Apple's placement rules (code in `Contents/MacOS` or `Contents/Helpers`), each signed one by one and never by `--deep`
+(owner, ERNDL-1326 decision 5): CI's first notarization is the test, moving them to `Contents/Helpers/` the fallback.
+A Debug build carries no payload and shows the checkout's p4, as before.
 
 ## Known limits
 
