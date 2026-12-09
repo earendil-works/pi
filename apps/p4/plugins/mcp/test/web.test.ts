@@ -149,13 +149,13 @@ describe("an MCP server's Settings", { skip: BROWSER_SKIP }, () => {
 				await w.shows(`[data-mcp-status="signIn"]`);
 				await w.shows(`[data-mcp-problem="signInNeeded"]`);
 				await w.page.browser.click(`[data-mcp-sign-in="ask"]`);
-				// The address step opens a new tab: kept here instead, for the test's own browser step.
-				await w.page.browser.evaluate(`window.open = (url) => { window.__opened = url; return null; }`);
 				await w.shows("[data-providers-sign-in] [data-providers-open]");
 				await w.shows(`[data-providers-question="manual_code"]`);
 				await w.page.browser.screenshot(join(SHOTS, `mcp-sign-in-${look}.png`));
-				await w.page.browser.click("[data-providers-open]");
-				const opened = await w.page.browser.evaluate<string>(`window.__opened`);
+				// The address step is a link to a new tab: the test's own browser step follows its address.
+				const opened = await w.page.browser.evaluate<string>(
+					`document.querySelector("[data-providers-open]").getAttribute("href")`,
+				);
 				// The browser returns to Pi's loopback address (the browser on Pi's machine).
 				await fetch(await browse(opened));
 				await w.shows(`[data-mcp-status="connected"]`);

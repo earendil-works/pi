@@ -841,6 +841,9 @@ export {
 export { FileContent, FileEntry, Files, FilesCursor, FilesPage } from "../../../plugins/files/contract.ts";
 // The home app's token.
 export { HomeApp } from "../../../plugins/home/contract.ts";
+// The mcp plugin's MCP server kind (with its things' ids): what the Radius plugin makes Radius's MCP server of. After
+// the providers plugin's names, which its contract reads (`AttemptId`, `flowOf`).
+export { McpServerId, McpServerKind } from "../../../plugins/mcp/contract.ts";
 export { type NotebookId, NotesKind, NotesView } from "../../../plugins/notes/contract.ts";
 export { type InstructionsId, InstructionsKind } from "../../../plugins/prompt/contract.ts";
 // The providers plugin's contract (target §7, §14): the model provider interface, its built-in kinds, a model's summary

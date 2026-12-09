@@ -107,13 +107,13 @@ export const MachineListing = union([
 export type MachineListing = Static<typeof MachineListing>;
 
 /**
- * The Pi's Radius sign-in: one in Pi, seeded, fixed there. Manage (people, an Admin's) shows it, whether the owner's
+ * Version 1 of the Pi's Radius sign-in: one in Pi, seeded, fixed there. Manage (people, an Admin's) shows it, whether the owner's
  * machines at Radius are added to Pi by themselves (`sync`, on until an owner turns it off), and those machines with
  * where each is in Pi, and whether a Radius model provider is kept in Pi while signed in (`models`, on until an owner
  * turns it off or deletes that provider); only an owner signs in, cancels, signs out, turns either switch on or off and
  * adds a machine (back) to Pi, as the sign-in is the owner's (`account.ts`).
  */
-export const RadiusAccount = radiusPlugin.thing("account", {
+const RadiusAccountV1 = radiusPlugin.thing("account", {
 	version: 1,
 	seed: { name: "Radius", input: {} },
 	input: obj({}),
@@ -151,6 +151,34 @@ export const RadiusAccount = radiusPlugin.thing("account", {
 		},
 	},
 });
+
+/**
+ * The Pi's Radius sign-in (see version 1 above), version 2: also whether Radius's MCP server is kept in Pi while signed
+ * in (`tools`, on until an owner turns it off or deletes that server; `setTools`, an owner's), so agents can use
+ * Radius's tools. Version 1's holders are refused (a page from before reloads).
+ */
+export const RadiusAccount = RadiusAccountV1.evolve((e) =>
+	e
+		.addState("tools", bool())
+		/** Turns keeping Radius's MCP server in Pi on or off: on, one is made while signed in; off, it is deleted. */
+		.addMethod("setTools", obj({ on: bool() }), nul())
+		.changeTick("manage", {
+			gives: [
+				"account",
+				"sync",
+				"machines",
+				"models",
+				"tools",
+				"signIn",
+				"cancel",
+				"signOut",
+				"setSync",
+				"addMachine",
+				"setModels",
+				"setTools",
+			],
+		}),
+);
 
 /** The Radius sign-in's id: the one thing of `RadiusAccount` in Pi. */
 export type RadiusAccountId = IdOf<typeof RadiusAccount>;

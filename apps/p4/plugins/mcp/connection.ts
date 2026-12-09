@@ -8,11 +8,12 @@
 // server still answers (`ping`): one that doesn't, or a server that ended the connection, starts over after a pause
 // (1 s, doubling to 60 s; from 1 s again after a connection that lasted a minute), the tools kept meanwhile. Chord's
 // own routine backoff doesn't serve: a server that is down would report `routine_failed` at every try, and Reconnect
-// or a new transport must skip the pause. With a sign-in, requests carry its access token, refreshed when it runs out
-// (the rotated tokens written back to Secrets, `credential.ts`); a 401 that no refresh satisfies waits for a sign-in
-// (or `reconnect`). An attempt that ends closes its client and waits for a connect still under way, so a program never
+// or a new transport must skip the pause. With a sign-in source (`McpSignInSources`: the Pi's Radius sign-in for
+// Radius's server), requests carry its token, fresh at each one; signed out there, the server waits for that sign-in
+// to change. With a sign-in of its own, requests carry its access token, refreshed when it runs out (the rotated
+// tokens written back to Secrets, `credential.ts`); a 401 that no refresh satisfies waits for a sign-in (or
+// `reconnect`). An attempt that ends closes its client and waits for a connect still under way, so a program never
 // outlives its attempt. Status and tools live in memory: a restart lists them again.
-
 import {
 	arr,
 	awaitWithContext,
@@ -24,6 +25,7 @@ import {
 	type JsonValue,
 	map,
 	method,
+	type NativeWatchable,
 	nul,
 	obj,
 	opt,
@@ -32,7 +34,9 @@ import {
 	type Static,
 	sleep,
 	str,
+	type TableItem,
 	unknown,
+	until,
 	untilAborted,
 	type Writable,
 	withCancel,
@@ -52,6 +56,7 @@ import {
 	StdioTransport,
 	StreamableHttpTransport,
 } from "@earendil-works/p4/v1/server";
+import { type McpSignInSource, McpSignInSources } from "./contract.server.ts";
 import { McpServerId, McpStatus, McpTool, McpToolCall, sameTransport, statusProblem } from "./contract.ts";
 import { PI_CLIENT, SecretOAuthStore } from "./credential.ts";
 import { messages } from "./messages.ts";
@@ -96,8 +101,12 @@ export function serveConnection(host: FacetHost<P4Principal>): void {
 		const tools = self.writable<readonly ListedTool[]>(NO_TOOLS);
 		const instructions = self.writable("");
 		const secrets = self.get(Secrets, {});
-		const attempts = new Attempts({ server, secrets, status, tools, instructions, home: () => runtime.value.home });
+		const sources = self.registry(McpSignInSources);
+		const parts = { server, secrets, sources, status, tools, instructions, home: () => runtime.value.home };
+		const attempts = new Attempts(parts);
 		self.on(store.servers.at(server), ({ value }) => attempts.follow(value));
+		// A source contributed or taken away (its plugin applied): a server using it starts over.
+		self.on(sources, () => attempts.sourcesChanged());
 		self.onLive((ctx) => attempts.run(ctx));
 		return {
 			// A native writable becomes state through a derive (state carries Chord's ops).
@@ -182,6 +191,8 @@ type Parts = {
 	readonly tools: Writable<readonly ListedTool[]>;
 	readonly instructions: Writable<string>;
 	readonly home: () => string;
+	/** The sign-in sources, by name: a server's source gives its requests their token. */
+	readonly sources: { readonly value: ReadonlyMap<string, TableItem<McpSignInSource>> };
 };
 
 /** A connection calls may use: its client, and the check a failed call asks for. */
@@ -200,6 +211,8 @@ class Attempts {
 	#transport: Stored | undefined = undefined;
 	/** The sign-in followed: its Secrets token (`""`: none). */
 	#token = "";
+	/** The sign-in source followed (`""`: none). */
+	#source = "";
 	/** The sign-in's store, made at the first attempt that uses it, kept while the sign-in stays (its refreshes' turns). */
 	#credential: SecretOAuthStore | undefined = undefined;
 	/** The attempt under way: cancelling it starts the next one. */
@@ -217,10 +230,11 @@ class Attempts {
 	 * Follows the server's stored data: another transport empties the tools and starts over, another sign-in starts
 	 * over (the transport compared field by field: a write of the sign-in alone leaves it the same).
 	 */
-	follow({ transport, token }: StoredServer): void {
+	follow({ transport, token, source }: StoredServer): void {
 		const first = this.#transport === undefined;
 		const moved = first || !sameStored(this.#transport ?? null, transport);
-		if (!moved && token === this.#token) return;
+		if (!moved && token === this.#token && source === this.#source) return;
+		this.#source = source;
 		this.#transport = transport;
 		if (token !== this.#token) this.#credential = undefined;
 		this.#token = token;
@@ -241,6 +255,11 @@ class Attempts {
 			...(scope === undefined ? {} : { scope }),
 			...(error === undefined ? {} : { error }),
 		};
+	}
+
+	/** After the sign-in sources changed: a server using one starts over with them. */
+	sourcesChanged(): void {
+		if (this.#source !== "") this.restart();
 	}
 
 	/** Ends the attempt under way (no call goes to it any more): the loop starts the next at once. */
@@ -300,7 +319,7 @@ class Attempts {
 		let lasted = 0;
 		let outcome: Outcome;
 		try {
-			opened = this.#open(transport);
+			opened = this.#open(transport, context);
 			client = new McpClient(CLIENT);
 			connecting = owned(client.connect(opened.transport));
 			await awaitWithContext(connecting, context);
@@ -327,9 +346,13 @@ class Attempts {
 			this.#challenge = parseWwwAuthenticate(outcome.error.wwwAuthenticate);
 		}
 		if (outcome.kind === "failed" && asksSignIn(outcome.error)) {
-			const key = this.#token === "" ? "signInNeeded" : "signInAgainNeeded";
-			status.set({ kind: "signIn", problem: { message: messages.message(key), details: wordsOf(outcome.error) } });
-			await untilAborted(context);
+			const source = this.#sourceEntry();
+			const message =
+				this.#source !== ""
+					? (source?.signedOut ?? messages.message("sourceGone"))
+					: messages.message(this.#token === "" ? "signInNeeded" : "signInAgainNeeded");
+			status.set({ kind: "signIn", problem: { message, details: wordsOf(outcome.error) } });
+			await (source === undefined ? untilAborted(context) : changed(source.changes, context));
 			return FIRST_PAUSE_MS;
 		}
 		const stderr = opened?.stderr() ?? "";
@@ -346,15 +369,29 @@ class Attempts {
 		return Math.min(wait * 2, LAST_PAUSE_MS);
 	}
 
+	/** The sign-in source followed, while it is there. */
+	#sourceEntry(): McpSignInSource | undefined {
+		return this.#source === "" ? undefined : this.#parts.sources.value.get(this.#source)?.value;
+	}
+
 	/**
 	 * A transport for one connect to `transport`: over HTTP, with the sign-in's tokens when there is one (its store
 	 * writing Secrets under a context of its own: a refresh the attempt's end interrupts still saves, and the attempt
 	 * waits for it); a program started in its folder, else in This device's home.
 	 */
-	#open(transport: NonNullable<Stored>): Opened {
+	#open(transport: NonNullable<Stored>, context: Context): Opened {
 		switch (transport.kind) {
 			case "http": {
 				const { url } = transport;
+				if (this.#source !== "") {
+					// The source's token, fresh at each request; none (signed out, the source gone) is a 401's sign-in.
+					const authProvider = { token: async () => this.#sourceEntry()?.token(context) };
+					return {
+						transport: new StreamableHttpTransport({ url, authProvider }),
+						stderr: NO_OUTPUT,
+						settled: NONE,
+					};
+				}
 				if (this.#token === "")
 					return { transport: new StreamableHttpTransport({ url }), stderr: NO_OUTPUT, settled: NONE };
 				const { secrets, server } = this.#parts;
@@ -492,6 +529,16 @@ function asksSignIn(error: unknown): boolean {
 /** `error`'s own words. */
 function wordsOf(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
+}
+
+/** Resolves once `watchable` holds another value than now, or once `context` ends. */
+async function changed(watchable: NativeWatchable<unknown>, context: Context): Promise<void> {
+	const now = watchable.value;
+	try {
+		await until(watchable, (value) => value !== now, context);
+	} catch {
+		// Ended: the attempt's end starts the next (or the object's end).
+	}
 }
 
 /**

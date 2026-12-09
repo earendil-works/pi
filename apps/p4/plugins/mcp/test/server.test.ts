@@ -421,7 +421,7 @@ describe("who may", () => {
 		const server = await makeAs(ann, { kind: "http", url: http.url }, here);
 		const leo = await k.person("Leo");
 		await k.role(k.pi, k.pi, { kind: "person", person: leo.person }, "viewer");
-		assert.deepEqual(await k.granted(leo, here, server), ["read", "status", "tools"]);
+		assert.deepEqual(await k.granted(leo, here, server), ["read", "source", "status", "tools"]);
 		assert.deepEqual(await k.granted(ann, here, server), [
 			"edit",
 			"read",
@@ -430,6 +430,7 @@ describe("who may", () => {
 			"signIn",
 			"signOut",
 			"signedIn",
+			"source",
 			"startSignIn",
 			"status",
 			"tools",
@@ -441,6 +442,7 @@ describe("who may", () => {
 			"instructions",
 			"outputSchemas",
 			"read",
+			"source",
 			"status",
 			"tools",
 			"use",

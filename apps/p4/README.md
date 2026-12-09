@@ -88,7 +88,8 @@ first apply; a release records none, its code changes by an upgrade).
   Protocol server Pi's server connects to over HTTP or as a program on This device, its status and tools, an HTTP
   server's OAuth sign-in kept in Secrets, its tools in the agents' code mode); `radius`
   (the Pi's one Radius sign-in on the Radius thing in Pi, `RadiusAccess`; the Radius machines, synced from the owner's
-  machines at Radius; the Radius model provider, one kept in Pi while signed in unless switched off); `providers`
+  machines at Radius; the Radius model provider and Radius's MCP server, each kept in Pi while signed in unless
+  switched off); `providers`
   (the model provider interface and its kinds); `login-import` (the owner's model logins found on the server's machine,
   taken over as sign-ins); `secrets` (encrypted values, startup recovery and the fixed file key
   custodian); `backup` (backup targets, uploads, restore);

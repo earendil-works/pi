@@ -1,5 +1,6 @@
 // The Radius plugin's texts people see: the sign-in's, the Radius machine's and the model provider's titles and ticks,
-// the Radius thing's Settings (the sign-in, the owner's machines and adding one), a Radius machine's Settings, and what
+// the Radius thing's Settings (the sign-in, the owner's machines and adding one, the models' and tools' switches), its
+// MCP server's sign-in source, a Radius machine's Settings, and what
 // a failed sign-in, refresh, request, connection or model request says. Imported by the contract and by every facet
 // that renders.
 
@@ -66,6 +67,14 @@ export const messages = radiusPlugin.messages({
 		modelsSwitch: "Add Radius models to Pi",
 		modelsHint:
 			"A Radius model provider shows in Pi while this Pi is signed in. Deleting it in Pi turns this off; turning it off deletes it.",
+		tools: "Radius tools",
+		toolsSwitch: "Add Radius tools to Pi",
+		toolsHint:
+			"An MCP server named radius shows in Pi while this Pi is signed in, so agents can use Radius's tools with this sign-in. Deleting it in Pi turns this off; turning it off deletes it.",
+		ownerOnlyTools:
+			"Only an owner may change whether Radius tools are in Pi: they act with the owner's Radius sign-in.",
+		mcpSource: "this Pi's Radius sign-in",
+		mcpSignedOut: "This Pi isn't signed in to Radius: sign in on the Radius thing in Pi.",
 		noMachines: "No machines at Radius yet: add one above.",
 		listing: "Asking Radius for your machines…",
 		online: "Online",

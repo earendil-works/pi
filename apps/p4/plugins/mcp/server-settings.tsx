@@ -3,7 +3,8 @@
 // words with the details to expand or copy, "Tools 3 ›" opening the tools the server lists in a sheet, then for Edit
 // (unless the part is read-only) how it is reached (`TransportFields`) with Save once changed, Sign in while the server
 // asks for it, Sign in again and Sign out while a sign-in is kept (the providers plugin's sign-in form in a sheet,
-// started through the server, its finished attempt handed to `signIn`), and Reconnect.
+// started through the server, its finished attempt handed to `signIn`), and Reconnect. A server signed in through a
+// sign-in source (Radius's) says so, and offers Reconnect alone: its address and sign-in are the source's.
 // A reader without Edit sees the status, the problem and the tools. One column, desktop and phone alike.
 
 import { Button, CodeSnippet, Collapsible, CopyButton, Stack, Text } from "@earendil-works/elanor-react";
@@ -69,6 +70,8 @@ export function McpServerSettings({ thing, ref, readOnly }: ThingSettingsProps<t
 	const read = withTicks(ref, "read");
 	const status = useWatch(read?.status);
 	const tools = useWatch(read?.tools);
+	const source = useWatch(read?.source);
+	const text = useMessageText();
 	const edit = readOnly ? undefined : withTicks(ref, "edit");
 	const transport = useWatch(edit?.transport);
 	const signedIn = useWatch(edit?.signedIn);
@@ -96,7 +99,13 @@ export function McpServerSettings({ thing, ref, readOnly }: ThingSettingsProps<t
 					value={String(tools.length)}
 				/>
 			</RowList>
-			{edit === undefined || transport === undefined || transport === null ? null : (
+			{source === undefined || source === null ? null : (
+				<Text className={styles.muted} data-mcp-source>
+					{t("signedInThrough", text(source.label))}
+				</Text>
+			)}
+			{edit === undefined || source === undefined || source === null ? null : <Reconnecting edit={edit} />}
+			{edit === undefined || source !== null || transport === undefined || transport === null ? null : (
 				// Keyed by the thing: a host showing another thing in the same place gets a new form, never this draft.
 				<Editing
 					edit={edit}
@@ -214,6 +223,26 @@ function Editing({
 						onChoose={() => action.run((ctx) => edit.signOut({}, ctx))}
 					/>
 				) : null}
+				<ActionRow
+					data={{ "data-mcp-reconnect": "" }}
+					disabled={action.pending}
+					Icon={RefreshIcon}
+					label={t("reconnect")}
+					onChoose={() => action.run((ctx) => edit.reconnect(ctx))}
+				/>
+			</RowList>
+			<ErrorLine text={action.error} />
+		</Stack>
+	);
+}
+
+/** Reconnect alone, for a server whose address and sign-in its source keeps. */
+function Reconnecting({ edit }: { readonly edit: Edit }) {
+	const { t } = useMessages(messages);
+	const action = useAction();
+	return (
+		<Stack align="stretch" gap="small">
+			<RowList>
 				<ActionRow
 					data={{ "data-mcp-reconnect": "" }}
 					disabled={action.pending}

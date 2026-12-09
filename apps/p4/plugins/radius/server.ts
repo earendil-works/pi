@@ -21,6 +21,7 @@ import { radiusConnector } from "./connector.ts";
 import { serveMachine } from "./machine.ts";
 import { RadiusChannels, serveChannels } from "./machine-channels.ts";
 import { serveMachines } from "./machines.ts";
+import { serveMcpSync } from "./mcp-sync.ts";
 import { radiusModelDefinitions, serveModelProvider } from "./model-provider.ts";
 import { serveModels } from "./models.ts";
 import { radiusPlugin } from "./plugin.ts";
@@ -47,6 +48,7 @@ export default defineFacet((host, self) => {
 	serveModels(host);
 	serveModelProvider(host);
 	serveProviderSync(host);
+	serveMcpSync(host);
 	self.contribute(ModelDefinitions, [radiusModelDefinitions]);
 	contribute(host, radiusPlugin.id("access"), (object) => {
 		const signIn = object.get(RadiusSignIn, {});

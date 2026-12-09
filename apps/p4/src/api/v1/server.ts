@@ -166,6 +166,9 @@ export {
 	reconnectMachine,
 } from "../../../plugins/environments/contract.server.ts";
 // The declarations of personal preferences (target §16).
+// The mcp plugin's sign-in sources: a sign-in Pi already has, which an MCP server of its plugin's reaches its fixed
+// address with (the Radius plugin's, for Radius's MCP server).
+export { type McpSignInSource, McpSignInSources } from "../../../plugins/mcp/contract.server.ts";
 export { Preferences } from "../../../plugins/preferences/contract.server.ts";
 // The providers plugin's model definitions by kind: where a model provider kind defines its models (target §7); the
 // sign-in flows, which a plugin adds a flow of its own to (`CredentialFlows`).

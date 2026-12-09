@@ -57,5 +57,8 @@ export const messages = mcpPlugin.messages({
 		addressChanged: "The server's address changed during the sign-in. Sign in again.",
 		stdioNeedsDevice: "Only people who may use This device can run a program on it.",
 		notConnected: "The server isn't connected.",
+		sourceFixed: "This server's address and sign-in come with Pi's own sign-in, and can't be changed here.",
+		sourceGone: "a sign-in no longer here",
+		signedInThrough: (label: string) => `Signed in through ${label}`,
 	},
 });
