@@ -921,8 +921,10 @@ export async function setUpHome(
 - The make runs the kind's `making` and checks the input against the kind's schema, as any make; `Plain` is the
   workspace kind with no look of its own.
 - Server code has no "current workspace": the parent's id is your plugin's (a setting, a hook's argument).
-- Server code is no party: it makes and reads (`answerOf`, `archivedOf`). People give roles, move and archive through
-  their own `Workspace` reference over their link, as the recipes below drive them.
+- Server code is no party: it makes and reads (`answerOf`, `archivedOf`), and deletes, renames and names a thing it
+  keeps in step with the world outside wherever it lives (`remove`, `rename`, `nameOf`; `owner` for a make by the
+  machine's owner). People give roles, move and archive through their own `Workspace` reference over their link, as
+  the recipes below drive them.
 
 ```ts
 // rc-ops/test/ops.test.ts

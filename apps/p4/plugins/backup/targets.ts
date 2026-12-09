@@ -9,6 +9,7 @@ import {
 	type Context,
 	checkValue,
 	type FacetHost,
+	type JsonObject,
 	type MessageData,
 	type P4Principal,
 	type Schema,
@@ -35,6 +36,12 @@ export type OpenTarget = {
 	/** Ends what the open started (a connection); nothing for a folder. */
 	close(context: Context): Promise<void>;
 };
+
+/**
+ * The description a target that cannot delete a session's slots (Radius) writes for a session deleted here, in place of
+ * deleting them: a restore skips a session marked so (`restore.ts`).
+ */
+export const DELETED: JsonObject = { deleted: true };
 
 /**
  * What opening a target gave: the target; or why not, as the owner reads it. `unreachable`: it may work later (another

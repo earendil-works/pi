@@ -1,0 +1,124 @@
+// The Radius machine's Settings face: its status line under its name (Ready or Unavailable, the keeper's, plain: anyone
+// let in reads it), and its Settings part for Edit (where the part isn't read-only): the last connection problem and
+// its details while the status isn't Ready, then as rows the machine's Radius id and, for an owner, its state at Radius
+// now (online, offline, last seen, or no longer listed) and "Remove from Radius" (asked first in the one confirm:
+// Radius forgets the machine and disconnects its agent; with the sync on, this thing goes too). A person below Editor
+// sees no part. One column, desktop and phone alike.
+
+import { InlineCode, Text } from "@earendil-works/elanor-react";
+import { BACKGROUND_CONTEXT, formatTime, withTicks } from "@earendil-works/p4/v1";
+import {
+	ActionRow,
+	ConfirmSheet,
+	RowHeading,
+	RowList,
+	RowNote,
+	type ThingSettingsProps,
+	useHeld,
+	useLive,
+	useMe,
+	useMessages,
+	useWatch,
+	ValueRow,
+} from "@earendil-works/p4/v1/web";
+import { useEffect, useState } from "react";
+import { type ListedMachine, type RadiusMachine, RadiusMachines } from "./contract.ts";
+import { messages } from "./messages.ts";
+import { ProblemNotice } from "./problem-notice.tsx";
+import styles from "./settings.module.css";
+
+/** The status line: see the file's head. */
+export function RadiusMachineStatus({ ref }: ThingSettingsProps<typeof RadiusMachine>) {
+	const { t } = useMessages(messages);
+	const status = useWatch(ref.status);
+	if (status === undefined) return null;
+	return <Text data-radius-machine-status={status}>{status === "ready" ? t("ready") : t("unavailable")}</Text>;
+}
+
+/** The Settings part: see the file's head. */
+export function RadiusMachineSettings({ ref, readOnly }: ThingSettingsProps<typeof RadiusMachine>) {
+	const { t } = useMessages(messages);
+	const edit = readOnly ? undefined : withTicks(ref, "edit");
+	const machine = useWatch(edit?.machine);
+	const problem = useWatch(edit?.problem);
+	const status = useWatch(ref.status);
+	const me = useMe();
+	const owner = me?.kind === "person" && me.owner;
+	if (edit === undefined || machine === undefined) return null;
+	return (
+		<div className={styles.part} data-radius-settings="">
+			{status !== "ready" && problem !== null && problem !== undefined ? <ProblemNotice problem={problem} /> : null}
+			<RowHeading>{t("machine")}</RowHeading>
+			<RowList>
+				<ValueRow label={t("machineId")} value={<InlineCode data-radius-server="">{machine.server}</InlineCode>} />
+			</RowList>
+			{owner ? <AtRadius server={machine.server} /> : null}
+		</div>
+	);
+}
+
+/** For an owner: the machine's state at Radius now, and Remove from Radius. */
+function AtRadius({ server }: { readonly server: string }) {
+	const { t } = useMessages(messages);
+	const radius = useLive(useHeld(RadiusMachines, {}));
+	const [listed, setListed] = useState<ListedMachine | "gone" | undefined>(undefined);
+	const [confirming, setConfirming] = useState(false);
+	const [removed, setRemoved] = useState(false);
+	useEffect(() => {
+		if (radius === undefined) return;
+		let shown = true;
+		// Asked once, not under an action: a failure shows nothing here (the status line says what connecting found).
+		radius
+			.list(BACKGROUND_CONTEXT)
+			.then((machines) => {
+				if (shown) setListed(machines.find((one) => one.server === server) ?? "gone");
+			})
+			.catch(() => {});
+		return () => {
+			shown = false;
+		};
+	}, [radius, server]);
+	return (
+		<>
+			<RowList>
+				{listed === undefined ? null : (
+					<ValueRow
+						label={t("atRadius")}
+						value={
+							<span data-radius-at={listed === "gone" ? "gone" : listed.status}>
+								{listed === "gone"
+									? t("gone")
+									: listed.status === "online"
+										? t("online")
+										: `${t(listed.status)} · ${t("lastSeen", formatTime(listed.lastSeenAt))}`}
+							</span>
+						}
+					/>
+				)}
+				{listed === "gone" || radius === undefined ? null : (
+					<ActionRow
+						danger
+						data={{ "data-radius-remove": "" }}
+						label={t("remove")}
+						onChoose={() => setConfirming(true)}
+					/>
+				)}
+			</RowList>
+			{removed ? <RowNote data={{ "data-radius-removed": "" }}>{t("removed")}</RowNote> : null}
+			{confirming && radius !== undefined ? (
+				<ConfirmSheet
+					act={t("removeConfirm")}
+					data={{ "data-radius-remove-confirm": "" }}
+					onClose={() => setConfirming(false)}
+					onConfirm={async (ctx) => {
+						await radius.remove({ server }, ctx);
+						setRemoved(true);
+						setListed("gone");
+					}}
+					text={t("removeHint")}
+					title={t("removeTitle")}
+				/>
+			) : null}
+		</>
+	);
+}

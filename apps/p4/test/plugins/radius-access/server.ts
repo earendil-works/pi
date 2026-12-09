@@ -1,6 +1,7 @@
-// A stand-in for the Radius plugin's access (test code, ERNDL-721 not built yet): contributes `RadiusAccess` from the
-// variable `P4_TEST_RADIUS_ACCESS` (`{ gateway, organization, token }` as JSON, set by the test before the server
-// starts, in its own process); without it, this Pi counts as not signed in to Radius.
+// A stand-in for the radius plugin's access, for a test against a real Radius with a bearer it was given (the plugin's
+// device-code sign-in takes none): contributes `RadiusAccess` from the variable `P4_TEST_RADIUS_ACCESS` (`{ gateway,
+// organization, token }` as JSON, set by the test before the server starts, in its own process); without it, this Pi
+// counts as not signed in to Radius. A test loading it leaves the radius plugin out (`leaveOut: ["radius"]`).
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import { RadiusAccess } from "@earendil-works/p4/v1/server";

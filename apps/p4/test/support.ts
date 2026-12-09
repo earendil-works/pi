@@ -67,7 +67,7 @@ export const WITHOUT_APPS = [
 	"backup",
 	"files",
 	"login-import",
-	"radius-machines",
+	"radius",
 ] as const;
 
 /** A person the tests sign in as. */
