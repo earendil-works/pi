@@ -10,10 +10,11 @@ namespace Pi;
 public partial class App : Application
 {
 	/// <summary>
-	/// The app's name for its data under <c>%LocalAppData%</c>: a development build never shares an installed app's
-	/// (<c>Earendil.Pi</c>, which the release build takes with the installer, ERNDL-732).
+	/// The app's name for its data under <c>%LocalAppData%</c>: the development name of every build today (local builds,
+	/// CI nightly and stable), the channel joined onto the product name; the later production app takes
+	/// <c>Earendil.Pi</c> (ERNDL-1085, ERNDL-1219).
 	/// </summary>
-	public const string DataName = "Earendil.Pi.Dev";
+	public const string DataName = "Earendil.PiDev";
 
 	PiWindow? window;
 

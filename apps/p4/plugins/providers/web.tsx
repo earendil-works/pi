@@ -1,7 +1,8 @@
 // The providers plugin's web facet (target §5, §7): the "Model provider" heading of the add dialog (the interface's
 // owner's), each built-in kind's page entry (its provider's name as its title, its make step the sign-in form, its
 // Settings part), the model picker's component (its token and hooks are `contract.web.ts`'s, `/v1/web`), the coding
-// app's Model providers settings section, and its texts.
+// app's Model providers settings section, the `@` mentions of models and thinking levels (`model-mention-web.ts`), and
+// its texts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { Components, componentOf, interfaceHeading, KeyIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
@@ -9,6 +10,7 @@ import { BUILT_IN_MODEL_PROVIDERS, flowOf, ModelProviderV1 } from "./contract.ts
 import { ModelPicker } from "./contract.web.ts";
 import { BUILT_IN_PROVIDERS } from "./kinds.ts";
 import { messages } from "./messages.ts";
+import { modelMentionPage } from "./model-mention-web.ts";
 import { ModelPickerView } from "./model-picker.tsx";
 import { ModelProviderStatus, modelProviderSettings } from "./model-provider-settings.tsx";
 import { providersPlugin } from "./plugin.ts";
@@ -30,5 +32,6 @@ export default defineFacet((_host, self) => {
 		});
 	}
 	self.contribute(Components, [componentOf(ModelPicker, ModelPickerView)]);
+	modelMentionPage(self);
 	self.contribute(Translations, messages.translations);
 });

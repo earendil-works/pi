@@ -20,11 +20,11 @@ export const Secrets = secretsPlugin.local("secrets", {
 	version: 1,
 	params: {},
 	members: {
-		/** Stores `value` for `thing` in Pi's fixed file vault and returns its opaque token. */
+		/** Stores `value` for `thing` using Pi's primary key vault and returns its opaque token. */
 		put: method(obj({ thing: ThingId, value: SecretBytes }), SecretToken),
 		/** Returns a fresh copy of the bytes only when `token` is bound to `thing`. */
 		get: method(obj({ thing: ThingId, token: SecretToken }), SecretBytes),
-		/** Replaces the bytes without moving their vault binding. The caller coordinates concurrent replacements. */
+		/** Replaces the bytes using the current primary key vault. The caller coordinates concurrent replacements. */
 		replace: method(obj({ thing: ThingId, token: SecretToken, value: SecretBytes })),
 		/** Removes the value and its binding without a key lookup; safe to repeat. */
 		remove: method(obj({ thing: ThingId, token: SecretToken })),

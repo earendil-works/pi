@@ -86,8 +86,7 @@ export type ModelInfo = Static<typeof ModelInfo>;
 
 /**
  * What everyone let in on a model provider sees: its pi-ai provider (`providerType` its id, `providerName` its name,
- * "Anthropic"), how it signed in, whether its last refresh worked (`signInAgain`: it failed, a sign-in again fixes
- * it), and its account's models.
+ * "Anthropic"), how it signed in, whether its credential needs sign-in again (`signInAgain`), and its account's models.
  */
 export const ModelProviderInfo = obj({
 	providerType: ProviderTypeId,

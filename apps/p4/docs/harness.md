@@ -28,9 +28,10 @@ Schemas (`obj`, `str`, `opt`, ...), `agentTool`, `Workspace`, `WorkspaceId`, `wi
 
 ### Acting or shaping
 
-- **Acting kinds** (what the agent works on: notes, session defaults, the session, plain and project workspace kinds,
-  coding tools' make/read/switch) give tools with `thingTools(self, Kind, declaration)` or `workspaceTools(self,
-  WorkspaceKind, declaration)`. Nothing is held for them; each tool opens what it acts on for its call.
+- **Acting kinds** (what the agent works on: notes, session defaults, the session (its own settings too), plain and
+  project workspace kinds, coding tools' make/read/switch) give tools with `thingTools(self, Kind, declaration)` or
+  `workspaceTools(self, WorkspaceKind, declaration)`. Nothing is held for them; each tool opens what it acts on for
+  its call.
 - **Shaping kinds** (what the agent is: coding tools' Durable tools, machines, model providers) give a part with
   `thingHarness(self, Kind, part)`, called with the things of the kind the agent holds. A kind may be both (coding
   tools): one extension, the part's tools first.

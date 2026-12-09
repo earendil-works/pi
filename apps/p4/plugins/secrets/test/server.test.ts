@@ -24,7 +24,7 @@ import { Board } from "../../things/test/kinds.ts";
 import { type World, world } from "../../things/test/world.ts";
 import { FileVaultKind } from "../contract.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
-import { FileVaultCustodian, fileVaultKeyPath } from "../file-vault.ts";
+import { FileVaults, fileVaultKeyPath } from "../file-vault.ts";
 import { messages } from "../messages.ts";
 import { secretsPlugin } from "../plugin.ts";
 import secretsServer from "../server.ts";
@@ -78,7 +78,7 @@ describe("the secrets server facet", () => {
 		assert.ok(keyFile.isFile());
 		assert.equal(keyFile.mode & 0o7777, 0o600);
 
-		const custodian = new FileVaultCustodian(() => dataDir);
+		const custodian = new FileVaults(() => dataDir);
 		// The committed vault's custodian supplies the required encryption-key size in caller-owned memory.
 		const { primaryVault: active } = await values.vaultSelection({}, context);
 		assert.ok(active !== null, "the committed vault has no registered fingerprint");

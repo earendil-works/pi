@@ -2,11 +2,16 @@
 # Builds Pi.app as it ships, locally (ERNDL-1375): the payload, the unsigned app, its signature from the inside out and
 # the smoke test, one script each, in the order CI's jobs run them (ERNDL-1089). scripts/dmg.sh packs the result.
 #
-#   ./scripts/package-app.sh [identity]   identity: "-" (default) for an ad-hoc build; a Developer ID for a release
+#   ./scripts/package-app.sh   signed by the identity scripts/release-env.sh names (the environment, else .env), ad hoc
+#                              without one
+#
+# The smoke test reads the same settings: with DEVELOPMENT_TEAM set it checks the team's Developer ID signature and
+# needs a clean checkout of the app's commit (scripts/smoke-app.sh), as CI's verify job does.
 set -euo pipefail
+[ $# = 0 ] || { echo "usage: package-app.sh (the identity: scripts/release-env.sh)" >&2; exit 1; }
 cd "$(dirname "$0")/.."
 ./scripts/payload.sh
 ./scripts/build-app.sh
-./scripts/sign-app.sh build/Pi.app "${1:--}"
+./scripts/sign-app.sh build/Pi.app
 ./scripts/smoke-app.sh build/Pi.app
 du -sh build/Pi.app

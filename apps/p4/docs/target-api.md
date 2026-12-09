@@ -238,6 +238,7 @@ pollsPlugin.id("poll");                                              // "acme.po
 | `local`, `remote`, `registry`, `table`, `document`, `job`, `columns`, `hostKind` | Chord's contracts, registries, tables, documents, jobs, column sets (other plugins' conditions and joins read them), host kinds |
 | `messages(catalog)`, `messages(catalog, short)` | the plugin's catalog, its namespace the plugin name; a second catalog of its own, `<plugin>.<short>` (the things layer keeps its page components' texts apart from those its base files read) |
 | `mark`, `selection` | a mark, a Selection (section 14) |
+| `preference` | a personal preference's declaration (section 16) |
 | `view(name)`, `app(name)` | a view or app id (section 21), a `ViewId` keeping its name in the type: the token other plugins name it by (`Recommended`, "Opens with", section 8). A plugin exports its tokens from its `contract.ts` (`export const CodingApp = codingPlugin.app("app")`, `export const NotesView = notesPlugin.view("notes")`), `/v1` re-exports the built-ins', and everything naming an app or view takes the token (`appView`'s `app`, a view's `view`, a `Face`, `offerDefaultApp`, a kind's `views`, `Recommended`): no id is written as text. A component drawing a view or app is named apart from its token (`NotesScreen`, `CodingAppView`) |
 | `route(path)` | an HTTP route, `/x/<plugin>/<path>` |
 | `entry(name)` | a Durable entry kind (what `defineEntry` takes) |
@@ -247,9 +248,9 @@ pollsPlugin.id("poll");                                              // "acme.po
 
 `/v1/web`'s `plugin("<name>")` is the same with `component(name)`, a component token (section 18), which is a React
 component and so stays out of `/v1`: a plugin's `contract.web.ts` declares its tokens with it
-(`const pollsWeb = plugin("acme.polls"); export const PollChip = pollsWeb.component<Props>("chip")`). A preference
-(section 16) is named by the item that builds preferences. `plugin()` makes names; facets register with `defineFacet`
-and the things layer's helpers (`thingServer`, `thingPage`, `thingHarness`), which take the names it made.
+(`const pollsWeb = plugin("acme.polls"); export const PollChip = pollsWeb.component<Props>("chip")`). `plugin()` makes
+names; facets register with `defineFacet` and the things layer's helpers (`thingServer`, `thingPage`, `thingHarness`),
+which take the names it made.
 
 - **Only through `plugin()`.** `/v1` exports no raw definer: not `defineThing`, `defineWorkspace`, `defineInterface`,
   `local`, `remote`, `defineRegistry`, `defineTable`, `defineDocument`, `defineJob`, `defineMessages`, `defineColumns`,
@@ -1112,7 +1113,18 @@ places the expansions after the said text; pages draw chips from the data, never
   names, not paths), else a breadth-first walk over `openDirReader` that prunes Pi's data folder (never opened); one
   cancellable deadline of 2 s for the whole listing and 20,000 entries counted as read (skipped ones too), a cut by
   either `partial`; the caller's cancellation stops it; ranked with `rankLabel` on the path relative to the folder, the
-  best 20; one listing per settled query (`useMentionSearch`'s pause), no cache. A subject's machine is one plain
+  best 20; one listing per settled query (`useMentionSearch`'s pause), no cache. A path-shaped query (it starts with
+  `/`, `~/` or `../`, or holds a `/`) completes one folder at a time instead, as a shell does: the folder up to its last
+  `/` (from the root, the machine's home folder, or the working folder), read once on the server
+  (`Files.complete({ folder, prefix })`: at most 5,000 entries and a 2 s deadline, which also bounds entries the
+  machine skips itself; Pi's data folder left out, also a link into it, a hidden folder or a link to it refused by
+  path; the best links resolved, one to a folder offered as a folder), its entries matching the name begun
+  (`rankLabel`), folders first, the best 20, after "Mention this folder" (the folder listed, first: other sources find
+  nothing for a query holding a `/`); a step's group shows 12 (6 on a phone). A folder picked goes on inside it
+  (`SourceItem.continueWith`: the query becomes its path and a `/`, no chip yet) unless its name holds what ends the
+  `@` match (a space, `,;:!?"`): then it is mentioned. A file picked is mentioned. Labels are relative in the working
+  folder, `~/…` in home (never for a home at the root), else full. Home is asked for only by a query that needs it, kept
+  once found. A step's refusal other than "no such folder" (an unreachable machine) says why in the list. A subject's machine is one plain
   segment and its path absolute without `.`, `..` or empty names, so a click on a sent one opens the Files pane beside
   the conversation at exactly it (`OpenAt`'s `side`). On the worker it reads as the conversation's tools would, through
   `ExpandAt.tools`: the conversation's location read once and the environment the installed parts give at exactly that
@@ -1122,6 +1134,23 @@ places the expansions after the said text; pages draw chips from the data, never
   WebP by its bytes, whatever its name, at most 20 MB) one image block the harness fits, a text file its start within
   the budget saying where it stopped and to read on with `read`, a binary file its size (the opened file's), a path not
   found `failed`.
+- **Models and thinking levels** (the providers plugin's `model` and `thinking` types, `pi.providers.model` and
+  `pi.providers.thinking`): a model by its model provider (the thing's id) and its id there, and a thinking level, so a
+  message names a model choice ("switch to @Claude Opus 4.5 with @thinking high") and the agent reads the ids a
+  `ModelChoice` takes. The models' source lists those the session's agents may use (`SessionModels`' rows, on a
+  new-session screen `NewSessionModels`', held once per page with the composer's model picker, and only while a query
+  can list), matched by the model's name, its id, or its provider's name with its name, labelled by the model's name
+  with its provider's name as the hint; the levels' source lists Durable's levels, labelled `thinking <level>` (the
+  same in every language: the label is what the message says). Both list only what a typed query matches by a word, a
+  prefix or a substring (`rankLabel` 50 or more), never for a bare `@` nor for letters merely in order, so they never
+  bury people, things and files; cmd+K opens neither, and their chips are the generic ones. On the worker a model is
+  readable while the session's model providers offer it to the agents (`SessionModels.definition`, held for the call as
+  the session's worker, asked once its list is complete; the composer's check of one takes at most 5 s, then marks it
+  unreadable; a Use taken back while the block is made leaves it unavailable): `<mention n
+  type="pi.providers.model" provider model name providerName label/>`, each name cut to 200 characters, no content; else
+  unavailable. A level is always readable (the harness clamps it to the model):
+  `<mention n type="pi.providers.thinking" level label/>`. A mention switches nothing: the agent's own
+  `pi__sessions__session__edit` does, when asked (section 9, "Models and locations: one writer").
 - **What a send carries:** `Send.parts`, words and `MentionPart`s (`{ kind: "mention", type, subject, label }`); the
   said text is the words with each mention as `@<label>` (what Copy gives and a page without the type shows).
   `AgentConversation.submit` builds it, asks `Expansion` (only when there are mentions), then `SessionHarness.submit`.
@@ -2301,6 +2330,23 @@ What the session does with it:
   follows its owner again); without, the session's default for new top-level conversations. A new top-level
   conversation is made with the default as it is then, so a changed default reaches the conversations made after it
   (and a main conversation that has no model yet), never one that has a model; nothing is resolved at a submit.
+- **The agents read and edit their own session** with `pi__sessions__session__read({})` and
+  `pi__sessions__session__edit({ name?, model?, thinking?, location?, shared?, opensWith? })` (the sessions plugin's
+  tools on the session kind, behind code mode; `edit` for the main and other top-level conversations, never a
+  subagent): the fields Session defaults have (what a session starts with is what it then has), plus its `name` and a
+  `thinking` level alone. `edit` changes only the fields given, each through the method that owns it, as the agents:
+  `model` and `location` through A's `setModel` and `moveLocation` (Configure), both the session's default for new
+  top-level conversations and the calling conversation's own, as a person's pick in the session does; `name` and
+  `opensWith` through the session's `Workspace`'s `setName` and `setOpensWith` (Rename); `shared` through `setPrivate`
+  (Share, Admin). Every tick is checked before the first write, so a field the agents may not change refuses the call
+  with nothing written; each field is its own commit, the server's checks first (a model the providers don't offer, the
+  machine rule). A model choice is one value (plugins.md §2's exception): `thinking` alone keeps the model the calling
+  conversation runs on now (Durable's `agent()`, which follows A's row once the worker applied it), as the composer's
+  picker writes the whole choice from A's row and its pick in flight; of two changes at once the last commit wins, so
+  the tool asks for model and level in one call. `model` takes a model mention's `provider` and `model` with a level,
+  `thinking` a level. It answers the settings as written, which apply once the worker takes them, usually from the next
+  request; `read` and `edit` give `model` and `location` as the calling conversation's own, else the session's. No
+  transcript entry is written for a model change: each answer records the model that gave it.
 - **Spawn with an explicit model** creates the conversation, reports its id, and commits `A.setModel` for it before its
   first message is dispatched. A refused or interrupted setup refuses the whole spawn, so a subagent never starts on
   the inherited model.
@@ -3451,14 +3497,14 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
 
 ## 16. Preferences
 
-Not built yet (planned with the item that builds preferences: none of `Preferences`, `MyPreferences`,
-`usePreference` or `preferenceView` exists on main; `plugin()` gains `preference` with it, section 2 "Names").
+The preferences plugin owns the shared infrastructure; Chrome's theme is the first integration (ERNDL-1283).
+Language, Start in, Home app, the coding sidebar, remembered workspace views and native host appearance remain planned.
 
 Preferences are per person and key, not things. A plugin declares one in shared code and registers it on the server:
 
 ```ts
 // chrome/preferences.ts
-export const Theme = chromePlugin.preference("theme", {             // "pi.chrome.theme"
+export const Theme = chromePlugin.preference<"system" | "light" | "dark">("theme", { // "pi.chrome.theme"
   version: 1,
   schema: oneOf("system", "light", "dark"),
   default: "system",
@@ -3474,16 +3520,20 @@ function ThemePicker() {
 }
 ```
 
-- **The page** reads and writes through `MyPreferences`, a remote object for the signed-in person (from the principal,
-  never an argument); writes are checked against the registered schema.
+- **The page** reads and writes through `MyPreferences`, an internal remote object for one preference key and the
+  signed-in person (from the principal, never an argument). Plugin code imports the declaration maker from `/v1`,
+  `Preferences` from `/v1/server`, and the page hooks and editor helper from `/v1/web`. Writes are checked against the
+  registered schema and version, replacing one person's whole value for that key.
 - **Values:** absent means the default; a key no plugin registers is kept and ignored, and counts again when the
   plugin returns.
 - **`migrate(old, from)`** comes with the first change of meaning: version 2 of a preference declares it, and an older
   value goes through it when read. Version 1 has none.
 - **`usePreference(P)`** answers `[value, set]`; `set(value, ctx)` returns a promise that rejects with the refusal (a
   value the schema refuses), so a form calls it through `useAction`.
-- **Where:** `/me` → Preferences, built from `preferenceView` contributions (replaces `MeSections`).
-- **Examples:** theme, language, Start in, the coding sidebar's arrangement (`pi.coding.sidebar`: order,
+- **Where:** `/me` → Preferences, built from `preferenceView` contributions (replaces `MeSections`); an editor is optional.
+- **Theme:** System (the default) follows the device; Light and Dark override it throughout the signed-in web page.
+  Changes follow the person live across sign-ins and survive a reload.
+- **Further examples (planned):** language, Start in, the coding sidebar's arrangement (`pi.coding.sidebar`: order,
   collapsed groups, time windows; section 20; fixed defaults until step 5; its pins are the coding app's mark
   `pi.coding.pinned`, not a preference: section 20), `views` (per workspace, the view id the person
   chose: the order's "remembered choice" step, section 21; gone workspaces' entries dropped; and the home view the
@@ -3796,7 +3846,10 @@ A mention type's page side (`mentionType(self, Type, page)`, `MentionTypes`, the
   open?: (subject: R, where: MentionWhere) => OpenAt | undefined;   // { kind: "target", target, face? } | { kind: "side", part, piece }
   describe?: (subject: R) => MessageData }             // what a screen reader says it is; none: the title
 // SourceProps<R>: { query, where, purpose: "insert" | "open", report(found: { query, items, done }) }
-// SourceItem<R>:  { key, subject, label, hint?, Icon?, score }   // score on rankLabel's scale
+// SourceItem<R>:  { key, subject, label, hint?, Icon?, score, continueWith? }   // score on rankLabel's scale;
+//                 continueWith: a pick replaces the query with it, the list kept open, no chip (a folder gone into)
+// Found<R>:       { query, items, done, step?, error? }   // step: a path's step, its group shown longer (12, 6 on a
+//                 phone); error: why a search failed, said instead of "Nothing found" (useMentionSearch's on a refusal)
 // ChipProps<R>:   { subject, label, where, place: "composer" | "transcript", outcome?, WithTooltip }
 //                 WithTooltip: the list's one tooltip, ChipTooltipProps { render, tooltip, children? }
 ```
@@ -3815,7 +3868,8 @@ A mention type's page side (`mentionType(self, Type, page)`, `MentionTypes`, the
   on a phone.
 - **`rankLabel(query, label)`:** exact 100, prefix 80, every query word starting a word (`matchesWords`) 60 (only for a
   query with a letter or digit), substring 50, characters in order 1 to 20, else 0 (left out); folded; lengths in
-  UTF-16 code units. A server ranks on the same scale.
+  UTF-16 code units; a query holding a `/` (a path) matches only labels holding one. A server ranks on the same
+  scale.
 - **Things here** (`thingMention` on the page): a thing's hint is its kind's title and, for one coming down from above,
   the workspace it comes from ("Notes · from Team"). A source's `purpose: "open"` (cmd+K, ERNDL-1000) is not built
   yet: the things source looks only where the composer is.
@@ -5272,7 +5326,7 @@ named):
 | `pi.things.requests` | `request` | workspace, kind (or interface), `why`, the asker, the derived reply address, a server request's plugin and key (unique while open), the `RequestOutcome` and whether it was delivered (section 13) |
 | `pi.things.invites` | `invite` | an invite link (section 10): its secret's hash, workspace, `target` (a thing, or none: the workspace), `role` (a rung), `note`, expiry, `uses` and `used` (a count, or unlimited), the group it joins, its maker (`by`, a person's or an agent's kept for the recheck, or an automated source's), and the new person a one-use link made whose sign-in isn't issued yet (`redeemedBy`); by expiry (the sweep), by maker, by workspace, by group (each a cleanup) |
 | `pi.things.secrets` | `token` | the owning ordinary thing and whether the reservation is committed; indexed by committed state and thing (section 15) |
-| `pi.things.preferences` | `person`, `key` | the value (JSON) and the preference version it was written at (section 16) |
+| `pi.preferences.values` | `person`, `key` | the value (JSON) and the preference version it was written at (section 16) |
 | `pi.things.home` | `mark` | the install's default app, one row (`home`): `app`, its id (section 21, "Home"; `DefaultApp`) |
 
 Ciphertext is not a Things datum. The Secrets plugin's private `pi.secrets.encrypted-values` table

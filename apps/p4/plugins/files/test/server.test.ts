@@ -219,6 +219,7 @@ describe("Pi's data folder", () => {
 		await refused(files.read({ path: join(data, "plugins") }, context), "invalid", "hidden");
 		await refused(files.download({ path: data }, context), "invalid", "hidden");
 		await refused(files.search({ folder: data, query: "plugins" }, context), "invalid", "hidden");
+		await refused(files.complete({ folder: data, prefix: "" }, context), "invalid", "hidden");
 	});
 
 	it("is refused through a link", async () => {
@@ -230,6 +231,8 @@ describe("Pi's data folder", () => {
 			"the data folder is refused through a link",
 		);
 		await refused(files.info({ path: join(dir, "data") }, context), "invalid", "hidden");
+		// ERNDL-710: typing the link's path in a completion reaches nothing either.
+		await refused(files.complete({ folder: join(dir, "data"), prefix: "" }, context), "invalid", "hidden");
 		const response = await get(route(join(dir, "data")), {
 			authorization: `Bearer ${server.token(await someone("Ben"))}`,
 		});
@@ -258,6 +261,15 @@ describe("Pi's data folder", () => {
 			after = page.next;
 		} while (after !== undefined);
 		assert.ok(!listed.includes(data), "no data folder");
+	});
+
+	it("is left out of its parent's completion", async () => {
+		const data = await realpath(server.dataDir);
+		const parent = data.slice(0, data.lastIndexOf("/"));
+		const name = data.slice(data.lastIndexOf("/") + 1);
+		const { files } = await filesOf(await someone());
+		const found = await files.complete({ folder: parent, prefix: name }, context);
+		assert.ok(!found.entries.some((entry) => entry.name === name), "no data folder");
 	});
 
 	it("is left out of its parent's search", async () => {

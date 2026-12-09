@@ -1,27 +1,31 @@
 // The `file` mention type on the page (ERNDL-710, target §18 "Mentions on the page"): the `@` source lists files and
 // folders below where the session works (`useFilesStart`: its location, else This device's home) through `Files.search`
 // on the server, after a pause in typing and cancelled when the query changes (`useMentionSearch`: one listing per
-// settled query). Each is labelled by its path relative to that folder, with a file or folder icon. Outside a session,
+// settled query), each labelled by its path relative to that folder, with a file or folder icon. A path-shaped query
+// (`/…`, `~/…`, `../…`, or one holding a `/`) completes one folder at a time instead, as a shell does: the folder it
+// names, read once on the server (`Files.complete`), its entries matching the name begun, folders first, after
+// "Mention this folder"; a folder picked goes on inside it (`continueWith`, no chip yet), a file picked is mentioned;
+// labels relative in the working folder, `~/…` in home, else full. Outside a session,
 // with no start, or where the person may not use the machine, the source finds nothing. Its chip is the generic one; a
 // click on a sent one opens the Files pane beside the conversation at the file (`OpenAt`'s `side`, where the session
 // shows with a side pane).
 
-import type { Context, FacetSelf, MachineId, Reference, SessionId } from "@earendil-works/p4/v1";
+import type { FacetSelf, MachineId, Reference, SessionId } from "@earendil-works/p4/v1";
 import {
 	DescriptionIcon,
-	FolderIcon,
 	mentionType,
-	type SourceItem,
 	type SourceProps,
 	useHeldOutcome,
 	useLive,
 	useMentionSearch,
+	useMessages,
 	useRefState,
 } from "@earendil-works/p4/v1/web";
-import { useCallback, useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { Files } from "./contract.ts";
 import { FileMention, type FileSubject } from "./file-mention.ts";
-import { fileOpenAt, filePath } from "./file-open.ts";
+import { fileOpenAt, isPathQuery } from "./file-open.ts";
+import { fileSearch, homeLookup } from "./file-source.ts";
 import { messages } from "./messages.ts";
 import { useFilesStart } from "./start.ts";
 
@@ -82,7 +86,10 @@ function MachineFiles(
 	return files === undefined ? null : <Searching {...props} files={files} folder={folder} machine={machine} />;
 }
 
-/** The search itself, over a live `Files`. */
+/**
+ * The search itself, over a live `Files` (`fileSearch`): a path's step shown longer, a failure said in the list. The
+ * machine's home folder is asked for only when a query needs it, kept once found.
+ */
 function Searching(props: {
 	readonly query: string;
 	readonly report: Props["report"];
@@ -90,21 +97,16 @@ function Searching(props: {
 	readonly machine: MachineId;
 	readonly folder: string | undefined;
 }) {
+	const { t } = useMessages(messages);
 	const { files, machine, folder } = props;
-	const search = useCallback(
-		async (query: string, ctx: Context): Promise<readonly SourceItem<FileSubject>[]> => {
-			const under = folder ?? (await files.home({}, ctx));
-			const found = await files.search({ folder: under, query }, ctx);
-			return found.files.map(({ path, kind, score }) => ({
-				key: path,
-				subject: { machine, path: filePath(under, path) },
-				label: path,
-				Icon: kind === "directory" ? FolderIcon : DescriptionIcon,
-				score,
-			}));
-		},
-		[files, machine, folder],
+	const home = useMemo(() => homeLookup(files), [files]);
+	const search = useMemo(
+		() => fileSearch(files, machine, folder, home, t("mentionFolder")),
+		[files, machine, folder, home, t],
 	);
-	useMentionSearch(props, search);
+	useMentionSearch(props, search, STEPS);
 	return null;
 }
+
+/** A path-shaped query answers one folder's step: shown longer. */
+const STEPS = { step: isPathQuery };

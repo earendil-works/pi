@@ -8,9 +8,12 @@
 // (stale) until then. Groups come in a
 // fixed order: people and agents, things here, then the others in plugin order; a group that arrives late joins below
 // the groups shown, so it never moves what Enter picks. Within a group by score, then label; 5 per group (3 on a
-// phone). Nothing yet while a source still searches: "Searching…" (so Escape can close it); "Nothing found" only once
+// phone), 12 (6) for a group answering a path's step (`Found.step`: a folder's entries). A failed search says why in
+// place of "Nothing found" (`Found.error`). Nothing yet while a source still searches: "Searching…" (so Escape can close it); "Nothing found" only once
 // every source is done. A pick inserts a mention chip, or a plain completion's text.
-// A pick, Escape or a click outside closes the trigger and unmounts its sources (a running search is cancelled).
+// A pick, Escape or a click outside closes the trigger and unmounts its sources (a running search is cancelled); a pick
+// that continues the query (`SourceItem.continueWith`: a folder descended into) replaces the typed query with its text
+// and keeps the list open on it, no chip inserted.
 
 import { Composer, type ComposerSuggestionMatch, type ComposerSuggestionTrigger } from "@earendil-works/elanor-react";
 import type { JsonValue, MentionTypeName, MentionWhere, TableItem } from "@earendil-works/p4/v1";
@@ -35,6 +38,9 @@ type SuggestionPart = Extract<ComposerPart, { readonly slot: "suggestions" }>;
 
 /** How many items a group shows: on a desktop, on a phone. */
 const PER_GROUP = { desktop: 5, phone: 3 } as const;
+
+/** How many items a group answering a path's step shows (`Found.step`: a folder's entries): on a desktop, a phone. */
+const PER_STEP = { desktop: 12, phone: 6 } as const;
 
 /** The composer's completions, where the composer writes; renders inside a `Composer.Root`. */
 export function MessageSuggestions(props: { readonly where: MentionWhere }) {
@@ -107,6 +113,8 @@ type Item =
 			readonly hint?: string | undefined;
 			readonly Icon: ComponentType;
 			readonly score: number;
+			/** The query a pick continues with instead of inserting the chip (`SourceItem.continueWith`). */
+			readonly continueWith?: string | undefined;
 	  }
 	| {
 			readonly kind: "text";
@@ -118,7 +126,18 @@ type Item =
 	  };
 
 /** What a source reported for a query, either kind's items made list items. */
-type Reported = { readonly query: string; readonly items: readonly Item[]; readonly done: boolean };
+type Reported = {
+	readonly query: string;
+	readonly items: readonly Item[];
+	readonly done: boolean;
+	/** One step of a path: its group shows more (`PER_STEP`). */
+	readonly step?: boolean | undefined;
+	/** Why the search failed, said instead of "Nothing found". */
+	readonly error?: string | undefined;
+};
+
+/** How many items a group shows: a plain one, one answering a path's step. */
+type Limits = { readonly group: number; readonly step: number };
 
 /** The suggestions while `match` holds: its parts' groups, their sources rendered, the list from their reports. */
 function Matching(props: {
@@ -132,7 +151,8 @@ function Matching(props: {
 	const types = useRegistry(MentionTypes);
 	const { match, parts, where, onClosed } = props;
 	const groups = useMemo(() => groupsOf(parts, types, text), [parts, types, text]);
-	const list = useSuggestionList(match, groups, narrow ? PER_GROUP.phone : PER_GROUP.desktop);
+	const limits = narrow ? PHONE_LIMITS : DESKTOP_LIMITS;
+	const list = useSuggestionList(match, groups, limits);
 	return (
 		<>
 			{list.sources.map((source) => (
@@ -144,10 +164,13 @@ function Matching(props: {
 					report={list.reporterOf(source)}
 				/>
 			))}
-			<SuggestionsPopup match={match} shown={list.shown} done={list.done} onClosed={onClosed} />
+			<SuggestionsPopup done={list.done} error={list.error} match={match} onClosed={onClosed} shown={list.shown} />
 		</>
 	);
 }
+
+const PHONE_LIMITS: Limits = { group: PER_GROUP.phone, step: PER_STEP.phone };
+const DESKTOP_LIMITS: Limits = { group: PER_GROUP.desktop, step: PER_STEP.desktop };
 
 /** The list's state: each source's last report (by source key), the groups' order for a query, the list shown. */
 type ListState = {
@@ -169,7 +192,7 @@ const EMPTY_LIST: ListState = { reports: new Map(), order: { query: "", keys: []
  * function for the same source), the list shown (the last one answered: stale until every source reported for the
  * current query) and whether every source is done with it.
  */
-function useSuggestionList(match: ComposerSuggestionMatch, groups: readonly Group[], limit: number) {
+function useSuggestionList(match: ComposerSuggestionMatch, groups: readonly Group[], limits: Limits) {
 	const sources = useMemo(() => groups.flatMap((group) => group.sources), [groups]);
 	// Declared here, it reads this render's query and sources (React runs a queued report with the latest reducer).
 	const [state, dispatch] = useReducer(
@@ -178,7 +201,7 @@ function useSuggestionList(match: ComposerSuggestionMatch, groups: readonly Grou
 			if (found.query !== match.query || !sources.includes(source)) return before;
 			const reports = new Map(before.reports).set(source.key, found);
 			if (!sources.every((each) => reports.get(each.key)?.query === match.query)) return { ...before, reports };
-			return { reports, ...listOf(match, groups, reports, before.order, limit) };
+			return { reports, ...listOf(match, groups, reports, before.order, limits) };
 		},
 		EMPTY_LIST,
 	);
@@ -198,25 +221,36 @@ function useSuggestionList(match: ComposerSuggestionMatch, groups: readonly Grou
 		const reported = state.reports.get(source.key);
 		return reported?.query === match.query && reported.done;
 	});
-	return { sources, reporterOf, shown: state.shown, done };
+	// A failed search's why, said when nothing is found.
+	const error = sources
+		.map((source) => state.reports.get(source.key))
+		.find((reported) => reported?.query === match.query && reported.error !== undefined)?.error;
+	return { sources, reporterOf, shown: state.shown, done, error };
 }
 
-/** Elanor's list for `match`: `shown` (none yet: empty), "Searching…" until `done`, then "Nothing found". */
+/**
+ * Elanor's list for `match`: `shown` (none yet: empty), "Searching…" until `done`, then "Nothing found", or why a
+ * search failed (`error`).
+ */
 function SuggestionsPopup(props: {
 	readonly match: ComposerSuggestionMatch;
 	readonly shown: ShownList | undefined;
 	readonly done: boolean;
+	readonly error: string | undefined;
 	readonly onClosed: (at: number) => void;
 }) {
 	const { t } = useMessages(messages);
 	const { insert } = Composer.useActions<MessageChip>();
-	const { match, shown, done, onClosed } = props;
+	const { match, shown, done, error, onClosed } = props;
 	let index = 0;
 	return (
 		<Composer.Suggestions
 			match={match}
 			onItemPick={(item: Item, picked, { event }) => {
-				if (item.kind === "mention") {
+				if (item.kind === "mention" && item.continueWith !== undefined) {
+					// The query goes on, no chip: the text keeps the trigger's match, so the list stays open on it.
+					insert(`${match.character}${item.continueWith}`, { at: picked.range, reason: "item-press", event });
+				} else if (item.kind === "mention") {
 					const chip: MessageChip = {
 						kind: "mention",
 						id: crypto.randomUUID(),
@@ -247,7 +281,9 @@ function SuggestionsPopup(props: {
 								</Composer.SuggestionGroup>
 							))}
 						</Composer.SuggestionList>
-						<Composer.SuggestionEmpty>{t(done ? "nothingFound" : "searching")}</Composer.SuggestionEmpty>
+						<Composer.SuggestionEmpty>
+							{done ? (error ?? t("nothingFound")) : t("searching")}
+						</Composer.SuggestionEmpty>
 					</Composer.SuggestionPopup>
 				</Composer.SuggestionPositioner>
 			</Composer.SuggestionPortal>
@@ -268,16 +304,18 @@ function listOf(
 	groups: readonly Group[],
 	reports: ReadonlyMap<string, Reported>,
 	before: ListOrder,
-	limit: number,
+	limits: Limits,
 ) {
 	const keys = before.query === match.query ? [...before.keys] : [];
 	const lists = new Map<string, ShownGroup>();
 	for (const group of groups) {
-		const items = group.sources
-			.flatMap((source) => {
-				const reported = reports.get(source.key);
-				return reported?.query === match.query ? reported.items : [];
-			})
+		const answered = group.sources.flatMap((source) => {
+			const reported = reports.get(source.key);
+			return reported?.query === match.query ? [reported] : [];
+		});
+		const limit = answered.some(({ step }) => step === true) ? limits.step : limits.group;
+		const items = answered
+			.flatMap((reported) => reported.items)
 			.sort(byRank)
 			.slice(0, limit);
 		if (items.length === 0) continue;
@@ -357,6 +395,8 @@ function MentionSource(props: {
 			report({
 				query: found.query,
 				done: found.done,
+				step: found.step,
+				error: found.error,
 				items: found.items.map((item) => ({
 					kind: "mention",
 					key: `${entry.type.name}:${item.key}`,
@@ -366,6 +406,7 @@ function MentionSource(props: {
 					hint: item.hint,
 					Icon: item.Icon ?? entry.page.Icon,
 					score: item.score,
+					continueWith: item.continueWith,
 				})),
 			}),
 		[entry, report],

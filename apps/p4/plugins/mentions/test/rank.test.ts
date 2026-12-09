@@ -42,6 +42,14 @@ describe("rankLabel", () => {
 	});
 });
 
+// Astra, ERNDL-710 path completion review: at `@./pi` the agent matched the path's last name and came first.
+describe("a path-shaped query", () => {
+	it("matches only labels that are paths", () => {
+		assert.equal(rankLabel("./pi", "pi"), 0, "a name is no step of a path");
+		assert.ok(rankLabel("src/ap", "src/app.ts") > 0);
+	});
+});
+
 describe("a group's order", () => {
 	it("is by score, then label; a source reports its top 20", () => {
 		const item = (label: string, score: number) => ({ key: label, subject: null, label, score });

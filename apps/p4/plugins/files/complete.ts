@@ -1,0 +1,147 @@
+// One step of the `@` path completion (`Files.complete`, ERNDL-710): a folder's entries best matching the start of a
+// name, as a shell completes one folder at a time. The folder is read once (`openDirReader`) within two bounds: at most
+// `COMPLETE_ENTRIES` entries returned, and one cancellable deadline (`COMPLETE_MS`), which also ends a read of entries
+// the machine skips itself (a FIFO, a socket: the reader returns none of them, so only time bounds them). Pi's own data
+// folder is left out; its names ranked on the composer's one scale (`rankLabel` of the prefix against each name; an
+// empty prefix keeps every name). A link is resolved before it is offered, the best ones only (`LINKS_MAX`): one into
+// Pi's data folder is left out, one to a folder is a folder (it can be gone into), any other a file. Folders first, the
+// best `COMPLETE_MAX` answered. Never a walk: the person goes deeper by picking a folder, one step each.
+
+import { awaitWithContext, BACKGROUND_CONTEXT, type Context, rankLabel, withCancel } from "@earendil-works/p4/v1";
+import type { MachineHost } from "@earendil-works/p4/v1/server";
+import type { FilesCompleted } from "./contract.ts";
+import { hiddenIn, must } from "./places.ts";
+
+/** How many of a folder's entries one step reads at most. */
+export const COMPLETE_ENTRIES = 5_000;
+
+/** How long one step reads its folder at most. */
+export const COMPLETE_MS = 2_000;
+
+/** How many entries one step answers. */
+export const COMPLETE_MAX = 20;
+
+/** How many links one step resolves at most: the best ones, so a folder of links costs no more than this. */
+export const LINKS_MAX = 40;
+
+/** Why a step's read ended when its deadline passed. */
+const PAST_DEADLINE = new Error("files: the completion's deadline passed");
+
+/** An entry ranked: its name, full path, kind as the folder lists it, and score. */
+type Ranked = { readonly name: string; readonly path: string; readonly kind: string; readonly score: number };
+
+/** Folder `folder` (placed) on `at`: its entries best matching `prefix`, folders first, and whether the read was cut. */
+export async function completeIn(
+	at: MachineHost,
+	folder: string,
+	prefix: string,
+	context: Context,
+): Promise<FilesCompleted> {
+	const { context: bound, cancel } = withCancel(context);
+	const timer = setTimeout(() => cancel(PAST_DEADLINE), COMPLETE_MS);
+	try {
+		const { ranked, partial } = await rankedIn(at, folder, prefix, bound, context);
+		// Folders first already here, so the best folders are among those offered.
+		ranked.sort(
+			(a, b) =>
+				(a.kind === b.kind ? 0 : a.kind === "directory" ? -1 : b.kind === "directory" ? 1 : 0) ||
+				b.score - a.score ||
+				(a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+		);
+		const entries = await offered(at, ranked, context);
+		return { entries, partial };
+	} finally {
+		clearTimeout(timer);
+		cancel();
+	}
+}
+
+/** How many entries one read of the folder asks the machine for. */
+const READ_BATCH = 1000;
+
+/**
+ * Folder `folder`'s entries matching `prefix`, read until done, `COMPLETE_ENTRIES`, or `bound` ends (the deadline:
+ * `partial`); the caller's cancellation (`caller`) throws.
+ */
+async function rankedIn(
+	at: MachineHost,
+	folder: string,
+	prefix: string,
+	bound: Context,
+	caller: Context,
+): Promise<{ readonly ranked: Ranked[]; readonly partial: boolean }> {
+	const reader = must(await at.env.openDirReader(folder, caller));
+	const ranked: Ranked[] = [];
+	let read = 0;
+	try {
+		for (;;) {
+			// At the bound, one more read tells a folder of exactly that many entries from a larger one.
+			const asked = read >= COMPLETE_ENTRIES ? 1 : Math.min(READ_BATCH, COMPLETE_ENTRIES - read);
+			let batch: Awaited<ReturnType<typeof reader.next>>;
+			try {
+				batch = await awaitWithContext(reader.next(asked, bound), bound);
+			} catch (error) {
+				caller.abortSignal?.throwIfAborted();
+				if (bound.abortSignal?.aborted === true) return { ranked, partial: true };
+				throw error;
+			}
+			if (!batch.ok && bound.abortSignal?.aborted === true) {
+				caller.abortSignal?.throwIfAborted();
+				return { ranked, partial: true };
+			}
+			const { entries, done } = must(batch);
+			if (read >= COMPLETE_ENTRIES) return { ranked, partial: entries.length > 0 || !done };
+			read += entries.length;
+			for (const { name, path, kind } of entries) {
+				if (hiddenIn(at, path)) continue;
+				const score = prefix === "" ? 1 : rankLabel(prefix, name);
+				if (score > 0) ranked.push({ name, path, kind, score });
+			}
+			if (done) return { ranked, partial: false };
+		}
+	} finally {
+		// Closed whatever ended the read: not under the ended deadline.
+		await reader.close(BACKGROUND_CONTEXT);
+	}
+}
+
+/**
+ * The best `COMPLETE_MAX` of `ranked` (best first) as offered, folders first: a link resolved (at most `LINKS_MAX`
+ * of them; one past that is left out, never offered unresolved) and left out when it leads into Pi's data folder or
+ * nowhere, a folder when it leads to one.
+ */
+async function offered(
+	at: MachineHost,
+	ranked: readonly Ranked[],
+	context: Context,
+): Promise<FilesCompleted["entries"]> {
+	const chosen: { readonly name: string; readonly kind: "file" | "directory"; readonly score: number }[] = [];
+	let links = 0;
+	for (const entry of ranked) {
+		if (chosen.length >= COMPLETE_MAX) break;
+		if (entry.kind !== "symlink") {
+			chosen.push({ name: entry.name, kind: entry.kind === "directory" ? "directory" : "file", score: entry.score });
+			continue;
+		}
+		if (links >= LINKS_MAX) continue;
+		links += 1;
+		const target = await linkKind(at, entry.path, context);
+		if (target !== undefined) chosen.push({ name: entry.name, kind: target, score: entry.score });
+	}
+	chosen.sort(
+		(a, b) =>
+			(a.kind === b.kind ? 0 : a.kind === "directory" ? -1 : 1) ||
+			b.score - a.score ||
+			(a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+	);
+	return chosen.map(({ name, kind }) => ({ name, kind }));
+}
+
+/** What link `path` leads to: a folder, a file, or `undefined` (into Pi's data folder, or nowhere). */
+async function linkKind(at: MachineHost, path: string, context: Context): Promise<"file" | "directory" | undefined> {
+	const real = await at.env.canonicalPath(path, context);
+	if (!real.ok || hiddenIn(at, real.value)) return undefined;
+	const info = await at.env.fileInfo(real.value, context);
+	if (!info.ok) return undefined;
+	return info.value.kind === "directory" ? "directory" : "file";
+}

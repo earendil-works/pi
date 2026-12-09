@@ -3,10 +3,10 @@
 // with the mentions plugin's `{ character: "@" }`), a `/` plain completion, two `#` plain completions that report only
 // when the test says (`window.probeDirect[x | y].report(query, labels)`, the query each was last rendered with in
 // `.query`), a button beside Send and three in the row below that insert their letter (a phone shows two and More).
-// The slow source's searches wait for the test: `window.probeSearches[query].answer(labels)`; `aborted` says whether
-// its context was cancelled.
+// The slow source's searches wait for the test: `window.probeSearches[query].answer(labels)` (or `.refuse(why)`, a
+// refusal); `aborted` says whether its context was cancelled.
 
-import { defineFacet, Translations } from "@earendil-works/p4/v1";
+import { defineFacet, invalid, Translations } from "@earendil-works/p4/v1";
 import {
 	composerPart,
 	DescriptionIcon,
@@ -22,8 +22,11 @@ import { mentionProbePlugin, messages, PlanMention, SlowMention } from "./contra
 
 declare global {
 	interface Window {
-		/** The slow source's searches by query: answer one with labels; whether its context was cancelled. */
-		probeSearches: Record<string, { answer: (labels: readonly string[]) => void; aborted: boolean }>;
+		/** The slow source's searches by query: answer one with labels, or refuse it; whether its context was cancelled. */
+		probeSearches: Record<
+			string,
+			{ answer: (labels: readonly string[]) => void; refuse: (why: string) => void; aborted: boolean }
+		>;
 		/** The `#` sources by name: the query each was last rendered with, and a report for any query. */
 		probeDirect: Record<string, { query: string; report: (query: string, labels: readonly string[]) => void }>;
 	}
@@ -95,18 +98,21 @@ function PlanSource({ query, report }: SourceProps<{ id: string }>) {
 function SlowSource(props: SourceProps<{ id: string }>) {
 	const search = useCallback(
 		(query: string, ctx: { readonly abortSignal?: AbortSignal | undefined }) =>
-			new Promise<readonly { key: string; subject: { id: string }; label: string; score: number }[]>((resolve) => {
-				window.probeSearches ??= {};
-				const entry = {
-					answer: (labels: readonly string[]) =>
-						resolve(labels.map((label) => ({ key: label, subject: { id: label }, label, score: 50 }))),
-					aborted: false,
-				};
-				window.probeSearches[query] = entry;
-				ctx.abortSignal?.addEventListener("abort", () => {
-					entry.aborted = true;
-				});
-			}),
+			new Promise<readonly { key: string; subject: { id: string }; label: string; score: number }[]>(
+				(resolve, reject) => {
+					window.probeSearches ??= {};
+					const entry = {
+						answer: (labels: readonly string[]) =>
+							resolve(labels.map((label) => ({ key: label, subject: { id: label }, label, score: 50 }))),
+						refuse: (why: string) => reject(invalid("args", why)),
+						aborted: false,
+					};
+					window.probeSearches[query] = entry;
+					ctx.abortSignal?.addEventListener("abort", () => {
+						entry.aborted = true;
+					});
+				},
+			),
 		[],
 	);
 	useMentionSearch(props, search);

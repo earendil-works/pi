@@ -71,7 +71,7 @@ it("restores source, mixed and completed backups only with their exact file keys
 			assert.equal(before.activeMigration, null);
 			await snapshot("before");
 			const { person } = await things.machineOwner({}, context);
-			await migration.prepare({ person }, context);
+			await migration.prepare({ kind: FileVaultKind.name, person, name: "Secondary key vault", input: {} }, context);
 			const state = await migration.switchVault({}, context);
 			assert.deepEqual(state.activeMigration, { source: before.primaryVault });
 			assert.ok(state.primaryVault);

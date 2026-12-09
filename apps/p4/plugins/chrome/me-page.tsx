@@ -5,8 +5,8 @@
 // sign-in of the token the page started with, wherever it falls), else the day and time it was last used; in the
 // server's order (the latest used first), More while the server has more. A row opens its sheet (the one rule for
 // every row): how it signed in (the provider's title), since when and when last used, and last in the danger colour
-// Sign out for this browser's, End for another's (that sign-in's links close). Only they see it; preferences come with
-// the preferences.
+// Sign out for this browser's, End for another's (that sign-in's links close). Between their groups and the sign-ins,
+// the editors contributed to `PreferenceViews` (target §16), each under its title. Only they see it.
 
 import { type Context, type MySignIn, MySignIns } from "@earendil-works/p4/v1";
 import {
@@ -17,6 +17,7 @@ import {
 	PersonDetails,
 	PersonIcon,
 	PersonName,
+	PreferenceViews,
 	pageSignIn,
 	RowHeading,
 	RowList,
@@ -28,6 +29,7 @@ import {
 	useMe,
 	useMessages,
 	useMessageText,
+	useRegistry,
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
@@ -36,14 +38,17 @@ import { useState } from "react";
 import styles from "./me-page.module.css";
 import { messages } from "./messages.ts";
 import { signingOut } from "./sign-out.ts";
+import { ViewBoundary } from "./view-boundary.tsx";
 
 /** The sign-ins' hold names their list: the first answer carries it. */
 const LIST = { follow: ["list"] } as const;
 
-/** `/me`: the person's head, groups and sign-ins. */
+/** `/me`: the person's head, groups, preference editors and sign-ins. */
 export function MePage() {
 	const { t } = useMessages(messages);
 	const me = useMe();
+	const preferences = useRegistry(PreferenceViews);
+	const text = useMessageText();
 	const mine = useLive(useHeld(MySignIns, {}, LIST));
 	const list = useWatch(mine?.list);
 	// This page's own sign-in, by the token it started with: the object is the person's, held by all their devices.
@@ -72,6 +77,18 @@ export function MePage() {
 				</div>
 			</div>
 			{me?.kind === "person" ? <PersonDetails person={me.person} /> : null}
+			{preferences !== undefined && preferences.length > 0 ? (
+				<section data-preferences="">
+					{preferences.map(({ preference, title, View }) => (
+						<div key={preference.name}>
+							<RowHeading>{text(title)}</RowHeading>
+							<ViewBoundary code={[View]} details={t("details")} title={t("stopped")}>
+								<View />
+							</ViewBoundary>
+						</div>
+					))}
+				</section>
+			) : null}
 			<section data-sign-ins="">
 				<RowHeading>{t("signIns")}</RowHeading>
 				<RowNote>{t("signInsHint")}</RowNote>

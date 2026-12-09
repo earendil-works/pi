@@ -29,6 +29,7 @@ import {
 } from "@earendil-works/chord";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { defineEntry, type Entry } from "@earendil-works/pi-durable";
+import type { Preference } from "../../../plugins/preferences/contract.ts";
 import type { THING_PARAMS, ThingAdmission } from "../../../plugins/things/contract.ts";
 import type { ChordTicks, Events, Methods, States } from "../../../plugins/things/declaration.ts";
 import {
@@ -145,6 +146,8 @@ export type Plugin<P extends string> = {
 		fallback: Static<S>,
 		options?: MarkOptions,
 	): Mark<Static<S>>;
+	/** A personal preference (target §16). */
+	preference<T extends JsonValue>(short: string, declaration: Omit<Preference<T>, "name">): Preference<T>;
 	/** A Selection (target §14). */
 	selection(short: string, definition: SelectionDefinition): Selection;
 	/** A view's id (target §21, a `ViewId`), its name kept in the type (a kind's `views` and `ThingPart` read it). */
@@ -202,6 +205,12 @@ export function plugin<const P extends string>(name: P): Plugin<P> {
 		hostKind: (short, params) => hostKind(id(short), params as never) as never,
 		messages: messages as Plugin<P>["messages"],
 		mark: (short, schema, fallback, options) => defineMark(id(short), schema, fallback, options),
+		preference: (short, declaration) => {
+			const key = id(short);
+			if (!new RegExp(VIEW_ID_PATTERN).test(key))
+				throw new Error(`plugin "${name}": "${key}" is longer than a preference name may be`);
+			return { ...declaration, name: key };
+		},
 		selection: (short, definition) => defineSelection(id(short), definition),
 		// A view's and an app's ids are made here.
 		view: (short) => viewIdOf(name, id(short)) as Brand<`${P}.${typeof short}`, "view">,

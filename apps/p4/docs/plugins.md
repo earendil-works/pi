@@ -164,9 +164,11 @@ export const NotesKind = notesPlugin.thing("notes", {
   ```
 
   The built-in kinds offer only such partial methods (Session defaults' `setFields`, coding tools' `switchTool`),
-  but for one: instructions' `set({ text })` replaces their one text on purpose (a text has no parts to merge; the last
-  save wins). A whole-value method fits only where one editor owns the whole value, or the value is one piece, so
-  nobody else can change part of it meanwhile.
+  but for two: instructions' `set({ text })` replaces their one text on purpose (a text has no parts to merge; the last
+  save wins), and the agent thing's `setModel({ conversation, model })` takes a whole `ModelChoice` (provider, model and
+  thinking level are one value): the composer's picker and the session's `edit` tool write it whole, the part not
+  changed as they last saw it, so of two changes at once the last commit wins. A whole-value method fits only where one
+  editor owns the whole value, or the value is one piece, so nobody else can change part of it meanwhile.
 - `granted` holds the ticks, the ticks they give and their members; an answer read as data (`things.answerOf`,
   `givesTo`) holds the ticks with every tick they give, no members. Never expand either by hand.
 
