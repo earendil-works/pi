@@ -1,5 +1,5 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the coding app's rules: the project's fixed Defaults
-// from its make input and the nearest defaults, the machine rule at its make, the main area by focus (a thing with no
+// from its make input and the nearest defaults (its one thing), the machine rule at its make, the main area by focus (a thing with no
 // view its Settings face), the rail kept while the page loads, an archived focus shown in the app, an open dropped at
 // its entry's first departure, an app kept only at the address it drew, the drawer closed on widening, the registry's
 // slot rule and header order, the read mark written by the frame with the rise refusal taken as done, the frame's Quote
@@ -42,6 +42,16 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "input: { defaults }, fixed: true }",
 		replace: "input: { defaults }, fixed: false }",
 		tests: PROJECT,
+	},
+	{
+		rule: "a new project comes with its Session defaults alone",
+		file: `${C}/project.ts`,
+		find: "input: { defaults }, fixed: true }],",
+		replace:
+			"input: { defaults }, fixed: true }, " +
+			'{ kind: (await import("@earendil-works/p4/v1")).InstructionsKind, name: "Rules", input: {}, fixed: false }],',
+		tests: PROJECT,
+		fails: "a new project comes with its Session defaults alone",
 	},
 	{
 		rule: "the project's Defaults start in its folder",

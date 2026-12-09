@@ -1,15 +1,13 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the prompt plugin's rules: the instructions kind's
 // declaration, its server (the store, the first text, the value gone with the thing), its harness part's prompt
-// section, its Settings form, and the starter instructions the coding plugin makes with a Coding and a project; the
-// AGENTS.md files kind's declaration, its server (Pi's one thing, the switches), its make form, and its harness part's
-// section (which files, by which switch, in which order, read how).
+// section, and its Settings form; the AGENTS.md files kind's declaration, its server (Pi's one thing, the switches),
+// its make form, and its harness part's section (which files, by which switch, in which order, read how).
 // Run by hand (through `heavy.sh test`; the page rule with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/prompt/test/mutations.ts [--rule=<rule>...]
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
 
 const P = "plugins/prompt";
-const C = "plugins/coding";
 const SERVER = [`${P}/test/server.test.ts`];
 const WORKER = [`${P}/test/worker.test.ts`];
 const E2E = [`${P}/test/e2e.test.ts`];
@@ -124,14 +122,6 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	// No rule for the editor keyed by its thing: every way to another thing's Settings face changes the history entry,
 	// which closes the editor's sheet first (web.test.ts' "keeps Anna's draft to its own thing" pins the outcome).
-	{
-		rule: "a project comes with Project rules",
-		file: `${C}/project.ts`,
-		find: '\t\t\t\t\t{ kind: InstructionsKind, name: "Project rules", input: {}, fixed: false },\n',
-		replace: "",
-		tests: [`${C}/test/project.test.ts`],
-		fails: "a new project comes with Project rules",
-	},
 	{
 		rule: "a session's own agents (Editors of it) don't make AGENTS.md files: agents only at Admin",
 		file: `${P}/contract.ts`,

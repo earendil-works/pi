@@ -1995,11 +1995,10 @@ export const Project = codingPlugin.workspace("project", {          // "pi.codin
   showsThings: true,
 });
 
-// coding/server.ts: what a project comes with, made in its own make commit: fixed things, and starter things people
-// may change or remove (`fixed: false`): its Project rules, the prompt plugin's instructions, empty. Instructions above
-// a project, skills and a place's defaults are made in Settings (people at Editor, a setup agent at Admin); the coding
-// tools are seeded in Pi (section 18). A thing whose kind isn't registered refuses the make, so each entry comes with
-// its kind.
+// coding/server.ts: what a project comes with, made in its own make commit: its Session defaults, fixed, and nothing
+// else. Instructions, skills and other defaults are made in Settings (people at Editor, a setup agent at Admin); the
+// coding tools are seeded in Pi (section 18). A thing whose kind isn't registered refuses the make, so each entry comes
+// with its kind.
 // a project's make input becomes its fixed Defaults, the start folder of every session made in it (ERNDL-1275,
 // planned); fields left out are copied from the nearest defaults above, read as the server
 workspaceServer(host, Project, {
@@ -2014,9 +2013,8 @@ workspaceServer(host, Project, {
     return {
       requires: [...(tick === undefined ? [] : [{ kind: "answer", workspace: parent, thing: machine, caller, tick }]),
         ...(model === null ? [] : [{ kind: "model", workspace: parent, model }])],
-      things: [{ kind: SessionDefaultsKind, name: "Defaults", fixed: true, input: { defaults: {
-        model, location: { machine, folder: input.folder }, shared: above.shared, opensWith: above.opensWith } } },
-        { kind: InstructionsKind, name: "Project rules", input: {}, fixed: false }],
+      things: [{ kind: SessionDefaultsKind, name: "Session defaults", fixed: true, input: { defaults: {
+        model, location: { machine, folder: input.folder }, shared: above.shared, opensWith: above.opensWith } } }],
     };
   },
 });
@@ -2089,8 +2087,8 @@ from above see a private workspace or its things.
 ### Things a workspace is made with
 
 Problem: some workspaces come with things. Example: a session can't work without its agent thing, which must exist from
-the session's first commit and can never be removed or moved; a new project should start with its
-Project rules, which people may later change or remove. Rule: a workspace kind's `making` names the things the workspace
+the session's first commit and can never be removed or moved; a project's sessions start in its folder, from the
+Session defaults it is made with. Rule: a workspace kind's `making` names the things the workspace
 is made with, each fixed or not, and they are made in the workspace's own make commit:
 
 ```ts
@@ -2149,7 +2147,7 @@ it with `OneThing { kind }` (`/v1/server`): its `thing` is the id, `""` until it
 |---|---|---|---|
 | `pi.things.pi` (the root, never made) | no | none (kinds seed their things) | none: by the view order (its Settings), like any workspace; the coding app draws it (section 21) |
 | `pi.things.plain` | no | none | none: the all-workspace views, else the generic Settings view |
-| `pi.coding.project` | no | its Defaults, from its make input (the start folder), fixed; the prompt plugin's "Project rules", empty, a starter thing | its own view, `ProjectView`; under Pi's Opens with (the coding app, set by the coding plugin's starter pass), the coding app draws it and hosts that view |
+| `pi.coding.project` | no | its Session defaults, from its make input (the start folder), fixed; nothing else | its own view, `ProjectView`; under Pi's Opens with (the coding app, set by the coding plugin's starter pass), the coding app draws it and hosts that view |
 | `pi.sessions.session` | yes | the agent thing | the transcript (with `?view=`, or where no app holds from above); under Pi's Opens with, the coding app |
 
 There is no Coding workspace kind: the coding tools are seeded in Pi (section 18) and the coding app is a global app Pi
@@ -5729,8 +5727,8 @@ What is still to decide, with whom, and the problem each decision solves.
 7. **Closed: starter things that aren't fixed, and work after a workspace's make** ([ERNDL-1408 p4: starter things an
    app's workspace comes with (not fixed), and work after a workspace's
    make](https://linear.app/earendil/issue/ERNDL-1408); section 8). A workspace kind's `making` names the things the
-   workspace is made with, each `fixed` or a starter thing people may change or remove (a new project's Project rules,
-   a place's base instructions and skills, as the apps choose), all in the workspace's own commit; work after the
+   workspace is made with, each `fixed` or a starter thing people may change or remove (a place's base instructions
+   and skills, as the apps choose), all in the workspace's own commit; work after the
    commit is the workspace kind's `made`, run as a thing kind's `made` is.
 
 ---

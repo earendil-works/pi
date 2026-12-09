@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, SessionWorkspace } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import promptServer from "../../prompt/server.ts";
 import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "../../sessions/test/sessions.ts";
 import { BY } from "../../things/test/kind-server.ts";
 import toolsServer from "../../tools/server.ts";
@@ -17,13 +16,11 @@ import codingServer from "../server.ts";
 const CODING = { name: "pi.coding", facet: codingServer };
 /** The tools plugin: Pi's seeded coding tools are its kind. */
 const TOOLS = { name: "pi.tools", facet: toolsServer };
-/** The prompt plugin: a project's Project rules are its kind. */
-const PROMPT = { name: "pi.prompt", facet: promptServer };
 
 let s: SessionsServer;
 
 beforeEach(async () => {
-	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS, TOOLS, PROMPT, CODING]);
+	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS, TOOLS, CODING]);
 });
 
 afterEach(() => s.close());

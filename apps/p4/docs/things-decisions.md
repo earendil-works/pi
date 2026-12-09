@@ -2508,7 +2508,7 @@ builds it.
 
 ## The prompt plugin's instructions built (ERNDL-1528, 2026-12-07)
 
-225. Its default ticks, makers and people-only Edit are superseded by 228. DECIDED (Mario and Armin for no `language`;
+225. Its default ticks, makers and people-only Edit are superseded by 228, its starter Project rules by 239. DECIDED (Mario and Armin for no `language`;
      David for the rest, Mario reviews it on main; built with [ERNDL-1528 Prompt:
      instructions](https://linear.app/earendil/issue/ERNDL-1528)): **instructions are one text that people and agents
      read through one tick.** Amends the note "The prompt's language" (under "Not yet written anywhere else") and 116,
@@ -2949,3 +2949,11 @@ builds it.
      reads of `AGENTS.override.md`, `AGENTS.md`, `AGENTS.MD`, `CLAUDE.md`, `CLAUDE.MD`, as pi's
      `loadContextFileFromDir` takes them. Why: a project with only a `CLAUDE.md` gets its instructions in p4 as in pi.
      The loads watch every one of the names, so a `CLAUDE.md` created or edited reaches the next request.
+
+## A project makes only its Session defaults (2026-12-09)
+
+239. DECIDED (Mario, 2026-12-09: "project workspaces should not create an instruction thing by default, just session
+     defaults"; supersedes 225's "Starter things"): **a new project comes with its Session defaults alone**, fixed, made
+     in its own make commit; no empty "Project rules". Instructions at a project are made by people in its Settings
+     (+ New here) like anywhere else. Why: an empty instructions thing in every project is clutter nobody asked for.
+     A workspace kind's `making` still names starter things (`fixed: false`) where a kind wants them (205).
