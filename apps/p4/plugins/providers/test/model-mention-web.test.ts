@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, THINKING_LEVELS } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, ids, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { byRank } from "@earendil-works/p4/v1/web";
+import { PlanMention } from "../../../test/plugins/mention-probe/contract.ts";
 import { closing, LOOKS, type MentionsWorld, mentionsWorld, pick } from "../../transcript/test/mentions-world.ts";
 import type { ModelInfo, ProviderRows } from "../contract.ts";
 import { ModelMention, ThinkingMention } from "../model-mention.ts";
@@ -141,13 +142,15 @@ describe("model mentions on a page", { skip: BROWSER_SKIP }, () => {
 				await pick(w.world, "faux-1");
 				await browser.call("Input.insertText", { text: "with @hig" });
 				await pick(w.world, "thinking high");
-				// Both chips covered by the check's last answer, neither marked unreadable.
-				await browser.wait(`document.querySelectorAll("[data-message] [data-mention-checked]").length === 2`);
-				assert.equal(
-					await browser.evaluate<number>(
-						`document.querySelectorAll("[data-message] [data-mention-unavailable]").length`,
+				await browser.call("Input.insertText", { text: "not @secret" });
+				await pick(w.world, "Secret plan");
+				// The answer that marks the secret plan covers both chips before it: neither is marked.
+				await w.world.shows("[data-message] [data-mention-unavailable]");
+				assert.deepEqual(
+					await browser.evaluate<string[]>(
+						`[...document.querySelectorAll("[data-message] [data-mention-unavailable]")].map((chip) => chip.dataset.mentionType)`,
 					),
-					0,
+					[PlanMention.name],
 				);
 				await browser.click("[data-composer-send]");
 				const sent = (type: string) => `[data-transcript-user] [data-mention-type=${JSON.stringify(type)}]`;

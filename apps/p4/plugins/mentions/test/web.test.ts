@@ -85,12 +85,12 @@ describe("mentions", { skip: BROWSER_SKIP }, () => {
 			it("the composer marks a mention the agent can't read once the check answered, and only that one", async () => {
 				const browser = w.world.page.browser;
 				await w.show();
-				await browser.type("[data-message]", "@secret");
-				await pick(w.world, "Secret plan");
-				await browser.call("Input.insertText", { text: "and @open" });
+				await browser.type("[data-message]", "@open");
 				await pick(w.world, "Open plan");
-				// Both chips covered by the check's last answer: the marks are final.
-				await browser.wait(`document.querySelectorAll("[data-message] [data-mention-checked]").length === 2`);
+				await browser.call("Input.insertText", { text: "and @secret" });
+				await pick(w.world, "Secret plan");
+				// The answer that marks the secret plan covers the open one too: the marks are final.
+				await w.world.shows("[data-message] [data-mention-unavailable]");
 				assert.equal(await count(w, "[data-message] [data-mention-unavailable]"), 1, "the open plan unmarked");
 			});
 
@@ -111,13 +111,16 @@ describe("mentions", { skip: BROWSER_SKIP }, () => {
 
 			// Astra, ERNDL-1496 review round 1 (must 8): at 101 chips the check failed and its rejection was dropped.
 			it(`checks the first ${MENTIONS_MAX} chips of a draft with more`, async () => {
-				const browser = w.world.page.browser;
-				const chips = Array.from({ length: MENTIONS_MAX + 1 }, (_, n) => [planChip("open", "Open plan", n), " "]);
-				await w.showDraft(chips.flat());
-				await browser.wait(
-					`document.querySelectorAll("[data-message] [data-mention-checked]").length === ${MENTIONS_MAX}`,
-				);
+				const open = Array.from({ length: MENTIONS_MAX - 1 }, (_, n) => [
+					planChip("open", "Open plan", n + 1),
+					" ",
+				]);
+				// The secret plan first and past the first ones: only the first is asked about.
+				const secret = (n: number) => planChip("secret", "Secret plan", n);
+				await w.showDraft([secret(0), " ", ...open.flat(), secret(MENTIONS_MAX)]);
+				await w.world.shows("[data-message] [data-mention-unavailable]");
 				assert.equal(await count(w, "[data-message] [data-chip-kind=mention]"), MENTIONS_MAX + 1);
+				assert.equal(await count(w, "[data-message] [data-mention-unavailable]"), 1, "the last chip unasked");
 			});
 
 			// Astra and Opus, ERNDL-1496 review round 1 (must 7): a null subject reached the type's `describe`.

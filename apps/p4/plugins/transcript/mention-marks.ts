@@ -2,8 +2,7 @@
 // changes, at once when the composer gets the focus from outside, and when the placing view's `check` arrives or
 // changes (`Mentions.check` on the session's worker: a restored draft is checked once the hold is live), the composer
 // asks `check` about its first `MENTIONS_MAX` mention chips (a send refuses more; `check` takes no more) and marks those
-// answered `unavailable`; it also keeps which chips the last answer covered (`checked`: a chip shows it, so a test
-// waits for the answer, not for time). The answers are kept by subject while the subject is in the draft: a changed set
+// answered `unavailable`. The answers are kept by subject while the subject is in the draft: a changed set
 // of chips asks only about the subjects it has no answer for (a check opens each thing on the worker: a draft's fifth
 // chip costs one, not five), and a subject that leaves the draft (its chip deleted, the draft sent) loses its answer, so
 // the next draft asks again; the focus from outside and a new `check` ask about every chip again and replace them (a
@@ -16,8 +15,8 @@ import { BACKGROUND_CONTEXT, MENTIONS_MAX, type MentionAvailability, withCancel 
 import type { Message, MessageChip } from "./chips.tsx";
 import type { ComposerProps } from "./contract.web.ts";
 
-/** What the composer's chips show: the ids of those the agent can't read, and of those the last answer covered. */
-export type Marks = { readonly unavailable: ReadonlySet<string>; readonly checked: ReadonlySet<string> };
+/** What the composer's chips show: the ids of those the agent can't read. */
+export type Marks = { readonly unavailable: ReadonlySet<string> };
 
 /** The marks of one composer, for `useSyncExternalStore`. */
 export type MentionMarks = {
@@ -40,7 +39,7 @@ type MentionChip = Extract<MessageChip, { kind: "mention" }>;
 /** How long the set of chips stays unchanged before it is checked. */
 export const CHECK_PAUSE_MS = 300;
 
-const NONE: Marks = { unavailable: new Set(), checked: new Set() };
+const NONE: Marks = { unavailable: new Set() };
 
 /** The marks of a composer whose current `check` is `checkOf()`. */
 export function mentionMarks(checkOf: () => Check | undefined): MentionMarks {
@@ -54,7 +53,7 @@ export function mentionMarks(checkOf: () => Check | undefined): MentionMarks {
 	let asking: { cancel: () => void } | undefined;
 	const subscribers = new Set<() => void>();
 	const set = (next: Marks) => {
-		if (same(next.unavailable, marked.unavailable) && same(next.checked, marked.checked)) return;
+		if (same(next.unavailable, marked.unavailable)) return;
 		marked = next;
 		for (const changed of subscribers) changed();
 	};
@@ -70,7 +69,6 @@ export function mentionMarks(checkOf: () => Check | undefined): MentionMarks {
 			unavailable: new Set(
 				asked.flatMap((chip) => (known.get(subjectKey(chip)) === "unavailable" ? [chip.id] : [])),
 			),
-			checked: new Set(asked.flatMap((chip) => (known.has(subjectKey(chip)) ? [chip.id] : []))),
 		});
 	const ask = () => {
 		clearTimeout(timer);
