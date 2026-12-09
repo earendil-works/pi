@@ -6,16 +6,16 @@
 // asked view not offered replaced by the order's; what draws is written into an address lacking it in place (no Back
 // step), the piece kept; the app's start has no focus; the app's piece after `-` steps with Back; the Settings face's
 // stray piece and choice are replaced away; a thing whose kind and interface have no view (the chrome's fixture tag, as
-// a session's agent thing) opens in its Settings face, by its address and from What is here, written in place, Back as
-// for any page, at the phone's and the desktop's width, light and dark; home: `/` pinned in place to the first app by
-// plugin name, the install's default over it and the address's app over that, a stale `?app=` replaced and the piece
-// kept, an app named at home with no root, at the phone's and the desktop's width, light and dark; the tabs host keeps
-// the focused tab's piece in the address and the others' in storage, a reload restoring them; a thing's link naming its
-// view shows nothing of it to a reader not let in (Not available) and the view to one who is, and a stale view id is
-// replaced keeping the piece the confirmed view accepts; a path `Locate` rejects lets go of the address's own objects
-// (the held-flood probe, `test/plugins/held-flood/`, shows them lingering); an app whose target turns unreadable is
-// kept only at the address it drew (not at the target's Settings face). Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// a session's agent thing) opens in its Settings face, by its address and from its workspace's Settings, written in
+// place, Back as for any page, at the phone's and the desktop's width, light and dark; home: `/` pinned in place to the
+// first app by plugin name, the install's default over it and the address's app over that, a stale `?app=` replaced and
+// the piece kept, an app named at home with no root, at the phone's and the desktop's width, light and dark; the tabs
+// host keeps the focused tab's piece in the address and the others' in storage, a reload restoring them; a thing's link
+// naming its view shows nothing of it to a reader not let in (Not available) and the view to one who is, and a stale
+// view id is replaced keeping the piece the confirmed view accepts; a path `Locate` rejects lets go of the address's
+// own objects (the held-flood probe, `test/plugins/held-flood/`, shows them lingering); an app whose target turns
+// unreadable is kept only at the address it drew (not at the target's Settings face). Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -38,16 +38,16 @@ function notAvailable(page: OpenedPage): Promise<void> {
 }
 
 /**
- * Waits until the Settings view of a `of` ("thing" or "workspace") has rendered General's content, then asserts that
- * content is visible: a Settings view rendered hidden (a blank page) fails here, not in a wait.
+ * Waits until the Settings face of a `of` ("thing" or "workspace") has rendered its first list of rows, then asserts
+ * that it is visible: a Settings face rendered hidden (a blank page) fails here, not in a wait.
  */
 async function settingsOf(page: OpenedPage, of: "thing" | "workspace"): Promise<void> {
-	const general = `document.querySelector(${JSON.stringify(`[data-things-settings="${of}"] [data-things-general]`)})`;
-	await page.browser.wait(`${general} !== null`);
+	const rows = `document.querySelector(${JSON.stringify(`[data-things-settings="${of}"] ul`)})`;
+	await page.browser.wait(`${rows} !== null`);
 	assert.equal(
-		await page.browser.evaluate(`${general}.checkVisibility({ visibilityProperty: true, opacityProperty: true })`),
+		await page.browser.evaluate(`${rows}.checkVisibility({ visibilityProperty: true, opacityProperty: true })`),
 		true,
-		`the ${of}'s Settings shows its General`,
+		`the ${of}'s Settings shows its rows`,
 	);
 }
 
@@ -279,7 +279,7 @@ describe("a thing whose kind has no view", { skip: BROWSER_SKIP }, () => {
 			const look = `${width}, ${colorScheme}`;
 
 			// ERNDL-1504: the order ends at Settings for a kind with no view or interface view (a session's agent).
-			it(`opens in its Settings face, by its address and from What is here, Back as for any page (${look})`, async () => {
+			it(`opens in its Settings face, by its address and from its workspace's Settings, Back as for any page (${look})`, async () => {
 				await paging(
 					"anna",
 					async (page, tree, writes) => {
@@ -299,12 +299,13 @@ describe("a thing whose kind has no view", { skip: BROWSER_SKIP }, () => {
 						const { urls } = await page.browser.history();
 						assert.equal(urls.filter((url) => url.endsWith(`/t/${tag}`)).length, 0, "no entry names no face");
 						await settingsOf(page, "thing");
-						// From its workspace's What is here, as a person reaches it: exactly one step, and one Back returns.
+						// From its workspace's Settings, its row's sheet's Open, as a person reaches it: exactly one step (the
+						// sheet's entry taken), and one Back returns.
 						await page.open(pathTo([tree.pi, P], "/settings"));
 						await settingsOf(page, "workspace");
-						if (viewport.phone) await page.browser.click(`[data-things-section-toggle="what"]`);
 						const before = await page.browser.history();
-						await page.browser.click(`[data-things-open="${tag}"]`);
+						await page.browser.click(`[data-things-row="${tag}"]`);
+						await page.browser.click(`[data-things-thing-sheet] [data-things-row-open]`);
 						await at(page, face);
 						await settingsOf(page, "thing");
 						await page.browser.screenshot(`${SHOTS}/no-view-settings-${width}-${colorScheme}.png`);
