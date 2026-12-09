@@ -14,11 +14,11 @@ import { Project } from "../contract.ts";
 import codingServer from "../server.ts";
 
 /** The coding plugin's server facet beside the sessions plugin's. */
-const CODING = { name: "p4.coding", facet: codingServer };
+const CODING = { name: "pi.coding", facet: codingServer };
 /** The tools plugin: Pi's seeded coding tools are its kind. */
-const TOOLS = { name: "p4.tools", facet: toolsServer };
+const TOOLS = { name: "pi.tools", facet: toolsServer };
 /** The prompt plugin: a project's Project rules are its kind. */
-const PROMPT = { name: "p4.prompt", facet: promptServer };
+const PROMPT = { name: "pi.prompt", facet: promptServer };
 
 let s: SessionsServer;
 
@@ -32,7 +32,7 @@ describe("the coding plugin's server", () => {
 	it("serves no Coding kind; projects and sessions are made right in Pi, below Pi's coding tools", async () => {
 		const refused = await s.n.things
 			.makeWorkspace(
-				{ kind: ids.kind("p4.coding.coding"), workspace: s.n.pi, name: "Coding", input: {}, by: BY },
+				{ kind: ids.kind("pi.coding.coding"), workspace: s.n.pi, name: "Coding", input: {}, by: BY },
 				context,
 			)
 			.then(
@@ -54,7 +54,7 @@ describe("the coding plugin's server", () => {
 					.rows("places")
 					.filter((row) => row.workspace === s.n.pi)
 					.map((place) => s.n.world.rows("things").find((row) => row.thing === place.thing)?.kind),
-			(tools) => tools.includes("p4.tools.coding"),
+			(tools) => tools.includes("pi.tools.coding"),
 		);
 	});
 });

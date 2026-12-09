@@ -1,5 +1,5 @@
 // The things plugin's extension on a session's worker (target §6): installed in every conversation, its namespace
-// `p4__things__workspace` (the `Workspace` contract's agent form), what lets the agents look around before they act.
+// `pi__things__workspace` (the `Workspace` contract's agent form), what lets the agents look around before they act.
 // `things` lists what lives at a place (the session by default) and comes down to it, as the agents see it, with the
 // override marks and, per row, the code-mode namespace of the tools the calling conversation's scripts can call for
 // its kind or its interface (`toolsIn`), read from the agent the call's task phase resolved: what `api()` shows for
@@ -92,13 +92,13 @@ export const ThingRow = obj({
 	name: described(str(), "The thing's name."),
 	kind: described(
 		str(),
-		"The thing's kind, as code-mode names write it (`p4__notes__notes`): what the `kind` filter takes.",
+		"The thing's kind, as code-mode names write it (`pi__notes__notes`): what the `kind` filter takes.",
 	),
 	toolsIn: opt(
 		described(
 			str(),
 			"The code-mode namespace of the tools you can call for this thing's kind, or for the interface it " +
-				'implements (every model provider shares `p4__providers__model_provider`): `api("<namespace>")` lists ' +
+				'implements (every model provider shares `pi__providers__model_provider`): `api("<namespace>")` lists ' +
 				"them, and their parameters say which take this thing's id. Absent: you can call no tool of its kind " +
 				"or interface here.",
 		),
@@ -158,8 +158,8 @@ export const PlaceRow = union([
 		name: described(str(), "The place's name."),
 		kind: described(
 			str(),
-			"Its workspace kind, as code-mode names write it (`p4__sessions__session`, `p4__coding__project`, " +
-				"`p4__things__plain`): what the `kind` filter takes.",
+			"Its workspace kind, as code-mode names write it (`pi__sessions__session`, `pi__coding__project`, " +
+				"`pi__things__plain`): what the `kind` filter takes.",
 		),
 		role: described(Rung, "Your effective role at this workspace."),
 		path: PlacePath,
@@ -233,7 +233,7 @@ function things(session: WorkspaceId) {
 				described(
 					str(),
 					"Only things of this kind (a row's `kind`), or of every kind implementing this interface " +
-						"(`p4__environments__machine`: every machine).",
+						"(`pi__environments__machine`: every machine).",
 				),
 			),
 		}),

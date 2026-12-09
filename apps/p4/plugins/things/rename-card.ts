@@ -7,7 +7,7 @@ import type { CardCall, ToolCard } from "@earendil-works/p4/v1/web";
 import { page } from "./page-messages.ts";
 import { Workspace } from "./workspace.ts";
 
-/** The `rename` tool's installed name (`p4__things__workspace__rename`), the name its calls carry. */
+/** The `rename` tool's installed name (`pi__things__workspace__rename`), the name its calls carry. */
 export const RENAME_TOOL = agentTool(Workspace.name, "rename");
 
 /** The `rename` tool's card. */

@@ -39,7 +39,7 @@ import { type SessionsServer, sessionsServer } from "./sessions.ts";
 
 /** The sessions plugin's worker facet as far as this file tests it: the naming, and the follow it shares. */
 const NAMING = {
-	name: "p4.sessions",
+	name: "pi.sessions",
 	facet: defineFacet((host) => {
 		serveAgentConversation(host);
 		serveNaming(host);
@@ -47,7 +47,7 @@ const NAMING = {
 };
 
 /** No naming on the worker: an input committed while nothing names the session. */
-const NO_NAMING = { name: "p4.sessions", facet: defineFacet((host) => serveAgentConversation(host)) };
+const NO_NAMING = { name: "pi.sessions", facet: defineFacet((host) => serveAgentConversation(host)) };
 
 const ANN: InputAuthor = { kind: "person", person: ids.person("ann"), name: "Ann" };
 

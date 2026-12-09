@@ -29,7 +29,7 @@ export default defineFacet((_host, self) => {
 	self.contribute(SessionParts, [
 		sidePart({
 			token: GONE,
-			title: { namespace: "p4.transcript", key: "sessionView", params: [] },
+			title: { namespace: "pi.transcript", key: "sessionView", params: [] },
 			Icon: DescriptionIcon,
 			component: () => <div data-side-entry="gone" />,
 		}),
@@ -44,7 +44,7 @@ export const NO_FILES = ["files"];
 export function address(
 	path: readonly WorkspaceId[],
 	piece: readonly string[] = [],
-	choice = "?app=p4.coding.app",
+	choice = "?app=pi.coding.app",
 ): string {
 	return pathTo(path, `${piece.length === 0 ? "" : `/-/${piece.join("/")}`}${choice}`);
 }

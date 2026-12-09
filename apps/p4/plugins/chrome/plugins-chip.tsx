@@ -1,7 +1,7 @@
 // The owner's Plugins chip (target §21, "Plugins"): a status in the top bar, its words shown ("1 plugin
 // changed", "Restart needed", "Apply failed"; on a phone, compact, short ones: "1 change", "Restart", "Failed"; the
-// full words always its accessible name), from the owner's `p4.control.plugins`, in the state `chipState` says, inside
-// a link to the Plugins page, the coding app's (`/-/~plugins?app=p4.coding.app`, the chrome's `PluginsPage` under the
+// full words always its accessible name), from the owner's `pi.control.plugins`, in the state `chipState` says, inside
+// a link to the Plugins page, the coding app's (`/-/~plugins?app=pi.coding.app`, the chrome's `PluginsPage` under the
 // app's header), wherever it shows. The chrome can't import
 // another plugin's files, so it builds the addresses from the apps' ids and pieces as data. A person who isn't an
 // owner never holds the object (the frame's page hold asks only for an owner).
@@ -23,7 +23,7 @@ import { type ChipState, chipState } from "./chip-state.ts";
 import { messages } from "./messages.ts";
 
 /**
- * The owner's `p4.control.plugins`, the page's one reference; `undefined` for anyone else and while it
+ * The owner's `pi.control.plugins`, the page's one reference; `undefined` for anyone else and while it
  * loads.
  */
 export function useOwnerPlugins(): Reference<typeof ControlPlugins> | undefined {
@@ -94,7 +94,7 @@ export function PluginsChip({
 }
 
 /**
- * The owner's page hold (`pageHold`): `p4.control.plugins` held for the page's life, so the chip shows
+ * The owner's page hold (`pageHold`): `pi.control.plugins` held for the page's life, so the chip shows
  * at once.
  */
 export function OwnerPluginsHold() {

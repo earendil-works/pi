@@ -1079,7 +1079,7 @@ See: target [§11](target-api.md#11-roles-who-may).
 
 ### I want a view of a person or a group
 
-The things plugin's `p4.things.person` and `p4.things.group` are the default pages of
+The things plugin's `pi.things.person` and `pi.things.group` are the default pages of
 persons and groups. A plugin adds another view of them with `personView` or `groupView`: the first in plugin order
 (a plugin before the things plugin by name comes first) is the one a person's or group's address opens, any other by
 `?view=<id>`.
@@ -1690,7 +1690,7 @@ See: target [§14](target-api.md#14-lists-finding-things) ("Selections"),
 
 ### I want to make a session and send it an input
 
-A session is a workspace of kind `SessionWorkspace` (`p4.sessions.session`, a leaf); server code makes
+A session is a workspace of kind `SessionWorkspace` (`pi.sessions.session`, a leaf); server code makes
 one like any workspace, its input naming what the session defaults don't (`model`, `location`, `shared`, `opensWith`).
 Its agents live in its fixed agent thing; a person with Send there writes to them through `AgentConversation` (`/v1`),
 one conversation of the session on its worker: `submit({ parts, requestId })` (Send: words, and mentions as
@@ -1998,13 +1998,13 @@ function make(here: SessionObjects["here"]) {
 }
 ```
 
-- No list tool: the agent finds tallies with `p4__things__workspace__things({ kind: "acme__tally__tally" })`.
+- No list tool: the agent finds tallies with `pi__things__workspace__things({ kind: "acme__tally__tally" })`.
 - Names: [`names.md`](names.md) (a kind's tool: its verb under the kind's agent form). `getThingWith(Kind, thing, tick,
   ctx)` opens the thing for the call with that tick, or refuses with what the agents may do and the fix; a make tool
   takes its input by rest-spread (an argument left out is absent, never `undefined`): [`harness.md`](harness.md)
   "Tools".
-- Each description names where every id comes from (`tally` from `p4__things__workspace__things` or a make's answer,
-  `workspace` from `p4__things__workspace__workspaces`).
+- Each description names where every id comes from (`tally` from `pi__things__workspace__things` or a make's answer,
+  `workspace` from `pi__things__workspace__workspaces`).
 - Text that depends on the things (a section naming each tally's count) is shaping: keep a `thingHarness` part for it
   and hold the things ([`harness.md`](harness.md) "Acting or shaping").
 
@@ -2032,7 +2032,7 @@ execute: async ({ workspace, name, ...input }, _api, context) =>
 
 - The agents are Admin of what they make (`MAKER_NOTE`); a `workspace` argument says where its id comes from with
   `WORKSPACE_FROM`; a place without a role is refused with `noPlace`'s text.
-- Plain workspaces (`p4__things__plain__make`), sessions and projects are made this way:
+- Plain workspaces (`pi__things__plain__make`), sessions and projects are made this way:
   `plugins/things/plain-tools.ts`, `plugins/sessions/tools.ts`, `plugins/coding/worker.ts`. A kind whose input has
   `private` (Plain, a project; a session's `shared: false`) takes it as a parameter: Private in the make's commit.
 
@@ -2278,7 +2278,7 @@ See: target [§21 "Views and apps", "Which app or view draws"](target-api.md#vie
 ### I want an app for home
 
 Home is drawn by an app with no path and no focus: `?app=`, the install's default (an owner's Start app on Pi's
-Settings face), the first listed app in plugin order. A Pi's default is the home plugin's launcher (`p4.home.app`, set
+Settings face), the first listed app in plugin order. A Pi's default is the home plugin's launcher (`pi.home.app`, set
 at its first start), so a new app shows there as a tile and in the switcher (unless it registers `listed: false`), and
 draws home only by its tile or entry (`?app=`), or when an owner makes it the start app. Every app is an `appView`; it also draws anywhere the address names it.
 

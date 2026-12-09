@@ -75,7 +75,7 @@ describe("what the Settings face holds (counted from the frames the page sends)"
 			const anna = partyKey(w.party);
 			await openParty(w, anna);
 			await w.shows(`[data-things-why-line="${anna}"]`);
-			const holds = (await w.holds()).filter(({ contract }) => contract.startsWith("p4.things."));
+			const holds = (await w.holds()).filter(({ contract }) => contract.startsWith("pi.things."));
 			const named = holds.map(({ contract, params }) => `${contract} ${params}`);
 			assert.equal(new Set(named).size, named.length, `no object held twice: ${named.join(" | ")}`);
 			assert.deepEqual(holds.map(({ contract }) => contract).sort(), FACE_HOLDS, named.join(" | "));
@@ -88,16 +88,16 @@ describe("what the Settings face holds (counted from the frames the page sends)"
 /** The things layer's objects a workspace's Settings face holds for an Editor there (no Share), each once. */
 const FACE_HOLDS: readonly string[] = [
 	// The kinds' facts: Here and From <place>'s groups (override, one per place, an interface's heading).
-	"p4.things.kinds",
+	"pi.things.kinds",
 	// Opens with's Default reads the path's rows ("As above").
-	"p4.things.locate",
+	"pi.things.locate",
 	// Here, From <place> and Hidden here: the one listing.
-	"p4.things.managed-things-list",
+	"pi.things.managed-things-list",
 	// Whether the reader is an owner (This Pi).
-	"p4.things.me",
+	"pi.things.me",
 	// Share's people (a reader without Share holds nothing else of it).
-	"p4.things.share-list",
+	"pi.things.share-list",
 	// The workspace itself, and its parent (the head's line, From Pi's heading, Archive is its parent's method).
-	"p4.things.workspace",
-	"p4.things.workspace",
+	"pi.things.workspace",
+	"pi.things.workspace",
 ];

@@ -62,7 +62,7 @@ describe("a project's machine", { skip: BROWSER_SKIP }, () => {
 			await w.page.open(w.at([w.pi]));
 			await browser.wait(`document.querySelector("[data-coding-new]") !== null`);
 			await browser.click("[data-coding-new]");
-			await browser.click('[data-things-make="p4.coding.project"]');
+			await browser.click('[data-things-make="pi.coding.project"]');
 			await browser.wait(`document.querySelector(${JSON.stringify(FOLDER)})?.textContent === "Choose"`);
 			await browser.click(FOLDER);
 			await browser.click(`[data-sessions-location-machine="${box}"]`);
@@ -116,7 +116,7 @@ describe("a project's model", { skip: BROWSER_SKIP }, () => {
 				);
 				await w.role(w.party, "none", { workspace: nested, thing: unreadable });
 				await w.recordFrames();
-				await w.probe("add-start", { w: nested, start: "p4.coding.project" });
+				await w.probe("add-start", { w: nested, start: "pi.coding.project" });
 				await pickHome(w.page);
 				await browser.screenshot(join(SHOTS, `project-make-${viewport.phone ? "phone" : "desktop"}.png`));
 				await browser.wait(`document.querySelector("${MAKE}:not([disabled])") !== null`);

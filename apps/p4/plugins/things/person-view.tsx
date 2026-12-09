@@ -1,4 +1,4 @@
-// The person page (target §10, §21): the things plugin's view of persons, `p4.things.person`, on a person's address
+// The person page (target §10, §21): the things plugin's view of persons, `pi.things.person`, on a person's address
 // (`/w/<path>/p/<person>`) and in a host's tab, on the Settings frame's rows. The head: the person's icon, their name
 // (`PersonName` for themself and the owners: renamed in place by themself; else the name of their row here) and one
 // line from their row as Share shows it from the workspace (`Locate`'s `people` row, the hold the page host reads too):

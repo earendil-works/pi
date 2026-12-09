@@ -160,7 +160,7 @@ const APPS: readonly Mutation[] = [
 		find: 'return onPath === undefined ? NONE : { kind: "app", ...onPath, apps };',
 		replace: "return NONE;",
 		tests: [`${T}/test/app-order.test.ts`],
-		fails: "expected: 'p4.coding.app@pi'",
+		fails: "expected: 'pi.coding.app@pi'",
 	},
 	{
 		rule: "ERNDL-1550 pickApp: the path's app is the deepest row's naming one",
@@ -176,7 +176,7 @@ const APPS: readonly Mutation[] = [
 		find: "root: onPath?.app === asked ? onPath.root : null",
 		replace: "root: onPath?.root ?? null",
 		tests: [`${T}/test/app-order.test.ts`],
-		fails: "expected: 'p4.coding.app@-'",
+		fails: "expected: 'pi.coding.app@-'",
 	},
 	{
 		rule: "ERNDL-1409 pickHomeApp: a registered `?app=` wins at home",
@@ -1266,7 +1266,7 @@ const NAMES_1539: readonly Mutation[] = [
 		find: 'return name.slice(0, name.lastIndexOf(".")) as PluginName;',
 		replace: 'return name.slice(0, name.indexOf(".")) as PluginName;',
 		tests: [`${T}/test/contract.test.ts`],
-		fails: "p4.notes declares p4.notes.notes",
+		fails: "pi.notes declares pi.notes.notes",
 	},
 	{
 		rule: "ERNDL-1539 r1: Workspace.children's view is named as the things plugin's",
@@ -4197,7 +4197,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/world.ts`,
 		find: 'const CHILDREN: ViewShape = { rows: { kind: "lines" }, depth: "here", sort: [] };',
 		replace:
-			'const CHILDREN: ViewShape = { rows: { kind: "kinds", kinds: ["p4.things.plain"] }, depth: "here", sort: [] };',
+			'const CHILDREN: ViewShape = { rows: { kind: "kinds", kinds: ["pi.things.plain"] }, depth: "here", sort: [] };',
 		tests: [WORKSPACE_OBJECT],
 	},
 	{
@@ -5356,7 +5356,7 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/make.test.ts`],
 	},
 	{
-		rule: "ERNDL-1249 r1: a fixed thing's `making` is written down as its own `p4.things.making` job",
+		rule: "ERNDL-1249 r1: a fixed thing's `making` is written down as its own `pi.things.making` job",
 		file: `${T}/make.ts`,
 		find: 'const answer = await prepare(\n\t\t\tstore,\n\t\t\tpart,\n\t\t\t"thing",\n\t\t\t(hooks) => hooks.makingThing?.({ thing: made.thing, workspace, input, by }, ctx),\n\t\t\tctx,\n\t\t);',
 		replace:

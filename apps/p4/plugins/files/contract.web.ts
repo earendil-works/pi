@@ -7,9 +7,9 @@ import { plugin } from "@earendil-works/p4/v1/web";
 import type { FilesSpot } from "./spot.ts";
 
 /** The plugin's names on the page: its side entry's token and its component tokens. */
-const filesWeb = plugin("p4.files");
+const filesWeb = plugin("pi.files");
 
-/** The Files pane, a side entry of `SessionParts` at a spot: the address names it (`~side/p4.files.pane/…`). */
+/** The Files pane, a side entry of `SessionParts` at a spot: the address names it (`~side/pi.files.pane/…`). */
 export const FilesPane = filesWeb.sidePart<FilesSpot | undefined>("pane");
 
 /**

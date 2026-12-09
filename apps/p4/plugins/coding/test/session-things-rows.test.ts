@@ -27,10 +27,10 @@ const row = (thing: string, kind: string, fixed: boolean, from: string | null = 
 describe("Things · N's rows", () => {
 	it("lists what lives in the session but its fixed parts, whatever their kind, and nothing from above", () => {
 		const rows = [
-			row("plan", "p4.notes.notes", false),
-			row("agent", "p4.sessions.agent", true),
+			row("plan", "pi.notes.notes", false),
+			row("agent", "pi.sessions.agent", true),
 			row("badge", "p4-test-fixed-probe.badge", true),
-			row("defaults", "p4.sessions.defaults", false, "pi"),
+			row("defaults", "pi.sessions.defaults", false, "pi"),
 		];
 		assert.deepEqual(
 			sessionThingRows(rows).map((each) => each.thing),

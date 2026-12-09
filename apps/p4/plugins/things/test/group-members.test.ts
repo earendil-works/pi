@@ -51,7 +51,7 @@ describe("a group's manager", { skip: BROWSER_SKIP }, () => {
 			assert.ok(await w.gone(`[data-things-member-remove="${ann}"]`), "a provider's row stays: no Remove");
 			await closeSheet(w);
 			// The picker is held only while the sheet is open.
-			assert.ok(!(await w.holds()).some(({ contract }) => contract === "p4.things.picker-list"));
+			assert.ok(!(await w.holds()).some(({ contract }) => contract === "pi.things.picker-list"));
 			await w.page.browser.click("[data-things-add-member]");
 			await w.shows(`[data-things-add-member-sheet] [data-things-pick="person/${kim}"]`);
 			assert.ok(

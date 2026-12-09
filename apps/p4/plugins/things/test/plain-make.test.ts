@@ -10,8 +10,8 @@ import type { WorkspaceId } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { type PageWorld, pageWorld } from "./page-world.ts";
 
-const PLAIN = "p4.things.plain";
-const NOTES = "p4.notes.notes";
+const PLAIN = "pi.things.plain";
+const NOTES = "pi.notes.notes";
 
 /** The workspaces right below Team, as the server: id, name and whether Private. */
 async function below(w: PageWorld) {

@@ -49,7 +49,7 @@ describe("This device's home (the server option `home`)", () => {
 
 	// Astra, round 1: a plugin built against version 1 (`workRoot`) bound and read `undefined`.
 	it("is in `ServerRuntime` version 2: a reader of version 1 (`workRoot`) waits, never bound", async (t) => {
-		const old = defineRegistry<never, { readonly workRoot: string }>("p4.server-runtime", { version: 1 });
+		const old = defineRegistry<never, { readonly workRoot: string }>("pi.server-runtime", { version: 1 });
 		const Probe = plugin("test.old-runtime").local("probe", { version: 1, params: {}, members: {} });
 		const errors: HostError[] = [];
 		const host = createHost<P4Principal>({ onError: (error) => errors.push(error) });
@@ -63,7 +63,7 @@ describe("This device's home (the server option `home`)", () => {
 		);
 		await host.load(
 			[
-				{ name: "p4.server", facet: core },
+				{ name: "pi.server", facet: core },
 				{ name: "test.old-runtime", facet: reader },
 			],
 			context,

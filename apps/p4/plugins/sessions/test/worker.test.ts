@@ -494,7 +494,7 @@ describe("an archive freezes the session's work", () => {
 			await holding.cancelled.promise;
 			await archive(false);
 			await until(settings, (value) => value?.ended === false, within("the restore", context));
-			const reload = worker.reload("p4.harness", context);
+			const reload = worker.reload("pi.harness", context);
 			await until(harnesses, (value) => value !== harness, within("the old harness withdrawn", context));
 			holding.release.resolve();
 			await reload;
@@ -713,7 +713,7 @@ describe("an archive freezes the session's work", () => {
 			context,
 		);
 		await holding.entered.promise;
-		const reload = worker.reload("p4.harness", context);
+		const reload = worker.reload("pi.harness", context);
 		try {
 			await holding.cancelled.promise;
 			await until(harnesses, (value) => value !== harness, within("the old harness withdrawn", context));
@@ -755,7 +755,7 @@ describe("an archive freezes the session's work", () => {
 			context,
 		);
 		await holding.entered.promise;
-		const reload = worker.reload("p4.harness", context);
+		const reload = worker.reload("pi.harness", context);
 		try {
 			await holding.cancelled.promise;
 			// The reload's teardown stopped waiting (its native close timed out): the join is still under way.
@@ -792,7 +792,7 @@ describe("an archive freezes the session's work", () => {
 			facets: [
 				{ name: SESSIONS, facet: sessionsWorker },
 				{ name: "test.parts", facet: parts },
-				{ name: "p4.runner", facet: runnerWorker },
+				{ name: "pi.runner", facet: runnerWorker },
 			],
 		});
 		w = worker;
@@ -807,7 +807,7 @@ describe("an archive freezes the session's work", () => {
 			context,
 		);
 		await holding.entered.promise;
-		const reload = worker.reload("p4.harness", context);
+		const reload = worker.reload("pi.harness", context);
 		try {
 			await holding.cancelled.promise;
 			await until(harnesses, (value) => value !== harness, within("the old harness withdrawn", context));
@@ -1441,7 +1441,7 @@ describe("reloads while in use", () => {
 		let reads = 0;
 		const all = StatementSync.prototype.all;
 		t.mock.method(StatementSync.prototype, "all", function (this: StatementSync, ...args: Parameters<typeof all>) {
-			if (this.sourceSQL.includes("p4.sessions.agents")) reads++;
+			if (this.sourceSQL.includes("pi.sessions.agents")) reads++;
 			return all.apply(this, args);
 		});
 		await worker.reload(SESSIONS, context);
@@ -1527,7 +1527,7 @@ describe("the session's objects across a reload and an outage (Unit A review r15
 			SESSIONS,
 			context,
 			defineFacet((host) =>
-				contribute(host, "p4.sessions.holding", (self) => self.contribute(HeldThings, self.writable(undefined))),
+				contribute(host, "pi.sessions.holding", (self) => self.contribute(HeldThings, self.writable(undefined))),
 			),
 		);
 		await until(held, (v) => v === undefined, within("the pending successor", context));

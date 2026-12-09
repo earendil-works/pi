@@ -112,7 +112,7 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 					const make = (workspace: string, name: string) =>
 						store.makeWorkspace(
 							{
-								kind: ids.kind("p4.things.plain"),
+								kind: ids.kind("pi.things.plain"),
 								workspace: ids.workspace(workspace),
 								name,
 								input: {},
@@ -128,7 +128,7 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 						notes.push(
 							await store.make(
 								{
-									kind: ids.kind("p4.notes.notes"),
+									kind: ids.kind("pi.notes.notes"),
 									workspace: team,
 									name: `Notebook ${i}`,
 									input: {},
@@ -139,7 +139,7 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 						);
 						await store.make(
 							{
-								kind: ids.kind("p4.notes.notes"),
+								kind: ids.kind("pi.notes.notes"),
 								workspace: team2,
 								name: `Other ${i}`,
 								input: {},
@@ -233,7 +233,7 @@ function counted(frames: readonly { readonly dir: string; readonly kind: string 
 	return count;
 }
 
-/** The contracts `frames` held, wave by wave (see `counted`), as `p4.<plugin>.<name>` names. */
+/** The contracts `frames` held, wave by wave (see `counted`), as `pi.<plugin>.<name>` names. */
 function heldPerWave(
 	frames: readonly { readonly dir: string; readonly kind: string; readonly text?: string }[],
 ): string[][] {
@@ -282,7 +282,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			// Its notebooks: one row with their count, its list a sheet of what the face holds already.
 			seen.list = await waves(
 				page,
-				click('[data-things-kind-group="p4.notes.notes"]'),
+				click('[data-things-kind-group="pi.notes.notes"]'),
 				present(`[data-things-kind-item="${tree.notes[0]}"]`),
 			);
 			seen.sheet = await waves(
@@ -296,7 +296,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			seen.backToNotebook = await waves(page, "history.back()", notebook);
 			seen.backToTeam = await waves(page, "history.back()", workspace(tree.team));
 			// The notebook's address names its view: a reload holds it with the page's first holds.
-			await page.open(pathTo([tree.pi, tree.team], `/t/${tree.notes[1]}?view=p4.notes.notes`));
+			await page.open(pathTo([tree.pi, tree.team], `/t/${tree.notes[1]}?view=pi.notes.notes`));
 			await page.browser.wait(notebook);
 			seen.reload = await loaded(page, notebook);
 			// An address naming no view (a typed link): `Locate` decides the view, whose hold names its list: 2.
@@ -341,7 +341,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			seen.link = await loaded(page, workspace(tree.team), pathTo([tree.pi, tree.team]));
 			seen.list = await waves(
 				page,
-				click('[data-things-kind-group="p4.notes.notes"]'),
+				click('[data-things-kind-group="pi.notes.notes"]'),
 				present(`[data-things-kind-item="${tree.notes[0]}"]`),
 			);
 			seen.sheet = await waves(

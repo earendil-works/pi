@@ -107,9 +107,9 @@ describe("rename from a script", () => {
 		await store.setRole({ workspace: place, party: agents(), role: "editor", source: by(), by: by() }, context);
 		const plan = await notebook(h.workspace, "Plan");
 		const answers = await script(`
-			const session = await tools.p4__things__workspace__rename({ name: "Deploy fix" });
-			const place = await tools.p4__things__workspace__rename({ workspace: "${place}", name: "Release team" });
-			const thing = await tools.p4__things__workspace__rename({ thing: "${plan}", name: "Release plan" });
+			const session = await tools.pi__things__workspace__rename({ name: "Deploy fix" });
+			const place = await tools.pi__things__workspace__rename({ workspace: "${place}", name: "Release team" });
+			const thing = await tools.pi__things__workspace__rename({ thing: "${plan}", name: "Release plan" });
 			return { session, place, thing };
 		`);
 		assert.deepEqual(answers, {
@@ -131,15 +131,15 @@ describe("rename from a script", () => {
 		const { unseenPlace, gone, noRename, notHere } = (await script(`
 			const why = (call) => call.then(() => "renamed", (e) => e.message);
 			return {
-				unseenPlace: await why(tools.p4__things__workspace__rename({ workspace: "${unseen}", name: "x" })),
-				gone: await why(tools.p4__things__workspace__rename({ workspace: "w_nothing", name: "x" })),
-				noRename: await why(tools.p4__things__workspace__rename({ workspace: "${viewed}", name: "x" })),
-				notHere: await why(tools.p4__things__workspace__rename({ thing: "${above}", name: "x" })),
+				unseenPlace: await why(tools.pi__things__workspace__rename({ workspace: "${unseen}", name: "x" })),
+				gone: await why(tools.pi__things__workspace__rename({ workspace: "w_nothing", name: "x" })),
+				noRename: await why(tools.pi__things__workspace__rename({ workspace: "${viewed}", name: "x" })),
+				notHere: await why(tools.pi__things__workspace__rename({ thing: "${above}", name: "x" })),
 			};
 		`)) as Record<string, string>;
 		assert.equal(
 			unseenPlace,
-			`${unseen} is no place you have a role in (p4__things__workspace__workspaces lists them)`,
+			`${unseen} is no place you have a role in (pi__things__workspace__workspaces lists them)`,
 		);
 		assert.equal(gone, unseenPlace!.replace(unseen, "w_nothing"));
 		assert.match(noRename!, new RegExp(`^you may not rename at ${viewed}: your role there gives no Rename`));
@@ -166,7 +166,7 @@ describe("rename from a script", () => {
 		);
 		await store.setRole({ workspace: named, party: agents(), role: "editor", source: by(), by: by() }, context);
 		await script(
-			`return await tools.p4__things__workspace__rename({ workspace: "${named}", name: "Agent's name" });`,
+			`return await tools.pi__things__workspace__rename({ workspace: "${named}", name: "Agent's name" });`,
 		);
 		const agentStore = await t.host.get(AgentStore, {}, context);
 		await t.host.root(

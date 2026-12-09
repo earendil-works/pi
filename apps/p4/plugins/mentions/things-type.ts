@@ -5,7 +5,7 @@
 // readable while it opens with a tick granted; refused (gone, of another kind, no role where it is) it is unavailable.
 // Its expansion is the kind's own `expand` with the reference opened for the call, else the generic one: no content,
 // its id and kind only (whether any tool takes it is the agents' own lookup: no namespace is looked up per mention).
-// The kind is written in agent form (`p4__notes__notes`), as every listing the agents read names it.
+// The kind is written in agent form (`pi__notes__notes`), as every listing the agents read names it.
 
 import {
 	agentKind,

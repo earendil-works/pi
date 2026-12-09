@@ -158,7 +158,7 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 				await at(page, "/?app=p4-test-app.global");
 				// Pi held as `useWorkspace()` does (`""`), once for the page.
 				const pis = (await sentHolds(page)).filter(
-					({ contract, params }) => contract === "p4.things.workspace" && JSON.parse(params).workspace === "",
+					({ contract, params }) => contract === "pi.things.workspace" && JSON.parse(params).workspace === "",
 				);
 				assert.equal(pis.length, 1);
 			},
@@ -182,10 +182,10 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 			await page.open(pathTo([pi], "?app=p4-test-home.launcher"));
 			await page.browser.wait(`document.querySelector("[data-launcher]") !== null`);
 			await page.browser.click("[data-switcher]");
-			const coding = `[data-switcher-popup] [data-switcher-app="p4.coding.app"]`;
+			const coding = `[data-switcher-popup] [data-switcher-app="pi.coding.app"]`;
 			await page.browser.wait(`document.querySelector(${JSON.stringify(coding)}) !== null`);
 			await page.browser.click(coding);
-			await at(page, pathTo([pi], "?app=p4.coding.app"));
+			await at(page, pathTo([pi], "?app=pi.coding.app"));
 			await page.browser.wait(`document.querySelector("[data-coding-rail='${pi}']") !== null`);
 			assert.deepEqual(page.browser.errors, []);
 			assert.deepEqual(page.server.errors, []);

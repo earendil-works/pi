@@ -1,4 +1,4 @@
-// The coding app (`p4.coding.app`, target §20): a global app, drawn where an Opens with names it (Pi's, set by the
+// The coding app (`pi.coding.app`, target §20): a global app, drawn where an Opens with names it (Pi's, set by the
 // plugin's starter pass: Pi and everything below unless a place says otherwise) or where the address does (`?app=`:
 // `AppProps.choice`, what the rail's links move from). Its rail is rooted at `AppProps.root`
 // (the highest row of the nearest run of path rows naming it), else at Pi (named by the address where no Opens with

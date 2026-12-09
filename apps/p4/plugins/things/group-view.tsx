@@ -1,4 +1,4 @@
-// The group page (target §10, §21; groups mock 5): the things plugin's view of groups, `p4.things.group`, on a group's
+// The group page (target §10, §21; groups mock 5): the things plugin's view of groups, `pi.things.group`, on a group's
 // address (`/w/<path>/g/<group>`) and in a host's tab, on the Settings frame's rows. The head: the group's icon, its
 // name, who manages it ("Group · managed by Family"); read from the group's hold (`Group`, held with `useThingHold`
 // naming its members, so its first answer carries them), so a group with no role anywhere yet opens for its manager

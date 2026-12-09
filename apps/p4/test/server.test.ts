@@ -50,7 +50,7 @@ async function hostWith(t: TestContext, plugins: Readonly<Record<string, ReturnT
 	// The base's facet reads nothing of the runtime here.
 	const core = serverCoreFacet({} as ServerRuntime);
 	const facets = Object.entries(plugins).map(([name, facet]) => ({ name, facet }));
-	await host.load([{ name: "p4.server", facet: core }, ...facets], context);
+	await host.load([{ name: "pi.server", facet: core }, ...facets], context);
 	return { host, errors };
 }
 

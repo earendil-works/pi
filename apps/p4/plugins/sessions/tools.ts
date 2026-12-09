@@ -1,10 +1,10 @@
-// The sessions plugin's tools for a session's agents (target §6, §9, §20). Session defaults (`p4__sessions__defaults`)
+// The sessions plugin's tools for a session's agents (target §6, §9, §20). Session defaults (`pi__sessions__defaults`)
 // are an acting override kind: `make` makes an Override here at a place (Admin there for agents), starting from the
 // defaults in effect there with the given fields replacing them; `read` and `edit` act on one by id, opened for the
 // call (`getThingWith`), Edit an agent's only at Admin; `edit` changes only the fields given, in the store's commit
-// (`setFields`), so a script's edits at once all hold. Sessions (`p4__sessions__session`): `make` makes a session in a
+// (`setFields`), so a script's edits at once all hold. Sessions (`pi__sessions__session`): `make` makes a session in a
 // workspace where the agents may make one; the new session's own agents wait for a person's message (Send is a
-// people's tick). Nothing is held for either. The session's agent thing (`p4__sessions__agent`): `move` moves the
+// people's tick). Nothing is held for either. The session's agent thing (`pi__sessions__agent`): `move` moves the
 // calling conversation (target §9, "A move applies from the next run"): the main agent moves the session (its default
 // for new top-level conversations and the main conversation, as a person's pick in the header does), a subagent only
 // itself; through the agent thing's `moveLocation` with its Configure and the server's checks; it applies from the
@@ -187,7 +187,7 @@ function moveSelf({ here, agent }: SessionObjects) {
 			const moved = await chord(async (ctx) => {
 				const configured = withTicks(agent, "configure");
 				if (configured === undefined)
-					throw forbidden("p4__sessions__agent__move: you may not move this conversation");
+					throw forbidden("pi__sessions__agent__move: you may not move this conversation");
 				const listed = await configured.settings.watch(ctx);
 				// A's own choices are sent only while followed: one look, then let go.
 				const own = (key: string) => listed.value.rows.find((row) => row.conversation === key)?.location;
@@ -224,7 +224,7 @@ async function machineOf(
 	const rows = (await ctx.get(Machines, { workspace })).machines.value;
 	const wanted = given ?? now?.machine;
 	if (wanted === undefined)
-		throw invalid("args", "p4__sessions__agent__move: you work nowhere now: give `machine` (an id or a name)");
+		throw invalid("args", "pi__sessions__agent__move: you work nowhere now: give `machine` (an id or a name)");
 	const byId = rows.find((row) => row.machine === wanted);
 	if (byId !== undefined) return { machine: byId.machine, name: byId.name };
 	const named = rows.filter((row) => row.name === wanted);
@@ -232,7 +232,7 @@ async function machineOf(
 	throw invalid(
 		"args",
 		named.length === 0
-			? `p4__sessions__agent__move: no machine here is named or has the id "${wanted}"`
-			: `p4__sessions__agent__move: ${named.length} machines here are named "${wanted}": give its id`,
+			? `pi__sessions__agent__move: no machine here is named or has the id "${wanted}"`
+			: `pi__sessions__agent__move: ${named.length} machines here are named "${wanted}": give its id`,
 	);
 }

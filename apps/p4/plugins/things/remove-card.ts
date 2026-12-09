@@ -8,7 +8,7 @@ import type { CardCall, ToolCard } from "@earendil-works/p4/v1/web";
 import { page } from "./page-messages.ts";
 import { Workspace } from "./workspace.ts";
 
-/** The `remove` tool's installed name (`p4__things__workspace__remove`), the name its calls carry. */
+/** The `remove` tool's installed name (`pi__things__workspace__remove`), the name its calls carry. */
 export const REMOVE_TOOL = agentTool(Workspace.name, "remove");
 
 /** A `remove` call's details: the name of what it removed, read before, and whether it was a thing or a workspace. */

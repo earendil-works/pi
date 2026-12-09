@@ -101,7 +101,7 @@ not yet agreed; OPEN = undecided. Supersedes the overnight story ((scratch notes
 23. DECIDED: whoever brings a thing into a workspace accepts that everyone there may use it as its kind's first rows
     allow; only whoever has Set up edits ticks; "only for me" = link it into a workspace only you are in.
 24. DECIDED: Files and Terminals are their own things (one each in Pi); a machine keeps Work here (agents) and Manage.
-    Location is per conversation ({ machine, folder }), moved with the agents' `p4__sessions__agent__move` (checked: machine visible here,
+    Location is per conversation ({ machine, folder }), moved with the agents' `pi__sessions__agent__move` (checked: machine visible here,
     Work here) or by a person with Manage. Panes open from a workspace action bar (a registry kinds contribute to) at
     the conversation's location. One terminal, many viewers, each with their own handle.
 25. PROPOSED: a stream (terminal bytes, a download) holds its own reference as the person and closes when it is denied
@@ -2425,7 +2425,7 @@ builds it.
        `.remote`, `.registry`, `.table`, `.document`, `.job`, `.messages`, `.mark`, `.selection`, `.view`, `.app`,
        `.route`, `.entry`, `.kindName`, `.columns`, `.hostKind`, `.id`; `/v1/web`'s adds `.component`, a React component
        `/v1` can't hold; a preference is named by the item that builds preferences); `/v1` exports no raw definer. The
-       base keeps them for its own names, which start with `p4.`, reserved. `.messages(catalog)` names the plugin's
+       base keeps them for its own names, which start with `pi.`, reserved. `.messages(catalog)` names the plugin's
        catalog by the package; `.messages(catalog, short)` a second catalog of its own, `<package>.<short>`, for texts
        kept apart (the things layer's page components, live-applied, beside the texts its base files read; the main
        session, 2026-12-06).
@@ -2473,11 +2473,11 @@ builds it.
      amends 223): **a plugin's name is plain, declared by its one `plugin("<name>")` call.**
      - **Characters:** dot-separated kebab-case parts, `[a-z0-9]+(-[a-z0-9]+)*` each (`acme.polls`: dots namespace it,
        as a domain does), and short names made through `plugin()` kebab case too (Mario, 2026-12-06: agents see a kind's
-       name as a JavaScript identifier, `.` written `__` and `-` written `_` (`p4.environments.this-device` as
-       `p4__environments__this_device`), which converts back only when no name holds `_` or `--`; secrets' error ids
+       name as a JavaScript identifier, `.` written `__` and `-` written `_` (`pi.environments.this-device` as
+       `pi__environments__this_device`), which converts back only when no name holds `_` or `--`; secrets' error ids
        became `access-denied`, `item-missing`, `key-missing`, `vault-failed`); the author makes it unique. The npm
        `name` plays no role (a scoped `@acme/…` one included), and no `package.json` field names a plugin. The built-ins
-       are `plugin("p4.<plugin>")` (`p4.notes`, `p4.things`, `p4.sign-in`); the base keeps `p4.<short>`; no plugin is
+       are `plugin("pi.<plugin>")` (`pi.notes`, `pi.things`, `pi.sign-in`); the base keeps `pi.<short>`; no plugin is
        named `p4`.
      - **No registration check** (Mario: "entirely unnecessary"): 223's `foreignName` rule goes. Clashes surface where
        they do harm: Chord's "served twice" for a served name, a registry's duplicate report (the first by plugin
@@ -2514,7 +2514,7 @@ builds it.
      read through one tick.** Amends the note "The prompt's language" (under "Not yet written anywhere else") and 116,
      170's (b) for instructions (skills' ticks stay), and 195's "people make ... instructions ... (a project's ...
      Project rules too) in Settings".
-     - **The kind:** `p4.prompt.instructions` (`InstructionsKind`, ids `InstructionsId`), the prompt plugin's
+     - **The kind:** `pi.prompt.instructions` (`InstructionsKind`, ids `InstructionsId`), the prompt plugin's
        (`plugins/prompt`), made by people; state `{ text }` with no length limit (`str()`), the method `set({ text })`,
        input `{ text? }` (default `""`). No `language` field: the text goes to the agents as written.
      - **One Read tick for people and agents** (`for: "all"`, gives `text`); Edit is people's only and gives `read` and
@@ -2546,7 +2546,7 @@ builds it.
      main; built with [ERNDL-1529 Prompt: AGENTS.md](https://linear.app/earendil/issue/ERNDL-1529)): **the `AGENTS.md`
      files at the session's location reach the agent's prompt through a thing from above with three switches.** Builds
      14's "AGENTS.md from the location".
-     - **A thing, not always on (14):** `p4.prompt.agents-files` ("AGENTS.md files", `AgentsFilesKind`), the prompt
+     - **A thing, not always on (14):** `pi.prompt.agents-files` ("AGENTS.md files", `AgentsFilesKind`), the prompt
        plugin's (`plugins/prompt`). The plugin's `one`, fixed in Pi (Mario: hidden or overridden in nested workspaces);
        not removable: off is a switch, or the agents' Read unticked, in Pi or below.
      - **Three switches, one thing** (Mario: "use global agents.md on the server machine, use global agents.md on
@@ -2671,7 +2671,7 @@ builds it.
 229. DECIDED (Mario, 2026-12-05 to 07; ERNDL-1503; target §3, §8, §18, §19, §21): **making.**
      - **Who may make:** `make: { atLeast, for? }` on the kind (people and agents with that rung at the place, or one
        rung each, `{ people, agents }`; `for: "people"`: a person signs in, an agent asks with
-       `p4__things__workspace__request`, planned with ERNDL-1280); no `make`: only its plugin makes it. Replaces Make
+       `pi__things__workspace__request`, planned with ERNDL-1280); no `make`: only its plugin makes it. Replaces Make
        ticks (`@make:*`, 114), the Make column and `makers` (10). An agent still makes only kinds that give agents a
        tick (168, standing); and 170 (a) still holds: the maker is Admin of what it made, so an agent holds what it made
        wherever the kind gives agents a tick.
@@ -2729,7 +2729,7 @@ builds it.
        with a letter so two forms never meet in one identifier), the namespace the agent form with the declaration's
        description; the harness checks every name and the first extension with a tool name keeps it; other
        always-installed tools are `<noun>__<verb>`.
-     - **Looking around:** `p4__things__workspace__things` (a place's things with `may` from the rows' `ticks`, `home`,
+     - **Looking around:** `pi__things__workspace__things` (a place's things with `may` from the rows' `ticks`, `home`,
        the override marks) and `__workspaces` (`RolePlaces`: where the agents have a role, with that role and the
        path); no list tool per kind; ids come from these or a make's answer, and each description names its ids'
        sources.
@@ -2784,7 +2784,7 @@ builds it.
      - **Super Admin is no app anyone picks** (superseded by 232: Super Admin removed; `listed: false` stays) (Mario,
        2026-12-08: "removing super admin app registration? includes the tile on the home screen"): `appView`'s `listed: false` leaves an app out of the switcher, the app tiles and
        Opens with (and home's first app), its addresses working as before; the owner reaches Super Admin from the
-       account menu's Admin and the Plugins chip (`/?app=p4.admin.app`), a non-owner never sees it. Rejected: a second
+       account menu's Admin and the Plugins chip (`/?app=pi.admin.app`), a non-owner never sees it. Rejected: a second
        kind of registration for apps reached otherwise (two registries the page host reads alike).
      - **An app that can't show a place says so** in its own `View` with the base's `AppCannotShow`: "<App> can't
        show <place>.", Open with its default (the target's own view, a replace: without `?app=` the path's Opens with
@@ -2848,14 +2848,14 @@ builds it.
        take field descriptions, so tools explain their fields to the model](https://linear.app/earendil/issue/ERNDL-1597)
        moves them there and describes the other built-in tools), which `api()` shows beside each field's type.
      - **The `where` section names the make tools the model may use there:** `You may make things here with
-       p4__notes__notes__make.`: the session's `makes` whose make tool the model is offered directly, or its scripts
+       pi__notes__notes__make.`: the session's `makes` whose make tool the model is offered directly, or its scripts
        can call while it is offered code mode; read from the open harness's objects (no hold of its own). It now also
        changes with a role there, a plugin installed or removed, a one-per-place thing made there, a make tool offered
        or withdrawn (rare: the prompt cache once each; a notebook made changes nothing). Things in reach stay out of
        the prompt (a make would change it every time); `toolsIn` answers for them.
      - **One kind name:** every listing the agents read writes names in agent form; the mention block's `type`, a
        thing mention's `kind` and its text were the declared names and are now agent forms. The report of
-       `sessions__agent` came from the agent's own script stripping `p4__` in one of its two branches, not from p4.
+       `sessions__agent` came from the agent's own script stripping `pi__` in one of its two branches, not from p4.
 
 ## Hiding an override thing hides its kind from above (2026-12-08)
 

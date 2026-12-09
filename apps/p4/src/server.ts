@@ -417,9 +417,9 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			// Every page holds the caller's language choice (`LocaleChoice`) on the server: Chord's `startPage` follows it
 			// for the page's language. Without this facet each page load leaves a hold nobody serves (`unbound_long`).
 			{ name: "chord.locale.choice", facet: localeChoiceFacet<P4Principal>() },
-			{ name: "p4.page", facet: pageFacet(await pageAssets()) },
-			{ name: "p4.server", facet: serverCoreFacet(runtime) },
-			{ name: "p4.signed-in", facet: SIGNED_IN },
+			{ name: "pi.page", facet: pageFacet(await pageAssets()) },
+			{ name: "pi.server", facet: serverCoreFacet(runtime) },
+			{ name: "pi.signed-in", facet: SIGNED_IN },
 			...(options.facets ?? []),
 		];
 		const loaded = await plugins.load(host, { kind: "server", core, modules: SERVER_MODULES }, context);

@@ -13,7 +13,7 @@ import { type PageShown, plugin } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
 
 /** The plugin's names on the page: its component tokens. */
-const chromeWeb = plugin("p4.chrome");
+const chromeWeb = plugin("pi.chrome");
 
 /**
  * The app switcher of the page the chrome draws: π, a link Home, and the app drawing the page by its title with ▾

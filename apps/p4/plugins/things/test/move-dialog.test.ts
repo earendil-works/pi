@@ -168,7 +168,7 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 				box = await w.workspace("box", w.team),
 				leaves: string[] = [];
 			for (let i = 0; i < 8; i++)
-				leaves.push(await w.workspace(`leaf${i}`, w.team, ids.kind("p4.sessions.session")));
+				leaves.push(await w.workspace(`leaf${i}`, w.team, ids.kind("pi.sessions.session")));
 			await w.recordFrames();
 			await w.probe("dialog", { ws: moved });
 			// The level drawn whole: the container a way in (no hold either), every leaf drawn disabled.
@@ -176,7 +176,7 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 			for (const leaf of leaves) await w.shows(`[data-things-move-destination="${leaf}"][disabled]`);
 			const holds = await w.holds();
 			const leafHolds = holds.filter(
-				({ contract, params }) => contract === "p4.things.workspace" && leaves.some((id) => params.includes(id)),
+				({ contract, params }) => contract === "pi.things.workspace" && leaves.some((id) => params.includes(id)),
 			);
 			assert.equal(leafHolds.length, 0, "a leaf is disabled whatever its Move: no hold to decide");
 		} finally {

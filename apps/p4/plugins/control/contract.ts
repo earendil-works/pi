@@ -1,4 +1,4 @@
-// The owner's live view of plugins and Apply (`p4.control.plugins`, target §21): what every plugin is,
+// The owner's live view of plugins and Apply (`pi.control.plugins`, target §21): what every plugin is,
 // what is changed, what fails now on each host that runs, the last apply as the base recorded it (history), and
 // `apply()`. Data only, promised through `/v1`: the chrome's Plugins chip and Plugins page hold it, and
 // read a plugin's state with `failingPlugins` and `pluginState`, so the one rule (failed wins over changed; a failure
@@ -121,7 +121,7 @@ export const PluginMarks = obj({ dirty: arr(PluginPath), install: arr(PluginPath
 export type PluginMarks = Static<typeof PluginMarks>;
 
 /**
- * `p4.control.plugins` version 1: the live view and `apply()`, before Restart (see `ControlPlugins`); what a page from
+ * `pi.control.plugins` version 1: the live view and `apply()`, before Restart (see `ControlPlugins`); what a page from
  * before the restart holds. Not in `/v1`.
  */
 export const ControlPluginsV1 = controlPlugin.remote("plugins", {
@@ -157,7 +157,7 @@ export const ControlPlugins = evolve(ControlPluginsV1, (e) =>
 );
 
 /**
- * The plugins failing now on some host that runs (`p4.control.plugins`' `failures`); the last apply is
+ * The plugins failing now on some host that runs (`pi.control.plugins`' `failures`); the last apply is
  * not read.
  */
 export function failingPlugins(failures: readonly HostFailures[]): ReadonlySet<PluginPath> {

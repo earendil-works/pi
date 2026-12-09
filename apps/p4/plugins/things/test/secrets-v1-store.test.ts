@@ -11,8 +11,8 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { testServer } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 
-const SECRETS = "p4.things.store:p4.things.secrets";
-const PENDING = "p4.things.store:p4.things.pending-secrets";
+const SECRETS = "pi.things.store:pi.things.secrets";
+const PENDING = "pi.things.store:pi.things.pending-secrets";
 
 /** Version 1's catalog records and SQL, as the store wrote them before ERNDL-1521. */
 const V1 = {

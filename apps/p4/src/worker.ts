@@ -90,7 +90,7 @@ function runWorker(): void {
 			started.host,
 			{
 				kind: "worker",
-				core: [{ name: "p4.worker", facet: workerCoreFacet(started) }],
+				core: [{ name: "pi.worker", facet: workerCoreFacet(started) }],
 				scripts: message.scripts,
 				modules: WORKER_MODULES,
 			},

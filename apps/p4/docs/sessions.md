@@ -9,19 +9,19 @@ server and worker side.
 | --- | --- | --- |
 | server | `session.ts` the workspace kind; `agent-thing.ts` the agent thing over `store.ts`/`tables.ts`; `session-access.ts` (`SessionAccess`); `own-agent.ts` (the worker's object), `first-message-name.ts` (its naming); `facts.ts` (row facts); `start-pass.ts`, `sweep.ts`; `defaults.ts` | – |
 | worker | `holding.ts` (what the agent holds, and the session's objects: its `Workspace` and agent thing, held as its worker; a list published only while both are live), `tools.ts` (the agents' tools: session defaults' make, read and edit, the session make, the agents' move from their next run), `settings.ts` (what it follows), `reporter.ts` (what it reports), `naming.ts` (the session's name from its first input), `start.ts`; `agent-conversation.ts`: `AgentConversation`, one follow per conversation | – |
-| page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`); the folder picker `location-picker.tsx` (`LocationPicker`, the start screen's pill `StartLocationPicker`), its choices `location-sheet.tsx` (Browse… the files plugin's `FolderPicker`), its words `location-words.tsx`; `session-location.tsx` (`SessionLocation`); `defaults-form.tsx` (the session defaults' rows) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `toolCard`, `entryRenderer`, `composerPart` (`ComposerParts`); the view `p4.transcript.session` |
+| page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`); the folder picker `location-picker.tsx` (`LocationPicker`, the start screen's pill `StartLocationPicker`), its choices `location-sheet.tsx` (Browse… the files plugin's `FolderPicker`), its words `location-words.tsx`; `session-location.tsx` (`SessionLocation`); `defaults-form.tsx` (the session defaults' rows) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `toolCard`, `entryRenderer`, `composerPart` (`ComposerParts`); the view `pi.transcript.session` |
 
 The shared names come through `/v1`: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary`, `AgentConversation`,
 `MAIN_CONVERSATION`, `conversationKey`; server code gets `SessionStart` from `/v1/server`.
 
 ### The session workspace
 
-`p4.sessions.session` is a leaf workspace with `agent: true`: the things layer puts the party "this
+`pi.sessions.session` is a leaf workspace with `agent: true`: the things layer puts the party "this
 session's agent" into it in its make commit, so the agent holds the session's providers, tools and machines from the
 start. Its `making` resolves the input and names the agent thing as its **fixed thing**, made in the same commit
 (`sessions/session.ts:17-41`).
 
-- **A field the form leaves out** comes from the nearest session defaults (`p4.sessions.defaults`),
+- **A field the form leaves out** comes from the nearest session defaults (`pi.sessions.defaults`),
   read as the server. An explicit `null` stays `null`: `location: null` means This device's home, never "inherit".
 - **`requires`** is checked again just before the commit: a model the new session's agents are offered there, and the
   maker's Use (an agent's Work) on the start machine.
@@ -37,7 +37,7 @@ start. Its `making` resolves the input and names the agent thing as its **fixed 
 
 ### The agent thing
 
-`p4.sessions.agent` (`AgentKind`), one per session, no `make` (made with its session, fixed there). Its
+`pi.sessions.agent` (`AgentKind`), one per session, no `make` (made with its session, fixed there). Its
 ticks are the per-session rights over the agents, each at the lowest rung that has it:
 
 | Tick | For | At least | Gives |
@@ -63,7 +63,7 @@ sessions: ERNDL-726. Archiving the session needs Move on its parent (`archiveWor
 - **One store, keyed by thing** (`store.ts`): A's row, each conversation's choices, each reported conversation. A's
   `making` writes its row; `deleted` stops the worker, then the rows. A person's make (A's `made`, after the commit,
   from the make's own values: a refused make writes none, a retry nothing new) or move also writes their recent folder
-  there (`p4.sessions.recent`, five per person and machine), which the folder picker's Recent reads through
+  there (`pi.sessions.recent`, five per person and machine), which the folder picker's Recent reads through
   `RecentFolders { machine }` (the person's own only).
 - **Its ids:** A's id is an `AgentThingId` (`IdOf<typeof AgentKind>`, `/v1`), its rows' `agentThing`; the session's
   a `SessionId` (`sessionOf(workspace)` where a session's workspace is known as one); a defaults thing's a
@@ -117,7 +117,7 @@ starts a worker.
 
 ### The transcript
 
-**`AgentConversation { session, conversation }`** (`p4.sessions.agent-conversation`) on the worker,
+**`AgentConversation { session, conversation }`** (`pi.sessions.agent-conversation`) on the worker,
 served by the sessions plugin and drawn by the transcript plugin: `view` (Durable's conversation view, images as
 references, mentions' expansions emptied), `entries(query)` (earlier pages, at most 100), `image(ref)` (bytes),
 `submit({ parts, requestId })` (words and mentions), `abort()`. One local object per conversation follows Durable's
@@ -171,7 +171,7 @@ A request id is its sender's own: a retry with the same id sends once. The serve
 hold worker objects (the route and `admitBySessionAccess` admit them; the start pass holds `SessionStart`), but an input has an
 author, so `submit` refuses them; agents' inputs go through `SessionHarness.submit` with an author of their own.
 
-**Who sent an input:** the feed records the admitted person as the input's author: Durable's entry `p4.harness.input`
+**Who sent an input:** the feed records the admitted person as the input's author: Durable's entry `pi.harness.input`
 (`INPUT_ENTRY`) with `{ author, mentions? }` (`InputAuthor`: a person, another session's agent, a subagent), and the
 model's user message starts with a sender block the harness writes. Read the author with `inputAuthor(entry)`, the
 mentions with `inputMentions(entry)` and the words with `saidParts(parts, entry)` (`/v1`), never by parsing text. The
@@ -187,7 +187,7 @@ block keeps its index), and the user row draws a chip per stored mention from it
 
 ### Read marks
 
-`ReadAt` (`p4.sessions.read-at`) is a mark per person and session: the newest answer's time they
+`ReadAt` (`pi.sessions.read-at`) is a mark per person and session: the newest answer's time they
 have seen, an answer's time being its assistant message's `timestamp` (`entry.model[0].timestamp`), the clock of the
 summary's `answeredAt` (the newest final answer: no tool call, words or thinking to read; a step of a run never moves
 it). It only rises. The session is unread while `answeredAt` is above the mark (`unread(ReadAt, ...)` in a Selection,

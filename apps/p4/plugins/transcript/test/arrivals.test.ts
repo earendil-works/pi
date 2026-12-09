@@ -14,7 +14,7 @@ import type { LiveNestedSlot, LiveSlot } from "../live-store.ts";
 import type { CallRef } from "../rows.ts";
 
 const SESSION = "s1" as SessionId;
-const OPEN = "p4__things__workspace__open";
+const OPEN = "pi__things__workspace__open";
 const ANNA: InputAuthor = { kind: "person", person: "p1" as never, name: "Anna" };
 
 /** Arrivals following `OPEN`, and what they told. */

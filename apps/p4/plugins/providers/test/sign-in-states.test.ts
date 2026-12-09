@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
 import { pageWorld } from "../../things/test/page-world.ts";
 
-const KIND = "p4.providers.github-copilot";
+const KIND = "pi.providers.github-copilot";
 
 /** Whether the make step or the page scrolls sideways. */
 const SIDEWAYS =

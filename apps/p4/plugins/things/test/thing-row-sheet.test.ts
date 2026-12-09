@@ -24,7 +24,7 @@ describe("an override thing's row sheet from above", { skip: BROWSER_SKIP }, () 
 				const files = await w.store(
 					async (store, ctx) =>
 						(await store.places.here.page({ workspace: w.pi }, 50, ctx)).items.find(
-							({ kind }) => kind === "p4.prompt.agents-files",
+							({ kind }) => kind === "pi.prompt.agents-files",
 						)!.thing,
 				);
 				await w.probe("settings");

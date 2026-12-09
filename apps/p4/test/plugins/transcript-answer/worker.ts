@@ -221,4 +221,4 @@ export default defineFacet((host) => {
 });
 
 /** The agents' `open` tool's name (the things plugin's `OPEN_TOOL`). */
-const OPEN = "p4__things__workspace__open";
+const OPEN = "pi__things__workspace__open";

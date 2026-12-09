@@ -57,7 +57,7 @@ describe("the rail's foot", { skip: BROWSER_SKIP }, () => {
 				);
 				await browser.evaluate(RECORD_NAVS);
 				await browser.click(GEAR);
-				const settings = pathTo([w.pi], "/-/~settings?app=p4.coding.app");
+				const settings = pathTo([w.pi], "/-/~settings?app=pi.coding.app");
 				await browser.wait(`${HERE} === ${JSON.stringify(settings)}`);
 				// One move: a push; from a phone's drawer it takes the drawer's entry.
 				const move = viewport.phone ? "replace" : "push";

@@ -349,7 +349,7 @@ describe("the fence", () => {
 		const session = await s.session("Robot");
 		s.current.set(session, "w1");
 		assert.equal(await report(session, "w1", whole(1)), "applied");
-		await s.n.world.reload("p4.sessions", context);
+		await s.n.world.reload("pi.sessions", context);
 		assert.equal(await report(session, "w1", changes(1)), "behind");
 		assert.equal(await report(session, "w1", changes(2)), "applied");
 	});
@@ -380,7 +380,7 @@ describe("applying a report", () => {
 		const run = StatementSync.prototype.run;
 		const updates: string[] = [];
 		t.mock.method(StatementSync.prototype, "run", function (this: StatementSync, ...args: Parameters<typeof run>) {
-			if (this.sourceSQL.startsWith("UPDATE") && this.sourceSQL.includes("p4.sessions.agents"))
+			if (this.sourceSQL.startsWith("UPDATE") && this.sourceSQL.includes("pi.sessions.agents"))
 				updates.push(this.sourceSQL);
 			return run.apply(this, args);
 		});
@@ -744,7 +744,7 @@ describe("a store written before home was the default", () => {
 
 /** The base's runtime as the sessions plugin reads it here: no runner, so the start pass waits. */
 const RUNTIME_BASE = {
-	name: "p4.server",
+	name: "pi.server",
 	facet: defineFacet((facet) => {
 		facet.serve(ServerRuntime, {
 			compose: () =>

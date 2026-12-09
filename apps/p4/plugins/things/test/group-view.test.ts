@@ -1,4 +1,4 @@
-// The group page (`group-view.tsx`, the view `p4.things.group`) in a browser, hosted as a host's tab shows it (the
+// The group page (`group-view.tsx`, the view `pi.things.group`) in a browser, hosted as a host's tab shows it (the
 // components probe's `group`, by the view order), on the real store, `Locate` and `Group`: Kids (owners manage it,
 // with a row at Team) with Leo in it shows its members, one row per person with every source, to the owner (with Add
 // member and Remove) and to anyone else present in Team, a guest too (no changes), at both widths, light and dark; its
@@ -50,7 +50,7 @@ describe("a group's hold", { skip: BROWSER_SKIP }, () => {
 			await w.probe("group", { g: kids });
 			await w.shows(`[data-things-member="${leo}"]`);
 			assert.equal(await marksNoAccess(w), false, 'no "no access" mark');
-			const hold = (await sentHolds(w.page)).find((frame) => frame.contract === "p4.things.group");
+			const hold = (await sentHolds(w.page)).find((frame) => frame.contract === "pi.things.group");
 			assert.ok(hold !== undefined);
 			const follows = (await sentFrames(w.page)).filter((frame) => frame.kind === "follow" && frame.id === hold.id);
 			assert.deepEqual(follows, []);

@@ -45,7 +45,7 @@ async function picking(viewport: Viewport, scheme: "light" | "dark", test: (page
 		for (const folder of ["code/pi", "code/webshop", "notes"])
 			await mkdir(join(page.server.home, folder), { recursive: true });
 		await recordHistory(page);
-		await page.open("/?app=p4.coding.app");
+		await page.open("/?app=pi.coding.app");
 		await test(page);
 		assert.deepEqual(page.browser.errors, []);
 		assert.deepEqual(page.server.errors, []);

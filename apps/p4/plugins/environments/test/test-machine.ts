@@ -1,4 +1,4 @@
-// The environments tests' second machine kind: `test.box`, implementing `p4.environments.machine` from
+// The environments tests' second machine kind: `test.box`, implementing `pi.environments.machine` from
 // a plugin of its own, made by people, with an Edit tick of its own (giving its `label`, no member of the interface),
 // as an SSH host would; its server facet (`BOXES`), a worker facet contributing a stand-in environment for it to
 // `MachineEnvs` (`BOX_ENVS`), what the machine part hands on unchanged, and a server facet with a counted, steered

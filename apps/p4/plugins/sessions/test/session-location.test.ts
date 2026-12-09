@@ -74,7 +74,7 @@ function madeAt(server: OpenedPage["server"], folder: string) {
 
 /** The session's page in the coding app. */
 function sessionAddress(pi: WorkspaceId, session: WorkspaceId): string {
-	return `/w/${pi}/${session}?app=p4.coding.app`;
+	return `/w/${pi}/${session}?app=pi.coding.app`;
 }
 
 /** The text of the first element `selector` finds, once it is there. */

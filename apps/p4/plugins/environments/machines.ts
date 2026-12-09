@@ -1,7 +1,7 @@
 // `Machines { workspace }` on the server (target §14): the machine picker's projection. One derive over what the
 // workspace gives the caller and what it gives a new session's own agents (`NEW_AGENTS`) (`givesTo`, the World's
 // per-(workspace, caller) answers, shared with every admission there): every thing the caller is let in on there whose
-// kind implements `p4.environments.machine` (an uninstalled kind implements nothing, so its things drop out), with the
+// kind implements `pi.environments.machine` (an uninstalled kind implements nothing, so its things drop out), with the
 // machine rule's answer for the caller and whether the agents may work there. Whole (a workspace has a few machines),
 // in id order: `useMachines` sorts by name; each with its status as the keeper last saw it (a new value at each
 // change). No query of its own: a pass per change of either answer map (Chord diffs the derive's value, so a change no

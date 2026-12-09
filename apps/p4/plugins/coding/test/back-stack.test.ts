@@ -115,7 +115,7 @@ describe("the coding app's back stack", { skip: BROWSER_SKIP }, () => {
 				context,
 			);
 			const session = w.at([w.pi, w.p3, w.deployFix]);
-			await w.page.open(pathTo([w.pi, w.p3, w.deployFix], `/-/~thing/${notebook}?app=p4.coding.app`));
+			await w.page.open(pathTo([w.pi, w.p3, w.deployFix], `/-/~thing/${notebook}?app=pi.coding.app`));
 			await browser.wait(shows("[data-coding-side-toggle]"));
 			const before = await index(w);
 			// From one view to another on a phone: a replace.
@@ -163,7 +163,7 @@ describe("the coding app's back stack", { skip: BROWSER_SKIP }, () => {
 				await browser.back();
 				await at(w, start);
 				// Its ⋯ "Open in Coding" shows it in the coding app once; the next move goes where moves go.
-				await menu(w, viewport, made, "p4.coding.open-in");
+				await menu(w, viewport, made, "pi.coding.open-in");
 				await at(w, w.at([w.pi, made]));
 				await browser.wait(shows("[data-coding-app]"));
 				assert.equal(await index(w), before + 1);
@@ -211,11 +211,11 @@ describe("the coding app's back stack", { skip: BROWSER_SKIP }, () => {
 				});
 				await w.page.open(pathTo([w.pi, w.p3], "/settings"));
 				const loaded = await index(w);
-				await at(w, pathTo([w.pi, w.p3], "/-/~settings?app=p4.coding.app"));
+				await at(w, pathTo([w.pi, w.p3], "/-/~settings?app=pi.coding.app"));
 				await browser.wait(shows("[data-coding-app] [data-things-settings]"));
 				assert.equal(await index(w), loaded, "replaced in place");
 				await w.page.open(pathTo([w.pi], `/t/${tools}/settings`));
-				await at(w, pathTo([w.pi], `/t/${tools}/-/~settings?app=p4.coding.app`));
+				await at(w, pathTo([w.pi], `/t/${tools}/-/~settings?app=pi.coding.app`));
 				await browser.wait(shows("[data-coding-app] [data-coding-hosted-settings]"));
 				clean(w);
 			} finally {
@@ -242,13 +242,13 @@ describe("the coding app's back stack", { skip: BROWSER_SKIP }, () => {
 				await w.store((store, ctx) =>
 					store.setOpensWith({ workspace: w.p3, opensWith: { kind: "app", app: TEST_APP as never } }, ctx),
 				);
-				const settings = pathTo([w.pi, w.p3], "/-/~settings?app=p4.coding.app");
+				const settings = pathTo([w.pi, w.p3], "/-/~settings?app=pi.coding.app");
 				await w.page.open(settings);
 				await browser.wait(shows("[data-coding-app] [data-things-settings]"));
 				const before = await index(w);
 				await browser.click(`[data-things-row='${notebook}']`);
 				await browser.click("[data-things-row-open]");
-				await at(w, pathTo([w.pi, w.p3], `/t/${notebook}?app=p4.coding.app`));
+				await at(w, pathTo([w.pi, w.p3], `/t/${notebook}?app=pi.coding.app`));
 				await browser.wait(shows("[data-coding-app]"));
 				assert.equal(await index(w), before + 1, "the row's sheet's entry became the thing's");
 				await browser.back();
@@ -269,7 +269,7 @@ describe("the coding app's back stack", { skip: BROWSER_SKIP }, () => {
 				const before = await index(w);
 				await w.page.open(w.at([w.pi, w.p3, gone]));
 				await browser.wait(shows("[data-coding-app]"));
-				await menu(w, viewport, gone, "p4.coding.remove");
+				await menu(w, viewport, gone, "pi.coding.remove");
 				await browser.click("[data-things-confirm-go]");
 				await at(w, w.at([w.pi, w.p3]));
 				await browser.wait(none("[data-things-confirm-go]"));
@@ -287,7 +287,7 @@ describe("the coding app's back stack", { skip: BROWSER_SKIP }, () => {
 				await rail(w, viewport);
 				await browser.click(`[data-coding-row='${second}']`);
 				await at(w, w.at([w.pi, w.p3, second]));
-				await menu(w, viewport, second, "p4.coding.remove");
+				await menu(w, viewport, second, "pi.coding.remove");
 				await browser.click("[data-things-confirm-go]");
 				await at(w, w.at([w.pi, w.p3]));
 				await closeDrawer(w, viewport);

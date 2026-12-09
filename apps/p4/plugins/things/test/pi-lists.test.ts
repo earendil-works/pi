@@ -43,7 +43,7 @@ afterEach(async () => {
 });
 
 const plain = (name: string) =>
-	store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: pi, name, input: {}, by: BY }, context);
+	store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: pi, name, input: {}, by: BY }, context);
 
 const person = (name: string) => store.createPerson({ name, madeBy: BY }, context);
 

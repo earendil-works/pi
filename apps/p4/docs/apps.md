@@ -12,7 +12,7 @@ Apps are page data: the server never reads them. Every app is global; a place pi
 | `things/page-view.ts` | the page host: resolves the address, writes what draws into it |
 | `chrome/switcher.ts` | the app switcher: Home and every listed app |
 | `things/app-cannot-show.tsx` | `AppCannotShow`: what an app shows for a place it can't show |
-| `coding/` | the app `p4.coding.app`, which Pi opens with (its starter pass) |
+| `coding/` | the app `pi.coding.app`, which Pi opens with (its starter pass) |
 
 An app draws where the address names it (`?app=`), where a place on the path opens with it, and at home:
 
@@ -52,7 +52,7 @@ the switcher out.
 An install's default home app (`DefaultApp`) that is no longer registered, its plugin removed (an owner's earlier pick
 of the removed admin app), is passed over: home draws the first listed app (`pickHomeApp`); nothing to migrate.
 
-An app id is made by `<plugin>Plugin.app(name)` (`p4.coding.app`); a
+An app id is made by `<plugin>Plugin.app(name)` (`pi.coding.app`); a
 duplicate id is reported and stays with the first plugin by name (`things/apps.ts`; no registration checks whose
 name an id is: make yours unique with your plugin name), and the address carries it as page.md "The address and
 openTarget" says.
@@ -69,10 +69,10 @@ First match (`pickApp`):
    only).
 
 ```text
-/w/<pi>/<project>/<deploy-fix>?app=p4.coding.app                        the coding app on Deploy fix
-/w/<pi>/<project>/<deploy-fix>/-/~settings?app=p4.coding.app             the app's piece: Deploy fix's Settings face
+/w/<pi>/<project>/<deploy-fix>?app=pi.coding.app                        the coding app on Deploy fix
+/w/<pi>/<project>/<deploy-fix>/-/~settings?app=pi.coding.app             the app's piece: Deploy fix's Settings face
 /w/<pi>/<project>/<deploy-fix>?app=acme.board.app                       Board, from the switcher there (until the next move)
-/w/<pi>/<project>/<deploy-fix>?view=p4.transcript.session                the session's own view, no app
+/w/<pi>/<project>/<deploy-fix>?view=pi.transcript.session                the session's own view, no app
 /w/<pi>/<project>/<deploy-fix>/settings                                  the Settings face: replaced by the coding app's above
 ```
 
@@ -82,7 +82,7 @@ the app drawn last stays mounted, so its frame survives every move inside it.
 
 **Home** (`/`) is drawn by an app with no path and no focus: `?app=`, else `DefaultApp` where registered,
 else the first listed app in plugin order (`pickHomeApp`; Chord's plugin order, by `PluginPath`, the folder path). A
-fresh Pi's default is the home plugin's app `p4.home.app`: its server calls `Things.offerDefaultApp({ app })` at start,
+fresh Pi's default is the home plugin's app `pi.home.app`: its server calls `Things.offerDefaultApp({ app })` at start,
 which sets the default only while none is set, so an owner's choice (This Pi's Start app on Pi's Settings face) is
 never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web`: the switcher's entries, `chrome/switcher.ts`,
 `entriesOf`); the tiles leave out the app drawing the page.

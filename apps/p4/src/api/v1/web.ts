@@ -487,10 +487,10 @@ export { useNarrowViewport } from "./viewport.ts";
  * The page's root: the one component the base renders inside the page's host (the chrome plugin's: the top bar, the
  * navigator and the route's view). The first by plugin name is used; a second is reported.
  */
-export const PageRoot = defineRegistry<ComponentType, ComponentType | undefined>("p4.page-root", { version: 1 });
+export const PageRoot = defineRegistry<ComponentType, ComponentType | undefined>("pi.page-root", { version: 1 });
 
 /** The page's connection to its server, as the base follows it: connecting, connected, or waiting to retry. */
-export const PageConnection = defineRegistry<ConnectionState, ConnectionState>("p4.page-connection", { version: 1 });
+export const PageConnection = defineRegistry<ConnectionState, ConnectionState>("pi.page-connection", { version: 1 });
 
 /** A component a plugin offers others to place, named once, with the props it takes (`defineComponent`). */
 export type ComponentToken<Props> = { readonly name: string; readonly "~props"?: (props: Props) => Props };
@@ -562,7 +562,7 @@ export function componentOf<Props>(
  * with `replaces` by plugin name wins, else the first plain one; a second of either kind is reported.
  */
 export const Components = defineRegistry<readonly ComponentEntry[], ReadonlyMap<string, TableItem<ComponentEntry>>>(
-	"p4.components",
+	"pi.components",
 	{ version: 1 },
 );
 

@@ -46,10 +46,10 @@ export const MENTION_BUDGET: Budget = { bytes: 50 * 1024, lines: 2_000, images: 
 /** What one input's mentions may add together: text bytes (their blocks' own text too), images, mentions read. */
 export const INPUT_BUDGET = { bytes: 200 * 1024, images: 4, mentions: 20 } as const;
 
-/** Counts the mentions whose type's `expand` ran (`p4.mentions.expansions`). */
+/** Counts the mentions whose type's `expand` ran (`pi.mentions.expansions`). */
 const EXPANSIONS = mentionsPlugin.id("expansions");
 
-/** Counts the mentions placed cut (`p4.mentions.cut`). */
+/** Counts the mentions placed cut (`pi.mentions.cut`). */
 const CUTS = mentionsPlugin.id("cut");
 
 /** The fixed reasons a mention failed for: the model reads them, so never an error's own words. */

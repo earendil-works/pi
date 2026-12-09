@@ -4,7 +4,7 @@ p4 is one Pi per person: a server on the person's machine, one worker process pe
 plugins, built on Chord (`packages/chord`: objects, admission, tables, lists, reload) and Durable (`packages/durable`:
 the agent's runtime). A plugin runs as facets on three hosts: the server (`server.ts`), a session's worker
 (`worker.ts`) and the page (`web.tsx`), and imports p4 only through its API (`plugins.md` §1). A plugin is a folder of
-a repository, named by its one `plugin("<name>")` call (the built-ins `p4.<plugin>`); a repository is one plugin or the
+a repository, named by its one `plugin("<name>")` call (the built-ins `pi.<plugin>`); a repository is one plugin or the
 folders its `package.json` lists in `chord.plugins` (`plugins.md` §1, "Layouts"). The things layer
 (`plugins/things`) is the shared model: workspaces hold things of kinds; a grant gives a party a tick on a thing; the
 World answers who may do what and serves the lists. Pages are React on Elanor, for desktop and phone.

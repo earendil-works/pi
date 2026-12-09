@@ -39,7 +39,7 @@ describe("routeOf", () => {
 			piece: ["w.coding~v.notes.notes", "n1"],
 		});
 		// The switcher's old sticky pick is gone: `?pick=` names nothing, and the page resolves what draws.
-		assert.deepEqual(routeOf("/-/x?pick=p4.coding.app"), { kind: "home", app: undefined, piece: ["x"] });
+		assert.deepEqual(routeOf("/-/x?pick=pi.coding.app"), { kind: "home", app: undefined, piece: ["x"] });
 	});
 
 	it("reads a home piece without `-`, /me with more and a bare /w as no address", () => {
@@ -50,11 +50,11 @@ describe("routeOf", () => {
 	});
 
 	it("reads a target at its full path, the last id its workspace, with its choice and its piece after `-`", () => {
-		assert.deepEqual(routeOf("/w/pi/coding/p3/deploy-fix/-/checklist?app=p4.coding.app"), {
+		assert.deepEqual(routeOf("/w/pi/coding/p3/deploy-fix/-/checklist?app=pi.coding.app"), {
 			kind: "target",
 			path: ["pi", "coding", "p3", "deploy-fix"],
 			target: { kind: "workspace", workspace: "deploy-fix" },
-			face: { kind: "app", app: "p4.coding.app" },
+			face: { kind: "app", app: "pi.coding.app" },
 			piece: ["checklist"],
 			stray: false,
 		});
@@ -66,7 +66,7 @@ describe("routeOf", () => {
 			piece: [],
 			stray: false,
 		});
-		assert.deepEqual((routeOf("/w/pi/f?pick=p4.coding.app") as Extract<Route, { kind: "target" }>).face, {
+		assert.deepEqual((routeOf("/w/pi/f?pick=pi.coding.app") as Extract<Route, { kind: "target" }>).face, {
 			kind: "none",
 		});
 		assert.deepEqual((routeOf("/w/pi/f") as Extract<Route, { kind: "target" }>).face, { kind: "none" });
@@ -141,13 +141,13 @@ describe("routeOf", () => {
 		for (const path of [
 			"/",
 			"/?app=acme.board.app",
-			"/-/w.coding~v.p4.notes.notes?app=acme.board.app",
+			"/-/w.coding~v.pi.notes.notes?app=acme.board.app",
 			"/me",
 			"/w/pi?app=acme.board.app",
-			"/w/pi/coding/p3/deploy-fix?app=p4.coding.app",
-			"/w/pi/coding/p3/deploy-fix/-/checklist/item-4?app=p4.coding.app",
+			"/w/pi/coding/p3/deploy-fix?app=pi.coding.app",
+			"/w/pi/coding/p3/deploy-fix/-/checklist/item-4?app=pi.coding.app",
 			"/w/pi/f/settings",
-			"/w/pi/f/t/n?view=p4.notes.notes",
+			"/w/pi/f/t/n?view=pi.notes.notes",
 			"/w/pi/f/t/n/settings",
 			"/w/pi/f/p/leo?view=test.person",
 			"/w/pi/a%2Fb/x%20y?view=test.app",
@@ -167,7 +167,7 @@ describe("routeOf", () => {
 describe("the base's segments", () => {
 	it("reserves t, p, g, settings and -, and takes view and app ids of a plugin name's characters", () => {
 		assert.deepEqual([...RESERVED_SEGMENTS].sort(), ["-", "g", "p", "settings", "t"]);
-		assert.ok(VIEW_ID.test("p4.coding.app") && VIEW_ID.test("acme.polls.results"));
+		assert.ok(VIEW_ID.test("pi.coding.app") && VIEW_ID.test("acme.polls.results"));
 		assert.ok(!VIEW_ID.test("Coding") && !VIEW_ID.test("a~b") && !VIEW_ID.test("a:b") && !VIEW_ID.test(""));
 		assert.ok(!VIEW_ID.test("@acme/polls.results") && !VIEW_ID.test("a/b"), "a view id holds no `@` or `/`");
 		assert.ok(VIEW_ID.test("a".repeat(256)) && !VIEW_ID.test("a".repeat(257)));

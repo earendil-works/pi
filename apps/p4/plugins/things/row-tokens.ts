@@ -31,7 +31,7 @@ import { type ComponentToken, plugin } from "@earendil-works/p4/v1/web";
 import type { ComponentType, ReactNode } from "react";
 
 /** The things plugin's names on the page: its row tokens. */
-const thingsWeb = plugin("p4.things");
+const thingsWeb = plugin("pi.things");
 
 /** Test and probe hooks a row carries. */
 export type RowData = Readonly<Record<`data-${string}`, string | undefined>>;

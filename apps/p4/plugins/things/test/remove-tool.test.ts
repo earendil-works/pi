@@ -110,14 +110,14 @@ describe("remove from a script", () => {
 		await store.setRole({ workspace: team, party: agents(), role: "editor", source: by(), by: by() }, context);
 		const persons = await notebook(h.workspace, "Person's");
 		const made = await script(`
-			const { notebook } = await tools.p4__notes__notes__make({ name: "Agent's" });
-			const { workspace } = await tools.p4__things__plain__make({ workspace: "${team}", name: "Scratch" });
+			const { notebook } = await tools.pi__notes__notes__make({ name: "Agent's" });
+			const { workspace } = await tools.pi__things__plain__make({ workspace: "${team}", name: "Scratch" });
 			return { notebook, workspace };
 		`);
 		const answers = await script(`
-			const own = await tools.p4__things__workspace__remove({ thing: "${made.notebook}" });
-			const persons = await tools.p4__things__workspace__remove({ thing: "${persons}", workspace: "${h.workspace}" });
-			const place = await tools.p4__things__workspace__remove({ workspace: "${made.workspace}" });
+			const own = await tools.pi__things__workspace__remove({ thing: "${made.notebook}" });
+			const persons = await tools.pi__things__workspace__remove({ thing: "${persons}", workspace: "${h.workspace}" });
+			const place = await tools.pi__things__workspace__remove({ workspace: "${made.workspace}" });
 			return { own, persons, place };
 		`);
 		const removed = { removed: true };
@@ -156,7 +156,7 @@ describe("remove from a script", () => {
 		const above = await notebook(pi, "From above");
 		const why = await script(`
 			const why = (call) => call.then(() => "removed", (e) => e.message);
-			const remove = tools.p4__things__workspace__remove;
+			const remove = tools.pi__things__workspace__remove;
 			return {
 				session: await why(remove({ workspace: "${h.workspace}" })),
 				pi: await why(remove({ workspace: "${pi}" })),
@@ -183,7 +183,7 @@ describe("remove from a script", () => {
 		assert.equal(why.thingAbove, String(why.thingAway).replace(elsewhere, above));
 		assert.equal(
 			why.placeAway,
-			`${unseen} is no place you have a role in (p4__things__workspace__workspaces lists them)`,
+			`${unseen} is no place you have a role in (pi__things__workspace__workspaces lists them)`,
 		);
 		assert.equal(why.placeGone, String(why.placeAway).replace(unseen, "w_nothing"));
 		assert.match(String(why.nothing), /give `thing`/);

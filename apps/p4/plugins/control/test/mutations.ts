@@ -1,4 +1,4 @@
-// The mutation check (testing.md rule 12; `test/mutate.ts`) for the control plugin's rules on `p4.control.plugins`.
+// The mutation check (testing.md rule 12; `test/mutate.ts`) for the control plugin's rules on `pi.control.plugins`.
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/control/test/mutations.ts [--rule=<rule>...]
 

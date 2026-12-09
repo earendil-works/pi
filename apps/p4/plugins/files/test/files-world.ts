@@ -31,7 +31,7 @@ import { recordHistory } from "../../things/test/test-app-page.ts";
  * The Files pane's part (`FilesPane.part`, `contract.web.ts`), spelled out: that module reaches `/v1/web`, which Node
  * can't load outside a page (its components are `.tsx`).
  */
-export const PANE = "p4.files.pane";
+export const PANE = "pi.files.pane";
 
 /** Writes a finished tool call into a session's conversation. */
 const ANSWER = "test/plugins/transcript-answer";

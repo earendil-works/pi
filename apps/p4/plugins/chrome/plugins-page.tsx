@@ -1,5 +1,5 @@
 // The owner's Plugins page (`PluginsPage`'s component, target §21, "Plugins"): the plugins of the owner's
-// `p4.control.plugins` as one list on the thing Settings frame, opened by the Plugins chip and Pi's "This Pi → Plugins"
+// `pi.control.plugins` as one list on the thing Settings frame, opened by the Plugins chip and Pi's "This Pi → Plugins"
 // (the coding app hosts it under its own header).
 // - The head: its icon, "Plugins", one status line (titled by its host: the status line alone): the failed plugins' count, else Restart needed and why (the base
 //   files changed), else the changes an Apply would take, else all running.
@@ -8,7 +8,7 @@
 //   server (`p4 start`; `supervised`), a Restart button asking first in the one confirm (`ConfirmSheet`): the server
 //   answers, restarts, and the page comes back on the new base (Chord reloads a page whose base changed; else the link
 //   reconnects and the banner goes). A foreground server (`p4 server`) only stops on a restart: no button.
-// - One row per plugin: its icon and title (its `pluginTitle`, the built-ins' named `p4.<folder>`; one without a title
+// - One row per plugin: its icon and title (its `pluginTitle`, the built-ins' named `pi.<folder>`; one without a title
 //   its folder's name in words), and at the end its state only when it isn't simply running ("failed", "changed",
 //   "to install"), then ›. Failed and changed first, then by title. A press opens its sheet: its state, its facets,
 //   its folder (its root's path and its own), and what fails of it on each host that runs it (Chord's lines,

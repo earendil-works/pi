@@ -1,6 +1,6 @@
 // The home app (`home-app.tsx` with the sessions plugin's `FirstLogin`, `about-radius.tsx`) in a browser, on a fresh Pi
 // with every built-in plugin and the test model provider's kind: `/` draws it (the install's default, written in place
-// as `?app=p4.home.app`) with the Coding tile (a global app's, opening it at home with its rail at Pi) and, for the
+// as `?app=pi.home.app`) with the Coding tile (a global app's, opening it at home with its rail at Pi) and, for the
 // owner, the first-login card, gone live once a model provider reaches Pi and back once the last goes, reading Pi's
 // providers list and never a provider's models; the Coding tile opens the coding app picked (`?app=`) and Back returns
 // home; Sign in opens the add dialog over the model provider kinds at Pi; at home the switcher marks home's app as the
@@ -61,7 +61,7 @@ async function freshPi(
 }
 
 /** The selector of the coding app's tile, opening it at home (its rail at Pi). */
-const CODING_TILE = `[data-app-tile="p4.coding.app"]`;
+const CODING_TILE = `[data-app-tile="pi.coding.app"]`;
 
 /** Whether `selector` matches, as a page script. */
 function present(selector: string): string {
@@ -78,9 +78,9 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				const { browser } = page;
 				await page.open("/");
 				await browser.wait(present(CODING_TILE));
-				assert.equal(await browser.evaluate("location.pathname + location.search"), "/?app=p4.home.app");
+				assert.equal(await browser.evaluate("location.pathname + location.search"), "/?app=pi.home.app");
 				// Home has no tile of its own.
-				assert.equal(await browser.evaluate(present(`[data-app-tile="p4.home.app"]`)), false);
+				assert.equal(await browser.evaluate(present(`[data-app-tile="pi.home.app"]`)), false);
 				await browser.wait(present(`[data-sessions-first-login="owner"] [data-sessions-sign-in]`));
 				assert.equal(await browser.evaluate(present("[data-home-about-radius]")), true);
 				await browser.screenshot(join(SHOTS, `home-owner-${form}.png`));
@@ -89,15 +89,15 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				// The tile opens the coding app at home, its rail rooted at Pi.
 				assert.equal(
 					await browser.evaluate(`document.querySelector('${CODING_TILE}')?.getAttribute("href")`),
-					"/?app=p4.coding.app",
+					"/?app=pi.coding.app",
 				);
 				await browser.click(CODING_TILE);
 				// Its rail rooted at Pi (on a phone behind ☰: the app's start screen there).
 				await browser.wait(present(viewport.phone ? "[data-coding-start]" : `[data-coding-rail='${pi}']`));
-				assert.equal(await browser.evaluate("location.search"), "?app=p4.coding.app");
+				assert.equal(await browser.evaluate("location.search"), "?app=pi.coding.app");
 				// The tile was a push: Back is home again.
 				await browser.back();
-				await browser.wait(`${present(CODING_TILE)} && location.search === "?app=p4.home.app"`);
+				await browser.wait(`${present(CODING_TILE)} && location.search === "?app=pi.home.app"`);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {
@@ -114,8 +114,8 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(present("[data-sessions-sign-in]"));
 				await browser.click("[data-sessions-sign-in]");
 				const dialog = `[data-things-add-thing="${pi}"][data-things-held]`;
-				await browser.wait(present(`${dialog} [data-things-make="p4.test-model-provider.faux"]`));
-				assert.equal(await browser.evaluate(present(`${dialog} [data-things-make="p4.notes.notes"]`)), false);
+				await browser.wait(present(`${dialog} [data-things-make="pi.test-model-provider.faux"]`));
+				assert.equal(await browser.evaluate(present(`${dialog} [data-things-make="pi.notes.notes"]`)), false);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {
@@ -143,7 +143,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				}, context);
 				await browser.wait(present("[data-sessions-sign-in]"));
 				const catalogs = (await sentHolds(page)).filter(
-					({ contract }) => contract === "p4.providers.model-provider-models",
+					({ contract }) => contract === "pi.providers.model-provider-models",
 				);
 				assert.deepEqual(catalogs, []);
 				assert.deepEqual(browser.errors, []);
@@ -162,12 +162,12 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await page.open("/");
 				await browser.wait(present(CODING_TILE));
 				await browser.click("[data-switcher]");
-				await browser.wait(present(`[data-switcher-app="p4.coding.app"]`));
+				await browser.wait(present(`[data-switcher-app="pi.coding.app"]`));
 				assert.equal(
 					await browser.evaluate(
 						`document.querySelector('[data-switcher-popup] [aria-current="page"]')?.dataset.switcherApp ?? null`,
 					),
-					"p4.home.app",
+					"pi.home.app",
 				);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);

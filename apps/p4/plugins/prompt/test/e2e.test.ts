@@ -100,7 +100,7 @@ const DEVICE_HELD = {
 } as unknown as HeldThing;
 
 /** The machine part's slot: where the sessions plugin's holding lists the machines for the environments plugin's part. */
-const MACHINES_SLOT = interfaceSlot(MachineV1.name, "p4.environments");
+const MACHINES_SLOT = interfaceSlot(MachineV1.name, "pi.environments");
 
 let world: HarnessWorld | undefined;
 /** The AGENTS.md files case's folder: the machine's home and the working folder are in it. */
@@ -137,7 +137,7 @@ describe("instructions in the harness", () => {
 		const project: Value = { text: { value: "Use pnpm." } };
 		world = await harnessWorld(context, {
 			settings: SETTINGS,
-			facets: [{ name: "p4.prompt", facet: promptWorker }],
+			facets: [{ name: "pi.prompt", facet: promptWorker }],
 		});
 		world.hold(
 			holdingOf({
@@ -196,8 +196,8 @@ describe("AGENTS.md files in the harness", () => {
 		world = await harnessWorld(context, {
 			settings: { ...SETTINGS, location: { machine: DEVICE, folder: ids.folder(work) } },
 			facets: [
-				{ name: "p4.environments", facet: environmentsWorker },
-				{ name: "p4.prompt", facet: promptWorker },
+				{ name: "pi.environments", facet: environmentsWorker },
+				{ name: "pi.prompt", facet: promptWorker },
 			],
 		});
 		const holding = (agentsFiles: readonly HeldThing[]) =>
@@ -278,8 +278,8 @@ describe("AGENTS.md files in the harness", () => {
 		world = await harnessWorld(context, {
 			settings: at(work),
 			facets: [
-				{ name: "p4.environments", facet: environmentsWorker },
-				{ name: "p4.prompt", facet: promptWorker },
+				{ name: "pi.environments", facet: environmentsWorker },
+				{ name: "pi.prompt", facet: promptWorker },
 			],
 		});
 		world.hold(

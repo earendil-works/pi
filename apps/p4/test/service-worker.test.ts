@@ -89,10 +89,10 @@ describe("app pages", () => {
 		// route.test.ts's addresses, and the edges of the grammar. The worker reads the path only (the query is the
 		// page's); inside a workspace's path (`/w/<id>/…`) the page resolves the rest and draws "Not available" itself.
 		const paths = [
-			...["/", "/?app=p4.admin.app", "/-", "/-/plugins", "/-/w.coding~v.notes.notes/n1?app=p4.admin.app"],
+			...["/", "/?app=pi.admin.app", "/-", "/-/plugins", "/-/w.coding~v.notes.notes/n1?app=pi.admin.app"],
 			...["/me", "/me/", "/me//", "/me/x", "/mex", "/x", "/w", "/w/", "/w//", "/what", "/-x"],
 			...["/w/pi", "/w/pi/f?view=v", "/w/pi/f/settings", "/w/pi/f/p/leo", "/w/pi/f/g/kids/settings", "/w/pi/t"],
-			...["/w/pi/t/openai?view=logins.login", "/w/pi/coding/p3/deploy-fix/-/checklist?app=p4.coding.app"],
+			...["/w/pi/t/openai?view=logins.login", "/w/pi/coding/p3/deploy-fix/-/checklist?app=pi.coding.app"],
 			...["/w/t/x", "/w/pi/settings/x", "/w/%E0%A4%A", "/_p4/sign-in/owner/", "/x/acme.polls/export", "/sw.js"],
 		];
 		for (const path of paths) {

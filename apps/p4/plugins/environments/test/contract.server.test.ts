@@ -91,7 +91,7 @@ describe("the registries' versions", () => {
 
 	// Astra, round 1: a connector built against version 1 was composed as one whose host has a home.
 	it("leaves a connector of version 1 (its host without `home`) out of `MachineHosts`, reported", async (t) => {
-		const OldHosts = plugin("p4.environments").registry<
+		const OldHosts = plugin("pi.environments").registry<
 			{ kind: string; connect(): Promise<{ host: HostV1; close(): void }> },
 			unknown
 		>("hosts", { version: 1 });
@@ -106,7 +106,7 @@ describe("the registries' versions", () => {
 			}),
 		);
 		const { host, errors } = await hostWith(t, [
-			{ name: "p4.environments", facet: defineFacet(serveHosts) },
+			{ name: "pi.environments", facet: defineFacet(serveHosts) },
 			{ name: "test.old-box", facet: old },
 		]);
 		assert.equal((await host.registry(MachineHosts, context)).value.get(kind), undefined, "no version 1 connector");
@@ -115,11 +115,11 @@ describe("the registries' versions", () => {
 
 	// Astra, round 1: a reader of version 2 bound to a keeper of version 1 and read no home.
 	it("keeps a reader of `MachineConnections` waiting on a keeper of version 1, never bound", async (t) => {
-		const OldConnections = plugin("p4.environments").registry<unknown, unknown>("connections", { version: 1 });
+		const OldConnections = plugin("pi.environments").registry<unknown, unknown>("connections", { version: 1 });
 		const Probe = plugin("test.keeper-reader").local("probe", { version: 1, params: {}, members: {} });
 		const { host } = await hostWith(t, [
 			{
-				name: "p4.environments",
+				name: "pi.environments",
 				facet: defineFacet((facet) =>
 					facet.serve(OldConnections, {
 						compose: () => ({ status: () => "ready", reach: async () => undefined }),

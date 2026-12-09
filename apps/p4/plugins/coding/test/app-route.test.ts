@@ -20,23 +20,23 @@ describe("the coding app's route", () => {
 
 	it("refuses anything after `~settings`", () => {
 		for (const segments of [
-			["~settings", "p4.tools.tools"],
+			["~settings", "pi.tools.tools"],
 			["~settings", ""],
 		])
 			assert.equal(codingRoute.parse(segments), undefined, segments.join("/"));
 	});
 
 	it("parses a side entry with its own piece after it; `~side` alone is malformed; formats it back", () => {
-		assert.deepEqual(codingRoute.parse(["~side", "p4.files.pane", "m1", "src", "app.ts"]), {
-			value: { kind: "side", part: "p4.files.pane" },
+		assert.deepEqual(codingRoute.parse(["~side", "pi.files.pane", "m1", "src", "app.ts"]), {
+			value: { kind: "side", part: "pi.files.pane" },
 			inner: ["m1", "src", "app.ts"],
 		});
-		assert.deepEqual(codingRoute.parse(["~side", "p4.files.pane"]), {
-			value: { kind: "side", part: "p4.files.pane" },
+		assert.deepEqual(codingRoute.parse(["~side", "pi.files.pane"]), {
+			value: { kind: "side", part: "pi.files.pane" },
 			inner: [],
 		});
 		assert.equal(codingRoute.parse(["~side"]), undefined);
-		assert.deepEqual(codingRoute.format({ kind: "side", part: "p4.files.pane" }), ["~side", "p4.files.pane"]);
+		assert.deepEqual(codingRoute.format({ kind: "side", part: "pi.files.pane" }), ["~side", "pi.files.pane"]);
 	});
 
 	it("parses a thing with its view's piece after it; `~thing` alone is malformed; formats it back", () => {

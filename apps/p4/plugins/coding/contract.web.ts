@@ -47,7 +47,7 @@ export type RailRow =
  * section holds through `useHeld` stays held while the drawer is closed and reopens with nothing sent.
  */
 export type CodingRailSection = {
-	/** Its id: `<plugin>.<name>` (`p4.coding.active`, `p4.coding.places`, `acme.pins.pinned`). */
+	/** Its id: `<plugin>.<name>` (`pi.coding.active`, `pi.coding.places`, `acme.pins.pinned`). */
 	readonly id: string;
 	/** Its heading; none: no heading. */
 	readonly title?: MessageData;
@@ -103,7 +103,7 @@ export const CodingRailActions = codingPlugin.registry<readonly RailAction[], re
 });
 
 /** The coding app's web maker: its component tokens. */
-const codingWeb = plugin("p4.coding");
+const codingWeb = plugin("pi.coding");
 
 /** The rail: the sections its model gives, the switches, "+ New" at its root; desktop sidebar or phone drawer. */
 export const RailView = codingWeb.component<{ readonly model: RailModel }>("rail-view");

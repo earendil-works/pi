@@ -138,7 +138,7 @@ describe("the machine rule", () => {
 			text: "hello",
 			size: 5,
 		});
-		assert.match((await files.download({ path: join(dir, "a.txt") }, context)).url, /^\/x\/p4\.files\/download\//);
+		assert.match((await files.download({ path: join(dir, "a.txt") }, context)).url, /^\/x\/pi\.files\/download\//);
 		// The machine's home as its host gives it: the server's `home` (a folder in the test's own root).
 		assert.equal(await files.home({}, context), await realpath(server.home), "the home is the server's home");
 	});
@@ -421,7 +421,7 @@ describe("the download route", () => {
 
 	it("answers 400 for a malformed address and 404 for a missing file", async () => {
 		const auth = { authorization: `Bearer ${server.token(await someone())}` };
-		assert.equal((await get(`/x/p4.files/download/${pi}/${"m".repeat(201)}/a.txt`, auth)).status, 400);
+		assert.equal((await get(`/x/pi.files/download/${pi}/${"m".repeat(201)}/a.txt`, auth)).status, 400);
 		assert.equal((await get(route(join(dir, "missing")), auth)).status, 404);
 	});
 });

@@ -43,7 +43,7 @@ function missing(module: object, surface: object): string[] {
 
 describe("the entry points", () => {
 	it("`/v1`: Chord's plugin surface less its definers of names, and p4's own names", () => {
-		// A plugin names what it declares through `plugin()` (target §2, "Names"); the base declares its `p4.` names with
+		// A plugin names what it declares through `plugin()` (target §2, "Names"); the base declares its `pi.` names with
 		// Chord's definers directly.
 		assert.deepEqual(missing(v1, chord), [
 			"defineColumns",

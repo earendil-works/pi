@@ -1,4 +1,4 @@
-// The Plugins page's Restart (`plugins-page.tsx`, `p4.control.plugins`' `restart()`) end to end: a copy of p4
+// The Plugins page's Restart (`plugins-page.tsx`, `pi.control.plugins`' `restart()`) end to end: a copy of p4
 // (`test/copied.ts`) whose base files a case edits, its owner signed in in a browser through the owner link, the coding
 // app's Plugins page open. Under `p4 server` (no supervisor: a restart would only stop it) an edited base file is named
 // in the "Restart needed" row before any apply, and no Restart is offered. Under `p4 start` (its supervisor) the row
@@ -38,7 +38,7 @@ const DESKTOP: Viewport = { width: 1300, height: 900, phone: false };
 const SHOTS = process.env.P4_SHOTS ?? "/tmp/p4-shots";
 
 /** The Plugins page, in the coding app at home. */
-const PLUGINS_PAGE = "/-/~plugins?app=p4.coding.app";
+const PLUGINS_PAGE = "/-/~plugins?app=pi.coding.app";
 
 /** The page's base file a case edits: an edit is "restart needed", and a restart reloads open pages. */
 const PAGE_BASE = "src/web/page.tsx";

@@ -86,8 +86,8 @@ const MAKE_KINDS: MakeKinds = [
 	{ name: Login.name, make: make("editor", "editor", "people"), agents: true },
 	{ name: Tools.name, agents: true },
 	{ name: Seeded.name, make: make("editor"), agents: true },
-	{ name: "p4.things.pi", agents: true, workspace: { leaf: false } },
-	{ name: "p4.things.plain", make: make("editor"), agents: true, workspace: { leaf: false } },
+	{ name: "pi.things.pi", agents: true, workspace: { leaf: false } },
+	{ name: "pi.things.plain", make: make("editor"), agents: true, workspace: { leaf: false } },
 	{ name: TestLeaf.name, make: make("editor"), agents: true, workspace: { leaf: true } },
 	{ name: TestArea.name, make: make("editor"), agents: true, workspace: { leaf: false } },
 	{ name: TestSession.name, make: make("editor"), agents: true, workspace: { leaf: true } },
@@ -212,7 +212,7 @@ class Run {
 	async capCase(pi: WorkspaceId): Promise<void> {
 		const plugin: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 		const v = await this.store.makeWorkspace(
-			{ kind: ids.kind("p4.things.plain"), workspace: pi, name: "V", input: {}, by: plugin },
+			{ kind: ids.kind("pi.things.plain"), workspace: pi, name: "V", input: {}, by: plugin },
 			context,
 		);
 		// A leaf with its agents an Editor there (a session made by the session kind shows nothing from above).
@@ -475,7 +475,7 @@ async function run(t: TestContext, seed: number, writes: number): Promise<void> 
 		}
 	}
 	// A fresh World (the store's next object, after a reload) answers the same, for every workspace and caller.
-	await w.reload("p4.things", context);
+	await w.reload("pi.things", context);
 	const all = readEverything(w.path);
 	for (const workspace of r.workspaces) {
 		for (const caller of [
@@ -682,7 +682,7 @@ describe("what a change asks", () => {
 		const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
 		const plain = (name: string) =>
-			store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: pi, name, input: {}, by: BY }, context);
+			store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: pi, name, input: {}, by: BY }, context);
 		const [team, club] = [await plain("Team"), await plain("Club")];
 		for (const at of [team, club])
 			await store.setRole(
@@ -701,7 +701,7 @@ describe("what a change asks", () => {
 		const { store, pi, ada, team, club, plan, log } = await teamAndClub(w);
 		// Plan comes down to Shop below Team, where Ada is too.
 		const shop = await store.makeWorkspace(
-			{ kind: ids.kind("p4.things.plain"), workspace: team, name: "Shop", input: {}, by: BY },
+			{ kind: ids.kind("pi.things.plain"), workspace: team, name: "Shop", input: {}, by: BY },
 			context,
 		);
 		const views = await Promise.all(
@@ -1125,7 +1125,7 @@ async function counted(t: TestContext) {
 	const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	const by: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 	const plain = (parent: WorkspaceId, name: string) =>
-		store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by }, context);
+		store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by }, context);
 	const board = (workspace: WorkspaceId, name: string) =>
 		store.make({ kind: Board.name, workspace, name, input: {}, by }, context);
 	return { w, store, engine, pi, by, plain, board };

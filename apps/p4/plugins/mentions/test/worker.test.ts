@@ -151,10 +151,10 @@ const TYPES = {
 };
 
 /** The sessions plugin's worker facet as far as this file needs it: `AgentConversation`. */
-const CONVERSATIONS = { name: "p4.sessions", facet: defineFacet((host) => serveAgentConversation(host)) };
+const CONVERSATIONS = { name: "pi.sessions", facet: defineFacet((host) => serveAgentConversation(host)) };
 
 /** The mentions plugin as a worker loads it. */
-const MENTIONS = { name: "p4.mentions", facet: mentionsWorker };
+const MENTIONS = { name: "pi.mentions", facet: mentionsWorker };
 
 let s: SessionsServer;
 let w: HarnessWorld;
@@ -222,11 +222,11 @@ async function send(
 const blocks = (entry: EntryRecord) =>
 	(entry.model![0]!.content as readonly { type: string; text?: string }[]).map((block) => block.text ?? block.type);
 
-/** What counter `name` (`p4.mentions.<name>`) counted on the worker. */
+/** What counter `name` (`pi.mentions.<name>`) counted on the worker. */
 const counted = (name: string): number =>
 	telemetry
 		.getMetrics()
-		.filter((metric) => metric.name === `p4.mentions.${name}`)
+		.filter((metric) => metric.name === `pi.mentions.${name}`)
 		.reduce((sum, metric) => sum + metric.value, 0);
 
 /** UTF-8 bytes of `text`. */
@@ -247,7 +247,7 @@ describe("a send's mentions", () => {
 			'<mention n="1" type="test__note" note="n1" label="Plan">',
 			"note n1",
 			"</mention>",
-			`<mention n="2" type="p4__mentions__party" person="${ann.person}" label="Ann"/>`,
+			`<mention n="2" type="pi__mentions__party" person="${ann.person}" label="Ann"/>`,
 		]);
 		assert.deepEqual(
 			inputMentions(input).map(({ type, label, at, end, blocks, outcome }) => [
@@ -260,7 +260,7 @@ describe("a send's mentions", () => {
 			]),
 			[
 				["test.note", "Plan", 0, 5, 3, "expanded"],
-				["p4.mentions.party", "Ann", 10, 14, 1, "expanded"],
+				["pi.mentions.party", "Ann", 10, 14, 1, "expanded"],
 			],
 			"each mention's place, block count and outcome",
 		);
@@ -452,7 +452,7 @@ describe("a send's mentions", () => {
 		const ann = await s.n.person("Ann");
 		const input = await send(ann, [mention(PartyMention, { kind: "agent", session }, "pi"), " look"]);
 		assert.deepEqual(blocks(input).slice(2), [
-			`<mention n="1" type="p4__mentions__party" session="${session}" label="pi">`,
+			`<mention n="1" type="pi__mentions__party" session="${session}" label="pi">`,
 			"You: this session's agent.",
 			"</mention>",
 		]);

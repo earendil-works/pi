@@ -212,7 +212,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1542: no plugin is named p4, the base's",
 		file: "src/api/v1/plugin.ts",
-		find: 'if (name === "p4") throw',
+		find: 'if (name === "pi") throw',
 		replace: 'if (name === "p4-base") throw',
 		tests: ["test/plugin.test.ts"],
 		fails: "no plugin is named p4",
@@ -482,8 +482,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1598: the server's runtime is version 2 (home replaced workRoot)",
 		file: "src/api/v1/server.ts",
-		find: '("p4.server-runtime", { version: 2 })',
-		replace: '("p4.server-runtime", { version: 1 })',
+		find: '("pi.server-runtime", { version: 2 })',
+		replace: '("pi.server-runtime", { version: 1 })',
 		tests: ["test/server-home.test.ts"],
 		fails: "the old reader waiting",
 	},

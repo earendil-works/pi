@@ -90,7 +90,7 @@ async function script(code: string): Promise<{ readonly isError: boolean; readon
 describe("open from a script", () => {
 	it("shows a thing in the session to the person who started the turn, its details naming them", async () => {
 		const plan = await notebook(h.workspace, "Plan");
-		const { isError, text } = await script(`return await tools.p4__things__workspace__open({ thing: "${plan}" });`);
+		const { isError, text } = await script(`return await tools.pi__things__workspace__open({ thing: "${plan}" });`);
 		assert.equal(isError, false, text);
 		assert.deepEqual(JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)), {
 			opened: true,
@@ -141,8 +141,8 @@ describe("open from a script", () => {
 		);
 		const hidden = await notebook(other, "Hidden");
 		const { isError, text } = await script(`
-			const elsewhere = await tools.p4__things__workspace__open({ thing: "${hidden}" }).catch((e) => e.message);
-			const gone = await tools.p4__things__workspace__open({ thing: "t_nothing" }).catch((e) => e.message);
+			const elsewhere = await tools.pi__things__workspace__open({ thing: "${hidden}" }).catch((e) => e.message);
+			const gone = await tools.pi__things__workspace__open({ thing: "t_nothing" }).catch((e) => e.message);
 			return { elsewhere, gone };
 		`);
 		assert.equal(isError, false, text);
@@ -184,7 +184,7 @@ describe("open from a script", () => {
 
 	it("has nobody to show it to in a turn another session's agent started", async () => {
 		const plan = await notebook(h.workspace, "Agenda");
-		scripted(`return await tools.p4__things__workspace__open({ thing: "${plan}" }).catch((e) => e.message);`);
+		scripted(`return await tools.pi__things__workspace__open({ thing: "${plan}" }).catch((e) => e.message);`);
 		const harness = await h.harness(context);
 		const author = { kind: "agent", session: "s-other" as SessionId, name: "Other" } as const;
 		const id = await harness.submit(undefined, { text: "go", requestId: randomUUID(), author }, context);

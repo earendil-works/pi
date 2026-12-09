@@ -49,7 +49,7 @@ for (const [form, viewport] of [
 				await w.store((store, ctx) =>
 					store.make(
 						{
-							kind: ids.kind("p4.sessions.defaults"),
+							kind: ids.kind("pi.sessions.defaults"),
 							name: "Team defaults",
 							workspace: w.team,
 							input: { defaults: { model: null, location: null, shared: true, opensWith: null } },

@@ -125,7 +125,7 @@ for (const { name, viewport } of LOOKS) {
 						ctx,
 					),
 				);
-				await w.page.open(pathTo([w.pi, crew], "/-/~settings?app=p4.coding.app"));
+				await w.page.open(pathTo([w.pi, crew], "/-/~settings?app=pi.coding.app"));
 				await browser.wait(
 					`[...document.querySelectorAll("[data-things-here] [data-things-row]")].some((row) => row.textContent.includes("Badge"))`,
 				);

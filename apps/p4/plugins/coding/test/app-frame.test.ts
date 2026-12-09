@@ -31,7 +31,7 @@ describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 		const w = await codingWorld(PHONE);
 		try {
 			const { browser } = w.page;
-			await w.page.open("/?app=p4.coding.app");
+			await w.page.open("/?app=pi.coding.app");
 			const field = "[data-coding-start-composer] [data-message]";
 			await browser.wait(`document.querySelector(${JSON.stringify(field)}) !== null`);
 			await browser.evaluate(`document.querySelector(${JSON.stringify(field)}).focus()`);

@@ -11,7 +11,7 @@ import { messages } from "./messages.ts";
 const label = (text: string) => messages.message("label", text);
 
 const flow: CredentialFlow = {
-	flow: "p4.providers.github-copilot" as never,
+	flow: "pi.providers.github-copilot" as never,
 	methods: [
 		{ method: "browser", label: label("Browser login") },
 		{ method: "device", label: label("Device code") },

@@ -2,7 +2,7 @@
 // the app tiles, the top bar's slot, the account's way in from an app's own phone bar, the person for an app placing
 // the account itself, the Plugins page), Pi's This Pi
 // → Plugins row (`PiSettings`), its texts, and the page's holds it brings: `Me`, Pi and the owner's
-// `p4.control.plugins` (the Plugins chip), held from the page's start for its life.
+// `pi.control.plugins` (the Plugins chip), held from the page's start for its life.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import {

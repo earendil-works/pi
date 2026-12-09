@@ -70,7 +70,7 @@ async function turnOwner(person: PersonId): Promise<void> {
 	stopped.push(w);
 	const file = new DatabaseSync(w.path);
 	try {
-		file.prepare(`UPDATE "p4.things.store:p4.things.persons" SET owner = 1 WHERE person = ?`).run(person);
+		file.prepare(`UPDATE "pi.things.store:pi.things.persons" SET owner = 1 WHERE person = ?`).run(person);
 	} finally {
 		file.close();
 	}
@@ -78,7 +78,7 @@ async function turnOwner(person: PersonId): Promise<void> {
 }
 
 const plain = (name: string, parent = pi) =>
-	store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 
 /** A person made by the test plugin; their principal. */
 async function person(name: string): Promise<Extract<P4Principal, { kind: "person" }>> {

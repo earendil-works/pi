@@ -3,7 +3,7 @@
 // manage dialog, the from label, the invite dialog, the move dialog and its notice, the sheet frame, the row and
 // confirm sheets, a person's details, the settings rows, the failure line, "Not available", the picker shell, the
 // titles and the title row, and the views' hosts `PageView` and `HostedView`), the views of persons and groups
-// (`p4.things.person`, `p4.things.group`: the person and group pages, target §10), and two page holds: the install's
+// (`pi.things.person`, `pi.things.group`: the person and group pages, target §10), and two page holds: the install's
 // default app (`DefaultApp`) held for the page's life, so home reads it without a fetch, and the page's view host bound
 // to what the page shows (`PageHostBinding`); and the cards of the agents' `open`, `rename` and `remove` tools.
 

@@ -109,10 +109,10 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 			const more = `[data-coding-item='${w.p3}'] [data-coding-more]`;
 			await browser.wait(`document.querySelector(${JSON.stringify(more)}) !== null`);
 			await browser.click(more);
-			await browser.wait(`document.querySelector('[data-coding-action="p4.coding.settings"]') !== null`);
+			await browser.wait(`document.querySelector('[data-coding-action="pi.coding.settings"]') !== null`);
 			await browser.evaluate(RECORD_NAVS);
-			await browser.click('[data-coding-action="p4.coding.settings"]');
-			await browser.wait(`${HERE} === ${JSON.stringify(pathTo([w.pi, w.p3], "/-/~settings?app=p4.coding.app"))}`);
+			await browser.click('[data-coding-action="pi.coding.settings"]');
+			await browser.wait(`${HERE} === ${JSON.stringify(pathTo([w.pi, w.p3], "/-/~settings?app=pi.coding.app"))}`);
 			assert.deepEqual(await browser.evaluate("window.navs"), ["push"], "Settings opens in one push");
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
@@ -135,7 +135,7 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`document.querySelector(${JSON.stringify(plus)}) !== null`);
 				await browser.click(plus);
 				// The add sheet at the project, Session first; a pick of it opens the start screen there (no make step).
-				await browser.click('[data-things-recommended] [data-things-make="p4.sessions.session"]');
+				await browser.click('[data-things-recommended] [data-things-make="pi.sessions.session"]');
 				await browser.wait(`document.querySelector("[data-coding-start-composer]") !== null`);
 				await browser.wait(`document.querySelector("[data-things-add-thing]") === null`);
 				assert.equal(await browser.text(`[data-coding-where]`), "p3");
@@ -352,7 +352,7 @@ describe("the rail over its fixtures", { skip: BROWSER_SKIP }, () => {
 				const more = `[data-coding-item='${RAIL.project}'] [data-coding-more]`;
 				await browser.wait(shows(more));
 				await browser.click(more);
-				const settings = "[data-coding-action='p4.coding.settings']";
+				const settings = "[data-coding-action='pi.coding.settings']";
 				await browser.wait(shows(settings));
 				await browser.click(settings);
 				await browser.wait("window.calls.some((call) => call.act === 'navigate')");
@@ -360,7 +360,7 @@ describe("the rail over its fixtures", { skip: BROWSER_SKIP }, () => {
 				assert.equal(calls[0]?.act, "openMenu", "the menu asks the model it is given for what it needs");
 				assert.deepEqual(
 					calls.filter((call) => call.act === "navigate"),
-					[{ act: "navigate", arg: `/w/${RAIL.pi}/${RAIL.project}/-/~settings?app=p4.coding.app` }],
+					[{ act: "navigate", arg: `/w/${RAIL.pi}/${RAIL.project}/-/~settings?app=pi.coding.app` }],
 				);
 				assert.deepEqual(browser.errors, []);
 			} finally {
@@ -381,8 +381,8 @@ describe("the rail's row menu", { skip: BROWSER_SKIP }, () => {
 			await browser.evaluate(
 				`document.querySelector(${JSON.stringify(line)}).closest("[data-coding-item]").querySelector("[data-coding-more]").click()`,
 			);
-			await browser.wait(shows("[data-coding-menu] [data-coding-action='p4.coding.rename']"));
-			await browser.click("[data-coding-menu] [data-coding-action='p4.coding.rename']");
+			await browser.wait(shows("[data-coding-menu] [data-coding-action='pi.coding.rename']"));
+			await browser.click("[data-coding-menu] [data-coding-action='pi.coding.rename']");
 			// A rename-only sheet: the name a focused field, Enter saves, no Save.
 			await browser.wait(shows("[data-coding-rename] [data-things-row-rename]"));
 			await browser.wait(`document.activeElement?.hasAttribute("data-things-row-rename") === true`);
@@ -401,8 +401,8 @@ describe("the rail's row menu", { skip: BROWSER_SKIP }, () => {
 				const { x, y } = node.getBoundingClientRect();
 				node.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x + 4, clientY: y + 4, button: 2 }));
 			})()`);
-			await browser.wait(shows("[data-coding-context-menu] [data-coding-action='p4.coding.archive']"));
-			await browser.click("[data-coding-context-menu] [data-coding-action='p4.coding.archive']");
+			await browser.wait(shows("[data-coding-context-menu] [data-coding-action='pi.coding.archive']"));
+			await browser.click("[data-coding-context-menu] [data-coding-action='pi.coding.archive']");
 			await browser.wait(none(line));
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
@@ -425,7 +425,7 @@ describe("the rail's row menu", { skip: BROWSER_SKIP }, () => {
 			await browser.evaluate(
 				`document.querySelector(${JSON.stringify(line)}).closest("[data-coding-item]").querySelector("[data-coding-more]").click()`,
 			);
-			await browser.wait(shows("[data-coding-menu-sheet] [data-coding-action='p4.coding.rename']"));
+			await browser.wait(shows("[data-coding-menu-sheet] [data-coding-action='pi.coding.rename']"));
 			assert.equal(await browser.evaluate("location.href"), before);
 			await browser.back();
 			await browser.wait(none("[data-coding-menu-sheet]"));
@@ -484,7 +484,7 @@ describe("a place opening with another app in the rail", { skip: BROWSER_SKIP },
 			await browser.back();
 			await browser.wait(`${HERE} === ${JSON.stringify(start)}`);
 			await browser.click(`[data-coding-row='${below}'] ~ [data-coding-more]`);
-			await browser.click("[data-coding-action='p4.coding.open-in']");
+			await browser.click("[data-coding-action='pi.coding.open-in']");
 			await browser.wait(`${HERE} === ${JSON.stringify(pathTo([w.pi, w.p3, below], `?app=${board}`))}`);
 			await browser.back();
 			await browser.wait(`${HERE} === ${JSON.stringify(start)}`);
@@ -499,7 +499,7 @@ describe("a place opening with another app in the rail", { skip: BROWSER_SKIP },
 // Mario, 2026-12-08: a place opening with Home showed a bordered "Home" chip in place of its name (squeezed out on a
 // phone), and a tap on the chip, the row's one label, did nothing.
 describe("a place opening with Home in the rail", { skip: BROWSER_SKIP }, () => {
-	const home = ids.view("p4.home.app");
+	const home = ids.view("pi.home.app");
 	for (const viewport of [DESKTOP, PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
 		it(`shows its name with Home's mark after it, a tap on either opening Home there; ⋯ opens it in Coding (${form})`, async () => {
@@ -570,7 +570,7 @@ describe("a place opening with Home in the rail", { skip: BROWSER_SKIP }, () => 
 				// Its ⋯ "Open in Coding" shows it in the coding app once, one entry; Back returns.
 				await openRail();
 				await browser.click(`[data-coding-row='${today}'] ~ [data-coding-more]`);
-				await browser.click("[data-coding-action='p4.coding.open-in']");
+				await browser.click("[data-coding-action='pi.coding.open-in']");
 				await browser.wait(`${HERE} === ${JSON.stringify(pathTo([w.pi, today], `?app=${CodingApp}`))}`);
 				await browser.wait(shows("[data-coding-app]"));
 				assert.equal(await browser.evaluate(none("[data-home-app]")), true);
@@ -612,7 +612,7 @@ describe("a plugin's section in the rail", { skip: BROWSER_SKIP }, () => {
 				}
 				await browser.wait(shows(`${rail} [data-test-pinned] [data-coding-more]`));
 				await browser.click(`${rail} [data-test-pinned] [data-coding-more]`);
-				await browser.wait(shows("[data-coding-action='p4.coding.rename']"));
+				await browser.wait(shows("[data-coding-action='pi.coding.rename']"));
 				// Closed again: Escape on a desktop's menu; on a phone Back closes its sheet and the drawer (one entry for
 				// the stack of sheets).
 				if (viewport.phone) await browser.back();
@@ -659,13 +659,13 @@ describe("the rail's menus on rows the tree doesn't hold", { skip: BROWSER_SKIP 
 				const thing = "[data-test-deep-things='place'] [data-test-pin-from='here'] [data-coding-more]";
 				await browser.wait(shows(thing));
 				await browser.click(thing);
-				await browser.wait(shows("[data-coding-action='p4.coding.rename']"));
+				await browser.wait(shows("[data-coding-action='pi.coding.rename']"));
 				await browser.escape();
 				await browser.wait(none("[data-coding-action]"));
 				const session = `[data-test-deep-sessions] [data-coding-more]`;
 				await browser.wait(shows(session));
 				await browser.click(session);
-				await browser.wait(shows("[data-coding-action='p4.coding.rename']"));
+				await browser.wait(shows("[data-coding-action='pi.coding.rename']"));
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {
@@ -686,7 +686,7 @@ describe("the rail's menus on rows the tree doesn't hold", { skip: BROWSER_SKIP 
 				const more = `[data-coding-item='${w.loose}'] [data-coding-more]`;
 				await browser.wait(shows(more));
 				await browser.click(more);
-				await browser.click("[data-coding-action='p4.coding.rename']");
+				await browser.click("[data-coding-action='pi.coding.rename']");
 				// The name a field in place (a rename-only sheet on a desktop, the sheet's head on a phone): Enter saves.
 				await browser.wait(shows("[data-things-row-rename]"));
 				await browser.evaluate(
@@ -719,7 +719,7 @@ describe("the rail's menus on rows the tree doesn't hold", { skip: BROWSER_SKIP 
 				await browser.wait(shows(`[data-coding-row='${w.loose}'][href]`));
 				await browser.wait(`${href} != null`);
 				const shown = await browser.evaluate<string>(href);
-				assert.ok(shown.startsWith(pathTo([w.pi, w.loose], "/t/")) && shown.endsWith("?app=p4.coding.app"), shown);
+				assert.ok(shown.startsWith(pathTo([w.pi, w.loose], "/t/")) && shown.endsWith("?app=pi.coding.app"), shown);
 				assert.deepEqual(browser.errors, []);
 			} finally {
 				await w.close();
@@ -735,7 +735,7 @@ describe("the rail's menus on rows the tree doesn't hold", { skip: BROWSER_SKIP 
 			const tools = `[data-test-deep-things='place'] [data-test-pin-kind='${CodingToolsKind.name}'][data-test-pin-from='above']`;
 			await browser.wait(shows(`${tools} [data-coding-more]`));
 			await browser.click(`${tools} [data-coding-more]`);
-			await browser.wait(shows("[data-coding-menu] [data-coding-action='p4.coding.hide']"));
+			await browser.wait(shows("[data-coding-menu] [data-coding-action='pi.coding.hide']"));
 		} finally {
 			await w.close();
 		}

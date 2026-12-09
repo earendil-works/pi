@@ -17,7 +17,7 @@ describe("the project's own view", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			const [family, web] = await w.store(async (store, ctx) => {
 				const plain = await store.makeWorkspace(
-					{ kind: ids.kind("p4.things.plain"), workspace: w.pi, name: "Family", input: {}, by: BY },
+					{ kind: ids.kind("pi.things.plain"), workspace: w.pi, name: "Family", input: {}, by: BY },
 					ctx,
 				);
 				const project = await store.makeWorkspace(

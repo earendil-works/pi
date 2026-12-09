@@ -168,7 +168,7 @@ async function startProvidersServer(
 	};
 	const facets: PluginFacet<P4Principal>[] = [
 		{
-			name: "p4.server",
+			name: "pi.server",
 			facet: defineFacet((host) =>
 				host.serve(ServerRuntime, {
 					// Things reads the machine, Secrets the data directory, Providers the host after startup, and the
@@ -185,9 +185,9 @@ async function startProvidersServer(
 				}),
 			),
 		},
-		{ name: "p4.sessions", facet: sessionsLite },
-		{ name: "p4.providers", facet: providersFacet },
-		{ name: "p4.secrets", facet: secretsFacet },
+		{ name: "pi.sessions", facet: sessionsLite },
+		{ name: "pi.providers", facet: providersFacet },
+		{ name: "pi.secrets", facet: secretsFacet },
 		{ name: "providers-test", facet: testFacet(providers) },
 		...more,
 	];
@@ -294,7 +294,7 @@ async function startProvidersServer(
 export function storedProvider(w: Pick<World, "path">, provider: ProviderId) {
 	using db = new DatabaseSync(w.path, { readOnly: true });
 	return db
-		.prepare(`SELECT * FROM "p4.providers.model-providers:p4.providers.model-providers" WHERE provider = ?`)
+		.prepare(`SELECT * FROM "pi.providers.model-providers:pi.providers.model-providers" WHERE provider = ?`)
 		.get(provider);
 }
 

@@ -1,4 +1,4 @@
-// The agent thing's tables (data.md "The test every change needs"): `p4.sessions.agents` version 2 opens a store version
+// The agent thing's tables (data.md "The test every change needs"): `pi.sessions.agents` version 2 opens a store version
 // 1 wrote, and its rows read with no stand-in name (`standIn: ""`), so a session made before it is never renamed from
 // its first message.
 

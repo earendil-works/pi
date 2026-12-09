@@ -528,7 +528,7 @@ function menuOf(
 	const shown = openIn === undefined ? undefined : appOf(openIn.app, inputs);
 	if (openIn !== undefined && shown !== undefined)
 		base.push({
-			id: "p4.coding.open-in",
+			id: "pi.coding.open-in",
 			title: m("openIn", inputs.appTitle(shown.title)),
 			icon: shown.Icon,
 			danger: false,
@@ -537,7 +537,7 @@ function menuOf(
 		});
 	let remove: MenuItem | undefined;
 	const removeItem = (): MenuItem => ({
-		id: "p4.coding.remove",
+		id: "pi.coding.remove",
 		title: m("remove"),
 		icon: "remove",
 		danger: true,
@@ -545,7 +545,7 @@ function menuOf(
 		dialog: { kind: "remove", row, remove: (ctx) => act.remove(row, ctx) },
 	});
 	const renameItem = (): MenuItem => ({
-		id: "p4.coding.rename",
+		id: "pi.coding.rename",
 		title: m("rename"),
 		icon: "rename",
 		danger: false,
@@ -563,7 +563,7 @@ function menuOf(
 		if (row.workspaceKind !== SessionWorkspace.name) {
 			if (own.makes.length > 0)
 				base.push({
-					id: "p4.coding.new",
+					id: "pi.coding.new",
 					title: m("newThing"),
 					icon: "new",
 					danger: false,
@@ -571,7 +571,7 @@ function menuOf(
 					dialog: { kind: "new", workspace: row.workspace },
 				});
 			base.push({
-				id: "p4.coding.settings",
+				id: "pi.coding.settings",
 				title: m("settings"),
 				icon: "settings",
 				danger: false,
@@ -581,7 +581,7 @@ function menuOf(
 		}
 		if (own.may.rename) base.push(renameItem());
 		base.push({
-			id: "p4.coding.copy-link",
+			id: "pi.coding.copy-link",
 			title: m("copyLink"),
 			icon: "link",
 			danger: false,
@@ -590,7 +590,7 @@ function menuOf(
 		});
 		if (!isRoot && own.may.share)
 			base.push({
-				id: "p4.coding.share",
+				id: "pi.coding.share",
 				title: m("share"),
 				icon: "share",
 				danger: false,
@@ -599,7 +599,7 @@ function menuOf(
 			});
 		if (!isRoot && parent!.may!.move) {
 			base.push({
-				id: "p4.coding.move",
+				id: "pi.coding.move",
 				title: m("move"),
 				icon: "move",
 				danger: false,
@@ -613,7 +613,7 @@ function menuOf(
 				},
 			});
 			base.push({
-				id: "p4.coding.archive",
+				id: "pi.coding.archive",
 				title: m("archive"),
 				icon: "archive",
 				danger: false,
@@ -628,7 +628,7 @@ function menuOf(
 		const may = level.may;
 		const here = row.from === null;
 		base.push({
-			id: "p4.coding.settings",
+			id: "pi.coding.settings",
 			title: m("openSettings"),
 			icon: "settings",
 			danger: false,
@@ -647,7 +647,7 @@ function menuOf(
 		// A thing the reader isn't let in on is never moved (it would escape a None row by its destination).
 		if (here && may.move && !row.fixed && row.letIn)
 			base.push({
-				id: "p4.coding.move",
+				id: "pi.coding.move",
 				title: m("move"),
 				icon: "move",
 				danger: false,
@@ -657,7 +657,7 @@ function menuOf(
 		// Hide on any thing from above (one of an override kind hides its kind from above here), Show on a hidden one.
 		if (!here && may.hide)
 			base.push({
-				id: "p4.coding.hide",
+				id: "pi.coding.hide",
 				title: m(row.hidden ? "show" : "hide"),
 				icon: row.hidden ? "show" : "hide",
 				danger: false,
