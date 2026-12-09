@@ -50,7 +50,7 @@ export const messages = chromePlugin.messages({
 		stateFailedChanged: "failed · changed since",
 		stateChanged: "changed",
 		stateInstall: "to install",
-		running: "running",
+		stateRunning: "running",
 		pluginState: "State",
 		pluginFolder: "Folder",
 		pluginRuns: "Runs on",
