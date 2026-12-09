@@ -8,6 +8,29 @@
 	min-block-size: 100%;
 }
 
+/* The sheet's scrolling body keeps a field it scrolls to (a focus, a scroll to the nearest edge) above the foot
+ * standing over its bottom: Make's row on a desktop, the line over Make on a phone. */
+:has(> [data-things-add-thing] > .step) {
+	scroll-padding-block-end: calc(
+		2 *
+		var(--semantic-dimension-space-padding-small) +
+		var(--semantic-dimension-size-medium) +
+		var(--semantic-dimension-border-width-small)
+	);
+}
+
+:has(> [data-things-add-thing] > .step > .foot[data-narrow]) {
+	scroll-padding-block-end: calc(
+		2 *
+		var(--semantic-dimension-space-padding-small) +
+		var(--semantic-dimension-size-medium) +
+		var(--semantic-dimension-border-width-small) +
+		var(--semantic-dimension-space-gap-small) +
+		var(--semantic-typography-ui-secondary-line-height) *
+		var(--semantic-typography-ui-secondary-font-size)
+	);
+}
+
 .step {
 	display: flex;
 	flex: 1;

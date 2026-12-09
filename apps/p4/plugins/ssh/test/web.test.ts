@@ -86,9 +86,12 @@ describe("making an SSH host", { skip: BROWSER_SKIP === false ? SSHD_SKIP : BROW
 				await w.page.browser.click(`[data-ssh-method="pasted"]`);
 				await w.shows("[data-ssh-private-key]");
 				await w.page.browser.type("[data-ssh-private-key]", key);
-				// Above the step's foot (Make), which stays at the sheet's bottom: scrolled to the middle first.
-				await w.page.browser.evaluate(`document.querySelector("[data-ssh-test-run]").scrollIntoView({ block: "center" })`);
+				// Below the fold: the click scrolls it to the nearest edge, which the sheet's scroll padding keeps above the
+				// step's foot (Make) standing over the sheet's bottom.
 				await w.page.browser.click("[data-ssh-test-run]");
+				// Its run shown first (the button held until it started): the Trust of the run the fields started when they
+				// settled would trust keys for a test the panel then leaves.
+				await w.page.browser.wait(`document.querySelector("[data-ssh-test-run]")?.disabled === false`);
 				await w.shows(`[data-ssh-trust="new"]`);
 				assert.ok(await visible(w, `[data-ssh-trust="new"]`), "Trust is offered for the new key");
 				await w.page.browser.click(`[data-ssh-trust="new"]`);
