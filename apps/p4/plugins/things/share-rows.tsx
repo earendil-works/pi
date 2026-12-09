@@ -51,6 +51,7 @@ import { labelsOf, type RoleChoice, roleText, targetOf, write } from "./share.ts
 import { inheritedChoice, shareOrder } from "./share-order.ts";
 import { type ShareTicks, usePluginRoles, useShareTicks } from "./share-ticks.ts";
 import { WhyLine } from "./share-why.tsx";
+import { useWorkspaceIf } from "./thing-page.ts";
 
 /**
  * Thing `thing`'s Share at `workspace`, or the workspace's own without `thing`, as rows (see the file's head); a
@@ -269,9 +270,6 @@ function RoleLine({ row, roles }: { readonly row: ShareRow; readonly roles: Retu
 	const { t } = useMessages(page);
 	const text = useMessageText();
 	const from = useFromText(row.from);
-	// The place above a role comes from, by name ("keeps Pi").
-	const above = useWorkspace(row.from ?? undefined);
-	const _aboveName = useWatch(above.kind === "ready" ? above.ref.info : undefined)?.name ?? "";
 	const role = row.owner ? t("owner") : roleText(row, roles, t(RUNG_WORD[row.role]), text);
 	return <>{row.from === null ? role : `${role} · ${from}`}</>;
 }
@@ -308,7 +306,7 @@ function PartySheet({
 	const action = useAction();
 	const from = useFromText(row.from);
 	// The place above a role comes from, by name ("keeps Pi").
-	const above = useWorkspace(row.from ?? undefined);
+	const above = useWorkspaceIf(row.from);
 	const aboveName = useWatch(above.kind === "ready" ? above.ref.info : undefined)?.name ?? "";
 	const held = useWorkspace(workspace);
 	const placeName = useWatch(held.kind === "ready" ? held.ref.info : undefined)?.name ?? "";

@@ -68,7 +68,7 @@ import { AllGroupsRow, AllLinksRow, AllPeopleRow } from "./pi-overviews.tsx";
 import { ConfirmSheet } from "./row-sheet.tsx";
 import type { More } from "./row-tokens.ts";
 import { ShareRows } from "./share-rows.tsx";
-import { headingOf, InterfaceHeadings, WorkspacePages } from "./thing-page.ts";
+import { headingOf, InterfaceHeadings, useWorkspaceIf, WorkspacePages } from "./thing-page.ts";
 import { ThingRowSheet } from "./thing-row-sheet.tsx";
 import styles from "./thing-settings.module.css";
 import { PlaceName } from "./thing-title.tsx";
@@ -184,7 +184,7 @@ function Head({ workspace }: { readonly workspace: WorkspaceId }) {
 	const text = useMessageText();
 	const held = useWorkspace(workspace);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
-	const parent = useWorkspace(info?.parent ?? undefined);
+	const parent = useWorkspaceIf(info?.parent);
 	const parentName = useWatch(parent.kind === "ready" ? parent.ref.info : undefined)?.name;
 	const Icon = useKindIcon()(info?.kind ?? ("" as KindName));
 	const pages = useRegistry(WorkspacePages);
@@ -603,7 +603,7 @@ function Manage({ workspace }: { readonly workspace: WorkspaceId }) {
 	const held = useWorkspace(workspace);
 	const ref = held.kind === "ready" ? held.ref : undefined;
 	const info = useWatch(ref?.info);
-	const parentHeld = useWorkspace(info?.parent ?? undefined);
+	const parentHeld = useWorkspaceIf(info?.parent);
 	const parentRef = parentHeld.kind === "ready" ? parentHeld.ref : undefined;
 	const parentName = useWatch(parentRef?.info)?.name;
 	const rename = withTicks(ref, "rename");

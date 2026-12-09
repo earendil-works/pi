@@ -1,7 +1,7 @@
 // This Pi's All people (`pi-overviews.tsx`, target §10, §20 "This Pi") in a browser, at both widths, for an owner:
 // everyone in the Pi with their roles and sign-ins; a person's sheet with their roles by place, End sign-ins and
-// Remove from this Pi, each through its question; an owner's sheet without them; a link's Revoke naming who leaves the
-// Pi with it. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// Remove from this Pi, each through its question; an owner's sheet without them, their roles words that remove nothing;
+// a link's Revoke naming who leaves the Pi with it. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -85,6 +85,15 @@ for (const [form, viewport] of [
 				await press(w, `[data-things-all-person="${owner}"]`);
 				await w.shows(`[data-things-person-sheet="${owner}"]`);
 				assert.ok(await w.gone("[data-things-person-remove]"), "an owner is not removed");
+				// Nor any role of theirs: their rows are words, holding no place's Share (an owner reads Pi's).
+				const ownerRole = `[data-things-person-sheet="${owner}"] [data-things-person-role="${w.pi}/"]`;
+				await w.page.browser.settled(`[data-things-person-sheet="${owner}"]`);
+				await w.shows(ownerRole);
+				assert.equal(
+					await w.page.browser.evaluate(`document.querySelector('${ownerRole}').tagName`),
+					"DIV",
+					"an owner's roles remove nothing",
+				);
 				await w.page.browser.screenshot(`${SHOTS}/person-owner-${viewport.width}.png`);
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {

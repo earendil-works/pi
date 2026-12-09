@@ -31,7 +31,6 @@ import {
 	useAllPeople,
 	useMessages,
 	useViewHost,
-	useWorkspace,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";
@@ -42,6 +41,7 @@ import { GoneCloses, LinkRowView, LinkSheet } from "./link-rows.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { usePartyMark } from "./party-label.ts";
 import { PersonManageRows, useSignInsByPerson } from "./person-manage.tsx";
+import { useWorkspaceIf } from "./thing-page.ts";
 
 /** "All people ›": everyone in the Pi, in a sheet. */
 export function AllPeopleRow() {
@@ -308,7 +308,7 @@ function PlacedLinkSheet({
 }) {
 	// Kept once known: the row leaves the list when the link goes, the sheet then closes itself.
 	const [at] = useState(workspace);
-	const held = useWorkspace(at);
+	const held = useWorkspaceIf(at);
 	const share = withTicks(held.kind === "ready" ? held.ref : undefined, "share");
 	if (at === undefined) return null;
 	return <LinkSheet link={row?.link} onClose={onClose} share={share} workspace={at} />;

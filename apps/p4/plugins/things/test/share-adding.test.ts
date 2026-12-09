@@ -1,14 +1,15 @@
-// Adding people in Share (ERNDL-1503 step 3, review rounds 1 to 3: roles-1503 S2, Astra items 26 and 34), in a browser
-// at both widths: adding a session's agents outside their session (a thing's row: outside the thing's home, where the
-// World judges it) says the session goes Private, nothing for a session Private already, and Add waits, warning, while
-// the session's Private is unknown. A thing's Invite: `share-invite-target.test.ts`. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// Adding people in Share (`add-people.tsx`; ERNDL-1503 step 3, review rounds 1 to 3: roles-1503 S2, Astra items 26
+// and 34), in a browser at both widths: adding a session's agents outside their session (a thing's row: outside the
+// thing's home, where the World judges it) says the session goes Private, nothing for a session Private already, and
+// Add waits, warning, while the session's Private is unknown. A thing's Invite: `share-invite-target.test.ts`. Skipped
+// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { partyKey } from "../contract.ts";
 import { gatedFrames, gateFrames, pageWorld, releaseFrames } from "./page-world.ts";
-import { holder, press } from "./share-page.ts";
+import { holder, pick, press } from "./share-page.ts";
 
 for (const [form, viewport] of [
 	["desktop", DESKTOP],
@@ -23,7 +24,7 @@ for (const [form, viewport] of [
 				await holder(w);
 				await press(w, "[data-things-add-people]");
 				await w.page.browser.settled("[data-sheet-frame]");
-				await press(w, `[data-things-add-among="agents"]`);
+				await pick(w, "[data-things-add-among]", "agents");
 				await press(w, `[data-things-pick="${partyKey({ kind: "agent", session: ids.session(chat) })}"]`);
 				await w.page.browser.wait(
 					`document.querySelector("[data-things-add-agent-private]")?.textContent.startsWith("Chat becomes Private")`,
@@ -44,7 +45,7 @@ for (const [form, viewport] of [
 				await holder(w);
 				await press(w, "[data-things-add-people]");
 				await w.page.browser.settled("[data-sheet-frame]");
-				await press(w, `[data-things-add-among="agents"]`);
+				await pick(w, "[data-things-add-among]", "agents");
 				await press(w, `[data-things-pick="${partyKey({ kind: "agent", session: ids.session(chat) })}"]`);
 				// Add waits for the session's info; once it is offered, the sheet says nothing of Private.
 				await w.page.browser.wait(`!document.querySelector("[data-things-add-go]").disabled`);
@@ -71,12 +72,12 @@ for (const [form, viewport] of [
 				await holder(w);
 				await press(w, "[data-things-add-people]");
 				await w.page.browser.settled("[data-sheet-frame]");
-				await press(w, `[data-things-add-among="agents"]`);
-				const pick = `[data-things-pick="${partyKey({ kind: "agent", session: ids.session(chat) })}"]`;
-				await w.shows(pick);
+				await pick(w, "[data-things-add-among]", "agents");
+				const agents = `[data-things-pick="${partyKey({ kind: "agent", session: ids.session(chat) })}"]`;
+				await w.shows(agents);
 				// The session's hold held back: its info can't arrive.
 				await gateFrames(w.page, chat);
-				await press(w, pick);
+				await press(w, agents);
 				await gatedFrames(w.page);
 				await w.shows("[data-things-add-go]");
 				const sheet = () =>
@@ -103,7 +104,7 @@ for (const [form, viewport] of [
 				await holder(w);
 				await press(w, "[data-things-add-people]");
 				await w.page.browser.settled("[data-sheet-frame]");
-				await press(w, `[data-things-add-among="agents"]`);
+				await pick(w, "[data-things-add-among]", "agents");
 				await press(w, `[data-things-pick="${partyKey({ kind: "agent", session: ids.session(chat) })}"]`);
 				await w.shows("[data-things-add-agent-private]");
 				assert.deepEqual(w.page.browser.errors, []);

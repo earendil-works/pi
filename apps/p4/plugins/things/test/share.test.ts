@@ -1,8 +1,9 @@
-// Share (`share.tsx`, `share-why.tsx`, `add-people.tsx`, `private-switch.tsx`; target §11, §14, §18) in a browser on
-// the real store with the `ShareList` the World serves, at both widths: Why? for each kind of setter; Add people (a
-// person, a group, a session's agents); a role on one thing; Private's preview and switch; a refusal in words; a reader
-// without Share reads the list with no control. Every list is the live one: each step waits for the page to show what
-// the store then holds. The role menu: `share-menu.test.ts`; Back: `share-back.test.ts`. Skipped without
+// Share as rows (`share-rows.tsx`, `share-why.tsx`, `add-people.tsx`, `private-switch.tsx`; target §11, §14, §18) in
+// a browser on the real store with the `ShareList` the World serves, at both widths: the Why line of a party's sheet
+// for each kind of setter; Add people (a person, a group, a session's agents, the role picked); a role on one thing;
+// Private's question naming who stops coming in, then the switch written; a refusal in words; a reader without Share
+// reads every party's role and why with no control. Every list is the live one: each step waits for the page to show
+// what the store then holds. A party's Role pick: `share-menu.test.ts`; Back: `share-back.test.ts`. Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -11,7 +12,20 @@ import type { Party } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { partyKey } from "../contract.ts";
 import { pageWorld } from "./page-world.ts";
-import { choose, fits, person, press, reads, rowOf, rows, why } from "./share-page.ts";
+import {
+	choose,
+	fits,
+	holder,
+	openParty,
+	person,
+	pick,
+	press,
+	reads,
+	rowOf,
+	rows,
+	sheetOf,
+	why,
+} from "./share-page.ts";
 
 for (const [form, viewport] of [
 	["desktop", DESKTOP],
@@ -39,9 +53,7 @@ for (const [form, viewport] of [
 					),
 				);
 				await w.probe("share");
-				// The list, the Share holder's controls and the links drawn (each moves the rows as it comes).
-				await w.shows("[data-things-share-ready] [data-things-add-people]");
-				await w.shows("[data-things-share-ready] [data-things-links]");
+				await holder(w);
 				const kimKey = partyKey(person(kim));
 				// Kim's row: set by the test's plugin; then by Anna on this page.
 				assert.equal(await why(w, kimKey), "Editor, set here by the plugin test.maker");
@@ -51,9 +63,7 @@ for (const [form, viewport] of [
 				assert.equal(await why(w, partyKey(person(owner))), "Admin, set at Pi by the system, as the owner");
 				assert.equal(await why(w, partyKey(person(ben))), "Viewer, set here through an invite link from Anna");
 				await w.probe("share", { w: lab });
-				// The list, the Share holder's controls and the links drawn (each moves the rows as it comes).
-				await w.shows("[data-things-share-ready] [data-things-add-people]");
-				await w.shows("[data-things-share-ready] [data-things-links]");
+				await holder(w);
 				assert.equal(await why(w, kimKey), "Admin, set here by the system, as its maker");
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
@@ -68,17 +78,16 @@ for (const [form, viewport] of [
 				const crew = await w.group("Crew", w.pi);
 				const chat = await w.workspace("Chat", w.team, ids.kind("p4.sessions.session"));
 				await w.probe("share");
-				// The list, the Share holder's controls and the links drawn (each moves the rows as it comes).
-				await w.shows("[data-things-share-ready] [data-things-add-people]");
-				await w.shows("[data-things-share-ready] [data-things-links]");
+				await holder(w);
 				const add = async (among: "people" | "agents", key: string, rung: string) => {
 					await press(w, "[data-things-add-people]");
 					await w.page.browser.settled("[data-sheet-frame]");
-					await press(w, `[data-things-add-among="${among}"]`);
+					if (among === "agents") await pick(w, "[data-things-add-among]", "agents");
 					await press(w, `[data-things-pick="${key}"]`);
-					// The rung's row appears under the pick: the sheet grows, then settles.
-					await w.page.browser.settled("[data-things-add-picked]");
-					await press(w, `[data-things-add-role="${rung}"]`);
+					// ✓ on the one picked, Add no longer held.
+					await w.shows("[data-things-add-go]:not([disabled])");
+					await pick(w, "[data-things-add-role]", rung);
+					await w.shows(`[data-things-add-role="${rung}"]`);
 					await press(w, "[data-things-add-go]");
 					await w.page.browser.wait(`document.querySelector("[data-things-add-people-sheet]") === null`);
 				};
@@ -97,9 +106,7 @@ for (const [form, viewport] of [
 				const board = await w.thing("Board");
 				const leo = await w.person("Leo", w.pi);
 				await w.probe("share-thing", { t: board });
-				// The list, the Share holder's controls and the links drawn (each moves the rows as it comes).
-				await w.shows("[data-things-share-ready] [data-things-add-people]");
-				await w.shows("[data-things-share-ready] [data-things-links]");
+				await holder(w);
 				await add("people", partyKey(person(leo)), "admin");
 				await reads(w, partyKey(person(leo)), "Admin");
 				assert.equal(await rows(w, person(leo), { [board]: "board" }), "board admin, pi editor");
@@ -116,9 +123,7 @@ for (const [form, viewport] of [
 				const max = await w.person("Max", w.pi);
 				await w.role(person(max), "admin", { workspace: w.pi });
 				await w.probe("share");
-				// The list, the Share holder's controls and the links drawn (each moves the rows as it comes).
-				await w.shows("[data-things-share-ready] [data-things-add-people]");
-				await w.shows("[data-things-share-ready] [data-things-links]");
+				await holder(w);
 				await press(w, "[data-things-private]");
 				await w.shows("[data-things-private-confirm]");
 				assert.ok(await fits(w), "the confirm over Share fits the viewport");
@@ -127,7 +132,7 @@ for (const [form, viewport] of [
 				);
 				// Leo's row is from above and not Admin; Max's passes (Admin), Kim's and Anna's are here.
 				assert.deepEqual(leaving, [partyKey(person(leo))]);
-				await press(w, "[data-things-private-go]");
+				await press(w, "[data-things-private-confirm] [data-things-confirm-go]");
 				await w.page.browser.wait(`document.querySelector("[data-things-private-confirm]") === null`);
 				await w.page.browser.wait(
 					`document.querySelector(${JSON.stringify(rowOf(w.team, partyKey(person(leo))))}) === null`,
@@ -150,9 +155,7 @@ for (const [form, viewport] of [
 			try {
 				const kim = await w.person("Kim");
 				await w.probe("share");
-				// The list, the Share holder's controls and the links drawn (each moves the rows as it comes).
-				await w.shows("[data-things-share-ready] [data-things-add-people]");
-				await w.shows("[data-things-share-ready] [data-things-links]");
+				await holder(w);
 				// Kim picked while offered, then no longer anywhere the picker reads (no row left).
 				await press(w, "[data-things-add-people]");
 				await press(w, `[data-things-pick="${partyKey(person(kim))}"]`);
@@ -175,24 +178,33 @@ for (const [form, viewport] of [
 }
 
 describe("Share for a reader without Share", { skip: BROWSER_SKIP }, () => {
-	it("lists every party with its role and why, with no menu, Add people, invite or Private", async () => {
+	it("lists every party with its role and why, with no Role pick, removal, Add people, invite or Private", async () => {
 		const w = await pageWorld();
 		try {
 			const leo = await w.person("Leo", w.pi);
+			await w.store((store, ctx) => store.createInvite({ workspace: w.team, role: "viewer", by: BY }, ctx));
 			await w.probe("share");
 			const key = partyKey(person(leo));
-			await w.shows(`${rowOf(w.team, key)} [data-things-share-role="${key}"]`);
+			await reads(w, key, "Editor · from Pi");
 			assert.equal(await why(w, key), "Editor, set at Pi by the plugin test.maker");
+			await openParty(w, key);
+			// The role as words, no pick.
+			assert.match(await w.page.browser.text(sheetOf(key)), /Editor/);
 			for (const control of [
-				"[data-things-role-menu]",
+				"[data-things-party-role]",
+				"[data-things-party-remove]",
 				"[data-things-add-people]",
 				"[data-things-invite-open]",
 				"[data-things-private]",
 				"[data-things-links]",
 			])
 				assert.ok(await w.gone(control), control);
+			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();
 		}
 	});
 });
+
+/** Who writes the test's own rows (the world's plugin). */
+const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
