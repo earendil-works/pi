@@ -1,6 +1,6 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the environments plugin's rules: the machine interface
-// and This device, the machine rule, the machine picker's projection, the worker's environments and part, `Location`'s
-// full path, the keeper of machine connections and This device's modes, and a machine's home. Its daemon cases need
+// and This device, the machine rule, the machine picker's projection, the worker's environments, programs and part,
+// `Location`'s full path, the keeper of machine connections and This device's modes, and a machine's home. Its daemon cases need
 // `P4_PI_ENV_DAEMONS` (a copy has no cargo build).
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/environments/test/mutations.ts
@@ -318,8 +318,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the prompt names the machine of the request's own environment",
 		file: `${E}/worker.ts`,
-		find: "given.set(env, held.ref.name.value);",
-		replace: "given.set(env, things[0]!.ref.name.value);",
+		find: "machine: held.ref.name.value,",
+		replace: "machine: things[0]!.ref.name.value,",
 		tests: WORKER,
 	},
 	{
@@ -332,8 +332,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the reference's current Work decides at the call",
 		file: `${E}/worker.ts`,
-		find: 'held.ref.state.value.kind !== "live" || !held.ref.granted.has("work")',
-		replace: "false",
+		find: "if (held === undefined || !worksNow(held)) return undefined;",
+		replace: "if (held === undefined) return undefined;",
+		tests: WORKER,
+	},
+	{
+		rule: "the reference's current Work decides at a program's start",
+		file: `${E}/worker.ts`,
+		find: "if (entry === undefined || !worksNow(held))",
+		replace: "if (entry === undefined)",
 		tests: WORKER,
 	},
 	{

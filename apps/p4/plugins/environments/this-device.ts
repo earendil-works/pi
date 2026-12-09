@@ -12,6 +12,7 @@ import {
 	type MachineConnector,
 	type MachineHost,
 	NodeExecutionEnv,
+	openProcess,
 	RemoteExecutionEnv,
 	type ServerRuntime,
 } from "@earendil-works/p4/v1/server";
@@ -38,7 +39,13 @@ async function connectThisDevice(
 	{ dataDir, home }: DevicePaths,
 	context: Context,
 ): Promise<MachineConnection> {
-	const envs = thisDeviceEnvs(mode, { Connection, NodeExecutionEnv, LocalExecutionEnv, RemoteExecutionEnv });
+	const envs = thisDeviceEnvs(mode, {
+		Connection,
+		NodeExecutionEnv,
+		LocalExecutionEnv,
+		RemoteExecutionEnv,
+		openProcess,
+	});
 	try {
 		await envs.ready(context.abortSignal);
 	} catch (error) {

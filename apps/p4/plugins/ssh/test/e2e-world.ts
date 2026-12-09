@@ -1,8 +1,8 @@
 // The ssh plugin's end-to-end tests' world: a real p4 server (`testServer`) with a session's worker in this process
 // (`testHarness`, its agent working in `workspace`), the machine's owner, and what the cases do there: stage secrets
 // and run Test connection through the owner's `SshDraft` (waiting for the run's end), make an SSH host as the owner,
-// reach it as Files does (`reachMachine`), wait for its status, run a command through the session's worker
-// (`MachineEnvs`), and read a command's output.
+// reach it as Files does (`reachMachine`), wait for its status, run a command and start a program through the session's
+// worker (`MachineEnvs`), and read a command's output.
 
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -31,7 +31,13 @@ import {
 	testHarness,
 	testServer,
 } from "@earendil-works/p4/v1/testing";
-import { MachineEnvs, withChordHost } from "@earendil-works/p4/v1/worker";
+import {
+	type MachineEnvironment,
+	MachineEnvs,
+	type MachineProcess,
+	type MachineProcessOptions,
+	withChordHost,
+} from "@earendil-works/p4/v1/worker";
 import { within } from "../../../test/until.ts";
 import { SshDraft, SshHost, type SshHostId, type SshHostInput, type TestArgs, type TestRun } from "../contract.ts";
 
@@ -56,6 +62,8 @@ export type E2eWorld = {
 	statusIs(box: SshHostId, status: "ready" | "unavailable"): Promise<void>;
 	/** The session's worker's environment on SSH host `box` at `folder` (its own connection). */
 	workerEnv(box: SshHostId, folder: string): Promise<ExecutionEnv>;
+	/** A program the session's worker starts on SSH host `box` at `folder` (its own connection). */
+	workerProgram(box: SshHostId, folder: string, options: MachineProcessOptions): Promise<MachineProcess>;
 	close(): Promise<void>;
 };
 
@@ -66,6 +74,13 @@ export async function e2eWorld(): Promise<E2eWorld> {
 	const owner = { kind: "person", person: people.person, name: people.name } as const;
 	const h = await testHarness(t, { plugins: [SSH, ENVIRONMENTS] }, context);
 	const workspace = h.workspace;
+	/** The SSH host kind's entry on the session's worker, once the agents hold `box` with Work. */
+	const entryFor = async (box: SshHostId): Promise<MachineEnvironment> => {
+		await h.held(box, (held) => held.granted.has("work"), context);
+		const entries = await h.host.registry(MachineEnvs, context);
+		const byKind = await until(entries, (now) => now.has(SshHost.name), within("the SSH host's entry", context));
+		return byKind.get(SshHost.name)!;
+	};
 	const drafting: E2eWorld["drafting"] = (fn) =>
 		t.host.root(async (ctx) => fn(await ctx.get(SshDraft, { workspace }), ctx), context, { principal: owner });
 	return {
@@ -107,18 +122,21 @@ export async function e2eWorld(): Promise<E2eWorld> {
 				context,
 				{ principal: owner },
 			),
-		workerEnv: async (box, folder) => {
-			await h.held(box, (held) => held.granted.has("work"), context);
-			const entries = await h.host.registry(MachineEnvs, context);
-			const entry = await until(
-				entries,
-				(byKind) => byKind.has(SshHost.name),
-				within("the SSH host's entry", context),
-			);
-			return entry
-				.get(SshHost.name)!
-				.env(box, workspace, { machine: box, folder: ids.folder(folder) }, withChordHost(h.host, context));
-		},
+		workerEnv: async (box, folder) =>
+			(await entryFor(box)).env(
+				box,
+				workspace,
+				{ machine: box, folder: ids.folder(folder) },
+				withChordHost(h.host, context),
+			),
+		workerProgram: async (box, folder, options) =>
+			(await entryFor(box)).process(
+				box,
+				workspace,
+				{ machine: box, folder: ids.folder(folder) },
+				options,
+				withChordHost(h.host, context),
+			),
 		close: async () => {
 			try {
 				await h.close(context);

@@ -85,13 +85,14 @@ export { findEnvKeys } from "@earendil-works/pi-ai/compat";
 export { type ExecutionEnv, FileError, type Result } from "@earendil-works/pi-durable/env";
 export { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 // pi-env's client, for machine kinds' connections (This device through its daemon, remote machines: an SSH host's
-// connection and its host-key trust, a Radius machine's relayed channel as a `Transport`); the daemons it starts are
-// found by `piEnvDaemons` (exported below).
+// connection and its host-key trust, a Radius machine's relayed channel as a `Transport`) and programs started there
+// with plain pipes (`openProcess`); the daemons it starts are found by `piEnvDaemons` (exported below).
 export {
 	acceptHostKey,
 	Connection,
 	forgetHostKey,
 	LocalExecutionEnv,
+	openProcess,
 	RemoteExecutionEnv,
 	type RemotePlatform,
 	type SshConnectOptions,

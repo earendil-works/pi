@@ -331,7 +331,10 @@ word errors so they say the fix (`invalid(...)`).
 
 `providers` and `env` come from the providers plugin (`plugins/providers/worker.ts`) and the environments plugin
 (`plugins/environments/worker.ts`); who chooses is in [sessions.md](sessions.md#models-and-locations). A secret's
-value never reaches the worker; a login gives it request auth, in memory, for model requests only.
+value never reaches the worker; a login gives it request auth, in memory, for model requests only. A program with
+plain pipes (a stdio MCP server) starts where the agents work through `MachineProcesses` (`/v1/worker`):
+`start(env, options, ctx)` with an environment `OpenHarness.env` just gave; the environments plugin refuses one it did
+not give and a machine that lost Work since (target §7).
 
 ### Making as the agent
 

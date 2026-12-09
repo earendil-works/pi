@@ -1,8 +1,8 @@
 // A Radius machine end to end, against a stand-in Radius serving each channel with a real `pi-env serve`: a real p4
 // server signed in to it through the Radius plugin, and a session's worker in this process. The owner lists their
 // machines (`RadiusMachines`) and the sync makes one in Pi; Files' path reaches it (commands run there), it shows ready,
-// the machine picker lists it, and the session's worker runs commands on it through the server's relay, never holding
-// the bearer.
+// the machine picker lists it, and the session's worker runs commands and programs on it through the server's relay,
+// never holding the bearer.
 // When Radius drops the machine, gone offline, the next request is refused and the last problem says why; back
 // online, the worker's next channel works and the problem clears. Skipped where no pi-env daemon for this machine is
 // found.
@@ -26,6 +26,7 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { MachineEnvs, withChordHost } from "@earendil-works/p4/v1/worker";
 import { eventually, within } from "../../../test/until.ts";
+import { talked } from "../../environments/test/program.ts";
 import { RadiusMachine, type RadiusMachineId, RadiusMachines, RadiusTargets } from "../contract.ts";
 import { signInRadius } from "./oauth-stand-in.ts";
 import { BEARER, DAEMON_SKIP, type StandInRadius, startRadius } from "./radius.ts";
@@ -123,11 +124,16 @@ describe("a Radius machine", { skip: DAEMON_SKIP }, () => {
 		);
 		assert.doesNotMatch(JSON.stringify(target), new RegExp(BEARER));
 		const entries = await h.host.registry(MachineEnvs, context);
-		const entry = await until(entries, (byKind) => byKind.has(RadiusMachine.name), within("the entry", context));
-		const env = await entry
-			.get(RadiusMachine.name)!
-			.env(box, h.workspace, { machine: box, folder: ids.folder(dir) }, withChordHost(h.host, context));
+		const byKind = await until(entries, (now) => now.has(RadiusMachine.name), within("the entry", context));
+		const entry = byKind.get(RadiusMachine.name)!;
+		const at = { machine: box, folder: ids.folder(dir) };
+		const env = await entry.env(box, h.workspace, at, withChordHost(h.host, context));
 		assert.equal(await output(env, ["pwd"]), `${await realpath(dir)}\n`, "the worker's command ran there");
+		assert.deepEqual(
+			await talked((options) => entry.process(box, h.workspace, at, options, withChordHost(h.host, context))),
+			{ output: `${await realpath(dir)}\nhi there\n`, code: 0 },
+			"the worker's program ran there, piped both ways",
+		);
 
 		// Radius drops the machine, now offline: the server's kept host notices at its next request, and the request after
 		// reopens its channel, which is refused; the problem says why (the keeper still counts the first connection).

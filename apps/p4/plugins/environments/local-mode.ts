@@ -4,15 +4,20 @@
 // take, on any machine, without SSH. Decided once per facet load, in its setup: the flag without a daemon throws there,
 // so the plugin fails to load and the server refuses to start rather than quietly falling back to Node. Both facets make
 // This device's environments here (`thisDeviceEnvs`), from the classes their own API gives: this module is imported by
-// both, so it imports neither API's values, only types (which load nothing).
+// both, so it imports neither API's values, only types (which load nothing). Programs with plain pipes start through
+// the daemon's `process` operation where the mode has a daemon connection, else on Node (`node-process.ts`).
 
 import type {
 	Connection,
 	ExecutionEnv,
 	LocalExecutionEnv,
+	MachineProcess,
+	MachineProcessOptions,
 	NodeExecutionEnv,
+	openProcess,
 	RemoteExecutionEnv,
 } from "@earendil-works/p4/v1/worker";
+import { NodeProcesses } from "./node-process.ts";
 
 /** How This device runs: on Node, Node with the daemon's `listFiles`, or wholly through the daemon. */
 export type LocalMode =
@@ -21,23 +26,31 @@ export type LocalMode =
 	| { readonly kind: "pi-env"; readonly daemon: string };
 
 /**
- * pi-env's and Node's environment classes as a facet's own API gives them (`/v1/server`, `/v1/worker`: the same
- * classes).
+ * pi-env's and Node's environment classes, and pi-env's program start, as a facet's own API gives them (`/v1/server`,
+ * `/v1/worker`: the same values).
  */
 export type EnvClasses = {
 	readonly Connection: typeof Connection;
 	readonly NodeExecutionEnv: typeof NodeExecutionEnv;
 	readonly LocalExecutionEnv: typeof LocalExecutionEnv;
 	readonly RemoteExecutionEnv: typeof RemoteExecutionEnv;
+	readonly openProcess: typeof openProcess;
 };
 
-/** This device's environments in one mode: one per folder, all on one daemon connection where the mode has one. */
+/**
+ * This device's environments and programs in one mode: one environment per folder, all on one daemon connection where
+ * the mode has one.
+ */
 export type ThisDeviceEnvs = {
 	/** The environment in folder `cwd`. */
 	at(cwd: string): ExecutionEnv;
+	/** Starts a program in folder `cwd` (`MachineEnvironment.process`): through the daemon where there is one. */
+	process(cwd: string, options: MachineProcessOptions): Promise<MachineProcess>;
 	/** Resolves once they can be used: wholly through the daemon, once it answered `hello`; else at once. */
 	ready(signal: AbortSignal | undefined): Promise<void>;
-	/** Ends the daemon connection, where there is one: an environment of it fails from then on. */
+	/**
+	 * Ends the daemon connection, where there is one, and the programs started: an environment of it fails from then on.
+	 */
 	close(): void;
 };
 
@@ -71,12 +84,20 @@ const THIS_DEVICE_FILES = "node:local";
  */
 export function thisDeviceEnvs(mode: LocalMode, classes: EnvClasses): ThisDeviceEnvs {
 	switch (mode.kind) {
-		case "node":
-			return { at: (cwd) => new classes.NodeExecutionEnv({ cwd }), ready: async () => {}, close: () => {} };
+		case "node": {
+			const programs = new NodeProcesses();
+			return {
+				at: (cwd) => new classes.NodeExecutionEnv({ cwd }),
+				process: (cwd, options) => programs.start(cwd, options),
+				ready: async () => {},
+				close: () => programs.close(),
+			};
+		}
 		case "listing": {
 			const connection = new classes.Connection({ command: [mode.daemon] });
 			return {
 				at: (cwd) => new classes.LocalExecutionEnv({ cwd, connection }),
+				process: (cwd, options) => classes.openProcess(connection, { ...options, cwd }),
 				ready: async () => {},
 				close: () => connection.close(),
 			};
@@ -85,6 +106,7 @@ export function thisDeviceEnvs(mode: LocalMode, classes: EnvClasses): ThisDevice
 			const connection = new classes.Connection({ command: [mode.daemon] });
 			return {
 				at: (cwd) => new classes.RemoteExecutionEnv({ connection, id: THIS_DEVICE_FILES, cwd }),
+				process: (cwd, options) => classes.openProcess(connection, { ...options, cwd }),
 				ready: async (signal) => void (await connection.info(signal)),
 				close: () => connection.close(),
 			};

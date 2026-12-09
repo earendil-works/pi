@@ -1,12 +1,19 @@
 // A worker's SSH connections (`host-connections.ts`): one per host, kept while the target stays the same; a new
-// revision (a change of the host's trust or key) replaces it, the old one closed; and a close latches first, so a
-// lookup still waiting when the worker's entry ends opens no connection afterwards.
+// revision (a change of the host's trust or key) replaces it, the old one closed; a program starts on the host's kept
+// connection in the location's folder; and a close latches first, so a lookup still waiting when the worker's entry
+// ends opens no connection afterwards.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import type { Connection, RemoteExecutionEnv, SshConnectOptions } from "@earendil-works/p4/v1/worker";
+import type {
+	Connection,
+	MachineProcess,
+	openProcess,
+	RemoteExecutionEnv,
+	SshConnectOptions,
+} from "@earendil-works/p4/v1/worker";
 import { SshHost, type SshTarget } from "../contract.ts";
 import { type HostConnecting, HostConnections } from "../host-connections.ts";
 
@@ -15,22 +22,30 @@ const WORKSPACE = ids.workspace("w1");
 const LOCATION = { machine: BOX, folder: ids.folder("/home/anna") };
 const TARGET: SshTarget = { host: "box", knownHostsFile: "/k", hostKeyAlias: "p4-ssh-box", revision: 1 };
 
-/** A stand-in connection: how often it was closed. */
-type Made = { readonly options: SshConnectOptions; closes: number };
+/** A stand-in connection: what it was made with, the connection, and how often it was closed. */
+type Made = { readonly options: SshConnectOptions; readonly connection: Connection; closes: number };
 
-/** Connections made through stand-ins: each lookup answers what `next` gives; `made` records every connection. */
+/** A program started through the stand-in `openProcess`: the connection it was started on, and its folder. */
+type Started = { readonly connection: Connection; readonly cwd: string };
+
+/**
+ * Connections made through stand-ins: each lookup answers what `next` gives; `made` records every connection,
+ * `started` every program.
+ */
 function connectingWith(next: () => Promise<SshTarget>): {
 	readonly connecting: HostConnecting;
 	readonly made: Made[];
+	readonly started: Started[];
 } {
 	const made: Made[] = [];
+	const started: Started[] = [];
 	const connecting: HostConnecting = {
 		lookup: () => next(),
 		sshConnection: (options) => {
-			const entry: Made = { options, closes: 0 };
-			made.push(entry);
 			// A stand-in: the connections are only made and closed here, never started.
 			const connection = { close: () => void entry.closes++ } as unknown as Connection;
+			const entry: Made = { options, connection, closes: 0 };
+			made.push(entry);
 			return { connection, remote: () => undefined };
 		},
 		piEnvDaemons: () => ({ local: undefined, for: () => undefined }),
@@ -41,8 +56,13 @@ function connectingWith(next: () => Promise<SshTarget>): {
 				this.options = options;
 			}
 		} as unknown as typeof RemoteExecutionEnv,
+		openProcess: (async (connection: Connection, { cwd }: { cwd: string }) => {
+			started.push({ connection, cwd });
+			// A stand-in: the program is only handed back, never used.
+			return {} as MachineProcess;
+		}) as unknown as typeof openProcess,
 	};
-	return { connecting, made };
+	return { connecting, made, started };
 }
 
 describe("a host's connection on a worker", () => {
@@ -60,6 +80,18 @@ describe("a host's connection on a worker", () => {
 			[1, 0],
 			"a new revision replaces the connection, the old one closed",
 		);
+		connections.close();
+	});
+});
+
+describe("a program on a host", () => {
+	it("starts on the host's kept connection, in the location's folder", async () => {
+		const { connecting, made, started } = connectingWith(async () => TARGET);
+		const connections = new HostConnections(connecting);
+		await connections.env(BOX, WORKSPACE, LOCATION, context);
+		await connections.process(BOX, WORKSPACE, LOCATION, { argv: ["true"], onStdout: () => {} }, context);
+		assert.equal(made.length, 1, "the environment's connection");
+		assert.deepEqual(started, [{ connection: made[0]!.connection, cwd: "/home/anna" }]);
 		connections.close();
 	});
 });

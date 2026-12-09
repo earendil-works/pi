@@ -3,8 +3,9 @@
 // on (one instance per worker, the versions p4 ships: a plugin inlines neither). The built-in plugins' worker contracts
 // (target-api.md §2): the things layer's (`thingHarness`, `thingTools`, `HeldThing`, `SessionObjects`, `HarnessPart`,
 // ...) and the harness's (`HarnessPlugins`, `HarnessSettings`, `againWhen`, `chord`, `hold`, ...) and the environments
-// plugin's machine kinds' environments (`MachineEnvs`), with pi-env's client (`Connection`, `LocalExecutionEnv`,
-// `RemoteExecutionEnv`) and the daemons the base finds (`piEnvDaemons`) to make them; later items add theirs. Durable's
+// plugin's machine kinds' environments and programs (`MachineEnvs`, `MachineProcesses`), with pi-env's client
+// (`Connection`, `LocalExecutionEnv`, `RemoteExecutionEnv`, `openProcess`) and the daemons the base finds
+// (`piEnvDaemons`) to make them; later items add theirs. Durable's
 // harness, its store storage and registry, pi-ai's `createModels` and the image fitting are here for the harness
 // plugin, which must share the worker's one Durable; its task tokens (`ToolTask`, ...) for an always-installed
 // extension's hooks; its agent document (`AgentDoc`) for reading a conversation's agent in a commit; code mode
@@ -98,11 +99,12 @@ export { createFitImagesExtension, fitImages } from "@earendil-works/pi-durable/
 export { StoreStorage } from "@earendil-works/pi-durable/storage/store";
 export { createCodingTools, type ImageProcessor, imageLimits } from "@earendil-works/pi-durable/tools";
 // pi-env's client, for machine kinds' environments (This device through its daemon, remote machines: an SSH host's
-// connection, a Radius machine's relayed channel as a `Transport`); the daemons it starts are found by `piEnvDaemons`
-// (exported below).
+// connection, a Radius machine's relayed channel as a `Transport`) and programs started there with plain pipes
+// (`openProcess`); the daemons it starts are found by `piEnvDaemons` (exported below).
 export {
 	Connection,
 	LocalExecutionEnv,
+	openProcess,
 	RemoteExecutionEnv,
 	type RemotePlatform,
 	type SshConnectOptions,
@@ -110,7 +112,14 @@ export {
 	type Transport,
 	type TransportEvents,
 } from "@earendil-works/pi-env";
-export { type MachineEnvironment, MachineEnvs } from "../../../plugins/environments/contract.worker.ts";
+export {
+	type MachineEnvironment,
+	MachineEnvs,
+	type MachineProcess,
+	MachineProcesses,
+	type MachineProcessOptions,
+	type MachineProcessStarter,
+} from "../../../plugins/environments/contract.worker.ts";
 export { againWhen } from "../../../plugins/harness/again-when.ts";
 export {
 	type Deadline,

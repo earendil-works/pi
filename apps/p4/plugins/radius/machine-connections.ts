@@ -1,20 +1,33 @@
 // A session's worker's Radius machine connections (its `MachineEnvs` entry, `worker.ts`): one pi-env connection per
 // machine, its byte stream a connection through the server's relay (`relayed.ts`) for the target the server answers
-// (`RadiusTargets`: the relay's socket and the worker's ticket), kept while that target stays the same and replaced
+// (`RadiusTargets`: the relay's socket and the worker's ticket), for the machine's environments and the programs started
+// there (pi-env's `openProcess`, killed with the connection), kept while that target stays the same and replaced
 // when it changed (a new server life, a ticket issued anew), the old one closed. The relay checks the worker's Work at
 // each start, so a kept connection whose Work went fails its next start. Closing latches first: a lookup still waiting
 // when the entry's object ends opens nothing afterwards.
 
 import type { Context, WorkspaceId } from "@earendil-works/p4/v1";
-import type { Connection, ExecutionEnv, HarnessLocation, RemoteExecutionEnv } from "@earendil-works/p4/v1/worker";
+import type {
+	Connection,
+	ExecutionEnv,
+	HarnessLocation,
+	MachineProcess,
+	MachineProcessOptions,
+	openProcess,
+	RemoteExecutionEnv,
+} from "@earendil-works/p4/v1/worker";
 import { filesOf, type RadiusMachineId, type RadiusTarget } from "./contract.ts";
 import { relayed } from "./relayed.ts";
 
-/** How a machine's target is found (the server's `RadiusTargets`), and what connections and environments are made with. */
+/**
+ * How a machine's target is found (the server's `RadiusTargets`), and what connections, environments and programs are
+ * made with.
+ */
 export type MachineConnecting = {
 	readonly lookup: (machine: RadiusMachineId, workspace: WorkspaceId, context: Context) => Promise<RadiusTarget>;
 	readonly Connection: typeof Connection;
 	readonly RemoteExecutionEnv: typeof RemoteExecutionEnv;
+	readonly openProcess: typeof openProcess;
 };
 
 /** A machine's connection on this worker, and the target it was made for. */
@@ -37,11 +50,20 @@ export class MachineConnections {
 		location: HarnessLocation,
 		context: Context,
 	): Promise<ExecutionEnv> {
-		const target = await this.#connecting.lookup(machine, workspace, context);
-		// Closed while the lookup waited: a connection made now would outlive its owner.
-		if (this.#closed) throw new Error("radius: the worker's Radius machine connections closed");
-		const connection = this.#connectionFor(machine, target);
+		const connection = await this.#connected(machine, workspace, context);
 		return new this.#connecting.RemoteExecutionEnv({ connection, id: filesOf(machine), cwd: location.folder });
+	}
+
+	/** A program started at `location` on machine `machine`, held in `workspace`, on the machine's current connection. */
+	async process(
+		machine: RadiusMachineId,
+		workspace: WorkspaceId,
+		location: HarnessLocation,
+		options: MachineProcessOptions,
+		context: Context,
+	): Promise<MachineProcess> {
+		const connection = await this.#connected(machine, workspace, context);
+		return this.#connecting.openProcess(connection, { ...options, cwd: location.folder });
 	}
 
 	/** Every connection closed, latched first: an environment on one fails from then on, and none is made after. */
@@ -49,6 +71,14 @@ export class MachineConnections {
 		this.#closed = true;
 		for (const { connection } of this.#kept.values()) connection.close();
 		this.#kept.clear();
+	}
+
+	/** Machine `machine`'s connection for the target the server answers now. */
+	async #connected(machine: RadiusMachineId, workspace: WorkspaceId, context: Context): Promise<Connection> {
+		const target = await this.#connecting.lookup(machine, workspace, context);
+		// Closed while the lookup waited: a connection made now would outlive its owner.
+		if (this.#closed) throw new Error("radius: the worker's Radius machine connections closed");
+		return this.#connectionFor(machine, target);
 	}
 
 	/** Machine `machine`'s kept connection while made for `target`, else a new one replacing it. */
