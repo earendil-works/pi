@@ -5,7 +5,8 @@
 // after `making` runs the kind's `deleted` for that id; the input is checked against the registered kind's schema (a
 // trust boundary); `makeThing` through `Things` makes a thing of a kind and `makeWorkspace` a workspace of a workspace
 // kind (its line, no thing row; a leaf parent refused; each looked up in its own registry); `Things.answerOf` answers
-// now; `People` re-exposes persons' names. A workspace kind's `making` gets the new workspace and its parent. A kind
+// now; `Things` deletes (safe to repeat), renames and names a thing wherever it lives, and names the machine's owner;
+// `People` re-exposes persons' names. A workspace kind's `making` gets the new workspace and its parent. A kind
 // implementing an interface is served as itself, its data in its own store, its answer naming its interface as its kind
 // is registered now; a Work-only agent gets the interface's plain members and nothing its own Edit gives.
 
@@ -283,6 +284,32 @@ describe("the make path", () => {
 			{ person: ada, name: "Ada" },
 		]);
 		people.release();
+	});
+});
+
+describe("`Things` for server code", () => {
+	it("deletes a thing wherever it lives, safe to repeat; renames and names it; a gone one has no name", async () => {
+		const things = await w.host.get(Things, {}, context);
+		const team = await store.makeWorkspace(
+			{ kind: Plain.name, workspace: pi, name: "Team", input: {}, by: BY },
+			context,
+		);
+		const thing = await store.make({ kind: Board.name, name: "Plan", workspace: pi, input: {}, by: BY }, context);
+		await store.move({ workspace: team, from: pi, thing }, context);
+		await things.rename({ thing, name: "Roadmap" }, context);
+		assert.equal(await things.nameOf({ thing }, context), "Roadmap", "renamed where it lives");
+		await things.remove({ thing }, context);
+		assert.deepEqual((await store.places.one.page({ thing }, 1, context)).items, [], "deleted where it lived");
+		assert.equal(await things.nameOf({ thing }, context), null, "a gone thing has no name");
+		await things.remove({ thing }, context);
+		await things.rename({ thing, name: "Gone" }, context);
+		things.release();
+	});
+
+	it("names the machine's owner", async () => {
+		const things = await w.host.get(Things, {}, context);
+		assert.equal(await things.owner({}, context), (await store.machineOwner({}, context)).person);
+		things.release();
 	});
 });
 

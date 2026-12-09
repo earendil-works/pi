@@ -639,16 +639,30 @@ export const SecretRecords = thingsPlugin.local("secret-records", {
 
 /**
  * The things layer for server code of any plugin (target §2, §4): making a thing (what `makeThing` calls, with names:
- * a local contract takes data, not tokens) and the answer a caller gets for a thing now. Trusted: server code only.
+ * a local contract takes data, not tokens), deleting, renaming and naming one wherever it lives (a plugin's things it
+ * keeps in step with the world outside: the Radius plugin's machines), the machine's owner, and the answer a caller
+ * gets for a thing now. Trusted: server code only.
  */
 export const Things = thingsPlugin.local("things", {
-	version: 1,
+	// 2: `remove`, `rename`, `nameOf`, `owner`.
+	version: 2,
 	params: {},
 	members: {
 		/** Makes a thing (see `ThingsStore.make`); answers its id. */
 		make: method(MakeArgs, obj({ thing: ThingId })),
 		/** Makes a workspace, with starter `things` (see `ThingsStore.makeWorkspace`); answers its id. */
 		makeWorkspace: method(obj({ ...MAKE_FIELDS, things: opt(arr(StarterThing)) }), obj({ workspace: WorkspaceId })),
+		/**
+		 * Deletes `thing` wherever it lives now (see `ThingsStore.remove`: its kind's `deleted` runs; a fixed one is
+		 * refused); one gone already is left. Safe to repeat.
+		 */
+		remove: method(obj({ thing: ThingId })),
+		/** Renames `thing` wherever it lives; one gone is left. */
+		rename: method(obj({ thing: ThingId, name: str({ min: 1, max: 200 }) })),
+		/** `thing`'s name now; `null` once it is gone. */
+		nameOf: method(obj({ thing: ThingId }), union([str(), nul()])),
+		/** The machine's owner: the person this Pi is (`ThingsStore.machineOwner`). */
+		owner: method(obj({}), PersonId),
 		/**
 		 * The answer caller `caller` (`callerKey` of its principal) gets for `thing` in `workspace` now; `null`: none.
 		 */

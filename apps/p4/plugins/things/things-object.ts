@@ -1,5 +1,6 @@
 // The things layer's promised server objects (target §2, §4, §10, §21): `Things`, through which server code of any
-// plugin makes a thing or a workspace (`makeThing`, `makeWorkspace`, typed by the kind), asks a caller's answer now and
+// plugin makes a thing or a workspace (`makeThing`, `makeWorkspace`, typed by the kind), deletes, renames and names a
+// thing wherever it lives, finds the machine's owner, asks a caller's answer now and
 // whether workspaces are archived, offers its app as the install's default (`offerDefaultApp`), and `People`, persons'
 // names, a facade over the store's named query (ERNDL-1290: a reader holds `People` only). Both trusted, server code
 // only: the store they forward to checks no caller.
@@ -26,6 +27,19 @@ export function serveThingsObjects(host: FacetHost<P4Principal>): void {
 		return {
 			make: async (args, ctx) => ({ thing: await store.make(args, ctx) }),
 			makeWorkspace: async (args, ctx) => ({ workspace: await store.makeWorkspace(args, ctx) }),
+			remove: async ({ thing }, ctx) => {
+				for (;;) {
+					const [place] = (await store.places.one.page({ thing }, 1, ctx)).items;
+					if (place === undefined) return null;
+					await store.remove({ workspace: place.workspace, thing }, ctx);
+					// Moved between the read and the write, the remove found it elsewhere and left it: look again.
+					const [after] = (await store.places.one.page({ thing }, 1, ctx)).items;
+					if (after?.workspace === place.workspace) return null;
+				}
+			},
+			rename: (args, ctx) => store.rename(args, ctx),
+			nameOf: async ({ thing }, ctx) => (await store.things.one.page({ thing }, 1, ctx)).items[0]?.name ?? null,
+			owner: async (_args, ctx) => (await store.machineOwner({}, ctx)).person,
 			answerOf: (args, ctx) => store.answerOf(args, ctx),
 			archivedOf: (args, ctx) => store.archivedOf(args, ctx),
 			hasWorkspaceOfKind: (args, ctx) => store.hasWorkspaceOfKind(args, ctx),
