@@ -19,7 +19,7 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
 A kind's view gets `ThingViewProps<K>` (`{ workspace, thing, ref, route }`); `thingPage` draws loading and denied:
 
 ```tsx
-// plugins/notes/web.tsx:14-27
+// plugins/notes/web.tsx
 thingPage(self, NotesKind, {
 	title: messages.message("kindTitle"),
 	Icon: DescriptionIcon,
@@ -29,7 +29,7 @@ thingPage(self, NotesKind, {
 	Settings: NotesSettings,
 });
 
-// plugins/notes/notes-view.tsx:27-31 (comments shortened)
+// plugins/notes/notes-view.tsx, NotesScreen (comments shortened)
 const read = withTicks(ref, "read"); // undefined without Read
 const write = withTicks(ref, "write"); // undefined without Write: no add box
 // Watching starts the list read on the server.
@@ -40,9 +40,9 @@ const action = useAction();
 Call `action.run((ctx) => write.add({ text }, ctx))` from a handler, never during render; `action.error` is the
 refusal's text.
 
-`views` must be exactly the view ids the kind declares, in order. A kind with no view of its own still gives `title`
-and `Icon` (`views: []`, `plugins/tools/web.tsx:15`), so Settings and the add dialog name it; `thingPage(self, Kind)` registers it without them
-(`plugins/things/thing-page.ts:147-183`). Where the order ends at Settings: [apps.md](apps.md).
+`views` must be exactly the view ids the kind declares, in order. A kind with no view of its own still gives `title` and
+`Icon` (`views: []`, `plugins/tools/web.tsx`), so Settings and the add dialog name it; `thingPage(self, Kind)` registers
+it without them (`thingPage` in `plugins/things/thing-page.ts`). Where the order ends at Settings: [apps.md](apps.md).
 
 ## Holds and follow sets
 
@@ -53,8 +53,8 @@ and `Icon` (`views: []`, `plugins/tools/web.tsx:15`), so Settings and the add di
   first answer carries it: `useThing(Kind, ws, id, { follow: ["list"] })`, `useWorkspace(ws, { follow:
   ["children"] })`, or `follow: ["list"]` on a view's registration (the view holds nothing itself). `"all"` names
   every one; plain members always come. Nothing derives a follow set.
-- A reference no component uses lingers 30 s, at most 32 at once (`src/api/v1/held.ts:27-30`), still following:
-  Back within that time sends nothing.
+- A reference no component uses lingers 30 s, at most 32 at once (`HELD_LINGER_MS`, `HELD_LINGER_CAP` in
+  `src/api/v1/held.ts`), still following: Back within that time sends nothing.
 - A refused hold is reported once, never thrown: `useHeldOutcome` answers `refused`, the list hooks `failed`.
 - `useHeldAll(Type, params[])`: a changing list of objects, the same array while the references are the same.
 - **`useLive(useHeld(…))` takes the reference as it is**: a remote contract's reference has `granted`, so it is the
@@ -158,10 +158,10 @@ the function itself, which stays the same while the link base does, so they draw
   (`RowSheet`), the one confirm (`ConfirmSheet`), the title row of a screen (`TitleRow`, with its ⚙), a picker's frame
   (`PickerShell`: a popover on a desktop, a sheet on a phone), the search above a list (`SearchField`), a refusal's
   line under its control (`ErrorLine`, `[data-error-line]`) and the neutral "Not available" (`NotAvailable`).
-- A control of several parts (`ModelPicker`: the model and its thinking level) is captioned with Elanor's
-  `Fieldset.Root` and `Fieldset.Legend`, never put in a `Field.Root`: a field lends its one control its id and label,
-  so both parts would be one "Model" (`plugins/coding/project-make.tsx:94-97`). In a form it takes the field look, in
-  a toolbar `variant="ghost"`.
+- A control of several parts (`ModelPicker`: the model and its thinking level) is a group, never put in a
+  `Field.Root`: a field lends its one control its id and label, so both parts would be one "Model". `ModelPicker`
+  draws its own `fieldset` named "Model" (`Group` in `plugins/providers/model-picker.tsx`). In a form it takes the
+  field look, in a settings form `variant="rows"` (`plugins/coding/project-make.tsx`), in a toolbar `variant="ghost"`.
 - Styles: a CSS module beside the component, Elanor's tokens only (`var(--semantic-color-text-secondary)`,
   `var(--semantic-dimension-space-gap-small)`, `--semantic-font-family-ui`/`-prose`), never a fixed colour or size.
   Safe areas with a fallback: `var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))`.
@@ -252,12 +252,12 @@ manifest without them, and iOS fetches the touch icon on its own.
   history entry at the same address; Back closes the stack first. Render from `isOpen`:
 
 ```tsx
-// plugins/chrome/corner-button.tsx:37-61 (excerpt); PlacesSheet draws in SheetFrame with onClose={() => sheet.close()}
+// plugins/chrome/corner-button.tsx, PhoneCorner (excerpt); AppsSheet draws in SheetFrame with onClose={() => sheet.close()}
 const sheet = useSheet();
 // …
-<IconButton aria-label={t("menu")} onClick={() => sheet.open("places")}>
+<IconButton … onClick={() => sheet.open("apps")}>
 // …
-{sheet.isOpen("places") ? <PlacesSheet sheet={sheet} … /> : null}
+{sheet.isOpen("apps") ? <AppsSheet page={page} sheet={sheet} /> : null}
 ```
 
 - From a sheet, navigate while it is open: the page takes the sheet's entry. From `ended` it goes back, then pushes.
@@ -431,8 +431,8 @@ const mine = useLive(useHeld(MySignIns, {}, LIST)); // right
 
 | What | Where | Why |
 | --- | --- | --- |
-| Another plugin's internals imported by path | `plugins/coding/project.ts:29` (`../sessions/defaults.ts`), `plugins/coding/mark-read.ts:10` | Facets reach other plugins only through `/v1*` |
-| A placeholder contract to keep the hook order | `plugins/things/page-view.ts:165-173` | Split the component, or pass `undefined` params with the real contract |
+| Another plugin's internals imported by path | `plugins/coding/project.ts` (`../sessions/defaults.ts`), `plugins/coding/mark-read.ts` (`../transcript/mark-read.ts`) | Facets reach other plugins only through `/v1*` |
+| A placeholder contract to keep the hook order | `plugins/things/page-view.ts` (`useHoldAskedView`) | Split the component, or pass `undefined` params with the real contract |
 
 ## Where to read next
 

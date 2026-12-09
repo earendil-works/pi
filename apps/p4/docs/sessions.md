@@ -7,8 +7,8 @@ server and worker side.
 
 | Host | Sessions plugin (`plugins/sessions/`) | Transcript plugin (`plugins/transcript/`) |
 | --- | --- | --- |
-| server | `session.ts` the workspace kind; `agent-thing.ts` the agent thing over `store.ts`/`tables.ts`; `session-access.ts` (`SessionAccess`); `own-agent.ts` (the worker's object), `first-message-name.ts` (its naming); `facts.ts` (row facts); `start-pass.ts`, `sweep.ts`; `defaults.ts` | – |
-| worker | `holding.ts` (what the agent holds, and the session's objects: its `Workspace` and agent thing, held as its worker; a list published only while both are live), `tools.ts` (the agents' tools: session defaults' make, read and edit, the session make, the agents' move from their next run), `settings.ts` (what it follows), `reporter.ts` (what it reports), `naming.ts` (the session's name from its first input), `start.ts`; `agent-conversation.ts`: `AgentConversation`, one follow per conversation | – |
+| server | `session.ts` the workspace kind; `agent-thing.ts` the agent thing over `store.ts`/`tables.ts`; `session-access.ts` (`SessionAccess`); `own-agent.ts` (the worker's object), `first-message-name.ts` (its naming); `facts.ts` (row facts); `start-pass.ts`, `sweep.ts`; `defaults.ts`; `presence.ts` (`SessionPresence`, `SessionHere`: who is here) | – |
+| worker | `holding.ts` (what the agent holds, and the session's objects: its `Workspace` and agent thing, held as its worker; a list published only while both are live), `tools.ts` (the agents' tools on session defaults: make, read and edit), `session-tools.ts` (on the session: make, read, edit, its `location` moving the agents from their next run), `settings.ts` (what it follows), `reporter.ts` (what it reports), `naming.ts` (the session's name from its first input), `start.ts`; `agent-conversation.ts`: `AgentConversation`, one follow per conversation | – |
 | page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`); the folder picker `location-picker.tsx` (`LocationPicker`, the start screen's pill `StartLocationPicker`), its choices `location-sheet.tsx` (Browse… the files plugin's `FolderPicker`), its words `location-words.tsx`; `session-location.tsx` (`SessionLocation`); `defaults-form.tsx` (the session defaults' rows) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `toolCard`, `entryRenderer`, `composerPart` (`ComposerParts`); the view `pi.transcript.session` |
 
 The shared names come through `/v1`: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary`, `AgentConversation`,
@@ -19,7 +19,7 @@ The shared names come through `/v1`: `SessionWorkspace`, `AgentKind`, `ReadAt`, 
 `pi.sessions.session` is a leaf workspace with `agent: true`: the things layer puts the party "this
 session's agent" into it in its make commit, so the agent holds the session's providers, tools and machines from the
 start. Its `making` resolves the input and names the agent thing as its **fixed thing**, made in the same commit
-(`sessions/session.ts:17-41`).
+(`serveSessionWorkspace` in `sessions/session.ts`).
 
 - **A field the form leaves out** comes from the nearest session defaults (`pi.sessions.defaults`),
   read as the server. An explicit `null` stays `null`: `location: null` means This device's home, never "inherit".
@@ -191,6 +191,15 @@ text; the input stores each one's place in the said text, block count
 and outcome. The feed empties the expansion blocks in place (a window of inputs carries none of a file's text; every
 block keeps its index), and the user row draws a chip per stored mention from its place, never from the words.
 
+### Who is here
+
+**`SessionPresence { session }`** (server, `presence.ts`, target §9 "Who is here") is held by every page showing the
+session: holding it is being here. It answers `{ count, first }`, the people holding it (each once however many tabs)
+and the first `FIRST_HERE` (4) by name, so a join sends its holders a number, and a face only when the first ones
+change. Nothing is stored or timed: a closed tab, a dropped link or a lost `SessionAccess` takes the person out.
+Everyone by name is **`SessionHere { session }`**, a paged live list held only while someone looks at it (the coding
+app's Here now). Both come through `/v1`; the coding app draws them in `plugins/coding/session-here.tsx`.
+
 ### Read marks
 
 `ReadAt` (`pi.sessions.read-at`) is a mark per person and session: the newest answer's time they
@@ -238,7 +247,7 @@ held, and a refusal with message key `markBelow` is done (the transcript's `mark
 - **One follow per conversation** on the worker, shared by all readers; no linger, so a worker with no reader idles out.
 - **Images travel as references**, their bytes loaded when a row draws them.
 - **Rows are rebuilt per commit, not per token;** a new entry renders only its row
-  (`transcript/test/transcript-view.test.ts:697-714` counts renders).
+  (`transcript/test/transcript-view.test.ts` counts renders: "a new entry renders only its row").
 
 ## Footguns
 
@@ -287,29 +296,31 @@ const agent = useLive(useHeld(AgentKind.contract,
 
 Paths under `apps/p4/plugins/`.
 
-- Facet files listing one `serveX(host)` per concept: `sessions/server.ts:21-34`, `sessions/worker.ts:17-26`.
-- Kind, workspace, summary and mark: `sessions/contract.ts:152-284`; worker-server objects `:408-460`.
-- A private store and its tables: `sessions/store.ts:110-520`, `sessions/tables.ts:48-163`; the smallest kind with its
-  own data: `sessions/defaults.ts:63-172`.
-- The agent thing: `sessions/agent-thing.ts:17-75`; the session's `making`: `sessions/session.ts:17-41`;
-  `sessions/start-location.ts:50-77`; checks beyond a tick: `sessions/choice-checks.ts:25-57`.
-- The report fence: `sessions/store.ts:354-380, 564-591`; live admission from the World: `sessions/own-agent.ts:30-83`.
-- Publishing a projection after your own commit: `sessions/facts.ts:84-162`; the start pass:
-  `sessions/start-pass.ts:51-119`; a paged walk: `sessions/pages.ts:15-22`.
-- `markOf` and its component: `sessions/status.ts:22-29`, `sessions/session-mark.tsx:20-70`.
-- `AgentConversation` and one follow for many readers: `sessions/contract.ts:531-559`,
-  `sessions/agent-conversation.ts:40-127`.
-- The page model and rows: `transcript/conversation-model.ts:44-201`, `transcript/live-store.ts:72-153`,
-  `transcript/rows.ts:95-182, 256-337`, `transcript/row-cache.ts:7-29`.
-- Extension points: `transcript/contract.web.ts:227-549`; the smallest card: `transcript/codemode-card.ts:8-12`.
-- Read marks: `transcript/shown.ts:9-69`, `transcript/session-view.tsx:66-96`, `transcript/mark-read.ts:17-28`.
+- Facet files listing one `serveX(host)` per concept: `sessions/server.ts`, `sessions/worker.ts`.
+- Kind, workspace, summary and mark: `sessions/contract.ts` (`AgentKind` with its versions, `SessionWorkspace`,
+  `SessionSummary`, `ReadAt`); worker-server objects there too (`OwnAgent`, `AgentThings`, `SessionStart`).
+- A private store and its tables: `sessions/store.ts`, `sessions/tables.ts` (`Agents` evolved from `AgentsV1`); the
+  smallest kind with its own data: `sessions/defaults.ts` (`DefaultsStore`).
+- The agent thing: `sessions/agent-thing.ts` (`serveAgentThing`); the session's `making`: `sessions/session.ts`;
+  `sessions/start-location.ts` (`startLocation`); checks beyond a tick: `sessions/choice-checks.ts` (`checkModel`,
+  `checkMove`).
+- The report fence: `sessions/store.ts` (`report`, `fence`); live admission from the World: `sessions/own-agent.ts`
+  (`serveOwnAgent`, `admitOwnAgent`).
+- Publishing a projection after your own commit: `sessions/facts.ts` (`serveFacts`); the start pass:
+  `sessions/start-pass.ts` (`serveStartPass`); a paged walk: `sessions/pages.ts` (`pages`).
+- `markOf` and its component: `sessions/status.ts`, `sessions/session-mark.tsx` (`SessionMarkView`).
+- `AgentConversation` and one follow for many readers: `sessions/contract.ts` (`AgentConversation`),
+  `sessions/agent-conversation.ts` (`Followed`, `serveAgentConversation`).
+- The page model and rows: `transcript/conversation-model.ts` (`ConversationModel`), `transcript/live-store.ts`
+  (`LiveStore`), `transcript/rows.ts` (`committedRows`, `Activity`), `transcript/row-cache.ts` (`RowCache`).
+- Extension points: `transcript/contract.web.ts` (`entryRenderer`, `toolCard`, `SessionParts`, `composerPart`); the
+  smallest card: `transcript/codemode-card.ts`.
+- Read marks: `transcript/shown.ts` (`ShownTracker`), `transcript/session-view.tsx` (`useMarkRead`),
+  `transcript/mark-read.ts` (`markRead`).
 
 ## Don't copy
 
-- `sessions/reporter.ts:442-444`: `pi.agent` read through a structural cast; use Durable's `AgentDoc`.
-- An inline `subscribe` for `useSyncExternalStore` (`transcript/transcript-context.ts:38-45`,
-  `transcript/session-composer.tsx:72-78`): it resubscribes every render. Keep it stable
-  (`transcript/conversation-model.ts:76-87`).
+- `sessions/reporter.ts` (`modelOf`): `pi.agent` read through a structural cast; use Durable's `AgentDoc`.
 - `sessions/holding.ts`, `transcript/list/virtual-list.tsx`: correct but dense; read to
   understand, don't imitate. `transcript/stand-ins/` (Markdown, Marker, Ticker) waits for Elanor components.
 

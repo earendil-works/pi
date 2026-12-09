@@ -2623,8 +2623,8 @@ describe("counting", () => {
 - A workspace kind or several plugins: `world(context, [facets])` (`plugins/things/test/world.ts`).
 - These helpers are the built-in plugins' (`apps/p4/plugins/things/test/`); a plugin of another root tests through
   `/v1/testing` (`testPlugin`, `testServer`, `testHarness`).
-- The recipe plugins have no plan test and no browser test: copy notes' plans
-  (`plugins/things/test/plans.test.ts:130-132`) and its view's browser test (`plugins/notes/test/notes-view.test.ts`).
+- The recipe plugins have no plan test and no browser test: copy notes' plans (the `notes.ofNotebook` rows of
+  `plugins/things/test/plans.test.ts`) and its view's browser test (`plugins/notes/test/notes-view.test.ts`).
 
 See: [`testing.md`](testing.md).
 

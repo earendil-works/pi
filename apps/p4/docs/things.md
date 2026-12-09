@@ -49,23 +49,23 @@ is denied, and only its parent's archived fold lists it. A restore brings back e
 cuts the top line in one commit (the subtree gives nothing from then on), then `pi.things.remove` clears
 it one workspace per background commit, found by parent, deepest first.
 
-**Moving a workspace** (`moveWorkspace` and `moveReport` on the parent's `Workspace`, given by Move there). The
-write reads both lines at its turn (`tree.moving`), then its check decides at the commit: Move at the parent and at
-`to` for a wire caller (`moveWorkspaceCheck`), then the structure (`tree.ts:798-824`: live and right below, `to` live
-and neither it nor below it, holding workspaces). The one commit removes the uses of groups whose
-managing workspace it leaves (`tree.ts:330-371`, found by the groups, never the subtree), sets the line's parent, and
-rewrites the path text of the line and of every line below it, archived ones included, with one statement
-(`tree.ts:302-320`, `store.ts:520-534`). No other row stores a path, and a removal sweeps by parent, so a move above a
-removal under way changes nothing for it. Races are decided at the commit: an archive or removal committed first
-leaves no live line and the move is refused as for none; one committed after sees the new path. The World follows the
-parent change: memos and watchers at and below it are asked again; open views at or below it are built again, those
-above its old or new place take only the moved row (`world-views.ts:783-824`).
+**Moving a workspace** (`moveWorkspace` and `moveReport` on the parent's `Workspace`, given by Move there). The write
+reads both lines at its turn (`tree.moving`), then its check decides at the commit: Move at the parent and at `to` for a
+wire caller (`moveWorkspaceCheck`), then the structure (`moveWorkspaceRefusal` in `tree.ts`: live and right below, `to`
+live and neither it nor below it, holding workspaces). The one commit removes the uses of groups whose managing
+workspace it leaves (`tree.moveWorkspace`, found by the groups, never the subtree), sets the line's parent, and rewrites
+the path text of the line and of every line below it, archived ones included, with one statement (`tree.moveWorkspace`).
+No other row stores a path, and a removal sweeps by parent, so a move above a removal under way changes nothing for it.
+Races are decided at the commit: an archive or removal committed first leaves no live line and the move is refused as
+for none; one committed after sees the new path. The World follows the parent change: memos and watchers at and below it
+are asked again; open views at or below it are built again, those above its old or new place take only the moved row
+(`#moved` in `world-views.ts`).
 
-**The pre-move report** (`store.ts:535-559`) runs the move's own check first, so it reveals nothing the move
+**The pre-move report** (`moveReport` in `store.ts`) runs the move's own check first, so it reveals nothing the move
 wouldn't. It reads three World answers (`move-report.ts`: what the workspace's agents stop getting from above, who
 stops being present; named where the caller may see them, else counted), takes one snapshot of the subtree at its turn
-(`subtreeOf`, `thing-references.ts:54-71`) in which each plugin's `ThingReferences` contribution counts its stored
-choices naming a lost thing, and flags archived lines below with one index seek (`tree.ts:289-294`,
+(`subtreeOf`, `thing-references.ts`) in which each plugin's `ThingReferences` contribution counts its stored
+choices naming a lost thing, and flags archived lines below with one index seek (`tree.archivedBelow`,
 `archivedLeftOut`). A failed contribution fails the report.
 
 **The World** (`world.ts`, one per store attempt, owned by the store object):
@@ -107,7 +107,7 @@ denied.
 | Which view opens; which app draws; Home's default | `view-order.ts`, `use-view-order.ts`, `views.ts`; `app-order.ts`, `apps.ts`, `default-app.ts` |
 | Hosted views, route pieces, page-lifetime holds | `hosted-view.tsx`, `hosted-route.ts`, `page-holds.ts` |
 | Moving: `MoveDialog` (a workspace or a thing, `Moving`; a destination level by level, by the rule the drag shares, `mayGo` in `move-read.ts`), `useMoveDrop` (moves at once when the report takes nothing and no `moveOption` is on, with `MovedNotice` and Undo; else the dialog), `useWorkspaceDrag` (pointer drag props for rows) | `move-dialog.tsx`, `move-drop.ts`, `move-options.ts`, `moved-notice.tsx`, `move-drag.ts` |
-| An open page following its moved target: the paths the page showed each target at; an address naming one whose rows now differ is replaced with the new path (`?view=`, a registered app's `?app=`, and the piece kept: nobody moved the page); a reload of the old path is Not available | `shown-targets.ts`, `page-view.ts:362-381` |
+| An open page following its moved target: the paths the page showed each target at; an address naming one whose rows now differ is replaced with the new path (`?view=`, a registered app's `?app=`, and the piece kept: nobody moved the page); a reload of the old path is Not available | `shown-targets.ts`, `page-view.ts` (`usePageView`, `followed`) |
 
 ## Where to look
 
@@ -138,8 +138,9 @@ the rest are [testing.md](testing.md)'s.
   meanwhile.
 - **No existence oracle.** A refused caller gets the same refusal whether the target exists or not; `Locate`,
   admissions and lists give one identical `denied` for missing, hidden and not let in.
-- **Answers are complete:** an answer's `ticks` hold every tick the given ticks give (`rules.ts:537-550`). They are
-  ticks only; a reference's `granted` also holds the members those ticks give (`thing-server.ts:33-40`).
+- **Answers are complete:** an answer's `ticks` hold every tick the given ticks give (`ticksOfRole`, `thingAnswerOf` in
+  `rules.ts`). They are ticks only; a reference's `granted` also holds the members those ticks give (`granted` in
+  `thing-server.ts`).
 - **A write's frames are published before its answer.** When a write resolves, every hold and list it changed has
   been told on this server; another client receives the frames over its own link, later.
 - **Unchanged keeps its identity:** a value that didn't change sends no frame and keeps its object.
@@ -188,11 +189,11 @@ Models: `world.test.ts`, `list-objects.test.ts` ("a commit recomputes only the l
   and an archive holds the line for its whole commit (`bench/archive.ts` measures a 10,188-session project). Hot
   values stay out of listed tables ([plugins.md](plugins.md) §7).
 - A person's or agent's admission reads its answer from the World in memory and runs no query; the server's follows
-  the thing's row (`serverRow`, `admission.ts:45-78`).
+  the thing's row (`serverRow` in `admission.ts`).
 - Whole lists come whole ([plugins.md](plugins.md) §7); what grows without bound is paged (Selections, the archived
   fold, the agents picker).
 - `Things.archivedOf` never asks the World: one keyed read of the lines, and one of their ancestors when some are
-  missing (`store.ts:723-754`). Use it for many workspaces at once.
+  missing (`archivedOf` in `store.ts`). Use it for many workspaces at once.
 
 ## Footguns
 
@@ -201,7 +202,7 @@ Models: `world.test.ts`, `list-objects.test.ts` ("a commit recomputes only the l
 ```ts
 // wrong
 const mayRead = answer.ticks.includes("read") || answer.ticks.includes("write");
-// right: one tick, read as is (environments/machines.ts:55)
+// right: one tick, read as is (worksThere, environments/machines.ts)
 return answer?.ticks.includes("work") === true;
 ```
 
@@ -211,7 +212,7 @@ may import: [testing.md](testing.md)).
 ```ts
 // wrong
 const store = await ctx.get(ThingsStore, {});
-// right: the promised `Things` object (sessions/facts.ts:118)
+// right: the promised `Things` object (sessions/facts.ts)
 const [world] = await things.factsOf({ rows: [session] }, context);
 ```
 
@@ -220,7 +221,7 @@ const [world] = await things.factsOf({ rows: [session] }, context);
 ```ts
 // wrong
 await self.tx(async (tx) => { tx.put(t.agents, row); await setRowFacts(things, SessionWorkspace, facts, ctx); }, ctx);
-// right: read the kind's committed row, then publish (sessions/facts.ts:116-120, excerpt)
+// right: read the kind's committed row, then publish (sessions/facts.ts, excerpt)
 const [row] = (await store.agents.ofSession.page({ session }, 1, context)).items;
 if (row === undefined) return;
 await setRowFacts(things, SessionWorkspace, { row: session, ...factsOf(row) }, context);
@@ -233,7 +234,7 @@ planned, below). A later `put` stays forever.
 ```ts
 // wrong: a routine
 await self.tx(async (tx) => tx.put(rows, { provider, ...change }), ctx);
-// right: update only what still exists (providers/model-provider-store.ts:134-138)
+// right: update only what still exists (settle in providers/model-provider-store.ts)
 self.tx(async (tx) => {
 	if ((await tx.get(rows, { provider }))?.token !== expectedToken) return false;
 	tx.update(rows, { provider }, change);
@@ -246,43 +247,39 @@ self.tx(async (tx) => {
 ```ts
 // wrong
 const nearest = rows.at(-1);
-// right (sessions/nearest-defaults.ts:15)
+// right (sessions/nearest-defaults.ts)
 const row = listed.kind === "ready" ? listed.rows.findLast((each) => !each.hidden) : undefined;
 ```
 
 ## Reference code
 
-At origin/main, under `apps/p4/plugins/things/`. The page's hooks are cited in [page.md](page.md). Models for plugin
+Under `apps/p4/plugins/things/`. The page's hooks are cited in [page.md](page.md). Models for plugin
 code from the layer's contract:
 
 | What | Where |
 | --- | --- |
-| `givesTo`, `abortWhen`, `abortWhenLost` | `contract.server.ts:785-832` |
-| Hook types (`making`, `made`, `deleted`, `workspaceGone`) | `hooks.ts:68-120` |
-| Key texts with one writer (`partyKey`, `sourceKey`, `itemKey`) | `contract.ts:232-348` |
+| `givesTo`, `abortWhen`, `abortWhenLost` | `contract.server.ts` |
+| Hook types (`making`, `made`, `deleted`, `workspaceGone`) | `hooks.ts` (`ServerHooks`) |
+| Key texts with one writer (`partyKey`, `sourceKey`, `itemKey`) | `contract.ts` |
 
 To understand how the layer works (read, don't copy into plugins):
 
 | What | Where |
 | --- | --- |
-| The write path | `store.ts:325-378`; guarded methods `484-504`, `586-609` |
-| Named queries, each stating its index | `store.ts:841-1079` |
-| Checks at the commit; O(depth) permissions | `checks.ts:46-91`, `160-220`; refusals `tree.ts:771-910` |
-| One rule set, two readers | `access-rules.ts:1-8`, `153-555`, `557-604` |
-| Cached tables: `where`, indexes, ordered | `caches.ts:25-116` |
-| How the World works | `world.ts:1-27` (head); identity reuse `1170-1195`; memos `954-971`, `1222-1248` |
-| A view's settle by cost | `world-view.ts:1-32`, `511-611` |
-| Splices and patch by key | `world-rows.ts:95-318` |
-| The admission and `Gives` | `admission.ts:47-143`; `contract.server.ts:748-757`, `834-945` |
+| The write path | `store.ts` (its `write`; the methods passing `guarded(...)` checks) |
+| Named queries, each stating its index | `store.ts` (the `queries` it serves) |
+| Checks at the commit; O(depth) permissions | `checks.ts` (`guarded`, `permitted`, `moveCheck`, `moveWorkspaceCheck`); refusals in `tree.ts` (`moveWorkspaceRefusal`, `moveRefusal`, `removeRefusal`, ...) |
+| One rule set, two readers | `access-rules.ts` (its head, `AccessRules`, `computeAccess`, `stepAccess`) |
+| Cached tables: `where`, indexes, ordered | `caches.ts` (`openCaches`) |
+| How the World works | `world.ts`: its head; `apply` and the `#ask…` methods it calls; the memos (`#dropMemo`, `#watched`) |
+| A view's settle by cost | `world-view.ts`: its head, `View.settle` |
+| Splices and patch by key | `world-rows.ts` (`RowsSource`, `ValueSource`) |
+| The admission and `Gives` | `admission.ts` (`admitThing`); `Gives` in `contract.server.ts` |
 
 ## Don't copy
 
-- Party keys built by hand (`world-views.ts:642`, `643`, `773`): use `partyKey()`, the one writer of that text.
-- `startsWith("thing/")` (`world-views.ts:582`): use `namesParty()`.
-- A type extracted twice by type gymnastics (`world.ts:129`, `world-rows.ts:229`): use the exported `OrderedValueOp`.
-- Casts with no why (`admission.ts:128`, `138`).
-- `useNames` makes new functions every render (`names.ts:22-31`): children's props change each time.
-- Issue history in a contract header (`contract.worker.ts:6-9`): see [plugins.md](plugins.md) §7.
+- A type extracted by type gymnastics, twice (`Op` in `world.ts` and in `world-rows.ts`): name the type once.
+- Casts with no why (the `as Watchable<…>` of `onPath` and `Gives` in `admission.ts`).
 
 ## Planned (target-api)
 

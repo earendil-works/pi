@@ -32,10 +32,11 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
   want to say who may make one, and what a make hands over", "I want to test my kind's server side"; a setting, one
   thing in Pi, events or a later change only when you need them. Its tests: `testing.md` "A kind's tests".
 - **target-api:** §3, §4, §24; §14 for lists. Changing stored data: the next task.
-- **Source:** notes, the model kind: `plugins/notes/contract.ts:68-105`, `store.ts:36-150`, `server.ts:32-64`, a paged
-  list per caller `server.ts:88-109`, a page read now `server.ts:115-143`; tested in `test/server.test.ts`, its plans
-  in `plugins/things/test/plans.test.ts:130-132`. The smallest kind with data: `plugins/sessions/defaults.ts`. A kind
-  with tools and no view: `plugins/tools/`. A kind with a Settings part and no view: `plugins/prompt/`.
+- **Source:** notes, the model kind: `plugins/notes/contract.ts` (`NotesKind`), `store.ts` (`NotesStore`),
+  `server.ts` (a paged list per caller `notesList`, a page read now `pageOf`); tested in `test/server.test.ts`, its
+  plans with the things store's in `plugins/things/test/plans.test.ts` (the `notes.ofNotebook` rows). The smallest
+  kind with data: `plugins/sessions/defaults.ts`. A kind with tools and no view: `plugins/tools/`. A kind with a
+  Settings part and no view: `plugins/prompt/`.
 - **Chord:** plugin-authoring "Values you hand to Chord", "Tables shown live", "Queries other objects read".
 - **Skip:** `testing.md` "UI tests" without a view; `things.md`, `base.md`, `sessions.md`, `apps.md`; Durable.
 
@@ -60,7 +61,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Docs:** core, `page.md` for its look; about 21k.
 - **Recipes:** "I want a workspace kind".
 - **target-api:** §8 "A workspace kind", "Things a workspace is made with", "`makes` and `make`".
-- **Source:** `plugins/coding/contract.ts`, `coding-kind.ts`, `project.ts`; `plugins/sessions/session.ts`.
+- **Source:** `plugins/coding/contract.ts`, `project.ts`; `plugins/sessions/session.ts`.
 - **Skip:** `things.md`, `base.md`; Durable.
 
 ### The agent: a kind's tools, a harness part, prompt sections, hooks
@@ -108,7 +109,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **target-api:** §20 up to "Sessions in lists", "The view" and "The settings sheet"; §21 "Views and apps", "An app
   that can't show a place", "Which app or view draws", "The address", "Back, reload, links".
 - **Source:** `plugins/coding/web.tsx` (global, its own registries), `coding-app.tsx`, `app-frame.tsx`,
-  `app-route.ts`, `rail-model.ts`, `settings-model.ts` (`apps.md` "Reference code").
+  `app-route.ts`, `rail-model.ts`, `settings-route.tsx` (`apps.md` "Reference code").
 - **Skip:** `things.md`, `base.md`, `harness.md`; Durable.
 
 ### Server code that makes workspaces, things, people and sessions
@@ -118,7 +119,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
   and remove them", "I want a role on one thing", "I want to make a session and send it an input", "I want to test
   against a real server, with a model".
 - **target-api:** only to look up a call: §8 "`makes` and `make`", §10, §11, §9.
-- **Source:** `makeThing`, `makeWorkspace`: `plugins/things/things-object.ts:41-66` (re-exported by
+- **Source:** `makeThing`, `makeWorkspace`: `plugins/things/things-object.ts` (re-exported by
   `/v1/server`); a once-per-Pi seed: `plugins/coding/starter.ts`; tests: `testServer` in `src/api/v1/testing.ts`.
 - **Skip:** the rest of `plugins.md` and `testing.md`; `things.md`, `base.md`, `page.md`, `apps.md`; Durable.
 

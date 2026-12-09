@@ -283,11 +283,12 @@ return {
 };
 ```
 
-Test a kind's section by calling its `render` with the fields it reads (`environments/test/worker.test.ts:160-166`),
-or as the model gets it with `testHarness`'s `sections` ([testing.md](testing.md), "The part with an agent"):
+Test a kind's section by calling its `render` with the fields it reads (`rendered` in
+`environments/test/worker.test.ts`), or as the model gets it with `testHarness`'s `sections` ([testing.md](testing.md),
+"The part with an agent"):
 
 ```ts
-section.render({ conversationId: conversation as ConversationId, env } as never, context);
+section.render({ conversationId: conversation as ConversationId, env, shown } as never, context);
 ```
 
 ### Hooks while held
@@ -470,24 +471,24 @@ From Durable's spec §12 (read it once before writing hooks or tasks):
 
 Paths under `apps/p4/plugins/`.
 
-- An acting kind's tools: `notes/worker.ts` (the whole file) and `sessions/tools.ts` (an Override here make, a partial
-  `edit`, a workspace make).
+- An acting kind's tools: `notes/worker.ts` (the whole file), `sessions/tools.ts` (an Override here make, a partial
+  `edit`) and `sessions/session-tools.ts` (a workspace make, the session's own read and edit).
 - A part reading a registry from an object, following a thing's state with `againWhen` and checking it again at the
-  call: `tools/worker.ts:37-61`.
-- A part with `env` and a prompt section: `environments/worker.ts:59-97`.
+  call: `tools/worker.ts` (its facet's `contribute`, `codingTool`).
+- A part with `env` and a prompt section: `environments/worker.ts` (`machinePart`, `whereSection`).
 - Testing a part over real references: `environments/test/worker.test.ts` (`giving`); testing a kind's tools:
   `notes/test/worker.test.ts` (scripts through `testHarness`).
-- The part's types: `things/contract.worker.ts:118-176`.
-- Harness code that shows a pattern to copy: `harness/again-when.ts:12-37`, `harness/waits.ts:14-43` (a shared wait callers can
-  leave), `harness/installed-tool.ts:22-41`, `harness/compose.ts:12-65` (registry compose with `report`),
-  `harness/worker.ts:17-25`, `harness/codemode.ts:20-47` (lazy sandbox), `harness/settings.ts:56-220` (make Durable
-  match a row), `harness/wakeups.ts:13-68`.
+- The part's types: `things/contract.worker.ts` (`HeldThing`, `HarnessTool`, `HarnessPart`).
+- Harness code that shows a pattern to copy: `harness/again-when.ts` (`againWhen`), `harness/waits.ts` (`Completion`: a
+  shared wait callers can leave), `harness/installed-tool.ts` (`installedTool`), `harness/compose.ts` (registry compose
+  with `report`), `harness/worker.ts`, `harness/codemode.ts` (`sessionCodemode`: a lazy sandbox), `harness/settings.ts`
+  (`ConversationSettings`: make Durable match a row), `harness/wakeups.ts` (`Wakeups`).
 
 ## Don't copy
 
 - The amount of state in `harness/agent-parts.ts` and `harness/runtime.ts`: read them to learn when a part is called,
   never as the shape of a part. A part looks like `againWhen`: small, one job.
-- `environments/worker.ts:100-118` (`envsByKind`): see plugins.md's Don't copy.
+- `environments/worker.ts` (`envsByKind`): see plugins.md's Don't copy.
 
 ## Planned (target-api §6, §13)
 

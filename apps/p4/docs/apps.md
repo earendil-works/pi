@@ -318,8 +318,7 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
 
 ## Don't copy
 
-- Internals imported by path: [page.md "Don't copy"](page.md#dont-copy). One more in the coding app:
-  `coding/project.ts:29`.
+- Internals imported by path: [page.md "Don't copy"](page.md#dont-copy) (both in the coding app).
 
 ## Where to read next
 
