@@ -1,8 +1,10 @@
 // Who has a session open now (`presence.ts`, target §9 "Who is here"): pages held over links of their own, as a
-// browser tab's: two people holding a session's `SessionPresence` both see both, a person's second tab lists them once,
-// a released hold and a dropped link take them out, a lost access (their role removed) denies their hold and takes
-// them out for everyone; another session's presence is its own, and its change leaves this one's row the same array;
-// a worker is never let in. `bySession` (pure): people only, once per person, by name, an unchanged session's row kept.
+// browser tab's: two people holding a session's `SessionPresence` both count both, a person's second tab counts them
+// once, a released hold and a dropped link take them out, a lost access (their role removed) denies their hold and
+// takes them out for everyone; another session's presence is its own, and its change leaves this one's first ones the
+// same array; a worker is never let in. A join past the first four tells the holders only the count (`first` the same
+// array). `SessionHere` lists everyone by name, a page at a time (60 people: 50, then 60 after `more`), live.
+// `bySession` (pure): people only, once per person, by name, an unchanged session's row kept.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -15,6 +17,7 @@ import {
 	type PersonId,
 	type Presence,
 	type Reference,
+	SessionHere,
 	type SessionId,
 	SessionPresence,
 	until,
@@ -23,6 +26,7 @@ import {
 import { ids } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import { BY } from "../../things/test/kind-server.ts";
+import { FIRST_HERE } from "../contract.ts";
 import { bySession } from "../presence.ts";
 import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "./sessions.ts";
 
@@ -60,12 +64,14 @@ async function tab(principal: P4Principal, session: SessionId) {
 	return { page, presence };
 }
 
-/** Waits until `presence` lists exactly `names`. */
+/** Waits until `presence` counts `names.length` people, the first ones of `names` by name. */
 async function lists(presence: Reference<typeof SessionPresence>, names: readonly string[]): Promise<void> {
+	const first = names.slice(0, FIRST_HERE);
+	await until(presence.count, (count) => count === names.length, within(`${names.length} here`, context));
 	await until(
-		presence.here,
-		(here) => here !== undefined && here.length === names.length && here.every((row, i) => row.name === names[i]),
-		within(`here: ${names.join(", ")}`, context),
+		presence.first,
+		(rows) => rows !== undefined && rows.length === first.length && rows.every((row, i) => row.name === first[i]),
+		within(`first: ${first.join(", ")}`, context),
 	);
 }
 
@@ -109,17 +115,38 @@ describe("who is here", () => {
 		const leo = await person("Leo", other);
 		const annas = await tab(anna, fix);
 		await lists(annas.presence, ["Anna"]);
-		const row = annas.presence.here.value;
+		const row = annas.presence.first.value;
 		const leos = await tab(leo, other);
 		await lists(leos.presence, ["Leo"]);
-		assert.equal(annas.presence.here.value, row, "a change in another session tells this one nothing");
+		assert.equal(annas.presence.first.value, row, "a change in another session tells this one nothing");
 		const worker = await tab({ kind: "worker", session: fix }, fix);
 		await until(
 			worker.presence.state,
 			(state) => state.kind !== "live" && state.kind !== "loading",
 			within("refused", context),
 		);
-		assert.equal(annas.presence.here.value, row);
+		assert.equal(annas.presence.first.value, row);
+	});
+
+	it("tells a join past the first four as a count, and lists everyone by name a page at a time", async () => {
+		const session = await s.session("Deploy fix");
+		const names = Array.from({ length: 60 }, (_, i) => `Guest ${String(i).padStart(2, "0")}`);
+		const people = await Promise.all(names.map((name) => person(name, session)));
+		const watcher = await tab(people[0]!, session);
+		for (const each of people.slice(1, FIRST_HERE)) await tab(each, session);
+		await lists(watcher.presence, names.slice(0, FIRST_HERE));
+		const first = watcher.presence.first.value;
+		await Promise.all(people.slice(FIRST_HERE).map((each) => tab(each, session)));
+		await lists(watcher.presence, names);
+		assert.equal(watcher.presence.first.value, first, "the first ones unchanged: the same array");
+		// Followed while the test reads it, as a page's list is while it shows.
+		const here = watcher.page.hold(SessionHere, { session }, context, { follow: ["list"] });
+		const page = await until(here.list, (list) => list?.rows.length === 50, within("the first page", context));
+		assert.deepEqual([page.rows.map((row) => row.name), page.moreAfter], [names.slice(0, 50), true]);
+		await here.more(context);
+		const all = await until(here.list, (list) => list?.rows.length === 60, within("every page", context));
+		assert.deepEqual([all.rows.map((row) => row.name), all.moreAfter], [names, false]);
+		here.release();
 	});
 });
 

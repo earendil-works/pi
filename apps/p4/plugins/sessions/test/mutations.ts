@@ -813,8 +813,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "presence: the header shows only the others here (nothing while alone)",
 		file: "plugins/coding/session-here.tsx",
-		find: "here?.filter((row) => row.person !== reader) ?? []",
-		replace: "here ?? []",
+		find: "const others = count - 1;",
+		replace: "const others = count;",
 		tests: ["plugins/coding/test/session-here.test.ts"],
 	},
 ];

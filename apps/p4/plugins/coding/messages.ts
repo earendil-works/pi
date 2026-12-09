@@ -96,7 +96,9 @@ export const messages = codingPlugin.messages({
 		sessionThingsTitle: "This session's things",
 		// Who else is here, in a session's header (`session-here.tsx`).
 		hereNamed: (names: string, count: number) => (count === 1 ? `${names} is here` : `${names} are here`),
+		hereMore: (count: number) => `${count} more`,
 		hereShare: "Share",
+		hereMoreRows: "More",
 		hereNow: "Here now",
 		hereYou: "you",
 	},
