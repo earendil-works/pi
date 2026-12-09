@@ -217,6 +217,30 @@ describe("the add sheet's steps", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
+	it("a Session picked the moment its row shows goes to the start screen, never to a make step", async () => {
+		const w = await pageWorld();
+		try {
+			const { browser } = w.page;
+			await w.probe("add-closed");
+			// Picked in the same task its row is drawn in, before any effect of the sheet's has run.
+			await browser.evaluate(`(() => {
+				new MutationObserver(() => {
+					if (document.querySelector("[data-things-make-step]") !== null) window.madeStepShown = true;
+					const row = document.querySelector('[data-things-make="${SESSION}"]');
+					if (row === null || window.sessionPicked === true) return;
+					window.sessionPicked = true;
+					row.click();
+				}).observe(document.body, { childList: true, subtree: true });
+			})()`);
+			await browser.click('[data-open-dialog="add"]');
+			await browser.wait(`location.pathname.includes("/~new/")`);
+			assert.equal(await browser.evaluate("window.madeStepShown === true"), false, "no make step on the way");
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
 	it("phone: a drawer, Recommended then the rest; Back closes it", async () => {
 		const w = await pageWorld({ viewport: PHONE });
 		try {

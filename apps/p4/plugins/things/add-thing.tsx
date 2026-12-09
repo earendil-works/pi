@@ -42,7 +42,7 @@ import type { Added } from "./contract.web.ts";
 import { useDialog } from "./dialog.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { ThingKindsView } from "./kinds-view.ts";
-import { MakeElsewhere } from "./make-elsewhere.ts";
+import { MakeElsewhere, type MakeElsewhereEntry } from "./make-elsewhere.ts";
 import makeStyles from "./make-step.module.css";
 import { useKindIcon } from "./names.ts";
 import { OffersHold } from "./offers-hold.tsx";
@@ -91,6 +91,8 @@ export function AddThing({
 		else onAdded(made.current);
 	});
 	const host = useViewHost();
+	// Read with the sheet, its offers loading until it is known: a pick never reaches a make step meant to go elsewhere.
+	const elsewhere = useRegistry(MakeElsewhere);
 	const held = useWorkspace(workspace);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
 	if (!open) return null;
@@ -118,9 +120,10 @@ export function AddThing({
 					>
 						<Steps
 							close={sheet.close}
+							elsewhere={elsewhere}
 							instead={instead}
 							kind={kind}
-							offers={offers}
+							offers={elsewhere === undefined ? undefined : offers}
 							onAdded={added}
 							start={start}
 							workspace={workspace}
@@ -133,8 +136,9 @@ export function AddThing({
 }
 
 /**
- * The sheet's steps over `offers` (`undefined` while they load): the list, or a kind's make step. The sheet makes once
- * at a time, whatever step shows: its one action, held here, and once a make succeeded (what it made opening) no other.
+ * The sheet's steps over `offers` (`undefined` while they load): the list, or a kind's make step (a kind made
+ * elsewhere: `instead`'s or `elsewhere`'s way to it). The sheet makes once at a time, whatever step shows: its one
+ * action, held here, and once a make succeeded (what it made opening) no other.
  */
 function Steps({
 	workspace,
@@ -142,6 +146,7 @@ function Steps({
 	offers,
 	start,
 	instead,
+	elsewhere,
 	close,
 	onAdded,
 }: {
@@ -150,6 +155,7 @@ function Steps({
 	readonly offers: readonly Offer[] | undefined;
 	readonly start: AddStart | undefined;
 	readonly instead: AddInstead | undefined;
+	readonly elsewhere: ReadonlyMap<KindName, MakeElsewhereEntry> | undefined;
 	readonly close: () => void;
 	readonly onAdded: (added: Added) => void;
 }) {
@@ -159,13 +165,12 @@ function Steps({
 	// The kind being made, kept as it was chosen: a `makes` that drops it meanwhile (another page made the one override
 	// thing here first) leaves the form and the make's refusal in place.
 	const [chosen, setChosen] = useState<Offer | undefined>(undefined);
-	const registered = useRegistry(MakeElsewhere);
 	// A pick: the kind's make step, or what the caller or the kind's plugin does instead (the page takes the sheet's
 	// entry if it navigates).
 	const choose = (offer: Offer) => {
-		const elsewhere = instead?.get(offer.kind) ?? registered?.get(offer.kind)?.open;
-		if (elsewhere === undefined) setChosen(offer);
-		else elsewhere(workspace);
+		const open = instead?.get(offer.kind) ?? elsewhere?.get(offer.kind)?.open;
+		if (open === undefined) setChosen(offer);
+		else open(workspace);
 	};
 	// The interface row picked in More, its kinds the step shown (and the one a make step's back returns to).
 	const [group, setGroup] = useState<Extract<ThingChoice, { readonly kind: "interface" }> | undefined>(undefined);
