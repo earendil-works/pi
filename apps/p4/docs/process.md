@@ -14,7 +14,7 @@ The everyday loop, a Pi running from your checkout that its own agent edits, is 
 | --- | --- |
 | your plugin | you |
 | another plugin | agree with whoever works on it |
-| the base (`src/`), the things layer (`plugins/things`), the harness | anyone; the change is reviewed (below) (to confirm) |
+| the base (`src/`), the things layer (`plugins/things`), the harness | anyone, with a ping to Mario (what changes and why, before pushing); the change is reviewed (below) |
 | the API as [target-api.md](target-api.md) states it (`/v1*`), names and words ([names.md](names.md)) | Mario |
 | Chord (`packages/chord`) and Durable (`packages/durable`) | Mario's yes before anything is built, also for a bug fix |
 
@@ -48,8 +48,8 @@ While working, only what the change touches; every command is in [testing.md](te
 | --- | --- |
 | every commit | the root check (the pre-commit hook runs it), `cd apps/p4 && npm run check` (it type-checks `bench/**`), the test files of what you changed |
 | a page or a view changed | its browser tests (`P4_BROWSER_TESTS=1 CHROMIUM_BIN=…`), at phone and desktop |
-| a rule added or changed in the base, the things layer or the harness | the mutation rules over it (`testing.md` rule 12) (to confirm) |
-| before pushing a change to the base, `/v1*`, the things layer, the harness, Chord or Durable | the whole p4 suite with its browser tests, `npm test` (to confirm); for Chord or Durable also their suites (root `AGENTS.md`, "Commands") |
+| a rule added or changed in the base, the things layer or the harness | the mutation rules over it (`testing.md` rule 12) |
+| after pushing a change to the base, `/v1*`, the things layer, the harness, Chord or Durable | the whole p4 suite with its browser tests, `npm test`, in the background, not a condition for the push (a failure it finds is fixed at once); for Chord or Durable their own suites before the push (root `AGENTS.md`, "Commands") |
 | a change about cost | its bench against main, `npm run bench:compare` ([performance.md](performance.md)) |
 
 A test waits on effects, never on time; every external step (`npm`, a browser, a download) has a hard timeout. A
@@ -58,7 +58,7 @@ test that fails only under load runs again alone once before it counts. **Never 
 
 ## Review
 
-Where it matters, not per change (to confirm):
+Where it matters, not per change:
 
 - **The base, `/v1*`, the things layer, the harness, Chord and Durable:** two fresh agents read the diff with the
   area's guide before the push. **Opus**: fit with the design, clean and simple code (the code rules, no needless
