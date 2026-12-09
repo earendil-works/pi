@@ -21,18 +21,31 @@ const LOOKS: readonly { readonly name: string; readonly viewport: Viewport; read
 	{ name: "1300", viewport: DESKTOP, phone: false },
 ];
 
-/** Writes step `step` of script `call`'s `open` of `thing` for the page's person into Deploy fix. */
-function shown(w: CodingWorld, call: string, thing: ThingId, step: "start" | "end" | "settle"): Promise<unknown> {
+/** Writes step `step` of script `call`'s `open` of `thing` (or each of `thing`) for the page's person. */
+function shown(
+	w: CodingWorld,
+	call: string,
+	thing: ThingId | readonly ThingId[],
+	step: "start" | "quick" | "end" | "settle",
+): Promise<unknown> {
 	const to = { kind: "person", person: w.page.as.person, name: w.page.as.name } as const;
+	const things = typeof thing === "string" ? [thing] : [...thing];
 	return w.page.server.host.root(
 		async (ctx) =>
 			(await ctx.get(TranscriptAnswer, { session: w.deployFix })).shown(
-				{ call, thing, workspace: w.deployFix, to, step },
+				{ call, things, workspace: w.deployFix, to, step },
 				ctx,
 			),
 		context,
 	);
 }
+
+/** Whether every one of `things` has its tab (a phone's chip, a desktop's pane) in the session's area. */
+const tabsOf = (phone: boolean, things: readonly ThingId[]) =>
+	things
+		.map((thing) => (phone ? `[data-coding-chip='thing:${thing}']` : `[data-pane-tab='thing:${thing}']`))
+		.map((selector) => `document.querySelector(${JSON.stringify(selector)}) !== null`)
+		.join(" && ");
 
 /** The page's address now: its path and query. */
 const address = (w: CodingWorld) => w.page.browser.evaluate<string>("location.pathname + location.search");
@@ -75,6 +88,32 @@ for (const { name, viewport, phone } of LOOKS) {
 				if (phone) await browser.wait(`document.querySelector("[data-coding-unseen='${pane}']") === null`);
 				await settledArea(w.page);
 				await browser.screenshot(join(SHOTS, `open-focused-${name}.png`));
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it("opens every thing a script showed, its calls seen only ended or only in its result", async () => {
+			const { w } = await areaWorld(viewport);
+			try {
+				const { browser } = w.page;
+				const notes = await Promise.all(["One", "Two", "Three"].map((title) => makeNotes(w, title)));
+				await browser.wait(`document.querySelector("[data-transcript]") !== null`);
+				const moves = (await historyMoves(w.page)).length;
+				// The calls ended before the page saw them run: they come ended, then the script settles.
+				await shown(w, "s1", notes, "quick");
+				await browser.wait(tabsOf(phone, notes));
+				await shown(w, "s1", notes, "settle");
+				// A second script whose calls the page sees only in its result.
+				const more = await Promise.all(["Four", "Five"].map((title) => makeNotes(w, title)));
+				await shown(w, "s2", [], "start");
+				await browser.wait(`document.querySelector("[data-row-key='act:s2']") !== null`);
+				await shown(w, "s2", more, "settle");
+				await browser.wait(tabsOf(phone, more));
+				assert.equal((await historyMoves(w.page)).length, moves, "no focus taken: no history call");
+				await settledArea(w.page);
+				await browser.screenshot(join(SHOTS, `open-many-${name}.png`));
 				noErrors(w);
 			} finally {
 				await w.close();

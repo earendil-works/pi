@@ -1,15 +1,17 @@
-// The agents' `open` tool's card (ERNDL-1314; target §18, "Tool cards"): "📋 Release checklist · shown to Anna" with
-// Open, the thing named and drawn by the reader's own view of it (`Locate`), so a reader not let in on it sees
-// "Showed something · Not available" and no Open. `standalone`: a script's call shows as a row of its own after the
-// script. Open opens the thing in the session area around the transcript (`useSessionSide`), focused; where there is
-// none (the session's own view), through the view host. `arrived`: when a call ends while the asker's transcript is shown,
-// the thing opens there without taking the focus; nobody else's opens anything.
+// The agents' `open` tool's card (ERNDL-1314; target §18, "Tool cards"): an item card (Elanor's `FileCard`, Max's
+// spec, as the Files panel's): the kind's icon, "Release checklist", "shown to Anna", Open; the thing named
+// and drawn by the reader's own view of it (`Locate`), so a reader not let in on it sees "Showed something", "Not
+// available" and no Open. `standalone`: a script's call shows as a row of its own after the script, so a script's
+// several shown things are a list of such cards. Open opens the thing in the session area around the transcript
+// (`useSessionSide`), focused; where there is none (the session's own view), through the view host. `arrived`: when a
+// call ends while the asker's transcript is shown, the thing opens there without taking the focus; nobody else's opens
+// anything.
 //
 // What a call says: its details while it is live (the thing, where it lives, whom it was shown to: `OpenDetails`);
 // once its script settled, only its arguments (`{"thing":…}`) and its turn's author (`CardCall.turn`), so the place is
 // looked up as the reader (from the session, else the thing's own place).
 
-import { Button, Text } from "@earendil-works/elanor-react";
+import { Button, FileCard } from "@earendil-works/elanor-react";
 import type { JsonObject, JsonValue, KindName, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type CardCall,
@@ -80,7 +82,10 @@ function Located({
 	return denied ? <NotAvailable /> : null;
 }
 
-/** "📋 Release checklist · shown to Anna  [Open]". */
+/**
+ * A shown thing as an item card (Elanor's `FileCard`, as the Files panel's): the kind's icon, the thing's name (its
+ * press opens it), "shown to Anna", and Open.
+ */
 function Line({
 	name,
 	kind,
@@ -102,31 +107,30 @@ function Line({
 		else side.open(target.thing);
 	};
 	return (
-		<div className={styles.line} data-things-shown={target.thing}>
-			<span className={styles.icon} aria-hidden="true">
+		<FileCard.Root className={styles.card} data-things-shown={target.thing}>
+			<FileCard.Icon>
 				<Icon />
-			</span>
-			<Text className={styles.words}>
-				<span className={styles.name}>{names.thing(kind, name)}</span>
-				<span className={styles.to}> · {shown}</span>
-			</Text>
-			<Button data-things-shown-open="" density="compact" hierarchy="secondary" onClick={open}>
-				{t("cardOpen")}
-			</Button>
-		</div>
+			</FileCard.Icon>
+			<FileCard.Title render={<button onClick={open} type="button" />}>{names.thing(kind, name)}</FileCard.Title>
+			{/* The kind is the icon's: the name keeps the room (a phone's column is narrow). */}
+			<FileCard.Description>{shown}</FileCard.Description>
+			<FileCard.Actions>
+				<Button data-things-shown-open="" density="compact" hierarchy="secondary" onClick={open}>
+					{t("cardOpen")}
+				</Button>
+			</FileCard.Actions>
+		</FileCard.Root>
 	);
 }
 
-/** "Showed something · Not available": the reader isn't let in on the thing. */
+/** "Showed something · Not available": the reader isn't let in on the thing (its card, nothing to open). */
 function NotAvailable() {
 	const { t } = useMessages(page);
 	return (
-		<div className={styles.line} data-things-shown-unavailable="">
-			<Text className={styles.words}>
-				<span className={styles.name}>{t("cardShowedSomething")}</span>
-				<span className={styles.to}> · {t("notAvailable")}</span>
-			</Text>
-		</div>
+		<FileCard.Root className={styles.card} data-things-shown-unavailable="">
+			<FileCard.Title>{t("cardShowedSomething")}</FileCard.Title>
+			<FileCard.Description>{t("notAvailable")}</FileCard.Description>
+		</FileCard.Root>
 	);
 }
 

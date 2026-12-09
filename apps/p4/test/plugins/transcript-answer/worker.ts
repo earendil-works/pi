@@ -118,13 +118,31 @@ export default defineFacet((host) => {
 					}, ctx);
 					return null;
 				},
-				shown: async ({ call, thing, workspace, to, step }, ctx) => {
+				shown: async ({ call, things, workspace, to, step }, ctx) => {
 					const durable = (await open(ctx)).durable;
-					const nested = `${call}/c1`;
+					const nested = (index: number) => `${call}/c${index + 1}`;
+					const details = (thing: string) => ({
+						thing,
+						workspace,
+						to: { person: to.kind === "person" ? to.person : "", name: to.name },
+					});
+					/** The script's calls' slots, running or (`done`) ended with their details. */
+					const slots = (done: boolean) =>
+						things.map((thing, index) => ({
+							callId: nested(index),
+							name: OPEN,
+							status: done ? ("done" as const) : ("running" as const),
+							parentCallId: call,
+							parentTaskId: 2 as never,
+							taskId: (3 + index) as never,
+							arguments: { thing },
+							...(done ? { details: details(thing), summary: { isError: false, durationMs: 3 } } : {}),
+						}));
 					await durable.commit(async (tx) => {
 						const live = await tx.doc(LiveDoc, MAIN);
 						switch (step) {
-							case "start": {
+							case "start":
+							case "quick": {
 								await tx.appendEntry(MAIN, {
 									kind: INPUT_ENTRY,
 									data: { author: to },
@@ -157,28 +175,12 @@ export default defineFacet((host) => {
 								});
 								live.run = { taskId: 1 as never, inputs: [], turns: 1 };
 								live.tools = [{ callId: call, name: "codemode", status: "running", taskId: 2 as never }];
-								live.nestedTools = [
-									{
-										callId: nested,
-										name: OPEN,
-										status: "running",
-										parentCallId: call,
-										parentTaskId: 2 as never,
-										taskId: 3 as never,
-										arguments: { thing },
-									},
-								];
+								// `quick`: the calls ended before the page saw them run (a script's calls take milliseconds).
+								live.nestedTools = slots(step === "quick");
 								return;
 							}
 							case "end": {
-								const slot = live.nestedTools![0]!;
-								slot.status = "done";
-								slot.details = {
-									thing,
-									workspace,
-									to: { person: to.kind === "person" ? to.person : "", name: to.name },
-								};
-								slot.summary = { isError: false, durationMs: 3 };
+								live.nestedTools = slots(true);
 								return;
 							}
 							case "settle": {
@@ -190,15 +192,13 @@ export default defineFacet((host) => {
 											toolName: "codemode",
 											content: [{ type: "text", text: "ok" }],
 											details: {
-												calls: [
-													{
-														id: 1,
-														name: OPEN,
-														args: JSON.stringify({ thing }),
-														status: "ok",
-														durationMs: 3,
-													},
-												],
+												calls: things.map((thing, index) => ({
+													id: index + 1,
+													name: OPEN,
+													args: JSON.stringify({ thing }),
+													status: "ok",
+													durationMs: 3,
+												})),
 											},
 											isError: false,
 											timestamp: Date.now(),
