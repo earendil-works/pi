@@ -11,7 +11,7 @@ import { RadiusAccountSettings } from "./account-settings.tsx";
 import { RadiusAccount, RadiusMachine, RadiusModelProvider } from "./contract.ts";
 import { RadiusMachineSettings, RadiusMachineStatus } from "./machine-settings.tsx";
 import { messages } from "./messages.ts";
-import { RadiusModelProviderSettings } from "./model-provider-settings.tsx";
+import { RadiusModelProviderSettings, RadiusModelProviderStatus } from "./model-provider-settings.tsx";
 import { radiusPlugin } from "./plugin.ts";
 
 export default defineFacet((_host, self) => {
@@ -36,6 +36,7 @@ export default defineFacet((_host, self) => {
 		Icon: KeyIcon,
 		views: [],
 		Settings: RadiusModelProviderSettings,
+		Status: RadiusModelProviderStatus,
 	});
 	self.contribute(Translations, messages.translations);
 });
