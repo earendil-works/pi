@@ -46,6 +46,7 @@ describe("Opens with on a workspace's Settings", { skip: BROWSER_SKIP }, () => {
 					`document.querySelector('[data-pick-option="app p4-test-app.unlisted"]') === null`,
 				),
 				true,
+				"p4-test-app.unlisted is not listed: not offered",
 			);
 			await press({ page }, `[data-pick-option="app p4-test-app.global"]`);
 			const opensWith = () =>
@@ -56,6 +57,16 @@ describe("Opens with on a workspace's Settings", { skip: BROWSER_SKIP }, () => {
 					context,
 				);
 			await eventually(opensWith, (value) => value?.kind === "app" && value.app === "p4-test-app.global");
+			// At A, its own app is no "As above": Default is what A would open with without it.
+			await page.browser.wait(`document.querySelector("[data-things-opens-with]")?.textContent.endsWith("Global")`);
+			await press({ page }, "[data-things-opens-with]");
+			await page.browser.wait(`document.querySelector('[data-pick-option=""]') !== null`);
+			assert.equal(
+				await page.browser.text(`[data-pick-option=""]`),
+				"Its default view",
+				"Default at A reads past its own app",
+			);
+			await page.browser.escape();
 			// Below A, C's Default is A's app.
 			await page.open(`/w/${pi}/${A}/${C}/settings`);
 			await page.browser.wait(

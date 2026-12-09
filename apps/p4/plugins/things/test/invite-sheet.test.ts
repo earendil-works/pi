@@ -4,27 +4,22 @@
 // group (in its sheet), the preview per thing (a thing living here at the rung, one from above at most Participant:
 // Pi's Defaults read only for an Editor link; what the group gives), the link redeemed as chosen; the open links' rows
 // and their sheets with their facts and the people who came through each, Revoke removing them too or leaving them; a
-// note typed at once as the sheet opens is kept. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// note typed at once as the sheet opens is kept. A session's agents' machines: `invite-machines.test.ts`; every look
+// and reader: `invite-every-page.test.ts`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PersonId } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { partyKey } from "../contract.ts";
-import { onEveryPage, type PageWorld, pageWorld } from "./page-world.ts";
-import { holder, pick, press, reads } from "./share-page.ts";
+import { type PageWorld, pageWorld } from "./page-world.ts";
+import { holder, makeLink, openInvite, pick, press } from "./share-page.ts";
 
 /** The preview's lines, each its text. */
 function previewLines(w: PageWorld): Promise<readonly string[]> {
 	return w.page.browser.evaluate<string[]>(
 		`[...document.querySelectorAll("[data-things-invite-preview-line]")].map((e) => e.textContent)`,
 	);
-}
-
-/** Opens the invite sheet from Share (its Invite link row). */
-async function openInvite(w: PageWorld): Promise<void> {
-	await press(w, "[data-things-invite-open]");
-	await w.page.browser.settled("[data-things-invite]");
 }
 
 /** Chooses `key` (a thing or a group; `""`: this place or none) in the invite sheet's To or group sheet. */
@@ -40,16 +35,6 @@ async function linkSheet(w: PageWorld, invite: string): Promise<string> {
 	await press(w, `[data-things-link="${invite}"]`);
 	await w.page.browser.settled(`[data-things-link-sheet="${invite}"]`);
 	return w.page.browser.text(`[data-things-link-sheet="${invite}"]`);
-}
-
-/** Makes the link as the sheet stands and answers its secret (the URL's fragment). */
-async function makeLink(w: PageWorld): Promise<string> {
-	await press(w, "[data-things-invite-go]");
-	await w.page.browser.wait(
-		`document.querySelector("[data-things-invite-url]")?.value.includes("/_p4/sign-in/invite/#")`,
-	);
-	const url = await w.page.browser.evaluate<string>(`document.querySelector("[data-things-invite-url]").value`);
-	return url.slice(url.indexOf("#") + 1);
 }
 
 for (const [form, viewport] of [
@@ -261,45 +246,6 @@ for (const [form, viewport] of [
 				await w.close();
 			}
 		});
-
-		// Astra, step 3 round 1, must 4 (roles brief §7): a session's invite says where its agent works.
-		it("says, for a session, the machines its agent works on, apart from the newcomer's own", async () => {
-			const w = await pageWorld({
-				as: "admin",
-				viewport,
-				plugins: ["test/plugins/things-probe", "test/plugins/box-machine"],
-			});
-			try {
-				const chat = await w.workspace("Chat", w.team, ids.kind("p4.sessions.session"));
-				const kind = ids.kind("p4-test-box-machine.box");
-				await w.thing("Box", { workspace: chat, kind });
-				const idle = await w.thing("No work", { workspace: chat, kind });
-				await w.role({ kind: "agent", session: ids.session(chat) }, "none", { workspace: chat, thing: idle });
-				await w.thing("Plan", { workspace: chat });
-				await w.probe("share", { w: chat });
-				await holder(w);
-				await openInvite(w);
-				await w.page.browser.wait(
-					`document.querySelector("[data-things-invite-agent-machines]")?.textContent === "This session's agent works on: Box, This device"`,
-				);
-				// The machines don't depend on the link: asked once, still shown once a Viewer link's answer is in.
-				await pick(w, "[data-things-invite-role]", "viewer");
-				await w.page.browser.wait(
-					`[...document.querySelectorAll("[data-things-invite-preview-line]")].some((e) => e.textContent === "Plan: Read")`,
-				);
-				assert.equal(
-					await w.page.browser.evaluate<string | undefined>(
-						`document.querySelector("[data-things-invite-agent-machines]")?.textContent`,
-					),
-					"This session's agent works on: Box, This device",
-					"the agents' machines are kept from the first answer",
-				);
-				assert.deepEqual(w.page.browser.errors, []);
-			} finally {
-				await w.close();
-			}
-		});
-
 		it("keeps a note typed at once after it opens", async () => {
 			const w = await pageWorld({ as: "admin", viewport });
 			try {
@@ -323,21 +269,3 @@ for (const [form, viewport] of [
 		});
 	});
 }
-
-describe("Share on every page", { skip: BROWSER_SKIP }, () => {
-	onEveryPage("share", async (w, role) => {
-		const leo = `person/${await w.person("Leo")}`;
-		await w.probe("share");
-		// Every reader present sees every row (anyone with a role sees the people list), the owners' marked.
-		await w.shows(`[data-things-share] [data-things-share-row="${leo}"]`);
-		const owner = `person/${(await w.store((store, ctx) => store.machineOwner({}, ctx))).person}`;
-		await reads(w, owner, "Owner · from Pi");
-		if (role !== "owner" && role !== "admin") {
-			assert.ok(await w.gone("[data-things-invite-open]"));
-			return;
-		}
-		await openInvite(w);
-		// No note: the newcomer names themself.
-		await makeLink(w);
-	});
-});

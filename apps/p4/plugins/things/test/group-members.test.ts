@@ -1,9 +1,10 @@
-// A group page's members (`group-view.tsx`) in a browser, on the real store: its manager's Add member sheet lists only
-// persons, filtered by words, adds the pick live and closes, and Back closes it first; Remove takes a person's own
-// rows, and a person in only through a provider has none; a member's name opens their person page through the view
-// host; the sheet commits only one pick while its write is on its way, shows a stale pick's refusal and takes picks
-// again; on a phone a long name wraps and Remove stays on screen under it, each a 48 px tap target; the page reads the
-// plugins' titles once, not per member. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// A group page's members (`group-view.tsx`) in a browser, on the real store: Add member and Remove for its manager
+// alone; its manager's Add member sheet lists only persons, filtered by words, adds the pick live and closes, and Back
+// closes it first; Remove takes a person's own rows, and a person in only through a provider has none; a member's name
+// opens their person page through the view host; the sheet commits only one pick while its write is on its way, shows a
+// stale pick's refusal and takes picks again; on a phone a long name wraps and Remove stays on screen under it, each a
+// 48 px tap target; the page reads the plugins' titles once, not per member. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -12,6 +13,23 @@ import { closeSheet, memberSheet, withKids } from "./group-page.ts";
 import { gatedFrames, gateFrames, pageWorld, releaseFrames } from "./page-world.ts";
 
 describe("a group's manager", { skip: BROWSER_SKIP }, () => {
+	it("is the only one offered Add member and Remove (an Editor here is not)", async () => {
+		const w = await pageWorld();
+		try {
+			const { kids, leo } = await withKids(w);
+			await w.probe("group", { g: kids });
+			await w.shows(`[data-things-member="${leo}"]`);
+			await memberSheet(w, leo);
+			await w.shows(`[data-things-member-open="${leo}"]`);
+			assert.ok(await w.gone(`[data-things-member-remove="${leo}"]`), "Remove only for the group's manager");
+			await closeSheet(w);
+			assert.ok(await w.gone("[data-things-add-member]"), "Add member only for the group's manager");
+			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
 	it("adds a person from the sheet (persons, by words), removes one; no Remove on a provider's only", async () => {
 		const w = await pageWorld({ as: "owner" });
 		try {

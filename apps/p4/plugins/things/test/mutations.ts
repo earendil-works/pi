@@ -876,7 +876,7 @@ const PEOPLE_PAGES: readonly Mutation[] = [
 		file: `${T}/group-view.tsx`,
 		find: '{change === undefined ? null : (\n\t\t\t\t\t<ActionRow\n\t\t\t\t\t\tdata={{ "data-things-add-member": "" }}',
 		replace: '{false ? null : (\n\t\t\t\t\t<ActionRow\n\t\t\t\t\t\tdata={{ "data-things-add-member": "" }}',
-		tests: [`${T}/test/group-view.test.ts`],
+		tests: [`${T}/test/group-members.test.ts`],
 		fails: "Add member only for the group's manager",
 	},
 	{
@@ -1441,7 +1441,7 @@ const MAKING_4A: readonly Mutation[] = [
 		find: '.filter(({ value: app }) => app.listed || (opensWith?.kind === "app" && opensWith.app === app.app))',
 		replace: ".filter(() => true)",
 		tests: ["plugins/things/test/settings-opens-with.test.ts"],
-		fails: "p4-test-app.unlisted",
+		fails: "p4-test-app.unlisted is not listed",
 	},
 	{
 		rule: "ERNDL-1550 an app's piece moves keep its pick (in a browser)",
@@ -1590,8 +1590,9 @@ const MAKING_4A: readonly Mutation[] = [
 		rule: "4a As above names the app pickApp draws with the own Opens with cleared",
 		file: `${T}/opens-with-choice.tsx`,
 		find: "[...rows.rows.slice(0, -1), { ...own, opensWith: null }]",
-		replace: "rows.rows.slice(0, -1).filter((row) => row.opensWith !== null)",
+		replace: "rows.rows",
 		tests: [`${T}/test/settings-opens-with.test.ts`],
+		fails: "Default at A reads past its own app",
 	},
 ];
 
@@ -2151,7 +2152,7 @@ const SHARE: readonly Mutation[] = [
 		file: `${T}/share-rows.tsx`,
 		find: "return <>{row.from === null ? role : `",
 		replace: "return <>{true ? role : `",
-		tests: [`${T}/test/share-world.test.ts`],
+		tests: [`${T}/test/share-menu.test.ts`],
 		fails: "Editor · from Pi",
 	},
 	{
@@ -2159,7 +2160,7 @@ const SHARE: readonly Mutation[] = [
 		file: `${T}/invite-dialog.tsx`,
 		find: "agents.current ??= answer.agents;",
 		replace: "agents.current = answer.agents;",
-		tests: [`${T}/test/invite-sheet.test.ts`],
+		tests: [`${T}/test/invite-machines.test.ts`],
 		fails: "the agents' machines are kept from the first answer",
 	},
 	{
@@ -2167,7 +2168,7 @@ const SHARE: readonly Mutation[] = [
 		file: `${T}/access-rules.ts`,
 		find: "if (ticks !== undefined && ticks.length > 0) working.push(thing);",
 		replace: "working.push(thing);",
-		tests: [`${T}/test/invite-sheet.test.ts`],
+		tests: [`${T}/test/invite-machines.test.ts`],
 		fails: "This session's agent works on",
 	},
 	{
