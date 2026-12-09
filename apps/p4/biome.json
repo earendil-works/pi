@@ -1,0 +1,47 @@
+{
+	"$schema": "https://biomejs.dev/schemas/2.3.5/schema.json",
+	"formatter": {
+		"enabled": true,
+		"indentStyle": "tab",
+		"indentWidth": 3,
+		"lineWidth": 120
+	},
+	"linter": {
+		"enabled": true,
+		"domains": {
+			"react": "recommended"
+		},
+		"rules": {
+			"recommended": true,
+			"style": {
+				"noNonNullAssertion": "off"
+			},
+			"correctness": {
+				"useExhaustiveDependencies": {
+					"level": "error",
+					"options": {
+						"hooks": [
+							{
+								"name": "useMakeState",
+								"closureIndex": 1,
+								"dependenciesIndex": 2
+							}
+						]
+					}
+				}
+			}
+		}
+	},
+	"files": {
+		"includes": [
+			"src/**",
+			"plugins/**",
+			"test/**",
+			"bench/**",
+			"scripts/**",
+			"docs/recipes/**",
+			"*.json",
+			"!package-lock.json"
+		]
+	}
+}

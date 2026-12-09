@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { buildBase, WEB_PREFIX } from "@earendil-works/chord/surfaces";
 import { WEB_ENTRY, WEB_RESOLUTION } from "../../src/hosts/web/base.ts";
 
@@ -34,7 +35,7 @@ describe("the pages' code from sources", () => {
 	});
 
 	it("builds the base bundle without a package's dist/", async () => {
-		const base = await buildBase(WEB_ENTRY, "browser", WEB_PREFIX, WEB_RESOLUTION);
+		const base = await buildBase(WEB_ENTRY, "browser", WEB_PREFIX, WEB_RESOLUTION, BACKGROUND_CONTEXT);
 		assert.deepEqual(fromDist(base.inputs.keys()), []);
 	});
 });

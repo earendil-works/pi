@@ -1,6 +1,6 @@
 // The command menu's conversation commands (the TUI's `/agents` and `/main`): Switch conversation…, Back to main
 // conversation, and a root search over the subagents' names.
-import { keptIn } from "@p2/app/v1";
+import { keptWith } from "@p2/app/v1";
 import {
 	type Command,
 	type CommandContext,
@@ -20,7 +20,7 @@ import {
 import { type ReactNode, useMemo } from "react";
 import { conversationOf } from "../chat/contract.ts";
 import type { Session } from "../sessions/contract.ts";
-import { RunMark, useCommandSession, useOpenFromMenu, WorkingMark } from "../sessions/contract.web.tsx";
+import { PiDots, useCommandSession, useOpenFromMenu } from "../sessions/contract.web.tsx";
 import { SessionStatus } from "../status/contract.ts";
 import { byRecentActivity, type Child, Subagents, shortModelName } from "./contract.ts";
 import { openMain } from "./contract.web.ts";
@@ -101,7 +101,7 @@ const NONE: Listed = { all: [], subagents: [] };
 
 /** The main conversation, then the subagents: archived last, otherwise as the sidebar orders them. */
 function useConversations(session: Session | undefined): Listed {
-	const children = useReadable(keptIn(useObject(Subagents, {}), "reader")?.children);
+	const children = useReadable(keptWith(useObject(Subagents, {}), "children")?.children);
 	const own = session === undefined ? undefined : children?.[session.id];
 	return useMemo(() => {
 		if (session === undefined || session.archivedAt !== null) return NONE;
@@ -138,12 +138,12 @@ function ConversationRows({ session, conversations }: { session: string; convers
 	const { close } = useCommandMenu();
 	const open = useOpenFromMenu();
 	const route = useRoute();
-	const busy = useReadable(keptIn(useObject(SessionStatus, {}), "reader")?.statuses)?.[session]?.busy;
+	const busy = useReadable(keptWith(useObject(SessionStatus, {}), "statuses")?.statuses)?.[session]?.busy;
 	return conversations.map((conversation) => (
 		<CommandMenu.Row
 			key={conversation.id}
 			title={conversation.title}
-			icon={busy?.includes(conversation.id) ? WorkingMark : IdleMark}
+			icon={busy?.includes(conversation.id) ? PiDots : IdleMark}
 			suffix={conversation.suffix}
 			checked={route.session === session && route.conversation === conversation.id}
 			onSelect={async () => {
@@ -155,4 +155,5 @@ function ConversationRows({ session, conversations }: { session: string; convers
 	));
 }
 
-const IdleMark = () => <RunMark state="idle" />;
+/** An idle conversation shows no mark; the icon column stays, so the titles line up. */
+const IdleMark = () => null;

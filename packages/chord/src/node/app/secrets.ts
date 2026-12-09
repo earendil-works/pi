@@ -5,6 +5,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { link, open, readFile, rename, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { flushDir } from "./sync-directory.ts";
 
 /** A fresh random token of `bytes` bytes, base64url. */
 export function newToken(bytes = 32): string {
@@ -60,16 +61,17 @@ export async function writeSecret(
 		await handle.close();
 	}
 	try {
-		if (mode === "replace") {
-			await rename(temporary, path);
-			return "written";
-		}
-		await link(temporary, path);
-		return "written";
+		if (mode === "replace") await rename(temporary, path);
+		else await link(temporary, path);
 	} catch (error) {
+		await unlink(temporary).catch(() => {});
 		if ((error as NodeJS.ErrnoException).code === "EEXIST") return "exists";
 		throw error;
-	} finally {
-		await unlink(temporary).catch(() => {});
 	}
+	// The temporary name goes before the sync: a sync before it would keep a second name of the secret on disk.
+	// Best-effort, as before: the secret is written whether it goes or not.
+	if (mode === "create") await unlink(temporary).catch(() => {});
+	// The new name reaches the disk only when the directory is synced (#12683).
+	await flushDir(dirname(path));
+	return "written";
 }

@@ -5,7 +5,8 @@
 // one), their lengths the tuple's last field. A message with an origin is wrapped: `["@", origin, tuple]`. Every part
 // is tagged with its codec, so no JSON value is reserved: `[0, json]`, or `[1, base64]` for a part its origin deflated
 // (the text codec itself never compresses). A `hold`'s or `call`'s trace carrier is an optional element after its
-// other fields (slice 9); a `call`'s old-work flag (`old`) follows it as `true` (the carrier then `null` when absent).
+// other fields (slice 9), then its follow set and its rebind mark (`true`); a `call`'s old-work flag (`old`) follows
+// its carrier as `true` (the carrier then `null` when absent).
 // An `event` message is `["E", [[hold, member, at, value]…]]`, an event ack `["a", events]`.
 
 import {
@@ -13,7 +14,10 @@ import {
 	CAUSE_KINDS,
 	type Codec,
 	type FailedMember,
+	type FollowSet,
+	type FreshMember,
 	type Message,
+	NO_FRESH,
 	NO_RETIRED,
 	type StateEntry,
 } from "./message.ts";
@@ -65,7 +69,8 @@ function segmentsOf(message: Message): readonly Uint8Array[] | undefined {
 
 /** The tuple's JSON text, parts spliced in; wrapped with its origin when it has one. */
 function tuple(message: Message): string {
-	const origin = "origin" in message ? message.origin : undefined;
+	// Encoded on any kind: the message schema, after decoding, refuses an origin on a kind that has none.
+	const origin = (message as { readonly origin?: number }).origin;
 	return origin === undefined ? ownTuple(message) : `["@",${origin},${ownTuple(message)}]`;
 }
 
@@ -80,16 +85,26 @@ function ownTuple(message: Message): string {
 				...(message.calls === undefined ? [] : [message.calls]),
 			]);
 		case "hold": {
-			const { address, principal, incarnation, chain, limit, trace } = message;
+			const { address, principal, incarnation, chain, limit, trace, follows, rebind } = message;
 			const head = json(["H", message.hold, message.type, message.version, message.fingerprint]).slice(0, -1);
 			// Optional trailing fields: an absent one in the middle is null, absent ones at the end are left out.
-			const optional = [principal ?? null, incarnation ?? null, chain ?? null, limit ?? null, trace ?? null];
+			const optional = [
+				principal ?? null,
+				incarnation ?? null,
+				chain ?? null,
+				limit ?? null,
+				trace ?? null,
+				follows === undefined ? null : [follows.members, follows.n],
+				rebind ?? null,
+			];
 			while (optional.length > 0 && optional.at(-1) === null) optional.pop();
 			const rest = optional.map((field) => `,${json(field)}`).join("");
 			return `${head},${partText(message.params)},${json([address.kind, address.params])}${rest}]`;
 		}
 		case "release":
 			return json(["R", message.hold]);
+		case "follow":
+			return json(["F", message.hold, message.members, message.n]);
 		case "call": {
 			const head = json(["c", message.call, message.hold, message.method]);
 			const { args, segments, trace, old } = message;
@@ -145,17 +160,24 @@ function json(value: unknown): string {
 	return JSON.stringify(value);
 }
 
-/** `[hold, variant, [[member, value]…], failed?]`. */
-function boundEntry({ hold, variant, members, failed }: BoundEntry): string {
+/** `[hold, [granted…], [[member, value]…], failed?, follows?]`; `failed` is `[]` when `follows` (above 0) follows. */
+function boundEntry({ hold, granted, members, failed, follows }: BoundEntry): string {
 	const pairs = members.map(({ member, value }) => `[${member},${partText(value)}]`).join(",");
-	return `[${hold},${variant},[${pairs}]${failedField(failed)}]`;
+	const head = `[${hold},[${granted.join(",")}],[${pairs}]`;
+	if (follows === undefined || follows === 0) return `${head}${failedField(failed)}]`;
+	return `${head},${json(failed.map(({ member, error }) => [member, error]))},${follows}]`;
 }
 
-/** `[hold, [[member, ops]…], failed?, retired?]`; `failed` is `[]` when only `retired` follows. */
-function stateEntry({ hold, members, failed, retired }: StateEntry): string {
+/**
+ * `[hold, [[member, ops]…], failed?, retired?, fresh?]`; `failed` is `[]` when a later list follows, `retired` `[]`
+ * when only `fresh` does.
+ */
+function stateEntry({ hold, members, failed, retired, fresh }: StateEntry): string {
 	const pairs = members.map(({ member, ops }) => `[${member},${partText(ops)}]`).join(",");
-	if (retired.length === 0) return `[${hold},[${pairs}]${failedField(failed)}]`;
-	return `[${hold},[${pairs}],${json(failed.map(({ member, error }) => [member, error]))},${json(retired)}]`;
+	if (retired.length === 0 && fresh.length === 0) return `[${hold},[${pairs}]${failedField(failed)}]`;
+	const failures = json(failed.map(({ member, error }) => [member, error]));
+	const tail = fresh.length === 0 ? "" : `,${json(fresh.map(({ member, n }) => [member, n]))}`;
+	return `[${hold},[${pairs}],${failures},${json(retired)}${tail}]`;
 }
 
 /** The failures as an entry's optional last field: left out when there are none. */
@@ -210,10 +232,12 @@ function fromFields(fields: unknown[], rest: Uint8Array): Message {
 				...(f.length === 3 ? { calls: field(2) } : {}),
 			};
 		case "H": {
-			arity(6, 7, 8, 9, 10, 11);
+			arity(6, 7, 8, 9, 10, 11, 12, 13);
 			const address = list(f[5]);
 			if (address.length !== 2) throw new Error("text: an address is a pair");
-			const [principal, incarnation, chain, limit, trace] = [6, 7, 8, 9, 10].map((index) => f[index] ?? null);
+			const [principal, incarnation, chain, limit, trace, follows, rebind] = [6, 7, 8, 9, 10, 11, 12].map(
+				(index) => f[index] ?? null,
+			);
 			return {
 				kind: "hold",
 				hold: field(0),
@@ -227,11 +251,17 @@ function fromFields(fields: unknown[], rest: Uint8Array): Message {
 				...(chain === null ? {} : { chain: chain as string[] }),
 				...(limit === null ? {} : { limit: limit as number }),
 				...(trace === null ? {} : { trace: trace as Record<string, string> }),
+				...(follows === null ? {} : { follows: followSet(follows) }),
+				...(rebind === null ? {} : { rebind: rebind as true }),
 			};
 		}
 		case "R":
 			arity(1);
 			return { kind: "release", hold: field(0) };
+		case "F":
+			arity(3);
+			// The message schema checks each index and the number.
+			return { kind: "follow", hold: field(0), members: list(f[1]) as number[], n: field(2) };
 		case "c": {
 			arity(3, 4, 5, 6, 7);
 			const call = {
@@ -257,18 +287,20 @@ function fromFields(fields: unknown[], rest: Uint8Array): Message {
 				kind: "bound",
 				holds: list(f[0]).map((entry): BoundEntry => {
 					const fields = list(entry);
-					if (fields.length !== 3 && fields.length !== 4) {
+					if (fields.length < 3 || fields.length > 5) {
 						throw new Error(`text: a bound entry with ${fields.length} fields`);
 					}
-					const [hold, variant, members, failed] = fields;
+					const [hold, granted, members, failed, follows] = fields;
 					return {
 						hold: hold as number,
-						variant: variant as number,
+						granted: list(granted) as number[],
 						members: pairs(members).map(([member, value]) => ({
 							member: member as number,
 							value: textPart(value),
 						})),
 						failed: failures(failed),
+						// The message schema checks the number.
+						...(follows === undefined ? {} : { follows: follows as number }),
 					};
 				}),
 			};
@@ -278,16 +310,18 @@ function fromFields(fields: unknown[], rest: Uint8Array): Message {
 				kind: "state",
 				holds: list(f[0]).map((entry): StateEntry => {
 					const fields = list(entry);
-					if (fields.length < 2 || fields.length > 4) {
+					if (fields.length < 2 || fields.length > 5) {
 						throw new Error(`text: a state entry with ${fields.length} fields`);
 					}
-					const [hold, members, failed, retired] = fields;
+					const [hold, members, failed, retired, fresh] = fields;
 					return {
 						hold: hold as number,
 						members: pairs(members).map(([member, ops]) => ({ member: member as number, ops: textPart(ops) })),
 						failed: failures(failed),
 						// The message schema checks each index.
 						retired: retired === undefined ? NO_RETIRED : (list(retired) as number[]),
+						fresh:
+							fresh === undefined ? NO_FRESH : pairs(fresh).map(([member, n]) => ({ member, n }) as FreshMember),
 					};
 				}),
 			};
@@ -378,6 +412,12 @@ function list(value: unknown): unknown[] {
 }
 
 /** A list of `[index, value]` pairs. */
+/** A hold's follow set as text has it, `[[member…], n]` (the message schema checks each index and the number). */
+function followSet(value: unknown): FollowSet {
+	const [members, n] = pairs([value])[0]!;
+	return { members: list(members) as number[], n: n as number };
+}
+
 function pairs(value: unknown): [unknown, unknown][] {
 	return list(value).map((pair) => {
 		const entry = list(pair);

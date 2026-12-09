@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
 import { arr, hostKind, int, local, method, obj, remote, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet } from "../../src/host/index.ts";
 import { type IpcPort, ipcLink, webSocketLink } from "../../src/link/index.ts";
 import { constant } from "../../src/state/index.ts";
@@ -31,9 +31,8 @@ const Notes = remote("example.notes", {
 	version: 1,
 	params: { session: str() },
 	hostAddress: ({ session }) => Session({ id: session }),
-	variants: {
-		owner: { state: { info: Init, notes: arr(str()) }, methods: { add: method(obj({ text: str() }), int()) } },
-	},
+	state: { info: Init, notes: arr(str()) },
+	methods: { add: method(obj({ text: str() }), int()) },
 });
 
 /** What the server sends a worker it forked: the app's own message, not the link's. */
@@ -45,22 +44,23 @@ const coreWorkerFacet = (init: { id: string; title: string; pid: number }) =>
 		host.serve(SessionInfo, () => ({ init: constant(init) }));
 	});
 
-const NotesDoc = defineState("notes", { schema: obj({ list: arr(str()) }), version: 1, initial: () => ({ list: [] }) });
+const NotesDoc = defineDocument("notes", {
+	schema: obj({ list: arr(str()) }),
+	version: 1,
+	initial: () => ({ list: [] }),
+});
 
 /** A plugin's facet on the worker: its notes, and the start data read through a reference. */
 const notesFacet = defineFacet<P>((host) => {
 	host.serve(Notes, (_, _principal, self) => {
-		const doc = self.state(NotesDoc);
+		const doc = self.document(NotesDoc);
 		const info = self.get(SessionInfo, {});
 		return {
-			variant: "owner",
-			members: {
-				info: info.init,
-				notes: self.derive([doc], ([d]) => d.list),
-				add: async ({ text }, ctx) => {
-					await doc.change((draft) => void draft.list.push(text), ctx);
-					return doc.value.list.length;
-				},
+			info: info.init,
+			notes: self.derive([doc], ([d]) => d.list),
+			add: async ({ text }, ctx) => {
+				await doc.change((draft) => void draft.list.push(text), ctx);
+				return doc.value.list.length;
 			},
 		};
 	});

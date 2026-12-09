@@ -5,12 +5,12 @@
 //   node --conditions=source --experimental-strip-types test/examples/04-watches.ts
 import { BACKGROUND_CONTEXT, withCancel } from "../../src/context/index.ts";
 import { int, local, method, obj } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet } from "../../src/host/index.ts";
 
 const context = BACKGROUND_CONTEXT;
 
-const Count = defineState("count", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+const Count = defineDocument("count", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 const Counter = local("example.counter", {
 	version: 1,
 	params: {},
@@ -19,7 +19,7 @@ const Counter = local("example.counter", {
 
 const facet = defineFacet((host) => {
 	host.serve(Counter, (_, self) => {
-		const count = self.state(Count);
+		const count = self.document(Count);
 		return {
 			count,
 			double: self.derive([count], ([c]) => c.n * 2),

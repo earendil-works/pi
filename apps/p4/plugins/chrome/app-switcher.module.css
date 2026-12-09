@@ -1,0 +1,43 @@
+/* The app switcher (app-switcher.tsx): the Pi mark, a touch target of its own, then the trigger, which may shrink in a
+ * bar, its name truncating with an ellipsis (the text stays whole, its accessible name); Elanor's trigger lays its label
+ * out as a flex item, which may shrink too. Elanor's tokens only. */
+
+.switcher {
+	display: flex;
+	flex-wrap: nowrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+/* The Pi mark as a link Home: Elanor's icon button (its hover and focus), on a phone a row's height, 40 px (large). */
+.home {
+	flex: none;
+}
+
+/* On a phone the trigger is a row's height too. */
+@media (width < 48rem) {
+	.home {
+		inline-size: var(--semantic-dimension-size-large);
+		block-size: var(--semantic-dimension-size-large);
+	}
+
+	.trigger {
+		block-size: var(--semantic-dimension-size-large);
+	}
+}
+
+.trigger {
+	min-inline-size: 0;
+}
+
+.trigger > * {
+	min-inline-size: 0;
+}
+
+.label {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}

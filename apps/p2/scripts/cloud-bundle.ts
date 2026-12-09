@@ -29,7 +29,7 @@ const prefix = `/pi/ui/${sha}/`;
 const dir = join(out, sha);
 await mkdir(join(dir, "assets"), { recursive: true });
 
-const base = await buildBase(WEB_ENTRY, "browser", prefix, WEB_RESOLUTION);
+const base = await buildBase(WEB_ENTRY, "browser", prefix, WEB_RESOLUTION, BACKGROUND_CONTEXT);
 const p2Plugins = createP2Plugins(
 	PLUGINS,
 	(error) => console.error("cloud-bundle:", error),

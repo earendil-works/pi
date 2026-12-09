@@ -4,6 +4,7 @@
 import type { Context } from "../context/index.ts";
 import { ChordError } from "../data/index.ts";
 import { invalid } from "../data/internal.ts";
+import { BOUND_LIMIT } from "../sqlite/index.ts";
 import { TABLES } from "./schema.ts";
 import type { ChordStore } from "./store.ts";
 import type { StoreWrite } from "./writes.ts";
@@ -79,7 +80,7 @@ export class Outbox {
 					readonly next_id: number;
 					readonly writes: string;
 				}>(
-					`SELECT seq, format, next_id, writes FROM ${TABLES.outbox} WHERE seq > ? ORDER BY seq LIMIT ?`,
+					`SELECT seq, format, next_id, writes FROM ${TABLES.outbox} WHERE seq > ? ORDER BY seq ${BOUND_LIMIT}`,
 					afterSeq,
 					limit,
 				),
@@ -96,10 +97,16 @@ export class Outbox {
 
 	async #trim(throughSeq: number): Promise<void> {
 		if (throughSeq <= this.#floor) return;
+		let trimmed = false;
 		await this.#store.maintain(async (executor) => {
+			// The store's outbox switched off (and on) since this one was handed out: its floor would overwrite the
+			// current outbox's, which then claimed commits it never recorded. A switch is a transaction too, so this
+			// sees it whole or not at all.
+			if (this.#store.outbox !== this) return;
 			await executor.run(`DELETE FROM ${TABLES.outbox} WHERE seq <= ?`, throughSeq);
 			await executor.run(`UPDATE ${TABLES.meta} SET outbox_floor = ? WHERE singleton = 1`, throughSeq);
+			trimmed = true;
 		});
-		this.#floor = throughSeq;
+		if (trimmed) this.#floor = throughSeq;
 	}
 }

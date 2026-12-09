@@ -1,0 +1,306 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pi.dev/schemas/mcp.schema.json",
+  "$comment": "This file is generated from TypeScript source. Do not edit it manually; run npm run generate:schemas.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "mcpServers": {
+      "type": "object",
+      "patternProperties": {
+        "^[A-Za-z0-9_-]+$": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "stdio"
+                },
+                "command": {
+                  "type": "string",
+                  "description": "One executable, not a shell command string; its arguments go in args. A leading ~/ names the home directory."
+                },
+                "args": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Arguments passed to command."
+                },
+                "env": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "Added to the server's environment. Values may reference environment variables (${NAME}) or run a command (!cmd)."
+                },
+                "cwd": {
+                  "type": "string",
+                  "description": "Relative paths resolve against the session working directory."
+                },
+                "description": {
+                  "type": "string",
+                  "description": "What the server offers, in a sentence. Lists the server in the system prompt, ranks its tools in tool search, and is returned by codemode's describeNamespace()."
+                },
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Set to false to keep the entry without connecting.",
+                  "default": true
+                },
+                "timeout": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "Per-request timeout in seconds. Progress notifications from the server reset it.",
+                  "default": 60
+                },
+                "protocol": {
+                  "anyOf": [
+                    {
+                      "const": "auto",
+                      "description": "initialize, and the stateless revision only for servers that reject it (default)."
+                    },
+                    {
+                      "const": "2026-07-28",
+                      "description": "Only the stateless revision, also for servers that speak both."
+                    }
+                  ],
+                  "description": "MCP protocol revision to use.",
+                  "default": "auto"
+                },
+                "exposure": {
+                  "$ref": "#/$defs/McpExposure",
+                  "description": "How the server's tools reach the model.",
+                  "default": "codemode"
+                },
+                "toolExposure": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "$ref": "#/$defs/McpExposure",
+                    "description": "How tools reach the model."
+                  },
+                  "description": "Exposure of single tools, overriding `exposure`. Keys are tool names as the server offers them, or patterns where `*` matches any characters. An exact name wins over patterns; among patterns, the first match wins. hidden removes tools, so \"exposure\": \"hidden\" with overrides for a few tools exposes only those."
+                }
+              },
+              "required": [
+                "command"
+              ],
+              "additionalProperties": false,
+              "description": "A server started as a local program that speaks MCP over stdin and stdout."
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "anyOf": [
+                    {
+                      "const": "http"
+                    },
+                    {
+                      "const": "streamable-http"
+                    }
+                  ]
+                },
+                "url": {
+                  "type": "string",
+                  "pattern": "^https?://\\S",
+                  "description": "Streamable HTTP endpoint. The legacy SSE transport is not supported."
+                },
+                "headers": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "Sent with every request. Values may reference environment variables (${NAME}) or run a command (!cmd)."
+                },
+                "oauth": {
+                  "$ref": "#/$defs/McpOAuth",
+                  "description": "OAuth client settings for servers that do not support dynamic client registration."
+                },
+                "auth": {
+                  "type": "object",
+                  "properties": {
+                    "provider": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "A provider name, as used with /login."
+                    }
+                  },
+                  "required": [
+                    "provider"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Send the credential of a pi provider instead of using OAuth. Allowed only in the user-level mcp.json, and requires an https url except on loopback hosts, since the credential is sent to url."
+                },
+                "description": {
+                  "type": "string",
+                  "description": "What the server offers, in a sentence. Lists the server in the system prompt, ranks its tools in tool search, and is returned by codemode's describeNamespace()."
+                },
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Set to false to keep the entry without connecting.",
+                  "default": true
+                },
+                "timeout": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "Per-request timeout in seconds. Progress notifications from the server reset it.",
+                  "default": 60
+                },
+                "protocol": {
+                  "anyOf": [
+                    {
+                      "const": "auto",
+                      "description": "initialize, and the stateless revision only for servers that reject it (default)."
+                    },
+                    {
+                      "const": "2026-07-28",
+                      "description": "Only the stateless revision, also for servers that speak both."
+                    }
+                  ],
+                  "description": "MCP protocol revision to use.",
+                  "default": "auto"
+                },
+                "exposure": {
+                  "$ref": "#/$defs/McpExposure",
+                  "description": "How the server's tools reach the model.",
+                  "default": "codemode"
+                },
+                "toolExposure": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "$ref": "#/$defs/McpExposure",
+                    "description": "How tools reach the model."
+                  },
+                  "description": "Exposure of single tools, overriding `exposure`. Keys are tool names as the server offers them, or patterns where `*` matches any characters. An exact name wins over patterns; among patterns, the first match wins. hidden removes tools, so \"exposure\": \"hidden\" with overrides for a few tools exposes only those."
+                }
+              },
+              "required": [
+                "url"
+              ],
+              "additionalProperties": false,
+              "description": "A server reached over streamable HTTP."
+            },
+            {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Overrides the user-level server's enabled state."
+                },
+                "exposure": {
+                  "$ref": "#/$defs/McpExposure",
+                  "description": "Overrides the user-level server's exposure."
+                },
+                "toolExposure": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "$ref": "#/$defs/McpExposure",
+                    "description": "How tools reach the model."
+                  },
+                  "description": "Exposure of single tools, overriding `exposure`. Keys are tool names as the server offers them, or patterns where `*` matches any characters. An exact name wins over patterns; among patterns, the first match wins. hidden removes tools, so \"exposure\": \"hidden\" with overrides for a few tools exposes only those."
+                }
+              },
+              "additionalProperties": false,
+              "description": "A project entry without command, url, or type: overrides only enabled, exposure, and toolExposure of the user-level server with the same name and keeps the rest. Only valid in a project mcp.json."
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "description": "Servers by name. Names may contain only letters, digits, _, and -; names that differ only in - and _ count as the same server."
+    },
+    "autoEnableCodemode": {
+      "type": "boolean",
+      "default": true,
+      "description": "Activate the codemode tool when a server with codemode exposure connects. A project value overrides the user-level one."
+    }
+  },
+  "additionalProperties": false,
+  "title": "Pi MCP Servers",
+  "description": "MCP server configuration for the pi coding agent (mcp.json).",
+  "$defs": {
+    "McpExposure": {
+      "anyOf": [
+        {
+          "const": "codemode",
+          "description": "Callable from codemode scripts, but not declared to the model (default)."
+        },
+        {
+          "const": "deferred",
+          "description": "Not declared to the model until tool_search loads it; then called directly."
+        },
+        {
+          "const": "direct",
+          "description": "Declared to the model like a built-in tool."
+        },
+        {
+          "const": "hidden",
+          "description": "Registered but unreachable."
+        },
+        {
+          "const": "codemode-deferred",
+          "deprecated": true,
+          "description": "Alias for \"codemode\"."
+        }
+      ]
+    },
+    "McpOAuth": {
+      "type": "object",
+      "properties": {
+        "clientId": {
+          "type": "string",
+          "description": "Pre-registered client id. Without it, the application registers a client with the authorization server."
+        },
+        "clientSecret": {
+          "type": "string",
+          "description": "May reference environment variables (${NAME}) or run a command (!cmd)."
+        },
+        "callbackPort": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "Port of the loopback callback server, for clients registered with a fixed redirect URI. Without callbackUrl, the redirect URI is http://127.0.0.1:<port>/callback."
+        },
+        "callbackUrl": {
+          "type": "string",
+          "pattern": "^http://(localhost|127\\.0\\.0\\.1|\\[::1\\])(:[0-9]+)?(/[^?#]*)?$",
+          "description": "Redirect URI registered for clientId: an http URI on localhost, 127.0.0.1, or [::1] without query or fragment. Without a port, the callback server listens on callbackPort or a free port, which is added to the URI; when both name a port, they must match."
+        },
+        "scope": {
+          "type": "string",
+          "description": "Scopes to request, separated by spaces. Default: the scopes the server advertises."
+        },
+        "clientName": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "client_name sent with dynamic client registration, for servers that only accept known clients. Default: pi."
+        },
+        "clientRegistration": {
+          "anyOf": [
+            {
+              "const": "auto",
+              "description": "The application's Client ID Metadata Document when the authorization server supports them for public clients, otherwise dynamic client registration (default)."
+            },
+            {
+              "const": "dcr",
+              "description": "Always dynamic client registration."
+            },
+            {
+              "const": "cimd",
+              "description": "Always the Client ID Metadata Document; sign-in fails without support. Cannot be combined with clientId or clientName."
+            }
+          ],
+          "description": "How pi identifies itself without clientId. auto (default): pi's Client ID Metadata Document on pi.dev when the authorization server supports it, otherwise dynamic client registration; with clientName or a callbackUrl other than /callback on localhost or 127.0.0.1, always dynamic client registration. dcr: always dynamic client registration. cimd: always the document; cannot be combined with clientId or clientName, and callbackUrl must be /callback on localhost or 127.0.0.1."
+        },
+        "authServerMetadataUrl": {
+          "type": "string",
+          "pattern": "^(https://\\S|http://(localhost|127\\.0\\.0\\.1|\\[::1\\])([:/]|$))",
+          "description": "Authorization server metadata document (RFC 8414 or OpenID Connect discovery) to use instead of discovery through the server, for servers that advertise a wrong authorization server or none. The document is trusted as configured. Must use https, except on loopback hosts."
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

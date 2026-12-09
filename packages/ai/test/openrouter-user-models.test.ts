@@ -21,11 +21,11 @@ function chatModel(id: string): Model<"openai-completions"> {
 	};
 }
 
-const imageModel: ImageModel<"openrouter-images"> = {
+const imageModel: ImageModel<"openrouter-chat-images"> = {
 	type: "image",
 	id: "image",
 	name: "image",
-	api: "openrouter-images",
+	api: "openrouter-chat-images",
 	provider: "openrouter",
 	baseUrl: "https://openrouter.ai/api/v1",
 	input: ["text"],

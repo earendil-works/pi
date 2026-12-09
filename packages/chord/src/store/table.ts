@@ -13,7 +13,9 @@ import {
 	columnRecord,
 	describeColumns,
 	type HostColumnOf,
+	type IndexColumn,
 	type OrderColumn,
+	type ValueOf,
 } from "./columns.ts";
 import { type ColumnRef, columnRefs } from "./expression.ts";
 import type { HostColumnSchema } from "./host-column.ts";
@@ -27,20 +29,21 @@ export type TableOptions<C extends Columns, K extends readonly OrderColumn<C>[],
 	readonly columns: C;
 	/** The primary key's columns, non-`opt` `str` or `int` ones. */
 	readonly key: K;
-	/** Secondary indexes by name (`[a-z0-9_]+`); each ends with the primary key. */
-	readonly indexes?: { readonly [name: string]: readonly OrderColumn<C>[] };
+	/** Secondary indexes by name (`[a-z0-9_]+`), of non-`opt` `str`, `int` or `bool` columns; each ends with the key. */
+	readonly indexes?: { readonly [name: string]: readonly IndexColumn<C>[] };
 	/** The column set other plugins read this table through (slice 14 §5): its columns spread into `columns`. */
 	readonly exposes?: ColumnSet;
 };
 
-/** The key of a row of a table with columns `C` and key `K`: an object with exactly the key columns. */
+/**
+ * The key of a row of a table with columns `C` and key `K`: an object with exactly the key columns, each typed as its
+ * column (a brand kept), so a swapped or plain value where a branded key column belongs is a type error.
+ */
 export type KeyOf<C extends Columns, K extends readonly string[]> = {
 	readonly [P in K[number]]: P extends keyof C
 		? C[P] extends HostColumnSchema<infer H extends KindShape>
 			? Address<H>
-			: C[P] extends { readonly type: "integer" }
-				? number
-				: string
+			: ValueOf<C[P]>
 		: never;
 };
 
@@ -118,7 +121,7 @@ export class TableDefinition<
 		const declared = new Map(
 			Object.entries(indexes).map(([index, columns]) => {
 				if (!INDEX_NAME.test(index)) throw new Error(`${name}: index "${index}": expected [a-z0-9_]+`);
-				return [index, orderColumns(this.byName, columns, `${name}: index "${index}"`)] as const;
+				return [index, indexColumns(this.byName, columns, `${name}: index "${index}"`)] as const;
 			}),
 		);
 		this.hostColumn = hostColumnOf(this.columns, this.key, declared, name);
@@ -163,22 +166,49 @@ function hostColumnOf(
 }
 
 /**
- * Checks `names` as key, index or order columns of a table whose columns are `byName`: existing, non-`opt` `str` or
- * `int`, no column twice (declaration policy: JavaScript callers reach it); `what` names the use in errors.
+ * Checks `names` as key or order columns of a table whose columns are `byName`: existing, non-`opt` `str` or `int`, no
+ * column twice (declaration policy: JavaScript callers reach it); `what` names the use in errors.
  */
 export function orderColumns(
 	byName: ReadonlyMap<string, Column>,
 	names: readonly string[],
 	what: string,
 ): readonly string[] {
+	return checkedColumns(byName, names, what, KEY_COLUMN_TYPES, "a non-opt str() or int() column");
+}
+
+/**
+ * Checks `names` as the columns of an index (ERNDL-1317): as `orderColumns`, and non-`opt` `bool` columns too (stored
+ * as 0 and 1: an equality on one is as selective as the rows it splits).
+ */
+export function indexColumns(
+	byName: ReadonlyMap<string, Column>,
+	names: readonly string[],
+	what: string,
+): readonly string[] {
+	return checkedColumns(byName, names, what, INDEX_COLUMN_TYPES, "a non-opt str(), int() or bool() column");
+}
+
+/** The column types of a key and an order: stored scalars that order. The applier checks recorded keys by them too. */
+export const KEY_COLUMN_TYPES: ReadonlySet<string> = new Set(["str", "int"]);
+
+/** The column types of an index: a key's, and `bool`. The applier checks recorded indexes by them too. */
+export const INDEX_COLUMN_TYPES: ReadonlySet<string> = new Set(["str", "int", "bool"]);
+
+/** `names` checked as columns of `byName` of the `types` given (`allowed` names them in errors), none twice. */
+function checkedColumns(
+	byName: ReadonlyMap<string, Column>,
+	names: readonly string[],
+	what: string,
+	types: ReadonlySet<string>,
+	allowed: string,
+): readonly string[] {
 	if (!Array.isArray(names)) throw new Error(`${what}: expected an array of column names`);
 	if (new Set(names).size !== names.length) throw new Error(`${what}: a column occurs twice`);
 	for (const name of names) {
 		const column = byName.get(name);
 		if (column === undefined) throw new Error(`${what}: no column "${name}"`);
-		if (column.optional || (column.type !== "str" && column.type !== "int")) {
-			throw new Error(`${what}: column "${name}" is not a non-opt str() or int() column`);
-		}
+		if (column.optional || !types.has(column.type)) throw new Error(`${what}: column "${name}" is not ${allowed}`);
 	}
 	return [...names];
 }

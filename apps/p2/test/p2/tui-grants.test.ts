@@ -5,14 +5,14 @@ import { test } from "node:test";
 import { BACKGROUND_CONTEXT } from "@p2/app/v1";
 import { WebSocketServer } from "ws";
 import { VirtualTerminal } from "../../../../packages/tui/test/virtual-terminal.ts";
-import { Sessions } from "../../plugins/sessions/contract.ts";
+import { SESSIONS_OWNER, Sessions } from "../../plugins/sessions/contract.ts";
 import { startTuiClient } from "../../src/hosts/tui-client.ts";
 import { filterTerminalOutput } from "../../src/hosts/tui-filter.ts";
 import { Grants, type LauncherAction, PrivilegedKeys, parseTarget } from "../../src/hosts/tui-grants.ts";
 import { TERMINAL_RESET, TerminalModes } from "../../src/hosts/tui-modes.ts";
 import { TERMINAL_COLOR_QUERY } from "../../src/hosts/tui-terminal-colors.ts";
 import { TrustedUi, visibleText } from "../../src/hosts/tui-trusted-ui.ts";
-import { holdIn, poll, startFixture } from "./helpers.ts";
+import { holdWith, poll, startFixture } from "./helpers.ts";
 
 const supported = Number(process.versions.node.split(".")[0]) >= 26;
 const CTRL_X = "\x18";
@@ -176,7 +176,7 @@ async function fakeServer(t: { after(fn: () => unknown): void }, source: () => s
 
 test(
 	"isolation: C actions need local confirmation, K actions fire only on their key, worker IO is suspended",
-	{ skip: !supported, timeout: 30000 },
+	{ skip: !supported },
 	async (t) => {
 		let source = FAKE_WORKER;
 		const url = await fakeServer(t, () => source);
@@ -292,7 +292,7 @@ test(
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		assert.equal(titles.length, 4);
 		assert(!titles.join("").includes("\x1b"));
-		await poll(() => titles.length === 5, 3000, "the latest throttled title");
+		await poll(() => titles.length === 5, "the latest throttled title");
 		assert.equal(titles.at(-1), "T9 ]52;c;x ");
 
 		// Swap: the old worker's modes are undone before the new one starts.
@@ -312,11 +312,11 @@ test(
 
 test(
 	"kitty keyboard: the launcher's negotiated protocol reaches the worker, which decodes keys accordingly",
-	{ skip: !supported, timeout: 60000 },
+	{ skip: !supported },
 	async (t) => {
 		const fixture = await startFixture();
 		t.after(() => fixture.close());
-		const sessions = await holdIn(fixture.browser(), Sessions, {}, "owner");
+		const sessions = await holdWith(fixture.browser(), Sessions, {}, ...SESSIONS_OWNER);
 		type Snapshot = { session?: string; screen?: string; drafts: [string, string][] };
 		const typeInto = async (kitty: boolean): Promise<{ draft: string; screen: string }> => {
 			await sessions.create({ cwd: fixture.workspace }, BACKGROUND_CONTEXT);
@@ -332,7 +332,7 @@ test(
 			});
 			try {
 				const screen = async () => (await terminal.flushAndGetViewport()).join("\n");
-				await poll(async () => (await screen()).includes("New session"), 15000);
+				await poll(async () => (await screen()).includes("New session"));
 				// The newest session is first after "+ New session".
 				terminal.sendInput("\x1b[B");
 				terminal.sendInput("\r");
@@ -358,11 +358,11 @@ test(
 
 test(
 	"keyContext: while transcript search has focus the worker suspends interception, so Ctrl+G is search-next",
-	{ skip: !supported, timeout: 60000 },
+	{ skip: !supported },
 	async (t) => {
 		const fixture = await startFixture();
 		t.after(() => fixture.close());
-		await (await holdIn(fixture.browser(), Sessions, {}, "owner")).create(
+		await (await holdWith(fixture.browser(), Sessions, {}, ...SESSIONS_OWNER)).create(
 			{ cwd: fixture.workspace },
 			BACKGROUND_CONTEXT,
 		);
@@ -386,7 +386,7 @@ test(
 		});
 		t.after(() => client.close());
 		const screen = async () => (await terminal.flushAndGetViewport()).join("\n");
-		await poll(async () => (await screen()).includes("New session"), 15000);
+		await poll(async () => (await screen()).includes("New session"));
 		terminal.sendInput("\x1b[B");
 		terminal.sendInput("\r");
 		await poll(async () => !(await screen()).includes("Connecting conversation") && (await screen()).includes("•"));

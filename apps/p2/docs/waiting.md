@@ -1,5 +1,9 @@
 # Waiting work: the host side of suspendable work (p2, p3)
 
+**Predates Chord slice 15:** its contract variants (`variants`, `{ variant, members }`, `ref.variant`, `expectVariant`)
+are gone; a remote contract now has one shape whose ticks give members, granted per caller by its `admit`
+(`packages/chord/docs/slice-15.md`, ticks since D149; p2: `grantBy`, `liveWith` in `docs/p2-notes.md`).
+
 Status: design draft, 2026-11-09, by the p3 session (8b6ab5cc) at the owner's request. Nothing is built or committed.
 It builds on `packages/durable/docs/suspendable/spec.md` (fifth revision, cited as "S§n") and changes nothing in
 Durable. It covers what S§9 leaves to hosts: how plugins' hooks are composed, the records of open waits and their UI,
@@ -394,7 +398,7 @@ answered by a person, then calls `WaitIndex.deliver`.
 ```ts
 // plugins/waits/worker.ts
 /** The tasks this worker opened records for and has not reported ended: persisted, so a restart still closes them. */
-const Opened = defineState("waits.opened", {
+const Opened = defineDocument("waits.opened", {
 	schema: obj({ tasks: arr(int()) }),
 	version: 1,
 	initial: () => ({ tasks: [] }),
@@ -405,7 +409,7 @@ const Opened = defineState("waits.opened", {
 host.serve(Waits, (_params, self) => {
 	const harness = harnessOf(self);
 	const reports = self.get(WaitReports, {});
-	const opened = self.state(Opened);
+	const opened = self.document(Opened);
 	const graph = self.follow((observer, ctx) => harness().durable.observeTaskGraph(observer, ctx));
 	// A task in the list that is no longer live has ended: its records go (one call per change that ended any).
 	self.on(graph, async ({ value }, ctx) => {
@@ -574,12 +578,12 @@ export const WakeAlarm = local("p2.wake-alarm", {
 
 ```ts
 // plugins/status/server.ts
-const Wakes = defineState("p2.status-wakes", {   // Chord's defineState: persisted (p2's defineTypedState is in memory only)
+const Wakes = defineDocument("p2.status-wakes", {   // Chord's defineDocument: persisted (p2's defineTypedDocument is in memory only)
 	schema: obj({ at: record(num()) }), version: 1, initial: () => ({ at: {} }), persist: true, checkpointWhen: () => true,
 });
 
 host.serve(WakeAlarm, (_params, self) => {   // local, host lifetime; serves WakeReports' `due` through its method
-	const wakes = self.state(Wakes);
+	const wakes = self.document(Wakes);
 	const hosts = self.get(Hosts, {});
 	const server = serverOf(self);
 	self.onLive(async (ctx) => {
@@ -679,7 +683,7 @@ The same three concepts, on p3's base:
 - **Wait records** are rows of the waits plugin's server table with a `host(Session)` column (Chord decision
   "Documents and table rows can belong to a host"), so a session's export, import and delete carry its open waits;
   `session: str()` becomes that column.
-- **Wake deadlines** are a host-keyed document `defineState("status.wake", { keyed: Session, ... })`, one per session,
+- **Wake deadlines** are a host-keyed document `defineDocument("status.wake", { keyed: Session, ... })`, one per session,
   for the same reason.
 - p3 principals: the person view's variant is `user`, not `owner`; delivery and wake objects check `server` as here.
 

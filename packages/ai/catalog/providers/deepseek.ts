@@ -41,7 +41,6 @@ export default defineProvider({
 	compat: {
 		"openai-completions": {
 			supportsStore: false,
-			supportsDeveloperRole: false,
 			maxTokensField: "max_tokens",
 			requiresReasoningContentOnAssistantMessages: true,
 			thinkingFormat: "deepseek",
@@ -49,8 +48,10 @@ export default defineProvider({
 		},
 	},
 	finalize: (model) => {
-		// DeepSeek V4 Pro accepts plain system text in place mid-conversation.
-		if (model.id === "deepseek-v4-pro") {
+		// DeepSeek's /models reports system_prompt_update "in-history" for Flash and
+		// "leading-only" for V4 Pro. Live probes agree: Flash keeps a later system message
+		// in place with its cached prefix, while V4 Pro moves it into the leading prompt.
+		if (model.id === "deepseek-flash") {
 			mergeCompat(model as Model<"openai-completions">, { supportsMidConvoSystemMessages: true });
 		}
 	},

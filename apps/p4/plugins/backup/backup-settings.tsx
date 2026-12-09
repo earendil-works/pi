@@ -1,0 +1,220 @@
+// The backup thing's Settings part (target §5, §20 "Flat settings screens"): what the owner reads and sets about the
+// Pi's backup, embeddable in any app's settings screen (`<ThingPart workspace={pi} thing={backup} part="Settings" />`).
+// As rows: the switch "Back up this Pi"; where backups go, its value the folder picker (`LocationPicker`: a folder on
+// one of the machines the owner may use in Pi, This device's home, a recent folder or one browsed to; a pick is the
+// target at once, the folder checked and opened, a refusal saying why), with Clear (nowhere) while one is chosen and a
+// note that another place is a new backup; then Sessions, how many are in each state, each opening the sessions in it
+// in a sheet (the longest in it first, a page at a time, named through their own holds). How the server's own store
+// stands is the thing's status line (`BackupStatusLine`). One column on a phone and a desktop alike. Nothing without
+// Manage.
+
+import { Button, Stack, Text } from "@earendil-works/elanor-react";
+import { type FolderPath, type Location, type MachineId, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import {
+	ActionRow,
+	ErrorLine,
+	LocationPicker,
+	RowHeading,
+	RowList,
+	RowNote,
+	SheetFrame,
+	SwitchRow,
+	type ThingViewProps,
+	useAction,
+	useHeld,
+	useLive,
+	useMessages,
+	useScreenId,
+	useSheet,
+	useWatch,
+	useWorkspace,
+	ValueRow,
+} from "@earendil-works/p4/v1/web";
+import { useState } from "react";
+import styles from "./backup.module.css";
+import {
+	type BackupId,
+	type BackupKind,
+	type BackupState,
+	type BackupStatus,
+	BackupsList,
+	type ChosenTarget,
+	type SessionBackupRow,
+	type StateKind,
+} from "./contract.ts";
+import { messages } from "./messages.ts";
+
+/** The states, in the order the part lists them. */
+const STATES: readonly StateKind[] = ["synced", "retrying", "paused", "stopped"];
+
+/** The Settings part (see the file's head). */
+export function BackupSettings({ workspace, thing, ref }: ThingViewProps<typeof BackupKind>) {
+	const manage = withTicks(ref, "manage");
+	const enabled = useWatch(manage?.enabled);
+	const target = useWatch(manage?.target);
+	const counts = useWatch(manage?.counts);
+	const action = useAction();
+	const sheet = useSheet();
+	const [state, setState] = useState<StateKind>("synced");
+	const { t } = useMessages(messages);
+	if (manage === undefined || enabled === undefined || target === undefined || counts === undefined) return null;
+	const folder = folderOf(target);
+	const choose = (location: Location) =>
+		action.run((ctx) =>
+			manage.setTarget({ type: "folder", settings: { machine: location.machine, path: location.folder } }, ctx),
+		);
+	return (
+		<div className={styles.part} data-backup-settings="">
+			<RowList>
+				<SwitchRow
+					checked={enabled}
+					data={{ "data-backup-enabled": "" }}
+					disabled={action.pending}
+					label={t("enabled")}
+					onChange={(on) => action.run((ctx) => manage.setEnabled(on, ctx))}
+				/>
+				<ValueRow
+					control={
+						<LocationPicker
+							empty={
+								target === null
+									? messages.message("chooseTarget")
+									: messages.message("otherTarget", target.type)
+							}
+							look="row"
+							onChange={choose}
+							value={folder ?? null}
+							workspace={workspace}
+						/>
+					}
+					data={{ "data-backup-target": "" }}
+					label={t("where")}
+				/>
+				{target === null ? null : (
+					<ActionRow
+						data={{ "data-backup-clear": "" }}
+						disabled={action.pending}
+						label={t("clear")}
+						onChoose={() => action.run((ctx) => manage.setTarget(null, ctx))}
+					/>
+				)}
+			</RowList>
+			<RowNote>{t("newPlace")}</RowNote>
+			<ErrorLine text={action.error} />
+			<RowHeading>{t("sessions")}</RowHeading>
+			<RowList>
+				{STATES.map((each) => (
+					<ValueRow
+						data={{ "data-backup-state": each }}
+						key={each}
+						label={t(each)}
+						onChoose={
+							counts[each] === 0
+								? undefined
+								: () => {
+										setState(each);
+										sheet.open(SESSIONS);
+									}
+						}
+						value={<span data-backup-count={each}>{counts[each]}</span>}
+					/>
+				))}
+			</RowList>
+			{sheet.isOpen(SESSIONS) ? (
+				<SheetFrame onClose={sheet.close} title={t(state)}>
+					<SessionsIn backup={thing} state={state} workspace={workspace} />
+				</SheetFrame>
+			) : null}
+		</div>
+	);
+}
+
+/** The status line under the backup's name: how this Pi's own data stands. */
+export function BackupStatusLine({ ref }: ThingViewProps<typeof BackupKind>) {
+	const { t } = useMessages(messages);
+	const server = useWatch(withTicks(ref, "manage")?.server);
+	return <Text data-backup-server="">{server == null ? t("notYet") : <StatusText status={server} />}</Text>;
+}
+
+/** The sheet of the sessions in one state. */
+const SESSIONS = "sessions";
+
+/** A folder target's place, as the part reads it from the chosen target (another type's: none). */
+function folderOf(target: ChosenTarget | null): Location | undefined {
+	if (target?.type !== "folder") return undefined;
+	// The store checked them against the folder type's schema when they were chosen (a full path).
+	const { machine, path } = target.settings as { machine: MachineId; path: FolderPath };
+	return { machine, folder: path };
+}
+
+/** Where the backup thing is held: the Settings part's workspace and thing. */
+type Held = { readonly workspace: WorkspaceId; readonly backup: BackupId };
+
+/** The sessions in `state`, the longest in it first, a page at a time (`BackupsList`, one per screen and state). */
+function SessionsIn({ state, workspace, backup }: Held & { readonly state: StateKind }) {
+	const { t } = useMessages(messages);
+	const screen = useScreenId();
+	const held = useLive(
+		// The hold names the list it shows: its first answer carries the rows.
+		useHeld(BackupsList, { workspace, backup, screen, state }, { follow: ["list"] }),
+	);
+	const list = useWatch(held?.list);
+	const action = useAction();
+	if (held === undefined || list === undefined) return null;
+	return (
+		<Stack gap="xSmall">
+			<ul className={styles.rows}>
+				{list.rows.map((row) => (
+					<SessionLine key={row.session} row={row} />
+				))}
+			</ul>
+			{list.moreAfter ? (
+				<Button
+					data-backup-more={state}
+					disabled={action.pending}
+					hierarchy="tertiary"
+					onClick={() => action.run((ctx) => held.more(ctx))}
+				>
+					{t("more")}
+				</Button>
+			) : null}
+		</Stack>
+	);
+}
+
+/** One session in a state: its name (through its own hold), why when it has a reason, and since when. */
+function SessionLine({ row }: { readonly row: SessionBackupRow }) {
+	const { t } = useMessages(messages);
+	const held = useWorkspace(row.session);
+	const name = useWatch(held.kind === "ready" ? held.ref.info : undefined)?.name;
+	return (
+		<li className={styles.row} data-backup-session={row.session}>
+			<Text>{name ?? t("aSession")}</Text>
+			<Text className={styles.detail}>
+				<StateText state={row.state} />
+			</Text>
+			<Text className={styles.detail}>{t("since", row.changedAt)}</Text>
+		</li>
+	);
+}
+
+/** A status's text: `uploading`, or its state's. */
+function StatusText({ status }: { readonly status: BackupStatus }) {
+	const { t } = useMessages(messages);
+	return status.state.kind === "uploading" ? t("uploading") : <StateText state={status.state} />;
+}
+
+/** A state's text: its kind, with its reason or error where it has one. */
+function StateText({ state }: { readonly state: BackupState }) {
+	const { t } = useMessages(messages);
+	switch (state.kind) {
+		case "synced":
+			return t("synced");
+		case "retrying":
+			return t("retryingWhy", state.error);
+		case "paused":
+			return t(state.reason === "off" ? "pausedOff" : "pausedNoTarget");
+		case "stopped":
+			return t("stoppedWhy", state.error);
+	}
+}

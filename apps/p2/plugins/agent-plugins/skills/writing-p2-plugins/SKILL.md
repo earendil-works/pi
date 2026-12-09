@@ -10,7 +10,7 @@ the page. Plugins you write live in the **user plugin root**, `<data>/plugins/` 
 directory this skill's subagent works in). They survive p2 updates; a built-in plugin wins a name clash.
 
 Use a plugin for anything multiplayer, persistent or with rules: games, shared boards, editors several people use.
-An html artifact (`artifact_write` with kind `html`, a page you write) is for single-player pages.
+An html artifact (`artifact__write` with kind `html`, a page you write) is for single-player pages.
 
 ## Where to work
 
@@ -38,15 +38,21 @@ a file of its own plugin.
 
 ## The pieces
 
-- **Contract** (`contract.ts`): `remote(name, { version, params, hostAddress: serverHost, variants })`. Each variant
-  has `state` (JSON schemas from `@earendil-works/pi-schema`), `methods` (`method(args, result)`) and `events`
-  (fire-and-forget values for motion: pointers, drags, game inputs; never kept or replayed). Every change of a
-  contract's shape bumps its `version`.
+- **Contract** (`contract.ts`): `remote(name, { version, params, hostAddress: serverHost, state, methods, events,
+  ticks })`: `state` (JSON schemas from `@earendil-works/pi-schema`), `methods` (`method(args, result)`) and `events`
+  (fire-and-forget values for motion: pointers, drags, game inputs; never kept or replayed). One shape for every
+  caller: `ticks` name what the server may grant a caller, each giving members and other ticks
+  (`ticks: { owner: { gives: ["set", "clear"] }, viewer: { gives: ["list"] } }`, a tick named unlike every member); a
+  member some tick gives exists for a caller only if the server granted it a tick that gives it (below), a member no
+  tick gives is there for everyone it lets in. Every change of a contract's shape or ticks bumps its `version`.
 - **Server object** (`server.ts`): `export default defineFacet((host) => { host.serve(Contract, (params, principal,
-  self) => ({ variant, members })) })`. Check the principal: `canView`/`canSend(principal, session)` for people,
+  self) => members) })`. A contract with ticks is served with `{ admit: grantBy((principal, params) => [ticks]) }`
+  (from `@p2/app/v1`; it returns tick names, e.g. `["owner"]`), and its factory takes `(params, principal, admitted,
+  self)`; `admitted.granted` holds the granted ticks and the members they give, and a state or event member a tick
+  gives is returned as a builder, `() => watchable`, built only when granted. Check the principal: `canView`/`canSend(principal, session)` for people,
   `isWorker(principal) && principal.session === session` for the session's agent. Persistent data lives in a local
   store served once (`local(name, { version, params: {}, members })` with
-  `self.state(defineState(name, { schema, version, initial, keyed?, persist: true, checkpointWhen }))`, changed with
+  `self.document(defineDocument(name, { schema, version, initial, keyed?, persist: true, checkpointWhen }))`, changed with
   `handle.change(key, draft => ..., ctx)`); each person's object reaches it with `self.get(Store, {})` and shows
   derives (`self.derive([sources], fn)`). Data that belongs to one session is keyed by the session's address
   (`keyed: Session` from `@p2/app/v1`, keys `Session({ id })`): a session's export, import and delete carry it. Events: `self.events<T>()`, `.emit(value)`; listening to a reference's
@@ -55,7 +61,8 @@ a file of its own plugin.
 - **Pane** (`web.tsx`): `contribute(host, "<name>.web", (self) => self.contribute(ViewKinds, { <kind>: { Pane } }))`.
   The pane gets `PaneProps` (`session`, `item` (the view's item: what it shows, e.g. a board's ID), `inline` (true
   in the transcript, false beside it), `view` (beside the transcript), `editable`, `select`, `annotations`) and holds
-  objects with `useObject(Contract, params)`, `liveIn(ref, variant)`, `useReadable(member)`.
+  objects with `useObject(Contract, params)`, `live(ref)` (or `liveWith(ref, "member")` for a member a tick gives),
+  `useReadable(member)`.
 - **One script per plugin:** each plugin's web facet is built into a script of its own, and a file it imports from
   another plugin is copied into it. Never share module state (a `Map`, a `let`, a store, a React context) through such
   a file: the other plugin's copy is another instance. Use a registry the owning plugin serves, or
@@ -83,7 +90,7 @@ a file of its own plugin.
    themselves). It reports per plugin: `applied`, `removed`, `failed` with the errors as `file:line:column: message`,
    or `refused` with the reason (an invalid `package.json`, a built-in's name), and errors logged meanwhile. A failed
    build applies nothing; the old code keeps running. Fix and reload again.
-2. Show the pane: in code mode, `await tools.view_open({ kind, title, item? })` (`kind` the name your web facet
+2. Show the pane: in code mode, `await tools.view__open({ kind, title, item? })` (`kind` the name your web facet
    registered, `item` what it shows). A kind no loaded plugin registers shows "Unknown view kind".
 
 Edits reload in place: objects people hold go on with the new code.
@@ -92,5 +99,5 @@ Edits reload in place: objects people hold go on with the new code.
 
 `example/counter/` next to this file is a complete, tested plugin: a shared counter with presence (who has the pane
 open), a wave event, a pane and a code-mode tool in its namespace. Copy it to `<root>/counter/` (`cp -r`), run
-`reload_plugins`, then in code mode `await tools.view_open({ kind: "counter", title: "Counter" })`. Read its files
+`reload_plugins`, then in code mode `await tools.view__open({ kind: "counter", title: "Counter" })`. Read its files
 before writing your own.

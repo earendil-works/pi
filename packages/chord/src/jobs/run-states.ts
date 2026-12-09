@@ -1,5 +1,5 @@
 // A job's run state documents (§15, slice 6b §4.1, §4.3): one per run by its id, Chord's own slot apart from the
-// object's `self.state` slots. In memory, or persisted in the object's store (namespace `chord.job-states`), always in
+// object's `self.document` slots. In memory, or persisted in the object's store (namespace `chord.job-states`), always in
 // memory while the run is unsettled (`ctx.state.value` reads it synchronously). A persisted run's deferred changes
 // (D8) are adopted and published at once and held, stored before the next change's own, at the outcome, at close or
 // when their deadline passes.
@@ -7,7 +7,7 @@
 import type { Context } from "../context/index.ts";
 import { ChordError } from "../data/index.ts";
 import { type Op, PendingOps, type Prepared, type Tracker, track } from "../delta/index.ts";
-import type { CommitPersistence, JsonObject, StateDefinition } from "../documents/index.ts";
+import type { CommitPersistence, DocumentDefinition, JsonObject } from "../documents/index.ts";
 import {
 	type DocumentChange,
 	type DocumentSlot,
@@ -61,7 +61,7 @@ export class RunStates implements DocumentSlot, PersistedSlot {
 	readonly #older = new Map<string, SlotDefinition>();
 
 	constructor(
-		definition: StateDefinition<JsonObject, false, boolean>,
+		definition: DocumentDefinition<JsonObject, false, boolean>,
 		states: RunStatesOwner,
 		persistence: Persistence | undefined,
 	) {
@@ -81,7 +81,7 @@ export class RunStates implements DocumentSlot, PersistedSlot {
 	 * Takes a reload's new job version's state `definition` for new documents (`SlotDefinition.check` refuses an older
 	 * version or a schema changed without a bump); the documents there are keep the version they are of.
 	 */
-	redefine(definition: StateDefinition<JsonObject, false, boolean>): void {
+	redefine(definition: DocumentDefinition<JsonObject, false, boolean>): void {
 		const current = this.definition;
 		if (definition === current.current) return;
 		current.check(definition);

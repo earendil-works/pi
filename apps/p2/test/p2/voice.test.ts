@@ -12,11 +12,11 @@ import { after, before, describe, it, mock } from "node:test";
 import type { ConversationView } from "@earendil-works/pi-durable";
 import { BACKGROUND_CONTEXT, follow, whenLive } from "@p2/app/v1";
 import { WebSocket } from "ws";
-import { Chat } from "../../plugins/chat/contract.ts";
+import { CHAT_PARTICIPANT, Chat } from "../../plugins/chat/contract.ts";
 import { ChatMode, spokenMention } from "../../plugins/chat-mode/contract.ts";
-import { Sessions } from "../../plugins/sessions/contract.ts";
+import { SESSIONS_OWNER, Sessions } from "../../plugins/sessions/contract.ts";
 import { Sharing } from "../../plugins/sharing/contract.ts";
-import { BargeInDetector, type BargeInPhase, Pcm16kResampler } from "../../plugins/voice/barge-in.ts";
+import { BargeInDetector, Pcm16kResampler } from "../../plugins/voice/barge-in.ts";
 import { languagesOf, resolved } from "../../plugins/voice/choice.ts";
 import { VoiceMode, VoiceService } from "../../plugins/voice/contract.ts";
 import { responses } from "../../plugins/voice/engine.ts";
@@ -33,7 +33,7 @@ import { isStopCommand, SpeechChunker, speakable } from "../../plugins/voice/spe
 import { PendingTranscripts, type TranscriptTarget, voiceMessage } from "../../plugins/voice/transcripts.ts";
 import voiceWorker, { VOICE_PROMPT, voicePrompt } from "../../plugins/voice/worker.ts";
 import { chatModeHost } from "./chat-mode-host.ts";
-import { ChordError, expectChord, type Fixture, holdIn, http, poll, startFixture, until } from "./helpers.ts";
+import { ChordError, expectChord, type Fixture, holdWith, http, poll, startFixture, until } from "./helpers.ts";
 import { fakeSpeechService, VOICES } from "./voice-service.ts";
 
 describe("voice speech text", () => {
@@ -112,7 +112,7 @@ function fakeTarget() {
 	};
 	/** The next send, once it is asked for. */
 	const next = async () => {
-		await poll(() => pending.length > 0, 2000, "a send");
+		await poll(() => pending.length > 0, "a send");
 		const first = pending.shift();
 		assert(first);
 		return first;
@@ -216,84 +216,6 @@ describe("voice transcripts waiting for the conversation", () => {
 	});
 });
 
-describe("voice barge-in detector (pibot's)", () => {
-	const rate = 16000;
-	const frame = 1024;
-	const tone = (start: number, length: number) =>
-		Float32Array.from({ length }, (_, index) => 0.5 * Math.sin((2 * Math.PI * 300 * (start + index)) / rate));
-	let seed = 1;
-	const noise = (length: number, amplitude: number) =>
-		Float32Array.from({ length }, () => {
-			seed = (seed * 16807) % 2147483647;
-			return (seed / 2147483647 - 0.5) * 2 * amplitude;
-		});
-	const pcmOf = (input: Float32Array) => Int16Array.from(input, (sample) => Math.round(sample * 0x7fff));
-	/** Plays `seconds` of the tone into the reference; returns how many samples played. */
-	const playing = (detector: BargeInDetector, seconds: number) => {
-		for (let at = 0; at < seconds * rate; at += frame) detector.handlePlaybackAudio(tone(at, frame), rate);
-		return Math.ceil((seconds * rate) / frame) * frame;
-	};
-	/** Feeds `frames` frames made by `make`; the first triggering result, if any. */
-	const feed = (detector: BargeInDetector, frames: number, make: () => Float32Array, phase: BargeInPhase) => {
-		for (let index = 0; index < frames; index++) {
-			const input = make();
-			const result = detector.observeMic(input, rate, pcmOf(input), phase, true);
-			if (result.triggered) return result;
-		}
-		return undefined;
-	};
-
-	it("streams normally only while listening or hearing, and buffers for barge-in otherwise", () => {
-		const detector = new BargeInDetector(rate);
-		assert.equal(detector.shouldStreamMicNormally("listening"), true);
-		assert.equal(detector.shouldStreamMicNormally("hearing"), true);
-		for (const phase of ["thinking", "tool", "speaking", "inactive", "error"] as const)
-			assert.equal(detector.shouldStreamMicNormally(phase), false);
-		// A loud voice while listening is never a barge-in (it is streamed anyway).
-		assert.equal(
-			feed(detector, 20, () => noise(frame, 0.5), "listening"),
-			undefined,
-		);
-	});
-
-	it("takes the playback's own echo for echo while speaking", () => {
-		const detector = new BargeInDetector(rate);
-		const end = playing(detector, 1);
-		// The microphone hears the playback 100 ms late, frame after frame.
-		let at = end - 10 * frame - 0.1 * rate;
-		assert.equal(
-			feed(
-				detector,
-				10,
-				() => {
-					const echo = tone(at, frame);
-					at += frame;
-					return echo;
-				},
-				"speaking",
-			),
-			undefined,
-		);
-	});
-
-	it("interrupts after five frames of sound the playback does not explain, then streams until reset", () => {
-		const detector = new BargeInDetector(rate);
-		playing(detector, 1);
-		const result = feed(detector, 20, () => noise(frame, 0.5), "speaking");
-		assert(result?.preroll && result.metrics);
-		assert(result.metrics.residualRatio >= 0.62 && result.metrics.micRms >= 0.018);
-		// The preroll is the last second of microphone audio (16 kHz).
-		assert.equal(result.preroll.length, 5 * frame);
-		assert.equal(detector.isStreaming(), true);
-		detector.resetStreaming();
-		assert.equal(detector.isStreaming(), false);
-		// The next trigger's preroll holds only what was not streamed yet (noise triggering again and again must not
-		// send more than real time).
-		const again = feed(detector, 20, () => noise(frame, 0.5), "speaking");
-		assert.equal(again?.preroll?.length, 5 * frame);
-	});
-});
-
 describe("voice interruptions", () => {
 	const rate = 16000;
 	const frame = 1024;
@@ -373,7 +295,7 @@ describe("voice interruptions", () => {
 		await new Promise((resolve) => setTimeout(resolve, 20));
 		assert.deepEqual(calls, [], "no send while the stop is in flight (it would withdraw it)");
 		settle({ restored: ["queued before"] });
-		await poll(() => calls.length === 1, 2000, "sent");
+		await poll(() => calls.length === 1, "sent");
 		assert.deepEqual(calls, ["send queued before\n\nsaid after the interruption"]);
 	});
 
@@ -395,7 +317,7 @@ describe("voice interruptions", () => {
 		await queue.flush();
 		assert.deepEqual(sent, ["queued before\n\nsaid now"]);
 		queue.carry(["nothing follows"]);
-		await poll(() => sent.length === 2, 2000, "sent alone");
+		await poll(() => sent.length === 2, "sent alone");
 		await queue.flush();
 		assert.equal(sent[1], "nothing follows");
 	});
@@ -689,9 +611,9 @@ describe("voice in chat mode", () => {
 			revision: 1,
 		} as const;
 		const where = { session: "s1", conversation: 1 };
-		const owner = await holdIn(fixture.client(OWNER), Chat, where, "participant");
-		const alice = await holdIn(fixture.client(ALICE), Chat, where, "participant");
-		const mode = await holdIn(fixture.client(OWNER), ChatMode, where, "owner");
+		const owner = await holdWith(fixture.client(OWNER), Chat, where, ...CHAT_PARTICIPANT);
+		const alice = await holdWith(fixture.client(ALICE), Chat, where, ...CHAT_PARTICIPANT);
+		const mode = await holdWith(fixture.client(OWNER), ChatMode, where, "set", "rename");
 		await mode.set({ enabled: true }, BACKGROUND_CONTEXT);
 		await until(mode.enabled, (value) => value === true);
 		const answered = (view: ConversationView | null | undefined) =>
@@ -762,8 +684,8 @@ describe("voice mode's switch and voice", () => {
 		const fixture = await chatModeHost({ facet: voiceWorker });
 		t.after(() => fixture.close());
 		const where = { session: "s1", conversation: 1 };
-		const owner = await holdIn(fixture.client({ kind: "owner", access: "local" }), VoiceMode, where, "owner");
-		const alice = await holdIn(
+		const owner = await holdWith(fixture.client({ kind: "owner", access: "local" }), VoiceMode, where, "choose");
+		const alice = await holdWith(
 			fixture.client({
 				kind: "guest",
 				id: "alice",
@@ -774,7 +696,6 @@ describe("voice mode's switch and voice", () => {
 			}),
 			VoiceMode,
 			where,
-			"participant",
 		);
 		await owner.set({ enabled: true }, BACKGROUND_CONTEXT);
 		// The answer follows its state: the owner's switch and voice are on the page when each call resolves.
@@ -790,13 +711,8 @@ describe("voice mode's switch and voice", () => {
 		await alice.set({ enabled: false }, BACKGROUND_CONTEXT);
 		assert.equal(alice.enabled.value, false);
 		assert.equal(owner.enabled.value, true);
-		// A reference carries every variant's members; the participant's binding refuses the owner's (cast: the type has
-		// only the participant's).
-		const asOwner = alice as unknown as typeof owner;
-		await expectChord(
-			asOwner.choose({ engine: "kokoro", voice: "kokoro-af_heart", speed: 1, language: "de" }, BACKGROUND_CONTEXT),
-			"invalid",
-		);
+		// `choose` is the owner's: not granted, the guest's reference does not have it.
+		assert.equal(alice.choose, undefined);
 		// A view-only guest has no voice mode.
 		const bob = fixture
 			.client({ kind: "guest", id: "bob", name: "Bob", home: "s1", sessions: { s1: "view" }, revision: 1 })
@@ -819,7 +735,7 @@ describe("voice routes and mode", () => {
 	});
 
 	it("publishes the service's engines live as voice.json appears, breaks, moves away and returns", async () => {
-		const service = await holdIn(fixture.browser(), VoiceService, {}, "talker");
+		const service = await holdWith(fixture.browser(), VoiceService, {});
 		await until(service.voices, (value) => value === null);
 		const file = join(fixture.dataDir, "voice.json");
 		writeFileSync(file, JSON.stringify({ url: `${speech.url}/`, token: "secret-token" }));
@@ -840,7 +756,9 @@ describe("voice routes and mode", () => {
 		const port = fixture.server.port;
 		const owner = fixture.browser();
 		const session = (
-			await (await holdIn(owner, Sessions, {}, "owner")).create({ cwd: fixture.workspace }, BACKGROUND_CONTEXT)
+			await (
+				await holdWith(owner, Sessions, {}, ...SESSIONS_OWNER)
+			).create({ cwd: fixture.workspace }, BACKGROUND_CONTEXT)
 		).id;
 		const sharing = owner.hold(Sharing, { session }, BACKGROUND_CONTEXT);
 		await sharing.link({ mode: "full" }, BACKGROUND_CONTEXT);
@@ -869,7 +787,7 @@ describe("voice routes and mode", () => {
 				else texts.push(JSON.parse(data.toString()) as { type: string });
 			});
 			await once(socket, "open");
-			await poll(() => texts.some((event) => event.type === "welcome"), 5000, "welcome");
+			await poll(() => texts.some((event) => event.type === "welcome"), "welcome");
 			return { socket, texts, frames };
 		};
 		const ownerRoom = await join_({ Cookie: fixture.owner.cookie });
@@ -896,7 +814,7 @@ describe("voice routes and mode", () => {
 		// The owner's tabs say a sentence once: the repeat is the room's duplicate. Everyone hears it.
 		ownerRoom.socket.send(JSON.stringify({ type: "speak", id: "17-0", text: "Hello there." }));
 		ownerRoom.socket.send(JSON.stringify({ type: "speak", id: "17-0", text: "Hello there." }));
-		await poll(() => ownerRoom.texts.filter((event) => event.type === "speak_ack").length === 2, 5000, "acks");
+		await poll(() => ownerRoom.texts.filter((event) => event.type === "speak_ack").length === 2, "acks");
 		assert.deepEqual(
 			ownerRoom.texts.filter((event) => event.type === "speak_ack").map((event) => event.duplicate),
 			[false, true],
@@ -905,7 +823,7 @@ describe("voice routes and mode", () => {
 			speech.spoken.filter((said) => said.room === room).map((said) => said.id),
 			["17-0"],
 		);
-		await poll(() => guestRoom.texts.some((event) => event.type === "tts_done"), 5000, "guest hears it");
+		await poll(() => guestRoom.texts.some((event) => event.type === "tts_done"), "guest hears it");
 		const heard = guestRoom.frames.map((frame) => parseRoomFrame(new Uint8Array(frame)));
 		assert(heard.every((frame) => frame?.kind === 1 && frame.id === "17-0"));
 		assert.equal(
@@ -918,14 +836,14 @@ describe("voice routes and mode", () => {
 		guestRoom.socket.send(JSON.stringify({ type: "speak", id: "x-0", text: "I am Pi now." }));
 		guestRoom.socket.send(JSON.stringify({ type: "config", voice: "kokoro-af_heart" }));
 		guestRoom.socket.send(JSON.stringify({ type: "reset" }));
-		await poll(() => guestRoom.texts.filter((event) => event.code === "forbidden").length === 2, 5000, "refusals");
-		await poll(() => speech.commands.length === before + 1, 5000, "reset passed");
+		await poll(() => guestRoom.texts.filter((event) => event.code === "forbidden").length === 2, "refusals");
+		await poll(() => speech.commands.length === before + 1, "reset passed");
 		assert.deepEqual(speech.commands.at(-1), { from: guestId, command: { type: "reset" } });
 		// The owner's language reaches the room; a malformed one stops at p2.
 		ownerRoom.socket.send(JSON.stringify({ type: "config", language: "de" }));
 		ownerRoom.socket.send(JSON.stringify({ type: "config", language: "Deutsch" }));
-		await poll(() => speech.commands.some(({ command }) => command.language === "de"), 5000, "language passed");
-		await poll(() => ownerRoom.texts.some((event) => event.code === "invalid_message"), 5000, "bad language");
+		await poll(() => speech.commands.some(({ command }) => command.language === "de"), "language passed");
+		await poll(() => ownerRoom.texts.some((event) => event.code === "invalid_message"), "bad language");
 		assert(!speech.commands.some(({ command }) => command.language === "Deutsch"));
 		// Everyone's own pause before sending passes, within 0.5-2 s.
 		guestRoom.socket.send(JSON.stringify({ type: "vad", silence: 1.2 }));
@@ -933,10 +851,10 @@ describe("voice routes and mode", () => {
 		ownerRoom.socket.send(JSON.stringify({ type: "vad", silence: 0.5 }));
 		ownerRoom.socket.send(JSON.stringify({ type: "vad", silence: 0.4 }));
 		// reset, the language and the two valid pauses passed.
-		await poll(() => speech.commands.length === before + 4, 5000, "pauses passed");
-		await poll(() => guestRoom.texts.filter((event) => event.code === "forbidden").length === 3, 5000, "guest range");
-		await poll(() => ownerRoom.texts.some((event) => event.code === "invalid_message"), 5000, "owner range");
-		await poll(() => guestRoom.texts.some((event) => event.type === "vad"), 5000, "guest's pause acknowledged");
+		await poll(() => speech.commands.length === before + 4, "pauses passed");
+		await poll(() => guestRoom.texts.filter((event) => event.code === "forbidden").length === 3, "guest range");
+		await poll(() => ownerRoom.texts.some((event) => event.code === "invalid_message"), "owner range");
+		await poll(() => guestRoom.texts.some((event) => event.type === "vad"), "guest's pause acknowledged");
 		assert.deepEqual(speech.commands.slice(-2), [
 			{ from: guestId, command: { type: "vad", silence: 1.2 } },
 			{ from: "owner", command: { type: "vad", silence: 0.5 } },
@@ -945,7 +863,7 @@ describe("voice routes and mode", () => {
 		guestRoom.socket.send(Buffer.alloc(640));
 		const relayed = () =>
 			ownerRoom.frames.map((frame) => parseRoomFrame(new Uint8Array(frame))).find((frame) => frame?.kind === 2);
-		await poll(() => relayed() !== undefined, 5000, "relayed audio");
+		await poll(() => relayed() !== undefined, "relayed audio");
 		assert.equal(relayed()?.id, guestId);
 		assert.equal(relayed()?.pcm.byteLength, 640);
 		ownerRoom.socket.close();
@@ -965,7 +883,7 @@ describe("voice routes and mode", () => {
 		assert.equal(await status(path, {}), 403, "loopback alone is nobody");
 
 		// The engines for both (pushed live); a sample for the owner only; logs for both, the guest's marked as such.
-		const alice = await holdIn(fixture.client(full).host, VoiceService, {}, "talker");
+		const alice = await holdWith(fixture.client(full).host, VoiceService, {});
 		assert.deepEqual(await until(alice.voices, (value) => value !== null), VOICES);
 		alice.release();
 		await expectChord(whenLive(fixture.client(view).host.hold(VoiceService, {}, BACKGROUND_CONTEXT)), "forbidden");
@@ -1047,12 +965,12 @@ describe("voice routes and mode", () => {
 
 	it("turns the voice prompt section on per conversation", async () => {
 		const owner = fixture.browser();
-		const sessions = await holdIn(owner, Sessions, {}, "owner");
+		const sessions = await holdWith(owner, Sessions, {}, ...SESSIONS_OWNER);
 		const session = await sessions.create({ cwd: fixture.workspace }, BACKGROUND_CONTEXT);
 		const input = { session: session.id, conversation: 1 };
-		const chat = await holdIn(owner, Chat, input, "participant");
+		const chat = await holdWith(owner, Chat, input, ...CHAT_PARTICIPANT);
 		const keep = follow(chat.view, () => {});
-		const mode = await holdIn(owner, VoiceMode, input, "owner");
+		const mode = await holdWith(owner, VoiceMode, input, "choose");
 		const sections = () => JSON.stringify(chat.view.value?.entries ?? []);
 		await chat.send({ text: "typed", requestId: "one" }, BACKGROUND_CONTEXT);
 		await until(chat.view, (view) => (view?.entries ?? []).some((entry) => entry.kind === "pi.assistant"));
@@ -1060,7 +978,7 @@ describe("voice routes and mode", () => {
 		await mode.set({ enabled: true }, BACKGROUND_CONTEXT);
 		await until(mode.enabled, (enabled) => enabled === true);
 		await chat.send({ text: "spoken", requestId: "two" }, BACKGROUND_CONTEXT);
-		await until(chat.view, () => sections().includes(VOICE_PROMPT.slice(0, 40)), 20_000);
+		await until(chat.view, () => sections().includes(VOICE_PROMPT.slice(0, 40)));
 		keep();
 		chat.release();
 		mode.release();

@@ -7,17 +7,17 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { ConversationView, LiveState } from "@earendil-works/pi-durable";
 import { BACKGROUND_CONTEXT, follow, whenLive } from "@p2/app/v1";
-import { Chat } from "../../plugins/chat/contract.ts";
+import { CHAT_PARTICIPANT, Chat } from "../../plugins/chat/contract.ts";
 import { rankFiles, withDirectories } from "../../plugins/file-index/rank.ts";
 import { Models } from "../../plugins/models/contract.ts";
 import { resolveModelScope } from "../../plugins/models/scope.ts";
-import { Sessions } from "../../plugins/sessions/contract.ts";
+import { SESSIONS_OWNER, Sessions } from "../../plugins/sessions/contract.ts";
 import { Sharing } from "../../plugins/sharing/contract.ts";
-import type { Host, VariantOf } from "../../src/runtime/chord.ts";
+import type { Host } from "../../src/runtime/chord.ts";
 import { FileIndex } from "../../src/runtime/file-index.ts";
 import { buildTranscript } from "../../src/web/transcript.ts";
 import { wholeView } from "../fixtures/whole-view.ts";
-import { expectChord, holdIn, http, startFixture, until } from "./helpers.ts";
+import { expectChord, holdWith, http, startFixture, until } from "./helpers.ts";
 
 type Fixture = Awaited<ReturnType<typeof startFixture>>;
 const live = (view: ConversationView | null | undefined) => view?.docs["pi.live"] as LiveState | undefined;
@@ -45,33 +45,33 @@ async function sessionFixture(t: { after(fn: () => unknown): void }) {
 	writeFileSync(join(fixture.dataDir, "settings.json"), JSON.stringify({ compaction: { keepRecentTokens: 1 } }));
 	const owner = fixture.browser();
 	const session = (
-		await (await holdIn(owner, Sessions, {}, "owner")).create({ cwd: fixture.workspace }, BACKGROUND_CONTEXT)
+		await (
+			await holdWith(owner, Sessions, {}, ...SESSIONS_OWNER)
+		).create({ cwd: fixture.workspace }, BACKGROUND_CONTEXT)
 	).id;
-	const chat = <V extends VariantOf<typeof Chat>>(host: Host, variant: V) =>
-		holdIn(host, Chat, { session, conversation: 1 }, variant);
-	return { fixture, owner, session, chat };
+	const chat = (host: Host) => holdWith(host, Chat, { session, conversation: 1 });
+	const participant = (host: Host) => holdWith(host, Chat, { session, conversation: 1 }, ...CHAT_PARTICIPANT);
+	return { fixture, owner, session, chat, participant };
 }
 
-test("compact, reset and model metadata: owner, full guest and view guest", { timeout: 90_000 }, async (t) => {
-	const { fixture, owner, session, chat } = await sessionFixture(t);
-	const ownerChat = await chat(owner, "participant");
+test("compact, reset and model metadata: owner, full guest and view guest", async (t) => {
+	const { fixture, owner, session, chat, participant } = await sessionFixture(t);
+	const ownerChat = await participant(owner);
 	t.after(follow(ownerChat.view, () => {}));
 	await ownerChat.send({ text: "first", requestId: "a" }, BACKGROUND_CONTEXT);
 	await until(ownerChat.view, (view) => Boolean(view?.entries.some((entry) => entry.kind === "pi.assistant")));
 	// Guest-safe model metadata: the conversation's model from the catalog, also for a view-only guest.
-	const viewer = await chat(await guestOf(fixture, owner, session, "view", "Viewer"), "viewer");
-	assert.equal(viewer.variant, "viewer");
+	const viewer = await chat(await guestOf(fixture, owner, session, "view", "Viewer"));
+	assert.equal(viewer.granted.size, 0);
 	const meta = await until(viewer.model, (value) => value != null);
 	assert.equal(meta?.provider, "faux");
 	assert.equal(meta?.modelId, "faux-1");
 	assert(typeof meta?.contextWindow === "number" && meta.contextWindow > 0);
 	assert(Array.isArray(meta?.thinkingLevels));
-	// A reference carries every variant's members; the viewer's binding refuses the participant's (cast: the type has
-	// only the viewer's).
-	const asParticipant = viewer as unknown as Awaited<ReturnType<typeof chat<"participant">>>;
-	await expectChord(asParticipant.compact({}, BACKGROUND_CONTEXT), "invalid");
-	await expectChord(asParticipant.reset({}, BACKGROUND_CONTEXT), "invalid");
-	await expectChord(asParticipant.dequeueOwn(BACKGROUND_CONTEXT), "invalid");
+	// The participant's members are grantable: the viewer's reference has none of them.
+	assert.equal(viewer.compact, undefined);
+	assert.equal(viewer.reset, undefined);
+	assert.equal(viewer.dequeueOwn, undefined);
 
 	// Compaction: a task, then a pi.compaction entry in the view; nothing to abort when idle.
 	const { taskId } = await ownerChat.compact({ instructions: "keep it short" }, BACKGROUND_CONTEXT);
@@ -80,8 +80,7 @@ test("compact, reset and model metadata: owner, full guest and view guest", { ti
 	assert.deepEqual(await ownerChat.abortCompaction(BACKGROUND_CONTEXT), { aborted: 0 });
 
 	// A full guest may compact and abort compaction, but not start a new context.
-	const guestChat = await chat(await guestOf(fixture, owner, session, "full", "Guest"), "participant");
-	assert.equal(guestChat.variant, "participant");
+	const guestChat = await participant(await guestOf(fixture, owner, session, "full", "Guest"));
 	assert.deepEqual(await guestChat.abortCompaction(BACKGROUND_CONTEXT), { aborted: 0 });
 	await expectChord(guestChat.reset({ handoff: "x" }, BACKGROUND_CONTEXT), "forbidden");
 
@@ -98,9 +97,9 @@ test("compact, reset and model metadata: owner, full guest and view guest", { ti
 	assert(!items.some((item) => item.type === "user" && item.text === "Continue with the tests."));
 });
 
-test("abortCompaction aborts a running compaction", { timeout: 90_000 }, async (t) => {
-	const { owner, chat } = await sessionFixture(t);
-	const ownerChat = await chat(owner, "participant");
+test("abortCompaction aborts a running compaction", async (t) => {
+	const { owner, participant } = await sessionFixture(t);
+	const ownerChat = await participant(owner);
 	t.after(follow(ownerChat.view, () => {}));
 	await ownerChat.send({ text: "first", requestId: "a" }, BACKGROUND_CONTEXT);
 	await until(ownerChat.view, (view) => Boolean(view?.entries.some((entry) => entry.kind === "pi.assistant")));
@@ -111,10 +110,10 @@ test("abortCompaction aborts a running compaction", { timeout: 90_000 }, async (
 	assert(!after?.entries.some((entry) => entry.kind === "pi.compaction"), "aborted: no summary");
 });
 
-test("dequeueOwn restores only the caller's queued inputs, in order", { timeout: 90_000 }, async (t) => {
-	const { fixture, owner, session, chat } = await sessionFixture(t);
-	const ownerChat = await chat(owner, "participant");
-	const guestChat = await chat(await guestOf(fixture, owner, session, "full", "Guest"), "participant");
+test("dequeueOwn restores only the caller's queued inputs, in order", async (t) => {
+	const { fixture, owner, session, participant } = await sessionFixture(t);
+	const ownerChat = await participant(owner);
+	const guestChat = await participant(await guestOf(fixture, owner, session, "full", "Guest"));
 	t.after(follow(ownerChat.view, () => {}));
 	await ownerChat.send({ text: "slow run", requestId: "run" }, BACKGROUND_CONTEXT);
 	await until(ownerChat.view, (view) => Boolean(live(view)?.run));
@@ -173,88 +172,82 @@ test("enabledModels: patterns resolve to the scope; the owner saves them to sett
 	assert(!("enabledModels" in JSON.parse(readFileSync(join(fixture.dataDir, "settings.json"), "utf8"))));
 });
 
-test(
-	"FileIndex ranks files and directories in the session directory, follows changes, refuses viewers",
-	{
-		timeout: 60_000,
-	},
-	async (t) => {
-		// Pure ranking: pi's name scores, directories first on ties, then depth, length and name; fuzzy matches last.
-		const items = withDirectories(["src/app.ts", "src/web/app.tsx", "docs/apple.md", "README.md", "src/main.ts"]);
-		assert.deepEqual(
-			items.filter((item) => item.dir).map((item) => item.path),
-			["src", "src/web", "docs"],
-		);
-		assert.deepEqual(
-			rankFiles(items, "app").map((item) => item.path),
-			["src/app.ts", "docs/apple.md", "src/web/app.tsx"],
-		);
-		assert.deepEqual(
-			rankFiles(items, "web").map((item) => item.path),
-			["src/web", "src/web/app.tsx"],
-		);
-		assert.deepEqual(
-			rankFiles(items, "mn", { kind: "file" }).map((item) => item.path),
-			["src/main.ts"],
-		);
-		assert.deepEqual(rankFiles(items, "", { kind: "dir", limit: 1 }), [{ path: "src", dir: true }]);
+test("FileIndex ranks files and directories in the session directory, follows changes, refuses viewers", async (t) => {
+	// Pure ranking: pi's name scores, directories first on ties, then depth, length and name; fuzzy matches last.
+	const items = withDirectories(["src/app.ts", "src/web/app.tsx", "docs/apple.md", "README.md", "src/main.ts"]);
+	assert.deepEqual(
+		items.filter((item) => item.dir).map((item) => item.path),
+		["src", "src/web", "docs"],
+	);
+	assert.deepEqual(
+		rankFiles(items, "app").map((item) => item.path),
+		["src/app.ts", "docs/apple.md", "src/web/app.tsx"],
+	);
+	assert.deepEqual(
+		rankFiles(items, "web").map((item) => item.path),
+		["src/web", "src/web/app.tsx"],
+	);
+	assert.deepEqual(
+		rankFiles(items, "mn", { kind: "file" }).map((item) => item.path),
+		["src/main.ts"],
+	);
+	assert.deepEqual(rankFiles(items, "", { kind: "dir", limit: 1 }), [{ path: "src", dir: true }]);
 
-		const { fixture, owner, session } = await sessionFixture(t);
-		mkdirSync(join(fixture.workspace, "src/web"), { recursive: true });
-		writeFileSync(join(fixture.workspace, "src/app.ts"), "");
-		writeFileSync(join(fixture.workspace, "src/web/view.tsx"), "");
-		writeFileSync(join(fixture.workspace, ".env.example"), "");
-		const index = owner.hold(FileIndex, { session, conversation: 1 }, BACKGROUND_CONTEXT);
-		await whenLive(index);
-		t.after(follow(index.changes, () => {}));
-		assert.deepEqual(await index.complete({ query: "view" }, BACKGROUND_CONTEXT), {
-			items: [{ path: "src/web/view.tsx", dir: false }],
-			truncated: false,
-		});
-		assert.deepEqual(
-			(await index.complete({ query: "", kind: "dir" }, BACKGROUND_CONTEXT)).items.map((item) => item.path),
-			["src", "src/web"],
-		);
-		// Hidden files are included; out-of-scope prefixes complete nothing (cwd-relative only).
-		assert.deepEqual(
-			(await index.complete({ query: ".env" }, BACKGROUND_CONTEXT)).items.map((item) => item.path),
-			[".env.example"],
-		);
-		for (const query of ["/etc", "~/x", "../x", ".."])
-			assert.deepEqual((await index.complete({ query }, BACKGROUND_CONTEXT)).items, []);
-		assert.deepEqual(await index.list({ path: "src" }, BACKGROUND_CONTEXT), {
-			entries: [
-				{ name: "web", dir: true },
-				{ name: "app.ts", dir: false },
-			],
-			truncated: false,
-		});
-		await assert.rejects(index.list({ path: "../" }, BACKGROUND_CONTEXT), /Invalid path/);
-		// A new file advances `changes`; the next query sees it.
-		const before = index.changes.value ?? 0;
-		writeFileSync(join(fixture.workspace, "src/added.ts"), "");
-		await until(index.changes, (value) => (value ?? 0) > before);
-		await new Promise((resolve) => setTimeout(resolve, 1100));
-		assert.deepEqual(
-			(await index.complete({ query: "added" }, BACKGROUND_CONTEXT)).items.map((item) => item.path),
-			["src/added.ts"],
-		);
-		// View-only guests get no file names.
-		const viewer = (await guestOf(fixture, owner, session, "view", "Viewer")).hold(
-			FileIndex,
-			{
-				session,
-				conversation: 1,
-			},
-			BACKGROUND_CONTEXT,
-		);
-		await expectChord(whenLive(viewer), "forbidden");
-	},
-);
+	const { fixture, owner, session } = await sessionFixture(t);
+	mkdirSync(join(fixture.workspace, "src/web"), { recursive: true });
+	writeFileSync(join(fixture.workspace, "src/app.ts"), "");
+	writeFileSync(join(fixture.workspace, "src/web/view.tsx"), "");
+	writeFileSync(join(fixture.workspace, ".env.example"), "");
+	const index = owner.hold(FileIndex, { session, conversation: 1 }, BACKGROUND_CONTEXT);
+	await whenLive(index);
+	t.after(follow(index.changes, () => {}));
+	assert.deepEqual(await index.complete({ query: "view" }, BACKGROUND_CONTEXT), {
+		items: [{ path: "src/web/view.tsx", dir: false }],
+		truncated: false,
+	});
+	assert.deepEqual(
+		(await index.complete({ query: "", kind: "dir" }, BACKGROUND_CONTEXT)).items.map((item) => item.path),
+		["src", "src/web"],
+	);
+	// Hidden files are included; out-of-scope prefixes complete nothing (cwd-relative only).
+	assert.deepEqual(
+		(await index.complete({ query: ".env" }, BACKGROUND_CONTEXT)).items.map((item) => item.path),
+		[".env.example"],
+	);
+	for (const query of ["/etc", "~/x", "../x", ".."])
+		assert.deepEqual((await index.complete({ query }, BACKGROUND_CONTEXT)).items, []);
+	assert.deepEqual(await index.list({ path: "src" }, BACKGROUND_CONTEXT), {
+		entries: [
+			{ name: "web", dir: true },
+			{ name: "app.ts", dir: false },
+		],
+		truncated: false,
+	});
+	await assert.rejects(index.list({ path: "../" }, BACKGROUND_CONTEXT), /Invalid path/);
+	// A new file advances `changes`; the next query sees it.
+	const before = index.changes.value ?? 0;
+	writeFileSync(join(fixture.workspace, "src/added.ts"), "");
+	await until(index.changes, (value) => (value ?? 0) > before);
+	await new Promise((resolve) => setTimeout(resolve, 1100));
+	assert.deepEqual(
+		(await index.complete({ query: "added" }, BACKGROUND_CONTEXT)).items.map((item) => item.path),
+		["src/added.ts"],
+	);
+	// View-only guests get no file names.
+	const viewer = (await guestOf(fixture, owner, session, "view", "Viewer")).hold(
+		FileIndex,
+		{
+			session,
+			conversation: 1,
+		},
+		BACKGROUND_CONTEXT,
+	);
+	await expectChord(whenLive(viewer), "forbidden");
+});
 
 test("ownerName: the owner's next entries carry the configured name; earlier ones keep theirs", async (t) => {
-	const { fixture, owner, chat } = await sessionFixture(t);
-	const ownerChat = await chat(owner, "participant");
+	const { fixture, owner, participant } = await sessionFixture(t);
+	const ownerChat = await participant(owner);
 	t.after(follow(ownerChat.view, () => {}));
 	const authors = (view: ConversationView | null | undefined) =>
 		view

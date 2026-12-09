@@ -10,6 +10,8 @@ interface ModelState {
 	id: string;
 	name: string;
 	enabled: boolean;
+	rank?: number;
+	label?: string;
 }
 
 function getMarkerStates(selector: ScopedModelsSelectorComponent, models: ModelState[]): boolean[] {
@@ -137,5 +139,58 @@ describe("scoped models selector", () => {
 		expect(models.map((model) => model.enabled)).toEqual([true, true, true]);
 		expect(getMarkerStates(selector, models)).toEqual([true, true, true]);
 		expect(stripAnsi(selector.render(120).join("\n"))).toContain("all enabled");
+	});
+
+	it("shows model labels and orders search matches by rank", async () => {
+		const selector = await createSelector([
+			{ id: "z-lab/Qwen3.8-27B-DFlash2-GGUF:Q4_K_M", name: "", enabled: true, rank: 3, label: "draft" },
+			{ id: "unsloth/Qwen3.8-27B-GGUF:Q4_K_M", name: "", enabled: true, rank: 2, label: "same repo" },
+		]);
+		const provider = harness!.models[0].provider;
+
+		// By score alone, the draft's earlier "qwen" wins.
+		for (const char of "qwen") selector.handleInput(char);
+
+		const rows = stripAnsi(selector.render(120).join("\n"))
+			.split("\n")
+			.filter((line) => line.includes(`[${provider}]`))
+			.map((line) => line.slice(4).trimEnd());
+		expect(rows).toEqual([
+			`unsloth/Qwen3.8-27B-GGUF:Q4_K_M · same repo [${provider}]`,
+			`z-lab/Qwen3.8-27B-DFlash2-GGUF:Q4_K_M · draft [${provider}]`,
+		]);
+	});
+
+	// Regression test for #12245: the /login fix applied to /scoped-models.
+	it("selects the best match after typing a query, even after scrolling", async () => {
+		const models = [
+			{ id: "gpt-4o", name: "GPT-4o", enabled: true },
+			{ id: "gpt-4o-mini", name: "GPT-4o mini", enabled: true },
+			{ id: "claude", name: "Claude", enabled: true },
+			{ id: "gemini", name: "Gemini", enabled: true },
+		];
+		const selector = await createSelector(models);
+
+		for (let i = 0; i < 3; i++) selector.handleInput("\x1b[B");
+		for (const char of "gpt-4o") selector.handleInput(char);
+		selector.handleInput("\r");
+
+		expect(models.map((model) => model.enabled)).toEqual([false, true, true, true]);
+	});
+
+	it("keeps the selection when a cursor key leaves the query unchanged", async () => {
+		const models = [
+			{ id: "gpt-4o", name: "GPT-4o", enabled: true },
+			{ id: "gpt-4o-mini", name: "GPT-4o mini", enabled: true },
+			{ id: "claude", name: "Claude", enabled: true },
+		];
+		const selector = await createSelector(models);
+
+		for (const char of "gpt") selector.handleInput(char);
+		selector.handleInput("\x1b[B");
+		selector.handleInput("\x1b[D"); // Left
+		selector.handleInput("\r");
+
+		expect(models.map((model) => model.enabled)).toEqual([true, false, true]);
 	});
 });

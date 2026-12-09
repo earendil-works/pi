@@ -29,6 +29,41 @@ For a remote server, use `new StreamableHttpTransport({ url, headers })`. Fetch 
 
 An MCP transport owns framing and I/O. It delivers individual JSON-RPC messages to `McpClient`; the client owns request correlation, initialization, timeouts, cancellation, server requests, and protocol-level helpers.
 
+### Protocol versions
+
+MCP `2026-07-28` is a stateless revision: there is no `initialize` handshake and no session, and every request carries the protocol version and the client's info and capabilities in `_meta`. Earlier revisions start with `initialize`.
+
+`McpClient` sends `initialize` first, so servers of every earlier revision see what they always saw. Servers that speak both revisions answer it and stay on the earlier one. Only when a server rejects `initialize` (with a JSON-RPC error, or over HTTP with status 400) does the client send `server/discover` and, when the server lists `2026-07-28`, speak that. When `server/discover` fails as well, `connect()` fails with an `McpInitializeRejectedError` (`rejection`, `discoverError`). Some stdio servers that only speak `2026-07-28` exit after rejecting `initialize`, or refuse `server/discover` on that process; a new process connected with `protocol: "2026-07-28"` works with them, as pi's coding agent does. `protocol: "2026-07-28"` skips `initialize` and speaks only the stateless revision, also to servers that speak both.
+
+On the stateless revision, the client:
+
+- answers results that ask for input (`resultType: "input_required"`) with the handler of the input request's method (`roots/list` from `roots`, or one registered with `setRequestHandler`), and sends the request again with the answers. Input it has no handler for fails the request.
+- over HTTP (transports with `sendsHeaders`), sends `Mcp-Method`, `Mcp-Name`, and the `Mcp-Param-*` headers that tools' `x-mcp-header` annotations ask for, leaves out tools whose annotations are invalid (reported through `onError`), and lists the tools again once when the server reports mismatching headers.
+- asks for log messages at `logLevel` with every request, when that option is set.
+- pings with `server/discover`, as the revision has no `ping`.
+
+#### Extensions
+
+MCP extensions (such as `io.modelcontextprotocol/files` for file uploads) are declared in `capabilities.extensions`, which goes with every request; `serverCapabilities.extensions` holds what the server supports. Results of the extensions' own result types fail the request unless the request names `onExtensionResult`. Its handler receives the whole result, does what the extension asks for, and returns the `requestState` to continue with; the client sends the same request again (same params and headers, new id) with that `requestState`. If the handler throws, or a later attempt fails, nothing is sent again.
+
+```typescript
+const client = new McpClient({
+	name: "my-app",
+	version: "1.0.0",
+	capabilities: { extensions: { "io.modelcontextprotocol/files": { upload: {} } } },
+});
+await client.connect(transport);
+const result = await client.callTool("save_to_folder", args, {
+	onExtensionResult: async ({ resultType, uploads, requestState }, { signal }) => {
+		if (resultType !== "upload_required" || typeof requestState !== "string") throw new Error("Unexpected result");
+		await uploadFiles(uploads, signal); // the host checks the targets and sends the bytes
+		return { requestState };
+	},
+});
+```
+
+`listen(filter)` opens a `subscriptions/listen` stream, which such servers need to send notifications such as `notifications/tools/list_changed` to `onNotification` listeners. It resolves once the server acknowledged the stream, with the notification types it agreed to; `closed` settles when the stream ends and `close()` ends it.
+
 ### Stdio servers started elsewhere
 
 `PipeTransport` speaks MCP's stdio framing over a program that something else starts, for example on another machine. `open` starts the program, connects its stdout and stderr to the given handlers, and returns an `McpPipe` (`write`, `closeStdin`, `close` to kill, and an `exited` promise). `@earendil-works/pi-env`'s `openProcess()` returns one, without an adapter:
@@ -70,7 +105,7 @@ const tools: AgentTool[] = (await client.listTools()).map((tool) => ({
 }));
 ```
 
-For applications that name tools like pi's coding agent: `createMcpToolName(server, tool, isTaken)` builds `mcp__<server>__<tool>`, limited to the characters and the 64-character length providers accept, with a hash suffix for long names and for names `isTaken` reports as used by another tool. `mcpNamespace(server)` is the prefix of a server's tool names. `normalizeMcpInputSchema()` turns an input schema into an object schema with `properties`, and `limitMcpContent(content, saveOutput)` keeps model-facing text within `MCP_OUTPUT_MAX_BYTES` (20KB) by cutting its middle; `saveOutput`, when given, stores the full text and returns the path the model can read it from.
+For applications that name tools like pi's coding agent: `createMcpToolName(server, tool, isTaken)` builds `mcp__<server>__<tool>`, limited to the characters and the 64-character length providers accept, with a hash suffix for long names and for names `isTaken` reports as used by another tool. `mcpNamespace(server)` is the prefix of a server's tool names. `normalizeMcpInputSchema()` turns an input schema into an object schema with `properties`, and `limitMcpContent(content, saveOutput)` keeps model-facing text within `MCP_OUTPUT_MAX_BYTES` (20KB) by cutting its middle; `saveOutput`, when given, stores the full text and returns the path the model can read it from. `toMcpModelContent(server, result, { saveOutput, readResourceTool })` converts a result's blocks for the model as pi does: text blobs as text, binary resources saved through `saveOutput`, and resource links naming `readResourceTool`. `createMcpResultSchema(tool.outputSchema)` is the output schema for programs (such as code mode scripts) that get a tool's whole `CallToolResult`, with the tool's own output schema as `structuredContent`.
 
 The [mcp-codemode example](https://github.com/earendil-works/pi/tree/main/packages/agent/examples/mcp-codemode) also forwards progress, passes `structuredContent` through, and lets `@earendil-works/pi-codemode` scripts call the tools.
 
@@ -151,7 +186,7 @@ The OAuth implementation is adapted from the MIT-licensed Model Context Protocol
 
 ### Configuration
 
-`validateMcpServerConfig(name, entry, options)` validates one entry of the `mcpServers` shape that MCP clients share: stdio servers (`command`, `args`, `env`, `cwd`), Streamable HTTP servers (`url`, `headers`, `oauth`), and `enabled`, `description`, and `timeout`. It returns `{ kind: "stdio" | "http", config }` or `{ kind: "invalid", error }`. Fields it does not know stay in `config`, typed `unknown`, for the application to check afterwards, depending on `kind` where it matters. Resolving `${VAR}` references and relative paths is left to the application. `oauth.clientRegistration: "cimd"` is accepted only with `options.checkMetadataDocumentCallback`, which checks that the application's Client ID Metadata Documents list the callback.
+`validateMcpServerConfig(name, entry, options)` validates one entry of the `mcpServers` shape that MCP clients share: stdio servers (`command`, `args`, `env`, `cwd`), Streamable HTTP servers (`url`, `headers`, `oauth`), and `enabled`, `description`, `timeout`, and `protocol`. It returns `{ kind: "stdio" | "http", config }` or `{ kind: "invalid", error }`. Fields it does not know stay in `config`, typed `unknown`, for the application to check afterwards, depending on `kind` where it matters. Resolving `${VAR}` references and relative paths is left to the application. `oauth.clientRegistration: "cimd"` is accepted only with `options.checkMetadataDocumentCallback`, which checks that the application's Client ID Metadata Documents list the callback.
 
 ```typescript
 import { validateMcpServerConfig } from "@earendil-works/pi-mcp";
@@ -167,9 +202,19 @@ for (const [name, entry] of Object.entries(file.mcpServers)) {
 
 `isMcpServerOverride(entry)` is true for entries without `command`, `url`, or `type`, which applications treat as overriding a few fields of a server defined in another file.
 
+`@earendil-works/pi-mcp/config-schema` has the same shape as a JSON Schema, built with [`@earendil-works/pi-schema`](../schema/README.md); the config types above are derived from it. `McpStdioServerSchema` and `McpHttpServerSchema` are closed entry schemas, for example for an editor schema of a config file. An application that adds fields of its own builds its entries from the property maps (`mcpStdioServerProperties`, `mcpHttpServerProperties`, `mcpServerBaseProperties`, `mcpOAuthProperties`) with the same pi-schema copy. It does not express the cross-field rules (transport selection, port agreement, `cimd`): `validateMcpServerConfig` stays the check for loaded files.
+
+```typescript
+import { mcpServerBaseProperties, mcpStdioServerProperties } from "@earendil-works/pi-mcp/config-schema";
+import { bool, obj, opt } from "@earendil-works/pi-schema";
+
+const StdioEntrySchema = obj({ ...mcpStdioServerProperties, ...mcpServerBaseProperties, shared: opt(bool()) });
+```
+
 ## Supported protocol surface
 
 - MCP protocol version `2025-11-25`, accepting servers that negotiate `2025-06-18`, `2025-03-26`, or `2024-11-05`
+- the stateless revision `2026-07-28` for servers that reject `initialize` (see [Protocol versions](#protocol-versions)), with `server/discover`, multi round-trip requests, and the `Mcp-*` HTTP headers
 - initialization and `notifications/initialized`
 - ping
 - paginated `tools/list`

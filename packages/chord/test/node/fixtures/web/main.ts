@@ -1,10 +1,11 @@
 // The web entry of the browser tests (the base bundle): `startPage` with the tests' API modules and React, a core facet
-// serving `Panels` and the counter, and a React app: the panels (`useRegistry`), a draft input (component state an
+// serving `Panels` and the counter, and a React app: the panels (`useRegistry`; one read switching between `Panels`,
+// `Parts` and no registry, each render's value recorded), a draft input (component state an
 // in-place reload keeps), a counter held while shown (`useHold`, `useWatch`, `useRefState`), and a note in page state
 // (`usePageState`) whose component the "remount" button replaces by another function, as a plugin reload does, a
 // greeting in the page's language (`useMessages`), the core facet contributing its catalogs, the page's beats subscribed
-// while shown (`useEvents`, its member and label switchable), the server's desk in the variant the page is admitted to
-// (`useVariant`, shown on request), and the plugins' parts (components). The page's reports and its client's stop are
+// while shown (`useEvents`, its member and label switchable), the server's desk as the page is admitted to it
+// (`useLive`, shown on request), and the plugins' parts (components). The page's reports and its client's stop are
 // left on `globalThis` for the tests.
 
 import * as React from "react";
@@ -17,11 +18,11 @@ import {
 	HostProvider,
 	useEvents,
 	useHold,
+	useLive,
 	useMessages,
 	usePageState,
 	useRefState,
 	useRegistry,
-	useVariant,
 	useWatch,
 } from "../../../../src/react/index.ts";
 import { startPage } from "../../../../src/web/index.ts";
@@ -50,10 +51,14 @@ const probe = globalThis as unknown as {
 	toggleBeats?: () => void;
 	/** Shows the desk (a test's server plugin serves it). */
 	showDesk?: () => void;
+	/** Each render's registry read of `Switched`, as `which:types` (`none` for no value); switches its registry. */
+	registryRenders: string[];
+	switchRegistry?: (which: "panels" | "parts" | "none") => void;
 };
 probe.loads = (probe.loads ?? 0) + 1;
 probe.errors = [];
 probe.beats = [];
+probe.registryRenders = [];
 
 const core = defineFacet((host, self) => {
 	self.contribute(Translations, greetings.translations);
@@ -126,25 +131,37 @@ function Beats() {
 }
 
 /**
- * The server's desk in the variant it is live in: its text, the variant read, and a click that writes through the
- * editor's reference (nothing for a reader).
+ * The server's desk while it is live: its text, whether `write` is granted, and a click that writes when it is
+ * (nothing for a reader).
  */
 function Desk() {
-	const ref = useHold(webApi.Desk, {});
-	const editor = useVariant(ref, "editor");
-	const reader = useVariant(ref, "reader");
-	const text = useWatch((editor ?? reader)?.text);
+	const live = useLive(useHold(webApi.Desk, {}));
+	const text = useWatch(live?.text);
 	return h(
 		"button",
 		{
 			type: "button",
 			id: "desk",
-			// Which hook returned it, not what the reference says.
-			"data-variant": editor !== undefined ? "editor" : reader !== undefined ? "reader" : "none",
-			onClick: () => void editor?.write("edited", BACKGROUND_CONTEXT),
+			// What `useLive` returned, in this render.
+			"data-mode": live === undefined ? "none" : live.write !== undefined ? "editor" : "reader",
+			onClick: () => void live?.write?.("edited", BACKGROUND_CONTEXT),
 		},
 		text ?? "",
 	);
+}
+
+/**
+ * One `useRegistry` call whose registry switches between `Panels`, `Parts` and none: each render's value recorded as
+ * `which:types` (the types of its values; `none` for no value), so a value of the registry before is seen.
+ */
+function Switched() {
+	const [which, setWhich] = useState<"panels" | "parts" | "none">("panels");
+	probe.switchRegistry = setWhich;
+	const R = which === "panels" ? webApi.Panels : which === "parts" ? webApi.Parts : undefined;
+	// Registries are invariant: one call reads either, as their common shape.
+	const value = useRegistry(R as chord.Registry<unknown, readonly unknown[]> | undefined);
+	probe.registryRenders.push(`${which}:${value === undefined ? "none" : value.map((each) => typeof each).join()}`);
+	return null;
 }
 
 /** The greeting, in the page's language. */
@@ -179,6 +196,7 @@ function App() {
 		h("button", { type: "button", id: "remount", onClick: () => setNote((value) => value + 1) }, "remount"),
 		h(NOTES[note % NOTES.length]!),
 		h(Greeting),
+		h(Switched),
 		beats ? h(Beats) : null,
 		desk ? h(Desk) : null,
 	);

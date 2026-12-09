@@ -9,11 +9,9 @@ import {
 	type SyncInitInput,
 } from "@silvia-odwyer/photon/photon_rs.js";
 import type { ImageLimits, ImageProcessor, PreparedImage } from "../tools/image-processor.ts";
-import { base64Length, INLINE_IMAGE_TYPES, toBase64 } from "../tools/image-processor.ts";
+import { toBase64 } from "../tools/image-processor.ts";
+import { encodeToFit, fittedSize, type ImageEncoder, type ImageSize, mayReturnAsIs, withinLimits } from "./encode.ts";
 import { exifOrientation } from "./exif.ts";
-
-/** JPEG qualities tried in order. */
-const JPEG_QUALITIES = [80, 70, 55, 40];
 
 /**
  * An `ImageProcessor` on Photon (Rust compiled to WebAssembly), for `createCodingTools({ images })`. `wasm` is
@@ -21,10 +19,10 @@ const JPEG_QUALITIES = [80, 70, 55, 40];
  * the installed package, `@earendil-works/pi-durable/images/cloudflare` imports it as a Workers module. Elsewhere, such
  * as a browser, fetch the file and pass its bytes. Photon loads once per process; later calls reuse the first `wasm`.
  *
- * An image already upright, in a format providers take inline, and within the limits is returned as it is, once it
- * decodes. Otherwise it is turned upright by its EXIF orientation, scaled to the
- * maximum width and height, and encoded as PNG or JPEG at falling qualities (JPEG first for JPEG sources), then at
- * smaller dimensions, 3/4 at a time, until the base64 fits. Formats providers do not take inline (BMP) become PNG.
+ * An image already upright, in a format providers take inline that its bytes are, and within the limits is returned as
+ * it is, once it decodes. Otherwise it is turned upright by its EXIF orientation, scaled to the maximum width and
+ * height, and encoded as PNG or JPEG at falling qualities (JPEG first for JPEG sources), then at smaller dimensions,
+ * 3/4 at a time, until the base64 fits. Formats providers do not take inline (BMP) become PNG.
  *
  * The work runs on the calling thread: about a second and a half for a 12-megapixel photo. Decoding takes the image's
  * RGBA size in WebAssembly memory, which does not shrink again; leave the processor out on memory-constrained hosts.
@@ -36,18 +34,13 @@ export function createPhotonImages(wasm: SyncInitInput): ImageProcessor {
 
 function prepare(bytes: Uint8Array, mimeType: string, limits: ImageLimits): PreparedImage | undefined {
 	const orientation = exifOrientation(bytes);
-	const inline = INLINE_IMAGE_TYPES.has(mimeType);
 	let image: PhotonImage | undefined;
+	let encoder: PhotonEncoder | undefined;
 	try {
 		// Decoded even when it is returned as it is: a damaged file is an error, not an image the provider rejects.
 		image = PhotonImage.new_from_byteslice(bytes);
-		if (
-			inline &&
-			orientation === 1 &&
-			image.get_width() <= limits.maxWidth &&
-			image.get_height() <= limits.maxHeight &&
-			base64Length(bytes.byteLength) <= limits.maxBytes
-		) {
+		const stored = { width: image.get_width(), height: image.get_height() };
+		if (mayReturnAsIs(bytes, mimeType, orientation, limits) && withinLimits(stored, limits)) {
 			return { data: toBase64(bytes), mimeType };
 		}
 		if (orientation >= 5) {
@@ -60,59 +53,16 @@ function prepare(bytes: Uint8Array, mimeType: string, limits: ImageLimits): Prep
 			if (orientation !== 4) fliph(image);
 			if (orientation !== 2) flipv(image);
 		}
-		const width = image.get_width();
-		const height = image.get_height();
-		const scale = Math.min(1, limits.maxWidth / width, limits.maxHeight / height);
-		let target = { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
-		for (;;) {
-			const encoded = encodeWithin(image, target, limits.maxBytes, mimeType === "image/jpeg");
-			if (encoded !== undefined) {
-				const resized =
-					target.width === width && target.height === height
-						? {}
-						: { resized: { from: { width, height }, to: target } };
-				const converted = encoded.mimeType === mimeType ? {} : { convertedFrom: mimeType };
-				return { ...encoded, ...converted, ...resized };
-			}
-			if (target.width === 1 && target.height === 1) return undefined;
-			target = {
-				width: Math.max(1, Math.floor(target.width * 0.75)),
-				height: Math.max(1, Math.floor(target.height * 0.75)),
-			};
-		}
+		const from = { width: image.get_width(), height: image.get_height() };
+		const first = fittedSize(from, limits);
+		encoder = new PhotonEncoder(image, first);
+		return encodeToFit(encoder, from, first, mimeType, limits.maxBytes);
 	} catch {
 		// Photon throws for bytes it cannot decode.
 		return undefined;
 	} finally {
+		encoder?.free();
 		image?.free();
-	}
-}
-
-/**
- * `image` at `size` in the first encoding whose base64 fits `maxBytes`: PNG, then JPEG at falling qualities, or the
- * JPEG qualities first when `jpegFirst`; `undefined` if none fits.
- */
-function encodeWithin(
-	image: PhotonImage,
-	size: { readonly width: number; readonly height: number },
-	maxBytes: number,
-	jpegFirst: boolean,
-): { readonly data: string; readonly mimeType: string } | undefined {
-	const same = size.width === image.get_width() && size.height === image.get_height();
-	const scaled = same ? image : resize(image, size.width, size.height, SamplingFilter.Lanczos3);
-	try {
-		const png = { mimeType: "image/png", encode: () => scaled.get_bytes() };
-		const jpegs = JPEG_QUALITIES.map((quality) => ({
-			mimeType: "image/jpeg",
-			encode: () => scaled.get_bytes_jpeg(quality),
-		}));
-		for (const candidate of jpegFirst ? [...jpegs, png] : [png, ...jpegs]) {
-			const bytes = candidate.encode();
-			if (base64Length(bytes.byteLength) <= maxBytes) return { data: toBase64(bytes), mimeType: candidate.mimeType };
-		}
-		return undefined;
-	} finally {
-		if (!same) scaled.free();
 	}
 }
 
@@ -137,4 +87,36 @@ function transposed(
 		}
 	}
 	return { pixels, width: height, height: width };
+}
+
+/** The upright image, resized from the original with Lanczos3 to the fitted size, then to each smaller one asked. */
+class PhotonEncoder implements ImageEncoder {
+	readonly #image: PhotonImage;
+	/** The resized copy, when the size differs from the original's. */
+	#scaled: PhotonImage | undefined;
+
+	constructor(image: PhotonImage, size: ImageSize) {
+		this.#image = image;
+		this.shrink(size);
+	}
+
+	shrink(size: ImageSize): void {
+		this.free();
+		const same = size.width === this.#image.get_width() && size.height === this.#image.get_height();
+		if (!same) this.#scaled = resize(this.#image, size.width, size.height, SamplingFilter.Lanczos3);
+	}
+
+	png(): Uint8Array {
+		return (this.#scaled ?? this.#image).get_bytes();
+	}
+
+	jpeg(quality: number): Uint8Array {
+		return (this.#scaled ?? this.#image).get_bytes_jpeg(quality);
+	}
+
+	/** Frees the resized copy. */
+	free(): void {
+		this.#scaled?.free();
+		this.#scaled = undefined;
+	}
 }

@@ -8,7 +8,7 @@
 //   node --conditions=source --experimental-strip-types test/examples/18-routines.ts
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
 import { arr, bool, local, map, method, obj, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet, sleep } from "../../src/host/index.ts";
 
 const context = BACKGROUND_CONTEXT;
@@ -27,13 +27,13 @@ const ForwardStore = local("example.forwards", {
 	members: { open: arr(str()), cleanups: arr(str()) },
 });
 
-const Sessions = defineState("example.sessions", {
+const Sessions = defineDocument("example.sessions", {
 	schema: obj({ sessions: map(obj({ archived: bool() })) }),
 	version: 1,
 	initial: () => ({ sessions: { s1: { archived: false }, s2: { archived: false } } }),
 });
 
-const Forwards = defineState("example.forward-list", {
+const Forwards = defineDocument("example.forward-list", {
 	schema: obj({ open: arr(str()), cleanups: arr(str()) }),
 	version: 1,
 	initial: () => ({ open: ["s1", "s2"], cleanups: [] }),
@@ -55,7 +55,7 @@ const host = createHost({
 let flaky = true;
 const facet = defineFacet((h) => {
 	h.serve(Catalog, (_, self) => {
-		const doc = self.state(Sessions);
+		const doc = self.document(Sessions);
 		return {
 			sessions: self.derive([doc], ([d]) => d.sessions),
 			archive: async ({ session }, ctx) => {
@@ -67,7 +67,7 @@ const facet = defineFacet((h) => {
 		};
 	});
 	h.serve(ForwardStore, (_, self) => {
-		const forwards = self.state(Forwards);
+		const forwards = self.document(Forwards);
 		const catalog = self.get(Catalog, {});
 		// 2. Reconcile: close every forward of an archived session. Idempotent, from the current value; the first close
 		// fails once (a flaky remote), and the retry comes with the whole value.

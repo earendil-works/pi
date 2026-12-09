@@ -1,0 +1,79 @@
+// This device's home, the server option `home` (`src/server.ts`): the option's folder as a real path, handed to plugins
+// through `ServerRuntime` (version 2: `home` replaced `workRoot`, so a reader of version 1 waits, never bound); a home
+// that is no folder refuses the start.
+
+import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { createHost, defineRegistry, type HostError } from "@earendil-works/chord";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
+import { defineFacet, type P4Principal, plugin, until } from "@earendil-works/p4/v1";
+import type { ServerRuntime } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
+import { PLUGINS, WORKER } from "../src/install.ts";
+import { SERVER_MODULE, serverCoreFacet, startServer } from "../src/server.ts";
+import { starting } from "./support.ts";
+import { within } from "./until.ts";
+
+describe("This device's home (the server option `home`)", () => {
+	it("is the option's folder as a real path, handed to the plugins through `ServerRuntime`", async (t) => {
+		const { started, home } = await starting(t);
+		assert.equal((await started).runtime.home, home, "the server's home: the option's");
+	});
+
+	// Astra, round 1: a home that is a file started the server, and every session got an unusable folder.
+	it("refuses the start when it is no folder", async (t) => {
+		const own = await mkdtemp(join(tmpdir(), "p4-home-file-"));
+		t.after(() => rm(own, { recursive: true, force: true }));
+		const home = join(own, "file");
+		await writeFile(home, "no folder");
+		const start = startServer(
+			{
+				dataDir: join(own, "data"),
+				home,
+				roots: [{ path: PLUGINS, required: true }],
+				bases: { kind: "recorded", bootstrap: SERVER_MODULE },
+				port: 0,
+				version: "test",
+				worker: WORKER,
+				onStop: () => {},
+				supervised: false,
+				onError: () => {},
+			},
+			context,
+		);
+		await assert.rejects(start, /is no folder/, "a file as the home refuses the start");
+	});
+
+	// Astra, round 1: a plugin built against version 1 (`workRoot`) bound and read `undefined`.
+	it("is in `ServerRuntime` version 2: a reader of version 1 (`workRoot`) waits, never bound", async (t) => {
+		const old = defineRegistry<never, { readonly workRoot: string }>("pi.server-runtime", { version: 1 });
+		const Probe = plugin("test.old-runtime").local("probe", { version: 1, params: {}, members: {} });
+		const errors: HostError[] = [];
+		const host = createHost<P4Principal>({ onError: (error) => errors.push(error) });
+		t.after(() => host.close(context));
+		const core = serverCoreFacet({ home: ids.folder("/home/test") } as ServerRuntime);
+		const reader = defineFacet((facet) =>
+			facet.serve(Probe, (_params, self) => {
+				self.registry(old);
+				return {};
+			}),
+		);
+		await host.load(
+			[
+				{ name: "pi.server", facet: core },
+				{ name: "test.old-runtime", facet: reader },
+			],
+			context,
+		);
+		const probe = host.hold(Probe, {}, context);
+		await until(
+			probe.state,
+			(state) => state.kind === "failed" && state.cause.kind === "waiting",
+			within("the old reader waiting", context),
+		);
+		probe.release();
+	});
+});

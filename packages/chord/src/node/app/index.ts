@@ -2,6 +2,7 @@
 // worker's entry, the start-data objects, sign-ins and the owner's sign-in, device pairing, the files of each host,
 // export, import and delete per address, and the optional plugins (users, invites, ephemeral login).
 
+export type { AppliedChanges } from "../plugins/index.ts";
 export {
 	type App,
 	type AppApi,

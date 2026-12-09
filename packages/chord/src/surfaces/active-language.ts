@@ -7,6 +7,7 @@
 import { type Context, withAbortSignal } from "../context/index.ts";
 import type { Principal } from "../data/index.ts";
 import type { Host } from "../host/index.ts";
+import { followValue } from "../state/internal.ts";
 import { createLanguage, type Language, type MessagesReport, resolveLocale } from "./language.ts";
 import { LocaleChoice } from "./locale-choice.ts";
 import { type PageState, pageState } from "./page-state.ts";
@@ -47,23 +48,25 @@ export async function followActiveLanguage<P extends Principal>(
 		changed(language);
 	};
 	update();
-	const registry = await host.registry(Translations, ctx);
-	translations = registry.value;
-	update();
-	(await registry.watch(ctx)).start(async (call) => {
-		if (call.kind === "value") translations = call.value;
-		update();
-	});
-	const choice = host.hold(LocaleChoice, {}, ctx);
-	choice.pick.watch(ctx).then(
-		(watch) =>
-			watch.start(async (call) => {
-				if (call.kind === "value") pick = call.value;
-				update();
-			}),
-		// The hold ended (the follower stopped) before its first value.
-		() => {},
+	await followValue(
+		await host.registry(Translations, ctx),
+		(value) => {
+			translations = value;
+			update();
+		},
+		ctx,
 	);
+	const choice = host.hold(LocaleChoice, {}, ctx);
+	followValue(
+		choice.pick,
+		(value) => {
+			pick = value;
+			update();
+		},
+		ctx,
+	).catch(() => {
+		// The hold ended (the follower stopped) before its first value, or `changed` threw on it (its watch stopped).
+	});
 	return {
 		setDevice: (next) => {
 			device = next;
@@ -88,7 +91,7 @@ export function hostLanguage<P extends Principal>(host: Host<P>): PageState<Lang
 function reportOnce(report: (report: MessagesReport) => void): (report: MessagesReport) => void {
 	const seen = new Set<string>();
 	return (each) => {
-		const id = `${each.kind}|${each.namespace}|${"locale" in each ? each.locale : ""}|${each.key}`;
+		const id = `${each.kind}|${each.namespace}|${each.kind === "unknown" ? "" : each.locale}|${each.key}`;
 		if (seen.has(id)) return;
 		seen.add(id);
 		report(each);

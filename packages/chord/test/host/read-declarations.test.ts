@@ -1,13 +1,15 @@
 // Tests of `openReaders` (slice 14 §3.2), the step a parked attempt or an admission opens its readers of named
 // queries with: ready once each has a value; parked on the first that has none, saying why (the cause a reload's
-// report waits for); broken for the reader's own code. The declarations' checks and builders are tested through
-// live queries and lists (`query-reader.test.ts`, `named-query.test.ts`, `list.test.ts`).
+// report waits for); broken for the reader's own code. A list's pages (`pagesOf`, ERNDL-1411): no options read the
+// whole list, `{ first: n }` pages of n rows, anything else refused naming both; a live query's bound stays required.
+// The other checks and builders are tested through live queries and lists (`query-reader.test.ts`,
+// `named-query.test.ts`, `list.test.ts`).
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import type { Blocker } from "../../src/host/dependencies.ts";
 import type { Opened, Reader } from "../../src/host/query-reader.ts";
-import { openReaders } from "../../src/host/read-declarations.ts";
+import { firstOf, openReaders, pagesOf } from "../../src/host/read-declarations.ts";
 import type { Dependent } from "../../src/state/internal.ts";
 
 /** A reader that opens as `opened`, and the dependents of its source. */
@@ -69,5 +71,26 @@ describe("opening readers", () => {
 	it("breaks on a reader's own code", async () => {
 		const { parking } = await opening(reader({ kind: "broken", error: new Error("bad arguments") }));
 		expect(parking).toMatchObject({ kind: "broken", error: { message: "app.doc: a live query: bad arguments" } });
+	});
+});
+
+describe("a list's pages (ERNDL-1411)", () => {
+	it("reads the whole list without options, pages of n rows with { first: n }", () => {
+		expect(pagesOf("app.screen", undefined)).toEqual({ kind: "whole" });
+		expect(pagesOf("app.screen", { first: 3 })).toEqual({ kind: "pages", first: 3 });
+	});
+
+	it("refuses options without a positive integer first, naming both forms", () => {
+		for (const options of [{}, { first: 0 }, { first: 1.5 }, { first: "3" }, null]) {
+			expect(() => pagesOf("app.screen", options)).toThrow(
+				"app.screen: self.list: { first: n } is a positive integer; omit the options for a whole list",
+			);
+		}
+	});
+
+	it("keeps a live query's bound required", () => {
+		expect(() => firstOf("app.screen", undefined)).toThrow(
+			"app.screen: self.liveQuery: { first: n } is required, a positive integer",
+		);
 	});
 });

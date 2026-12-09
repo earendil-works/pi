@@ -1,0 +1,27 @@
+/* The corner button (corner-button.tsx): fixed at the page's end corner, in Elanor's medium padding from the edges,
+ * Elanor's secondary icon button (the surface behind it, so it stays visible over any view), on a phone a touch target
+ * of 48 px (Elanor's x-large size, 3rem); a failure line beside it. It comes after the view's area, a stacking context
+ * of its own (frame.module.css), so nothing a view draws covers it. In an app it keeps to the titlebar area's top and
+ * end (`--titlebar-area-*`, the host bridge's: frame.module.css), clear of the window's own buttons. Elanor's tokens
+ * only. */
+
+.corner {
+	position: fixed;
+	/* Physical sides, as the bar's: the area is the window's. */
+	top: calc(var(--titlebar-area-y, 0px) + var(--semantic-dimension-space-padding-medium));
+	right: calc(
+		var(--semantic-dimension-space-padding-medium) +
+		100% -
+		var(--titlebar-area-x, 0px) -
+		var(--titlebar-area-width, 100%)
+	);
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.touch {
+	block-size: var(--semantic-dimension-size-x-large);
+	inline-size: var(--semantic-dimension-size-x-large);
+}

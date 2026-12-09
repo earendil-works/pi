@@ -1,5 +1,8 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { findExtensionStackMatches } from "../src/core/crash-log.ts";
+import { findExtensionStackMatches, recordCrash, takeUnnotifiedCrash } from "../src/core/crash-log.ts";
 
 type StackExtension = Parameters<typeof findExtensionStackMatches>[1][number];
 
@@ -85,5 +88,22 @@ describe("extension crash attribution", () => {
 			"Error: progress 100%\n    at run (file:///Users/reporter/.pi/agent/extensions/local%20memory/worker.ts:4:2)";
 
 		expect(findExtensionStackMatches(stack, [extension])).toEqual([extension.path]);
+	});
+});
+
+describe("crash log records", () => {
+	test("keeps the kind so the next start can tell a lost terminal from a crash (#12317)", () => {
+		const dir = mkdtempSync(join(tmpdir(), "pi-crash-log-"));
+		try {
+			const path = join(dir, "crashes.json");
+			const error = Object.assign(new Error("write EPIPE"), { code: "EPIPE" });
+
+			recordCrash({ kind: "terminal_lost", error, cwd: dir }, path);
+
+			expect(takeUnnotifiedCrash(path)).toMatchObject({ kind: "terminal_lost", message: "write EPIPE" });
+			expect(takeUnnotifiedCrash(path)).toBeUndefined();
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });

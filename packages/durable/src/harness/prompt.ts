@@ -1,6 +1,11 @@
 import type { Context } from "@earendil-works/chord/context";
-import type { Message, SystemMessage, Tool, ToolReference } from "@earendil-works/pi-ai";
-import { declarationsEqual, getCurrentTools, toToolDeclaration } from "@earendil-works/pi-ai/utils/transcript";
+import type { Message, SystemMessage, Tool } from "@earendil-works/pi-ai";
+import {
+	getCurrentTools,
+	getToolStateChanges,
+	type ToolStateChanges,
+	toToolDeclaration,
+} from "@earendil-works/pi-ai/utils/transcript";
 import { SystemEntry } from "../entries.ts";
 import type { ContextEdit, TypedEntryDraft } from "../types.ts";
 import type { ContextView, PromptInput, PromptSection, ToolRegistration } from "./types.ts";
@@ -49,26 +54,25 @@ export async function renderSections<Tool extends ToolRegistration>(
 
 type SystemDraft = TypedEntryDraft<never>;
 
-type ToolChanges = { readonly toolsRemoved: ToolReference[]; readonly toolsAdded: Tool[] };
-
 /**
- * Plan the `pi.system` entries that make the replayed sections and tools of `view` equal `desired` and `tools` in values
- * and order.
+ * Plan the `pi.system` entry that makes the replayed sections and tools of `view` equal `desired` and `tools` in values;
+ * `undefined` when nothing needs appending.
  *
- * - A head marker with no later `pi.system` entry in context: one complete baseline that omits every retained earlier
- *   `pi.system` entry, written even when it restates the replayed values.
- * - Otherwise, when a minimal section patch would leave a different order: remove every shown section, then re-add
- *   every desired section in order.
- * - Otherwise the minimal patch of changed values and `null` removals, or nothing.
- *
- * Tool changes ride on the last planned entry, or on one entry of their own.
+ * - A head marker with no later `pi.system` entry in context: a complete baseline in the desired order that omits every
+ *   retained earlier `pi.system` entry, written even when it restates the replayed values.
+ * - Otherwise the minimal section patch (changed values, new sections, `null` removals) with the minimal tool changes
+ *   (pi-ai's `getToolStateChanges`, as the coding agent declares them: new and changed declarations added, gone and
+ *   changed ones removed). A section keeps the place the model has it in, also when its value changes; a new one or one
+ *   that comes back appends. A tool keeps its place unless its declaration changed: new and changed ones append. So
+ *   the shown order may differ from the desired one until the next baseline (restating everything to restore the order
+ *   would re-send the whole prompt or tool set for no change in meaning).
  */
-export function planSystemEntries(
+export function planSystemEntry(
 	view: ContextView,
 	desired: ReadonlyMap<string, string>,
 	tools: readonly Tool[],
 	timestamp: number,
-): SystemDraft[] {
+): SystemDraft | undefined {
 	const head = view.head;
 	if (head !== undefined && !view.entries.some((entry) => SystemEntry.is(entry) && entry.id > head.id)) {
 		const edits: ContextEdit[] = view.entries
@@ -79,79 +83,42 @@ export function planSystemEntries(
 			{ toolsRemoved: [], toolsAdded: tools.map(toToolDeclaration) },
 			timestamp,
 		);
-		return [edits.length === 0 ? baseline : { ...baseline, edits }];
+		return edits.length === 0 ? baseline : { ...baseline, edits };
 	}
 	const sections = planSections(replaySections(view.messages), desired);
-	const changes = planTools(getCurrentTools(view.messages), tools);
-	if (changes.toolsRemoved.length === 0 && changes.toolsAdded.length === 0) {
-		return sections.map((patch) => systemEntry(patch, undefined, timestamp));
-	}
-	if (sections.length === 0) return [systemEntry(undefined, changes, timestamp)];
-	return sections.map((patch, index) =>
-		systemEntry(patch, index === sections.length - 1 ? changes : undefined, timestamp),
-	);
+	const changes = getToolStateChanges(getCurrentTools(view.messages), tools);
+	const toolsChanged = changes.toolsRemoved.length > 0 || changes.toolsAdded.length > 0;
+	return sections === undefined && !toolsChanged ? undefined : systemEntry(sections, changes, timestamp);
 }
 
 /**
- * Tool changes from `offered` to `desired`. A changed declaration is removed and re-added. Replay keeps retained tools
- * in place and appends additions; when that would not yield the desired order, every offered tool is removed and
- * every desired tool re-added in order.
+ * The minimal section patch from `shown` to `desired`: each changed or new value, `null` for each section gone;
+ * `undefined` when the values are equal. Order is not compared (see `planSystemEntry`).
  */
-function planTools(offered: readonly Tool[], desired: readonly Tool[]): ToolChanges {
-	const wanted = new Map(desired.map((tool) => [tool.name, tool]));
-	const kept = offered.filter((tool) => {
-		const next = wanted.get(tool.name);
-		return next !== undefined && declarationsEqual(tool, next);
-	});
-	const keptNames = new Set(kept.map((tool) => tool.name));
-	const added = desired.filter((tool) => !keptNames.has(tool.name));
-	const replayed = [...kept, ...added];
-	if (replayed.some((tool, index) => tool.name !== desired[index]!.name)) {
-		return {
-			toolsRemoved: offered.map((tool) => ({ name: tool.name })),
-			toolsAdded: desired.map(toToolDeclaration),
-		};
-	}
-	return {
-		toolsRemoved: offered.filter((tool) => !keptNames.has(tool.name)).map((tool) => ({ name: tool.name })),
-		toolsAdded: added.map(toToolDeclaration),
-	};
-}
-
-/** Section patches: none, the minimal patch, or a remove-all/re-add-all pair when the order would differ. */
 function planSections(
 	shown: ReadonlyMap<string, string>,
 	desired: ReadonlyMap<string, string>,
-): Record<string, string | null>[] {
-	const patchedOrder = [
-		...[...shown.keys()].filter((key) => desired.has(key)),
-		...[...desired.keys()].filter((key) => !shown.has(key)),
-	];
-	const desiredOrder = [...desired.keys()];
-	if (patchedOrder.some((key, index) => key !== desiredOrder[index])) {
-		return [Object.fromEntries([...shown.keys()].map((key) => [key, null])), Object.fromEntries(desired)];
-	}
-
+): Record<string, string | null> | undefined {
 	const patch: Record<string, string | null> = {};
 	for (const [key, value] of shown) {
 		const next = desired.get(key);
 		if (next !== value) patch[key] = next ?? null;
 	}
 	for (const [key, value] of desired) if (!shown.has(key)) patch[key] = value;
-	return Object.keys(patch).length === 0 ? [] : [patch];
+	return Object.keys(patch).length === 0 ? undefined : patch;
 }
 
 function systemEntry(
 	sections: Record<string, string | null> | undefined,
-	tools: ToolChanges | undefined,
+	tools: ToolStateChanges,
 	timestamp: number,
 ): SystemDraft {
 	const message: SystemMessage = {
 		role: "system",
 		content: "",
 		...(sections === undefined ? {} : { sections }),
-		...(tools === undefined || tools.toolsRemoved.length === 0 ? {} : { toolsRemoved: tools.toolsRemoved }),
-		...(tools === undefined || tools.toolsAdded.length === 0 ? {} : { toolsAdded: tools.toolsAdded }),
+		...(tools.toolsRemoved.length === 0 ? {} : { toolsRemoved: tools.toolsRemoved }),
+		...(tools.toolsAdded.length === 0 ? {} : { toolsAdded: tools.toolsAdded }),
 		timestamp,
 	};
 	return { model: [message] };

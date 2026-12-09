@@ -8,17 +8,17 @@ import { ChordError } from "../data/index.ts";
 import { type Prepared, type Tracker, track } from "../delta/index.ts";
 import type { StagedWrite } from "../store/step.ts";
 import { AddressSource } from "./address-source.ts";
-import type { CommitPersistence, JsonObject, KeyedBy, StateDefinition } from "./definition.ts";
+import type { CommitPersistence, DocumentDefinition, JsonObject, KeyedBy } from "./definition.ts";
 import type { Documents } from "./documents.ts";
 import type { SealToken } from "./fence.ts";
 import { type DocumentChange, type Persistence, type Stored, type StoredChange, storedAfter } from "./persistence.ts";
 
 /** A document definition, whatever its value and keyedness. */
-export type AnyDefinition = StateDefinition<JsonObject, KeyedBy, boolean>;
+export type AnyDefinition = DocumentDefinition<JsonObject, KeyedBy, boolean>;
 
 /**
  * What a transaction drafts and adopts: documents of one object by key (a singleton ignores the key). The slots of
- * `self.state`, and Chord's own (a job's run state documents).
+ * `self.document`, and Chord's own (a job's run state documents).
  */
 export interface DocumentSlot {
 	readonly owner: Documents;

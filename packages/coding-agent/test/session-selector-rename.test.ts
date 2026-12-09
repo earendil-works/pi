@@ -100,13 +100,33 @@ describe("session selector rename", () => {
 		expect(output).toContain("Rename Session");
 		expect(output).not.toContain("Resume Session");
 
-		// Type and submit
+		// Typing continues the prefilled name
 		selector.handleInput("X");
 		selector.handleInput("\r");
 		await flushPromises();
 
 		expect(renameSession).toHaveBeenCalledTimes(1);
-		expect(renameSession).toHaveBeenCalledWith(sessions[0]!.path, "XOld");
+		expect(renameSession).toHaveBeenCalledWith(sessions[0]!.path, "OldX");
+	});
+
+	it("names the key that submits the rename", async () => {
+		const keybindings = new KeybindingsManager({ "tui.input.submit": "ctrl+s" });
+		setKeybindings(keybindings);
+		const selector = new SessionSelectorComponent(
+			async () => [makeSession({ id: "a" })],
+			async () => [],
+			() => {},
+			() => {},
+			() => {},
+			() => {},
+			{ renameSession: async () => {}, showRenameHint: true, keybindings },
+		);
+		await flushPromises();
+
+		selector.getSessionList().handleInput(CTRL_R);
+		await flushPromises();
+
+		expect(selector.render(120).join("\n")).toContain("ctrl+s to save");
 	});
 
 	it("keeps the renamed session selected when the reload starts with another session", async () => {

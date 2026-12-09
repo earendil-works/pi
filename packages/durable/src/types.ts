@@ -1352,14 +1352,22 @@ export interface Session extends DocumentObserver {
 	): Promise<Readonly<T> | undefined>;
 }
 
-/** What `Storage.commit()` stored: the number of durable batches, and why the next one was refused, if one was. */
-export type CommitResult = { readonly stored: number; readonly refused?: unknown };
+/**
+ * What `Storage.commit()` stored: the number of durable batches (`stored`: every one), and, when one was refused
+ * (`refused`), why.
+ */
+export type CommitResult =
+	| { readonly kind: "stored"; readonly stored: number }
+	| { readonly kind: "refused"; readonly stored: number; readonly refused: unknown };
 
 /**
  * Atomic persistence boundary for Session records.
  *
  * Storage trusts the owning Session to supply semantically valid records, references,
- * ancestry, and transitions. Implementations enforce atomicity, global ID ownership,
+ * ancestry, and transitions. Task kinds, request IDs, document kinds and keys, written or read,
+ * are well-formed text without NUL, and request IDs and document keys are not empty (the Session
+ * checks them where they come in, `identityProblem`), so backends keep them as plain text.
+ * Implementations enforce atomicity, global ID ownership,
  * immutable conversation/entry creation, document record consistency, and detached values;
  * Session serializes commits.
  *

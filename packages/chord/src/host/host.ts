@@ -18,7 +18,7 @@ import {
 	withoutAbortSignal,
 	withTelemetry,
 } from "../context/index.ts";
-import type { Address, Contract, HostKind, ParamsOf } from "../contracts/index.ts";
+import type { Address, Contract, FollowedName, HostKind, ParamsOf } from "../contracts/index.ts";
 import { contractData, joinKey, type Params } from "../contracts/internal.ts";
 import { ChordError, type FailureCause, type Principal, type PrincipalKeyFunction } from "../data/index.ts";
 import {
@@ -73,10 +73,10 @@ import type { Facet } from "./facet.ts";
 import { deleteFrom, HostDataGate, type HostDataSite, importInto } from "./host-data.ts";
 import { contributionOf } from "./members.ts";
 import type { CloseFailed } from "./native.ts";
-import { ChordObject, type Holder, type ReloadFate, type Served } from "./object.ts";
+import { ChordObject, type Holder, type ReloadFate, type Removal, type Served } from "./object.ts";
 import { chainAttempts, OldWork } from "./old-work.ts";
 import { type Presence, References } from "./presence.ts";
-import { Binding, type CheckedParams, type Held, type Reference, type Target } from "./reference.ts";
+import { Binding, type CheckedParams, type Reference, type Target } from "./reference.ts";
 import { ReloadCycles } from "./reload-cycle.ts";
 import { RevocationKeys, type RevokedBy } from "./revocation.ts";
 import { type RootOptions, RootScopes } from "./root.ts";
@@ -202,6 +202,11 @@ export type HostError =
 			readonly error: unknown;
 	  }
 	| { readonly kind: "protocol_error"; readonly error: unknown }
+	/**
+	 * The heartbeat closed a link whose peer stayed silent past `close` (slice 15 §4): a stalled or gone peer. Its
+	 * holders here are `loading` until another link holds them again; once per closed link.
+	 */
+	| { readonly kind: "link_closed"; readonly reason: "heartbeat"; readonly role: LinkRole }
 	| { readonly kind: "resolve_failed"; readonly address: string; readonly error: unknown }
 	/**
 	 * A derive's compute threw (its owner's, once per failure episode: the first failure after a value or after its
@@ -211,9 +216,20 @@ export type HostError =
 	/**
 	 * A live read's run failed after its object went live (a row its code cannot read, a set nobody serves), once per
 	 * failure episode (a good run ends it): the member is failed until then. `query` is the table's name for
-	 * `self.query`, the named query's label for `self.liveQuery`, `self.count` and `self.list`.
+	 * `self.query`, the named query's label for `self.liveQuery`, `self.count` and `self.list`. A list over an ordered
+	 * member reports here only a failure of its path (its provider failed or ended), `query` the member's label
+	 * (`app.source(g): ordered "rows"`); its source's own failures are `follow_failed`, once per source.
 	 */
 	| { readonly kind: "query_failed"; readonly object: string; readonly query: string; readonly error: unknown }
+	/**
+	 * A source followed over a changing source (`self.follow(over, attach)`) failed while live: the attach to the
+	 * value given rejected, or its runtime failed its observer. Once per failure episode (its next attachment ends
+	 * it): the member is failed until then, the object stays live. Also an ordered source (`self.ordered`, ERNDL-1317)
+	 * that failed: its runtime's failure, or an attachment that rejected, was absent or was ended `failed`; once per
+	 * episode for the source (its next value ends it), its lists failing quietly. Also a runtime's detach of an
+	 * observation that threw (each time).
+	 */
+	| { readonly kind: "follow_failed"; readonly object: string; readonly error: unknown }
 	/** A routine's call threw, or its source failed for good; `routine` is its kind and position. */
 	| { readonly kind: "routine_failed"; readonly object: string; readonly routine: Position; readonly error: unknown }
 	/** A job's `run` threw (not after an abort): its outcome is `failed { threw }`. */
@@ -279,6 +295,18 @@ export type GetOptions = {
 };
 
 /**
+ * What `host.get` and `host.hold` take: `GetOptions`, and the followed members (`listOf`, `whileFollowed`) the holder
+ * reads, or `"all"`: the hold names them (`hold.follows` over a link) and they are followed for the reference's life;
+ * when it binds the object's live instance at its own version and fingerprint it is live only once each has its first
+ * outcome, so its first live state carries them (elsewhere, a drain or a mapping, they come by their own start: on the
+ * object's host the reference is live at once, over a link it stays loading until they arrive; design §7).
+ */
+export type HoldOptions<C extends Contract> = GetOptions & { readonly follow?: readonly FollowedName<C>[] | "all" };
+
+/** `HoldOptions` as the host reads them for any contract: the follow set by name. */
+type FollowedHold = GetOptions & { readonly follow?: readonly string[] | "all" };
+
+/**
  * A host whatever its principal type, as Chord's own parts use it: `ChordHost<P>` is invariant in `P` (`load` takes
  * facets typed for exactly `P`).
  */
@@ -303,7 +331,7 @@ export interface Host<P extends Principal = Principal, R extends JsonValue = Jso
 	 * live, failed by its own cause, parked with no blocker here still without its first outcome, or ended (failures go
 	 * to `onError`). A plugin whose setup throws or is refused at declaration (a name given twice, a type or registry
 	 * another plugin serves, a remote type here without principal or address, `checkAccepts`) is left out and reported
-	 * (`failed`); it never closes the host. A name that is no npm name throws before anything changes. Runs once.
+	 * (`failed`); it never closes the host. A name that is no plugin name throws before anything changes. Runs once.
 	 */
 	load(facets: readonly PluginFacet<P>[], context: Context): Promise<LoadReport>;
 	/**
@@ -318,7 +346,7 @@ export interface Host<P extends Principal = Principal, R extends JsonValue = Jso
 	 * object of a changed or removed plugin takes its fate: restarted (its old attempt finishing old work first),
 	 * retried, or ended (its type removed). Resolves with the report once every fate started (retries checked their
 	 * dependencies; a restart reports what its readiness found at once; it does not wait for objects to go live).
-	 * Reloads run one after another. Throws before `load` resolved and for a name that is no npm name (before anything
+	 * Reloads run one after another. Throws before `load` resolved and for a name that is no plugin name (before anything
 	 * changes); rejects `released/closed` after `close`; `context`'s abort before the commit rejects `aborted` and
 	 * changes nothing, after it only ends the wait (`aborted`, its `details.committed` naming what the commit applied:
 	 * `CommittedReload`).
@@ -330,15 +358,21 @@ export interface Host<P extends Principal = Principal, R extends JsonValue = Jso
 	 * `loading`, `failed { transient }` or `failed { waiting }` until its `readyTimeout`, then rejects with the last
 	 * cause and releases the reference; a broken failure rejects at once, and so does a get before `load` (`not_ready`).
 	 */
-	get<C extends Contract>(Type: C, params: ParamsOf<C>, context: Context, options?: GetOptions): Promise<Reference<C>>;
+	get<C extends Contract>(
+		Type: C,
+		params: ParamsOf<C>,
+		context: Context,
+		options?: HoldOptions<C>,
+	): Promise<Reference<C>>;
 	/**
 	 * A reference at once, following its object until released: loading, live, failed (retried as its object is) and
 	 * loading again while its link is down; it never rejects. Throws at once only for invalid params and before `load`
 	 * (`not_ready`). A type not served where it goes is `failed { waiting }` (bound when a publication serves it;
-	 * reported `unbound_long` after 5 s); a `hostAddress` or route that refuses fails it broken. Its `variant` is
-	 * `undefined` until its first binding.
+	 * reported `unbound_long` after 5 s); a `hostAddress` or route that refuses fails it broken. Its grantable members
+	 * are `undefined` and `granted` empty until its first binding. A `follow` naming no followed member of `Type` throws
+	 * `invalid/member` at once.
 	 */
-	hold<C extends Contract>(Type: C, params: ParamsOf<C>, context: Context, options?: GetOptions): Held<C>;
+	hold<C extends Contract>(Type: C, params: ParamsOf<C>, context: Context, options?: HoldOptions<C>): Reference<C>;
 	/**
 	 * A link from a child: this host serves its remote types over it, every hold and call arriving on it acting as
 	 * `principal`. `context` is the parent of the work arriving on it (its cancellation is dropped).
@@ -1074,28 +1108,38 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 		return attempt.checked;
 	}
 
-	/** This host as staging sees it: whom it acts as, its address and its presence lists. */
+	/** This host as staging sees it: whom it acts as, its address, its presence lists and its principal keys. */
 	#stagingHost(): StagingHost {
 		// Setups get presence lists of this host's `P`; staging passes them on as they are.
 		const references = (Type: Contract) => this.references(Type);
-		return { principal: this.principal, address: this.address, references: references as StagingHost["references"] };
+		return {
+			principal: this.principal,
+			address: this.address,
+			references: references as StagingHost["references"],
+			principalKey: (principal, context) => this.principalKeyOf(principal, context),
+		};
 	}
 
 	async get<C extends Contract>(
 		Type: C,
 		params: ParamsOf<C>,
 		context: Context,
-		options: GetOptions = {},
+		options: HoldOptions<C> = {},
 	): Promise<Reference<C>> {
 		const binding = await this.acquire(Type, params, this.#own(), context, options);
 		// The binding was built from `Type`'s members.
 		return binding.reference as Reference<C>;
 	}
 
-	hold<C extends Contract>(Type: C, params: ParamsOf<C>, context: Context, options: GetOptions = {}): Held<C> {
+	hold<C extends Contract>(
+		Type: C,
+		params: ParamsOf<C>,
+		context: Context,
+		options: HoldOptions<C> = {},
+	): Reference<C> {
 		this.batch.assertOutside("hold");
-		// The binding was built from `Type`'s members; it may be unbound, so `variant` may be undefined.
-		return this.#hold(Type, params, this.#own(), context, options).reference as Held<C>;
+		// The binding was built from `Type`'s members; unbound, its grantable members are `undefined`.
+		return this.#hold(Type, params, this.#own(), context, options).reference as Reference<C>;
 	}
 
 	accept(link: Link, options: LinkOptions<P>, context: Context): void {
@@ -1130,6 +1174,7 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 		this.#routes.set(Kind.kind, route);
 		return {
 			retry: (address) => route.retry(address.key),
+			recover: (address) => route.recover(address.key),
 			suspend: (address) => route.suspend(address.key),
 		};
 	}
@@ -1360,10 +1405,10 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 	}
 
 	/**
-	 * `binding`, whose object left it (its type removed, its version no longer bound: slice 7b §6), waits unbound with
-	 * `cause` under its type's name; a publication places it again (`params` checked as it was, under `context`).
+	 * `binding`, whose object left it (its type removed, its version no longer bound or refused a member: slice 7b §6),
+	 * waits unbound with `removal`'s cause under its type's name; a publication places it again.
 	 */
-	rewait(binding: Binding, Type: Contract, params: CheckedParams, cause: FailureCause, context: Context): void {
+	rewait(binding: Binding, Type: Contract, { params, cause, context }: Removal): void {
 		this.#wait(binding, Type.name, cause, () => this.#place(binding, Type, params, context));
 	}
 
@@ -1388,7 +1433,7 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 		params: unknown,
 		caller: Caller,
 		context: Context,
-		options: GetOptions,
+		options: FollowedHold,
 	): Promise<Binding> {
 		this.batch.assertOutside("get");
 		const binding = this.#hold(Type, params, caller, context, options);
@@ -1626,7 +1671,10 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 		return invalid("cycle", `dependency cycle: ${[...cycle, ...closing].join(" → ")}`);
 	}
 
-	/** The principal key of `principal` (`HostOptions.principalKey`): a route's admission keeps one decision per key. */
+	/**
+	 * The principal key of `principal` (`HostOptions.principalKey`): a route's admission keeps one decision per key, a
+	 * facet keeps data per principal by it (`FacetHost.principalKey`).
+	 */
 	principalKeyOf(principal: Principal, context: Context): string {
 		// Principals on this host are `P`s: its own, and the ones its links stamp.
 		return principalKey(principal as P, context, this.#principalKey);
@@ -1703,14 +1751,16 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 
 	/**
 	 * A reference to `Type` made by `caller` for `host.hold` and getters: params checked at once (`invalid/params`,
-	 * also before `load`), then placed (`#place`); before the host's publication it waits in the unbound index,
-	 * `loading`, and the publication places it.
+	 * also before `load`), its follow set declared (`invalid/member` at once: before it is placed, so a hold names it),
+	 * then placed (`#place`); before the host's publication it waits in the unbound index, `loading`, and the
+	 * publication places it.
 	 */
-	#hold(Type: Contract, params: unknown, caller: Caller, context: Context, options: GetOptions): Binding {
+	#hold(Type: Contract, params: unknown, caller: Caller, context: Context, options: FollowedHold): Binding {
 		this.#assertOpen();
 		this.#assertLoadCalled(Type.name);
 		const checked = checkParams(Type, params, context);
 		const binding = this.#binding(Type, undefined, caller, options);
+		if (options.follow !== undefined) binding.declareFollows(options.follow);
 		const place = (): void => this.#place(binding, Type, checked, context);
 		if (this.#published) place();
 		else this.#wait(binding, Type.name, undefined, place);

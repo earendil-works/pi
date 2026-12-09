@@ -96,11 +96,12 @@ type AdmittedFactory<C, P> = (params: ParamsOf<C>, principal: P, admitted: Admit
    a worker is sealed until that worker's step. Keeping the decision there would leave a withdrawal undelivered
    for the gap. **The guide requires admission sources to `accept` their previous version.**
 4. **A rebuild keeps the admission's references** until the successor's own admission requests bound.
-5. **What a denial removes.** The denied object's references and replicas hold no value: a read throws `forbidden`,
-   a watch gets one `failed` call, `ref.variant` is `undefined`, a derive over a member fails as a member until the
-   next allow. Over a link the consumer drops its replicas. **Data already delivered to application code is not
-   retracted** (a `WatchHandle`'s `value`, a rendered value, a method's answer). A UI hides what `ref.state` says is
-   denied.
+5. **What a denial removes** (superseded by ERNDL-1536, decisions.md "A reference that goes away keeps its last state":
+   a denied reference keeps its last values and grant, its calls reject; design §7). The denied object's references and
+   replicas hold no value: a read throws `forbidden`, a watch gets one `failed` call, `ref.variant` is `undefined`, a
+   derive over a member fails as a member until the next allow. Over a link the consumer drops its replicas. **Data
+   already delivered to application code is not retracted** (a `WatchHandle`'s `value`, a rendered value, a method's
+   answer). A UI hides what `ref.state` says is denied.
 6. **Dependents.** An attempt parked on a denied dependency shows `denied`, stays parked, and goes on when access
    returns (`host/dependencies.ts`: `denied` is checked before `healsNever`'s `forbidden`). `parked_long` does not
    report a denial. `ref.retry()` on a denied object only passes on to the admission's failed dependencies.
@@ -298,6 +299,10 @@ partner column `map` gets, the project a partner key of a row). Round 2's: re-po
 assigns a match column, so it re-runs.
 
 ## 4. C. Lists
+
+> Superseded for one source by the decision "A list is its query's rows through one end" (2026-11-27, ERNDL-1177;
+> design §11 "Lists"): a list is one window through one end, followed by key; no pages, cut, merge, tail or overflow.
+> The text below is the slice's original spec.
 
 **Problem.** "Load more" must send only the new rows, loaded rows must stay live, and a reorder (a list by last
 touch) must leave no gap and no duplicate. A range by count or position cannot do that: when a row moves to the

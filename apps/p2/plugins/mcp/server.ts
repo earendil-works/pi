@@ -11,12 +11,13 @@ import {
 	type Ctx,
 	contribute,
 	defineFacet,
-	defineTypedState,
+	defineTypedDocument,
 	deriveTyped,
 	type Facet,
 	type Factory,
 	followNative,
 	forbidden,
+	grantBy,
 	type HandleOf,
 	isOwner,
 	isWorker,
@@ -25,6 +26,7 @@ import {
 	literal,
 	locationText,
 	nativeOf,
+	notGranted,
 	PluginError,
 	type Ref,
 	type Self,
@@ -42,7 +44,7 @@ import { EnvManagers, EnvService } from "../envs/contract.ts";
 import { Catalog, type Session, SessionLocks } from "../sessions/contract.ts";
 import { type Child, ChildStore } from "../subagents/contract.ts";
 import { type OwnerConfig, OwnerConfigFile, type OwnerConfigState, type OwnerServer } from "./config.ts";
-import { type Instance, InstanceSchema, MCP_ACCEPTS, Mcp, McpManager, type ProjectFile } from "./contract.ts";
+import { type Instance, InstanceSchema, Mcp, McpManager, type ProjectFile } from "./contract.ts";
 import { McpCredentials } from "./credentials.ts";
 import type { ConnectEnv } from "./environments.ts";
 import { type ClientInfo, Instances, RECONNECT } from "./instances.ts";
@@ -83,13 +85,16 @@ export default mcpServerFacet(VIEW_LINGER_MS, sshEnvironments);
 export function mcpServerFacet(viewLingerMs: number, connector: EnvConnector): Facet {
 	return defineFacet((host) => {
 		host.serve(McpManager, managerFactory(connector));
-		host.serve(Mcp, view, { linger: viewLingerMs, accepts: MCP_ACCEPTS });
+		host.serve(Mcp, view, {
+			linger: viewLingerMs,
+			admit: grantBy((principal) => (isOwner(principal) ? ["owner"] : isWorker(principal) ? ["worker"] : [])),
+		});
 		contribute(host, "p2.mcp-routes", signInRoutes);
 	});
 }
 
 /** The leases of session workers; kept across a reload of the plugin, so the new supervisor starts what they use. */
-const Leased = defineTypedState("p2.mcp.leases", {
+const Leased = defineTypedDocument("p2.mcp.leases", {
 	schema: obj({
 		leases: arr(
 			obj({
@@ -114,7 +119,7 @@ const Leased = defineTypedState("p2.mcp.leases", {
  * last read validly (a new reader may first see a save caught half-way) and the instances as last listed (their tools
  * stay listed until their servers answer again).
  */
-const Memento = defineTypedState("p2.mcp.memento", {
+const Memento = defineTypedDocument("p2.mcp.memento", {
 	schema: obj({ servers: unsafe<OwnerServer[]>(unknown()), errors: arr(str()), instances: arr(InstanceSchema) }),
 	version: 1,
 	initial: () => ({ servers: [], errors: [], instances: [] }),
@@ -134,8 +139,8 @@ function managerFactory(connector: EnvConnector): Factory<typeof McpManager> {
 			workEnvironments(sessions, children),
 		);
 		const locks = self.get(SessionLocks, {});
-		const leased = self.state(Leased);
-		const memento = self.state(Memento);
+		const leased = self.document(Leased);
+		const memento = self.document(Memento);
 		const placed = placements();
 		const connect = connector(self);
 		const file = self.open(
@@ -353,8 +358,8 @@ function signInMethods(configured: Watchable<OwnerConfigState>, signIns: () => S
 		completeSignIn: ({ state, code, iss, error }: { state: string; code?: string; iss?: string; error?: string }) =>
 			signIns().complete(
 				error !== undefined || code === undefined
-					? { state, error: error ?? "The authorization response has no code" }
-					: { state, code, ...(iss === undefined ? {} : { iss }) },
+					? { kind: "error", state, error: error ?? "The authorization response has no code" }
+					: { kind: "code", state, code, ...(iss === undefined ? {} : { iss }) },
 			),
 		pasteSignIn: async ({ id, redirectUrl }: { id: string; redirectUrl: string }) => {
 			await signIns().paste(id, redirectUrl);
@@ -386,32 +391,34 @@ async function asPluginError<T>(promise: Promise<T>): Promise<T> {
 function projectAt(location: Location, projects: readonly ProjectFile[]): ProjectSource {
 	const file = projects.find((candidate) => sameLocation(candidate.location, location));
 	if (file === undefined) return { kind: "none" };
+	// `ProjectFile` is the `Mcp` contract's wire form, untagged: tagging it would change the contract.
 	return "text" in file ? { kind: "file", text: file.text } : { kind: "unreadable", error: file.error };
 }
 
 /** The view: the owner's, a session worker's, nobody else's. */
-const view: Factory<typeof Mcp> = (_params, principal, self) => {
+const view: Factory<typeof Mcp> = (_params, principal, _admitted, self) => {
 	if (!isOwner(principal) && !isWorker(principal))
 		throw forbidden("MCP servers are for the owner and session workers");
 	const manager = self.get(McpManager, {});
 	if (isOwner(principal))
 		return {
-			variant: "owner",
-			members: {
-				instances: manager.instances,
-				errors: deriveTyped(self, [manager.errors, manager.leases], ([errors, leases]) => [
-					...errors,
-					...leases.flatMap((lease) => lease.errors.map((error) => `session ${lease.session}: ${error}`)),
-				]),
-				signIns: manager.signIns,
-				restart: (args, ctx) => manager.restart(args, ctx),
-				signIn: ({ server }, ctx) => manager.beginSignIn({ server, redirect: { kind: "loopback" } }, ctx),
-				paste: (args, ctx) => manager.pasteSignIn(args, ctx),
-				cancelSignIn: (args, ctx) => manager.cancelSignIn(args, ctx),
-				signOut: (args, ctx) => manager.signOut(args, ctx),
-			},
+			servers: notGranted,
+			leases: notGranted,
+			setLocations: notGranted,
+			call: notGranted,
+			instances: () => manager.instances,
+			errors: deriveTyped(self, [manager.errors, manager.leases], ([errors, leases]) => [
+				...errors,
+				...leases.flatMap((lease) => lease.errors.map((error) => `session ${lease.session}: ${error}`)),
+			]),
+			signIns: () => manager.signIns,
+			restart: (args, ctx) => manager.restart(args, ctx),
+			signIn: ({ server }, ctx) => manager.beginSignIn({ server, redirect: { kind: "loopback" } }, ctx),
+			paste: (args, ctx) => manager.pasteSignIn(args, ctx),
+			cancelSignIn: (args, ctx) => manager.cancelSignIn(args, ctx),
+			signOut: (args, ctx) => manager.signOut(args, ctx),
 		};
-	return { variant: "worker", members: workerView(principal, manager, self) };
+	return workerView(principal, manager, self);
 };
 
 /**
@@ -430,15 +437,21 @@ function workerView(principal: WorkerPrincipal, manager: Ref<typeof McpManager>,
 		},
 	);
 	return {
-		servers: deriveTyped(self, [manager.instances, manager.leases], ([instances, leases]) => {
-			const used = new Set(leases.filter((lease) => lease.session === session).flatMap((lease) => lease.instances));
-			return instances.filter((instance) => used.has(instance.id)).map(({ error: _error, ...instance }) => instance);
-		}),
-		leases: deriveTyped(self, [manager.leases], ([leases]) =>
-			leases
-				.filter((lease) => lease.session === session)
-				.map(({ location, instances }) => ({ location, instances })),
-		),
+		servers: () =>
+			deriveTyped(self, [manager.instances, manager.leases], ([instances, leases]) => {
+				const used = new Set(
+					leases.filter((lease) => lease.session === session).flatMap((lease) => lease.instances),
+				);
+				return instances
+					.filter((instance) => used.has(instance.id))
+					.map(({ error: _error, ...instance }) => instance);
+			}),
+		leases: () =>
+			deriveTyped(self, [manager.leases], ([leases]) =>
+				leases
+					.filter((lease) => lease.session === session)
+					.map(({ location, instances }) => ({ location, instances })),
+			),
 		errors: deriveTyped(self, [manager.leases], ([leases]) =>
 			leases.filter((lease) => lease.session === session).flatMap((lease) => lease.errors),
 		),
@@ -450,6 +463,13 @@ function workerView(principal: WorkerPrincipal, manager: Ref<typeof McpManager>,
 			await current(ctx);
 			return manager.call({ session, generation, incarnation: ctx.incarnation, location, server, tool, args }, ctx);
 		},
+		instances: notGranted,
+		signIns: notGranted,
+		restart: notGranted,
+		signIn: notGranted,
+		paste: notGranted,
+		cancelSignIn: notGranted,
+		signOut: notGranted,
 	};
 }
 

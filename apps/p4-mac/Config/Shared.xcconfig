@@ -1,0 +1,33 @@
+// Every build setting of the project, for both targets. The project file sets none of its own: its targets are based
+// on App.xcconfig and UITests.xcconfig, which include this. Anything not set here is Xcode's default.
+
+SDKROOT = macosx
+// The current macOS and the one before (ERNDL-1084): SwiftUI's WebView is there from 26.0, and p4's page needs WebKit
+// 26.2 (the Navigation API, `apps/p4/src/web/page.tsx`), which comes with macOS 26.2. Apple Silicon only.
+MACOSX_DEPLOYMENT_TARGET = 26.2
+ARCHS = arm64
+SWIFT_VERSION = 6.0
+
+// Ad-hoc signed, run on this Mac only. A release is signed by scripts/sign-app.sh alone, with DEVELOPMENT_TEAM and
+// CODE_SIGN_IDENTITY from scripts/release-env.sh (ERNDL-1326): no team here.
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
+DEVELOPMENT_TEAM =
+
+MARKETING_VERSION = 0.1
+CURRENT_PROJECT_VERSION = 1
+GENERATE_INFOPLIST_FILE = YES
+LOCALIZATION_PREFERS_STRING_CATALOGS = YES
+SWIFT_EMIT_LOC_STRINGS = YES
+
+// Debug
+ONLY_ACTIVE_ARCH[config=Debug] = YES
+SWIFT_OPTIMIZATION_LEVEL[config=Debug] = -Onone
+DEBUG_INFORMATION_FORMAT[config=Debug] = dwarf
+
+// Release
+SWIFT_COMPILATION_MODE[config=Release] = wholemodule
+DEBUG_INFORMATION_FORMAT[config=Release] = dwarf-with-dsym
+
+// Without it Xcode warns that the traditional header map is no longer supported.
+ALWAYS_SEARCH_USER_PATHS = NO

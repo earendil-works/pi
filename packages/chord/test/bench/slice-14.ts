@@ -13,6 +13,7 @@ import {
 	arr,
 	bool,
 	int,
+	listOf,
 	local,
 	method,
 	type NamedQuery,
@@ -23,7 +24,7 @@ import {
 	str,
 	unknown,
 } from "../../src/contracts/index.ts";
-import type { Held } from "../../src/host/index.ts";
+import type { Reference } from "../../src/host/index.ts";
 import { createHost, defineFacet, type Host } from "../../src/host/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
 import { constant } from "../../src/state/index.ts";
@@ -295,7 +296,7 @@ function access(person: string, app: "family" | "club" | "none", teams: readonly
 	return { rule: compile(SessionColumns, rule), condition: compile(SessionColumns, or(...own, shared)) };
 }
 
-const Listed = obj({ rows: arr(Item), moreAfter: bool() });
+const Listed = listOf(Item);
 /**
  * One open read of a person: `kind` names the screen's read, `arg` its team or session. A list for a screen's list
  * (each source of a list over several sources is a list of its own until those are built), a live query of one row
@@ -450,7 +451,7 @@ async function mixed(scale: number) {
 	const everyone = persons(scale);
 	// 20 workers per mix, each following a session: the touched one and others.
 	const workers = Array.from({ length: 20 * scale }, (_, index) => (index === 0 ? "club-3" : `family-${index}`));
-	const held: Held<typeof Screen>[] = [];
+	const held: Reference<typeof Screen>[] = [];
 	for (const [index, person] of everyone.entries()) {
 		const own = workers.filter((_, worker) => worker % everyone.length === index);
 		for (const params of screens(person, own)) held.push(await host.get(Screen, params, context));
@@ -562,9 +563,13 @@ console.log("\nslice 14, §9: a touch of a club session at the mix");
 	await quiet.close();
 	const touch = await touched(mix, 400);
 	console.log(`  ${mix.reads} reads open; a touch with no read open takes ${baseline.toFixed(3)} ms`);
-	expectExactly("runs a touch causes", touch.runs, 9);
-	expectExactly("keyed probes a touch causes", touch.probes, 101);
-	expectExactly("reads a touch skips", touch.skips, mix.reads - 9);
+	// Of the 9 reads the touched row is in, one runs (a count: no window); the eight lists follow it by one keyed lookup
+	// each (ERNDL-1177: before, their pages ran: 9 runs and 79 probes).
+	expectExactly("runs a touch causes", touch.runs, 1);
+	// The commit index (slice 15 §3) leaves out the 41 reads whose bucket the touched row is not in (another app's
+	// lists, other teams' pages): no candidates, so no skip test and none of their probes (101 and 185 before it).
+	expectExactly("keyed probes a touch causes", touch.probes, 87);
+	expectExactly("reads a touch skips", touch.skips, mix.reads - 9 - 41);
 	expectAtMost("an ordinary commit, every re-run included", touch.ms, 5, "ms");
 
 	// A probe: a touch of a session only probes ask about (archived elsewhere: shown by nobody).
@@ -577,7 +582,9 @@ console.log("\nslice 14, §9: a touch of a club session at the mix");
 	const times: number[] = [];
 	for (let run = 0; run < 400; run++) times.push(await probing(run));
 	const [probeRuns, probes] = delta(mix, probed);
-	console.log(`  a touch of a session nobody shows: ${probeRuns! / 400} runs and ${probes! / 400} probes per touch`);
+	console.log(
+		`  a touch of a session nobody shows: ${probeRuns! / 400} runs and ${probes! / 400} probes per touch, ${median(times.slice(100)).toFixed(3)} ms median`,
+	);
 	expectAtMost("a probe", (median(times.slice(100)) - baseline) / (probes! / 400), 0.02, "ms");
 
 	// A write to another session: the worker following its own session runs nothing.
@@ -629,7 +636,7 @@ console.log("\nslice 14, §9: a session's 5,000 subagents (a list by last touch,
 		version: 1,
 		// One list object per screen: it activates when the screen holds it.
 		params: { view: str() },
-		members: { list: obj({ rows: arr(Child), moreAfter: bool() }), more: method() },
+		members: { list: listOf(Child), more: method() },
 	});
 	const facet = defineFacet((h) => {
 		h.serve(Children, (_, self) => {
@@ -686,7 +693,7 @@ console.log("\nslice 14, §9: a session's 5,000 subagents (a list by last touch,
 			.getMetrics()
 			.filter((metric) => metric.name === name)
 			.reduce((sum, metric) => sum + metric.value, 0);
-	// A message to a child in the middle of what is loaded: it leaves its page and enters the first one.
+	// A message to a child in the middle of what is loaded: it moves to the top, followed by one keyed lookup.
 	const times: number[] = [];
 	let runs = 0;
 	let at = 10_000;
@@ -698,18 +705,18 @@ console.log("\nslice 14, §9: a session's 5,000 subagents (a list by last touch,
 		times.push(performance.now() - start);
 		runs = counter("chord.query.runs") - before;
 	}
-	expectExactly("runs a message causes (the page the child left, the first page)", runs, 2);
+	expectExactly("runs a message causes (none: the list follows the child by key)", runs, 0);
 	expectAtMost("a message: one child to the top, 20 pages loaded", median(times.slice(100)), 5, "ms");
-	// 10,000 touches of loaded children: the pages they leave and enter split and merge, and stay bounded.
+	// 10,000 touches of loaded children: the list stays one read of the store, a window.
 	for (let touch = 0; touch < 10_000; touch++) {
 		const rows = screen.list.value.rows;
 		await children.message({ id: rows[(touch * 37) % rows.length]!.id, at: ++at }, context);
 	}
 	// The store's index of reads is the store's own surface, not an app's.
-	const pages = (store as ChordStore).reads.on("bench.children:child-rows")?.size ?? 0;
+	const reads = (store as ChordStore).reads.on("bench.children:child-rows")?.size ?? 0;
 	const loaded = screen.list.value.rows.length;
-	console.log(`  after 10,000 touches: ${loaded} rows loaded in ${pages} pages`);
-	expectAtMost("pages for the loaded rows after 10,000 touches", pages, (2 * loaded) / PAGE + 1, "pages");
+	console.log(`  after 10,000 touches: ${loaded} rows loaded in ${reads} read`);
+	expectExactly("reads of the list after 10,000 touches", reads, 1);
 	screen.release();
 	children.release();
 	await host.close(context);

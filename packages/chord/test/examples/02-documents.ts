@@ -3,19 +3,19 @@
 //   node --conditions=source --experimental-strip-types test/examples/02-documents.ts
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
 import { arr, int, local, method, obj, opt, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet } from "../../src/host/index.ts";
 
 const context = BACKGROUND_CONTEXT;
 
 // A singleton document: one per object, `initial()` until written.
-const Todos = defineState("todos", {
+const Todos = defineDocument("todos", {
 	schema: obj({ items: arr(obj({ id: int(), text: str() })), next: int() }),
 	version: 1,
 	initial: () => ({ items: [], next: 1 }),
 });
 // A keyed document: many per object, one per string key, absent until written.
-const Notes = defineState("notes", {
+const Notes = defineDocument("notes", {
 	schema: obj({ body: str() }),
 	version: 1,
 	initial: () => ({ body: "" }),
@@ -35,8 +35,8 @@ const Store = local("example.todos", {
 
 const facet = defineFacet((host) => {
 	host.serve(Store, (_, self) => {
-		const todos = self.state(Todos);
-		const notes = self.state(Notes);
+		const todos = self.document(Todos);
+		const notes = self.document(Notes);
 		return {
 			// A singleton handle is a watchable, so it can be a state member as it is.
 			todos,

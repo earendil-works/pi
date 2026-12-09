@@ -310,30 +310,28 @@ class RemoteTextLineReader implements TextLineReader {
 		if (aborted) return aborted;
 		if (this.#closed) return err(new FileError("invalid", "Text line reader is closed", path));
 		try {
-			while (true) {
-				const newline = this.#buffered.indexOf("\n");
-				if (newline !== -1) {
-					const text = this.#buffered.slice(0, newline);
-					this.#buffered = this.#buffered.slice(newline + 1);
-					return ok({ text, terminated: true });
-				}
-				if (this.#ended) {
-					if (this.#buffered.length === 0) return ok(undefined);
-					const text = this.#buffered;
-					this.#buffered = "";
-					return ok({ text, terminated: false });
-				}
+			let newline = this.#buffered.indexOf("\n");
+			while (newline === -1 && !this.#ended) {
 				const bytes = await this.#handle.pread(this.#offset, LINE_CHUNK);
 				const afterReadAbort = abortResult<TextLine | undefined>(context.abortSignal, path);
 				if (afterReadAbort) return afterReadAbort;
 				this.#offset += bytes.length;
-				if (bytes.length === 0) {
-					this.#buffered += this.#decoder.decode();
-					this.#ended = true;
-				} else {
-					this.#buffered += this.#decoder.decode(bytes);
-				}
+				this.#ended = bytes.length === 0;
+				const text = this.#ended ? this.#decoder.decode() : this.#decoder.decode(bytes);
+				// Only the new text is scanned, so a line longer than one read is not rescanned per read.
+				const found = text.indexOf("\n");
+				if (found !== -1) newline = this.#buffered.length + found;
+				this.#buffered += text;
 			}
+			if (newline !== -1) {
+				const text = this.#buffered.slice(0, newline);
+				this.#buffered = this.#buffered.slice(newline + 1);
+				return ok({ text, terminated: true });
+			}
+			if (this.#buffered.length === 0) return ok(undefined);
+			const text = this.#buffered;
+			this.#buffered = "";
+			return ok({ text, terminated: false });
 		} catch (error) {
 			return err(toFileError(error, path));
 		}
@@ -659,6 +657,26 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 			context,
 			async (resolved) => {
 				await this.connection.request("fsync", { path: resolved });
+			},
+			"both",
+		);
+	}
+
+	/** Through the daemon; `not_supported` with a daemon released before `flushDir`. */
+	flushDir(path: string, context: Context): Promise<Result<void, FileError>> {
+		return this.#fileOp(
+			path,
+			context,
+			async (resolved) => {
+				// Inside `#fileOp`: an abort or a failed connection while asking is a `FileError` too.
+				if (!(await this.connection.info(context.abortSignal)).features?.includes("fsyncdir")) {
+					throw new FileError(
+						"not_supported",
+						"The pi-env daemon does not flush directories; update it",
+						resolved,
+					);
+				}
+				await this.connection.request("fsyncdir", { path: resolved });
 			},
 			"both",
 		);

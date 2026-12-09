@@ -34,18 +34,28 @@ export type Defaulted<T> = { readonly default: T };
 // Interfaces, not intersections: declarations of apps' exported contracts and tables name them (an intersection with
 // `Schema<T>` would print pi-schema's private brand, which declaration files cannot name).
 
-/** A string schema (`str()`), told apart from the other scalars by its `type`. */
-export interface StringSchema extends Schema<string> {
+// A brand's names are keys of one tag record, so brands stack: `Brand<string, "workspace"> & Brand<string, "session">`
+// holds both names (a single-name field would make that intersection `never`).
+declare const TAGS: unique symbol;
+
+/**
+ * `B` told apart by name `N` in the types only (`str<WorkspaceId>()`): the JSON, the check and the fingerprint are
+ * `B`'s, and nothing exists at run time. A brand intersected with another is both (a sub-brand).
+ */
+export type Brand<B extends string | number, N extends string> = B & { readonly [TAGS]: { readonly [K in N]: true } };
+
+/** A string schema (`str()`; `str<T>()` for a brand `T`), told apart from the other scalars by its `type`. */
+export interface StringSchema<T extends string = string> extends Schema<T> {
 	readonly type: "string";
 }
 
-/** A number schema (`num()`). */
-export interface NumberSchema extends Schema<number> {
+/** A number schema (`num()`; `num<T>()` for a brand `T`). */
+export interface NumberSchema<T extends number = number> extends Schema<T> {
 	readonly type: "number";
 }
 
-/** An integer schema (`int()`). */
-export interface IntegerSchema extends Schema<number> {
+/** An integer schema (`int()`; `int<T>()` for a brand `T`). */
+export interface IntegerSchema<T extends number = number> extends Schema<T> {
 	readonly type: "integer";
 }
 
@@ -64,11 +74,15 @@ export interface LiteralsSchema<V extends Literal> extends Schema<V> {
 	readonly anyOf: readonly Schema<V>[];
 }
 
-/** A string, with optional length bounds, pattern and default. */
+/** A string, with optional length bounds, pattern and default; `str<T>()` types its values as `T` (a brand, any string subtype). */
 export function str(
 	options: Bounds & { readonly pattern?: string; readonly default: string },
 ): StringSchema & Defaulted<string>;
 export function str(options?: Bounds & { readonly pattern?: string }): StringSchema;
+export function str<T extends string>(
+	options: Bounds & { readonly pattern?: string; readonly default: string },
+): StringSchema<T> & Defaulted<string>;
+export function str<T extends string>(options?: Bounds & { readonly pattern?: string }): StringSchema<T>;
 export function str(options: Bounds & { readonly pattern?: string; readonly default?: string } = {}): StringSchema {
 	const pattern = options.pattern === undefined ? {} : { pattern: options.pattern };
 	return strSchema({
@@ -78,16 +92,24 @@ export function str(options: Bounds & { readonly pattern?: string; readonly defa
 	}) as StringSchema;
 }
 
-/** A finite number within optional bounds, with an optional default. */
+/** A finite number within optional bounds, with an optional default; `num<T>()` types its values as `T` (a brand, any number subtype). */
 export function num(options: Bounds & { readonly default: number }): NumberSchema & Defaulted<number>;
 export function num(options?: Bounds): NumberSchema;
+export function num<T extends number>(
+	options: Bounds & { readonly default: number },
+): NumberSchema<T> & Defaulted<number>;
+export function num<T extends number>(options?: Bounds): NumberSchema<T>;
 export function num(options: Bounds & { readonly default?: number } = {}): NumberSchema {
 	return numSchema({ ...limits(options, "minimum", "maximum"), ...defaultOf(options) }) as NumberSchema;
 }
 
-/** An integer within optional bounds, with an optional default. */
+/** An integer within optional bounds, with an optional default; `int<T>()` types its values as `T` (a brand, any number subtype). */
 export function int(options: Bounds & { readonly default: number }): IntegerSchema & Defaulted<number>;
 export function int(options?: Bounds): IntegerSchema;
+export function int<T extends number>(
+	options: Bounds & { readonly default: number },
+): IntegerSchema<T> & Defaulted<number>;
+export function int<T extends number>(options?: Bounds): IntegerSchema<T>;
 export function int(options: Bounds & { readonly default?: number } = {}): IntegerSchema {
 	return intSchema({ ...limits(options, "minimum", "maximum"), ...defaultOf(options) }) as IntegerSchema;
 }
@@ -246,12 +268,49 @@ export class EventDeclaration<S extends Schema = Schema> {
 
 /**
  * Declares an event member of a `local` contract, as `keyed(schema)` marks a keyed member: JSON values of `schema` the
- * object emits, delivered once to the references bound to it, never kept (a remote contract lists them under a
- * variant's `events`).
+ * object emits, delivered once to the references bound to it, never kept (a remote contract lists them under its
+ * `events`).
  */
 export function event<S extends Schema>(schema: S): EventDeclaration<S> {
 	return new EventDeclaration(schema);
 }
+
+/**
+ * A followed state member's declaration (ERNDL-1242; decisions 138, 141): a state schema whose member has a value, and
+ * runs the reads behind it, only while some holder follows it (a watch, `self.on`, a hold that follows it, a derive
+ * someone follows). Made by `listOf(Row)` and `whileFollowed(schema)`; only a state member takes it.
+ */
+export class Followed<S extends Schema = Schema> {
+	readonly schema: S;
+	/** Tells it apart from the other declarations that wrap a schema (`keyed(...)`, `event(...)`) in the types. */
+	readonly followed = true;
+
+	constructor(schema: S) {
+		this.schema = schema;
+	}
+}
+
+/**
+ * Marks a state member followed (decision 141): its value exists on a holder only while something follows it there,
+ * and the reads its implementation declares run only then; for members costly to keep live. `listOf(Row)` implies it.
+ */
+export function whileFollowed<S extends Schema>(schema: S): Followed<S> {
+	return new Followed(schema);
+}
+
+/** A list member's value: the rows its holder loaded, and whether rows may follow them (design §11, "Lists"). */
+export type ListOf<T> = { rows: T[]; moreAfter: boolean };
+
+/**
+ * Declares a list member (decision 138): its value is `{ rows, moreAfter }` of `row`, and it is followed
+ * (`whileFollowed`). A `self.list` value may back only a followed member.
+ */
+export function listOf<T>(row: Schema<T>): Followed<Schema<ListOf<T>>> {
+	return new Followed(obj({ rows: arr(row), moreAfter: bool() }) as Schema<ListOf<T>>);
+}
+
+/** A state member's schema without its `listOf`/`whileFollowed` mark. */
+export type StateSchemaOf<T> = T extends Followed<infer S> ? S : T;
 
 /** Declares a method: `method()`, `method(args)`, `method(args, result)` or `method(undefined, result)`. */
 export function method(): Method<NullSchema, NullSchema>;

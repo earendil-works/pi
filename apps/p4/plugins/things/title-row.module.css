@@ -1,0 +1,62 @@
+/* A screen's title row (title-row.tsx): one row, the title block giving way (truncated) before the buttons, each
+ * keeping its size; the name in a heading's type with its mark before it and "· Settings" muted after it; the gear
+ * shown pressed while the Settings show. Elanor's tokens only. */
+
+.row {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.row > * {
+	flex: none;
+}
+
+/* The title block (the title line and a line under it) takes the row's room and gives way first. */
+.row > .block {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+/* The title line: the mark and the name, at the rail's rows' gap between their icon column and the name. */
+.line {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	min-inline-size: 0;
+}
+
+.title {
+	display: flex;
+	flex: 1;
+	align-items: baseline;
+	min-inline-size: 0;
+	margin: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The name (or its rename field) gives way, cut short; "· Settings" keeps its place after it. */
+.name {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.face {
+	flex: none;
+	white-space: pre;
+	color: var(--semantic-color-text-secondary);
+	font-weight: normal;
+}
+
+.gear[aria-pressed="true"] {
+	background: var(--semantic-color-background-fill-selected);
+	color: var(--semantic-color-icon-on-selected-fill);
+}

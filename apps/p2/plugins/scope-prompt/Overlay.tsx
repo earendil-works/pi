@@ -4,12 +4,22 @@
 // person's message, the scope as message context; what is typed about anything else (the sidebar) goes to the Familiar
 // with the scope after it, to route (message.ts). The composer's "To" switches between the two.
 // Outside the mode the page behaves as before: the overlay draws nothing and takes no events.
-import { BACKGROUND_CONTEXT, type Host, withHeld } from "@p2/app/v1";
-import { CloseIcon, navigate, type Route, useComposerState, useHost, useOwner, useRoute } from "@p2/app/v1/web";
+import { BACKGROUND_CONTEXT, type Host, withGranted, withHeld } from "@p2/app/v1";
+import {
+	CloseIcon,
+	navigate,
+	type PointerKind,
+	type Route,
+	useComposerState,
+	useHost,
+	useOwner,
+	usePointerKind,
+	useRoute,
+} from "@p2/app/v1/web";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { Chat } from "../chat/contract.ts";
+import { CHAT_PARTICIPANT, Chat } from "../chat/contract.ts";
 import { FAMILIAR_TITLE, Familiar } from "../familiar/contract.ts";
-import { Sessions } from "../sessions/contract.ts";
+import { SESSIONS_OWNER, Sessions } from "../sessions/contract.ts";
 import { ScopeStage } from "./contract.ts";
 import { familiarMessage, inOpenSession, type Scope, scopeBlock, scopeNote } from "./message.ts";
 import { setPointing, useModeKeys, usePointing } from "./mode.ts";
@@ -26,8 +36,12 @@ type Sent =
 	| { readonly kind: "chat" }
 	| { readonly kind: "familiar"; readonly session: string; readonly conversation: number };
 
-/** Touch screens: a tap shows the scope, a second tap on it asks. */
-const COARSE = matchMedia("(pointer: coarse)");
+/** What pointing mode asks for: a mouse picks on click; a tap shows the scope and a second tap on it asks. */
+const POINTING_HINT: Readonly<Record<PointerKind, string>> = {
+	touch: "Tap to see the scope, tap it again to ask",
+	mouse: "Click what to ask about",
+	both: "Click what to ask about, or tap it twice",
+};
 
 /** The overlay, for the owner only (it talks to the Familiar, which is the owner's). */
 export function ScopePrompt() {
@@ -36,6 +50,7 @@ export function ScopePrompt() {
 
 function Overlay() {
 	useModeKeys();
+	const pointer = usePointerKind();
 	const pointing = usePointing();
 	const [hover, setHover] = useState<readonly ScopeLevel[]>();
 	const [pick, setPick] = useState<Pick>();
@@ -141,8 +156,8 @@ function Overlay() {
 			{hover && <Outline level={hover.at(-1)} chain={hover} />}
 			{pointing && (
 				<output className="scope-mode scope-ui">
-					<span>{COARSE.matches ? "Tap to see the scope, tap it again to ask" : "Click what to ask about"}</span>
-					{!COARSE.matches && <span className="muted">Esc to stop</span>}
+					<span>{POINTING_HINT[pointer]}</span>
+					{pointer !== "touch" && <span className="muted">Esc to stop</span>}
 					<button type="button" className="text-action" onClick={() => setPointing(false)}>
 						Stop
 					</button>
@@ -359,11 +374,13 @@ async function sendToChat(host: Host, text: string, scope: Scope, route: Route):
 	const session = route.session;
 	if (session === undefined) throw new Error("No conversation is open");
 	const requestId = crypto.randomUUID();
-	await withHeld(host.hold(ScopeStage, { session }, context), "sender", (stage) =>
+	await withHeld(host.hold(ScopeStage, { session }, context), (stage) =>
 		stage.stage({ requestId, block: scopeBlock(scope), note: scopeNote(scope) }, context),
 	);
-	await withHeld(host.hold(Chat, { session, conversation: route.conversation }, context), "participant", (chat) =>
-		chat.send({ text: text.trim(), requestId }, context),
+	await withGranted(
+		host.hold(Chat, { session, conversation: route.conversation }, context),
+		CHAT_PARTICIPANT,
+		(chat) => chat.send({ text: text.trim(), requestId }, context),
 	);
 	return { kind: "chat" };
 }
@@ -374,11 +391,15 @@ async function sendToChat(host: Host, text: string, scope: Scope, route: Route):
  */
 async function sendToFamiliar(host: Host, text: string, scope: Scope, route: Route): Promise<Sent> {
 	const context = BACKGROUND_CONTEXT;
-	const { id } = await withHeld(host.hold(Familiar, {}, context), "owner", (familiar) => familiar.open(context));
-	const rows = await withHeld(host.hold(Sessions, {}, context), "owner", async (sessions) => sessions.sessions.value);
+	const { id } = await withHeld(host.hold(Familiar, {}, context), (familiar) => familiar.open(context));
+	const rows = await withGranted(
+		host.hold(Sessions, {}, context),
+		SESSIONS_OWNER,
+		async (sessions) => sessions.sessions.value,
+	);
 	const conversation = rows.find((row) => row.id === id)?.main ?? 1;
 	const title = rows.find((row) => row.id === route.session)?.title;
-	await withHeld(host.hold(Chat, { session: id, conversation }, context), "participant", (chat) =>
+	await withGranted(host.hold(Chat, { session: id, conversation }, context), CHAT_PARTICIPANT, (chat) =>
 		chat.send(
 			{
 				text: familiarMessage(text, scope, route, title),

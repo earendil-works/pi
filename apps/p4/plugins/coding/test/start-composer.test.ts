@@ -1,0 +1,173 @@
+// The coding app's start screen (`start-composer.tsx`) making a session, in a browser, at both widths: the session it
+// makes takes the privacy of the nearest session defaults the person reads, also where nearer ones they can't read
+// would share it and name a model nobody is offered (made Private, with the model shown, never refused); the
+// first-login sign-in's submit sends only its answer, never a session; a message sent before the place's Defaults have
+// loaded waits for them and starts the session (never "A session can't be started here"). Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+	BACKGROUND_CONTEXT as context,
+	type ModelChoice,
+	SessionDefaultsKind,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, DESKTOP, ids, owner, PHONE, testModelProvider } from "@earendil-works/p4/v1/testing";
+import { eventually } from "../../../test/until.ts";
+import { gatedFrames, gateFrames, heldFrames, recordFrames, releaseFrames } from "../../things/test/page-world.ts";
+import { BY, type CodingWorld, codingWorld } from "./world.ts";
+
+/** A model no new session's agents are offered anywhere: a session that starts with it is refused. */
+const NOT_OFFERED = { provider: "no-such-provider", model: "no-such-model", thinking: "off" } as ModelChoice;
+
+/** Session defaults made in `workspace` as the store, sharing new sessions or not, with `model` (none unless given). */
+function makeDefaults(w: CodingWorld, workspace: WorkspaceId, shared: boolean, model: ModelChoice | null = null) {
+	const defaults = { model, shared, location: null, opensWith: null };
+	return w.store((store, ctx) =>
+		store.make({ kind: SessionDefaultsKind.name, workspace, name: "Defaults", by: BY, input: { defaults } }, ctx),
+	);
+}
+
+/** The sessions right below `parent`, as the server: whether each is Private. */
+async function sessions(w: CodingWorld, parent: WorkspaceId): Promise<readonly (boolean | undefined)[]> {
+	const rows = await w.store(async (store, ctx) => (await store.workspaces.children.page({ parent }, 20, ctx)).items);
+	return Promise.all(
+		rows.map(
+			async ({ workspace }) =>
+				(await w.store(async (store, ctx) => (await store.workspaces.one.page({ workspace }, 1, ctx)).items))[0]
+					?.private,
+		),
+	);
+}
+
+/** The start screen's field and its Send. */
+const FIELD = "[data-coding-start-composer] [data-message]";
+const SEND = "[data-coding-start-composer] [data-composer-send]";
+
+describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
+	for (const viewport of [DESKTOP, PHONE]) {
+		const width = viewport.phone ? "phone" : "desktop";
+		it(`takes the privacy of the nearest defaults the person reads, past ones they can't read (${width})`, async () => {
+			// Leo, a member of p3: Nested's own defaults share new sessions with a model nobody is offered, but he can't
+			// read them (a None row on them); Mid's above them, which he reads, keep sessions Private.
+			const w = await codingWorld(viewport, "light", "member");
+			try {
+				const { browser } = w.page;
+				await testModelProvider(
+					w.page.server,
+					{ workspace: w.pi, by: await owner(w.page.server, context) },
+					context,
+				);
+				const plain = (name: string, parent: WorkspaceId) =>
+					w.store((store, ctx) =>
+						store.makeWorkspace(
+							{ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY },
+							ctx,
+						),
+					);
+				const mid = await plain("Mid", w.p3);
+				const nested = await plain("Nested", mid);
+				const unreadable = await makeDefaults(w, nested, true, NOT_OFFERED);
+				const party = { kind: "person", person: w.page.as.person } as const;
+				await w.store((store, ctx) =>
+					store.setRole({ workspace: nested, thing: unreadable, party, role: "none", source: BY, by: BY }, ctx),
+				);
+				await makeDefaults(w, mid, false);
+				// The start screen at Nested, as a new session there opens it.
+				await w.page.open(`/-/~new/${nested}?app=pi.coding.app`);
+				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
+				await browser.wait(`document.querySelector("[data-sessions-first-login]") === null`);
+				// Typed once the screen is still (its place and machine pills come as they load, moving the field).
+				await browser.settled(FIELD);
+				await browser.type(FIELD, "Tidy the build");
+				await browser.wait(
+					`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Tidy the build")`,
+				);
+				await browser.click(SEND);
+				await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
+				assert.deepEqual(
+					await eventually(
+						() => sessions(w, nested),
+						(made) => made.length === 1,
+					),
+					[true],
+					"made Private as Mid's defaults say, not shared as the unreadable ones would",
+				);
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it(`a message sent before the place's Defaults have loaded waits for them and starts the session (${width})`, async () => {
+			const w = await codingWorld(viewport);
+			try {
+				const { browser } = w.page;
+				await testModelProvider(
+					w.page.server,
+					{ workspace: w.pi, by: await owner(w.page.server, context) },
+					context,
+				);
+				// The page's frames from its read of the Session defaults on held back: they haven't loaded when it sends.
+				await recordFrames(w.page);
+				await browser.call("Page.addScriptToEvaluateOnNewDocument", {
+					source: `window.gate.match = ${JSON.stringify(SessionDefaultsKind.name)}`,
+				});
+				await w.page.open(`/-/~new/${w.p3}?app=pi.coding.app`);
+				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
+				await browser.settled(FIELD);
+				await browser.type(FIELD, "Start right away");
+				await browser.wait(
+					`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Start right away")`,
+				);
+				await gatedFrames(w.page);
+				await browser.click(SEND);
+				await releaseFrames(w.page);
+				await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
+				assert.deepEqual(
+					await eventually(
+						() => sessions(w, w.p3),
+						(made) => made.length === 2,
+					),
+					[false, false],
+					"Deploy fix and the new session, never refused",
+				);
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it(`the first-login sign-in's submit sends only its answer, never a session (${width})`, async () => {
+			// No model provider anywhere yet: the start screen asks for a first login.
+			const w = await codingWorld(viewport);
+			try {
+				const { browser } = w.page;
+				await recordFrames(w.page);
+				await w.page.open(w.at([w.pi]));
+				await browser.wait(
+					`document.querySelector("[data-coding-start-composer] [data-sessions-sign-in]") !== null`,
+				);
+				const before = await sessions(w, w.pi);
+				await browser.click("[data-coding-start-composer] [data-sessions-sign-in]");
+				await browser.click('[data-things-make="pi.providers.anthropic"]');
+				await browser.click('[data-providers-method-item="api_key"]');
+				await browser.wait(`document.querySelector('[data-providers-prompt="secret"]') !== null`);
+				await browser.type("[data-providers-prompt]", "sk-test-no-network");
+				await gateFrames(w.page, "");
+				try {
+					await browser.click("[data-providers-submit]");
+					await gatedFrames(w.page);
+					const calls = (await heldFrames(w.page)).filter((frame) => frame.kind === "call");
+					assert.equal(calls.length, 1, "the sign-in's answer alone");
+				} finally {
+					await releaseFrames(w.page);
+				}
+				assert.deepEqual(await sessions(w, w.pi), before, "no session made");
+			} finally {
+				await w.close();
+			}
+		});
+	}
+});

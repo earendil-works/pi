@@ -1,0 +1,204 @@
+// The lists' rows and orders (`lists.ts`): the things lists order nearest last (by `level`, then the key), every other
+// whole list by its key alone (`id`: the page sorts by name); the archived fold by its folded name, the id breaking
+// ties; the management row is a thing row with `onlyHere`, and a thing row refuses it (rows are closed objects); a
+// child row's presence is tagged, an inert one with no facts; the people rows' contracts change their declaration only
+// with their version.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+	ArchivedRowOrder,
+	ChildRow,
+	ChildRowOrder,
+	Locate,
+	ManagedRow,
+	ManagedThingsList,
+	PickerRowOrder,
+	ShareList,
+	ShareRowOrder,
+	type ThingListRow,
+	ThingListRow as ThingListRowSchema,
+	ThingRowOrder,
+	ThingsList,
+	Workspace,
+} from "@earendil-works/p4/v1";
+import { checkValue } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../contract.server.ts";
+import { partyKey } from "../contract.ts";
+import { serveLists } from "../list-objects.ts";
+
+/** A person's party key, from their id's text. */
+const personKey = (id: string) => partyKey({ kind: "person", person: ids.person(id) });
+
+const row = (id: string, name: string, hidden = false, level = 0): ThingListRow => ({
+	thing: ids.thing(id),
+	kind: ids.kind("pi.notes.notes"),
+	implements: ids.kind(""),
+	name,
+	view: null,
+	from: null,
+	level,
+	hidden,
+	available: true,
+	letIn: true,
+	fixed: false,
+	shares: false,
+	ticks: ["read"],
+});
+
+describe("the lists' orders", () => {
+	it("thing rows order nearest last (by level, then key); party, picker and child rows by their key alone", () => {
+		const things = [
+			row("c", "a", true, 2),
+			row("b", "zebra"),
+			row("a2", "apple", false, 2),
+			row("a1", "apple", false, 1),
+		];
+		assert.deepEqual(
+			things.sort((a, b) => ThingRowOrder.compare(a, b)).map(({ thing }) => thing),
+			["b", "a1", "a2", "c"],
+		);
+		const share = (id: string, name: string) => ({
+			partyKey: personKey(id),
+			party: { kind: "person", person: ids.person(id) } as const,
+			name,
+			unnamed: false,
+			role: "viewer" as const,
+			extras: [],
+			from: null,
+			by: { kind: "removed" } as const,
+			set: "viewer" as const,
+			rowHere: true,
+			inherited: null,
+			whenPrivate: "viewer" as const,
+			opens: true,
+			owner: false,
+		});
+		assert.deepEqual(
+			[share("p2", "a"), share("p1", "b")]
+				.sort((a, b) => ShareRowOrder.compare(a, b))
+				.map(({ partyKey }) => partyKey),
+			[personKey("p1"), personKey("p2")],
+		);
+		const pick = (id: string, name: string) => ({
+			partyKey: personKey(id),
+			party: { kind: "person", person: ids.person(id) } as const,
+			name,
+			unnamed: false,
+			rank: 0,
+		});
+		assert.deepEqual(
+			[pick("z", "a"), pick("a", "z")].sort((a, b) => PickerRowOrder.compare(a, b)).map(({ partyKey }) => partyKey),
+			[personKey("a"), personKey("z")],
+		);
+		const child = (id: string, name: string): ChildRow => ({
+			workspace: ids.workspace(id),
+			kind: ids.kind("pi.things.plain"),
+			name,
+			presence: { kind: "inert" },
+		});
+		assert.deepEqual(
+			[child("w2", "a"), child("w0", "b")]
+				.sort((a, b) => ChildRowOrder.compare(a, b))
+				.map(({ workspace }) => workspace),
+			["w0", "w2"],
+		);
+	});
+
+	it("the archived fold pages by its folded name, the id breaking ties", () => {
+		const archived = (id: string, sort: string) => ({
+			workspace: ids.workspace(id),
+			kind: ids.kind("pi.things.plain"),
+			name: sort,
+			sort,
+		});
+		const rows = [archived("w2", "a"), archived("w1", "a"), archived("w0", "b")];
+		assert.deepEqual(
+			rows.sort((a, b) => ArchivedRowOrder.compare(a, b)).map(({ workspace }) => workspace),
+			["w1", "w2", "w0"],
+		);
+	});
+});
+
+describe("the rows", () => {
+	it("a management row is a thing row (one the reader isn't let in on: `letIn` false); neither has `onlyHere`", () => {
+		const managed = { ...row("a", "a"), letIn: false };
+		assert.equal(checkValue(ManagedRow, managed), undefined);
+		assert.equal(checkValue(ThingListRowSchema, managed), undefined);
+		assert.notEqual(checkValue(ManagedRow, { ...managed, onlyHere: true }), undefined);
+	});
+
+	it("a child row is present with its facts and marks, or inert with none", () => {
+		const present = {
+			workspace: ids.workspace("w"),
+			kind: ids.kind("pi.things.plain"),
+			name: "W",
+			presence: { kind: "present", touchedAt: ids.epochMs(1), attention: "none", summary: null, marks: {} },
+		};
+		assert.equal(checkValue(ChildRow, present), undefined);
+		assert.equal(
+			checkValue(ChildRow, {
+				workspace: ids.workspace("w"),
+				kind: ids.kind("pi.things.plain"),
+				name: "W",
+				presence: { kind: "inert" },
+			}),
+			undefined,
+		);
+		const leaked = {
+			workspace: ids.workspace("w"),
+			kind: ids.kind("pi.things.plain"),
+			name: "W",
+			presence: { kind: "inert", touchedAt: ids.epochMs(1) },
+		};
+		assert.notEqual(checkValue(ChildRow, leaked), undefined);
+	});
+});
+
+// The lists' and the store's contracts change their declaration only with their version (ERNDL-1524, 1502, 1537):
+// ERNDL-1503 replaced the people list by `ShareList` and changed `Locate`, `Workspace` and the store in place at their
+// versions (fresh data at its landing, no compatibility kept before the release: every built-in restarts with them);
+// step 3 added the invite link case of `ShareBy`, `ShareRow`'s `set`, `rowHere` and `whenPrivate`, rows' `shares` and
+// `Workspace.invitePreview`; round 2 rows' `opens`; round 3 `whenPrivate`'s `null` on a thing's list and the preview's
+// `agents` as the things alone; ERNDL-1547's `ticks` on thing rows moved the things lists and `Locate` to their next
+// versions. ERNDL-1607 added the store's `removePerson` and `endSignIns` at version 5: methods of the things plugin's own
+// server object, which only its own facets call and which restart with it; no stored member changed.
+describe("the lists' contracts", () => {
+	it("change their declaration only with their version", () => {
+		const pinned = [ThingsList, ManagedThingsList, ShareList, Locate, Workspace, ThingsStore].map(
+			({ name, version, fingerprint }) => [name, version, fingerprint],
+		);
+		assert.deepEqual(pinned, [
+			["pi.things.things-list", 2, "1d1cbd22f9c92cfd"],
+			["pi.things.managed-things-list", 2, "1d1cbd22f9c92cfd"],
+			["pi.things.share-list", 1, "a281b3ed9aaf5b46"],
+			["pi.things.locate", 2, "164876e45567700f"],
+			["pi.things.workspace", 1, "7994d43f8ea2918e"],
+			["pi.things.store", 5, "0c536af646e95127"],
+		]);
+	});
+});
+
+// The lists' own sources (local contracts, `list-objects.ts`) change their declaration only with their version too:
+// ERNDL-1547's row ticks changed the things lists' and `Locate`'s sources' members, so they moved to version 2.
+describe("the lists' sources' contracts", () => {
+	it("change their declaration only with their version", () => {
+		const served: [string, number, string][] = [];
+		const host = {
+			serve: ({ name, version, fingerprint }: { name: string; version: number; fingerprint: string }) =>
+				void served.push([name, version, fingerprint]),
+		};
+		// The served contracts are all `serveLists` hands its host.
+		serveLists(host as unknown as Parameters<typeof serveLists>[0]);
+		const sources = ["pi.things.thing-rows", "pi.things.managed-rows", "pi.things.located"];
+		assert.deepEqual(
+			served.filter(([name]) => sources.includes(name)),
+			[
+				["pi.things.located", 2, "c31ec12e03b2a701"],
+				["pi.things.thing-rows", 2, "758886128d6cca81"],
+				["pi.things.managed-rows", 2, "758886128d6cca81"],
+			],
+		);
+	});
+});

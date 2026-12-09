@@ -3,7 +3,7 @@
 
 import { hostKind, int, method, remote, str } from "../../../../src/index.ts";
 
-export { defineFacet, defineState, int, local, method, obj, str } from "../../../../src/index.ts";
+export { defineDocument, defineFacet, int, local, method, obj, str } from "../../../../src/index.ts";
 
 /** A tally: its own worker process and store. */
 export const Tally = hostKind("tally", { id: str() });
@@ -13,5 +13,6 @@ export const Counter = remote("tally.counter", {
 	version: 1,
 	params: { id: str() },
 	hostAddress: ({ id }) => Tally({ id }),
-	variants: { main: { state: { total: int() }, methods: { add: method(int(), int()) } } },
+	state: { total: int() },
+	methods: { add: method(int(), int()) },
 });

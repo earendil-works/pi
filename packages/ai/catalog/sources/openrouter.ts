@@ -1,4 +1,4 @@
-import { type OpenRouterModel, openRouterCost } from "../../src/providers/openrouter-api.ts";
+import { type OpenRouterModel, openRouterCost, openRouterImageCost } from "../../src/providers/openrouter-api.ts";
 import type { ClassifierModel, ImageModel, Model, ThinkingLevel, ThinkingLevelMap } from "../../src/types.ts";
 import { getEffortThinkingLevelMap } from "../reasoning.ts";
 
@@ -28,13 +28,14 @@ export function getOpenRouterThinkingLevelMap(
 export interface OpenRouterModelListItem extends OpenRouterModel {
 	name: string;
 	supported_parameters?: string[];
+	endpoints?: string[];
 	architecture?: { modality?: string; input_modalities?: string[]; output_modalities?: string[] };
 	reasoning?: OpenRouterReasoningMetadata;
 }
 
 export interface OpenRouterCatalog {
 	chat: Model<"anthropic-messages" | "openai-completions">[];
-	images: ImageModel<"openrouter-images">[];
+	images: ImageModel<"openrouter-chat-images" | "openrouter-images">[];
 	classifiers: ClassifierModel<"typesafe-system-one">[];
 }
 
@@ -92,16 +93,18 @@ export function buildOpenRouterCatalog(
 		const output = modalities(model.architecture?.output_modalities);
 		if (!output.includes("image")) continue;
 		const input = modalities(model.architecture?.input_modalities);
+		const usesImagesEndpoint =
+			Boolean(model.endpoints?.includes("/api/v1/images")) && !model.endpoints?.includes("/api/v1/chat/completions");
 		images.push({
 			type: "image",
 			id: model.id,
 			name: model.name,
-			api: "openrouter-images",
+			api: usesImagesEndpoint ? "openrouter-images" : "openrouter-chat-images",
 			provider: "openrouter",
 			baseUrl: "https://openrouter.ai/api/v1",
 			input: input.length > 0 ? input : ["text"],
 			output,
-			cost: openRouterCost(model.pricing),
+			cost: openRouterImageCost(model.pricing),
 		});
 	}
 

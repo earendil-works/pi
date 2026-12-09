@@ -13,9 +13,10 @@ from `@earendil-works/chord`.
   a `require` answering the client's modules only (an ES module namespace wrapped once for CommonJS: `interop`, shared
   with the Node plugins' evaluation) and checks the default export is a facet.
 - **Loaded facets** (`loaded.ts`): a host's loaded plugins and loads and reloads with complete sets, shared by the Node
-  plugin runtime and clients: unchanged plugins (same digest) pass as the same facets, removed ones leave, a plugin whose
-  script fails keeps its loaded facet (left out at the first load) and is named to the host's closure rule; reloads run
-  one after another; an `aborted` reload after its commit adopts the commit.
+  plugin runtime and clients: unchanged plugins (same digest and plugin directory, a client's scripts having none) pass
+  as the same facets, removed ones leave, a plugin whose script fails keeps its loaded facet (left out at the first
+  load) and is named to the host's closure rule; reloads run one after another; an `aborted` reload after its commit
+  adopts the commit.
 - **The connection loop** (`connection.ts`, p2's `keepConnected`): reconnects after 250 ms doubling to 5 s (reset by a
   connection open 10 s; the longest while offline), at once on a wake; gives up a socket not open in 20 s; replaces an
   open socket silent past the server's pings (25 s) on a wake, once its next ping is overdue, and retries at once a drop
@@ -33,7 +34,8 @@ from `@earendil-works/chord`.
   object in the background (it starts, a page renders, offline too) and applies the set it shows when following
   begins as well as later ones, and a reconnect re-applies the newest
   set when a plugin kept its old code (the scripts object shows an unchanged set no second time); a set with another
-  `base` calls `outdated`. At each reconnect, beside the next attempt, it asks the server's base (`serverBase`): another
+  `base` calls `outdated`, except the server's set with no base (`""`) before its surface built, which a client
+  reconnecting to a restarted server may hold first: it is skipped, and the first set follows as a frame. At each reconnect, beside the next attempt, it asks the server's base (`serverBase`): another
   one stops the loop (ending an attempt made meanwhile), then calls `outdated` (a new link protocol comes with a new base
   bundle, Chord being in it). A static client
   (`follow: false`) neither follows the scripts object nor asks the server's base. `limits` sets the limits per part of
@@ -44,19 +46,23 @@ from `@earendil-works/chord`.
   host, `FALLBACK_THEMES`, `activeTheme(themes, pick, mode)`, `themeVariables` (`--<role>`, `--<web extra>`),
   `terminalColor` (a role's `tui` override, else its colour, else the fallback's; true colour or the nearest of 256);
   `ThemeChoice` (remote on the server, per principal: `pick` `{ dark, light }` and `choose`) with `themeChoiceFacet`
-  keeping every pick in one persisted document by principal key (`preference.ts`, shared with the locale choice);
+  keeping every pick in one persisted document by the host's principal key (`host.principalKey`; `preference.ts`,
+  shared with the locale choice);
   `followActiveTheme(host, mode, changed, ctx)`.
 - **Messages and languages** (`messages.ts`, `language.ts`, `format.ts`, `translations.ts`, `locale-choice.ts`,
   `active-language.ts`; design §23): `defineMessages(namespace, catalogs)` (a typed `t`; `t.message`, `t.render`,
-  `t.in(language)`, `t.translations`), `MessagesOf`, `MessageData`, `MessageSchema`; `Language`
+  `t.in(language)`, `t.translations`, whose first entry carries the declaration, `MessagesSource`),
+  `renderMessage(message, language)` (a message of any namespace, through `t.render` over the declaration the host's
+  index keeps), `MessagesOf`, `MessageData` and `MessageSchema` (defined in `data`, re-exported); `Language`
   (`createLanguage(locale, translations, report)`; internally the render scope `inLanguage`, `matchLocale`,
-  `resolveLocale`); `formatTime`, `formatNumber`; the `Translations` registry (a list of `{ namespace, locale, messages, override? }` per
-  contributor; one catalog per namespace and locale) with `translationsFacet`; `LocaleChoice` with
-  `localeChoiceFacet`; `followActiveLanguage(host, preferred, changed, report, ctx)`, keeping the host's language as
-  its page state (`hostLanguage`).
-- **A reference in one variant** (`variant.ts`; decision "C15 stands; the UI bindings follow the variant"): `liveIn(ref,
-  variant)`, the reference narrowed to `variant` while it is live in it, `undefined` otherwise; internal, what
-  React's `useVariant` and `TuiScope.variant` return, each with its own subscription to the reference's state. The
-  types `InVariant`, `VariantOf` and `VariantRef` are exported with those bindings.
+  `resolveLocale`); `formatTime`, `formatNumber` (one formatter per language and options object); the `Translations`
+  registry (a list of `{ namespace, locale, messages, override?, declaration? }` per contributor; one catalog per
+  namespace and locale, and each namespace's declaration, `TranslationIndex.own`) with `translationsFacet`;
+  `LocaleChoice` with `localeChoiceFacet`; `followActiveLanguage(host, preferred, changed, report, ctx)`, keeping the
+  host's language as its page state (`hostLanguage`).
+- **A reference read while live** (`live.ts`; slice 15 §1.5): `liveGrant(ref)`, the reference's `granted` while it is
+  live or loads again after it last settled live (the reference's own history, `WAS_LIVE`), `undefined` otherwise;
+  internal, what React's `useLive` and `TuiScope.live` compare, each with its own subscription to the reference's
+  state. The type `LiveRef` is exported with those bindings.
 
 Tests: `test/surfaces/`.

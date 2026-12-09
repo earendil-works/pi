@@ -21,7 +21,7 @@
 
 import type { ExtensionAPI, ExtensionCommandContext, Theme } from "@earendil-works/pi-coding-agent";
 import type { Component, OverlayAnchor, OverlayHandle, OverlayOptions, TUI } from "@earendil-works/pi-tui";
-import { Input, matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { decodePrintableKey, Input, matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { spawn } from "child_process";
 
 // Global handle for toggle demo (in real code, use a more elegant pattern)
@@ -974,8 +974,11 @@ class PassiveDemoController extends BaseOverlay {
 			this.done();
 		} else if (matchesKey(data, "backspace")) {
 			this.typed = this.typed.slice(0, -1);
-		} else if (data.length === 1 && data.charCodeAt(0) >= 32) {
-			this.typed += data;
+		} else {
+			// decodePrintableKey also covers keys sent as Kitty CSI-u or xterm modifyOtherKeys sequences.
+			const printable =
+				decodePrintableKey(data) ?? (data.length === 1 && data.charCodeAt(0) >= 32 ? data : undefined);
+			if (printable !== undefined) this.typed += printable;
 		}
 	}
 
@@ -1409,8 +1412,11 @@ class StreamingInputPanel implements Component {
 			this.onClose();
 		} else if (matchesKey(data, "backspace")) {
 			this.typed = this.typed.slice(0, -1);
-		} else if (data.length === 1 && data.charCodeAt(0) >= 32) {
-			this.typed += data;
+		} else {
+			// decodePrintableKey also covers keys sent as Kitty CSI-u or xterm modifyOtherKeys sequences.
+			const printable =
+				decodePrintableKey(data) ?? (data.length === 1 && data.charCodeAt(0) >= 32 ? data : undefined);
+			if (printable !== undefined) this.typed += printable;
 		}
 	}
 

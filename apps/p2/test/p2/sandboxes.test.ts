@@ -33,7 +33,7 @@ import { Connection, localDaemon, RemoteExecutionEnv } from "@earendil-works/pi-
 import { compile } from "@earendil-works/pi-schema";
 import { BACKGROUND_CONTEXT, type Location } from "@p2/app/v1";
 import { WebSocket } from "ws";
-import { Chat } from "../../plugins/chat/contract.ts";
+import { CHAT_PARTICIPANT, Chat } from "../../plugins/chat/contract.ts";
 import {
 	type EnvsConfig,
 	envRevision,
@@ -64,13 +64,13 @@ import {
 } from "../../plugins/envs/secrets.ts";
 import type { EnvInfo } from "../../plugins/locations/contract.ts";
 import { createLocationExtension, sandboxAt } from "../../plugins/locations/tool.ts";
-import { Sessions } from "../../plugins/sessions/contract.ts";
+import { SESSIONS_OWNER, Sessions } from "../../plugins/sessions/contract.ts";
 import { InheritedLocation, Subagents } from "../../plugins/subagents/contract.worker.ts";
 import { ownLocation, placeTarget, type SubagentLocator } from "../../plugins/subagents/tools.ts";
 import { Terminals } from "../../plugins/terminals/contract.ts";
 import type { TerminalEvent } from "../../plugins/terminals/protocol.ts";
 import { conversationConfinement, type ExecutionEnvironments } from "../../src/runtime/worker.ts";
-import { holdIn, poll, startFixture, until } from "./helpers.ts";
+import { holdWith, poll, startFixture, until } from "./helpers.ts";
 
 const slayer = { type: "ssh" as const, host: "slayer.example" };
 const box = {
@@ -244,7 +244,10 @@ test("a sandboxed caller places subagents only in its sandbox", async () => {
 	const locator: SubagentLocator = {
 		locate: async () => ({ env: "box1", cwd: "/workspace" }),
 		sandbox: async (location) => (location.env === "box1" ? "box1" : undefined),
-		directory: async (target) => ({ env: target.env, cwd: target.path || "/workspace" }),
+		directory: async (target) => ({
+			kind: "directory",
+			location: { env: target.env, cwd: target.path || "/workspace" },
+		}),
 	};
 	const caller: Location = { env: "box1", cwd: "/workspace" };
 	for (const args of [{ env: "slayer" }, { env: null }, { env: null, cwd: "/tmp" }])
@@ -444,7 +447,7 @@ test(
 			.trim()
 			.split("\n");
 		for (const pid of qemu) process.kill(Number(pid), "SIGKILL");
-		await poll(() => launch("status", name).includes('"stopped"'), 30_000, "the supervisor notices the dead VM");
+		await poll(() => launch("status", name).includes('"stopped"'), "the supervisor notices the dead VM");
 		start();
 		connection = new Connection({
 			command: ["sh", join(launcher, "p2-sandbox.sh"), "daemon", name, argument, daemon, "--"],
@@ -529,7 +532,6 @@ test(
 					socket.once("error", () => resolve(false));
 					socket.connect(port, "127.0.0.1");
 				}),
-			10_000,
 			"local sshd",
 		);
 		const key = await envs.generateKey({ name: "host" }, BACKGROUND_CONTEXT);
@@ -565,9 +567,9 @@ test(
 		const listing = await envs.listDirectory({ env: "sbx", path: "/" }, BACKGROUND_CONTEXT);
 		assert(listing.directories.includes("/workspace"), JSON.stringify(listing));
 
-		const sessions = await holdIn(owner, Sessions, {}, "owner");
+		const sessions = await holdWith(owner, Sessions, {}, ...SESSIONS_OWNER);
 		const session = (await sessions.create({ env: "sbx", cwd: "/workspace" }, BACKGROUND_CONTEXT)).id;
-		const chat = await holdIn(owner, Chat, { session, conversation: 1 }, "participant");
+		const chat = await holdWith(owner, Chat, { session, conversation: 1 }, ...CHAT_PARTICIPANT);
 		const output = (view: ConversationView | null | undefined) =>
 			(view?.entries ?? [])
 				.flatMap((entry) => entry.model ?? [])
@@ -576,18 +578,18 @@ test(
 				.join("\n");
 		const script = 'return (await tools.bash({ command: "cat hello.txt; echo made > made.txt; uname -s" })).output;';
 		await chat.send({ text: `codemode ${script}`, requestId: "sandbox-bash" }, BACKGROUND_CONTEXT);
-		await until(chat.view, (view) => /from the host[\s\S]*Linux/.test(output(view)), 120_000);
+		await until(chat.view, (view) => /from the host[\s\S]*Linux/.test(output(view)));
 		assert.equal(readFileSync(join(shared, "made.txt"), "utf8"), "made\n");
 		await chat.send(
 			{ text: `location_move ${JSON.stringify({ location: "host:/tmp" })}`, requestId: "sandbox-leave" },
 			BACKGROUND_CONTEXT,
 		);
-		await until(chat.view, (view) => output(view).includes("sandbox sbx and cannot leave it"), 60_000);
+		await until(chat.view, (view) => output(view).includes("sandbox sbx and cannot leave it"));
 		chat.release();
 
 		// A session outside places a subagent in the sandbox; configure cannot take it out again.
 		const outside = (await sessions.create({ env: "host", cwd: root }, BACKGROUND_CONTEXT)).id;
-		const main = await holdIn(owner, Chat, { session: outside, conversation: 1 }, "participant");
+		const main = await holdWith(owner, Chat, { session: outside, conversation: 1 }, ...CHAT_PARTICIPANT);
 		const spawnArgs = {
 			action: "spawn",
 			name: "boxed",
@@ -606,7 +608,6 @@ test(
 			(view) =>
 				(view?.entries ?? []).some((entry) => entry.kind === "p2.agent-message") &&
 				!(view?.docs["pi.live"] as { run?: unknown } | undefined)?.run,
-			60_000,
 		);
 		const results = (view: ConversationView | null | undefined) =>
 			(view?.entries ?? []).flatMap((entry) => entry.model ?? []).filter((message) => message.role === "toolResult");
@@ -620,7 +621,7 @@ test(
 					{ text: `subagent ${configure}`, requestId: `sandbox-configure-${++serial}` },
 					BACKGROUND_CONTEXT,
 				);
-				const view = await until(main.view, (value) => results(value).length > before, 60_000);
+				const view = await until(main.view, (value) => results(value).length > before);
 				const last = output({ ...view, entries: view?.entries.slice(-2) ?? [] } as ConversationView);
 				if (last.includes("boxed works in sandbox sbx and cannot leave it")) break;
 				assert.match(last, /is working/);
@@ -649,12 +650,12 @@ test(
 				socket.once("error", reject);
 			});
 			await terminals.open({ cols: 60, rows: 12, conversation: 1 }, BACKGROUND_CONTEXT);
-			await poll(() => events.some((event) => event.type === "attached" || event.type === "error"), 60_000);
+			await poll(() => events.some((event) => event.type === "attached" || event.type === "error"));
 			const attached = events.find((event) => event.type === "attached");
 			assert(attached?.type === "attached", JSON.stringify(events));
 			assert.equal(attached.terminal.env, "sbx");
 			socket.send(Buffer.from("cat /workspace/made.txt; uname -s\r"));
-			await poll(() => /made[\s\S]*Linux/.test(Buffer.concat(screen).toString("utf8")), 30_000);
+			await poll(() => /made[\s\S]*Linux/.test(Buffer.concat(screen).toString("utf8")));
 			await terminals.close({ force: true }, BACKGROUND_CONTEXT);
 		} finally {
 			socket.close();

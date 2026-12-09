@@ -18,7 +18,6 @@ import type {
 	ToolExecutionMode,
 } from "@earendil-works/pi-agent-core";
 import type {
-	AnyModel,
 	Api,
 	AssistantMessageEvent,
 	AssistantMessageEventStream,
@@ -69,6 +68,7 @@ import type { McpServerConfig, McpServerRegistry, RegisteredMcpServer } from "..
 import type { CustomMessage } from "../messages.ts";
 import type { ModelRegistry } from "../model-registry.ts";
 import type { ScopedModel } from "../model-resolver.ts";
+import type { ProviderModelConfig } from "../provider-composer.ts";
 import type {
 	BranchSummaryEntry,
 	CompactionEntry,
@@ -78,6 +78,7 @@ import type {
 	ReadonlySessionManager,
 	SessionEntry,
 	SessionManager,
+	UsageEntry,
 } from "../session-manager.ts";
 import type { Settings } from "../settings-manager.ts";
 import type { SlashCommandInfo } from "../slash-commands.ts";
@@ -118,6 +119,11 @@ export interface ExtensionUIDialogOptions {
 	signal?: AbortSignal;
 	/** Timeout in milliseconds. Dialog auto-dismisses with live countdown display. */
 	timeout?: number;
+	/**
+	 * What the dialog waits for, reported as blocked program status (OSC 7501) with the first line of the title.
+	 * Defaults to `"permission"` for `confirm()` and `"question"` for `select()` and `input()`.
+	 */
+	blockedKind?: NonNullable<ProgramStatus["kind"]>;
 }
 
 /** Placement for extension widgets. */
@@ -557,14 +563,14 @@ export interface ToolNamespace {
 	name: string;
 	/**
 	 * Other names that refer to the namespace where tools look it up by name (codemode's
-	 * `describeNamespace()` and the `namespace` option of `searchTools()`), for example `docs`.
+	 * `api()`, `describeNamespace()` and the `namespace` option of `searchTools()`), for example `docs`.
 	 */
 	aliases?: readonly string[];
 	/** Short summary shown once with the group in model-facing tool listings. */
 	description?: string;
 	/**
 	 * Longer usage guidance, such as MCP server instructions. Not part of tool listings; tools that
-	 * describe the namespace on request (codemode's `describeNamespace()`) return it.
+	 * describe the namespace on request (codemode's `api()` when short, `describeNamespace()`) return it.
 	 */
 	instructions?: string;
 }
@@ -934,7 +940,10 @@ export interface BeforeProviderHeadersEvent {
 	headers: ProviderHeaders;
 }
 
-/** Fired after a provider response is received and before the response stream is consumed. */
+/**
+ * Fired for each provider HTTP response, including error responses and retried attempts. Successful responses fire
+ * before the response stream is consumed. Coverage depends on provider and transport.
+ */
 export interface AfterProviderResponseEvent {
 	type: "after_provider_response";
 	status: number;
@@ -1795,6 +1804,12 @@ export interface ExtensionAPI {
 	/** Append a custom entry to the session for state persistence (not sent to LLM). */
 	appendEntry<T = unknown>(customType: string, data?: T): void;
 
+	/**
+	 * Record model usage that the session's own messages do not carry, such as a subagent's run in its
+	 * own session. Session totals and the footer count it; it is not sent to the LLM.
+	 */
+	appendUsage(record: UsageRecord): void;
+
 	// =========================================================================
 	// Session Metadata
 	// =========================================================================
@@ -2035,60 +2050,12 @@ export interface ProviderConfig {
 	};
 }
 
-interface ProviderModelConfigBase {
-	/** Model ID. */
-	id: string;
-	/** Display name. */
-	name: string;
-	/** API type override for this model. */
-	api?: string;
-	/** API endpoint URL override for this model. */
-	baseUrl?: string;
-	/** Supported input types. */
-	input: ("text" | "image")[];
-	/** Provider input limits and cache-safe image preprocessing metadata. */
-	inputLimits?: AnyModel["inputLimits"];
-	/** Per-million-token cost rates and optional request-wide input pricing tiers. */
-	cost: AnyModel["cost"];
-	/** Custom headers for this model. */
-	headers?: Record<string, string>;
-}
-
-/** Chat model configuration. Omitted `type` is normalized to `"chat"`. */
-export interface ProviderChatModelConfig extends ProviderModelConfigBase {
-	type?: "chat";
-	api?: Api;
-	/** Whether the model supports extended thinking. */
-	reasoning: boolean;
-	/** Maps pi thinking levels to provider/model-specific values; null marks a level unsupported. */
-	thinkingLevelMap?: Model<Api>["thinkingLevelMap"];
-	/** Best-effort prompt cache lifetime in seconds per retention tier. Unset disables cache warming. */
-	promptCache?: Model<Api>["promptCache"];
-	/** Maximum context window size in tokens. */
-	contextWindow: number;
-	/** Maximum output tokens. */
-	maxTokens: number;
-	samplingParams?: Record<string, unknown>;
-	/** OpenAI compatibility settings. */
-	compat?: Model<Api>["compat"];
-}
-
-/** Image-generation model configuration. */
-export interface ProviderImageModelConfig extends ProviderModelConfigBase {
-	type: "image";
-	api?: ImageApi;
-	output: ("text" | "image")[];
-}
-
-/** Structured classifier model configuration. */
-export interface ProviderClassifierModelConfig extends ProviderModelConfigBase {
-	type: "classifier";
-	api?: ClassifierApi;
-	contextWindow: number;
-}
-
-/** Configuration for a model within a provider. */
-export type ProviderModelConfig = ProviderChatModelConfig | ProviderImageModelConfig | ProviderClassifierModelConfig;
+export type {
+	ProviderChatModelConfig,
+	ProviderClassifierModelConfig,
+	ProviderImageModelConfig,
+	ProviderModelConfig,
+} from "../provider-composer.ts";
 
 /** Extension factory function type. Supports both sync and async initialization. */
 export type ExtensionFactory = (pi: ExtensionAPI) => void | Promise<void>;
@@ -2161,6 +2128,11 @@ export type SendUserMessageHandler = (
 
 export type AppendEntryHandler = <T = unknown>(customType: string, data?: T) => void;
 
+/** Usage recorded with `pi.appendUsage()`: `kind` names its source (e.g. "subagent"), `note` qualifies it. */
+export type UsageRecord = Pick<UsageEntry, "kind" | "provider" | "model" | "usage" | "note">;
+
+export type AppendUsageHandler = (record: UsageRecord) => void;
+
 export type SetSessionNameHandler = (name: string) => void;
 
 export type GetSessionNameHandler = () => string | undefined;
@@ -2170,7 +2142,7 @@ export type GetActiveToolsHandler = () => string[];
 /** Tool info with name, description, parameter schema, prompt guidelines, and source metadata. */
 export type ToolInfo = Pick<
 	ToolDefinition,
-	"name" | "description" | "parameters" | "promptGuidelines" | "reachesTools"
+	"name" | "description" | "parameters" | "outputSchema" | "promptGuidelines" | "reachesTools"
 > & {
 	exposure: ToolExposure;
 	namespace?: ToolNamespace;
@@ -2217,6 +2189,11 @@ export interface ExtensionRuntimeState {
 	/** Retain an event-bus subscription until this runtime is invalidated. */
 	trackEventBusSubscription: (unsubscribe: () => void) => () => void;
 	/**
+	 * Report an error thrown by a `pi.events` handler. Dropped before the runner exists; the runner
+	 * replaces this to call its emitError() until the runner is invalidated.
+	 */
+	reportError: (error: ExtensionError) => void;
+	/**
 	 * Register or unregister a provider.
 	 *
 	 * Before bindCore(): queues registrations / removes from queue.
@@ -2239,6 +2216,7 @@ export interface ExtensionActions {
 	sendMessage: SendMessageHandler;
 	sendUserMessage: SendUserMessageHandler;
 	appendEntry: AppendEntryHandler;
+	appendUsage: AppendUsageHandler;
 	setSessionName: SetSessionNameHandler;
 	getSessionName: GetSessionNameHandler;
 	setLabel: SetLabelHandler;

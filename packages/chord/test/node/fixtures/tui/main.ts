@@ -2,7 +2,7 @@
 // `lines: …` per change), and answers keys: `p` probes what the sandbox allows (`probes: {…}`), `s` shows its
 // `process` (`process: {…}`), `c` asks the launcher to copy, `o` to open a URL, `q` exits, `x`, `z` and `h` try the
 // prompt, `w` sends the launcher messages meant to break it, `f` floods it with requests, `k` ends the sandbox's
-// process.
+// process; each Ctrl-C it gets is a line `ctrl-c` (it ends nothing).
 
 import * as chord from "../../../../src/index.ts";
 import type { Bridge } from "../../../../src/tui/bridge.ts";
@@ -38,14 +38,20 @@ const answers = new Map<number, (outcome: string) => void>();
 		}),
 };
 
-/** Twelve requests at once (Opus E10): how many were answered and how many refused. */
-async function flood(): Promise<string> {
+/**
+ * Twelve requests at once (Opus E10), each outcome written as it comes (`request 1008: …`): how many were answered and
+ * how many refused.
+ */
+async function flood(write: (line: string) => void): Promise<string> {
 	const outcomes = await Promise.all(
 		Array.from({ length: 12 }, (_, index) => {
 			const id = 1000 + index;
 			const outcome = new Promise<string>((resolve) => answers.set(id, resolve));
 			raw.send({ kind: "request", id, request: { kind: "base" } });
-			return outcome;
+			return outcome.then((said) => {
+				write(`request ${id}: ${said}\r\n`);
+				return said;
+			});
 		}),
 	);
 	const counts = new Map<string, number>();
@@ -87,6 +93,7 @@ void startTerminalRuntime({
 			`ready ${runtime.terminal.columns}x${runtime.terminal.rows} ${runtime.theme.fg("accent", "themed")}\r\n`,
 		);
 		runtime.terminal.onInput((data) => {
+			for (const character of data) if (character === "\x03") runtime.terminal.write("ctrl-c\r\n");
 			if (data === "p")
 				void probes().then((found) => runtime.terminal.write(`probes: ${JSON.stringify(found)}\r\n`));
 			if (data === "s") runtime.terminal.write(`process: ${JSON.stringify(processShape())}\r\n`);
@@ -97,7 +104,10 @@ void startTerminalRuntime({
 			if (data === "q") runtime.exit(3);
 			if (data === "w") runtime.terminal.write(`survived: ${breakLauncher()}\r\n`);
 			if (data === "k") process.exit(9);
-			if (data === "f") void flood().then((outcome) => runtime.terminal.write(`requests: ${outcome}\r\n`));
+			if (data === "f")
+				void flood((line) => runtime.terminal.write(line)).then((outcome) =>
+					runtime.terminal.write(`requests: ${outcome}\r\n`),
+				);
 			// A prompt asked for in concealed black on black (Opus E4).
 			if (data === "h") {
 				runtime.terminal.write("\x1b[8m\x1b[38;2;0;0;0m\x1b[48;2;0;0;0m");

@@ -8,7 +8,7 @@
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
 import { arr, hostKind, int, local, method, obj, remote, str } from "../../src/contracts/index.ts";
 import { isChordError } from "../../src/data/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type RefState } from "../../src/host/index.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
 import type { NativeWatchable } from "../../src/watch.ts";
@@ -26,7 +26,8 @@ const Notes = remote("example.notes", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
-	variants: { editor: { state: { list: arr(str()) }, methods: { add: method(obj({ text: str() })) } } },
+	state: { list: arr(str()) },
+	methods: { add: method(obj({ text: str() })) },
 });
 
 /** A panel in the tab: a local object over the server's notes. */
@@ -36,7 +37,7 @@ const Panel = local("example.panel", { version: 1, params: { id: int() }, member
 const Theme = local("example.theme", { version: 1, params: {}, members: { name: str() } });
 const Header = local("example.header", { version: 1, params: { id: int() }, members: { title: str() } });
 
-const List = defineState("example.list", {
+const List = defineDocument("example.list", {
 	schema: obj({ list: arr(str()) }),
 	version: 1,
 	initial: () => ({ list: [] }),
@@ -45,15 +46,12 @@ const List = defineState("example.list", {
 /** The notes plugin's server facet. */
 const notesPlugin = defineFacet<Principal>((host) => {
 	host.serve(Notes, (_params, _principal, self) => {
-		const list = self.state(List);
+		const list = self.document(List);
 		return {
-			variant: "editor",
-			members: {
-				list: self.derive([list], ([l]) => l.list),
-				add: async ({ text }, ctx) => {
-					await list.change((draft) => void draft.list.push(text), ctx);
-					return null;
-				},
+			list: self.derive([list], ([l]) => l.list),
+			add: async ({ text }, ctx) => {
+				await list.change((draft) => void draft.list.push(text), ctx);
+				return null;
 			},
 		};
 	});

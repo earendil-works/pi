@@ -1,0 +1,345 @@
+# Sessions and the transcript
+
+Read [plugins.md](plugins.md) first. Page work needs "The transcript", "Read marks" and the footguns; the rest is the
+server and worker side.
+
+## What runs where
+
+| Host | Sessions plugin (`plugins/sessions/`) | Transcript plugin (`plugins/transcript/`) |
+| --- | --- | --- |
+| server | `session.ts` the workspace kind; `agent-thing.ts` the agent thing over `store.ts`/`tables.ts`; `session-access.ts` (`SessionAccess`); `own-agent.ts` (the worker's object), `first-message-name.ts` (its naming); `facts.ts` (row facts); `start-pass.ts`, `sweep.ts`; `defaults.ts`; `presence.ts` (`SessionPresence`, `SessionHere`: who is here) | – |
+| worker | `holding.ts` (what the agent holds, and the session's objects: its `Workspace` and agent thing, held as its worker; a list published only while both are live), `tools.ts` (the agents' tools on session defaults: make, read and edit), `session-tools.ts` (on the session: make, read, edit, its `location` moving the agents from their next run), `settings.ts` (what it follows), `reporter.ts` (what it reports), `naming.ts` (the session's name from its first input), `start.ts`; `agent-conversation.ts`: `AgentConversation`, one follow per conversation | – |
+| page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`); the folder picker `location-picker.tsx` (`LocationPicker`, the start screen's pill `StartLocationPicker`), its choices `location-sheet.tsx` (Browse… the files plugin's `FolderPicker`), its words `location-words.tsx`; `session-location.tsx` (`SessionLocation`); `defaults-form.tsx` (the session defaults' rows) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `toolCard`, `entryRenderer`, `composerPart` (`ComposerParts`); the view `pi.transcript.session` |
+
+The shared names come through `/v1`: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary`, `AgentConversation`,
+`MAIN_CONVERSATION`, `conversationKey`; server code gets `SessionStart` from `/v1/server`.
+
+### The session workspace
+
+`pi.sessions.session` is a leaf workspace with `agent: true`: the things layer puts the party "this
+session's agent" into it in its make commit, so the agent holds the session's providers, tools and machines from the
+start. Its `making` resolves the input and names the agent thing as its **fixed thing**, made in the same commit
+(`serveSessionWorkspace` in `sessions/session.ts`).
+
+- **A field the form leaves out** comes from the nearest session defaults (`pi.sessions.defaults`),
+  read as the server. An explicit `null` stays `null`: `location: null` means This device's home, never "inherit".
+- **`requires`** is checked again just before the commit: a model the new session's agents are offered there, and the
+  maker's Use (an agent's Work) on the start machine.
+- **Private** (`shared: false`): `making` answers `private`, so the session is Private from its make's one commit: rows
+  from above stop at it (an Admin's pass), and its maker (Admin) and its own agents (Editor) are in it from that commit.
+- **Its name** (target §9, "A session's name"): a make with `nameFromFirstMessage` (the add sheet's form, which asks
+  no name; the coding app's start) keeps the make's name as a stand-in on A's row; the worker finds the main
+  conversation's first input in Durable and hands its name to `OwnAgent.name`, which renames the session, as the
+  server, while its name is still the stand-in, then clears it. A name someone chose stays.
+- **Where it starts** (`start-location.ts`): an asked location if the maker may use its machine (else refused); else a
+  usable preset; else This device's home (`machineHome`, resolved at the make through the keeper: the server option
+  `home`, `os.homedir()` unless given; a connect that fails refuses the make); else nowhere. Nothing is made on disk.
+
+### The agent thing
+
+`pi.sessions.agent` (`AgentKind`), one per session, no `make` (made with its session, fixed there). Its
+ticks are the per-session rights over the agents, each at the lowest rung that has it:
+
+| Tick | For | At least | Gives |
+| --- | --- | --- | --- |
+| `read` | all | Viewer | see the transcripts (no member) |
+| `send` | people | Participant | every message: a turn, a steer, a queued follow-up; includes Read |
+| `stop` | people | Participant | stop a run; includes Read |
+| `configure` | all | Editor | `setModel`, `moveLocation`, `setCompaction`; includes Read |
+
+A session's own agents are Editor of it (written with the session), so an agent may switch its own model; its maker is
+Admin of it; whoever has a role at or above it has the ticks of their rung (target §11): `(P, G, Editor)` on a project
+gives G Send, Stop and Configure on every session's agent below P. A session's own agents make, move, remove and
+rename in it, but hiding what comes down and editing or overriding Defaults are agents' only at Admin: a setup agent's
+(`(P, agent:Setup, Admin)`, which makes Setup Private). Agents sending to other
+sessions: ERNDL-726. Archiving the session needs Move on its parent (`archiveWorkspace`), never a tick on A.
+
+- **A is served on the server** (`thingServer` over the plugin's own store). Reading it never starts a worker: a header
+  shows the model and run state of dozens of sessions for free.
+- **Desired and observed stay apart.** `model`, `location`, `settings` (per conversation) are what people and agents
+  chose. `conversations` is what the worker reported. A report never writes a choice.
+- **Whole lists:** `conversations` and `settings` are `listOf` members read whole (`self.list` without options),
+  followed only while watched: a hold names them (`follow: ["settings"]`).
+- **One store, keyed by thing** (`store.ts`): A's row, each conversation's choices, each reported conversation. A's
+  `making` writes its row; `deleted` stops the worker, then the rows. A person's make (A's `made`, after the commit,
+  from the make's own values: a refused make writes none, a retry nothing new) or move also writes their recent folder
+  there (`pi.sessions.recent`, five per person and machine), which the folder picker's Recent reads through
+  `RecentFolders { machine }` (the person's own only).
+- **Its ids:** A's id is an `AgentThingId` (`IdOf<typeof AgentKind>`, `/v1`), its rows' `agentThing`; the session's
+  a `SessionId` (`sessionOf(workspace)` where a session's workspace is known as one); a defaults thing's a
+  `SessionDefaultsId`, its row's `sessionDefaults`; times are `lastMessageAt`, `lastActivityAt`, a busy run's
+  `startedAt`.
+
+### Models and locations
+
+Every explicit choice goes through A: `setModel` / `moveLocation` with `conversation` (that conversation) or without
+(the default for new top-level conversations). A's server object checks before writing (`choice-checks.ts`): a model
+the session's providers offer, a conversation of the session, the machine rule for a move. On the worker the sessions
+plugin publishes the choices as `SessionSettings` and the harness writes them into each conversation's Durable agent
+(`configure`, applied from the next request). A model is written only once the providers offer it. A submit configures
+nothing; it waits until the current choices are applied. The agents read and edit their own session with
+`pi__sessions__session__read` and `__edit` (`session-tools.ts`): the fields Session defaults have plus `name` and a
+`thinking` level alone; the main agent's `model` and `location` set the session's default and the main conversation's
+own, as a person's pick does (a subagent sets only its own, and nothing else of the session; a `location` is a folder
+and a machine by id or name, applying from the next run), each field through the method that owns it (`setModel`,
+`moveLocation`, `setName`, `setOpensWith`, `setPrivate`) with every tick checked first. A model choice is one value: of
+two changes at once the last wins; `model` takes what a model mention (`pi.providers.model`) carries.
+
+### Reaching the worker
+
+**`SessionAccess { session, callerKey }`** (declared by the base, served by the sessions plugin) answers `null` or
+`{ agentThing, ticks }`: the caller's ticks on the session's own agent thing, each with what it gives (Send alone is
+`["read", "send"]`). It reads only the World and the store, never the worker.
+
+- **The route** (`src/server.ts` `admitRoute`) lets a person reach `Session({ session })` only while the answer is not
+  `null`, followed live. The server's own holds pass; a worker never reaches another session's worker.
+- **`callerKey` never comes from input.** Trusted admission code fills it (`callerKey(principal)`); a person asks only
+  about themselves (`mayAsk`).
+- **Worker objects admit with `admitBySessionAccess(Contract)`** (`/v1/worker`): a person is granted the contract's ticks that
+  the answer carries; the session's own worker and the server get all (a method may still refuse them, as `submit`
+  does). Name your contract's ticks like A's.
+
+```ts
+// sessions/contract.ts
+ticks: {
+	read: { gives: ["view", "entries", "image"] },
+	send: { gives: ["submit"] },
+	stop: { gives: ["abort"] },
+},
+// sessions/agent-conversation.ts
+host.serve(AgentConversation, factory, { admit: admitBySessionAccess(AgentConversation) });
+```
+
+### Reports, the start pass
+
+The worker reports through `OwnAgent { session }`, admitted for that worker only while the session is live in the
+World; a denial (archived, removed) ends the worker, and a restored session's next worker resumes the work. A report is
+fenced by the worker's `ctx.incarnation` (Chord's, never from the report) and a `seq` the server keeps
+(`store.ts` `fence`); then `FactsPublisher` writes the session's World row facts if they changed. The worker stays up
+while a run or a Durable sleep is armed. Whenever the runner changes, the start pass sweeps data of sessions with no A
+row and starts each session whose row reports work or a wake (`SessionStart`). Other plugins' server code lists sessions
+through a Selection of `SessionWorkspace` held as the server (the backup's `LiveSessions`, target §9); nothing there
+starts a worker.
+
+### The transcript
+
+**`AgentConversation { session, conversation }`** (`pi.sessions.agent-conversation`) on the worker,
+served by the sessions plugin and drawn by the transcript plugin: `view` (Durable's conversation view, images as
+references, mentions' expansions emptied), `entries(query)` (earlier pages, at most 100), `image(ref)` (bytes),
+`submit({ parts, requestId })` (words and mentions), `abort()`. One local object per conversation follows Durable's
+view once, however many people read it. Version 2: `submit` took the text before, so an older page's holder gets
+`contract_mismatch` and reloads.
+
+**Entries** are Durable's: committed entries never change, so the page merges each view into Durable's
+`ConversationTranscript` (`conversation-model.ts`), which only grows and loads earlier pages and gaps through
+`entries`. The feed's `view` is `unknown` on the wire: cast it to `ConversationView | null` (`/v1/web`, with
+`EntryRecord`); it holds a window of the newest 50 to 100 entries. Rows are built from the entries only when they
+change, never per token; the streaming answer and queued
+inputs are a live tail. Another plugin draws its own entry kind with `entryRenderer(self, Entry, Render)` and its tool's
+card with `toolCard(self, name, card)`.
+
+**Components** (`/v1/web` tokens, swappable one by one):
+- `Transcript { session, conversation, onShown?, onQuote? }`: the rows only. No Read: it says so.
+- `SessionComposer { session, conversation, ref? }`: the field wired to `submit` and `abort`, `ModelPicker` over A
+  in its footer (the ghost look; plain text without Configure), and `check` over the mentions plugin's `Mentions` (held
+  beside the feed: the same worker, never a start of its own). Renders nothing without Send. A pick and a send go out
+  at once, unordered: a send right after a pick may go to the previous model. No model to answer (none offered here,
+  or the choice no longer offered: `useModelNotice`) is said above the field.
+- `Composer`: the field alone, its parts from `ComposerParts` (buttons beside Send and below, completions at their
+  triggers; target §18). Its `draft` key (`<session>/<conversation>`) keeps the draft per person and device across page
+  loads; a stored draft the chips' schema refuses (an older shape) is dropped. `state` (`{ text, live }`) is a warning
+  without a × above the field while it is given; `notice` an event with a ×.
+
+**The folder picker** (`LocationPicker`, target §18; its words `LocationWords`): one component wherever a machine and
+folder are chosen, the start screen (`StartLocationPicker`, a pill), a project's make step, the session defaults' rows
+and where backups go (settings rows). It reads the machines through `useMachines` (`Machines`, the rows' `status`
+greying an offline one), the home through a held `Files { workspace, machine }` (its `home()`, asked once per reference
+and shared by every caller on the page), Recent through `RecentFolders { machine }` (held only while the choices show).
+Browse… is the files plugin's `FolderPicker` drawn inline (`frame: "inline"`), its engine Files' (paging, links,
+hidden folders, the machine rule, stale answers dropped); without the files plugin there is no Browse…. Browsing is
+state of the choices, not of the history: the page's Back closes the sheet. `SessionLocation` reads the session's
+location as the composer's hold of A gives it and draws it in the same words.
+
+`Transcript` and `SessionComposer` hold the feed through `useHeld`: one reference between them. A plugin swaps one for
+every session view with `componentOf(Transcript, Terse, { replaces: true })` (`Components`: the declared replacement
+wins whatever its place in plugin order, a second one is reported). What a plugin adds around the conversation, header
+items and side entries with their own piece of the address, is `SessionParts` (target §18, §20 "The session frame"):
+the coding app's session frame shows it; the session's own view shows none of it.
+
+**Sending an input** is a person's, over their own hold of the feed (a page's `useHeld`, a test's person client):
+
+```ts
+const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: MAIN_CONVERSATION }), "send");
+await feed!.submit({ parts: [text], requestId: crypto.randomUUID() }, ctx); // ctx: the person's
+```
+
+A request id is its sender's own: a retry with the same id sends once. The server and the session's own worker may
+hold worker objects (the route and `admitBySessionAccess` admit them; the start pass holds `SessionStart`), but an input has an
+author, so `submit` refuses them; agents' inputs go through `SessionHarness.submit` with an author of their own.
+
+**Who sent an input:** the feed records the admitted person as the input's author: Durable's entry `pi.harness.input`
+(`INPUT_ENTRY`) with `{ author, mentions? }` (`InputAuthor`: a person, another session's agent, a subagent), and the
+model's user message starts with a sender block the harness writes. Read the author with `inputAuthor(entry)`, the
+mentions with `inputMentions(entry)` and the words with `saidParts(parts, entry)` (`/v1`), never by parsing text. The
+transcript places `SenderLine` on anyone else's message and names the reader's own "You".
+
+**Mentions** (target §6, "Mentions"; §18, "Mentions on the page"): a send carries at most `MENTIONS_MAX` (100)
+mentions (`MentionPart`; more refuse the send, `invalid`). They are expanded on the worker as the agent, at send, by
+the mentions plugin's `Expansion`: `AgentConversation.submit` hands `SessionHarness.submit` a callback (only when there
+are mentions), which the harness calls after its one `ready` with the send's deadline. They are placed after the said
+text; the input stores each one's place in the said text, block count
+and outcome. The feed empties the expansion blocks in place (a window of inputs carries none of a file's text; every
+block keeps its index), and the user row draws a chip per stored mention from its place, never from the words.
+
+### Who is here
+
+**`SessionPresence { session }`** (server, `presence.ts`, target §9 "Who is here") is held by every page showing the
+session: holding it is being here. It answers `{ count, first }`, the people holding it (each once however many tabs)
+and the first `FIRST_HERE` (4) by name, so a join sends its holders a number, and a face only when the first ones
+change. Nothing is stored or timed: a closed tab, a dropped link or a lost `SessionAccess` takes the person out.
+Everyone by name is **`SessionHere { session }`**, a paged live list held only while someone looks at it (the coding
+app's Here now). Both come through `/v1`; the coding app draws them in `plugins/coding/session-here.tsx`.
+
+### Read marks
+
+`ReadAt` (`pi.sessions.read-at`) is a mark per person and session: the newest answer's time they
+have seen, an answer's time being its assistant message's `timestamp` (`entry.model[0].timestamp`), the clock of the
+summary's `answeredAt` (the newest final answer: no tool call, words or thinking to read; a step of a run never moves
+it). It only rises. The session is unread while `answeredAt` is above the mark (`unread(ReadAt, ...)` in a Selection,
+`markOf(row)` on the page); a row with no stored mark is never unread.
+
+**Reading it:** the reader's marks ride on the session's row in its parent's children (type-checked):
+
+```ts
+const own = useLive(useHeld(Workspace, { workspace: session }));
+const parent = useWatch(own?.info)?.parent ?? undefined;
+const above = useLive(
+	useHeld(Workspace, parent === undefined ? undefined : { workspace: parent }, { follow: ["children"] }),
+);
+const row = useWatch(above?.children)?.rows.find((child) => child.workspace === session); // children: a whole list
+const value = row?.presence.kind === "present" ? row.presence.marks[ReadAt.name] : undefined;
+// no row yet: still loading; then the mark, or "none" (never marked: not unread)
+const mark = row === undefined ? "loading" : typeof value === "number" ? value : "none";
+```
+
+Entries since the mark: take it once, when it is no longer `"loading"` (reading raises it later). They are a suffix of
+the conversation: every entry after the newest answer whose `timestamp` is at or below the mark, inputs, tool results
+and other untimed entries included; page earlier (`entries`, or `ConversationTranscript.loadEarlier`) until that answer
+or the start. `"none"` has no such answer. `<Transcript>` takes no cutoff: such a view is built on the feed, or is a change to the transcript plugin (`Conversation` -> `committedRows`
+in `transcript-view.tsx`).
+
+**Writing it:** only what shows a session marks it. The transcript reports the newest answer on screen (`onShown`);
+the host sets `MyMarks.set({ workspace: session, row: session, mark: ReadAt.name, value }, ctx)` once the marks are
+held, and a refusal with message key `markBelow` is done (the transcript's `markRead` does this; it isn't exported).
+
+## Rules
+
+- Lists never read A or the worker: they read the session's World row and summary.
+- A choice goes through A's methods, never into Durable on the worker: the harness overwrites a change made there.
+- A worker object of yours admits with `admitBySessionAccess` and names its ticks like A's; every tick on A includes Read, so
+  your `read` must give what every holder reads.
+- A component that shows one session or conversation is keyed by it ([page.md](page.md#memo-and-keys)).
+- What shows a session marks it read; the transcript never writes the mark.
+
+## Latency and cost
+
+- **Never start a worker to show a list or a header:** A and the World row answer from the server.
+- **One follow per conversation** on the worker, shared by all readers; no linger, so a worker with no reader idles out.
+- **Images travel as references**, their bytes loaded when a row draws them.
+- **Rows are rebuilt per commit, not per token;** a new entry renders only its row
+  (`transcript/test/transcript-view.test.ts` counts renders: "a new entry renders only its row").
+
+## Footguns
+
+**Writing the read mark before the marks are held.**
+
+```ts
+// wrong: throws until MyMarks is held, and the report is lost
+const onShown = (answeredAt: EpochMs) =>
+	void marks!.set({ workspace: session, row: session, mark: ReadAt.name, value: answeredAt }, ctx);
+// right: keep the newest report, write once held (session-view.tsx useMarkRead)
+const onShown = useCallback(
+	(answeredAt: EpochMs) =>
+		setShown((before) =>
+			before?.session === session && before.answeredAt >= answeredAt ? before : { session, answeredAt },
+		),
+	[session],
+);
+useEffect(() => {
+	if (marks === undefined || shown?.session !== session) return;
+	run.current((ctx) => markRead(marks, session, shown.answeredAt, ctx));
+}, [marks, shown, session]);
+```
+
+**The incarnation from the report.** A restarted or old worker could claim to be current.
+
+```ts
+// wrong
+report: (report, ctx) => store.report({ session, incarnation: report.incarnation, report }, ctx),
+// right (own-agent.ts)
+report: (report, ctx) => store.report({ session, incarnation: ctx.incarnation, report }, ctx),
+```
+
+**A session's id taken as its agent thing's.** Today A has an id of its own.
+
+```ts
+// wrong
+useThing(AgentKind, session, session);
+// right (transcript/session-composer.tsx): the session's own row, living right here
+const listed = useThings(session, { kind: AgentKind });
+const nearest = listed.kind === "ready" ? listed.rows.at(-1) : undefined;
+const agent = useLive(useHeld(AgentKind.contract,
+	nearest?.from === null ? { workspace: session, thing: nearest.thing } : undefined, { follow: ["settings"] }));
+```
+
+## Reference code
+
+Paths under `apps/p4/plugins/`.
+
+- Facet files listing one `serveX(host)` per concept: `sessions/server.ts`, `sessions/worker.ts`.
+- Kind, workspace, summary and mark: `sessions/contract.ts` (`AgentKind` with its versions, `SessionWorkspace`,
+  `SessionSummary`, `ReadAt`); worker-server objects there too (`OwnAgent`, `AgentThings`, `SessionStart`).
+- A private store and its tables: `sessions/store.ts`, `sessions/tables.ts` (`Agents` evolved from `AgentsV1`); the
+  smallest kind with its own data: `sessions/defaults.ts` (`DefaultsStore`).
+- The agent thing: `sessions/agent-thing.ts` (`serveAgentThing`); the session's `making`: `sessions/session.ts`;
+  `sessions/start-location.ts` (`startLocation`); checks beyond a tick: `sessions/choice-checks.ts` (`checkModel`,
+  `checkMove`).
+- The report fence: `sessions/store.ts` (`report`, `fence`); live admission from the World: `sessions/own-agent.ts`
+  (`serveOwnAgent`, `admitOwnAgent`).
+- Publishing a projection after your own commit: `sessions/facts.ts` (`serveFacts`); the start pass:
+  `sessions/start-pass.ts` (`serveStartPass`); a paged walk: `sessions/pages.ts` (`pages`).
+- `markOf` and its component: `sessions/status.ts`, `sessions/session-mark.tsx` (`SessionMarkView`).
+- `AgentConversation` and one follow for many readers: `sessions/contract.ts` (`AgentConversation`),
+  `sessions/agent-conversation.ts` (`Followed`, `serveAgentConversation`).
+- The page model and rows: `transcript/conversation-model.ts` (`ConversationModel`), `transcript/live-store.ts`
+  (`LiveStore`), `transcript/rows.ts` (`committedRows`, `Activity`), `transcript/row-cache.ts` (`RowCache`).
+- Extension points: `transcript/contract.web.ts` (`entryRenderer`, `toolCard`, `SessionParts`, `composerPart`); the
+  smallest card: `transcript/codemode-card.ts`.
+- Read marks: `transcript/shown.ts` (`ShownTracker`), `transcript/session-view.tsx` (`useMarkRead`),
+  `transcript/mark-read.ts` (`markRead`).
+
+## Don't copy
+
+- `sessions/reporter.ts` (`modelOf`): `pi.agent` read through a structural cast; use Durable's `AgentDoc`.
+- `sessions/holding.ts`, `transcript/list/virtual-list.tsx`: correct but dense; read to
+  understand, don't imitate. `transcript/stand-ins/` (Markdown, Marker, Ticker) waits for Elanor components.
+
+## Planned (target-api §9, §20)
+
+- The agent thing gets the session's id ([ERNDL-1484 A session's agent thing has the session's id](https://linear.app/earendil/issue/ERNDL-1484)).
+- Archiving subagents: the `archive` tick, `archiveAgent`, `archivedConversations`
+  ([ERNDL-1266 Subagents](https://linear.app/earendil/issue/ERNDL-1266)).
+- A new session's first answer unread for its maker ([ERNDL-1441 A new session's first answer unread for its maker](https://linear.app/earendil/issue/ERNDL-1441)).
+- A waker on the server: [harness.md](harness.md).
+
+## Where to read next
+
+- Recipes ([recipes.md](recipes.md)): "I want to make a session and send it an input", "I want to read a session's
+  transcript", "I want a mark that only rises (a read-at)", "I want a card for my tool", "I want to draw my entry kind
+  in the transcript".
+- Design: `target-api.md` §9 (sessions, the agent thing, reaching the worker, the start pass), §18 (tool
+  cards), §20 "Sessions in lists" (read marks, the rail).
+- Durable (`packages/durable`): README "Watching a Conversation" (views, `ConversationTranscript`), "Busy
+  Conversations" (steer, follow-up, write), "Abort and Subagents"; `docs/spec.md` §9.3 (the conversation view).
+- Source: `plugins/sessions/store.ts` (`fence`), `session-access.ts`, `own-agent.ts`, `start-pass.ts`,
+  `agent-conversation.ts`; `plugins/transcript/session-view.tsx`, `conversation-model.ts`, `rows.ts`.

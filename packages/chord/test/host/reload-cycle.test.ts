@@ -3,7 +3,7 @@
 // `unavailable/reload_cycle`, naming the chain, whether the cycle is closed when the wait starts or closes later; and
 // that neither the waits nor an opener's gate waits keep anything once they ended.
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { int, local, method, str } from "../../src/contracts/index.ts";
 import type { ChordError } from "../../src/data/index.ts";
@@ -11,6 +11,7 @@ import { createHost, defineFacet, type Self } from "../../src/host/index.ts";
 import { ChordObject } from "../../src/host/object.ts";
 import { constant } from "../../src/state/index.ts";
 import { expectCollected, flushed, instancesOf, rejection } from "../support.ts";
+import { waitFor } from "../wait-for.ts";
 
 const Provider = local("app.p", {
 	version: 1,
@@ -214,7 +215,7 @@ describe("memory", () => {
 		await host.reload([{ name: "@test/app", facet: facet("v2") }], context);
 		gate.resolve();
 		expect(await working).toBe("v1 work");
-		await vi.waitFor(async () => expect(await dependent.ping(context)).toBe("v2 ping"));
+		await waitFor(async () => expect(await dependent.ping(context)).toBe("v2 ping"));
 		const object = reloaded.map((ref) => ref.deref()).find((each) => each?.label === "app.d");
 		expect(object?.waitEdges()).toEqual([]);
 		await expectCollected(...selves);

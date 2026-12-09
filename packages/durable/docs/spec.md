@@ -377,7 +377,8 @@ type SubmissionDraft = {
       readonly whenIdle?: "reject";
       /** `keep`: a conversation abort or abort cascade leaves the input queued (section 6). */
       readonly onAbort?: "withdraw" | "keep";
-      readonly entry?: never;
+      /** Place the input as this entry (`{ kind, data? }`); default `pi.user` without data; `pi.` kinds are reserved for pi core. */
+      readonly entry?: InputEntry;
     }
   | {
       readonly type: "write";
@@ -732,7 +733,7 @@ interface Conversation {
   readonly id: ConversationId;
   submit(submission: SubmissionDraft, context: Context): Promise<Submission>;
   /** Admit inside the caller's commit, with the same rules; stored with that commit (section 6). */
-  submit(tx: Tx, submission: SubmissionDraft): Promise<SubmissionId>;
+  admit(tx: Tx, submission: SubmissionDraft): Promise<SubmissionId>;
   /** Resolved with the current registry snapshot and settings. */
   agent(context: Context): Promise<Agent>;
   /** `configure()` in its own commit. */
@@ -1995,7 +1996,7 @@ Table rules:
 - Any table read after the first table write throws `ReadAfterWrite`.
 - Document access and read-your-writes remain available after table writes.
 - Creation methods return their created ID/record; callers do not read it back.
-- `Conversation.submit(tx, draft)` and `ConversationHandle.submit(tx, draft)`
+- `Conversation.admit(tx, draft)` and `ConversationHandle.admit(tx, draft)`
   come before the commit's first table write, another admission's included;
   otherwise they throw `ReadAfterWrite`, whether or not the admission would read
   a table (section 6). `tx.signal()` reads the task record and follows the same
@@ -2977,7 +2978,7 @@ interface SignalToken<T> {
 type SignalKey<T> = { readonly signal: string; readonly key: string; readonly "~value"?: T };
 
 /** A key's state: the value delivered under it, or expired because its sleep's deadline came first. */
-type SignalState<T> = { readonly value: T } | { readonly expired: true };
+type SignalState<T> = { readonly kind: "value"; readonly value: T } | { readonly kind: "expired" };
 
 type SignalResult = "delivered" | "duplicate" | "invalid" | "closed" | "not_found";
 
@@ -3005,7 +3006,7 @@ in order, returns:
 The task need not sleep on the key yet: a value delivered while it runs, or
 sleeps on other keys, is kept, and a later sleep on that key wakes at once.
 `delivered` means durably accepted, not consumed: the task may end without
-waiting on the key. Like `submit(tx)`, `tx.signal()` comes before the commit's
+waiting on the key. Like `admit(tx)`, `tx.signal()` comes before the commit's
 first table write and throws `ReadAfterWrite` after it, and its result is
 provisional until the commit is stored. `Harness.signal()` runs it in a commit
 of its own (section 2.2). Neither checks who calls it.
@@ -3013,7 +3014,7 @@ of its own (section 2.2). Neither checks who calls it.
 **Storage.** A key's state lives in the task's memos (section 5.2) under
 `pi.signal.<signal name>/<key>`: `{ version, value }`, with `consumed: true`
 once a wake used it, or `{ expired: true }`. Signal names contain no `/`, so
-names never collide; the `pi.` memo prefix belongs to the Harness. Memos have
+names never collide; the `pi.` memo prefix belongs to pi core (section 12, "Reserved `pi.` names"). Memos have
 the lifetime a signal needs: kept through checkpoints, reconciliation,
 handover, and migration, dropped with the terminal or `completing` state.
 Within one transaction every write to a task record (a delivery, the consumed
@@ -3077,7 +3078,7 @@ const AskPerson = defineTask<{ question: string }, { phase: "ask" } | { phase: "
       ),
     answered: async (_task, runtime, context) => {
       const state = await runtime.readSignal(Answer, "answer", context); // { value } when answered, { expired } after the deadline
-      const text = state !== undefined && "value" in state ? state.value.text : undefined;
+      const text = state?.kind === "value" ? state.value.text : undefined;
       return runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: { text } } }), context);
     },
   },
@@ -3122,7 +3123,8 @@ and data; its entry gets the Harness clock's timestamp at placement.
 An input is placed as one entry whose `model` is the user message of its
 `content`: a `pi.user` entry, or, with `entry: { kind, data }`, an entry of that
 kind carrying that data. Only `kind` and `data` are taken from `entry`; admission
-rejects a kind that is not a non-empty string or starts with `pi.`. Nothing in
+rejects a kind that is not a non-empty string; `pi.` kinds are reserved for pi
+core by convention (section 12, "Reserved `pi.` names"). Nothing in
 the Harness reads input entries by kind; context, compaction, and run
 accounting go by `model` and the submission records.
 
@@ -3182,9 +3184,9 @@ for its after-run tasks is busy, so such an input queues there; it starts the
 next run when that run ends, as every item queued behind a final answer does. An idle input queues with
 mode `steer` when `whenBusy` is `steer` and `followUp` otherwise.
 
-`Conversation.submit(tx, draft)` runs the same admission inside the caller's
+`Conversation.admit(tx, draft)` runs the same admission inside the caller's
 commit instead of one of its own and returns the submission's ID; a task or tool
-does so through `ConversationHandle.submit(tx, draft)` in its own commit. The
+does so through `ConversationHandle.admit(tx, draft)` in its own commit. The
 Harness supplies the clock, queue modes, the `pi.durable.submit` span (same
 parent, links, and trace carrier as `submit(draft, context)`), and the request
 for progress a started run needs. The admission's writes, a started run
@@ -3357,8 +3359,8 @@ type HookRegistration = { readonly task: string; readonly handlers: object };
 
 /** Built by `wrapTool()` and `wrapSection()`; targets a tool name or a section key. */
 type Wrap<Tool extends ToolRegistration = ToolRegistration> =
-  | { readonly tool: string; wrap(tool: Tool): Tool }
-  | { readonly section: string; wrap(section: PromptSection<Tool>): PromptSection<Tool> };
+  | { readonly kind: "tool"; readonly tool: string; wrap(tool: Tool): Tool }
+  | { readonly kind: "section"; readonly section: string; wrap(section: PromptSection<Tool>): PromptSection<Tool> };
 
 interface Extension<Tool extends ToolRegistration = ToolRegistration> {
   readonly name: string;
@@ -3654,7 +3656,10 @@ interface GenerationHooks {
     answer: AssistantMessage,
     api: HookApi,
     context: Context,
-  ): HookResult<{ readonly continue: UserInput } | { readonly tasks: readonly HookTask[] }>;
+  ): HookResult<
+    | { readonly kind: "continue"; readonly continue: UserInput }
+    | { readonly kind: "tasks"; readonly tasks: readonly HookTask[] }
+  >;
   /** After every tool of the round is terminal; `results` are its result entries in call order. Tasks run before the round ends. */
   afterTools(
     assistant: EntryId,
@@ -3727,7 +3732,7 @@ interface CompactionHooks {
     },
     api: HookApi,
     context: Context,
-  ): HookResult<{ readonly decline: true } | { readonly summary: string }>;
+  ): HookResult<{ readonly kind: "decline" } | { readonly kind: "summary"; readonly summary: string }>;
 }
 ```
 
@@ -3794,7 +3799,7 @@ const RunTests = defineTask<{ command: string }, { phase: "run" }, string>({
       await runtime.commit(async (tx) => {
         // Admitted in this commit, before its table writes; placed when the run ends, in queue order with other input.
         if (!result.passed) {
-          await handle.submit(tx, { type: "input", content: `Tests failed:\n${result.output}`, whenBusy: "followUp" });
+          await handle.admit(tx, { type: "input", content: `Tests failed:\n${result.output}`, whenBusy: "followUp" });
         }
         await tx.appendEntry(runtime.conversationId, { kind: "app.tests", data: { passed: result.passed } });
         return { status: "terminal", outcome: { status: "completed", result: result.output } };
@@ -3873,7 +3878,7 @@ export const Approvals = defineExtension({
       // One deadline per question, fixed at the first pass: later passes (wakes, registry changes) keep it.
       const until = await api.memo(`approvals.until.${key}`, api.now() + DAY, context);
       if (state === undefined) return { sleep: { signals: [Approval.key(key)], until } };
-      if ("expired" in state) return { block: "No approval within a day" };
+      if (state.kind === "expired") return { block: "No approval within a day" };
       return state.value.allow ? undefined : { block: "Not approved" };
     },
   })],
@@ -3919,28 +3924,29 @@ type ToolExecutionResult<TDetails extends JsonValue = JsonValue> = {
   /** Spend of the execution itself, such as a model call; stored on the result and in `pi.usage.tools`. */
   readonly usage?: Usage;
   readonly control?: ToolControl;
-  /** A result is no park. */
-  readonly sleep?: never;
-  readonly wait?: never;
+  /** A result is no park: only parks have a `kind`. */
+  readonly kind?: never;
 };
 
 /** What `execute()` returns instead of a result to park the call; it carries no result field. */
 type ToolPark<C extends JsonValue = JsonValue> =
   | {
-      readonly sleep: { readonly checkpoint?: C; readonly until?: number; readonly signals?: readonly SignalKey<unknown>[] };
-      readonly wait?: never;
+      readonly kind: "sleep";
+      readonly checkpoint?: C;
+      readonly until?: number;
+      readonly signals?: readonly SignalKey<unknown>[];
     }
-  | { readonly wait: { readonly checkpoint?: C; readonly on: readonly TaskId[]; readonly policy: JoinPolicy }; readonly sleep?: never };
+  | { readonly kind: "wait"; readonly checkpoint?: C; readonly on: readonly TaskId[]; readonly policy: JoinPolicy };
 
 interface ConversationHandle {
   readonly id: ConversationId;
   /** Any submission, as `Conversation.submit()` takes: a task may also continue a conversation it owns. */
   submit(submission: SubmissionDraft, context: Context): Promise<Submission>;
   /**
-   * Inside the invocation's commit (`runtime.commit()`, a tool's `api.commit()`), as `Conversation.submit(tx, ...)`;
+   * Inside the invocation's commit (`runtime.commit()`, a tool's `api.commit()`), as `Conversation.admit(tx, ...)`;
    * appended entries carry the task's `byTaskId`. Rejects once the invocation is aborted or ended.
    */
-  submit(tx: Tx, submission: SubmissionDraft): Promise<SubmissionId>;
+  admit(tx: Tx, submission: SubmissionDraft): Promise<SubmissionId>;
   abort(context: Context): Promise<void>;
   waitForIdle(context: Context): Promise<void>;
 }
@@ -4189,7 +4195,7 @@ const research = defineTool<typeof ResearchParameters, JsonValue, ResearchCheckp
     const done = new Set(api.checkpoint?.done ?? []);
     if (api.wake?.reason === "tasks") for (const id of api.wake.ended) done.add(id);
     const open = [a, b].filter((call) => !done.has(call.taskId));
-    if (open.length > 0) return { wait: { checkpoint: { done: [...done] }, on: open.map((call) => call.taskId), policy: "any" } };
+    if (open.length > 0) return { kind: "wait", checkpoint: { done: [...done] }, on: open.map((call) => call.taskId), policy: "any" };
     const [ra, rb] = await Promise.all([a.result(context), b.result(context)]);
     return { output: [{ type: "text", text: `${String(ra.structuredOutput)}\n${String(rb.structuredOutput)}` }] };
   },
@@ -4224,7 +4230,7 @@ const runCi = defineTool<typeof CiParameters, JsonValue, { buildId: string }>({
   async execute({ ref }, api, context) {
     // The result, the deadline's expiry, or nothing yet (a fresh call).
     const state = await api.readSignal(CiResult, "done", context);
-    if (state !== undefined && "value" in state) {
+    if (state?.kind === "value") {
       const { status, logUrl } = state.value;
       return { output: [{ type: "text", text: `CI ${status}: ${logUrl}` }], isError: status !== "passed" };
     }
@@ -4236,7 +4242,7 @@ const runCi = defineTool<typeof CiParameters, JsonValue, { buildId: string }>({
     // Registered before triggering, so a fast webhook already finds this task.
     await webhooks.expect(runId, api.taskId, CiResult, "done", context);
     const build = await ci.trigger({ ref, correlationId: runId, idempotencyKey: runId }, context);
-    return { sleep: { checkpoint: { buildId: build.id }, signals: [CiResult.key("done")], until: api.now() + 2 * HOUR } };
+    return { kind: "sleep", checkpoint: { buildId: build.id }, signals: [CiResult.key("done")], until: api.now() + 2 * HOUR };
   },
   async cancel(_args, api, context) {
     if (api.checkpoint !== undefined) await ci.cancel(api.checkpoint.buildId, context);
@@ -4597,7 +4603,7 @@ export const ParkingSubagent = defineExtension({
     replay: "safe",
     async execute({ task }, api, context) {
       const state = await api.readSignal(SubmissionSettled, "answered", context);
-      if (state !== undefined && "value" in state) {
+      if (state?.kind === "value") {
         const settled = state.value;
         if (settled.status !== "done" || settled.type !== "input") {
           return { output: [{ type: "text", text: `Subagent ended: ${settled.status}` }], isError: true };
@@ -4617,7 +4623,7 @@ export const ParkingSubagent = defineExtension({
         { type: "input", content: task, requestId: `subagent:${api.taskId}`, notify: { taskId: api.taskId, key: "answered" } },
         context,
       );
-      return { sleep: { signals: [SubmissionSettled.key("answered")] } };
+      return { kind: "sleep", signals: [SubmissionSettled.key("answered")] };
     },
   })],
 });
@@ -4720,15 +4726,38 @@ reading the file) and their header declares dimensions within the limits;
 otherwise, and for BMP, it returns an error result (code `unsupported_image`).
 With one, `await processor.prepare(bytes, mimeType, limits)` returns the image fitted to the limits, or `undefined` for an error result; the
 diagnostic says when its format changed or it was resized, with the factor that
-maps coordinates back. The Photon processor decodes every image, returns it as
-it is when it is upright, inline, and within the limits, and otherwise
-re-encodes it as PNG or JPEG (JPEG first for JPEG sources). `@earendil-works/pi-durable/images` provides `createPhotonImages(wasm)`,
-on Photon's WebAssembly, given its module or bytes; `/images/node` reads the
-wasm from the installed package and prepares images in a worker thread, which
-exits after 30 s without images (`{ worker: false }` prepares them inline);
-`/images/cloudflare` imports it as a Workers module and prepares inline. Neither is loaded unless imported. A conversation whose model
-does not take images still gets the image; pi-ai replaces it with a placeholder
-in requests, and the diagnostic says so.
+maps coordinates back. Two processors come with the package, and both follow
+one policy (`src/images/encode.ts`): they decode every image, return it as it
+is when it is upright, inline, of the type it is declared as (read from its
+bytes, so an animated PNG or a JPEG-LS file is never returned as it is: an
+animated PNG reaches the model as a static PNG of its first frame, without a
+note; JPEG-LS neither decoder reads), and within the limits, and otherwise
+re-encode it at the largest size within the limits as PNG or JPEG at qualities
+80, 70, 55, 40 (JPEG first for JPEG sources), then 3/4 smaller at a time down
+to 1x1, until the base64 fits. `@earendil-works/pi-durable/images` provides
+`createPhotonImages(wasm)`, on Photon's WebAssembly, given its module or
+bytes: it decodes whole and resizes with Lanczos3, and its memory never
+shrinks. `/images/pi-images` provides `createPiImages(module)`, on
+`@earendil-works/pi-images`, given its compiled module or a promise of it: it
+reads the format from the bytes, streams PNG rows and decodes JPEG at a
+reduced size into an area filter, turns the image upright as it writes it, and
+keeps one library instance per burst of images, dropped `idleMs` after the
+last (default 1 s, an unreferenced timer; in a worker thread, as long as the
+thread lives, whose idle exit is the one clock); a trap of the instance (its
+512 MiB memory ceiling, a panic) answers `undefined`, any other error rejects,
+and either loses only that instance. `onDropped` (on the calling thread) is
+called once each time an instance is dropped, after the processor let go of
+it (after a failed image, in a task of its own, once the failure's frames,
+which still reach the instance, have unwound), so a host that wants the memory
+back before the engine's next collection can start one there. Each has a
+`/node` entry, which reads the wasm from the installed package and prepares
+images in a worker thread that exits after 30 s without images (`{ worker:
+false }` prepares them on the calling thread), and a `/cloudflare` entry,
+which imports the wasm as a Workers module and prepares on the calling thread
+(pi-images with `idleMs: 0`: no timer that only frees memory stays armed).
+None is loaded unless imported.
+A conversation whose model does not take images still gets the image; pi-ai
+replaces it with a placeholder in requests, and the diagnostic says so.
 
 Images reach the model in two other ways, which `/images/fit` fits with any
 processor before they are stored, so the transcript, and with it the provider's
@@ -4748,7 +4777,7 @@ image never reaches the transcript; its type is read from its bytes, and one
 the processor cannot prepare, or fails on, and malformed base64, is left out
 with a note. Unlike the coding agent, which keeps a tool's original image when
 it cannot process it, the image is left out: kept, it would fail every later
-request. `/images/fit` does not load Photon.
+request. `/images/fit` loads no processor.
 
 For text, `read` reads a file through `openBinaryReader`: image detection reads
 the header (and a PNG's chunk headers), `scanLines` counts and locates the
@@ -4846,8 +4875,10 @@ A conversation's prompt varies through its extension selection, its
 skills does not select the skills extension, and a cwd section renders
 `input.env.cwd`; no section checks whether it runs in a subagent.
 Renderers must be deterministic for equal inputs: any change in rendered text,
-such as an embedded timestamp, appends a system delta and invalidates provider
-prompt caches.
+such as an embedded timestamp, appends a system delta. That delta always costs
+tokens; on providers with mid-conversation system messages it follows the
+earlier messages and the cached prefix holds, while pi-ai folds it into the
+leading system prompt for the others, which can invalidate their prompt caches.
 
 Replay applies messages in transcript order. Non-empty `content` appends
 instructions. A section string adds or replaces that name without moving an
@@ -4855,12 +4886,20 @@ existing section; `null` removes it, and a later re-addition appends it to the
 ordered section map. Within one message, tool removals happen before additions,
 so a same-name replacement gets the new declaration and position.
 
-Preparation compares both values and order. If values can be patched without
-changing order, it emits the minimal patch. If shown and desired section order
-differ, one commit appends two `pi.system` entries: the first removes every
-shown section with `null`, and the second re-adds every desired section in
-desired order. This makes order-only changes and deletion/re-addition between
-requests replay exactly; merely restating equal values is insufficient.
+Preparation compares section values, not their order. It emits the minimal
+patch: each changed or new section's text and `null` for each section gone, in
+one `pi.system` entry, or nothing when the values are equal. A section keeps the
+place the model has it in, also when its value changes; one that is new, or
+comes back after a removal, appends. So between baselines the model may see the
+sections in the order they appeared rather than in the agent's order. Restoring
+that order would take removing every section and re-adding all of them, which
+re-sends the whole prompt (thousands of tokens kept in context until the next
+compaction) for no change in meaning; the next baseline restores it.
+
+```ts
+// shown: { a, c }; desired, in the agent's order: { a, b, c }
+{ sections: { b: "<b>…</b>" } } // one patch; replay shows a, c, b
+```
 
 A PR #9548 `SystemMessage` is always a patch, not a reset: it cannot remove
 previous `content` or restore section order merely by restating current values.
@@ -4869,23 +4908,24 @@ the case when the active context has a head marker and no `pi.system` entry
 was appended after that marker (has a higher ID), the new
 `pi.system` entry adds `ContextEdit` omissions for every earlier `pi.system`
 entry still retained after the cut. Its own message is then a complete baseline
-containing every desired section in order and every effective tool declaration.
+containing every desired section and every effective tool declaration, in the
+agent's order.
 Model-context replay sees the new baseline instead of the omitted retained
 deltas. Preparation writes this baseline even when it restates the replayed
 values, so every later preparation finds a `pi.system` entry after the marker.
-Head rebaselining takes precedence over ordinary order/value patching.
-Without a head cut, an order mismatch uses the two-entry remove/re-add sequence
-above; only when order already matches does preparation emit the minimal changed
-values and `null` removals.
+Head rebaselining takes precedence over the minimal patch.
 
-Tool changes are planned separately and ride on the last planned entry, or on
-one entry of their own when sections are unchanged. Declarations are compared
-with pi-ai `declarationsEqual()` and written with `toToolDeclaration()`, so
-application metadata never enters the transcript. A changed declaration is
-removed and re-added in the same message. Replay keeps retained tools in place
-and appends additions; when that would not yield the desired order, the message
-removes every offered tool and re-adds the desired tools in order. A head
-rebaseline adds every desired tool.
+Tool changes ride on the section patch's entry, or on one entry of their own
+when sections are unchanged. They are pi-ai's `getToolStateChanges()` between
+the offered tools and the desired ones, as the coding agent declares them:
+declarations are compared with `declarationsEqual()` and written with
+`toToolDeclaration()`, so application metadata never enters the transcript; a
+new declaration is added, a gone one removed, and a changed one removed and
+re-added in the same message. Order is not compared either: replay keeps the
+offered tools in place and appends additions (a changed declaration moves to
+the end), so the same tools in another order send nothing, and the offered
+order may differ from the agent's until the next baseline. A head rebaseline
+adds every desired tool.
 
 The rendered strings stored in historical `SystemMessage.sections` remain
 authoritative even if the current renderer changes. Pi-ai decides whether to
@@ -4947,6 +4987,13 @@ resolves with its text output, images left out, as its declaration
 text as message when it is not empty, else the error diagnostics' messages, and
 the value, if any, as `error.structuredOutput`. Which tools declare a schema is
 recorded in the start data, so a resumed script maps results as it began.
+
+When a schema-less nested tool reports `truncated`, the `codemode` result warns
+which tool returned partial text, including its `full_output` notice if supplied.
+The warnings are `nested_output_truncated` diagnostics, not part of the string
+returned to the script. Only the first five affected calls in call order are
+named; any additional calls are counted. Structured tools do not forward these
+warnings: a cut in their model-facing output need not affect their script value.
 
 The tool's description is fixed: the script environment and its globals. The
 extension's `codemode` prompt section lists the agent's `callable` tools as
@@ -5144,8 +5191,11 @@ type LiveState = {
     attempt: number;
     /** Committed throttled partial of the in-flight response. */
     message?: JsonRepresentation<AssistantMessage>;
-    /** Durable backoff before the next attempt. */
-    retry?: { at: number; error: string };
+    /**
+     * Durable backoff before the next attempt: scheduled `from` (the scheduling commit's `now`), due `at`, so a client
+     * that joins during it can show how much of it has passed.
+     */
+    retry?: { from: number; at: number; error: string };
     /** Provider-side deferred response being polled. */
     deferred?: { pollAt: number };
   };
@@ -5250,18 +5300,18 @@ type CompactionStatus = {
   /** Whether a generation waits for it: a compaction the generation owns. */
   blocking: boolean;
   attempt: number;
-  /** Durable backoff before the next summarization attempt. */
-  retry?: { at: number; error: string };
+  /** Durable backoff before the next summarization attempt: scheduled `from`, due `at`, as `generation.retry`. */
+  retry?: { from: number; at: number; error: string };
 };
 ```
 
 | field | value |
 |---|---|
 | kind | `pi.live` |
-| version | `3` |
+| version | `4` |
 | scope/history/fork | conversation, `latest`, `initial` |
 | `initial()` | `{}` |
-| `migrate()` | from version 1: `reason` of each `compactions` status and of `compactionFailure` renamed `trigger`; from versions 1 and 2: `run.turns` set to `0` where it is missing (section 3.6); `run.first`, `run.afterRun`, `run.yield`, `runFailure.first`, and the parked slot statuses are additions and need no step |
+| `migrate()` | from version 1: `reason` of each `compactions` status and of `compactionFailure` renamed `trigger`; from versions 1 and 2: `run.turns` set to `0` where it is missing (section 3.6); from versions 1 to 3: a pending `generation.retry` and each `compactions` status's `retry` get `from` set to their `at` (the start is unknown: a backoff shown as due); `run.first`, `run.afterRun`, `run.yield`, `runFailure.first`, and the parked slot statuses are additions and need no step |
 | checkpoint | complete base whenever nothing runs: `generation` absent and no `running` tool or nested slot |
 | view mount | `docs["pi.live"]` |
 | created | with every Harness conversation (section 2.2) |
@@ -5449,7 +5499,7 @@ The run's inputs live in `pi.live.run`, not in the task input.
   sent. Only roles count: a `length` answer with only text ends the context,
   while one with tool calls is followed by the error results synthesized for
   its calls (section 2.1), so a continue answers those. Otherwise one commit appends
-  the planned `pi.system` entries and moves to `request` with the new tail as
+  the planned `pi.system` entry, if any, and moves to `request` with the new tail as
   `cutoff`, the agent's model and thinking level, and the settings' stream
   options. These stay fixed for this request attempt; a retry prepares again. `compacted` carries over to
   `request`, `retry`, `poll`, and the next `prepare`.
@@ -5460,7 +5510,7 @@ The run's inputs live in `pi.live.run`, not in the task input.
   appended after the head marker (all qualify without one) and whose usage is
   nonzero: pi-ai `calculateContextTokens()` of its usage, plus pi-ai
   `estimateMessageTokens()` of every context message after it and of the planned
-  system messages. Its request included the marker, because a head is placed
+  system message. Its request included the marker, because a head is placed
   only while no request is in flight. Without such a message, every message is
   estimated. Both thresholds apply only when range selection finds a cut.
   - Above `contextWindow - reserveTokens`, the blocking threshold: instead of
@@ -5492,7 +5542,7 @@ The run's inputs live in `pi.live.run`, not in the task input.
   the conversion makes immediate. When the host died
   while this request was in flight (the record's `restarts`, section 5.4), the
   attempt failed: that commit also either sleeps at `retry` until
-  `now + retryDelayMs(policy, attempt)`, with `pi.live.generation.retry` saying
+  `now + retryDelayMs(policy, attempt)`, with `pi.live.generation.retry` from `now` saying
   "The host stopped while the model was answering, on attempt N", when the
   retry policy allows another attempt, or settles the inputs `unanswered` and
   ends the run with `runFailure` reason `interrupted` and that text, failing the
@@ -5566,7 +5616,8 @@ The run's inputs live in `pi.live.run`, not in the task input.
   - `error` that `isRetryableAssistantError()` accepts while the settings'
     retry policy allows another attempt (`enabled` and `attempt <= maxRetries`,
     so `maxRetries` counts retries after the first attempt): append the error entry and sleep
-    (section 5.6) until `until = now + retryDelayMs(policy, attempt)` at `retry`.
+    (section 5.6) until `until = now + retryDelayMs(policy, attempt)` at `retry`, with `pi.live.generation.retry`
+    `{ from: now, at: until, error }`.
   - any other `error`, or `aborted` without an abort mark: append the error
     entry, settle the inputs `unanswered` with `model_error`, remove `run` and
     `generation`, and fail.
@@ -5989,8 +6040,8 @@ Phases:
   `models.getModel()` does not know it,
   the task fails with `no_model`. With nothing to compact it completes with
   `{}`. Otherwise the `beforeCompact` hooks (section 7.2) run with the
-  summarized entries and messages; the first decision wins. `{ decline: true }` completes
-  with `{}`, and `{ summary }` is placed as below in the same commit. Without a
+  summarized entries and messages; the first decision wins. `{ kind: "decline" }` completes
+  with `{}`, and `{ kind: "summary", summary }` is placed as below in the same commit. Without a
   decision, one commit moves to `summarize` with attempt 1, the agent's model
   and thinking level, the settings' stream options, `maxTokens` = `min(floor(0.8 *
   reserveTokens), model.maxTokens)` (the model's value only when positive), the
@@ -6016,7 +6067,7 @@ Phases:
     as below.
   - `error` that `isRetryableAssistantError()` accepts while the settings'
     retry policy, read at classification, allows another attempt: sleep (section 5.6) until `until = now +
-    retryDelayMs(policy, attempt)` at `retry`, and set the status's `attempt` and `retry`.
+    retryDelayMs(policy, attempt)` at `retry`, and set the status's `attempt` and `retry` (`from: now`, `at: until`).
   - anything else, including a `length` stop, which leaves the summary
     incomplete: fail with `model_error`.
 - `retry` runs once the sleep is due and returns to `summarize` with the next
@@ -6213,6 +6264,12 @@ the error), or, for a task document, right after the retirement change of the
 commit that makes its task terminal, at that commit's publication (`ended`).
 `detach()` is idempotent, and nothing follows it, not even the rest of the
 commit underway; a detached observer is referenced by nothing of the Session.
+`detach` needs no receiver: an adapter may keep it alone (Chord's `self.follow`
+does). The Session keeps of an attached observer only what later changes need,
+never the observation's first `value`: a view's mount keeps each observer's
+latest window, from which its next is derived, and the graph and a document their
+current value, so a first value nothing else holds is collected once a later one
+replaced it.
 `context` governs only the attachment: cancelling it while attaching rejects
 the attachment and leaves nothing attached; cancelling it afterwards does
 nothing, and `detach()` ends the observation.
@@ -6710,7 +6767,10 @@ interface Storage {
     batches: readonly (readonly StorageWrite[])[],
     receive: (index: number, seq: Seq) => void,
     context: Context,
-  ): Promise<{ readonly stored: number; readonly refused?: unknown }>;
+  ): Promise<
+    | { readonly kind: "stored"; readonly stored: number }
+    | { readonly kind: "refused"; readonly stored: number; readonly refused: unknown }
+  >;
   /**
    * Optional. Run `publish`, the Session's publication of one commit (cache write-through, adoption, observers),
    * inside this storage's own scope, such as a store host's batch. Call it exactly once, now or soon after; the
@@ -7039,15 +7099,27 @@ markers in one write of `main.jsonl`; reads wait while it appends.
 JSONL creation accepts an `fsync` option that defaults to `false`. Without
 `fsync`, it guarantees ordinary process-crash consistency, not survival of
 power, host, kernel, or filesystem failure. With `fsync: true`, the backend
-appends all affected sidecar records, flushes each affected sidecar, and only
-then appends the main marker. Ordinary publication does not explicitly flush
-`main.jsonl`; an acknowledged tail commit may therefore still disappear, but a
-marker that survives should not overtake its sidecar data. A main-only commit has
-no sidecars to flush. Before destructive reclamation with `fsync: true`, the
-backend flushes `main.jsonl` once so the authorizing marker cannot disappear
-while its replacement or removal survives. If that flush fails, the committed
-state remains published and reclamation is deferred. A non-empty temporary
-replacement is also flushed before rename.
+appends all affected sidecar records, flushes each affected sidecar, flushes the
+storage directory (`flushDir`) when the commit created a sidecar or appends to
+one a reclamation renamed or removed since, and only then appends the main
+marker: a sidecar's content and its name both reach the disk before the marker
+that confirms it. A lost reclamation rename alone is harmless (the old file
+still holds every confirmed record); appends after it are not, which is why the
+next commit to that sidecar flushes the directory first. A writable open with
+`fsync: true` flushes the parent of each directory it made, creates `main.jsonl`
+if missing, and flushes the directory once, after recovery: every name it lists,
+`main.jsonl` among them, is then on disk before any marker it writes, and before
+a reclamation destroys records on the strength of those markers. An open that
+stopped between creating a directory and flushing its parent leaves that name to
+the system's own write-back: the next open made nothing to flush. Ordinary
+publication does not explicitly flush `main.jsonl`; an acknowledged tail commit
+may therefore still disappear, but a marker that survives should not overtake
+its sidecar data. A main-only commit has no sidecars to flush. Before
+destructive reclamation with `fsync: true`, the backend flushes `main.jsonl`
+once so the authorizing marker cannot disappear while its replacement or removal
+survives. If that flush fails, the committed state remains published and
+reclamation is deferred. A non-empty temporary replacement is also flushed
+before rename.
 
 Recovery:
 
@@ -7086,7 +7158,7 @@ These are contracts, not invitations to add defensive machinery:
   unsupported.
 - **Read after write:** read every required table row before the first table
   write. Document drafts remain usable afterward; table reads do not.
-- **Admission inside a commit:** `submit(tx, draft)` throws `ReadAfterWrite`
+- **Admission inside a commit:** `admit(tx, draft)` throws `ReadAfterWrite`
   after the commit's first table write: one admission per commit, before the
   commit's own `appendEntry()`, `createTask()`, or `createSubmission()`. The
   admission is provisional until the commit is stored: a later throw in the
@@ -7163,10 +7235,10 @@ These are contracts, not invitations to add defensive machinery:
   turn budget, which asks `afterRun` again; `maxTurns` does not bound the loop,
   the extension does, for example with a counter in its own document.
 - **Submissions from after-run tasks:** admit them in the task's own commit with
-  `submit(tx, draft)`, before its table writes; one submitted outside a commit
+  `admit(tx, draft)`, before its table writes; one submitted outside a commit
   should carry a stable `requestId`, as a rerun after a crash submits it again.
 - **Hook memo names:** hooks share the asking task's memo namespace with the
-  task and other hooks. Prefix memo names; `pi.` is the Harness's.
+  task and other hooks. Prefix memo names; `pi.` is pi core's.
 - **Work before a park:** a crash after a tool's external call and before its
   park is stored reruns a replay-safe `execute()`. Use an idempotency key the
   tool owns, memoized before the call.
@@ -7238,10 +7310,12 @@ These are contracts, not invitations to add defensive machinery:
   outcome. Never reference a task-scoped document retired by that same outcome.
 - **Raw transcript:** view entries are not model context. Rendering edits,
   display-only entries, and model filtering require the appropriate reducer.
-- **Reserved `pi.` names:** task names, document kinds, and entry kinds starting
-  with `pi.` belong to built-ins by convention. Nothing enforces it; reusing one
-  collides with Harness behavior, such as `pi.system` entries being replayed as
-  system messages.
+- **Reserved `pi.` names:** task names, document kinds, entry kinds, and memo
+  names starting with `pi.` are reserved for pi core: the Harness's built-ins
+  and the pi app built on Durable (its plugins name theirs `pi.<plugin>.<name>`).
+  Others name theirs under a prefix of their own. This is a convention: nothing
+  enforces it, and reusing a built-in name collides with Harness behavior, such
+  as `pi.system` entries being replayed as system messages.
 - **Early resource disposal:** uninstalling or replacing an extension only stops
   new use. Freeing resources immediately can fail calls that are still running.
 - **Guards left out of a selection:** a conversation with an array selection
@@ -7259,11 +7333,18 @@ These are contracts, not invitations to add defensive machinery:
   environment again, with the conversation's current `cwd`, which may differ
   from the first attempt's.
 - **Moving default selections:** a conversation on the default selection changes
-  whenever the settings or the installed extensions change; each change appends
-  `pi.system` entries and misses the provider prompt cache.
+  whenever the settings or the installed extensions change; each change of a
+  section's text or a tool's declaration appends a `pi.system` entry (a change
+  of order alone appends nothing). The entry costs tokens. A section change
+  keeps the cached prefix on providers with mid-conversation system messages;
+  on the others pi-ai folds it into the leading system prompt, which can miss
+  the provider prompt cache. A tool change may rewrite the request's top-level
+  tool list, which can miss it even on a provider with mid-conversation system
+  messages.
 - **Unstable prompt text:** a section renderer whose output changes without a
-  real content change, for example by embedding the time, appends system deltas
-  and defeats provider prompt caching.
+  real content change, for example by embedding the time, appends a system delta
+  at every request: tokens every time, and on providers without mid-conversation
+  system messages a prompt cache miss every time.
 - **Non-cooperative code at close:** close joins every invocation. A task
   handler, tool, or hook that ignores its signal keeps `close()` pending and
   Storage open until it returns; cancelling the close wait does not end it.

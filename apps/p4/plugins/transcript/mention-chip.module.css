@@ -1,0 +1,43 @@
+/*
+ * A mention's chip: a sent chip that opens what it names is a button with no look of its own (the chip inside draws
+ * it); tooltips keep their line breaks. In the composer the field keeps a place for each chip (Elanor's chip content,
+ * at most 75% of the field) and gives an Elanor `Mention` right in it the whole place; ours sits in the composer's
+ * wrapper (`.inField`, its check mark), so the wrapper gives it the place: else its own 75% bound resolves against the
+ * place, which is as wide as the chip's label, and cuts it (`@pi` drawn as `@.`, a gap after it). A button is laid out as an inline block, as wide as its content: the chip's own
+ * bound in percent (Elanor's `Mention` takes at most 75% of its container) would cut it to 75% of itself, `@…`. So the
+ * button takes the bound, against the message, and the chip fills it. The generic chip's `@` is there for copying and
+ * screen readers, not to see. Elanor's tokens only.
+ */
+
+.open {
+	display: inline-block;
+	max-inline-size: 75%;
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	color: inherit;
+	cursor: pointer;
+	vertical-align: top;
+}
+
+.open > * {
+	max-inline-size: 100%;
+}
+
+.inField > * {
+	max-inline-size: 100%;
+}
+
+.tooltip {
+	white-space: pre-wrap;
+}
+
+.at {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}

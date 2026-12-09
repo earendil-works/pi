@@ -6,15 +6,16 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import type { UserMessage } from "@earendil-works/pi-ai";
 import { BACKGROUND_CONTEXT } from "@p2/app/v1";
-import { Chat } from "../../plugins/chat/contract.ts";
-import { Sessions } from "../../plugins/sessions/contract.ts";
+import { CHAT_PARTICIPANT, Chat } from "../../plugins/chat/contract.ts";
+import { SESSIONS_OWNER, Sessions } from "../../plugins/sessions/contract.ts";
 import { fileReferences } from "../../src/runtime/references.ts";
 import { Browser, browserTests } from "./browser.ts";
-import { type Fixture, holdIn, startFixture, until } from "./helpers.ts";
+import { type Fixture, holdWith, startFixture, until } from "./helpers.ts";
 
 const EDITOR = ".composer .draft-editor";
 /** The draft as the composer keeps it (it persists it for the tab). */
-const DRAFT = `JSON.parse(sessionStorage.getItem('p2-draft') ?? '{"text":""}').text`;
+// The tab's saved drafts by conversation; these tests type on one screen.
+const DRAFT = `(Object.values(JSON.parse(sessionStorage.getItem('p2-drafts') ?? '{}'))[0] ?? '')`;
 /** Pastes PNGs named `names` into the editor (a 1x1 image each). */
 const PASTE = `window.pastePng=(names)=>{const png=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='),c=>c.charCodeAt(0));const d=new DataTransfer();for(const name of names)d.items.add(new File([png],name,{type:'image/png'}));document.querySelector(${JSON.stringify(EDITOR)}).dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:d}))}`;
 
@@ -24,7 +25,7 @@ describe("draft editor", { skip: !browserTests }, () => {
 		fixture = await startFixture({ web: true });
 		id = (
 			await (
-				await holdIn(fixture.browser(), Sessions, {}, "owner")
+				await holdWith(fixture.browser(), Sessions, {}, ...SESSIONS_OWNER)
 			).create({ cwd: fixture.workspace, title: "Pills" }, BACKGROUND_CONTEXT)
 		).id;
 		browser = await Browser.start();
@@ -157,7 +158,7 @@ describe("draft editor", { skip: !browserTests }, () => {
 			),
 			["b.png", "a.png"],
 		);
-		const chat = await holdIn(fixture.browser(), Chat, { session: id, conversation: 1 }, "participant");
+		const chat = await holdWith(fixture.browser(), Chat, { session: id, conversation: 1 }, ...CHAT_PARTICIPANT);
 		const view = await until(chat.view, (value) => (value?.entries ?? []).some((entry) => entry.kind === "p2.input"));
 		const message = view?.entries.find((entry) => entry.kind === "p2.input")?.model?.[0] as UserMessage;
 		assert(Array.isArray(message.content));

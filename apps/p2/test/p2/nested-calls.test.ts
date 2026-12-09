@@ -118,7 +118,7 @@ test("a call interrupted by a restart is interrupted, live and settled; other er
 
 test(
 	"browser: a script's calls in its detail, interrupted ones failed, live then settled",
-	{ skip: !browserTests, timeout: 60_000 },
+	{ skip: !browserTests },
 	async () => {
 		const fixture = await startFixture({ web: true });
 		let browser: Browser | undefined;

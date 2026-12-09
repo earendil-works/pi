@@ -1,0 +1,421 @@
+// The base probe's page: the page's one slot filled with what the base's page pieces' browser tests drive, chosen by
+// the address's `?probe=`: `component` (a component token rendered as written, one with no implementation rendering
+// nothing), `sheets` (two components opening sheets with one id, in `SheetFrame`; a sheet's address replaced in place
+// while it is open; two replaces or pushes in a row; the owners unmounted), `host` (`useViewHost` under a provider),
+// `held` (two components holding one `Counter` through `useHeld`, unmounted and mounted again), `hosts` (one reader
+// moved from one Chord host to another: each render's host and value kept in `window.heldReads`), `refused` (two
+// readers of one hold the host refuses, its params outside the schema; hidden and one shown again), `viewport` (a
+// reader of `useNarrowViewport`, rendering again on a click, and unmounted), `links` (links the base's listener follows
+// or leaves to the browser: to an address of the page's own, under the link base, prevented by a handler, with a
+// target, a download, a fragment of this page, elsewhere, to a plugin's or the base's route, one its own handler
+// removes, an editable one, one targeting `_SELF`, and an Elanor menu's link item that closes on a click). Test code:
+// plain elements where Elanor's would add nothing to what is tested.
+
+import { Menu } from "@earendil-works/elanor-react";
+import {
+	BACKGROUND_CONTEXT,
+	constant,
+	createHost,
+	defineFacet,
+	type Host,
+	type P4Principal,
+	Server,
+	str,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import {
+	Components,
+	componentOf,
+	HostProvider,
+	navigate,
+	PageRoot,
+	plugin,
+	redirect,
+	SheetFrame,
+	useHeld,
+	useHeldOutcome,
+	useLinkHref,
+	useNarrowViewport,
+	usePopup,
+	useRefState,
+	useRoute,
+	useSheet,
+	useViewHost,
+	useWatch,
+	type ViewHost,
+	ViewHostProvider,
+} from "@earendil-works/p4/v1/web";
+import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
+import { Counter } from "./contract.ts";
+
+/** The probe's names on the page: its component tokens. */
+const baseProbeWeb = plugin("p4-test-base-probe");
+
+/** A token with an implementation (below). */
+const Placed = baseProbeWeb.component<{ readonly label: string }>("placed");
+
+/** A token no plugin implements. */
+const Unplaced = baseProbeWeb.component<{ readonly label: string }>("unplaced");
+
+export default defineFacet((_host, self) => {
+	self.contribute(PageRoot, BaseProbe);
+	self.contribute(Components, [componentOf(Placed, ({ label }) => <p data-placed>{label}</p>)]);
+});
+
+/** The probe the address names. */
+function BaseProbe() {
+	const route = useRoute();
+	const probe = new URLSearchParams(location.search).get("probe");
+	return (
+		<main data-base-probe={route.kind}>
+			{probe === "component" && <ComponentProbe />}
+			{probe === "sheets" && <SheetsProbe />}
+			{probe === "host" && <HostProbe />}
+			{probe === "held" && <HeldProbe />}
+			{probe === "hosts" && <HostsProbe />}
+			{probe === "refused" && <RefusedProbe />}
+			{probe === "viewport" && <ViewportProbe />}
+			{probe === "links" && <LinksProbe />}
+		</main>
+	);
+}
+
+/** Tokens rendered as written. */
+function ComponentProbe() {
+	return (
+		<div data-component-probe>
+			<Placed label="placed" />
+			<Unplaced label="unplaced" />
+		</div>
+	);
+}
+
+/**
+ * Two components opening sheets with one id; the second opens a second sheet over its first. Outside them: two
+ * replaces in a row, two pushes in a row, and the owners unmounted (`data-unmount`).
+ */
+function SheetsProbe() {
+	const [mounted, setMounted] = useState(true);
+	return (
+		<>
+			{mounted ? (
+				<>
+					<SheetOwner name="a" />
+					<SheetOwner name="b" />
+				</>
+			) : (
+				<p data-unmounted />
+			)}
+			<button
+				type="button"
+				data-replace-twice
+				onClick={() => {
+					redirect("/w/pi?probe=sheets&v=1");
+					redirect("/w/pi?probe=sheets&v=2");
+				}}
+			>
+				replace twice
+			</button>
+			<button
+				type="button"
+				data-push-twice
+				onClick={() => {
+					navigate("/first");
+					navigate("/w/pi?probe=sheets&newest=1");
+				}}
+			>
+				push twice
+			</button>
+			<button type="button" data-unmount onClick={() => setMounted(false)}>
+				unmount
+			</button>
+		</>
+	);
+}
+
+/** One component's sheets: "same", and "over" opened from inside it. */
+function SheetOwner({ name }: { readonly name: string }) {
+	const sheet = useSheet();
+	return (
+		<section data-owner={name}>
+			<button type="button" data-open onClick={() => sheet.open("same")}>
+				open
+			</button>
+			{sheet.isOpen("same") && (
+				<SheetFrame title={`sheet ${name}`} onClose={sheet.close}>
+					<div data-sheet={name}>
+						<button type="button" data-normalize onClick={() => redirect("/w/pi?probe=sheets&v=canonical")}>
+							normalize
+						</button>
+						<button type="button" data-open-over onClick={() => sheet.open("over")}>
+							over
+						</button>
+						<button type="button" data-finish onClick={() => navigate("/w/done")}>
+							finish
+						</button>
+					</div>
+				</SheetFrame>
+			)}
+			{sheet.isOpen("over") && (
+				<SheetFrame title={`over ${name}`} onClose={sheet.close}>
+					<div data-sheet-over={name} />
+				</SheetFrame>
+			)}
+		</section>
+	);
+}
+
+/** A provider that records what its parts ask. */
+function HostProbe() {
+	const [recorded, setRecorded] = useState("");
+	const recording: ViewHost = {
+		openTarget: (target, face) => setRecorded(`${target.workspace}:${face?.kind ?? "view"}`),
+	};
+	return (
+		<>
+			<ViewHostProvider value={recording}>
+				<OpenButton name="provided" />
+			</ViewHostProvider>
+			<p data-recorded>{recorded}</p>
+		</>
+	);
+}
+
+/**
+ * `useNarrowViewport`'s reader, mounted until `[data-viewport-unmount]` is clicked: its form (`data-viewport`) and a
+ * count it renders again for at each click on it, nothing to do with the viewport.
+ */
+function ViewportProbe() {
+	const [shown, setShown] = useState(true);
+	return (
+		<>
+			<button type="button" data-viewport-unmount onClick={() => setShown(false)}>
+				unmount
+			</button>
+			{shown ? <ViewportReader /> : null}
+		</>
+	);
+}
+
+/** Its form and a count of its renders by click. */
+function ViewportReader() {
+	const narrow = useNarrowViewport();
+	const [count, setCount] = useState(0);
+	return (
+		<button
+			type="button"
+			data-viewport={narrow ? "phone" : "wide"}
+			data-count={count}
+			onClick={() => setCount(count + 1)}
+		>
+			{count}
+		</button>
+	);
+}
+
+/** A button asking the nearest view host to open workspace `w2`'s Settings. */
+function OpenButton({ name }: { readonly name: string }) {
+	const host = useViewHost();
+	return (
+		<button
+			type="button"
+			data-open-target={name}
+			onClick={() => host.openTarget({ kind: "workspace", workspace: "w2" as WorkspaceId }, { kind: "settings" })}
+		>
+			{name}
+		</button>
+	);
+}
+
+/** Two components holding one `Counter`, shown or not. */
+function HeldProbe() {
+	const [shown, setShown] = useState(true);
+	return (
+		<>
+			<button type="button" data-held-toggle onClick={() => setShown(!shown)}>
+				toggle
+			</button>
+			{shown && <HeldCounter name="first" />}
+			{shown && <HeldCounter name="second" />}
+		</>
+	);
+}
+
+/** `Counter { id: "x" }` through `useHeld`: how many objects the server made. */
+function HeldCounter({ name }: { readonly name: string }) {
+	const ref = useHeld(Counter, { id: "x" });
+	const made = useWatch(ref?.made);
+	return <p data-held={name}>{made === undefined ? "" : String(made)}</p>;
+}
+
+/** A local object per host, its value the host's name. */
+const Who = baseProbeWeb.local("who", { version: 1, params: {}, members: { who: str() } });
+
+/** Two Chord hosts of the page's own, each serving `Who` as its name; one reader under the first, then the second. */
+function HostsProbe() {
+	const [hosts, setHosts] = useState<readonly Host<P4Principal>[] | undefined>(undefined);
+	const [at, setAt] = useState(0);
+	useEffect(() => {
+		const made = ["A", "B"].map((name) => {
+			const host = createHost<P4Principal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+			void host.load(
+				[{ name: "who", facet: defineFacet((served) => served.serve(Who, () => ({ who: constant(name) }))) }],
+				BACKGROUND_CONTEXT,
+			);
+			return host;
+		});
+		setHosts(made);
+		return () => {
+			for (const host of made) void host.close(BACKGROUND_CONTEXT);
+		};
+	}, []);
+	if (hosts === undefined) return null;
+	return (
+		<>
+			<button type="button" data-switch-host onClick={() => setAt(1)}>
+				B
+			</button>
+			<HostProvider host={hosts[at]!}>
+				<WhoReader host={at === 0 ? "A" : "B"} />
+			</HostProvider>
+		</>
+	);
+}
+
+/** `Who` through `useHeldOutcome` under the nearest host, each render's (host, value) kept. */
+function WhoReader({ host }: { readonly host: string }) {
+	const outcome = useHeldOutcome(Who, {});
+	const ref = outcome.kind === "held" ? outcome.ref : undefined;
+	const live = useRefState(ref)?.kind === "live";
+	const who = ref !== undefined && live ? ref.who.value : "";
+	const kept = globalThis as { heldReads?: [string, string][] };
+	kept.heldReads ??= [];
+	kept.heldReads.push([host, who]);
+	return <span data-who={who} />;
+}
+
+/** Two readers of one refused hold, then none, then one. */
+function RefusedProbe() {
+	const [readers, setReaders] = useState(2);
+	return (
+		<>
+			<button type="button" data-refused-toggle onClick={() => setReaders(0)}>
+				none
+			</button>
+			<button type="button" data-refused-one onClick={() => setReaders(1)}>
+				one
+			</button>
+			{readers >= 1 ? <RefusedReader /> : null}
+			{readers >= 2 ? <RefusedReader /> : null}
+		</>
+	);
+}
+
+/** `Counter` with params its schema refuses (`id` a number): the host refuses the hold. */
+function RefusedReader() {
+	const outcome = useHeldOutcome(Counter, { id: 1 } as never);
+	return outcome.kind === "refused" ? <p data-refused /> : null;
+}
+
+/**
+ * Links, each marked `data-link` by what it is, one per line, the menu first; the base's listener follows `plain`,
+ * `based`, `removed`, `self` and `menu` alone.
+ */
+function LinksProbe() {
+	const href = useLinkHref();
+	const [removed, setRemoved] = useState(false);
+	return (
+		<ul>
+			<li>
+				<LinkMenu href={href("/me?menu=1")} />
+			</li>
+			<li>
+				<a data-link="plain" href="/me?plain=1">
+					plain
+				</a>
+			</li>
+			<li>
+				<a data-link="based" href={href("/me?based=1")}>
+					under the link base
+				</a>
+			</li>
+			<li>
+				<a data-link="prevented" href="/me?prevented=1" onClick={(event) => event.preventDefault()}>
+					prevented
+				</a>
+			</li>
+			<li>
+				{removed ? null : (
+					// Gone from the document, synchronously, before the click reaches the document's listeners.
+					<a data-link="removed" href="/me?removed=1" onClick={() => flushSync(() => setRemoved(true))}>
+						removed by its own handler
+					</a>
+				)}
+			</li>
+			<li>
+				<a contentEditable data-link="editable" href="/me?editable=1" suppressContentEditableWarning>
+					editable
+				</a>
+			</li>
+			<li>
+				<a data-link="self" href="/me?self=1" target="_SELF">
+					its own target
+				</a>
+			</li>
+			<li>
+				<a data-link="blank" href="/me?blank=1" rel="noopener" target="_blank">
+					blank
+				</a>
+			</li>
+			<li>
+				<a data-link="top" href="/me?top=1" target="_top">
+					top
+				</a>
+			</li>
+			<li>
+				<a data-link="download" download href="/me?download=1">
+					download
+				</a>
+			</li>
+			<li>
+				<a data-link="hash" href="#here">
+					hash
+				</a>
+			</li>
+			<li>
+				<a data-link="other" href="https://other.example/me">
+					elsewhere
+				</a>
+			</li>
+			<li>
+				<a data-link="plugin" href="/x/pi.notes/export">
+					a plugin's route
+				</a>
+			</li>
+			<li>
+				<a data-link="base-route" href="/_p4/probe">
+					the base's route
+				</a>
+			</li>
+		</ul>
+	);
+}
+
+/** An Elanor menu whose one item is a link at `href`, closing the menu on a click. */
+function LinkMenu({ href }: { readonly href: string }) {
+	return (
+		<Menu.Root {...usePopup()}>
+			<Menu.Trigger data-link-menu="">menu</Menu.Trigger>
+			<Menu.Portal>
+				<Menu.Positioner>
+					<Menu.Popup data-link-menu-popup="">
+						<Menu.LinkItem closeOnClick data-link="menu" href={href}>
+							in a menu
+						</Menu.LinkItem>
+					</Menu.Popup>
+				</Menu.Positioner>
+			</Menu.Portal>
+		</Menu.Root>
+	);
+}

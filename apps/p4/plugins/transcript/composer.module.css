@@ -1,0 +1,87 @@
+/*
+ * The composer's rules over Elanor's field (its fill, frame and buttons stay Elanor's), ported from p3's transcript
+ * plugin: its place in the transcript's column, the hang (`--transcript-composer-hang`, contract.web.ts), the chips,
+ * the suggestions, a phone's More for the composer's buttons. The notices above the field are Elanor's `Notice`.
+ * Elanor's tokens only.
+ */
+
+/*
+ * A container for the quote chip's lead (below). Elanor's panel is one already; ours keeps the rule from depending on
+ * that. Unnamed, as CSS modules would rename a container name.
+ */
+.panel {
+	--composer-hang: calc(var(--transcript-composer-hang, 0) * var(--composer-text-inset));
+
+	container-type: inline-size;
+	inline-size: 100%;
+	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
+	margin-inline: auto;
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-large);
+	box-sizing: border-box;
+}
+
+.controls {
+	justify-content: flex-end;
+}
+
+/*
+ * A quote chip's lead: "Quote:" in a narrow composer (`.panel`), where "Quoted response:" would take half the chip. The
+ * long lead stays in the accessibility tree, hidden only visually.
+ */
+.quoteLeadShort {
+	display: none;
+}
+
+@container (inline-size < 30rem) {
+	.quoteLead {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	.quoteLeadShort {
+		display: inline;
+	}
+}
+
+/* Elanor's item lays out its icon and name; only the icon's size and the hint's look are set here. */
+.suggestion svg {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+.suggestionLabel {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.suggestionHint {
+	flex: none;
+	margin-inline-start: auto;
+	padding-inline-start: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-secondary);
+}
+
+/* A phone's More: the composer's buttons that don't fit, one per 48 px row. */
+.more {
+	display: flex;
+	flex-direction: column;
+	padding: var(--semantic-dimension-space-padding-small);
+}
+
+.moreRow {
+	display: flex;
+	align-items: center;
+	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+/* One button of a slot: no box of its own, only where a press is kept from taking the focus. */
+.entry {
+	display: contents;
+}

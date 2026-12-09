@@ -55,7 +55,7 @@ for (const { plugin, error } of loaded.failed) {
 
 // 4. The web kind provides `/v3/web`: the panel plugin's web facet builds, and a page (here a host in this process,
 //    given the web's modules) evaluates and loads it.
-const built = await plugins.build(["@acme/panel"], context);
+const built = await plugins.build(["panel"], context);
 console.log("3. the panel plugin:", built.facets.map((facet) => `${facet.facet} ${facet.kind}`).join(", "));
 const web = built.facets.find((facet) => facet.facet === "web" && facet.kind === "script");
 if (web?.kind === "script") {
@@ -64,11 +64,11 @@ if (web?.kind === "script") {
 		h.serve(v3web.Panels, { compose: (table) => table.map(({ value }) => value.title) }),
 	);
 	const page = createHost({ onError: () => {} });
-	const facet = evaluateFacet(web, { hostPackages: webModules, plugin: built.plugins["@acme/panel"]! });
+	const facet = evaluateFacet(web, { hostPackages: webModules, plugin: built.plugins["panel"]! });
 	await page.load(
 		[
 			{ name: "@acme/page", facet: panels },
-			{ name: "@acme/panel", facet },
+			{ name: "panel", facet },
 		],
 		context,
 	);

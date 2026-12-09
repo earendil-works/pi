@@ -6,9 +6,9 @@ import type { ConversationId, Harness as DurableHarness } from "@earendil-works/
 import { bool, int, map, nul, num, obj, opt, type Static, str, union } from "@earendil-works/pi-schema";
 import {
 	authorSender,
+	defineDocument,
 	defineJob,
-	defineState,
-	defineTypedState,
+	defineTypedDocument,
 	deriveTyped,
 	type FacetHost,
 	type JobCtx,
@@ -78,7 +78,7 @@ const OutputSchema = obj({
 type Output = Static<typeof OutputSchema>;
 
 /** A command's live output: the run's state document. */
-const OutputDoc = defineTypedState("p2.shell-commands.output", {
+const OutputDoc = defineTypedDocument("p2.shell-commands.output", {
 	schema: OutputSchema,
 	version: 1,
 	initial: () => ({ output: "", truncated: false, running: true, cancelled: false }),
@@ -95,7 +95,7 @@ const ShellJob = defineJob("p2.shell-commands.run", {
 type RunCtx = JobCtx<P2Principal, Output>;
 
 /** Request keys (`author:requestId`) of recent starts and the command each started, oldest first. */
-const Admitted = defineState("p2.shell-commands.admitted", {
+const Admitted = defineDocument("p2.shell-commands.admitted", {
 	schema: obj({ starts: map(str()) }),
 	version: 1,
 	initial: () => ({ starts: {} }),
@@ -108,7 +108,7 @@ export function serveShellCommands(host: FacetHost): void {
 	host.serve(ShellCommands, (_params, self) => {
 		const harness = harnessOf(self);
 		const worker = workerOf(self);
-		const admitted = self.state(Admitted);
+		const admitted = self.document(Admitted);
 		const job = self.job(ShellJob, {
 			run: async (command, ctx) => {
 				try {

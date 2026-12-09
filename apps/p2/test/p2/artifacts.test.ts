@@ -7,14 +7,14 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import type { ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
 import type { ConversationView } from "@earendil-works/pi-durable";
-import { BACKGROUND_CONTEXT, Session } from "@p2/app/v1";
+import { BACKGROUND_CONTEXT, type RefWith, Session } from "@p2/app/v1";
 import { ArtifactPage, Artifacts } from "../../plugins/artifacts/contract.ts";
-import { Chat } from "../../plugins/chat/contract.ts";
-import { Sessions } from "../../plugins/sessions/contract.ts";
+import { CHAT_PARTICIPANT, Chat, type ChatParticipant } from "../../plugins/chat/contract.ts";
+import { SESSIONS_OWNER, Sessions, type SessionsOwner } from "../../plugins/sessions/contract.ts";
 import { Sharing } from "../../plugins/sharing/contract.ts";
-import { Views } from "../../plugins/views/contract.ts";
-import type { Host, RefIn } from "../../src/runtime/chord.ts";
-import { type Fixture, holdIn, http, startFixture, until } from "./helpers.ts";
+import { VIEWS_EDITING, Views } from "../../plugins/views/contract.ts";
+import type { Host } from "../../src/runtime/chord.ts";
+import { type Fixture, holdWith, http, startFixture, until } from "./helpers.ts";
 
 const PAGE = "<!doctype html><html><head><title>Glyph</title></head><body><p id=p>glyph one</p></body></html>";
 
@@ -39,10 +39,10 @@ const output = (message: ToolResultMessage | undefined): string =>
 describe("artifacts (fake provider)", () => {
 	let fixture: Fixture;
 	let owner: Host;
-	let sessions: RefIn<typeof Sessions, "owner">;
+	let sessions: SessionsOwner;
 	let session: string;
-	let chat: RefIn<typeof Chat, "participant">;
-	let artifacts: RefIn<typeof Artifacts, "editor">;
+	let chat: ChatParticipant;
+	let artifacts: RefWith<typeof Artifacts, "artifacts" | "remove">;
 	let sent = 0;
 
 	/** Has the agent run `code` in code mode; its result. */
@@ -67,10 +67,10 @@ describe("artifacts (fake provider)", () => {
 	before(async () => {
 		fixture = await startFixture({ allowedHosts: ["share.test"] });
 		owner = fixture.browser();
-		sessions = await holdIn(owner, Sessions, {}, "owner");
+		sessions = await holdWith(owner, Sessions, {}, ...SESSIONS_OWNER);
 		session = (await sessions.create({ cwd: fixture.workspace }, BACKGROUND_CONTEXT)).id;
-		chat = await holdIn(owner, Chat, { session, conversation: 1 }, "participant");
-		artifacts = await holdIn(owner, Artifacts, { session }, "editor");
+		chat = await holdWith(owner, Chat, { session, conversation: 1 }, ...CHAT_PARTICIPANT);
+		artifacts = await holdWith(owner, Artifacts, { session }, "artifacts", "remove");
 	});
 	after(async () => {
 		await fixture?.close();
@@ -79,52 +79,52 @@ describe("artifacts (fake provider)", () => {
 	it("writes, versions, edits, reads and lists artifacts", async () => {
 		assert.deepEqual(
 			await run(
-				`return await tools.artifact_write({ kind: "html", title: "Glyph editor", content: ${JSON.stringify(PAGE)} });`,
+				`return await tools.artifact__write({ kind: "html", title: "Glyph editor", content: ${JSON.stringify(PAGE)} });`,
 			),
 			{ id: "glyph-editor", version: 1 },
 		);
 		// A taken ID made from a title is numbered; giving an ID writes its next version.
 		assert.deepEqual(
-			await run('return await tools.artifact_write({ kind: "md", title: "Glyph editor", content: "# Notes" });'),
+			await run('return await tools.artifact__write({ kind: "md", title: "Glyph editor", content: "# Notes" });'),
 			{ id: "glyph-editor-2", version: 1 },
 		);
 		assert.deepEqual(
 			await run(
-				'return await tools.artifact_write({ id: "glyph-editor-2", kind: "md", title: "Notes", content: "# Notes\\n\\nletter a" });',
+				'return await tools.artifact__write({ id: "glyph-editor-2", kind: "md", title: "Notes", content: "# Notes\\n\\nletter a" });',
 			),
 			{ id: "glyph-editor-2", version: 2 },
 		);
 		assert.match(
 			text(
 				await script(
-					'await tools.artifact_write({ id: "glyph-editor-2", kind: "html", title: "x", content: "" });',
+					'await tools.artifact__write({ id: "glyph-editor-2", kind: "html", title: "x", content: "" });',
 				),
 			),
 			/is md, not html/,
 		);
 		assert.deepEqual(
 			await run(
-				'return await tools.artifact_edit({ id: "glyph-editor", edits: [{ old: "glyph one", new: "glyph two" }] });',
+				'return await tools.artifact__edit({ id: "glyph-editor", edits: [{ old: "glyph one", new: "glyph two" }] });',
 			),
 			{ version: 2 },
 		);
 		assert.match(
 			text(
-				await script('await tools.artifact_edit({ id: "glyph-editor", edits: [{ old: "nowhere", new: "x" }] });'),
+				await script('await tools.artifact__edit({ id: "glyph-editor", edits: [{ old: "nowhere", new: "x" }] });'),
 			),
 			/old text not found/,
 		);
-		const first = (await run('return await tools.artifact_read({ id: "glyph-editor", version: 1 });')) as {
+		const first = (await run('return await tools.artifact__read({ id: "glyph-editor", version: 1 });')) as {
 			content: string;
 		};
 		assert.equal(first.content, PAGE);
-		const newest = (await run('return await tools.artifact_read({ id: "glyph-editor" });')) as {
+		const newest = (await run('return await tools.artifact__read({ id: "glyph-editor" });')) as {
 			version: number;
 			content: string;
 		};
 		assert.equal(newest.version, 2);
 		assert.match(newest.content, /glyph two/);
-		const listed = (await run('return await tools.artifact_list({ kind: "md" });')) as {
+		const listed = (await run('return await tools.artifact__list({ kind: "md" });')) as {
 			artifacts: { id: string; version: number }[];
 		};
 		assert.deepEqual(
@@ -142,21 +142,21 @@ describe("artifacts (fake provider)", () => {
 	});
 
 	it("shows an artifact in the transcript and opens it as a view", async () => {
-		assert.deepEqual(await run('return await tools.artifact_show({ id: "glyph-editor" });'), {
+		assert.deepEqual(await run('return await tools.artifact__show({ id: "glyph-editor" });'), {
 			id: "glyph-editor",
 			kind: "html",
 		});
-		assert.deepEqual(await run('return await tools.artifact_open({ id: "glyph-editor" });'), {
+		assert.deepEqual(await run('return await tools.artifact__open({ id: "glyph-editor" });'), {
 			view: "glyph-editor",
 		});
-		const views = await holdIn(owner, Views, { session }, "editor");
+		const views = await holdWith(owner, Views, { session }, ...VIEWS_EDITING);
 		const [view] = await until(views.views, (value) => value.length === 1);
 		assert.deepEqual([view?.kind, view?.item, view?.title], ["html", "glyph-editor", "Glyph editor"]);
 		// Opening it again shows the same view.
-		assert.deepEqual(await run('return await tools.artifact_open({ id: "glyph-editor" });'), {
+		assert.deepEqual(await run('return await tools.artifact__open({ id: "glyph-editor" });'), {
 			view: "glyph-editor",
 		});
-		assert.match(text(await script('await tools.artifact_show({ id: "missing" });')), /No artifact "missing"/);
+		assert.match(text(await script('await tools.artifact__show({ id: "missing" });')), /No artifact "missing"/);
 		views.release();
 	});
 
@@ -183,20 +183,20 @@ describe("artifacts (fake provider)", () => {
 	});
 
 	it("keeps a page's state, whole, for the page and the agent", async () => {
-		const page = await holdIn(owner, ArtifactPage, { session, id: "glyph-editor" }, "editor");
+		const page = await holdWith(owner, ArtifactPage, { session, id: "glyph-editor" }, "setState");
 		assert.equal(await until(page.value, (value) => value !== undefined), null);
 		// Larger than any text cut: the agent gets it whole, as an object.
 		const points = Array.from({ length: 3000 }, (_, index) => [index, index * 2]);
 		await page.setState({ state: { glyph: "a", points } }, BACKGROUND_CONTEXT);
 		const read = (await run(
-			'const { state } = await tools.artifact_html_state({ id: "glyph-editor" }); return { glyph: state.glyph, points: state.points.length, last: state.points.at(-1) };',
+			'const { state } = await tools.artifact__html_state({ id: "glyph-editor" }); return { glyph: state.glyph, points: state.points.length, last: state.points.at(-1) };',
 		)) as { glyph: string; points: number; last: number[] };
 		assert.deepEqual(read, { glyph: "a", points: 3000, last: [2999, 5998] });
-		await run('return await tools.artifact_html_set_state({ id: "glyph-editor", state: { glyph: "b" } });');
+		await run('return await tools.artifact__html_set_state({ id: "glyph-editor", state: { glyph: "b" } });');
 		await until(page.value, (value) => JSON.stringify(value) === '{"glyph":"b"}');
 		await assert.rejects(page.setState({ state: "x".repeat(300 * 1024) }, BACKGROUND_CONTEXT), /at most/);
 		assert.match(
-			text(await script('await tools.artifact_html_state({ id: "glyph-editor-2" });')),
+			text(await script('await tools.artifact__html_state({ id: "glyph-editor-2" });')),
 			/only html pages have a state/,
 		);
 		page.release();
@@ -204,11 +204,11 @@ describe("artifacts (fake provider)", () => {
 
 	it("runs the agent's code in an open page and sends its new errors with the next message, once", async () => {
 		assert.match(
-			text(await script('await tools.artifact_html_eval({ id: "glyph-editor", code: "return 1" });')),
+			text(await script('await tools.artifact__html_eval({ id: "glyph-editor", code: "return 1" });')),
 			/open/i,
 			"no page is open",
 		);
-		const page = await holdIn(owner, ArtifactPage, { session, id: "glyph-editor" }, "editor");
+		const page = await holdWith(owner, ArtifactPage, { session, id: "glyph-editor" }, "setState");
 		const subscription = await page.request.on(({ value }) => {
 			void page.answer(
 				{ request: value.request, result: { ok: true, value: { ran: value.code } } },
@@ -216,7 +216,7 @@ describe("artifacts (fake provider)", () => {
 			);
 		}, BACKGROUND_CONTEXT);
 		assert.deepEqual(
-			await run('return await tools.artifact_html_eval({ id: "glyph-editor", code: "return document.title" });'),
+			await run('return await tools.artifact__html_eval({ id: "glyph-editor", code: "return document.title" });'),
 			{ value: { ran: "return document.title" } },
 		);
 		await page.report(
@@ -239,14 +239,14 @@ describe("artifacts (fake provider)", () => {
 		const next = await until(chat.view, (value) => Boolean(carried(value, "and now")) && idle(value));
 		const again = (carried(next, "and now")?.model?.[0] as UserMessage).content;
 		assert.doesNotMatch(JSON.stringify(again), /artifact-errors/);
-		const errors = (await run('return await tools.artifact_html_errors({ id: "glyph-editor" });')) as {
+		const errors = (await run('return await tools.artifact__html_errors({ id: "glyph-editor" });')) as {
 			errors: { text: string }[];
 		};
 		assert.deepEqual(
 			errors.errors.map((each) => each.text),
 			["TypeError: x is undefined"],
 		);
-		const logs = (await run('return await tools.artifact_html_logs({ id: "glyph-editor" });')) as {
+		const logs = (await run('return await tools.artifact__html_logs({ id: "glyph-editor" });')) as {
 			logs: { level: string; text: string }[];
 		};
 		assert.ok(logs.logs.some((each) => each.text === "drawn"));
@@ -266,10 +266,10 @@ describe("artifacts (fake provider)", () => {
 		});
 		const cookie = String(joined.headers["set-cookie"]).split(";")[0]!;
 		const guest = fixture.client({ ...headers, Cookie: cookie }).host;
-		const list = await holdIn(guest, Artifacts, { session }, "reader");
+		const list = await holdWith(guest, Artifacts, { session }, "artifacts");
 		await until(list.artifacts, (value) => value?.length === 2);
 		assert.match((await list.read({ id: "glyph-editor" }, BACKGROUND_CONTEXT)).content, /glyph two/);
-		await holdIn(guest, ArtifactPage, { session, id: "glyph-editor" }, "viewer");
+		await holdWith(guest, ArtifactPage, { session, id: "glyph-editor" });
 		const frame = `/artifact-frame?${new URLSearchParams({ session, id: "glyph-editor", version: "2" })}`;
 		assert.equal(
 			(await http(fixture.server.port, frame, { headers: { Host: "share.test", Cookie: cookie } })).status,
@@ -280,11 +280,11 @@ describe("artifacts (fake provider)", () => {
 
 	it("deletes an artifact with its versions and state", async () => {
 		await run(
-			`return await tools.artifact_write({ id: "scratch", kind: "html", title: "Scratch", content: "<p>x</p>" });`,
+			`return await tools.artifact__write({ id: "scratch", kind: "html", title: "Scratch", content: "<p>x</p>" });`,
 		);
-		await run('return await tools.artifact_html_set_state({ id: "scratch", state: { n: 1 } });');
-		assert.deepEqual(await run('return await tools.artifact_delete({ id: "scratch" });'), { deleted: "scratch" });
-		assert.match(text(await script('await tools.artifact_read({ id: "scratch" });')), /No artifact "scratch"/);
+		await run('return await tools.artifact__html_set_state({ id: "scratch", state: { n: 1 } });');
+		assert.deepEqual(await run('return await tools.artifact__delete({ id: "scratch" });'), { deleted: "scratch" });
+		assert.match(text(await script('await tools.artifact__read({ id: "scratch" });')), /No artifact "scratch"/);
 		const frame = `/artifact-frame?${new URLSearchParams({ session, id: "scratch", version: "1" })}`;
 		assert.equal((await fixture.http(frame)).status, 404);
 	});

@@ -1,0 +1,12 @@
+/* The title row of a page no app draws (target-title.tsx): the one title row (`TitleRow`) with room under it before
+ * the page; the kind's icon in the icon column. Elanor's tokens only. */
+
+.row {
+	padding-block-end: var(--semantic-dimension-space-padding-medium);
+}
+
+.icon {
+	display: flex;
+	flex: none;
+	color: var(--semantic-color-icon-secondary);
+}

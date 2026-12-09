@@ -25,6 +25,18 @@ describe("defineColumns", () => {
 		expect([Columns.refs.app.column, Columns.refs.app.set]).toEqual(["app", "sessions.columns"]);
 	});
 
+	it("takes a bool() column in an index, not in its key (ERNDL-1317)", () => {
+		const Flags = defineColumns("sessions.flags", {
+			columns: { id: str(), private: bool() },
+			key: ["id"],
+			indexes: { ofPrivate: ["private"] },
+		});
+		expect([...Flags.indexes]).toEqual([["ofPrivate", ["private"]]]);
+		expect(() => defineColumns("x", { columns: { id: bool() }, key: ["id"] as never })).toThrow(
+			'column "id" is not a non-opt str() or int() column',
+		);
+	});
+
 	it("refuses a json column, a key or an index of a column it has not, and a bad name", () => {
 		const meta = json(obj({}), { version: 1 });
 		expect(() => defineColumns("x", { columns: { id: str(), meta } as never, key: ["id"] as never })).toThrow(

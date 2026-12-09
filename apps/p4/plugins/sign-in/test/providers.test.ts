@@ -1,0 +1,64 @@
+// The providers (`providers.ts`): a provider's routes answer under `/_p4/sign-in/<name>/`, public; a name
+// no provider contributes gets 404, also once its plugin is gone, whose sign-ins still revoke; a second provider of one
+// name is reported and the first by plugin name kept.
+
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, defineFacet, type P4Principal, type PluginFacet } from "@earendil-works/p4/v1";
+import { SignInFlow, SignInProviders } from "../contract.server.ts";
+import { request, type SignInWorld, signInWorld } from "./support.ts";
+
+let w: SignInWorld | undefined;
+
+afterEach(async () => {
+	await w?.close(context);
+	w = undefined;
+});
+
+/** A provider plugin `plugin` named `name`: its page answers who it is, its post completes a sign-in. */
+const provider = (plugin: string, name = "idp"): PluginFacet<P4Principal> => ({
+	name: plugin,
+	facet: defineFacet((_host, self) =>
+		self.contribute(SignInProviders, {
+			name,
+			title: { namespace: "test", key: "idp", params: [] },
+			routes: {
+				"GET /": async () => ({ kind: "json", value: plugin }),
+				"POST /token": async (_request, ctx) => {
+					const done = await (await ctx.get(SignInFlow, {})).complete(
+						{ provider: name, subject: "ada", name: "Ada", makes: "person", label: "x", kind: "browser" },
+						ctx,
+					);
+					return { kind: "json", value: done.kind === "signed-in" ? done.issued.token : null };
+				},
+			},
+		}),
+	),
+});
+
+describe("a provider's routes", () => {
+	it("answer under its prefix, public; an unknown name and a removed provider's get 404, its sign-ins still revoke", async () => {
+		w = await signInWorld(context, [provider("test-idp")]);
+		const page = await w.fetch(request("/_p4/sign-in/idp/"));
+		assert.deepEqual([page.status, await page.json()], [200, "test-idp"]);
+		const token = (await (await w.fetch(request("/_p4/sign-in/idp/token", { method: "POST" }))).json()) as string;
+		assert.equal((await w.fetch(request("/_p4/signed-in", { token }))).status, 200);
+		assert.equal((await w.fetch(request("/_p4/sign-in/nobody/"))).status, 404);
+		await w.reload(
+			"test-idp",
+			context,
+			defineFacet(() => {}),
+		);
+		assert.equal((await w.fetch(request("/_p4/sign-in/idp/"))).status, 404);
+		assert.equal((await w.fetch(request("/_p4/signed-in", { token }))).status, 200, "its sign-in stays");
+		await (await w.host.get(SignInFlow, {}, context)).revokeIdentity({ provider: "idp", subject: "ada" }, context);
+		assert.equal((await w.fetch(request("/_p4/signed-in", { token }))).status, 401);
+	});
+
+	it("of a second provider of one name are not served: reported, the first by plugin name kept", async () => {
+		w = await signInWorld(context, [provider("test-b"), provider("test-a")]);
+		const page = await w.fetch(request("/_p4/sign-in/idp/"));
+		assert.equal(await page.json(), "test-a");
+		assert.ok(JSON.stringify(w.errors).includes('\\"idp\\" is contributed twice'), JSON.stringify(w.errors));
+	});
+});

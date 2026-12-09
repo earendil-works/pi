@@ -68,7 +68,7 @@ export type PutRowOf<C extends Columns> = { [K in Exclude<RequiredNames<C>, Defa
 	[K in Exclude<keyof C, Exclude<RequiredNames<C>, DefaultedNames<C>>>]?: ValueOf<C[K]>;
 };
 
-/** The columns a key, an index or an `orderBy` may use: non-`opt` `str`, `int` or `host(...)`. */
+/** The columns a key or an `orderBy` may use: non-`opt` `str`, `int` or `host(...)`. */
 export type OrderColumn<C extends Columns> = {
 	[K in keyof C]: C[K] extends Optional
 		? never
@@ -77,6 +77,11 @@ export type OrderColumn<C extends Columns> = {
 			: never;
 }[keyof C] &
 	string;
+
+/** The columns an index may use (ERNDL-1317): those of `OrderColumn`, and non-`opt` `bool` ones. */
+export type IndexColumn<C extends Columns> =
+	| OrderColumn<C>
+	| ({ [K in keyof C]: C[K] extends Optional ? never : C[K] extends BooleanSchema ? K : never }[keyof C] & string);
 
 /**
  * A column of the store: its name, type, nullability and default; a `json(...)` one with its definition; a `host(...)`

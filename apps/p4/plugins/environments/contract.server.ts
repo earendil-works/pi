@@ -1,0 +1,250 @@
+// The machine rule (target §14), for server code of any plugin through `/v1/server`: the one place that says who may
+// use a machine. A person needs Use on it, an agent Work, the server (trusted code) always may. The caller's answer on
+// the machine comes from the things layer (`givesTo`, `Things.answerOf`), which lists every tick the given ones give
+// (things-decisions 193), so a person let in only by a kind's own tick (an SSH host's Edit) sees the machine but may
+// not use it (`machineAnswer` reads that answer as the rule does: none for a thing that is no machine). A session's
+// start location and `requires`, a move, the machine picker (`Machines`) and later Files and Terminals ask it. And a
+// machine's connection on the server (target §7, §19): each machine kind's server facet contributes its connector to
+// `MachineHosts` (keyed by kind, `hosts.ts`); the keeper (`keeper.ts`) keeps one connection per machine, made through
+// its kind's connector, shared by every caller and closed only by the keeper: on `machineGone` (every machine kind's
+// `deleted` calls it), on `reconnectMachine` (a kind's data changed: an SSH host's new address), when its kind's
+// connector changes, and at the keeper's end. Server code reaches a machine's host through the keeper's registry
+// (`MachineConnections`, `reachMachine`), and a machine kind's `status` is the keeper's (`machineStatus`); a machine's
+// home folder (`MachineHost.home`) through it too, or through `machineHome` from code that has only a `ctx`. A
+// connection never enters the machine interface: a remote reference carries data, not handles.
+
+import {
+	type Caller,
+	type Context,
+	type Ctx,
+	FolderPath,
+	forbidden,
+	idOf,
+	type KindName,
+	type MessageData,
+	method,
+	nul,
+	obj,
+	type P4Principal,
+	type Reference,
+	type Self,
+	type Static,
+	str,
+	type ThingId,
+	union,
+	type Watchable,
+	WorkspaceId,
+} from "@earendil-works/p4/v1";
+import type { ExecutionEnv } from "@earendil-works/p4/v1/server";
+import type { Things } from "../things/contract.server.ts";
+import { callerKeyOf } from "../things/contract.ts";
+import { type MachineId, type MachineStatus, MachineV1 } from "./contract.ts";
+import { messages } from "./messages.ts";
+import { environmentsPlugin } from "./plugin.ts";
+
+/** A caller's answer on a machine in a workspace, as the things layer gives it: absent when it gets nothing there. */
+export type MachineAnswer = { readonly ticks: readonly string[] } | undefined;
+
+/**
+ * `caller`'s answer on `machine` in `workspace` as the machine rule reads it (`Things.answerOf`): none when it gets
+ * nothing there or the thing is no machine.
+ */
+export async function machineAnswer(
+	things: Reference<typeof Things>,
+	workspace: WorkspaceId,
+	machine: ThingId,
+	caller: Caller,
+	context: Context,
+): Promise<MachineAnswer> {
+	const answer = await things.answerOf({ workspace, thing: machine, callerKey: callerKeyOf(caller) }, context);
+	return answer !== null && answer.implements === MachineV1.name ? answer : undefined;
+}
+
+/**
+ * The tick the machine rule asks of `caller`: Use of a person, Work of an agent; none of the server (it always may).
+ */
+export function machineTick(caller: Caller): "use" | "work" | undefined {
+	switch (caller.kind) {
+		case "person":
+			return "use";
+		case "agent":
+			return "work";
+		case "server":
+			return undefined;
+	}
+}
+
+/** Whether `caller` may use a machine, given its answer on it in a workspace: the server always; else `machineTick`. */
+export function machineAvailable(caller: Caller, answer: MachineAnswer): boolean {
+	const tick = machineTick(caller);
+	return tick === undefined || answer?.ticks.includes(tick) === true;
+}
+
+/** Why the machine rule refuses a caller: the text for logs and agents, the message the person or agent reads. */
+export type MachineDenial = { readonly text: string; readonly message: MessageData };
+
+/**
+ * Why the machine rule refuses `caller` machine `machine`, given its answer there: none when `machineAvailable`; else
+ * not available here (no answer), no Use (a person let in otherwise), no Work (an agent let in otherwise). What
+ * `checkMachine` throws, and what an admission over the rule denies with (Files).
+ */
+export function machineDenial(machine: ThingId, caller: Caller, answer: MachineAnswer): MachineDenial | undefined {
+	if (machineAvailable(caller, answer)) return undefined;
+	const key = answer === undefined ? "notHere" : caller.kind === "agent" ? "noWork" : "noUse";
+	return {
+		text: `environments: machine ${machine} is not available to the caller here (${key})`,
+		message: messages.message(key),
+	};
+}
+
+/** Refuses `caller` machine `machine` unless `machineAvailable`, with `machineDenial`'s words. */
+export function checkMachine(machine: ThingId, caller: Caller, answer: MachineAnswer): void {
+	const denial = machineDenial(machine, caller, answer);
+	if (denial !== undefined) throw forbidden(denial.text, { message: denial.message });
+}
+
+/**
+ * A machine's host: its files and commands, and the folders it never shows (Pi's own data). Valid until the keeper
+ * drops its connection (a closed pi-env connection never works again): reach the machine again for each use, never
+ * keep a host.
+ */
+export type MachineHost = {
+	readonly env: ExecutionEnv;
+	/**
+	 * The folder `~` names on the machine, a full path: the home of the account its connection runs as, as its kind's
+	 * connector knows it (This device's: the server option `home`). A new session works there unless it names another.
+	 */
+	readonly home: FolderPath;
+	/** Full paths, resolved: a path at or below one of them is the machine's own, never another plugin's to use. */
+	readonly hidden: readonly string[];
+	/** The machine's operating system, as its commands and paths need it: its kind's connector knows it. */
+	readonly platform: MachinePlatform;
+};
+
+/** A machine's operating system family: POSIX (macOS, Linux, Android: `/bin/sh`, `/` paths) or Windows. */
+export type MachinePlatform = "posix" | "windows";
+
+/** A machine's open connection as its kind's connector made it: the host callers use, and its end. */
+export type MachineConnection = {
+	readonly host: MachineHost;
+	/** Ends the connection (its daemon, its `ssh` process); called once, by the keeper only. */
+	close(): void;
+};
+
+/** A machine kind's connector: its kind, and how to connect one machine thing of it. */
+export type MachineConnector = {
+	readonly kind: KindName;
+	/**
+	 * Connects machine `machine`, ready to use (a pi-env connection has answered `hello`); rejects when it can't be
+	 * reached now. The keeper calls it, under a context no caller cancels.
+	 */
+	connect(machine: MachineId, context: Context): Promise<MachineConnection>;
+};
+
+/** The machine kinds' connectors, by kind: each machine kind's server facet contributes its own. */
+export const MachineHosts = environmentsPlugin.registry<MachineConnector, ReadonlyMap<KindName, MachineConnector>>(
+	"hosts",
+	// 2: a connector's host has `home`.
+	{ version: 2 },
+);
+
+/** The keeper's side for server code: a machine's kept host, and its status as the keeper last saw it. */
+export type MachineKeep = {
+	/**
+	 * Machine `machine`'s host, kept for every caller (connected at the first reach, through the connector of `kind`):
+	 * none when `kind` has no connector. Rejects when the connect fails, or when the connection was dropped while this
+	 * call waited (`machineGone`, `reconnectMachine`, its kind's connector changed); a caller's abort ends only its wait.
+	 * The host is valid until its connection is dropped: reach again for each use, never keep it.
+	 */
+	reach(machine: MachineId, kind: KindName, context: Context): Promise<MachineHost | undefined>;
+	/** Machine `machine`'s status: `unavailable` after a failed connect until one succeeds, else `ready`. */
+	status(machine: MachineId): Static<typeof MachineStatus>;
+};
+
+/** The keeper's one contribution (`keeper.ts`): a new value at each change of a machine's status. */
+export const MachineConnections = environmentsPlugin.registry<MachineKeep, MachineKeep>("connections", {
+	// 2: a reached host has `home`.
+	version: 2,
+});
+
+/**
+ * The host of machine `machine` as the server reaches it in `workspace`, through the keeper (`keep`, the value of
+ * `MachineConnections`): none when it isn't there, is no machine, or its kind has no connector; a failed connect
+ * rejects. The kind comes from the server's answer there, never from a caller.
+ */
+export async function reachMachine(
+	things: Reference<typeof Things>,
+	keep: MachineKeep,
+	workspace: WorkspaceId,
+	machine: ThingId,
+	context: Context,
+): Promise<MachineHost | undefined> {
+	const answer = await things.answerOf(
+		{ workspace, thing: machine, callerKey: callerKeyOf({ kind: "server" }) },
+		context,
+	);
+	if (answer === null) return undefined;
+	const id = idOf(MachineV1, { thing: machine, kind: answer.kind, implements: answer.implements });
+	return id === undefined ? undefined : keep.reach(id, answer.kind, context);
+}
+
+/**
+ * Machine `machine`'s status as the keeper last saw it, live: what a machine kind's `implement` answers as `status`.
+ * `self` is the kind's object's.
+ */
+export function machineStatus(
+	self: Pick<Self, "registry" | "derive">,
+	machine: MachineId,
+): Watchable<Static<typeof MachineStatus>> {
+	return self.derive([self.registry(MachineConnections)], ([keep]) => keep.status(machine));
+}
+
+/**
+ * The keeper, a server-only object of the environments plugin (`keeper.ts`): what `machineGone` and
+ * `reconnectMachine` call.
+ */
+export const MachineKeeper = environmentsPlugin.local("keeper", {
+	// 2: `home`.
+	version: 2,
+	params: {},
+	members: {
+		/**
+		 * Machine `machine`'s home folder (`MachineHost.home`) as the server reaches it in `workspace`: `null` when it
+		 * isn't there, is no machine, or its kind has no connector; a failed connect rejects.
+		 */
+		home: method(obj({ workspace: WorkspaceId, machine: str<MachineId>() }), union([FolderPath, nul()])),
+		/** Closes machine `machine`'s kept connection and forgets its status (the machine was deleted). */
+		forget: method(obj({ machine: str<MachineId>() })),
+		/** Closes machine `machine`'s kept connection: the next reach connects anew. */
+		reconnect: method(obj({ machine: str<MachineId>() })),
+	},
+});
+
+/**
+ * Machine `machine`'s home folder as the server reaches it in `workspace`, for server code that has only a `ctx` (a
+ * workspace kind's `making`): `null` when it isn't there, is no machine, or its kind has no connector; a failed connect
+ * rejects. Code with a `self` reads `reachMachine(...)`'s `home`.
+ */
+export async function machineHome(
+	workspace: WorkspaceId,
+	machine: MachineId,
+	ctx: Ctx<P4Principal>,
+): Promise<FolderPath | null> {
+	return (await ctx.get(MachineKeeper, {})).home({ workspace, machine }, ctx);
+}
+
+/**
+ * What every machine kind's `deleted` calls (an author rule: nothing checks a kind that forgets it): closes the
+ * machine's kept connection and forgets its status. Nothing happens for a machine with none.
+ */
+export async function machineGone(machine: MachineId, ctx: Ctx<P4Principal>): Promise<void> {
+	await (await ctx.get(MachineKeeper, {})).forget({ machine }, ctx);
+}
+
+/**
+ * What a machine kind calls after a change of its data that needs a new connection (an SSH host's new address): the
+ * kept connection closes, and the next reach connects anew. Nothing happens for a machine with none.
+ */
+export async function reconnectMachine(machine: MachineId, ctx: Ctx<P4Principal>): Promise<void> {
+	await (await ctx.get(MachineKeeper, {})).reconnect({ machine }, ctx);
+}

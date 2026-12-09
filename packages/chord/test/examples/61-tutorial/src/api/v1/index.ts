@@ -13,11 +13,13 @@ import type { TodoPrincipal } from "../../principals.ts";
 
 export { BACKGROUND_CONTEXT } from "../../../../../../src/context/index.ts";
 export {
+	allow,
 	arr,
 	bool,
 	type Ctx,
+	constant,
+	defineDocument,
 	defineMessages,
-	defineState,
 	defineTable,
 	eq,
 	forbidden,

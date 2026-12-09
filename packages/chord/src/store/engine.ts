@@ -5,7 +5,7 @@
 
 import { apply, type Op } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
-import type { SqliteExecutor } from "../sqlite/index.ts";
+import { BOUND_LIMIT, type SqliteExecutor } from "../sqlite/index.ts";
 import { TABLES } from "./schema.ts";
 import type { StagedWrite, Step } from "./step.ts";
 
@@ -422,7 +422,7 @@ export async function listDocumentKeys(
 	const from = after === undefined ? "" : " AND key > ?";
 	const rows = await executor.all<{ readonly key: string }>(
 		`SELECT key FROM ${TABLES.documents} WHERE owner = ? AND namespace = ? AND kind = ?${from}
-			AND retired_at IS NULL ORDER BY key LIMIT ?`,
+			AND retired_at IS NULL ORDER BY key ${BOUND_LIMIT}`,
 		address.owner,
 		address.namespace,
 		address.kind,
@@ -438,8 +438,8 @@ export type DocumentScope = { readonly owner: string; readonly namespace: string
 /** The statements of `listDocuments`, by its shape: with a kind or not, current or at a point. */
 const LIST = (() => {
 	const from = `SELECT ${RECORD_COLUMNS} FROM ${TABLES.documents} WHERE owner = ? AND namespace = ? AND id > ?`;
-	const current = " AND retired_at IS NULL ORDER BY id LIMIT ?";
-	const at = " AND created_at <= ? AND (retired_at IS NULL OR retired_at > ?) ORDER BY id LIMIT ?";
+	const current = ` AND retired_at IS NULL ORDER BY id ${BOUND_LIMIT}`;
+	const at = ` AND created_at <= ? AND (retired_at IS NULL OR retired_at > ?) ORDER BY id ${BOUND_LIMIT}`;
 	return {
 		current: `${from}${current}`,
 		at: `${from}${at}`,
@@ -476,8 +476,8 @@ export async function listDocuments(
 const LIST_ENTRIES = (() => {
 	const from = (columns: string) =>
 		`SELECT ${columns} FROM ${TABLES.documents} WHERE owner = ? AND namespace = ? AND id > ?`;
-	const current = " AND retired_at IS NULL ORDER BY id LIMIT ?";
-	const at = " AND created_at <= ? AND (retired_at IS NULL OR retired_at > ?) ORDER BY id LIMIT ?";
+	const current = ` AND retired_at IS NULL ORDER BY id ${BOUND_LIMIT}`;
+	const at = ` AND created_at <= ? AND (retired_at IS NULL OR retired_at > ?) ORDER BY id ${BOUND_LIMIT}`;
 	return {
 		current: `${from("meta")}${current}`,
 		at: `${from("meta, retired_at")}${at}`,
@@ -508,7 +508,7 @@ export function listDocumentEntries(
 /** Up to `limit` stored records, live and retired, with ids above `after`, by id (an export's pages). */
 export async function listRecords(executor: SqliteExecutor, after: number, limit: number): Promise<DocumentRecord[]> {
 	const rows = await executor.all<RecordRow>(
-		`SELECT ${RECORD_COLUMNS} FROM ${TABLES.documents} WHERE id > ? ORDER BY id LIMIT ?`,
+		`SELECT ${RECORD_COLUMNS} FROM ${TABLES.documents} WHERE id > ? ORDER BY id ${BOUND_LIMIT}`,
 		after,
 		limit,
 	);
@@ -524,7 +524,7 @@ export async function listHostRecords(
 ): Promise<DocumentRecord[]> {
 	const rows = await executor.all<RecordRow>(
 		`SELECT ${RECORD_COLUMNS} FROM ${TABLES.documents} WHERE host = ? AND id > ? AND retired_at IS NULL
-			ORDER BY id LIMIT ?`,
+			ORDER BY id ${BOUND_LIMIT}`,
 		host,
 		after,
 		limit,
@@ -540,7 +540,7 @@ export async function listRevisions(
 	limit: number,
 ): Promise<DocumentRevision[]> {
 	const rows = await executor.all<RevisionRow>(
-		`SELECT seq, kind, version, content FROM ${TABLES.revisions} WHERE document_id = ? AND seq > ? ORDER BY seq LIMIT ?`,
+		`SELECT seq, kind, version, content FROM ${TABLES.revisions} WHERE document_id = ? AND seq > ? ORDER BY seq ${BOUND_LIMIT}`,
 		id,
 		after,
 		limit,

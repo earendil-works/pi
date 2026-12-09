@@ -63,7 +63,7 @@ describe("sheet parity", { skip: !browserTests }, () => {
 		if (response.exceptionDetails) throw new Error(JSON.stringify(response.exceptionDetails));
 		return response.result.value;
 	};
-	const wait = (expression: string) => poll(() => evaluate<boolean>(`Boolean(${expression})`), 30_000, expression);
+	const wait = (expression: string) => poll(() => evaluate<boolean>(`Boolean(${expression})`), expression);
 	const click = async (text: string) => {
 		const selector = `[...document.querySelectorAll('[role=dialog] button')].find(e => e.textContent.trim() === ${JSON.stringify(text)})`;
 		await wait(selector);
@@ -102,7 +102,7 @@ describe("sheet parity", { skip: !browserTests }, () => {
 			],
 			{ stdio: "ignore" },
 		);
-		await poll(() => existsSync(join(profile, "DevToolsActivePort")), 20_000, "Chromium debugging port");
+		await poll(() => existsSync(join(profile, "DevToolsActivePort")), "Chromium debugging port");
 		const port = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0];
 		const pages = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()) as {
 			type: string;
@@ -194,7 +194,7 @@ describe("sheet parity", { skip: !browserTests }, () => {
 		});
 		await openSettings("Environments");
 		await wait(`document.querySelector('[role=dialog] [aria-label=Environments] .empty-note')`);
-		await click("Add environment");
+		await click("Add SSH environment");
 		await wait(`document.querySelector('.env-form')`);
 		await wait(
 			`[...document.querySelector('[role=dialog]').getAnimations()].every(animation=>animation.playState==='finished')`,

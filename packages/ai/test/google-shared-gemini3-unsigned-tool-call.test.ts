@@ -139,6 +139,17 @@ describe("google-shared convertMessages — Gemini 3 unsigned tool calls", () =>
 		expect(functionCallParts[1]?.thoughtSignature).toBeUndefined();
 	});
 
+	it("preserves URL-safe base64 thoughtSignature for the same provider and model", () => {
+		// #12637
+		const model = makeGemini3Model("google-generative-ai", "google");
+		const urlSafeSig = "AY89a18tFAnVDb0ig_7rIyoV";
+		const contents = convertMessages(model, normalizeContext(makeContext(model, urlSafeSig)));
+		const modelTurn = contents.find((c) => c.role === "model");
+		const functionCallParts = modelTurn?.parts?.filter((p) => p.functionCall !== undefined) ?? [];
+
+		expect(functionCallParts[0]?.thoughtSignature).toBe(urlSafeSig);
+	});
+
 	it("does not add a thoughtSignature for non-Gemini-3 models", () => {
 		const model = makeGemini3Model("google-generative-ai", "google", "gemini-2.5-flash");
 		const contents = convertMessages(model, normalizeContext(makeContext({ ...model, id: "other-model" })));
@@ -160,6 +171,8 @@ describe("requiresToolCallId", () => {
 	it.each([
 		[false, "gemini-2.5-flash"],
 		[true, "gemini-3.6-flash"],
+		[true, "randomprefix-gemini-4-argon"], // #12321
+		[false, "vendor-gemini-2.5-flash"],
 		[true, "claude-sonnet-4-5"],
 		[true, "gpt-oss-120b"],
 	] as const)("returns %s for %s", (expected, modelId) => {

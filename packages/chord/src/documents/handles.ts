@@ -1,11 +1,11 @@
-// Document handles (slice 6a §1.2): what `self.state` returns, one per attempt and definition, a thin view of its
+// Document handles (slice 6a §1.2): what `self.document` returns, one per attempt and definition, a thin view of its
 // object's slot bound to the attempt's seal token and the definition's version.
 
 import type { Context } from "../context/index.ts";
 import type { Address, KindShape } from "../contracts/index.ts";
 import type { Draft } from "../delta/index.ts";
 import type { Watch, Watchable, WatchHandle } from "../watch.ts";
-import type { JsonObject, StateDefinition } from "./definition.ts";
+import type { DocumentDefinition, JsonObject } from "./definition.ts";
 import type { SealToken } from "./fence.ts";
 import type { KeyedSlot, KeySource } from "./keyed-slot.ts";
 import type { SingletonSlot } from "./slot.ts";
@@ -44,8 +44,8 @@ export interface KeyedHandle<T extends JsonObject, Key = string> {
 	retire(key: Key, context: Context): Promise<void>;
 }
 
-/** The handle `self.state(definition)` returns. */
-export type HandleOf<D> = D extends StateDefinition<infer T, infer K, boolean>
+/** The handle `self.document(definition)` returns. */
+export type HandleOf<D> = D extends DocumentDefinition<infer T, infer K, boolean>
 	? K extends true
 		? KeyedHandle<T>
 		: K extends KindShape

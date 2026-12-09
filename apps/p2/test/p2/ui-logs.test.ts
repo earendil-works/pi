@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BACKGROUND_CONTEXT } from "@p2/app/v1";
-import { Catalog, Sessions } from "../../plugins/sessions/contract.ts";
+import { Catalog, SESSIONS_OWNER, Sessions } from "../../plugins/sessions/contract.ts";
 import { SessionStatus } from "../../plugins/status/contract.ts";
 import { processLogs } from "../../src/runtime/logs.ts";
 import { ServerNatives } from "../../src/runtime/server.ts";
 import { Browser, browserTests, COMPOSER } from "./browser.ts";
-import { holdIn, startFixture, until } from "./helpers.ts";
+import { holdWith, startFixture, until } from "./helpers.ts";
 
 test(
 	"owner Logs sheet filters worker sources, follows live lines, copies the filtered text and restores its locator",
-	{ skip: !browserTests, timeout: 90_000 },
+	{ skip: !browserTests },
 	async (t) => {
 		const fixture = await startFixture({ web: true });
 		t.after(() => fixture.close());
@@ -68,19 +68,19 @@ test(
 
 test(
 	"failed worker start shows its error, list marker and owner notice; Show logs selects the worker and Retry recovers",
-	{ skip: !browserTests, timeout: 90_000 },
+	{ skip: !browserTests },
 	async (t) => {
 		const fixture = await startFixture({ web: true });
 		t.after(() => fixture.close());
 		const client = fixture.browser();
-		const session = await (await holdIn(client, Sessions, {}, "owner")).create(
+		const session = await (await holdWith(client, Sessions, {}, ...SESSIONS_OWNER)).create(
 			{
 				cwd: fixture.workspace,
 				title: "Broken worker fixture",
 			},
 			BACKGROUND_CONTEXT,
 		);
-		const status = await holdIn(client, SessionStatus, {}, "reader");
+		const status = await holdWith(client, SessionStatus, {}, "statuses");
 		// A start that is refused: the session's environment is not configured (as a stale catalog would leave it).
 		const setEnv = (env: string | null) =>
 			fixture.server.host.root(async (ctx) => {
@@ -94,7 +94,9 @@ test(
 		processLogs.append("session:another-worker", "event", "other-worker-only-marker");
 		await browser.open(`http://127.0.0.1:${fixture.server.port}/s/${session.id}`);
 		await browser.wait("document.querySelector('.worker-start-error')?.textContent.includes('not configured')");
-		await browser.wait("document.querySelector('.session-worker-error')?.textContent==='Failed'");
+		// The session's item shows the failure as its status, the reason as the dot's name.
+		const failedDot = `document.querySelector('.session-row[data-session="${session.id}"] .session-header .failed-dot')`;
+		await browser.wait(`${failedDot}?.getAttribute('aria-label').startsWith('Worker failed:')`);
 		await browser.wait("document.querySelector('.owner-notice')?.textContent.includes('not configured')");
 		const failed = await until(status.statuses, (value) => Boolean(value?.[session.id]?.error));
 		assert.equal(failed?.[session.id]?.running, false);
@@ -122,7 +124,7 @@ test(
 			status.statuses,
 			(value) => value?.[session.id]?.running === true && value[session.id].error === undefined,
 		);
-		await browser.wait("!document.querySelector('.session-worker-error')");
+		await browser.wait(`!${failedDot}`);
 		assert(workers.generation(session.id) > generation);
 	},
 );

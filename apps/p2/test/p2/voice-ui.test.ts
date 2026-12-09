@@ -6,11 +6,11 @@ import { renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT, follow } from "@p2/app/v1";
-import { Chat } from "../../plugins/chat/contract.ts";
-import { Sessions } from "../../plugins/sessions/contract.ts";
+import { CHAT_PARTICIPANT, Chat } from "../../plugins/chat/contract.ts";
+import { SESSIONS_OWNER, Sessions } from "../../plugins/sessions/contract.ts";
 import { VoiceMode } from "../../plugins/voice/contract.ts";
 import { Browser, browserTests } from "./browser.ts";
-import { type Fixture, holdIn, poll, startFixture, until } from "./helpers.ts";
+import { type Fixture, holdWith, poll, startFixture, until } from "./helpers.ts";
 import { fakeSpeechService } from "./voice-service.ts";
 
 describe("voice mode in the browser", { skip: !browserTests }, () => {
@@ -36,14 +36,14 @@ describe("voice mode in the browser", { skip: !browserTests }, () => {
 
 	it("sends what it hears and reads the answer aloud", async () => {
 		const owner = fixture.browser();
-		const session = await (await holdIn(owner, Sessions, {}, "owner")).create(
+		const session = await (await holdWith(owner, Sessions, {}, ...SESSIONS_OWNER)).create(
 			{ cwd: fixture.workspace },
 			BACKGROUND_CONTEXT,
 		);
 		const input = { session: session.id, conversation: 1 };
-		const chat = await holdIn(owner, Chat, input, "participant");
+		const chat = await holdWith(owner, Chat, input, ...CHAT_PARTICIPANT);
 		const keep = follow(chat.view, () => {});
-		const mode = await holdIn(owner, VoiceMode, input, "owner");
+		const mode = await holdWith(owner, VoiceMode, input, "choose");
 		await browser.open(`http://127.0.0.1:${fixture.server.port}/s/${session.id}`);
 		await browser.click(".voice-chip");
 		await browser.wait('document.querySelector(".voice-orb")');
@@ -60,7 +60,7 @@ describe("voice mode in the browser", { skip: !browserTests }, () => {
 			JSON.stringify(value?.entries ?? []).includes("Echo: What time is it?"),
 		);
 		assert(view);
-		await poll(() => speech.spoken.some((said) => said.text === "Echo: What time is it?"), 20_000, "answer spoken");
+		await poll(() => speech.spoken.some((said) => said.text === "Echo: What time is it?"), "answer spoken");
 		assert.deepEqual(
 			{ engine: speech.spoken.at(-1)?.engine, voice: speech.spoken.at(-1)?.voice },
 			{ engine: "supertonic", voice: "supertonic-F1" },
@@ -69,13 +69,13 @@ describe("voice mode in the browser", { skip: !browserTests }, () => {
 		await browser.wait('!document.querySelector(".voice-orb.speaking, .voice-orb.preparing")');
 		await browser.click(".voice-mute");
 		await browser.wait('document.querySelector(".voice-mute")?.getAttribute("aria-pressed") === "true"');
-		await poll(() => speech.commands.some(({ command }) => command.type === "reset"), 5000, "reset on mute");
+		await poll(() => speech.commands.some(({ command }) => command.type === "reset"), "reset on mute");
 		const heard = speech.received.length;
 		await new Promise((resolve) => setTimeout(resolve, 1500));
 		assert.equal(speech.received.length, heard, "nothing sent while muted");
 		assert(await browser.evaluate<boolean>('Boolean(document.querySelector(".voice-orb"))'), "voice mode stays on");
 		await browser.click(".voice-mute");
-		await poll(() => speech.received.length > heard, 5000, "audio again once unmuted");
+		await poll(() => speech.received.length > heard, "audio again once unmuted");
 		// Leaving the conversation (home here; a subagent's the same) suspends voice mode: the orb goes, the switch stays
 		// on. Coming back starts it again.
 		await browser.evaluate('(history.pushState(null, "", "/"), dispatchEvent(new PopStateEvent("popstate")), true)');

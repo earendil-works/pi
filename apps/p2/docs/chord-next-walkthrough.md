@@ -586,7 +586,7 @@ needs, through `self`; Chord performs it:
 
 ```ts
 host.serve(NoteStore, ({ session }, self) => {
-  const list = self.state(NoteList);                             // a document: concept 13
+  const list = self.document(NoteList);                             // a document: concept 13
   const count = self.derive("count", [list], ([l]) => l.items.length);   // concept 9
   const catalog = self.get(Catalog, {});                         // a reference: concept 8
   self.routines.every("cleanup", HOUR, (ctx) => dropOld(ctx));   // concept 15
@@ -767,7 +767,7 @@ computed once, not per guest.
 
 ```ts
 host.serve(NoteStore, ({ session }, self) => {
-  const list = self.state(NoteList);                                   // concept 13
+  const list = self.document(NoteList);                                   // concept 13
   const strip = mapShared((n: Note) => ({ text: n.text, at: n.at }));
   const pub = self.derive("public", [list], ([l]) => ({ items: l.items.map(strip) }));   // once, for all readers
   return { notes: list, public: pub, add: …, remove: … };
@@ -941,7 +941,7 @@ survive restarts.
 **transactions**.
 
 ```ts
-const NoteList = defineState("notes.list", {
+const NoteList = defineDocument("notes.list", {
   schema: NoteListSchema,                 // { items: Note[] }: a document's root is an object
   version: 1,
   initial: () => ({ items: [] }),
@@ -949,7 +949,7 @@ const NoteList = defineState("notes.list", {
 });
 
 host.serve(NoteStore, ({ session }, self) => {
-  const list = self.state(NoteList);      // a handle to THE list document of this object
+  const list = self.document(NoteList);      // a handle to THE list document of this object
   return {
     notes: list,                          // a singleton handle is a readable: expose it as a member
     add: ({ text, by }, ctx) => self.tx(async (tx) => {
@@ -996,7 +996,7 @@ host.serve(NoteStore, ({ session }, self) => {
   its tag.
 - **`persist` only in `local` objects and `lifetime: "host"` objects** (identities without a principal). A `remote`
   object's identity contains the principal key (how the client connected, the grant revision), so its stored documents
-  would scatter across access paths and be orphaned after a reconnect. The type checker enforces it (`self.state` in a
+  would scatter across access paths and be orphaned after a reconnect. The type checker enforces it (`self.document` in a
   remote factory accepts only non-persisted definitions), and at runtime the declaration fails with "persist needs a
   stable identity: put the documents into a local shared store".
 - **Lifetime:** an in-memory document ends with its object (last reference released, linger expired); it survives
@@ -1014,7 +1014,7 @@ host.serve(NoteStore, ({ session }, self) => {
 
 | Kind of state | For | API |
 | --- | --- | --- |
-| document | data the object owns | `self.state`, `self.tx` |
+| document | data the object owns | `self.document`, `self.tx` |
 | derive | computed values | `self.derive` |
 | source readable | external data (Durable views, files, logs) | value plus ordered changes |
 | paged method | large collections | a method returning pages |
@@ -1143,7 +1143,7 @@ archived session are read-only" involves the catalog (which knows archiving) and
 
 ```ts
 // NoteStore: "an archived session's notes are read-only"
-const flags = self.state(NoteFlags);                       // { archived: boolean }, NoteStore's own document
+const flags = self.document(NoteFlags);                       // { archived: boolean }, NoteStore's own document
 const catalog = self.get(Catalog, {});                     // the server's session list (another owner)
 self.routines.on(catalog.sessions, async (sessions, ctx) => {
   const archived = sessions[session]?.archived ?? false;
@@ -1247,7 +1247,7 @@ host:
 ```ts
 // notes/server.ts
 export default defineFacet((host, self) => {
-  const prefs = self.state(NotesPrefs);                    // plugin-wide documents
+  const prefs = self.document(NotesPrefs);                    // plugin-wide documents
   self.contribute(Http, { routes: { "GET /s/:session/notes.txt": exportNotes } });   // concept 19
   host.serve(SomeServerType, (input, principal, self) => …);
 });

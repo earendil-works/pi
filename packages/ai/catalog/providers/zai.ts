@@ -1,7 +1,7 @@
 import type { Model } from "../../src/types.ts";
 import { defineProvider, modelsDevModels, type ProviderContext } from "../define.ts";
 import { getEffortThinkingLevelMap } from "../reasoning.ts";
-import { modelsDevChatModels, modelsDevCost } from "../sources/models-dev.ts";
+import { modelsDevCost, modelsDevModelsOfType } from "../sources/models-dev.ts";
 
 // Tool-call streaming (`tool_stream`) is rejected by the GLM-4.5 generation.
 const TOOL_STREAM_UNSUPPORTED_MODEL_IDS = new Set(["glm-4.5", "glm-4.5-air", "glm-4.5-flash", "glm-4.5v"]);
@@ -9,7 +9,9 @@ const TOOL_STREAM_UNSUPPORTED_MODEL_IDS = new Set(["glm-4.5", "glm-4.5-air", "gl
 /** The Z.AI coding plans. The international and China plans list the same models. */
 export function zaiCodingPlanModels(ctx: ProviderContext, source: string, baseUrl: string) {
 	// Coding-plan entries carry plan prices; show the pay-as-you-go API rates.
-	const apiModels = new Map(modelsDevChatModels(ctx.sources.modelsDev, "zai").map((model) => [model.id, model]));
+	const apiModels = new Map(
+		modelsDevModelsOfType(ctx.sources.modelsDev, "zai", "chat").map((model) => [model.id, model]),
+	);
 	return modelsDevModels(ctx, source, {
 		api: "openai-completions",
 		baseUrl,
@@ -24,7 +26,6 @@ export function zaiCodingPlanModels(ctx: ProviderContext, source: string, baseUr
 				...(thinkingLevelMap ? { thinkingLevelMap } : {}),
 				cost: modelsDevCost(apiModel?.source.cost ? apiModel.cost : source.cost),
 				compat: {
-					supportsDeveloperRole: false,
 					thinkingFormat: "zai",
 					...(thinkingLevelMap ? { supportsReasoningEffort: true } : {}),
 					...(!TOOL_STREAM_UNSUPPORTED_MODEL_IDS.has(model.id) ? { zaiToolStream: true } : {}),
@@ -36,7 +37,6 @@ export function zaiCodingPlanModels(ctx: ProviderContext, source: string, baseUr
 
 export const ZAI_COMPLETIONS_COMPAT = {
 	supportsStore: false,
-	supportsDeveloperRole: false,
 	supportsReasoningEffort: false,
 	maxTokensField: "max_tokens",
 	thinkingFormat: "zai",

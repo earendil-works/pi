@@ -30,7 +30,7 @@ const lazyEnv = new RemoteExecutionEnv({ connection: lazy.connection, id: "pi-en
 
 The package ships the daemon for every supported remote system in `bin/`. `ssh` runs with `BatchMode`, strict host-key
 checking against the application's own known-hosts file under a fixed alias, no forwarding of any kind, no shared
-connections or configured commands, and without forwarding the local locale. On Windows, detection and deployment go
+connections (but an application's own master, `controlPath`) or configured commands, and without forwarding the local locale. On Windows, detection and deployment go
 through PowerShell, and the daemon starts through the server's default shell (cmd.exe or PowerShell).
 
 `env.listFiles(path, options, context)` lists the tree below a directory in the daemon, as `fd --hidden --exclude .git`
@@ -70,6 +70,28 @@ const server = await openProcess(connection, {
 	onStdout: (bytes) => parser.push(bytes),
 });
 server.write(`${JSON.stringify(initialize)}\n`);
+```
+
+A `Connection` starts its daemon with a command (`command`, which gets `serve --token <hex>` appended) or opens a byte
+stream to one some other way (`transport`): a function of the token that resolves to `{ write, close }` and reports the
+daemon's bytes, diagnostic text and the stream's end through the events it is given. The stream is what the daemon's
+stdout is: its sync line `PI-ENV <token>\n`, then frames, chunked anyhow; closing it ends everything the daemon started
+for it, as stdin EOF does; a `close` returning a promise tells when the stream is gone. Both get a signal that aborts
+when the connection closes, so a start in flight (a detection, an upload) stops, and `await connection.close()`
+resolves once nothing the connection started is left. Framing, keepalive and lost-connection handling are the same for
+both. p2 uses it for a
+machine running `pi-env agent`, reached through a relayed channel:
+
+```ts
+const connection = new Connection({
+	transport: async (token, events) => {
+		const socket = await openChannel(); // anything carrying bytes both ways
+		socket.send(JSON.stringify({ type: "pi-env", token }));
+		socket.on("message", (bytes) => events.data(bytes));
+		socket.on("close", () => events.end("channel closed"));
+		return { write: (bytes) => socket.send(bytes), close: () => socket.close() };
+	},
+});
 ```
 
 Supported remote systems: Linux, macOS, Android (Termux) and Windows, on x86-64 and arm64. On Windows, string commands

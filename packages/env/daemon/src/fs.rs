@@ -151,6 +151,16 @@ pub fn fsync(path: &str) -> Outcome<Value> {
     Ok(json!({}))
 }
 
+/// A directory's list of names flushed to disk: what was created, renamed or removed in it survives a power loss.
+/// A path that is no directory fails with `ENOTDIR`.
+pub fn fsync_dir(path: &str) -> Outcome<Value> {
+    let directory = sys::open_directory(path).map_err(|error| Failure::io(&error, "open", path))?;
+    directory
+        .sync_all()
+        .map_err(|error| Failure::io(&error, "fsync", path))?;
+    Ok(json!({}))
+}
+
 pub fn rename(from: &str, to: &str) -> Outcome<Value> {
     sys::rename(from, to)
         .map(|()| json!({}))

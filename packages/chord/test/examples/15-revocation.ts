@@ -8,7 +8,7 @@
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
 import { arr, hostKind, method, obj, remote, str } from "../../src/contracts/index.ts";
 import type { ChordError } from "../../src/data/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type Host } from "../../src/host/index.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
 
@@ -34,32 +34,32 @@ const Notes = remote("example.notes", {
 	version: 1,
 	params: { session: str() },
 	hostAddress: ({ session }) => Session({ id: session }),
-	variants: {
-		all: { state: { notes: arr(str()) }, methods: { add: method(obj({ text: str() })), follow: method() } },
-	},
+	state: { notes: arr(str()) },
+	methods: { add: method(obj({ text: str() })), follow: method() },
 });
 
-const NotesDoc = defineState("notes", { schema: obj({ list: arr(str()) }), version: 1, initial: () => ({ list: [] }) });
+const NotesDoc = defineDocument("notes", {
+	schema: obj({ list: arr(str()) }),
+	version: 1,
+	initial: () => ({ list: [] }),
+});
 
 const notesFacet = defineFacet<P>((host) => {
 	host.serve(Notes, (_, principal, self) => {
-		const doc = self.state(NotesDoc);
+		const doc = self.document(NotesDoc);
 		console.log(`  worker: Notes for ${principal.kind}${principal.kind === "guest" ? ` ${principal.grant}` : ""}`);
 		return {
-			variant: "all",
-			members: {
-				notes: self.derive([doc], ([d]) => d.list),
-				add: async ({ text }, ctx) => {
-					await doc.change((draft) => void draft.list.push(text), ctx);
-					return null;
-				},
-				// A long-running call: it ends when its context is aborted, and says why.
-				follow: async (ctx) => {
-					await new Promise((resolve) => ctx.abortSignal?.addEventListener("abort", resolve));
-					const { code, reason } = ctx.abortSignal!.reason as ChordError;
-					console.log(`  worker: ${principal.kind}'s follow aborted: ${code}/${reason}`);
-					return null;
-				},
+			notes: self.derive([doc], ([d]) => d.list),
+			add: async ({ text }, ctx) => {
+				await doc.change((draft) => void draft.list.push(text), ctx);
+				return null;
+			},
+			// A long-running call: it ends when its context is aborted, and says why.
+			follow: async (ctx) => {
+				await new Promise((resolve) => ctx.abortSignal?.addEventListener("abort", resolve));
+				const { code, reason } = ctx.abortSignal!.reason as ChordError;
+				console.log(`  worker: ${principal.kind}'s follow aborted: ${code}/${reason}`);
+				return null;
 			},
 		};
 	});

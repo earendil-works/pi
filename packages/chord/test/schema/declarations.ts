@@ -24,7 +24,7 @@ import {
 	union,
 	unknown,
 } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { defineJob } from "../../src/jobs/index.ts";
 import { defineTable, evolveTable, json } from "../../src/store/index.ts";
 
@@ -69,19 +69,18 @@ export const Everything = local("fixture.switch.everything", {
 
 const Server = hostKind("fixture.switch.server", { region: str() });
 
-/** A remote contract with variants and a host address. */
+/** A remote contract with a given member and a host address (variants until slice 15, a grantable member until D149). */
 export const Account = remote("fixture.switch.account", {
 	version: 1,
 	params: { user: str({ min: 1 }) },
 	hostAddress: () => Server({ region: "eu" }),
-	variants: {
-		owner: { state: { balance: num() }, methods: { pay: method(obj({ amount: num({ min: 0 }) }), bool()) } },
-		guest: { state: { balance: num() } },
-	},
+	state: { balance: num() },
+	methods: { pay: method(obj({ amount: num({ min: 0 }) }), bool()) },
+	ticks: { payer: { gives: ["pay"] } },
 });
 
 /** A persisted singleton document of `everything`. */
-export const Profile = defineState("fixture.switch.profile", {
+export const Profile = defineDocument("fixture.switch.profile", {
 	schema: everything,
 	version: 1,
 	initial: () => ({
@@ -110,7 +109,7 @@ export const Profile = defineState("fixture.switch.profile", {
 });
 
 /** A persisted keyed document. */
-export const Notes = defineState("fixture.switch.notes", {
+export const Notes = defineDocument("fixture.switch.notes", {
 	schema: obj({ body: str(), tags: opt(arr(str())) }),
 	version: 1,
 	initial: () => ({ body: "" }),
@@ -151,7 +150,7 @@ export const EditsV2 = evolveTable(EditsV1, (t) =>
 export const EditsV3 = evolveTable(EditsV2, (t) => t.drop("dir").index("by_path", ["path", "at"]));
 
 /** A persisted job with a state document. */
-export const ImportState = defineState("fixture.switch.import.state", {
+export const ImportState = defineDocument("fixture.switch.import.state", {
 	schema: obj({ done: int() }),
 	version: 1,
 	initial: () => ({ done: 0 }),

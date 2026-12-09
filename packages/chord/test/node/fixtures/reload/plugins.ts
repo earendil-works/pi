@@ -41,21 +41,17 @@ export function counterContract(placement: Placement, version: ContractVersion):
 	version: 1,
 	params: { id: str() },
 	hostAddress: at,
-	variants: {
-		main: {
-			state: { label: str(), count: int() },
-			methods: {
-				add: method(int(), str()),
-				slow: method(str(), str()),
-				slowAdd: method(str(), str()),
-				code: method(undefined, str()),
-				visits: method(undefined, int()),
-			},
-		},
+	state: { label: str(), count: int() },
+	methods: {
+		add: method(int(), str()),
+		slow: method(str(), str()),
+		slowAdd: method(str(), str()),
+		code: method(undefined, str()),
+		visits: method(undefined, int()),
 	},
 });`;
 	const v2 = `export const CounterV2 = evolve(CounterV1, (e) =>
-	e.state("main", "label", obj({ text: str(), code: str() })).method("add", obj({ n: int() }), obj({ text: str() })),
+	e.state("label", obj({ text: str(), code: str() })).method("add", obj({ n: int() }), obj({ text: str() })),
 );`;
 	return [
 		"// The counter's contract.",
@@ -103,7 +99,7 @@ function counterFacet(code: CounterCode, contract: ContractVersion): string {
 			: "add: (n, ctx) => store.add(n, ctx),";
 	const accepts =
 		contract === "v2" && code.accepts === true
-			? `, { accepts: { 1: { state: { main: { label: (current) => current.text } }, methods: { add: { args: (old) => ({ n: old }), result: (current) => current.text } } } } }`
+			? `, { accepts: { 1: { state: { label: (current) => current.text }, methods: { add: { args: (old) => ({ n: old }), result: (current) => current.text } } } } }`
 			: "";
 	const native =
 		code.native === true
@@ -111,18 +107,18 @@ function counterFacet(code: CounterCode, contract: ContractVersion): string {
 			: "";
 	return [
 		`// The counter's ${code.placement} facet, code ${code.code}.`,
-		'import { defineFacet, defineState, defineTable, int, local, method, obj, query, str } from "@test/app/v1";',
+		'import { defineFacet, defineDocument, defineTable, int, local, method, obj, query, str } from "@test/app/v1";',
 		'import { Counter } from "./contract.ts";',
 		code.broken === "build" ? "const broken = ;" : "",
 		code.broken === "evaluation" ? 'throw new Error("the counter\'s new code throws when evaluated");' : "",
 		LATCH,
-		'const Count = defineState("reload.count", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }), persist: true, checkpointWhen: () => false });',
+		'const Count = defineDocument("reload.count", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }), persist: true, checkpointWhen: () => false });',
 		'const Visits = defineTable("reload.visits", { version: 1, columns: { at: int() }, key: ["at"] });',
 		'const Store = local("reload.store", { version: 1, params: {}, members: { count: int(), add: method(int(), str()), visits: method(undefined, int()) } });',
 		"export default defineFacet((host) => {",
 		code.broken === "setup" ? '\tthrow new Error("the counter\'s new setup throws");' : "",
 		"\thost.serve(Store, (_params, self) => {",
-		"\t\tconst doc = self.state(Count);",
+		"\t\tconst doc = self.document(Count);",
 		"\t\tconst visits = self.table(Visits);",
 		"\t\treturn {",
 		"\t\t\tcount: self.derive([doc], ([value]) => value.n),",
@@ -138,7 +134,7 @@ function counterFacet(code: CounterCode, contract: ContractVersion): string {
 		"\thost.serve(Counter, (_params, _principal, self) => {",
 		native,
 		"\t\tconst store = self.get(Store, {});",
-		'\t\treturn { variant: "main", members: {',
+		"\t\treturn {",
 		`\t\t\tlabel: self.derive([store.count], ([n]) => ${label}),`,
 		"\t\t\tcount: self.derive([store.count], ([n]) => n),",
 		`\t\t\t${add}`,
@@ -146,7 +142,7 @@ function counterFacet(code: CounterCode, contract: ContractVersion): string {
 		"\t\t\tslowAdd: async (name, ctx) => { const held = latch(name); held.entered.resolve(); await held.open.promise; return store.add(10, ctx); },",
 		`\t\t\tcode: async () => ${v},`,
 		"\t\t\tvisits: (ctx) => store.visits(ctx),",
-		"\t\t} };",
+		"\t\t};",
 		`\t}${accepts});`,
 		"});",
 	].join("\n");
@@ -159,14 +155,14 @@ export const LATCH_PLUGIN: Readonly<Record<string, string>> = {
 		'import { arr, bool, defineFacet, hostKind, method, obj, remote, str } from "@test/app/v1";',
 		LATCH,
 		'const Project = hostKind("project", { id: str() });',
-		'const Control = remote("reload.control", { version: 1, params: { id: str() }, hostAddress: ({ id }) => Project({ id }), variants: { main: { state: {}, methods: {',
+		'const Control = remote("reload.control", { version: 1, params: { id: str() }, hostAddress: ({ id }) => Project({ id }), methods: {',
 		"\tentered: method(str(), bool()), open: method(str()), natives: method(undefined, obj({ opens: arr(str()), closes: arr(str()) })),",
-		"} } } });",
-		'export default defineFacet((host) => host.serve(Control, () => ({ variant: "main", members: {',
+		"} });",
+		"export default defineFacet((host) => host.serve(Control, () => ({",
 		"\tentered: async (name) => { await latch(name).entered.promise; return true; },",
 		"\topen: async (name) => { latch(name).open.resolve(); return null; },",
 		"\tnatives: async () => ({ opens: [...natives.opens], closes: [...natives.closes] }),",
-		"} })));",
+		"})));",
 	].join("\n"),
 };
 
@@ -250,7 +246,8 @@ export const Summary = remote("reload.summary", {
 	version: 1,
 	params: { id: str() },
 	hostAddress: () => Server(),
-	variants: { main: { state: { label: str(), count: int() }, methods: { code: method(undefined, str()) } } },
+	state: { label: str(), count: int() },
+	methods: { code: method(undefined, str()) },
 });`;
 
 /**
@@ -268,11 +265,11 @@ export function summaryPlugin(code: string): Record<string, string> {
 			'import { Summary } from "./contract.ts";',
 			"export default defineFacet((host) => host.serve(Summary, ({ id }, _principal, self) => {",
 			"\tconst counter = self.get(Counter, { id });",
-			'\treturn { variant: "main", members: {',
+			"\treturn {",
 			`\t\tlabel: self.derive([counter.count], ([count]) => \`${code}(\${count})\`),`,
 			"\t\tcount: self.derive([counter.count], ([count]) => count),",
 			`\t\tcode: async () => ${JSON.stringify(code)},`,
-			"\t} };",
+			"\t};",
 			"}));",
 		].join("\n"),
 	};
@@ -286,7 +283,8 @@ export const Tasks = remote("reload.tasks", {
 	version: 1,
 	params: { id: str() },
 	hostAddress: ({ id }) => Project({ id }),
-	variants: { main: { state: { entries: arr(str()), running: int() }, methods: { start: method(str(), str()) } } },
+	state: { entries: arr(str()), running: int() },
+	methods: { start: method(str(), str()) },
 });`;
 
 /**
@@ -300,16 +298,16 @@ export function tasksPlugin(code: string, native = false): Record<string, string
 		"contract.ts": TASKS_CONTRACT,
 		"worker.ts": [
 			`// The tasks' worker facet, code ${code}.`,
-			'import { arr, defineFacet, defineJob, defineState, int, local, method, obj, str } from "@test/app/v1";',
+			'import { arr, defineFacet, defineJob, defineDocument, int, local, method, obj, str } from "@test/app/v1";',
 			'import { Tasks } from "./contract.ts";',
 			LATCH,
-			'const Entries = defineState("reload.entries", { schema: obj({ list: arr(str()) }), version: 1, initial: () => ({ list: [] }), persist: true, checkpointWhen: () => false });',
+			'const Entries = defineDocument("reload.entries", { schema: obj({ list: arr(str()) }), version: 1, initial: () => ({ list: [] }), persist: true, checkpointWhen: () => false });',
 			'const Task = defineJob("reload.task", { version: 1, args: obj({ name: str() }), result: str() });',
 			'const Runner = local("reload.runner", { version: 1, params: {}, members: { entries: arr(str()), running: int(), start: method(str(), str()) } });',
 			"export default defineFacet((host) => {",
 			"\thost.serve(Runner, (_params, self) => {",
 			native ? `\t\tself.open(async () => ${v}, () => {});` : "",
-			"\t\tconst entries = self.state(Entries);",
+			"\t\tconst entries = self.document(Entries);",
 			"\t\tconst task = self.job(Task, {",
 			"\t\t\trun: async ({ name }, ctx) => {",
 			"\t\t\t\tconst held = latch(name);",
@@ -333,7 +331,7 @@ export function tasksPlugin(code: string, native = false): Record<string, string
 			"\t});",
 			"\thost.serve(Tasks, (_params, _principal, self) => {",
 			"\t\tconst runner = self.get(Runner, {});",
-			'\t\treturn { variant: "main", members: { entries: runner.entries, running: runner.running, start: (name, ctx) => runner.start(name, ctx) } };',
+			"\t\treturn { entries: runner.entries, running: runner.running, start: (name, ctx) => runner.start(name, ctx) };",
 			"\t});",
 			"});",
 		].join("\n"),

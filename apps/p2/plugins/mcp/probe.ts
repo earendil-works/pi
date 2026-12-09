@@ -34,7 +34,14 @@ export class LoopbackProbe {
 	async close(): Promise<void> {
 		this.#closed = true;
 		const server = await this.#server?.catch(() => undefined);
-		if (server !== undefined) await new Promise<void>((resolve) => server.close(() => resolve()));
+		if (server === undefined) return;
+		const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+		// close() only stops accepting new connections and calls back once every connection has ended. A
+		// browser may keep a connection open that has not sent a request (a preconnect or a spare keep-alive
+		// socket), and Node does not count it as idle. Waiting for it can take minutes. Probe answers are
+		// tiny and sent at once, so drop them all.
+		server.closeAllConnections();
+		await closed;
 	}
 
 	/**

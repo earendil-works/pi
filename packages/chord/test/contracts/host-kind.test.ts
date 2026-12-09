@@ -23,11 +23,12 @@ describe("host kinds", () => {
 	it("follow the params policy of contracts at declaration", () => {
 		// @ts-expect-error: params fields are required
 		expect(() => hostKind("k", { id: opt(str()) })).toThrow("k.params.id: a param is");
-		expect(() => hostKind("")).toThrow(`A host kind's name "": expected lowercase [a-z0-9@/._~-]`);
+		expect(() => hostKind("")).toThrow(`A host kind's name "": expected lowercase [a-z0-9@/._-]`);
 		expect(() => hostKind("Session")).toThrow("expected lowercase");
 		expect(() => hostKind("a:b")).toThrow("expected lowercase");
 		expect(() => hostKind("client")).toThrow('"client" is reserved for hosts without an address');
-		expect(hostKind("@pi/session.v2_~-").kind).toBe("@pi/session.v2_~-");
+		expect(hostKind("@pi/session.v2_-").kind).toBe("@pi/session.v2_-");
+		expect(() => hostKind("a~b")).toThrow("expected lowercase");
 	});
 
 	it("check an address's params where it is routed, with the kind's compiled check: invalid/host_address", () => {
@@ -55,20 +56,20 @@ describe("host kinds", () => {
 });
 
 describe("hostAddress", () => {
-	const variants = { v: { state: { n: int() } } };
+	const members = { state: { n: int() } };
 
 	it("is not part of the fingerprint and is carried by evolve", () => {
 		const hostAddress = ({ session }: { session: string }) => Session({ id: session });
-		const onSession = remote("app.placed", { version: 1, params: { session: str() }, hostAddress, variants });
+		const onSession = remote("app.placed", { version: 1, params: { session: str() }, hostAddress, ...members });
 		const onServer = remote("app.placed", {
 			version: 1,
 			params: { session: str() },
 			hostAddress: () => Server(),
-			variants,
+			...members,
 		});
 		expect(onSession.fingerprint).toBe(onServer.fingerprint);
 		expect(contractData(onSession).hostAddress).toBe(hostAddress);
-		const next = evolve(onSession, (v) => v.addState("v", "m", int()));
+		const next = evolve(onSession, (v) => v.addState("m", int()));
 		expect(contractData(next).hostAddress).toBe(hostAddress);
 	});
 
@@ -78,7 +79,7 @@ describe("hostAddress", () => {
 			params: { session: str() },
 			// @ts-expect-error: the params have no `id`
 			hostAddress: ({ id }) => Session({ id }),
-			variants,
+			...members,
 		});
 	});
 });

@@ -4,13 +4,14 @@ import {
 	defineProvider,
 	mergeCompat,
 	mergeThinking,
+	modelsDevClassifiers,
 	modelsDevModels,
 	type ProviderContext,
 } from "../define.ts";
 import {
 	enableClaudeMidConvoEffort,
+	supportsClaudeMidConvoChanges,
 	supportsClaudeMidConvoEffort,
-	supportsClaudeMidConvoSystemMessages,
 } from "../families/anthropic.ts";
 import { googleThinkingLevels } from "../families/google.ts";
 import { isKimiK3FamilyId } from "../families/kimi.ts";
@@ -23,10 +24,7 @@ const LONG_CACHE_RETENTION_UNSUPPORTED_MODELS = new Set([
 	"opencode:deepseek-v4-flash",
 	"opencode:deepseek-v4.1-flash",
 	"opencode:deepseek-v4-pro",
-	"opencode:kimi-k2.5",
-	"opencode:kimi-k2.6",
 	"opencode:minimax-m2.7",
-	"opencode-go:kimi-k2.6",
 ]);
 
 // OpenCode serves each model on one protocol-specific endpoint. Native protocols
@@ -92,11 +90,6 @@ export function opencodeModels(ctx: ProviderContext): ChatModel[] {
 			if (provider === "opencode" && model.id === "grok-build-0.1") {
 				compat = { ...compat, supportsReasoningEffort: false };
 			}
-			if (model.id === "kimi-k2.6") {
-				// OpenCode Kimi K2.6 accepts Anthropic-style thinking objects
-				// and rejects string thinking values or combined reasoning_effort.
-				compat = { ...compat, thinkingFormat: "deepseek", supportsReasoningEffort: false };
-			}
 			// models.dev reports these as @ai-sdk/anthropic, but OpenCode Go serves
 			// them through the OpenAI-compatible /openai/v1/chat/completions path.
 			if (
@@ -142,7 +135,6 @@ export function opencodeModels(ctx: ProviderContext): ChatModel[] {
 
 export const OPENCODE_COMPLETIONS_COMPAT = {
 	supportsStore: false,
-	supportsDeveloperRole: false,
 	supportsStrictMode: true,
 } as const;
 
@@ -150,10 +142,6 @@ export const OPENCODE_COMPLETIONS_COMPAT = {
 export function finalizeOpencodeModel(model: ChatModel): void {
 	if (model.provider === "opencode-go" && model.id === "glm-5.2") {
 		mergeThinking(model, { off: null, minimal: null, low: null, medium: null, high: "high", max: "max" });
-	}
-	if (model.provider === "opencode-go" && model.id === "kimi-k2.6") {
-		// OpenCode Go exposes Kimi K2.6 thinking as on/off, not distinct effort tiers.
-		mergeThinking(model, { minimal: null, low: null, medium: null });
 	}
 	if (model.provider === "opencode" && model.id === "grok-build-0.1") {
 		// OpenCode Zen Grok Build reasons by default but rejects explicit reasoningEffort.
@@ -163,7 +151,7 @@ export function finalizeOpencodeModel(model: ChatModel): void {
 		const messagesModel = model as Model<"anthropic-messages">;
 		// OpenCode Zen forwards mid-conversation system messages but rejects
 		// `tool_addition`/`tool_removal` blocks, so tool changes stay top-level.
-		if (model.provider === "opencode" && supportsClaudeMidConvoSystemMessages(model.id)) {
+		if (model.provider === "opencode" && supportsClaudeMidConvoChanges(model.id)) {
 			mergeCompat(messagesModel, { supportsMidConvoSystemMessages: true });
 		}
 		// Zen and Go forward per-message effort and `thinking.block_binding`. Without
@@ -184,27 +172,24 @@ export function finalizeOpencodeModel(model: ChatModel): void {
 	enableOpenAiMidConvoSystemMessages(model, { proxy: true });
 }
 
-// OpenCode Zen serves Jev through its TypeSafe-compatible System One endpoint.
-// Neither its /inference/openai/v1/models listing nor models.dev carries metadata for it.
-// https://opencode.ai/docs/zen
-function jev(id: string, name: string, input: number): ClassifierModel<"typesafe-system-one"> {
-	return {
-		type: "classifier",
-		id,
-		name,
+/**
+ * OpenCode Zen and Go decision models, on their TypeSafe-compatible System One endpoints.
+ * https://opencode.ai/docs/zen, https://opencode.ai/docs/go/#decision-models
+ */
+export function opencodeClassifiers(ctx: ProviderContext): ClassifierModel<"typesafe-system-one">[] {
+	return modelsDevClassifiers(ctx, ctx.providerId, {
 		api: "typesafe-system-one",
-		provider: "opencode",
-		baseUrl: "https://opencode.ai/inference/systemone/v1",
-		input: ["text"],
-		cost: { input, output: 0, cacheRead: 0, cacheWrite: 0 },
-		contextWindow: 32000,
-	};
+		protocol: "systemone",
+		// Images go into the state as data URL parts, without TypeSafe's opt-in header. models.dev lists
+		// `media_input: "state"` for some models; Jev takes it too (checked 2026-12-03).
+		compat: { imageInput: "state-image-urls", sendImageOptInHeader: false },
+	});
 }
 
 export default defineProvider({
 	id: "opencode",
 	models: opencodeModels,
-	classifiers: () => [jev("jev-1.13", "Jev 1.13", 0.042), jev("jev-1.13-free", "Jev 1.13 Free", 0)],
+	classifiers: opencodeClassifiers,
 	compat: { "openai-completions": OPENCODE_COMPLETIONS_COMPAT },
 	finalize: (model) => {
 		finalizeOpencodeModel(model);

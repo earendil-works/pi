@@ -1,0 +1,143 @@
+// The one admission of every kind (`admitThing`, decision 6) and what it derives from: `Gives`, one local object per
+// workspace and caller that follows the store's World through the handle the store contributes
+// (`AccessHandles`, decision 84). A held thing's admission runs no query of its own for a person or an agent: it
+// reads its caller's answer for the thing from `Gives` and grants the answer's ticks (Chord takes their closure and
+// adds the members they give, decision 172), with the thing's name, or denies with a message the person sees.
+
+import {
+	type Admission,
+	type AdmitSelf,
+	allow,
+	type Contract,
+	constant,
+	deny,
+	type FacetHost,
+	type P4Principal,
+	type Static,
+	type ThingId,
+	ticksOf,
+	type Watchable,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { callerKey } from "@earendil-works/p4/v1/server";
+import { askerOfKey, callerOfKey, callerOfPrincipal, SERVER } from "./callers.ts";
+import { AccessHandles, attachToWorld, Gives, OnPath, type ThingRow, ThingsStore } from "./contract.server.ts";
+import type { Caller } from "./contract.ts";
+import { messages } from "./messages.ts";
+import type { Answer } from "./rules.ts";
+import type { Answers } from "./world.ts";
+
+/** What a thing's object is admitted with: its kind's ticks granted, who calls, and the thing's name. */
+export type ThingAdmitted = { readonly granted: string[]; readonly caller: Caller; readonly name: string };
+
+/** One decision of the admission: `allow` of an admitted value, or a denial. */
+type Decision = Admission<ThingAdmitted>;
+
+/**
+ * The admission of a kind's object (contract `contract`):
+ * - the server is granted every tick of the contract while the thing exists (target §22: a gone thing's row denies
+ *   server code that holds an old reference);
+ * - anyone else what their answer for the thing in the workspace gives (through `Gives`, live), or denied with
+ *   `notGiven` when they get nothing there or the thing is of another kind (an id held under the wrong contract);
+ * - while the index reads the thing at another version of the kind than this contract's (its plugin just reloaded),
+ *   the names would mean something else: denied with `catchingUp` until its answer is read anew.
+ * A re-derive whose decision is equal to the last (the same ticks, caller and name) re-admits nobody: Chord
+ * compares it.
+ */
+export function admitThing(contract: Contract) {
+	const all = ticksOf(contract).map(({ name }) => name);
+	return (
+		{ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing: ThingId },
+		principal: P4Principal,
+		self: AdmitSelf,
+	): Watchable<Decision> => {
+		if (principal.kind === "server") {
+			return self.derive([serverRow(thing, self)], ([found]) =>
+				serverDecision(found, contract, ({ name }) => allow({ granted: all, caller: SERVER, name })),
+			);
+		}
+		const caller = callerOfPrincipal(principal);
+		return self.derive([givesOf(workspace, principal, self)], ([answers]) => {
+			const mine = admissible(answers[thing], contract);
+			if (mine.kind === "denied") return mine.decision;
+			return allow({ granted: [...mine.answer.ticks], caller, name: mine.answer.name });
+		});
+	};
+}
+
+/** The server's admission reads the thing's row (target §22: a gone thing's row denies server code that holds it). */
+function serverRow(thing: ThingId, self: AdmitSelf): Watchable<Static<typeof ThingRow> | undefined> {
+	const row = self.liveQuery(self.get(ThingsStore, {}).things.one, { thing }, { first: 1 });
+	return self.derive([row], ([{ rows }]) => rows[0]);
+}
+
+/**
+ * The server's decision on a thing whose row is `found`: denied once it is gone, or of another kind; else `allowed`.
+ */
+function serverDecision<A>(
+	found: Static<typeof ThingRow> | undefined,
+	contract: Contract,
+	allowed: (found: Static<typeof ThingRow>) => Admission<A>,
+): Admission<A> {
+	if (found === undefined || found.kind !== contract.name) return DENIED;
+	return allowed(found);
+}
+
+/** What `principal` (a person or an agent) gets in `workspace`, live. */
+function givesOf(workspace: WorkspaceId, principal: P4Principal, self: AdmitSelf): Watchable<Answers> {
+	return self.get(Gives, { workspace, callerKey: callerKey(principal) }).answers;
+}
+
+/**
+ * A caller's answer for a thing of `contract`, if it admits them: denied when there is none or it is of another kind
+ * (an id held under the wrong contract), catching up while it was read at another version of the kind (its plugin
+ * just reloaded: the names would mean something else).
+ */
+function admissible(
+	answer: Answer | undefined,
+	contract: Contract,
+):
+	| { readonly kind: "answer"; readonly answer: Answer }
+	| { readonly kind: "denied"; readonly decision: Admission<never> } {
+	if (answer === undefined || answer.kind !== contract.name) return { kind: "denied", decision: DENIED };
+	if (answer.version !== contract.version) return { kind: "denied", decision: CATCHING_UP };
+	return { kind: "answer", answer };
+}
+
+/** The denial of a caller given nothing here: one value, so an unchanged denial is the same decision. */
+export const DENIED: Admission<never> = deny("things: nothing given here", messages.message("notGiven"));
+
+/** The denial while the index reads a reloaded kind's grants anew (see `admitThing`). */
+const CATCHING_UP: Admission<never> = deny(
+	"things: the kind's grants are being read again",
+	messages.message("catchingUp"),
+);
+
+/**
+ * Serves `Gives` on `host` (what a workspace gives one caller) and `OnPath` (whether it is on a path to where they are
+ * present), following the World the store contributes.
+ */
+export function serveGives(host: FacetHost<P4Principal>): void {
+	host.serve(OnPath, ({ workspace, callerKey: caller }, self) => {
+		const asker = callerOfKey(caller);
+		// The server is present wherever a workspace exists: no path is inert for it.
+		if (asker.kind === "server") return { onPath: constant(false) };
+		const handles = self.registry(AccessHandles);
+		self.retryOn(handles);
+		return {
+			onPath: self.follow<boolean>((observer, ctx) =>
+				attachToWorld(handles, (handle) => handle.onPath(workspace, asker, observer, ctx), ctx),
+			) as Watchable<boolean>,
+		};
+	});
+	host.serve(Gives, ({ workspace, callerKey: caller }, self) => {
+		const handles = self.registry(AccessHandles);
+		// A store object that ended (it failed) ends this one's watchers: the next store's handle attaches again.
+		self.retryOn(handles);
+		return {
+			answers: self.follow<Answers>((observer, ctx) =>
+				attachToWorld(handles, (handle) => handle.attach(workspace, askerOfKey(caller), observer, ctx), ctx),
+			) as Watchable<Answers>,
+		};
+	});
+}

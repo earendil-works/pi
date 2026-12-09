@@ -1,0 +1,49 @@
+// The test app's page frame (test code, plain elements with `data-` hooks): the page's holds (`pageHold`, as every
+// frame renders them for the page's life: the things plugin's bind the page's view host) and the page's one slot
+// showing the page host (`usePageView` once, `PageView`), its decision's kind, target and area as `data-`. The page
+// tests of the page host and hosting load it beside the test app; the chrome's own tests load the chrome instead. It
+// counts the page's registry reads by registry name (`window.registryReads`), for the cases that pin what a component
+// subscribes to.
+
+import { defineFacet, type Registry } from "@earendil-works/p4/v1";
+import { PageHolds, PageRoot, PageView, useHost, usePageView, useRegistry } from "@earendil-works/p4/v1/web";
+
+export default defineFacet((_host, self) => {
+	self.contribute(PageRoot, Frame);
+});
+
+/** The page's registry reads by registry name, as `Frame` counts them. */
+type Counted = { registryReads?: Record<string, number> };
+
+/** The page: its holds, what the page host decided, its target and area as `data-`, and its view. */
+function Frame() {
+	const host = useHost();
+	const counted = window as unknown as Counted;
+	if (counted.registryReads === undefined) {
+		const reads: Record<string, number> = {};
+		counted.registryReads = reads;
+		const registry = host.registry.bind(host);
+		host.registry = ((R: Registry<unknown, unknown>, ...rest: [never, never?]) => {
+			reads[R.name] = (reads[R.name] ?? 0) + 1;
+			return registry(R, ...rest);
+		}) as typeof host.registry;
+	}
+	const holds = useRegistry(PageHolds) ?? [];
+	const page = usePageView();
+	const target =
+		(page.kind === "target" || page.kind === "app") && page.target !== undefined ? page.target : undefined;
+	return (
+		<>
+			{holds.map(({ key, Hold }) => (
+				<Hold key={key} />
+			))}
+			<main
+				data-frame={page.kind}
+				data-target={target === undefined ? "" : JSON.stringify(target)}
+				data-area={page.kind === "target" ? page.area : ""}
+			>
+				<PageView page={page} />
+			</main>
+		</>
+	);
+}

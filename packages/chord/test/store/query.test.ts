@@ -1,7 +1,7 @@
 // Queries (slice 6a §7): `where`, `orderBy` and limits over a table, and cursors paging through them.
 
 import { describe, expect, it } from "vitest";
-import { int, opt, str } from "../../src/contracts/index.ts";
+import { bool, int, opt, str } from "../../src/contracts/index.ts";
 import { eq, gt } from "../../src/store/expression.ts";
 import { decodeCursor, encodeCursor, query } from "../../src/store/query.ts";
 import { defineTable } from "../../src/store/table.ts";
@@ -45,6 +45,17 @@ describe("queries", () => {
 		).toThrow("one direction");
 		expect(() => query(T).orderBy((e) => e.note as never)).toThrow(args);
 	});
+
+	it("refuse a bool() column in orderBy, which an index may take (ERNDL-1317)", () => {
+		const Flags = defineTable("flags", {
+			version: 1,
+			columns: { id: str(), shown: bool() },
+			key: ["id"],
+			indexes: { by_shown: ["shown"] },
+		});
+		expect(() => query(Flags).orderBy((f) => f.shown as never)).toThrow(args);
+		expect(() => query(Flags).orderBy((f) => f.shown as never)).toThrow("expected a non-opt str() or int() column");
+	});
 });
 
 describe("cursors", () => {
@@ -78,5 +89,17 @@ describe("cursors", () => {
 		expect(() => decodeCursor(T, "app:edits", order, 42)).toThrow(args);
 		expect(() => decodeCursor(T, "app:edits", order, encodeCursor("app:edits", order, ["x", "a", 2]))).toThrow(args);
 		expect(() => decodeCursor(T, "app:edits", order, encodeCursor("app:edits", order, [5, "a"]))).toThrow(args);
+	});
+
+	it("name their order's columns as a list of the same names, compared name by name (hot-path pass)", () => {
+		const forged = (o: unknown) =>
+			btoa(JSON.stringify({ t: "app:edits", o, d: "desc", v: [5, "a", 2] }))
+				.replaceAll("+", "-")
+				.replaceAll("/", "_")
+				.replace(/=+$/, "");
+		expect(decodeCursor(T, "app:edits", order, forged(order.columns))).toEqual([5, "a", 2]);
+		for (const o of [[...order.columns, "x"], order.columns.slice(1), order.columns.join(","), { 0: "at" }, null]) {
+			expect(() => decodeCursor(T, "app:edits", order, forged(o))).toThrow(args);
+		}
 	});
 });

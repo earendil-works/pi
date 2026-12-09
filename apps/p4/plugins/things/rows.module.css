@@ -1,0 +1,307 @@
+/* The rows (rows.tsx), every list's one grid: the icon, the label at the start, the end; the label as wide as
+ * it is up to 70% of the row, the value the rest (it ellipsizes first); 40 px tall on a desktop, 48 px on a phone; a
+ * full-width separator under each row. Elanor's tokens only. */
+
+.list {
+	display: flex;
+	flex-direction: column;
+	align-self: stretch;
+	inline-size: 100%;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+/* Lists one under the other: the upper list's last separator is the line between them, never a second one. */
+.list + .list {
+	border-block-start: 0;
+}
+
+/* A row's item is the containing block of a control stretched over the row (the model picker's rows). */
+.item {
+	position: relative;
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.heading {
+	margin: 0;
+	padding-block: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-x-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.row {
+	display: grid;
+	grid-template-columns: var(--semantic-dimension-size-icon) fit-content(70%) minmax(0, 1fr);
+	align-items: center;
+	column-gap: var(--semantic-dimension-space-gap-medium);
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-large);
+	padding-block: 0;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	/* A path's row a step in per level (`ChoiceRow`'s `depth`). */
+	padding-inline-start: calc(
+		var(--semantic-dimension-space-padding-small) +
+		var(--row-depth, 0) *
+		var(--semantic-dimension-space-padding-large)
+	);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	text-align: start;
+	box-sizing: border-box;
+}
+
+.row[data-iconless] {
+	grid-template-columns: fit-content(70%) minmax(0, 1fr);
+}
+
+/* A text row's text takes the row, the › after it. */
+.row[data-text] {
+	grid-template-columns: minmax(0, 1fr) max-content;
+}
+
+.row[data-narrow] {
+	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+button.row,
+a.row {
+	cursor: pointer;
+	text-decoration: none;
+}
+
+/* Where the person is (`ChoiceRow`'s `current`). */
+.row[data-current] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+button.row:hover:not(:disabled),
+a.row:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.row:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+.row:disabled,
+.row[data-disabled] {
+	opacity: var(--semantic-number-opacity-disabled);
+	cursor: default;
+}
+
+.row[data-tone="action"] {
+	color: var(--semantic-color-text-link);
+}
+
+.row[data-tone="plain"] {
+	color: var(--semantic-color-text-primary);
+}
+
+.row[data-tone="danger"] {
+	color: var(--semantic-color-text-negative);
+}
+
+.icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.icon > svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+/* A person's initial in the icon column (`PersonInitial`): a little wider than an icon, centred on it, so names line
+ * up with the icon rows' names. */
+.icon > [data-person-initial] {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-small);
+	block-size: var(--semantic-dimension-size-small);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.row[data-tone] .icon {
+	color: inherit;
+}
+
+.label {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A label with its muted line under it (a switch row's `description`). */
+.labelLines {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+}
+
+.description {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* A switch row's label spans the label and the end, so a press anywhere on the row turns the switch. */
+.switchLabel {
+	display: flex;
+	grid-column: 1 / -1;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+	cursor: pointer;
+}
+
+.row:not([data-iconless]) .switchLabel {
+	grid-column: 2 / -1;
+}
+
+.end {
+	display: inline-flex;
+	justify-content: flex-end;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.end > svg,
+.chevron {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.value {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A text row's text: muted, up to two lines. */
+.text {
+	display: -webkit-box;
+	min-inline-size: 0;
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	color: var(--semantic-color-text-secondary);
+	white-space: normal;
+}
+
+.note {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.note[data-end] {
+	min-block-size: var(--semantic-dimension-size-large);
+}
+
+.noteIcon {
+	display: inline-flex;
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+}
+
+.noteIcon > svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.noteText {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+/* An input row: the label at the start, the field taking the end, typed in place (a dashed line under it, solid while
+ * focused). */
+.inputLabel {
+	min-inline-size: 0;
+	cursor: text;
+}
+
+.inputEnd {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.input {
+	flex: 1;
+	min-inline-size: 0;
+	padding-block: var(--semantic-dimension-space-padding-xx-small);
+	border: 0;
+	border-block-end: var(--semantic-dimension-border-width-small) dashed var(--semantic-color-border-primary);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	text-align: end;
+}
+
+.input:focus {
+	border-block-end-style: solid;
+	border-block-end-color: var(--semantic-color-focus-ring);
+	outline: none;
+}
+
+.input::placeholder {
+	color: var(--semantic-color-text-secondary);
+}
+
+/* A phone's pick sheet's title: the row's label, at the rows' inset. */
+.pickTitle {
+	margin: 0;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	font: var(--semantic-typography-heading-app-5);
+}
+
+/* The one search field: full width, with room around it for its focus ring. */
+.search {
+	align-self: stretch;
+	padding: var(--semantic-dimension-border-width-focus-halo);
+}
+
+.search > * {
+	inline-size: 100%;
+}
+
+/* A row with a ⋯ of its own (`more`): room at its end for the button, which sits over it, centred. */
+.row[data-more] {
+	padding-inline-end: calc(var(--semantic-dimension-space-padding-small) + var(--semantic-dimension-size-medium));
+}
+
+.more {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-end: var(--semantic-dimension-space-padding-x-small);
+	margin-block: auto;
+}

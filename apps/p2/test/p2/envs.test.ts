@@ -10,12 +10,20 @@ import type { ConversationView } from "@earendil-works/pi-durable";
 import { localDaemon } from "@earendil-works/pi-env";
 import { BACKGROUND_CONTEXT, statusOf, whenLive } from "@p2/app/v1";
 import { WebSocket } from "ws";
-import { Chat } from "../../plugins/chat/contract.ts";
-import { envId, envRevision, loadEnvs, parseEnvs, saveEnv, validateEnv } from "../../plugins/envs/config.ts";
+import { CHAT_PARTICIPANT, Chat } from "../../plugins/chat/contract.ts";
+import {
+	type EnvConfig,
+	envId,
+	envRevision,
+	loadEnvs,
+	parseEnvs,
+	saveEnv,
+	validateEnv,
+} from "../../plugins/envs/config.ts";
 import { Envs, environmentPath } from "../../plugins/envs/contract.ts";
 import { remoteSession, sshOptions } from "../../plugins/envs/remote-env.ts";
 import { EnvStore } from "../../plugins/envs/store.ts";
-import { Catalog, Sessions } from "../../plugins/sessions/contract.ts";
+import { Catalog, SESSIONS_OWNER, Sessions } from "../../plugins/sessions/contract.ts";
 import { Sharing } from "../../plugins/sharing/contract.ts";
 import { SessionStatus } from "../../plugins/status/contract.ts";
 import { Subagents } from "../../plugins/subagents/contract.ts";
@@ -24,9 +32,11 @@ import { terminalDaemon } from "../../plugins/terminals/daemon.ts";
 import type { TerminalEvent } from "../../plugins/terminals/protocol.ts";
 import { Workspace } from "../../plugins/workspace/contract.ts";
 import { Hosts } from "../../src/runtime/server.ts";
-import { expectChord, failureOf, holdIn, poll, startFixture, until } from "./helpers.ts";
+import { expectChord, failureOf, holdWith, poll, startFixture, until } from "./helpers.ts";
 
 const config = { type: "ssh" as const, host: "box" };
+/** The host an environment names: SSH environments and sandboxes have one, Radius machines a server ID instead. */
+const hostOf = (env: EnvConfig | undefined) => (env === undefined || env.type === "radius" ? undefined : env.host);
 function which(program: string): string | undefined {
 	try {
 		return (
@@ -101,72 +111,65 @@ test("env configuration validates SSH fields, revisions are canonical, sessions 
 	assert.equal(environmentPath("gpu", "/project"), "gpu:/project");
 });
 
-test(
-	"envs are owner-only, observed, retain valid config, browse local folders and refuse missing remote workers",
-	{ timeout: 60000 },
-	async (t) => {
-		const fixture = await startFixture();
-		t.after(() => fixture.close());
-		const browser = fixture.browser();
-		const envs = browser.hold(Envs, {}, BACKGROUND_CONTEXT);
-		await envs.save({ name: "gpu", config }, BACKGROUND_CONTEXT);
-		// The answer follows its state: the saved environment is listed when the call resolves.
-		assert.equal(envs.envs.value[0]?.name, "gpu");
-		await writeFile(join(fixture.dataDir, "envs.json"), JSON.stringify({ gpu: { ...config, host: "changed" } }));
-		await until(envs.envs, (entries) => entries?.[0]?.config.host === "changed");
-		await writeFile(join(fixture.dataDir, "envs.json"), "{");
-		await until(envs.failure, (error) => Boolean(error));
-		assert.equal((await envs.listDirectory({ path: fixture.workspace }, BACKGROUND_CONTEXT)).path, fixture.workspace);
-		assert.equal(
-			(await until(envs.envs, (entries) => entries?.[0]?.config.host === "changed"))?.[0]?.config.host,
-			"changed",
-		);
-		await writeFile(join(fixture.dataDir, "envs.json"), "{}");
-		await until(envs.failure, (error) => error === null);
-		const guest = fixture
-			.as({
-				kind: "guest",
-				id: "guest",
-				name: "Unverified",
-				home: "unknown",
-				sessions: { unknown: "full" },
-				revision: 1,
-			})
-			.hold(Envs, {}, BACKGROUND_CONTEXT);
-		await expectChord(whenLive(guest), "forbidden");
-		guest.release();
-		// Remote owners manage keys too (Pi Mobile's rule): generate, then read the public key back.
-		const tunnelOwner = fixture.as({ kind: "owner", access: "relay" }).hold(Envs, {}, BACKGROUND_CONTEXT);
-		const generated = await tunnelOwner.generateKey({ name: "remote-key" }, BACKGROUND_CONTEXT);
-		assert.match(generated.publicKey, /^ssh-ed25519 /);
-		assert.equal(await tunnelOwner.publicKey({ name: "remote-key" }, BACKGROUND_CONTEXT), generated.publicKey);
-		tunnelOwner.release();
-		assert.equal(existsSync(join(fixture.dataDir, "ssh", "keys", "remote-key")), true);
-		const session = await fixture.server.host.root(
-			async (ctx) =>
-				(await ctx.get(Catalog, {})).create(
-					{
-						env: "missing",
-						cwd: fixture.workspace,
-						title: "Missing remote",
-						model: { provider: "faux", modelId: "faux-1" },
-						thinkingLevel: "high",
-					},
-					ctx,
-				),
-			BACKGROUND_CONTEXT,
-		);
-		// The conversation never starts, so nothing can be sent to run locally instead.
-		const chat = browser.hold(Chat, { session: session.id, conversation: 1 }, BACKGROUND_CONTEXT);
-		// A failed start leaves its holders waiting (failed until Retry).
-		assert.match(
-			(await failureOf(chat)).message,
-			/not configured|refusing local|unavailable|exited|failed to start/i,
-		);
-		chat.release();
-		assert.equal(existsSync(join(fixture.workspace, "created.txt")), false);
-	},
-);
+test("envs are owner-only, observed, retain valid config, browse local folders and refuse missing remote workers", async (t) => {
+	const fixture = await startFixture();
+	t.after(() => fixture.close());
+	const browser = fixture.browser();
+	const envs = browser.hold(Envs, {}, BACKGROUND_CONTEXT);
+	await envs.save({ name: "gpu", config }, BACKGROUND_CONTEXT);
+	// The answer follows its state: the saved environment is listed when the call resolves.
+	assert.equal(envs.envs.value[0]?.name, "gpu");
+	await writeFile(join(fixture.dataDir, "envs.json"), JSON.stringify({ gpu: { ...config, host: "changed" } }));
+	await until(envs.envs, (entries) => hostOf(entries?.[0]?.config) === "changed");
+	await writeFile(join(fixture.dataDir, "envs.json"), "{");
+	await until(envs.failure, (error) => Boolean(error));
+	assert.equal((await envs.listDirectory({ path: fixture.workspace }, BACKGROUND_CONTEXT)).path, fixture.workspace);
+	assert.equal(
+		hostOf((await until(envs.envs, (entries) => hostOf(entries?.[0]?.config) === "changed"))?.[0]?.config),
+		"changed",
+	);
+	await writeFile(join(fixture.dataDir, "envs.json"), "{}");
+	await until(envs.failure, (error) => error === null);
+	const guest = fixture
+		.as({
+			kind: "guest",
+			id: "guest",
+			name: "Unverified",
+			home: "unknown",
+			sessions: { unknown: "full" },
+			revision: 1,
+		})
+		.hold(Envs, {}, BACKGROUND_CONTEXT);
+	await expectChord(whenLive(guest), "forbidden");
+	guest.release();
+	// Remote owners manage keys too (Pi Mobile's rule): generate, then read the public key back.
+	const tunnelOwner = fixture.as({ kind: "owner", access: "relay" }).hold(Envs, {}, BACKGROUND_CONTEXT);
+	const generated = await tunnelOwner.generateKey({ name: "remote-key" }, BACKGROUND_CONTEXT);
+	assert.match(generated.publicKey, /^ssh-ed25519 /);
+	assert.equal(await tunnelOwner.publicKey({ name: "remote-key" }, BACKGROUND_CONTEXT), generated.publicKey);
+	tunnelOwner.release();
+	assert.equal(existsSync(join(fixture.dataDir, "ssh", "keys", "remote-key")), true);
+	const session = await fixture.server.host.root(
+		async (ctx) =>
+			(await ctx.get(Catalog, {})).create(
+				{
+					env: "missing",
+					cwd: fixture.workspace,
+					title: "Missing remote",
+					model: { provider: "faux", modelId: "faux-1" },
+					thinkingLevel: "high",
+				},
+				ctx,
+			),
+		BACKGROUND_CONTEXT,
+	);
+	// The conversation never starts, so nothing can be sent to run locally instead.
+	const chat = browser.hold(Chat, { session: session.id, conversation: 1 }, BACKGROUND_CONTEXT);
+	// A failed start leaves its holders waiting (failed until Retry).
+	assert.match((await failureOf(chat)).message, /not configured|refusing local|unavailable|exited|failed to start/i);
+	chat.release();
+	assert.equal(existsSync(join(fixture.workspace, "created.txt")), false);
+});
 
 test("independent env observer reads before watching and holds last valid state", async (t) => {
 	const directory = mkdtempSync(join(tmpdir(), "p2-env-store-"));
@@ -177,10 +180,10 @@ test("independent env observer reads before watching and holds last valid state"
 	});
 	await saveEnv(directory, "gpu", config);
 	await store.observer.start();
-	assert.equal(store.snapshot.configs.gpu?.host, "box");
+	assert.equal(hostOf(store.snapshot.configs.gpu), "box");
 	await writeFile(join(directory, "envs.json"), "bad");
 	await poll(() => Boolean(store.snapshot.error));
-	assert.equal(store.snapshot.configs.gpu?.host, "box");
+	assert.equal(hostOf(store.snapshot.configs.gpu), "box");
 	await saveEnv(directory, "gpu", config).catch(() => {}); // Invalid files are not overwritten by a partial mutation.
 	assert.equal(await readFile(join(directory, "envs.json"), "utf8"), "bad");
 });
@@ -205,7 +208,6 @@ async function waitForPort(port: number): Promise<void> {
 				socket.once("error", () => resolve(false));
 				socket.connect(port, "127.0.0.1");
 			}),
-		10000,
 		"local sshd",
 	);
 }
@@ -295,7 +297,7 @@ test(
 		assert.equal((await stat(uploadedKey.identityFile)).mode & 0o777, 0o600);
 		await envs.delete({ name: "copy" }, BACKGROUND_CONTEXT);
 		assert(!envs.envs.value.some((entry) => entry.name === "copy"), "the deleted environment is gone at the answer");
-		const sessions = await holdIn(owner, Sessions, {}, "owner");
+		const sessions = await holdWith(owner, Sessions, {}, ...SESSIONS_OWNER);
 		const session = await sessions.create(
 			{ env: "box", cwd: "~/project", createDirectory: true },
 			BACKGROUND_CONTEXT,
@@ -309,16 +311,16 @@ test(
 			join(home, ".pi", "p2", "skills", "remote", "SKILL.md"),
 			"---\nname: remote\ndescription: Remote skill sentinel.\n---\nRemote instructions.",
 		);
-		const chat = await holdIn(owner, Chat, { session: session.id, conversation: 1 }, "participant");
+		const chat = await holdWith(owner, Chat, { session: session.id, conversation: 1 }, ...CHAT_PARTICIPANT);
 		await chat.send({ text: "write", requestId: "ssh-write" }, BACKGROUND_CONTEXT);
-		await until(chat.view, (view) => results(view, "write").length > 0, 60000);
+		await until(chat.view, (view) => results(view, "write").length > 0);
 		assert.equal(await readFile(join(session.cwd, "created.txt"), "utf8"), "before\n");
 		const workspace = owner.hold(Workspace, { session: session.id, conversation: 1 }, BACKGROUND_CONTEXT);
 		const remoteFile = await workspace.query({ kind: "file", path: "created.txt" }, BACKGROUND_CONTEXT);
 		assert(remoteFile.kind === "file" && remoteFile.text === "before\n");
 		workspace.release();
 		await chat.send({ text: "bash", requestId: "ssh-bash" }, BACKGROUND_CONTEXT);
-		await until(chat.view, (view) => results(view, "bash").some((text) => text.includes(session.cwd)), 60000);
+		await until(chat.view, (view) => results(view, "bash").some((text) => text.includes(session.cwd)));
 		const origin = `http://127.0.0.1:${fixture.server.port}`;
 		const uploaded = await fixture.http(
 			`/upload?${new URLSearchParams({ session: session.id, name: "notes.txt" })}`,
@@ -330,16 +332,14 @@ test(
 			{ text: "see attachment", attachments: [attachment.id], requestId: "ssh-attachment" },
 			BACKGROUND_CONTEXT,
 		);
-		await until(chat.view, (view) => answered(view, "Echo: see attachment"), 60000);
+		await until(chat.view, (view) => answered(view, "Echo: see attachment"));
 		const remoteUploads = join(home, ".pi", "p2", "uploads", session.id);
 		const files = await readdir(remoteUploads);
 		assert.equal(files.length, 1);
 		assert.equal(await readFile(join(remoteUploads, files[0]!), "utf8"), "remote attachment");
 		await chat.send({ text: "send-file", requestId: "ssh-download" }, BACKGROUND_CONTEXT);
-		const view = await until(
-			chat.view,
-			(view) => results(view, "send_file").some((text) => text.includes("Download ready")),
-			60000,
+		const view = await until(chat.view, (view) =>
+			results(view, "send_file").some((text) => text.includes("Download ready")),
 		);
 		const system = (view?.entries ?? [])
 			.flatMap((entry) =>
@@ -369,7 +369,7 @@ test(
 		assert.match(sections["p2-plugins"] ?? "", /spawn a subagent with env null and cwd ".*\/plugins"/);
 		// The main agent's location tools see the environment (never its key) and where the session works.
 		await chat.send({ text: "location_envs {}", requestId: "ssh-location-envs" }, BACKGROUND_CONTEXT);
-		const listed = await until(chat.view, (view) => results(view, "location_envs").length > 0, 60000);
+		const listed = await until(chat.view, (view) => results(view, "location_envs").length > 0);
 		const environments = results(listed, "location_envs")[0] ?? "";
 		assert.match(environments, new RegExp(`You work at box:${session.cwd}`));
 		assert.match(environments, /- box: ssh .*@127\.0\.0\.1:\d+ · tested ok .* · you are here/);
@@ -411,7 +411,7 @@ test(
 			await terminals.restartHost({}, BACKGROUND_CONTEXT).catch(() => {});
 			terminals.release();
 		}
-		const status = await holdIn(owner, SessionStatus, {}, "reader");
+		const status = await holdWith(owner, SessionStatus, {}, "statuses");
 		await until(status.statuses, (statuses) => statuses?.[session.id]?.tasks === 0);
 		await chat.send({ text: "slow-tool", requestId: "ssh-busy-edit" }, BACKGROUND_CONTEXT);
 		await until(chat.view, (view) => JSON.stringify(view).includes("tool-running"));
@@ -422,10 +422,10 @@ test(
 			{ name: "box", config: { ...saved, shellEnv: { P2_TEST_ENV_REVISION: "edited" } } },
 			BACKGROUND_CONTEXT,
 		);
-		await until(chat.view, (view) => results(view, "bash").some((text) => text.includes("tool-finished")), 60000);
+		await until(chat.view, (view) => results(view, "bash").some((text) => text.includes("tool-finished")));
 		await until(status.statuses, (statuses) => statuses?.[session.id]?.running === false);
 		chat.release();
-		const reopened = await holdIn(owner, Chat, { session: session.id, conversation: 1 }, "participant");
+		const reopened = await holdWith(owner, Chat, { session: session.id, conversation: 1 }, ...CHAT_PARTICIPANT);
 		await reopened.send({ text: "after env revision", requestId: "ssh-restarted" }, BACKGROUND_CONTEXT);
 		await until(reopened.view, (view) => answered(view, "Echo: after env revision"));
 		await until(status.statuses, (statuses) => statuses?.[session.id]?.tasks === 0);
@@ -433,17 +433,17 @@ test(
 
 		// Pi Mobile 78056b34e: a subagent spawned without a cwd works in the session's remote cwd, and follows the
 		// session when it moves (to this machine and back), never resolving a path of the other machine.
-		const agents = await holdIn(owner, Subagents, {}, "reader");
+		const agents = await holdWith(owner, Subagents, {}, "children");
 		let sent = 0;
 		const subagentPwd = async (requestId: string) => {
-			await until(status.statuses, (statuses) => statuses?.[session.id]?.tasks === 0, 60000);
+			await until(status.statuses, (statuses) => statuses?.[session.id]?.tasks === 0);
 			const known = (await until(agents.children, (value) => value !== undefined))?.[session.id]?.some(
 				(child) => child.name === "follow",
 			);
 			const args = known
 				? { action: "send", name: "follow", message: "bash" }
 				: { action: "spawn", name: "follow", message: "bash", tools: ["bash"] };
-			const root = await holdIn(owner, Chat, { session: session.id, conversation: 1 }, "participant");
+			const root = await holdWith(owner, Chat, { session: session.id, conversation: 1 }, ...CHAT_PARTICIPANT);
 			await root.send({ text: `subagent ${JSON.stringify(args)}`, requestId }, BACKGROUND_CONTEXT);
 			root.release();
 			sent++;
@@ -452,15 +452,15 @@ test(
 			);
 			const child = listed?.[session.id]?.find((entry) => entry.name === "follow");
 			assert(child);
-			const view = await holdIn(
+			const view = await holdWith(
 				owner,
 				Chat,
 				{ session: session.id, conversation: child.conversationId },
-				"participant",
+				...CHAT_PARTICIPANT,
 			);
 			try {
-				const settled = await until(view.view, (value) => results(value, "bash").length >= sent, 60000);
-				await until(status.statuses, (statuses) => statuses?.[session.id]?.tasks === 0, 60000);
+				const settled = await until(view.view, (value) => results(value, "bash").length >= sent);
+				await until(status.statuses, (statuses) => statuses?.[session.id]?.tasks === 0);
 				return results(settled, "bash").at(-1)?.trim();
 			} finally {
 				view.release();
@@ -468,7 +468,7 @@ test(
 		};
 		assert.equal(await subagentPwd("follow-remote"), session.cwd);
 		// Moving to another machine and back happens in place: a viewer's Chat stays live, the worker is not restarted.
-		const viewer = await holdIn(owner, Chat, { session: session.id, conversation: 1 }, "participant");
+		const viewer = await holdWith(owner, Chat, { session: session.id, conversation: 1 }, ...CHAT_PARTICIPANT);
 		const generation = () =>
 			fixture.server.host.root(async (ctx) => {
 				const hosts = await ctx.get(Hosts, {});
@@ -486,12 +486,12 @@ test(
 		mkdirSync(own);
 		let ownRuns = 0;
 		const ownPwd = async (requestId: string) => {
-			await until(status.statuses, (statuses) => statuses?.[session.id]?.tasks === 0, 60000);
+			await until(status.statuses, (statuses) => statuses?.[session.id]?.tasks === 0);
 			const known = agents.children.value?.[session.id]?.some((child) => child.name === "mine");
 			const args = known
 				? { action: "send", name: "mine", message: "bash" }
 				: { action: "spawn", name: "mine", message: "bash", cwd: own, tools: ["bash"] };
-			const root = await holdIn(owner, Chat, { session: session.id, conversation: 1 }, "participant");
+			const root = await holdWith(owner, Chat, { session: session.id, conversation: 1 }, ...CHAT_PARTICIPANT);
 			await root.send({ text: `subagent ${JSON.stringify(args)}`, requestId }, BACKGROUND_CONTEXT);
 			root.release();
 			ownRuns++;
@@ -501,15 +501,15 @@ test(
 			const child = listed?.[session.id]?.find((entry) => entry.name === "mine");
 			assert(child);
 			assert.deepEqual(child.location, { cwd: own, env: null });
-			const view = await holdIn(
+			const view = await holdWith(
 				owner,
 				Chat,
 				{ session: session.id, conversation: child.conversationId },
-				"participant",
+				...CHAT_PARTICIPANT,
 			);
 			try {
-				const settled = await until(view.view, (value) => results(value, "bash").length >= ownRuns, 60000);
-				await until(status.statuses, (statuses) => statuses?.[session.id]?.tasks === 0, 60000);
+				const settled = await until(view.view, (value) => results(value, "bash").length >= ownRuns);
+				await until(status.statuses, (statuses) => statuses?.[session.id]?.tasks === 0);
 				return results(settled, "bash").at(-1)?.trim();
 			} finally {
 				view.release();

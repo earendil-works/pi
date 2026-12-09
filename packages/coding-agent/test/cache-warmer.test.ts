@@ -35,7 +35,7 @@ const adaptiveModel: Model<Api> = {
 	promptCache: { short: 300, long: 3600 },
 };
 const budgetModel: Model<Api> = {
-	...getBuiltinModel("anthropic", "claude-sonnet-4-5"),
+	...getBuiltinModel("anthropic", "claude-haiku-4-5"),
 	promptCache: { short: 300, long: 3600 },
 };
 const openaiModel: Model<Api> = {

@@ -10,7 +10,7 @@ import type {
 	StoredTrace,
 	TraceQuery,
 } from "@earendil-works/pi-telemetry";
-import type { SqliteDatabase, SqliteValue } from "../sqlite/index.ts";
+import { BOUND_LIMIT, type SqliteDatabase, type SqliteValue } from "../sqlite/index.ts";
 
 type SpanRow = {
 	id: string;
@@ -121,7 +121,7 @@ export async function findTraces(
 		const heads = await tx.all<{ trace_id: string; started_us: number }>(
 			`WITH heads AS (
 			SELECT trace_id, min(started_us) started_us FROM telemetry_spans GROUP BY trace_id
-		) SELECT * FROM heads WHERE ${conditions.join(" AND ") || "1"} ORDER BY started_us DESC, trace_id LIMIT ?`,
+		) SELECT * FROM heads WHERE ${conditions.join(" AND ") || "1"} ORDER BY started_us DESC, trace_id ${BOUND_LIMIT}`,
 			...params,
 			limit + 1,
 		);

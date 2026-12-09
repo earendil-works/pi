@@ -1,0 +1,203 @@
+/*
+ * The things plugin's page components (Settings, What is here, Share, the add dialog, Invite): parts and
+ * their heads, rows with a name, where it comes from and its controls, the folded groups. Elanor's tokens only; each
+ * inline part takes its phone form below 48rem of the viewport (`[data-narrow]`).
+ */
+
+.part {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-flow-small);
+	min-inline-size: 0;
+}
+
+/* A part of rows spanning its column (the person page's roles and acts for an owner). */
+.wide {
+	align-self: stretch;
+}
+
+.head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+}
+
+/* A lone control (no default switch for this reader) keeps to the end. */
+.head > :only-child {
+	margin-inline-start: auto;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.rows {
+	display: flex;
+	flex-direction: column;
+	align-self: stretch;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.row {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-block-size: var(--semantic-dimension-size-large);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.row[data-narrow] {
+	flex-wrap: wrap;
+	min-block-size: var(--semantic-dimension-size-x-large);
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+}
+
+.name {
+	flex: 1 1 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.from {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	white-space: nowrap;
+}
+
+.faded {
+	color: var(--semantic-color-text-secondary);
+}
+
+/* A fixed thing's lock in a row, and its Settings' line saying why it stays (target §8). */
+.lock {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+}
+
+.fixed {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-small);
+	align-items: center;
+	color: var(--semantic-color-text-secondary);
+}
+
+.error {
+	margin: 0;
+	color: var(--semantic-color-text-negative);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.fields {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-flow-medium);
+}
+
+/* A section's or a fold's toggle (Elanor's collapsible is unstyled): a full-width row with a chevron. */
+.toggle {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: 100%;
+	padding: var(--semantic-dimension-space-padding-x-small) 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.toggle[data-panel-open] > svg,
+.fold[data-panel-open] > svg {
+	transform: rotate(90deg);
+}
+
+.fold {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: 100%;
+	padding: var(--semantic-dimension-space-padding-x-small) 0;
+	border: 0;
+	background: none;
+	text-align: start;
+	cursor: pointer;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-flow-small);
+	padding-block-end: var(--semantic-dimension-space-flow-medium);
+}
+
+/* A phone's touch target: at least 48 px each way. */
+.touch {
+	min-block-size: var(--semantic-dimension-size-x-large);
+	min-inline-size: var(--semantic-dimension-size-x-large);
+}
+
+/* A secondary line that wraps: Share's Why?, a hint under a control, a link's facts. */
+.hint {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* An invite link in Share's list: its facts, then Revoke. */
+.link {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+/* An offer in the add sheet: a full-width row button, its title then its plugin; 48 px tall on a phone. */
+.offer {
+	inline-size: 100%;
+	justify-content: flex-start;
+}
+
+.offer[data-narrow] {
+	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+/* A row's disclosed part (its details, a Settings part read-only): under the row, indented to its name. */
+.disclosed {
+	padding-block: var(--semantic-dimension-space-padding-small);
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+/* A section's main button: full width and 48 px tall on a phone. */
+.wide[data-narrow] {
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+/* A small control's hit area on a phone: 48 px, the graphic unchanged (+ New, a row's disclosure and switch). */
+.hit[data-narrow] {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-inline-size: var(--semantic-dimension-size-x-large);
+	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+/* A switch's hit area on a phone: 48 px around it, the switch drawn as it is (Elanor's switch root is positioned and
+   draws its track with ::before; ::after is free). */
+.reach[data-narrow]::after {
+	position: absolute;
+	inset-block-start: 50%;
+	inset-inline-start: 50%;
+	inline-size: var(--semantic-dimension-size-x-large);
+	block-size: var(--semantic-dimension-size-x-large);
+	transform: translate(-50%, -50%);
+	content: "";
+}

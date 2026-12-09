@@ -1,0 +1,148 @@
+/* A make step (add-thing.tsx's `MakeStep`): the thing's Settings face before it exists. The head as the face's (the
+ * kind's icon in a soft square, the name as the title renamed in place, where it will live), the kind's rows, then the
+ * foot: what is missing and Make, at the sheet's bottom (the step fills the sheet's body) and kept in view while the rows
+ * scroll; on a phone Make takes the width, on a desktop it stands at the end after the line. Elanor's tokens only. */
+
+/* The add sheet's fields holding a step: the sheet's whole body, so the step's Make stands at its bottom. */
+[data-things-add-thing]:has(> .step) {
+	min-block-size: 100%;
+}
+
+/* The sheet's scrolling body keeps a field it scrolls to (a focus, a scroll to the nearest edge) above the foot
+ * standing over its bottom: Make's row on a desktop, the line over Make on a phone. */
+:has(> [data-things-add-thing] > .step) {
+	scroll-padding-block-end: calc(
+		2 *
+		var(--semantic-dimension-space-padding-small) +
+		var(--semantic-dimension-size-medium) +
+		var(--semantic-dimension-border-width-small)
+	);
+}
+
+:has(> [data-things-add-thing] > .step > .foot[data-narrow]) {
+	scroll-padding-block-end: calc(
+		2 *
+		var(--semantic-dimension-space-padding-small) +
+		var(--semantic-dimension-size-medium) +
+		var(--semantic-dimension-border-width-small) +
+		var(--semantic-dimension-space-gap-small) +
+		var(--semantic-typography-ui-secondary-line-height) *
+		var(--semantic-typography-ui-secondary-font-size)
+	);
+}
+
+.step {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.head {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding-block: var(--semantic-dimension-space-padding-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.kindIcon {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--semantic-dimension-size-large);
+	block-size: var(--semantic-dimension-size-large);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	color: var(--semantic-color-icon-primary);
+}
+
+.kindIcon > svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+.headText {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+}
+
+/* The name reads as the title with a dashed line under it: the cue that a press renames it. */
+.titleButton {
+	display: block;
+	align-self: flex-start;
+	max-inline-size: 100%;
+	padding: 0;
+	border: 0;
+	border-block-end: var(--semantic-dimension-border-width-small) dashed var(--semantic-color-border-primary);
+	background: none;
+	color: inherit;
+	text-align: start;
+	cursor: text;
+}
+
+.title {
+	margin: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Renamed in place: the title's own type and box (no field's box), the dashed line now a solid one in the accent
+ * colour, so nothing moves when the press makes it a field. */
+.titleInput {
+	inline-size: 100%;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-focus-ring);
+	border-radius: 0;
+	outline: none;
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-heading-app-6);
+	box-sizing: content-box;
+}
+
+.line {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.foot {
+	position: sticky;
+	inset-block-end: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin-block-start: auto;
+	padding-block: var(--semantic-dimension-space-padding-small);
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-canvas);
+}
+
+.foot > :first-child:empty {
+	display: none;
+}
+
+.missing {
+	flex: 1;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* On a phone: the line centred over a full-width Make. */
+.foot[data-narrow] {
+	flex-direction: column;
+	align-items: stretch;
+}
+
+.foot[data-narrow] .missing {
+	text-align: center;
+}

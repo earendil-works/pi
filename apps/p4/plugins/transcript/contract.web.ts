@@ -1,0 +1,547 @@
+// The transcript plugin's contract for web facets (target §18, §19; `/v1/web` re-exports it): the page components'
+// tokens (`Transcript`, the rows only; `SessionComposer`, the composer wired to send and stop; `Composer`, the field),
+// so an app swaps each alone; the transcript's extension points: entry renderers (`entryRenderer`, another plugin's
+// entry kind drawn by its own component, its data typed by Durable's `defineEntry`, never checked), tool cards
+// (`toolCard`, a tool's card, with the call's types the card reads; `standalone` for calls shown as rows of their own,
+// `arrived` for calls that end while a transcript watches) and the composer's parts (`composerPart`: buttons
+// beside Send and in the row below, and completions at a typed trigger: mentions, or plain text), one entry per entry
+// kind, tool name and part: the first by plugin name wins, a second is reported; and what any plugin adds to a session
+// view (`SessionParts`: header items and side entries, each side entry with its own piece of the address, made by
+// `sidePart` over its token), with the session area's opener a session frame provides to what it shows
+// (`useSessionSide`, a tool card's "open beside", the agent's open). Tokens, types and registrations only (and the few
+// lines by which `sidePart` hosts an entry over its piece): the base bundle carries this file; the components behind
+// the tokens are the transcript plugin's web facet's (`web.tsx`).
+
+import type { ComposerSuggestionTrigger } from "@earendil-works/elanor-react";
+import type {
+	Context,
+	ConversationKey,
+	Entry,
+	EpochMs,
+	FacetSelf,
+	ImageReference,
+	InputAuthor,
+	JsonObject,
+	JsonValue,
+	MentionAvailability,
+	MentionTypeName,
+	MentionWhere,
+	MessageData,
+	PersonId,
+	SendPart,
+	SessionId,
+	TableItem,
+	ThingId,
+} from "@earendil-works/p4/v1";
+import {
+	type EntryRecord,
+	type MentionChip,
+	type OnPiece,
+	plugin,
+	type RouteShape,
+	useHostedRoute,
+	type ViewRoute,
+} from "@earendil-works/p4/v1/web";
+import { type ComponentType, createContext, createElement, type ReactNode, type Ref, useContext } from "react";
+import { collect } from "../things/collect.ts";
+import { transcriptPlugin } from "./plugin.ts";
+
+/** The plugin's names on the page: its component tokens. */
+const transcriptWeb = plugin("pi.transcript");
+
+/**
+ * What a transcript shows and reports: a session's conversation, and `onShown`, called with the newest answer's time
+ * (its model message's) whenever a newer answer than the last reported has been on screen with the page visible. With
+ * `onQuote`, each answer has a Quote action that hands its Markdown to the host (which quotes it into its composer
+ * through `ComposerHandle.quote`, in the press's handler). With `onPickModel`, a run that ended for want of a model
+ * (its model not available any more, or none chosen) offers Pick a model, which calls it (the host opens its
+ * composer's model picker, `SessionComposerHandle.pickModel`); nothing switches the model by itself.
+ */
+export type TranscriptProps = {
+	readonly session: SessionId;
+	readonly conversation: ConversationKey;
+	readonly onShown?: (answeredAt: EpochMs) => void;
+	readonly onQuote?: (quote: Quote) => void;
+	readonly onPickModel?: () => void;
+};
+
+/** A conversation's transcript: the rows only, with tool cards and entry renderers (the transcript plugin's). */
+export const Transcript = transcriptWeb.component<TranscriptProps>("transcript");
+
+/**
+ * What the session's composer takes: the conversation it writes to, and `ref`, which receives the composer's handle
+ * (to quote into it, to open its model picker).
+ */
+export type SessionComposerProps = {
+	readonly session: SessionId;
+	readonly conversation: ConversationKey;
+	readonly ref?: Ref<SessionComposerHandle> | undefined;
+};
+
+/** What a placing view can do with the session's composer it placed: the field's handle, and its model picker. */
+export type SessionComposerHandle = ComposerHandle & {
+	/** Opens the footer's model list, as a press of its trigger does; nothing while the reader can't change it. */
+	readonly pickModel: () => void;
+};
+
+/**
+ * The composer wired to the conversation's `submit` and `abort`, with the model and thinking pickers of the session's
+ * agent in its footer (a holder of Configure picks; anyone else sees them disabled); nothing for a reader without
+ * Send.
+ */
+export const SessionComposer = transcriptWeb.component<SessionComposerProps>("session-composer");
+
+/**
+ * What the composer is placed with. Layout for the placing view (p3's notes): the field fills its place. Set
+ * `--transcript-composer-hang: 1` (inherited) on a place with room at its sides: the field then hangs out of it by its
+ * text inset (Elanor's `--composer-text-inset`), so its text lines up with the content around it; unset (0), it stays
+ * inside. Attributes for the placing view's own rules: `data-composer` on the panel, `data-composer-field` on the
+ * field (the frame around the text and its buttons) and `data-composer-footer` on the row below it.
+ */
+export type ComposerProps = {
+	/**
+	 * The draft's key, chosen by the placing view: a conversation's (`<session>/<conversation>`) or a key of its own
+	 * (a new-session screen's). The draft is per person and device, and a page load keeps it.
+	 */
+	readonly draft: string;
+	/**
+	 * Where the composer writes: its workspace (a session's own inside one), and in a session its id and conversation.
+	 * The completions look there (`@`: its people, its agent, its things).
+	 */
+	readonly where: MentionWhere;
+	/**
+	 * The slots of `ComposerParts` it takes: by default all in a session (`where.session`), and `footer` and
+	 * `suggestions` without one (a new-session screen: nothing beside Send works before the session is there); an
+	 * app's own composer picks.
+	 */
+	readonly slots?: readonly ComposerPart["slot"][] | undefined;
+	/**
+	 * Sends the message: its words and mentions in order (a long paste and a quoted answer as their text). The field
+	 * empties at once; a rejected send comes back before what was written since (several in the order they were sent),
+	 * with the reason above the field. Until it settles the message lives only in the page (a page load before then
+	 * loses it). Read at send time: a new function each render is fine.
+	 */
+	readonly send: (parts: readonly SendPart[], context: Context) => Promise<unknown>;
+	/**
+	 * Given while the agent works and the person may stop it: Stop replaces Send while the field is empty, and Escape
+	 * stops then (not while something is written). Read when pressed, as `send`.
+	 */
+	readonly stop?: ((context: Context) => Promise<unknown>) | undefined;
+	/**
+	 * Whether the session's agent may read each mention now (`Mentions.check`): given where a session's worker is held
+	 * already (the session's composer), so asking never starts one. The composer asks 300 ms after its set of mentions
+	 * changes (about the subjects in the draft it has no answer for yet), on focus and when `check` arrives or changes (about every
+	 * one), and marks a chip the agent can't read. Read when asked, as `send`.
+	 */
+	readonly check?:
+		| ((
+				mentions: readonly { readonly type: MentionTypeName; readonly subject: unknown }[],
+				context: Context,
+		  ) => Promise<readonly MentionAvailability[]>)
+		| undefined;
+	/**
+	 * A send of this draft started elsewhere (a new session's first message, written on a new-session screen). If it is
+	 * refused, its parts come back into the field (mentions as chips) with the reason. Taken once per `sent`.
+	 */
+	readonly sending?: { readonly parts: readonly SendPart[]; readonly sent: Promise<unknown> } | undefined;
+	/**
+	 * An event notice from the placing view (a refused model pick), shown above the field before the draft's notices;
+	 * its × and the next send call `onClose`. Keep the same object while it shows: a new one renders the composer's
+	 * root again.
+	 */
+	readonly notice?: { readonly text: string; readonly onClose: () => void } | undefined;
+	/**
+	 * A state from the placing view (no model to answer here), shown above the field first, a warning without a ×, while
+	 * it is given; `live` when it started while the person watched (it is announced then), not when it was there as the
+	 * placing view's data arrived. Keep the same object while it shows: a new one renders the composer's root again.
+	 */
+	readonly state?: { readonly text: string; readonly live: boolean } | undefined;
+	/**
+	 * Items for the row below the field that are not sent (model pickers, figures). Memoize it: a new element renders
+	 * the composer's root again.
+	 */
+	readonly footer?: ReactNode;
+	/** Receives this composer's own handle (not another composer's of the same draft), to quote into it. */
+	readonly ref?: Ref<ComposerHandle> | undefined;
+};
+
+/** What a placing view can do with the composer it placed. */
+export type ComposerHandle = {
+	/**
+	 * Inserts `quote` at the caret (at the end if the text never had one) and focuses the text after it, also on a
+	 * touch screen, as the person asked to reply. Call it in the press's handler: iOS raises the keyboard only for a
+	 * focus made there.
+	 */
+	readonly quote: (quote: Quote) => void;
+};
+
+/** What a placing view quotes into the composer (`ComposerHandle.quote`). */
+export type Quote =
+	/** Markdown quoted in the text (a selection, its code fenced; a note): on its own line, then a new paragraph. */
+	| { readonly kind: "text"; readonly markdown: string }
+	/**
+	 * A whole answer, named by `key`: in the text when short (the composer's rule), else as a quote chip, once per
+	 * `key`.
+	 */
+	| { readonly kind: "answer"; readonly key: string; readonly markdown: string };
+
+/**
+ * The composer (see `ComposerProps`), on Elanor's `Composer`: words and chips (mentions of every mention type, long
+ * pastes, quoted answers) in one field, with the parts of `ComposerParts`.
+ */
+export const Composer = transcriptWeb.component<ComposerProps>("composer");
+
+/**
+ * Who sent a message that is not the reader's: a person (`name` `undefined` for one a transcript doesn't know: another
+ * plugin's message without a renderer), a subagent with what its message is, or another agent (another session's agent
+ * by its session's name; the session's own, which a transcript names no further: a `pi.user` input is Durable's own).
+ * Ramiz's, p3 c6fedb0e8.
+ */
+export type MessageSender =
+	| { readonly kind: "person"; readonly name: string | undefined }
+	| {
+			readonly kind: "subagent";
+			readonly name: string;
+			/** Its report, or the report of its failure. */
+			readonly intent: "answered" | "failed";
+	  }
+	| { readonly kind: "agent"; readonly title: string | undefined };
+
+/** What `SenderLine` is placed with, in a `Message.Bubble` before its pictures and text. */
+export type SenderLineProps = { readonly sender: MessageSender };
+
+/**
+ * Who sent a message that is not the reader's (`Message.Sender`): a person's name; a robot as tall as the letters, then
+ * an agent's name. The transcript's own rows place it first in every message not the reader's, from the input entry's
+ * author; a token, so every transcript draws senders alike.
+ */
+export const SenderLine = transcriptWeb.component<SenderLineProps>("sender-line");
+
+/** What an entry renderer gets: the entry, its data typed by its entry kind, and where it is. */
+export type EntryRendererProps<D extends JsonValue> = {
+	readonly entry: EntryRecord & { readonly data: D };
+	readonly session: SessionId;
+	readonly conversation: ConversationKey;
+};
+
+/** One entry kind's renderer, as `EntryRenderers` keeps it. */
+export type EntryRendererEntry = {
+	readonly kind: string;
+	readonly Render: ComponentType<EntryRendererProps<JsonValue>>;
+};
+
+/** Every entry kind's renderer, by kind (the first by plugin name wins a kind; a second is reported). */
+export const EntryRenderers = transcriptPlugin.registry<
+	readonly EntryRendererEntry[],
+	ReadonlyMap<string, TableItem<EntryRendererEntry>>
+>("entry-renderers", { version: 1 });
+
+/**
+ * Draws the entries of `entry`'s kind with `Render` in every transcript (its data typed by the kind, never checked).
+ */
+export function entryRenderer<D extends JsonValue>(
+	self: FacetSelf,
+	entry: Entry<D>,
+	Render: ComponentType<EntryRendererProps<D>>,
+): void {
+	// A renderer is picked by its entry's kind, which types its data (Durable's `defineEntry<D>`): the registry keeps it
+	// erased.
+	collect(self, EntryRenderers, [{ kind: entry.kind, Render: Render as EntryRendererEntry["Render"] }]);
+}
+
+/** A tool call's state: live from Durable's slots, then from its result entry. */
+export type CallStatus = "pending" | "running" | "parked" | "done" | "error" | "interrupted" | "cancelled";
+
+/** A call's arguments: whole, or only a cut text (a settled script keeps its nested calls' arguments cut). */
+export type CardArgs =
+	| { readonly kind: "object"; readonly value: JsonObject }
+	| { readonly kind: "cut"; readonly text: string };
+
+/** What `describe`, `running` and `failure` get, for a call and for a script's nested call alike. */
+export type CardCall = {
+	readonly name: string;
+	readonly args: CardArgs;
+	readonly status: CallStatus;
+	/** The session's id: `useThing(Kind, call.session, thing)` in a card. */
+	readonly session: SessionId;
+	/**
+	 * Who started the turn the call is in: the author of the input that began it, as the loaded entries show it (absent
+	 * while that input lies above them, after a gap, or for a turn no input began).
+	 */
+	readonly turn?: InputAuthor;
+};
+
+/** An image a call's result shows: a reference, its bytes loaded when drawn. */
+export type ShownImage = ImageReference;
+
+/** A diagnostic a tool recorded (Durable's): its severity, text and code. */
+export type ToolDiagnostic = {
+	readonly severity: "info" | "warn" | "error";
+	readonly message: string;
+	readonly code?: string;
+};
+
+/** A script's nested call, as its card shows it. */
+export type NestedCall = CardCall & {
+	/** Its call's id (Durable's, within its script's call). */
+	readonly toolCall: string;
+	readonly depth: number;
+	readonly output?: string;
+	/** Live `details()` while its script runs (a settled script keeps none of its calls' details). */
+	readonly details?: JsonValue;
+	readonly error?: string;
+	readonly durationMs?: number;
+};
+
+/** A model's tool call as its card gets it. */
+export type ToolCall = CardCall & {
+	/** The model's tool call id (pi-ai's). */
+	readonly toolCall: string;
+	/** Its slot sleeps: a hook's `sleep`, a durable wait. */
+	readonly parked?: true;
+	/** Running output, then the result's text. */
+	readonly output: string;
+	/** Live `details()`, then the result's. */
+	readonly details?: JsonValue;
+	readonly images: readonly ShownImage[];
+	readonly diagnostics: readonly ToolDiagnostic[];
+	/** A script's nested calls. */
+	readonly calls?: readonly NestedCall[];
+	readonly durationMs?: number;
+};
+
+/** A card's words for a call: what kind of action, its verb and its object. */
+export type Label = {
+	readonly kind: "command" | "search" | "read" | "edit" | "script" | "agent" | "file" | "tool";
+	readonly verb: MessageData;
+	readonly object?: string;
+};
+
+/** A tool's card in the transcript: its words, its result and its detail, each optional. */
+export type ToolCard = {
+	describe?(call: CardCall): { label: Label; description?: string };
+	running?(call: CardCall): Label;
+	/** A short word: "exit 1". */
+	failure?(call: CardCall): string | undefined;
+	/** "Wrote 2 notes". */
+	summary?(count: number): { message: MessageData; count: number };
+	hasResult?(call: ToolCall): "after" | "inline" | false;
+	Result?: ComponentType<{ call: ToolCall; inline: boolean }>;
+	Detail?: ComponentType<{ call: ToolCall }>;
+	/** When a script calls it. */
+	CallInput?: ComponentType<{ call: NestedCall }>;
+	CallDetail?: ComponentType<{ call: NestedCall }>;
+	/**
+	 * Its calls also show as rows of their own: a script's call right after the script's card (besides its place in the
+	 * script's detail), drawn by `CallDetail` (else its words); a top-level call outside its turn's activity row, as an
+	 * opened activity draws it. For a call people should see without opening anything.
+	 */
+	standalone?: true;
+	/**
+	 * Called once for each call of the tool, top-level or a script's, that ends without error while a transcript of its
+	 * conversation is shown that saw it running: never for calls already over when the transcript came, so a reload
+	 * calls nothing. `reader` is the person reading (none for an agent), `side` the side pane of the session frame
+	 * around the transcript (`useSessionSide`).
+	 */
+	arrived?(
+		call: ArrivedCall,
+		at: { readonly reader: PersonId | undefined; readonly side: SessionSide | undefined },
+	): void;
+};
+
+/**
+ * A call that ended while its transcript was shown (`ToolCard.arrived`): its arguments, its last `details()` as the
+ * transcript saw them (a script's call may end in the same moment as its script, whose result keeps none: then the
+ * last ones seen, or none), and who began its turn (`CardCall.turn`).
+ */
+export type ArrivedCall = {
+	readonly name: string;
+	readonly session: SessionId;
+	readonly args: JsonObject;
+	readonly details: JsonValue | undefined;
+	readonly turn: InputAuthor | undefined;
+};
+
+/** One tool's card, as `ToolCards` keeps it. */
+export type ToolCardEntry = { readonly tool: string; readonly card: ToolCard };
+
+/** Every tool's card, by tool name (the first by plugin name wins a name; a second is reported). */
+export const ToolCards = transcriptPlugin.registry<
+	readonly ToolCardEntry[],
+	ReadonlyMap<string, TableItem<ToolCardEntry>>
+>("tool-cards", { version: 1 });
+
+/** Gives tool `tool`'s calls the card `card` in every transcript. */
+export function toolCard(self: FacetSelf, tool: string, card: ToolCard): void {
+	collect(self, ToolCards, [{ tool, card }]);
+}
+
+/** What a header item of `SessionParts` gets: the session it shows in. */
+export type SessionPartProps = { readonly session: SessionId };
+
+/** What a side entry's component gets: the session, and its own piece of the address (after `~side/<part>`). */
+export type SidePartProps<V> = { readonly session: SessionId; readonly route: ViewRoute<V> };
+
+/** What a host renders a side entry with: the session, the entry's piece as segments, and where its moves go. */
+type SideHostProps = { readonly session: SessionId; readonly piece: readonly string[]; readonly onPiece: OnPiece };
+
+/**
+ * A side entry's token, declared once in its plugin's `contract.web.ts` (`filesWeb.sidePart<FilesSpot | undefined>
+ * ("pane")`): its `part`, `<plugin>.<short>` (the address carries it), and by type the value its piece holds, which
+ * `sidePart` registers the entry with and `useSessionSide().open` opens it at.
+ */
+export type SidePartToken<V> = { readonly part: string; readonly "~value"?: (value: V) => V };
+
+/**
+ * One part a plugin adds to a session view, by its preferred placement: an item in its header, or an entry of its side
+ * area (`title` and `Icon` name it on its toggle and tab). `part` is a name the plugin makes, unique across plugins: a
+ * side entry's is its token's, which the address carries. A side entry is made by `sidePart`: its `component` parses
+ * the piece with the entry's own shape and hands the entry the route, and `pieceOf` formats a value of the token's type
+ * into a piece, so a host passes segments and never a value.
+ */
+export type SessionPart =
+	| { readonly slot: "header"; readonly part: string; readonly component: ComponentType<SessionPartProps> }
+	| {
+			readonly slot: "side";
+			readonly part: string;
+			readonly title: MessageData;
+			readonly Icon: ComponentType;
+			readonly component: ComponentType<SideHostProps>;
+			/** The piece of `value`, a value of the entry's token's type (`useSessionSide().open` passes one). */
+			readonly pieceOf: (value: unknown) => readonly string[];
+	  };
+
+/** A side entry as a plugin gives it: its token, its name and icon, and its component over the token's value. */
+type SideEntry<V> = {
+	readonly token: SidePartToken<V>;
+	readonly title: MessageData;
+	readonly Icon: ComponentType;
+	readonly component: ComponentType<SidePartProps<V>>;
+};
+
+/**
+ * A side entry of `SessionParts`: its token, and a component with the shape of its piece (`route`, a `RouteShape` of the
+ * token's value); with no shape (no segments of its own), a token of `undefined`.
+ */
+export function sidePart<V>(entry: SideEntry<V> & { readonly route: RouteShape<V> }): SessionPart;
+export function sidePart(entry: SideEntry<undefined> & { readonly route?: undefined }): SessionPart;
+export function sidePart<V>(entry: SideEntry<V> & { readonly route?: RouteShape<V> }): SessionPart {
+	const { component: Entry, route: shape } = entry;
+	// The entry's route is parsed here, with its own shape, so its one `V` never leaves this function.
+	const Hosted = ({ session, piece, onPiece }: SideHostProps) =>
+		createElement(Entry, { session, route: useHostedRoute(shape, piece, onPiece) });
+	return {
+		slot: "side",
+		part: entry.token.part,
+		title: entry.title,
+		Icon: entry.Icon,
+		component: Hosted,
+		// A value `open` passes is typed by this entry's own token: the same `V` as `shape`'s.
+		pieceOf: (value) => (shape === undefined ? [] : shape.format(value as V)),
+	};
+}
+
+/**
+ * Every plugin's session parts, in plugin order (by plugin name); a `part` contributed twice keeps the first, the
+ * second reported. Each app that shows a session picks from it as it decides: the coding app's session frame shows
+ * every header item after its gear and every side entry as a toggle and a view of the session's area.
+ */
+export const SessionParts = transcriptPlugin.registry<readonly SessionPart[], readonly SessionPart[]>("session-parts", {
+	version: 1,
+});
+
+/**
+ * How a view opens: `focus` (the default) makes it the focused view, named by the address (a history step); `false`
+ * leaves the focus and the address alone: the view is placed, active only in a pane other than the focused one, and
+ * marked unseen until it is first shown (the phone's strip: a dot).
+ */
+export type SideOpenOptions = { readonly focus?: boolean };
+
+/**
+ * What a session area offers what it shows: open a view in it, a side entry by its token at `value` (none: where it
+ * was, else its start), or a thing by its id (where it lives is resolved, `ThingPlace`). A view open already stays where
+ * it is; else it goes as a tab into the pane that last took a view other than the transcript, else beside the
+ * transcript (a split to its right the first time).
+ */
+export type SessionSide = {
+	open<V>(entry: SidePartToken<V>, value?: V, options?: SideOpenOptions): void;
+	open(thing: ThingId, options?: SideOpenOptions): void;
+};
+
+/** The session area's opener around a component; none outside one. */
+const SessionSideContext = createContext<SessionSide | undefined>(undefined);
+
+/** Provides a session area's opener to what it shows (the frame that draws the area). */
+export const SessionSideProvider = SessionSideContext.Provider;
+
+/**
+ * The session area around the caller (a tool card's "open beside", the agent's `open`): `undefined` outside one, where
+ * a session shows without an area (its own view, a hosted view), so the caller offers no opening.
+ */
+export function useSessionSide(): SessionSide | undefined {
+	return useContext(SessionSideContext);
+}
+
+/** What a composer part may insert at the caret: words, and mentions as chips. */
+export type ComposerSegment = string | MentionChip;
+
+/** What a composer button is drawn with: where the composer writes, and what it can do there. */
+export type ComposerButtonProps = {
+	readonly where: MentionWhere;
+	/** Inserts `value` at the caret, as a person's insert. */
+	readonly insert: (value: string | readonly ComposerSegment[]) => void;
+	/** Puts the focus back in the text, at the caret. */
+	readonly focus: () => void;
+};
+
+/** What a plain completion's source is rendered with: the query typed after its trigger, where, and its report. */
+export type TextSourceProps = {
+	readonly query: string;
+	readonly where: MentionWhere;
+	/** Called per query; a later report for the same query replaces the earlier. Keeps its identity. */
+	readonly report: (found: {
+		readonly query: string;
+		readonly items: readonly TextItem[];
+		readonly done: boolean;
+	}) => void;
+};
+
+/** A plain completion: what the list shows of it, its rank (`rankLabel`'s scale), and the text a pick inserts. */
+export type TextItem = {
+	readonly key: string;
+	readonly label: string;
+	readonly hint?: string;
+	readonly score: number;
+	readonly insert: string;
+};
+
+/**
+ * One contribution to the composer, by the slot it prefers: a button beside Send (`controls`: voice), one in the row
+ * below the field (`footer`: attach), or completions at a typed trigger (`suggestions`): mention chips of every
+ * mention type or of the named ones, or plain text from a source of its own. Every entry of a slot is used, in plugin
+ * order; a composer takes the slots it has room for. The entries of one trigger character merge into one list (its
+ * groups in plugin order); one whose character an earlier entry took with another `position` or `spaces` is
+ * reported and left out.
+ */
+export type ComposerPart =
+	| { readonly slot: "controls"; readonly part: string; readonly Button: ComponentType<ComposerButtonProps> }
+	| { readonly slot: "footer"; readonly part: string; readonly Button: ComponentType<ComposerButtonProps> }
+	| {
+			readonly slot: "suggestions";
+			readonly part: string;
+			readonly trigger: ComposerSuggestionTrigger;
+			readonly completes:
+				| { readonly kind: "mentions"; readonly types: "all" | readonly MentionTypeName[] }
+				| { readonly kind: "text"; readonly title: MessageData; readonly Source: ComponentType<TextSourceProps> };
+	  };
+
+/** Every plugin's composer parts, by part name in plugin order (the first wins a name; a second is reported). */
+export const ComposerParts = transcriptPlugin.registry<
+	readonly ComposerPart[],
+	ReadonlyMap<string, TableItem<ComposerPart>>
+>("composer-parts", { version: 1 });
+
+/** Contributes `part` to every composer that takes its slot. */
+export function composerPart(self: FacetSelf, part: ComposerPart): void {
+	collect(self, ComposerParts, [part]);
+}

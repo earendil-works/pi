@@ -10,12 +10,11 @@ import { after, before, describe, it } from "node:test";
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
 import { BACKGROUND_CONTEXT } from "@p2/app/v1";
 import { ArtifactPage } from "../../plugins/artifacts/contract.ts";
-import { Chat } from "../../plugins/chat/contract.ts";
-import { Sessions } from "../../plugins/sessions/contract.ts";
-import { Views } from "../../plugins/views/contract.ts";
-import type { RefIn } from "../../src/runtime/chord.ts";
+import { CHAT_PARTICIPANT, Chat, type ChatParticipant } from "../../plugins/chat/contract.ts";
+import { SESSIONS_OWNER, Sessions } from "../../plugins/sessions/contract.ts";
+import { VIEWS_EDITING, Views, type ViewsEditor } from "../../plugins/views/contract.ts";
 import { Browser, browserTests } from "./browser.ts";
-import { type Fixture, holdIn, poll, startFixture, until } from "./helpers.ts";
+import { type Fixture, holdWith, poll, startFixture, until } from "./helpers.ts";
 
 /**
  * A small glyph editor: three points; clicking one selects it (`setState` with a function, and `select`), the agent's
@@ -48,8 +47,8 @@ describe("views in Chromium", { skip: !browserTests }, () => {
 	let fixture: Fixture;
 	let browser: Browser;
 	let session: string;
-	let chat: RefIn<typeof Chat, "participant">;
-	let views: RefIn<typeof Views, "editor">;
+	let chat: ChatParticipant;
+	let views: ViewsEditor;
 	let calls = 0;
 
 	/** Runs `script` in code mode as the agent, and waits for its turn to end. */
@@ -86,15 +85,15 @@ describe("views in Chromium", { skip: !browserTests }, () => {
 		fixture = await startFixture({ web: true });
 		writeFileSync(join(fixture.workspace, "notes.md"), "# Plan\n\nWe draw the **letter a** first.\n");
 		const owner = fixture.browser();
-		const sessions = await holdIn(owner, Sessions, {}, "owner");
+		const sessions = await holdWith(owner, Sessions, {}, ...SESSIONS_OWNER);
 		session = (await sessions.create({ cwd: fixture.workspace, title: "Views" }, BACKGROUND_CONTEXT)).id;
-		chat = await holdIn(owner, Chat, { session, conversation: 1 }, "participant");
-		views = await holdIn(owner, Views, { session }, "editor");
-		await script(`await tools.view_open({ kind: "markdown", title: "Plan", item: "notes.md", id: "plan" });`);
+		chat = await holdWith(owner, Chat, { session, conversation: 1 }, ...CHAT_PARTICIPANT);
+		views = await holdWith(owner, Views, { session }, ...VIEWS_EDITING);
+		await script(`await tools.view__open({ kind: "markdown", title: "Plan", item: "notes.md", id: "plan" });`);
 		await script(
 			[
-				`await tools.artifact_write({ id: "glyph", kind: "html", title: "Glyph editor", content: ${JSON.stringify(EDITOR)} });`,
-				`await tools.view_open({ kind: "html", item: "glyph", title: "Glyph editor", id: "glyph" });`,
+				`await tools.artifact__write({ id: "glyph", kind: "html", title: "Glyph editor", content: ${JSON.stringify(EDITOR)} });`,
+				`await tools.view__open({ kind: "html", item: "glyph", title: "Glyph editor", id: "glyph" });`,
 			].join("\n"),
 		);
 		browser = await Browser.start();
@@ -136,12 +135,11 @@ describe("views in Chromium", { skip: !browserTests }, () => {
 				frame("document.getElementById('title').textContent")
 					.then((title) => title === "Glyph a")
 					.catch(() => false),
-			20_000,
 			"the frame drew its initial state",
 		);
 		assert.equal(await frame("window.lastFrom"), "init");
 		await browser.evaluateInFrame("/artifact-frame", `document.querySelector('[data-i="1"]').click()`);
-		const page = await holdIn(fixture.browser(), ArtifactPage, { session, id: "glyph" }, "editor");
+		const page = await holdWith(fixture.browser(), ArtifactPage, { session, id: "glyph" }, "setState");
 		await until(page.value, (value) => (value as { selected?: number } | null)?.selected === 1);
 		await browser.wait(`document.querySelector('.views-chip')?.textContent.includes('Selection in Glyph editor')`);
 		const [view] = (await until(views.views, (list) => list.some((each) => each.selection))).filter(
@@ -154,15 +152,14 @@ describe("views in Chromium", { skip: !browserTests }, () => {
 		// The agent reads the whole state as an object and replaces it: the page draws it.
 		const result = await script(
 			[
-				`const { state } = await tools.artifact_html_state({ id: "glyph" });`,
-				`await tools.artifact_html_set_state({ id: "glyph", state: { ...state, glyph: "b" } });`,
+				`const { state } = await tools.artifact__html_state({ id: "glyph" });`,
+				`await tools.artifact__html_set_state({ id: "glyph", state: { ...state, glyph: "b" } });`,
 				"return state.selected;",
 			].join("\n"),
 		);
 		assert.match(JSON.stringify(result?.content), /1/);
 		await poll(
 			() => frame("document.getElementById('title').textContent").then((title) => title === "Glyph b"),
-			20_000,
 			"the frame drew the agent's state",
 		);
 		assert.equal(await frame("window.lastFrom"), "update");
@@ -209,7 +206,7 @@ describe("views in Chromium", { skip: !browserTests }, () => {
 		for (let step = 1; step <= 12; step++)
 			await mouse("mouseMoved", chatBox.x - 60 + step * 10, chatBox.y + (step % 2 ? 20 : -20));
 		await mouse("mouseReleased", chatBox.x + 60, chatBox.y);
-		const notes = await until(views.annotations, (value) => value.length === 2, 10_000);
+		const notes = await until(views.annotations, (value) => value.length === 2);
 		assert.deepEqual([notes[1]?.kind, notes[1]?.view], ["ink", "transcript"]);
 		await browser.wait(`document.querySelector('[data-view-pane="transcript"] .views-ink polyline')`);
 		await browser.click(".views-annotate-bar > button:last-child");
@@ -243,7 +240,7 @@ describe("views in Chromium", { skip: !browserTests }, () => {
 	it("adopts the agent's arrangement", async () => {
 		// The notes would go with the next message, which the fake provider reads as the tool's call.
 		await views.discard(BACKGROUND_CONTEXT);
-		await script(`await tools.view_arrange({ layout: { column: ["plan", { row: ["transcript", "glyph"] }] } });`);
+		await script(`await tools.view__arrange({ layout: { column: ["plan", { row: ["transcript", "glyph"] }] } });`);
 		await browser.wait(
 			`(() => { const box = (id) => document.querySelector('[data-view-pane="' + id + '"]').getBoundingClientRect(); return box('plan').bottom <= box('transcript').top && box('transcript').right <= box('glyph').left; })()`,
 		);

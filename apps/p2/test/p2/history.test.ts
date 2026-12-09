@@ -184,7 +184,7 @@ test("what is kept: the newest entries without a gap, within the byte budget, an
 
 test(
 	"a gap's row loads its entries once shown and on a tap, styled as the top edge",
-	{ skip: !browserTests, timeout: 60_000 },
+	{ skip: !browserTests },
 	async () => {
 		const fixture = await startFixture({ web: true });
 		let browser: Browser | undefined;

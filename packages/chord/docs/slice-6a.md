@@ -581,9 +581,10 @@ where a section above says otherwise, this section wins.
     that form, never callbacks or `undefined`. An empty `set` is `invalid/args`.
 15. **Defaults:** a column with a `default` may be omitted in a `put` (SQL `DEFAULT`); reads always return it.
 16. **Operands:** comparing an `opt` column with `undefined` is `invalid/args` (ask with `isNull`).
-17. **Pages:** `limit` is a positive safe integer; `rows()` pages internally by 100; `next` comes from fetching
-    `limit + 1`; a cursor is a position in the order (one from another `where` with the same order is accepted);
-    duplicate `orderBy` columns are refused and the key tie-break is not repeated.
+17. **Pages:** `limit` is a positive safe integer; `rows()` pages internally by 100, or by the values its condition's
+    lists bind when they are more (ERNDL-1403, design §10); `next` comes from fetching `limit + 1`; a cursor is a
+    position in the order (one from another `where` with the same order is accepted); duplicate `orderBy` columns are
+    refused and the key tie-break is not repeated.
 18. **The prepared-statement cache** of `chord/sqlite/node` is a fixed LRU (pi change, upstream first, before the
     build): arbitrary query shapes cannot grow it without bound.
 

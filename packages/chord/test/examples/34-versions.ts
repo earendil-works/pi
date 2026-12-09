@@ -7,7 +7,7 @@
 //   node --conditions=source --experimental-strip-types test/examples/34-versions.ts
 import { BACKGROUND_CONTEXT, type Context } from "../../src/context/index.ts";
 import { arr, evolve, hostKind, int, local, method, obj, remote, str, unknown } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type FacetHost } from "../../src/host/index.ts";
 import { defineJob } from "../../src/jobs/index.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
@@ -23,15 +23,16 @@ const NotesV1 = remote("example.notes", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
-	variants: { editor: { state: { notes: arr(str()) }, methods: { add: method(obj({ text: str() }), int()) } } },
+	state: { notes: arr(str()) },
+	methods: { add: method(obj({ text: str() }), int()) },
 });
 const NotesV2 = evolve(NotesV1, (e) =>
 	e
-		.state("editor", "notes", arr(obj({ text: str(), tag: str() })))
+		.state("notes", arr(obj({ text: str(), tag: str() })))
 		.method("add", obj({ text: str(), tag: str() }), obj({ count: int() })),
 );
 
-const List = defineState("example.list", {
+const List = defineDocument("example.list", {
 	schema: obj({ notes: arr(obj({ text: str(), tag: str() })) }),
 	version: 1,
 	initial: () => ({ notes: [] }),
@@ -42,22 +43,19 @@ function serveV2(host: FacetHost<Principal>): void {
 	host.serve(
 		NotesV2,
 		(_, _principal, self) => {
-			const list = self.state(List);
+			const list = self.document(List);
 			return {
-				variant: "editor",
-				members: {
-					notes: self.derive([list], ([value]) => value.notes),
-					add: async ({ text, tag }, ctx) => {
-						await list.change((draft) => void draft.notes.push({ text, tag }), ctx);
-						return { count: list.value.notes.length };
-					},
+				notes: self.derive([list], ([value]) => value.notes),
+				add: async ({ text, tag }, ctx) => {
+					await list.change((draft) => void draft.notes.push({ text, tag }), ctx);
+					return { count: list.value.notes.length };
 				},
 			};
 		},
 		{
 			accepts: {
 				1: {
-					state: { editor: { notes: (current) => current.map(({ text }) => text) } },
+					state: { notes: (current) => current.map(({ text }) => text) },
 					methods: { add: { args: (old) => ({ ...old, tag: "untagged" }), result: (current) => current.count } },
 				},
 			},
@@ -68,15 +66,12 @@ function serveV2(host: FacetHost<Principal>): void {
 /** The server's notes plugin at v1. */
 function serveV1(host: FacetHost<Principal>): void {
 	host.serve(NotesV1, (_, _principal, self) => {
-		const list = self.state(List);
+		const list = self.document(List);
 		return {
-			variant: "editor",
-			members: {
-				notes: self.derive([list], ([value]) => value.notes.map(({ text }) => text)),
-				add: async ({ text }, ctx) => {
-					await list.change((draft) => void draft.notes.push({ text, tag: "" }), ctx);
-					return list.value.notes.length;
-				},
+			notes: self.derive([list], ([value]) => value.notes.map(({ text }) => text)),
+			add: async ({ text }, ctx) => {
+				await list.change((draft) => void draft.notes.push({ text, tag: "" }), ctx);
+				return list.value.notes.length;
 			},
 		};
 	});

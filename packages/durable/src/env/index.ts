@@ -242,6 +242,17 @@ export interface FileSystem {
 	truncateFile(path: string, size: number, context: Context): Promise<Result<void, FileError>>;
 	/** Flush file contents and metadata needed to retrieve them from an open file handle. */
 	flushFile(path: string, context: Context): Promise<Result<void, FileError>>;
+	/**
+	 * Flush a directory's list of names to disk: files created, renamed or removed in it, and directories created in
+	 * it, survive a power loss or an OS crash once this returns. This directory only, not its parents: a directory's
+	 * own name lives in its parent, so a caller that created directories flushes each new one's parent too.
+	 * `createDir` flushes nothing. A path that is no directory fails with `not_directory`.
+	 *
+	 * POSIX: the directory is opened read-only (with `O_DIRECTORY`) and fsynced. Windows: it is opened with write
+	 * access (Windows flushes a handle only so) and flushed with `FlushFileBuffers`; CI showed this succeeds on NTFS,
+	 * but no test there can show that a rename then survives a power loss.
+	 */
+	flushDir(path: string, context: Context): Promise<Result<void, FileError>>;
 	renameFile(sourcePath: string, destinationPath: string, context: Context): Promise<Result<void, FileError>>;
 	fileInfo(path: string, context: Context): Promise<Result<FileInfo, FileError>>;
 	listDir(path: string, context: Context): Promise<Result<FileInfo[], FileError>>;

@@ -1,0 +1,28 @@
+// The hooks probe's server facet: the bell. Each caller's binding counts its own rings; `ring` counts one more, fires
+// `rang` with the count and answers it, or refuses with the probe's `tooLoud` message when asked to.
+
+import { defineFacet, invalid } from "@earendil-works/p4/v1";
+import { thingServer } from "@earendil-works/p4/v1/server";
+import { BellKind, messages } from "./contract.ts";
+
+export default defineFacet((host) => {
+	thingServer(host, BellKind, {
+		implement: ({ self }) => {
+			const count = self.writable(0);
+			const rang = self.events<{ n: number }>();
+			return {
+				rings: () => self.derive([count], ([n]) => n),
+				rang: () => rang,
+				ring: async ({ refuse }) => {
+					if (refuse === true) {
+						throw invalid("args", "hooks-probe: too loud", { message: messages.message("tooLoud") });
+					}
+					const n = count.value + 1;
+					count.set(n);
+					rang.emit({ n });
+					return n;
+				},
+			};
+		},
+	});
+});

@@ -770,10 +770,10 @@ describe("compaction outcomes", () => {
 		addHooks(chat.setup.registry, CompactionTask, {
 			beforeCompact: (compaction) => {
 				seen.push(compaction);
-				return { summary: "FROM HOOK" };
+				return { kind: "summary", summary: "FROM HOOK" };
 			},
 		});
-		addHooks(chat.setup.registry, CompactionTask, { beforeCompact: () => ({ decline: true }) });
+		addHooks(chat.setup.registry, CompactionTask, { beforeCompact: () => ({ kind: "decline" }) });
 		await history(chat);
 		const outcome = await result(chat, await chat.root.compact("why", context));
 		expect(outcome.status).toBe("completed");
@@ -800,7 +800,7 @@ describe("compaction outcomes", () => {
 
 	it("completes without a summary when a hook declines", async () => {
 		const chat = await open();
-		addHooks(chat.setup.registry, CompactionTask, { beforeCompact: () => ({ decline: true }) });
+		addHooks(chat.setup.registry, CompactionTask, { beforeCompact: () => ({ kind: "decline" }) });
 		await history(chat);
 		expect(await result(chat, await chat.root.compact(undefined, context))).toEqual({
 			status: "completed",
@@ -870,7 +870,7 @@ describe("compaction outcomes", () => {
 	});
 
 	it("adds no usage when a hook declines or supplies the summary", async () => {
-		for (const decision of [{ decline: true } as const, { summary: "HOOK" }]) {
+		for (const decision of [{ kind: "decline" } as const, { kind: "summary", summary: "HOOK" } as const]) {
 			const chat = await open();
 			addHooks(chat.setup.registry, CompactionTask, { beforeCompact: () => decision });
 			await history(chat);
@@ -1120,7 +1120,7 @@ describe("blocking threshold compaction", () => {
 		const chat = await open({ contextWindow: 1000 });
 		await history(chat);
 		chat.setup.settings.compaction = BLOCKING;
-		addHooks(chat.setup.registry, CompactionTask, { beforeCompact: () => ({ decline: true }) });
+		addHooks(chat.setup.registry, CompactionTask, { beforeCompact: () => ({ kind: "decline" }) });
 		await turn(chat, text("u4", 200), "a4");
 		expect((await kinds(chat.root)).includes("pi.compaction")).toBe(false);
 		expect(firstUserText(chat.faux.agentRequests.at(-1)!.messages)).toBe(text("u1", 100));
@@ -1301,7 +1301,7 @@ describe("overflow compaction", () => {
 	for (const [name, prepare, requests] of [
 		[
 			"declines",
-			(chat: Chat) => addHooks(chat.setup.registry, CompactionTask, { beforeCompact: () => ({ decline: true }) }),
+			(chat: Chat) => addHooks(chat.setup.registry, CompactionTask, { beforeCompact: () => ({ kind: "decline" }) }),
 			0,
 		],
 		["fails", (chat: Chat) => chat.faux.summaries.push(failure("bad request")), 1],
@@ -1522,7 +1522,7 @@ describe("compaction estimates and interactions", () => {
 						{ ownership: { kind: "task", taskId: api.taskId }, conversationId: chat.root.id },
 					);
 				}, hookContext);
-				return { summary: "HOOK" };
+				return { kind: "summary", summary: "HOOK" };
 			},
 		});
 		await history(chat);
@@ -1587,9 +1587,12 @@ describe("compaction live status", () => {
 				trigger: "manual",
 				blocking: false,
 				attempt: 1,
-				retry: { at: expect.any(Number), error: "overloaded" },
+				retry: { from: expect.any(Number), at: expect.any(Number), error: "overloaded" },
 			},
 		]);
+		// The backoff's length, so a late joiner shows how much of it has passed.
+		const { from, at } = (late.value.docs["pi.live"] as LiveState).compactions![0]!.retry!;
+		expect(at - from).toBe(60_000);
 		await late.stop();
 		await chat.harness.abortTask(id, context);
 		await waitFor(async () => (await live(chat)).compactions === undefined);
@@ -1924,7 +1927,7 @@ describe("compaction edge cases", () => {
 		addHooks(chat.setup.registry, CompactionTask, {
 			beforeCompact: () => {
 				asked++;
-				return { decline: true };
+				return { kind: "decline" };
 			},
 		});
 		chat.faux.agent.push(failure("overloaded"));
@@ -2602,7 +2605,7 @@ describe("pi.live migrations", () => {
 			(await tx.doc(LiveDoc, conversationId)).compactions![0]!.attempt = 3;
 		}, context);
 		expect(await stored()).toMatchObject({
-			version: 3,
+			version: 4,
 			value: { compactions: [{ trigger: "threshold", attempt: 3 }], compactionFailure: { trigger: "manual" } },
 		});
 		await session.close(context);
@@ -2639,6 +2642,53 @@ describe("pi.live migrations", () => {
 			(await tx.doc(LiveV2, conversationId)).run = { taskId: 9, inputs: [4], turns: 3 };
 		}, context);
 		expect((await session.snapshot(LiveDoc, conversationId, context))?.run?.turns).toBe(3);
+		await session.close(context);
+	});
+
+	it("gives a version 3 pending retry its start `from` as its `at`", async () => {
+		const session = createSession(new MemoryStorage());
+		const LiveV3 = defineDoc<JsonObject>({
+			kind: "pi.live",
+			version: 3,
+			scope: "conversation",
+			history: "latest",
+			fork: "initial",
+			initial: () => ({}),
+			checkpointWhen: () => false,
+		});
+		const conversationId = await session.commit(
+			async (tx) => (await tx.createConversation({ ownership: { kind: "ownerless" } })).id,
+			context,
+		);
+		await session.commit(async (tx) => {
+			const live = await tx.doc(LiveV3, conversationId);
+			live.run = { taskId: 9, inputs: [4], turns: 1 };
+			live.generation = { attempt: 2, retry: { at: 61_000, error: "overloaded" } };
+			live.compactions = [
+				{ taskId: 7, trigger: "manual", blocking: false, attempt: 1, retry: { at: 5_000, error: "busy" } },
+				{ taskId: 8, trigger: "threshold", blocking: false, attempt: 1 },
+			];
+		}, context);
+		const read = await session.snapshot(LiveDoc, conversationId, context);
+		expect(read).toEqual({
+			run: { taskId: 9, inputs: [4], turns: 1 },
+			generation: { attempt: 2, retry: { from: 61_000, at: 61_000, error: "overloaded" } },
+			compactions: [
+				{
+					taskId: 7,
+					trigger: "manual",
+					blocking: false,
+					attempt: 1,
+					retry: { from: 5_000, at: 5_000, error: "busy" },
+				},
+				{ taskId: 8, trigger: "threshold", blocking: false, attempt: 1 },
+			],
+		});
+		// A generation without a backoff is left as it was.
+		await session.commit(async (tx) => {
+			(await tx.doc(LiveV3, conversationId)).generation = { attempt: 1 };
+		}, context);
+		expect((await session.snapshot(LiveDoc, conversationId, context))?.generation).toEqual({ attempt: 1 });
 		await session.close(context);
 	});
 });

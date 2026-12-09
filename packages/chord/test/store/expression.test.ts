@@ -1,6 +1,6 @@
 // Tests of the table expression language: the builders and their compilation into the data vocabulary.
 import { describe, expect, it } from "vitest";
-import { bool, hostKind, int, nul, num, obj, opt, str } from "../../src/contracts/index.ts";
+import { type Brand, bool, hostKind, int, nul, num, obj, opt, str } from "../../src/contracts/index.ts";
 import {
 	add,
 	and,
@@ -13,6 +13,7 @@ import {
 	gte,
 	inArray,
 	isNull,
+	listedValues,
 	lt,
 	lte,
 	max,
@@ -90,6 +91,24 @@ describe("compiling conditions", () => {
 	it("makes text operands storable", () => {
 		expect(compileWhere(T, eq(refs.path, "a\uD800"), "where")).toEqual({ eq: ["path", "a\uFFFD"] });
 		expect(() => compileWhere(T, prefix(refs.path, "a\0"), "where")).toThrow("NUL");
+	});
+});
+
+describe("the values a condition lists (ERNDL-1403)", () => {
+	it("counts every inArray's values, under and, or, not and inside an exists; other terms list none", () => {
+		const where = compileWhere(
+			T,
+			and(
+				inArray(refs.n, [1, 2, 3]),
+				or(eq(refs.path, "a"), not(inArray(refs.path, ["a", "b"]))),
+				isNull(refs.note),
+			),
+			"where",
+		);
+		expect(listedValues(where)).toBe(5);
+		expect(listedValues({ inArray: ["n", []] })).toBe(0);
+		expect(listedValues({ exists: ["set", [["k", "id"]], { inArray: ["k", ["x", "y"]] }] })).toBe(2);
+		expect(listedValues({ and: [{ exists: ["set", [["k", "id"]], null] }, { prefix: ["path", "a/"] }] })).toBe(0);
 	});
 });
 
@@ -182,5 +201,32 @@ describe("host(...) columns", () => {
 			"host(...) columns take plain values",
 		);
 		expect(() => compileSet(T, { path: h.session as never }, "set")).toThrow('no column "session"');
+	});
+});
+
+describe("typed comparisons", () => {
+	type Workspace = Brand<string, "workspace">;
+	type Session = Workspace & Brand<string, "session">;
+	type Note = Brand<string, "note">;
+	const D = defineTable("typed", {
+		version: 1,
+		columns: { ws: str<Workspace>(), session: str<Session>(), at: int() },
+		key: ["ws"],
+	});
+	const r = D.refs as ColumnRefs<typeof D extends { "~columns"?: infer X } ? NonNullable<X> : never>;
+	const [workspace, session, note] = ["w", "s", "n"] as [Workspace, Session, Note];
+	const text: string = "w";
+
+	it("infer from the column alone: another brand, a parent brand or a plain string is refused; a sub-brand passes", () => {
+		const accepted = [eq(r.ws, workspace), eq(r.ws, session), inArray(r.ws, [workspace, session]), lt(r.at, 1)];
+		// @ts-expect-error: a workspace is not always a session
+		const parent = eq(r.session, workspace);
+		// @ts-expect-error: a plain string is no workspace's id
+		const plain = eq(r.ws, text);
+		// @ts-expect-error: a note in a list of workspaces
+		const listed = inArray(r.ws, [workspace, note]);
+		// @ts-expect-error: a literal is no workspace's id
+		const literal = ne(r.ws, "w");
+		expect([...accepted, parent, plain, listed, literal]).toHaveLength(8);
 	});
 });

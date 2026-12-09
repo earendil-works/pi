@@ -2,7 +2,7 @@
 // and after the data step, their checks, the editor rule shared with contracts, and the types along the chain.
 
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { int, obj, opt, str } from "../../src/contracts/index.ts";
+import { bool, int, obj, opt, str } from "../../src/contracts/index.ts";
 import type { RowOf } from "../../src/store/columns.ts";
 import { add, eq } from "../../src/store/expression.ts";
 import { json } from "../../src/store/json-column.ts";
@@ -14,6 +14,15 @@ const EditsV1 = defineTable("edits", {
 	columns: { id: str(), file: str(), at: int(), meta: opt(json(obj({ a: int() }), { version: 1 })) },
 	key: ["id"],
 	indexes: { by_file: ["file", "at"] },
+});
+
+describe("bool index columns (ERNDL-1317)", () => {
+	it("adds an index over a bool() column", () => {
+		const V2 = evolveTable(EditsV1, (t) =>
+			t.add("shown", bool({ default: true })).index("by_shown", ["shown", "at"]),
+		);
+		expect(V2.indexes.get("by_shown")).toEqual(["shown", "at"]);
+	});
 });
 
 describe("versions", () => {
@@ -150,9 +159,9 @@ describe("checks", () => {
 		["dropIndex of an unknown index", () => evolveTable(EditsV1, (t) => t.dropIndex("nope")), 'no index "nope"'],
 		[
 			"an index over an opt(...) column",
-			// @ts-expect-error: index columns are non-opt str() or int() columns
+			// @ts-expect-error: index columns are non-opt str(), int() or bool() columns
 			() => evolveTable(EditsV1, (t) => t.index("by_meta", ["meta"])),
-			"is not a non-opt str() or int() column",
+			"is not a non-opt str(), int() or bool() column",
 		],
 		[
 			"a json edit of a scalar column",

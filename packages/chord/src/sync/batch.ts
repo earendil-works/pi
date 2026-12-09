@@ -15,7 +15,7 @@ const CHUNK = 64 * 1024;
 
 /** A batch body: `commits` as gzip-compressed JSON lines, read from `commits` only as the body is read. */
 export function encodeBatch(commits: Iterable<OutboxCommit> | AsyncIterable<OutboxCommit>): SyncBody {
-	return encodeLines(
+	return encodeLogLines(
 		(async function* () {
 			for await (const commit of commits) yield encodeLogLine(commit);
 		})(),
@@ -50,8 +50,8 @@ export function decodeSnapshot(body: SyncBody): AsyncIterable<unknown> {
 	return decodeJsonl(gunzip(body));
 }
 
-/** Text lines, already newline-terminated, gzip-compressed in chunks of whole lines. */
-function encodeLines(lines: AsyncIterable<string>): SyncBody {
+/** A batch body of log lines already encoded (`encodeLogLine`), gzip-compressed in chunks of whole lines. */
+export function encodeLogLines(lines: Iterable<string> | AsyncIterable<string>): SyncBody {
 	return gzip(
 		(async function* () {
 			const encoder = new TextEncoder();
@@ -81,13 +81,16 @@ async function* lines(chunks: AsyncIterable<Uint8Array>): AsyncGenerator<{ reado
 		}
 	};
 	for await (const chunk of chunks) {
-		rest += decode(chunk);
+		// Only the new text is scanned, so a long line arriving in many chunks is not rescanned per chunk.
+		const text = decode(chunk);
 		let start = 0;
-		for (let end = rest.indexOf("\n"); end >= 0; end = rest.indexOf("\n", start)) {
-			yield { text: rest.slice(start, end), number: ++number };
+		for (let end = text.indexOf("\n"); end >= 0; end = text.indexOf("\n", start)) {
+			const line = rest + text.slice(start, end);
+			rest = "";
 			start = end + 1;
+			yield { text: line, number: ++number };
 		}
-		rest = rest.slice(start);
+		rest += text.slice(start);
 	}
 	rest += decode();
 	if (rest.length > 0) throw new LogFormatError(`The body ends inside log line ${number + 1}`);

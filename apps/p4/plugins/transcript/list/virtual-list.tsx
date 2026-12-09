@@ -1,0 +1,374 @@
+// The transcript's virtual list: only the rows overlapping the viewport and 1.5 viewports each way are in the DOM,
+// between two spacers; the rest are heights in the `Layout`, measured once drawn (kept per conversation) or estimated.
+// A row is measured in the commit that draws it, before the rows are placed again: drawn above the viewport, its
+// height's difference from its estimate moves the scroll position (the browser's anchor), and a place read against the
+// estimate would draw another range without it, whose change moves the position back, and so on within the commit.
+// One `ResizeObserver` measures the drawn rows' changes after that. Scroll positions count from the top, so content
+// arriving below the reader needs no correction. At the end the list follows the end as rows grow; scrolling away stops
+// following, and "Jump to latest" brings it back. While the agent writes, the end holds its measured room (a row
+// replaced by a shorter one leaves room the next content fills; an estimate never holds room). Content changing above
+// the reader keeps the first visible row in place: the browser's `overflow-anchor` where it has it (the spacers are
+// never anchors), else by hand (Safari): held as a transform of the rows while a finger is down or a fling runs,
+// written to `scrollTop` at rest. A range change that would drop exactly the rows the last one added keeps them (no
+// oscillation at an edge). A hidden list (a phone pane not shown) measures nothing.
+
+import { Button } from "@earendil-works/elanor-react";
+import { ArrowDownwardIcon } from "@earendil-works/p4/v1/web";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Layout } from "./layout.ts";
+import styles from "./virtual-list.module.css";
+
+/** How far beyond the viewport rows are drawn, in viewports, each way. */
+const OVERSCAN = 1.5;
+/** Within this many viewports of the loaded start, earlier entries load. */
+const EARLIER_WITHIN = 3;
+/** Within this many pixels of the end, the reader is at the end. */
+const AT_END = 4;
+
+/** What the list draws and reports. */
+export type VirtualListProps<R extends { readonly key: string }> = {
+	readonly rows: readonly R[];
+	/** The conversation's kept heights (measured rows, by key), written as rows are measured. */
+	readonly heights: Map<string, number>;
+	/** A row's height before it is measured. */
+	readonly estimate: (row: R) => number;
+	/** A row was measured. */
+	readonly measured: (row: R, height: number) => void;
+	/** Draws a row (memoized by the row: an unchanged row is the same object). */
+	readonly renderRow: (row: R) => ReactNode;
+	/** The agent writes: the end holds its room. */
+	readonly holding: boolean;
+	/** Earlier entries are wanted: the reader is near the loaded start, or there is less than a viewport above. */
+	readonly onEarlier: () => void;
+	/** The "Jump to latest" button's label. */
+	readonly jumpLabel: string;
+	/** The element the list scrolls (for observers that need it as their root). */
+	readonly scrollerRef?: (element: HTMLDivElement | null) => void;
+};
+
+/** Where the first visible row was: its key and its top relative to the scroll position. */
+type Anchor = { readonly key: string; readonly top: number };
+
+/** The virtual list (see the file's head). */
+export function VirtualList<R extends { readonly key: string }>(props: VirtualListProps<R>) {
+	const { rows, heights, estimate } = props;
+	const scroller = useRef<HTMLDivElement | null>(null);
+	const content = useRef<HTMLDivElement | null>(null);
+	const [, redraw] = useState(0);
+	const [following, setFollowing] = useState(true);
+	const state = useRef({
+		following: true,
+		range: [0, 0] as readonly [number, number],
+		previous: [0, 0] as readonly [number, number],
+		/** The layout `range` and `previous` index. */
+		layout: undefined as Layout | undefined,
+		anchor: undefined as Anchor | undefined,
+		held: 0,
+		pending: 0,
+		touching: false,
+		/** The reader moves the list (a wheel, a finger, a key, the scroll bar) until the scroll comes to rest. */
+		user: false,
+		hidden: false,
+		frame: 0,
+		programmatic: -1,
+		/** The rows that entered the DOM since the last layout effect: it measures them. */
+		entered: new Set<HTMLElement>(),
+	});
+	const latest = useRef(props);
+	latest.current = props;
+	// Feature detection: the browser keeps the anchor itself where it has `overflow-anchor` (not Safari).
+	const byHand = useMemo(() => !CSS.supports("overflow-anchor", "auto"), []);
+	const layout = useMemo(
+		() =>
+			new Layout(
+				rows.map((row) => row.key),
+				(key, index) => heights.get(key) ?? estimate(rows[index]!),
+			),
+		[rows, heights, estimate],
+	);
+	const layoutRef = useRef(layout);
+	layoutRef.current = layout;
+
+	/** The rows to draw for the scroll position now, and whether earlier entries are wanted. */
+	const place = useCallback(() => {
+		const element = scroller.current;
+		const s = state.current;
+		if (element === null || s.hidden) return;
+		const current = layoutRef.current;
+		const view = element.clientHeight;
+		// Where the reader is in the content: the scroll position and what a finger's held correction moved.
+		const top = element.scrollTop + s.pending;
+		const wanted = current.range(top - OVERSCAN * view, top + view + OVERSCAN * view);
+		// Back to the range before the last change: keep the last one (the rows it added stay), but only while it still
+		// draws every row in the viewport (a jump elsewhere always draws what it shows).
+		const band = current.range(top, top + view);
+		const back = wanted[0] === s.previous[0] && wanted[1] === s.previous[1];
+		const covers = s.range[0] <= band[0] && s.range[1] >= band[1];
+		const next = back && covers ? s.range : wanted;
+		if (next[0] !== s.range[0] || next[1] !== s.range[1]) {
+			s.previous = s.range;
+			s.range = next;
+			redraw((n) => n + 1);
+		}
+		if (current.length > 0) {
+			const first = current.rowAt(top);
+			s.anchor = { key: current.keys[first]!, top: current.offset(first) - top };
+		}
+		if (top < EARLIER_WITHIN * view || (s.following && current.total - view < view)) latest.current.onEarlier();
+	}, []);
+
+	const pin = useCallback(() => {
+		const element = scroller.current;
+		if (element === null) return;
+		const end = element.scrollHeight - element.clientHeight;
+		if (element.scrollTop !== end) {
+			state.current.programmatic = end;
+			element.scrollTop = end;
+		}
+	}, []);
+
+	/** Row `row` is `height` high: kept, and in the layout; whether its height there changed. */
+	const take = useCallback((row: HTMLElement, height: number) => {
+		const current = layoutRef.current;
+		const { rows: shown, heights: kept, measured } = latest.current;
+		const key = row.dataset.rowKey!;
+		const index = current.indexOf(key);
+		if (index === undefined) return false;
+		kept.set(key, height);
+		if (!current.setHeight(index, height)) return false;
+		measured(shown[index]!, height);
+		return true;
+	}, []);
+
+	// After every layout: measure the rows that entered the DOM (a hidden list measures nothing, its rows read 0), and
+	// draw again if that changed the layout (the end's held room counts from its total); then follow the end, or keep
+	// the first visible row where the rows above changed; then place the rows.
+	useLayoutEffect(() => {
+		const s = state.current;
+		const element = scroller.current;
+		if (element === null) return;
+		let changed = false;
+		if (element.clientHeight > 0) {
+			for (const row of s.entered) if (take(row, row.getBoundingClientRect().height)) changed = true;
+		}
+		s.entered.clear();
+		if (changed) redraw((n) => n + 1);
+		if (s.following) pin();
+		else if (byHand && s.anchor !== undefined) {
+			const index = layout.indexOf(s.anchor.key);
+			if (index !== undefined) keep(layout.offset(index) - (element.scrollTop + s.pending) - s.anchor.top);
+		}
+		place();
+	});
+
+	/** Moves the scroll position by `delta` so the anchor stays: at once, or as a transform while a finger is down. */
+	const keep = (delta: number) => {
+		const s = state.current;
+		const element = scroller.current;
+		if (delta === 0 || element === null) return;
+		if (s.touching) {
+			s.pending += delta;
+			if (content.current !== null) content.current.style.transform = `translateY(${-s.pending}px)`;
+			return;
+		}
+		s.programmatic = element.scrollTop + delta;
+		element.scrollTop += delta;
+	};
+
+	/** Writes a transform held while a finger was down to the scroll position. */
+	const settle = useCallback(() => {
+		const s = state.current;
+		const element = scroller.current;
+		if (s.pending === 0 || element === null) return;
+		const delta = s.pending;
+		s.pending = 0;
+		if (content.current !== null) content.current.style.transform = "";
+		s.programmatic = element.scrollTop + delta;
+		element.scrollTop += delta;
+	}, []);
+
+	// One observer per list: the drawn rows' heights, and the scroller's own size. A hidden scroller (no height: a phone
+	// pane not shown) measures nothing (its rows would read 0) and draws nothing anew until it shows again.
+	const observer = useMemo(() => {
+		if (typeof ResizeObserver === "undefined") return undefined;
+		const observing: ResizeObserver = new ResizeObserver((entries) => {
+			const s = state.current;
+			const element = scroller.current;
+			if (element === null) return;
+			const hidden = element.clientHeight === 0;
+			if (hidden !== s.hidden) {
+				s.hidden = hidden;
+				redraw((n) => n + 1);
+			}
+			// Hidden, the rows report a size of 0: nothing is measured (nor drawn anew) until the list shows again.
+			if (hidden) return;
+			let changed = false;
+			for (const entry of entries) {
+				const row = entry.target as HTMLElement;
+				// The viewport itself changed size (a pane resized, a phone's keyboard, the composer growing): place the
+				// rows again, and follow the end if the reader was there. The end is pinned here, before this frame paints:
+				// the redraw renders in a later task, and its layout effect's pin would come a frame late (Opus, round 2).
+				if (row === element) {
+					if (s.following) pin();
+					changed = true;
+					continue;
+				}
+				if (take(row, entry.borderBoxSize[0]?.blockSize ?? row.offsetHeight)) changed = true;
+			}
+			// While the agent writes, the end keeps the most room the rows had, as measured: an estimate never counts (a
+			// new row's estimate held would stay as empty room below it once it measured shorter).
+			if (latest.current.holding) s.held = Math.max(s.held, layoutRef.current.total);
+			if (changed) redraw((n) => n + 1);
+		});
+		return observing;
+	}, [pin, take]);
+	useEffect(() => () => observer?.disconnect(), [observer]);
+
+	// A row entering the DOM is measured by the commit's layout effect, then observed; one leaving it is no longer
+	// observed (an observed element that left reports a size of 0).
+	const observeRow = useCallback(
+		(element: HTMLDivElement) => {
+			const { entered } = state.current;
+			entered.add(element);
+			observer?.observe(element);
+			return () => {
+				entered.delete(element);
+				observer?.unobserve(element);
+			};
+		},
+		[observer],
+	);
+
+	// The reader's own input marks a scroll as theirs until it rests (passive listeners: scrolling never waits on them).
+	const attach = useCallback(
+		(element: HTMLDivElement) => {
+			scroller.current = element;
+			latest.current.scrollerRef?.(element);
+			observer?.observe(element);
+			const s = state.current;
+			const reading = () => {
+				s.user = true;
+			};
+			const listeners: [string, () => void][] = [
+				["wheel", reading],
+				["pointerdown", reading],
+				["keydown", reading],
+				[
+					"touchstart",
+					() => {
+						s.touching = true;
+						s.user = true;
+					},
+				],
+				[
+					"touchend",
+					() => {
+						s.touching = false;
+						if (!("onscrollend" in window)) settle();
+					},
+				],
+				[
+					"scrollend",
+					() => {
+						if (s.touching) return;
+						s.user = false;
+						settle();
+					},
+				],
+			];
+			for (const [type, listener] of listeners) element.addEventListener(type, listener, { passive: true });
+			return () => {
+				for (const [type, listener] of listeners) element.removeEventListener(type, listener);
+				latest.current.scrollerRef?.(null);
+				scroller.current = null;
+			};
+		},
+		[observer, settle],
+	);
+
+	const onScroll = () => {
+		const element = scroller.current;
+		const s = state.current;
+		if (element === null) return;
+		const atEnd = element.scrollHeight - element.clientHeight - element.scrollTop <= AT_END;
+		// Only the reader's own moves say where they want to be: ours, and the browser's anchoring as rows grow, don't.
+		if (s.user && Math.abs(element.scrollTop - s.programmatic) > 1 && s.following !== atEnd) {
+			s.following = atEnd;
+			setFollowing(atEnd);
+		}
+		s.programmatic = -1;
+		cancelAnimationFrame(s.frame);
+		s.frame = requestAnimationFrame(place);
+	};
+
+	const jump = () => {
+		state.current.following = true;
+		setFollowing(true);
+		pin();
+	};
+
+	// The room the end held (raised by the measurements) is released when the run ends.
+	const s = state.current;
+	const total = layout.total;
+	if (!props.holding) s.held = 0;
+	// Rows came or went (a commit, an earlier page): the range keeps its rows, by key, so the rows drawn stay the same
+	// and the browser's anchor (one of them) stays in the DOM.
+	if (s.layout !== layout) {
+		if (s.layout !== undefined) {
+			s.range = remap(s.range, s.layout, layout);
+			s.previous = remap(s.previous, s.layout, layout);
+		}
+		s.layout = layout;
+	}
+	const [first, end] = clampRange(s.range, layout.length);
+	return (
+		<div className={styles.list}>
+			<div
+				className={styles.scroller}
+				data-transcript-scroller=""
+				ref={attach}
+				onScroll={onScroll}
+				style={byHand ? { overflowAnchor: "none" } : undefined}
+			>
+				<div ref={content} className={styles.content}>
+					<div className={styles.spacer} style={{ height: layout.offset(first) }} data-transcript-spacer="top" />
+					{rows.slice(first, end).map((row) => (
+						<div key={row.key} data-row-key={row.key} ref={observeRow} className={styles.row}>
+							{props.renderRow(row)}
+						</div>
+					))}
+					<div
+						className={styles.spacer}
+						style={{ height: total - layout.offset(end) + Math.max(s.held - total, 0) }}
+						data-transcript-spacer="bottom"
+					/>
+				</div>
+			</div>
+			{following ? null : (
+				<Button
+					className={styles.jump}
+					data-transcript-jump=""
+					hierarchy="secondary"
+					iconStart={<ArrowDownwardIcon />}
+					onClick={jump}
+				>
+					{props.jumpLabel}
+				</Button>
+			)}
+		</div>
+	);
+}
+
+/** `range`, indexes of `from`'s rows, as indexes of the same rows in `to` (by key; a row gone keeps its index). */
+function remap(range: readonly [number, number], from: Layout, to: Layout): readonly [number, number] {
+	if (range[1] <= range[0]) return range;
+	const first = to.indexOf(from.keys[range[0]]!) ?? range[0];
+	const last = to.indexOf(from.keys[range[1] - 1]!) ?? range[1] - 1;
+	return last >= first ? [first, last + 1] : [first, first + (range[1] - range[0])];
+}
+
+/** `range` within `length` rows. */
+function clampRange(range: readonly [number, number], length: number): readonly [number, number] {
+	const end = Math.min(range[1], length);
+	return [Math.min(range[0], end), end];
+}

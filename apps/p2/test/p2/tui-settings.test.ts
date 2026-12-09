@@ -7,7 +7,7 @@ import { stripTerminalSequences, TuiAltScreen } from "@earendil-works/pi-tui";
 import { BACKGROUND_CONTEXT } from "@p2/app/v1";
 import { VirtualTerminal } from "../../../../packages/tui/test/virtual-terminal.ts";
 import quietToolsTui from "../../plugins/quiet-tools/tui.ts";
-import { Sessions } from "../../plugins/sessions/contract.ts";
+import { SESSIONS_OWNER, Sessions } from "../../plugins/sessions/contract.ts";
 import { launcherActions } from "../../src/hosts/tui-actions.ts";
 import { startTuiClient } from "../../src/hosts/tui-client.ts";
 import { loadLocalPreferences, watchLocalPreferences } from "../../src/hosts/tui-local-preferences.ts";
@@ -18,12 +18,12 @@ import { tuiCoreFacet } from "../../src/tui/core-commands.ts";
 import { restoreRuntime, snapshotRuntime } from "../../src/tui/snapshot.ts";
 import { LIGHT_THEME } from "../../src/tui/theme/builtin-themes.ts";
 import { createTheme } from "../../src/tui/theme/theme.ts";
-import { holdIn, poll, startFixture, testHost } from "./helpers.ts";
+import { holdWith, poll, startFixture, testHost } from "./helpers.ts";
 
 const supported = Number(process.versions.node.split(".")[0]) >= 26;
 
 test("savePrefs patches: privileged bindings, the editor command and launcher-only keys are refused", () => {
-	const refused = (patch: unknown) => "error" in validatePrefsPatch(patch);
+	const refused = (patch: unknown) => validatePrefsPatch(patch).kind === "invalid";
 	assert(refused({ keybindings: { "app.clipboard.pasteImage": "ctrl+y" } }));
 	assert(refused({ keybindings: { "app.editor.external": null } }));
 	assert(refused({ keybindings: { "p2.attach": "f5" } }));
@@ -40,7 +40,7 @@ test("savePrefs patches: privileged bindings, the editor command and launcher-on
 		theme: "light",
 		settings: { hideThinkingBlock: true, terminal: { showImages: false, imageWidthCells: null } },
 	});
-	assert(!("error" in ok));
+	assert(ok.kind === "valid");
 	const before = {
 		keybindings: { "app.tools.expand": "ctrl+e" },
 		settings: { terminal: { imageWidthCells: 80 } },
@@ -222,11 +222,11 @@ test("/keybindings rebinds through savePrefs; launcher-owned keys are listed but
 
 test(
 	"end to end: the launcher shows the diff, writes prefs.json, and the watcher applies the new theme",
-	{ skip: !supported, timeout: 60000 },
+	{ skip: !supported },
 	async (t) => {
 		const fixture = await startFixture();
 		t.after(() => fixture.close());
-		await (await holdIn(fixture.browser(), Sessions, {}, "owner")).create(
+		await (await holdWith(fixture.browser(), Sessions, {}, ...SESSIONS_OWNER)).create(
 			{ cwd: fixture.workspace },
 			BACKGROUND_CONTEXT,
 		);
@@ -259,7 +259,7 @@ test(
 		});
 		t.after(() => client.close());
 		const screen = async () => (await terminal.flushAndGetViewport()).join("\n");
-		await poll(async () => (await screen()).includes("New session"), 15000);
+		await poll(async () => (await screen()).includes("New session"));
 		terminal.sendInput("\x1b[B");
 		terminal.sendInput("\r");
 		await poll(async () => !(await screen()).includes("Connecting conversation") && (await screen()).includes("•"));
@@ -291,7 +291,7 @@ test(
 			}
 		});
 		// The launcher's watcher posts the saved file; the worker repaints in the light theme.
-		await poll(() => writes.join("").includes(muted), 10000, "light theme applied");
+		await poll(() => writes.join("").includes(muted), "light theme applied");
 		await poll(async () => (await screen()).includes("Preferences saved"));
 	},
 );

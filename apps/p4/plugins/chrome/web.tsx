@@ -1,0 +1,67 @@
+// The chrome plugin's web facet: the page's root (`PageRoot`, the frame), the components it offers (the app switcher,
+// the app tiles, the top bar's slot, the account's way in from an app's own phone bar, the person for an app placing
+// the account itself, the Plugins page), Pi's This Pi
+// → Plugins row (`PiSettings`), its texts, the person's Theme (a preference and its editor on `/me`), and the page's
+// holds it brings: `Me`, Pi, the owner's `pi.control.plugins` (the Plugins chip) and the appearance, held from the
+// page's start for its life.
+
+import { defineFacet, PI_WORKSPACE, Translations } from "@earendil-works/p4/v1";
+import {
+	Components,
+	componentOf,
+	MenuIcon,
+	PageRoot,
+	PiSettings,
+	pageHold,
+	pluginTitle,
+	preferenceView,
+	useMe,
+	useWorkspace,
+} from "@earendil-works/p4/v1/web";
+import { AccountPart } from "./account-menu.tsx";
+import { AppSwitcherPart } from "./app-switcher.tsx";
+import { AppTilesPart } from "./app-tiles.tsx";
+import { ChromeMenuPart } from "./chrome-menu.tsx";
+import { Account, AppSwitcher, AppTiles, ChromeMenu, PersonInitial, PluginsPage, TopBarSlot } from "./contract.web.ts";
+import { Frame } from "./frame.tsx";
+import { messages } from "./messages.ts";
+import { PersonInitialPart } from "./person-initial.tsx";
+import { chromePlugin } from "./plugin.ts";
+import { OwnerPluginsHold } from "./plugins-chip.tsx";
+import { PluginsPage as PluginsPagePart, PluginsSettingRow } from "./plugins-page.tsx";
+import { Theme } from "./preferences.ts";
+import { AppearanceHold, ThemePicker } from "./theme.tsx";
+import { TopBarSlotPart } from "./top-bar-slot.tsx";
+
+export default defineFacet((_host, self) => {
+	pluginTitle(self, { plugin: chromePlugin.name, title: messages.message("plugin"), Icon: MenuIcon });
+	self.contribute(PageRoot, Frame);
+	self.contribute(Components, [
+		componentOf(AppSwitcher, AppSwitcherPart),
+		componentOf(TopBarSlot, TopBarSlotPart),
+		componentOf(AppTiles, AppTilesPart),
+		componentOf(ChromeMenu, ChromeMenuPart),
+		componentOf(Account, AccountPart),
+		componentOf(PersonInitial, PersonInitialPart),
+		componentOf(PluginsPage, PluginsPagePart),
+	]);
+	self.contribute(Translations, messages.translations);
+	self.contribute(PiSettings, { key: "plugins", order: 10, Row: PluginsSettingRow });
+	pageHold(self, MeHold);
+	pageHold(self, PiHold);
+	pageHold(self, OwnerPluginsHold);
+	pageHold(self, AppearanceHold);
+	preferenceView(self, { preference: Theme, title: messages.message("theme"), View: ThemePicker });
+});
+
+/** Who the person is, held for the page's life (the account menu, the owner's chip, every `useMe`). */
+function MeHold() {
+	useMe();
+	return null;
+}
+
+/** Pi, held for the page's life (an app drawn at home, with no path, reads it there). */
+function PiHold() {
+	useWorkspace(PI_WORKSPACE);
+	return null;
+}

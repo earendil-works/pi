@@ -1,7 +1,14 @@
 import { join } from "node:path";
 import { compile } from "@earendil-works/pi-schema";
 import { envRevision, LockedFile, optionalText, stripBom, stripJsonComments } from "@p2/app/v1/node";
-import { ENV_NAME, type EnvConfig, EnvConfigSchema, type EnvsConfig, type GondolinEnvConfig } from "./schema.ts";
+import {
+	ENV_NAME,
+	type EnvConfig,
+	EnvConfigSchema,
+	type EnvsConfig,
+	type GondolinEnvConfig,
+	machineEnvName,
+} from "./schema.ts";
 
 export { envRevision } from "@p2/app/v1/node";
 export {
@@ -12,6 +19,8 @@ export {
 	type EnvsConfig,
 	type GondolinEnvConfig,
 	isSandbox,
+	machineEnvName,
+	type RadiusEnvConfig,
 	type SandboxMount,
 	type SshEnvConfig,
 } from "./schema.ts";
@@ -75,6 +84,7 @@ export function validateEnv(value: unknown): EnvConfig {
 			if (!/^[A-Za-z0-9*][A-Za-z0-9.*-]*$/.test(pattern)) throw new Error(`Invalid allowed host: ${pattern}`);
 		return config;
 	}
+	if (config.type === "radius") return config;
 	if (!sshField(config.host) || !sshField(config.user)) throw new Error("Invalid host or user");
 	if (hasControl(config.identityFile ?? "") || config.identityFile?.includes('"'))
 		throw new Error("Invalid identity file");
@@ -120,21 +130,78 @@ export async function loadEnvs(directory: string): Promise<EnvsConfig> {
 	return parseEnvs((await optionalText(envsPath(directory))) ?? "{}");
 }
 
-/** Add, replace (`config`) or remove (`undefined`) one environment, under the file's lock. */
+/**
+ * Add, replace (`config`) or remove (`undefined`) one environment, under the file's lock. A Radius machine is one
+ * environment: saving it under `name` removes any other entry of the same machine (the caller checks no session uses
+ * one, `machineEntries`).
+ */
 export async function saveEnv(directory: string, name: string, config: EnvConfig | undefined): Promise<void> {
 	if (!ENV_NAME.test(name)) throw new Error("Names use lowercase letters, digits, - and _ (at most 32)");
 	const value = config === undefined ? undefined : validateEnv(config);
+	await changeEnvs(directory, (envs) => {
+		if (value === undefined) {
+			const on = sandboxesOn(envs, name).map(([sandbox]) => sandbox);
+			if (on.length) throw new Error(`Sandboxes run on "${name}": ${on.join(", ")}`);
+			delete envs[name];
+			return true;
+		}
+		if (value.type === "radius")
+			for (const other of machineEntries(envs, value.server)) if (other !== name) delete envs[other];
+		envs[name] = value;
+		return true;
+	});
+}
+
+/** The names of the entries of Radius machine `server` (one, unless envs.json was edited by hand). */
+export function machineEntries(envs: EnvsConfig, server: string): string[] {
+	return Object.entries(envs).flatMap(([name, config]) =>
+		config.type === "radius" && config.server === server ? [name] : [],
+	);
+}
+
+/** One of the owner's machines at Radius as the sync reads it: its server ID and the name Radius has for it. */
+export type ListedMachine = { readonly server: string; readonly name?: string };
+
+/**
+ * Makes the Radius machines of envs.json the owner's machines at Radius (`machines`, a complete listing): each listed
+ * machine without an entry gets one, named after it; an entry of a machine Radius no longer lists goes, unless
+ * `inUse` holds its name (sessions work there: the entry stays, so they say where they were). Returns whether
+ * envs.json changed.
+ */
+export function syncMachineEnvs(
+	directory: string,
+	machines: readonly ListedMachine[],
+	inUse: ReadonlySet<string>,
+): Promise<boolean> {
+	return changeEnvs(directory, (envs) => {
+		let changed = false;
+		const listed = new Set(machines.map((machine) => machine.server));
+		for (const [name, config] of Object.entries(envs))
+			if (config.type === "radius" && !listed.has(config.server) && !inUse.has(name)) {
+				delete envs[name];
+				changed = true;
+			}
+		for (const machine of machines) {
+			if (machineEntries(envs, machine.server).length) continue;
+			envs[machineEnvName(machine.name, (name) => Object.hasOwn(envs, name))] = {
+				type: "radius",
+				server: machine.server,
+			};
+			changed = true;
+		}
+		return changed;
+	});
+}
+
+/** Runs `change` on envs.json under its lock; writes the result when `change` says it changed anything. */
+async function changeEnvs(directory: string, change: (envs: EnvsConfig) => boolean): Promise<boolean> {
 	const file = new LockedFile(envsPath(directory));
 	try {
-		await file.withLockAsync(async (current) => {
+		return await file.withLockAsync(async (current) => {
 			const envs = current === undefined ? {} : parseEnvs(current);
-			if (value === undefined) {
-				const on = sandboxesOn(envs, name).map(([sandbox]) => sandbox);
-				if (on.length) throw new Error(`Sandboxes run on "${name}": ${on.join(", ")}`);
-				delete envs[name];
-			} else envs[name] = value;
+			if (!change(envs)) return { result: false };
 			checkHosts(envs);
-			return { result: undefined, next: `${JSON.stringify(envs, null, 2)}\n` };
+			return { result: true, next: `${JSON.stringify(envs, null, 2)}\n` };
 		});
 	} finally {
 		await file.close();

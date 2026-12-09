@@ -71,7 +71,7 @@ process.on("message", async message => {
 	child.stderr!.on("data", (chunk: Buffer) => err.push(chunk));
 	const closed = once(child, "close");
 	await once(child, "message");
-	await poll(() => Buffer.concat(out).length > 0, 3000, "partial stdout is forwarded before newline");
+	await poll(() => Buffer.concat(out).length > 0, "partial stdout is forwarded before newline");
 	assert.equal(Buffer.concat(out).toString(), "first-");
 	child.send("continue");
 	await closed;

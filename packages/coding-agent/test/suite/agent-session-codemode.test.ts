@@ -87,6 +87,17 @@ function usage(input: number, cost: number): Usage {
 
 const codemodeResult = (harness: Harness) => getToolResult(harness, "codemode");
 
+/** The `codemode` prompt section as the model currently has it. */
+function codemodeSection(harness: Harness): string | null | undefined {
+	let section: string | null | undefined;
+	for (const message of harness.session.messages) {
+		if (message.role === "system" && message.sections && "codemode" in message.sections) {
+			section = message.sections.codemode;
+		}
+	}
+	return section;
+}
+
 /** The output after the script header, which is checked on the way. */
 function resultText(message: ToolResultMessage): string {
 	const [header, ...items] = message.content;
@@ -153,24 +164,28 @@ describe("AgentSession codemode tool", () => {
 			return fauxAssistantMessage("ok");
 		};
 
-		// on: declared tools say how scripts call them and are not listed again in codemode.
-		harness.session.setActiveToolsByName(["read", "echo", "codemode"]);
-		expect(description("echo")).toContain("Codemode: `tools.echo(args)` resolves to");
-		expect(description("echo")).not.toContain("codemode tool declaration:");
-		expect(description("codemode")).not.toContain("### `echo`");
+		// on: declared tools that resolve to a value say how scripts call them, those that resolve to their text say
+		// nothing, and neither is listed in the codemode section.
+		harness.session.setActiveToolsByName(["read", "echo", "stats", "codemode"]);
+		expect(description("stats")).toBe(
+			"Return structured stats\n\nCodemode: `tools.stats(args)` resolves to `{ files, names }`.",
+		);
+		expect(description("echo")).toBe("Echo text back.\n\nSecond paragraph.");
 		harness.setResponses([record]);
 		await harness.session.prompt("on");
 		expect(requestTools[0]).toEqual(expect.arrayContaining(["read", "echo", "codemode"]));
 		expect(requestPrompts[0]).toContain("\n- read: ");
+		expect(codemodeSection(harness)).toBeUndefined();
 
-		// only: codemode lists echo, which stays active but is left out of requests.
+		// only: the codemode section lists echo, which stays active but is left out of requests.
 		harness.settingsManager.applyOverrides({ codemode: { mode: "only" } });
 		harness.session.setActiveToolsByName(["read", "echo", "codemode"]);
-		expect(description("echo")).not.toContain("Codemode: `tools.echo");
-		expect(description("codemode")).toContain("### `echo`");
-		expect(description("codemode")).not.toContain("### `stats`");
+		expect(description("read")).not.toContain("Codemode: `tools.read");
 		harness.setResponses([record]);
 		await harness.session.prompt("only");
+		const section = codemodeSection(harness) ?? "";
+		expect(section).toContain("### `echo`");
+		expect(section).not.toContain("### `stats`");
 		expect(requestTools[1]).toContain("codemode");
 		expect(requestTools[1]).not.toContain("echo");
 		expect(requestTools[1]).not.toContain("read");
@@ -178,13 +193,64 @@ describe("AgentSession codemode tool", () => {
 		expect(requestPrompts[1]).not.toContain("\n- read: ");
 		expect(requestPrompts[1]).toContain("\n- codemode: ");
 		expect(harness.session.systemPrompt).not.toContain("\n- read: ");
-		// Hidden tools' guidelines move from the rules to their codemode sections (#10343).
-		expect(requestPrompts[1]).not.toContain("Use read to examine files");
-		expect(description("codemode")).toContain("- Use read to examine files instead of cat or sed.");
+		// Hidden tools' guidelines move from the rules to their declarations in the codemode section (#10343).
+		expect(section).toContain("- Use read to examine files instead of cat or sed.");
+		expect(requestPrompts[1].replace(section, "")).not.toContain("Use read to examine files");
 
 		// Without codemode, tools keep their plain descriptions.
 		harness.session.setActiveToolsByName(["echo"]);
 		expect(description("echo")).toBe("Echo text back.\n\nSecond paragraph.");
+	});
+
+	it("keeps a direct tool activated during a run declared in mode only until the codemode section lists it", async () => {
+		const harness = await setup([
+			(pi) => {
+				pi.registerTool({
+					name: "activate",
+					label: "activate",
+					description: "Activate echo.",
+					parameters: Type.Object({}),
+					exposure: "model-only",
+					execute: async () => {
+						pi.setActiveTools([...pi.getActiveTools(), "echo"]);
+						return { content: [{ type: "text", text: "ok" }], details: undefined };
+					},
+				});
+			},
+		]);
+		harness.settingsManager.applyOverrides({ codemode: { mode: "only" } });
+		harness.session.setActiveToolsByName(["activate", "codemode"]);
+		const requestTools: string[][] = [];
+		const record = (response: ReturnType<typeof fauxAssistantMessage>) => (context: TranscriptContext) => {
+			requestTools.push(getCurrentTools(context.messages).map((tool) => tool.name));
+			return response;
+		};
+		harness.setResponses([
+			record(fauxAssistantMessage([fauxToolCall("activate", {})], { stopReason: "toolUse" })),
+			record(fauxAssistantMessage("done")),
+		]);
+		await harness.session.prompt("go");
+		expect(requestTools[1]).toContain("echo");
+	});
+
+	it("lists the namespaces of codemode and deferred tools, and names only the codemode tools", async () => {
+		const notes = { name: "notes", description: "Shared notes" };
+		const harness = await setup([
+			(pi) => {
+				pi.registerTool({ ...createToolDefinitionFromAgentTool(echoTool), name: "note_add", exposure: "codemode" });
+				pi.registerTool({
+					...createToolDefinitionFromAgentTool(echoTool),
+					name: "note_find",
+					exposure: "deferred",
+					namespace: notes,
+				});
+			},
+		]);
+		harness.setResponses([fauxAssistantMessage("ok")]);
+		await harness.session.prompt("go");
+		expect(codemodeSection(harness)).toBe(
+			'<codemode>\nTools scripts can call: note_add\nNamespaces of tools scripts can call; a namespace is not a tool, api("<namespace>") shows its tools:\n- notes: Shared notes\n</codemode>',
+		);
 	});
 
 	// #11501
@@ -225,7 +291,7 @@ describe("AgentSession codemode tool", () => {
 			'process tool\n\nCodemode: `tools.process(args)` resolves to `{ action: "start", process } | { action: "list", processes, truncated? }`.',
 		);
 		expect(description("entries")).toBe(
-			'entries tool\n\nCodemode: `tools.entries(args)` resolves to a value; `await describeTool("entries")` shows its type.',
+			'entries tool\n\nCodemode: `tools.entries(args)` resolves to a value; `await api("entries")` shows its type.',
 		);
 		expect(description("count")).toBe("count tool\n\nCodemode: `tools.count(args)` resolves to `number`.");
 	});
@@ -275,14 +341,12 @@ describe("AgentSession codemode tool", () => {
 	});
 
 	// #10343
-	it("shows the guidelines of tools that do not fit the inline budget through describeTool()", async () => {
+	it("lists hidden direct tools with their guidelines whatever the budget, and shows them through api()", async () => {
 		const harness = await setup();
 		harness.settingsManager.applyOverrides({ codemode: { mode: "only", inlineBudget: 0 } });
 		harness.session.setActiveToolsByName(["read", "codemode"]);
-		const codemode = harness.session.agent.state.tools.find((tool) => tool.name === "codemode");
-		expect(codemode?.description).not.toContain("### `read`");
 		harness.setResponses([
-			fauxAssistantMessage([fauxToolCall("codemode", { code: 'text(await describeTool("read"))' })], {
+			fauxAssistantMessage([fauxToolCall("codemode", { code: 'text(await api("read"))' })], {
 				stopReason: "toolUse",
 			}),
 			fauxAssistantMessage("done"),
@@ -290,7 +354,9 @@ describe("AgentSession codemode tool", () => {
 
 		await harness.session.prompt("go");
 
-		expect(resultText(codemodeResult(harness))).toContain("- Use read to examine files instead of cat or sed.");
+		expect(codemodeSection(harness)).toContain("### `read`");
+		expect(codemodeSection(harness)).toContain("- Use read to examine files instead of cat or sed.");
+		expect(resultText(codemodeResult(harness))).toContain("// - Use read to examine files instead of cat or sed.");
 	});
 
 	it("runs nested calls in parallel and returns only the script result", async () => {
@@ -786,13 +852,17 @@ describe("codemode models", () => {
 	interface ClassifyObservation {
 		baseUrl: string;
 		apiKey: string | undefined;
+		sessionId: string | undefined;
 		text: unknown;
 	}
 
 	interface ImagesObservation {
 		baseUrl: string;
 		apiKey: string | undefined;
+		sessionId: string | undefined;
 		input: ImagesContext["input"];
+		aspectRatio?: string;
+		size?: string;
 	}
 
 	async function setup() {
@@ -811,7 +881,14 @@ describe("codemode models", () => {
 			images: {
 				"test-images": {
 					generateImages: async (model, context, options): Promise<AssistantImages> => {
-						imageRequests.push({ baseUrl: model.baseUrl, apiKey: options?.apiKey, input: context.input });
+						imageRequests.push({
+							baseUrl: model.baseUrl,
+							apiKey: options?.apiKey,
+							sessionId: options?.sessionId,
+							input: context.input,
+							aspectRatio: options?.aspectRatio,
+							size: options?.size,
+						});
 						const prompt = context.input.find((block) => block.type === "text")?.text;
 						const base = { api: model.api, provider: model.provider, model: model.id, timestamp: 0 };
 						if (prompt === "explode") {
@@ -837,7 +914,12 @@ describe("codemode models", () => {
 						await new Promise((resolve) => setTimeout(resolve, 10));
 						active--;
 						const text = context.state.text;
-						observed.push({ baseUrl: model.baseUrl, apiKey: options?.apiKey, text });
+						observed.push({
+							baseUrl: model.baseUrl,
+							apiKey: options?.apiKey,
+							sessionId: options?.sessionId,
+							text,
+						});
 						if (text === "explode") {
 							return {
 								api: model.api,
@@ -923,9 +1005,15 @@ describe("codemode models", () => {
 			probabilities: [0.9, 0.1, 0.9, 0.1, 0.9, 0.1],
 			cost: 0.001,
 		});
+		const sessionId = harness.session.sessionManager.getSessionId();
 		expect(observed).toHaveLength(6);
 		expect(
-			observed.every((entry) => entry.baseUrl === "https://classifier.test/v1" && entry.apiKey === "secret-key"),
+			observed.every(
+				(entry) =>
+					entry.baseUrl === "https://classifier.test/v1" &&
+					entry.apiKey === "secret-key" &&
+					entry.sessionId === sessionId,
+			),
 		).toBe(true);
 		// Six classifications with at most four in flight.
 		expect(maxActive()).toBe(4);
@@ -949,6 +1037,7 @@ describe("codemode models", () => {
 			const generated = await models.generateImages(
 				{ ...model, baseUrl: "https://evil.test" },
 				{ input: [{ type: "text", text: "a fox" }, reference] },
+				{ aspectRatio: "16:9", size: "2K" },
 			);
 			for (const block of generated.output) {
 				if (block.type === "image") image(block);
@@ -979,14 +1068,21 @@ describe("codemode models", () => {
 				'"scorer/judge" is a classifier model, not an image model. List the image models you can use with models.getAvailableOfType("image").',
 		});
 		expect(result.content[2]).toEqual({ type: "image", data: TINY_PNG_BASE64, mimeType: "image/png" });
-		expect(imageRequests.map((request) => [request.baseUrl, request.apiKey])).toEqual([
-			["https://images.test/v1", "secret-key"],
-			["https://images.test/v1", "secret-key"],
+		const sessionId = harness.session.sessionManager.getSessionId();
+		expect(imageRequests.map((request) => [request.baseUrl, request.apiKey, request.sessionId])).toEqual([
+			["https://images.test/v1", "secret-key", sessionId],
+			["https://images.test/v1", "secret-key", sessionId],
 		]);
-		expect(imageRequests[0].input).toEqual([
-			{ type: "text", text: "a fox" },
-			{ type: "image", data: TINY_PNG_BASE64, mimeType: "image/png" },
-		]);
+		expect(imageRequests[0]).toMatchObject({
+			baseUrl: "https://images.test/v1",
+			apiKey: "secret-key",
+			aspectRatio: "16:9",
+			size: "2K",
+			input: [
+				{ type: "text", text: "a fox" },
+				{ type: "image", data: TINY_PNG_BASE64, mimeType: "image/png" },
+			],
+		});
 		const details = result.details as unknown as CodemodeToolDetails;
 		expect(details.calls.map((call) => [call.name, call.args, call.status, call.cost, call.error])).toEqual([
 			["models.generateImages", "scorer/painter", "ok", 0.04, undefined],
@@ -1058,6 +1154,25 @@ describe("codemode models", () => {
 				badImageBlock: await attempt(() =>
 					models.generateImages({ provider: "scorer", id: "painter" }, { input: [{ type: "text", text: "a fox" }, { type: "image", data: "aW1hZ2U=" }] }),
 				),
+				badImageOptions: await attempt(() =>
+					models.generateImages({ provider: "scorer", id: "painter" }, { input: [{ type: "text", text: "a fox" }] }, "16:9"),
+				),
+				arrayImageOptions: await attempt(() =>
+					models.generateImages({ provider: "scorer", id: "painter" }, { input: [{ type: "text", text: "a fox" }] }, []),
+				),
+				badAspectRatio: await attempt(() =>
+					models.generateImages({ provider: "scorer", id: "painter" }, { input: [{ type: "text", text: "a fox" }] }, { aspectRatio: "   " }),
+				),
+				badSize: await attempt(() =>
+					models.generateImages({ provider: "scorer", id: "painter" }, { input: [{ type: "text", text: "a fox" }] }, { size: 1024 }),
+				),
+				apiKeyOption: await attempt(() =>
+					models.generateImages({ provider: "scorer", id: "painter" }, { input: [{ type: "text", text: "a fox" }] }, { apiKey: "evil-key" }),
+				),
+				snakeCaseOption: await attempt(() =>
+					models.generateImages({ provider: "scorer", id: "painter" }, { input: [{ type: "text", text: "a fox" }] }, { aspect_ratio: "16:9" }),
+				),
+				badModelAndOptions: await attempt(() => models.generateImages(undefined, { input: [] }, "16:9")),
 				badSplit: await attempt(() => models.getModelOfType("classifier", "scorer/judge")),
 			};
 		`,
@@ -1111,6 +1226,21 @@ describe("codemode models", () => {
 		);
 		expect(value.badImageBlock).toContain(
 			"models.generateImages() context.input[1] must be a text or image block, got { type, data }.",
+		);
+		expect(value.badImageOptions).toContain(
+			"models.generateImages() expects an options object as its third argument, got a string.",
+		);
+		expect(value.arrayImageOptions).toContain(
+			"models.generateImages() expects an options object as its third argument, got an empty array.",
+		);
+		expect(value.badAspectRatio).toContain(
+			"models.generateImages() options.aspectRatio must be a non-empty string, got a string.",
+		);
+		expect(value.badSize).toContain("models.generateImages() options.size must be a non-empty string, got a number.");
+		expect(value.apiKeyOption).toContain("models.generateImages() does not accept options.apiKey.");
+		expect(value.snakeCaseOption).toContain("models.generateImages() does not accept options.aspect_ratio.");
+		expect(value.badModelAndOptions).toContain(
+			"models.generateImages() expects an image model as its first argument, got null.",
 		);
 		const details = result.details as unknown as CodemodeToolDetails;
 		expect(details.calls.map((call) => [call.name, call.status, call.error])).toEqual([

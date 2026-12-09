@@ -21,7 +21,7 @@ import {
 	substituteArgs,
 } from "../../plugins/prompt/templates.ts";
 import promptTui from "../../plugins/prompt/tui.ts";
-import { Sessions } from "../../plugins/sessions/contract.ts";
+import { SESSIONS_OWNER, Sessions } from "../../plugins/sessions/contract.ts";
 import { Sharing } from "../../plugins/sharing/contract.ts";
 import { startTuiClient } from "../../src/hosts/tui-client.ts";
 import { expandComposerText } from "../../src/runtime/composer.ts";
@@ -30,7 +30,7 @@ import { parseSkillBlock } from "../../src/tui/components/skill-invocation.ts";
 import { tuiCoreFacet } from "../../src/tui/core-commands.ts";
 import { ThemeRef } from "../../src/tui/theme/ref.ts";
 import { BUILTIN_THEMES, createTheme } from "../../src/tui/theme/theme.ts";
-import { expectChord, holdIn, poll, startFixture, until } from "./helpers.ts";
+import { expectChord, holdWith, poll, startFixture, until } from "./helpers.ts";
 import { topology } from "./tui-fixture.ts";
 
 test("pi's argument parsing and substitution", () => {
@@ -130,13 +130,13 @@ test("PromptResources on the worker: participants only, live templates, expand w
 		"---\nname: deploy\ndescription: Deploys the app.\n---\nRun the deploy script.",
 	);
 	const owner = fixture.browser();
-	const session = await (await holdIn(owner, Sessions, {}, "owner")).create(
+	const session = await (await holdWith(owner, Sessions, {}, ...SESSIONS_OWNER)).create(
 		{ cwd: fixture.workspace },
 		BACKGROUND_CONTEXT,
 	);
 	const resources = owner.hold(PromptResources, { session: session.id, conversation: 1 }, BACKGROUND_CONTEXT);
 	await whenLive(resources);
-	assert.equal(resources.variant, "participant");
+	assert.equal(resources.state.value.kind, "live");
 	const templates = await until(resources.templates, (value) => Boolean(value?.length));
 	assert.deepEqual(templates, [{ name: "greet", description: "Greets", source: "global" }]);
 	// The environment's skill, then the built-in plugins' (agent-plugins' guide: a session on the server's machine).
@@ -211,7 +211,6 @@ test("TUI: templates and skills join slash completion after commands, and expand
 					]);
 					const skills = self.state([{ name: "deploy", description: "Deploys the app." }]);
 					return {
-						variant: "participant",
 						templates,
 						skills,
 						expand: ({ text }: { text: string }) => ({ text: text === "/greet you" ? "Hello you!" : text }),
@@ -243,7 +242,7 @@ test("TUI: templates and skills join slash completion after commands, and expand
 
 test(
 	"real worker: /template and /skill: typed in the TUI editor are expanded and sent; the skill block shows collapsed",
-	{ skip: Number(process.versions.node.split(".")[0]) < 26, timeout: 60000 },
+	{ skip: Number(process.versions.node.split(".")[0]) < 26 },
 	async (t) => {
 		const fixture = await startFixture();
 		t.after(() => fixture.close());
@@ -254,7 +253,7 @@ test(
 			join(fixture.dataDir, "skills", "deploy", "SKILL.md"),
 			"---\nname: deploy\ndescription: Deploys the app.\n---\nRun the deploy script.",
 		);
-		await (await holdIn(fixture.browser(), Sessions, {}, "owner")).create(
+		await (await holdWith(fixture.browser(), Sessions, {}, ...SESSIONS_OWNER)).create(
 			{ cwd: fixture.workspace },
 			BACKGROUND_CONTEXT,
 		);
@@ -268,7 +267,7 @@ test(
 		});
 		t.after(() => client.close());
 		const screen = async () => (await terminal.flushAndGetViewport()).join("\n");
-		await poll(async () => (await screen()).includes("New session"), 15000);
+		await poll(async () => (await screen()).includes("New session"));
 		terminal.sendInput("\x1b[B");
 		terminal.sendInput("\r");
 		await poll(async () => !(await screen()).includes("Connecting conversation") && (await screen()).includes("•"));
@@ -276,27 +275,23 @@ test(
 		// The templates arrive from the worker shortly after the session opens, and the completion list is computed per
 		// keystroke: retype the last character until it lists the template.
 		let typed = Date.now();
-		await poll(
-			async () => {
-				if ((await screen()).includes("greet")) return true;
-				if (Date.now() - typed > 250) {
-					typed = Date.now();
-					terminal.sendInput("\x7f");
-					terminal.sendInput("e");
-				}
-				return false;
-			},
-			10000,
-			"completion",
-		);
+		await poll(async () => {
+			if ((await screen()).includes("greet")) return true;
+			if (Date.now() - typed > 250) {
+				typed = Date.now();
+				terminal.sendInput("\x7f");
+				terminal.sendInput("e");
+			}
+			return false;
+		}, "completion");
 		for (const char of "et world") terminal.sendInput(char);
 		terminal.sendInput("\x1b");
 		terminal.sendInput("\r");
-		await poll(async () => (await screen()).includes("Echo: Hello world!"), 20000, "template sent");
+		await poll(async () => (await screen()).includes("Echo: Hello world!"), "template sent");
 		for (const char of "/skill:deploy go") terminal.sendInput(char);
 		terminal.sendInput("\x1b");
 		terminal.sendInput("\r");
-		await poll(async () => (await screen()).includes("[skill] deploy"), 20000, "skill block");
+		await poll(async () => (await screen()).includes("[skill] deploy"), "skill block");
 		assert(!(await screen()).includes("Run the deploy script."), "collapsed until Ctrl+O");
 	},
 );

@@ -139,12 +139,15 @@ export const CompactionTask = defineTask<CompactionInput, CompactionCheckpoint, 
 				firstKept,
 				...(instructions === undefined ? {} : { instructions }),
 			};
-			let decision: { readonly decline: true } | { readonly summary: string } | undefined;
+			let decision:
+				| { readonly kind: "decline" }
+				| { readonly kind: "summary"; readonly summary: string }
+				| undefined;
 			await runtime.hooks.each("beforeCompact", async (hook) => {
 				if (decision === undefined) decision = await hook(compaction, runtime, context);
 			});
-			if (decision !== undefined && "decline" in decision) return complete(runtime, context);
-			if (decision !== undefined) return place(runtime, firstKept, decision.summary, context);
+			if (decision?.kind === "decline") return complete(runtime, context);
+			if (decision?.kind === "summary") return place(runtime, firstKept, decision.summary, context);
 			const request: SummaryRequest = {
 				attempt: 1,
 				model: ref,
@@ -197,7 +200,8 @@ export const CompactionTask = defineTask<CompactionInput, CompactionCheckpoint, 
 				isRetryableAssistantError(message) &&
 				policy.enabled &&
 				attempt <= policy.maxRetries;
-			const until = retry ? runtime.now() + retryDelayMs(policy, attempt) : 0;
+			const from = runtime.now();
+			const until = retry ? from + retryDelayMs(policy, attempt) : 0;
 			await runtime.commit(async (tx, current): Promise<Next> => {
 				await recordUsage(
 					tx,
@@ -210,7 +214,7 @@ export const CompactionTask = defineTask<CompactionInput, CompactionCheckpoint, 
 				if (summary !== undefined) return placeSummary(tx, runtime, current, live, firstKept, summary);
 				if (retry) {
 					const status = compactionStatus(live, runtime.taskId);
-					if (status !== undefined) status.retry = { at: until, error: message.errorMessage ?? "" };
+					if (status !== undefined) status.retry = { from, at: until, error: message.errorMessage ?? "" };
 					const checkpoint = { phase: "retry", ...request, until } as const;
 					return { status: "sleeping", checkpoint, until };
 				}

@@ -6,19 +6,19 @@ host's store), keyed watches and `at(key)`, retirement, and transactions over do
 ## For apps (`index.ts`)
 
 ```ts
-import { defineState } from "./index.ts";
+import { defineDocument } from "./index.ts";
 
-const Notes = defineState("notes", { schema: obj({ list: arr(Note) }), version: 1, initial: () => ({ list: [] }) });
-const Drafts = defineState("drafts", { schema: obj({ body: str() }), version: 1, initial: () => ({ body: "" }), keyed: true });
-const Prefs = defineState("prefs", {
+const Notes = defineDocument("notes", { schema: obj({ list: arr(Note) }), version: 1, initial: () => ({ list: [] }) });
+const Drafts = defineDocument("drafts", { schema: obj({ body: str() }), version: 1, initial: () => ({ body: "" }), keyed: true });
+const Prefs = defineDocument("prefs", {
 	schema: obj({ theme: str() }), version: 2, initial: () => ({ theme: "light" }),
 	migrate: (old, from) => ({ theme: "light" }),          // a stored or in-memory value of an older version
 	persist: true,                                          // in the host's store (a local type with empty params)
 	checkpointWhen: (value, ops, { deltasSinceBase }) => deltasSinceBase >= 50,   // store a new base, not a delta
 });
 
-const notes = self.state(Notes);   // a singleton: a Watchable, `initial()` until written
-const drafts = self.state(Drafts); // keyed: get(key, ctx), keys(ctx), watch(key, ctx), at(key) in the factory
+const notes = self.document(Notes);   // a singleton: a Watchable, `initial()` until written
+const drafts = self.document(Drafts); // keyed: get(key, ctx), keys(ctx), watch(key, ctx), at(key) in the factory
 const pinned = drafts.at("c1");    // a Watchable of one key (a state member, a derive or `on` source)
 await self.tx(async (tx) => {
 	(await tx.draft(notes)).list.push({ text });
@@ -29,7 +29,7 @@ await drafts.change("c1", (draft) => { draft.body = ""; }, ctx); // one-document
 await notes.retire(ctx);           // back to initial(), watches get `retired: true`
 ```
 
-- `defineState(name, { schema, version, initial, keyed?, migrate?, persist?, checkpointWhen? })`: the root is a JSON
+- `defineDocument(name, { schema, version, initial, keyed?, migrate?, persist?, checkpointWhen? })`: the root is a JSON
   object. `initial()` is checked against the schema once, when the declaring definition is first used (retaken only
   when the declaring version or fingerprint changes). `persist: true` requires `checkpointWhen` (types and
   declaration) and a `local` type with empty params with a store on its host (P3).
@@ -50,7 +50,7 @@ await notes.retire(ctx);           // back to initial(), watches get `retired: t
 Rules:
 
 - Documents belong to their object, not to an attempt: a retry or a native restart keeps them, a new attempt's
-  `self.state` gets handles to the same documents (an old handle below the slot's version is refused
+  `self.document` gets handles to the same documents (an old handle below the slot's version is refused
   `released/version`). Persisted documents load once per object. An ending attempt's handles are sealed: they read
   synchronously, anything taking the line is refused `released` (a cold read queued before the seal too); its open
   transaction is discarded (drafts aborted, its callback's result rejected `released/discarded`).
@@ -81,7 +81,7 @@ Rules:
 - `Transaction`, `Staged`: Chord's own changes staged in a transaction (a job's run records), adopted with the
   documents in the same commit, then told how the transaction ended once the line is free.
 
-Inside the directory: `definition.ts` (`defineState`, versions, fingerprints, `migrate`), `slot.ts` (singleton slots
+Inside the directory: `definition.ts` (`defineDocument`, versions, fingerprints, `migrate`), `slot.ts` (singleton slots
 and the slot contract), `keyed-slot.ts`, `address-source.ts` (the frames of one document address: changes, root
 replacements, retirements), `persistence.ts` (a slot's stored side: load, find, keys, the writes of a commit),
 `residency.ts` (keyed residents and their eviction: Durable's idle structure, one timer per object), `handles.ts`,

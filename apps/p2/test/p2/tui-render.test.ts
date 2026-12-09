@@ -17,7 +17,7 @@ import chatTui, { ChatSurface } from "../../plugins/chat/tui.ts";
 import { Devices } from "../../plugins/devices/contract.ts";
 import { Drafts } from "../../plugins/drafts/contract.ts";
 import { Models } from "../../plugins/models/contract.ts";
-import { type Session, Sessions } from "../../plugins/sessions/contract.ts";
+import { SESSIONS_OWNER, type Session, Sessions } from "../../plugins/sessions/contract.ts";
 import { SessionMetrics } from "../../plugins/status/contract.ts";
 import statusTui from "../../plugins/status/tui.ts";
 import { startTuiClient } from "../../src/hosts/tui-client.ts";
@@ -36,10 +36,11 @@ import { BUILTIN_THEMES, createTheme } from "../../src/tui/theme/theme.ts";
 import { buildTranscript, type ToolView } from "../../src/web/transcript.ts";
 import { PLUGIN_TUI_RENDERERS } from "../fixtures/tui-tools.ts";
 import { wholeView } from "../fixtures/whole-view.ts";
-import { type Cell, holdIn, poll, startFixture } from "./helpers.ts";
+import { type Cell, holdWith, poll, startFixture } from "./helpers.ts";
 import { SESSION, type Stub, sessionsStub, topology } from "./tui-fixture.ts";
 
-const plain = (lines: string[]): string => lines.map((line) => stripTerminalSequences(line).trimEnd()).join("\n");
+const plain = (lines: readonly string[]): string =>
+	lines.map((line) => stripTerminalSequences(line).trimEnd()).join("\n");
 const CTRL_C = "\x03";
 const CTRL_D = "\x04";
 const CTRL_END = "\x1b[1;5F";
@@ -342,7 +343,6 @@ async function chatRuntime(
 				sent,
 			});
 			return {
-				variant: "participant",
 				view,
 				stats,
 				model,
@@ -364,11 +364,11 @@ async function chatRuntime(
 				configure: () => {},
 			};
 		},
+		["participant"],
 	];
 	const drafts: Stub = [
 		Drafts,
 		(_input, _principal, self) => ({
-			variant: "author",
 			drafts: self.state([]),
 			claim: () => ({ texts: [] }),
 		}),
@@ -406,7 +406,7 @@ test("reading position: held while output grows, kept across facet reload, ctrl+
 	// A facet reload recreates the chat surface: the anchor stored in the runtime restores the same lines.
 	// A copy of the facet is a new facet value: its plugin's objects and slot are replaced.
 	await reload([tuiCoreFacet, { ...chatTui }]);
-	await poll(async () => (await screen()) === before, 5000, "restored reading position");
+	await poll(async () => (await screen()) === before, "restored reading position");
 	send(CTRL_END);
 	await poll(async () => (await screen()).includes("appended-9"));
 });
@@ -609,18 +609,17 @@ test("footer provenance: owner sees context against the model window, guests get
 	const chat: Stub = [
 		Chat,
 		(_input, _principal, self) => ({
-			variant: "viewer",
 			view: self.state(view),
 			stats: self.state(stats),
 			model: self.state(null),
 			liveShell: self.state(null),
 			entries: () => ({ items: [], more: false }),
 		}),
+		[],
 	];
 	const metrics: Stub = [
 		SessionMetrics,
 		(_input, _principal, self) => ({
-			variant: "reader",
 			clients: self.state(1),
 			usage: self.state({
 				...usage,
@@ -633,7 +632,6 @@ test("footer provenance: owner sees context against the model window, guests get
 		(_input, _principal, self) => {
 			modelsRequested++;
 			return {
-				variant: "owner",
 				models: self.state([
 					{ provider: "faux", modelId: "faux-1", name: "Faux", thinkingLevels: ["off"], contextWindow: 1000 },
 				]),
@@ -677,15 +675,14 @@ test("footer provenance: owner sees context against the model window, guests get
 
 test(
 	"the copied components and tool renderers run inside the permission-dropped worker",
-	{ skip: Number(process.versions.node.split(".")[0]) < 26, timeout: 90000 },
+	{ skip: Number(process.versions.node.split(".")[0]) < 26 },
 	async (t) => {
 		const fixture = await startFixture();
 		t.after(() => fixture.close());
 		const url = new URL(`http://127.0.0.1:${fixture.server.port}`);
 		const browser = fixture.browser();
 		const token = (await browser.hold(Devices, {}, BACKGROUND_CONTEXT).token(BACKGROUND_CONTEXT)).token;
-		const sessions = await holdIn(browser, Sessions, {}, "owner");
-		if (sessions.variant !== "owner") return;
+		const sessions = await holdWith(browser, Sessions, {}, ...SESSIONS_OWNER);
 		await sessions.create({ cwd: fixture.workspace, env: null }, BACKGROUND_CONTEXT);
 		const terminal = new VirtualTerminal(100, 40);
 		const failures: string[] = [];
@@ -698,29 +695,25 @@ test(
 		});
 		t.after(() => client.close());
 		const screen = async () => (await terminal.flushAndGetViewport()).join("\n");
-		await poll(async () => (await screen()).includes("New session"), 20000, "session list");
+		await poll(async () => (await screen()).includes("New session"), "session list");
 		terminal.sendInput("\x1b[B");
 		terminal.sendInput("\r");
-		await poll(async () => (await screen()).includes("(faux) faux-1"), 10000, "chat screen");
+		await poll(async () => (await screen()).includes("(faux) faux-1"), "chat screen");
 		// The editor appears once the conversation handle is live.
-		await poll(
-			async () => {
-				const drafts = ((await client.snapshot()) as { drafts: [string, string][] }).drafts;
-				if (drafts.some(([, text]) => text === "codemode")) return true;
-				terminal.sendInput("\x15");
-				for (const char of "codemode") terminal.sendInput(char);
-				return false;
-			},
-			10000,
-			"editor",
-		);
+		await poll(async () => {
+			const drafts = ((await client.snapshot()) as { drafts: [string, string][] }).drafts;
+			if (drafts.some(([, text]) => text === "codemode")) return true;
+			terminal.sendInput("\x15");
+			for (const char of "codemode") terminal.sendInput(char);
+			return false;
+		}, "editor");
 		terminal.sendInput("\r");
 		// quiet-tools draws the call as one line; Ctrl+O expands it into the full card.
-		await poll(async () => /› codemode 2 calls: bash, read ✓/.test(await screen()), 30000, "quiet code mode line");
+		await poll(async () => /› codemode 2 calls: bash, read ✓/.test(await screen()), "quiet code mode line");
 		terminal.sendInput("\x0f");
 		// pi's code mode card: the script, its nested bash/read calls and the output.
 		// Live rows can settle before the result commits; the output comes with the result.
-		await poll(async () => /✓ bash[\s\S]*✓ read[\s\S]*bash: written/.test(await screen()), 30000, "code mode card");
+		await poll(async () => /✓ bash[\s\S]*✓ read[\s\S]*bash: written/.test(await screen()), "code mode card");
 		const shown = await screen();
 		assert.match(shown, /codemode\s*\n\s*const written = await tools\.bash/);
 		assert.match(shown, /bash: written/);
@@ -732,7 +725,7 @@ test(
 			if (index < lines.length - 1) terminal.sendInput("\x1b[13;2u");
 		});
 		terminal.sendInput("\r");
-		await poll(async () => /│ Alpha │[\s\S]*│ Beta │/.test(await screen()), 30000, "mermaid diagram");
+		await poll(async () => /│ Alpha │[\s\S]*│ Beta │/.test(await screen()), "mermaid diagram");
 		assert.doesNotMatch(await screen(), /ERR_ACCESS_DENIED|Error:/);
 		assert.deepEqual(failures, []);
 	},

@@ -1,8 +1,10 @@
 // Reload suite, row "base code (the app's client entry, Chord, React)" (design §21 "What a user sees during a
 // reload"): the page reloads, the only case losing what is on screen; calls in flight end with the link; page state is
 // lost, server state unchanged. The base bundle's entry changes on disk, the watcher flags base code, and the app
-// restarts its hosts (the kit's answer to base code) on the same data directory and port.
+// restarts its hosts (the kit's answer to base code: an apply names the changed files as restart needed)
+// on the same data directory and port.
 
+import { realpathSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
@@ -20,7 +22,7 @@ describe.skipIf(CHROMIUM === undefined)("a change of base code", () => {
 	beforeAll(async () => {
 		browser = await Browser.start();
 		page = new ReloadPage(browser);
-	}, 120_000);
+	});
 
 	afterAll(async () => {
 		await browser?.close();
@@ -57,7 +59,7 @@ describe.skipIf(CHROMIUM === undefined)("a change of base code", () => {
 			expect(second.app.web!.base).not.toBe(first.app.web!.base);
 
 			// The page reloads for the new base bundle: what was on screen and in page state is gone.
-			await browser.wait('globalThis.version === "2" && globalThis.page?.connection === "connected"', 60_000);
+			await browser.wait('globalThis.version === "2" && globalThis.page?.connection === "connected"');
 			expect(await browser.evaluate("globalThis.marked ?? false")).toBe(false);
 			await page.waitText("alpha", ".state", "live");
 			expect(await page.value("alpha", ".kept")).toBe("");
@@ -68,16 +70,21 @@ describe.skipIf(CHROMIUM === undefined)("a change of base code", () => {
 			await first.app.close(context);
 			await second?.app.close(context);
 		}
-	}, 120_000);
+	});
 
-	it("flags a change of the web entry as base code (`plugins.state.base`)", async () => {
+	it("names a change of the web entry as base code (`plugins.state.base`); an apply names it, restart needed", async () => {
 		const entry = await versionedMain("1");
 		const app = await startReloadApp({ alpha: webPlugin({ name: "alpha", code: "1" }) }, { entry });
 		try {
+			const base = app.app.web!.base;
 			await versionedMain("2", join(entry, ".."));
-			await poll(() => app.app.plugins.state.value.base, 5000, "base code flagged");
+			await poll(() => app.app.plugins.state.value.base.length > 0, "base code named");
+			expect(app.app.plugins.state.value.base).toEqual([realpathSync(entry)]);
+			expect((await app.app.applyChanges(context)).restartNeeded).toEqual([realpathSync(entry)]);
+			// Nothing rebuilt: the page keeps its base until the restart.
+			expect(app.app.web!.base).toBe(base);
 		} finally {
 			await app.app.close(context);
 		}
-	}, 60_000);
+	});
 });

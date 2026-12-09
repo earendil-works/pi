@@ -98,7 +98,7 @@ describe("NodeExecutionEnv readers", () => {
 	};
 	afterEach(async () => {
 		for (const dir of dirs.splice(0)) await removeTempDir(dir);
-	}, 15_000);
+	});
 
 	it("reads ranges spanning several internal chunks exactly", async () => {
 		const cwd = tempDir();

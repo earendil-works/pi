@@ -251,6 +251,126 @@ describe("openai-completions reasoning_details streaming", () => {
 
 		expect(getAssistantPayload(mockState.payloads[1])?.reasoning_details).toEqual(expectedReasoningDetails);
 	});
+
+	// https://github.com/earendil-works/pi/issues/9534
+	it("preserves a signature delivered in a text-less reasoning.text delta", async () => {
+		const textDelta = { type: "reasoning.text", text: "I should call the read tool.", index: 0 };
+		const signatureOnlyDelta = {
+			type: "reasoning.text",
+			signature: "sha256:late-signature",
+			format: "anthropic-claude-v1",
+			index: 0,
+		};
+		const expectedReasoningDetails = [
+			{
+				type: "reasoning.text",
+				text: "I should call the read tool.",
+				index: 0,
+				signature: "sha256:late-signature",
+				format: "anthropic-claude-v1",
+			},
+		];
+
+		mockState.chunkSets = [
+			[
+				chunk({ reasoning_details: [textDelta] }),
+				chunk({ reasoning_details: [signatureOnlyDelta] }),
+				toolCallChunk(),
+				chunk({}, "tool_calls"),
+			],
+			[chunk({ content: "ok" }), chunk({}, "stop")],
+		];
+
+		const assistantMessage = await runOpenAICompletionsStream();
+		const thinking = assistantMessage.content.find((block) => block.type === "thinking");
+		expect(thinking).toEqual({
+			type: "thinking",
+			thinking: "",
+			thinkingSignature: JSON.stringify(expectedReasoningDetails),
+		});
+
+		await runOpenAICompletionsStream([assistantMessage]);
+
+		expect(getAssistantPayload(mockState.payloads[1])?.reasoning_details).toEqual(expectedReasoningDetails);
+	});
+
+	// https://github.com/earendil-works/pi/issues/9534
+	it("normalizes standalone signature-only reasoning.text deltas with null or missing text", async () => {
+		const signatureOnlyDelta = {
+			type: "reasoning.text",
+			text: null,
+			signature: "sha256:standalone-signature",
+			format: "anthropic-claude-v1",
+			index: 0,
+		};
+		const expectedReasoningDetails = [
+			{
+				type: "reasoning.text",
+				text: "",
+				signature: "sha256:standalone-signature",
+				format: "anthropic-claude-v1",
+				index: 0,
+			},
+		];
+
+		mockState.chunkSets = [
+			[chunk({ reasoning_details: [signatureOnlyDelta] }), toolCallChunk(), chunk({}, "tool_calls")],
+			[chunk({ content: "ok" }), chunk({}, "stop")],
+		];
+
+		const assistantMessage = await runOpenAICompletionsStream();
+		await runOpenAICompletionsStream([assistantMessage]);
+
+		expect(getAssistantPayload(mockState.payloads[1])?.reasoning_details).toEqual(expectedReasoningDetails);
+	});
+
+	// https://github.com/earendil-works/pi/issues/12615
+	it("keeps reasoning.text entries with different indexes separate so both signatures survive", async () => {
+		const expectedReasoningDetails = [
+			{
+				type: "reasoning.text",
+				index: 0,
+				text: "",
+				signature: "S0",
+				format: "anthropic-claude-v1",
+			},
+			{
+				type: "reasoning.text",
+				index: 1,
+				text: "Checking the calendar.",
+				signature: "S1",
+				format: "anthropic-claude-v1",
+			},
+		];
+
+		mockState.chunkSets = [
+			[
+				chunk({
+					reasoning_details: [
+						{ type: "reasoning.text", index: 0, text: "", signature: "S0", format: "anthropic-claude-v1" },
+					],
+				}),
+				chunk({
+					reasoning_details: [
+						{ type: "reasoning.text", index: 1, text: "Checking the calendar.", format: "anthropic-claude-v1" },
+					],
+				}),
+				chunk({
+					reasoning_details: [
+						{ type: "reasoning.text", index: 1, signature: "S1", format: "anthropic-claude-v1" },
+					],
+				}),
+				toolCallChunk(),
+				chunk({}, "tool_calls"),
+			],
+			[chunk({ content: "ok" }), chunk({}, "stop")],
+		];
+
+		const assistantMessage = await runOpenAICompletionsStream();
+		await runOpenAICompletionsStream([assistantMessage]);
+
+		expect(getAssistantPayload(mockState.payloads[1])?.reasoning_details).toEqual(expectedReasoningDetails);
+	});
 });
 
 describe("openai-completions reasoning and content in one delta", () => {

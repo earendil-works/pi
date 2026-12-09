@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context, withCancel } from "../../src/context/index.ts";
-import { nul, obj, opt, str } from "../../src/contracts/index.ts";
+import { bool, nul, obj, opt, str } from "../../src/contracts/index.ts";
 import type { JsonValue } from "../../src/json.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
 import type { ArchivePart } from "../../src/store/archive.ts";
@@ -32,7 +32,7 @@ afterEach(async () => {
 /** `parts` imported into a fresh `:memory:` backend. */
 async function imported(parts: Iterable<unknown> | AsyncIterable<unknown>, outbox?: boolean): Promise<ChordStore> {
 	const backend = sqliteBackend(await openNodeSqliteDatabase(":memory:"));
-	const store = (await importStore(backend, parts, context, { outbox })) as ChordStore;
+	const store = await importStore(backend, parts, context, { outbox });
 	stores.push(store);
 	return store;
 }
@@ -83,6 +83,28 @@ describe("round trips", () => {
 			meta: { a: 3 },
 			done: false,
 		});
+	});
+});
+
+describe("indexes", () => {
+	it("an index on a bool column (as defineTable declares one) round-trips", async () => {
+		// Found by ERNDL-1269's restore of a p4 Pi: the things store's `outside_of` index over a bool column was refused
+		// by the import, so no p4 server store could be pulled from its backup.
+		const source = await memoryStore();
+		stores.push(source);
+		const Groups = defineTable("groups", {
+			version: 1,
+			columns: { id: str(), manager: str(), outside: bool() },
+			key: ["id"],
+			indexes: { outside_of: ["manager", "outside"] },
+		});
+		const handle = await tableIn(source, Groups);
+		const staged: StagedWrite[] = [];
+		new TableChanges(handle, staged).put({ id: "g", manager: "m", outside: true });
+		await source.commit(staged, { admit: () => true, adopt: () => {} }, context);
+		const parts = await exported(source);
+		const store = await imported(parts);
+		expect(await exported(store)).toEqual(parts);
 	});
 });
 
@@ -153,7 +175,10 @@ async function edited(edit: (parts: ArchivePart[]) => unknown[]): Promise<unknow
 /** The index of the first part of `kind` (and table suffix). */
 function first(parts: readonly ArchivePart[], kind: ArchivePart["kind"], table?: string): number {
 	return parts.findIndex(
-		(part) => part.kind === kind && (table === undefined || ("table" in part && part.table.endsWith(table))),
+		(part) =>
+			part.kind === kind &&
+			(table === undefined ||
+				((part.kind === "table" || part.kind === "put" || part.kind === "index") && part.table.endsWith(table))),
 	);
 }
 

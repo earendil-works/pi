@@ -1,0 +1,41 @@
+/* The top bars (top-bar.tsx, phone-bar.tsx; chrome-menu.tsx's touch target): Elanor's top navigation laid out in one
+ * row (never wrapped), the left part (the app switcher) shrinking first. On a wide viewport the actions take at most
+ * half the bar, so the switcher keeps at least half; within the actions the statuses keep their size and the account's
+ * name (capped itself) truncates. Elanor's tokens only. */
+
+.bar {
+	flex-wrap: nowrap;
+}
+
+.identity {
+	display: flex;
+	flex-wrap: nowrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.actions {
+	display: flex;
+	flex-wrap: nowrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	flex: none;
+}
+
+.boundedActions {
+	flex: none;
+	min-inline-size: 0;
+	max-inline-size: 50%;
+}
+
+/* The plugins chip and the connection: whole whatever the account's name. */
+.boundedActions > [role="status"] {
+	flex: none;
+}
+
+/* A phone's touch target: 48 px (Elanor's x-large size, 3rem), the icon button drawn at its own size inside it. */
+.touch {
+	block-size: var(--semantic-dimension-size-x-large);
+	inline-size: var(--semantic-dimension-size-x-large);
+}

@@ -1,5 +1,9 @@
 # p3 / Chord v2: the whole target design as a walkthrough
 
+**Predates Chord slice 15:** its contract variants (`variants`, `{ variant, members }`, `ref.variant`, `expectVariant`)
+are gone; a remote contract now has one shape whose ticks give members, granted per caller by its `admit`
+(`packages/chord/docs/slice-15.md`, ticks since D149; p2: `grantBy`, `liveWith` in `docs/p2-notes.md`).
+
 A reading aid for checking completeness, not a new source. Sources: `redesign-decisions.md` (wins on conflict),
 `target-design.md`, `questions.md`, `plugin-loading.md`, `p3-functions/`, `changes.md`. Marks: **[D]** decided,
 **[B]** built in today's Chord, **[S]** superseded by a later decision, **[O]** open, **[P]** proposed, not decided.
@@ -93,8 +97,8 @@ Section 17 lists conflicts between the documents found while writing this.
 
 ## 7. Documents and transactions [D]
 
-- `defineState(name, { schema, version, initial, migrate?, keyed?, persist?, checkpointWhen? })`.
-- `self.state(Def)` → one handle. Singleton: loaded at activation, `handle.value` sync, exposable readable. Keyed:
+- `defineDocument(name, { schema, version, initial, migrate?, keyed?, persist?, checkpointWhen? })`.
+- `self.document(Def)` → one handle. Singleton: loaded at activation, `handle.value` sync, exposable readable. Keyed:
   `await handle.get(key)`, `for await (key of handle.keys())` (paged from storage). No live key list; live collections
   are singleton docs; large ones are paged methods.
 - Writes only via `await tx.draft(handle, key?, { tags? })` in `self.tx(ctx, async tx => …)`; `tx.retire`.

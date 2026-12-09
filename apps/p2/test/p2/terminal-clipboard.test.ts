@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { BACKGROUND_CONTEXT } from "@p2/app/v1";
-import { Sessions } from "../../plugins/sessions/contract.ts";
+import { SESSIONS_OWNER, Sessions } from "../../plugins/sessions/contract.ts";
 import { localSystem, terminalDaemon } from "../../plugins/terminals/daemon.ts";
 import { connectTerminalHost } from "../../plugins/terminals/detached.ts";
 import { encodeFrame } from "../../plugins/terminals/protocol.ts";
 import { Browser, browserTests } from "./browser.ts";
-import { APP, holdIn, startFixture } from "./helpers.ts";
+import { APP, holdWith, startFixture } from "./helpers.ts";
 
 let unavailable: string | undefined;
 try {
@@ -31,7 +31,9 @@ async function withTerminal(run: (page: Browser, origin: string) => Promise<void
 	try {
 		const owner = fixture.browser();
 		const id = (
-			await (await holdIn(owner, Sessions, {}, "owner")).create({ cwd: fixture.workspace }, BACKGROUND_CONTEXT)
+			await (
+				await holdWith(owner, Sessions, {}, ...SESSIONS_OWNER)
+			).create({ cwd: fixture.workspace }, BACKGROUND_CONTEXT)
 		).id;
 		const origin = `http://127.0.0.1:${fixture.server.port}`;
 		browser = await Browser.start();
@@ -80,7 +82,7 @@ function output(page: Browser, text: string): Promise<unknown> {
 
 test(
 	"touch terminal: a long press on a blank spot is a native paste target; clipboard key, denial, scrolling",
-	{ timeout: 60000, skip: !browserTests ? "no Chromium" : unavailable },
+	{ skip: !browserTests ? "no Chromium" : unavailable },
 	() =>
 		withTerminal(async (page, origin) => {
 			await page.wait("document.querySelector('button[aria-label=\"Paste into terminal\"]')");
@@ -218,7 +220,7 @@ test(
 
 test(
 	"touch terminal: a long press on output stays native, the selection survives output, Copy joins wrapped rows",
-	{ timeout: 60000, skip: !browserTests ? "no Chromium" : unavailable },
+	{ skip: !browserTests ? "no Chromium" : unavailable },
 	() =>
 		withTerminal(async (page) => {
 			// Every touch event and contextmenu after the page's own listeners ran: none may be cancelled.

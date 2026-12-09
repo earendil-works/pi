@@ -169,6 +169,10 @@
           "path": "providers.md"
         },
         {
+          "title": "Subscriptions",
+          "path": "subscriptions.md"
+        },
+        {
           "title": "Session File Format",
           "path": "session-format.md"
         },

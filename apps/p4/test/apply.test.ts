@@ -1,0 +1,221 @@
+// An apply after an edit of p4's own code: on a copy of p4 (`copied.ts`) launched as `p4 server`, with the
+// probe in its user root holding a session's worker (`probe.start`), each case edits the copy's base files as an owner
+// editing p4 does and asks the server to apply over its data directory's socket. A base file's edit answers "restart
+// needed" with the file (the workers' base, the page's, the server's own code with its start script; a file `/v1`
+// shares named once), nothing is restarted (the held worker keeps its pid), and a file removed counts as gone; a broken
+// server file is "base not compared" with its error until it is fixed; a plugin's edit applies live with no restart; a
+// restart takes the edit, after which it is no longer named. A page-base edit before the first apply is no change while
+// no page request built the page's base (that apply builds it from the edit), and a change once a page was served. The
+// answer's lines are what `p4 apply` prints.
+
+import assert from "node:assert/strict";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, it } from "node:test";
+import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
+import { askServer, type ServerStatus } from "../src/local-socket.ts";
+import { type CopiedApp, copyApp } from "./copied.ts";
+import { homeEnv, type Launched, launch, PROBE } from "./support.ts";
+
+/**
+ * The guard of a case whose work is builds, CPU-bound: each case launches a copied p4 and applies: 4-8 s alone, up to
+ * 117 s in the gates (ERNDL-1516; ERNDL-1515 would cut the work). A hang still fails it.
+ */
+const BUILDS = { timeout: 600_000 };
+
+/** How long a socket ask waits: as long as the case may (past its time an ask answers `silent`). */
+const ASK_MS = BUILDS.timeout;
+
+let copy: CopiedApp;
+
+before(async () => {
+	copy = await copyApp();
+});
+
+after(async () => {
+	await copy.remove();
+});
+
+/** Session counter: each case's data directory its own. */
+let cases = 0;
+
+/** The copy's `p4 server` on a new data directory with the probe in its user root, stopped after the case. */
+async function launched(t: { after(fn: () => Promise<void>): void }): Promise<Launched> {
+	const dataDir = join(tmpdir(), `p4-apply-${process.pid}-${++cases}`);
+	await mkdir(join(dataDir, "plugins"), { recursive: true, mode: 0o700 });
+	await cp(PROBE, join(dataDir, "plugins", "probe"), { recursive: true });
+	const server = await launch(copy.command, dataDir, await homeEnv(t));
+	t.after(async () => {
+		await server.stop();
+		await rm(dataDir, { recursive: true, force: true });
+	});
+	return server;
+}
+
+/** The server's answer to the command `apply`, as `p4 apply` gets it. */
+async function apply(server: Launched): Promise<ApplyAnswer> {
+	const reply = await askServer(server.dataDir, { kind: "command", name: "apply" }, ASK_MS);
+	assert.ok(reply.kind === "answered" && reply.answer.kind === "answer", JSON.stringify(reply));
+	// The control plugin's answer to `apply`, from the copy's server.
+	return reply.answer.value as ApplyAnswer;
+}
+
+/** The pids of the server's session workers (`p4 status`). */
+async function workers(server: Launched): Promise<readonly number[]> {
+	const reply = await askServer(server.dataDir, { kind: "status" }, ASK_MS);
+	assert.ok(reply.kind === "answered", JSON.stringify(reply));
+	return (reply.answer as ServerStatus).workers;
+}
+
+/** Serves the page's base as a page load does (`GET /_chord/web/base`, public): it builds the base unless built. */
+async function pageServed(server: Launched): Promise<void> {
+	const response = await fetch(`http://127.0.0.1:${server.port}/_chord/web/base`);
+	assert.equal(response.status, 200);
+	await response.text();
+}
+
+/** A file of the copy, by its path in `apps/p4`. */
+function file(path: string): string {
+	return join(copy.app, path);
+}
+
+/** The copy's files a case changed, with what they held before: restored after it. */
+const originals = new Map<string, string>();
+
+/**
+ * Writes the copy's file `path` as it was before the case with `text` appended (an edit that changes its bytes);
+ * restored after the case.
+ */
+async function edit(t: { after(fn: () => Promise<void>): void }, path: string, text = "\n// edited\n"): Promise<void> {
+	if (!originals.has(path)) {
+		originals.set(path, await readFile(file(path), "utf8"));
+		t.after(async () => {
+			await writeFile(file(path), originals.get(path) ?? "");
+			originals.delete(path);
+		});
+	}
+	await writeFile(file(path), (originals.get(path) ?? "") + text);
+}
+
+describe("an apply after an edit of p4's own code", () => {
+	it("names a workers' base file and restarts nothing: the held worker keeps its pid", BUILDS, async (t) => {
+		const server = await launched(t);
+		const started = await askServer(server.dataDir, { kind: "command", name: "probe.start" }, ASK_MS);
+		assert.ok(started.kind === "answered" && started.answer.kind === "answer", JSON.stringify(started));
+		const pids = await workers(server);
+		assert.equal(pids.length, 1);
+		await edit(t, "src/worker.ts");
+		const answer = await apply(server);
+		assert.deepEqual(answer.restartNeeded, [file("src/worker.ts")]);
+		assert.deepEqual(answer.comparison, { kind: "compared" });
+		assert.ok(
+			answer.lines.includes(`restart needed: ${file("src/worker.ts")} (p4 restart applies it)`),
+			answer.lines.join("\n"),
+		);
+		assert.deepEqual(await workers(server), pids, "the worker was not restarted");
+	});
+
+	it(
+		"names the server's own code edited before the first apply, its start script too, and the page's base after it",
+		BUILDS,
+		async (t) => {
+			const server = await launched(t);
+			await edit(t, "src/bin.ts");
+			await edit(t, "src/server.ts");
+			assert.deepEqual((await apply(server)).restartNeeded, [file("src/bin.ts"), file("src/server.ts")]);
+			// The page's base was built at that apply, from the files as they were then: an edit of its code after it is a
+			// change (a comment alone would not be, nor a statement esbuild drops: its code is the base's).
+			await edit(t, "src/web/page.tsx", '\nconsole.debug("edited");\n');
+			assert.deepEqual((await apply(server)).restartNeeded, [
+				file("src/bin.ts"),
+				file("src/server.ts"),
+				file("src/web/page.tsx"),
+			]);
+		},
+	);
+
+	// Review round 6 (all four): the first apply takes the page's base from the surface, built once and shared, so the
+	// build a page request made is the one recorded, with the hashes of the bytes it read; it is not made again.
+	describe("a page-base edit before the first apply", () => {
+		for (const path of ["src/web/page.tsx", "src/api/v1/web.ts"])
+			it(`needs a restart once a page was served: ${path}`, BUILDS, async (t) => {
+				const server = await launched(t);
+				await pageServed(server);
+				await edit(t, path);
+				const answer = await apply(server);
+				assert.deepEqual(answer.restartNeeded, [file(path)]);
+				assert.deepEqual(answer.comparison, { kind: "compared" });
+			});
+
+		it("is no change while no page was served: that apply builds the page's base from it", BUILDS, async (t) => {
+			const server = await launched(t);
+			await edit(t, "src/web/page.tsx");
+			assert.deepEqual((await apply(server)).restartNeeded, []);
+		});
+
+		it("is no change when a page was served after it: the page runs the edit", BUILDS, async (t) => {
+			const server = await launched(t);
+			await edit(t, "src/web/page.tsx");
+			await pageServed(server);
+			assert.deepEqual((await apply(server)).restartNeeded, []);
+		});
+	});
+
+	it("names a file every base shares once", BUILDS, async (t) => {
+		const server = await launched(t);
+		await edit(t, "src/api/v1/index.ts");
+		assert.deepEqual((await apply(server)).restartNeeded, [file("src/api/v1/index.ts")]);
+	});
+
+	it("names a base file removed as gone", BUILDS, async (t) => {
+		const server = await launched(t);
+		const before = await readFile(file("src/minimum-node.ts"), "utf8");
+		t.after(() => writeFile(file("src/minimum-node.ts"), before));
+		await rm(file("src/minimum-node.ts"));
+		assert.deepEqual((await apply(server)).restartNeeded, [file("src/minimum-node.ts")]);
+	});
+
+	it(
+		"does not compare the server's code while a file of it does not parse, and names it once it does",
+		BUILDS,
+		async (t) => {
+			const server = await launched(t);
+			await edit(t, "src/server.ts", "\nexport const broken = ;\n");
+			const broken = await apply(server);
+			assert.equal(broken.comparison.kind, "not_compared");
+			assert.deepEqual(
+				broken.comparison.kind === "not_compared" ? broken.comparison.failed.map(({ base }) => base) : [],
+				["server"],
+			);
+			assert.ok(
+				broken.lines.some((line) => line.startsWith("base not compared: server: ")),
+				broken.lines.join("\n"),
+			);
+			await edit(t, "src/server.ts");
+			const fixed = await apply(server);
+			assert.deepEqual(fixed.comparison, { kind: "compared" });
+			assert.ok(fixed.restartNeeded.includes(file("src/server.ts")), fixed.restartNeeded.join("\n"));
+		},
+	);
+
+	it("applies a plugin's edit live, with no restart needed", BUILDS, async (t) => {
+		const server = await launched(t);
+		assert.deepEqual((await apply(server)).restartNeeded, []);
+		await edit(t, "plugins/control/answer.ts");
+		const answer = await apply(server);
+		assert.deepEqual(answer.restartNeeded, []);
+		assert.equal(answer.stopped, null);
+		assert.ok(answer.lines.includes("server  server  reloaded"), answer.lines.join("\n"));
+	});
+
+	it("no longer names an edit once a restart took it", BUILDS, async (t) => {
+		const first = await launched(t);
+		await edit(t, "src/api/v1/worker.ts");
+		assert.deepEqual((await apply(first)).restartNeeded, [file("src/api/v1/worker.ts")]);
+		await first.stop();
+		const again = await launch(copy.command, first.dataDir, first.env);
+		t.after(() => again.stop());
+		assert.deepEqual((await apply(again)).restartNeeded, []);
+	});
+});

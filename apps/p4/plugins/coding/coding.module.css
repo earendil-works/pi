@@ -1,0 +1,419 @@
+/* The coding app's frame and screens (coding-app.tsx, app-frame.tsx, the start, the session frame and its area):
+ * the rail beside the main area on a desktop, the main area alone on a phone (the rail behind ☰, or the main area
+ * itself at the app's start). The app fills the page's main area below the bar, so a session's transcript scrolls
+ * inside it. The rail's and the settings sheet's own looks are rail.module.css and settings.module.css. Elanor's tokens
+ * only. */
+
+.app {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-medium);
+	flex: 1;
+	min-block-size: 0;
+}
+
+.sidebar {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	inline-size: 18rem;
+	padding-inline-end: var(--semantic-dimension-space-padding-medium);
+	border-inline-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+/* The rail scrolls between the drawer's top and the foot, which stays at the bottom. */
+.railScroll {
+	flex: 1;
+	min-block-size: 0;
+	overflow: auto;
+}
+
+/* The rail's foot (rail-foot.tsx): the person at the start, Pi's ⚙ at the end, over a thin line. */
+.railFoot {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.main {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	min-block-size: 0;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+/* The rail's swipe (rail-swipe.ts): a mostly horizontal drag is the drawer's even when it cannot cancel the touch (one
+ * that interrupts a fling), so the browser must not pan it; horizontal scrollers inside keep their own panning. */
+.main[data-narrow] {
+	touch-action: pan-y pinch-zoom;
+}
+
+/* The browser's own history swipe (an overscroll sideways goes Back) never takes the rail's swipe on a phone. */
+:root:has(.main[data-narrow]) {
+	overscroll-behavior-x: none;
+}
+
+.screen {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-block-size: 0;
+	overflow: auto;
+}
+
+/* A header's gear and toggles, shown pressed while what they open shows. */
+.gear[aria-pressed="true"] {
+	background: var(--semantic-color-background-fill-selected);
+	color: var(--semantic-color-icon-on-selected-fill);
+}
+
+/* The status mark's slot: the rail's icon column, so the name never moves as the mark changes. */
+.titleMark {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.titleMark > svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.frame {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	min-block-size: 0;
+	gap: var(--semantic-dimension-space-gap-small);
+	/* Its header's parts follow its own width (who is here: two initials while it is narrow). */
+	container: coding-session / inline-size;
+}
+
+.drawer {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-medium);
+	inline-size: min(20rem, 85vw);
+	block-size: 100dvh;
+	border-radius: 0;
+}
+
+/* The drawer's top row: the chrome's app switcher, a row's height. */
+.drawerTop {
+	display: flex;
+	flex: none;
+	align-items: center;
+	min-block-size: var(--semantic-dimension-size-large);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+/* The drawer's title: for assistive technology only, the rail's header row names what it shows. */
+.drawerTitle {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* The start screen's row on a phone: only the ☰ opening the rail, where a header's stands. */
+.startBar {
+	display: flex;
+	align-items: center;
+}
+
+.hosted {
+	flex: 1;
+	min-block-size: 0;
+	overflow: auto;
+}
+
+/* A session's area below its header: the pane grid on a desktop, one view under the strip on a phone. */
+.area {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+/* The transcript and its composer, as the transcript's pane shows them. */
+.conversation {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	min-block-size: 0;
+	block-size: 100%;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* A view of the area (a side entry, a thing) filling its pane, which scrolls it. */
+.areaView {
+	display: flex;
+	flex-direction: column;
+	min-block-size: 100%;
+	padding: var(--semantic-dimension-space-padding-small);
+	box-sizing: border-box;
+}
+
+/* The phone's form: the strip of chips, then the one view shown. */
+.stripForm {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	min-block-size: 0;
+}
+
+.strip {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	padding-block: var(--semantic-dimension-space-padding-xx-small);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+/* Chat and the views: the strip's tabs; Chat keeps its place, the views take the room left. */
+.stripTabs {
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.stripTabs > :first-child {
+	flex: none;
+}
+
+/* The views between Chat and Things · N: one row scrolling sideways with the platform's momentum, no scrollbar, never
+   handing its overscroll to the page; an edge with chips out of sight beyond it fades (`data-fade-start`,
+   `data-fade-end`, set by the strip), and a chip scrolled into view stops past the fade. */
+.stripViews {
+	/* The fade's width. */
+	--fade: calc(2 * var(--semantic-dimension-space-padding-large));
+	--fade-start: #000;
+	--fade-end: #000;
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+	scrollbar-width: none;
+	scroll-padding-inline: var(--fade);
+	mask-image: linear-gradient(
+		to right,
+		var(--fade-start),
+		#000 var(--fade),
+		#000 calc(100% - var(--fade)),
+		var(--fade-end)
+	);
+}
+
+.stripViews[data-fade-start] {
+	--fade-start: transparent;
+}
+
+.stripViews[data-fade-end] {
+	--fade-end: transparent;
+}
+
+.stripViews::-webkit-scrollbar {
+	display: none;
+}
+
+/* A view's chip keeps a readable width however many there are (its name's cut: `.viewChip .chipTab`). */
+.viewChip {
+	flex: none;
+	min-inline-size: 5.5rem;
+}
+
+/* The shown view: it scrolls inside the strip's form; its look follows its own width. */
+.stripBody {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	min-block-size: 0;
+	overflow: auto;
+	container-type: inline-size;
+}
+
+.stripBody[hidden] {
+	display: none;
+}
+
+/* A chip's label is its tab: the chip draws it, the button adds nothing of its own. */
+.chipTab {
+	appearance: none;
+	background: none;
+	border: none;
+	padding: 0;
+	font: inherit;
+	color: inherit;
+	cursor: pointer;
+}
+
+/* A view's chip's name, cut at about twelve characters (the chip's min width keeps it readable). */
+.viewChip .chipTab {
+	max-inline-size: 12ch;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A view new to the person: its chip's dot. */
+.unseen {
+	flex: none;
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+	border-radius: 50%;
+	background: var(--semantic-color-icon-information);
+}
+
+/* The start at a place: what to do, the composer of a session not made yet, what it starts with under it. */
+.startComposer {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+	inline-size: 100%;
+	max-inline-size: 38.75rem;
+	min-block-size: 100%;
+	justify-content: center;
+	margin-inline: auto;
+	padding: var(--semantic-dimension-space-padding-medium);
+	box-sizing: border-box;
+}
+
+/* The mark, the question and the pickers' row, centred over the composer. */
+.startHead {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	text-align: center;
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+}
+
+/*
+ * The start screen's Where and machine·folder under the question: two centred lines, Where alone on the first (its
+ * whole name up to 16rem, truncating past that), the machine·folder alone on the second (truncating past the row).
+ */
+.startPlaces {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	inline-size: 100%;
+	min-inline-size: 0;
+}
+
+.startPlaces > :first-child {
+	max-inline-size: min(16rem, 100%);
+}
+
+.startPlaces > :nth-child(2) {
+	max-inline-size: 100%;
+}
+
+/* The Where trigger in the model picker's text colour (a picker, not a link), its name truncating. */
+.startPlaces .whereTrigger {
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	color: var(--semantic-color-text-primary);
+}
+
+/* Only the name gives way (its icons hang into the button's padding: nothing is clipped). */
+.whereName {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The start screen's Where: its popover's width, and room for the search field's focus ring. */
+/* Things · N's popover in a session's header (session-things.tsx). */
+.thingsPopup {
+	inline-size: min(22rem, 90vw);
+	max-block-size: min(28rem, 70vh);
+	overflow-y: auto;
+	padding: var(--semantic-dimension-space-padding-x-small);
+}
+
+/* Who else is here in a session's header (session-here.tsx): their initials overlapping, then "+N". */
+.here {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	padding: 0;
+	border: none;
+	background: none;
+	cursor: pointer;
+}
+
+.here:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.hereInitial {
+	display: inline-flex;
+	border-radius: 50%;
+	box-shadow: 0 0 0 var(--semantic-dimension-border-width-medium) var(--semantic-color-background-canvas);
+}
+
+.hereInitial + .hereInitial {
+	margin-inline-start: calc(-1 * var(--semantic-dimension-space-gap-small));
+}
+
+/* A narrow frame (beside other panes): one initial fewer, its "+N" one more. */
+.hereTight {
+	display: none;
+}
+
+@container coding-session (width < 40rem) {
+	.hereLast,
+	.hereWide {
+		display: none;
+	}
+
+	.hereTight {
+		display: inline;
+	}
+}
+
+/* A phone's form: a people icon and the count. */
+.hereCount {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-label);
+}
+
+.hereCount > svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+.hereMore {
+	margin-inline-start: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-label);
+}

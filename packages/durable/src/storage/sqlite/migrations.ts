@@ -110,9 +110,29 @@ export function createSqliteMigrations(schema: SqliteSchema): readonly SqliteMig
 		`CREATE INDEX ${indexes.tasksByAbortRequested} ON ${tables.tasks} (abort_requested, id)`,
 		`CREATE INDEX ${indexes.tasksByBackground} ON ${tables.tasks} (background, id)`,
 	];
+	// Version 3 stores indexed strings as plain text instead of JSON string literals. An escaped lone surrogate or NUL
+	// (which `json_extract` would corrupt) refuses it first; the CHECK's name is the error. Without `\\`, `\u` is an escape.
+	const escapes = (column: string): string => {
+		const unescaped = `replace(${column}, '\\\\', '')`;
+		return `(${unescaped} GLOB '*\\ud[89a-f]*' OR ${unescaped} GLOB '*\\u0000*')`;
+	};
+	const check = `${tables.durableSchema}_v3_check`;
+	const plainIndexedStrings: readonly string[] = [
+		`CREATE TABLE ${check} (refused INTEGER
+			CONSTRAINT "an indexed string holds a lone surrogate or NUL, which plain text cannot keep" CHECK (refused = 0))`,
+		`INSERT INTO ${check} SELECT
+			(SELECT count(*) FROM ${tables.tasks} WHERE ${escapes("kind")})
+			+ (SELECT count(*) FROM ${tables.submissions} WHERE request_id IS NOT NULL AND ${escapes("request_id")})
+			+ (SELECT count(*) FROM ${tables.documents} WHERE ${escapes("kind")} OR ${escapes("key_value")})`,
+		`DROP TABLE ${check}`,
+		`UPDATE ${tables.tasks} SET kind = json_extract(kind, '$')`,
+		`UPDATE ${tables.submissions} SET request_id = json_extract(request_id, '$') WHERE request_id IS NOT NULL`,
+		`UPDATE ${tables.documents} SET kind = json_extract(kind, '$'), key_value = json_extract(key_value, '$')`,
+	];
 	return [
 		{ version: 1, statements: initialSchema },
 		{ version: 2, statements: sleepingStatus },
+		{ version: 3, statements: plainIndexedStrings },
 	];
 }
 

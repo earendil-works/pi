@@ -2,10 +2,10 @@
 
 export {
 	type CommitPersistence,
-	defineState,
+	type DocumentDefinition,
+	defineDocument,
 	type JsonObject,
 	type KeyedBy,
-	type StateDefinition,
 } from "./definition.ts";
 export type { HandleOf, KeyedHandle, SingletonHandle } from "./handles.ts";
 export type { Tx } from "./transaction.ts";

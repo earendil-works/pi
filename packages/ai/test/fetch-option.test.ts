@@ -1,13 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { streamSimple as streamAnthropic } from "../src/api/anthropic-messages.ts";
 import { streamSimple as streamAzureOpenAIResponses } from "../src/api/azure-openai-responses.ts";
+import { streamSimple as streamBedrock } from "../src/api/bedrock-converse-stream.ts";
 import { streamSimple as streamGoogleGenerativeAI } from "../src/api/google-generative-ai.ts";
 import { streamSimple as streamGoogleVertex } from "../src/api/google-vertex.ts";
 import { streamSimple as streamMistral } from "../src/api/mistral-conversations.ts";
 import { streamSimple as streamOpenAICodexResponses } from "../src/api/openai-codex-responses.ts";
 import { streamSimple as streamOpenAICompletions } from "../src/api/openai-completions.ts";
 import { streamSimple as streamOpenAIResponses } from "../src/api/openai-responses.ts";
-import { generateImages } from "../src/api/openrouter-images.ts";
+import { generateImages as generateOpenRouterChatImages } from "../src/api/openrouter-chat-images.ts";
+import { generateImages as generateOpenRouterImages } from "../src/api/openrouter-images.ts";
 import { streamSimple as streamPiMessages } from "../src/api/pi-messages.ts";
 import type { Api, FetchFunction, ImageModel, Model } from "../src/types.ts";
 import { normalizeContext } from "../src/utils/transcript.ts";
@@ -166,14 +168,20 @@ describe("fetch stream option", () => {
 
 	it("uses fetch for image generation", async () => {
 		const { custom, fallback } = mockFetches();
-		const model: ImageModel<"openrouter-images"> = {
+		const chatImageModel: ImageModel<"openrouter-chat-images"> = {
+			...createModel("openrouter-chat-images"),
+			type: "image",
+			provider: "openrouter",
+			output: ["image"],
+		};
+		const imagesModel: ImageModel<"openrouter-images"> = {
 			...createModel("openrouter-images"),
 			type: "image",
 			provider: "openrouter",
 			output: ["image"],
 		};
-		await generateImages(
-			model,
+		await generateOpenRouterChatImages(
+			chatImageModel,
 			{ input: [{ type: "text", text: "draw" }] },
 			{
 				apiKey: "test-key",
@@ -181,6 +189,30 @@ describe("fetch stream option", () => {
 				maxRetries: 0,
 			},
 		);
-		expectOnlyCustomFetch(custom, fallback);
+		await generateOpenRouterImages(
+			imagesModel,
+			{ input: [{ type: "text", text: "draw" }] },
+			{
+				apiKey: "test-key",
+				fetch: custom,
+				maxRetries: 0,
+			},
+		);
+		expect(custom).toHaveBeenCalledTimes(2);
+		expect(fallback).not.toHaveBeenCalled();
+		expect(globalThis.fetch).toBe(fallback);
+	});
+
+	// #12746: the AWS SDK has no fetch hook, so a custom fetch must not be dropped silently.
+	it("rejects a custom fetch for Amazon Bedrock", async () => {
+		const { custom, fallback } = mockFetches();
+		const result = await streamBedrock(createModel("bedrock-converse-stream"), context, {
+			fetch: custom,
+			maxRetries: 0,
+		}).result();
+		expect(result.stopReason).toBe("error");
+		expect(result.errorMessage).toContain("Custom fetch is not supported by the Amazon Bedrock adapter");
+		expect(custom).not.toHaveBeenCalled();
+		expect(fallback).not.toHaveBeenCalled();
 	});
 });

@@ -119,18 +119,17 @@ export const ChatModeSetting = local("p2.chat-mode-setting", {
  * it and renames the agent.
  */
 export const ChatMode = remote("p2.chat-mode", {
-	/** 2: the agent's name (a state schema change needs a new contract version). */
-	version: 2,
+	/**
+	 * 2: the agent's name (a state schema change needs a new contract version). 3: a new base (grantable members
+	 * replaced variants; older versions are refused).
+	 */
+	version: 3,
 	params: { session: param.str(), conversation: param.int() },
 	hostAddress: sessionHost,
-	variants: {
-		reader: { state: { enabled: bool(), waiting: num(), name: AgentNameSchema } },
-		owner: {
-			state: { enabled: bool(), waiting: num(), name: AgentNameSchema },
-			methods: {
-				set: method(obj({ enabled: bool() })),
-				rename: method(obj({ name: AgentNameSchema })),
-			},
-		},
+	state: { enabled: bool(), waiting: num(), name: AgentNameSchema },
+	methods: {
+		set: method(obj({ enabled: bool() })),
+		rename: method(obj({ name: AgentNameSchema })),
 	},
+	ticks: { owner: { gives: ["set", "rename"] } },
 });

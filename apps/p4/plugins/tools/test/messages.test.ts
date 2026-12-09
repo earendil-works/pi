@@ -1,0 +1,12 @@
+// The tools plugin's messages: every key of its catalog has a text, and a second catalog renders in their place.
+
+import { describe, it } from "node:test";
+import "@earendil-works/p4/v1";
+import { checkCatalog } from "../../things/test/catalog.ts";
+import { messages } from "../messages.ts";
+
+describe("the tools plugin's messages", () => {
+	it("have a text for every key, and a second catalog renders in their place", () => {
+		checkCatalog(messages);
+	});
+});

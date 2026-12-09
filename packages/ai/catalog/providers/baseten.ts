@@ -1,10 +1,9 @@
 import type { OpenAICompletionsCompat, ThinkingLevelMap } from "../../src/types.ts";
-import { defineProvider, modelsDevModels } from "../define.ts";
+import { defineProvider, modelsDevClassifiers, modelsDevModels } from "../define.ts";
 import { getEffortThinkingLevelMap } from "../reasoning.ts";
 
 const BASE_COMPAT: OpenAICompletionsCompat = {
 	supportsStore: false,
-	supportsDeveloperRole: false,
 	supportsReasoningEffort: false,
 	supportsUsageInStreaming: true,
 	maxTokensField: "max_tokens",
@@ -84,6 +83,14 @@ export default defineProvider({
 					compat,
 				};
 			},
+		}),
+	// Baseten's decision models, on its TypeSafe-compatible System One endpoint. Images go into the
+	// state as data URL parts. https://docs.baseten.co/reference/inference-api/system-one
+	classifiers: (ctx) =>
+		modelsDevClassifiers(ctx, "baseten", {
+			api: "typesafe-system-one",
+			protocol: "systemone",
+			compat: { imageInput: "state-image-urls", sendImageOptInHeader: false },
 		}),
 	compat: { "openai-completions": { supportsStrictMode: true } },
 });

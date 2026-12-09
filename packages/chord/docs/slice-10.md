@@ -141,8 +141,10 @@ await workerMain(async ({ address, start, parent, plugins, onClose }, ctx) => {
   connection closes: no polling), and sends `started` when the app's host sets its listener on `parent` (`parent` is
   a thin wrapper of the IPC link, so `connect` is the signal: the app connects before anything slow). `resolve` then
   returns `{ link, principal: principal(address), trusted: true }`, and the handshake and the worker's server traffic
-  run during its `load`. The start timer (60 s from the fork) covers fork, lock and connect only (Q4): past it the tree is
-  killed and the start fails. `ready` (after the app's function returned, carrying the idle state and its load report) sets `state` to
+  run during its `load`. The start timer (60 s) covers fork, lock and connect only (Q4): past it the tree is
+  killed and the start fails (changed by ERNDL-1296, decision "One start timer covers the app's start hook": the timer
+  starts before the app's `start` hook, so one 60 s covers the hook, fork, lock and connect; a hook still running then
+  fails the start). `ready` (after the app's function returned, carrying the idle state and its load report) sets `state` to
   `running` and lets idle stops begin; a `load` that never ends shows `starting` until `stop`.
 - **Workers never restart by themselves** (R2): a crash (an exit nobody asked for), a `fatal`, or a failed start
   (`start` threw, the start timer, a lock not taken in time) leaves the address `failed` with its error
@@ -218,9 +220,14 @@ const result = await plugins.rollout([plugins.step("server", server), workers.st
 
 1. replaces the workers' current set (`plugins.scripts(kind)` updated from `built`);
 2. clears the failures recorded before this rollout and calls `RouteHandle.retry` for those addresses that have holders
-   (Q2): they start with the new set and are listed; an unheld one starts at its next hold;
+   (Q2): they start with the new set and are listed; an unheld one starts at its next hold (changed by ERNDL-1293:
+   `RouteHandle.recover`, which never ends a suspension, so an address stopped after it failed stays stopped; changed
+   by ERNDL-1296: such a start loads this rollout's set, the one its entry reports);
 3. ships the complete set to every running or starting worker whose start message or last reload carried an older one
-   (a child queues a reload that arrives before its `ready` until its load is done); workers reload in parallel.
+   (a child queues a reload that arrives before its `ready` until its load is done); workers reload in parallel
+   (changed by ERNDL-1296: decided at each worker's turn from what it says it runs, before its `ready` from its start
+   message's builds, never waiting for `ready`; each address's rollouts take turns in the order they arrived, a start
+   another rollout recovered and a child that has not recorded its start set decided once they started).
 
 A worker's entry settles on its `reloaded` or on its exit or link loss, whichever comes first. A worker stopped cleanly
 during the step (idle, `stop`) is listed `stopped` and dirties nothing (its next start gets the current set); one that
@@ -243,7 +250,9 @@ channel component (D6); telemetry spans for requests (slice 9).
   the route's holders `failed { waiting }` with its error (they stay on the address's path, Q1) and resolves nothing
   more; the route resolves again only for a new hold, on `retry`, or once after a link that had completed its handshake
   dropped while holds exist; a suspended address resolves nothing while it has holders and forgets the suspension with
-  the last one.
+  the last one (since ERNDL-1293 also: a `resolve` that completes while it is still suspended serves nobody, its link
+  refused, `refused()` then the close, its rejection no failure; `RouteHandle.recover` is `retry` except that a
+  suspended address is left as it is).
 - `host.root(fn, ctx, { principal: undefined })` runs anonymous (`ctx.principal` undefined); only an omitted
   `principal` takes the host's (a public-API change of `RootOptions`: `"principal" in options`).
 - Origins only from relays (decision, 2026-10-31, security audit): `origin` is read only on parent and route links;

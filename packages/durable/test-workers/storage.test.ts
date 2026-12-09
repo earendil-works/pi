@@ -18,14 +18,14 @@ registerStorageConformance({ describe, expect, it }, "SqliteStorage on Durable O
 );
 
 describe("Durable Object SQLite schema", () => {
-	it("migrates a version 1 schema to admit sleeping tasks, keeping tasks and indexes", async () => {
+	it("migrates a version 1 schema to admit sleeping tasks and plain kinds, keeping tasks and indexes", async () => {
 		await runInDurableObject(fresh(), async (_instance, state) => {
 			const database = new DurableObjectSqliteDatabase(state.storage);
 			const schema = createSqliteSchema("legacy_");
 			const tasks = schema.tables.tasks;
 			const insert = (id: number, status: string) =>
 				database.run(
-					`INSERT INTO ${tasks} (id, conversation_id, kind, status, abort_requested, background, record) VALUES (?, 1, 'test', ?, 0, 0, '{}')`,
+					`INSERT INTO ${tasks} (id, conversation_id, kind, status, abort_requested, background, record) VALUES (?, 1, '"test"', ?, 0, 0, '{}')`,
 					id,
 					status,
 				);
@@ -35,8 +35,11 @@ describe("Durable Object SQLite schema", () => {
 			await expect(insert(6, "sleeping")).rejects.toThrow();
 
 			await openDurableObjectSqliteStorage(state.storage, { prefix: "legacy_" });
-			expect(await database.get(`SELECT version FROM ${schema.tables.durableSchema}`)).toEqual({ version: 2 });
-			expect(await database.get(`SELECT status FROM ${tasks} WHERE id = 5`)).toEqual({ status: "waiting" });
+			expect(await database.get(`SELECT version FROM ${schema.tables.durableSchema}`)).toEqual({ version: 3 });
+			expect(await database.get(`SELECT kind, status FROM ${tasks} WHERE id = 5`)).toEqual({
+				kind: "test",
+				status: "waiting",
+			});
 			await insert(6, "sleeping");
 			const indexes = await database.all<{ name: string }>(
 				`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = ? ORDER BY name`,

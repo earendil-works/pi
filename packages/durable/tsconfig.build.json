@@ -18,6 +18,6 @@
 	},
 	"include": ["src/**/*.ts"],
 	// Ambient declarations the build needs; `exclude` below does not apply to `files`.
-	"files": ["src/images/photon-wasm.d.ts"],
+	"files": ["src/images/photon-wasm.d.ts", "src/images/pi-images/wasm.d.ts"],
 	"exclude": ["node_modules", "dist", "**/*.d.ts", "src/**/*.d.ts"]
 }

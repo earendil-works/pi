@@ -1,15 +1,16 @@
 // The plugin runtime (slice 10 §3, D11): loading and reloading hosts with shipped scripts, without building (no
 // esbuild, no watcher), so a worker evaluates what the server built. Per host it keeps the facet loaded for every plugin
-// and passes the host its complete set at each reload: unchanged plugins (the same digest) as the same facet objects,
-// removed ones (loaded, not shipped) left out; a plugin whose build or evaluation failed keeps its loaded facet (left
-// out at startup) and is reported with the host's report; at startup one of a required root (the app's own) rejects the
-// load once the host's load settled. The plugins component (`createPlugins`) uses one.
+// and passes the host its complete set at each reload: unchanged plugins (the same digest, shipped from the same plugin
+// directory: `pluginFile` binds it) as the same facet objects, removed ones (loaded, not shipped) left out; a plugin
+// whose build or evaluation failed keeps its loaded facet (left out at startup) and is reported with the host's report;
+// at startup one of a required root (the app's own) rejects the load once the host's load settled. The plugins
+// component (`createPlugins`) uses one.
 
 import { setFlagsFromString } from "node:v8";
 import type { Context } from "../../context/index.ts";
 import type { Principal } from "../../data/index.ts";
 import type { Host, LoadReport, PluginFacet, PluginFailure, ReloadReport } from "../../host/index.ts";
-import { LoadedFacets, type Prepared, type SetEntry } from "../../surfaces/loaded.ts";
+import { LoadedFacets, type LoadedScript, type Prepared, type SetEntry } from "../../surfaces/loaded.ts";
 import type { BuiltFacet } from "./build.ts";
 import type { DiscoveryProblem, Plugin } from "./discover.ts";
 import { evaluateFacet, type HostPackages } from "./evaluate.ts";
@@ -69,16 +70,24 @@ export interface PluginRuntime {
 	load<P extends Principal>(host: Host<P>, options: RuntimeLoad<P>, context: Context): Promise<LoadReport>;
 	/**
 	 * Reloads `host` (loaded by `load`) with `scripts`, the complete set now, after its earlier reloads: its core facets
-	 * and unchanged plugins (the same digest) as the same objects, new scripts evaluated, a plugin whose build or
-	 * evaluation failed passed as its loaded facet (an added one left out; both given to the host's closure rule),
-	 * loaded plugins not in `scripts` left out. What the host committed is the loaded set, also when the reload rejects
-	 * `aborted` after its commit.
+	 * and unchanged plugins (the same digest from the same plugin directory) as the same objects, new scripts evaluated,
+	 * a plugin whose build or evaluation failed passed as its loaded facet (an added one left out; both given to the
+	 * host's closure rule), loaded plugins not in `scripts` left out. What the host committed is the loaded set, also
+	 * when the reload rejects `aborted` after its commit.
 	 */
 	reload<P extends Principal>(
 		host: Host<P>,
 		scripts: readonly PluginScript[],
 		context: Context,
 	): Promise<ReloadReport>;
+	/**
+	 * What `host` (loaded by `load`) runs as of this runtime's last settled load or reload: each loaded plugin's name and
+	 * the script its facet came from, its digest and the plugin directory its evaluation bound. A plugin whose new code
+	 * failed keeps its loaded script, one that never loaded has none; after a reload aborted past its commit, what the
+	 * commit applied. While a reload is pending (also once the host published its commit, before the reload settled) it
+	 * is the earlier settled set: a worker reads it after each settled load or reload. A new map per call.
+	 */
+	runs<P extends Principal>(host: Host<P>): ReadonlyMap<string, LoadedScript>;
 }
 
 /**
@@ -116,18 +125,32 @@ class Runtime implements PluginRuntime {
 		scripts: readonly PluginScript[],
 		context: Context,
 	): Promise<ReloadReport> {
-		const state = this.#hosts.get(host);
-		if (state === undefined) throw new Error("plugins.reload: the host was not loaded by this runtime");
+		const state = this.#stateOf(host, "reload");
 		const entries = scripts.map((script) => entryOf(script, state.modules));
 		return state.loaded.reload(host, entries, context);
 	}
+
+	runs<P extends Principal>(host: Host<P>): ReadonlyMap<string, LoadedScript> {
+		return this.#stateOf(host, "runs").loaded.scripts();
+	}
+
+	/** `host`'s plugins and modules, as `load` kept them; `call` names the method a host never loaded fails in. */
+	#stateOf(host: object, call: string): { readonly loaded: LoadedFacets; readonly modules: HostPackages } {
+		const state = this.#hosts.get(host);
+		if (state === undefined) throw new Error(`plugins.${call}: the host was not loaded by this runtime`);
+		return state;
+	}
 }
 
-/** `script` as one plugin of a complete set: its digest, and its evaluation with `modules` when it is new. */
+/**
+ * `script` as one plugin of a complete set: its digest and directory, and its evaluation with `modules` when either is
+ * new.
+ */
 function entryOf({ plugin, built }: PluginScript, modules: HostPackages): SetEntry {
 	return {
 		name: plugin.name,
 		digest: built.kind === "script" ? built.digest : undefined,
+		dir: plugin.dir,
 		prepare: () => prepare(plugin, built, modules),
 	};
 }

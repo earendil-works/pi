@@ -1,3 +1,6 @@
+// The remote of session sync as its clients see it: slots created once, a session's listing, what creating a slot
+// answers, the interfaces of a remote store, and the history a copy applies, read from a listing.
+
 import type { Context } from "../context/index.ts";
 import type { SyncBody } from "./batch.ts";
 
@@ -11,6 +14,14 @@ export type JsonObject = { [key: string]: unknown };
 export const LOG_START: Seq = 0;
 
 /**
+ * The version of the sync rules this client follows: slots created once at the head, each recording its device, and
+ * archive slots. A remote adapter sends it with every request, so a remote that later changes the rules for a session
+ * (a handoff to another device) can refuse writers that do not know them. Raised when the rules change, not when a
+ * body's encoding does (`LOG_VERSION`).
+ */
+export const SYNC_PROTOCOL = 1;
+
+/**
  * A slot of a session's remote history: the batch of outbox commits after `after`, up to `to`, uploaded by `device`. A
  * store creates each slot once and never replaces it, so the device whose upload creates it continues the session from
  * `after`, and a device that finds it taken by another one holds a different history.
@@ -22,8 +33,9 @@ export type BatchInfo = {
 	/** Folding dropped its commits into a snapshot; the slot stays taken. */
 	readonly folded?: true;
 	/**
-	 * The body is a store archive at `to` instead of commits: the first upload of a session whose outbox does not reach
-	 * back to its first commit. Only the slot after 0 can be one.
+	 * The body is a store archive at `to` instead of commits: an upload whose outbox does not reach back to `after` (a
+	 * session's first upload with its outbox turned on late, or one after its outbox was turned off and on again). A
+	 * restore starts from the newest one along the chain; a copy behind it restores fresh.
 	 */
 	readonly archive?: true;
 };
@@ -34,6 +46,13 @@ export type RemoteListing = {
 	readonly snapshots: readonly Seq[];
 };
 
+/**
+ * Why a remote refused a slot for good, so that sending the same upload again cannot help: `content_mismatch`, this
+ * device created the slot before with other bytes; `next_id_regression`, the batch's id allocator is behind the
+ * remote's at its head; `protocol_too_old`, the session needs a newer `SYNC_PROTOCOL` than this client's.
+ */
+export type RefusalReason = "content_mismatch" | "next_id_regression" | "protocol_too_old";
+
 export type PutBatchResult =
 	| { readonly type: "created" }
 	/** The slot is taken; by this device, after an upload whose response was lost, or by another one. */
@@ -43,11 +62,8 @@ export type PutBatchResult =
 	 * or leave a gap. The uploader's history is not the remote's from `after` on.
 	 */
 	| { readonly type: "not_head"; readonly head: Seq }
-	/**
-	 * The upload's `epoch` is not the session's current one: another device was given the right to write the session
-	 * since this one was. Who grants it, and when, is the remote's (RFC 0074's single writer); Chord only reports it.
-	 */
-	| { readonly type: "stale_epoch"; readonly epoch: number };
+	/** The remote refused the slot for good (`RefusalReason`). */
+	| { readonly type: "refused"; readonly reason: RefusalReason };
 
 /** A session as the remote's listing describes it. */
 export type SessionSummary = {
@@ -79,14 +95,14 @@ export interface SessionSyncStore {
 		device: string,
 		body: SyncBody,
 		context: Context,
-		options?: {
-			readonly archive?: boolean;
-			/** The writer's epoch: a remote that issues epochs refuses a stale one (`stale_epoch`); others ignore it. */
-			readonly epoch?: number;
-		},
+		options?: { readonly archive?: boolean },
 	): Promise<PutBatchResult>;
-	/** A batch's body; `undefined` when its slot is folded or absent. */
+	/**
+	 * A batch's body; `undefined` when its slot is folded or absent. The body may hold a file or a connection until it is
+	 * read to the end or its iterator's `return()` is called, which releases it also before the first read.
+	 */
 	getBatch(sessionId: string, after: Seq, context: Context): Promise<SyncBody | undefined>;
+	/** A snapshot's body, released as `getBatch()`'s; `undefined` when it is absent. */
 	getSnapshot(sessionId: string, to: Seq, context: Context): Promise<SyncBody | undefined>;
 	list(sessionId: string, context: Context): Promise<RemoteListing>;
 	/**
@@ -136,7 +152,8 @@ export class HistoryUnavailableError extends Error {
 
 /**
  * The history a copy at `from` applies, or a restore without `from`. Slots are created once, so at most one batch
- * starts at each sequence and the history is a single chain.
+ * starts at each sequence and the history is a single chain. A restore starts from the newest full state along it: the
+ * newest snapshot or archive slot, whichever ends later.
  */
 export function remoteHistory(listing: RemoteListing, from?: Seq): RemoteHistory {
 	const chain = new Map(listing.batches.map((batch) => [batch.after, batch]));
@@ -144,7 +161,7 @@ export function remoteHistory(listing: RemoteListing, from?: Seq): RemoteHistory
 	let at: Seq;
 	const batches: BatchInfo[] = [];
 	if (from === undefined || from === LOG_START) {
-		snapshot = listing.snapshots.length === 0 ? undefined : (Math.max(...listing.snapshots) as Seq);
+		snapshot = listing.snapshots.length === 0 ? undefined : Math.max(...listing.snapshots);
 		at = snapshot ?? LOG_START;
 	} else {
 		at = from;
@@ -159,6 +176,11 @@ export function remoteHistory(listing: RemoteListing, from?: Seq): RemoteHistory
 		batches.push(next);
 		at = next.to;
 	}
+	// An archive slot is a full state: a restore starts at the newest one. A copy at `from` gets the chain as it is: an
+	// archive slot in it does not apply on top of its store, and `pullSession` refuses it (the host restores fresh).
+	const archive =
+		from === undefined || from === LOG_START ? batches.findLastIndex((batch) => batch.archive === true) : -1;
+	if (archive >= 0) return { batches: batches.slice(archive), head: at };
 	return { ...(snapshot === undefined ? {} : { snapshot }), batches, head: at };
 }
 

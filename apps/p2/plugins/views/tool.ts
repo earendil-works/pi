@@ -24,10 +24,10 @@ export const VIEW_NAMESPACE: ToolNamespace = {
 	description:
 		"Views: panes beside the transcript every viewer of the session sees (markdown files, the changes, artifacts, plugins' panes): list, open, close, arrange, resolve annotations.",
 	instructions: [
-		"A view has a kind and the item it shows: markdown (item: a file relative to your working directory, rendered again when it changes), changes (the working tree's diffs; item: an optional path to narrow them), and any kind a plugin's web facet registers (item: the plugin's item ID, e.g. an artifact's; artifact_open opens artifacts for you).",
-		"view_open with an existing id shows that view again and brings it to the front; update views rather than opening new ones.",
-		"view_arrange lays out the person's panes once: a node is a view ID ('transcript' is the chat), {tabs: [IDs], active: ID} or {row or column: [nodes], sizes: [shares]}; views left out are hidden, and the person may rearrange afterwards.",
-		"What the person selects and annotates (comments, text to remove, drawings) arrives with their messages in a <views> block; view_list shows the annotations nobody resolved, view_resolve removes them.",
+		"A view has a kind and the item it shows: markdown (item: a file relative to your working directory, rendered again when it changes), changes (the working tree's diffs; item: an optional path to narrow them), and any kind a plugin's web facet registers (item: the plugin's item ID, e.g. an artifact's; artifact__open opens artifacts for you).",
+		"view__open with an existing id shows that view again and brings it to the front; update views rather than opening new ones.",
+		"view__arrange lays out the person's panes once: a node is a view ID ('transcript' is the chat), {tabs: [IDs], active: ID} or {row or column: [nodes], sizes: [shares]}; views left out are hidden, and the person may rearrange afterwards.",
+		"What the person selects and annotates (comments, text to remove, drawings) arrives with their messages in a <views> block; view__list shows the annotations nobody resolved, view__resolve removes them.",
 	].join("\n"),
 };
 
@@ -53,10 +53,10 @@ const LayoutNodeSchema = unsafe<JsonValue>({
 	],
 });
 
-/** One view as `view_list` lists it. */
+/** One view as `view__list` lists it. */
 const ListedViewSchema = obj({ id: str(), kind: str(), item: opt(str()), title: str() });
 
-/** What `view_list` returns. */
+/** What `view__list` returns. */
 const ListSchema = obj({
 	views: arr(ListedViewSchema),
 	arrangement: opt(ArrangementSchema),
@@ -111,7 +111,7 @@ export function createViewsExtension() {
 		namespace: VIEW_NAMESPACE,
 		tools: [
 			viewTool<Record<string, never>>({
-				name: "view_list",
+				name: "view__list",
 				description:
 					"The session's views (id, kind, item, title), the layout you arranged last, the person's selections and the annotations nobody resolved.",
 				parameters: obj({}),
@@ -148,7 +148,7 @@ export function createViewsExtension() {
 				},
 			}),
 			viewTool<{ kind: string; item?: string; title?: string; id?: string }>({
-				name: "view_open",
+				name: "view__open",
 				description:
 					"Opens a view beside the transcript (or, with the id of one, shows it again with what you give): kind markdown (item: a file), changes (item: an optional path), or a plugin's kind (item: its item ID). Returns its id.",
 				parameters: obj({
@@ -169,7 +169,7 @@ export function createViewsExtension() {
 				},
 			}),
 			viewTool<{ id: string }>({
-				name: "view_close",
+				name: "view__close",
 				description: "Closes a view (its annotations go with it).",
 				parameters: obj({ id: str({ maxLength: 64 }) }),
 				output: obj({ closed: str() }),
@@ -182,7 +182,7 @@ export function createViewsExtension() {
 				},
 			}),
 			viewTool<{ layout: JsonValue }>({
-				name: "view_arrange",
+				name: "view__arrange",
 				description:
 					"Lays out the person's panes: a node is a view ID ('transcript' is the chat), {tabs: [IDs], active: ID} or {row or column: [nodes], sizes: [shares]}; views left out are hidden.",
 				parameters: obj({ layout: LayoutNodeSchema }),
@@ -203,7 +203,7 @@ export function createViewsExtension() {
 				},
 			}),
 			viewTool<{ annotations?: string[]; view?: string }>({
-				name: "view_resolve",
+				name: "view__resolve",
 				description:
 					"Removes annotations you dealt with: these IDs, or every one on a view ('transcript' for the chat's).",
 				parameters: obj({ annotations: opt(arr(str(), { maxItems: 200 })), view: opt(str({ maxLength: 64 })) }),

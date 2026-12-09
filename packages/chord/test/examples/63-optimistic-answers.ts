@@ -9,7 +9,7 @@
 //   node --conditions=source --experimental-strip-types test/examples/63-optimistic-answers.ts
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
 import { hostKind, local, map, method, obj, remote, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type Host } from "../../src/host/index.ts";
 import { binaryCodec, describeMessage, type Link, memoryLinkPair } from "../../src/link/index.ts";
 import { TuiScope } from "../../src/tui/scope.ts";
@@ -35,7 +35,8 @@ const Sessions = remote("example.sessions", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
-	variants: { all: { state: { titles: map(str()) }, methods: { report: method(Report) } } },
+	state: { titles: map(str()) },
+	methods: { report: method(Report) },
 });
 
 /** A session, on its worker: its title, and the method that changes it. */
@@ -43,20 +44,21 @@ const SessionTitle = remote("example.session-title", {
 	version: 1,
 	params: { id: str() },
 	hostAddress: ({ id }) => Session({ id }),
-	variants: { owner: { state: { title: str() }, methods: { rename: method(str()) } } },
+	state: { title: str() },
+	methods: { rename: method(str()) },
 });
 
-const IndexDoc = defineState("index", {
+const IndexDoc = defineDocument("index", {
 	schema: obj({ titles: map(str()) }),
 	version: 1,
 	initial: () => ({ titles: {} }),
 });
 
-const TitleDoc = defineState("title", { schema: obj({ title: str() }), version: 1, initial: () => ({ title: "" }) });
+const TitleDoc = defineDocument("title", { schema: obj({ title: str() }), version: 1, initial: () => ({ title: "" }) });
 
 const serverFacet = defineFacet<P>((host) => {
 	host.serve(SessionIndex, (_, self) => {
-		const doc = self.state(IndexDoc);
+		const doc = self.document(IndexDoc);
 		return {
 			titles: self.derive([doc], ([index]) => index.titles),
 			report: async ({ id, title }, ctx) => {
@@ -69,26 +71,23 @@ const serverFacet = defineFacet<P>((host) => {
 	});
 	host.serve(Sessions, (_params, _principal, self) => {
 		const index = self.get(SessionIndex, {});
-		return { variant: "all", members: { titles: index.titles, report: (report, ctx) => index.report(report, ctx) } };
+		return { titles: index.titles, report: (report, ctx) => index.report(report, ctx) };
 	});
 });
 
 const workerFacet = defineFacet<P>((host) => {
 	host.serve(SessionTitle, ({ id }, _principal, self) => {
-		const doc = self.state(TitleDoc);
+		const doc = self.document(TitleDoc);
 		const sessions = self.get(Sessions, {});
 		return {
-			variant: "owner",
-			members: {
-				title: self.derive([doc], ([current]) => current.title),
-				// The rule for a method that should feel instant: it awaits its own changes, the push to the server included.
-				rename: async (title, ctx) => {
-					await doc.change((draft) => {
-						draft.title = title;
-					}, ctx);
-					await sessions.report({ id, title }, ctx);
-					return null;
-				},
+			title: self.derive([doc], ([current]) => current.title),
+			// The rule for a method that should feel instant: it awaits its own changes, the push to the server included.
+			rename: async (title, ctx) => {
+				await doc.change((draft) => {
+					draft.title = title;
+				}, ctx);
+				await sessions.report({ id, title }, ctx);
+				return null;
 			},
 		};
 	});

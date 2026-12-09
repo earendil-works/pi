@@ -1,16 +1,18 @@
 // The lists plugin on a list's worker. The todos live in a table of the worker's store (every one kept), written and
 // read by one local object, `Store`, which shows the newest 50 live with a live query (`self.query`): Chord runs it
 // before the store goes live and again after every commit that writes the table. Each principal's `Todos` view adds
-// todos as that principal, and gives the owner `clear`, which leaves a notice: a message as data (`messages.message`),
-// never a sentence, so each viewer reads it in its own language. The store refuses a todo without text with Chord's
-// `invalid/args`, in a span of its own (`ctx.trace`) that the app's traces show.
+// todos as that principal, and grants the owner `clear` (its admission), which leaves a notice: a message as data
+// (`messages.message`), never a sentence, so each viewer reads it in its own language. The store refuses a todo without
+// text with Chord's `invalid/args`, in a span of its own (`ctx.trace`) that the app's traces show.
 
 import {
+	allow,
 	arr,
 	bool,
 	type Ctx,
+	constant,
+	defineDocument,
 	defineFacet,
-	defineState,
 	defineTable,
 	eq,
 	int,
@@ -39,7 +41,7 @@ const NEWEST = query(Items).orderBy((item) => item.id, "desc");
 const WINDOW = 50;
 
 /** The list's latest notice (in memory: a notice is news, gone with the worker). */
-const Notices = defineState("todo.notice", {
+const Notices = defineDocument("todo.notice", {
 	schema: obj({ notice: Notice }),
 	version: 1,
 	initial: () => ({ notice: null }),
@@ -63,7 +65,7 @@ export default defineFacet((host) => {
 		const items = self.table(Items);
 		// The newest todos, live: read before the store goes live, read again after every commit writing the table.
 		const newest = self.query(items, NEWEST, WINDOW);
-		const notices = self.state(Notices);
+		const notices = self.document(Notices);
 		return {
 			// Oldest first, as the list shows them.
 			items: self.derive([newest], ([rows]) => [...rows].reverse()),
@@ -95,17 +97,24 @@ export default defineFacet((host) => {
 			},
 		};
 	});
-	host.serve(Todos, (_params, principal, self) => {
-		const store = self.get(Store, {});
-		// Who adds a todo comes from the principal the link stamped, never from the arguments.
-		const by = principal.kind === "user" ? principal.name : principal.kind;
-		const members = {
-			items: self.derive([store.items], ([items]) => items),
-			notice: self.derive([store.notice], ([notice]) => notice),
-			add: (text: string, ctx: Ctx) => store.add({ text, by }, ctx),
-			tick: (tick: { id: number; done: boolean }, ctx: Ctx) => store.tick(tick, ctx),
-		};
-		if (principal.kind !== "owner") return { variant: "member", members };
-		return { variant: "owner", members: { ...members, clear: (ctx: Ctx) => store.clear({ by }, ctx) } };
-	});
+	host.serve(
+		Todos,
+		(_params, principal, _admitted, self) => {
+			const store = self.get(Store, {});
+			// Who adds a todo comes from the principal the link stamped, never from the arguments.
+			const by = principal.kind === "user" ? principal.name : principal.kind;
+			return {
+				items: self.derive([store.items], ([items]) => items),
+				notice: self.derive([store.notice], ([notice]) => notice),
+				add: (text: string, ctx: Ctx) => store.add({ text, by }, ctx),
+				tick: (tick: { id: number; done: boolean }, ctx: Ctx) => store.tick(tick, ctx),
+				// Exposed only to a caller granted `manage`: the owner.
+				clear: (ctx: Ctx) => store.clear({ by }, ctx),
+			};
+		},
+		{
+			admit: (_params, principal) =>
+				constant(principal.kind === "owner" ? allow({ granted: ["manage"] }) : allow({})),
+		},
+	);
 });

@@ -1,7 +1,7 @@
 // `defineTable` (slice 6a §5): what a declaration materializes, the checks it makes, and its fingerprint.
 
 import { describe, expect, it } from "vitest";
-import { hostKind, int, obj, opt, str } from "../../src/contracts/index.ts";
+import { type Brand, bool, hostKind, int, obj, opt, str } from "../../src/contracts/index.ts";
 import { host } from "../../src/store/host-column.ts";
 import { json } from "../../src/store/json-column.ts";
 import { defineTable, type KeyOf } from "../../src/store/table.ts";
@@ -44,6 +44,23 @@ describe("defineTable", () => {
 		).toThrow("non-opt");
 	});
 
+	it("takes non-opt bool() columns in indexes, never in the key (ERNDL-1317)", () => {
+		const flagged = { ...columns, shown: bool(), maybe: opt(bool()) };
+		const Edits = defineTable("edits", {
+			version: 1,
+			columns: flagged,
+			key: ["id"],
+			indexes: { by: ["shown", "at"] },
+		});
+		expect([...Edits.indexes]).toEqual([["by", ["shown", "at"]]]);
+		expect(() =>
+			defineTable("edits", { version: 1, columns: flagged, key: ["id"], indexes: { by: ["maybe" as "shown"] } }),
+		).toThrow('column "maybe" is not a non-opt str(), int() or bool() column');
+		expect(() => defineTable("edits", { version: 1, columns: flagged, key: ["shown" as "id"] })).toThrow(
+			'column "shown" is not a non-opt str() or int() column',
+		);
+	});
+
 	it("fingerprints columns, key and indexes, not their declaration order", () => {
 		const a = defineTable("edits", { version: 1, columns, key: ["id"], indexes: { x: ["path"], y: ["at"] } });
 		const reordered = { meta: columns.meta, note: columns.note, at: columns.at, path: columns.path, id: columns.id };
@@ -73,6 +90,23 @@ describe("keys", () => {
 		const key: KeyOf<typeof byNumber, ["id"]> = { id: 7 };
 		const mixed: KeyOf<typeof columns, ["id", "at"]> = { id: "a", at: 1 };
 		expect([key, mixed]).toEqual([{ id: 7 }, { id: "a", at: 1 }]);
+	});
+
+	it("keep each key column's own type: a swapped or plain value where a branded key belongs is a type error", () => {
+		type Workspace = Brand<string, "workspace">;
+		type Note = Brand<string, "note">;
+		type Seq = Brand<number, "seq">;
+		const notes = { ws: str<Workspace>(), note: str<Note>(), seq: int<Seq>(), text: str() };
+		const [workspace, note, seq] = ["w", "n", 1] as [Workspace, Note, Seq];
+		const key: KeyOf<typeof notes, ["ws", "note"]> = { ws: workspace, note };
+		// @ts-expect-error: a swapped composite key
+		const swapped: KeyOf<typeof notes, ["ws", "note"]> = { ws: note, note: workspace };
+		// @ts-expect-error: a plain string where a workspace's id belongs
+		const plain: KeyOf<typeof notes, ["ws", "note"]> = { ws: "w", note };
+		const bySeq: KeyOf<typeof notes, ["seq"]> = { seq };
+		// @ts-expect-error: a plain number where a branded integer key belongs
+		const plainSeq: KeyOf<typeof notes, ["seq"]> = { seq: 1 };
+		expect([key, swapped, plain, bySeq, plainSeq]).toHaveLength(5);
 	});
 });
 

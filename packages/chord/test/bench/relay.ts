@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { arr, hostKind, int, local, method, obj, remote, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type Host } from "../../src/host/index.ts";
 import { type IpcPort, ipcLink, type Link, memoryLinkPair, webSocketLink } from "../../src/link/index.ts";
 
@@ -40,7 +40,8 @@ const View = remote("bench.view", {
 	version: 1,
 	params: { session: str() },
 	hostAddress: ({ session }) => Session({ id: session }),
-	variants: { owner: { state: { doc: Shape }, methods: { stream: method(str()), ping: method(int(), int()) } } },
+	state: { doc: Shape },
+	methods: { stream: method(str()), ping: method(int(), int()) },
 });
 
 /** The start data a worker gets in its start message: its session and the payload its store begins with. */
@@ -59,14 +60,14 @@ function entriesOf(kind: Start["entries"]): Entry[] {
 
 /** A worker's facet: its store starts with the start message's entries (the §18 core facet pattern). */
 function workerFacet(start: Start) {
-	const Doc = defineState("doc", {
+	const Doc = defineDocument("doc", {
 		schema: Shape,
 		version: 1,
 		initial: () => ({ entries: entriesOf(start.entries) }),
 	});
 	return defineFacet<P>((host) => {
 		host.serve(Store, (_, self) => {
-			const doc = self.state(Doc);
+			const doc = self.document(Doc);
 			return {
 				doc,
 				stream: (token, ctx) =>
@@ -79,10 +80,7 @@ function workerFacet(start: Start) {
 		});
 		host.serve(View, (_params, _principal, self) => {
 			const store = self.get(Store, {});
-			return {
-				variant: "owner",
-				members: { doc: store.doc, stream: (token, ctx) => store.stream(token, ctx), ping: async (n) => n + 1 },
-			};
+			return { doc: store.doc, stream: (token, ctx) => store.stream(token, ctx), ping: async (n) => n + 1 };
 		});
 	});
 }

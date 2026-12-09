@@ -33,13 +33,13 @@ const NODE = { platform: "node", hostPackages: Object.keys(HOST_PACKAGES), api: 
 /** A plugin's worker facet: a store over a document, a derive, a method, a helper module and the shared contract. */
 function worker(index: number, label: string): string {
 	return [
-		'import { constant, defineFacet, defineState, int, local, method, obj, str } from "@bench/app/v1";',
+		'import { constant, defineFacet, defineDocument, int, local, method, obj, str } from "@bench/app/v1";',
 		'import { Shared } from "../contracts/contract.ts";',
 		'import { format } from "./format.ts";',
 		`const Store = local("bench.store${index}", { version: 1, params: {}, members: { label: str(), n: int(), bump: method(undefined, int()) } });`,
-		'const Count = defineState("count", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });',
+		'const Count = defineDocument("count", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });',
 		"export default defineFacet((host) => host.serve(Store, (_, self) => {",
-		"  const doc = self.state(Count);",
+		"  const doc = self.document(Count);",
 		`  return { label: constant(format(${JSON.stringify(label)}, Shared.name)), n: self.derive([doc], ([d]) => d.n),`,
 		"    bump: async (ctx) => { await doc.change((d) => { d.n += 1; }, ctx); return doc.value.n; } };",
 		"}));",

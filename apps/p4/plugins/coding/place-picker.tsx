@@ -1,0 +1,153 @@
+// Where a new session is made (the start screen's Where): its trigger in the model picker's ghost look (the place's
+// kind icon, its name, ▾), opening one searchable list of the places at and below the rail's root where the person may
+// make a session (`useRolePlaces` with the session kind's make rule over their role there, inherited too), each a row
+// with its kind's icon, its name and its path above it, the chosen one ✓; in the one picker frame (`PickerShell`: a
+// popover on a desktop, a sheet on a phone, Back closing it first). A pick hands the place on and closes the list. The
+// trigger reads only the chosen place (its hold's info); the list is held only while it shows, so the places below the
+// root and their changes reach the page only then.
+
+import { Button, Stack } from "@earendil-works/elanor-react";
+import { type KindName, SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	CheckIcon,
+	ChoiceList,
+	ChoiceRow,
+	KeyboardArrowDownIcon,
+	matchesWords,
+	PickerShell,
+	SearchField,
+	useKindIcon,
+	useMessages,
+	useRolePlaces,
+	useWatch,
+	useWorkspace,
+} from "@earendil-works/p4/v1/web";
+import { useMemo, useState } from "react";
+import styles from "./coding.module.css";
+import { messages } from "./messages.ts";
+
+/**
+ * One place on the list: its id, kind, name, the names of the places above it from the root, and the text it is found
+ * and sorted by (its path and name, made once).
+ */
+type Place = {
+	readonly workspace: WorkspaceId;
+	readonly kind: KindName;
+	readonly name: string;
+	readonly path: string;
+	readonly text: string;
+};
+
+/** The picker (see the file's head): `value` the chosen place, `root` the top of the list. */
+export function PlacePicker({
+	root,
+	value,
+	onChange,
+}: {
+	readonly root: WorkspaceId;
+	readonly value: WorkspaceId;
+	readonly onChange: (place: WorkspaceId) => void;
+}) {
+	const { t } = useMessages(messages);
+	const held = useWorkspace(value);
+	const chosen = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const iconOf = useKindIcon();
+	const Icon = chosen === undefined ? undefined : iconOf(chosen.kind);
+	return (
+		<PickerShell
+			data={{ "data-coding-where-popup": "" }}
+			title={t("whereTitle")}
+			trigger={
+				<Button
+					className={styles.whereTrigger}
+					data-coding-where={value}
+					density="compact"
+					hierarchy="tertiary"
+					iconEnd={<KeyboardArrowDownIcon />}
+					iconStart={Icon === undefined ? undefined : <Icon />}
+				>
+					<span className={styles.whereName}>{chosen?.name ?? ""}</span>
+				</Button>
+			}
+		>
+			{(close) => (
+				<PlaceList
+					onPick={(place) => {
+						onChange(place);
+						close();
+					}}
+					root={root}
+					value={value}
+				/>
+			)}
+		</PickerShell>
+	);
+}
+
+/**
+ * The places at and below `root` where the person may make a session (`useRolePlaces` with the session kind's make
+ * rule over their role there), by path and name.
+ */
+function usePlaces(root: WorkspaceId): readonly Place[] {
+	const held = useRolePlaces(root, { makes: SessionWorkspace });
+	const rows = held.kind === "ready" ? held.rows : undefined;
+	return useMemo(() => {
+		const places = (rows ?? []).map((row): Place => {
+			// The path from Pi down to the place, itself last.
+			const path = row.path
+				.slice(0, -1)
+				.map((step) => step.name)
+				.join(" › ");
+			return { workspace: row.workspace, kind: row.kind, name: row.name, path, text: `${path} › ${row.name}` };
+		});
+		return places.sort((a, b) => a.text.localeCompare(b.text));
+	}, [rows]);
+}
+
+/**
+ * The searchable list of the places at and below `root`: a field, then each place matching it as a row, the chosen one
+ * ✓.
+ */
+function PlaceList({
+	root,
+	value,
+	onPick,
+}: {
+	readonly root: WorkspaceId;
+	readonly value: WorkspaceId;
+	readonly onPick: (place: WorkspaceId) => void;
+}) {
+	const { t } = useMessages(messages);
+	const places = usePlaces(root);
+	const iconOf = useKindIcon();
+	const [query, setQuery] = useState("");
+	const shown = places.filter((place) => matchesWords(place.text, query));
+	return (
+		<Stack gap="small">
+			<SearchField
+				data={{ "data-coding-where-query": "" }}
+				onChange={setQuery}
+				placeholder={t("findPlace")}
+				value={query}
+			/>
+			<ChoiceList>
+				{shown.map((place) => (
+					<ChoiceRow
+						current={place.workspace === value}
+						data={{ "data-coding-where-place": place.workspace }}
+						end={
+							<>
+								<span>{place.path}</span>
+								{place.workspace === value ? <CheckIcon /> : null}
+							</>
+						}
+						Icon={iconOf(place.kind)}
+						key={place.workspace}
+						name={place.name}
+						onChoose={() => onPick(place.workspace)}
+					/>
+				))}
+			</ChoiceList>
+		</Stack>
+	);
+}

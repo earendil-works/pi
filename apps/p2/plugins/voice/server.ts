@@ -24,7 +24,7 @@ import {
 	contribute,
 	DEFAULT_OWNER_NAME,
 	defineFacet,
-	defineTypedState,
+	defineTypedDocument,
 	deriveTyped,
 	forbidden,
 	isGuest,
@@ -172,7 +172,7 @@ const MAX_SOCKETS = 4;
 const GUEST_RECHECK_MS = 30_000;
 
 /** The speech service's voices and why they are unknown (in memory). */
-const Service = defineTypedState("p2.voice-service-store", {
+const Service = defineTypedDocument("p2.voice-service-store", {
 	schema: obj({ voices: union([VoicesSchema, nul()]), failure: union([str(), nul()]) }),
 	version: 2,
 	initial: () => ({ voices: null, failure: null }),
@@ -181,7 +181,7 @@ const Service = defineTypedState("p2.voice-service-store", {
 export default defineFacet((host) => {
 	host.serve(VoiceServiceStore, (_params, self) => {
 		const server = self.get(Server, {});
-		const service = self.state(Service);
+		const service = self.document(Service);
 		const changes = self.open(
 			async () => new ConfigChanges(server.info.value.dataDir),
 			(changes) => changes.close(),
@@ -226,7 +226,7 @@ export default defineFacet((host) => {
 		self.onLive(async (ctx) => {
 			if (store.failure.value !== null) await store.refresh(ctx);
 		});
-		return { variant: "talker", members: { voices: store.voices, failure: store.failure } };
+		return { voices: store.voices, failure: store.failure };
 	});
 
 	contribute(host, "p2.voice-routes", (self) => {

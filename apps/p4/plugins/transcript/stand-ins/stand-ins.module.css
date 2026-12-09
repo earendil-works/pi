@@ -1,0 +1,88 @@
+/*
+ * The stand-ins' looks (Marker, Ticker: Max's specs, until Elanor has the parts). Elanor's tokens only.
+ */
+
+.marker {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 16px;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.rule {
+	flex: 1;
+	min-inline-size: 24px;
+}
+
+.markerLabel {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.marker[data-rules] .markerLabel {
+	flex: none;
+}
+
+.markerLabel[data-live] {
+	animation: breathe 1s ease-in-out infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.markerLabel[data-live] {
+		animation: none;
+	}
+}
+
+@keyframes breathe {
+	to {
+		opacity: 0.6;
+	}
+}
+
+.markerIcon,
+.tickerIcon {
+	display: inline-flex;
+	flex: none;
+}
+
+.markerIcon svg,
+.tickerIcon svg {
+	inline-size: 16px;
+	block-size: 16px;
+}
+
+.markerWords,
+.tickerWords {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ticker {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	inline-size: 100%;
+	padding: var(--semantic-dimension-space-padding-xx-small) 0;
+	border: 0;
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	cursor: pointer;
+}
+
+.tickerFailures {
+	color: var(--semantic-color-text-negative);
+}
+
+/* The Markdown's text in the page's sans (Mario, 2026-12-08): Elanor's Prose sets the prose text context, whose font is
+ * the serif; the answer keeps that context (its block spacing, its sizes) with the UI font family. */
+.markdown {
+	--semantic-typography-prose-primary-font-family: var(--semantic-typography-ui-primary-font-family);
+	--semantic-typography-prose-secondary-font-family: var(--semantic-typography-ui-secondary-font-family);
+}

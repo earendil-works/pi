@@ -5,15 +5,22 @@
 // and gives the app the controls it needs: the owner link, `applyChanges`, installs, export, import and delete per
 // address (the worker's data and the server's records and rows belonging to the address).
 // After the listen, off the start's path, it builds the bases (the surfaces' base bundles, each worker kind's worker
-// base) and records the base code the `base` mark compares.
+// base) and records the base code the `base` mark compares: a change of any of it asks for a restart, the marks'
+// `base` and `applyChanges` name the files (decision "A base change answers restart needed").
 
 import { randomUUID } from "node:crypto";
-import { createReadStream, createWriteStream, statSync } from "node:fs";
+import { createReadStream, createWriteStream } from "node:fs";
 import { mkdtemp, rename, rm } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
-import { type Context, withAbortSignal } from "../../context/index.ts";
+import {
+	awaitWithContext,
+	type Context,
+	withAbortSignal,
+	withCancel,
+	withoutAbortSignal,
+} from "../../context/index.ts";
 import { type Address, type HostKind, hostKind, type KindShape } from "../../contracts/index.ts";
 import { isChordError, type Principal } from "../../data/index.ts";
 import { principalKey, samePrincipal } from "../../data/principal.ts";
@@ -26,17 +33,19 @@ import { type TelemetryIngestTarget, telemetryIngestFacet } from "../../telemetr
 import type { Watchable } from "../../watch.ts";
 import { createHttp, type HttpComponent, type HttpError, type ListenAddress } from "../http/index.ts";
 import {
-	type BaseInputs,
+	type AppliedChanges,
 	createPlugins,
 	type HostPackages,
 	type InstallOptions,
+	type PluginRoot,
 	type PluginSource,
 	type Plugins,
 	type PluginsError,
 	type PluginsState,
-	type RolloutResult,
 } from "../plugins/index.ts";
 import {
+	editedSince,
+	nodeBaseInputs,
 	processConditions,
 	type SurfaceBuilt,
 	type TuiSurface,
@@ -50,7 +59,6 @@ import {
 } from "../surfaces/index.ts";
 import {
 	createWorkers,
-	nodeBaseInputs,
 	type ProcessLock,
 	processLock,
 	type Workers,
@@ -130,8 +138,12 @@ export type AppOptions<P extends Principal> = {
 	readonly name: string;
 	/** The data directory (the start script's to decide; no environment variables): `~/.<name>` by default. */
 	readonly dataDir?: string;
-	/** The app's built-in plugins root (required): `plugins/` of the working directory by default. */
-	readonly root?: string;
+	/**
+	 * The app's built-in plugins root (required): `plugins/` of the working directory by default; `{ path, installed:
+	 * true }` when the app ships it (listed once, never watched or read at an apply: changed only by an upgrade, which
+	 * restarts; D26, D210).
+	 */
+	readonly root?: string | { readonly path: string; readonly installed?: boolean };
 	/** Where the server listens: `127.0.0.1`, a free port by default. */
 	readonly listen?: ListenAddress;
 	readonly api: AppApi;
@@ -176,9 +188,10 @@ export type AppOptions<P extends Principal> = {
 	readonly principalAttributes?: PrincipalAttributes<P>;
 	/**
 	 * The app's base code beside what the kit knows (files or directories: its API modules, its start script), hashed at
-	 * start: `plugins.state.base` is true while a file differs from what the server or a base bundle read (or a source
-	 * file is new in one of the directories). The kit adds every file its base bundles were built from, with the bytes
-	 * they read: the web's, the terminal's and each worker kind's.
+	 * start: `plugins.state.base` (restart needed) names each file that differs from what the server or a base bundle
+	 * read (and each source file new in one of the directories). The kit adds every file its base bundles were built from,
+	 * with the bytes they read: the web's, the terminal's and each worker kind's; a base that did not build counts as
+	 * changed until a restart. `applyChanges` names the files.
 	 */
 	readonly base?: readonly string[];
 	/**
@@ -219,7 +232,7 @@ export type AppWeb = Pick<WebSurfaceOptions, "entry" | "conditions"> & Omit<WebR
 
 /** The plugins of a running app, for its "apply changes" control and its installs. */
 export type AppPlugins = {
-	/** The marks (`dirty`, `install`, `set`, `base`): what the app's button shows. */
+	/** The marks (`dirty`, `install`, `set`, `base`: the changed base files): what the app's button shows. */
 	readonly state: Watchable<PluginsState>;
 	/** Installs plugins from git or npm into the user's root (slice 12's `installPlugin`); their names. */
 	install(source: PluginSource, context: Context): Promise<readonly string[]>;
@@ -254,16 +267,20 @@ export interface App<P extends Principal> {
 	readonly basesBuilt: Promise<void>;
 	/**
 	 * Settles once the base code is recorded, watched and compared once, after the start: the bases' records (after
-	 * `basesBuilt`) and the scan of the server's own code. Until then `plugins.state.base` is not known (`false` may
-	 * mean "not compared yet"); a file of the server's own code changed since the process started marks it until a
-	 * restart (Node may have loaded other bytes than the scan read).
+	 * `basesBuilt`) and the scan of the server's own code. Until then `plugins.state.base` is not known (empty may
+	 * mean "not compared yet"); a file of the server's own code changed since the process started stays named there until
+	 * a restart (Node may have loaded other bytes than the scan read).
 	 */
 	readonly baseWatched: Promise<void>;
 	/**
 	 * Builds the dirty plugins and rolls them out: the server, every worker kind, then the clients; never by itself. Calls
-	 * run one after another (a later one builds after the earlier one rolled out).
+	 * run one after another (a later one builds after the earlier one rolled out); one whose context aborts while it
+	 * waits stops waiting and builds nothing (`Plugins.apply`). Every save completed before the call counts (the apply's
+	 * sweep). It answers the base files changed since the start (`restartNeeded`): a base change is applied by a restart
+	 * (decision "A base change answers restart needed"). Before `baseWatched` settled it waits for it (the answer covers
+	 * the base code the start records), bounded by `context` and the close; once its rollout ran it never rejects.
 	 */
-	applyChanges(context: Context): Promise<RolloutResult>;
+	applyChanges(context: Context): Promise<AppliedChanges>;
 	/**
 	 * Writes the data of the worker at `address` (its store and finished files, and the server's records and rows
 	 * belonging to the address) as an archive at `path`, stopping nothing: a running worker packs its own store at one
@@ -345,7 +362,7 @@ export async function startServer<P extends Principal>(options: AppOptions<P>, c
 	);
 	const plugins = createPlugins(
 		{
-			roots: [{ path: resolve(options.root ?? "plugins"), required: true }, layout.plugins],
+			roots: [builtInRoot(options.root), layout.plugins],
 			api: { name: api.name, versions: api.versions },
 			kinds: Object.fromEntries(
 				Object.entries(options.kinds).map(([name, kind]) => [
@@ -398,7 +415,9 @@ export async function startServer<P extends Principal>(options: AppOptions<P>, c
 		core.push({ name: "chord.telemetry", facet });
 	}
 	const surfaces: Surface<P>[] = [];
-	const app = new RunningApp(host, http, workers, plugins, surfaces, { store, lock }, layout, options);
+	// The kit's own work after the start (the surfaces' builds, the scan of the server's code): it ends at the close.
+	const own = withCancel(withoutAbortSignal(context));
+	const app = new RunningApp(host, http, workers, plugins, surfaces, { store, lock, own }, layout, options);
 	// What runs after the start reports nothing once the app closes (a build or scan finishing late).
 	const report = (error: AppError): void => {
 		if (!app.closing()) onError(error);
@@ -407,7 +426,7 @@ export async function startServer<P extends Principal>(options: AppOptions<P>, c
 		for (const kind of options.workers ?? []) {
 			workers.set(kind.kind.kind, workersOf(host, store, kind, options, layout, plugins, workerHosts, context));
 		}
-		for (const surface of surfacesOf(host, options, plugins)) {
+		for (const surface of surfacesOf(options, plugins, own.context)) {
 			surfaces.push(surface);
 			core.push({ name: `chord.${surface.name}`, facet: surface.surface.facet });
 		}
@@ -415,12 +434,16 @@ export async function startServer<P extends Principal>(options: AppOptions<P>, c
 		await ownerTokenFile(layout.ownerToken, owner, host, context);
 		const listening = await http.listening(context);
 		const bases = [
-			...surfaces.map(({ name, surface }) => ({ name, build: () => surface.build() })),
-			...[...workers].map(([name, each]) => ({ name, build: () => each.build() })),
+			...surfaces.map(({ name, entry, surface }) => ({ name, entry, build: () => surface.build() })),
+			...(options.workers ?? []).map((kind) => ({
+				name: kind.kind.kind,
+				entry: kind.entry,
+				build: () => workers.get(kind.kind.kind)!.build(),
+			})),
 		];
 		const compared: Promise<void>[] = [];
 		const built = buildBases(bases, plugins, compared, report, () => app.closing());
-		const watching = watchBaseCode(plugins, built, compared, report, () => app.closing());
+		const watching = watchBaseCode(plugins, built, compared, report, () => app.closing(), own.context);
 		app.started(link.renew(), listening, built, watching);
 	} catch (error) {
 		await app.close(context);
@@ -445,14 +468,19 @@ function checkOwner<P extends Principal>(owner: P, server: P, context: Context):
 	}
 }
 
-/** A base the kit builds after the listen: its name in reports, its build. */
-type Base = { readonly name: string; build(): Promise<SurfaceBuilt | WorkersBuilt> };
+/** A base the kit builds after the listen: its name in reports, its entry, its build. */
+type Base = { readonly name: string; readonly entry: string; build(): Promise<SurfaceBuilt | WorkersBuilt> };
+
+/** What a base that did not build records for its entry: a hash no bytes have (changed until a restart). */
+const NOT_BUILT = "not built at the start";
 
 /**
  * Builds every base right after the listen, at once, from the files as they are now (owner decision "A": nothing is
  * kept between starts; the server answers meanwhile, each request needing a base waits for it). A built base's record
  * is added to what `plugins` compares (its first comparisons pushed to `compared`); a failed one is reported
- * (`base_build`) and the server runs on. Settles once every build ended; what ends after the close is dropped.
+ * (`base_build`) and the server runs on, its entry recorded as not built (`base` names it until a restart: fixing it
+ * takes one).
+ * Settles once every build ended; what ends after the close is dropped.
  */
 async function buildBases(
 	bases: readonly Base[],
@@ -462,11 +490,15 @@ async function buildBases(
 	closed: () => boolean,
 ): Promise<void> {
 	await Promise.all(
-		bases.map(async ({ name, build }) => {
+		bases.map(async ({ name, entry, build }) => {
 			const built = await build();
 			if (closed()) return;
-			if (built.kind === "failed") report({ kind: "base_build", base: name, error: built.error });
-			else compared.push(plugins.watchBase(built.inputs));
+			if (built.kind === "built") {
+				compared.push(plugins.watchBase(built.inputs));
+				return;
+			}
+			report({ kind: "base_build", base: name, error: built.error });
+			compared.push(plugins.watchBase(new Map([[resolve(entry), NOT_BUILT]])));
 		}),
 	);
 }
@@ -474,11 +506,11 @@ async function buildBases(
 /**
  * Adds the server's own code to what `plugins` compares, once the bases are built (`built`; the scan's reads would
  * contend with the builds the first requests wait for): the static graph of its entry (the start script;
- * `nodeBaseInputs`; a file changed since the process started is recorded as differing, `editedSinceStart`). Best
- * effort: a failed scan is reported (`server_scan`) and that code not compared. An entry under `node_modules` is
- * installed code (an npm-installed app, a test runner), never compared. Settles once every record's first comparison
- * did (the bases' in `compared` too: `base` knows them all). A close meanwhile ends it at its next step; a scan stalled
- * on a read keeps it pending until the read ends (the close does not wait for it; its result is dropped).
+ * `nodeBaseInputs`, in the base child, killed when `context`, the kit's own, ends at the close; a file changed since
+ * the process started is recorded as differing, `editedSince`). Best effort: a failed scan is reported (`server_scan`)
+ * and that code not compared. An entry under `node_modules` is installed code (an npm-installed app, a test runner),
+ * never compared. Settles once every record's first comparison did (the bases' in `compared` too: `base` knows them
+ * all).
  */
 async function watchBaseCode(
 	plugins: Plugins,
@@ -486,64 +518,40 @@ async function watchBaseCode(
 	compared: Promise<void>[],
 	report: (error: AppError) => void,
 	closed: () => boolean,
+	context: Context,
 ): Promise<void> {
 	await built;
 	if (closed()) return;
 	const entry = process.argv[1];
 	if (entry !== undefined && !entry.split(sep).includes("node_modules")) {
 		const conditions = processConditions(process.execArgv, process.env.NODE_OPTIONS);
-		const scanned = await nodeBaseInputs(entry, conditions).then(
+		const scanned = await nodeBaseInputs(entry, conditions, context).then(
 			(inputs) => inputs,
-			(error: unknown) => report({ kind: "server_scan", error }),
+			(error: unknown) => {
+				if (!closed()) report({ kind: "server_scan", error });
+			},
 		);
 		if (closed()) return;
-		if (scanned !== undefined) compared.push(plugins.watchBase(editedSinceStart(scanned)));
+		if (scanned !== undefined) compared.push(plugins.watchBase(editedSince(scanned, performance.timeOrigin)));
 	}
 	await Promise.all(compared);
 }
 
-/** What the scan records for a file changed since the process started: a hash no bytes have. */
-const EDITED_SINCE_START = "changed since the server started";
-
-/** How far in the future a file's timestamp may be and still count as an edit since the start: clock skew. */
-const FUTURE_SLACK_MS = 5_000;
-
-/**
- * The scan's record `inputs` with every file changed since this process started (its mtime or ctime after
- * `performance.timeOrigin`) recorded as differing: Node may have loaded other bytes than the scan read, so its first
- * comparison marks `base` (until a restart: the bytes Node loaded are unknown). Conservative: an edit Node loaded
- * anyway (made during the module loading, before the file was read) or a change of metadata only (ctime) marks too.
- * Per timestamp: one later than now (plus `FUTURE_SLACK_MS`) is no edit since the start (a file stamped in the future,
- * by a skewed clock or an archive, would mark every start until that time); a file neither of whose timestamps is in
- * range keeps its hash, compared by content alone.
- */
-function editedSinceStart(inputs: BaseInputs): BaseInputs {
-	const started = performance.timeOrigin;
-	const latest = Date.now() + FUTURE_SLACK_MS;
-	return new Map(
-		[...inputs].map(([path, hash]) => {
-			try {
-				const { mtimeMs, ctimeMs } = statSync(path);
-				const edited = [mtimeMs, ctimeMs].some((time) => time > started && time <= latest);
-				return [path, edited ? EDITED_SINCE_START : hash];
-			} catch {
-				// Gone: its first comparison finds it so.
-				return [path, hash];
-			}
-		}),
-	);
-}
-
-/** A client surface of the app and its name (`web`, `tui`). */
-type Surface<P extends Principal> = { readonly name: "web" | "tui"; readonly surface: WebSurface<P> | TuiSurface<P> };
+/** A client surface of the app: its name (`web`, `tui`), its entry, the surface. */
+type Surface<P extends Principal> = {
+	readonly name: "web" | "tui";
+	readonly entry: string;
+	readonly surface: WebSurface<P> | TuiSurface<P>;
+};
 
 /** The app's client surfaces, in order: the web's, the terminal's (their base bundles built after the listen). */
-function surfacesOf<P extends Principal>(host: Host<P>, options: AppOptions<P>, plugins: Plugins): Surface<P>[] {
+function surfacesOf<P extends Principal>(options: AppOptions<P>, plugins: Plugins, context: Context): Surface<P>[] {
 	const surfaces: Surface<P>[] = [];
-	if (options.web !== undefined)
-		surfaces.push({ name: "web", surface: webSurface(host, { ...options.web, plugins }) });
-	if (options.tui !== undefined)
-		surfaces.push({ name: "tui", surface: tuiSurface(host, { ...options.tui, plugins }) });
+	const { web, tui } = options;
+	if (web !== undefined)
+		surfaces.push({ name: "web", entry: web.entry, surface: webSurface({ ...web, plugins }, context) });
+	if (tui !== undefined)
+		surfaces.push({ name: "tui", entry: tui.entry, surface: tuiSurface({ ...tui, plugins }, context) });
 	return surfaces;
 }
 
@@ -574,6 +582,12 @@ async function openServer(
 		await lock.release();
 		throw error;
 	}
+}
+
+/** The built-in root `root` names (`AppOptions.root`): required, absolute, `installed` as the app marks it. */
+function builtInRoot(root: AppOptions<Principal>["root"]): PluginRoot {
+	const { path, installed } = typeof root === "object" ? root : { path: root ?? "plugins", installed: false };
+	return { path: resolve(path), required: true, installed: installed === true };
 }
 
 /** The host packages of kind `name`: the API's shared and per-kind module of every version, and its packages. */
@@ -683,15 +697,17 @@ class RunningApp<P extends Principal> implements App<P> {
 	readonly #surfaces: readonly Surface<P>[];
 	readonly #store: Store;
 	readonly #lock: ProcessLock;
+	/** Ends the kit's own work after the start (the surfaces' builds, the scan of the server's code). */
+	readonly #own: { readonly context: Context; readonly cancel: (reason?: unknown) => void };
 	readonly #options: AppOptions<P>;
 	#link = "";
 	/** The bases' builds after the start (`buildBases`). */
 	#building: Promise<void> = Promise.resolve();
 	/** The recording of the base code after the start (`watchBaseCode`). */
 	#scanning: Promise<void> = Promise.resolve();
+	/** The base code is recorded (`#scanning` settled): an apply waits for nothing more. */
+	#scanned = false;
 	#closing: Promise<void> | undefined;
-	/** The latest `applyChanges`, settled to nothing: the next one starts after it. */
-	#applying: Promise<void> = Promise.resolve();
 
 	constructor(
 		host: Host<P>,
@@ -699,7 +715,11 @@ class RunningApp<P extends Principal> implements App<P> {
 		workers: ReadonlyMap<string, Workers<HostKind>>,
 		plugins: Plugins,
 		surfaces: readonly Surface<P>[],
-		server: { readonly store: Store; readonly lock: ProcessLock },
+		server: {
+			readonly store: Store;
+			readonly lock: ProcessLock;
+			readonly own: { readonly context: Context; readonly cancel: (reason?: unknown) => void };
+		},
 		layout: { readonly dataDir: string; readonly plugins: string; readonly ownerToken: string },
 		options: AppOptions<P>,
 	) {
@@ -710,6 +730,7 @@ class RunningApp<P extends Principal> implements App<P> {
 		this.#surfaces = surfaces;
 		this.#store = server.store;
 		this.#lock = server.lock;
+		this.#own = server.own;
 		this.#options = options;
 		this.dataDir = layout.dataDir;
 		this.ownerTokenFile = layout.ownerToken;
@@ -728,6 +749,9 @@ class RunningApp<P extends Principal> implements App<P> {
 		this.#link = `http://${linkHost(listening.host)}:${listening.port}${OWNER_PATH}#${token}`;
 		this.#building = building;
 		this.#scanning = scanning;
+		void scanning.then(() => {
+			this.#scanned = true;
+		});
 	}
 
 	ownerLink(): string {
@@ -758,27 +782,19 @@ class RunningApp<P extends Principal> implements App<P> {
 		return { base: built?.kind === "built" ? built.base : undefined };
 	}
 
-	applyChanges(context: Context): Promise<RolloutResult> {
-		// One build and rollout at a time: a later build rolled out before an earlier one would leave the older code
-		// deployed (each host applies the last set it is handed).
-		const applied = this.#applying.then(() => this.#applyChanges(context));
-		this.#applying = applied.then(
-			() => {},
-			() => {},
-		);
-		return applied;
-	}
-
-	/** One build of the dirty plugins and its rollout: the server, every worker kind, then the clients. */
-	async #applyChanges(context: Context): Promise<RolloutResult> {
-		const plugins = this.#component;
-		const built = await plugins.build(plugins.state.value.dirty, context);
+	async applyChanges(context: Context): Promise<AppliedChanges> {
+		// The answer covers the base code the start records (its bases' records and the scan): an apply during that
+		// recording waits for it, bounded by the caller and the close; the start itself waits for nothing. Once recorded,
+		// nothing is waited for (no signal joined per apply). `withCancel` gives its context a signal.
+		if (!this.#scanned)
+			await awaitWithContext(this.#scanning, withAbortSignal(this.#own.context.abortSignal!, context));
+		// One build and rollout at a time (`Plugins.apply`): the server, every worker kind, then the clients.
 		const steps = [
-			plugins.step("server", this.host),
+			this.#component.step("server", this.host),
 			...[...this.workers].map(([name, each]) => each.step(name)),
 			...this.#surfaces.map(({ name, surface }) => surface.step(name)),
 		];
-		return plugins.rollout(steps, built, context);
+		return this.#component.apply(steps, context);
 	}
 
 	async exportData(address: Address, path: string, context: Context): Promise<void> {
@@ -959,11 +975,13 @@ class RunningApp<P extends Principal> implements App<P> {
 	}
 
 	/**
-	 * The close, in order: HTTP (it drains requests the host's close would seal), workers, host, store, the plugins'
-	 * watcher, then the data directory's lock. The bases' builds and the recording of the base code are not waited for:
-	 * what they finish after the close is dropped.
+	 * The close, in order: the kit's own work (the context the surfaces were made with and the scan runs in: a surface's
+	 * build or the scan under way ends, its child killed, before HTTP drains the requests waiting for it, which answer
+	 * 503), HTTP (it drains requests the host's close would seal), workers, host, store, the plugins' watcher, then the
+	 * data directory's lock. What the recording of the base code finishes after the close is dropped.
 	 */
 	async #close(context: Context): Promise<void> {
+		this.#own.cancel(new Error("app: closed"));
 		await this.http.close(context);
 		for (const workers of this.workers.values()) await workers.close(context);
 		await this.host.close(context);

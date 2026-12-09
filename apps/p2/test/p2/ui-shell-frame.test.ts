@@ -9,11 +9,11 @@ import type { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT } from "@p2/app/v1";
 import { Models } from "../../plugins/models/contract.ts";
-import { Sessions } from "../../plugins/sessions/contract.ts";
+import { SESSIONS_OWNER, Sessions } from "../../plugins/sessions/contract.ts";
 import { defineFacet } from "../../src/runtime/chord.ts";
 import { RequestResolvers } from "../../src/runtime/server.ts";
 import { Browser, browserTests } from "./browser.ts";
-import { type Fixture, holdIn, poll, startFixture } from "./helpers.ts";
+import { type Fixture, holdWith, poll, startFixture } from "./helpers.ts";
 
 const BRAIN = "/pi/acme/11111111-0000-4000-8000-000000000000";
 
@@ -120,7 +120,7 @@ describe("framed by the Radius shell", { skip: !browserTests }, () => {
 	const inApp = <T>(expression: string) => browser.evaluateInFrame<T>(appOrigin, expression);
 
 	it("mirrors the app's address into the shell's URL, links open the shell, Back moves the app", async () => {
-		const sessions = await holdIn(fixture.browser(), Sessions, {}, "owner");
+		const sessions = await holdWith(fixture.browser(), Sessions, {}, ...SESSIONS_OWNER);
 		const session = await sessions.create({ cwd: fixture.workspace, title: "Framed" }, BACKGROUND_CONTEXT);
 		await browser.open(`${shellOrigin}/`);
 		await browser.wait(`shellLog.some((message) => message.type === "ready")`);
@@ -128,11 +128,11 @@ describe("framed by the Radius shell", { skip: !browserTests }, () => {
 
 		// Links carry the shell's URL once the shell said its base.
 		const row = `document.querySelector('.session-main[href$=${JSON.stringify(`/s/${session.id}`)}]')`;
-		await poll(() => inApp<boolean>(`Boolean(${row})`), 30_000, "the session's row");
+		await poll(() => inApp<boolean>(`Boolean(${row})`), "the session's row");
 		assert.equal(await inApp<string>(`${row}.href`), `${shellOrigin}${BRAIN}/s/${session.id}`);
 
 		// Where the app is before the step: its start page, or the session a plugin shows there (the Familiar's).
-		await poll(async () => (await log()).some((message) => message.type === "location"), 30_000, "a report");
+		await poll(async () => (await log()).some((message) => message.type === "location"), "a report");
 		const start = (await log()).filter((message) => message.type === "location").at(-1)!.path!;
 		const shellUrl = (path: string) => (path === "/" ? BRAIN : `${BRAIN}${path}`);
 		await browser.wait(`location.pathname === ${JSON.stringify(shellUrl(start))}`);
@@ -157,7 +157,7 @@ describe("framed by the Radius shell", { skip: !browserTests }, () => {
 		const shown = () => inApp<string>("document.documentElement.dataset.theme");
 		const switchTitle = () => inApp<string>(`document.querySelector(".theme-toggle")?.getAttribute("title") ?? ""`);
 		const waitInApp = (expression: string) =>
-			poll(() => inApp<boolean>(`Boolean(${expression})`), 30_000, `in the app: ${expression}`);
+			poll(() => inApp<boolean>(`Boolean(${expression})`), `in the app: ${expression}`);
 		const store = (value: string | null) =>
 			value === null
 				? `localStorage.removeItem("pi-theme")`
@@ -172,7 +172,7 @@ describe("framed by the Radius shell", { skip: !browserTests }, () => {
 			await browser.open(`${shellOrigin}/${mode === undefined ? "" : `?theme=${mode}`}`);
 			// The app's `ready`: its frame is there.
 			await browser.wait(`shellLog.some((message) => message.type === "ready")`);
-			await poll(async () => (await switchTitle()) !== "", 30_000, "the app's theme switch");
+			await poll(async () => (await switchTitle()) !== "", "the app's theme switch");
 		};
 		/**
 		 * Stores `value` as the framed app's own `pi-theme` (a stale forced value). Browsers partition a frame's storage by

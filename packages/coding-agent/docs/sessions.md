@@ -24,7 +24,7 @@ Each session records the working directory it was created in and never changes i
 If a session's working directory no longer exists, for example after the project folder was renamed, interactive mode asks how to open it:
 
 - **Continue** runs the session in the current directory. Pi does not store that choice, so it asks again the next time you open the session.
-- **Fork** copies the session into the current directory as a new session with a new ID, like `--fork`. The original stays unchanged. At startup the copy is stored like other new sessions for the current directory; from `/resume` or `/import` it is stored next to the current session, like `/new`.
+- **Fork** copies the session into the current directory as a new session with a new ID, like `--fork`. The original stays unchanged. The copy is stored like other new sessions for the current directory.
 - **Cancel** leaves the current session open, or exits at startup.
 
 Other modes exit with an error.
@@ -64,6 +64,8 @@ See [Compaction Reference](compaction.md) for thresholds, retained boundaries, b
 ## Control session storage
 
 By default, Pi stores sessions under `~/.pi/agent/sessions/`, grouped by working directory. Use `--session-dir`, `PI_CODING_AGENT_SESSION_DIR`, or the `sessionDir` setting to choose another location. The CLI option has highest precedence.
+
+Without one of these, a session opened by path or with another working directory still saves new sessions (`/new`, `/fork`, `/clone`) in the default folder of its working directory, not in the folder the opened file is in.
 
 Use `--no-session` for an ephemeral run. An ephemeral session cannot be resumed after Pi exits.
 

@@ -3,6 +3,7 @@
 
 import { appendFile, mkdir, open, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { flushDir } from "../../src/node/app/sync-directory.ts";
 import type { FileResult, SyncFileInfo, SyncFileReader, SyncFileSystem } from "../../src/sync/index.ts";
 
 /** An error with a `code`: `not_found` for a missing file or directory, as `SyncFileSystem` reports it. */
@@ -44,6 +45,16 @@ export const nodeFiles: SyncFileSystem = {
 		}),
 	writeFile: (path, content) => attempt(() => writeFile(path, content)),
 	appendFile: (path, content) => attempt(() => appendFile(path, content)),
+	flushFile: (path) =>
+		attempt(async () => {
+			const file = await open(path, "r+");
+			try {
+				await file.sync();
+			} finally {
+				await file.close();
+			}
+		}),
+	flushDir: (path) => attempt(() => flushDir(path)),
 	renameFile: (source, destination) => attempt(() => rename(source, destination)),
 	listDir: (path) =>
 		attempt(async () =>

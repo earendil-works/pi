@@ -58,54 +58,63 @@ const EvalResultSchema = union([
 ]);
 export type EvalResult = Static<typeof EvalResultSchema>;
 
+/** What the session's worker is granted on `Artifacts`: its agent's tools. */
+export const ARTIFACTS_WORKER = [
+	"list",
+	"write",
+	"edit",
+	"remove",
+	"readState",
+	"setState",
+	"errors",
+	"logs",
+	"eval",
+	"newErrors",
+	"carried",
+] as const;
+
 /**
  * A session's artifacts (server): everyone who may view the session lists and reads them, people who may send there also
  * remove them, and the session's worker does what its agent's tools do.
  */
 export const Artifacts = remote("p2.artifacts", {
-	version: 1,
+	version: 2,
 	params: { session: param.str() },
 	hostAddress: serverHost,
-	variants: {
-		reader: {
-			state: { artifacts: arr(ArtifactSummarySchema) },
-			methods: { read: method(ReadArgsSchema, ReadSchema) },
-		},
-		editor: {
-			state: { artifacts: arr(ArtifactSummarySchema) },
-			methods: {
-				read: method(ReadArgsSchema, ReadSchema),
-				remove: method(obj({ id: Id })),
-			},
-		},
-		worker: {
-			methods: {
-				list: method(undefined, arr(ArtifactSummarySchema)),
-				read: method(obj({ id: Id, version: opt(int({ minimum: 1 })) }), ReadSchema),
-				/** A new artifact (its ID made from the title when not given) or the next version of one. */
-				write: method(WriteSchema, obj({ id: Id, version: int() })),
-				edit: method(EditArgsSchema, obj({ version: int() })),
-				remove: method(obj({ id: Id })),
-				/** An html page's state as stored (null until something set it). */
-				readState: method(obj({ id: Id }), obj({ state: unsafe<JsonValue>(unknown()) })),
-				setState: method(obj({ id: Id, state: unsafe<JsonValue>(unknown()) })),
-				/** The errors the open pages of an html artifact reported, oldest first. */
-				errors: method(obj({ id: Id }), arr(LogEntrySchema)),
-				/** What the open pages logged after `since` (a `seq`), and the newest `seq`. */
-				logs: method(obj({ id: Id, since: opt(int()) }), obj({ logs: arr(LogEntrySchema), next: int() })),
-				/** Runs `code` in a page of the artifact open on some device; fails when none is open. */
-				eval: method(obj({ id: Id, code: str({ maxLength: 100_000 }) }), EvalResultSchema),
-				/** Errors no message carried yet, with the marks `carried` takes once one did. */
-				newErrors: method(
-					undefined,
-					obj({
-						errors: arr(obj({ id: Id, title: str(), text: str() })),
-						marks: arr(obj({ id: Id, seq: int() })),
-					}),
-				),
-				carried: method(obj({ marks: arr(obj({ id: Id, seq: int() })) })),
-			},
-		},
+	/** People who may view the session: the list. */
+	state: { artifacts: arr(ArtifactSummarySchema) },
+	methods: {
+		read: method(ReadArgsSchema, ReadSchema),
+		/** People who may send there, and the worker. */
+		remove: method(obj({ id: Id })),
+		// The worker's: what its agent's tools do.
+		list: method(undefined, arr(ArtifactSummarySchema)),
+		/** A new artifact (its ID made from the title when not given) or the next version of one. */
+		write: method(WriteSchema, obj({ id: Id, version: int() })),
+		edit: method(EditArgsSchema, obj({ version: int() })),
+		/** An html page's state as stored (null until something set it). */
+		readState: method(obj({ id: Id }), obj({ state: unsafe<JsonValue>(unknown()) })),
+		setState: method(obj({ id: Id, state: unsafe<JsonValue>(unknown()) })),
+		/** The errors the open pages of an html artifact reported, oldest first. */
+		errors: method(obj({ id: Id }), arr(LogEntrySchema)),
+		/** What the open pages logged after `since` (a `seq`), and the newest `seq`. */
+		logs: method(obj({ id: Id, since: opt(int()) }), obj({ logs: arr(LogEntrySchema), next: int() })),
+		/** Runs `code` in a page of the artifact open on some device; fails when none is open. */
+		eval: method(obj({ id: Id, code: str({ maxLength: 100_000 }) }), EvalResultSchema),
+		/** Errors no message carried yet, with the marks `carried` takes once one did. */
+		newErrors: method(
+			undefined,
+			obj({
+				errors: arr(obj({ id: Id, title: str(), text: str() })),
+				marks: arr(obj({ id: Id, seq: int() })),
+			}),
+		),
+		carried: method(obj({ marks: arr(obj({ id: Id, seq: int() })) })),
+	},
+	ticks: {
+		viewer: { gives: ["artifacts"] },
+		editor: { gives: ["viewer", "remove"] },
+		worker: { gives: ARTIFACTS_WORKER },
 	},
 });
 
@@ -115,36 +124,21 @@ export const Artifacts = remote("p2.artifacts", {
  * save the state.
  */
 export const ArtifactPage = remote("p2.artifact-page", {
-	version: 1,
+	version: 2,
 	params: { session: param.str(), id: param.str() },
 	hostAddress: serverHost,
-	variants: {
-		viewer: {
-			state: { summary: nullable(ArtifactSummarySchema), value: unsafe<JsonValue>(unknown()) },
-			events: { request: obj({ request: str(), code: str() }) },
-			methods: {
-				report: method(
-					obj({
-						errors: arr(str({ maxLength: 4000 }), { maxItems: 100 }),
-						logs: arr(obj({ level: str({ maxLength: 16 }), text: str({ maxLength: 4000 }) }), { maxItems: 500 }),
-					}),
-				),
-				answer: method(obj({ request: str(), result: EvalResultSchema })),
-			},
-		},
-		editor: {
-			state: { summary: nullable(ArtifactSummarySchema), value: unsafe<JsonValue>(unknown()) },
-			events: { request: obj({ request: str(), code: str() }) },
-			methods: {
-				report: method(
-					obj({
-						errors: arr(str({ maxLength: 4000 }), { maxItems: 100 }),
-						logs: arr(obj({ level: str({ maxLength: 16 }), text: str({ maxLength: 4000 }) }), { maxItems: 500 }),
-					}),
-				),
-				answer: method(obj({ request: str(), result: EvalResultSchema })),
-				setState: method(obj({ state: unsafe<JsonValue>(unknown()) })),
-			},
-		},
+	state: { summary: nullable(ArtifactSummarySchema), value: unsafe<JsonValue>(unknown()) },
+	events: { request: obj({ request: str(), code: str() }) },
+	methods: {
+		report: method(
+			obj({
+				errors: arr(str({ maxLength: 4000 }), { maxItems: 100 }),
+				logs: arr(obj({ level: str({ maxLength: 16 }), text: str({ maxLength: 4000 }) }), { maxItems: 500 }),
+			}),
+		),
+		answer: method(obj({ request: str(), result: EvalResultSchema })),
+		/** People who may send in the session. */
+		setState: method(obj({ state: unsafe<JsonValue>(unknown()) })),
 	},
+	ticks: { editor: { gives: ["setState"] } },
 });

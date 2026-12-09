@@ -19,7 +19,6 @@ import {
 	addressParts,
 	type Cell,
 	documentRow,
-	encodeIndexedString,
 	encodeJson,
 	isCurrentOnly,
 	parseJson,
@@ -374,7 +373,7 @@ export class PendingWrites {
 				this.#tasks.set(write.value.id, [
 					write.value.id,
 					write.value.conversationId,
-					encodeIndexedString(write.value.kind),
+					write.value.kind,
 					write.value.state.status,
 					write.value.abortRequested ? 1 : 0,
 					write.value.background ? 1 : 0,
@@ -385,7 +384,7 @@ export class PendingWrites {
 				this.#submissions.set(write.value.id, [
 					write.value.id,
 					write.value.conversationId,
-					write.value.requestId === undefined ? null : encodeIndexedString(write.value.requestId),
+					write.value.requestId ?? null,
 					write.value.status,
 					encodeJson(write.value),
 				]);

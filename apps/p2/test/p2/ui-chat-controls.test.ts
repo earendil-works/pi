@@ -5,22 +5,23 @@ import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT } from "@p2/app/v1";
-import { Chat } from "../../plugins/chat/contract.ts";
-import { Sessions } from "../../plugins/sessions/contract.ts";
+import { CHAT_PARTICIPANT, Chat } from "../../plugins/chat/contract.ts";
+import { SESSIONS_OWNER, Sessions } from "../../plugins/sessions/contract.ts";
 import { Browser, browserTests, COMPOSER, setComposer } from "./browser.ts";
-import { type Fixture, holdIn, poll, startFixture, until } from "./helpers.ts";
+import { type Fixture, holdWith, poll, startFixture, until } from "./helpers.ts";
 
 const input = (selector: string, value: string) =>
 	`(()=>{const e=document.querySelector(${JSON.stringify(selector)});Object.getOwnPropertyDescriptor(e.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('input',{bubbles:true}));})()`;
 /** The draft as the composer keeps it for the tab. */
-const DRAFT = `JSON.parse(sessionStorage.getItem('p2-draft') ?? '{"text":""}').text`;
+// The tab's saved drafts by conversation; these tests type on one screen.
+const DRAFT = `(Object.values(JSON.parse(sessionStorage.getItem('p2-drafts') ?? '{}'))[0] ?? '')`;
 describe("chat control parity", { skip: !browserTests }, () => {
 	let fixture: Fixture, browser: Browser, id: string;
 	before(async () => {
 		fixture = await startFixture({ web: true });
 		id = (
 			await (
-				await holdIn(fixture.browser(), Sessions, {}, "owner")
+				await holdWith(fixture.browser(), Sessions, {}, ...SESSIONS_OWNER)
 			).create({ cwd: fixture.workspace, title: "Control parity" }, BACKGROUND_CONTEXT)
 		).id;
 		browser = await Browser.start();
@@ -117,31 +118,38 @@ describe("chat control parity", { skip: !browserTests }, () => {
 				await browser.click('.topbar button[aria-label="Session options"]');
 				await browser.click("[role=dialog] .row-button:nth-child(2)");
 			} else await browser.click(".title-cwd");
-			await browser.wait(`document.querySelector('.directory-use:not(:disabled)')`);
+			await browser.wait(`document.querySelector('.location-use:not(:disabled)')`);
 			assert(
 				await browser.evaluate<boolean>(
-					`document.querySelector('[role=dialog]').getAttribute('aria-label')==='Working directory'`,
+					`document.querySelector('[role=dialog]').getAttribute('aria-label')==='Location'`,
 				),
 			);
+			// The path line turns into a text field: Enter browses there.
+			await browser.click('button[aria-label="Type a path"]');
+			await browser.wait(`document.activeElement?.matches('input[aria-label=Directory]')`);
 			await browser.evaluate(input("input[aria-label=Directory]", directory));
 			await browser.evaluate(`document.querySelector('input[aria-label=Directory]').form.requestSubmit()`);
 			await browser.wait(
-				`document.querySelector('.directory-use:not(:disabled)')?.textContent.trim()===${JSON.stringify(`Use ${directory}`)}`,
+				`document.querySelector('.location-use:not(:disabled)')?.textContent.trim()===${JSON.stringify(`Use ${directory}`)}`,
 			);
-			await browser.click(".directory-use");
+			await browser.click(".location-use");
 			await browser.wait(`document.querySelector('.title-cwd')?.textContent===${JSON.stringify(directory)}`);
 			await browser.wait(
 				`document.querySelector('.messages .assistant')?.textContent.includes('Echo: hello controls')`,
 			);
 		}
-		const session = await holdIn(fixture.browser(), Sessions, {}, "owner");
+		const session = await holdWith(fixture.browser(), Sessions, {}, ...SESSIONS_OWNER);
 		await until(session.sessions, (list) => list?.find((row) => row.id === id)?.cwd === fixture.workspace);
-		const chat = await holdIn(fixture.browser(), Chat, { session: id, conversation: 1 }, "participant");
+		const chat = await holdWith(fixture.browser(), Chat, { session: id, conversation: 1 }, ...CHAT_PARTICIPANT);
 		await chat.send({ text: "slow controls", requestId: "slow-controls" }, BACKGROUND_CONTEXT);
 		await browser.wait(`document.querySelector('button[aria-label=Stop]')`);
 		await browser.click(".title-cwd");
-		await browser.wait(`document.querySelector('.directory-use:not(:disabled)')`);
-		await browser.click(".directory-use");
+		await browser.wait(`document.querySelector('.location-use:not(:disabled)')`);
+		await browser.click('button[aria-label="Type a path"]');
+		await browser.evaluate(input("input[aria-label=Directory]", join(fixture.workspace, "moved")));
+		await browser.evaluate(`document.querySelector('input[aria-label=Directory]').form.requestSubmit()`);
+		await browser.wait(`document.querySelector('.location-use:not(:disabled)')?.textContent.endsWith('/moved')`);
+		await browser.click(".location-use");
 		await browser.wait(
 			`document.querySelector('.toast')?.textContent.includes('Stop the current run before changing directory')`,
 		);
@@ -150,7 +158,7 @@ describe("chat control parity", { skip: !browserTests }, () => {
 	it("places pasted images as pills like picked files and leaves text pastes to the editor", async () => {
 		const pasted = (
 			await (
-				await holdIn(fixture.browser(), Sessions, {}, "owner")
+				await holdWith(fixture.browser(), Sessions, {}, ...SESSIONS_OWNER)
 			).create({ cwd: fixture.workspace, title: "Paste" }, BACKGROUND_CONTEXT)
 		).id;
 		await browser.metrics(1280, 900);

@@ -3,6 +3,7 @@
 
 import type { JsonSchema } from "@earendil-works/pi-schema";
 import { isJsonValue, type JsonValue } from "../json.ts";
+import { Followed } from "./schema.ts";
 
 /**
  * A Chord-owned copy of an app schema, its normal form, and whether it has a `bytes()` leaf (values crossing a link
@@ -55,6 +56,9 @@ const BYTES_KEYWORDS = new Set(["type", "minLength", "maxLength"]);
 
 function walk(source: unknown, path: string, objects: Objects, ancestors: Set<object>): Snapshot {
 	if (typeof source === "boolean") return { schema: source, normal: source, bytes: false };
+	if (source instanceof Followed) {
+		throw new Error(`${path}: listOf and whileFollowed mark a state member, not a schema elsewhere`);
+	}
 	if (!isPlainObject(source)) throw new Error(`${path}: expected a schema`);
 	if (ancestors.has(source)) throw new Error(`${path}: cyclic schema; use $defs and $ref for recursion`);
 	const isBytes = source.type === "bytes";

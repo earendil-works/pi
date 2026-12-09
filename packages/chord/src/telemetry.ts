@@ -257,7 +257,14 @@ export const CHORD_TELEMETRY_SCHEMA = defineTelemetrySchema({
 				kind: { type: "string", required: true, description: "The host kind." },
 				address: { type: "string", required: true, description: "The address key.", cardinality: "high" },
 			},
-			endAttributes: { outcome: outcome(["linked", "failed"]) },
+			endAttributes: {
+				outcome: outcome(["linked", "failed", "refused"]),
+				error: {
+					type: "string",
+					description:
+						"A rejection its route refused (it ran under a suspension, still in force or lifted since): its message, at most 500 characters.",
+				},
+			},
 			status: { default: "ok", errorWhen: ERRORS },
 		},
 		"chord.revoke": {
@@ -348,6 +355,26 @@ export const CHORD_TELEMETRY_SCHEMA = defineTelemetrySchema({
 			description: "Rows live query runs returned (output, not what the backend scanned).",
 			attributes: {},
 		},
+		"chord.cache.loaded": {
+			kind: "counter",
+			description: "Rows cached tables loaded at their activation.",
+			attributes: {},
+		},
+		"chord.cache.read_back": {
+			kind: "counter",
+			description: "Changed keys of cached tables a commit step read back.",
+			attributes: {},
+		},
+		"chord.cache.splices": {
+			kind: "counter",
+			description: "Splices of ordered index arrays adoptions made.",
+			attributes: {},
+		},
+		"chord.cache.bytes_moved": {
+			kind: "counter",
+			description: "Bytes the splices of ordered index arrays moved (8 per slot).",
+			attributes: {},
+		},
 		"chord.cycle.visits": { kind: "counter", description: "Objects a cycle check visited.", attributes: {} },
 		"chord.derive.computes": { kind: "counter", description: "Derive computations.", attributes: {} },
 		"chord.derive.diffs": { kind: "counter", description: "Derive diffs.", attributes: {} },
@@ -388,6 +415,17 @@ export const CHORD_TELEMETRY_SCHEMA = defineTelemetrySchema({
 			attributes: {},
 		},
 		"chord.links.open": { kind: "upDownCounter", description: "Open links of this host.", attributes: {} },
+		"chord.links.closed": {
+			kind: "counter",
+			description: "Links of this host that closed.",
+			attributes: {
+				reason: {
+					type: "string",
+					required: true,
+					description: "`local` (this host), `heartbeat`, `protocol` or `peer` (the other end or the transport).",
+				},
+			},
+		},
 		"chord.park.duration": {
 			kind: "histogram",
 			unit: "ms",
@@ -398,6 +436,44 @@ export const CHORD_TELEMETRY_SCHEMA = defineTelemetrySchema({
 			kind: "histogram",
 			unit: "ms",
 			description: "How long a link origin's state waited for a slot of its window.",
+			attributes: {},
+		},
+		"chord.follow.attaches": {
+			kind: "counter",
+			description:
+				"Attachments a follow over a changing source made (`self.follow(over, attach)`): for a new value of its source (`value`, the first one too), or a retry after a failure (`retry`).",
+			attributes: {
+				reason: {
+					type: "string",
+					required: true,
+					values: ["value", "retry"],
+					description: "Why it attached.",
+				},
+			},
+		},
+		"chord.ordered.attaches": {
+			kind: "counter",
+			description:
+				"Attachments an ordered source made (`self.ordered`, ERNDL-1317): for its first window (`demand`), again after a failure (`retry`), or for a new input (`input`, `self.ordered(over, attach)`, ERNDL-1399).",
+			attributes: {
+				reason: {
+					type: "string",
+					required: true,
+					values: ["demand", "retry", "input"],
+					description: "Why it attached.",
+				},
+			},
+		},
+		"chord.ordered.projected": {
+			kind: "counter",
+			description:
+				"Values lists over ordered sources projected to rows (`self.ordered(attach, { project })`, ERNDL-1381): the values entering a window, and those compared with a window's end (the first past it, a search's probes).",
+			attributes: {},
+		},
+		"chord.ordered.rows_copied": {
+			kind: "counter",
+			description:
+				"Rows lists over ordered sources copied into new row arrays (D70's one flat copy per changed list): what a change of a window, a `more` or a first value made.",
 			attributes: {},
 		},
 		"chord.events.emitted": {
@@ -529,10 +605,15 @@ export function hostAttribute(address: Address | undefined): string {
 /** The longest message a span's error or event carries (decision "Errors in telemetry"). */
 export const MAX_MESSAGE = 500;
 
-/** Marks `span` failed with `category` and `error`'s message (at most `MAX_MESSAGE` characters). */
+/** Marks `span` failed with `category` and `error`'s message (`spanMessage`). */
 export function spanFailed(span: TelemetrySpan, category: string, error: unknown): void {
+	span.setStatus({ status: "error", error: { name: category, message: spanMessage(error) } });
+}
+
+/** `error`'s message as a span keeps it: at most `MAX_MESSAGE` characters. */
+export function spanMessage(error: unknown): string {
 	const message = error instanceof Error ? error.message : String(error);
-	span.setStatus({ status: "error", error: { name: category, message: message.slice(0, MAX_MESSAGE) } });
+	return message.slice(0, MAX_MESSAGE);
 }
 
 /**

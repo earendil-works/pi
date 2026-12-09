@@ -1,0 +1,771 @@
+// The composer on a page (ERNDL-1267 test 14; `composer.tsx` and `session-composer.tsx`, the composer ported from p3's
+// transcript plugin): Enter sends and Shift+Enter adds a line, an input method's Enter never sends (on a phone Enter
+// adds a line and only Send sends); a refused send comes back with its reason above the field and its text in it; the
+// draft is kept across a page load; a long paste goes in as a chip and is sent as its text; `@` suggests the
+// workspace's people and inserts a mention; an answer's Quote quotes it into the composer; Stop takes Send's place only
+// for a holder with Stop, only while the field is empty, and Escape stops a run; the model picker in the footer sets
+// the main conversation's model for a holder of Configure, a refused pick says why beside it, and a narrow composer
+// leaves the model's provider out and cuts the model's name before the level, and no model to answer (none offered, or
+// the choice no longer offered) is said above the field; no composer for a reader without Send (Kim, a guest: Read
+// only); Leo, given Send alone, writes and reads.
+
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
+import {
+	AgentConversation,
+	type AgentThingId,
+	BACKGROUND_CONTEXT as context,
+	MAIN_CONVERSATION,
+	type ModelChoice,
+	ModelProviderV1,
+	type P4Principal,
+	type Reference,
+	type SessionId,
+	SessionWorkspace,
+	type Source,
+	sessionOf,
+	until,
+	withTicks,
+} from "@earendil-works/p4/v1";
+import { SessionAccess } from "@earendil-works/p4/v1/server";
+import {
+	BROWSER_SKIP,
+	DESKTOP,
+	ids,
+	PHONE,
+	TEST_MODEL_PROVIDER,
+	testModelProvider,
+	type Viewport,
+} from "@earendil-works/p4/v1/testing";
+import type { ConversationView } from "@earendil-works/p4/v1/worker";
+import { ProbeProvider, TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
+import { AgentStore } from "../../sessions/store.ts";
+import { gatedFrames, gateFrames, type PageWorld, pageWorld, releaseFrames } from "../../things/test/page-world.ts";
+import { frames } from "./page-tools.ts";
+
+const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
+
+/** A person, as the test model provider is made by one. */
+type Person = Extract<P4Principal, { kind: "person" }>;
+
+/** Who makes the sessions: the test. */
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
+
+const LOOKS: readonly { readonly name: string; readonly viewport: Viewport; readonly scheme: "light" | "dark" }[] = [
+	{ name: "phone", viewport: PHONE, scheme: "light" },
+	{ name: "desktop", viewport: DESKTOP, scheme: "dark" },
+];
+
+/** A world as `role`, a session in Team and its agent thing; the probe's page open on it. */
+async function composerWorld(look: (typeof LOOKS)[number], role: "participant" | "guest", name: string) {
+	const world = await pageWorld({
+		plugins: [PROBE, TEST_MODEL_PROVIDER],
+		viewport: look.viewport,
+		colorScheme: look.scheme,
+		as: role,
+		name,
+	});
+	await world.recordFrames();
+	const session = sessionOf(
+		await world.store((store, ctx) =>
+			store.makeWorkspace(
+				{ kind: SessionWorkspace.name, workspace: world.team, name: "Deploy fix", input: {}, by: BY },
+				ctx,
+			),
+		),
+	);
+	const agent = await world.page.server.host.root(
+		async (ctx) => (await ctx.get(SessionAccess, { session, callerKey: world.callerKey })).answer.value!.agentThing,
+		context,
+	);
+	// An Editor row on the agent thing: Configure (a Participant sends and stops).
+	const configure = () => world.role(world.party, "editor", { workspace: session, thing: agent });
+	const writer = <T>(fn: (probe: Reference<typeof TranscriptProbe>) => Promise<T>) =>
+		world.page.server.host.root(async (ctx) => fn(await ctx.get(TranscriptProbe, { session })), context);
+	const at = `/probe?session=${session}`;
+	return {
+		world,
+		session,
+		agent,
+		configure,
+		writer,
+		// The draft is kept on the device (localStorage, beside the page's sign-in): each case starts from an empty one.
+		show: async (query = "") => {
+			await world.page.open(`${at}${query}`);
+			await world.page.browser.evaluate(
+				`for (const key of Object.keys(localStorage)) if (key.startsWith("pi.transcript.composer:")) localStorage.removeItem(key)`,
+			);
+			await world.page.open(`${at}${query}`);
+		},
+		reload: () => world.page.open(at),
+	};
+}
+
+/** Closes `world` once its page and server reported no error. */
+async function closing(world: PageWorld | undefined): Promise<void> {
+	if (world === undefined) return;
+	try {
+		assert.deepEqual(world.page.browser.errors, []);
+		assert.deepEqual(world.page.server.errors, []);
+	} finally {
+		await world.close();
+	}
+}
+
+/** Presses Enter with Shift. */
+async function shiftEnter(world: PageWorld): Promise<void> {
+	// A key event with its text, as a keyboard sends it: without `text` nothing is typed (Opus, round 2).
+	for (const [type, text] of [
+		["keyDown", "\r"],
+		["keyUp", undefined],
+	] as const) {
+		await world.page.browser.call("Input.dispatchKeyEvent", {
+			type,
+			key: "Enter",
+			code: "Enter",
+			windowsVirtualKeyCode: 13,
+			modifiers: 8,
+			...(text === undefined ? {} : { text }),
+		});
+	}
+}
+
+/** Whether session `session`'s main conversation has a run going on (`pi.live.run`), read as the server. */
+function runGoesOn(world: PageWorld, session: SessionId): Promise<boolean> {
+	return world.page.server.host.root(async (ctx) => {
+		const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: MAIN_CONVERSATION }), "read")!;
+		const view = (await until(feed.view, (value) => value !== null, ctx)) as ConversationView;
+		return (view.docs["pi.live"] as { run?: unknown } | undefined)?.run !== undefined;
+	}, context);
+}
+
+/** The main conversation's own model on agent thing `agent`, as the agent thing's store has it. */
+async function mainModel(world: PageWorld, agentThing: AgentThingId): Promise<unknown> {
+	return world.page.server.host.root(async (ctx) => {
+		const store = await ctx.get(AgentStore, {});
+		const { items } = await store.settings.ofAgentThing.page({ agentThing }, 100, ctx);
+		return items.find((row) => row.conversation === MAIN_CONVERSATION)?.model;
+	}, context);
+}
+
+/** Waits until agent thing `agent`'s main conversation's own model is `expected` (looked at once a frame, 600 times). */
+async function modelBecomes(world: PageWorld, agent: AgentThingId, expected: unknown): Promise<void> {
+	for (let tries = 0; tries < 600; tries++) {
+		if (isDeepStrictEqual(await mainModel(world, agent), expected)) return;
+		await frames(world.page.browser, 1);
+	}
+	assert.deepEqual(await mainModel(world, agent), expected, "the main conversation's model");
+}
+
+/** Presses Backspace in the focused element. */
+async function backspace(world: PageWorld): Promise<void> {
+	for (const type of ["rawKeyDown", "keyUp"] as const) {
+		await world.page.browser.call("Input.dispatchKeyEvent", {
+			type,
+			key: "Backspace",
+			code: "Backspace",
+			windowsVirtualKeyCode: 8,
+		});
+	}
+}
+
+/** The composer's text. */
+const field = (world: PageWorld) => world.page.browser.text("[data-message]");
+
+describe("the composer", { skip: BROWSER_SKIP }, () => {
+	for (const look of LOOKS) {
+		describe(`${look.name}, ${look.scheme}`, () => {
+			let w: Awaited<ReturnType<typeof composerWorld>>;
+			before(async () => {
+				w = await composerWorld(look, "participant", "Anna");
+			});
+			after(() => closing(w?.world));
+
+			it("Enter sends and empties the field; Shift+Enter adds a line; an input method's Enter never sends", async () => {
+				await w.show();
+				await w.world.shows("[data-composer] [data-message]");
+				await w.world.page.browser.type("[data-message]", "hello agent");
+				await w.world.page.browser.enter();
+				if (look.viewport.phone) {
+					// A touch screen: Enter adds a line; only Send sends.
+					await frames(w.world.page.browser, 4);
+					assert.ok(
+						(
+							await w.world.page.browser.evaluate<string>(`document.querySelector("[data-message]").innerText`)
+						).includes("\n"),
+						"Enter added a line on a phone",
+					);
+					assert.equal(await w.world.gone("[data-transcript-user]"), true, "Enter sent nothing on a phone");
+					await w.world.page.browser.click("[data-composer-send]");
+				}
+				await w.world.page.browser.wait(
+					`document.querySelector("[data-transcript-user]")?.textContent.includes("hello agent")`,
+				);
+				assert.equal((await field(w.world)).trim(), "");
+				// A sent message lives only in the page: a page load never brings it back as a draft.
+				await w.reload();
+				await w.world.shows("[data-composer] [data-message]");
+				assert.equal((await field(w.world)).trim(), "", "a sent message came back after a page load");
+				await w.world.page.browser.type("[data-message]", "first line");
+				await shiftEnter(w.world);
+				await w.world.page.browser.call("Input.insertText", { text: "second line" });
+				assert.match(
+					await w.world.page.browser.evaluate<string>(`document.querySelector("[data-message]").innerText`),
+					/first line\nsecond line/,
+				);
+				await w.world.page.browser.call("Input.imeSetComposition", {
+					text: "かな",
+					selectionStart: 2,
+					selectionEnd: 2,
+				});
+				await w.world.page.browser.enter();
+				await w.world.page.browser.call("Input.insertText", { text: "" });
+				assert.match(await field(w.world), /second line/, "still in the field");
+				assert.equal(await w.world.gone(`[data-transcript-user]:nth-of-type(2)`), true);
+			});
+
+			it("a refused send comes back with its reason above the field and its text in it", async () => {
+				await w.show();
+				await w.world.shows("[data-composer] [data-message]");
+				await w.world.page.browser.click("[data-message]");
+				// Longer than a message may be (1,000,000 characters): the feed's schema refuses it.
+				await w.world.page.browser.call("Input.insertText", { text: "x".repeat(1_000_001) });
+				await w.world.page.browser.click("[data-composer-send]");
+				await w.world.shows('[data-composer] [data-notice="negative"]');
+				assert.ok((await field(w.world)).length >= 1_000_001, "the text came back");
+			});
+
+			it("keeps the draft across a page load", async () => {
+				await w.show();
+				await w.world.shows("[data-composer] [data-message]");
+				await w.world.page.browser.type("[data-message]", "half a thought");
+				await w.reload();
+				await w.world.page.browser.wait(
+					`document.querySelector("[data-message]")?.textContent.includes("half a thought")`,
+				);
+			});
+
+			it("a long paste goes in as a chip and is sent as its text", async () => {
+				await w.show();
+				await w.world.shows("[data-composer] [data-message]");
+				await w.world.page.browser.click("[data-message]");
+				const pasted = Array.from({ length: 12 }, (_, i) => `pasted line ${i}`).join("\n");
+				await w.world.page.browser.evaluate(`(() => {
+					const data = new DataTransfer();
+					data.setData("text/plain", ${JSON.stringify(pasted)});
+					document.querySelector("[data-message]").dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+				})()`);
+				await w.world.shows('[data-message] [data-chip-kind="paste"]');
+				await w.world.page.browser.click("[data-composer-send]");
+				await w.world.page.browser.wait(`document.body.textContent.includes("pasted line 11")`);
+			});
+
+			it("@ suggests the workspace's people and inserts a mention, sent as @name", async () => {
+				await w.show();
+				await w.world.shows("[data-composer] [data-message]");
+				await w.world.page.browser.type("[data-message]", "ask @An");
+				await w.world.shows('[data-suggestions] [data-suggestion="Anna"]');
+				// The list lays out over a frame or two (its popup positioned): pick once it rests.
+				await frames(w.world.page.browser, 3);
+				await w.world.page.browser.click('[data-suggestion="Anna"]');
+				await w.world.shows('[data-message] [data-chip-kind="mention"]');
+				await w.world.page.browser.click("[data-composer-send]");
+				await w.world.page.browser.wait(`document.body.textContent.includes("ask @Anna")`);
+			});
+
+			it("an answer's Quote quotes it into the composer: a short one in the text, a long one as a chip", async () => {
+				await w.writer((probe) => probe.stream({ text: "Short answer.", deltas: 1 }, context));
+				await w.show();
+				await w.world.shows("[data-transcript-quote]");
+				// The composer comes once the reader (`Me`) and its feed's Send are known, which on a fresh page can be
+				// after the rows: a Quote pressed before it has no handle to quote into (b-coding saw it under load).
+				await w.world.shows("[data-composer] [data-message]");
+				await w.world.page.browser.click("[data-transcript-quote]");
+				await w.world.page.browser.wait(
+					`document.querySelector("[data-message]")?.textContent.includes("> Short answer.")`,
+				);
+				const long = Array.from({ length: 8 }, (_, i) => `Line ${i} of a long answer.`).join("\n\n");
+				await w.writer((probe) => probe.stream({ text: long, deltas: 1 }, context));
+				await w.world.page.browser.wait(`document.querySelectorAll("[data-transcript-quote]").length === 2`);
+				await w.world.page.browser.evaluate(
+					`[...document.querySelectorAll("[data-transcript-quote]")].at(-1).click()`,
+				);
+				await w.world.shows('[data-message] [data-chip-kind="quote"]');
+			});
+
+			it("Stop while the agent works and the field is empty; Escape stops", async () => {
+				await w.show();
+				await w.world.shows("[data-composer] [data-message]");
+				await w.writer((probe) => probe.busy({ on: true }, context));
+				// Working, the field empty: Stop in Send's place.
+				await w.world.shows("[data-composer-stop]");
+				assert.equal(await w.world.gone("[data-composer-send]"), true);
+				await w.world.page.browser.type("[data-message]", "a steer");
+				await w.world.shows("[data-composer-send]");
+				assert.equal(await w.world.gone("[data-composer-stop]"), true, "Send while something is written");
+				await w.writer((probe) => probe.busy({ on: false }, context));
+			});
+
+			it("Escape stops a run (the probe's model answers only once its run is aborted)", async () => {
+				const provider = await w.world.store((store, ctx) =>
+					store.make(
+						{ kind: ProbeProvider.name, name: "Probe models", workspace: w.world.team, input: {}, by: BY },
+						ctx,
+					),
+				);
+				const running = sessionOf(
+					await w.world.store((store, ctx) =>
+						store.makeWorkspace(
+							{
+								kind: SessionWorkspace.name,
+								workspace: w.world.team,
+								name: "Running",
+								input: { model: null, location: null },
+								by: BY,
+							},
+							ctx,
+						),
+					),
+				);
+				const agentThing = await w.world.page.server.host.root(
+					async (ctx) =>
+						(await ctx.get(SessionAccess, { session: running, callerKey: w.world.callerKey })).answer.value!
+							.agentThing,
+					context,
+				);
+				// The probe's provider is no model provider the providers plugin lists (its part gives it to the harness):
+				// its model is chosen in the agent thing's store, past the check of offered models (as the sessions
+				// plugin's walk).
+				await w.world.page.server.host.root(
+					async (ctx) =>
+						(await ctx.get(AgentStore, {})).setModel(
+							{
+								agentThing,
+								model: {
+									provider: ids.thing(provider, ModelProviderV1),
+									model: ids.model("m1"),
+									thinking: "off",
+								},
+							},
+							ctx,
+						),
+					context,
+				);
+				await w.world.page.open(`/probe?session=${running}`);
+				await w.world.page.browser.type("[data-message]", "run until stopped");
+				await w.world.page.browser.click("[data-composer-send]");
+				await w.world.shows("[data-composer-stop]");
+				// Ramiz's 0aadb2233 (p3): messages sent while the agent works are queued, faded, with no time; the last of
+				// a run queued the same way carries the run's note.
+				for (const text of ["queued one", "queued two"]) {
+					await w.world.page.browser.type("[data-message]", text);
+					await w.world.page.browser.click("[data-composer-send]");
+					await w.world.page.browser.wait(`document.body.textContent.includes(${JSON.stringify(text)})`);
+				}
+				const queued = await w.world.page.browser.evaluate<{ text: string; time: boolean }[]>(
+					`[...document.querySelectorAll("[data-transcript-user]")].filter((row) => row.textContent.includes("queued")).map((row) => ({
+						text: row.textContent, time: row.querySelector("time") !== null }))`,
+				);
+				assert.equal(queued.length, 2);
+				assert.ok(
+					queued.every((row) => !row.time),
+					"no time on a queued message",
+				);
+				assert.doesNotMatch(queued[0]!.text, /Queued \(/, "the run's note only on its last");
+				assert.match(queued[1]!.text, /Queued \((steer|follow-up)\)/);
+				// Astra, round 2 (must 4): Escape cancelling an input method's composition stopped the run.
+				await w.world.page.browser.click("[data-message]");
+				await w.world.page.browser.call("Input.imeSetComposition", {
+					text: "かな",
+					selectionStart: 2,
+					selectionEnd: 2,
+				});
+				await w.world.page.browser.escape();
+				await frames(w.world.page.browser, 8);
+				assert.equal(await runGoesOn(w.world, running), true, "an input method's Escape stops nothing");
+				await w.world.page.browser.call("Input.insertText", { text: "" });
+				for (let i = 0; i < 2; i++) await backspace(w.world);
+				// Astra, round 1 (must 4, and its recheck): Escape with a draft written stopped the run, also a draft of
+				// one space (the button shows Send then); Stop's rule is the field Elanor calls empty.
+				for (const draft of ["a draft", " "]) {
+					await w.world.page.browser.type("[data-message]", draft);
+					await w.world.shows("[data-composer-send]");
+					await w.world.page.browser.escape();
+					await frames(w.world.page.browser, 4);
+					assert.equal(
+						await runGoesOn(w.world, running),
+						true,
+						`a written draft (${JSON.stringify(draft)}): Escape stops nothing`,
+					);
+					for (let i = 0; i < draft.length; i++) await backspace(w.world);
+				}
+				await w.world.shows("[data-composer-stop]");
+				await w.world.page.browser.escape();
+				await w.world.page.browser.wait(`document.querySelector("[data-composer-stop]") === null`);
+				await w.world.shows("[data-composer-send]");
+				assert.equal(await runGoesOn(w.world, running), false);
+			});
+
+			it("the picker sets the main conversation's model for a holder of Configure; a refused pick says why", async () => {
+				const provider = await testModelProvider(
+					w.world.page.server,
+					{ workspace: w.world.team, by: w.world.page.as as Person },
+					context,
+				);
+				await w.show();
+				// Without Configure the picker shows the choice as plain text.
+				await w.world.shows('[data-composer-footer] [data-providers-picker="read"]');
+				await w.configure();
+				await w.world.page.browser.wait(
+					`document.querySelector("[data-composer-footer] [data-providers-model-trigger]") !== null`,
+				);
+				await w.world.page.browser.click("[data-composer-footer] [data-providers-model-trigger]");
+				await w.world.page.browser.click('[data-providers-models] [data-providers-model="faux-1"]');
+				await w.world.page.browser.wait(
+					`document.querySelector("[data-composer-footer] [data-providers-model-trigger]")?.textContent.includes("faux-1")`,
+				);
+				await modelBecomes(w.world, w.agent, { provider, model: ids.model("faux-1"), thinking: "medium" });
+				// Held on the wire until the provider is gone: the server refuses a model no longer offered; the pick
+				// showed at once, and the previous choice comes back with a notice above the field.
+				await gateFrames(w.world.page, '"faux-thinking"');
+				await w.world.page.browser.click("[data-composer-footer] [data-providers-model-trigger]");
+				await w.world.page.browser.click('[data-providers-models] [data-providers-model="faux-thinking"]');
+				await w.world.page.browser.wait(
+					`document.querySelector("[data-composer-footer] [data-providers-model-trigger]")?.textContent.includes("faux-thinking")`,
+				);
+				await gatedFrames(w.world.page);
+				await w.world.store((store, ctx) => store.remove({ workspace: w.world.team, thing: provider }, ctx));
+				await releaseFrames(w.world.page);
+				await w.world.shows('[data-composer] [data-notice="negative"]');
+				assert.match(await w.world.page.browser.text('[data-composer] [data-notice="negative"]'), /faux-thinking/);
+				// The previous choice shows again (as text: with the provider gone there is nothing left to pick).
+				await w.world.page.browser.wait(
+					`document.querySelector("[data-composer-footer]")?.textContent.includes("faux-1") && !document.querySelector("[data-composer-footer]").textContent.includes("faux-thinking")`,
+				);
+				assert.deepEqual(await mainModel(w.world, w.agent), {
+					provider,
+					model: ids.model("faux-1"),
+					thinking: "medium",
+				});
+			});
+
+			it("no model to answer is said above the field: none offered here, or the choice no longer offered", async () => {
+				const b = w.world.page.browser;
+				const state = "[data-composer] [data-composer-state]";
+				/** Sets the main conversation's own choice in the agent thing's store, as the server would take it. */
+				const choose = (model: ModelChoice | null) =>
+					w.world.page.server.host.root(
+						async (ctx) =>
+							(await ctx.get(AgentStore, {})).setModel(
+								{ agentThing: w.agent, conversation: MAIN_CONVERSATION, model },
+								ctx,
+							),
+						context,
+					);
+				await w.configure();
+				await choose(null);
+				await w.show();
+				// No provider offers a model and nothing is chosen: a warning without a × above the field, and the
+				// footer's picker asks to choose one (its list the way to add a model provider).
+				await w.world.shows(state);
+				assert.match(await b.text(state), /^No models here: .*Messages get no answer until one does\.$/);
+				assert.equal(await b.evaluate(`document.querySelector("${state} button") === null`), true, "no ×");
+				assert.equal(
+					await b.evaluate(
+						`document.querySelector("[data-composer-footer] [data-providers-model-trigger]")?.textContent`,
+					),
+					"Choose a model",
+					"the footer's picker asks",
+				);
+				const provider = await testModelProvider(
+					w.world.page.server,
+					{ workspace: w.world.team, by: w.world.page.as },
+					context,
+				);
+				try {
+					// A model offered and chosen: nothing to say.
+					await choose({ provider, model: ids.model("faux-1"), thinking: "medium" });
+					await w.world.shows("[data-composer-footer] [data-providers-model-trigger]");
+					await b.wait(`document.querySelector(${JSON.stringify(state)}) === null`);
+				} finally {
+					await w.world.store((store, ctx) => store.remove({ workspace: w.world.team, thing: provider }, ctx));
+				}
+				// Its provider gone: the choice shows as it is, unmarked, and the notice says why no answer comes.
+				await w.world.shows(state);
+				assert.match(await b.text(state), /^faux-1 isn't offered here any more: messages get no answer/);
+				const footer = await b.text("[data-composer-footer]");
+				assert.ok(footer.includes("faux-1") && !footer.includes("Not available"), footer);
+			});
+
+			// ERNDL-1545 round 1, Astra must 2: picking the chosen model again wrote it again, and a refusal named a
+			// thinking level.
+			it("the model shown, picked again, sends nothing", async () => {
+				const provider = await testModelProvider(
+					w.world.page.server,
+					{ workspace: w.world.team, by: w.world.page.as as Person },
+					context,
+				);
+				await w.configure();
+				await w.show();
+				const b = w.world.page.browser;
+				const trigger = "[data-composer-footer] [data-providers-model-trigger]";
+				try {
+					await b.click(trigger);
+					await b.click('[data-providers-models] [data-providers-model="faux-thinking"]');
+					await modelBecomes(w.world, w.agent, {
+						provider,
+						model: ids.model("faux-thinking"),
+						thinking: "medium",
+					});
+					await b.wait(`document.querySelector("[data-composer-footer] [data-providers-thinking]") !== null`);
+					// From here every frame naming the model is held: the first held is the first write after this.
+					await gateFrames(w.world.page, '"faux-thinking"');
+					await b.click(trigger);
+					await b.click('[data-providers-models] [data-providers-model="faux-thinking"]');
+					await b.wait(`document.querySelector("[data-providers-models]") === null`);
+					await b.click("[data-composer-footer] [data-providers-thinking]");
+					await b.click('[data-providers-levels] [data-providers-level="high"]');
+					await gatedFrames(w.world.page);
+					assert.equal(
+						await b.evaluate(
+							`new TextDecoder().decode(new Uint8Array(window.gate.held[0][2])).includes('"high"')`,
+						),
+						true,
+						"the reselected model sent no write before the level's",
+					);
+					await releaseFrames(w.world.page);
+					await modelBecomes(w.world, w.agent, { provider, model: ids.model("faux-thinking"), thinking: "high" });
+					assert.equal(await w.world.gone('[data-composer] [data-notice="negative"]'), true);
+				} finally {
+					await w.world.store((store, ctx) => store.remove({ workspace: w.world.team, thing: provider }, ctx));
+				}
+			});
+
+			it("the footer's model shows its provider in brackets; a narrow composer leaves it out and cuts the name before the level", async () => {
+				const provider = await testModelProvider(
+					w.world.page.server,
+					{ workspace: w.world.team, by: w.world.page.as },
+					context,
+				);
+				await w.configure();
+				await w.show();
+				const b = w.world.page.browser;
+				const trigger = "[data-composer-footer] [data-providers-model-trigger]";
+				const level = "[data-composer-footer] [data-providers-thinking]";
+				const name = `${trigger} [data-providers-name]`;
+				const levelText = `${level} > :first-child`;
+				try {
+					await b.click(trigger);
+					await b.click('[data-providers-models] [data-providers-model="faux-thinking"]');
+					await b.wait(`document.querySelector(${JSON.stringify(level)}) !== null`);
+					// The text as drawn: a provider left out by the stylesheet is not in it.
+					const label = await b.evaluate<string>(`document.querySelector(${JSON.stringify(trigger)}).innerText`);
+					assert.equal(label.includes("("), !look.viewport.phone, `the footer's model reads "${label}"`);
+					// Narrower than a phone's page goes (the composer's own width set, step by step): where the model's name
+					// is first cut, the level is still whole.
+					const steps = await b.evaluate<{ name: number | undefined; whole: boolean }>(
+						`(() => {
+							const composer = document.querySelector("[data-composer]");
+							const cut = (selector) => { const e = document.querySelector(selector); return e.scrollWidth > e.clientWidth; };
+							const steps = { name: undefined, whole: false };
+							for (let width = 400; width >= 80 && steps.name === undefined; width -= 2) {
+								composer.style.inlineSize = width + "px";
+								if (cut(${JSON.stringify(name)})) {
+									steps.name = width;
+									steps.whole = !cut(${JSON.stringify(levelText)});
+								}
+							}
+							composer.style.removeProperty("inline-size");
+							return steps;
+						})()`,
+					);
+					assert.ok(
+						steps.name !== undefined && steps.whole,
+						`the name is cut before the level: ${JSON.stringify(steps)}`,
+					);
+				} finally {
+					await w.world.store((store, ctx) => store.remove({ workspace: w.world.team, thing: provider }, ctx));
+				}
+			});
+
+			// Astra, round 2 (must 3): two refused sends came back in the reverse order.
+			it("refused sends come back in the order they were sent, before what was written since", async () => {
+				await w.show("&controlled=1");
+				const b = w.world.page.browser;
+				await w.world.shows("[data-composer] [data-message]");
+				for (const text of ["first send", "second send"]) {
+					await b.type("[data-message]", text);
+					await b.click("[data-composer-send]");
+					await b.wait(`window.answerSend?.[${JSON.stringify(text)}] !== undefined`);
+				}
+				await b.type("[data-message]", "third unsent");
+				await b.evaluate(`window.answerSend["first send"](true)`);
+				await b.evaluate(`window.answerSend["second send"](true)`);
+				await b.wait(
+					`["first send", "second send", "third unsent"].every((s) => document.querySelector("[data-message]").innerText.includes(s))`,
+				);
+				assert.match(
+					await b.evaluate<string>(`document.querySelector("[data-message]").innerText`),
+					/first send\s+second send\s+third unsent/,
+				);
+			});
+
+			// Astra, round 2 recheck (item 3): refusals answered out of order came back in the order they were answered.
+			it("refused sends come back in the order sent, also when answered out of order", async () => {
+				await w.show("&controlled=1");
+				const b = w.world.page.browser;
+				await w.world.shows("[data-composer] [data-message]");
+				for (const text of ["ONE", "TWO"]) {
+					await b.type("[data-message]", text);
+					await b.click("[data-composer-send]");
+					await b.wait(`window.answerSend?.[${JSON.stringify(text)}] !== undefined`);
+				}
+				await b.type("[data-message]", "THREE");
+				await b.evaluate("window.answerSend.TWO(true)");
+				await b.wait(`document.querySelector("[data-message]").innerText.includes("TWO")`);
+				await b.evaluate("window.answerSend.ONE(true)");
+				await b.wait(`document.querySelector("[data-message]").innerText.includes("ONE")`);
+				assert.equal(
+					await b.evaluate(`document.querySelector("[data-message]").innerText.trim()`),
+					"ONE\nTWO\nTHREE",
+					"the refusals back in the order sent",
+				);
+			});
+
+			/**
+			 * Sends `first` and TWO through the controlled composer, types THREE, refuses `first`, types `typed` at the
+			 * caret `caret` (a page script) puts, refuses TWO: the field's text then.
+			 */
+			const refusalsAroundEdit = async (
+				first: string,
+				caret: string,
+				typed: string,
+				edited: string,
+			): Promise<string> => {
+				await w.show("&controlled=1");
+				const b = w.world.page.browser;
+				await w.world.shows("[data-composer] [data-message]");
+				for (const text of [first, "TWO"]) {
+					await b.type("[data-message]", text);
+					await b.click("[data-composer-send]");
+					await b.wait(`window.answerSend?.[${JSON.stringify(text)}] !== undefined`);
+				}
+				await b.type("[data-message]", "THREE");
+				await b.evaluate(`window.answerSend[${JSON.stringify(first)}](true)`);
+				await b.wait(`document.querySelector("[data-message]").innerText.includes(${JSON.stringify(first)})`);
+				await b.evaluate(caret);
+				await b.call("Input.insertText", { text: typed });
+				await b.wait(`document.querySelector("[data-message]").innerText.includes(${JSON.stringify(edited)})`);
+				await b.evaluate("window.answerSend.TWO(true)");
+				await b.wait(`document.querySelector("[data-message]").innerText.includes("TWO")`);
+				return b.evaluate<string>(`document.querySelector("[data-message]").innerText.trim()`);
+			};
+
+			/** A page script putting the caret at the end of the field. */
+			const atEnd = `(() => { const field = document.querySelector("[data-message]"); field.focus();
+				const end = document.createRange(); end.selectNodeContents(field); end.collapse(false);
+				getSelection().removeAllRanges(); getSelection().addRange(end); })()`;
+
+			// Astra, round 2 recheck 2 (item 4): an edit between two refusals put the second before the first.
+			it("an edit between refusals keeps them in the order sent", async () => {
+				assert.equal(
+					await refusalsAroundEdit("ONE", atEnd, "!", "THREE!"),
+					"ONE\nTWO\nTHREE!",
+					"an edit kept the refusals in the order sent",
+				);
+			});
+
+			// Astra, round 2 recheck 3: an emoji in the first refused send lost its place (code points against UTF-16
+			// units).
+			it("a refused send with an emoji keeps its place across an edit", async () => {
+				assert.equal(
+					await refusalsAroundEdit("ONE🚀", atEnd, "!", "THREE!"),
+					"ONE🚀\nTWO\nTHREE!",
+					"an emoji kept the refusals in the order sent",
+				);
+			});
+
+			// Opus, round 2 recheck 3: an edit of a refused send's own text makes it the person's; the next refusal goes
+			// before.
+			it("an edit of a refused send makes it the person's text: the next refusal goes before it, nothing twice", async () => {
+				const afterOne = `(() => { const field = document.querySelector("[data-message]"); field.focus();
+					const walker = document.createTreeWalker(field, NodeFilter.SHOW_TEXT); let node;
+					while ((node = walker.nextNode()) && !node.data.includes("ONE")); const at = document.createRange();
+					at.setStart(node, node.data.indexOf("ONE") + 3); at.collapse(true); getSelection().removeAllRanges();
+					getSelection().addRange(at); })()`;
+				assert.equal(
+					await refusalsAroundEdit("ONE", afterOne, "x", "ONEx"),
+					"TWO\nONEx\nTHREE",
+					"an edited refused send became the person's text",
+				);
+			});
+
+			// Astra, round 2 (must 6): an open model list stayed open over the entry Back landed on.
+			it("an open model list closes when the page goes Back; a pick gives the focus back to the text", async () => {
+				const provider = await testModelProvider(
+					w.world.page.server,
+					{ workspace: w.world.team, by: w.world.page.as as Person },
+					context,
+				);
+				await w.configure();
+				await w.show();
+				const b = w.world.page.browser;
+				await b.wait(`document.querySelector("[data-composer-footer] [data-providers-model-trigger]") !== null`);
+				try {
+					await b.click("[data-composer-footer] [data-providers-model-trigger]");
+					await b.click('[data-providers-models] [data-providers-model="faux-1"]');
+					await b.wait(
+						`document.querySelector("[data-composer-footer] [data-providers-model-trigger]").textContent.includes("faux-1")`,
+					);
+					// Ramiz's 5923e8a88: the focus goes back to the text, not on a touch screen (the keyboard would come
+					// up).
+					const focused = await b.evaluate<boolean>(
+						`document.querySelector("[data-message]").contains(document.activeElement)`,
+					);
+					assert.equal(focused, !look.viewport.phone, "the focus after a pick");
+					await b.evaluate(`history.pushState(null, "", "#elsewhere")`);
+					await b.click("[data-composer-footer] [data-providers-model-trigger]");
+					await w.world.shows("[data-providers-models]");
+					await b.back();
+					// The popover closes as the page goes back.
+					await b.wait(`location.hash === ""`);
+					await b.wait(`document.querySelector("[data-providers-models]") === null`);
+					await b.wait(
+						`document.querySelector("[data-composer-footer] [data-providers-model-trigger]").getAttribute("aria-expanded") !== "true"`,
+					);
+				} finally {
+					await w.world.store((store, ctx) => store.remove({ workspace: w.world.team, thing: provider }, ctx));
+				}
+			});
+		});
+	}
+
+	for (const look of LOOKS) {
+		describe(`readers, ${look.name}`, () => {
+			let kim: Awaited<ReturnType<typeof composerWorld>> | undefined;
+			let leo: Awaited<ReturnType<typeof composerWorld>> | undefined;
+			after(async () => {
+				await closing(kim?.world);
+				await closing(leo?.world);
+			});
+
+			it("Kim, a guest with Read only, reads and has no composer", async () => {
+				kim = await composerWorld(look, "guest", "Kim");
+				await kim.writer((probe) => probe.say({ text: "for Kim to read" }, context));
+				await kim.show();
+				await kim.world.page.browser.wait(`document.body.textContent.includes("for Kim to read")`);
+				assert.equal(await kim.world.gone("[data-composer]"), true);
+			});
+
+			it("Leo, a Participant, writes and reads", async () => {
+				leo = await composerWorld(look, "participant", "Leo");
+				await leo.writer((probe) => probe.say({ text: "for Leo to read" }, context));
+				await leo.show();
+				await leo.world.page.browser.wait(`document.body.textContent.includes("for Leo to read")`);
+				await leo.world.shows("[data-composer] [data-message]");
+			});
+		});
+	}
+});

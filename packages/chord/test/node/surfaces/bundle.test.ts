@@ -6,6 +6,7 @@
 import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
 import { buildBase, processConditions } from "../../../src/node/surfaces/bundle.ts";
 import { tempDir } from "../app/support.ts";
@@ -50,13 +51,13 @@ describe("conditions", () => {
 	it("resolves with the given conditions: the source as input, not dist/, each with its bytes' hash", async () => {
 		const dir = await project(CHORDISH, ["chordish"]);
 		for (const platform of ["browser", "sandbox"] as const) {
-			const bundle = await buildBase(join(dir, "main.ts"), platform, "/p/", { conditions: ["source"] });
+			const bundle = await buildBase(join(dir, "main.ts"), platform, "/p/", { conditions: ["source"] }, context);
 			const source = join(dir, "workspace", "chordish", "src", "index.ts");
 			expect([...bundle.inputs.keys()].sort()).toEqual([join(dir, "main.ts"), source].sort());
 			expect(bundle.inputs.get(source)).toBe(contentHash(await readFile(source)));
 			expect(scriptOf(bundle)).toContain('"source"');
 		}
-		const plain = await buildBase(join(dir, "main.ts"), "browser", "/p/", { conditions: [] });
+		const plain = await buildBase(join(dir, "main.ts"), "browser", "/p/", { conditions: [] }, context);
 		expect([...plain.inputs.keys()]).toContain(join(dir, "workspace", "chordish", "dist", "index.js"));
 	});
 
@@ -77,10 +78,16 @@ describe("conditions", () => {
 			["aiish"],
 		);
 		const source = join(dir, "workspace", "aiish", "src", "utils", "estimate.ts");
-		const bundle = await buildBase(join(dir, "main.ts"), "browser", "/p/", { tsconfig: join(dir, "tsconfig.json") });
+		const bundle = await buildBase(
+			join(dir, "main.ts"),
+			"browser",
+			"/p/",
+			{ tsconfig: join(dir, "tsconfig.json") },
+			context,
+		);
 		expect([...bundle.inputs.keys()].sort()).toEqual([join(dir, "main.ts"), source].sort());
 		expect(scriptOf(bundle)).toContain('"paths"');
-		await expect(buildBase(join(dir, "main.ts"), "browser", "/p/", { conditions: [] })).rejects.toThrow(
+		await expect(buildBase(join(dir, "main.ts"), "browser", "/p/", { conditions: [] }, context)).rejects.toThrow(
 			'Could not resolve "aiish/utils/estimate"',
 		);
 	});
@@ -95,7 +102,7 @@ describe("conditions", () => {
 		expect(processConditions([], undefined)).toEqual([]);
 		const dir = await project(CHORDISH, ["chordish"]);
 		process.env.NODE_OPTIONS = '--conditions "source"';
-		const bundle = await buildBase(join(dir, "main.ts"), "browser", "/p/", {});
+		const bundle = await buildBase(join(dir, "main.ts"), "browser", "/p/", {}, context);
 		expect(scriptOf(bundle)).toContain('"source"');
 	});
 
@@ -120,7 +127,9 @@ describe("conditions", () => {
 			},
 			["dual", "fielded"],
 		);
-		const script = scriptOf(await buildBase(join(dir, "main.ts"), "browser", "/p/", { conditions: ["source"] }));
+		const script = scriptOf(
+			await buildBase(join(dir, "main.ts"), "browser", "/p/", { conditions: ["source"] }, context),
+		);
 		expect(script).toContain('"module"');
 		expect(script).toContain('"browser"');
 		expect(script).not.toContain('"node"');
@@ -136,7 +145,7 @@ describe("assets", () => {
 			"body.woff2": "font bytes",
 			"logo.png": "png bytes",
 		});
-		const base = await buildBase(join(dir, "main.ts"), "browser", "/_chord/web/", { conditions: [] });
+		const base = await buildBase(join(dir, "main.ts"), "browser", "/_chord/web/", { conditions: [] }, context);
 		const assets = [...base.files.keys()].filter((path) => path.startsWith("/_chord/web/assets/")).sort();
 		expect(assets).toEqual([
 			expect.stringMatching(/^\/_chord\/web\/assets\/body-[A-Z0-9]+\.woff2$/),

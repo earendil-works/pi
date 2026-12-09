@@ -5,14 +5,14 @@ import { test } from "node:test";
 import { BACKGROUND_CONTEXT } from "@p2/app/v1";
 import { WebSocketServer } from "ws";
 import { VirtualTerminal } from "../../../../packages/tui/test/virtual-terminal.ts";
-import { Sessions } from "../../plugins/sessions/contract.ts";
+import { SESSIONS_OWNER, Sessions } from "../../plugins/sessions/contract.ts";
 import { launcherActions } from "../../src/hosts/tui-actions.ts";
 import { startTuiClient } from "../../src/hosts/tui-client.ts";
 import { defaultMouse } from "../../src/hosts/tui-local-preferences.ts";
 import type { MousePolicy } from "../../src/hosts/tui-modes.ts";
 import { SelectionGesture } from "../../src/hosts/tui-mouse.ts";
 import type { TuiLocalPreferences } from "../../src/tui/preferences.ts";
-import { holdIn, poll, startFixture } from "./helpers.ts";
+import { holdWith, poll, startFixture } from "./helpers.ts";
 
 const supported = Number(process.versions.node.split(".")[0]) >= 26;
 const press = (x: number, y: number) => `\x1b[<0;${x};${y}M`;
@@ -108,7 +108,7 @@ async function fakeLauncher(
 
 test(
 	"launcher: mouse reports reach the worker; pi-tui's copy is accepted only after the launcher saw the release",
-	{ skip: !supported, timeout: 30000 },
+	{ skip: !supported },
 	async (t) => {
 		const { client, terminal, writes, copies, seen } = await fakeLauncher(t, "on");
 		const responses = async () =>
@@ -146,7 +146,7 @@ test(
 
 test(
 	"launcher: with the mouse off pi-tui does not capture it and no gesture opens a copy window",
-	{ skip: !supported, timeout: 30000 },
+	{ skip: !supported },
 	async (t) => {
 		const all = await fakeLauncher(t, "all");
 		assert(all.writes.join("").includes("\x1b[?1003h"));
@@ -161,11 +161,11 @@ test(
 
 test(
 	"real worker: the wheel scrolls the transcript, a drag selects it, the release copies the selected text once",
-	{ skip: !supported, timeout: 90000 },
+	{ skip: !supported },
 	async (t) => {
 		const fixture = await startFixture();
 		t.after(() => fixture.close());
-		await (await holdIn(fixture.browser(), Sessions, {}, "owner")).create(
+		await (await holdWith(fixture.browser(), Sessions, {}, ...SESSIONS_OWNER)).create(
 			{ cwd: fixture.workspace },
 			BACKGROUND_CONTEXT,
 		);
@@ -197,7 +197,7 @@ test(
 		t.after(() => client.close());
 		const lines = async () => terminal.flushAndGetViewport();
 		const screen = async () => (await lines()).join("\n");
-		await poll(async () => (await screen()).includes("New session"), 15000);
+		await poll(async () => (await screen()).includes("New session"));
 		assert(writes.join("").includes("\x1b[?1000h"), "pi-tui captures the mouse");
 		terminal.sendInput("\x1b[B");
 		terminal.sendInput("\r");
@@ -205,7 +205,7 @@ test(
 		for (const word of ["alpha", "bravo", "charlie", "delta"]) {
 			for (const char of word) terminal.sendInput(char);
 			terminal.sendInput("\r");
-			await poll(async () => (await screen()).includes(`Echo: ${word}`), 20000);
+			await poll(async () => (await screen()).includes(`Echo: ${word}`));
 		}
 		await poll(async () => !(await screen()).includes("Echo: alpha"));
 		// Wheel up scrolls the transcript back (pi: "auto" lines per notch).
@@ -213,7 +213,7 @@ test(
 			terminal.sendInput(wheelUp(10, 4));
 			await new Promise((resolve) => setTimeout(resolve, 40));
 		}
-		await poll(async () => (await screen()).includes("Echo: alpha"), 5000, "scrolled up");
+		await poll(async () => (await screen()).includes("Echo: alpha"), "scrolled up");
 		// Drag across "Echo: alpha" selects it in pi-tui; the release copies it, once.
 		const rows = await lines();
 		const row = rows.findIndex((line) => line.includes("Echo: alpha"));

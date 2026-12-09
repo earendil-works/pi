@@ -1,15 +1,21 @@
 import { randomUUID } from "node:crypto";
-import { readFile, rename, writeFile } from "node:fs/promises";
 import { request as httpRequest, type IncomingMessage } from "node:http";
-import { join } from "node:path";
-import type { OAuthCredential } from "@earendil-works/pi-ai";
-import { radiusProvider } from "@earendil-works/pi-ai/providers/radius";
 import { DEFAULT_RADIUS_GATEWAY, normalizeRadiusGatewayUrl } from "@earendil-works/pi-ai/providers/radius-config";
 import { SERVER_PART_LIMITS } from "@p2/app/v1";
+import {
+	type RadiusBrainConfig,
+	radiusCredentialExpiring,
+	radiusCredentials,
+	radiusOAuth,
+	readRadiusConfig,
+	secureRadiusGateway,
+	writeRadiusConfig,
+} from "@p2/app/v1/node";
 import { WebSocket } from "ws";
 import type { Forwards } from "../ports/contract.ts";
 import {
-	encodeRelayUser,
+	encodeRelayHeader,
+	RELAY_GUEST_HEADER,
 	RELAY_ORIGIN_HEADER,
 	RELAY_SECRET_HEADER,
 	RELAY_SHELL_HEADER,
@@ -37,8 +43,9 @@ import {
  * when the brain shared a session with their email (`reportShares`): Radius
  * verifies the email, and the brain passes such a user on as a Radius user (not
  * an owner), whom p2's sharing maps to the sessions shared with that email now.
- * A user without an email, service accounts, and everyone but the owner on
- * forward origins are refused. Browser cookies never reach the server through
+ * Guests Radius admitted through one of the brain's invites reach its UI too
+ * (see "Guests"). A user without an email, service accounts, and everyone but
+ * the owner on forward origins are refused. Browser cookies never reach the server through
  * the brain's UI channels.
  *
  * Shares. Radius admits and lists a brain for the emails the brain reports with
@@ -113,6 +120,20 @@ import {
  * without `replace`, gets 409 until the other process is gone, and replaces
  * again once it is connected. So the most recently started process wins.
  *
+ * Guests. People without a Radius account join through invites (Radius
+ * gateway `servers/guests.ts`). `invite` asks Radius for one, for one of
+ * sharing's links (`ref`), and makes it a link to `/__join` on the brain's
+ * origin with the token in the fragment; anyone may open it for as long as
+ * the owner picked (at most 7 days), until `withdrawInvites` ends every invite
+ * of that link (it was reset). Whoever redeems it gets an admission, and their channels
+ * arrive with the principal `{ kind: "guest", id, invite }`, which the brain
+ * passes on with the guest header for sharing to decide, on the brain's UI
+ * only. Radius refuses an admission once its lease (10 minutes) lapses, and
+ * only the brain extends leases: it renews the admissions `reportGuests`
+ * names (the guests whose pages are open now) when that set changes, after
+ * every connect, and every GUEST_RENEW_MS. A guest who closed their page
+ * lapses within a lease and needs a new invite.
+ *
  * Public forwards. Radius opens channels from a forward's public origin
  * (`pub--<label>--<forward>`) without a principal: nobody signed in. Such a
  * channel reaches only a forward the owner marked public; for any other
@@ -160,7 +181,6 @@ const PROTOCOL_VERSION = 2;
 const DATA_HEADER_BYTES = 18;
 const FRAME = { binary: 1, text: 2, end: 3 } as const;
 const BODY_CHUNK_BYTES = 256 * 1024;
-const REFRESH_MARGIN_MS = 5 * 60_000;
 const SHELL_ORIGIN = /^https?:\/\/[^/\s]+$/;
 const RETRY_INITIAL_MS = 1_000;
 const RETRY_MAX_MS = 30_000;
@@ -169,6 +189,8 @@ const HEARTBEAT_IDLE_MS = 20_000;
 /** Silence from the relay after which the connection counts as lost and is replaced. */
 const HEARTBEAT_TIMEOUT_MS = 60_000;
 const HANDSHAKE_TIMEOUT_MS = 30_000;
+/** How often the brain renews its guests' admissions: well within Radius's 10-minute lease, so one lost renewal is harmless. */
+const GUEST_RENEW_MS = 3 * 60_000;
 /** A client channel's origin while the brain's Radius origin is unknown (nobody opened it in a browser yet). */
 const CLIENT_ORIGIN = "https://radius.invalid";
 /** The relay's close of a host socket another brain with this server ID replaced (relay protocol). */
@@ -186,25 +208,8 @@ const DROPPED_HEADERS = new Set([
 	RELAY_ORIGIN_HEADER,
 	RELAY_SHELL_HEADER,
 	RELAY_USER_HEADER,
+	RELAY_GUEST_HEADER,
 ]);
-
-export type RadiusBrainConfig = {
-	gateway: string;
-	serverId: string;
-	/**
-	 * The brain's own Radius origin (`https://<label>.rdtun.com`), as last seen on a relayed request for its UI. Saved so
-	 * forward links are known after a restart before anyone opens Pi through Radius again.
-	 */
-	publicOrigin?: string;
-	/**
-	 * This brain's page in the Radius shell (`<shell>/pi/<organization ID>/<server>`), as last seen on a relayed request
-	 * for its UI; a page of the brain's UI is below it (`…/s/<session>`). People sessions are shared with by email open
-	 * them there, signed in to Radius. The shell names organizations by slug when they have one and replaces this ID
-	 * form, but a link people keep names the organization by ID, which a slug change leaves valid.
-	 */
-	shellPage?: string;
-	credential: OAuthCredential;
-};
 
 export type RadiusStatus =
 	/** No radius.json: this p2 is local only. Checked again periodically, so a later login connects. */
@@ -213,8 +218,15 @@ export type RadiusStatus =
 	| { status: "connected"; serverId: string; organizationId: string; name?: string }
 	| { status: "retrying"; error: string };
 
-/** Who opened a channel; `email` (normalized, verified) is set for people other than the owner. */
-type Principal = { kind: string; id: string; organization_id: string; email?: string };
+/**
+ * Who opened a channel: a Radius principal (`email`, normalized and verified, is set for people other than the owner),
+ * or a guest admitted through an invite (see "Guests"), whose `invite` is the reference this brain gave it.
+ */
+type Principal =
+	| { kind: "user" | "service_account"; id: string; organization_id: string; email?: string }
+	| { kind: "guest"; id: string; invite?: string };
+/** The brain's owner: never a guest. */
+type Owner = { kind: string; id: string; organization_id: string };
 type RequestHead = { method: string; path: string; headers: [string, string][] };
 type Control =
 	| {
@@ -255,30 +267,6 @@ type Channel = {
 	congested(paused: boolean): void;
 };
 
-export function radiusConfigPath(directory: string): string {
-	return join(directory, "radius.json");
-}
-
-export async function readRadiusConfig(directory: string): Promise<RadiusBrainConfig | undefined> {
-	let text: string;
-	try {
-		text = await readFile(radiusConfigPath(directory), "utf8");
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-		throw error;
-	}
-	const value = JSON.parse(text) as Partial<RadiusBrainConfig>;
-	if (typeof value.gateway !== "string" || typeof value.serverId !== "string" || value.credential?.type !== "oauth")
-		throw new Error("Invalid radius.json");
-	return value as RadiusBrainConfig;
-}
-
-export async function writeRadiusConfig(directory: string, config: RadiusBrainConfig): Promise<void> {
-	const path = radiusConfigPath(directory);
-	await writeFile(`${path}.tmp`, `${JSON.stringify(config, null, "\t")}\n`, { mode: 0o600 });
-	await rename(`${path}.tmp`, path);
-}
-
 /**
  * A saved shell page in the shell's current URL form: pages saved before its URLs dropped `/brains`
  * (`<shell>/pi/brains/<organization>/<server>`) no longer resolve. The next relayed request saves the current form.
@@ -289,17 +277,11 @@ export function currentShellPage(saved: string): string {
 
 /** Gateway for new logins: `PI_RADIUS_GATEWAY`, as in the coding agent, else production. */
 export function radiusGatewayFromEnv(): string {
-	return normalizeRadiusGatewayUrl(process.env.PI_RADIUS_GATEWAY ?? DEFAULT_RADIUS_GATEWAY);
+	return secureRadiusGateway(normalizeRadiusGatewayUrl(process.env.PI_RADIUS_GATEWAY ?? DEFAULT_RADIUS_GATEWAY));
 }
 
 export function newServerId(): string {
 	return randomUUID();
-}
-
-function radiusOAuth(gateway: string) {
-	const oauth = radiusProvider({ gateway }).auth.oauth;
-	if (!oauth) throw new Error("The Radius provider has no OAuth support");
-	return oauth;
 }
 
 export function loginToRadius(gateway: string, onDeviceCode: (url: string, code: string) => void, signal: AbortSignal) {
@@ -319,6 +301,7 @@ export class RadiusBrain {
 	readonly #relay: RelayAccess;
 	readonly #forwards: Forwards | undefined;
 	readonly #onStatus: (status: RadiusStatus) => void;
+	readonly #onOrigin: (origin: string) => void;
 	readonly #channels = new Map<string, Channel>();
 	#socket: WebSocket | undefined;
 	/** The relay accepted `pi-server.host.v3`. */
@@ -327,7 +310,8 @@ export class RadiusBrain {
 	#channelSockets = false;
 	/** The configuration the host socket connected with; channel sockets authenticate with its credential. */
 	#config: RadiusBrainConfig | undefined;
-	#refreshing: Promise<RadiusBrainConfig> | undefined;
+	/** The account the current credential signs in as (`account()`), asked of Radius once per credential. */
+	#account: { readonly token: string; readonly account: Promise<string> } | undefined;
 	#congestion: NodeJS.Timeout | undefined;
 	#closed = false;
 	readonly #abort = new AbortController();
@@ -336,6 +320,12 @@ export class RadiusBrain {
 	/** Connect with `?replace=1`; false while another brain with this server ID holds the relay. */
 	#replace = true;
 	#shellPage: string | undefined;
+	/** The brain's own Radius origin (`RadiusBrainConfig.publicOrigin`), once known: invite links point there. */
+	#publicOrigin: string | undefined;
+	/** The admissions to keep renewing (see "Guests"); renewals run one at a time. */
+	#guests: readonly string[] = [];
+	#renewing: Promise<void> = Promise.resolve();
+	#renewTimer: NodeJS.Timeout | undefined;
 	/** The emails to report (see "Shares"), once known; `#reported` while Radius has them. */
 	#shares: readonly string[] | undefined;
 	#reported = false;
@@ -359,6 +349,8 @@ export class RadiusBrain {
 		/** Port forwards; without them, forward channels answer as unknown forwards. */
 		forwards?: Forwards;
 		onStatus?: (status: RadiusStatus) => void;
+		/** Learns the brain's own Radius origin: from radius.json when connecting, then from relayed requests. */
+		onOrigin?: (origin: string) => void;
 		/** Overrides for tests. */
 		timing?: { heartbeatIdleMs?: number; heartbeatTimeoutMs?: number; handshakeTimeoutMs?: number };
 	}) {
@@ -368,13 +360,39 @@ export class RadiusBrain {
 		this.#forwards = options.forwards;
 		this.#name = options.name;
 		this.#onStatus = options.onStatus ?? (() => {});
+		this.#onOrigin = options.onOrigin ?? (() => {});
 		this.#heartbeatIdleMs = options.timing?.heartbeatIdleMs ?? HEARTBEAT_IDLE_MS;
 		this.#heartbeatTimeoutMs = options.timing?.heartbeatTimeoutMs ?? HEARTBEAT_TIMEOUT_MS;
 		this.#handshakeTimeoutMs = options.timing?.handshakeTimeoutMs ?? HANDSHAKE_TIMEOUT_MS;
 	}
 
 	start(): void {
+		this.#renewTimer = setInterval(() => this.#renew(), GUEST_RENEW_MS);
 		void this.#connect();
+	}
+
+	/**
+	 * An invite to the link `ref` of sharing (see "Guests"), landing on `path` and opening for `validFor` seconds: its
+	 * URL and when it stops opening. Rejects while not connected, or before the brain knows its Radius origin.
+	 */
+	async invite(ref: string, path: string, validFor: number): Promise<{ url: string; expiresAt: number }> {
+		const origin = this.#publicOrigin;
+		if (this.#socket?.readyState !== WebSocket.OPEN || origin === undefined)
+			throw new Error("Radius is not connected; open Pi through Radius first");
+		const response = await this.#post("invites", { ref, path, ttl_seconds: validFor });
+		const { token, expires_at } = (await response.json()) as { token: string; expires_at: string };
+		return { url: `${origin}/__join#${token}`, expiresAt: Date.parse(expires_at) };
+	}
+
+	/** Withdraws every invite to the link `ref` (see "Guests"); rejects unless Radius confirms. */
+	async withdrawInvites(ref: string): Promise<void> {
+		await this.#post("invites/withdraw", { ref });
+	}
+
+	/** Keeps renewing the admissions of `ids` (and no others), starting now (see "Guests"). */
+	reportGuests(ids: readonly string[]): void {
+		this.#guests = ids;
+		this.#renew();
 	}
 
 	/** Reports the emails sessions are shared with now if connected, else after the next connect (see "Shares"). */
@@ -396,7 +414,7 @@ export class RadiusBrain {
 	}
 
 	/**
-	 * What a request to this brain's gateway on its own behalf needs (session sync, `plugins/sync`): the gateway, this
+	 * What a request to this brain's gateway on its own behalf needs (backup, `plugins/backup/radius-remote.ts`): the gateway, this
 	 * brain's server ID and a current access token, refreshed as the connection refreshes it. Rejects while not signed in.
 	 */
 	async syncAccess(): Promise<{ readonly gateway: string; readonly serverId: string; readonly token: string }> {
@@ -404,10 +422,31 @@ export class RadiusBrain {
 		return { gateway: config.gateway, serverId: config.serverId, token: config.credential.access };
 	}
 
+	/**
+	 * The Radius account this brain is signed in as, `<organization ID>/<principal ID>` (Radius's context for the current
+	 * credential): a backup belongs to the account that made it (`plugins/backup`). Rejects while not signed in.
+	 */
+	async account(): Promise<string> {
+		const config = await this.#currentConfig();
+		const token = config.credential.access;
+		let cached = this.#account;
+		if (cached?.token !== token) {
+			const account = this.#owner(config).then((owner) => `${owner.organization_id}/${owner.id}`);
+			cached = { token, account };
+			this.#account = cached;
+			// A failed ask is asked again next time, not remembered.
+			account.catch(() => {
+				if (this.#account?.account === account) this.#account = undefined;
+			});
+		}
+		return cached.account;
+	}
+
 	close(): void {
 		this.#closed = true;
 		this.#abort.abort();
 		clearTimeout(this.#retryTimer);
+		clearInterval(this.#renewTimer);
 		clearInterval(this.#congestion);
 		this.#socket?.close(1000);
 		for (const channel of this.#channels.values()) channel.close();
@@ -417,7 +456,7 @@ export class RadiusBrain {
 	async #connect(): Promise<void> {
 		if (this.#closed) return;
 		let config: RadiusBrainConfig;
-		let owner: Principal;
+		let owner: Owner;
 		let name: string | undefined;
 		try {
 			if (!(await readRadiusConfig(this.#directory))) {
@@ -432,6 +471,8 @@ export class RadiusBrain {
 			if (this.#forwards && !this.#forwards.radiusOrigin && config.publicOrigin)
 				this.#forwards.radiusOrigin = config.publicOrigin;
 			this.#shellPage ??= config.shellPage && currentShellPage(config.shellPage);
+			if (this.#publicOrigin === undefined && config.publicOrigin !== undefined)
+				this.#learnOrigin(config.publicOrigin);
 		} catch (error) {
 			this.#retry(error);
 			return;
@@ -483,6 +524,7 @@ export class RadiusBrain {
 			});
 			this.#reported = false;
 			this.#report();
+			this.#renew();
 			// Radius has the name this connect carried; a rename during the handshake is sent now.
 			this.#radiusName = name;
 			this.#sendName();
@@ -555,6 +597,33 @@ export class RadiusBrain {
 			});
 	}
 
+	/** Renews the reported guests' admissions while connected; a failure waits for the next change, connect or tick. */
+	#renew(): void {
+		this.#renewing = this.#renewing
+			.then(async () => {
+				const ids = this.#guests;
+				if (ids.length === 0 || this.#socket?.readyState !== WebSocket.OPEN) return;
+				await this.#post("admissions", { ids });
+			})
+			.catch((error: unknown) => {
+				if (!this.#closed)
+					console.warn(`Radius: renewing guests failed (${error instanceof Error ? error.message : error})`);
+			});
+	}
+
+	/** POSTs `body` to this server's `path` at the gateway, as the owner; rejects unless it succeeds. */
+	async #post(path: string, body: unknown): Promise<Response> {
+		const config = await this.#currentConfig();
+		const response = await fetch(new URL(`/v1/servers/${config.serverId}/${path}`, config.gateway), {
+			method: "POST",
+			headers: { authorization: `Bearer ${config.credential.access}`, "content-type": "application/json" },
+			body: JSON.stringify(body),
+			signal: AbortSignal.any([this.#abort.signal, AbortSignal.timeout(30_000)]),
+		});
+		if (!response.ok) throw new Error(`${response.status}: ${(await response.text()).slice(0, 200)}`);
+		return response;
+	}
+
 	#sendName(): void {
 		this.#naming = this.#naming
 			.then(async () => {
@@ -577,37 +646,34 @@ export class RadiusBrain {
 			});
 	}
 
+	/** radius.json as it is now, its credential refreshed (and saved) when about to expire; undefined while signed out. */
+	readonly #credentials = radiusCredentials(() => readRadiusConfig(this.#directory), {
+		// Read again: the public origin may have been saved while the refresh ran.
+		save: async (current, credential) => {
+			const refreshed = { ...((await readRadiusConfig(this.#directory)) ?? current), credential };
+			await writeRadiusConfig(this.#directory, refreshed);
+			return refreshed;
+		},
+		signal: this.#abort.signal,
+	});
+
 	/** Reads radius.json again for every attempt and refreshes the access token when it is about to expire. */
 	async #freshConfig(): Promise<RadiusBrainConfig> {
-		const config = await readRadiusConfig(this.#directory);
+		const config = await this.#credentials();
 		if (!config) throw new Error("Not signed in to Radius; run npm run radius:login");
-		if (config.credential.expires - Date.now() > REFRESH_MARGIN_MS) return config;
-		const credential = await radiusOAuth(config.gateway).refresh(
-			config.credential,
-			AbortSignal.any([this.#abort.signal, AbortSignal.timeout(30_000)]),
-		);
-		// Read again: the public origin may have been saved while the refresh ran.
-		const refreshed = {
-			...((await readRadiusConfig(this.#directory)) ?? config),
-			credential: { ...credential, type: "oauth" as const },
-		};
-		await writeRadiusConfig(this.#directory, refreshed);
-		return refreshed;
+		return config;
 	}
 
-	/** The current configuration, its credential refreshed when about to expire; one refresh at a time. */
+	/** The configuration the connection uses, its credential refreshed when about to expire. */
 	async #currentConfig(): Promise<RadiusBrainConfig> {
 		const config = this.#config;
-		if (config && config.credential.expires - Date.now() > REFRESH_MARGIN_MS) return config;
-		this.#refreshing ??= this.#freshConfig().finally(() => {
-			this.#refreshing = undefined;
-		});
-		this.#config = await this.#refreshing;
+		if (config && !radiusCredentialExpiring(config.credential)) return config;
+		this.#config = await this.#freshConfig();
 		return this.#config;
 	}
 
 	/** The principal the credential authenticates: the only principal this brain serves. */
-	async #owner(config: RadiusBrainConfig): Promise<Principal> {
+	async #owner(config: RadiusBrainConfig): Promise<Owner> {
 		const response = await fetch(new URL("/v1/context", config.gateway), {
 			headers: { authorization: `Bearer ${config.credential.access}`, accept: "application/json" },
 			signal: AbortSignal.any([this.#abort.signal, AbortSignal.timeout(30_000)]),
@@ -624,7 +690,7 @@ export class RadiusBrain {
 		};
 	}
 
-	#onControl(socket: WebSocket, owner: Principal, message: Control): void {
+	#onControl(socket: WebSocket, owner: Owner, message: Control): void {
 		if (message.type === "ping") {
 			socket.send(JSON.stringify({ version: PROTOCOL_VERSION, type: "pong" }));
 			return;
@@ -642,7 +708,9 @@ export class RadiusBrain {
 		const id = message.connection_id;
 		const principal = message.principal;
 		const isOwner =
-			principal?.kind === owner.kind &&
+			principal !== undefined &&
+			principal.kind !== "guest" &&
+			principal.kind === owner.kind &&
 			principal.id === owner.id &&
 			principal.organization_id === owner.organization_id;
 		if (isOwner && message.kind === "ws" && message.request === undefined && message.forward === undefined) {
@@ -651,11 +719,13 @@ export class RadiusBrain {
 		}
 		// Someone a session is shared with, on the brain's UI only: sharing decides what they reach.
 		const member = !isOwner && principal?.kind === "user" && !!principal.email && message.forward === undefined;
+		// Someone admitted through an invite, on the brain's UI only: sharing decides what they joined.
+		const guest = principal?.kind === "guest" && principal.invite !== undefined && message.forward === undefined;
 		// Only a public forward's origin connects without a principal; #openForward checks the forward is public.
 		const anonymous = principal === undefined && message.forward !== undefined;
 		if (
 			message.kind === "stream" ||
-			!(isOwner || member || anonymous) ||
+			!(isOwner || member || guest || anonymous) ||
 			!message.request ||
 			!message.public_origin
 		) {
@@ -680,8 +750,10 @@ export class RadiusBrain {
 			headers[RELAY_SECRET_HEADER] = this.#relay.secret;
 			headers[RELAY_ORIGIN_HEADER] = message.public_origin;
 			headers[RELAY_SHELL_HEADER] = shellOrigin;
-			if (member && principal?.email)
-				headers[RELAY_USER_HEADER] = encodeRelayUser({ id: principal.id, email: principal.email });
+			if (member && principal?.kind === "user" && principal.email)
+				headers[RELAY_USER_HEADER] = encodeRelayHeader({ id: principal.id, email: principal.email });
+			if (guest && principal?.kind === "guest" && principal.invite !== undefined)
+				headers[RELAY_GUEST_HEADER] = encodeRelayHeader({ admission: principal.id, invite: principal.invite });
 			const port = this.#port();
 			const target = { host: "127.0.0.1", port };
 			if (message.kind === "http") this.#openHttp(id, head, headers, window, target);
@@ -741,7 +813,8 @@ export class RadiusBrain {
 	 * Keeps the brain's Radius addresses, in memory and in radius.json: its origin for forward links, and its page in the
 	 * shell that framed the request for share links.
 	 */
-	#remember(origin: string, shellOrigin: string, owner: Principal): void {
+	#remember(origin: string, shellOrigin: string, owner: Owner): void {
+		if (this.#publicOrigin !== origin) this.#learnOrigin(origin);
 		const shellPage =
 			SHELL_ORIGIN.test(shellOrigin) && this.#config
 				? `${shellOrigin}/pi/${encodeURIComponent(owner.organization_id)}/${encodeURIComponent(this.#config.serverId)}`
@@ -759,6 +832,11 @@ export class RadiusBrain {
 					...(shellPage ? { shellPage } : {}),
 				});
 		})().catch(() => {});
+	}
+
+	#learnOrigin(origin: string): void {
+		this.#publicOrigin = origin;
+		this.#onOrigin(origin);
 	}
 
 	/** A short plain-text response the brain makes up itself; well within any flow-control window. */

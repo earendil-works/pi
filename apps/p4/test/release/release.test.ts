@@ -1,0 +1,569 @@
+// The installed release: p4 as `npm run release:p4:local` built, packed and installed it outside the repository.
+// `P4_RELEASE` names the install directory; the release script sets it. Not part of `npm test`: it needs that install.
+// It checks what the package holds (the test model provider `/v1/testing` names among it), the command, this machine's
+// pi-env daemon found in the installed pi-env's `bin/` (a start under `P4_LOCAL_PI_ENV=1` needs it), a session's worker
+// forked from the release's own bundle (fitting an image with the installed pi-images and collecting after it, and
+// running a code-mode script in a thread of the shipped `codemode-worker.js` on the installed quickjs-wasi; both also
+// under a nested install, where npm hoists nothing), pi-ai's OAuth flows and Bedrock's request code loaded from the
+// bundle's own chunks on the server and a worker, the page's base bundle built in the install by an apply (a
+// launched server has no sign-in to fetch the page with; one copy of the history's and the sheets' modules in it) and
+// the fonts it links served from the installed packages, an apply that compares no base (a release's shipped files are
+// not scanned: one broken after the start stays unnoticed), and a third-party plugin written against nothing but the
+// installed API: type-checked, its own tests run on the installed `/v1/testing` (the plugin tier, end to end: the
+// installed server with its workers forked from the release's bundle, and its tool called from a script by an agent on
+// a faux model through `testHarness`), loaded from the Pi's user root, and asked over the data directory's socket; and
+// a third party's web facet (JSX, the page's host packages, `/v1/web`'s icons) type-checked against the install's
+// declarations alone, an icon outside the set refused.
+
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
+import { askServer } from "../../src/local-socket.ts";
+import { ASKED, PAYLOAD_MADE } from "../plugins/probe/contract.ts";
+import { childrenOf, homeEnv, launch, PROBE } from "../support.ts";
+import { eventually } from "../until.ts";
+
+const run = promisify(execFile);
+
+const { P4_RELEASE } = process.env;
+if (P4_RELEASE === undefined) throw new Error("release.test.ts: set P4_RELEASE to the install directory");
+
+/** The install's node_modules and the installed package. */
+const MODULES = join(P4_RELEASE, "node_modules");
+const PACKAGE = join(MODULES, "@earendil-works", "p4");
+
+/** Node's arguments that run the installed command. */
+const P4 = [join(PACKAGE, "dist", "p4.js")];
+
+/** The repository's TypeScript: a plugin author's own would do the same. */
+const TSC = fileURLToPath(new URL("../../../../node_modules/typescript/bin/tsc", import.meta.url));
+
+/**
+ * A temporary directory of the run's, removed afterwards, as a real path: the compiler prints a file through a linked
+ * `TMPDIR` (macOS's `/var` is `/private/var`) by a path the web facet's check does not expect (Astra, ERNDL-1391 round
+ * 2: a `TMPDIR` through a link failed a good install).
+ */
+const root = await realpath(await mkdtemp(join(tmpdir(), "p4-release-test-")));
+after(() => rm(root, { recursive: true, force: true }));
+
+/** Prints this machine's daemon as the installed p4 finds it, then the version it answers with when started. */
+const DAEMON_PROBE = `import { Connection, piEnvDaemons } from "@earendil-works/p4/v1/server";
+const { local } = piEnvDaemons();
+const connection = new Connection({ command: [local] });
+try {
+	console.log(local + "\\n" + (await connection.info()).version);
+} finally {
+	connection.close();
+}`;
+
+describe("the installed release", () => {
+	it("holds the bundles, the API's types and the built-in plugins as source, and nothing else", async () => {
+		const dist = await readdir(join(PACKAGE, "dist"));
+		for (const file of ["p4.js", "main.js", "worker.js", "codemode-worker.js", "supervisor.js", "minimum-node.js"]) {
+			assert.ok(dist.includes(file), file);
+		}
+		// The worker prepares images on its own thread: no image thread's bundle ships.
+		assert.ok(!dist.includes("node-worker.js"));
+		for (const module of ["index", "server", "worker", "testing"]) {
+			await readFile(join(PACKAGE, "dist", "src", "api", "v1", `${module}.d.ts`));
+		}
+		const plugins = await readdir(join(PACKAGE, "plugins"), { recursive: true });
+		assert.deepEqual(
+			plugins.filter((path) => /\.(test\.ts|js|d\.ts|map)$/.test(path) || /(^|[/\\])test([/\\]|$)/.test(path)),
+			[],
+			"plugins ship as source only, no tests",
+		);
+		for (const plugin of ["control", "harness", "runner"]) assert.ok(plugins.includes(plugin), plugin);
+		// The test model provider `/v1/testing` names ships with it, as source, where the installed module finds it. Not
+		// a test run of its own: `/v1/testing` under the runner's context (NODE_TEST_CONTEXT, which a child inherits)
+		// hooks the runner's cases and reports to it on stdout.
+		const found = await run(
+			process.execPath,
+			[
+				"--input-type=module",
+				"-e",
+				'import { TEST_MODEL_PROVIDER } from "@earendil-works/p4/v1/testing"; import { readdirSync } from "node:fs"; console.log(readdirSync(TEST_MODEL_PROVIDER).sort().join(" "));',
+			],
+			{ cwd: P4_RELEASE, env: { ...process.env, NODE_TEST_CONTEXT: undefined } },
+		);
+		assert.equal(found.stdout.trim(), "contract.ts server.ts worker.ts");
+	});
+
+	it("starts in the background, says it runs with an owner link, and stops", async () => {
+		const home = join(root, "home");
+		await mkdir(home);
+		const p4 = (...args: string[]) =>
+			run(process.execPath, [...P4, ...args], { env: { ...process.env, HOME: home } });
+		const started = await p4("--port", "0");
+		// The start line ends with a fresh owner link: the release ships the sign-in plugin, which offers it.
+		assert.match(started.stdout, /^p4 on .*, port \d+\. Open http:\/\/127\.0\.0\.1:\d+\/_p4\/sign-in\/owner\/#\S+$/m);
+		assert.match((await p4("status")).stdout, /running/);
+		assert.equal((await p4("stop")).stdout.trim(), "stopped");
+	});
+
+	it("finds this machine's pi-env daemon in the installed pi-env's bin/, which answers, and starts wholly through it on request", async () => {
+		const env = { ...process.env, NODE_TEST_CONTEXT: undefined, P4_PI_ENV_DAEMONS: undefined };
+		// The installed daemon runs: it answers `hello` (`Connection.info`) with the installed pi-env's version.
+		const found = await run(process.execPath, ["--input-type=module", "-e", DAEMON_PROBE], { cwd: P4_RELEASE, env });
+		const [daemon, version] = found.stdout.trim().split("\n");
+		const system = `${process.platform === "win32" ? "windows" : process.platform}-${process.arch}`;
+		const installed = join(await realpath(MODULES), "@earendil-works", "pi-env");
+		assert.equal(daemon, join(installed, "bin", `pi-env-${system}`, "pi-env"));
+		const manifest = JSON.parse(await readFile(join(installed, "package.json"), "utf8")) as { version: string };
+		assert.equal(version, manifest.version, "the installed daemon answered");
+		// The bundled server's environments plugin decides This device's mode in its setup: without a daemon the start
+		// would fail.
+		const home = join(root, "home-pi-env");
+		await mkdir(home);
+		const p4 = (...args: string[]) =>
+			run(process.execPath, [...P4, ...args], { env: { ...env, HOME: home, P4_LOCAL_PI_ENV: "1" } });
+		assert.match((await p4("--port", "0")).stdout, /^p4 on /m);
+		assert.equal((await p4("stop")).stdout.trim(), "stopped");
+	});
+
+	it("forks a session's worker from the release's own bundle, which fits an image, collects after it and runs a script", async (t) => {
+		const dataDir = join(root, "workers");
+		// The probe from the Pi's user root: its command starts a session's worker as the server.
+		await mkdir(dataDir, { mode: 0o700 });
+		await cp(PROBE, join(dataDir, "plugins", "probe"), { recursive: true });
+		const server = await launch(P4, dataDir, await homeEnv(t));
+		try {
+			const started = await askServer(dataDir, { kind: "command", name: "probe.start" }, 60_000);
+			assert.ok(started.kind === "answered" && started.answer.kind === "answer", JSON.stringify(started));
+			// Besides the worker, the server has esbuild's service as a child (it builds the plugins).
+			const children = await eventually(
+				() => childrenOf(server.pid),
+				(found) => found.some(({ args }) => args.some((arg) => arg.includes("worker"))),
+			);
+			const workers = children.filter(({ args }) => args.some((arg) => arg.includes("worker")));
+			assert.equal(workers.length, 1, JSON.stringify(children));
+			assert.ok(workers[0]!.args.includes(join(PACKAGE, "dist", "worker.js")), workers[0]!.args.join(" "));
+			// Its image processor collects each dropped instance with `gc()`, which only this flag gives it.
+			assert.ok(workers[0]!.args.includes("--expose-gc"), workers[0]!.args.join(" "));
+			// The bundle's own image path: the installed pi-images' wasm found from the bundle, the processor fitting with
+			// it, and its `gc()` a second after.
+			const image = await askServer(dataDir, { kind: "command", name: "probe.image" }, 60_000);
+			assert.deepEqual(image, {
+				kind: "answered",
+				answer: { kind: "answer", value: { width: 1, height: 1, collected: true } },
+			});
+			// A code-mode script in a thread of the shipped `codemode-worker.js` (bundled, pi-codemode's own default would
+			// start the session worker's bundle), its VM on the installed quickjs-wasi's wasm, found from the bundle.
+			const script = await askServer(dataDir, { kind: "command", name: "probe.script" }, 60_000);
+			assert.deepEqual(script, { kind: "answered", answer: { kind: "answer", value: { ok: true, text: "2,4,6" } } });
+		} finally {
+			await server.stop();
+		}
+	});
+
+	// Astra, ERNDL-1252 review round 1: npm hoisted quickjs-wasi, and pi-images since ERNDL-1340; a nested install left
+	// the bundle's wasm unresolved.
+	it("fits an image and runs a script under a nested install too: each wasm is p4's own dependency", async (t) => {
+		const nested = join(root, "nested");
+		await mkdir(nested);
+		await cp(join(P4_RELEASE, "package.json"), join(nested, "package.json"));
+		const flags = ["--install-strategy=nested", "--omit=dev", "--prefer-offline", "--no-audit", "--no-fund"];
+		await run("npm", ["install", ...flags], { cwd: nested, timeout: 300_000 });
+		// Nothing hoisted: p4's own copies are the ones the bundle can resolve.
+		const modules = join(nested, "node_modules");
+		assert.deepEqual(
+			(await readdir(modules)).filter((name) => !name.startsWith(".")),
+			["@earendil-works"],
+		);
+		const installed = join(modules, "@earendil-works", "p4");
+		assert.ok((await readdir(join(installed, "node_modules"))).includes("quickjs-wasi"));
+		assert.ok((await readdir(join(installed, "node_modules", "@earendil-works"))).includes("pi-images"));
+		const dataDir = join(root, "nested-data");
+		await mkdir(dataDir, { mode: 0o700 });
+		await cp(PROBE, join(dataDir, "plugins", "probe"), { recursive: true });
+		const server = await launch([join(installed, "dist", "p4.js")], dataDir, await homeEnv(t));
+		try {
+			const started = await askServer(dataDir, { kind: "command", name: "probe.start" }, 60_000);
+			assert.ok(started.kind === "answered" && started.answer.kind === "answer", JSON.stringify(started));
+			const image = await askServer(dataDir, { kind: "command", name: "probe.image" }, 60_000);
+			assert.deepEqual(image, {
+				kind: "answered",
+				answer: { kind: "answer", value: { width: 1, height: 1, collected: true } },
+			});
+			const script = await askServer(dataDir, { kind: "command", name: "probe.script" }, 60_000);
+			assert.deepEqual(script, { kind: "answered", answer: { kind: "answer", value: { ok: true, text: "2,4,6" } } });
+		} finally {
+			await server.stop();
+		}
+	});
+
+	// The signed nightly's sign-in failed: pi-ai loads a flow (and Bedrock's request code) by a path next to its own
+	// module unless a host registers its literal imports, and the bundle has only its chunks there.
+	it("loads pi-ai's OAuth flows and Bedrock's request code from the bundle's own chunks, on the server and a worker", async (t) => {
+		const dataDir = join(root, "lazy");
+		await mkdir(dataDir, { mode: 0o700 });
+		await cp(PROBE, join(dataDir, "plugins", "probe"), { recursive: true });
+		const server = await launch(P4, dataDir, await homeEnv(t));
+		try {
+			const started = await askServer(dataDir, { kind: "command", name: "probe.start" }, 60_000);
+			assert.ok(started.kind === "answered" && started.answer.kind === "answer", JSON.stringify(started));
+			// On each host Anthropic's OAuth sign-in loads and asks its first question, and a Bedrock request's code loads
+			// and makes its payload, where the probe ends it.
+			const loaded = { oauth: ASKED, bedrock: PAYLOAD_MADE };
+			const late = await askServer(dataDir, { kind: "command", name: "probe.late-loads" }, 60_000);
+			assert.deepEqual(late, {
+				kind: "answered",
+				answer: { kind: "answer", value: { server: loaded, worker: loaded } },
+			});
+		} finally {
+			await server.stop();
+		}
+	});
+
+	// Astra M4, ERNDL-1295 review round 1: the case passed with no web step and no page entry.
+	it("builds the page's base bundle from the installed src/web and the compiled web API", async (t) => {
+		const dataDir = join(root, "page");
+		const server = await launch(P4, dataDir, await homeEnv(t));
+		// A shipped base file edited after the start, to one that does not parse: a release compares no base (Opus,
+		// review round 6), where a scan would answer it not compared. A comment would not tell the two apart: Chord drops
+		// recorded files under `node_modules`, the install's layout (Astra, review round 7). No case forks a worker
+		// before the file is restored.
+		const shipped = join(PACKAGE, "dist", "worker.js");
+		const before = await readFile(shipped, "utf8");
+		try {
+			await writeFile(shipped, `${before}\nconst = ;\n`);
+			// An apply builds the page's base if no page asked for it yet: its web step fails when the build does.
+			const applied = await askServer(dataDir, { kind: "command", name: "apply" }, 120_000);
+			assert.ok(applied.kind === "answered" && applied.answer.kind === "answer", JSON.stringify(applied));
+			// The control plugin's answer to `apply`, from the installed server.
+			const answer = applied.answer.value as ApplyAnswer;
+			assert.equal(answer.stopped, null, answer.lines.join("\n"));
+			assert.deepEqual(
+				answer.steps.find(({ name }) => name === "web")?.hosts,
+				[{ kind: "reloaded", host: "web", failed: [] }],
+				answer.lines.join("\n"),
+			);
+			assert.deepEqual(answer.restartNeeded, []);
+			assert.deepEqual(answer.comparison, { kind: "compared" });
+			// The page's base hash, public even without a sign-in: 503 when its build failed.
+			const base = await fetch(`http://127.0.0.1:${server.port}/_chord/web/base`);
+			assert.equal(base.status, 200);
+			const hash: unknown = await base.json();
+			assert.ok(typeof hash === "string" && hash.length > 0, JSON.stringify(hash));
+			// One history owner and one sheets' coordinator in the installed page (ERNDL-1271 follow-up): the page's
+			// entry, built from source beside the compiled web API, starts them through `/v1/web` (`startPageHistory`) and
+			// imports no copy of their modules by path.
+			const page = await (await fetch(`http://127.0.0.1:${server.port}/`)).text();
+			const scripts = [...page.matchAll(/<script defer src="([^"]+)"/g)].map(([, src]) => src!);
+			const copies = { history: 0, sheets: 0 };
+			for (const src of scripts) {
+				const code = await (await fetch(`http://127.0.0.1:${server.port}${src}`)).text();
+				copies.history += code.match(/["']pi\.history["']/g)?.length ?? 0;
+				copies.sheets += code.match(/["']p4sheet["']/g)?.length ?? 0;
+			}
+			assert.deepEqual(copies, { history: 1, sheets: 1 }, `each module once in ${scripts.join(", ")}`);
+			// The fonts the page links, read from the installed packages at the start (Opus, ERNDL-1271 polish round 2:
+			// Inter's package is a dependency of the release).
+			for (const path of [
+				"/fonts/elanor/mallos-serif.css",
+				"/fonts/inter/index.css",
+				"/fonts/inter/files/inter-latin-wght-normal.woff2",
+			]) {
+				const served = await fetch(`http://127.0.0.1:${server.port}${path}`);
+				assert.equal(served.status, 200, path);
+				assert.ok((await served.arrayBuffer()).byteLength > 0, path);
+			}
+		} finally {
+			await server.stop();
+			await writeFile(shipped, before);
+		}
+	});
+
+	it("loads a third-party plugin written against the installed API alone, type-checked, tested and called", async (t) => {
+		const dataDir = join(root, "third-party");
+		const plugin = join(dataDir, "plugins", "hello");
+		await mkdir(join(plugin, "test"), { recursive: true });
+		for (const [name, text] of Object.entries(HELLO)) await writeFile(join(plugin, name), text);
+		// The author's project resolves `@earendil-works/p4` from the install, as an npm dependency would.
+		await symlink(MODULES, join(plugin, "node_modules"));
+		const checked = await run(process.execPath, [TSC, "-p", plugin]).catch((error: { stdout: string }) => error);
+		assert.equal(checked.stdout, "", "the plugin type-checks against the installed API");
+		// The plugin's own tests, on the installed `/v1/testing`; a run of its own (`node --test` inside a test reports
+		// to its parent's runner when it finds the parent's context).
+		const env = { ...process.env, NODE_TEST_CONTEXT: undefined };
+		const tests = ["hello.test.ts", "e2e.test.ts", "harness.test.ts"].map((name) => join(plugin, "test", name));
+		const tested = await run(process.execPath, ["--test", "--test-reporter=tap", ...tests], {
+			cwd: plugin,
+			env,
+		}).catch((error: { stdout: string; stderr: string }) => assert.fail(`${error.stdout}\n${error.stderr}`));
+		assert.match(tested.stdout, /# pass 3\n/);
+		const server = await launch(P4, dataDir, await homeEnv(t));
+		try {
+			const said = await askServer(dataDir, { kind: "command", name: "hello.greet" }, 30_000);
+			assert.deepEqual(said, { kind: "answered", answer: { kind: "answer", value: "HELLO, P4" } });
+		} finally {
+			await server.stop();
+		}
+	});
+
+	it("type-checks a third-party web facet against the installed release alone: JSX, the page's packages, its icons", async () => {
+		const plugin = join(root, "web-plugin");
+		await mkdir(plugin);
+		for (const [name, text] of Object.entries(PAGE)) await writeFile(join(plugin, name), text);
+		await symlink(MODULES, join(plugin, "node_modules"));
+		const checked = await run(process.execPath, [TSC, "-p", plugin, "--listFiles"], { cwd: plugin }).catch(
+			(error: { stdout: string }) => error,
+		);
+		const lines = checked.stdout.split("\n").filter((line) => line !== "");
+		assert.deepEqual(
+			lines.filter((line) => line.includes("error TS")),
+			[],
+			"the web facet type-checks against the installed release",
+		);
+		// Every file the check read is the facet's own, the install's or TypeScript's library: no checkout's types.
+		const install = await realpath(P4_RELEASE!);
+		assert.deepEqual(
+			lines.filter((file) => ![plugin, install].some((dir) => file.startsWith(`${dir}/`)) && !TS_LIBRARY.test(file)),
+			[],
+			"files read from outside the facet, the install and TypeScript's library",
+		);
+		// An Elanor icon outside `/v1/web`'s set is no export of it.
+		const outside = await run(process.execPath, [TSC, "-p", join(plugin, "tsconfig.outside.json")], {
+			cwd: plugin,
+		}).catch((error: { stdout: string }) => error);
+		assert.match(
+			outside.stdout,
+			/^outside\.tsx\(\d+,\d+\): error TS2305: Module '"@earendil-works\/p4\/v1\/web"' has no exported member 'AbcIcon'\.\n$/,
+		);
+	});
+});
+
+/** A third-party plugin as its author writes it, with nothing but the installed release to resolve. */
+const HELLO = {
+	"package.json": JSON.stringify({ name: "@someone/hello", private: true, type: "module" }),
+	"tsconfig.json": JSON.stringify({
+		compilerOptions: {
+			strict: true,
+			target: "ES2024",
+			module: "NodeNext",
+			moduleResolution: "NodeNext",
+			allowImportingTsExtensions: true,
+			noEmit: true,
+			skipLibCheck: true,
+			types: [],
+		},
+		include: ["contract.ts", "server.ts", "worker.ts"],
+	}),
+	"contract.ts": [
+		'import { method, obj, oneOf, plugin, Server, Session, SessionId, str } from "@earendil-works/p4/v1";',
+		"",
+		"/** The maker of the plugin's names: its plugin name. */",
+		'export const hello = plugin("someone.hello");',
+		"",
+		"/** A greeting the server has for a signed-in person, plain or loud. */",
+		'export const Hello = hello.remote("greeting", {',
+		"	version: 1,",
+		'	params: { tone: oneOf("plain", "loud") },',
+		"	hostAddress: () => Server(),",
+		"	state: { text: str() },",
+		"	methods: { greet: method(obj({ name: str() }), str()) },",
+		"});",
+		"",
+		"/** The session whose worker serves it, as that worker's runtime says. */",
+		'export const Where = hello.remote("where", {',
+		"	version: 1,",
+		"	params: { session: SessionId },",
+		"	hostAddress: ({ session }) => Session({ session }),",
+		"	state: { session: SessionId },",
+		"});",
+	].join("\n"),
+	"server.ts": [
+		'import { constant, contribute, defineFacet, forbidden } from "@earendil-works/p4/v1";',
+		'import { ServerCommands } from "@earendil-works/p4/v1/server";',
+		'import { Hello, hello } from "./contract.ts";',
+		"",
+		"/** What the greeting says in `tone`. */",
+		'const said = (tone: string, text: string): string => (tone === "loud" ? text.toUpperCase() : text);',
+		"",
+		"export default defineFacet((host) => {",
+		"	host.serve(Hello, ({ tone }, principal) => {",
+		'		if (principal.kind !== "person") throw forbidden("hello: people only");',
+		'		return { text: constant(said(tone, "hello")), greet: async ({ name }) => said(tone, "hello, " + name) };',
+		"	});",
+		'	contribute(host, hello.id("command"), (self) =>',
+		'		self.contribute(ServerCommands, { name: "hello.greet", run: async () => said("loud", "hello, p4") }),',
+		"	);",
+		"});",
+	].join("\n"),
+	"worker.ts": [
+		'import { constant, defineFacet, obj, str } from "@earendil-works/p4/v1";',
+		'import { defineExtension, defineTool, HarnessPlugins, WorkerRuntime } from "@earendil-works/p4/v1/worker";',
+		'import { hello, Where } from "./contract.ts";',
+		"",
+		"/** `hello__greet`, in every conversation: the agent greets someone. */",
+		"const greet = defineTool({",
+		'	name: "hello__greet",',
+		'	description: "Greets `name`.",',
+		"	parameters: obj({ name: str() }),",
+		"	structuredOutputSchema: str(),",
+		'	replay: "safe",',
+		"	execute: async ({ name }) => {",
+		'		const text = "hello, " + name;',
+		'		return { output: [{ type: "text", text }], structuredOutput: text };',
+		"	},",
+		"});",
+		"",
+		"export default defineFacet((host, facet) => {",
+		"	host.serve(Where, (_params, _principal, self) => ({ session: constant(self.registry(WorkerRuntime).value.session) }));",
+		'	facet.contribute(HarnessPlugins, [defineExtension({ name: hello.id("tools"), tools: [greet] })]);',
+		"});",
+	].join("\n"),
+	// The plugin's own tests, as its author writes them (the release ships no tests of its own to copy): the plugin
+	// tier, and end to end.
+	"test/hello.test.ts": [
+		'import assert from "node:assert/strict";',
+		'import { it } from "node:test";',
+		'import { fileURLToPath } from "node:url";',
+		'import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";',
+		'import { ids, testPlugin } from "@earendil-works/p4/v1/testing";',
+		'import { Hello } from "../contract.ts";',
+		"",
+		'it("greets a person, loud; the server itself is refused", async () => {',
+		'	const t = await testPlugin(fileURLToPath(new URL("../", import.meta.url)), { kind: "server" }, context);',
+		"	try {",
+		'		const olga = { kind: "person", person: ids.person("o"), name: "Olga" } as const;',
+		"		const said = await t.root(",
+		"			async (ctx) => {",
+		'				const hello = await ctx.get(Hello, { tone: "loud" });',
+		'				return [hello.text.value, await hello.greet({ name: "p4" }, ctx)];',
+		"			},",
+		"			context,",
+		"			{ principal: olga },",
+		"		);",
+		'		assert.deepEqual(said, ["HELLO", "HELLO, P4"]);',
+		'		await assert.rejects(t.root(async (ctx) => ctx.get(Hello, { tone: "plain" }, { readyTimeout: 500 }), context));',
+		"	} finally {",
+		"		await t.close(context);",
+		"	}",
+		"});",
+	].join("\n"),
+	"test/e2e.test.ts": [
+		'import assert from "node:assert/strict";',
+		'import { it } from "node:test";',
+		'import { fileURLToPath } from "node:url";',
+		'import { BACKGROUND_CONTEXT as context, SessionWorkspace, sessionOf } from "@earendil-works/p4/v1";',
+		'import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";',
+		'import { ids, testServer } from "@earendil-works/p4/v1/testing";',
+		'import { Hello, Where } from "../contract.ts";',
+		"",
+		'it("greets a person over /chord, and runs on a session\'s worker of its own", async () => {',
+		'	const t = await testServer({ plugins: [fileURLToPath(new URL("../", import.meta.url))] }, context);',
+		"	try {",
+		'		const client = await t.client({ kind: "person", person: ids.person("o"), name: "Olga" }, context);',
+		'		const hello = await client.get(Hello, { tone: "plain" }, context);',
+		'		assert.equal(await hello.greet({ name: "p4" }, context), "hello, p4");',
+		"		// A session made in Pi, as the server, whose worker the server reaches.",
+		"		const session = await t.host.root(async (ctx) => {",
+		"			const things = await ctx.get(Things, {});",
+		'			const by = { kind: "plugin", plugin: ids.plugin("someone.hello") } as const;',
+		"			const workspace = await things.pi({}, ctx);",
+		'			const made = await makeWorkspace(things, SessionWorkspace, { workspace, name: "Hi", input: {}, by }, ctx);',
+		"			return sessionOf(made.workspace);",
+		"		}, context);",
+		"		const where = await t.host.root(async (ctx) => (await ctx.get(Where, { session })).session.value, context);",
+		"		assert.equal(where, session);",
+		'		assert.equal((await t.workers(context))[session]?.status, "running");',
+		"		assert.deepEqual(t.errors, []);",
+		"	} finally {",
+		"		await t.close(context);",
+		"	}",
+		"});",
+	].join("\n"),
+	"test/harness.test.ts": [
+		'import assert from "node:assert/strict";',
+		'import { it } from "node:test";',
+		'import { fileURLToPath } from "node:url";',
+		'import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";',
+		'import { TEST_MODEL_PROVIDER, testHarness, testServer } from "@earendil-works/p4/v1/testing";',
+		'import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";',
+		"",
+		'it("greets from a script the agent runs on a faux model", async () => {',
+		'	const root = fileURLToPath(new URL("../", import.meta.url));',
+		"	const t = await testServer({ plugins: [root, TEST_MODEL_PROVIDER] }, context);",
+		"	try {",
+		"		const h = await testHarness(t, { plugins: [root] }, context);",
+		"		try {",
+		"			const code = 'return await tools.hello__greet({ name: \"p4\" });';",
+		"			h.respond([",
+		'				fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),',
+		'				fauxAssistantMessage([fauxText("Greeted.")]),',
+		"			]);",
+		'			assert.equal((await h.ask("Greet pi.", context)).status, "done");',
+		'			assert.match(h.results()[0]?.text ?? "", /hello, p4/);',
+		"			assert.deepEqual([h.errors, t.errors], [[], []]);",
+		"		} finally {",
+		"			await h.close(context);",
+		"		}",
+		"	} finally {",
+		"		await t.close(context);",
+		"	}",
+		"});",
+	].join("\n"),
+};
+
+/** A file of TypeScript's own library (`lib.dom.d.ts`), wherever the compiler keeps it. */
+const TS_LIBRARY = /\/lib\/lib\.[\w.]+\.d\.ts$/;
+
+/** A web facet's compiler options, as its author sets them: React's automatic JSX runtime, the page's DOM. */
+const PAGE_OPTIONS = {
+	strict: true,
+	target: "ES2024",
+	lib: ["ES2024", "DOM", "DOM.Iterable"],
+	module: "NodeNext",
+	moduleResolution: "NodeNext",
+	jsx: "react-jsx",
+	allowImportingTsExtensions: true,
+	noEmit: true,
+	skipLibCheck: true,
+	types: [],
+};
+
+/** A third-party web facet as its author writes it, importing the page's packages, with only the release to resolve. */
+const PAGE = {
+	"package.json": JSON.stringify({ name: "@someone/page", private: true, type: "module" }),
+	"tsconfig.json": JSON.stringify({ compilerOptions: PAGE_OPTIONS, include: ["web.tsx"] }),
+	"tsconfig.outside.json": JSON.stringify({ compilerOptions: PAGE_OPTIONS, include: ["outside.tsx"] }),
+	"web.tsx": [
+		'import { Collapsible } from "@base-ui/react/collapsible";',
+		'import { Collapsible as ElanorCollapsible } from "@earendil-works/elanor-react";',
+		'import { checkValue, defineFacet, int, obj } from "@earendil-works/p4/v1";',
+		'import { LanIcon, PageRoot } from "@earendil-works/p4/v1/web";',
+		'import { lexer } from "marked";',
+		'import { createPortal } from "react-dom";',
+		"",
+		"const Count = obj({ n: int() });",
+		"",
+		"export default defineFacet((_host, self) => {",
+		"	self.contribute(PageRoot, Page);",
+		"});",
+		"",
+		"function Page() {",
+		"	return (",
+		"		<ElanorCollapsible.Root>",
+		"			<Collapsible.Trigger>",
+		"				<LanIcon />",
+		"			</Collapsible.Trigger>",
+		"			<Collapsible.Panel>",
+		'				{lexer("# Title")[0]?.type}',
+		'				{checkValue(Count, { n: 1 }) ?? "ok"}',
+		"				{createPortal(<em />, document.body)}",
+		"			</Collapsible.Panel>",
+		"		</ElanorCollapsible.Root>",
+		"	);",
+		"}",
+	].join("\n"),
+	"outside.tsx": ['import { AbcIcon } from "@earendil-works/p4/v1/web";', "", "export const icon = <AbcIcon />;"].join(
+		"\n",
+	),
+};

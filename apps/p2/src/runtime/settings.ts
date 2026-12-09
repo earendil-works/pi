@@ -73,7 +73,7 @@ const schema = obj({
 	),
 	/**
 	 * p2 addition: record telemetry (Chord's §29: the server's `<data>/telemetry.sqlite`, session workers' and owners'
-	 * pages' spans sent to it, the Traces pane and the `telemetry_*` tools). Default off. Read once at the server's start
+	 * pages' spans sent to it, the Traces pane and the `telemetry__*` tools). Default off. Read once at the server's start
 	 * (`readTelemetrySetting`): a change needs a restart.
 	 */
 	telemetry: opt(bool()),

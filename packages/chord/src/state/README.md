@@ -72,7 +72,9 @@ Rules:
   registry work on the host's metrics (`chord.derive.computes`, `chord.derive.diffs`, `chord.registry.composes`,
   `chord.registry.adapts`). `changed(source)` takes any `Delivered` (JSON or native source).
 - `Source`: a changing value on a host (a singleton document, a derive, a replica) with its watches, subscribers and
-  dependents (`Dependent`: derives, and member sources passing changes on to theirs). Subclasses call `changed()` when
+  dependents (`Dependent`: derives, and member sources passing changes on to theirs; kept in a `Dependents`, which
+  holds none or one without a set and tells whom a set's iteration would: `add`, `delete`, `clear`, `size`,
+  `invalidate()`, `sourceRetired(visited)`). Subclasses call `changed()` when
   a commit changes them and implement `deliver(ctx)` (`publish` a value, `failWatches` a recoverable failure,
   `endWatches` for good). `openWatch(ctx)` is `watch` without the Promise. `subscribe(subscriber)`: a `Subscriber` (a
   hold over a link, a member source) takes the watch's own sink shape, `advance(call, ctx)` synchronously inside each
@@ -81,6 +83,16 @@ Rules:
 - `Derive`: declared with its raw sources; `attach(resolve, report)` resolves them at activation (and drops the raw
   list; `report` gets a failure of its compute, once per episode), `detach(error)` when its object ends (later reads
   throw `error` for good), `invalidate()` from its sources (a failed derive too: it recomputes on its next read).
+- `FirstOutcomes`: a one-shot wait for sources' first outcomes (a holder hydrated only once members have a value or a
+  failure: §27's promised members, a hold's declared follow set). `has(source)` answers whether the source has one,
+  and when it has none becomes its dependent (flags only, follows nothing); the first change of a waited source ends
+  every wait and tells the owner once, after the batch, which asks again; `drop(source)` stops waiting for one source
+  that is gone (its instance detached), telling nothing; `end()` stops waiting and tells nothing.
+  `MemberDemand` (`host/`) and a remote object's references (`remote/`) use it.
+- `followValue(source, apply, ctx)`: applies the value a watch of `source` acquired, then each later value (a `failed`
+  call applies nothing), until `ctx` aborts; the listener is started before the first `apply`, which may stop the
+  follower; a first `apply` that throws stops the watch and rejects with its error. Used by the active language and
+  theme followers (`surfaces/`).
 - `Constant`: the class behind `constant()`. `DeriveSource` is a JSON watchable as Chord follows it (a state member):
   a `Source` or a `Constant`; `DeriveInput` is what a derive reads: those and `NativeSource`s.
 - `NativeSource`: the base of native sources, what derives and registry tables read: `dependents`, `start()`

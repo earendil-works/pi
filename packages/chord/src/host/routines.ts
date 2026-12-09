@@ -349,7 +349,7 @@ class OnRoutine {
 			return undefined;
 		}
 		if (start.kind === "value") return undefined;
-		return start.last === undefined ? { kind: "no_value", source } : { kind: "failed" };
+		return start.kind === "none" || start.last === undefined ? { kind: "no_value", source } : { kind: "failed" };
 	}
 
 	/**

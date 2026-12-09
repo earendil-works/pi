@@ -1,0 +1,542 @@
+// The session's models in use on its worker (`models-in-use.ts`, `held-provider.ts`): the models the
+// settings name are fetched from `SessionModels.definition` once and added to their provider (under the model
+// provider's id), the part asked to be given again; `ready` resolves once `SessionModels` is complete and those are
+// in, and fails naming the providers still loading when cancelled; a model not offered is reported and not waited for;
+// a request takes its auth from the thing's `authorize` (the agent's), runs on the kind's request code (loaded once,
+// at the first request) with pi-ai's provider id restored, and a model dropped since is refused, never sent. Run with
+// the server's objects on the test host, the held model provider a real reference held as the session's worker.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { setImmediate as turn } from "node:timers/promises";
+import {
+	type Api,
+	type Context,
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	type Model,
+	type P4Principal,
+	PluginError,
+	type Provider,
+	type SessionId,
+	until,
+	withCancel,
+} from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
+import {
+	createModels,
+	fauxAssistantMessage,
+	fauxProvider,
+	type InterfaceHeld,
+	type SessionObjects,
+	type SessionSettings,
+	withChordHost,
+} from "@earendil-works/p4/v1/worker";
+import { within } from "../../../test/until.ts";
+import {
+	BUILT_IN_MODEL_PROVIDERS,
+	type ModelId,
+	ModelProviderV1,
+	NOT_OFFERED,
+	type ProviderId,
+	SessionModels,
+} from "../contract.ts";
+import { ModelsInUse } from "../models-in-use.ts";
+import { own } from "./own-ids.ts";
+import { type ProvidersServer, providersServer } from "./server-world.ts";
+
+const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
+
+let s: ProvidersServer;
+
+beforeEach(async () => {
+	s = await providersServer();
+});
+
+afterEach(() => s.close());
+
+/** What one case gets: the session's id, the held model provider, two of its models, and the case's own parts. */
+type Case = {
+	readonly session: SessionId;
+	readonly held: InterfaceHeld<typeof ModelProviderV1>;
+	readonly models: readonly ModelId[];
+	readonly ctx: Ctx<P4Principal>;
+};
+
+/**
+ * Runs `fn` with a session whose agent holds an Anthropic model provider (made by Ann in the session's workspace), as
+ * the session's worker.
+ */
+async function withSession<T>(fn: (c: Case) => Promise<T>): Promise<T> {
+	const ann = await s.person("Ann");
+	const session = await s.workspace("s1");
+	const thing = await s.make(ann, session, Anthropic);
+	return s.host.root(
+		async (ctx) => {
+			const ref = await ctx.get(Anthropic.contract, { workspace: session, thing });
+			const held: InterfaceHeld<typeof ModelProviderV1> = {
+				thing,
+				workspace: session,
+				depth: 0,
+				kind: Anthropic.name,
+				implements: ModelProviderV1.name,
+				ref,
+				granted: ref.granted,
+			};
+			const models = ref.info.value.models.map(({ model }) => model);
+			return fn({ session, held, models, ctx });
+		},
+		context,
+		{ principal: { kind: "worker", session } },
+	);
+}
+
+/**
+ * The session's objects as the models in use read them: only `here.info`'s workspace, the session's (the part gives the
+ * real ones: `worker.test.ts`, `end-to-end.test.ts`).
+ */
+const objectsOf = (session: SessionId) =>
+	({ here: { info: { value: { workspace: session } } } }) as unknown as SessionObjects;
+
+/** `give` carrying the test host as the worker's (`hold` holds there, as the server: the worker's tick is its too). */
+const onTestHost = (give: Context) => withChordHost(s.host, give);
+
+/** Settings choosing `model` of `provider` for the session. */
+const choosing = (provider: ProviderId, model: ModelId): SessionSettings => ({
+	model: { provider, model, thinking: "off" },
+	location: null,
+	conversations: new Map(),
+	ended: false,
+});
+
+/** Request code that answers "hi" and records what each request got: its model's provider and its API key. */
+function recordingCode() {
+	const faux = fauxProvider({ provider: "anthropic" });
+	const seen: { provider: string; apiKey: string | undefined }[] = [];
+	let loads = 0;
+	const provider: Provider = {
+		...faux.provider,
+		streamSimple: (model, transcript, options) => {
+			seen.push({ provider: model.provider, apiKey: options?.apiKey });
+			faux.setResponses([fauxAssistantMessage("hi")]);
+			return faux.provider.streamSimple(model, transcript, options);
+		},
+	};
+	return {
+		seen,
+		loads: () => loads,
+		entry: {
+			kind: Anthropic.name,
+			load: async () => {
+				loads++;
+				return provider;
+			},
+		},
+	};
+}
+
+/** Who writes the cases' rows. */
+const BY_MAKER = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
+
+describe("the models in use", () => {
+	it("fetches the settings' model once, adds it under the model provider's id, and is ready then", async () => {
+		await withSession(async ({ session, held, models }) => {
+			const settings = choosing(held.thing, models[0]!);
+			const code = recordingCode();
+			const inUse = new ModelsInUse(
+				() => settings,
+				() => code.entry,
+			);
+			let refreshes = 0;
+			inUse.listen(() => refreshes++);
+			const { context: give, cancel } = withCancel(context);
+			inUse.attach(objectsOf(session), onTestHost(give));
+			await inUse.ready([held], within("the models", context));
+			const [model] = inUse.models(held.thing);
+			assert.deepEqual([model?.id, model?.provider], [models[0], held.thing]);
+			assert.equal(refreshes, 1);
+			// Asked again with nothing new: no new fetch, the same array.
+			const list = inUse.models(held.thing);
+			inUse.sync();
+			assert.equal(inUse.models(held.thing), list);
+			cancel();
+		});
+	});
+
+	it("runs a request on the request code, loaded once, with the thing's auth and pi-ai's provider id", async () => {
+		await withSession(async ({ session, held, models }) => {
+			const code = recordingCode();
+			const inUse = new ModelsInUse(
+				() => choosing(held.thing, models[0]!),
+				() => code.entry,
+			);
+			const { context: give, cancel } = withCancel(context);
+			inUse.attach(objectsOf(session), onTestHost(give));
+			await inUse.ready([held], within("the models", context));
+			const registry = createModels();
+			registry.setProvider(inUse.provider(held));
+			const model = registry.getModel(held.thing, models[0]!) as Model<Api>;
+			for (let i = 0; i < 2; i++) {
+				const answer = await registry.completeSimple(model, {
+					messages: [{ role: "user", content: "hello", timestamp: 0 }],
+				});
+				assert.equal(answer.stopReason, "stop", JSON.stringify(answer));
+			}
+			assert.deepEqual(code.seen, [
+				{ provider: "anthropic", apiKey: "sk-test" },
+				{ provider: "anthropic", apiKey: "sk-test" },
+			]);
+			assert.equal(code.loads(), 1);
+			cancel();
+		});
+	});
+
+	it("refuses the next request once the agents' Use is taken back: its auth is the thing's, at each request", async () => {
+		await withSession(async ({ session, held, models }) => {
+			const code = recordingCode();
+			const inUse = new ModelsInUse(
+				() => choosing(held.thing, models[0]!),
+				() => code.entry,
+			);
+			const { context: give, cancel } = withCancel(context);
+			inUse.attach(objectsOf(session), onTestHost(give));
+			await inUse.ready([held], within("the models", context));
+			const registry = createModels();
+			registry.setProvider(inUse.provider(held));
+			const model = registry.getModel(held.thing, models[0]!) as Model<Api>;
+			const ask = () =>
+				registry.completeSimple(model, { messages: [{ role: "user", content: "hello", timestamp: 0 }] });
+			assert.equal((await ask()).stopReason, "stop");
+			// The agents' None row on it, where it lives: no Use.
+			await s.things.setRole(
+				{
+					workspace: session,
+					thing: held.thing,
+					party: { kind: "agent", session },
+					role: "none",
+					source: BY_MAKER,
+					by: BY_MAKER,
+				},
+				context,
+			);
+			// Use was the agents' only tick here: no longer let in (its last grant kept, `authorize` rejects).
+			await until(held.ref.state, (state) => state.kind === "failed", within("Use taken back", context));
+			assert.equal((await ask()).stopReason, "error");
+			assert.equal(code.seen.length, 1, "the refused request was never sent");
+			cancel();
+		});
+	});
+
+	it("follows a changed model: the new one fetched and added, the part given again", async () => {
+		await withSession(async ({ session, held, models }) => {
+			let settings = choosing(held.thing, models[0]!);
+			const inUse = new ModelsInUse(
+				() => settings,
+				() => recordingCode().entry,
+			);
+			const { context: give, cancel } = withCancel(context);
+			inUse.attach(objectsOf(session), onTestHost(give));
+			await inUse.ready([held], within("the first model", context));
+			const refreshed = new Promise<void>((resolve) => inUse.listen(resolve));
+			settings = choosing(held.thing, models[1]!);
+			inUse.sync();
+			await refreshed;
+			await inUse.ready([held], within("the second model", context));
+			// The earlier model stays: a conversation may still run on it until its new one is configured.
+			assert.deepEqual(
+				inUse.models(held.thing).map(({ id }) => id),
+				[models[0], models[1]],
+			);
+			cancel();
+		});
+	});
+
+	it("calls each refresh once per change, also one that listens again as the part is given again", async () => {
+		await withSession(async ({ session, held, models }) => {
+			const inUse = new ModelsInUse(
+				() => choosing(held.thing, models[0]!),
+				() => recordingCode().entry,
+			);
+			let refreshes = 0;
+			// The harness gives the part again at a refresh, and the new give's `again` listens anew.
+			const listen = () =>
+				inUse.listen(() => {
+					refreshes++;
+					listen();
+				});
+			listen();
+			const { context: give, cancel } = withCancel(context);
+			inUse.attach(objectsOf(session), onTestHost(give));
+			await inUse.ready([held], within("the models", context));
+			assert.equal(refreshes, 1);
+			cancel();
+		});
+	});
+
+	it("reports a model the provider doesn't offer and doesn't wait for it", async () => {
+		await withSession(async ({ session, held }) => {
+			const inUse = new ModelsInUse(
+				() => choosing(held.thing, own.model("no-such-model")),
+				() => recordingCode().entry,
+			);
+			const { context: give, cancel } = withCancel(context);
+			inUse.attach(objectsOf(session), onTestHost(give));
+			await inUse.ready([held], within("the refusal", context));
+			assert.deepEqual(inUse.models(held.thing), []);
+			cancel();
+		});
+	});
+
+	it("fails ready naming the model providers still loading when cancelled", async () => {
+		await withSession(async ({ held, models }) => {
+			const inUse = new ModelsInUse(
+				() => choosing(held.thing, models[0]!),
+				() => recordingCode().entry,
+			);
+			// Never attached: `SessionModels` never arrives.
+			const { context: bound, cancel } = withCancel(context);
+			const waiting = inUse.ready([held], bound);
+			cancel();
+			await assert.rejects(waiting, (error: Error) => error.message.includes(held.thing));
+		});
+	});
+});
+
+/** A watchable a case sets: each new value told to every watch (Astra's transitions' driver). */
+function settable<T>(initial: T) {
+	let value = initial;
+	const listeners = new Set<(call: { kind: "value"; value: T }) => Promise<void>>();
+	return {
+		get value() {
+			return value;
+		},
+		async set(next: T) {
+			value = next;
+			await Promise.all([...listeners].map((listener) => listener({ kind: "value", value })));
+		},
+		watch: async (watchContext: { abortSignal?: AbortSignal }) => ({
+			value,
+			start: (listener: (call: { kind: "value"; value: T }) => Promise<void>) => {
+				listeners.add(listener);
+				watchContext.abortSignal?.addEventListener("abort", () => listeners.delete(listener), { once: true });
+			},
+		}),
+	};
+}
+
+/** The stand-in session. */
+const STAND_IN = ids.session("s");
+
+/** The stand-in session's model provider. */
+const P = ids.thing("P", ModelProviderV1);
+
+/**
+ * The models in use over a stand-in session: `SessionModels` listing provider `P` (complete), its rows offering `rows`,
+ * each definition answered by `define` (the model in use: `m`); held by an effect context the case may end.
+ */
+function transitions(define: (model: string) => Promise<unknown>, rows: readonly string[] = ["m"]) {
+	const info = (id: string, name = id) => ({
+		model: own.model(id),
+		name,
+		reasoning: false,
+		contextWindow: 1,
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+	});
+	const providers = settable<readonly ProviderId[]>([P]);
+	const complete = settable(true);
+	const offered = settable(rows.map((id) => info(id)));
+	const definition = async ({ model }: { model: string }) => define(model);
+	// A stand-in worker host whose holds answer the settables (`hold` takes the host from the context).
+	const host = {
+		hold: (Type: { name: string }) =>
+			Type.name === SessionModels.name
+				? { providers, complete, definition, release: () => {} }
+				: { models: offered, release: () => {} },
+	} as unknown as Parameters<typeof withChordHost>[0];
+	const objects = objectsOf(STAND_IN);
+	const holding = (give: Context) => withChordHost(host, give);
+	const inUse = new ModelsInUse(
+		() => ({
+			model: { provider: P, model: own.model("m"), thinking: "off" },
+			location: null,
+			conversations: new Map(),
+			ended: false,
+		}),
+		() => undefined,
+	);
+	const effect = withCancel(context);
+	inUse.attach(objects, holding(effect.context));
+	const ids = () => inUse.models(P).map(({ id }) => id);
+	/** New rows offering `next`, each named `<id> <edition>` (another edition: rows that changed though the ids didn't). */
+	const offer = (next: readonly string[], edition = "") =>
+		offered.set(next.map((id) => info(id, `${id} ${edition}`.trim())));
+	return { inUse, providers, offer, objects, holding, effect, ids };
+}
+
+/** A model's definition as the server answers it. */
+const defined = (id: string, version = 1) => ({ id, name: id, provider: "faux", maxTokens: version });
+
+describe("the models in use across changes (Astra's transitions, Opus's probe)", () => {
+	it("keeps a model in use defined while its rows change with it still offered, then holds the new definition", async () => {
+		let version = 1;
+		const t = transitions(async (id) => defined(id, version), ["m", "n"]);
+		try {
+			await turn();
+			assert.deepEqual(t.ids(), ["m"]);
+			const seen: string[][] = [];
+			t.inUse.listen(() => seen.push(t.ids()));
+			version = 2;
+			await t.offer(["m"]);
+			await turn();
+			assert.ok(
+				seen.every((ids) => ids.includes("m")),
+				`the model in use went missing: ${JSON.stringify(seen)}`,
+			);
+			assert.equal((t.inUse.models(P)[0] as unknown as { maxTokens: number }).maxTokens, 2);
+		} finally {
+			t.effect.cancel();
+		}
+	});
+
+	it("drops a model its rows no longer offer, and fetches it again when it comes back", async () => {
+		const t = transitions(async (id) => defined(id));
+		try {
+			await turn();
+			assert.deepEqual(t.ids(), ["m"]);
+			await t.offer([]);
+			await turn();
+			assert.deepEqual(t.ids(), []);
+			await t.offer(["m"]);
+			await turn();
+			assert.deepEqual(t.ids(), ["m"]);
+		} finally {
+			t.effect.cancel();
+		}
+	});
+
+	it("discards a slow definition whose provider left meanwhile", async () => {
+		const gate = Promise.withResolvers<unknown>();
+		const t = transitions(() => gate.promise);
+		try {
+			await turn();
+			await t.providers.set([]);
+			gate.resolve(defined("m"));
+			await turn();
+			assert.deepEqual(t.ids(), []);
+		} finally {
+			t.effect.cancel();
+		}
+	});
+
+	it("discards a slow definition whose rows no longer offer it when it comes", async () => {
+		const gate = Promise.withResolvers<unknown>();
+		const t = transitions(() => gate.promise);
+		try {
+			await turn();
+			await t.offer([]);
+			gate.resolve(defined("m"));
+			await turn();
+			assert.deepEqual(t.ids(), []);
+		} finally {
+			t.effect.cancel();
+		}
+	});
+
+	it("lets a stale definition change nothing of the fetch that replaced it: one fetch per rows", async () => {
+		const gates: PromiseWithResolvers<unknown>[] = [];
+		const t = transitions(() => {
+			const gate = Promise.withResolvers<unknown>();
+			gates.push(gate);
+			return gate.promise;
+		});
+		try {
+			await turn();
+			// The rows change (the model still offered, renamed) while the first fetch runs: a second one starts.
+			await t.offer(["m"], "renamed");
+			await turn();
+			assert.equal(gates.length, 2);
+			gates[0]!.resolve(defined("m", 1));
+			await turn();
+			assert.equal(gates.length, 2, "the stale answer started no third fetch");
+			gates[1]!.resolve(defined("m", 2));
+			await turn();
+			assert.equal((t.inUse.models(P)[0] as unknown as { maxTokens: number }).maxTokens, 2);
+		} finally {
+			for (const gate of gates) gate.resolve(defined("m"));
+			t.effect.cancel();
+		}
+	});
+
+	it("tries a definition that failed to come again at the next reconciliation, loading meanwhile (Opus R1)", async () => {
+		let calls = 0;
+		const t = transitions(async (id) => {
+			calls++;
+			if (calls === 1) throw new Error("the link went down");
+			return defined(id);
+		});
+		try {
+			await turn();
+			assert.deepEqual(t.ids(), []);
+			const { context: bound, cancel } = withCancel(context);
+			const waiting = t.inUse.ready([], bound);
+			await turn();
+			assert.deepEqual(t.ids(), ["m"], "ready's reconciliation fetched it again");
+			await waiting;
+			cancel();
+			assert.equal(calls, 2);
+		} finally {
+			t.effect.cancel();
+		}
+	});
+
+	it("counts the server's refusal (not offered) as refused for these rows: ready, never fetched again", async () => {
+		let calls = 0;
+		const t = transitions(async () => {
+			calls++;
+			throw new PluginError(NOT_OFFERED, "not offered");
+		});
+		try {
+			await turn();
+			await t.inUse.ready([], within("ready", context));
+			t.inUse.sync();
+			await turn();
+			assert.equal(calls, 1);
+		} finally {
+			t.effect.cancel();
+		}
+	});
+
+	it("fetches nothing again for rows that say the same as before", async () => {
+		let calls = 0;
+		const t = transitions(async (id) => {
+			calls++;
+			return defined(id);
+		});
+		try {
+			await turn();
+			await t.offer(["m"]);
+			await turn();
+			assert.equal(calls, 1);
+		} finally {
+			t.effect.cancel();
+		}
+	});
+
+	it("follows the rows again under a new effect's hold", async () => {
+		const t = transitions(async (id) => defined(id));
+		try {
+			await turn();
+			assert.deepEqual(t.ids(), ["m"]);
+			t.effect.cancel();
+			const replacement = withCancel(context);
+			t.inUse.attach(t.objects, t.holding(replacement.context));
+			await turn();
+			await t.offer([]);
+			await turn();
+			assert.deepEqual(t.ids(), []);
+			replacement.cancel();
+		} finally {
+			t.effect.cancel();
+		}
+	});
+});

@@ -9,7 +9,7 @@ import {
 	type ToolNamespace,
 	type ToolRegistration,
 } from "@earendil-works/pi-durable";
-import { obj, str } from "@earendil-works/pi-schema";
+import { num, obj, str } from "@earendil-works/pi-schema";
 import { describe, expect, it } from "vitest";
 import { createCodemodeExtension } from "../src/codemode/codemode.ts";
 import { codemodeDescription, codemodeSection, namespacesOf } from "../src/codemode/describe.ts";
@@ -40,9 +40,9 @@ function extension(name: string, tools: ToolRegistration[], namespace?: ToolName
 describe("code mode description and section", () => {
 	it("keeps the tool description the same for every conversation", () => {
 		const text = codemodeDescription(false);
-		expect(text).toContain("`await tools.<name>({ ...args })`");
-		expect(text).toContain("searchTools(query");
-		expect(text).toContain("The `codemode` section of the system prompt lists the tools scripts can call");
+		expect(text).toContain("`await tools.<name>(args)`");
+		expect(text).toContain("`return await api(...)`");
+		expect(text).not.toContain("searchTools");
 		expect(text).not.toContain("`models`");
 		expect(codemodeDescription(true)).toContain("`models`");
 	});
@@ -59,7 +59,20 @@ describe("code mode description and section", () => {
 		).toBe(GITHUB);
 	});
 
-	it("lists ungrouped tools first, then each namespace's heading and description, then its declarations", () => {
+	it("lists each namespace in one line, then the names of the other tools", () => {
+		const read = tool("read", "Read a file.");
+		const issues = tool("list_issues", "List issues.");
+		const section = codemodeSection(
+			[read, issues],
+			[extension("coding", [read]), extension("github", [issues], GITHUB)],
+			0,
+		)!;
+		expect(section).toBe(
+			'Tools scripts can call: read\nNamespaces of tools scripts can call; a namespace is not a tool, api("<namespace>") shows its tools:\n- mcp__github: GitHub MCP server',
+		);
+	});
+
+	it("with a budget, lists ungrouped tools first, then each namespace's line, then its declarations", () => {
 		const read = tool("read", "Read a file.");
 		const issues = tool("list_issues", "List issues.");
 		const section = codemodeSection(
@@ -69,28 +82,39 @@ describe("code mode description and section", () => {
 		)!;
 		expect(section).toContain("### `read`\nRead a file.");
 		expect(section).toContain("read(args: {");
-		expect(section).toContain("## mcp__github\nGitHub MCP server");
-		// Instructions only through describeNamespace().
+		expect(section).toContain("- mcp__github: GitHub MCP server");
+		// Instructions only through api() and describeNamespace().
 		expect(section).not.toContain("owner/name");
-		expect(section.indexOf("### `read`")).toBeLessThan(section.indexOf("## mcp__github"));
-		expect(section.indexOf("## mcp__github")).toBeLessThan(section.indexOf("### `list_issues`"));
+		expect(section).not.toContain("Tools scripts can call:");
+		expect(section.indexOf("### `read`")).toBeLessThan(section.indexOf("- mcp__github"));
+		expect(section.indexOf("- mcp__github")).toBeLessThan(section.indexOf("### `list_issues`"));
 		expect(section).toContain("Promise<string>");
 	});
 
+	it("starts with what offered tools resolve to in scripts, saying nothing of those that resolve to text", () => {
+		const read = tool("read", "Read a file.");
+		const bash = tool("bash", "Run a command.", { structuredOutputSchema: obj({ output: str(), exitCode: num() }) });
+		const extensions = [extension("coding", [read, bash])];
+		expect(codemodeSection([], extensions, 0, [read, bash])).toBe(
+			"In scripts, the tools you are offered resolve to text, except: `tools.bash()` to `{ output, exitCode }`.",
+		);
+		expect(codemodeSection([], extensions, 0, [read])).toBeUndefined();
+	});
+
 	it("lists a namespace without tools, and nothing without tools and namespaces", () => {
-		const section = codemodeSection([], [extension("github", [], GITHUB)], 3000)!;
-		expect(section).toContain("## mcp__github\nGitHub MCP server");
+		const section = codemodeSection([], [extension("github", [], GITHUB)], 0)!;
+		expect(section).toContain("- mcp__github: GitHub MCP server");
 		expect(codemodeSection([], [extension("coding", [])], 3000)).toBeUndefined();
 	});
 
 	it("keeps the section identical before and after a namespace's (deferred) tools appear", () => {
 		const read = tool("read", "Read a file.");
-		const before = codemodeSection([read], [extension("coding", [read]), extension("github", [], GITHUB)], 3000);
+		const before = codemodeSection([read], [extension("coding", [read]), extension("github", [], GITHUB)], 0);
 		// The server connected: its tools are installed, deferred, and callable by scripts.
 		const issues = tool("list_issues", "List issues.", { deferred: true });
 		const extensions = [extension("coding", [read]), extension("github", [issues], GITHUB)];
-		// The section's caller passes the non-deferred callable tools (deferred ones are found with searchTools()).
-		const after = codemodeSection([read], extensions, 3000);
+		// The section's caller passes the non-deferred callable tools (deferred ones are found with api()).
+		const after = codemodeSection([read], extensions, 0);
 		expect(after).toBe(before);
 	});
 
@@ -100,8 +124,7 @@ describe("code mode description and section", () => {
 		const extensions = [extension("coding", [read]), extension("github", github, GITHUB)];
 		const section = codemodeSection([read, ...github], extensions, 400)!;
 		expect(section).toContain("### `read`");
-		expect(section).toContain("Some tools are not listed: find them with `searchTools()`.");
-		expect(section).toContain("## mcp__github\nGitHub MCP server");
+		expect(section).toContain("- mcp__github: GitHub MCP server");
 		expect(section).not.toContain("tool29");
 		expect(section).not.toContain("not listed)");
 	});
@@ -109,7 +132,11 @@ describe("code mode description and section", () => {
 	it("renders the section from the conversation's extensions and callable tools into the system prompt", async () => {
 		const setup = chatSetup();
 		setup.registry.install(createCodemodeExtension({ sandbox: new CodemodeSandbox() }));
-		setup.registry.install({ name: "tools", tools: [tool("read", "Read a file.")] });
+		const bash = tool("bash", "Run a command.", { structuredOutputSchema: obj({ output: str(), exitCode: num() }) });
+		setup.registry.install({
+			name: "tools",
+			tools: [tool("read", "Read a file."), bash, tool("grep", "Search files.", { callers: ["tools"] })],
+		});
 		setup.registry.install({
 			name: "mcp:github",
 			namespace: GITHUB,
@@ -123,13 +150,11 @@ describe("code mode description and section", () => {
 		await (await root.submit({ type: "input", content: "go" }, context)).wait(context);
 		const system = (await allEntries(root)).find((entry) => entry.kind === "pi.system")!;
 		const sections = (system.model![0] as { sections?: Record<string, string> }).sections!;
-		expect(sections.codemode).toContain("### `read`");
-		expect(sections.codemode).toContain("## mcp__github\nGitHub MCP server");
-		expect(sections.codemode).toContain("### `list_issues`");
-		// Deferred tools are found with searchTools(), not listed.
-		expect(sections.codemode).not.toContain("get_issue");
-		// The code mode tool itself is not callable from scripts.
-		expect(sections.codemode).not.toContain("### `codemode`");
+		expect(sections.codemode).toBe(
+			'<codemode>\nIn scripts, the tools you are offered resolve to text, except: `tools.bash()` to `{ output, exitCode }`.\nTools scripts can call: grep\nNamespaces of tools scripts can call; a namespace is not a tool, api("<namespace>") shows its tools:\n- mcp__github: GitHub MCP server\n</codemode>',
+		);
+		// The model is offered `read` and `bash` already, but not what `bash` resolves to in scripts; deferred tools are
+		// found with api(); `list_issues` is in its namespace; the code mode tool itself is not callable from scripts.
 		// The tool declaration carries the script grammar; pi-ai applies it only for models that support it.
 		const tools = (system.model![0] as { toolsAdded?: { name: string; constrainedSampling?: unknown }[] })
 			.toolsAdded!;

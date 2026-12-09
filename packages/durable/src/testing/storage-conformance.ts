@@ -168,7 +168,9 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 					context,
 				);
 				expect(refused.stored).toBe(0);
-				expect(String(refused.refused)).toBe(`Error: ID ${rootId} already belongs to conversation`);
+				expect(refused.kind === "refused" && String(refused.refused)).toBe(
+					`Error: ID ${rootId} already belongs to conversation`,
+				);
 				expect(events).toEqual([]);
 
 				const next = await commitWrites(
@@ -1788,109 +1790,6 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 			},
 		),
 
-		createCase(options, "keeps indexed string identities lossless", async (storage) => {
-			const rootId = await createRoot(storage);
-			const first = "\ud800";
-			const second = "\ud801";
-			const firstTaskId = await storage.mintId<TaskId<JsonValue>>();
-			const secondTaskId = await storage.mintId<TaskId<JsonValue>>();
-			const firstSubmissionId = await storage.mintId<SubmissionId>();
-			const secondSubmissionId = await storage.mintId<SubmissionId>();
-			const firstKindDocumentId = await storage.mintId<DocumentId>();
-			const secondKindDocumentId = await storage.mintId<DocumentId>();
-			const firstKeyDocumentId = await storage.mintId<DocumentId>();
-			const secondKeyDocumentId = await storage.mintId<DocumentId>();
-			await commitWrites(
-				storage,
-				[
-					{ type: "task", value: { ...pendingTask(firstTaskId, rootId), kind: first } },
-					{ type: "task", value: { ...pendingTask(secondTaskId, rootId), kind: second } },
-					{
-						type: "submission",
-						value: {
-							id: firstSubmissionId,
-							conversationId: rootId,
-							requestId: first,
-							type: "input",
-							status: "queued",
-						},
-					},
-					{
-						type: "submission",
-						value: {
-							id: secondSubmissionId,
-							conversationId: rootId,
-							requestId: second,
-							type: "input",
-							status: "queued",
-						},
-					},
-					{
-						type: "document.create",
-						record: { id: firstKindDocumentId, kind: first, scope: { kind: "session" } },
-						content: { kind: "base", version: 1, value: { identity: "first kind" } },
-					},
-					{
-						type: "document.create",
-						record: { id: secondKindDocumentId, kind: second, scope: { kind: "session" } },
-						content: { kind: "base", version: 1, value: { identity: "second kind" } },
-					},
-					{
-						type: "document.create",
-						record: { id: firstKeyDocumentId, kind: "family", key: first, scope: { kind: "session" } },
-						content: { kind: "base", version: 1, value: { identity: "first key" } },
-					},
-					{
-						type: "document.create",
-						record: { id: secondKeyDocumentId, kind: "family", key: second, scope: { kind: "session" } },
-						content: { kind: "base", version: 1, value: { identity: "second key" } },
-					},
-				],
-				context,
-			);
-
-			expect((await storage.scanTasks({ kind: first }, 10, undefined, context)).items.map(({ id }) => id)).toEqual([
-				firstTaskId,
-			]);
-			expect((await storage.scanTasks({ kind: second }, 10, undefined, context)).items.map(({ id }) => id)).toEqual([
-				secondTaskId,
-			]);
-			expect((await storage.task(firstTaskId, context))?.kind).toBe(first);
-			expect((await storage.task(secondTaskId, context))?.kind).toBe(second);
-			expect((await storage.submissionByRequest(rootId, first, context))?.requestId).toBe(first);
-			expect((await storage.submissionByRequest(rootId, first, context))?.id).toBe(firstSubmissionId);
-			expect((await storage.submissionByRequest(rootId, second, context))?.id).toBe(secondSubmissionId);
-			expect((await storage.findDocument({ kind: first, scope: { kind: "session" } }, "current", context))?.id).toBe(
-				firstKindDocumentId,
-			);
-			expect(
-				(await storage.findDocument({ kind: second, scope: { kind: "session" } }, "current", context))?.id,
-			).toBe(secondKindDocumentId);
-			expect(
-				(await storage.findDocument({ kind: "family", key: first, scope: { kind: "session" } }, "current", context))
-					?.id,
-			).toBe(firstKeyDocumentId);
-			expect(
-				(
-					await storage.findDocument(
-						{ kind: "family", key: second, scope: { kind: "session" } },
-						"current",
-						context,
-					)
-				)?.id,
-			).toBe(secondKeyDocumentId);
-			expect(
-				(
-					await storage.scanDocuments(
-						{ scope: { kind: "session" }, at: "current", kind: first },
-						10,
-						undefined,
-						context,
-					)
-				).items.map(({ id }) => id),
-			).toEqual([firstKindDocumentId]);
-		}),
-
 		createCase(options, "keeps one global record ID namespace and rejects exhausted ID minting", async (storage) => {
 			const rootId = await createRoot(storage);
 			const explicitEntryId = idFromNumber<EntryId>(100);
@@ -1956,7 +1855,7 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 					},
 					context,
 				);
-				expect(result).toEqual({ stored: 3 });
+				expect(result).toEqual({ kind: "stored", stored: 3 });
 				expect(receipts.map(([index]) => index)).toEqual([0, 1, 2]);
 				const [[, first], [, second], [, last]] = receipts as [[number, Seq], [number, Seq], [number, Seq]];
 				expect(second).toBeGreaterThan(first);
@@ -1992,7 +1891,9 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				context,
 			);
 			expect(result.stored).toBe(1);
-			expect(String(result.refused)).toBe(`Error: ID ${firstId} already belongs to entry`);
+			expect(result.kind === "refused" && String(result.refused)).toBe(
+				`Error: ID ${firstId} already belongs to entry`,
+			);
 			expect(receipts).toEqual([0]);
 			expect(await storage.entry(firstId, context)).toBeDefined();
 			expect(await storage.entry(afterId, context)).toBeUndefined();
@@ -2005,7 +1906,9 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				context,
 			);
 			expect(refused.stored).toBe(0);
-			expect(String(refused.refused)).toBe(`Error: ID ${rootId} already belongs to conversation`);
+			expect(refused.kind === "refused" && String(refused.refused)).toBe(
+				`Error: ID ${rootId} already belongs to conversation`,
+			);
 			expect(receipts).toEqual([0]);
 			await commitWrites(storage, [{ type: "entry", value: entry(afterId, rootId) }], context);
 			expect(await storage.entry(afterId, context)).toBeDefined();
@@ -2047,7 +1950,7 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 					context,
 				);
 				expect(result.stored).toBe(1);
-				expect(result.refused).toBeDefined();
+				expect(result.kind).toBe("refused");
 				expect(receipts).toEqual([0]);
 				expect(await storage.entry(firstId, context)).toBeDefined();
 				expect(await storage.entry(secondId, context)).toBeUndefined();
@@ -2097,7 +2000,7 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				(_index, seq) => seqs.push(seq),
 				context,
 			);
-			expect(result).toEqual({ stored: 3 });
+			expect(result).toEqual({ kind: "stored", stored: 3 });
 			expect((await storage.document(copyId, "current", context))?.value).toEqual({ count: 2 });
 			expect((await storage.document(sourceId, seqs[0]!, context))?.value).toEqual({ count: 1 });
 
@@ -2124,7 +2027,7 @@ export function createStorageConformance(options: StorageConformanceOptions): re
 				context,
 			);
 			expect(refused.stored).toBe(0);
-			expect(refused.refused).toBeDefined();
+			expect(refused.kind).toBe("refused");
 			expect(await storage.conversation(laterId, context)).toBeUndefined();
 			expect((await storage.document(sourceId, "current", context))?.value).toEqual({ count: 2 });
 		}),

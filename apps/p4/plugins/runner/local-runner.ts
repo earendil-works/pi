@@ -1,0 +1,299 @@
+// The local runner: each session's worker as a process on this machine (`worker-process.ts`), one operation at a time
+// per session (a start waits for the previous worker's exit). A crash fails the session until `retry` or a rollout; a
+// stop suspends it until `retry` (a rollout, a stop and the runner's close recover the route, never lift a stop; the
+// base holds every restart against the session's start the route has not settled). A rollout reaches every
+// running or starting worker, a start that has not forked yet included. `close` refuses new starts, forks nothing for a
+// start under way, stops every worker at once, not after what its session queued (a start queued behind a worker that
+// no longer answers would wait for its exit forever), and recovers every session it retires for the next runner.
+
+import { readdir, rm } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import {
+	type Address,
+	awaitWithContext,
+	ChordError,
+	type Context,
+	invalid,
+	reportError,
+	Session,
+	type SessionId,
+} from "@earendil-works/p4/v1";
+import type { PluginScript, RolloutHost, StartedWorker, WorkerRunner, WorkerState } from "@earendil-works/p4/v1/server";
+import { type RunnerRuntime, WorkerProcess } from "./worker-process.ts";
+
+/**
+ * One session's operations, one at a time (`tail`, and how many are `pending`), its worker process, the start under
+ * way that has not forked yet (`forking`: its worker, `undefined` when it forked none) and its failure; kept only while
+ * it has one of them.
+ */
+type WorkerQueue = {
+	readonly session: SessionId;
+	tail: Promise<void>;
+	pending: number;
+	worker: WorkerProcess | undefined;
+	forking: Promise<WorkerProcess | undefined> | undefined;
+	failed: string | undefined;
+};
+
+/** A session's id as the things store makes it (a UUID; a test's short name): one path segment, never `.` or `..`. */
+const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+
+/** How long a worker may take to be ready before it is killed. */
+export const START_MS = 60_000;
+
+/**
+ * The local runner over `runtime` (read at each use: a reload of the base never happens, a plugin's may); a worker
+ * not ready within `START_MS` is killed.
+ */
+export class LocalRunner implements WorkerRunner {
+	readonly #runtime: () => RunnerRuntime;
+	readonly #queues = new Map<SessionId, WorkerQueue>();
+	/** Set once `close` started: nothing forks after it. */
+	#closing = false;
+
+	constructor(runtime: () => RunnerRuntime) {
+		this.#runtime = runtime;
+	}
+
+	start(address: Address<typeof Session>, context: Context): Promise<StartedWorker> {
+		if (this.#closing) return Promise.reject(closed());
+		const { session } = address.params;
+		const queue = this.#queueOf(session);
+		return this.#enqueue(queue, async () => {
+			if (queue.worker !== undefined) await queue.worker.gone;
+			if (queue.failed !== undefined) {
+				throw new ChordError({
+					code: "unavailable",
+					message: `runner: session ${session}: worker ${queue.failed}`,
+				});
+			}
+			const forking = this.#fork(queue, context);
+			queue.forking = forking.catch(() => undefined);
+			try {
+				const worker = await forking;
+				// The route refused its link (the session was stopped while it started): this worker's stop, no crash.
+				return { link: worker.link, refused: () => void worker.stop() };
+			} finally {
+				queue.forking = undefined;
+			}
+		});
+	}
+
+	async stop(session: SessionId): Promise<void> {
+		// A held session's route would start it again once its link drops: suspended until `retry` or its last release.
+		this.#runtime().sessions.suspend(Session({ session }));
+		const queue = this.#queues.get(session);
+		if (queue === undefined) return;
+		// Against the start the route has not settled, if any (the base holds it): should a `retry` (or the last holder's
+		// release and a new hold) lift the suspension while that start runs, the worker the queued stop then kills leaves
+		// the route's holders failed, and this resolves the session again; a suspension still in force keeps it stopped.
+		this.#runtime().sessions.recover(Session({ session }));
+		// The live worker at once: a start queued behind its exit waits for it. Then whatever that start forks.
+		void queue.worker?.stop();
+		await this.#enqueue(queue, async () => void (await queue.worker?.stop()));
+	}
+
+	retry(session: SessionId): void {
+		this.#clearFailure(session);
+		this.#runtime().sessions.retry(Session({ session }));
+	}
+
+	async remove(session: SessionId, context: Context): Promise<void> {
+		// A trust boundary: the id comes from a plugin's server code, and the directory made of it is deleted. Checked
+		// before anything stops or touches the file system: one directory below `workers/`, never `workers/` itself.
+		const dir = this.#dirOf(session);
+		if (!SESSION_ID.test(session) || dirname(resolve(dir)) !== resolve(this.#workers())) {
+			throw invalid("args", `runner: ${JSON.stringify(session)} is no session id`);
+		}
+		context.abortSignal?.throwIfAborted();
+		// The caller waits until its context aborts; the stop goes on without it (a worker of a session gone exits
+		// either way), and nothing is deleted after the abort: a deletion begun before it finishes, and the call resolves
+		// (it did what was asked).
+		let begun = false;
+		const removal = (async () => {
+			await this.stop(session);
+			// In the session's turn, after the stop: whatever a start queued meanwhile forked has stopped too.
+			const queue = this.#queueOf(session);
+			await this.#enqueue(queue, async () => {
+				await queue.worker?.stop();
+				context.abortSignal?.throwIfAborted();
+				begun = true;
+				await rm(dir, { recursive: true, force: true });
+			});
+		})();
+		try {
+			await awaitWithContext(removal, context);
+		} catch (error) {
+			if (!begun || context.abortSignal?.aborted !== true) throw error;
+			await removal;
+		}
+	}
+
+	async stored(context: Context): Promise<readonly SessionId[]> {
+		try {
+			// The caller waits for the read until its context aborts (a busy disk keeps nobody waiting past it).
+			const entries = await awaitWithContext(readdir(this.#workers(), { withFileTypes: true }), context);
+			// Only what a session's workers made: a name no session has is nobody's to delete. A stored directory's name
+			// is the session's id it was made for (`#dirOf`).
+			return entries
+				.filter((entry) => entry.isDirectory() && SESSION_ID.test(entry.name))
+				.map((entry) => entry.name as SessionId);
+		} catch (error) {
+			// No worker ever started here.
+			if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+			throw error;
+		}
+	}
+
+	state(): Readonly<Record<SessionId, WorkerState>> {
+		const state: Record<SessionId, WorkerState> = {};
+		for (const [session, { worker, failed }] of this.#queues) {
+			if (failed !== undefined) state[session] = { status: "failed", reason: failed };
+			// A fork that failed has no pid: its exit, a turn later, records the failure.
+			else if (worker?.pid !== undefined) state[session] = stateOf(worker, worker.pid);
+		}
+		return state;
+	}
+
+	pids(): readonly number[] {
+		return [...this.#queues.values()].flatMap(({ worker }) =>
+			worker?.alive === true && worker.pid !== undefined ? [worker.pid] : [],
+		);
+	}
+
+	async reload(context: Context): Promise<{ readonly hosts: readonly RolloutHost[] }> {
+		// A rollout clears the failures (the new scripts may be the fix) and has the route resolve them again; a session
+		// stopped after it failed stays stopped until `retry`.
+		for (const [session, queue] of this.#queues) {
+			if (queue.failed === undefined) continue;
+			this.#clearFailure(session);
+			this.#runtime().sessions.recover(Session({ session }));
+		}
+		const scripts = await this.#runtime().workerScripts(context);
+		const entries = await Promise.all([...this.#queues.values()].map((queue) => this.#reloadOf(queue, scripts)));
+		return { hosts: entries.filter((entry) => entry !== undefined) };
+	}
+
+	/**
+	 * Refuses new starts (a start under way forks nothing), then stops every worker at once and resolves once each exit
+	 * counted.
+	 */
+	async close(): Promise<void> {
+		this.#closing = true;
+		await Promise.all([...this.#queues.values()].map((queue) => this.#closeWorker(queue)));
+	}
+
+	/**
+	 * Forks session `queue.session`'s worker with the current scripts. They are read last: nothing waits between that
+	 * read and the fork, and a rollout meanwhile waits for `forking`.
+	 */
+	async #fork(queue: WorkerQueue, context: Context): Promise<WorkerProcess> {
+		const { session } = queue;
+		const runtime = this.#runtime();
+		const dir = this.#dirOf(session);
+		const lock = `p4-session:${dir}`;
+		const scripts = await runtime.workerScripts(context);
+		// After the last wait, in the step that forks: a close that started meanwhile found no worker to stop.
+		if (this.#closing) throw closed();
+		const start = { kind: "start", session, dir, lock, idleMs: runtime.workerIdleMs, scripts } as const;
+		const worker = new WorkerProcess(runtime, start, START_MS, context);
+		queue.worker = worker;
+		void worker.gone.then((exit) => {
+			if (queue.worker === worker) queue.worker = undefined;
+			if (exit.kind === "crash") {
+				queue.failed = exit.reason;
+				reportError(`p4 runner: ${session}: worker`, exit.reason, context);
+			}
+			this.#forget(queue);
+		});
+		return worker;
+	}
+
+	/**
+	 * Stops `queue`'s worker for the runner's close, a recover of its session asked first, for the next runner: the base
+	 * holds it against a start the route has not settled (a worker the route never bound, ready or not), which then fails;
+	 * a failed session (a crash) resolves again now; a live one is the route's to resolve again once its link closes. A
+	 * stopped session stays stopped: the close is no `retry`.
+	 */
+	async #closeWorker(queue: WorkerQueue): Promise<void> {
+		this.#runtime().sessions.recover(Session({ session: queue.session }));
+		await queue.worker?.stop();
+	}
+
+	/** Clears session `session`'s failure: its next start forks. */
+	#clearFailure(session: SessionId): void {
+		const queue = this.#queues.get(session);
+		if (queue === undefined) return;
+		queue.failed = undefined;
+		this.#forget(queue);
+	}
+
+	/**
+	 * Ships `scripts` to `queue`'s worker unless it stops: once a start under way forked (it may have read the scripts
+	 * before this rollout), and after the worker's earlier reloads. No result when it runs them already.
+	 */
+	async #reloadOf(queue: WorkerQueue, scripts: readonly PluginScript[]): Promise<RolloutHost | undefined> {
+		const worker = queue.worker ?? (await queue.forking);
+		if (worker === undefined || worker.status === "stopping") return undefined;
+		return worker.reload(scripts);
+	}
+
+	/** Where the sessions' workers keep what they keep, one directory per session. */
+	#workers(): string {
+		return join(this.#runtime().dataDir, "workers");
+	}
+
+	/** Where session `session`'s workers keep what they keep: their store, their lock. */
+	#dirOf(session: SessionId): string {
+		return join(this.#workers(), session);
+	}
+
+	/** Session `session`'s worker queue, made by its first use. */
+	#queueOf(session: SessionId): WorkerQueue {
+		let queue = this.#queues.get(session);
+		if (queue === undefined) {
+			queue = {
+				session,
+				tail: Promise.resolve(),
+				pending: 0,
+				worker: undefined,
+				forking: undefined,
+				failed: undefined,
+			};
+			this.#queues.set(session, queue);
+		}
+		return queue;
+	}
+
+	/** Runs `operation` after the session's earlier ones; the tail keeps only that it ended, never its value. */
+	#enqueue<T>(queue: WorkerQueue, operation: () => Promise<T>): Promise<T> {
+		queue.pending++;
+		const run = queue.tail.then(operation);
+		const done = (): void => {
+			queue.pending--;
+			this.#forget(queue);
+		};
+		queue.tail = run.then(done, done);
+		return run;
+	}
+
+	/** Forgets `queue` once it has no operation, no worker and no failure. */
+	#forget(queue: WorkerQueue): void {
+		if (queue.pending > 0 || queue.worker !== undefined || queue.failed !== undefined) return;
+		if (this.#queues.get(queue.session) === queue) this.#queues.delete(queue.session);
+	}
+}
+
+/**
+ * `worker`'s state (its process `pid`): a starting one that has not said it holds its session's lock yet waits for it.
+ */
+function stateOf(worker: WorkerProcess, pid: number): WorkerState {
+	const { status } = worker;
+	if (status === "starting" && !worker.locked) return { status, pid, waiting: "lock" };
+	return { status, pid };
+}
+
+/** What a start rejects with once the runner closes: its holders wait for the next runner. */
+function closed(): ChordError {
+	return new ChordError({ code: "unavailable", message: "runner: closed" });
+}

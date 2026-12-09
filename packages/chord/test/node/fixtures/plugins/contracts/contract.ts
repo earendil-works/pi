@@ -1,4 +1,4 @@
-// Fixture plugin (slice 7c): contracts only, no facet; the other fixtures import (copy) it.
+// Fixture plugin (slice 7c): contracts, and a server facet serving nothing; the other fixtures import (copy) them.
 
 import { hostKind, int, local, method, remote, str } from "@earendil-works/chord";
 
@@ -10,7 +10,8 @@ export const Notes = remote("test.notes", {
 	version: 1,
 	params: {},
 	hostAddress: () => Worker(),
-	variants: { main: { state: { label: str(), count: int() }, methods: { add: method(undefined, int()) } } },
+	state: { label: str(), count: int() },
+	methods: { add: method(undefined, int()) },
 });
 
 /** The notes' label on the server. */

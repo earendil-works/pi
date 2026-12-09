@@ -176,9 +176,10 @@ host.serve(FileHistoryStore, (_, self) => {          // a local object with empt
 ```
 
 - A table's `columns` are a flat record: each column is a scalar (`str`, `int`, `bool`, `num`) or `json(...)`; nesting
-  exists only inside `json(...)`. Every column is a real SQLite column. Scalars can be filtered and ordered; keys and
-  indexed columns must be `str` or `int`. A `json(...)` column holds JSON text: typed when read, never queryable or
-  indexable (the type checker refuses it).
+  exists only inside `json(...)`. Every column is a real SQLite column. Scalars can be filtered and ordered; keys
+  must be `str` or `int`, indexed columns `str`, `int` or `bool` (`bool` since ERNDL-1317: an equality on a flag,
+  `showsPeople` or `archived`, runs through an index). A `json(...)` column holds JSON text: typed when read, never
+  queryable or indexable (the type checker refuses it).
 - Tables and documents of an object are written in the same transaction API, `self.tx(fn, ctx)` (S14). The context
   comes last in every signature (owner's rule).
 - Index **definitions** are recorded like other table changes: when the owning object starts on the driver, the store
@@ -510,7 +511,7 @@ The artifacts plugin's full-text index in its own SQLite file:
 
 ```ts
 host.serve(ArtifactStore, (_, self) => {
-  const artifacts = self.state(Artifact);                         // keyed documents in the store
+  const artifacts = self.document(Artifact);                         // keyed documents in the store
   const blobs = self.get(SessionBlobs, {});
   const index = self.open(async () => openIndex(join(dir, "derived/artifacts/index.sqlite")), (db) => db.close());
 

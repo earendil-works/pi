@@ -72,6 +72,39 @@ describe("facets", () => {
 	});
 });
 
+describe("principal keys in a facet (ERNDL-1320)", () => {
+	type Person = { kind: "person"; id: string; signIn: string } | { kind: "server" };
+	const ada = (signIn: string): Person => ({ kind: "person", id: "ada", signIn });
+
+	it("are the host's key function, also after the setup", async () => {
+		let later: FacetHost<Person> | undefined;
+		const keyed = createHost<Person>({
+			principalKey: (principal) => (principal.kind === "person" ? `person:${principal.id}` : principal.kind),
+			onError: () => {},
+		});
+		const facet = defineFacet<Person>((host) => {
+			later = host;
+		});
+		await keyed.load([{ name: "@test/app", facet }], context);
+		expect([later!.principalKey(ada("s1"), context), later!.principalKey(ada("s2"), context)]).toEqual([
+			"person:ada",
+			"person:ada",
+		]);
+		await keyed.close(context);
+	});
+
+	it("are the principal's canonical JSON without a key function", async () => {
+		let later: FacetHost | undefined;
+		const { host } = await loaded((host) => {
+			later = host;
+		});
+		expect(later!.principalKey({ signIn: "s1", kind: "person", id: "ada" }, context)).toBe(
+			'{"id":"ada","kind":"person","signIn":"s1"}',
+		);
+		await host.close(context);
+	});
+});
+
 describe("serve options", () => {
 	it("starts no method span for a type served `untraced`", async () => {
 		const Quiet = local("app.quiet", { version: 1, params: {}, members: { ping: method() } });

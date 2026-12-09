@@ -17,10 +17,11 @@ import {
 	type Ctx,
 	canView,
 	contribute,
+	defineDocument,
 	defineFacet,
-	defineState,
 	deriveTyped,
 	forbidden,
+	grantBy,
 	invalid,
 	isOwner,
 } from "@p2/app/v1";
@@ -85,7 +86,7 @@ export async function replyTarget(durable: DurableHarness, id: ConversationId, e
 }
 
 /** How many chat messages a mention would pass on now: computed from the transcript, which the view only windows. */
-const Waiting = defineState("p2.chat-mode-setting.waiting", {
+const Waiting = defineDocument("p2.chat-mode-setting.waiting", {
 	schema: obj({ count: num() }),
 	version: 1,
 	initial: () => ({ count: 0 }),
@@ -113,7 +114,7 @@ export default defineFacet((host) => {
 				}, ctx);
 				return durable.observeDoc(ChatModeDoc, holder, observer, ctx);
 			});
-			const waiting = self.state(Waiting);
+			const waiting = self.document(Waiting);
 			const counted = deriveTyped(self, [settings, chat.view], ([doc, view]) => ({
 				enabled: doc.enabled,
 				newest: view?.entries.at(-1)?.id ?? 0,
@@ -205,23 +206,20 @@ export default defineFacet((host) => {
 		});
 	});
 
-	host.serve(ChatMode, ({ session, conversation }, principal, self) => {
-		if (!canView(principal, session)) throw forbidden("viewers only");
-		const setting = self.get(ChatModeSetting, { conversation });
-		if (!isOwner(principal))
+	host.serve(
+		ChatMode,
+		({ session, conversation }, principal, _admitted, self) => {
+			if (!canView(principal, session)) throw forbidden("viewers only");
+			const setting = self.get(ChatModeSetting, { conversation });
 			return {
-				variant: "reader",
-				members: { enabled: setting.enabled, waiting: setting.waiting, name: setting.name },
-			};
-		return {
-			variant: "owner",
-			members: {
 				enabled: setting.enabled,
 				waiting: setting.waiting,
 				name: setting.name,
 				set: (change, ctx) => setting.set(change, ctx),
 				rename: (change, ctx) => setting.rename(change, ctx),
-			},
-		};
-	});
+			};
+		},
+		// Everyone who views reads it; only the owner switches it and renames the agent.
+		{ admit: grantBy((principal) => (isOwner(principal) ? ["owner"] : [])) },
+	);
 });

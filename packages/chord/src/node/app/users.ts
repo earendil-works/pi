@@ -8,7 +8,7 @@
 import { arr, local, map, method, nul, obj, type Schema, str, union } from "../../contracts/index.ts";
 import type { Principal } from "../../data/index.ts";
 import { invalid } from "../../data/internal.ts";
-import { defineState } from "../../documents/index.ts";
+import { defineDocument } from "../../documents/index.ts";
 import { defineFacet, type Facet } from "../../host/index.ts";
 import type { JsonValue } from "../../json.ts";
 
@@ -30,7 +30,7 @@ export function defineUsers<T extends JsonValue, P extends Principal = Principal
 	});
 	// Stored as JSON: the document's types cannot follow a generic profile, the contract's members do.
 	const stored = profile as Schema<JsonValue>;
-	const Accounts = defineState("chord.app.users", {
+	const Accounts = defineDocument("chord.app.users", {
 		schema: obj({ users: map(stored) }),
 		version: 1,
 		initial: () => ({ users: {} }),
@@ -39,7 +39,7 @@ export function defineUsers<T extends JsonValue, P extends Principal = Principal
 	});
 	const facet: Facet<P> = defineFacet<P>((host) =>
 		host.serve(Users, (_params, self) => {
-			const accounts = self.state(Accounts);
+			const accounts = self.document(Accounts);
 			return {
 				list: self.derive([accounts], ([value]) =>
 					Object.entries(value.users).map(([id, each]) => ({ id, profile: each as T })),
