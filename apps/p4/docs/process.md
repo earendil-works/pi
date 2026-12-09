@@ -1,8 +1,10 @@
 # How we work
 
 Small changes, straight to main, seen running before they land. The truth about how p4 works is this folder and the
-code; a commit says what changed and why. Linear (project "Pi next", keys `ERNDL-…`) holds the bigger topics and the
-backlog, never a change's design: what a change decides goes into the docs it touches, in the same commit.
+code; a commit says what changed and why. Linear (team ERNDL; the first release's features are the project
+[Pi first release](https://linear.app/earendil/project/pi-first-release-b29eee33869c), one issue per feature) holds the
+bigger topics and the backlog, never a change's design: what a change decides goes into the docs it touches, in the
+same commit.
 
 The everyday loop, a Pi running from your checkout that its own agent edits, is [developing.md](developing.md).
 
