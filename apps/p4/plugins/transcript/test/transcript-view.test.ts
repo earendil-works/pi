@@ -701,17 +701,18 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await settled(w);
 				assert.deepEqual(await shortFrames(w), [], "opening: frames short of the end (px)");
 				const before = new Set((await scrolled(w.page.browser)).rows.map((row) => row.key));
-				await read(w, "(window.rowRenders = {}, window.paintedGaps = [])");
+				await read(w, "(window.rowRenders = {}, window.rowUpdates = {}, window.paintedGaps = [])");
 				await w.writer(deploy, (probe) => probe.say({ from: w.reader, text: "one new entry" }, context));
 				await w.page.browser.wait(`document.body.textContent.includes("one new entry")`);
 				await frames(w.page.browser, 10);
 				assert.deepEqual(await shortFrames(w), [], "a new entry: frames short of the end (px)");
 				const rendered = Object.keys(await read<Record<string, number>>(w, "window.rowRenders"));
 				assert.ok(rendered.length > 0, "the new row rendered");
+				const updated = Object.keys(await read<Record<string, number>>(w, "window.rowUpdates"));
 				assert.deepEqual(
-					rendered.filter((key) => before.has(key)),
+					updated.filter((key) => before.has(key)),
 					[],
-					`rows drawn before rendered again: ${JSON.stringify(rendered)}`,
+					`rows drawn before rendered again: ${JSON.stringify(updated)}`,
 				);
 				// Opus, round 2 (must 1): the composer growing (lines typed, a notice, the phone's keyboard) left the list
 				// a frame short of the end: the viewport's shrink is pinned before the frame paints.
@@ -740,22 +741,24 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				// Settled first (measured, any earlier page in): what streaming renders is counted, not the opening's.
 				await settled(w);
 				const before = new Set((await scrolled(w.page.browser)).rows.map((row) => row.key));
-				await read(w, "(window.rowRenders = {}, window.frameCount = 0)");
+				await read(w, "(window.rowRenders = {}, window.rowUpdates = {}, window.frameCount = 0)");
 				await w.writer(deploy, (probe) => probe.stream({ text: LONG, deltas: 500 }, context));
 				await w.page.browser.wait(`document.body.textContent.includes("Paragraph 23")`);
 				await frames(w.page.browser);
-				const { renders, drawn } = await read<{ renders: Record<string, number>; drawn: number }>(
-					w,
-					"({ renders: window.rowRenders, drawn: window.frameCount })",
-				);
+				const { renders, updates, drawn } = await read<{
+					renders: Record<string, number>;
+					updates: Record<string, number>;
+					drawn: number;
+				}>(w, "({ renders: window.rowRenders, updates: window.rowUpdates, drawn: window.frameCount })");
 				// The streamed answer is the last row, and none drawn before renders again. Rows may mount: the streaming
-				// row is laid out first at an answer's estimate and then measured at its first, short text, so the end
-				// comes up and the band takes in rows above (seen at the desktop's viewport: the answer and the activity
-				// row above the drawn ones). Mounting them is the list's work; rendering one drawn before would be a leak.
+				// row is placed first at an answer's estimate and then measured at its first, short text, so the end
+				// comes up and the band takes in rows above, among them one the estimate's band had dropped (the row at
+				// the band's top edge, drawn again: a mount, as the rows' places decide). Mounting them is the list's
+				// work; a row drawn before rendering where it stood would be a leak.
 				const streamed = (await scrolled(w.page.browser)).rows.at(-1)!.key;
 				assert.ok(streamed.startsWith("a:") && !before.has(streamed), `the streamed answer last: ${streamed}`);
-				const others = Object.entries(renders).filter(([key]) => key !== streamed && before.has(key));
-				assert.deepEqual(others, [], `no committed row rendered: ${JSON.stringify(renders)}`);
+				const others = Object.entries(updates).filter(([key]) => key !== streamed && before.has(key));
+				assert.deepEqual(others, [], `no committed row rendered: ${JSON.stringify(updates)}`);
 				assert.ok(renders[streamed]! <= drawn + 2, `${renders[streamed]} renders in ${drawn} frames`);
 			});
 
@@ -857,6 +860,28 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					assert.ok(state.rows.length <= limit, `${state.rows.length} rows drawn at ${at}`);
 					assert.deepEqual(outsideBand(state), [], `rows outside the band at ${at}`);
 				}
+			});
+
+			// A row leaving the DOM is no longer observed: an observed element that left reports a size of 0, which
+			// would be kept as its height, and the rows scrolled away would shrink the list.
+			it("rows scrolled out of the DOM keep their heights: the list is as tall at the top as at the end", async () => {
+				const away = await w.session("Scrolled away");
+				await w.writer(away, (probe) => probe.seed({ from: w.reader, count: 300 }, context));
+				await w.show(away);
+				await loadAll(w.page.browser);
+				await read(w, `document.querySelector("[data-transcript-scroller]").scrollTop = 1e9`);
+				await rest(w.page.browser);
+				await frames(w.page.browser, 3);
+				const end = await scrolled(w.page.browser);
+				await read(w, `document.querySelector("[data-transcript-scroller]").scrollTop = 0`);
+				await rest(w.page.browser);
+				await frames(w.page.browser, 3);
+				const top = await scrolled(w.page.browser);
+				assert.equal(top.top, 0, "at the top");
+				assert.ok(
+					Math.abs(top.height - end.height) <= 1,
+					`the list kept its height: ${end.height} px at the end, ${top.height} px at the top`,
+				);
 			});
 
 			for (const anchoring of ["the browser's", "by hand (Safari)"]) {

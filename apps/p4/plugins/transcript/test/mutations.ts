@@ -72,6 +72,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\t\t\tentered.delete(element);\n\t\t\t\tobserver?.unobserve(element);\n",
 		replace: "\t\t\t\tentered.delete(element);\n",
 		tests: PAGE,
+		fails: "the list kept its height",
 	},
 	{
 		rule: "a row is measured in the commit that draws it, before the rows are placed again",
