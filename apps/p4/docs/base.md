@@ -235,6 +235,20 @@ await t.apply(ctx);
 await until(await t.host.registry(WorkerRunners, ctx), (runner) => runner !== undefined, ctx);
 ```
 
+**A dependency that imports by a computed path** works from source and fails in a release: the bundle has only its
+chunks next to the importing module. pi-ai loads its OAuth flows (a sign-in, and every request's auth of an OAuth
+credential) and Bedrock's request code that way unless a host registers literal imports; `src/api/v1/providers.ts`
+registers both beside `loadProvider`, on every host that loads a provider. The signed nightly's sign-ins failed with
+`Cannot find module …/dist/chunks/anthropic.js`; the release test loads both on the server and a worker.
+
+```ts
+// wrong: a module p4 bundles, loading by a path built at runtime
+await import(new URL(`./${name}.js`, import.meta.url).href);
+// right: literal imports the bundler follows into chunks of their own
+registerLazyOAuthFlows();
+registerLazyBedrockProvider();
+```
+
 **Linux-only facts:** p4 failed on an Android phone whose kernel lacks `/proc/<pid>/task/<pid>/children` and which
 refused a hard link. A process says its state over IPC or a marker file; a private file is written with
 `writePrivate` (temporary, synced, renamed).
@@ -290,6 +304,7 @@ Under `apps/p4/`:
 | links and sign-ins at the route | `src/links.ts`, `src/route-recovery.ts`, `plugins/sign-in/sign-ins.ts` |
 | an API name | `target-api.md` §2, `test/entry-points.test.ts`, `test/api.test.ts` |
 | release, worker flags | `src/install.ts`, `test/release/release.test.ts` |
+| what a release loads late (pi-ai's OAuth flows, Bedrock) | `src/api/v1/providers.ts`, `test/plugins/probe/late-loads.ts`, `test/release/release.test.ts` |
 | where a pi-env daemon comes from | `src/daemons.ts`, `test/daemons.test.ts`, `scripts/release-local.ts` (`missingDaemons`) |
 | the harness | `src/api/v1/testing.ts`, `test/{topology,support,until,copied,mutate,mutations}.ts` |
 | the page base | [page.md](page.md); `src/web/page.tsx`; `src/api/v1/{route,link,follow-links,page-history,sheet,popup,viewport,held}.ts` |

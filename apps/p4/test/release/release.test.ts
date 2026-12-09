@@ -4,7 +4,8 @@
 // pi-env daemon found in the installed pi-env's `bin/` (a start under `P4_LOCAL_PI_ENV=1` needs it), a session's worker
 // forked from the release's own bundle (fitting an image with the installed pi-images and collecting after it, and
 // running a code-mode script in a thread of the shipped `codemode-worker.js` on the installed quickjs-wasi; both also
-// under a nested install, where npm hoists nothing), the page's base bundle built in the install by an apply (a
+// under a nested install, where npm hoists nothing), pi-ai's OAuth flows and Bedrock's request code loaded from the
+// bundle's own chunks on the server and a worker, the page's base bundle built in the install by an apply (a
 // launched server has no sign-in to fetch the page with; one copy of the history's and the sheets' modules in it) and
 // the fonts it links served from the installed packages, an apply that compares no base (a release's shipped files are
 // not scanned: one broken after the start stays unnoticed), and a third-party plugin written against nothing but the
@@ -24,6 +25,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
 import { askServer } from "../../src/local-socket.ts";
+import { ASKED, PAYLOAD_MADE } from "../plugins/probe/contract.ts";
 import { childrenOf, homeEnv, launch, PROBE } from "../support.ts";
 import { eventually } from "../until.ts";
 
@@ -191,6 +193,29 @@ describe("the installed release", () => {
 			});
 			const script = await askServer(dataDir, { kind: "command", name: "probe.script" }, 60_000);
 			assert.deepEqual(script, { kind: "answered", answer: { kind: "answer", value: { ok: true, text: "2,4,6" } } });
+		} finally {
+			await server.stop();
+		}
+	});
+
+	// The signed nightly's sign-in failed: pi-ai loads a flow (and Bedrock's request code) by a path next to its own
+	// module unless a host registers its literal imports, and the bundle has only its chunks there.
+	it("loads pi-ai's OAuth flows and Bedrock's request code from the bundle's own chunks, on the server and a worker", async (t) => {
+		const dataDir = join(root, "lazy");
+		await mkdir(dataDir, { mode: 0o700 });
+		await cp(PROBE, join(dataDir, "plugins", "probe"), { recursive: true });
+		const server = await launch(P4, dataDir, await homeEnv(t));
+		try {
+			const started = await askServer(dataDir, { kind: "command", name: "probe.start" }, 60_000);
+			assert.ok(started.kind === "answered" && started.answer.kind === "answer", JSON.stringify(started));
+			// On each host Anthropic's OAuth sign-in loads and asks its first question, and a Bedrock request's code loads
+			// and makes its payload, where the probe ends it.
+			const loaded = { oauth: ASKED, bedrock: PAYLOAD_MADE };
+			const late = await askServer(dataDir, { kind: "command", name: "probe.late-loads" }, 60_000);
+			assert.deepEqual(late, {
+				kind: "answered",
+				answer: { kind: "answer", value: { server: loaded, worker: loaded } },
+			});
 		} finally {
 			await server.stop();
 		}
