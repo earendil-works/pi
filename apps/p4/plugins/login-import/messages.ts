@@ -6,21 +6,21 @@ import { loginImportPlugin } from "./plugin.ts";
 export const messages = loginImportPlugin.messages({
 	en: {
 		plugin: "Login import",
-		title: "Use the logins on your machines",
-		why:
-			"Import the API keys used in your existing Pi, whether in your shell's environment or auth.json. " +
-			"Both on this device, and any machines you connected.",
+		title: "Use your existing logins",
+		why: "Import the API keys and subscriptions used in your existing Pi, whether in your shell's environment or auth.json.",
 		look: "Look for logins",
 		looking: "Looking…",
 		nothing: "No logins found.",
-		unreachable: (count: number) => `${count} ${count === 1 ? "machine" : "machines"} could not be reached.`,
-		fromEnv: (variable: string, machine: string) => `${variable} · ${machine}`,
-		fromPi: (machine: string) => `Pi · ${machine}`,
+		apiKey: "API key",
+		subscription: "Subscription",
+		subscriptionWarning:
+			"Importing moves this subscription here: your existing Pi will be signed out of it the next time either " +
+			"refreshes. To keep both, sign in here separately instead.",
+		fromPi: "Pi's auth.json",
 		alsoIn: (places: string) => `Also in ${places}`,
 		keyEnding: (last4: string) => `…${last4}`,
 		import: "Import selected",
 		imported: (count: number) => `${count} ${count === 1 ? "login" : "logins"} imported.`,
-		gone: "What was found has expired: look again.",
-		thisDevice: "this device",
+		gone: "What was found is used: look again.",
 	},
 });

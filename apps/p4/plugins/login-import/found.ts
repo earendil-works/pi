@@ -1,44 +1,51 @@
-// The logins found, deduplicated: every API key read on the machines (`sources.ts`) becomes a row per provider and
-// distinct key, listing every place that key was found. Compared by value, in memory: nothing is hashed or stored. The
-// most authoritative place comes first, among the rows and among a row's places: this device before another machine,
-// then an environment variable before pi 1.0's `auth.json` on one machine, then the machines' order. The credentials
-// stay beside the rows, by row, for `hold`.
+// The logins found, deduplicated: every credential read (`sources.ts`) becomes a row per provider, kind of credential
+// and distinct secret, listing every place it was found. Compared by value, in memory: nothing is hashed or stored. The
+// more authoritative place comes first, among the rows and among a row's places: an environment variable before pi's
+// `auth.json`. The credentials stay beside the rows, by row, for `hold`.
 
-import type { JsonValue, ProviderTypeId, ThingId } from "@earendil-works/p4/v1";
-import type { FoundRow, FoundSource } from "./contract.ts";
+import type { JsonValue, ProviderTypeId } from "@earendil-works/p4/v1";
+import type { FoundRow, FoundSource, LoginMethod } from "./contract.ts";
 
-/** An API key read on a machine: its provider, where it was, and the key. */
-export type Candidate = { readonly providerType: ProviderTypeId; readonly source: FoundSource; readonly key: string };
+/**
+ * A credential read: its provider, its kind, where it was, the secret that tells it apart (an API key, a
+ * subscription's refresh token) and the credential as pi-ai stores it.
+ */
+export type Candidate = {
+	readonly providerType: ProviderTypeId;
+	readonly method: LoginMethod;
+	readonly source: FoundSource;
+	readonly secret: string;
+	readonly credential: JsonValue;
+};
 
 /** The rows, and each row's credential by its id. */
 export type Deduped = { readonly rows: readonly FoundRow[]; readonly credentials: ReadonlyMap<string, JsonValue> };
 
-/** One distinct key, while rows are built. */
-type Row = { readonly providerType: ProviderTypeId; readonly key: string; readonly sources: FoundSource[] };
+/** One distinct credential, while rows are built. */
+type Row = Omit<Candidate, "source"> & { readonly sources: FoundSource[] };
 
 /**
- * Deduplicates `candidates` into rows: one per provider and distinct key; sorted by authority, with
- * `thisDevice` first and `machines` giving the rest's order.
+ * Deduplicates `candidates` into rows: one per provider, kind and distinct secret, an environment variable's first.
  */
-export function dedupe(candidates: readonly Candidate[], thisDevice: ThingId, machines: readonly ThingId[]): Deduped {
-	const rank = (source: FoundSource) =>
-		(source.machine === thisDevice ? 0 : 1 + machines.indexOf(source.machine)) * 2 + (source.kind === "env" ? 0 : 1);
+export function dedupe(candidates: readonly Candidate[]): Deduped {
+	const rank = (source: FoundSource) => (source.kind === "env" ? 0 : 1);
 	const sorted = candidates.toSorted((a, b) => rank(a.source) - rank(b.source));
 	const rows: Row[] = [];
-	for (const candidate of sorted) {
-		const same = rows.find((row) => row.providerType === candidate.providerType && row.key === candidate.key);
-		if (same === undefined) {
-			rows.push({ providerType: candidate.providerType, key: candidate.key, sources: [candidate.source] });
-		} else {
-			same.sources.push(candidate.source);
-		}
+	for (const { source, ...candidate } of sorted) {
+		const same = rows.find(
+			(row) =>
+				row.providerType === candidate.providerType &&
+				row.method === candidate.method &&
+				row.secret === candidate.secret,
+		);
+		if (same === undefined) rows.push({ ...candidate, sources: [source] });
+		else same.sources.push(source);
 	}
 	const credentials = new Map<string, JsonValue>();
-	const found = rows.map(({ providerType, key, sources }, r): FoundRow => {
+	const found = rows.map(({ providerType, method, secret, credential, sources }, r): FoundRow => {
 		const row = String(r);
-		// The credential as pi-ai stores an API key.
-		credentials.set(row, { type: "api_key", key });
-		return { row, providerType, last4: key.slice(-4), sources };
+		credentials.set(row, credential);
+		return { row, providerType, method, last4: secret.slice(-4), sources };
 	});
 	return { rows: found, credentials };
 }
