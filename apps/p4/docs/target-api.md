@@ -3245,7 +3245,11 @@ code asks only the few questions it has (a caller's things of a kind or interfac
 - **Which override is in effect:** for an `override` kind a list shows every one the reader reaches, nearest last; the
   one in effect is the last row not hidden, and it overrides those above it; a place hiding one of the kind from above
   hides them all there (section 3), so their rows read hidden and the one in effect is the one living there, or none.
-  The agents' `pi__things__workspace__things` marks them (`inEffect`,
+  What none means is the kind's to say, as the note of a from-above row's sheet beside Hide here (`thingPage`'s
+  `hiddenLine`, section 5): coding tools "Hidden here: agents here and below get no coding tools.", AGENTS.md files
+  "Hidden here: no AGENTS.md files are read here and below.", session defaults "Hidden here: new sessions here start
+  from the built-in defaults (no model chosen, your home folder, shared)."; any other override kind "Hidden here: none
+  of these apply here and below.". The agents' `pi__things__workspace__things` marks them (`inEffect`,
   `overrides`, section 6) from this order, so the agent sees which one applies before it acts.
 
 ### Row facts, summaries and marks
