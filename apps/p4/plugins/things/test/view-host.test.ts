@@ -1,7 +1,7 @@
 // The page's view host and leaving for a workspace (`view-host.ts`), in a browser on the test app
 // (`test/plugins/test-app/`, its opening probe): `openTarget` of a workspace on the shown path navigates at once, a
 // prefix of the path; one off the path navigates once `Locate` answered, with its full path; inside an app it names the
-// app the move goes to (`appOfMove`: an app picked from the switcher stays, `?pick=` kept; an app named by `?app=`
+// app the move goes to (`appOfMove`: an app named by `?app=`
 // hands over to the app the target's path picks through Opens with, else stays), a view asked named only where the move
 // leaves the app; outside no choice is written and the page host resolves it in place; a newer call drops a pending
 // one, and so do Back (its late answer moves nothing), Back from a sheet over the same screen that asked it, and any
@@ -262,6 +262,28 @@ describe("the page's view host and a sheet over the screen", { skip: BROWSER_SKI
 });
 
 describe("openTarget in a Settings face", { skip: BROWSER_SKIP }, () => {
+	// Mario's screenshot: the game lab's ⚙ opened its Settings as a page no app drew ("Apps ▾").
+	it("stays in an app that shows Settings faces itself; its place's /settings address is replaced by it", async () => {
+		await paging("anna", async (page, { pi, A, N, M }) => {
+			await page.open(pathTo([pi, A, N, M], "?app=p4-test-app.nested"));
+			await page.browser.wait(HAS_APP);
+			const before = (await page.browser.history()).index;
+			await page.browser.type("[data-open-id]", N);
+			await page.browser.click("[data-open-settings]");
+			await at(page, pathTo([pi, A, N], "/-/settings?app=p4-test-app.nested"));
+			await page.browser.wait(
+				`document.querySelector('[data-app="p4-test-app.nested"]')?.dataset.tab === "settings"`,
+			);
+			assert.equal((await page.browser.history()).index, before + 1);
+			await page.browser.back();
+			await at(page, pathTo([pi, A, N, M], "?app=p4-test-app.nested"));
+			await page.open(pathTo([pi, A, N, M], "/settings"));
+			const loaded = (await page.browser.history()).index;
+			await at(page, pathTo([pi, A, N, M], "/-/settings?app=p4-test-app.nested"));
+			assert.equal((await page.browser.history()).index, loaded, "replaced in place");
+		});
+	});
+
 	// Astra, round 1, must 4: a person or a group has no Settings face; asked for, it opens naming no choice.
 	it("opens a workspace's Settings face, and a person, which has none, naming no choice", async () => {
 		await paging("anna", async (page, { pi, A, C }, writes) => {
@@ -286,9 +308,9 @@ describe("openTarget in a Settings face", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("openTarget inside an app", { skip: BROWSER_SKIP }, () => {
-	// ERNDL-1550 (Mario's rule): an app a place opens with hands over to the app the target's path picks; an app picked
-	// from the switcher stays until another is picked, every move keeping `?pick=`.
-	it("hands an app a place opens with over, keeps a picked one; a view asked only where the move leaves the app", async () => {
+	// A place opens in its own app: an app hands over to the app the target's path picks, also one the switcher showed
+	// the place in (no sticky pick).
+	it("hands over to the app the place's path picks, from any app; a view asked only where the move leaves the app", async () => {
 		await paging("anna", async (page, { pi, A, C, N, M, O, person }, writes) => {
 			// Below N (opening with the nested app) a workspace opening with the test app: the move goes there.
 			const deeper = await writes.workspace("Deeper app", ids.workspace(N), ids.kind("p4-test-app.app"));
@@ -307,14 +329,7 @@ describe("openTarget inside an app", { skip: BROWSER_SKIP }, () => {
 			// A, above N, opens with the test app: the nested app hands over to it.
 			await opening(page, "open-target", A);
 			await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
-			await page.open(pathTo([pi, A, C], "?pick=p4-test-app.global"));
-			await page.browser.wait(HAS_APP);
-			// The global app is picked (`?pick=`): it stays, picked, though A opens with the test app; a view asked too.
-			await opening(page, "open-target", O);
-			await at(page, pathTo([pi, A, O], "?pick=p4-test-app.global"));
-			await opening(page, "open-view", N);
-			await at(page, pathTo([pi, A, N], "?pick=p4-test-app.global"));
-			// Named by `?app=` instead, it hands over to the app O's path picks (A's).
+			// The global app, as the switcher shows C in it: the next move hands over to the app O's path picks (A's).
 			await page.open(pathTo([pi, A, C], "?app=p4-test-app.global"));
 			await page.browser.wait(HAS_APP);
 			await opening(page, "open-target", O);

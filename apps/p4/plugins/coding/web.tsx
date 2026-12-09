@@ -20,7 +20,7 @@ import {
 	Recommended,
 	workspacePage,
 } from "@earendil-works/p4/v1/web";
-import { codingRoute } from "./app-route.ts";
+import { codingRoute, SETTINGS } from "./app-route.ts";
 import { CodingAppView } from "./coding-app.tsx";
 import { CodingApp, Project, ProjectView } from "./contract.ts";
 import { CodingRailActions, CodingRailRows, CodingRailSections, RailRowView, RailView } from "./contract.web.ts";
@@ -51,6 +51,8 @@ export default defineFacet((host, self) => {
 		Icon: CodeIcon,
 		View: CodingAppView,
 		route: codingRoute,
+		// A Settings face opened in the app, or a `/settings` address the app draws, shows in its main area.
+		settings: SETTINGS,
 		// One bar on a phone: the app's own headers, the chrome's menu in them; the person at the rail's foot.
 		phoneBar: "own",
 		account: "own",

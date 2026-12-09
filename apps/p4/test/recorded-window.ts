@@ -46,8 +46,8 @@ export class RecordedWindow implements HistoryWindow {
 	};
 
 	readonly navigation = {
-		currentEntry: null as { readonly key: string; readonly index: number } | null,
-		entries: () => this.entries.map(({ key }) => ({ key })),
+		currentEntry: null as { readonly key: string; readonly index: number; readonly url: string } | null,
+		entries: () => this.entries.map(({ key, url }) => ({ key, url })),
 		activation: null as HistoryNavigation["activation"],
 		traverseTo: (key: string, { info }: { readonly info: unknown }) => {
 			this.calls.push(`traverseTo ${key}`);
@@ -145,7 +145,7 @@ export class RecordedWindow implements HistoryWindow {
 	#sync(): void {
 		const entry = this.entries[this.index]!;
 		this.history.state = entry.state;
-		this.navigation.currentEntry = { key: entry.key, index: this.index };
+		this.navigation.currentEntry = { key: entry.key, index: this.index, url: entry.url };
 	}
 }
 

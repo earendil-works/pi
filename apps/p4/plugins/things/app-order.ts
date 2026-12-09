@@ -1,16 +1,15 @@
 // Which app draws the main area (target §21, "Which app draws"): a pure function of the address's face, the target's
 // path rows and the registered apps, so each step is one test. A target, first match: `?view=`, which means no app;
-// `?app=` or `?pick=` naming a registered app; the path's app (the deepest path row, present or inert, whose Opens with
-// names a registered app: an app Opens with holds below, a view Opens with is only its workspace's own); else no app
-// (the view order decides). An app's root is the top of the run of rows naming it that reaches down to the target (rows
-// naming nothing, a view or an unregistered app pass; a row naming another registered app ends it), so a place below
-// that also names it keeps the root; an app named only by the address, with no such run, has none. An app no plugin
+// `?app=` naming a registered app; the path's app (the deepest path row, present or inert, whose Opens with names a
+// registered app: an app Opens with holds below, a view Opens with is only its workspace's own); else no app (the view
+// order decides). An app's root is the top of the run of rows naming it that reaches down to the target (rows naming
+// nothing, a view or an unregistered app pass; a row naming another registered app ends it), so a place below that
+// also names it keeps the root; an app named only by the address, with no such run, has none. An app no plugin
 // registers, in the address or an Opens with, is passed over as if absent; the page host then writes what was picked
-// into the address. A move from a page an app draws (a crumb, `openTarget`, an app's own links: `appOfMove`): an app
-// picked from the switcher (`?pick=`) stays, every move keeping `?pick=` until another is picked; an app named by
-// `?app=` (a place's Opens with, or a move) hands over to the app the target's path picks, else stays. Home: `?app=` or
-// `?pick=` naming a registered app, the install's default where registered, the first app by plugin name, else none.
-// Data only.
+// into the address. A move to a place from a page an app draws (`openTarget`, an app's own links: `appOfMove`) goes to
+// the app the place's path picks through Opens with, else stays in the app; a thing or a Settings face stays in the
+// app (its callers name the drawing app for those). Home: `?app=` naming a registered app, the
+// install's default where registered, the first app by plugin name, else none. Data only.
 
 import type { PathRow, WorkspaceId } from "@earendil-works/p4/v1";
 import type { AppChoice, Face } from "@earendil-works/p4/v1/web";
@@ -49,24 +48,21 @@ export function pickApp(
 	return onPath === undefined ? NONE : { kind: "app", ...onPath, apps };
 }
 
-/** The app `face` names (`?app=` or `?pick=`), if it names one. */
+/** The app `face` names (`?app=`), if it names one. */
 export function appNamed(face: Face): AppChoice | undefined {
-	return face.kind === "app" || face.kind === "pick" ? face : undefined;
+	return face.kind === "app" ? face : undefined;
 }
 
 /**
- * How the address names the app a move goes to, from a page whose app the address names as `from`, at a target whose
- * rows from Pi are `path`. An app picked from the switcher (`?pick=`) stays, the move keeping `?pick=`; an app named by
- * `?app=` (a place's Opens with, or a move) hands over to the app the target's path picks through Opens with, else
- * stays.
+ * How the address names the app a move to a place goes to, from a page drawn by the app `from`, the place's rows from
+ * Pi being `path`: the app the path picks through Opens with (a place opens in its own app), else `from`.
  */
 export function appOfMove(from: AppChoice, path: readonly OpensWithRow[], apps: RegisteredApps): AppChoice {
-	if (from.kind === "pick") return from;
 	return { kind: "app", app: pathApp(path, apps)?.app.app ?? from.app };
 }
 
 /**
- * What draws home: `asked` (`?app=` or `?pick=`) where registered, the install's default (`null`: none set; `undefined`
+ * What draws home: `asked` (`?app=`) where registered, the install's default (`null`: none set; `undefined`
  * while it loads) where registered, the first app by plugin name, else none. Home has no path: every app's root is
  * none.
  */

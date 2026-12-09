@@ -5,7 +5,7 @@
 // opens with (its `making`, `server.ts`) and which shows only targets with a workspace of that kind on their path
 // (elsewhere `AppCannotShow`), the app `p4-test-app.kiosk` (not listed; it decides on the chrome: hidden at its piece `hidden`,
 // shown at `shown`, never said at `silent`), and
-// the app `p4-test-app.nested`, which `p4-test-app.nested` workspaces open with, each
+// the app `p4-test-app.nested`, which `p4-test-app.nested` workspaces open with (its Settings piece `settings`), each
 // printing its `AppProps` and hosting the all-workspace view `p4-test-app.items` (a nested pane layout of two panes)
 // for a workspace focus: the app's tab, then the items' focused pane, in one address; each with an opening probe
 // (`openTarget` of an id typed in, naming no choice or the view `p4-test-app.wide`, and `useOpenWorkspace`). The
@@ -94,7 +94,15 @@ export default defineFacet((_host, self) => {
 		route: ONE,
 	});
 	appView(self, { app: TestAppApp, title: title("app"), Icon: FolderIcon, View: KindApp, route: ONE });
-	appView(self, { app: TestNestedApp, title: title("nested"), Icon: FolderIcon, View: NestedApp, route: ONE });
+	// The nested app shows a Settings face in its own piece (`settings`), so an open of one stays in it.
+	appView(self, {
+		app: TestNestedApp,
+		title: title("nested"),
+		Icon: FolderIcon,
+		View: NestedApp,
+		route: ONE,
+		settings: "settings",
+	});
 	// It decides on the chrome by its piece; not listed, so no switcher or tile of another test shows it.
 	appView(self, {
 		app: TestKioskApp,

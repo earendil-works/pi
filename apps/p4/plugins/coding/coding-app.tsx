@@ -1,14 +1,14 @@
 // The coding app (`p4.coding.app`, target §20): a global app, drawn where an Opens with names it (Pi's, set by the
-// plugin's starter pass: Pi and everything below unless a place says otherwise) or where the address does (`?app=`, or
-// `?pick=` from the switcher, which the rail's links keep: `AppProps.choice`). Its rail is rooted at `AppProps.root`
+// plugin's starter pass: Pi and everything below unless a place says otherwise) or where the address does (`?app=`:
+// `AppProps.choice`, what the rail's links move from). Its rail is rooted at `AppProps.root`
 // (the highest row of the nearest run of path rows naming it), else at Pi (named by the address where no Opens with
 // names it; at home, with no path, Pi's own hold). Its frame holds the rail's data for its whole life (`RailProvider`,
 // `rail-data.tsx`) and draws the rail (`RailView`) beside the main area, which follows the focus: the app's start (no
 // focus: the path ends at the rail's root), a session's frame, anything else (a project: its kind's own view; a plain
 // workspace, a thing, a person, a group) in its own view by the order, hosted with the rest of the app's piece. With
-// its piece `~settings` (`app-route.ts`) the settings sheet of the focused level (the rail's root at the start), which
-// every gear inside the app opens, is drawn over the main area, the focus kept behind it; a thing's gear (one with a
-// view of its own) shows its Settings face in the main area instead, in the app (Back returns to its view); with
+// its piece `~settings` (`app-route.ts`, the app's declared Settings piece: every Settings face opened in the app, and a
+// `/settings` address the app draws, shows here) the focused place's Settings face (the rail's root at the start) in
+// the main area, a thing's too (Back returns to its view); with
 // `~new/<workspace>`, the start screen with its Where preset there (every "new session" in the app: the add sheet's
 // Session row opens it, `StartOpener`); with `~side/<part>` or `~thing/<thing>`, the focused view of a session's area
 // (any other focus falls back to the main area).

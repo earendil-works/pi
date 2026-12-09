@@ -1,15 +1,14 @@
 // `PageView` (the token is `/v1/web`'s, `contract.web.ts`): the page host's rendering of what `usePageView()` decided
 // (target §21). An app gets its `AppProps` (how the address names it, its root, the path rows, the focus, its route
-// over the piece); a target its
-// view with its piece, or the Settings face; a denied target, and an address naming another path than its real one,
-// the neutral "Not available". Each piece's changes become the page's history: a push is a new entry (`navigate`), a
-// replace corrects the current one (`redirect`), always at the same path with the app (as the address names it,
-// `?app=` or `?pick=`) or the view pinned. A target
-// the page's view host found denied comes as `denied` too (`usePageView` binds the host to what shows). While the next
-// address loads, the app shown last stays drawn as it was (the same component, so its frame and its state are kept: a
-// move inside an app doesn't blank or rebuild it); nothing of the next address shows before it is decided. A target an
-// app shows that turns unreadable at the address it drew (its target, path, app and piece: archived while shown) stays
-// in the app, which shows it "Not available" itself (target §21), and comes back there once it is readable again.
+// over the piece); a target its view with its piece, or the Settings face; a denied target, and an address naming
+// another path than its real one, the neutral "Not available". Each piece's changes become the page's history: a push
+// is a new entry (`navigate`), a replace corrects the current one (`redirect`), always at the same path with the app
+// (`?app=`) or the view pinned. A target the page's view host found denied comes as `denied` too (`usePageView` binds
+// the host to what shows). While the next address loads, the app shown last stays drawn as it was (the same component,
+// so its frame and its state are kept: a move inside an app doesn't blank or rebuild it); nothing of the next address
+// shows before it is decided. A target an app shows that turns unreadable at the address it drew (its target, path,
+// app and piece) stays drawn by the app while the page goes up to the nearest place the reader still sees
+// (`page-view.ts`); where there is none, the app shows it "Not available" itself.
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import {
@@ -68,8 +67,7 @@ export function PageViewPart({ page }: { readonly page: PageShown }) {
  */
 function shows(page: AppPage, route: Route): boolean {
 	if (route.kind !== "target" || page.target === undefined || !sameTarget(page.target, route.target)) return false;
-	const choice = appNamed(route.face);
-	if (choice?.kind !== page.choice.kind || choice.app !== page.app.app) return false;
+	if (appNamed(route.face)?.app !== page.app.app) return false;
 	return (
 		sameIds(
 			page.path.map((row) => row.workspace),

@@ -29,6 +29,7 @@ import {
 	useKindIcon,
 	useLinkHref,
 	useManagedThings,
+	useMessageText,
 	useNames,
 	useRegistry,
 	useWatch,
@@ -152,6 +153,7 @@ export function useRailModel(
 	const apps = useRegistry(Apps);
 	const iconOf = useKindIcon();
 	const names = useNames();
+	const appTitle = useMessageText();
 	const linkHref = useLinkHref();
 	const { showThings } = switches;
 	// The references the rail's calls go through, read when a call is made (the latest, not a render's).
@@ -203,6 +205,7 @@ export function useRailModel(
 				iconOf,
 				apps,
 				thingName: names.thing,
+				appTitle,
 				switches,
 				levels: heldLevels,
 				expanded,
@@ -220,6 +223,7 @@ export function useRailModel(
 			iconOf,
 			apps,
 			names,
+			appTitle,
 			switches,
 			heldLevels,
 			expanded,

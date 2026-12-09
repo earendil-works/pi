@@ -233,26 +233,29 @@ const sheet = useSheet();
   link under the host's link base too; a click with a modifier key or another button, a link with a `target` or
   `download`, a fragment of this page and an address the router doesn't read (`/x/…`, `/_p4/…`) stay the browser's.
   A button that goes somewhere (not a link) calls `navigate(path)`.
-- Steps: opening or focusing a tab, switching view or app, the first sheet. Replaced: closing a tab or pane. Full
-  table: target-api §21 "Back, reload, links".
+- Steps: opening or focusing a tab, switching view or app, the first sheet. Replaced: closing a tab or pane. No step:
+  a navigation to the address shown (an open sheet closes instead). A replace that would repeat the entry below goes back
+  to it, so no two entries in a row show one screen; a place gone while shown is replaced by the nearest place above.
+  Full table: target-api §21 "Back, reload, links".
 
 ## The address and openTarget
 
 ```text
-/w/<pi>/<…>/<ws>[/t/<thing> | /p/<person> | /g/<group>][/settings][/-/<piece>][?app=<app> | ?pick=<app> | ?view=<view>]
+/w/<pi>/<…>/<ws>[/t/<thing> | /p/<person> | /g/<group>][/settings][/-/<piece>][?app=<app> | ?view=<view>]
 ```
 
-`?pick=` names an app picked from the switcher or a tile, which every move keeps (target §21, "Where a move inside an
-app goes"); `?app=` any other app.
+`?app=` names the app drawing the main area (target §21): a place opens in its own app, a thing or a Settings face in
+the app you're in ("Where a move inside an app goes"); the switcher's and the tiles' `?app=` lasts until the next move.
 
 - **The path is every workspace id from Pi down**; any other path is "Not available". Never `/w/<id>` for anything below Pi (`/w/<pi>` is Pi's own path).
 - Code holding only ids (a tool card, a notification) calls `useViewHost().openTarget(target, face?)`: it looks up the
-  path, names the app a move from the drawing app goes to (`appOfMove`: a pick stays), and inside a host (an app's own
+  path, names the app a move from the drawing app goes to (`appOfMove` for a place, the drawing app for a thing), and inside
+  a host (an app's own
   parts, `ViewHostProvider`) opens it there.
 - Code holding the full path links to `targetPath(path, target, face?, piece?)` or `homePath(piece, app?)`: one push,
   no lookup; its `href` from `useLinkHref()` (see "Back and history").
 - **Ids in the address** ([target-api.md](target-api.md) §2, "Names"): view and app ids are full names
-  (`p4.transcript.session`), as they are, in a query value (`?view=`, `?app=`, `?pick=`) and inside a path segment (a
+  (`p4.transcript.session`), as they are, in a query value (`?view=`, `?app=`) and inside a path segment (a
   piece, a tab key: `~v.p4.transcript.session`): no name holds `/` or `~`. A segment read back is checked against its
   brand's schema (`checkValue(ViewId, segment)`) before it is taken as one.
 - **A view never writes the address.** Its host hands it its piece (after `-`) as `route: ViewRoute<R>`, parsed by

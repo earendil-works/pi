@@ -1,9 +1,8 @@
 // The app switcher (`workspace-switcher.tsx`, `switcher.ts`) in a browser: Home, then under "Apps" every registered app
 // in plugin order, named by its title (at home the app home resolves to left out, the first app, else the install's
 // default; on a workspace listed, opening the workspace with it), on the desktop's menu and the phone's places sheet; a
-// pick keeps the path with `?pick=` (the coding app, a built-in app, opening at the current place with its rail rooted
-// at Pi, in a world that has it), also where the place opens with another app (the explicit choice), the place's own
-// app with `?app=`, and goes to home with `?pick=` at home; every entry a link, a Ctrl or middle click on it the
+// pick keeps the path with `?app=` (the coding app, a built-in app, opening at the current place with its rail rooted
+// at Pi, in a world that has it), also where the place opens with another app, and goes to home with `?app=` at home; every entry a link, a Ctrl or middle click on it the
 // browser's; "Pi settings" at the bottom, beside an owner's "Use as home for everyone", for a reader present at Pi (a
 // pick opening Pi's Settings), none for a member present only below; the trigger names the app drawing the page by its
 // title, else where the page is, "Apps" where it is denied; everything it reads is a page-wide hold: one hold of Pi for
@@ -119,7 +118,7 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 		await chromePage(
 			"anna",
 			async (page, { pi, A, C }) => {
-				const kept = pathTo([pi, A, C], "?pick=p4-test-app.global");
+				const kept = pathTo([pi, A, C], "?app=p4-test-app.global");
 				await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
 				await page.browser.wait(
 					`document.querySelector('[data-app="p4-test-app.app"]')?.dataset.focus === "w.${C}"`,
@@ -177,15 +176,13 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 					page.browser.evaluate(
 						`document.querySelector('[data-switcher-popup] ${selector}')?.closest("a")?.getAttribute("href")`,
 					);
-				// A opens with the test app: its entry names it with `?app=`, every other app is picked.
-				for (const app of EVERY.split(" ")) {
-					const choice = app === "p4-test-app.app" ? "app" : "pick";
-					assert.equal(await href(`[data-switcher-app="${app}"]`), pathTo([pi, A, C], `?${choice}=${app}`), app);
-				}
+				// Every entry shows C in its app: `?app=`.
+				for (const app of EVERY.split(" "))
+					assert.equal(await href(`[data-switcher-app="${app}"]`), pathTo([pi, A, C], `?app=${app}`), app);
 				assert.equal(await href("[data-switcher-home]"), "/");
 				const before = (await page.browser.history()).urls.length;
 				await page.browser.click(`[data-switcher-popup] [data-switcher-app="p4-test-home.launcher"]`);
-				await at(page, pathTo([pi, A, C], "?pick=p4-test-home.launcher"));
+				await at(page, pathTo([pi, A, C], "?app=p4-test-home.launcher"));
 				assert.equal((await page.browser.history()).urls.length, before + 1, "one entry, no reload");
 				await page.browser.wait(`document.querySelector("[data-switcher-popup]") === null`);
 			},
@@ -204,12 +201,12 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 				await entries(page, EVERY);
 				assert.equal((await sentHolds(page)).length, held, "opening the switcher holds nothing");
 				await page.browser.click(`[data-switcher-popup] [data-switcher-app="p4-test-home.launcher"]`);
-				await at(page, pathTo([pi, A, C], "?pick=p4-test-home.launcher"));
+				await at(page, pathTo([pi, A, C], "?app=p4-test-home.launcher"));
 				await page.browser.wait(`${TRIGGER} === "Launcher"`);
-				// The nested app at C, which A opens with the test app: the switcher's pick is the explicit choice.
+				// The nested app at C, which A opens with the test app: the switcher shows C in it.
 				await page.browser.click("[data-switcher]");
 				await page.browser.click(`[data-switcher-popup] [data-switcher-app="p4-test-app.nested"]`);
-				await at(page, pathTo([pi, A, C], "?pick=p4-test-app.nested"));
+				await at(page, pathTo([pi, A, C], "?app=p4-test-app.nested"));
 				await page.browser.wait(`document.querySelector('[data-app="p4-test-app.nested"]')?.dataset.root === ""`);
 				await page.browser.wait(`${TRIGGER} === "Nested"`);
 				await page.browser.click("[data-switcher]");
@@ -235,7 +232,7 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 				await at(page, "/?app=p4-test-app.global");
 				await entries(page, "p4-test-app.app p4-test-app.nested p4-test-home.launcher");
 				await page.browser.click(`[data-switcher-popup] [data-switcher-app="p4-test-app.app"]`);
-				await at(page, "/?pick=p4-test-app.app");
+				await at(page, "/?app=p4-test-app.app");
 			},
 			LAUNCHER,
 		);

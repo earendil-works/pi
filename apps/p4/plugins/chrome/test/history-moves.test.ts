@@ -189,7 +189,7 @@ describe("the chrome's history, end to end", { skip: BROWSER_SKIP }, () => {
 						pick: viewport.phone
 							? `[data-places-sheet] [data-switcher-app="p4-test-app.app"]`
 							: `[data-switcher-popup] [data-switcher-app="p4-test-app.app"]`,
-						to: "/?pick=p4-test-app.app",
+						to: "/?app=p4-test-app.app",
 					}),
 				{ viewport },
 			);
@@ -331,7 +331,7 @@ describe("the chrome's history moves, made when asked", { skip: BROWSER_SKIP }, 
 			await page.open("/?app=p4-test-app.global");
 			await browser.click("[data-switcher]");
 			await browser.click(`[data-switcher-popup] [data-switcher-app="p4-test-app.app"]`);
-			await at(page, "/?pick=p4-test-app.app");
+			await at(page, "/?app=p4-test-app.app");
 			await browser.click("[data-account-menu]");
 			await browser.settled("[data-account-popup]");
 			await browser.back();

@@ -49,6 +49,7 @@ export const messages = codingPlugin.messages({
 		thingsFailed: "The things here couldn't be loaded.",
 		fixed: "Fixed: it comes with this place",
 		opensIn: (app: string) => `Opens in ${app}`,
+		openIn: (app: string) => `Open in ${app}`,
 		expand: (name: string) => `Show what is in ${name}`,
 		collapse: (name: string) => `Hide what is in ${name}`,
 		actions: (name: string) => `Actions for ${name}`,

@@ -7,7 +7,9 @@
 // On a desktop focusing a view (its tab, its bar, a toggle, an open with the focus, an entry's `go`) is a history step;
 // closing one is a replace (the focus goes to its neighbour, else the transcript); the agent's open without the focus,
 // drags, splits and resizes write the stored area only. On a phone one view shows at a time: from the transcript to a
-// view, or back to it, is a step; from one view to another a replace, so Back from any view lands on the transcript.
+// view, or back to it, is a step; from one view to another a replace, so Back from any view lands on the transcript;
+// closing the shown view shows the transcript. A close whose replace repeats the entry below goes back to it (the
+// history owner's rule), so no Back after a close lands on the same screen again.
 // A side entry the address names that the registry doesn't have (its plugin went, a typo in a link) falls back to the
 // transcript in place; a stored view of such an entry stays stored but isn't shown, so it comes back with its plugin.
 
@@ -146,11 +148,12 @@ function areaActions(latest: { current: Latest }): AreaActions {
 			show(latest.current, pane === TRANSCRIPT ? undefined : grid.views[pane]);
 		},
 		close: (panes) => {
-			const { grid, focused, route } = latest.current;
+			const { grid, focused, route, narrow } = latest.current;
 			const closed = closeViews(grid, panes, focused);
 			write(() => closed.grid);
 			if (closed.focus === focused) return;
-			const view = closed.focus === TRANSCRIPT ? undefined : closed.grid.views[closed.focus];
+			// On a phone closing the shown view shows Chat, as Back from any view does.
+			const view = closed.focus === TRANSCRIPT || narrow ? undefined : closed.grid.views[closed.focus];
 			if (view === undefined) route.replace(MAIN);
 			else route.replace(routeOfView(view), view.piece);
 		},
