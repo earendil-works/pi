@@ -1,5 +1,5 @@
-// Which of a session's things Things · N lists (`session-things.tsx`; D999): those living in the session that are no
-// fixed part of it, whatever their kind (its own agent thing among those, a fixed part another workspace kind names).
+// Which of a session's things Things · N lists (`session-things.tsx`): those living in the session that are no fixed
+// part of it, whatever their kind (its own agent thing among those, a fixed part another workspace kind names).
 // Settings' Here lists a place's fixed things too: its own code path, never this one.
 
 import type { ManagedRow } from "@earendil-works/p4/v1";

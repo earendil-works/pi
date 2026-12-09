@@ -1,6 +1,6 @@
-// Which of a session's things Things · N lists (`session-things-rows.ts`, D999): a thing living there that is no fixed
-// part of it; never a fixed one of any kind (the session's own agent thing, another kind's fixed part) nor one coming
-// down from above.
+// Which of a session's things Things · N lists (`session-things-rows.ts`): a thing living there that is no fixed part
+// of it; never a fixed one of any kind (the session's own agent thing, another kind's fixed part) nor one coming down
+// from above.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
