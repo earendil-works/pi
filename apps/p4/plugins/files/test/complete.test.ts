@@ -10,7 +10,7 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type FolderPath } from "@earendil-works/p4/v1";
 import { type ExecutionEnv, type MachineHost, NodeExecutionEnv } from "@earendil-works/p4/v1/server";
 import { COMPLETE_ENTRIES, COMPLETE_MAX, COMPLETE_MS, completeIn } from "../complete.ts";
 
@@ -25,7 +25,12 @@ afterEach(async () => {
 });
 
 /** A machine host over `env`, hiding `hidden`. */
-const host = (env: ExecutionEnv, hidden: readonly string[] = []): MachineHost => ({ env, hidden, platform: "posix" });
+const host = (env: ExecutionEnv, hidden: readonly string[] = []): MachineHost => ({
+	env,
+	hidden,
+	platform: "posix",
+	home: dir as FolderPath,
+});
 
 describe("a completion step", () => {
 	it("answers the folder's entries matching the start typed, folders first, at most COMPLETE_MAX", async () => {

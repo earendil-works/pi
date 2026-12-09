@@ -36,7 +36,7 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import { Project } from "../../coding/contract.ts";
-import { address } from "../../coding/test/side-world.ts";
+import { address } from "../../coding/test/area-world.ts";
 import { starterOpensWith } from "../../coding/test/starter-coding.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { NO_PARENT } from "../../things/tables.ts";

@@ -13,7 +13,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type FolderPath, withAbortSignal } from "@earendil-works/p4/v1";
 import { type ExecutionEnv, FileError, type MachineHost, NodeExecutionEnv } from "@earendil-works/p4/v1/server";
 import { SEARCH_BOUNDS, SEARCH_MAX, searchFiles } from "../search.ts";
 
@@ -28,7 +28,12 @@ afterEach(async () => {
 });
 
 /** A machine host over `env`, hiding `hidden`. */
-const host = (env: ExecutionEnv, hidden: readonly string[] = []): MachineHost => ({ env, hidden, platform: "posix" });
+const host = (env: ExecutionEnv, hidden: readonly string[] = []): MachineHost => ({
+	env,
+	hidden,
+	platform: "posix",
+	home: dir as FolderPath,
+});
 
 /** Writes empty files at `paths` (relative to the case's folder), their folders made. */
 async function files(paths: readonly string[]): Promise<void> {

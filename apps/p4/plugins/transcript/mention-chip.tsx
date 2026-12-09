@@ -103,7 +103,9 @@ function Known(
 			}
 			className={styles.open}
 			data-mention-open={entry.type.name}
-			onClick={() => (at.kind === "target" ? host.openTarget(at.target, at.face) : side?.open(at.part, at.piece))}
+			onClick={() =>
+				at.kind === "target" ? host.openTarget(at.target, at.face) : side !== undefined && at.show(side)
+			}
 			type="button"
 		>
 			{drawn}

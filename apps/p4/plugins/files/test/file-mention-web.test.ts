@@ -33,13 +33,13 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import { Project } from "../../coding/contract.ts";
-import { address } from "../../coding/test/side-world.ts";
+import { address } from "../../coding/test/area-world.ts";
 import { starterOpensWith } from "../../coding/test/starter-coding.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { NO_PARENT } from "../../things/tables.ts";
 import { BY } from "../../things/test/kind-server.ts";
 import { at, pathTo } from "../../things/test/test-app-page.ts";
-import { FILES_PANE } from "../contract.web.ts";
+import { FilesPane } from "../contract.web.ts";
 
 /** A page on a session working in `dir`, which holds `src/app.ts` and `zqabc.txt`, opened on the session. */
 type MentionWorld = {
@@ -165,7 +165,7 @@ describe("a file mention", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await browser.text(chip), "@src/app.ts");
 				await browser.click(chip);
 				const file = join(w.dir, "src", "app.ts");
-				const piece = ["~side", FILES_PANE, w.device, ...file.split("/").filter(Boolean)];
+				const piece = ["~side", FilesPane.part, w.device, ...file.split("/").filter(Boolean)];
 				await at(w.page, address(w.path, piece));
 				await browser.wait(
 					`document.querySelector("[data-files-text]")?.textContent.includes("export const app") === true`,

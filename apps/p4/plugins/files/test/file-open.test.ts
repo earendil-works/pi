@@ -9,9 +9,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { checkValue, type MachineId } from "@earendil-works/p4/v1";
-import { FILES_PANE } from "../contract.web.ts";
+import type { SessionSide } from "@earendil-works/p4/v1/web";
+import { FilesPane } from "../contract.web.ts";
 import { FileSubject } from "../file-mention.ts";
 import { fileOpenAt, filePath, isPathQuery, pathLabel, pathStep } from "../file-open.ts";
+import { filesRoute } from "../spot.ts";
 
 const M1 = "machine-1" as MachineId;
 
@@ -19,11 +21,17 @@ const M1 = "machine-1" as MachineId;
 // normalization could move the click to another machine.
 describe("a file mention's spot", () => {
 	it("opens the Files pane at its own machine and path", () => {
-		assert.deepEqual(fileOpenAt({ machine: M1, path: "/home/anna/deploy.md" }), {
-			kind: "side",
-			part: FILES_PANE,
-			piece: [M1, "home", "anna", "deploy.md"],
-		});
+		const at = fileOpenAt({ machine: M1, path: "/home/anna/deploy.md" });
+		assert.equal(at.kind, "side");
+		const opened: unknown[][] = [];
+		if (at.kind === "side") at.show({ open: (...args: unknown[]) => opened.push(args) } as SessionSide);
+		assert.deepEqual(opened, [[FilesPane, { machine: M1, path: "/home/anna/deploy.md" }]]);
+		assert.deepEqual(filesRoute.format({ machine: M1, path: "/home/anna/deploy.md" }), [
+			M1,
+			"home",
+			"anna",
+			"deploy.md",
+		]);
 	});
 
 	it("is refused with dot or empty names, or a machine that isn't one plain segment: a click stays where it names", () => {

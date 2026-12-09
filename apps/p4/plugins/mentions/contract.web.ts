@@ -21,7 +21,7 @@ import {
 	type TableItem,
 	unknown,
 } from "@earendil-works/p4/v1";
-import type { Face, Target } from "@earendil-works/p4/v1/web";
+import type { Face, SessionSide, Target } from "@earendil-works/p4/v1/web";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 import { collect } from "../things/collect.ts";
 import { LABEL_MAX, type MentionType, type MentionWhere } from "./contract.ts";
@@ -126,13 +126,13 @@ export const MentionChip = obj({
 export type MentionChip = Static<typeof MentionChip>;
 
 /**
- * Where a click on a mention goes: a target, opened through `useViewHost().openTarget`; or an entry of the session
- * view's side pane (`SessionParts`) at its piece of the address, opened through `useSessionSide()` (where a session
- * shows without a side pane, the chip opens nothing).
+ * Where a click on a mention goes: a target, opened through `useViewHost().openTarget`; or an entry of the session's
+ * area, opened by `show` with the area's `useSessionSide()` (`side.open(entry, value)`: the entry's typed token and its
+ * value; where a session shows without an area, the chip opens nothing).
  */
 export type OpenAt =
 	| { readonly kind: "target"; readonly target: Target; readonly face?: Face }
-	| { readonly kind: "side"; readonly part: string; readonly piece: readonly string[] };
+	| { readonly kind: "side"; readonly show: (side: SessionSide) => void };
 
 /**
  * A type's group in the suggestions: people and agents first, then things here (every kind opted in with

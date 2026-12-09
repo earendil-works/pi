@@ -6,7 +6,7 @@
 // Radius) makes it unavailable (`machineStatus`). The host is the whole machine from `/`, its platform the system
 // pi-env reports. The keeper closes what a connect opened.
 
-import { BACKGROUND_CONTEXT, type Context, type Reference } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type Context, type FolderPath, type Reference } from "@earendil-works/p4/v1";
 import {
 	Connection,
 	type MachineConnection,
@@ -42,15 +42,18 @@ async function connectMachine(
 			relayed(await channels.target({ machine, holder }, BACKGROUND_CONTEXT), token, events),
 	});
 	let os: string;
+	let home: FolderPath;
 	try {
-		({ os } = await connection.info(context.abortSignal));
+		const info = await connection.info(context.abortSignal);
+		os = info.os;
+		home = info.home as FolderPath;
 	} catch (error) {
 		connection.close();
 		throw error;
 	}
 	const env = new RemoteExecutionEnv({ connection, id: filesOf(machine), cwd: ROOT });
 	return {
-		host: { env, hidden: [], platform: os === "windows" ? "windows" : "posix" },
+		host: { env, hidden: [], platform: os === "windows" ? "windows" : "posix", home },
 		close: () => connection.close(),
 	};
 }
