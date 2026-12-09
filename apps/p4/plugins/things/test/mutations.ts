@@ -2512,6 +2512,106 @@ const RENAME: readonly Mutation[] = [
 ];
 
 /** The agents' `remove`: never their own session's path, the Move tick, only a reachable thing living there. */
+/** Owners see and remove every person (ERNDL-1607): All people, its acts, Revoke's removal of a link's people. */
+const PEOPLE: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1607 All people leaves out a role on a place no longer live",
+		file: `${T}/all-people.ts`,
+		find: ": r.c.workspaces.get({ workspace: placed.workspace });",
+		replace: ': { workspace: placed.workspace, name: "" };',
+		tests: [`${T}/test/all-people.test.ts`],
+		fails: "an archived place's rows are left out, a thing's there too",
+	},
+	{
+		rule: "ERNDL-1607 All people is one of the World's Pi-wide lists",
+		file: `${T}/world.ts`,
+		find: '|| source.list === "allGroups" || source.list === "allPeople";',
+		replace: '|| source.list === "allGroups";',
+		tests: [`${T}/test/all-people.test.ts`],
+		fails: "Leo made",
+	},
+	{
+		rule: "ERNDL-1607 only an owner removes people or ends their sign-ins",
+		file: `${T}/checks.ts`,
+		find: 'allowed: (asks) => caller.kind === "person" && asks.reads.persons.get({ person: caller.person })?.owner === 1,',
+		replace: "allowed: () => true,",
+		tests: [`${T}/test/all-people.test.ts`],
+		fails: "Missing expected rejection",
+	},
+	{
+		rule: "ERNDL-1607 no owner is removed or signed out here",
+		file: `${T}/people.ts`,
+		find: "if (row.owner === 1)\n",
+		replace: "if (row.owner === 2)\n",
+		tests: [`${T}/test/all-people.test.ts`],
+		fails: "Missing expected rejection",
+	},
+	{
+		rule: "ERNDL-1607 a revoke with removePeople removes the people the link made whom nothing else names",
+		file: `${T}/invites.ts`,
+		find: "changes.retiring.sources.add(key);",
+		replace: "",
+		tests: [`${T}/test/invites.test.ts`],
+		fails: "Mia goes; Bo (a role elsewhere) and Ann (a person before) stay",
+	},
+	{
+		rule: "ERNDL-1607 a link's newcomer is made by the link",
+		file: `${T}/invites.ts`,
+		find: 'madeBy: { kind: "invite", invite: row.invite } }',
+		replace: "madeBy: row.by }",
+		tests: [`${T}/test/invites.test.ts`],
+		fails: "Mia goes; Bo (a role elsewhere) and Ann (a person before) stay",
+	},
+	{
+		rule: "ERNDL-1607 a link's people include the persons it made",
+		file: `${T}/invite-links.ts`,
+		find: 'for (const { person } of r.c.persons.index("byMaker").get(key).values()) brought.add(person);',
+		replace: "",
+		tests: [`${T}/test/list-objects.test.ts`],
+		fails: "its rows' people and those it made, each with goes",
+	},
+	{
+		rule: "ERNDL-1607 a role elsewhere keeps a link's person from going",
+		file: `${T}/invite-links.ts`,
+		find: 'for (const row of r.c.roles.index("byParty").get(party).values()) if (keeps(row)) return false;',
+		replace: "",
+		tests: [`${T}/test/list-objects.test.ts`],
+		fails: "Mia kept by a role elsewhere",
+	},
+	{
+		rule: "ERNDL-1607 a links list is asked again by a role of its people anywhere",
+		file: `${T}/world.ts`,
+		find: "for (const list of this.#showing.get(party) ?? []) if (this.#links.has(list as RowsSource)) asked.add(list);",
+		replace: "for (const list of [] as AskedSource[]) asked.add(list);",
+		tests: [`${T}/test/list-objects.test.ts`],
+		fails: "Mia kept by a role elsewhere",
+	},
+	{
+		rule: "ERNDL-1607 PeopleSignIns counts each person's sign-ins",
+		file: "plugins/sign-in/people.ts",
+		find: "count: (seen?.count ?? 0) + 1,",
+		replace: "count: 1,",
+		tests: ["plugins/sign-in/test/people.test.ts"],
+		fails: "each person's sign-ins counted",
+	},
+	{
+		rule: "ERNDL-1607 Revoke's question names who leaves the Pi with the link",
+		file: `${T}/link-rows.tsx`,
+		find: "{go.length === 0 ? null : (",
+		replace: "{true ? null : (",
+		tests: [`${T}/test/pi-overviews.test.ts`],
+		fails: "[data-things-revoke-goes]",
+	},
+	{
+		rule: "ERNDL-1607 an owner's sheet offers no removal",
+		file: `${T}/person-manage.tsx`,
+		find: "const manage = row.owner ? undefined : owners;",
+		replace: "const manage = owners;",
+		tests: [`${T}/test/pi-overviews.test.ts`],
+		fails: "an owner is not removed",
+	},
+];
+
 const REMOVE: readonly Mutation[] = [
 	{
 		rule: "remove never takes the agents' own session or a place above it",
@@ -5195,12 +5295,21 @@ const MUTATIONS: readonly Mutation[] = [
 	...OPEN,
 	...RENAME,
 	...REMOVE,
+	...PEOPLE,
 	{
 		rule: "the where line shown last stays on a cold worker (kv-audit F3)",
 		file: `${T}/agent-tools.ts`,
 		find: ': shownText(shown, "where"),',
 		replace: ": undefined,",
 		tests: [`${T}/test/agent-tools.test.ts`],
+	},
+	{
+		rule: "a workspace's Settings groups kinds of one interface with a heading as one row",
+		file: `${T}/workspace-settings.tsx`,
+		find: "const key = heading === undefined ? kind : implemented;",
+		replace: "const key = kind;",
+		tests: [`${T}/test/workspace-settings.test.ts`],
+		fails: "data-things-interface-group",
 	},
 	{
 		rule: "ERNDL-1593: a workspace kind's making gets the make's own name",

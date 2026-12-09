@@ -1,5 +1,6 @@
 // The app's frame (`app-frame.tsx`, Astra's round-1 cases): the phone's drawer opens at the left edge; widening the
-// viewport with it open closes it through its sheet, so no invisible sheet keeps a history entry.
+// viewport with it open closes it through its sheet, so no invisible sheet keeps a history entry; a swipe opening it
+// takes the focus from the composer behind (a phone's caret handle would float over the drawer).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -21,6 +22,25 @@ describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 			);
 			const box = await browser.box("[data-coding-drawer]");
 			assert.ok(Math.abs(box.x) < 2, `the drawer at x ${box.x}`);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("takes the focus from the main area's field when a swipe opens the drawer (phone)", async () => {
+		const w = await codingWorld(PHONE);
+		try {
+			const { browser } = w.page;
+			await w.page.open("/?app=p4.coding.app");
+			const field = "[data-coding-start-composer] [data-message]";
+			await browser.wait(`document.querySelector(${JSON.stringify(field)}) !== null`);
+			await browser.evaluate(`document.querySelector(${JSON.stringify(field)}).focus()`);
+			await browser.wait(`document.activeElement === document.querySelector(${JSON.stringify(field)})`);
+			// In headless Chromium the focus also leaves as the chrome takes it for the drawer's history entry, so this pins
+			// the outcome a phone needs, not the frame's own blur (a phone's caret handle stayed: checked on the device).
+			await browser.swipe(100, 600, 380, 600);
+			await browser.wait(`document.querySelector("[data-coding-drawer]") !== null`);
+			await browser.wait(`!document.querySelector("[data-coding-app] > main")?.contains(document.activeElement)`);
 		} finally {
 			await w.close();
 		}

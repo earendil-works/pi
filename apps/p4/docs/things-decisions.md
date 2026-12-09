@@ -2802,3 +2802,20 @@ builds it.
      server (the plugin had no server facet or table); its grids in the browser (`useStoredGrid` records under its
      name) stay, evicted least recently used first when storage runs short; an install default naming its app is passed over (home draws
      the first listed app).
+
+## Owners see and remove every person (ERNDL-1607, 2026-12-08)
+
+233. DECIDED (Mario, 2026-12-08: "when i revoke an invite in the pi settings the users aren't offered to be removed";
+     "i also don't see all users in the pi settings?"; the revoke rule "3 decided"): **the owners' All people, and
+     their acts on a person, are `AllPeople`'s** (target §10). `AllPeople {}` lists every person with their roles by
+     live place and their groups (owners only, one of the World's Pi-wide lists); the sign-in plugin's
+     `PeopleSignIns {}` counts each person's sign-ins, joined on the page. `removePerson({ person })` removes them in one
+     commit (row, role rows, memberships, marks, the links they made) and ends their sign-ins after it;
+     `endSignIns({ person })` ends them only; both refuse an owner as the person, the caller included (one's own
+     sign-ins end on `/me`). The acts are not `Person`'s: removing a person ends every hold of them, so a call over one
+     could not answer. **A newcomer's person is made by the link** (`madeBy` the link's source): a revoke with
+     `removePeople` retires the link for the write's cleanup, which removes the persons it made of whom nothing else is
+     left (the automated sources' rule), their sign-ins ended; a link's people (`LinkRow.people`) list those it made too,
+     each saying whether such a revoke removes them (`goes`). Rejected: "the link's people made by its maker" (removes
+     someone who existed before); a new stored column (a version bump for the same result). Persons made before keep
+     their maker as `madeBy`: All people removes them.
