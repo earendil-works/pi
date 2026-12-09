@@ -49,8 +49,8 @@ until the first call, so it never flashes, then shows or hides it as the app say
 forgotten. While the page's first address loads, no chrome draws for anyone (what draws it isn't known yet). The lab says `useChrome(editor && !viewAsChild)`: its child gets the robot alone, its parent the chrome and
 the switcher out.
 
-An install's default home app (`DefaultApp`) that is no longer registered, its plugin removed (an owner's earlier pick
-of the removed admin app), is passed over: home draws the first listed app (`pickHomeApp`); nothing to migrate.
+An install's default home app (`DefaultApp`) that is no longer registered (its plugin removed) is passed over: home
+draws the first listed app (`pickHomeApp`); nothing to migrate.
 
 An app id is made by `<plugin>Plugin.app(name)` (`pi.coding.app`); a
 duplicate id is reported and stays with the first plugin by name (`things/apps.ts`; no registration checks whose

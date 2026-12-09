@@ -1,20 +1,20 @@
 # Performance work
 
 For agents who measure, profile or cut cost. Testing comes first ([testing.md](testing.md)): a cost you can count is a
-test; a time or a memory size is a bench. Chord and the things layer are frozen: a cost that needs a change there is a
-question for Mario, with the profile or the counts that show it (`process.md`, "Build").
+test; a time or a memory size is a bench. A cost that needs a change in Chord is a question for Mario, with the
+profile or the counts that show it ([process.md](process.md), "Who decides").
 
 ## What runs where
 
 | Tool | What it shows | Where it runs |
 | --- | --- | --- |
-| a bench, `bench/<name>.ts` | time, memory, allocation per call, in the result format | the daily run; by hand under `heavy.sh bench` |
-| its quick test, `bench/test/<name>.test.ts` | that the bench still runs and records its metrics' names, units, thresholds and budgets | the daily run (`npm run test:bench`) |
+| a bench, `bench/<name>.ts` | time, memory, allocation per call, in the result format | by hand, on a quiet machine |
+| its quick test, `bench/test/<name>.test.ts` | that the bench still runs and records its metrics' names, units, thresholds and budgets | `npm run test:bench`, with a change to a bench |
 | `bench:compare` | a ref against your checkout, A/B, metric by metric | by hand, to chase a regression |
-| a counted-work test | Chord's and the World's work counters for one action, as deltas | the suite, every round |
+| a counted-work test | Chord's and the World's work counters for one action, as deltas | the suite |
 | a plan test | the index a named query searches | the suite |
 | a page test that counts | holds sent, renders per row, request waves | the browser suite |
-| a CPU profile, a heap snapshot, USS by mapping | where time and memory go | by hand, under `heavy.sh` |
+| a CPU profile, a heap snapshot, USS by mapping | where time and memory go | by hand, on a quiet machine |
 
 The benches on main, each with a header saying what it measures and how: `skeleton` (launch, worker start, apply,
 idle memory), `runner` (20 workers, rollouts), `apply`, `harness` (the worker's memory test), `codemode`, `things`
@@ -27,10 +27,10 @@ installs the in-memory adapter.
 
 ## Measuring
 
-**Only `heavy.sh bench` numbers count.** `/home/badlogic/rework-notes/heavy.sh bench -- <command>` pins the run to
-CPUs 0-7, which no test uses, runs one bench at a time, waits until those CPUs are idle and the load is low, and exits
-3 when the load passed 24 during the run (the numbers are then void). Builds and tests go through `heavy.sh test`.
-While an item is built, reviewed or gated, benches only compile (`npm run check` type-checks `bench/**`).
+**Only numbers from a quiet machine count.** One bench at a time, nothing else running on its CPUs: on a shared
+machine, pin the bench to CPUs no other work uses (`taskset -c 0-7 npm run bench:compare -- …`) and keep tests off
+them; a run during which the load rose is void. A change's checks don't run benches (`npm run check` type-checks
+`bench/**`); a change about cost runs its bench against main.
 
 **The result format.** A bench records every number through `bench/support/result.ts`; each metric is a name, a unit,
 which way is better, median, min, max, n, the cold first run apart, a threshold and an optional budget:
@@ -53,22 +53,18 @@ await results.write();
 - Time each phase at the boundary its name says, in the order a Pi meets them. Every start rebuilds the plugins: the
   first worker start or the first apply after a start pays the worker plugins' build, whichever comes first.
 
-**The daily run** (`/home/badlogic/rework-notes/daily-bench.sh`, 02:00 UTC on origin/main) runs the suite serially,
-`npm run test:bench`, every `bench/*.ts` through `heavy.sh bench`, and a release's benches (the only run that checks
-the worker budget), into `/home/badlogic/rework-notes/bench-daily/<date>/` (`summary.txt`, `head`, one log per
-bench). A number that got worse is chased from there.
-
-**Chasing a regression** with `bench:compare` (`bench/compare/compare.ts:1-24`):
+**A change about cost, or a regression,** is measured with `bench:compare` (its head comment in
+`bench/compare/compare.ts` gives every option): your checkout against a base ref, A/B on the same machine.
 
 ```sh
 cd apps/p4 && git fetch origin
-heavy.sh test  -- timeout 1800 npm run bench:compare -- --prepare
-heavy.sh bench -- timeout 7200 npm run bench:compare -- --base <good commit> --quick skeleton
+timeout 1800 npm run bench:compare -- --prepare
+timeout 7200 taskset -c 0-7 npm run bench:compare -- --base origin/main --quick skeleton
 ```
 
 Each round runs each bench once per side, the side going first alternating. A metric past its threshold is rerun up
 to five more rounds, and it is regressed only when it is worse in all but one round. Exit 0 is clean, 1 is regressed
-or failed, 2 is undecided. Then bisect the commits between the last good day and the first bad one the same way.
+or failed, 2 is undecided. A regression found later is bisected the same way, between a good commit and a bad one.
 
 ## The worker's budget: 55 MiB
 
@@ -78,7 +74,7 @@ provider against a local HTTPS stub, settled when idle, after an answer, after a
 after images (an image's peak inside its tool call carries no budget; `bench/harness.ts:18-23`). From source a worker
 reads about twice as much, so only the release bench checks it (`WORKER_BUDGET_MIB`, `bench/support/memory.ts:15`).
 
-- A package that adds to the worker states its cost in its plan. Code mode's cost is `bench/codemode.ts`'s rows.
+- A package that adds to the worker states its measured cost in the commit that adds it. Code mode's cost is `bench/codemode.ts`'s rows.
 - What keeps the worker small: a bundle per process (a worker loads none of the server's code), providers loaded on
   first use (`loadProvider`), `WORKER_V8_FLAGS` (`src/install.ts`, `--liftoff-only` among them), images collected
   after a burst (`src/worker.ts:156-160`).
@@ -181,7 +177,7 @@ fixture: pin it at two sizes when the rule is "constant".
   `WeakMap`s keyed by their owner (testing.md rule 8).
 - **Share reads:** identical live reads share one source in Chord; a list follows a row by key, not by a run.
 - **Hot values** (streaming text, progress) never go into a table a list reads.
-- **No new dependency, flag or process** without its expected cost in the plan; a heavy library in a worker facet
+- **No new dependency, flag or process** without its measured cost in the commit that adds it; a heavy library in a worker facet
   also needs Mario's yes. No `--enable-source-maps` in workers.
 - **Measure, then claim.** A number in a doc or an issue names its bench (or test), the machine, the layout (source
   or release), the date and n.
@@ -196,7 +192,7 @@ fixture: pin it at two sizes when the rule is "constant".
   not.
 - **A bench's quick test pins its metrics' names, units, thresholds and budgets, never their values**
   (`bench/test/skeleton.test.ts:10-23`).
-- **Build-heavy cases** get the `BUILDS` guard and the gates' heavy lane (testing.md rule 3).
+- **Build-heavy cases** get the `BUILDS` guard (testing.md rule 3).
 
 ## Footguns
 
@@ -238,7 +234,7 @@ unbundled sources: use `settled`, and a release for the budget.
 **A build credited to the wrong phase.** The worker plugins are built by the first worker start or the first apply
 after a start, whichever comes first: time them in the order a Pi meets them.
 
-**Numbers from outside `heavy.sh bench`,** or a bench run while building or gating: they say nothing.
+**Numbers from a loaded machine,** or a bench run beside tests or builds: they say nothing.
 
 ## Reference code
 

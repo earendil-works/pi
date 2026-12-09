@@ -2,24 +2,24 @@
 
 ## Commands
 
-Node 26.3.1 or newer (slayer: `export PATH=/home/badlogic/node-v26.11.1-linux-x64/bin:$PATH`). In a fresh worktree,
-after `npm ci --ignore-scripts`, run `npm run hydrate:model-data` once at the root: pi-ai's generated model data is
-gitignored, and the checks and tests need it. Some tests need `npm run build`. On slayer, suites,
-builds and mutation runs go through `/home/badlogic/rework-notes/heavy.sh test -- <command>`.
+Node 26.3.1 or newer. In a fresh worktree, after `npm ci --ignore-scripts`, run `npm run hydrate:model-data` once at
+the root: pi-ai's generated model data is gitignored, and the checks and tests need it. Some tests need `npm run
+build`. Which of these a change runs before it lands: [process.md](process.md) "Check".
 
 Tests of This device and Files need this machine's pi-env daemon (`piEnvDaemons().local`, `base.md`): on your own
-machine `npm run build:daemon` in `packages/env` (cargo); elsewhere, and in the gates, prebuilt only, never cargo:
-`P4_PI_ENV_DAEMONS` set to a directory laid out as pi-env's `bin/` (the gates: the published pi-env's `bin/` at the
-version p4 pins); set, it is the only place looked at. A test that needs one and finds none fails, saying so; no test
-builds one. The gates run the environments and Files suites a second time with `P4_LOCAL_PI_ENV=1`: This device then
-goes wholly through the daemon, the path remote machines take. A test that pins a mode sets the variable around its server's start itself.
+machine `npm run build:daemon` in `packages/env` (cargo); elsewhere prebuilt only, never cargo: `P4_PI_ENV_DAEMONS`
+set to a directory laid out as pi-env's `bin/` (the published pi-env's `bin/` at the version p4 pins); set, it is the
+only place looked at. A test that needs one and finds none fails, saying so; no test builds one. A change to This
+device or Files runs the environments and Files suites a second time with `P4_LOCAL_PI_ENV=1`: This device then goes
+wholly through the daemon, the path remote machines take. A test that pins a mode sets the variable around its
+server's start itself.
 
 | Command (in `apps/p4`) | What |
 | --- | --- |
 | `npm run check` | Biome and TypeScript, `bench/**` included (the root check skips `apps/`) |
 | `node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 <file>` | one test file |
-| `npm test` | the whole suite: the gates and the daily run only |
-| `P4_BROWSER_TESTS=1 CHROMIUM_BIN=/home/badlogic/.local/bin/chromium-docker node … --test <file>` | a browser test (skipped without them); `CHROMIUM_BIN` is Chromium or a wrapper that exits only once its Chromium did (`test/browser.test.ts` checks it) |
+| `npm test` | the whole suite (with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`, its browser tests too): before pushing a change to the base, `/v1*`, the things layer, the harness, Chord or Durable (to confirm) |
+| `P4_BROWSER_TESTS=1 CHROMIUM_BIN=<chromium> node … --test <file>` | a browser test (skipped without them); `CHROMIUM_BIN` is Chromium or a wrapper that exits only once its Chromium did (`test/browser.test.ts` checks it) |
 | `P4_LOCAL_PI_ENV=1 node … --test plugins/environments/test/*.test.ts` | a suite with This device wholly through pi-env's daemon |
 | `node --conditions=source --disable-warning=ExperimentalWarning plugins/<p>/test/mutations.ts --rule=<rule>` | the mutation check |
 
@@ -96,7 +96,7 @@ plugin makes its ids where they come in (the page's address, a command's text), 
 
 ## The rules
 
-1. **One case per rule of the plan, named after the rule.** The file header lists what it pins; one `describe` per
+1. **One case per rule, named after the rule.** The file header lists what it pins; one `describe` per
    mechanism; each case sets up in `beforeEach` (a server per case), never in an earlier case.
 2. **Wait on the effect.** Use `until` for a change made elsewhere, `eventually` only for what no watchable shows. No
    sleeps, no frame counts. **Click what is drawn for good:** `click` aims at the element's box, then clicks; a row or
@@ -110,11 +110,9 @@ plugin makes its ids where they come in (the page's address, a command's text), 
      under load) use `client.hold(…)` plus `until(ref.state, (s) => s.kind === "live", within(…))`
      (`plugins/runner/test/runner-e2e.test.ts:162-172`).
    - A case whose work is builds (a launched copy of p4, an apply building plugins), measured to pass in seconds alone
-     and to need over 120 s at the gates' load, runs as `it(name, BUILDS, fn)` with `const BUILDS = { timeout:
-     600_000 }` and a comment giving the measured times; its socket asks use `BUILDS.timeout`. Its file goes into
-     `/home/badlogic/rework-notes/gates-heavy-files.txt`, which the gates run apart, two at once
-     (`runner-e2e.test.ts:42`; [ERNDL-1516 p4 tests that fail under the gates' load, round
-     2](https://linear.app/earendil/issue/ERNDL-1516)).
+     and to need over 120 s under the whole suite's load, runs as `it(name, BUILDS, fn)` with `const BUILDS = {
+     timeout: 600_000 }` and a comment giving the measured times; its socket asks use `BUILDS.timeout`
+     (`plugins/runner/test/runner-e2e.test.ts`, `BUILDS`).
 4. **Access.** Every object refuses whom it does not serve (`refused(p, "forbidden")`): each tick alone, the owner,
    the agent, an outsider, and a grant changed while held.
 5. **Reload** every facet you touch while in use (a list open, a worker held): nothing lost, no error.
@@ -124,11 +122,11 @@ plugin makes its ids where they come in (the page's address, a command's text), 
    grows with the tree, not the change.
 8. **GC.** Every cache is a `WeakMap` keyed by its owner, with no module-level strong caches (they keep old code alive
    after a reload). Drop the owner and assert `await collected([ref])`.
-9. **Serial and loaded.** The suite passes with `--test-concurrency=1` (the daily run) and with four `npm test` at
-   once.
+9. **Serial and loaded.** The suite passes with `--test-concurrency=1` and with four `npm test` at once.
 10. **No leaks.** A failed case still closes its sockets, browsers and processes (`afterEach`, `finally`).
 11. **A reviewer's reproduction becomes a test.**
-12. **The mutation check** over the rules you added or changed (about 10 minutes, never holding up a report):
+12. **The mutation check** over the rules you added or changed in the base, the things layer or the harness (to
+    confirm; for a plugin, where a rule is subtle), run beside your other work, never holding up a commit:
     - Add a `Mutation` (`{ rule, file, find, replace, tests, fails, types? }`) to your plugin's `test/mutations.ts`
       (model: `plugins/things/test/mutations.ts`) on the shared runner `test/mutate.ts`. Each `--rule=<rule>` runs in
       its own copy of p4, so several run side by side.
@@ -264,14 +262,16 @@ afterEach(() => n.close());
 - **What the page sends:** after `recordFrames(page)`, `sentHolds` (id, contract, params) and `sentFrames` (holds,
   releases, calls, follows; a `follow` after its hold is one more wave). `gateFrames`/`releaseFrames` keep a hold loading as long as the case needs.
   `recordAttribute` catches every value an attribute takes, also before paint.
-- **The first wave:** open the workspace's
-  `/settings` (on a phone, click `[data-things-section-toggle="what"]`), `gateFrames(page, "")` to hold back every
-  frame, click the row (`[data-things-open="<id>"]`), then `eventually(() => heldFrames(page), …)` until it holds
-  `pi.things.locate` and the thing's hold, sent before any answer (`gatedFrames` returns too early);
-  release; assert `sentFrames` has no `follow` for those hold ids.
+- **The first wave:** bring the page to the step before the open (a workspace's `/settings`, its kind's row
+  `[data-things-kind-group="<kind>"]`, the thing's row `[data-things-kind-item="<id>"]`), `gateFrames(page, "")` to hold
+  back every frame, click the open (the row sheet's `[data-things-thing-sheet] [data-things-row-open]`), then
+  `eventually(() => heldFrames(page), …)` until it holds every hold of the open, sent before any answer (`gatedFrames`
+  returns too early); release; assert `sentFrames` has no `follow` for those hold ids. The counts per open:
+  `test/open-request-waves.test.ts`.
 - **An app from the switcher:** `openPage` with `plugins: []` for a built-in app, its rows made in `as(server, ctx)`;
-  open `/me`; click `[data-switcher]` (desktop) or `[data-place]` (phone), then `[data-switcher-app="<app>"]` (also
-  `-home`, `-pi`); assert what opened is visible. An app not listed (`listed: false`) has no entry: open
+  open `/me`; click `[data-switcher]`, then `[data-switcher-popup] [data-switcher-app="<app>"]` (π is
+  `[data-switcher-pi]`); over a whole-page view with no bar, `[data-corner-button]`, then in `[data-corner-popup]`
+  (`[data-switcher-home]` there); assert what opened is visible (`plugins/chrome/test/switcher-view.test.ts`). An app not listed (`listed: false`) has no entry: open
   its address.
 - **Switching sessions in one document:** a second `page.open` reloads and can't catch state kept across a switch.
   Go with `history.pushState({ p4entry: crypto.randomUUID() }, "", path)` in `evaluate`
@@ -320,9 +320,9 @@ const ref = await ctx.get(NotesKind.contract, params);
 
 ```ts
 // wrong
-await browser.evaluate(`document.querySelector("[data-tab-close]").click()`);
+await browser.evaluate(`document.querySelector("[data-pane-close]").click()`);
 // right: visible, on top, real mouse events
-await browser.click("[data-tab-close]");
+await browser.click("[data-pane-close]");
 ```
 
 ## Reference code
@@ -355,8 +355,8 @@ await browser.click("[data-tab-close]");
 ## Performance and benches
 
 Performance work reads [performance.md](performance.md): benches, `bench:compare`, profiles, counters and the 55 MiB
-worker budget. While building, reviewing and gating, benches only compile: `npm run check` type-checks `bench/**`, a
-change that breaks a bench fixes it to compile, and no bench, `npm run test:bench` or `bench:compare` runs then.
+worker budget. A change's checks don't run benches: `npm run check` type-checks `bench/**`, and a change that breaks a
+bench fixes it to compile. A change about cost runs its bench against main (`bench:compare`).
 
 ## Where to read next
 
