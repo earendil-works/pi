@@ -11,12 +11,14 @@
 // model the nearest provider offers). Nothing under it. Send makes the session in the chosen place as the session
 // kind's make does (the model, the privacy the Defaults there give, the location; named by the kind's title, a stand-in
 // its first message replaces: `nameFromFirstMessage`), then sends the message as its first input through the new
-// session's conversation, and opens the session in the app (a push: Back returns to the start). A failed make or send
-// gives the message back to the field with its reason.
+// session's conversation, and opens the session in the app (a push: Back returns to the start). A send made before the
+// place, its Defaults and the models it gets have loaded waits for them. A failed make or send gives the message back
+// to the field with its reason.
 
 import { Heading } from "@earendil-works/elanor-react";
 import {
 	AgentConversation,
+	awaitWithContext,
 	type Context,
 	type Location,
 	MAIN_CONVERSATION,
@@ -43,7 +45,7 @@ import {
 	useViewHost,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 import { PlacePicker } from "./place-picker.tsx";
@@ -78,19 +80,26 @@ export function StartComposer({ place }: { readonly place: WorkspaceId }) {
 	const [picked, setPicked] = useState<{ readonly at: WorkspaceId; readonly location: Location | null }>();
 	const location = picked?.at === where ? picked.location : undefined;
 	const [first, setFirst] = useState<FirstMessage | undefined>(undefined);
-	const make = withTicks(ref, "make");
+	// What a send starts the session with, as this render knows it: `undefined` while the place, its Defaults or the
+	// models it gets still load, so a send made at once waits for them instead of being refused.
+	const start =
+		held.kind === "loading" || !known || models === undefined
+			? undefined
+			: { make: withTicks(ref, "make"), model: shownModel, shared: defaults?.shared !== false, location };
+	const whenKnown = useWhenKnown(start);
 	const send = async (parts: readonly SendPart[], context: Context) => {
-		if (make === undefined || !known) throw new Error(t("cantStartHere"));
+		const { make, model, shared, location } = await whenKnown(context);
+		if (make === undefined) throw new Error(t("cantStartHere"));
 		// A session with no model could only fail its first run: the message stays, the picker is right there.
-		if (shownModel === null) throw new Error(t("chooseModelFirst"));
+		if (model === null) throw new Error(t("chooseModelFirst"));
 		const { workspace } = await make.makeWorkspace(
 			{
 				kind: SessionWorkspace.name,
 				name: t("sessionName"),
 				// As the session kind's make form sends them: the privacy the Defaults give, the model shown.
 				input: {
-					model: shownModel,
-					shared: defaults?.shared !== false,
+					model,
+					shared,
 					// Left out while untouched: the server then takes the Defaults' preset, as the add sheet's make does.
 					...(location === undefined ? {} : { location }),
 					// The message about to be sent names the session (target §9, "A session's name").
@@ -132,6 +141,31 @@ export function StartComposer({ place }: { readonly place: WorkspaceId }) {
 			)}
 		</div>
 	);
+}
+
+/**
+ * `value` as the last render has it, once it is known: a call while it is `undefined` (still loading) waits until a
+ * render knows it; `context`'s end ends the wait.
+ */
+function useWhenKnown<T>(value: T | undefined): (context: Context) => Promise<T> {
+	const latest = useRef(value);
+	const waiting = useRef(new Set<() => void>());
+	useLayoutEffect(() => {
+		latest.current = value;
+		if (value !== undefined) for (const wake of [...waiting.current]) wake();
+	});
+	return useCallback(async (context: Context) => {
+		while (latest.current === undefined) {
+			const { promise, resolve } = Promise.withResolvers<void>();
+			waiting.current.add(resolve);
+			try {
+				await awaitWithContext(promise, context);
+			} finally {
+				waiting.current.delete(resolve);
+			}
+		}
+		return latest.current;
+	}, []);
 }
 
 /**

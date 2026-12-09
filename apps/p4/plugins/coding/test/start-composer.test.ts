@@ -1,8 +1,9 @@
 // The coding app's start screen (`start-composer.tsx`) making a session, in a browser, at both widths: the session it
 // makes takes the privacy of the nearest session defaults the person reads, also where nearer ones they can't read
 // would share it and name a model nobody is offered (made Private, with the model shown, never refused); the
-// first-login sign-in's submit sends only its answer, never a session. Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// first-login sign-in's submit sends only its answer, never a session; a message sent before the place's Defaults have
+// loaded waits for them and starts the session (never "A session can't be started here"). Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -92,6 +93,45 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 					),
 					[true],
 					"made Private as Mid's defaults say, not shared as the unreadable ones would",
+				);
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it(`a message sent before the place's Defaults have loaded waits for them and starts the session (${width})`, async () => {
+			const w = await codingWorld(viewport);
+			try {
+				const { browser } = w.page;
+				await testModelProvider(
+					w.page.server,
+					{ workspace: w.pi, by: await owner(w.page.server, context) },
+					context,
+				);
+				// The page's frames from its read of the Session defaults on held back: they haven't loaded when it sends.
+				await recordFrames(w.page);
+				await browser.call("Page.addScriptToEvaluateOnNewDocument", {
+					source: `window.gate.match = ${JSON.stringify(SessionDefaultsKind.name)}`,
+				});
+				await w.page.open(`/-/~new/${w.p3}?app=pi.coding.app`);
+				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
+				await browser.settled(FIELD);
+				await browser.type(FIELD, "Start right away");
+				await browser.wait(
+					`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Start right away")`,
+				);
+				await gatedFrames(w.page);
+				await browser.click(SEND);
+				await releaseFrames(w.page);
+				await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
+				assert.deepEqual(
+					await eventually(
+						() => sessions(w, w.p3),
+						(made) => made.length === 2,
+					),
+					[false, false],
+					"Deploy fix and the new session, never refused",
 				);
 				assert.deepEqual(browser.errors, []);
 			} finally {

@@ -4271,7 +4271,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   time; a make answered after the sheet closed (Back) opens nothing.
 - **A project's screen** is the project kind's own view (`ProjectView`, `pi.coding.project`): the start composer at the
   project ("What do you want to do?", its name, the composer of a new session there with its model and its machine and
-  folder, `StartLocationPicker`, starting from the project's Defaults; the first-login ask while no model reaches it);
+  folder, `StartLocationPicker`, starting from the project's Defaults; the first-login ask while no model reaches it;
+  a message sent before the place, its Defaults and its models have loaded waits for them, never refused for it);
   the app hosts it under its header (☰, the gear) like any focus's
   view, and where no app draws a project (an Opens with naming something else) it is drawn alone by the view order.
 - **The first-login ask** is the sessions plugin's `FirstLogin` (a component token, `/v1/web`): where a session is about

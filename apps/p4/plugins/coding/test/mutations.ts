@@ -108,6 +108,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a place whose ancestor is archived while shown goes up past every place gone with it",
 	},
 	{
+		rule: "a start sent before the place's Defaults have loaded waits for them, never refused",
+		file: `${C}/start-composer.tsx`,
+		find: 'held.kind === "loading" || !known || models === undefined',
+		replace: 'held.kind === "loading"',
+		tests: [`${C}/test/start-composer.test.ts`],
+		fails: "a message sent before the place's Defaults have loaded waits for them",
+	},
+	{
 		rule: "an open is dropped at the first departure from the entry it was asked from",
 		file: "plugins/things/view-host.ts",
 		find: `window.navigation.addEventListener("currententrychange", left, { signal: stop.signal });`,
