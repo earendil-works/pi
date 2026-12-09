@@ -1,10 +1,10 @@
 // Things · N (ERNDL-1314; target §20, "The session frame"): the things living in a session but its fixed parts, its
-// own agent thing among them (`useSessionThings` over `sessionThingRows`, read once by the frame), counted on a button (none while it has none: in the header on a
-// desktop, the last chip of the area's strip on a phone), listed as its Settings face's Here lists them (`HereRows`) in
-// a popover on a desktop and a sheet on a phone. A row's tap opens its thing in the session's area
-// (`useSessionSide().open(thing)`, focused) and closes the list, its ⋯ the row's one sheet: the rows open through a
-// view host of its own around them; anything else a row opens goes to the page's host. Settings' Here stays the place
-// to manage them.
+// own agent thing among them (`useSessionThings` over `sessionThingRows`, read once by the frame), counted on a button
+// (none while it has none: in the header on a desktop, the last chip of the area's strip on a phone), listed as its
+// Settings face's Here lists them (`HereRows`) in a popover on a desktop and a sheet on a phone. A row's tap opens its
+// thing (in the view its row picks) in the session's area (`useSessionSide().open(thing)`, focused) and closes the
+// list, its ⋯ the row's one sheet: the rows open through a view host of its own around them; anything else a row
+// opens (a Settings face) goes to the page's host. Settings' Here stays the place to manage them.
 
 import { Button, Popover } from "@earendil-works/elanor-react";
 import type { ManagedRow, SessionId, WorkspaceId } from "@earendil-works/p4/v1";
@@ -57,7 +57,9 @@ export function SessionThings({
 			openTarget: (target, face) => {
 				if (sheet.isOpen(SHEET)) sheet.close();
 				popup.onOpenChange(false);
-				if (target.kind === "thing" && face === undefined && side !== undefined) side.open(target.thing);
+				// A row's open names the view its row picks (or none while the registries load): in the session area.
+				const view = face === undefined || face.kind === "view";
+				if (target.kind === "thing" && view && side !== undefined) side.open(target.thing);
 				else page.openTarget(target, face);
 			},
 		}),
