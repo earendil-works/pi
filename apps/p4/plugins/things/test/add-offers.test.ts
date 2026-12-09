@@ -1,10 +1,11 @@
 // What "+ New" offers (`add-offers.ts`): `makes` as offers (narrowed to a kind or an interface; a kind the kinds view
-// doesn't know yet left out; an override kind reading "Override here" where one from above applies here, and
-// carrying the one in effect from above for its form, never a hidden one; the making table's rows 6, 7, 21 and 22); the
-// sheet's parts (Recommended in its order, then Places and Things apart, each by title; in Things an interface with
-// more than one offered kind one row named by its heading, its kinds by title, one with a single kind that kind's row,
-// none in a sheet narrowed to one kind or interface; the search's words at word starts, folded, over both: a kind by
-// its own title, an interface's row by its heading); the grouping's work linear in the offers.
+// doesn't know yet left out; an override kind reading "Override here" where one from above applies here, and carrying
+// the one in effect from above for its form, never a hidden one; the making table's rows 6, 7, 21 and 22); the sheet's
+// parts (Recommended in its order, then Places and Things apart, each by title, each kind once: what Recommended shows,
+// they leave out; in Things an interface with more than one offered kind one row named by its heading, its kinds by
+// title, one with a single kind that kind's row, none in a sheet narrowed to one kind or interface; the search's words
+// at word starts, folded, over both: a kind by its own title, an interface's row by its heading); the grouping's work
+// linear in the offers.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -44,14 +45,13 @@ describe("the sheet's parts", () => {
 	/** The interfaces' headings, as the sheet names them. */
 	const heading = (name: KindName) => (name === MACHINE ? "Machine" : name);
 
-	it("Recommended in its order, then Places and Things apart, each by title: an interface of several one row", () => {
+	it("Recommended in its order, then Places and Things apart, each by title, less what Recommended shows: an interface of several one row", () => {
 		assert.deepEqual(offersOf(offers, [SESSION, NOTES, ids.kind("not.offered")], "", heading), {
 			recommended: [offers[6], offers[3]],
-			places: [offers[5], offers[6]],
+			places: [offers[5]],
 			things: [
 				{ kind: "offer", offer: offers[4] },
 				{ kind: "interface", name: MACHINE, title: "Machine", offers: [offers[2], offers[0], offers[1]] },
-				{ kind: "offer", offer: offers[3] },
 			],
 		});
 	});
@@ -71,7 +71,7 @@ describe("the sheet's parts", () => {
 	it("filters Recommended and More alike by the search's words: a kind by its own title, an interface by its heading", () => {
 		assert.deepEqual(offersOf(offers, [SESSION, NOTES], "s", heading), {
 			recommended: [offers[6]],
-			places: [offers[6]],
+			places: [],
 			things: [{ kind: "offer", offer: offers[0] }],
 		});
 		assert.deepEqual(offersOf(offers, [], "mach", heading).things, [

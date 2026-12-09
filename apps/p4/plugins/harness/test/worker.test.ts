@@ -12,8 +12,8 @@ import { fileURLToPath } from "node:url";
 const PLUGINS = fileURLToPath(new URL("../../", import.meta.url));
 const HARNESS = join(PLUGINS, "harness");
 
-/** What the core may import: the API, Durable's types, and its own files. */
-const ALLOWED = /^(@earendil-works\/p4\/v1(\/worker)?|@earendil-works\/pi-durable|\.\/[a-z-]+(\.worker)?\.ts)$/;
+/** What the core may import: the API, Durable's types (its environment's too), and its own files. */
+const ALLOWED = /^(@earendil-works\/p4\/v1(\/worker)?|@earendil-works\/pi-durable(\/env)?|\.\/[a-z-]+(\.worker)?\.ts)$/;
 
 /** The source files of `dir` (its `test/` folder left out), with their text. */
 async function sources(dir: string): Promise<{ path: string; text: string }[]> {

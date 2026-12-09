@@ -162,7 +162,8 @@ describe("the rows", () => {
 // step 3 added the invite link case of `ShareBy`, `ShareRow`'s `set`, `rowHere` and `whenPrivate`, rows' `shares` and
 // `Workspace.invitePreview`; round 2 rows' `opens`; round 3 `whenPrivate`'s `null` on a thing's list and the preview's
 // `agents` as the things alone; ERNDL-1547's `ticks` on thing rows moved the things lists and `Locate` to their next
-// versions.
+// versions. ERNDL-1607 added the store's `removePerson` and `endSignIns` at version 5: methods of the things plugin's own
+// server object, which only its own facets call and which restart with it; no stored member changed.
 describe("the lists' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const pinned = [ThingsList, ManagedThingsList, ShareList, Locate, Workspace, ThingsStore].map(
@@ -174,7 +175,7 @@ describe("the lists' contracts", () => {
 			["p4.things.share-list", 1, "a281b3ed9aaf5b46"],
 			["p4.things.locate", 2, "164876e45567700f"],
 			["p4.things.workspace", 1, "7994d43f8ea2918e"],
-			["p4.things.store", 5, "65c485c751254b92"],
+			["p4.things.store", 5, "0c536af646e95127"],
 		]);
 	});
 });

@@ -316,7 +316,7 @@ describe("the built-in kinds' tables (ERNDL-1534)", () => {
 			[
 				["p4.notes.notes", undefined, false],
 				["p4.sessions.agent", undefined, false],
-				["p4.sessions.defaults", "Defaults", true],
+				["p4.sessions.defaults", "Session defaults", true],
 				["p4.environments.this-device", "This device", false],
 				["p4.tools.coding", "Coding tools", true],
 				["p4.backup.backup", "Backup", false],
