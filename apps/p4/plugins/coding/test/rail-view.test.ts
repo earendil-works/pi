@@ -1,20 +1,21 @@
 // The rail's views (`rail-view.tsx`, `rail-row-view.tsx`, `rail-menu.tsx`, `rail-dialogs.tsx`): every rail fixture
-// drawn at both widths (rows, folds, greyed rows from above with no lock or "from", "1 hidden", the things switch and
-// its call, a rail without the coding plugin's sections); one header row (the app, the place, the things switch, "+"),
-// no headings, each session once, sessions then places then things; "+" in the header opens the add sheet at once
-// (Recommended first), Back closes it; levels' places by name and sessions by newest activity, a level made appearing
-// live; a click pushes the row's full path with the app kept and Back steps back; "+ New" at a project (one history
-// entry, what it made opening in the app); on a phone ☰ opens the drawer as one entry, Back closes it, a pick navigates
-// leaving no drawer entry; a guest of one session sees the levels above it as text; the row menu on right click and ⋯
-// (desktop) and from its ⋯ as the row's sheet (phone; Back closes it first), its Rename and Archive; a place opening with
-// another app: its icon labelled, a click on it or on a session below it leaves the coding app for that app in one
-// push, Back returns, and no link while that place's Opens with is on its way; a place opening with Home: its name
-// whole or cut but always shown, Home's small mark after it in its link, a tap on the mark opening Home there, with the
-// coding app picked no mark and the coding app staying; a plugin's section, its rows open and
-// have their menus, the gear's settings sheet opens and Back closes it; a plugin's thing rows and sessions below a
-// folded place have their menus, Hide on a shown override thing with things off; a plugin's thing in a folded
-// session linked as the rail knows it; a folded session renamed from its menu; a row's menu over a fixture's model runs
-// its item; a redesign replacing `RailView` with `replaces`.
+// drawn at both widths (rows, folds, things here then "from above" and "hidden" behind their folds, greyed with no lock
+// or "from", the things switch in the rail's ⋯ and its call, a rail without the coding plugin's sections); one header
+// row (+ New and the rail's ⋯), no headings, each session once, sessions then places then things; + New opens the add
+// sheet at once (Recommended first), Back closes it; levels' places by name and sessions by newest activity, a level
+// made appearing live; a click pushes the row's full path with the app kept and Back steps back; a place's Settings
+// from its ⋯ in one push; a project's + with Session opening the start screen there, Back returning; on a phone ☰
+// opens the drawer as one entry, Back closes it, a pick navigates leaving no drawer entry; a guest of one session sees
+// the levels above it as text and no + New; the row menu on right click and ⋯ (desktop) and from its ⋯ as the row's
+// sheet (phone; Back closes it first), its Rename in place (no Save) and Archive; a place opening with another app: its
+// icon labelled, a click on it or on a session below it leaves the coding app for that app in one push, Back returns,
+// and no link while that place's Opens with is on its way; a place opening with Home: its name whole or cut but always
+// shown, Home's small mark after it in its link, a tap on the mark opening Home there, with the coding app picked no
+// mark and the coding app staying; a plugin's section, its rows open and have their menus, the main area's gear opens
+// the Settings face and Back returns; a plugin's thing rows and sessions below a folded place have their menus, Hide on
+// a shown override thing with things off; a plugin's thing in a folded session linked as the rail knows it; a folded
+// session renamed from its menu; a row's menu over a fixture's model runs its item; a redesign replacing `RailView`
+// with `replaces`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -100,17 +101,19 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("opens a place's settings sheet from its ⚙ in one push (desktop)", async () => {
+	it("opens a place's Settings from its ⋯ in one push (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
 			await w.page.open(w.at([w.pi]));
-			const gear = `[data-coding-item='${w.p3}'] [data-coding-row-settings]`;
-			await browser.wait(`document.querySelector(${JSON.stringify(gear)}) !== null`);
+			const more = `[data-coding-item='${w.p3}'] [data-coding-more]`;
+			await browser.wait(`document.querySelector(${JSON.stringify(more)}) !== null`);
+			await browser.click(more);
+			await browser.wait(`document.querySelector('[data-coding-action="p4.coding.settings"]') !== null`);
 			await browser.evaluate(RECORD_NAVS);
-			await browser.click(gear);
+			await browser.click('[data-coding-action="p4.coding.settings"]');
 			await browser.wait(`${HERE} === ${JSON.stringify(pathTo([w.pi, w.p3], "/-/~settings?app=p4.coding.app"))}`);
-			assert.deepEqual(await browser.evaluate("window.navs"), ["push"], "the ⚙ opens the settings in one push");
+			assert.deepEqual(await browser.evaluate("window.navs"), ["push"], "Settings opens in one push");
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
@@ -120,32 +123,22 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 
 	for (const viewport of [DESKTOP, PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
-		it(`makes a session with + New at a project: Back closes the sheet, Back from the session returns (${form})`, async () => {
+		it(`starts a session with a project's +: its start screen there, Back to where the person was (${form})`, async () => {
 			const w = await codingWorld(viewport);
 			try {
 				const { browser } = w.page;
-				const start = w.at([w.pi, w.p3]);
-				const plus = "[data-coding-project] [data-things-new]";
-				// On a desktop the menu's recommended Session opens its form; on a phone the sheet lists it first.
-				const pick = viewport.phone
-					? '[data-things-recommended] [data-things-make="p4.sessions.session"]'
-					: '[data-things-new-pick="p4.sessions.session"]';
+				const start = w.at([w.pi, w.loose]);
 				await w.page.open(start);
+				await browser.wait(`document.querySelector("[data-coding-session='${w.loose}']") !== null`);
+				if (viewport.phone) await browser.click("[data-coding-rail-open]");
+				const plus = `[data-coding-item='${w.p3}'] [data-coding-row-new]`;
 				await browser.wait(`document.querySelector(${JSON.stringify(plus)}) !== null`);
 				await browser.click(plus);
-				await browser.click(pick);
-				await browser.wait(`document.querySelector("[data-sessions-make]") !== null`);
-				await browser.back();
+				// The add sheet at the project, Session first; a pick of it opens the start screen there (no make step).
+				await browser.click('[data-things-recommended] [data-things-make="p4.sessions.session"]');
+				await browser.wait(`document.querySelector("[data-coding-start-composer]") !== null`);
 				await browser.wait(`document.querySelector("[data-things-add-thing]") === null`);
-				assert.equal(await browser.evaluate(HERE), start);
-				await browser.click(plus);
-				await browser.click(pick);
-				await browser.wait(`document.querySelector("[data-sessions-make-go]:not([disabled])") !== null`);
-				await browser.click("[data-sessions-make-go]");
-				await browser.wait(
-					`document.querySelector("[data-coding-session]") !== null && location.pathname.split("/").length === 5`,
-				);
-				assert.ok((await browser.evaluate<string>(HERE)).endsWith("?app=p4.coding.app"));
+				assert.equal(await browser.text(`[data-coding-where]`), "p3");
 				await browser.back();
 				await browser.wait(`${HERE} === ${JSON.stringify(start)}`);
 				await browser.wait(`document.querySelector("[data-things-add-thing]") === null`);
@@ -162,9 +155,6 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { browser } = w.page;
 			const start = w.at([w.pi, w.p3]);
-			// At the app's start the rail is the main area, with no entry of its own.
-			await w.page.open(w.at([w.pi]));
-			await browser.wait(`document.querySelector("[data-coding-rail-main] [data-coding-row]") !== null`);
 			await w.page.open(start);
 			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
 			const before = (await browser.history()).index;
@@ -201,10 +191,7 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 				await browser.evaluate(`document.querySelector("[data-coding-row='${w.loose}']") === null`),
 				true,
 			);
-			assert.equal(
-				await browser.evaluate(`document.querySelector("[data-coding-rail] > * [data-things-new]") === null`),
-				true,
-			);
+			assert.equal(await browser.evaluate(`document.querySelector("[data-coding-new]") === null`), true);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
@@ -227,7 +214,7 @@ const none = (selector: string) => `document.querySelector(${JSON.stringify(sele
 describe("the rail's one header row", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
-		it(`draws the app, the place, the things switch and +; no headings, each session once (${form})`, async () => {
+		it(`draws + New and the rail's ⋯ (its things switch); no headings, each session once (${form})`, async () => {
 			const w = await codingWorld(viewport);
 			try {
 				const { browser } = w.page;
@@ -242,20 +229,14 @@ describe("the rail's one header row", { skip: BROWSER_SKIP }, () => {
 					? "[data-coding-drawer] [data-coding-rail]"
 					: "[data-coding-sidebar] [data-coding-rail]";
 				await browser.wait(shows(`${rail} [data-coding-row='${w.p3}']`));
-				// One row: the title with the place, the things switch (not pressed), "+"; nothing else above the rows.
+				// One row: + New and the rail's ⋯; nothing else above the rows.
 				const header = await browser.evaluate<string[]>(
 					`[...document.querySelector(${JSON.stringify(rail)}).children].map((e) => e.tagName + (e.dataset.codingSection ?? ""))`,
 				);
 				assert.deepEqual(header, ["DIV", "SECTIONp4.coding.places"]);
-				assert.equal(
-					await browser.evaluate(
-						`document.querySelector(${JSON.stringify(`${rail} > div`)}).textContent.includes("Pi")`,
-					),
-					true,
-				);
-				await browser.wait(shows(`${rail} > div [data-coding-things-switch][aria-pressed='false']`));
-				await browser.wait(shows(`${rail} > div [data-things-new]`));
-				assert.equal(await browser.evaluate(none(`${rail} h3, ${rail} [data-coding-tree-switch]`)), true);
+				await browser.wait(shows(`${rail} > div [data-coding-new]`));
+				await browser.wait(shows(`${rail} > div [data-coding-rail-menu]`));
+				assert.equal(await browser.evaluate(none(`${rail} h3`)), true);
 				// The session once (no Active repeating it), before the place.
 				assert.equal(
 					await browser.evaluate(
@@ -264,14 +245,14 @@ describe("the rail's one header row", { skip: BROWSER_SKIP }, () => {
 					1,
 				);
 				assert.deepEqual(await browser.evaluate(itemsAt(w.pi)), [w.loose, w.p3]);
-				// Things on: Pi's own things after its sessions and places.
-				await browser.click(`${rail} [data-coding-things-switch]`);
-				await browser.wait(shows(`${rail} [data-coding-things-switch][aria-pressed='true']`));
+				// Things on (the ⋯'s switch): Pi's own things after its sessions and places.
+				await browser.click(`${rail} [data-coding-rail-menu]`);
+				await browser.click("[data-coding-things-switch='off']");
 				await browser.wait(shows(`${rail} [data-coding-level='${w.pi}'] [data-coding-thing]`));
 				const items = await browser.evaluate<string[]>(itemsAt(w.pi));
 				assert.deepEqual(items.slice(0, 2), [w.loose, w.p3]);
 				assert.ok(items.length > 2, items.join());
-				assert.equal(await browser.evaluate(none(`${rail} [data-coding-fixed], ${rail} [data-things-from]`)), true);
+				assert.equal(await browser.evaluate(none(`${rail} [data-things-from]`)), true);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {
@@ -279,18 +260,21 @@ describe("the rail's one header row", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
-		it(`opens the add sheet from the header's + at Recommended; Back closes it (${form})`, async () => {
+		it(`opens the add sheet from + New at Recommended; Back closes it (${form})`, async () => {
 			const w = await codingWorld(viewport);
 			try {
 				const { browser } = w.page;
 				const start = w.at([w.pi]);
 				await w.page.open(start);
-				const plus = `[data-coding-rail='${w.pi}'] > div [data-things-new]`;
+				if (viewport.phone) {
+					await browser.wait(shows("[data-coding-rail-open]"));
+					await browser.click("[data-coding-rail-open]");
+				}
+				const plus = `[data-coding-rail='${w.pi}'] > div [data-coding-new]`;
 				await browser.wait(shows(plus));
 				await browser.click(plus);
-				// The sheet at once, no menu: Recommended first.
+				// The sheet at once: Recommended first.
 				await browser.wait(shows(`[data-things-add-thing='${w.pi}'] [data-things-recommended]`));
-				assert.equal(await browser.evaluate(none("[data-things-new-menu]")), true);
 				await browser.back();
 				await browser.wait(none("[data-things-add-thing]"));
 				assert.equal(await browser.evaluate(HERE), start);
@@ -321,9 +305,9 @@ describe("the rail over its fixtures", { skip: BROWSER_SKIP }, () => {
 				);
 				await browser.wait(shows("[data-coding-fold='ws-pi'][aria-expanded='true']"));
 				await browser.wait(shows("[data-coding-row='ws-fix-deploy']"));
-				await browser.wait(shows("[data-coding-things-switch]"));
-				// Things: after the level's sessions and places, here then from above (greyed), no lock and no "from";
-				// the hidden one folded.
+				await browser.wait(shows("[data-coding-rail-menu]"));
+				// Things: after the level's sessions and places, here, then those from above behind one fold (greyed, no
+				// lock and no "from"), the hidden ones behind another.
 				await page.open("/?view=rail&fixture=things");
 				await browser.wait(shows("[data-coding-thing='th-defaults']"));
 				assert.deepEqual(await browser.evaluate(itemsAt(RAIL.project)), [
@@ -331,25 +315,25 @@ describe("the rail over its fixtures", { skip: BROWSER_SKIP }, () => {
 					RAIL.rateLimit,
 					RAIL.defaults,
 					RAIL.plan,
-					RAIL.anthropic,
-					RAIL.tools,
 				]);
-				assert.equal(
-					await browser.evaluate(none("[data-coding-fixed], [data-coding-level] [data-things-from]")),
-					true,
-				);
-				await browser.wait(shows("[data-coding-hidden-fold]"));
-				assert.equal(await browser.evaluate(none("[data-coding-hidden='th-hidden']")), true);
-				await browser.click("[data-coding-hidden-fold]");
-				await browser.wait(shows("[data-coding-hidden='th-hidden']"));
+				const fold = (which: string) =>
+					`[data-coding-level='${RAIL.project}'] [data-coding-things-fold='${which}']`;
+				await browser.click(fold("above"));
+				await browser.wait(shows(`[data-coding-folded='above'][data-coding-item='${RAIL.anthropic}']`));
+				await browser.wait(shows(`[data-coding-folded='above'][data-coding-item='${RAIL.tools}']`));
+				assert.equal(await browser.evaluate(none("[data-coding-level] [data-things-from]")), true);
+				assert.equal(await browser.evaluate(none("[data-coding-folded='hidden']")), true);
+				await browser.click(fold("hidden"));
+				await browser.wait(shows("[data-coding-folded='hidden'][data-coding-item='th-hidden']"));
 				// The coding plugin's entries left out: nothing below the top.
 				await page.open("/?view=rail&fixture=noSections");
-				await browser.wait(shows("[data-fixture-page='rail:noSections'] [data-coding-things-switch]"));
+				await browser.wait(shows("[data-fixture-page='rail:noSections'] [data-coding-rail-menu]"));
 				assert.equal(await browser.evaluate(none("[data-coding-section]")), true);
-				// The things switch: pressed while things show, its press the switch's call.
+				// The things switch (in the rail's ⋯): off while things don't show, its press the switch's call.
 				await page.open("/?view=rail&fixture=tree");
-				await browser.wait(shows("[data-coding-things-switch][aria-pressed='false']"));
-				await browser.click("[data-coding-things-switch]");
+				await browser.wait(shows("[data-coding-rail-menu]"));
+				await browser.click("[data-coding-rail-menu]");
+				await browser.click("[data-coding-things-switch='off']");
 				assert.deepEqual(await browser.evaluate("window.calls"), [
 					{ act: "setSwitches", arg: { showThings: true } },
 				]);
@@ -368,15 +352,15 @@ describe("the rail over its fixtures", { skip: BROWSER_SKIP }, () => {
 				const more = `[data-coding-item='${RAIL.project}'] [data-coding-more]`;
 				await browser.wait(shows(more));
 				await browser.click(more);
-				const open = "[data-coding-action='p4.coding.open']";
-				await browser.wait(shows(open));
-				await browser.click(open);
+				const settings = "[data-coding-action='p4.coding.settings']";
+				await browser.wait(shows(settings));
+				await browser.click(settings);
 				await browser.wait("window.calls.some((call) => call.act === 'navigate')");
 				const calls = await browser.evaluate<{ act: string; arg: unknown }[]>("window.calls");
 				assert.equal(calls[0]?.act, "openMenu", "the menu asks the model it is given for what it needs");
 				assert.deepEqual(
 					calls.filter((call) => call.act === "navigate"),
-					[{ act: "navigate", arg: `/w/${RAIL.pi}/${RAIL.project}?app=p4.coding.app` }],
+					[{ act: "navigate", arg: `/w/${RAIL.pi}/${RAIL.project}/-/~settings?app=p4.coding.app` }],
 				);
 				assert.deepEqual(browser.errors, []);
 			} finally {
@@ -399,12 +383,12 @@ describe("the rail's row menu", { skip: BROWSER_SKIP }, () => {
 			);
 			await browser.wait(shows("[data-coding-menu] [data-coding-action='p4.coding.rename']"));
 			await browser.click("[data-coding-menu] [data-coding-action='p4.coding.rename']");
-			await browser.wait(shows("[data-coding-name]"));
-			await browser.evaluate(
-				`(() => { const input = document.querySelector("[data-coding-name]"); input.focus(); input.select(); })()`,
-			);
+			// A rename-only sheet: the name a focused field, Enter saves, no Save.
+			await browser.wait(shows("[data-coding-rename] [data-things-row-rename]"));
+			await browser.wait(`document.activeElement?.hasAttribute("data-things-row-rename") === true`);
+			await browser.evaluate(`document.activeElement.select()`);
 			await browser.call("Input.insertText", { text: "p3 renamed" });
-			await browser.click("[data-coding-save]");
+			await browser.enter();
 			await browser.wait(`document.querySelector(${JSON.stringify(line)})?.textContent.includes("p3 renamed")`);
 			await browser.wait(none("[data-coding-rename]"));
 			// A right click opens the same menu.
@@ -428,13 +412,16 @@ describe("the rail's row menu", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { browser } = w.page;
 			await w.page.open(w.at([w.pi]));
+			// The rail is the drawer's on a phone.
+			await browser.wait(shows("[data-coding-rail-open]"));
+			await browser.click("[data-coding-rail-open]");
 			const line = `[data-coding-row='${w.loose}']`;
 			await browser.wait(shows(line));
 			const before = await browser.evaluate<string>("location.href");
 			await browser.evaluate(
 				`document.querySelector(${JSON.stringify(line)}).closest("[data-coding-item]").querySelector("[data-coding-more]").click()`,
 			);
-			await browser.wait(shows("[data-coding-menu-sheet] [data-coding-action='p4.coding.open']"));
+			await browser.wait(shows("[data-coding-menu-sheet] [data-coding-action='p4.coding.rename']"));
 			assert.equal(await browser.evaluate("location.href"), before);
 			await browser.back();
 			await browser.wait(none("[data-coding-menu-sheet]"));
@@ -594,7 +581,7 @@ describe("a place opening with Home in the rail", { skip: BROWSER_SKIP }, () => 
 describe("a plugin's section in the rail", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
-		it(`draws its rows: they open and have menus; the gear's sheet opens, Back closes it (${form})`, async () => {
+		it(`draws its rows: they open and have menus; the gear opens Settings, Back returns (${form})`, async () => {
 			const w = await codingWorld(viewport, "light", "owner", ["test/plugins/coding-pins"]);
 			try {
 				const { browser } = w.page;
@@ -617,19 +604,21 @@ describe("a plugin's section in the rail", { skip: BROWSER_SKIP }, () => {
 				}
 				await browser.wait(shows(`${rail} [data-test-pinned] [data-coding-more]`));
 				await browser.click(`${rail} [data-test-pinned] [data-coding-more]`);
-				// Its Open opens the session again (on a phone, with the menu's sheet open: the page takes its entry).
-				await browser.wait(shows("[data-coding-action='p4.coding.open']"));
-				await browser.click("[data-coding-action='p4.coding.open']");
-				await browser.wait(none("[data-coding-action='p4.coding.open']"));
+				await browser.wait(shows("[data-coding-action='p4.coding.rename']"));
+				// Closed again: Escape on a desktop's menu; on a phone Back closes its sheet and the drawer (one entry for
+				// the stack of sheets).
+				if (viewport.phone) await browser.back();
+				else await browser.escape();
+				await browser.wait(none("[data-coding-action]"));
 				if (viewport.phone) await browser.wait(none("[data-coding-drawer]"));
 				await browser.wait(shows(`[data-coding-session='${w.loose}']`));
-				// The main area's gear opens the settings sheet; Back closes it.
+				// The main area's gear opens the session's Settings face in one push; Back returns.
 				await browser.wait(shows("[data-coding-settings-gear]"));
 				const at = await browser.evaluate<string>(HERE);
 				await browser.click("[data-coding-settings-gear]");
-				await browser.wait(shows(`[data-coding-settings='${w.loose}']`));
+				await browser.wait(shows(`[data-things-settings="workspace"]`));
 				await browser.back();
-				await browser.wait(none("[data-coding-settings]"));
+				await browser.wait(none("[data-things-settings]"));
 				assert.equal(await browser.evaluate(HERE), at);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
@@ -653,6 +642,11 @@ describe("the rail's menus on rows the tree doesn't hold", { skip: BROWSER_SKIP 
 			try {
 				const { browser } = w.page;
 				await w.page.open(w.at([w.pi]));
+				// The rail is the drawer's on a phone.
+				if (viewport.phone) {
+					await browser.wait(shows("[data-coding-rail-open]"));
+					await browser.click("[data-coding-rail-open]");
+				}
 				await browser.wait(shows(`[data-coding-fold='${w.p3}'][aria-expanded='false']`));
 				const thing = "[data-test-deep-things='place'] [data-test-pin-from='here'] [data-coding-more]";
 				await browser.wait(shows(thing));
@@ -676,16 +670,22 @@ describe("the rail's menus on rows the tree doesn't hold", { skip: BROWSER_SKIP 
 			try {
 				const { browser } = w.page;
 				await w.page.open(w.at([w.pi]));
+				// The rail is the drawer's on a phone.
+				if (viewport.phone) {
+					await browser.wait(shows("[data-coding-rail-open]"));
+					await browser.click("[data-coding-rail-open]");
+				}
 				const more = `[data-coding-item='${w.loose}'] [data-coding-more]`;
 				await browser.wait(shows(more));
 				await browser.click(more);
 				await browser.click("[data-coding-action='p4.coding.rename']");
-				await browser.wait(shows("[data-coding-name]"));
+				// The name a field in place (a rename-only sheet on a desktop, the sheet's head on a phone): Enter saves.
+				await browser.wait(shows("[data-things-row-rename]"));
 				await browser.evaluate(
-					`(() => { const e = document.querySelector("[data-coding-name]"); e.focus(); e.select(); })()`,
+					`(() => { const e = document.querySelector("[data-things-row-rename]"); e.focus(); e.select(); })()`,
 				);
 				await browser.call("Input.insertText", { text: "Renamed loose" });
-				await browser.click("[data-coding-save]");
+				await browser.enter();
 				await browser.wait(
 					`document.querySelector("[data-coding-row='${w.loose}']")?.textContent === "Renamed loose"`,
 				);
@@ -700,6 +700,11 @@ describe("the rail's menus on rows the tree doesn't hold", { skip: BROWSER_SKIP 
 			try {
 				const { browser } = w.page;
 				await w.page.open(w.at([w.pi]));
+				// The rail is the drawer's on a phone.
+				if (viewport.phone) {
+					await browser.wait(shows("[data-coding-rail-open]"));
+					await browser.click("[data-coding-rail-open]");
+				}
 				const thing = "[data-test-deep-things='session'] [data-test-pin-from='here'] [data-coding-thing]";
 				const href = `document.querySelector(${JSON.stringify(thing)})?.getAttribute("href")`;
 				await browser.wait(shows(thing));
