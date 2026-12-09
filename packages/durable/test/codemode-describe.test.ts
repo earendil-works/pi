@@ -59,6 +59,21 @@ describe("code mode description and section", () => {
 		).toBe(GITHUB);
 	});
 
+	it("puts a tool in its own namespace over its extension's, and lists the tools' namespaces too", () => {
+		const SLACK: ToolNamespace = { name: "mcp__slack", description: "Slack MCP server" };
+		const issues = tool("list_issues", "List issues.", { namespace: GITHUB });
+		const channels = tool("list_channels", "List channels.", { namespace: SLACK });
+		const other = tool("other", "Another tool.");
+		const extensions = [extension("mcp", [issues, channels, other], { name: "mcp", description: "MCP" })];
+		const map = namespacesOf(extensions);
+		expect(map.get("list_issues")).toBe(GITHUB);
+		expect(map.get("list_channels")).toBe(SLACK);
+		expect(map.get("other")?.name).toBe("mcp");
+		const section = codemodeSection([issues, channels, other], extensions, 0)!;
+		expect(section).toContain("- mcp__github: GitHub MCP server");
+		expect(section).toContain("- mcp__slack: Slack MCP server");
+	});
+
 	it("lists each namespace in one line, then the names of the other tools", () => {
 		const read = tool("read", "Read a file.");
 		const issues = tool("list_issues", "List issues.");

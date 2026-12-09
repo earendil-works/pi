@@ -7,6 +7,7 @@
 ### Added
 
 - Code mode scripts can call `api(...)`: a namespace's signatures (an index of its tools when large), tools by name in any spelling (`github`, `mcp__github__get_me`, `github.get_me`), or a search (`{ query, namespace? }`), as compact TypeScript. Discovery globals are answered by pi-codemode's `discover()`, and the copy of the coding agent's ranker is gone
+- A tool may declare its own code-mode namespace (`ToolRegistration.namespace`), over its extension's: one extension can group its tools in several namespaces, such as one per MCP server
 - `discoveryCatalog(agent)` from `@earendil-works/pi-durable/codemode`: what `api()` answers from for an agent, so a subagent tool can start a child with the APIs its task needs (`discover(discoveryCatalog(parent), "api", namespaces)`, example 21)
 
 ### Changed
