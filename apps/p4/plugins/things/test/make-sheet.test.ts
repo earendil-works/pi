@@ -1,12 +1,12 @@
-// The add sheet and "+ New" under the round-1 review's traces (ERNDL-1503 step 4a; Astra's repros), in a browser on the
-// real store, at both widths: one make per sheet whatever step shows (a second after All kinds waits; none once one
-// succeeded and what it made is opening); an override kind's offer waits for the one in effect above (Coding tools with
-// bash off above start with bash off, a slow list never makes them look plain); the last override kind leaving `makes`
-// keeps the form, its draft and the make's refusal, and makes emptying keeps the open sheet and its draft (only "+ New"
-// goes; Make waits for the make tick); a form started from the nearest defaults stays, with its draft, while another
-// page's Defaults made there become the nearest, and Make shows the refusal; a narrowed What is here's "+ New" offers
-// only its kind; the open list reads the plugins' titles once; a direct start's default name is the kind's title; the
-// menu's More… waits with the picks. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The add sheet under the round-1 review's traces (ERNDL-1503 step 4a; Astra's repros), in a browser on the real store,
+// at both widths: one make per sheet whatever step shows (a second after All kinds waits; none once one succeeded and
+// what it made is opening); an override kind's offer waits for the one in effect above (Coding tools with bash off
+// above start with bash off, a slow list never makes them look plain); the last override kind leaving `makes` keeps the
+// form, its draft and the make's refusal, and makes emptying keeps the open sheet and its draft (Make waits for the
+// make tick); a form started from the nearest defaults stays, with its draft, while another page's Defaults made there
+// become the nearest, and Make shows the refusal; a sheet narrowed to a kind offers only it; the open list reads the
+// plugins' titles once; a direct start's default name is the kind's title. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -39,11 +39,24 @@ async function heldCalls(w: PageWorld): Promise<number> {
 	return (await heldFrames(w.page)).filter((frame) => frame.kind === "call").length;
 }
 
-/** Opens "+ New"'s list: on a desktop through the menu's More…, on a phone at once. */
-async function openList(w: PageWorld, phone: boolean): Promise<void> {
-	await w.page.browser.click("[data-things-new]");
-	if (!phone) await w.page.browser.click("[data-things-new-more]");
+/** Opens the add sheet behind its button (probe `add-closed` or `add-opens`): its list. */
+async function openList(w: PageWorld): Promise<void> {
+	await w.page.browser.click('[data-open-dialog="add"]');
 	await w.shows("[data-things-make-choices]");
+}
+
+/** The make step's name as shown: its field's text while it is open, else the title's. */
+const NAME_SHOWN = `(document.querySelector("[data-things-make-name]")?.value ?? document.querySelector("[data-things-make-name-open]")?.textContent)`;
+
+/** Types `text` at the end of the make step's name, opened for it (its field focused, `[data-things-make-name]`). */
+async function typeName(w: PageWorld, text: string): Promise<void> {
+	const { browser } = w.page;
+	await browser.click("[data-things-make-name-open]");
+	await browser.wait(`document.activeElement?.hasAttribute("data-things-make-name") === true`);
+	await browser.evaluate(
+		`(() => { const f = document.activeElement; f.setSelectionRange(f.value.length, f.value.length); })()`,
+	);
+	await browser.call("Input.insertText", { text });
 }
 
 describe("the add sheet makes once", { skip: BROWSER_SKIP }, () => {
@@ -55,17 +68,18 @@ describe("the add sheet makes once", { skip: BROWSER_SKIP }, () => {
 			try {
 				const { browser } = w.page;
 				await w.recordFrames();
-				await w.probe("new");
-				await openList(w, viewport.phone);
-				const notes = `[data-things-recommended] [data-things-make="${NOTES}"]`;
-				await browser.click(notes);
+				await w.probe("add-closed");
+				await openList(w);
+				// A plain workspace: a kind with a form, so its make step shows (one without makes at once).
+				const plain = `[data-things-recommended] [data-things-make="${PLAIN}"]`;
+				await browser.click(plain);
 				await w.shows("[data-things-make-go]:not([disabled])");
 				await gateFrames(w.page, "");
 				try {
 					await browser.click("[data-things-make-go]");
 					await gatedFrames(w.page);
 					await browser.click("[data-things-make-back]");
-					await browser.click(notes);
+					await browser.click(plain);
 					await w.shows("[data-things-make-go]");
 					assert.equal(await browser.evaluate(`document.querySelector("[data-things-make-go]").disabled`), true);
 					assert.equal(await heldCalls(w), 1, "one make call");
@@ -82,20 +96,16 @@ describe("the add sheet makes once", { skip: BROWSER_SKIP }, () => {
 			try {
 				const { browser } = w.page;
 				await w.recordFrames();
-				await w.probe("new-opens");
-				await browser.click("[data-things-new]");
-				await browser.click(
-					viewport.phone
-						? `[data-things-recommended] [data-things-make="${PLAIN}"]`
-						: `[data-things-new-pick="${PLAIN}"]`,
-				);
-				await w.shows("[data-things-plain-make-go]:not([disabled])");
+				await w.probe("add-opens");
+				await openList(w);
+				await browser.click(`[data-things-recommended] [data-things-make="${PLAIN}"]`);
+				await w.shows("[data-things-make-go]:not([disabled])");
 				await gateFrames(w.page, "p4.things.locate");
 				try {
-					await browser.click("[data-things-plain-make-go]");
+					await browser.click("[data-things-make-go]");
 					await gatedFrames(w.page);
 					assert.equal(
-						await browser.evaluate(`document.querySelector("[data-things-plain-make-go]").disabled`),
+						await browser.evaluate(`document.querySelector("[data-things-make-go]").disabled`),
 						true,
 						"held while the made workspace opens",
 					);
@@ -121,18 +131,17 @@ describe("an override kind's offer", { skip: BROWSER_SKIP }, () => {
 				await makeTools(w, w.team, ["bash"]);
 				const inner = await w.workspace("Inner", w.team);
 				await w.recordFrames();
-				await w.probe("new", { w: inner });
-				await w.shows("[data-things-new]");
+				await w.probe("add-closed", { w: inner });
+				await w.shows('[data-open-dialog="add"]');
 				await gateFrames(w.page, "p4.things.things-list");
 				try {
-					await browser.click("[data-things-new]");
+					await browser.click('[data-open-dialog="add"]');
 					await gatedFrames(w.page);
 					// While the list is out, the coding tools are no plain offer: nothing to pick yet.
 					assert.ok(await w.gone(`[data-things-make="${CodingToolsKind.name}"]:not([data-things-overriding])`));
 				} finally {
 					await releaseFrames(w.page);
 				}
-				if (!viewport.phone) await browser.click("[data-things-new-more]");
 				await browser.click(`[data-things-make="${CodingToolsKind.name}"][data-things-overriding]`);
 				await w.shows('[data-tools-switch="bash"]');
 				assert.equal(
@@ -154,45 +163,41 @@ describe("an override kind's offer", { skip: BROWSER_SKIP }, () => {
 				await makeTools(w, w.team, []);
 				await w.probe("add-start", { start: SessionDefaultsKind.name });
 				await w.shows("[data-things-add-thing] [data-things-make-go]:not([disabled])");
-				await browser.type("[data-things-make-name]", " draft");
-				const draft = await browser.evaluate<string>(`document.querySelector("[data-things-make-name]").value`);
+				await typeName(w, " draft");
+				const draft = await browser.evaluate<string>(NAME_SHOWN);
 				// Another page makes Team's Defaults first: no override kind is left in `makes`.
 				await makeDefaults(w, "competing");
 				await browser.click("[data-things-add-thing] [data-things-make-go]");
 				await w.shows(`[data-things-make-step="${SessionDefaultsKind.name}"] [data-error-line]`);
-				assert.equal(await browser.evaluate(`document.querySelector("[data-things-make-name]").value`), draft);
+				assert.equal(await browser.evaluate(NAME_SHOWN), draft);
 				assert.deepEqual(browser.errors, []);
 			} finally {
 				await w.close();
 			}
 		});
 
-		it(`an open sheet stays with its draft when makes empties: only the button goes; Make waits for the tick (${width})`, async () => {
+		it(`an open sheet stays with its draft when makes empties; Make waits for the tick (${width})`, async () => {
 			const w = await pageWorld({ viewport });
 			try {
 				const { browser } = w.page;
-				await w.probe("new");
-				await browser.click("[data-things-new]");
-				await browser.click(
-					viewport.phone
-						? `[data-things-recommended] [data-things-make="${NOTES}"]`
-						: `[data-things-new-pick="${NOTES}"]`,
-				);
+				await w.probe("add-closed");
+				await openList(w);
+				await browser.click(`[data-things-recommended] [data-things-make="${PLAIN}"]`);
 				await w.shows("[data-things-make-go]:not([disabled])");
-				await browser.type("[data-things-make-name]", " draft");
-				const draft = await browser.evaluate<string>(`document.querySelector("[data-things-make-name]").value`);
-				// A Participant of Team is offered nothing there: + New goes, the open sheet stays.
+				await typeName(w, " draft");
+				const draft = await browser.evaluate<string>(NAME_SHOWN);
+				// A Participant of Team is offered nothing there: the open sheet stays.
 				await w.role(w.party, "participant");
-				await browser.wait(`document.querySelector("[data-things-new]") === null`);
-				assert.equal(await browser.evaluate(`document.querySelector("[data-things-make-name]")?.value`), draft);
-				// Without the make tick Make waits; Editor again, the same sheet makes the notebook with the draft's name.
+				assert.equal(await browser.evaluate(NAME_SHOWN), draft);
+				// Without the make tick Make waits; Editor again, the same sheet makes the workspace with the draft's name.
 				await w.shows("[data-things-make-go][disabled]");
 				await w.role(w.party, "editor");
-				await w.shows("[data-things-new]");
 				await browser.click("[data-things-make-go]");
 				await browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
-				const thing = ids.thing(await browser.text("[data-added]"));
-				const [made] = await w.store(async (store, ctx) => (await store.things.one.page({ thing }, 1, ctx)).items);
+				const workspace = ids.workspace(await browser.text("[data-added]"));
+				const [made] = await w.store(
+					async (store, ctx) => (await store.workspaces.one.page({ workspace }, 1, ctx)).items,
+				);
 				assert.equal(made?.name, draft.trim());
 			} finally {
 				await w.close();
@@ -209,8 +214,8 @@ describe("an override kind's offer", { skip: BROWSER_SKIP }, () => {
 				await w.recordFrames();
 				await w.probe("add-start", { w: quiet, start: SessionDefaultsKind.name });
 				await w.shows("[data-things-add-thing] [data-things-make-go]:not([disabled])");
-				await browser.type("[data-things-make-name]", " draft");
-				const draft = await browser.evaluate<string>(`document.querySelector("[data-things-make-name]").value`);
+				await typeName(w, " draft");
+				const draft = await browser.evaluate<string>(NAME_SHOWN);
 				// Another page makes the quiet place's Defaults first; the page's read of them is held back.
 				await gateFrames(w.page, "");
 				const made = await makeDefaults(w, "competing", quiet);
@@ -220,7 +225,7 @@ describe("an override kind's offer", { skip: BROWSER_SKIP }, () => {
 				);
 				// The new nearest defaults are listed, not read yet: the form and its draft stay.
 				await w.shows("[data-things-add-thing] [data-things-make-go]");
-				assert.equal(await browser.evaluate(`document.querySelector("[data-things-make-name]").value`), draft);
+				assert.equal(await browser.evaluate(NAME_SHOWN), draft);
 				await releaseFrames(w.page);
 				await browser.click("[data-things-add-thing] [data-things-make-go]");
 				await w.shows(`[data-things-make-step="${SessionDefaultsKind.name}"] [data-error-line]`);
@@ -232,15 +237,15 @@ describe("an override kind's offer", { skip: BROWSER_SKIP }, () => {
 	}
 });
 
-describe("+ New's list", { skip: BROWSER_SKIP }, () => {
+describe("the add sheet's list", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		const width = viewport.phone ? "phone" : "desktop";
 
-		it(`a narrowed What is here offers only its kind (${width})`, async () => {
+		it(`a sheet narrowed to a kind offers only it (${width})`, async () => {
 			const w = await pageWorld({ viewport });
 			try {
-				await w.probe("what", { of: "notes" });
-				await openList(w, viewport.phone);
+				await w.probe("add", { of: "notes" });
+				await w.shows("[data-things-make-choices]");
 				const kinds = await w.page.browser.evaluate<string[]>(
 					`[...new Set([...document.querySelectorAll("[data-things-make]")].map((e) => e.dataset.thingsMake))]`,
 				);
@@ -254,10 +259,10 @@ describe("+ New's list", { skip: BROWSER_SKIP }, () => {
 			const w = await pageWorld({ viewport });
 			try {
 				const { browser } = w.page;
-				await w.probe("new");
-				await w.shows("[data-things-new]");
+				await w.probe("add-closed");
+				await w.shows('[data-open-dialog="add"]');
 				const before = await browser.evaluate<number>("window.titleReads");
-				await openList(w, viewport.phone);
+				await openList(w);
 				await w.shows("[data-things-places]");
 				assert.ok((await browser.evaluate<number>("window.titleReads")) - before <= 1);
 			} finally {
@@ -270,47 +275,11 @@ describe("+ New's list", { skip: BROWSER_SKIP }, () => {
 			try {
 				await w.probe("add-start", { start: SessionDefaultsKind.name });
 				await w.shows("[data-things-make-go]");
-				const name = await w.page.browser.evaluate<string>(
-					`document.querySelector("[data-things-make-name]").value`,
-				);
+				const name = await w.page.browser.text("[data-things-make-name-open]");
 				assert.equal(name, "Session defaults");
 			} finally {
 				await w.close();
 			}
 		});
 	}
-
-	it("the desktop menu's More… waits with the picks: nothing moves under the pointer", async () => {
-		const w = await pageWorld();
-		try {
-			const { browser } = w.page;
-			await w.recordFrames();
-			await w.probe("new");
-			await w.shows("[data-things-new]");
-			await gateFrames(w.page, "p4.things.things-list");
-			try {
-				await browser.click("[data-things-new]");
-				await gatedFrames(w.page);
-				assert.ok(await w.gone("[data-things-new-more]"), "More… waits for the picks");
-			} finally {
-				await releaseFrames(w.page);
-			}
-			await w.shows("[data-things-new-pick]");
-			await w.shows("[data-things-new-more]");
-		} finally {
-			await w.close();
-		}
-	});
-
-	it("desktop with nothing recommended (narrowed to model providers): the sheet at once, no menu", async () => {
-		const w = await pageWorld();
-		try {
-			await w.probe("what", { of: "providers" });
-			await w.page.browser.click("[data-things-new]");
-			await w.shows("[data-things-make-choices]");
-			assert.ok(await w.gone("[data-things-new-menu]"));
-		} finally {
-			await w.close();
-		}
-	});
 });
