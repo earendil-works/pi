@@ -19,6 +19,8 @@ import {
 	type Implementation,
 	type P4Principal,
 	type Self,
+	type ThingId,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { admitThing, type ThingAdmitted } from "./admission.ts";
 import { KindHooks, type RegisteredKind, ThingKinds, WorkspaceKinds } from "./contract.server.ts";
@@ -27,13 +29,13 @@ import type { LooseVersion } from "./declaration.ts";
 import type { RegisteredHooks, ServerHooks, WorkspaceHooks } from "./hooks.ts";
 import type { ThingInterface } from "./interface.ts";
 import { kindAccepts, type OwnAccepts, servedOf } from "./interface-accepts.ts";
-import type { ThingKind } from "./kind.ts";
+import type { IdOf, ThingKind } from "./kind.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
 /** What `implement` gets: the thing, where the caller holds it, who calls, what they were granted, and `self`. */
-export type ThingImplementArgs<C extends Contract> = {
-	readonly thing: string;
-	readonly workspace: string;
+export type ThingImplementArgs<C extends Contract, T extends ThingId = ThingId> = {
+	readonly thing: T;
+	readonly workspace: WorkspaceId;
 	readonly caller: Caller;
 	/** The ticks granted, the ticks those give, and the members they give (Chord's one set, decision 172). */
 	readonly granted: ReadonlySet<GrantedName<C>>;
@@ -44,9 +46,9 @@ export type ThingImplementArgs<C extends Contract> = {
  * A kind's server side: its object's members for one thing and caller (`name` is the things layer's), its hooks, and
  * its own mappings for its older versions (of a kind implementing interface `F`: only what its interface leaves).
  */
-export type ThingImplementation<C extends Contract, I, F = undefined> = ServerHooks<I> & {
+export type ThingImplementation<C extends Contract, I, F = undefined> = ServerHooks<I, KindId<C, F>> & {
 	/** The members of one thing for one caller; members a tick gives as builders, run only for a granted caller. */
-	readonly implement: (args: ThingImplementArgs<C>) => Omit<Implementation<C, Ctx<P4Principal>>, "name">;
+	readonly implement: (args: ThingImplementArgs<C, KindId<C, F>>) => Omit<Implementation<C, Ctx<P4Principal>>, "name">;
 	/**
 	 * The older versions it still serves, with the mappings Chord requires of each (target §7): its own members changed
 	 * since; for a kind implementing an interface, also what the interface's mappings leave to each kind (a removed
@@ -55,6 +57,9 @@ export type ThingImplementation<C extends Contract, I, F = undefined> = ServerHo
 	 */
 	readonly accepts?: ThingAccepts<C, F>;
 };
+
+/** The id of a thing of the kind of contract `C` implementing `F` (`IdOf` of that kind). */
+type KindId<C extends Contract, F> = IdOf<{ readonly contract: C; readonly "~interface"?: F }>;
 
 /** A kind's own `accepts` (see `ThingImplementation`): Chord's of its contract, its interface's members optional. */
 export type ThingAccepts<C extends Contract, F> = [F] extends [undefined]
@@ -90,14 +95,16 @@ export function thingServer<C extends Contract, I, F = undefined>(
 	contribute(host, `${Kind.name}.kind`, (self) => {
 		self.contribute(ThingKinds, registered);
 		// The store hands `making` an input checked against `Kind.info.input`: the registry's hooks take any.
-		self.contribute(KindHooks, { kind: Kind.name, ...(hooks as RegisteredHooks) });
+		const { making, ...rest } = hooks as ServerHooks<unknown>;
+		self.contribute(KindHooks, { kind: Kind.name, ...(rest as RegisteredHooks), makingThing: making });
 	});
+	// The admission lets a caller in only on a thing of this kind: its id is one of the kind's things'.
 	const factory = (
 		{ workspace, thing }: ThingParams,
 		_principal: P4Principal,
 		{ granted, caller, name }: Granted<C, ThingAdmitted>,
 		self: Self<P4Principal>,
-	) => ({ ...implement({ thing, workspace, caller, granted, self }), name: constant(name) });
+	) => ({ ...implement({ thing: thing as KindId<C, F>, workspace, caller, granted, self }), name: constant(name) });
 	// `C` is generic here: Chord's factory and option types cannot be resolved for it; `ThingImplementation` checks the
 	// members against the contract at the call.
 	const serve = host.serve as (type: Contract, factory: unknown, options: unknown) => void;
@@ -117,12 +124,13 @@ export function workspaceServer<I>(
 	contribute(host, `${Kind.name}.kind`, (self) => {
 		self.contribute(WorkspaceKinds, Kind.info);
 		// The store hands `making` an input checked against the kind's `input`: the registry's hooks take any.
-		self.contribute(KindHooks, { kind: Kind.name, ...(hooks as RegisteredHooks) });
+		const { making, ...rest } = hooks as WorkspaceHooks<unknown>;
+		self.contribute(KindHooks, { kind: Kind.name, ...(rest as RegisteredHooks), makingWorkspace: making });
 	});
 }
 
 /** A kind's object's params (`THING_PARAMS`). */
-type ThingParams = { readonly workspace: string; readonly thing: string };
+type ThingParams = { readonly workspace: WorkspaceId; readonly thing: ThingId };
 
 /** An admitted value `A` as a factory gets it: `granted` as Chord's set of the contract's names. */
 type Granted<C extends Contract, A extends ThingAdmitted> = Omit<A, "granted"> & {

@@ -1,0 +1,139 @@
+// The control plugin's tools for the agents (`worker.ts`, `agent-plugins.ts`; target §6), run by a real session's
+// agents on a faux model (`testHarness`) against a real server (`testServer`): a script that edited a plugin in the
+// server's user root applies it and gets the record (the plugin applied, its failure's located lines while it is
+// broken, the call then an error result with the record still its value); with This device hidden in the session the
+// agents hold no Work on it, and apply and restart are refused, saying so; on a server no supervisor runs, restart
+// is refused saying why (a restart would only stop it). A supervised server's restart end to end is
+// `agent-e2e.test.ts`'s.
+
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context, ThisDevice } from "@earendil-works/p4/v1";
+import { OneThing } from "@earendil-works/p4/v1/server";
+import {
+	TEST_MODEL_PROVIDER,
+	type TestHarness,
+	type TestServer,
+	testHarness,
+	testServer,
+} from "@earendil-works/p4/v1/testing";
+import { fauxAssistantMessage, fauxText, fauxToolCall, ROOT_CONVERSATION_ID } from "@earendil-works/p4/v1/worker";
+import { ThingsStore } from "../../things/contract.server.ts";
+
+/** The control plugin's folder: its worker facet is the session's. */
+const CONTROL = fileURLToPath(new URL("../", import.meta.url));
+
+/** A plugin's server facet that builds and sets up nothing. */
+const SERVER_OK = 'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n';
+
+/** A server facet that does not build: a syntax error, which the build locates. */
+const SERVER_BROKEN = `${SERVER_OK}export const broken = ;\n`;
+
+let t: TestServer;
+let h: TestHarness;
+
+before(async () => {
+	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+	h = await testHarness(t, { plugins: [CONTROL] }, context);
+});
+
+after(async () => {
+	try {
+		await h?.close(context);
+	} finally {
+		await t?.close(context);
+	}
+});
+
+/** Runs `code` as a script of the agents' next turn: what it returned, as the script's result's text has it. */
+async function script(code: string): Promise<unknown> {
+	h.respond([
+		fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
+		fauxAssistantMessage([fauxText("ok")]),
+	]);
+	assert.equal((await h.ask("go", context)).status, "done");
+	const text = h
+		.results()
+		.filter(({ tool }) => tool === "codemode")
+		.at(-1)!.text;
+	return JSON.parse(text.slice(text.indexOf("{")));
+}
+
+/** How the last script's apply call ended, as its result lists it (`ok`, `error`): the card's "Apply failed". */
+async function applyStatus(): Promise<string | undefined> {
+	const root = (await (await h.harness(context)).durable.conversation(ROOT_CONVERSATION_ID, context))!;
+	const result = (await root.context(context)).messages.filter((message) => message.role === "toolResult").at(-1);
+	// Code mode's result lists its script's calls in its details (the transcript's cards read them alike).
+	const calls = (result?.details as { calls?: { name: string; status: string }[] } | undefined)?.calls ?? [];
+	return calls.find(({ name }) => name === "pi__control__plugins__apply")?.status;
+}
+
+/** Writes `text` as the user-root plugin `edited`'s server facet. */
+async function edit(text: string): Promise<void> {
+	await mkdir(t.userRoot, { recursive: true });
+	await writeFile(join(t.userRoot, "edited.server.ts"), text);
+}
+
+/** Shows or hides This device in the session: hidden, the session's agents hold no Work on it. */
+async function showDevice(shown: boolean): Promise<void> {
+	const store = await t.host.get(ThingsStore, {}, context);
+	const device = await t.host.root(
+		async (ctx) => (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value,
+		context,
+	);
+	await store.setSwitch({ workspace: h.workspace, item: { kind: "thing", thing: device }, shown }, context);
+}
+
+describe("the agents' apply and restart", () => {
+	it("applies an edited plugin and answers the record, a failure with its located lines", async () => {
+		await edit(SERVER_OK);
+		const applied = (await script("return await tools.pi__control__plugins__apply({});")) as {
+			kind: string;
+			plugins: string[];
+			record: { seq: number; restartNeeded: string[] };
+		};
+		assert.ok(applied.kind === "applied" && applied.plugins.includes("edited"), JSON.stringify(applied));
+		assert.deepEqual(applied.record.restartNeeded, []);
+		assert.equal(await applyStatus(), "ok", "an apply that failed nowhere is no error");
+		await edit(SERVER_BROKEN);
+		const failed = (await script(`
+			const { record } = await tools.pi__control__plugins__apply({});
+			return { seq: record.seq, failed: record.steps.flatMap((step) => step.hosts.flatMap((host) =>
+				host.kind === "reloaded" ? host.failed : [])) };
+		`)) as { seq: number; failed: { plugin: string; lines: string[] }[] };
+		assert.ok(failed.seq > applied.record.seq);
+		const lines = failed.failed.find(({ plugin }) => plugin === "edited")?.lines ?? [];
+		assert.ok(
+			lines.some((line) => /edited\.server\.ts:\d+:\d+: /.test(line)),
+			`the failure's located lines: ${JSON.stringify(failed)}`,
+		);
+		assert.equal(await applyStatus(), "error", "a failed apply is an error result, its record still the value");
+		await edit(SERVER_OK);
+		await script("return await tools.pi__control__plugins__apply({});");
+	});
+
+	it("refuses apply and restart while the agents hold no Work on This device, saying so", async () => {
+		await showDevice(false);
+		try {
+			const refused = (await script(`
+				const apply = await tools.pi__control__plugins__apply({}).then(() => "applied", (e) => e.message);
+				const restart = await tools.pi__control__plugins__restart({}).then(() => "restarted", (e) => e.message);
+				return { apply, restart };
+			`)) as { apply: string; restart: string };
+			for (const said of [refused.apply, refused.restart])
+				assert.match(said, /need Work on This device/, "no Work on This device: refused, saying so");
+		} finally {
+			await showDevice(true);
+		}
+	});
+
+	it("refuses a restart where no supervisor runs the server, saying why", async () => {
+		const said = (await script(`
+			return { restart: await tools.pi__control__plugins__restart({}).then(() => "restarted", (e) => e.message) };
+		`)) as { restart: string };
+		assert.match(said.restart, /without a supervisor/, "an unsupervised restart refused, saying why");
+	});
+});

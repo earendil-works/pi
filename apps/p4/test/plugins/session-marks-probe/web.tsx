@@ -4,7 +4,7 @@
 // (`useComponent`) and draws it per row. It counts the page's reads of the components' registry in
 // `document.body.dataset.componentReads`, so a test sees whether rows read it each. Test code: plain elements.
 
-import { defineFacet, type Host, type P4Principal } from "@earendil-works/p4/v1";
+import { defineFacet, type Host, type P4Principal, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	Components,
 	PageRoot,
@@ -40,19 +40,20 @@ function MarksProbe() {
 	countReads(useHost<P4Principal>());
 	useRoute();
 	const query = new URLSearchParams(location.search);
-	const w = query.get("w") ?? "";
+	// The address is where the probe's ids come from: made here, once.
+	const w = (query.get("w") ?? "") as WorkspaceId;
 	return <main data-marks-probe>{query.get("probe") === "children" ? <Children w={w} /> : <Sessions w={w} />}</main>;
 }
 
 /** The Selection's rows under `w`. */
-function Sessions({ w }: { readonly w: string }) {
+function Sessions({ w }: { readonly w: WorkspaceId }) {
 	const Mark = useComponent(SessionMark);
-	const rows = useSelection(AllSessions, { under: w });
+	const rows = useSelection(AllSessions, { workspace: w });
 	if (rows.kind !== "ready") return <p data-state={rows.kind} />;
 	return (
 		<ul data-rows="selection">
 			{rows.rows.map((row) => (
-				<li key={row.id} data-row={row.id}>
+				<li key={row.row} data-row={row.row}>
 					{Mark && <Mark row={row} />}
 					<span>{row.name}</span>
 				</li>
@@ -62,7 +63,7 @@ function Sessions({ w }: { readonly w: string }) {
 }
 
 /** `w`'s present children. */
-function Children({ w }: { readonly w: string }) {
+function Children({ w }: { readonly w: WorkspaceId }) {
 	const Mark = useComponent(SessionMark);
 	const held = useWorkspace(w);
 	const children = useWatch(held.kind === "ready" ? held.ref.children : undefined);
@@ -71,7 +72,7 @@ function Children({ w }: { readonly w: string }) {
 		<ul data-rows="children">
 			{children.rows.map((child) =>
 				child.presence.kind === "present" ? (
-					<li key={child.id} data-row={child.id}>
+					<li key={child.workspace} data-row={child.workspace}>
 						{Mark && <Mark row={child.presence} />}
 						<span>{child.name}</span>
 					</li>

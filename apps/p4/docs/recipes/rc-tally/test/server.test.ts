@@ -3,10 +3,11 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, makeTick, until, Workspace } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, until, Workspace } from "@earendil-works/p4/v1";
 import { type KindServer, kindServer, refused } from "../../../../plugins/things/test/kind-server.ts";
 import { within } from "../../../../test/until.ts";
 import { TallyKind } from "../contract.ts";
+import { tallyPlugin } from "../plugin.ts";
 import tallyServer from "../server.ts";
 import { TallyStore } from "../store.ts";
 
@@ -14,29 +15,22 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 let k: KindServer<typeof TallyKind>;
 beforeEach(async () => {
-	k = await kindServer({ name: "@earendil-works/p4-tally", root: ROOT, server: tallyServer }, TallyKind, context);
+	k = await kindServer({ name: tallyPlugin.name, root: ROOT, server: tallyServer }, TallyKind, context);
 });
 afterEach(() => k.close());
 
 describe("who gets what", () => {
-	it("gives everyone here Count, which includes Read", async () => {
+	it("gives a Participant Count, which includes Read", async () => {
 		const ann = await k.person("Ann");
 		const tally = await k.thingIn(k.pi);
+		await k.role(k.pi, tally, { kind: "person", person: ann.person }, "participant");
 		assert.deepEqual(await k.granted(ann, k.pi, tally), ["add", "count", "counted", "goal", "read", "write"]);
 	});
 
-	it("keeps Read in effect while Count gives it, though Read is withheld on its own row", async () => {
+	it("leaves a Viewer a reader", async () => {
 		const ann = await k.person("Ann");
 		const tally = await k.thingIn(k.pi);
-		await k.tick(k.pi, tally, { kind: "person", person: ann.id }, "read", false);
-		await k.holding(ann, k.pi, tally, async (ref) => assert.notEqual(ref.count, undefined));
-	});
-
-	it("leaves a reader when Count is withheld", async () => {
-		const ann = await k.person("Ann");
-		const tally = await k.thingIn(k.pi);
-		await k.tick(k.pi, tally, { kind: "person", person: ann.id }, "write", false);
-		await k.tick(k.pi, tally, { kind: "person", person: ann.id }, "read", true);
+		await k.role(k.pi, tally, { kind: "person", person: ann.person }, "viewer");
 		await k.holding(ann, k.pi, tally, async (ref) => {
 			assert.equal(ref.add, undefined);
 			assert.notEqual(ref.count, undefined);
@@ -65,9 +59,8 @@ describe("counting", () => {
 		});
 	});
 
-	it("starts at the make's start, made by a person with the Make tick", async () => {
+	it("starts at the make's start, made by an Editor (its make)", async () => {
 		const ann = await k.person("Ann");
-		await k.tick(k.pi, k.pi, { kind: "person", person: ann.id }, makeTick(TallyKind), true); // on Pi itself
 		const tally = await k.host.root(
 			async (ctx) => {
 				const pi = await ctx.get(Workspace, { workspace: k.pi });
@@ -88,7 +81,6 @@ describe("the goal, a setting", () => {
 	it("is set by Edit and refused outside its schema", async () => {
 		const ann = await k.person("Ann");
 		const tally = await k.thingIn(k.pi);
-		await k.tick(k.pi, tally, { kind: "person", person: ann.id }, "edit", true);
 		await k.holding(ann, k.pi, tally, async (ref, ctx) => {
 			await ref.setGoal!({ goal: 50 }, ctx);
 			await until(ref.goal!, (goal) => goal === 50, within("the goal", ctx));
@@ -96,9 +88,10 @@ describe("the goal, a setting", () => {
 		});
 	});
 
-	it("is not settable with Count alone", async () => {
+	it("is not settable with Count alone (a Participant)", async () => {
 		const ann = await k.person("Ann");
 		const tally = await k.thingIn(k.pi);
+		await k.role(k.pi, tally, { kind: "person", person: ann.person }, "participant");
 		await k.holding(ann, k.pi, tally, async (ref) => assert.equal(ref.setGoal, undefined));
 	});
 });
@@ -109,6 +102,6 @@ describe("deleting", () => {
 		const store = await k.host.get(TallyStore, {}, context);
 		await store.clear({ tally }, context);
 		await store.clear({ tally }, context);
-		assert.deepEqual((await store.rows.of.page({ tally }, 1, context)).items, []);
+		assert.deepEqual((await store.rows.one.page({ tally }, 1, context)).items, []);
 	});
 });

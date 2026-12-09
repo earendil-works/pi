@@ -1,7 +1,9 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the transcript's rules (ERNDL-1267): the rows' identity
 // cache, the live slices notified per key once per frame, the open block's lex, the DOM bound, anchoring by hand, the
-// kept heights' bound, a row leaving the DOM unobserved, following only the reader's input, the end holding only
-// measured room, and rows memoized; who sent a message (ERNDL-1485). `AgentConversation`'s rules (images as references, who sends) are the sessions plugin's.
+// kept heights' bound, a row measured as it is drawn, a row leaving the DOM unobserved, following only the reader's
+// input, the end holding only measured room, and rows memoized; who sent a message (ERNDL-1485); the session view's
+// composer only with Send; a side entry's route of one type from the entry to its host, parsed by its own shape.
+// `AgentConversation`'s rules (images as references, who sends) are the sessions plugin's.
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/transcript/test/mutations.ts
 
@@ -67,9 +69,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a row leaving the DOM is no longer observed (no height of 0)",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "return () => observer?.unobserve(element);",
-		replace: "return () => {};",
+		find: "\t\t\t\tentered.delete(element);\n\t\t\t\tobserver?.unobserve(element);\n",
+		replace: "\t\t\t\tentered.delete(element);\n",
 		tests: PAGE,
+		fails: "the list kept its height",
+	},
+	{
+		rule: "a row is measured in the commit that draws it, before the rows are placed again",
+		file: `${T}/list/virtual-list.tsx`,
+		find: "for (const row of s.entered) if (take(row, row.getBoundingClientRect().height)) changed = true;",
+		replace: "",
+		tests: PAGE,
+		fails: "the top reached",
 	},
 	{
 		rule: "only the reader's own input stops following the end",
@@ -156,11 +167,20 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/model-choice.test.ts`],
 	},
 	{
-		rule: "a model pick keeps the thinking level",
+		rule: "a refused level pick is named as a level",
 		file: `${T}/model-choice.ts`,
-		find: 'thinking: current?.thinking ?? "medium" };',
-		replace: 'thinking: "medium" };',
+		find: "current.model === next.model &&\n\t\tcurrent.thinking !== next.thinking",
+		replace: "false",
 		tests: [`${T}/test/model-choice.test.ts`],
+		fails: "a level for the shown model is a level pick",
+	},
+	{
+		rule: "a refusal names a level only when the level changed",
+		file: `${T}/model-choice.ts`,
+		find: " &&\n\t\tcurrent.thinking !== next.thinking",
+		replace: "",
+		tests: [`${T}/test/model-choice.test.ts`],
+		fails: "the same choice is no level pick",
 	},
 	{
 		rule: "refused sends come back in the order they were sent",
@@ -203,28 +223,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "an edited refused send became the person's text",
 	},
 	{
-		rule: "an open model list closes when the page traverses",
-		file: `${T}/model-pickers.tsx`,
-		find: "\t\t\t\topen={modelPopup.open}\n",
-		replace: "",
-		tests: [`${T}/test/composer.test.ts`],
-		fails: "aria-expanded",
-	},
-	{
 		rule: "on a touch screen Enter adds a line",
 		file: `${T}/composer.tsx`,
 		find: 'submitShortcut={props.touch ? "mod-enter" : "enter"}',
 		replace: 'submitShortcut="enter"',
 		tests: [`${T}/test/composer.test.ts`],
 		fails: "Enter sent nothing on a phone",
-	},
-	{
-		rule: "the models are grouped in one pass",
-		file: `${T}/model-list.ts`,
-		find: "\treturn order.flatMap((provider) => {",
-		replace:
-			"\tfor (const provider of order) for (const model of models) void model.provider;\n\treturn order.flatMap((provider) => {",
-		tests: [`${T}/test/model-list.test.ts`],
 	},
 	{
 		rule: "only a lone picture is drawn at its own shape",
@@ -275,7 +279,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a result whose call isn't loaded is a call of its own",
 		file: `${T}/rows.ts`,
-		find: "if (id !== undefined && !called.has(id)) activity.call(calls.ofResult(entry, id));",
+		find: "if (id !== undefined && !called.has(id)) activity.call(calls.ofResult(entry, id, turns.author));",
 		replace: "",
 		tests: [`${T}/test/rows.test.ts`],
 	},
@@ -293,14 +297,6 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'let uncarded = calls.filter((call) => call.kind === "result").length;',
 		replace: "let uncarded = 0;",
 		tests: [`${T}/test/cards.test.ts`],
-	},
-	{
-		rule: "a row's failure is no alert",
-		file: `${T}/stand-ins/notice.tsx`,
-		find: 'role={kind === "event" ? "alert" : undefined}',
-		replace: 'role={kind !== "state" ? "alert" : undefined}',
-		tests: PAGE,
-		fails: "no alert inside the transcript",
 	},
 	{
 		rule: "a fence right after a quote opens the message's own code",
@@ -427,15 +423,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1485: the reader's own message is theirs, by the author's id",
 		file: `${T}/senders.ts`,
-		find: "author.id === senders.reader",
-		replace: "author.id !== senders.reader",
+		find: "author.person === senders.reader",
+		replace: "author.person !== senders.reader",
 		tests: [`${T}/test/senders.test.ts`],
 		fails: "Anna's own by her id",
 	},
 	{
 		rule: "ERNDL-1485: a person's name now, looked up by id, before the stored one",
 		file: `${T}/senders.ts`,
-		find: "name: senders.nameOf(author.id) ?? author.name",
+		find: "name: senders.nameOf(author.person) ?? author.name",
 		replace: "name: author.name",
 		tests: [`${T}/test/senders.test.ts`],
 		fails: "Leo's name now, before the stored one",
@@ -443,8 +439,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1485: an input entry's text drops the sender block",
 		file: `${T}/content.ts`,
-		find: "return { author, content: saidParts(content as Exclude<Content, string>) };",
-		replace: "return { author, content: content as Content };",
+		find: "return { author, content: saidParts(content as Exclude<Content, string>, entry), mentions };",
+		replace: "return { author, content: content as Content, mentions };",
 		tests: PAGE,
 		fails: "each message by its sender, the sender block never shown",
 	},
@@ -495,6 +491,109 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: PAGE,
 		fails: "each by a person the transcript does not know",
+	},
+	{
+		rule: "the session's own view mounts a composer only for a reader who may write",
+		file: `${T}/session-view.tsx`,
+		find: "{writes ? <SessionComposer",
+		replace: "{true ? <SessionComposer",
+		tests: [`${T}/test/session-view.test.ts`],
+		fails: `document.querySelector("[data-test-composer]") === null`,
+	},
+	{
+		rule: "a side entry's component reading a route value needs the shape that parses it",
+		file: `${T}/contract.web.ts`,
+		find: "export function sidePart(entry: SideEntry<undefined> & { readonly route?: undefined }): SessionPart;",
+		replace: "export function sidePart(entry: SideEntry<never> & { readonly route?: undefined }): SessionPart;",
+		tests: [`${T}/test/session-parts.test.ts`],
+		types: true,
+	},
+	{
+		rule: "a host gives a side entry its piece's segments, never a route value",
+		file: `${T}/contract.web.ts`,
+		find: "readonly component: ComponentType<SideHostProps>;",
+		replace: "readonly component: ComponentType<SideHostProps & { readonly route?: ViewRoute<unknown> }>;",
+		tests: [`${T}/test/session-parts.test.ts`],
+		types: true,
+	},
+	{
+		rule: "a side entry is hosted over its piece with its own shape",
+		file: `${T}/contract.web.ts`,
+		find: "route: useHostedRoute(shape, piece, onPiece)",
+		replace: "route: useHostedRoute(shape, [], onPiece)",
+		tests: [`${T}/test/session-parts.test.ts`],
+	},
+	{
+		rule: "ERNDL-1496: a sent chip that opens what it names shows its whole label",
+		file: `${T}/mention-chip.module.css`,
+		find: ".open > * {\n\tmax-inline-size: 100%;\n}",
+		replace: "",
+		tests: [`${T}/test/mention-chip.test.ts`],
+		fails: "cut:",
+	},
+	{
+		rule: "ERNDL-1496: a generic chip copies as its said words",
+		file: `${T}/mention-chip.tsx`,
+		find: "<span className={styles.at}>@</span>",
+		replace: "",
+		tests: [`${T}/test/mention-chip.test.ts`],
+		fails: "the said text's words",
+	},
+	{
+		rule: "ERNDL-1496: a mention in a quote shows as its chip",
+		file: `${T}/rows/user-row.tsx`,
+		find: "where !== undefined && mentions.some((mention) => inQuote(mention, part.lines))",
+		replace: "false",
+		tests: [`${T}/test/mention-chip.test.ts`],
+		fails: "[data-transcript-quoted] [data-mention-type",
+	},
+	{
+		rule: "ERNDL-1496: triggers matching alike merge (Elanor's defaults filled in)",
+		file: `${T}/composer-parts.ts`,
+		find: "else if (!sameTrigger(first.value.trigger, part.trigger)) {",
+		replace: "else if (first.value.trigger !== part.trigger) {",
+		tests: [`${T}/test/composer-parts.test.ts`],
+		fails: "all three kept",
+	},
+	{
+		rule: "ERNDL-1496: the composer checks at most MENTIONS_MAX chips",
+		file: `${T}/mention-marks.ts`,
+		find: "const asked = chips.slice(0, MENTIONS_MAX);",
+		replace: "const asked = chips;",
+		tests: [`${T}/test/mention-marks.test.ts`],
+		fails: "asked about the first ones only",
+	},
+	{
+		rule: "ERNDL-1496: a press on a composer button keeps the focus in the field",
+		file: `${T}/composer-buttons.tsx`,
+		find: 'if (target.closest("input, textarea, [contenteditable]") !== null) return;\n\tevent.preventDefault();',
+		replace: 'if (target.closest("input, textarea, [contenteditable]") !== null) return;',
+		tests: [`${T}/test/composer-buttons.test.ts`],
+		fails: "the field keeps the focus",
+	},
+	{
+		rule: "ERNDL-1496: a composer where no session is takes no buttons beside Send",
+		file: `${T}/composer.tsx`,
+		find: "const slots = props.slots ?? (where.session === undefined ? NO_SESSION_SLOTS : ALL_SLOTS);",
+		replace: "const slots = props.slots ?? ALL_SLOTS;",
+		tests: [`${T}/test/composer-buttons.test.ts`],
+		fails: "no button beside Send",
+	},
+	{
+		rule: "a Markdown link to the page's own origin goes under the host's link base",
+		file: `${T}/stand-ins/markdown.tsx`,
+		find: "if (url?.origin !== location.origin) return address;",
+		replace: "return address;",
+		tests: [`${T}/test/markdown.test.ts`],
+		fails: "an own link under the link base",
+	},
+	{
+		rule: "a person's or an agent's chip in the composer fills its place in the field, its label whole: nothing wraps it",
+		file: `${T}/mention-chip.tsx`,
+		find: "return <Known {...props} entry={entry} subject={props.subject as JsonValue} />;",
+		replace: "return <span><Known {...props} entry={entry} subject={props.subject as JsonValue} /></span>;",
+		tests: [`${T}/test/mention-chip.test.ts`],
+		fails: "shows whole in the composer",
 	},
 ];
 

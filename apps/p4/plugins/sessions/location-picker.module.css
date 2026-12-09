@@ -1,0 +1,105 @@
+/* The folder picker (location-picker.tsx, location-sheet.tsx): the pill in the model picker's ghost look (the text
+ * colour, not a link's), a settings row's value with its › (the row's whole area its press), the browsing state's bar
+ * (the files plugin's folder picker draws the rest); the frame is the one picker's (`PickerShell`). Elanor's tokens
+ * only. */
+
+.pill {
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	color: var(--semantic-color-text-primary);
+}
+
+/* Only the words give way (the icons hang into the button's padding: nothing is clipped). */
+.words {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.read {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--semantic-color-text-secondary);
+}
+
+/* A settings row's value: its press covers the row (the row is the `ValueRow` around it). */
+.row {
+	display: inline-flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	padding: 0;
+	border: none;
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	cursor: pointer;
+}
+
+.row::after {
+	position: absolute;
+	inset: 0;
+	content: "";
+}
+
+.chevron {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.path {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bar {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.barTitle {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A session header's line (`look: "line"`): the line under the title in the secondary type, in the link colour, one
+ * line truncating, as the read-only line (session-location.module.css). */
+.line {
+	display: block;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	margin: 0;
+	border: 0;
+	padding: 0;
+	overflow: hidden;
+	background: none;
+	color: var(--semantic-color-text-link);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.line:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: var(--semantic-dimension-border-width-focus-ring);
+}
+
+/* The popover holding the choices (the picker frame's, `data-side` on a popover only) keeps its full height, whatever
+ * it lists: its rows come as they load, a folder's listing after its loading line or a short filtered list, and a
+ * popover that grew past the room below its trigger moves a frame later, out from under a press aimed at it then. */
+[data-side]:has(> .choices) {
+	block-size: min(32rem, 80vh);
+}

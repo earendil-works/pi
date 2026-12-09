@@ -13,9 +13,12 @@
 // starts another upload. Data only: every facet imports it, and `/v1` promises `BackupKind`.
 
 import {
+	arr,
+	type Brand,
 	bool,
 	bytes,
-	defineThing,
+	EpochMs,
+	type IdOf,
 	int,
 	listOf,
 	lit,
@@ -25,14 +28,28 @@ import {
 	obj,
 	oneOf,
 	opt,
-	remote,
 	Server,
+	SessionId,
 	type Static,
 	str,
 	union,
 	unknown,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
+import { backupPlugin } from "./plugin.ts";
+
+/** A backup target's own id: made when the owner chooses a target of another place (`store.ts`'s `setTarget`). */
+export type BackupTargetId = Brand<string, "pi.backup.target">;
+export const BackupTargetId = str<BackupTargetId>();
+
+/** A Pi server's device id, as its backup slots name it: made once per installation (`device.ts`). */
+export type DeviceId = Brand<string, "pi.backup.device">;
+export const DeviceId = str<DeviceId>();
+
+/** An upload's id, a slot's body under way: made by `begin` (`uploads.ts`). */
+export type UploadId = Brand<string, "pi.backup.upload">;
+export const UploadId = str<UploadId>();
 
 /**
  * Where a store's backup stands. A session's row stores it in a `json` column of this schema (`store.ts`), so a change
@@ -70,7 +87,7 @@ export type BackupState = Static<typeof BackupState>;
 export const BackupStatus = obj({
 	state: union([BackupState, obj({ kind: lit("uploading") })]),
 	syncedHead: opt(num()),
-	at: num(),
+	reportedAt: EpochMs,
 });
 
 /** What an uploader reports. */
@@ -89,7 +106,7 @@ export const Counts = obj({ synced: num(), retrying: num(), paused: num(), stopp
 export type Counts = Static<typeof Counts>;
 
 /** One row of the owner's list: the session, its state, and since when. */
-export const SessionBackupRow = obj({ session: str(), state: BackupState, since: num() });
+export const SessionBackupRow = obj({ session: SessionId, state: BackupState, changedAt: EpochMs });
 
 /** One row of the owner's list. */
 export type SessionBackupRow = Static<typeof SessionBackupRow>;
@@ -108,23 +125,21 @@ export type TargetChoice = Static<typeof TargetChoice>;
  * target type), new for another target type. A session's upload bookmark is kept per target id, so an edited target
  * resumes where its sessions were and another target starts from a full copy.
  */
-export const ChosenTarget = obj({ id: str(), type: str(), settings: unknown() });
+export const ChosenTarget = obj({ target: BackupTargetId, type: str(), settings: unknown() });
 
 /** The chosen target with its id. */
 export type ChosenTarget = Static<typeof ChosenTarget>;
 
 /**
- * The backup, the one thing of its kind in Pi (made by the plugin, fixed there: nobody deletes, moves or links it
- * elsewhere): the overview and choices of the Pi's backup. Whether the Pi is backed up (every session and the server's
- * own store: whole or not at all), where backups go (`null` until chosen), the server store's status (`null` until it
- * first reports), and how many sessions are in each state. Manage gives all of it, to people only, and nobody by
- * default: nobody but the owner holds it (the owner gets every people tick) until the owner gives it in Who may. The
- * data is the plugin's, Pi-wide, not the thing's.
+ * The backup, the one thing of its kind in Pi (made by the plugin, fixed there: nobody deletes or moves it): the
+ * overview and choices of the Pi's backup. Whether the Pi is backed up (every session and the server's own store: whole
+ * or not at all), where backups go (`null` until chosen), the server store's status (`null` until it first reports),
+ * and how many sessions are in each state. Manage gives all of it, to people only, at Admin: the owner holds it (their
+ * Admin row at Pi) until they give someone Admin on it in Share. The data is the plugin's, Pi-wide, not the thing's.
  */
-export const BackupKind = defineThing("backup.backup", {
+export const BackupKind = backupPlugin.thing("backup", {
 	version: 1,
-	makers: "plugin",
-	one: { name: "Backup", input: {} },
+	seed: { name: "Backup", input: {} },
 	input: obj({}),
 	state: {
 		enabled: bool(),
@@ -140,24 +155,38 @@ export const BackupKind = defineThing("backup.backup", {
 		 * once: one that does not open now is refused with why (the folder not there, the machine not reachable).
 		 */
 		setTarget: method(union([TargetChoice, nul()])),
+		/** Whether this Pi is new: no session anywhere and no plain workspace. Only a new Pi is restored. */
+		isNew: method(obj({}), bool()),
+		/** The Pis' backups in the target `choice` (a folder the owner names), by device: what a restore offers. */
+		backupsIn: method(TargetChoice, arr(str())),
+		/**
+		 * Makes this new Pi device `device`'s Pi from its backup in the target `target`: refused when this Pi is not new,
+		 * when a restore is under way, or when the target holds no backup of that device or does not open. Answered once
+		 * the restore is staged; the server then restarts into it.
+		 */
+		restore: method(obj({ target: TargetChoice, device: str() })),
 	},
 	ticks: {
 		manage: {
 			label: messages.message("tickManage"),
 			for: "people",
-			gives: ["enabled", "target", "server", "counts", "setEnabled", "setTarget"],
+			gives: ["enabled", "target", "server", "counts", "setEnabled", "setTarget", "isNew", "backupsIn", "restore"],
 		},
 	},
 });
 
+/** The backup's id: the one thing of `BackupKind` in Pi. */
+export type BackupId = IdOf<typeof BackupKind>;
+export const BackupId = str<BackupId>();
+
 /**
- * The sessions in state `state`, the longest in it first. One list per screen and state (`view` is the screen's id).
- * `more` loads the next page. For a holder of Manage on the backup thing `thing` held in `workspace` (one tick decides
- * the overview and its lists).
+ * The sessions in state `state`, the longest in it first. One list per screen and state (`screen` is the screen's
+ * id). `more` loads the next page. For a holder of Manage on the backup thing `backup` held in `workspace` (one tick
+ * decides the overview and its lists).
  */
-export const BackupsList = remote("backup.list", {
+export const BackupsList = backupPlugin.remote("list", {
 	version: 1,
-	params: { workspace: str(), thing: str(), view: str(), state: StateKind },
+	params: { workspace: WorkspaceId, backup: BackupId, screen: str(), state: StateKind },
 	hostAddress: () => Server(),
 	// Admitted while the caller's answer on the backup thing gives Manage (`server.ts`).
 	admission: obj({}),
@@ -171,14 +200,17 @@ export const CHUNK_BYTES = 1024 * 1024;
 /** What creating a slot answered (Chord's `PutBatchResult`). */
 export const PutResult = union([
 	obj({ type: lit("created") }),
-	obj({ type: lit("exists"), to: int(), device: str() }),
+	obj({ type: lit("exists"), to: int(), device: DeviceId }),
 	obj({ type: lit("not_head"), head: int() }),
 	obj({ type: lit("refused"), reason: oneOf("content_mismatch", "next_id_regression", "protocol_too_old") }),
 ]);
 
+/** What creating a slot answered (see `PutResult`). */
+export type PutResult = Static<typeof PutResult>;
+
 /** `begin`'s answer: an upload to send the body to, or the slot's result when the target wants no body. */
 export const Begun = union([
-	obj({ kind: lit("upload"), upload: str() }),
+	obj({ kind: lit("upload"), upload: UploadId }),
 	obj({ kind: lit("result"), result: PutResult }),
 ]);
 
@@ -189,7 +221,8 @@ export type Begun = Static<typeof Begun>;
  * A copy's id: a session continued on two Pis diverges, and the one finding the target's history is not its own uploads
  * its whole store as a copy, under the name `<session>.<copy>` (`copyName`), like a conflicted copy.
  */
-export const CopyId = str({ pattern: "^[0-9a-f]{8}$" });
+export type CopyId = Brand<string, "pi.backup.copy">;
+export const CopyId = str<CopyId>({ pattern: "^[0-9a-f]{8}$" });
 
 /** Where a copy came from, as the target keeps it in the copy's metadata. */
 export const CopyMeta = obj({ copyOf: str(), reason: oneOf("diverged"), from: str(), at: str() });
@@ -197,20 +230,20 @@ export const CopyMeta = obj({ copyOf: str(), reason: oneOf("diverged"), from: st
 /** What the target keeps of a copy. */
 export type CopyMeta = Static<typeof CopyMeta>;
 
-/** The name at the target of session `session`'s store, or of its copy `copy`. */
-export function copyName(session: string, copy: string | undefined): string {
-	return copy === undefined ? session : `${session}.${copy}`;
+/** The name at the target of the store named `name` (a session's id, or the server's), or of its copy `copy`. */
+export function copyName(name: string, copy: CopyId | undefined): string {
+	return copy === undefined ? name : `${name}.${copy}`;
 }
 
 /**
  * Why an upload did not begin, as a `PluginError`'s code (its details hold `{ message }`, what the owner reads): no
  * target chosen; the target not reachable now (retried by itself); the target unusable until the owner changes it.
  */
-export const NO_TARGET = "backup.noTarget";
+export const NO_TARGET = backupPlugin.id("no-target");
 /** A deleted session's worker asked to upload (`begin`): its backup is deleted, and nothing may bring it back. */
-export const SESSION_GONE = "backup.sessionGone";
-export const UNREACHABLE = "backup.unreachable";
-export const INVALID_TARGET = "backup.invalidTarget";
+export const SESSION_GONE = backupPlugin.id("session-gone");
+export const UNREACHABLE = backupPlugin.id("unreachable");
+export const INVALID_TARGET = backupPlugin.id("invalid-target");
 
 /**
  * For a session's worker, about its own session (the session comes from the worker's identity, not from params).
@@ -229,19 +262,19 @@ export const INVALID_TARGET = "backup.invalidTarget";
  * Copies: `begin`'s `copy` uploads to the session's copy instead (`copyName`); `describe` writes the copy's
  * metadata at the target, what it is a copy of and from which Pi server filled in by the server, never the worker.
  */
-export const SessionBackup = remote("backup.session", {
+export const SessionBackup = backupPlugin.remote("session", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
 	// A session's worker only (`server.ts`): its admission carries the worker's session.
-	admission: obj({ session: str() }),
-	state: { enabled: bool(), device: str(), target: union([str(), nul()]) },
+	admission: obj({ session: SessionId }),
+	state: { enabled: bool(), device: DeviceId, target: union([BackupTargetId, nul()]) },
 	methods: {
-		report: method(obj({ status: BackupStatus, target: opt(str()) })),
+		report: method(obj({ status: BackupStatus, target: opt(BackupTargetId) })),
 		begin: method(obj({ after: int(), to: int(), archive: opt(bool()), copy: opt(CopyId) }), Begun),
 		describe: method(obj({ copy: CopyId, at: str() })),
-		append: method(obj({ upload: str(), bytes: bytes({ max: CHUNK_BYTES }) })),
-		finish: method(obj({ upload: str() }), PutResult),
-		abort: method(obj({ upload: str() })),
+		append: method(obj({ upload: UploadId, bytes: bytes({ max: CHUNK_BYTES }) })),
+		finish: method(obj({ upload: UploadId }), PutResult),
+		abort: method(obj({ upload: UploadId })),
 	},
 });

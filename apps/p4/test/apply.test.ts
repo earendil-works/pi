@@ -1,4 +1,4 @@
-// An apply after an edit of p4's own code (D129): on a copy of p4 (`copied.ts`) launched as `p4 server`, with the
+// An apply after an edit of p4's own code: on a copy of p4 (`copied.ts`) launched as `p4 server`, with the
 // probe in its user root holding a session's worker (`probe.start`), each case edits the copy's base files as an owner
 // editing p4 does and asks the server to apply over its data directory's socket. A base file's edit answers "restart
 // needed" with the file (the workers' base, the page's, the server's own code with its start script; a file `/v1`
@@ -16,7 +16,7 @@ import { after, before, describe, it } from "node:test";
 import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
 import { askServer, type ServerStatus } from "../src/local-socket.ts";
 import { type CopiedApp, copyApp } from "./copied.ts";
-import { type Launched, launch, PROBE } from "./support.ts";
+import { homeEnv, type Launched, launch, PROBE } from "./support.ts";
 
 /**
  * The guard of a case whose work is builds, CPU-bound: each case launches a copied p4 and applies: 4-8 s alone, up to
@@ -45,7 +45,7 @@ async function launched(t: { after(fn: () => Promise<void>): void }): Promise<La
 	const dataDir = join(tmpdir(), `p4-apply-${process.pid}-${++cases}`);
 	await mkdir(join(dataDir, "plugins"), { recursive: true, mode: 0o700 });
 	await cp(PROBE, join(dataDir, "plugins", "probe"), { recursive: true });
-	const server = await launch(copy.command, dataDir);
+	const server = await launch(copy.command, dataDir, await homeEnv(t));
 	t.after(async () => {
 		await server.stop();
 		await rm(dataDir, { recursive: true, force: true });
@@ -124,8 +124,9 @@ describe("an apply after an edit of p4's own code", () => {
 			await edit(t, "src/bin.ts");
 			await edit(t, "src/server.ts");
 			assert.deepEqual((await apply(server)).restartNeeded, [file("src/bin.ts"), file("src/server.ts")]);
-			// The page's base was built at that apply, from the files as they were then: an edit after it is a change.
-			await edit(t, "src/web/page.tsx");
+			// The page's base was built at that apply, from the files as they were then: an edit of its code after it is a
+			// change (a comment alone would not be, nor a statement esbuild drops: its code is the base's).
+			await edit(t, "src/web/page.tsx", '\nconsole.debug("edited");\n');
 			assert.deepEqual((await apply(server)).restartNeeded, [
 				file("src/bin.ts"),
 				file("src/server.ts"),
@@ -213,7 +214,7 @@ describe("an apply after an edit of p4's own code", () => {
 		await edit(t, "src/api/v1/worker.ts");
 		assert.deepEqual((await apply(first)).restartNeeded, [file("src/api/v1/worker.ts")]);
 		await first.stop();
-		const again = await launch(copy.command, first.dataDir);
+		const again = await launch(copy.command, first.dataDir, first.env);
 		t.after(() => again.stop());
 		assert.deepEqual((await apply(again)).restartNeeded, []);
 	});

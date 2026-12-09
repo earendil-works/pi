@@ -17,7 +17,7 @@ export async function listOffers(
 	if (!list.providers.value.includes(model.provider)) return false;
 	// The rows are sent only while followed: one look, then let go.
 	const rows = await (await ctx.get(ModelProviderModels, { provider: model.provider })).models.watch(ctx);
-	const offered = rows.value.some(({ id }) => id === model.model);
+	const offered = rows.value.some((info) => info.model === model.model);
 	await rows.stop();
 	return offered;
 }

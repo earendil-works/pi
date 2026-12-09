@@ -1,8 +1,10 @@
 // What a transcript's rows share, given once per transcript (a stable value, so no row re-renders when the transcript
 // does): the conversation's model (its live slices and its feed), where it is, the open activities' toggle, the
-// tracker of answers on screen and the host's quote (when it quotes into a composer); and the hook a row reads one
+// tracker of answers on screen, the host's quote (when it quotes into a composer) and its model pick (when it opens its
+// composer's model picker); and the hook a row reads one
 // live slice with (it re-renders at the frames that change that slice alone).
 
+import type { ConversationKey, SessionId } from "@earendil-works/p4/v1";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import type { Quote } from "./contract.web.ts";
 import type { ConversationModel } from "./conversation-model.ts";
@@ -12,13 +14,15 @@ import type { ShownTracker } from "./shown.ts";
 /** A transcript's shared parts (see the file's head). */
 export type TranscriptShared = {
 	readonly model: ConversationModel;
-	readonly session: string;
-	readonly conversation: string;
+	readonly session: SessionId;
+	readonly conversation: ConversationKey;
 	/** Opens or closes the activity of `key`. */
 	readonly toggle: (key: string, open: boolean) => void;
 	readonly shown: ShownTracker;
 	/** Quotes into the host's composer (`TranscriptProps.onQuote`); none when the host gave none. */
 	readonly quote: ((quote: Quote) => void) | undefined;
+	/** Opens the host's model picker (`TranscriptProps.onPickModel`); none when the host gave none. */
+	readonly pickModel: (() => void) | undefined;
 };
 
 /** The transcript's shared parts, for its rows. */

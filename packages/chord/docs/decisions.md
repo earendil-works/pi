@@ -1542,7 +1542,8 @@ validation and copies the v2 kernel added around Delta.
   split-off session, a replica restored after divergence). Open for the sync layer: a session that never syncs keeps
   every outbox record (trimmed only after Radius acknowledges it), so its outbox grows without bound.
 - **State and job names are restricted too (2026-10-27, slice 6a fix round, under the owner's delegation):**
-  `defineState` and `defineJob` names follow the pattern of object type and table names, `[a-z0-9@/._~-]+`, lowercase,
+  `defineState` and `defineJob` names follow the pattern of object type and table names, `[a-z0-9@/._~-]+` (`~`
+  dropped since: "Names lose `~`", below), lowercase,
   checked at declaration: they become the documents engine's `kind` and keys of job records, where NUL or lone
   surrogates would be truncated or replaced by SQLite.
 - **Slice 6a build reviews (2026-10-27, under the owner's delegation to the reviewers' majority):** two rounds of four
@@ -2104,6 +2105,7 @@ validation and copies the v2 kernel added around Delta.
   is trusted (a plugin's own file). (2) The worker lock on macOS and the BSDs fails closed on a stale lock file, with an
   error naming it (no takeover; Linux and Android use abstract sockets and are unaffected). (3) A route's overhead:
   Opus's two trims, measured again after the `fetch` rework, and the numbers brought to the owner.
+  Point (2) is superseded by "Process locks are kernel locks on macOS and the BSDs" (2026-11-26).
 - **Stale lock files are cleared by the starter (owner, 2026-11-03: "do both"; refines point (2) of "Slice 10 fix
   round, three small points"):** on macOS and the BSDs a worker killed by a signal (the grace's SIGKILL, the start
   timer, a dev supervisor) runs no exit hooks and leaves its lock's socket file; every later start of that address then
@@ -2113,6 +2115,7 @@ validation and copies the v2 kernel added around Delta.
   address's queue, so never two clears of one name at once. A live holder (an older worker still exiting) accepts and
   is kept. One connect per start on macOS and the BSDs, nothing on Linux, Android and Windows. A taker also treats
   `ENOTSOCK` (a non-socket file at the path on macOS) as stale; before it retried until its context ended.
+  Superseded by "Process locks are kernel locks on macOS and the BSDs" (2026-11-26).
 - **A pause of the process is no silence (owner, 2026-11-03; refines "Slice 4a spec decisions"):** after a laptop
   slept, the host's heartbeat timer fires before any I/O is read and found every link silent past `close`: the server
   closed its worker links (and the worker its parent link) though both peers were fine, and p2's session workers
@@ -3213,7 +3216,8 @@ validation and copies the v2 kernel added around Delta.
   `where` and `set`) are specified in the 6a spec; no separate DSL review (owner: the spec review is enough).
 - **Restricted names instead of assigned table names (owner, 2026-10-27; slice 6a spec review blocker 5):** names
   that become SQL names are restricted at declaration (and checked on import) instead of being mapped. Host kinds,
-  object types (every contract, not only stores) and table names use npm package-name characters `[a-z0-9@/._~-]`,
+  object types (every contract, not only stores) and table names use npm package-name characters `[a-z0-9@/._~-]`
+  (`~` dropped since: "Names lose `~`", below),
   lowercase only (SQLite compares identifiers case-insensitively), so plugin-prefixed type names (`@pi/file-history.store`)
   stay valid; the separator is `:`, which they cannot contain, so the rendering `"session:@pi/file-history.store:edits"`
   is injective (`a/b` + `c` and `a` + `b/c` differ) and readable in `sqlite3`. Index names `[a-z0-9_]+`, rendered
@@ -4449,6 +4453,17 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   member the current grant withholds (a leak, or a protocol error at the snapshot); a conservative back-mapping instead
   withholds whole ticks. `PROTOCOL_VERSION` 4 (D181: what an index means changed; 1242's 3 was deployed).
 
+- **Process locks are kernel locks on macOS and the BSDs (Mario, 2026-11-26; replaces "Stale lock files are cleared
+  by the starter" and point (2) of "Slice 10 fix round, three small points"):** a lock was a socket file in `TMPDIR`:
+  a holder killed by a signal left it and every later take failed; clearing it by "nobody accepts" also removed live
+  holders' files (binding, paused or busy), and another `TMPDIR` was another lock. Now the holder takes an exclusive
+  flock (`O_EXLOCK`) on a directory per name, which the kernel frees with the process: on macOS in `chord-lock/` of
+  `getconf DARWIN_USER_TEMP_DIR`, on the BSDs in `/tmp/chord-lock-<uid>/`; the socket inside only wakes waiters. A
+  release removes the directory, so every take checks that the path still names the directory it locked (device and
+  inode). Nothing is cleared (`clearStaleLock` is gone); `processLockState` reads a lock without taking it. Keys stay
+  32 hex digits, and the lock on Linux, Android and Windows is unchanged; AIX and SunOS have no process locks. For
+  one release a taker also waits for a holder of the previous release on its old socket file.
+
 ## Still valid from `target-design.md`
 
 Documents and the store (async `tx.draft`, keys, tags, eviction, Durable's transaction rule), job sandwich, routines
@@ -4875,3 +4890,181 @@ Everything else from earlier lists is decided (see the entries above and `packag
 - **Found on the way, fixed on main's paths:** a hold on a draining instance sends its version's mapping, not the raw
   member; a `follow`'s indexes are read off the version the hold binds, not the replacement's contract; a pending hold
   does not resend a failure it told.
+
+## A reference that goes away keeps its last state (ERNDL-1536, 2026-12-04; the owner: "access changes and delete do the same thing: sync is kept, async throws, your code decides when to let go")
+
+- **The problem:** a reference that went away threw on every sync access: `ref.member.value`, `ref.granted`, a
+  given-member getter, `at(key).value`. A denial dropped its values ("a denial keeps no value", slice 14's second part
+  (4)) and a release dropped them too ("release drops last values and bindings", in "References are the only
+  indirection"). In p4 a deleted or unlinked thing reaches its holders as a denial, then a release, so one gone thing
+  failed a whole page render or an agent's turn that read several things.
+- **Taken: sync reads keep the last state; async work rejects; events stop; `ref.state` says why.** For a denial and
+  every end alike (released, its object ended, revoked, `gone`, its host closed). The binding keeps what a read of each
+  state member gave then, read before or not (a pointer to the value its member had, no copy; a derive already computed
+  is not computed again, a dirty one computes once), and its last grant, so given members answer by it; a member that
+  never had a value (never live; a followed member nothing followed) throws the end's error, a member failed on its own
+  keeps its error, also one the last grant it saw live lacks (a handle taken before the grant, and a derive over it,
+  read alike; no value of an earlier grant is handed out; a reference never live has no grant to lack it). On an ended
+  reference `watch`, `on`, `followMembers`, calls, keyed reads and a member's source (what derives, routines and
+  re-exposures follow) keep rejecting. A denial is the failed path: its references keep their last values (one `failed`
+  call to watches), over a link the consumer keeps its replicas, and the next allow binds fresh values and the new
+  grant; a second denial for another reason is not told to watches again (any failure after a failure), `ref.state`
+  shows it. Supersedes the two rules quoted above (their entries stay as history).
+- **Memory:** an ended binding keeps a map of plain values (and a `KeyedMemberAt` its key's), never its sources (a
+  source keeps its host's batch, whose report closure keeps the host), instance, replicas or contract; to answer a given
+  member the last live grant lacks, its label and the version's grantable names (the not-granted failure is made when
+  read, its stack made text when a source keeps it: unformatted frames keep the host). It lives as long as whoever keeps
+  the reference object. Cost: each end walks the binding's members once (`ctx.get` references when their call settles).
+- **Where the values come from:** a member's source when it has one; else what the target shows (`followed`), from the
+  instance the reference attached to only, taken once: the reference's sources (and held keys) keep those same values
+  for the derives still reading them, never read again after the target let go (held keys end before their `at(key)`
+  pins go, whose last-holder release would read a dropped mapping). A release takes them before it lets go (a local
+  object may end with it, synchronously); a local object ends its holders while its sealed instance is still shown; an
+  object over a link ends its references before it drops its replicas (unchanged: `Replica.end` drops its value, nothing
+  reads it after).
+- **A live object's derive over a dependency that ended computes on the dependency's last value** and the object
+  stays live, as over a link (the provider's hold ignores a re-exposed member's end). A same-host watch through such a
+  re-exposure still ends with the dependency (routines rely on it to stop); a new one opens at the last value and
+  never moves. **An admission over a reference that ends fails closed:** the source's end still marks what reads it,
+  and the dependency check finds the reference ended.
+- **Rejected:** keeping the values only for an end (a denial would still drop them, and in p4 a deleted thing is
+  denied first); emptying the grant on a denial (given members would vanish while the values stay, and `withTicks`
+  would answer nothing for a thing the code still renders); keeping the `ReferenceSource`s at the end (they pin the
+  host); making `Replica.end` keep its value (the references read the replicas before they end).
+
+## Names lose `~` (ERNDL-1539, 2026-12-06; the owner: "chord's name characters shouldn't allow ~")
+
+- **A restricted name is `[a-z0-9@/._-]`, lowercase** (host kinds, object types, tables, documents, jobs, registries,
+  messages namespaces, store owners): `~` is no name character any more. An app can then use `~` as a delimiter beside
+  names and ids made of them (p4's tab keys, `…~v.<view>`), and the plugin files a published app writes, which spell a
+  name's `/` as `~`, can't collide with another name's file. No name a declaration used held `~`; an archive naming
+  one is refused on import, as any name off the pattern is.
+- **Rejected:** every host choosing a delimiter no name holds by escaping (each host's own escaping, and a published
+  file's `~` stays ambiguous).
+
+## A plugin is a folder of a repository (ERNDL-1542, 2026-12-06; the owner: the host-kind import check is "overzealous and brittle"; relative imports across repositories of a root: "that's fine")
+
+Refines "`chord.plugins` is a package's manifest of plugins" (its convention without the field) and "The plugin
+model, points 3, 4, 5 and 8" (point 3's build check by file kind); "Single-file plugins" and "Contracts come from
+where the plugin's code came from" hold.
+
+- **A root holds repositories.** A root whose own `package.json` has `chord.plugins` is one repository (an app's
+  built-in plugins); else every folder at its top is one, and a top folder `@scope` holds repositories as
+  `node_modules` holds scoped packages. A repository with `chord.plugins` (paths, globs, `!`) is the folders it lists,
+  each with its facet files at its top (a listed folder without one is a problem); without the list it is one plugin,
+  its facet files at its top or, when its top has none, in `src/`; neither is a problem ("no plugin found: list your
+  plugins in chord.plugins"). No `package.json` per plugin folder; a package's `name` plays no role. Gone: subfolders
+  with a `package.json` as plugins by convention, and plugins of contracts only (a contract is a plain file now,
+  copied by whoever imports it).
+- **A plugin is named by its folder's path inside its root** (`notes`, `acme-suite/polls`, `@acme/polls`): segments of
+  `[A-Za-z0-9._-]` (not `.` or `..`), a first one perhaps `@scope`; a folder named otherwise is a problem ("rename the
+  folder"). It is Chord's key everywhere (builds, marks, reload reports, `load`'s names, installs); the first root wins
+  a path, a later root's plugin of the same path is a problem. It is the host's own: an app names what plugins declare
+  its own way (Chord's declared names never derive from it). A published plugin file writes each `/` as `~`.
+- **Dependencies come from the nearest `package.json` at or above the plugin's facet files inside its repository**
+  (the repository's, or the plugin's own in npm workspaces), installed once per **install top**: the nearest directory
+  above it in the repository whose `package.json` lists it in `workspaces`, else its own. Plugins sharing a top are
+  installed together; a changed `package.json` marks every plugin using it.
+- **Builds resolve every file of the root alike.** A relative import may reach any file of the root (the plugin's own,
+  another plugin's, a repository's `shared/`, another repository's): a copy, recorded, so an edit rebuilds every
+  importer; a repository linked into the root from elsewhere counts as the root's (its files are copies like any
+  other); a path out of the root is refused. A bare import from any source file resolves the Node way and must be in
+  the `dependencies` of that file's own nearest `package.json` inside its repository, its files lying in a
+  `node_modules` at or above that `package.json` up to its install top. The app's API rules (versions, per-kind API
+  modules, Chord refused), host packages, `chord.external` and Node builtins are unchanged.
+- **The host-kind import check is removed:** no rule on `.server.ts`/`.web.ts` file names or another kind's facet file
+  reached from a facet, no chain error, no restriction on what a copied file imports. A kind's own API module
+  (`@acme/app/v3/web`) still comes only to that kind's facets, and a browser build still refuses Node builtins.
+- **Installs:** `installPlugin` refuses a root that is one repository (its own `package.json` lists its plugins): a
+  repository put in it would be a folder its list doesn't name, so it would be no plugin (a root that is one repository
+  holds the plugins its own list names, no others). A root whose own `package.json` can't be read lists nothing and is
+  reported. Install marks compare what is installed (the package's bytes with its install top's), not events alone.
+- **Rejected:** a `package.json` per plugin naming it (a plugin's name lived in two places, and a repository of several
+  plugins needed one per plugin); a root option or prefix to tell repositories apart (the root's own `package.json`
+  says it); keeping the host-kind check (file-name conventions a library need not follow, `pdf.worker.mjs`, and a
+  check per import chain for what the API modules already separate).
+
+## A facet is bound to its plugin's directory (ERNDL-1548, 2026-12-07; the owner: "1548 fix it now, seems easy to fix no?")
+
+A plugin's facet script is evaluated with `pluginFile` bound to the plugin's directory, so the same script from
+another directory is another facet. Two roots each hold `reader` with identical source calling
+`pluginFile("notes.txt")`; the first root's wins; it is deleted and an apply runs: the next root's copy is built (the
+same digest) and the host kept the loaded facet, whose `pluginFile` still named the removed directory, and a worker
+saying it runs that digest got nothing shipped.
+
+- **A loaded facet is kept at a reload only for the same digest from the same plugin directory** (`plugin.dir`): the
+  runtime's entries carry the directory beside the digest (a client's registered scripts bind none), and anything else
+  is evaluated again, a changed plugin (its objects restart).
+- **What a worker runs names both** (`runs(host)`, `Runs`: `{ digest, dir }` per plugin), and the rollout's decision
+  compares both (`sameStart` before `ready`, `runsAll` after), so the switched script ships to every worker.
+- **The content digest stays the script's own:** no checkout path goes into it (it is compared across hosts and
+  checkouts; the directory is a property of where a host evaluated it, not of the script).
+- **Only the directory, not every evaluation input:** evaluation also resolves `chord.external` packages from the
+  plugin's package directory, which for one plugin at one directory changes only when a `package.json` appears or goes
+  between the plugin and its repository top, with the script's digest unchanged; not covered, a case no plugin hits.
+- **Stack labels are left as they are:** the stack registry keys a script by `/chord-plugins/<name>/<file>?<digest>`,
+  keeping the first directory registered while any facet of that key lives, so a facet evaluated again for the new
+  directory maps its frames with the old one's folder name, the same name unless a link renamed it.
+
+## Every file a build reads is an input (ERNDL-1586, 2026-12-07; the owner: "fix the build.ts bug seems small")
+
+A facet's source file of an extension `LOADERS` doesn't name (`.txt`, which esbuild loads as text by default) was
+handed to esbuild unread: `server.ts` imports `./message.txt`, the build records only `server.ts`, and an edit of the
+text whose event is lost (the sweep compares only recorded files) leaves the old script running. The build reads every
+own or copied file it lets esbuild load, records its hash, and hands it over with esbuild's own loader for its
+extension (`loader: "default"`, as base bundles' `recordedSources` does). Packages stay unread (an install rebuilds
+them).
+
+## A build memo for test harnesses (ERNDL-1586, 2026-12-07; the owner: "yes on test build cache go")
+
+A test process starts hundreds of servers. Each forks a base child and builds the page's base bundle from cold (a
+~400 ms esbuild of the whole page), all with the same inputs. A `BuildMemo` (`surfaces/build-memo.ts`) is the owner's
+requested harness option, not a test mode of the build: the build is the same, and a harness hands the surfaces of one
+process the base the first of them built.
+
+- **Only a caller that passes one** (`webSurface({ memo })`); without it, nothing changes. Production passes none: a
+  server builds its base once per start.
+- **Kept for the life of the process, by its request:** the entry, platform, prefix, conditions (resolved once by the
+  surface, for the key and the build alike: `NODE_OPTIONS` may change) and tsconfig. A request whose entry lies outside
+  the memo's directories (`under`) is built every time. Nothing is checked before a reuse.
+- **A contract, not a validation** (the owner approved this form on 2026-12-08, after the validation rounds below): the
+  memo's directories (a checkout) do not change while the process runs. Tests edit copies, never the checkout. A harness
+  can detect the contract's likely breach cheaply: `changedInputs()` hashes the kept bases' recorded inputs again
+  (synchronously, for an `exit` listener; `node_modules` skipped: packages change by an install) and names those whose
+  bytes differ or that are gone. p4's harness fails the test process with them (497 files, ~10 ms per process). So a
+  developer's edit made during a run reaches the test processes started after it, and fails the test processes then
+  running whose kept base read the file (at their exit, though their tests passed: their results may come from the old
+  base); the person reruns them. It is a tripwire, not a validation: it detects changed recorded inputs only, not an
+  edit restored before the check, a new file resolution would now prefer, a `package.json`, tsconfig or link change, or
+  an install. Where freshness matters, the checkout's dependencies and resolution metadata stay unchanged during the run
+  as well, under the same contract.
+- **Why no validation (the first build and three review rounds, each with stale bases a fresh build did not give):**
+  - the first build, the build's record of its inputs: a tsconfig's `paths` edited, a link in a directory holding no
+    input retargeted, a workspace relinked with no recorded `node_modules` input, a directory beside an input turned
+    into a file;
+  - round 1, the record and an inferred region around it: a link the build recorded outside the region, a `browser`
+    map in a `package.json` above the directories;
+  - round 2, a closed world walked before the build (every directory under `under`, the resolution paths above it,
+    `package.json` files, install layers and lockfiles): a preferred candidate arriving above the directories, an
+    optional `require` that found nothing, a symlinked `node_modules`, a generated directory linked from elsewhere;
+  - round 3, two rules (no link and no recorded lookup leaving the directories): a `package.json` `main` pointing
+    outside, a template dynamic import of an outside directory, a linked ancestor `package.json` read through its
+    link, a lookup in an unwalked `.git`.
+
+  Each round modelled more of esbuild's resolution, which reports neither the directories it searches nor the
+  manifests it reads, and each left a way through. The contract is correct by construction, far less code, and saves
+  the same (the base check cost ~70 ms per server besides).
+- **The page base only, not the facets** (measured): on `settings-view.test.ts` (33 servers), no memo 36.5 CPU-s;
+  facets only 33.3; the base only 23.8; both 22.0. The base is ~90 % of what a memo saves; facets keep building per
+  server.
+- **Builds under way:** one build per request at a time. A lookup finding one waits, bounded by its own context (a
+  closing surface stops waiting; the build goes on), then looks again: a kept base is taken, a failed build (never
+  kept) is built again by the first lookup, the others joining it.
+- **Rejected:**
+  - validating a kept base (the three rounds above);
+  - a memo inside Chord for every app (no production gain);
+  - memoizing facets (the measurement above);
+  - one process-wide production watcher as the validity (production's base tracking is restart-needed detection,
+    which does not follow a base's resolution metadata, and it is the largest change to the most reviewed code);
+  - esbuild's incremental contexts (they re-resolve, but a rebuild costs 61-94 % of a cold build);
+  - timestamps (the watcher trusts none).

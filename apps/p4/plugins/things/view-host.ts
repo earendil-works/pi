@@ -1,17 +1,20 @@
 // The view host a component asks to show another target (target §18, §21): `useViewHost().openTarget(target, face?)`,
 // in a face as an address names one (`Face`): none (the host resolves what draws it), a view by id (an opener that
 // knows the thing's row names the view the order picks from it, so the address names it), an app, or its Settings face.
-// A view never writes the address itself; whoever shows it does: the page navigates to the target's address, Super
-// Admin opens or focuses a tab. A host showing its own parts provides its own (`ViewHostProvider`); with none above,
+// A view never writes the address itself; whoever shows it does: the page navigates to the target's address, an app
+// with its own panes opens or focuses one. A host showing its own parts provides its own (`ViewHostProvider`); with none above,
 // the page's host answers: one per Chord host, navigating from what the page shows (`PageHostBinding`, a page hold,
 // binds it). It goes to the target's full path from Pi: a prefix of the shown path where the target's workspace is on
 // it, at once; otherwise the path `Locate` answers for it (one hold for the call, released at once). One open is
 // pending at a time: a newer one, any move to another screen (Back, Forward, a navigation), and the first departure
 // from the history entry it was asked from (Back from a sheet over the same screen: a drawer's pick; a return to that
-// entry doesn't revive it) drop it, so a late answer never moves the page. Inside an app it keeps the app (`?app=`)
-// where the app draws the target (`keepsApp`: a global app, or the target's path has a workspace of the app's root
-// kind); elsewhere it names the view asked, or no choice, which the page host resolves in place. The Settings face
-// never keeps an app, and a person or group, which has none, opens naming no choice. Leaving for a workspace's own
+// entry doesn't revive it) drop it, so a late answer never moves the page. Inside an app a place names the app the move
+// goes to (`appOfMove`: the app its path picks through Opens with, else the drawing app); a thing (or a person or a
+// group) stays in the drawing app; a view asked
+// names that view unless the move stays in the app; an app asked names itself; a Settings face stays in the app where
+// it declares its Settings piece (`AppView.settings`), else it is the base's face, with no app; elsewhere it names the
+// face asked, or no choice, which the page host resolves in place. A person or group, which has no Settings face, opens
+// naming no choice. Leaving for a workspace's own
 // address (`useOpenWorkspace`) is the same resolution naming no choice. A target `Locate` denies moves nothing: the
 // page shows "Not available" in place until the next move. Named apart from Chord React's `useHost`/`HostProvider`,
 // which `/v1/web` re-exports and which mean a Chord host (where code runs). Browser only: the base bundle carries this
@@ -23,13 +26,14 @@ import {
 	type PathRow,
 	reportError,
 	until,
+	type ViewId,
+	type WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import { type Face, navigate, type Target, targetPath, useHost, useScreenId } from "@earendil-works/p4/v1/web";
 import { createContext, useContext, useLayoutEffect, useSyncExternalStore } from "react";
-import { keepsApp } from "./app-order.ts";
-import type { RegisteredApp } from "./apps.ts";
-import { Locate } from "./locate.ts";
+import { appOfMove } from "./app-order.ts";
+import { Locate, NOT_ASKED } from "./locate.ts";
 import type { PageShown } from "./page-view.ts";
 import { locateOf } from "./path-rows.ts";
 
@@ -44,7 +48,7 @@ export type ViewHost = {
 
 const ViewHostContext = createContext<ViewHost | undefined>(undefined);
 
-/** Provides a view host to the parts below it (Super Admin's tabs, an app's own parts). */
+/** Provides a view host to the parts below it (an app's own parts). */
 export const ViewHostProvider = ViewHostContext.Provider;
 
 /** The nearest view host: a provider's above, else the page's own. */
@@ -78,24 +82,36 @@ export function usePageRefused(): boolean {
 }
 
 /**
+ * The app drawing the page (`?app=`, or an Opens with on the path naming it, as the page host picked it),
+ * `undefined` where none draws: what `Recommended` entries naming an app are read against. A reading of the page host's
+ * bound `PageShown`, following it.
+ */
+export function useDrawingApp(): ViewId | undefined {
+	const host = pageHostOf(useHost());
+	return useSyncExternalStore(host.subscribe, host.drawingApp);
+}
+
+/**
  * Opens a workspace at its own address (a history step): `open(workspace)` (target §18, §20). It names no app or view,
- * so the page resolves it in place (the path's nearest anchored app, else the view order), as Super Admin's Go to
- * does; a workspace denied or gone moves nothing and shows "Not available" in place. Inside an app, the app opens what
+ * so the page resolves it in place (an app Opens with on the path, else the view order); a workspace denied or gone moves nothing and shows "Not available" in place. Inside an app, the app opens what
  * it shows with `useViewHost().openTarget`, which keeps it.
  */
-export function useOpenWorkspace(): (workspace: string) => void {
+export function useOpenWorkspace(): (workspace: WorkspaceId) => void {
 	return pageHostOf(useHost()).openWorkspace;
 }
 
 /**
- * What the page's host navigates from: the shown path's rows, the app drawing the page and the screen (the history
- * entry's key).
+ * What the page's host navigates from: the shown path's rows, the page an app draws (none where no app draws: a move
+ * from it names the app `appOfMove` answers), and the screen (the history entry's key).
  */
 type ShownPage = {
 	readonly path: readonly PathRow[];
-	readonly app: RegisteredApp | undefined;
+	readonly app: AppPage | undefined;
 	readonly screen: string;
 };
+
+/** A page an app draws. */
+type AppPage = Extract<PageShown, { readonly kind: "app" }>;
 
 const NOTHING_SHOWN: ShownPage = { path: [], app: undefined, screen: "" };
 
@@ -103,7 +119,7 @@ const NOTHING_SHOWN: ShownPage = { path: [], app: undefined, screen: "" };
 function shownOf(page: PageShown, screen: string): ShownPage {
 	switch (page.kind) {
 		case "app":
-			return { path: page.path, app: page.app, screen };
+			return { path: page.path, app: page, screen };
 		case "target":
 			return { path: page.path, app: undefined, screen };
 		default:
@@ -135,18 +151,26 @@ class PageHost implements ViewHost {
 	};
 
 	/** Leaves for `workspace`'s own address, naming no choice. */
-	readonly openWorkspace = (workspace: string): void => {
+	readonly openWorkspace = (workspace: WorkspaceId): void => {
 		this.#open({ kind: "workspace", workspace }, LEAVE);
 	};
 
-	/** Navigates from `shown` from now on; a move to another screen drops a pending open and ends a refusal. */
+	/**
+	 * Navigates from `shown` from now on; a move to another screen drops a pending open and ends a refusal; a change of
+	 * the app drawing tells the readers.
+	 */
 	show(shown: ShownPage): void {
 		if (shown.screen !== this.#shown.screen) this.#cancel();
+		const drew = this.#shown.app;
 		this.#shown = shown;
 		if (this.#refused !== undefined && this.#refused !== shown.screen) this.#refuse(undefined);
+		else if (drew?.app.app !== shown.app?.app.app) this.#tell();
 	}
 
-	/** Subscribes `changed` to the refusal's changes (`useSyncExternalStore`). */
+	/** The app drawing the page, if any. */
+	readonly drawingApp = (): ViewId | undefined => this.#shown.app?.app.app;
+
+	/** Subscribes `changed` to the refusal's and the drawing app's changes (`useSyncExternalStore`). */
 	readonly subscribe = (changed: () => void): (() => void) => {
 		this.#listeners.add(changed);
 		return () => this.#listeners.delete(changed);
@@ -159,7 +183,7 @@ class PageHost implements ViewHost {
 	#open(target: Target, opening: Opening): void {
 		this.#cancel();
 		const shown = this.#shown;
-		const at = shown.path.findIndex(({ id }) => id === target.workspace);
+		const at = shown.path.findIndex((row) => row.workspace === target.workspace);
 		if (at !== -1) {
 			navigate(addressOf(target, shown.path.slice(0, at + 1), opening, shown.app));
 			return;
@@ -195,6 +219,11 @@ class PageHost implements ViewHost {
 	/** Shows a refusal on `screen` (none: ends it) and tells the readers. */
 	#refuse(screen: string | undefined): void {
 		this.#refused = screen;
+		this.#tell();
+	}
+
+	/** Tells the readers something they read changed. */
+	#tell(): void {
 		for (const changed of this.#listeners) changed();
 	}
 
@@ -211,26 +240,39 @@ function currentEntry(): string | undefined {
 }
 
 /** `target`'s address at `path` (its rows from Pi) as `opening` names it, from a page `app` draws (if any). */
-function addressOf(target: Target, path: readonly PathRow[], opening: Opening, app: RegisteredApp | undefined): string {
-	return targetPath(
-		path.map(({ id }) => id),
-		target,
-		faceOf(target, path, opening, app),
-	);
+function addressOf(target: Target, path: readonly PathRow[], opening: Opening, app: AppPage | undefined): string {
+	const ids = path.map(({ workspace }) => workspace);
+	if (opening.kind === "face" && opening.face.kind === "settings") {
+		if (target.kind !== "workspace" && target.kind !== "thing") return targetPath(ids, target, NONE);
+		// The drawing app shows the Settings face in its own piece where it has one; else the base's face, no app.
+		if (app?.app.settings === undefined) return targetPath(ids, target, SETTINGS);
+		return targetPath(ids, target, app.choice, app.app.settings);
+	}
+	return targetPath(ids, target, faceOf(target, path, opening, app));
 }
 
-/** What `addressOf` names (see the file's head). */
-function faceOf(target: Target, path: readonly PathRow[], opening: Opening, app: RegisteredApp | undefined): Face {
+/** What `addressOf` names for anything but a Settings face (see the file's head). */
+function faceOf(
+	target: Target,
+	path: readonly PathRow[],
+	opening: Opening,
+	drawing: AppPage | undefined,
+): Exclude<Face, { readonly kind: "settings" }> {
 	if (opening.kind === "leave") return NONE;
 	const { face } = opening;
 	switch (face.kind) {
 		case "settings":
-			return target.kind === "workspace" || target.kind === "thing" ? SETTINGS : NONE;
+			return NONE;
 		case "app":
 			return face;
 		case "view":
-		case "none":
-			return app !== undefined && keepsApp(app, path) ? { kind: "app", app: app.app } : face;
+		case "none": {
+			if (drawing === undefined) return face;
+			// A place opens in its own app; anything else stays in the app it is opened from.
+			const to = target.kind === "workspace" ? appOfMove(drawing.choice, path, drawing.apps) : drawing.choice;
+			// A view asked names itself unless the move stays in the app it leaves.
+			return face.kind === "view" && to.app !== drawing.app.app ? face : to;
+		}
 	}
 }
 
@@ -256,8 +298,8 @@ function pageHostOf(chord: Host): PageHost {
  * once answered or dropped); `undefined` where it is denied.
  */
 async function pathOf(chord: Host, target: Target, signal: AbortSignal): Promise<readonly PathRow[] | undefined> {
-	const { thing = "", person = "", group = "", workspace } = locateOf(target);
-	const ref = chord.hold(Locate, { workspace, thing, person, group, under: "" }, BACKGROUND_CONTEXT);
+	const { thing = NOT_ASKED.thing, person = NOT_ASKED.person, group = NOT_ASKED.group, workspace } = locateOf(target);
+	const ref = chord.hold(Locate, { workspace, thing, person, group, under: NOT_ASKED.under }, BACKGROUND_CONTEXT);
 	try {
 		// A transient failure retries and a waiting one is woken: both still load; a denial or an end answers.
 		const state = await until(

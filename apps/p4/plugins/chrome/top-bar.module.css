@@ -1,8 +1,7 @@
-/* The top bars (top-bar.tsx, phone-bar.tsx): Elanor's top navigation laid out in one row (never wrapped), the left
- * part shrinking first; the wordmark in Elanor's app heading type; the phone's place button truncating its name with
- * an ellipsis within the bar (its text stays whole, its accessible name). On a wide viewport the actions take at most
- * half the bar, so the navigation (the switcher, the crumbs, the View menu) keeps at least half; within the actions the
- * statuses keep their size and the account's name (capped itself) truncates. Elanor's tokens only. */
+/* The top bars (top-bar.tsx, phone-bar.tsx; chrome-menu.tsx's touch target): Elanor's top navigation laid out in one
+ * row (never wrapped), the left part (the app switcher) shrinking first. On a wide viewport the actions take at most
+ * half the bar, so the switcher keeps at least half; within the actions the statuses keep their size and the account's
+ * name (capped itself) truncates. Elanor's tokens only. */
 
 .bar {
 	flex-wrap: nowrap;
@@ -14,11 +13,6 @@
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
 	min-inline-size: 0;
-}
-
-.wordmark {
-	flex: none;
-	font: var(--semantic-typography-heading-app-5);
 }
 
 .actions {
@@ -40,20 +34,8 @@
 	flex: none;
 }
 
-.place {
-	min-inline-size: 0;
-	max-inline-size: 100%;
-	min-block-size: var(--semantic-dimension-size-x-large);
-}
-
 /* A phone's touch target: 48 px (Elanor's x-large size, 3rem), the icon button drawn at its own size inside it. */
 .touch {
 	block-size: var(--semantic-dimension-size-x-large);
 	inline-size: var(--semantic-dimension-size-x-large);
-}
-
-.placeLabel {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 }

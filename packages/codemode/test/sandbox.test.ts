@@ -420,20 +420,87 @@ describe.each(Object.keys(BACKENDS))("%s backend", (name) => {
 			expect(aborted).toBe(true);
 		});
 
+		it("calls the one tool a member names but for case and punctuation, as models trained on other harnesses write", async () => {
+			const sandbox = createSandbox([echo, { name: "web-search", execute: () => "found" }]);
+			const resolved = await sandbox.execute("return [tools.Echo === tools.echo, await tools.WebSearch({})];");
+			expect(resolved).toMatchObject({ ok: true, value: [true, "found"] });
+			const namespaced = createSandbox([{ name: "mcp__radius__members_list", execute: () => "members" }]);
+			const member = await namespaced.execute("return await tools.mcp__radius.MembersList();");
+			expect(member).toMatchObject({ ok: true, value: "members" });
+			const models = newSandbox({ globals: [{ name: "models.classify", execute: () => "classified" }] });
+			expect(await models.execute("return await models.Classify();")).toMatchObject({
+				ok: true,
+				value: "classified",
+			});
+		});
+
 		it("names close matches when a script reads a tool that does not exist", async () => {
-			const sandbox = createSandbox([echo, { name: "web-search", execute: () => "" }]);
+			const sandbox = createSandbox([
+				echo,
+				{ name: "e-cho", execute: () => "" },
+				{ name: "web-search", execute: () => "" },
+			]);
 			const attempt = async (expression: string) => {
 				const result = await sandbox.execute(`return ${expression};`);
 				return result.ok ? result.value : result.error.message;
 			};
+			// Two tools are spelled `echo` but for punctuation: neither is called.
 			expect(await attempt("tools.Echo")).toBe(
-				'tools.Echo does not exist. Did you mean tools.echo? ALL_TOOLS lists every tool; searchTools(query) finds tools by topic. Check for a member with "Echo" in tools.',
+				'tools.Echo does not exist. Did you mean tools.echo, tools.e_cho? ALL_TOOLS lists every tool. Check for a member with "Echo" in tools.',
 			);
-			expect(await attempt("tools.websearch")).toContain("Did you mean tools.web_search?");
-			expect(await attempt("tools.nothing")).toContain("Available: echo, web_search.");
+			expect(await attempt("tools.search")).toContain("Did you mean tools.web_search?");
+			const withApi = newSandbox({ tools: [echo], globals: [{ name: "api", spread: true, execute: () => "" }] });
+			const missing = await withApi.execute("return tools.billing;");
+			expect(missing.ok ? "" : missing.error.message).toContain('await api("billing") shows the APIs it may mean.');
+			expect(await attempt("tools.nothing")).toContain("Available: echo, e_cho, web_search.");
 			expect(
 				await attempt("['echo' in tools, 'nothing' in tools, String(tools.toString), JSON.stringify(tools)]"),
 			).toEqual([true, false, "undefined", "{}"]);
+		});
+
+		it("says when the script's own declaration hides a global", async () => {
+			const result = await createSandbox().execute('const text = text("a"); return text;');
+			expect(result.ok ? "" : result.error.message).toBe(
+				"text is not initialized: the script declares its own text, which hides the global text; name the variable differently",
+			);
+			const local = await createSandbox().execute("const value = later; const later = 1; return value;");
+			expect(local.ok ? "" : local.error.message).toBe("later is not initialized");
+		});
+
+		it("reads a dotted namespace as the flat tool names below it", async () => {
+			const sandbox = createSandbox([
+				{ name: "mcp__radius__members_list", execute: () => "members" },
+				{ name: "mcp__radius__orgs_list", execute: () => "orgs" },
+			]);
+			const result = await sandbox.execute(`
+				return {
+					calls: [await tools.mcp__radius.members_list(), await tools.mcp.radius.orgs_list(), await tools.mcp.radius__orgs_list()],
+					truthy: Boolean(tools.mcp__radius),
+					same: tools.mcp__radius === tools.mcp.radius,
+					listed: ['mcp__radius' in tools, Object.keys(tools)],
+					members: Object.keys(tools.mcp__radius),
+				};
+			`);
+			expect(result).toMatchObject({
+				ok: true,
+				value: {
+					calls: ["members", "orgs", "orgs"],
+					truthy: true,
+					same: true,
+					listed: [false, ["mcp__radius__members_list", "mcp__radius__orgs_list"]],
+					members: ["members_list", "orgs_list"],
+				},
+			});
+			const typo = await sandbox.execute("return tools.mcp__radius.member_list;");
+			expect(typo.ok ? "" : typo.error.message).toBe(
+				'tools.mcp__radius.member_list does not exist. Available: members_list, orgs_list. ALL_TOOLS lists every tool. Check for a member with "member_list" in tools.mcp__radius.',
+			);
+			const called = await sandbox.execute('return await tools.mcp__radius({ query: "members" });');
+			expect(called.ok ? "" : called.error.message).toBe(
+				"tools.mcp__radius is a namespace, not a tool: call one of its tools, tools.mcp__radius.members_list(args). ALL_TOOLS lists every tool.",
+			);
+			const none = await sandbox.execute("return tools.mcp__radiu;");
+			expect(none.ok ? "" : none.error.message).toContain("tools.mcp__radiu does not exist.");
 		});
 
 		it("supports register and unregister between executions", async () => {

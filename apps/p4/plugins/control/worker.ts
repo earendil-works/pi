@@ -1,0 +1,175 @@
+// The control plugin on a session's worker: the agents' apply and restart (target §6, "The control plugin's tools"),
+// one always-installed extension, its namespace `pi__control__plugins`, its tools behind code mode. Each call holds
+// `pi.control.agent-plugins { session }` on the server for its call scope (`chord`), which asks at the call whether the
+// session's agents hold Work on This device: the power of a shell on the server's machine, where `p4 apply` and
+// `p4 restart` run. `apply` is the base's one apply path and answers its record, or, when the object answering the
+// call was replaced before it returned (a reload of the control plugin's server facet), only that: a rollout that
+// already started continues, one still queued does not; `restart` restarts a supervised server, the session's worker with it, and the run goes on after: a rerun of the
+// call after the restart (it is replay safe) finds a server started later than the one it memoized before asking, and
+// answers without asking again.
+
+import {
+	contribute,
+	defineFacet,
+	isChordError,
+	lit,
+	obj,
+	type SessionId,
+	type Static,
+	sleep,
+	union,
+} from "@earendil-works/p4/v1";
+import {
+	answered,
+	chord,
+	defineExtension,
+	defineTool,
+	HarnessPlugins,
+	WorkerRuntime,
+} from "@earendil-works/p4/v1/worker";
+import { type AgentApplied, AgentPlugins, APPLIED } from "./agent-contract.ts";
+import { applyAnswer } from "./answer.ts";
+import { controlPlugin } from "./plugin.ts";
+import { APPLY_TOOL, CONTROL_TOOLS, RESTART_TOOL } from "./tool-names.ts";
+
+/** The memo a restart keeps before it asks: when the server it asked started. */
+const RESTART_FROM = "pi.control.restart-from";
+
+/**
+ * How long a restart's call waits, once the server answered, for the server's close to end this worker. Past it the
+ * server did not restart (its close stuck, or no supervisor after all): the call fails, saying so.
+ */
+const RESTART_WAIT_MS = 120_000;
+
+/**
+ * The apply tool's answer: the apply (`applied`: its plugins and record), or `replaced`: the object answering the
+ * call was replaced before it returned (a reload of the control plugin's server facet). A rollout that already started
+ * continues; a call still queued behind it was cancelled with it: neither is told as this call's.
+ */
+const ApplyToolAnswer = union([obj({ kind: lit("applied"), ...APPLIED }), obj({ kind: lit("replaced") })]);
+
+/** The apply tool's answer (see `ApplyToolAnswer`). */
+type ApplyToolAnswer = Static<typeof ApplyToolAnswer>;
+
+/** What the apply tool says when the object answering it was replaced (see `ApplyToolAnswer`). */
+const REPLACED =
+	"The control object was replaced before this call returned. A rollout that already started continues; check the " +
+	"Plugins page for the latest record and pending changes.";
+
+export default defineFacet((host) => {
+	contribute(host, controlPlugin.id("agent"), (self) => {
+		const session = self.registry(WorkerRuntime).value.session;
+		self.contribute(HarnessPlugins, [
+			defineExtension({
+				name: controlPlugin.id("agent"),
+				namespace: {
+					name: CONTROL_TOOLS,
+					description:
+						"Apply your edits of Pi's plugins (their files on the server's machine) and restart the server for " +
+						"edits of its own code; both need Work on This device.",
+				},
+				tools: [applyTool(session), restartTool(session)],
+			}),
+		]);
+	});
+});
+
+/** `apply`: the base's one apply path, as `p4 apply` runs it; the record as the answer. */
+function applyTool(session: SessionId) {
+	return defineTool({
+		name: APPLY_TOOL,
+		description:
+			"Builds the plugins whose files changed and loads them everywhere they run (the server, every session's " +
+			'worker, this one too, and the open pages), as `p4 apply` does. Answers `{ kind: "applied", plugins, ' +
+			"record }`: the plugins it added, changed or removed, and the apply's record (each step's hosts, what failed " +
+			"there with Chord's `file:line:column: text` lines, the step that stopped it, and `restartNeeded`: the files " +
+			`of Pi's own code that changed, which only a restart loads: ${RESTART_TOOL}). An apply that reloads the ` +
+			'control plugin\'s own server code may answer only `{ kind: "replaced" }`: the object answering it was ' +
+			"replaced; check the Plugins page for the latest record and pending changes. Needs Work on This device.",
+		parameters: obj({}),
+		structuredOutputSchema: ApplyToolAnswer,
+		execute: async (_args, _api, context) => {
+			const applied = await chord(
+				async (ctx) => (await ctx.get(AgentPlugins, { session })).apply({}, ctx),
+				context,
+			).catch((error: unknown) => {
+				// The object the call waits on ended under it (a reload of this plugin's server facet): whether this
+				// call's own rollout runs is not known here (one that started goes on, one still queued is cancelled).
+				if (isChordError(error, "released")) return undefined;
+				throw error;
+			});
+			if (applied === undefined)
+				return {
+					...answered<ApplyToolAnswer>({ kind: "replaced" }),
+					output: [{ type: "text" as const, text: REPLACED }],
+				};
+			// A plugin failing or the apply stopped is an error result with the record still its value (a script's call
+			// resolves with it): the card shows it failed, with the lines.
+			return {
+				...answered<ApplyToolAnswer>({ kind: "applied", ...applied }),
+				output: [{ type: "text" as const, text: appliedText(applied) }],
+				isError: failedApply(applied),
+			};
+		},
+	});
+}
+
+/**
+ * `restart`: the server restarts, and this session's worker with it. The call answers only after the restart: once the
+ * server answered it waits for this worker's end (the server's close stops it), which cuts the call off; the call is
+ * replay safe, so the next worker runs it again, finds a server started later than the one it memoized before asking,
+ * and answers. A call that answered at once would let the run go on into the closing server (a model request failing
+ * on its closed link) instead of after the restart.
+ */
+function restartTool(session: SessionId) {
+	return defineTool({
+		name: RESTART_TOOL,
+		description:
+			"Restarts the server, which loads the changed files of Pi's own code (an apply's `restartNeeded`). The " +
+			"server stops and starts again at once, this session's worker with it; your run continues after the " +
+			"restart, and this call answers then (`{ restarted: true }`). Only where a supervisor runs the server " +
+			"(`p4 start`): refused otherwise, with why. Needs Work on This device.",
+		parameters: obj({}),
+		structuredOutputSchema: obj({ restarted: lit(true) }),
+		replay: "safe",
+		execute: async (_args, api, context) => {
+			const restarted = await chord(async (ctx) => {
+				const ref = await ctx.get(AgentPlugins, { session });
+				const now = ref.started.value;
+				// Kept before the ask: a rerun after the restart meets a server started later and asks no second restart.
+				if ((await api.memo(RESTART_FROM, now, context)) !== now) return true;
+				await ref.restart({}, ctx);
+				return false;
+			}, context);
+			if (restarted)
+				return {
+					...answered({ restarted: true as const }),
+					output: [{ type: "text" as const, text: "The server restarted; your run goes on." }],
+				};
+			// This worker ends with the server's close, which cuts the call off here (see the function's head).
+			await sleep(RESTART_WAIT_MS, context);
+			throw new Error(
+				"control: the server took the restart but has not restarted within 2 minutes: ask a person to look at it",
+			);
+		},
+	});
+}
+
+/** An apply's text for the model and the card: what it applied, then the record's lines. */
+function appliedText({ plugins, record }: AgentApplied): string {
+	const count = plugins.length === 1 ? "1 plugin" : `${plugins.length} plugins`;
+	return [
+		plugins.length === 0 ? "Applied: nothing changed" : `Applied: ${count} (${plugins.join(", ")})`,
+		...applyAnswer(record, RESTART_TOOL).lines,
+	].join("\n");
+}
+
+/** Whether an apply failed somewhere: a plugin failing on a host, a host failing, or the apply stopped. */
+function failedApply({ record }: AgentApplied): boolean {
+	return (
+		record.stopped !== null ||
+		record.steps.some(({ hosts }) =>
+			hosts.some((host) => host.kind === "failed" || (host.kind === "reloaded" && host.failed.length > 0)),
+		)
+	);
+}

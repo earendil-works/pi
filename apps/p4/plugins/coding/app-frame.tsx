@@ -1,32 +1,33 @@
 // The coding app's frame (ERNDL-1277, "The frame"): on a desktop (from 48rem of the viewport) the rail is a fixed
 // sidebar beside the main area; on a phone it is a left drawer behind ☰, opened through `useSheet` so Back closes it
-// first, and a pick inside it navigates while it is open, which takes the sheet's history entry. At the app's start on
-// a phone the rail is the main area itself (no history entry), so the person starts with the sessions in view, under
-// a header with the start's own actions (Coding's gear). Every main-area header starts with `RailButton`, the ☰
-// (nothing on a desktop). Widening the viewport with the drawer open closes it.
+// first, and a pick inside it navigates while it is open, which takes the sheet's history entry; the app's start too
+// (its start composer in the main area). The app draws a phone's one bar itself (`phoneBar: "own"`), so the drawer's
+// top is the chrome's app switcher (`AppSwitcher`: π Home and "Coding ▾"), as the chrome's bar has it elsewhere.
+// Under the rail, which scrolls, its foot in both forms (`rail-foot.tsx`: the person, Pi's ⚙). A swipe toward the
+// inline end on the main area drags it open too (`rail-swipe.ts`, p2's rules), through the same sheet. Every
+// main-area header starts with `RailButton`, the ☰ (nothing on a desktop). Opening the drawer takes the focus from
+// the main area (a field's caret would float over it). Widening the viewport with the drawer open closes it. The
+// main area keeps its place in the tree across both forms, so what it shows (a session's frame, its side pane) stays
+// mounted when the viewport crosses.
 
 import { Drawer, IconButton } from "@earendil-works/elanor-react";
-import { MenuIcon, useMessages, useNarrowViewport, useSheet } from "@earendil-works/p4/v1/web";
+import { AppSwitcher, MenuIcon, useMessages, useNarrowViewport, useSheet } from "@earendil-works/p4/v1/web";
 import { createContext, type ReactNode, useContext, useEffect } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
+import { useRailSwipe } from "./rail-swipe.ts";
 
 /** Opens the phone's rail drawer; absent on a desktop (the sidebar is always there). */
 const RailOpener = createContext<(() => void) | undefined>(undefined);
 
-/**
- * The frame: the rail and the main area by the viewport; `start` says the main area shows the app's start, and
- * `startActions` go above the rail when a phone shows it in the start's place.
- */
+/** The frame: the rail and the main area by the viewport. */
 export function AppFrame({
 	rail,
-	start,
-	startActions,
+	foot,
 	children,
 }: {
 	readonly rail: ReactNode;
-	readonly start: boolean;
-	readonly startActions: ReactNode;
+	readonly foot: ReactNode;
 	readonly children: ReactNode;
 }) {
 	const narrow = useNarrowViewport();
@@ -38,40 +39,49 @@ export function AppFrame({
 	useEffect(() => {
 		if (!narrow && drawerOpen) sheet.close();
 	}, [narrow, drawerOpen, sheet]);
-	if (!narrow)
-		return (
-			<div className={styles.app} data-coding-app="desktop">
-				<aside aria-label={t("rail")} className={styles.sidebar} data-coding-sidebar="">
-					{rail}
-				</aside>
-				<main className={styles.main}>{children}</main>
-			</div>
-		);
-	if (start)
-		return (
-			<div className={styles.app} data-coding-app="phone">
-				<main className={styles.main} data-coding-rail-main="">
-					<div className={styles.header}>
-						<span className={styles.title} />
-						{startActions}
-					</div>
-					{rail}
-				</main>
-			</div>
-		);
+	const swipe = useRailSwipe({ enabled: narrow, open: drawerOpen, onOpen: () => sheet.open("rail") });
+	// Opening the drawer (☰ or a swipe) takes the focus from the main area, as p2 does: a field there keeping it (the
+	// composer) leaves a phone's text caret handle floating over the drawer. Closing it gives the focus nothing back.
+	const opening = drawerOpen || swipe.swiping;
+	useEffect(() => {
+		const focused = document.activeElement;
+		// The page's focused element: the browser's, typed only as an `Element`.
+		if (opening && focused instanceof HTMLElement && swipe.main.current?.contains(focused)) focused.blur();
+	}, [opening, swipe.main]);
+	// One tree for both forms, the main area at the same place in it: a viewport crossing the phone's width keeps what
+	// the main area shows mounted (a session's frame and its side pane's sheet, which moves to the desktop's pane).
 	return (
-		<div className={styles.app} data-coding-app="phone">
-			<RailOpener.Provider value={() => sheet.open("rail")}>
-				<main className={styles.main}>{children}</main>
+		<div className={styles.app} data-coding-app={narrow ? "phone" : "desktop"}>
+			{narrow ? null : (
+				<aside aria-label={t("rail")} className={styles.sidebar} data-coding-sidebar="">
+					<div className={styles.railScroll}>{rail}</div>
+					{foot}
+				</aside>
+			)}
+			<RailOpener.Provider value={narrow ? () => sheet.open("rail") : undefined}>
+				<main className={styles.main} data-narrow={narrow ? "" : undefined} ref={swipe.main}>
+					{children}
+				</main>
 			</RailOpener.Provider>
-			{drawerOpen ? (
+			{narrow && (drawerOpen || swipe.swiping) ? (
 				<Drawer.Root onOpenChange={(open) => (open ? undefined : sheet.close())} open swipeDirection="left">
 					<Drawer.Portal>
-						<Drawer.Backdrop />
+						<Drawer.Backdrop ref={swipe.backdrop} />
 						<Drawer.Viewport>
-							<Drawer.Popup className={styles.drawer} data-coding-drawer="">
-								<Drawer.Title>{t("rail")}</Drawer.Title>
-								{rail}
+							<Drawer.Popup
+								className={styles.drawer}
+								data-coding-drawer=""
+								// Opened by a swipe, the focus stays where it was (the swipe dropped the keyboard's): a
+								// focus moved after a touch with no click would draw the popup's focus halo.
+								initialFocus={swipe.swiping ? false : undefined}
+								ref={swipe.popup}
+							>
+								<Drawer.Title className={styles.drawerTitle}>{t("rail")}</Drawer.Title>
+								<div className={styles.drawerTop} data-coding-drawer-top="">
+									<AppSwitcher />
+								</div>
+								<div className={styles.railScroll}>{rail}</div>
+								{foot}
 							</Drawer.Popup>
 						</Drawer.Viewport>
 					</Drawer.Portal>

@@ -15,7 +15,8 @@
 // runner's: `<dataDir>/server/store.sqlite`, `<dataDir>/workers/<session>/store.sqlite`. Secrets need their keys: those
 // stay in the old machine's vault, so logins ask to sign in again.
 
-import { chmod, mkdir, open, readdir } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, open, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { type Context, sqliteBackend } from "@earendil-works/p4/v1";
@@ -28,6 +29,9 @@ import {
 	type SessionSyncStore,
 	type SyncFileSystem,
 } from "@earendil-works/p4/v1/server";
+import type { BackupTargetId } from "./contract.ts";
+import { backupPlugin } from "./plugin.ts";
+import { DELETED } from "./targets.ts";
 import { bookmarksOf } from "./uploader.ts";
 
 /**
@@ -75,33 +79,40 @@ export async function restorePi(
 	if (there.length > 0) throw new RestoreRefused(`p4: ${dataDir} is not empty: a restore writes a new Pi only`, []);
 	const stores = await storesAt(remote, context);
 	const from = chosen(stores, device);
-	// The server store first: the sessions' sync state goes under the target's id, which it holds.
-	await privateDirectory(join(dataDir, "server"));
-	const serverStore = join(dataDir, "server", "store.sqlite");
-	const server = `${SERVER}${from}`;
-	const pulled = await pull(
-		server,
-		remote,
-		serverStore,
-		new FileSyncStateStore(files, join(dataDir, "restore")),
-		context,
-	);
-	// Offered only with a published history, so an empty pull is a backup emptied meanwhile: no Pi to restore.
-	if (pulled === LOG_START)
-		throw new RestoreRefused(`p4: the backup of device ${from} holds nothing`, devicesIn(stores));
-	const target = targetIdIn(serverStore);
-	const sessions: string[] = [];
-	await inTurns(candidates(stores), async (session) => {
-		if (lastSlot(await remote.list(session, context))?.device !== from) return;
-		const dir = join(dataDir, "workers", session);
-		await privateDirectory(dir);
-		// Without a target chosen at backup time there is no bookmark to keep: the first upload sends each store whole.
-		const state = join(...(target === undefined ? [dataDir, "restore"] : [bookmarksOf(dir, target)]));
-		await pull(session, remote, join(dir, "store.sqlite"), new FileSyncStateStore(files, state), context);
-		sessions.push(session);
-	});
-	// Pulled at once, so finished in any order: answered in id order.
-	return { device: from, sessions: sessions.sort() };
+	// Sync state no upload reads afterwards (the server store's: the new Pi uploads under its own device; every store's
+	// without a target chosen) goes outside the new Pi, gone with the restore.
+	const scratch = await mkdtemp(join(tmpdir(), "p4-restore-"));
+	try {
+		// The server store first: the sessions' sync state goes under the target's id, which it holds.
+		await privateDirectory(join(dataDir, "server"));
+		const serverStore = join(dataDir, "server", "store.sqlite");
+		const pulled = await pull(
+			`${SERVER}${from}`,
+			remote,
+			serverStore,
+			new FileSyncStateStore(files, scratch),
+			context,
+		);
+		// Offered only with a published history, so an empty pull is a backup emptied meanwhile: no Pi to restore.
+		if (pulled === LOG_START) {
+			throw new RestoreRefused(`p4: the backup of device ${from} holds nothing`, devicesIn(stores));
+		}
+		const target = targetIdIn(serverStore);
+		const sessions: string[] = [];
+		await inTurns(candidates(stores), async (session) => {
+			if (lastSlot(await remote.list(session, context))?.device !== from) return;
+			const dir = join(dataDir, "workers", session);
+			await privateDirectory(dir);
+			// Without a target chosen at backup time no bookmark is kept: the first upload sends each store whole.
+			const state = target === undefined ? scratch : bookmarksOf(dir, target);
+			await pull(session, remote, join(dir, "store.sqlite"), new FileSyncStateStore(files, state), context);
+			sessions.push(session);
+		});
+		// Pulled at once, so finished in any order: answered in id order.
+		return { device: from, sessions: sessions.sort() };
+	} finally {
+		await rm(scratch, { recursive: true, force: true });
+	}
 }
 
 /** A Pi's server store at a target is `server-<device>`. */
@@ -113,7 +124,8 @@ async function storesAt(remote: SessionSyncStore, context: Context): Promise<Sto
 	let cursor: string | undefined;
 	for (;;) {
 		const changes = await remote.sessions(cursor, context);
-		for (const { id, head } of changes.sessions) stores.set(id, head);
+		// A session its target could not delete is marked deleted in its description: gone, as if deleted.
+		for (const { id, head, meta } of changes.sessions) if (meta?.deleted !== DELETED.deleted) stores.set(id, head);
 		if (!changes.more) return stores;
 		cursor = changes.cursor;
 	}
@@ -190,18 +202,21 @@ async function pull(
 }
 
 /**
- * The backup target's id in the restored server store: the one row of the backup plugin's `backup.target` (its plain
- * column `target`); `undefined` when the target was cleared after the last upload, or when the store has no such table
- * (one this Pi's backup did not make: its server store goes up only once a target was chosen, which writes the table).
- * Read in SQL by Chord's naming of a plugin's tables (`<object type>:<table>`), on the closed file, before any host
- * opens it.
+ * The backup target's id in the restored server store: the one row of the backup plugin's
+ * `pi.backup.target` (its plain column `target`); `undefined` when the target was cleared after the
+ * last upload, or when the store has no such table (one this Pi's backup did not make: its server store goes up only
+ * once a target was chosen, which writes the table). Read in SQL by Chord's naming of a plugin's tables (`<object
+ * type>:<table>`), on the closed file, before any host opens it.
  */
-function targetIdIn(serverStore: string): string | undefined {
+function targetIdIn(serverStore: string): BackupTargetId | undefined {
 	const database = new DatabaseSync(serverStore, { readOnly: true });
 	try {
-		const row = database.prepare(`SELECT target FROM "backup.store:backup.target" WHERE id = 'pi'`).get();
-		// A cell this plugin wrote as `str()` (a trust boundary all the same: a file read back).
-		return typeof row?.target === "string" ? row.target : undefined;
+		// The table's one row, whichever version wrote it (its key column is `id` at version 1, `slot` since).
+		const row = database
+			.prepare(`SELECT target FROM "${backupPlugin.id("store")}:${backupPlugin.id("target")}" LIMIT 1`)
+			.get();
+		// A cell this plugin wrote as a target's id (a trust boundary all the same: a file read back), read back as one.
+		return typeof row?.target === "string" ? (row.target as BackupTargetId) : undefined;
 	} catch (error) {
 		// No such table: a server store the backup plugin never wrote (not one this Pi's backup made); any other failure
 		// is the file's and passes on.

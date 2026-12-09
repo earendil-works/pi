@@ -4,17 +4,21 @@
 // missing or fails fails the start, a relative one is the working directory's); clients and tokens are signed in as
 // the principal the test names (`client`, `token`), anything else is anonymous; `stop` keeps the data directory, runs
 // once and closes the server also when a client's close failed; `restart` starts on it again and hands it over;
-// `close` removes it. `workerScripts`: a root's worker facets built as a Pi builds them, a failed build among them; a
-// root discovery refuses rejects.
+// `close` removes it; the roots of links it loads the tested plugins and the kept built-ins through are its own,
+// removed at its stop, and a start that failed leaves none (a child process with a `TMPDIR` of its own: other test
+// files make such roots too); a `builtIn` copy is discovered again by each server; a test process whose kept page base
+// saw an input change fails at its exit (a child). `workerScripts`: a root's worker facets built as a Pi builds them, a
+// failed build among them; a root discovery refuses rejects.
 
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { access, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { after, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, local, type P4Principal, str } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, plugin as namesOf, type P4Principal, str } from "@earendil-works/p4/v1";
 import { ServerCommands } from "@earendil-works/p4/v1/server";
-import { testPlugin, testServer, workerScripts } from "@earendil-works/p4/v1/testing";
+import { ids, testPlugin, testServer, workerScripts } from "@earendil-works/p4/v1/testing";
 import { NotesKind } from "../plugins/notes/contract.ts";
 import { ThingKinds } from "../plugins/things/contract.server.ts";
 import { exchange, serverSocket } from "../src/local-socket.ts";
@@ -23,23 +27,23 @@ import { AGENTS_PROBE, ANN, letIn, PROBE, WITHOUT_SESSIONS } from "./support.ts"
 import { collected, within } from "./until.ts";
 
 /** What the plugin the test writes serves: its host's directory. */
-const Dir = local("dir.dir", { version: 1, params: {}, members: { dir: str() } });
+const Dir = namesOf("dir").local("dir", { version: 1, params: {}, members: { dir: str() } });
 
 /** The plugin's facets: each serves `Dir` with its runtime's directory (the server's data directory, a worker's). */
 const PLUGIN = {
 	"package.json": JSON.stringify({ name: "dir", private: true, type: "module" }),
 	"server.ts": [
-		'import { constant, defineFacet, local, str } from "@earendil-works/p4/v1";',
+		'import { constant, defineFacet, plugin, str } from "@earendil-works/p4/v1";',
 		'import { ServerRuntime } from "@earendil-works/p4/v1/server";',
-		'const Dir = local("dir.dir", { version: 1, params: {}, members: { dir: str() } });',
+		'const Dir = plugin("dir").local("dir", { version: 1, params: {}, members: { dir: str() } });',
 		"export default defineFacet((host) =>",
 		"	host.serve(Dir, (_params, self) => ({ dir: constant(self.registry(ServerRuntime).value.dataDir) })),",
 		");",
 	].join("\n"),
 	"worker.ts": [
-		'import { constant, defineFacet, local, str } from "@earendil-works/p4/v1";',
+		'import { constant, defineFacet, plugin, str } from "@earendil-works/p4/v1";',
 		'import { WorkerRuntime } from "@earendil-works/p4/v1/worker";',
-		'const Dir = local("dir.dir", { version: 1, params: {}, members: { dir: str() } });',
+		'const Dir = plugin("dir").local("dir", { version: 1, params: {}, members: { dir: str() } });',
 		"export default defineFacet((host) =>",
 		"	host.serve(Dir, (_params, self) => ({ dir: constant(self.registry(WorkerRuntime).value.dir) })),",
 		");",
@@ -60,8 +64,24 @@ function exists(path: string): Promise<boolean> {
 	);
 }
 
+/**
+ * Runs `script` (a file of `test/`) in a child process with `env` added to this one's: its exit code (none when a
+ * signal ended it) and output.
+ */
+function child(script: string, env: Readonly<Record<string, string>> = {}) {
+	return new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
+		const started = execFile(
+			process.execPath,
+			["--conditions=source", "--disable-warning=ExperimentalWarning", script],
+			// A server's start and close and three refusals take seconds; the bound ends a child that hangs.
+			{ env: { ...process.env, NODE_TEST_CONTEXT: undefined, ...env }, timeout: 90_000, killSignal: "SIGKILL" },
+			(_error, stdout, stderr) => resolve({ code: started.exitCode, stdout, stderr }),
+		);
+	});
+}
+
 describe("testPlugin's directories", () => {
-	for (const facet of [{ kind: "server" }, { kind: "worker", session: "s" }] as const) {
+	for (const facet of [{ kind: "server" }, { kind: "worker", session: ids.session("s") }] as const) {
 		it(`gives two tests of a ${facet.kind} facet two directories, each removed at its close`, async () => {
 			const [one, other] = [await testPlugin(plugin, facet, context), await testPlugin(plugin, facet, context)];
 			const dirs = [one, other].map(async (t) => (await t.host.get(Dir, {}, context)).dir.value);
@@ -95,9 +115,9 @@ describe("testServer", () => {
 		);
 		assert.equal(dataDir, t.dataDir);
 		// A session worker's object, through a client signed in as the person the probe lets in.
-		await letIn(t.host, "s1", ANN, context);
+		await letIn(t.host, ids.session("s1"), ANN, context);
 		assert.equal(
-			(await (await t.client(ANN, context)).get(Probe, { session: "s1" }, context)).state.value.kind,
+			(await (await t.client(ANN, context)).get(Probe, { session: ids.session("s1") }, context)).state.value.kind,
 			"live",
 		);
 		await t.stop(context);
@@ -144,6 +164,36 @@ describe("testServer", () => {
 		}
 	});
 
+	it("leaves no root of links behind a closed server or a refused leaveOut", async () => {
+		const temp = await mkdtemp(join(tmpdir(), "p4-link-roots-"));
+		try {
+			const ended = await child("test/link-roots.ts", { TMPDIR: temp });
+			assert.equal(ended.code, 0, ended.stderr);
+			assert.deepEqual(JSON.parse(ended.stdout.trim().split("\n").at(-1)!), { left: [] });
+		} finally {
+			await rm(temp, { recursive: true, force: true });
+		}
+	});
+
+	it("fails a test process at its exit when a kept page base's input changed, naming the file", async () => {
+		const ended = await child("test/memo-guard.ts");
+		assert.equal(ended.code, 1);
+		assert.match(ended.stderr, /the checkout changed during this process.*\/checkout\/apps\/p4\/src\/page\.tsx/);
+	});
+
+	it("discovers a builtIn copy again for each server: a plugin left out and removed since is refused", async () => {
+		const copy = await mkdtemp(join(tmpdir(), "p4-builtin-copy-"));
+		try {
+			await cp("plugins", copy, { recursive: true, filter: (path) => !path.endsWith(`${sep}test`) });
+			const options = { builtIn: copy, leaveOut: ["chrome"] };
+			await (await testServer(options, context)).close(context);
+			await rm(join(copy, "chrome"), { recursive: true });
+			await assert.rejects(testServer(options, context), /leaveOut names no built-in plugin: chrome/);
+		} finally {
+			await rm(copy, { recursive: true, force: true });
+		}
+	});
+
 	it("signs a request in as the principal its token names; a request without one is anonymous", async () => {
 		const t = await testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS }, context);
 		try {
@@ -166,7 +216,7 @@ describe("testServer", () => {
 		const t = await testServer({}, context);
 		try {
 			const issued = (): WeakRef<object> => {
-				const principal: P4Principal = { kind: "person", id: "ephemeral", name: "Ephemeral" };
+				const principal: P4Principal = { kind: "person", person: ids.person("ephemeral"), name: "Ephemeral" };
 				t.token(principal);
 				return new WeakRef(principal);
 			};
@@ -209,13 +259,14 @@ describe("testServer", () => {
 	// Astra S5, review round 4: the first handle's close after a restart removed the data directory under the new server.
 	it("hands the data directory over at a restart: the first handle's close leaves it to the new server", async () => {
 		const t = await testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS }, context);
-		await letIn(t.host, "s1", ANN, context);
+		await letIn(t.host, ids.session("s1"), ANN, context);
 		const next = await t.restart(context);
 		try {
 			await t.close(context);
 			assert.ok(await exists(join(next.dataDir, "server", "store.sqlite")));
 			assert.equal(
-				(await (await next.client(ANN, context)).get(Probe, { session: "s1" }, context)).state.value.kind,
+				(await (await next.client(ANN, context)).get(Probe, { session: ids.session("s1") }, context)).state.value
+					.kind,
 				"live",
 			);
 		} finally {

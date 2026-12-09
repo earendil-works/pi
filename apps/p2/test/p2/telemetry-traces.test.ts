@@ -147,10 +147,10 @@ describe("the owner's telemetry read back", () => {
 		const result = await script(
 			id,
 			[
-				'const found = await tools.telemetry_find_traces({ name: "pi.durable.submit", limit: 2 });',
-				"const one = await tools.telemetry_get_trace({ traceId: found.traces[0].traceId });",
-				"const none = await tools.telemetry_get_trace({ traceId: 'nope' });",
-				'const metrics = await tools.telemetry_find_metrics({ name: "chord.link.bytes" });',
+				'const found = await tools.telemetry__find_traces({ name: "pi.durable.submit", limit: 2 });',
+				"const one = await tools.telemetry__get_trace({ traceId: found.traces[0].traceId });",
+				"const none = await tools.telemetry__get_trace({ traceId: 'nope' });",
+				'const metrics = await tools.telemetry__find_metrics({ name: "chord.link.bytes" });',
 				"return { found: found.traces.length, spans: one.trace.spans.length, text: one.text.includes('pi.durable.submit'), none: none.found, metrics: Array.isArray(metrics.metrics) };",
 			].join("\n"),
 		);
@@ -159,7 +159,7 @@ describe("the owner's telemetry read back", () => {
 		assert.ok((value.found as number) >= 1 && (value.spans as number) >= 1, JSON.stringify(value));
 		assert.deepEqual([value.text, value.none, value.metrics], [true, false, true]);
 		await (await holdWith(owner, Sharing, { session: id })).link({ mode: "full" }, BACKGROUND_CONTEXT);
-		const shared = await script(id, "return await tools.telemetry_find_traces({ limit: 1 });");
+		const shared = await script(id, "return await tools.telemetry__find_traces({ limit: 1 });");
 		assert.match(text(shared), /this session is shared/);
 	});
 

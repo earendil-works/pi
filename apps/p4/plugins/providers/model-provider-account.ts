@@ -1,4 +1,4 @@
-// One model provider's account on the server (`ModelProviderAccount { thing, provider }`, p3's `LoginAccount`): its
+// One model provider's account on the server (`ModelProviderAccount { provider, providerType }`, p3's `LoginAccount`): its
 // provider and the chat models of its account, pi-ai's shipped models of its provider cut to the ids its account has
 // (its row; the cut is made when a credential is written). Read by the thing's `info` and by
 // `SessionModels.definition` (the built-in kinds' `ModelDefinitions` entry). Its provider is loaded when the object
@@ -14,11 +14,11 @@ import {
 	type ModelProviderType,
 	ModelProviderTypes,
 } from "./contract.server.ts";
-import type { ModelInfo } from "./contract.ts";
+import type { ModelId, ModelInfo, ProviderId, ProviderTypeId } from "./contract.ts";
 
 /** A model provider's account (`ModelProviderAccount`'s `account`, when it has a row). */
 export type Account = {
-	readonly provider: string;
+	readonly providerType: ProviderTypeId;
 	readonly providerName: string;
 	/** pi-ai's definitions of its account's models, plain JSON. */
 	readonly models: JsonValue[];
@@ -27,27 +27,28 @@ export type Account = {
 
 /** Serves `ModelProviderAccount` on `host`. */
 export function serveModelProviderAccount(host: FacetHost<P4Principal>): void {
-	host.serve(ModelProviderAccount, ({ thing, provider }, self) => {
+	host.serve(ModelProviderAccount, ({ provider, providerType }, self) => {
 		const types = self.registry(ModelProviderTypes);
-		const row = self.liveQuery(self.get(ModelProviderStore, {}).rows.one, { thing }, { first: 1 });
-		// The models of the registry's entry for `provider`, set before `loaded` gives the entry's name, so the account
+		const row = self.liveQuery(self.get(ModelProviderStore, {}).rows.one, { provider }, { first: 1 });
+		// The models of the registry's entry for `providerType`, set before `loaded` gives the entry's name, so the account
 		// is computed only from a loaded provider; an entry's models are its own (`shippedOf`), so another provider's
 		// change reads nothing again.
 		const models = self.writable<Shipped | null>(null);
 		const loaded = self.follow(types, async (offered) => {
-			const type = offered.get(provider)?.value;
+			const type = offered.get(providerType)?.value;
 			const now = type === undefined ? null : await shippedOf(type);
 			// A registry value overtaken while this one loaded never shows (Chord's rule): it sets nothing either.
-			if (types.value.get(provider)?.value === type) models.set(now);
+			if (types.value.get(providerType)?.value === type) models.set(now);
 			return { value: now === null ? null : now.providerName, detach: () => {} };
 		});
 		// A load that failed while activating fails the object; the registry's next value retries it.
 		self.retryOn(types);
 		const account = self.derive([row, loaded, models], ([{ rows }, name, shipped]): Account | null => {
 			const found = rows[0];
-			if (found === undefined || found.provider !== provider || name === null || shipped === null) return null;
+			if (found === undefined || found.providerType !== providerType || name === null || shipped === null)
+				return null;
 			const { models: definitions, infos } = shipped.cut(found.models === null ? undefined : new Set(found.models));
-			return { provider, providerName: shipped.providerName, models: definitions, infos };
+			return { providerType, providerName: shipped.providerName, models: definitions, infos };
 		});
 		return { account };
 	});
@@ -103,17 +104,17 @@ class Shipped {
 }
 
 /**
- * The built-in kinds' model definitions (`ModelDefinitions`): model `model` of model provider `thing` (of pi-ai's
- * `provider`) as its account has it now (`undefined`: its account has no such model).
+ * The built-in kinds' model definitions (`ModelDefinitions`): model `model` of model provider `provider` (of pi-ai's
+ * `providerType`) as its account has it now (`undefined`: its account has no such model).
  */
 export async function accountDefinition(
-	provider: string,
-	thing: string,
-	model: string,
+	providerType: ProviderTypeId,
+	provider: ProviderId,
+	model: ModelId,
 	ctx: Ctx<P4Principal>,
 ): Promise<JsonValue | undefined> {
-	const account = (await ctx.get(ModelProviderAccount, { thing, provider })).account.value;
-	const at = account?.infos.findIndex(({ id }) => id === model) ?? -1;
+	const account = (await ctx.get(ModelProviderAccount, { provider, providerType })).account.value;
+	const at = account?.infos.findIndex((info) => info.model === model) ?? -1;
 	// The account's definitions are plain JSON (`plain` made them so; `unknown` in the schema).
 	return account === null || at < 0 ? undefined : (account.models[at] as JsonValue);
 }
@@ -121,7 +122,8 @@ export async function accountDefinition(
 /** `model` (pi-ai's definition) as pickers and the Settings part show it. */
 export function modelInfo({ id, name, reasoning, contextWindow, cost }: Model<Api>): ModelInfo {
 	return {
-		id,
+		// pi-ai's model id, a model of its provider's: the id is made here.
+		model: id as ModelId,
 		name,
 		reasoning,
 		contextWindow,

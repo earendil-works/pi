@@ -5,7 +5,7 @@
 
 import { type Context, type Ctx, invalid, type P4Principal, type Reference } from "@earendil-works/p4/v1";
 import type { PutBatchResult, SessionSyncUploader, SyncBody } from "@earendil-works/p4/v1/worker";
-import { CHUNK_BYTES, type SessionBackup } from "./contract.ts";
+import { CHUNK_BYTES, type CopyId, type SessionBackup } from "./contract.ts";
 
 /** Runs `fn` with the server's `SessionBackup`, as the worker (a root of the worker's own under `context`). */
 export type WithRemote = <T>(
@@ -51,9 +51,10 @@ export class ChunkedRemote implements SessionSyncUploader {
 	}
 
 	/** The copy `sessionId` names (`copyName`), `undefined` for the store itself; another session's name is refused. */
-	#copyOf(sessionId: string): string | undefined {
+	#copyOf(sessionId: string): CopyId | undefined {
 		if (sessionId === this.#name) return undefined;
-		if (sessionId.startsWith(`${this.#name}.`)) return sessionId.slice(this.#name.length + 1);
+		// The name's tail is a copy's id (`copyName`), read back as one; `begin` checks it against its schema.
+		if (sessionId.startsWith(`${this.#name}.`)) return sessionId.slice(this.#name.length + 1) as CopyId;
 		throw invalid("args", `backup: a worker uploads only its own store, not ${sessionId}`);
 	}
 }

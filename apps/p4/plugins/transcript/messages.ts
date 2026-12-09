@@ -2,7 +2,8 @@
 // rows' words (markers, notices, the activity's summary and the generic card), the composer's texts, and when a message
 // was written, in the reader's language.
 
-import { defineMessages, formatNumber, formatTime } from "@earendil-works/p4/v1";
+import { formatNumber, formatTime } from "@earendil-works/p4/v1";
+import { transcriptPlugin } from "./plugin.ts";
 
 // Module constants: `formatTime` caches its formatter per language and options object (Ramiz's, 0aadb2233).
 /** A time of day, 24-hour, as Max's Message spec has it: 14:05. */
@@ -12,8 +13,10 @@ const DAY: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
 const DAY_IN_YEAR: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
 
 /** The transcript plugin's texts, by key. */
-export const messages = defineMessages("transcript", {
+export const messages = transcriptPlugin.messages({
 	en: {
+		// The plugin's title (its `pluginTitle`: the Plugins page, the add sheet's rows).
+		plugin: "Transcript",
 		sessionView: "Conversation",
 		denied: "You can't read this conversation.",
 		missing: "This conversation isn't here.",
@@ -34,6 +37,7 @@ export const messages = defineMessages("transcript", {
 		stopped: "Stopped",
 		answerFailed: "The answer failed",
 		runFailed: "The run ended without an answer",
+		pickModel: "Pick a model",
 		used: (count: number) => (count === 1 ? "Used a tool" : `Used ${count} tools`),
 		failures: (count: number) => (count === 1 ? "1 failed" : `${count} failed`),
 		/** A summary's parts joined: "Ran 4 commands, edited 2 files". */
@@ -59,12 +63,14 @@ export const messages = defineMessages("transcript", {
 		close: "Close",
 		draftNotSaved: "This draft can't be saved on this device: the browser's storage is full or turned off.",
 		suggestions: "Suggestions",
-		peopleAndAgents: "People and agents",
-		nobodyFound: "Nobody found",
-		person: "person",
-		agent: "agent",
-		mentionedPerson: (name: string) => `${name} · person`,
-		mentionedAgent: (name: string) => `${name} · agent`,
+		nothingFound: "Nothing found",
+		searching: "Searching…",
+		more: "More",
+		mentioned: (label: string, what: string) => `${label} · ${what}`,
+		mentionOpens: (label: string, what: string) => `@${label}, ${what}`,
+		mentionOpensWarned: (label: string, what: string, warning: string) => `@${label}, ${what}: ${warning}`,
+		unavailable: "Pi can't read this",
+		notRead: "Pi couldn't read this",
 		pasted: "Pasted",
 		pastedText: "pasted text",
 		lines: (count: number) => `${count} lines`,
@@ -75,15 +81,6 @@ export const messages = defineMessages("transcript", {
 			`${name}, ${description}, selected. Press ${key} to remove it`,
 		chipRemoved: (name: string) => `Removed ${name}`,
 		quote: "Quote",
-		model: "Model",
-		defaultModel: "Default model",
-		chooseModel: "Choose a model",
-		searchModels: "Search models",
-		noModels: "No models found.",
-		thinkingLevel: "Thinking level",
-		thinkingPlaceholder: "Thinking",
-		pickedModel: (name: string, provider: string) => `Model: ${name} (${provider})`,
-		pickedLevel: (level: string) => `Thinking level: ${level}`,
 		modelRefused: (name: string, reason: string) => `${name} wasn't chosen: ${reason}`,
 		levelRefused: (level: string, reason: string) => `Thinking level ${level} wasn't set: ${reason}`,
 		/**

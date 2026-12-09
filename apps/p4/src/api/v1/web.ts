@@ -1,23 +1,25 @@
 // p4's API v1 for web facets (`@earendil-works/p4/v1/web`): Chord's React bindings, the page's one slot (`PageRoot`,
 // the chrome plugin's), the connection state, the components plugins offer each other as typed tokens
-// (`defineComponent`, `Components`, `useComponent`), the page's address (`route.ts`: `Target`, `Route`, `useRoute`,
-// `targetPath`, `navigate`, `redirect`, a view's piece `ViewRoute`, `RouteShape`, `OnPiece`), and the icons p4 offers.
-// The built-in plugins' web contracts (target-api.md §2, §18): the things layer's (`thingPage`, `pluginTitle`, its
-// hooks and props), the environments plugin's machine picker (`useMachines`) and the sessions plugin's status mark
-// (`markOf`, `SessionMark`); later items add theirs. Browser only.
+// (`plugin(...).component`, `Components`, `useComponent`), the page's address (`route.ts`: `Target`, `Route`,
+// `useRoute`, `targetPath`, `navigate`, `redirect`, a view's piece `ViewRoute`, `RouteShape`, `OnPiece`), the link base
+// (`link.ts`: `LinkBase`, `useLinkHref`), and the icons p4 offers. The built-in plugins' web contracts (target-api.md
+// §2, §18): the things layer's (`thingPage`, `pluginTitle`, its hooks and props), the environments plugin's machine
+// picker (`useMachines`), the sessions plugin's status mark (`markOf`, `SessionMark`) and the files plugin's `FileLink`,
+// its folder and file pickers and Browse (`FolderPicker`, `FilePicker`, `FolderBrowse`); later items add theirs.
+// Browser only.
 
 /// <reference path="./css.d.ts" />
 
 import { type ConnectionState, defineRegistry, type TableItem } from "@earendil-works/chord";
 import { useRegistry } from "@earendil-works/chord/react";
 import { type ComponentType, createElement, type FunctionComponent, type ReactNode, useEffect } from "react";
-import { BACKGROUND_CONTEXT, reportError } from "./index.ts";
+import type { SidePartToken } from "../../../plugins/transcript/contract.web.ts";
+import { BACKGROUND_CONTEXT, type Plugin, reportError, plugin as sharedPlugin } from "./index.ts";
 
 export * from "@earendil-works/chord/react";
 // The icons p4 offers web facets, by name: Elanor's whole set would weigh 695 KB gzipped in every page, so a plugin
 // imports icons from here (one outside the set fails its type check) and a new one is an API addition.
 export {
-	AccountTreeIcon,
 	AddIcon,
 	AppsIcon,
 	ArchiveIcon,
@@ -43,6 +45,7 @@ export {
 	DeleteIcon,
 	DescriptionIcon,
 	DockToRightIcon,
+	DownloadIcon,
 	DraftIcon,
 	EditIcon,
 	EditSquareIcon,
@@ -50,9 +53,11 @@ export {
 	ExpandLessIcon,
 	ExpandMoreIcon,
 	FolderIcon,
+	FolderOpenIcon,
 	ForumIcon,
 	GroupIcon,
 	HistoryIcon,
+	HomeIcon,
 	HowToVoteIcon,
 	InfoIcon,
 	KeyboardArrowDownIcon,
@@ -84,6 +89,8 @@ export {
 	TerminalIcon,
 	UnarchiveIcon,
 	UploadFileIcon,
+	VisibilityIcon,
+	VisibilityOffIcon,
 	WarningIcon,
 } from "@earendil-works/elanor-icons-react";
 // The shapes of a conversation as Durable and pi-ai give them, for views of a transcript (types only: nothing loads).
@@ -102,22 +109,63 @@ export {
 // React DOM's portal, for a component that renders into an element elsewhere on the page (the top bar's slot): the
 // page's one React DOM, which a web facet also imports as the host package `react-dom`.
 export { createPortal } from "react-dom";
-export { AppTiles, TopBarSlot, WorkspaceSwitcher } from "../../../plugins/chrome/contract.web.ts";
-export { type CodingSessionPart, CodingSessionParts } from "../../../plugins/coding/contract.web.ts";
+export {
+	Account,
+	AppSwitcher,
+	AppTiles,
+	ChromeMenu,
+	PersonInitial,
+	PluginsPage,
+	TopBarSlot,
+} from "../../../plugins/chrome/contract.web.ts";
+export {
+	CodingRailActions,
+	type CodingRailRow,
+	CodingRailRows,
+	type CodingRailSection,
+	CodingRailSections,
+	type RailAction,
+	type RailRow,
+	RailRowView,
+	RailView,
+} from "../../../plugins/coding/contract.web.ts";
+// The models' types only: a replaced view gets its model as a prop; the models and their fixtures are the coding
+// plugin's (a coding rule or text edit reloads with it).
+export type {
+	LevelModel,
+	LevelThings,
+	MenuItem,
+	OpensInApp,
+	RailDialog,
+	RailModel,
+	RowLook,
+	RowMenu,
+} from "../../../plugins/coding/rail-model.ts";
 export { useMachines } from "../../../plugins/environments/contract.web.ts";
-export { LinkBase, useLinkHref } from "../../../plugins/host-bridge/contract.web.ts";
+// The files plugin's link to a path, opening in the Files pane (tool cards), and its pickers and Browse (ERNDL-1438).
+export {
+	type BrowseProps,
+	FileLink,
+	FilePicker,
+	FolderBrowse,
+	FolderPicker,
+	type PickerProps,
+} from "../../../plugins/files/contract.web.ts";
 export {
 	activatePane,
 	closePanes,
 	groupOf,
 	groupsOf,
 	keepPanes,
+	movePane,
 	openPane,
 	type Pane,
 	type PaneDrop,
 	type PaneDropAt,
 	type PaneEdge,
 	type PaneGroup,
+	type PaneGroupId,
+	type PaneId,
 	PaneLayout,
 	type PaneLayoutProps,
 	type PaneNode,
@@ -127,35 +175,90 @@ export {
 	parsePaneTree,
 	type StoredGrid,
 	sameTree,
+	splitPane,
 	startPaneDrag,
 	useStoredGrid,
 } from "../../../plugins/layout/contract.web.ts";
+// The login import's card, for a first-use screen (the home app shows it).
+export { ImportLogins } from "../../../plugins/login-import/contract.web.ts";
+// The mentions plugin's page side (target §18): mention types' page registry and its registration, the composer's
+// completions' ranking and late searches, a sent input back as a composer value, and thing kinds opting in.
+export {
+	type ChipProps,
+	type ChipTooltipProps,
+	type Found,
+	MentionChip,
+	type MentionOutcome,
+	type MentionTypeEntry,
+	type MentionTypePage,
+	MentionTypes,
+	mentionType,
+	type OpenAt,
+	type SourceItem,
+	type SourceProps,
+} from "../../../plugins/mentions/contract.web.ts";
+export { useMentionSearch } from "../../../plugins/mentions/mention-search.ts";
+export { byRank, rankLabel } from "../../../plugins/mentions/rank.ts";
+export { sentValue } from "../../../plugins/mentions/sent-value.ts";
+export { type ThingMentionPage, thingMention } from "../../../plugins/mentions/things-web.ts";
+export {
+	type PreferenceView,
+	PreferenceViews,
+	preferenceView,
+	usePreference,
+} from "../../../plugins/preferences/contract.web.ts";
 export {
 	ModelPicker,
+	type ModelPickerHandle,
 	type ModelPickerProps,
+	SignInForm,
+	type SignInFormProps,
+	type SignInForThing,
+	useModelNotice,
 	useNewSessionModels,
 	useSessionModels,
 } from "../../../plugins/providers/contract.web.ts";
-export { SessionMark, type SessionMarkProps } from "../../../plugins/sessions/contract.web.ts";
+export {
+	FirstLogin,
+	LocationPicker,
+	type LocationPickerProps,
+	SessionLocation,
+	SessionMark,
+	type SessionMarkProps,
+	StartLocationPicker,
+	useNearestDefaults,
+} from "../../../plugins/sessions/contract.web.ts";
 export { markOf, type RowStatus, type SessionStatus } from "../../../plugins/sessions/status.ts";
 export {
 	type Action,
+	ActionRow,
 	AddThing,
+	AppCannotShow,
 	type AppPick,
 	type AppProps,
 	Apps,
 	type AppView,
+	appOfMove,
 	appView,
+	CheckRow,
+	ChoiceList,
+	ChoiceRow,
+	ChromeChoice,
+	ConfirmSheet,
+	type ConfirmSheetProps,
 	compareNames,
 	type DraggedWorkspace,
 	type DragProps,
+	ErrorLine,
 	FromLabel,
 	type GroupViewProps,
 	groupView,
+	HereRows,
 	HostedView,
 	type HostedViewProps,
 	headingOf,
 	InHostedView,
+	InputRow,
 	type InterfaceHold,
 	type InterfaceView,
 	type InterfaceViewProps,
@@ -164,11 +267,13 @@ export {
 	interfaceViews,
 	KindMake,
 	type KindMakeProps,
-	keepsApp,
 	type ListFrom,
-	type ListOf,
+	type ListKind,
 	type ListScreen,
+	MakeElsewhere,
+	type MakeElsewhereEntry,
 	type MakeProps,
+	type MakeState,
 	ManageDialog,
 	MoveDialog,
 	type MoveDialogProps,
@@ -179,10 +284,18 @@ export {
 	type MoveOfferArgs,
 	type MoveOption,
 	MoveOptions,
+	type Moving,
 	matchesWords,
 	messageOf,
 	moveOption,
 	type Names,
+	NotAvailable,
+	type OnePerPlaceState,
+	type OpensWithRow,
+	type OverriddenStart,
+	type OverrideState,
+	onePerPlaceStateOf,
+	overrideStateOf,
 	type PageContent,
 	type PagedHold,
 	type PageHoldEntry,
@@ -190,53 +303,87 @@ export {
 	PageHostBinding,
 	type PageShown,
 	PageView,
-	type PartyKind,
 	type PathRows,
 	PersonDetails,
+	PersonName,
 	type PersonViewProps,
+	PickerShell,
+	type PickerShellProps,
+	type PickOption,
+	PickRow,
+	type PiSetting,
+	PiSettings,
+	PluginTitles,
+	PrivateChoice,
 	pageHold,
 	personView,
 	pickApp,
 	pickHomeApp,
 	pluginTitle,
+	type ReadOf,
+	Recommended,
+	type RecommendedByPlace,
+	type RecommendedEntry,
 	type RegisteredApp,
 	type RegisteredApps,
+	RowHeading,
+	RowList,
+	RowNote,
+	RowSheet,
+	type RowSheetControls,
+	type RowSheetProps,
+	SearchField,
 	Settings,
-	SettingsButton,
 	type SettingsTarget,
-	ShareAndTicks,
+	Share,
 	SheetFrame,
 	type SheetFrameProps,
 	type Shown,
+	SwitchRow,
+	shareOrder,
+	TextRow,
 	type ThingHold,
 	ThingPart,
 	type ThingPartProps,
 	type ThingSettingsProps,
+	ThingTitle,
 	type ThingViewProps,
+	type TitleGear,
+	TitleRow,
+	type TitleRowProps,
 	thingPage,
 	useAction,
 	useAgentName,
 	useAgentsPicker,
+	useAllGroups,
+	useAllInviteLinks,
+	useAllPeople,
 	useArchived,
-	useDescendants,
+	useChrome,
+	useDialog,
+	useDrawingApp,
 	useErrorText,
 	useGroup,
 	useHostedRoute,
 	useHostedView,
-	useLinkable,
+	useInviteLinks,
+	useKindIcon,
 	useLocate,
 	useMakeIn,
+	useMakeState,
 	useManagedThings,
 	useMe,
 	useMessageText,
 	useMoveDrop,
 	useNames,
 	useOpenWorkspace,
+	useOverriddenStart,
 	usePageView,
 	usePathRows,
 	usePeople,
 	usePerson,
 	usePicker,
+	useRolePlaces,
 	useSelection,
 	useThing,
 	useThingAs,
@@ -244,34 +391,37 @@ export {
 	useViewChoices,
 	useViewHost,
 	useViewOrder,
-	useWhoMay,
 	useWorkspace,
 	useWorkspaceDrag,
+	ValueRow,
 	type ViewChoice,
 	type ViewHost,
 	ViewHostProvider,
 	type ViewPick,
-	WhatIsHere,
-	WhoIsHere,
 	type WholeHold,
-	type WhoMayHold,
-	type WhoMayParties,
 	type WorkspaceDrag,
 	type WorkspaceDropTarget,
 	type WorkspaceKindView,
 	type WorkspacePageParts,
+	WorkspaceTitle,
 	type WorkspaceView,
 	type WorkspaceViewProps,
 	workspacePage,
 	workspaceView,
 } from "../../../plugins/things/contract.web.ts";
 export {
+	type ArrivedCall,
 	type CallStatus,
 	type CardArgs,
 	type CardCall,
 	Composer,
+	type ComposerButtonProps,
 	type ComposerHandle,
+	type ComposerPart,
+	ComposerParts,
 	type ComposerProps,
+	type ComposerSegment,
+	composerPart,
 	type EntryRendererEntry,
 	type EntryRendererProps,
 	EntryRenderers,
@@ -283,8 +433,20 @@ export {
 	SenderLine,
 	type SenderLineProps,
 	SessionComposer,
+	type SessionComposerHandle,
 	type SessionComposerProps,
+	type SessionPart,
+	type SessionPartProps,
+	SessionParts,
+	type SessionSide,
+	SessionSideProvider,
 	type ShownImage,
+	type SideOpenOptions,
+	type SidePartProps,
+	type SidePartToken,
+	sidePart,
+	type TextItem,
+	type TextSourceProps,
 	type ToolCall,
 	type ToolCard,
 	type ToolCardEntry,
@@ -293,7 +455,9 @@ export {
 	Transcript,
 	type TranscriptProps,
 	toolCard,
+	useSessionSide,
 } from "../../../plugins/transcript/contract.web.ts";
+export { followLinks } from "./follow-links.ts";
 export {
 	type Follow,
 	type FollowOptions,
@@ -304,12 +468,14 @@ export {
 	useHeldAll,
 	useHeldOutcome,
 } from "./held.ts";
+export { LinkBase, useLinkHref } from "./link.ts";
+// The Pi mark, the pixel π: the chrome's way Home and the coding app's start.
+export { PiMark } from "./pi-mark.ts";
 export { type Popup, usePopup } from "./popup.ts";
 export {
+	type AppChoice,
 	type Face,
-	followLink,
 	homePath,
-	type LinkClick,
 	navigate,
 	type OnPiece,
 	type Route,
@@ -330,20 +496,41 @@ export { useNarrowViewport } from "./viewport.ts";
  * The page's root: the one component the base renders inside the page's host (the chrome plugin's: the top bar, the
  * navigator and the route's view). The first by plugin name is used; a second is reported.
  */
-export const PageRoot = defineRegistry<ComponentType, ComponentType | undefined>("p4.page-root", { version: 1 });
+export const PageRoot = defineRegistry<ComponentType, ComponentType | undefined>("pi.page-root", { version: 1 });
 
 /** The page's connection to its server, as the base follows it: connecting, connected, or waiting to retry. */
-export const PageConnection = defineRegistry<ConnectionState, ConnectionState>("p4.page-connection", { version: 1 });
+export const PageConnection = defineRegistry<ConnectionState, ConnectionState>("pi.page-connection", { version: 1 });
 
 /** A component a plugin offers others to place, named once, with the props it takes (`defineComponent`). */
 export type ComponentToken<Props> = { readonly name: string; readonly "~props"?: (props: Props) => Props };
 
 /**
- * Defines a component (in its plugin's `contract.web.ts`): its name and, by type, its props. The token is a component
- * too: `<Settings target={target} />` renders the implementation `Components` has for it, nothing while none does;
- * `useComponent(Settings)` gives that implementation itself.
+ * `/v1`'s `plugin(name)` with `component(short)`, a component token named `<plugin>.<short>` (target §18; a token is a
+ * React component, and `/v1` holds no React): what a plugin's `contract.web.ts` declares its components with.
  */
-export function defineComponent<Props extends object>(name: string): ComponentToken<Props> & FunctionComponent<Props> {
+export function plugin<const P extends string>(name: P): WebPlugin<P> {
+	const made = sharedPlugin(name);
+	return {
+		...made,
+		component: <Props extends object>(short: string) => defineComponent<Props>(made.id(short)),
+		sidePart: <V>(short: string): SidePartToken<V> => ({ part: made.id(short) }),
+	};
+}
+
+/** What `/v1/web`'s `plugin(name)` answers: `/v1`'s `Plugin`, `component` and `sidePart`. */
+export type WebPlugin<P extends string> = Plugin<P> & {
+	/** A component token named `<plugin>.<short>` (see `defineComponent`). */
+	component<Props extends object>(short: string): ComponentToken<Props> & FunctionComponent<Props>;
+	/** A side entry's token named `<plugin>.<short>`, its piece holding a `V` (target §18, `SessionParts`). */
+	sidePart<V>(short: string): SidePartToken<V>;
+};
+
+/**
+ * Defines a component named `name`: its name and, by type, its props. The token is a component too: `<Settings
+ * target={target} />` renders the implementation `Components` has for it, nothing while none does;
+ * `useComponent(Settings)` gives that implementation itself. Plugins declare theirs through `plugin(...).component`.
+ */
+function defineComponent<Props extends object>(name: string): ComponentToken<Props> & FunctionComponent<Props> {
 	const Placed = (props: Props): ReactNode => {
 		const Component = useComponent(token);
 		return Component === undefined ? null : createElement(Component, props);
@@ -355,21 +542,36 @@ export function defineComponent<Props extends object>(name: string): ComponentTo
 	return token;
 }
 
-/** One component and its implementation, as `Components` takes it (`componentOf` makes one with the types checked). */
-export type ComponentEntry = { readonly token: ComponentToken<never>; readonly component: ComponentType<never> };
+/**
+ * One component and its implementation, as `Components` takes it (`componentOf` makes one with the types checked);
+ * `replaces`: it replaces the token's other implementations, whatever their place in plugin order.
+ */
+export type ComponentEntry = {
+	readonly token: ComponentToken<never>;
+	readonly component: ComponentType<never>;
+	readonly replaces?: true;
+};
 
-/** `component` as the component `token`: the props are the token's. */
-export function componentOf<Props>(token: ComponentToken<Props>, component: ComponentType<Props>): ComponentEntry {
+/**
+ * `component` as the component `token`: the props are the token's. With `{ replaces: true }` it is used in place of the
+ * token's other implementations, whatever their place in plugin order (a second plugin replacing it is reported).
+ */
+export function componentOf<Props>(
+	token: ComponentToken<Props>,
+	component: ComponentType<Props>,
+	options: { readonly replaces?: true } = {},
+): ComponentEntry {
 	// A component's props are its token's by construction; the registry keeps them erased.
-	return { token, component } as unknown as ComponentEntry;
+	const entry = options.replaces === true ? { token, component, replaces: true } : { token, component };
+	return entry as unknown as ComponentEntry;
 }
 
 /**
- * The components every plugin offers: a plugin contributes its list; a name taken twice keeps the first by plugin
- * name.
+ * The components every plugin offers: a plugin contributes its list. Per token, the first implementation contributed
+ * with `replaces` by plugin name wins, else the first plain one; a second of either kind is reported.
  */
 export const Components = defineRegistry<readonly ComponentEntry[], ReadonlyMap<string, TableItem<ComponentEntry>>>(
-	"p4.components",
+	"pi.components",
 	{ version: 1 },
 );
 

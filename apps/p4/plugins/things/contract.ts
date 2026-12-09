@@ -10,62 +10,119 @@
 
 import {
 	bool,
+	type CallerKey,
+	GroupId,
+	type ItemKey,
 	type JsonValue,
+	type KindName,
 	lit,
+	type ManagedByKey,
 	map,
 	nul,
 	num,
 	obj,
 	oneOf,
+	type PartyKey,
+	PersonId,
+	PluginName,
+	type PluginPath,
 	type Schema,
+	SessionId,
+	type SourceKey,
 	type Static,
 	str,
+	ThingId,
+	type ThingOrWorkspaceId,
 	union,
 	unknown,
+	type ViewId,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
+import type { InviteId } from "./people.ts";
+import { thingsPlugin } from "./plugin.ts";
 
-/** The `Workspace` contract's name: the kind a workspace's own tick rows are of (a workspace is no thing). */
-export const WORKSPACE_KIND = "things.workspace";
+/** The things plugin's name: the source of what it writes itself (Pi, the owner's person). */
+export const THINGS_PLUGIN: PluginName = thingsPlugin.name;
 
-/**
- * A view's or an app's id's characters, as a pattern (they appear in addresses: `?view=`, `?app=`, a Super Admin tab's
- * `~v.<view>`): the one rule the page's `VIEW_ID` and `DefaultApp.setApp` check.
- */
-export const VIEW_ID_PATTERN = "^[a-z0-9][a-z0-9._-]{0,63}$";
+/** The `Workspace` contract's name: what a workspace's own ticks are the ticks of (a workspace is no thing). */
+export const WORKSPACE_KIND: KindName = thingsPlugin.kindName("workspace");
 
-/** The prefix of the things layer's reserved names: a kind's or tick's own name never holds it. */
-export const RESERVED = "@";
+/** No kind: what names none where a kind name is asked (no interface implemented, a filter of every kind). */
+export const NO_KIND = "" as KindName;
 
-/** Whom a tick can be given: the agents (the agents party, one session's agents), people, or both. */
+/** A person's page (`pi.things.person`): the token other plugins name it by. */
+export const PersonView = thingsPlugin.view("person");
+
+/** A group's page (`pi.things.group`): the token other plugins name it by. */
+export const GroupView = thingsPlugin.view("group");
+
+/** Whom a tick is for: a session's agents, people, or both (a person's rung gives it, an agents' rung, either). */
 export const TickFor = oneOf("agents", "people", "all");
 
 /** Whom a tick can be given (see `TickFor`). */
 export type TickFor = Static<typeof TickFor>;
 
-/** The things plugin's package name: the source of what it writes itself (Pi, the owner's person). */
-export const THINGS_PLUGIN = "@earendil-works/p4-things";
+/**
+ * Chord's name of the plugin that contributed registry row `item`: its folder's path in its root (Chord's registry rows
+ * name it as text), what tells one contributor of a registry from another.
+ */
+export function pluginPathOf(item: { readonly plugin: string }): PluginPath {
+	return item.plugin as PluginPath;
+}
 
 /**
- * What wrote a row a cleanup may take back: a thing (a share, a bot: what it wrote goes with it), a sign-in provider,
+ * The plugin that declared `name` (a kind's, a workspace kind's or an interface's): everything before its last dot,
+ * as `plugin(...)` made it (a short name holds no dot). What stored rows name a plugin by (a source, a manager): the
+ * declared name, never Chord's name of the plugin's folder.
+ */
+export function pluginOfName(name: KindName): PluginName {
+	// A declared name's plugin part, as `plugin(...)` made the name from it.
+	return name.slice(0, name.lastIndexOf(".")) as PluginName;
+}
+
+/**
+ * What wrote a row a cleanup may take back: a thing (a bot: what it wrote goes with it), a sign-in provider,
  * a plugin. Automated sources only: what a person or an agent does by hand is no source's (`manual`).
  */
-const THING_SOURCE = obj({ kind: lit("thing"), thing: str() });
+const THING_SOURCE = obj({ kind: lit("thing"), thing: ThingId });
 const PROVIDER_SOURCE = obj({ kind: lit("provider"), name: str() });
-const PLUGIN_SOURCE = obj({ kind: lit("plugin"), plugin: str() });
+const PLUGIN_SOURCE = obj({ kind: lit("plugin"), plugin: PluginName });
 export const CleanupSource = union([THING_SOURCE, PROVIDER_SOURCE, PLUGIN_SOURCE]);
 
 /** What a cleanup takes back the rows of (see `CleanupSource`). */
 export type CleanupSource = Static<typeof CleanupSource>;
 
 /**
+ * What a workspace opens with ("Opens with", as a `Face` names it): a view of its own, an app (holding below: the
+ * page draws the workspace and those below it with that app), or nothing (`null`: its kind's own).
+ */
+export const OpensWith = union([
+	obj({ kind: lit("view"), view: str<ViewId>({ max: 256 }) }),
+	obj({ kind: lit("app"), app: str<ViewId>({ max: 256 }) }),
+	nul(),
+]);
+
+/** What a workspace opens with (see `OpensWith`). */
+export type OpensWith = Static<typeof OpensWith>;
+
+/** Which row the system writes (target §11): the owner flag's at Pi, a maker's, a session's own agents'. */
+export const SystemRow = oneOf("owner", "maker", "own-agents");
+
+/** Which row the system writes (see `SystemRow`). */
+export type SystemRow = Static<typeof SystemRow>;
+
+/**
  * Who wrote something or made it: an automated source (`CleanupSource`); `manual`, a person's or an agent's act by hand
- * (a put-in, a member added, a group made: it stays when its doer goes, and no cleanup reaches it); and, as who made a
- * thing or a person (`madeBy`, history), a person or a session's agent.
+ * (a role set, a member added, a group made: it stays when its doer goes, and no cleanup reaches it); an invite link (a
+ * redemption's role row: the link's revoke with `removePeople` takes it); the system (`as`: the rows it writes,
+ * `SystemRow`); and, as who made a thing or a person (`madeBy`, history), a person or a session's agent.
  */
 export const Source = union([
-	obj({ kind: lit("person"), person: str() }),
-	obj({ kind: lit("agent"), session: str() }),
+	obj({ kind: lit("person"), person: PersonId }),
+	obj({ kind: lit("agent"), session: SessionId }),
 	obj({ kind: lit("manual") }),
+	obj({ kind: lit("invite"), invite: str<InviteId>() }),
+	obj({ kind: lit("system"), as: SystemRow }),
 	THING_SOURCE,
 	PROVIDER_SOURCE,
 	PLUGIN_SOURCE,
@@ -75,7 +132,7 @@ export const Source = union([
 export type Source = Static<typeof Source>;
 
 /**
- * Whether a membership row of `source` is one `Group.removeMember` takes: every source's but a provider's and a share's
+ * Whether a membership row of `source` is one `Group.removeMember` takes: every source's but a provider's and a thing's
  * (theirs to rewrite). The store's write and the group page's Remove ask the same.
  */
 export function takenByRemoveMember(source: Source): boolean {
@@ -83,36 +140,33 @@ export function takenByRemoveMember(source: Source): boolean {
 }
 
 /**
- * Whom a grant names: everyone here (every person who counts as here; never an agent), the agents (of every session
- * here and below), one person, one group, or one session's agents by name.
+ * Whom a role row names (target §11): a person (an invited guest too), a group, or a session's agents (its main agent
+ * and subagents, one party). Always named.
  */
 export const Party = union([
-	obj({ kind: lit("everyone") }),
-	obj({ kind: lit("agents") }),
-	obj({ kind: lit("person"), person: str() }),
-	obj({ kind: lit("group"), group: str() }),
-	obj({ kind: lit("agent"), session: str() }),
+	obj({ kind: lit("person"), person: PersonId }),
+	obj({ kind: lit("group"), group: GroupId }),
+	obj({ kind: lit("agent"), session: SessionId }),
 ]);
 
-/** Whom a grant names (see `Party`). */
+/** Whom a role row names (see `Party`). */
 export type Party = Static<typeof Party>;
 
-/** What a switch is about: a thing, or a party, from above. */
-export const Item = union([obj({ kind: lit("thing"), thing: str() }), obj({ kind: lit("party"), party: Party })]);
+/** What a switch is about: a thing from above (a party is kept out by a None row, not a switch). */
+export const Item = obj({ kind: lit("thing"), thing: ThingId });
 
 /** What a switch is about (see `Item`). */
 export type Item = Static<typeof Item>;
 
 /**
- * Who changes a group's members (target §10): owners (`people`), one workspace (holders of Manage people there), a
- * thing (a share: its own guest group), a sign-in provider (only through `SignInFlow`), or a plugin.
+ * Who changes a group's members (target §10): owners (`people`), one workspace (holders of Share there), a sign-in
+ * provider (only through `SignInFlow`), or a plugin.
  */
 export const ManagedBy = union([
 	obj({ kind: lit("people") }),
-	obj({ kind: lit("workspace"), workspace: str() }),
-	obj({ kind: lit("thing"), thing: str() }),
+	obj({ kind: lit("workspace"), workspace: WorkspaceId }),
 	obj({ kind: lit("provider"), name: str() }),
-	obj({ kind: lit("plugin"), plugin: str() }),
+	obj({ kind: lit("plugin"), plugin: PluginName }),
 ]);
 
 /** Who changes a group's members (see `ManagedBy`). */
@@ -123,8 +177,8 @@ export type ManagedBy = Static<typeof ManagedBy>;
  * kind's `implement` gets as `caller` (authors, names).
  */
 export const Caller = union([
-	obj({ kind: lit("person"), person: str() }),
-	obj({ kind: lit("agent"), session: str() }),
+	obj({ kind: lit("person"), person: PersonId }),
+	obj({ kind: lit("agent"), session: SessionId }),
 	obj({ kind: lit("server") }),
 ]);
 
@@ -135,26 +189,62 @@ export type Caller = Static<typeof Caller>;
  * The caller key of `caller` (`person:<id>`, `worker:<session>`, `server`): what `callerKey` of `/v1/server` makes of
  * its principal, and what `Gives` and `Things.answerOf` take.
  */
-export function callerKeyOf(caller: Caller): string {
+export function callerKeyOf(caller: Caller): CallerKey {
+	// The one writer of a caller key's text (with the base's `callerKey`, the same texts): the brand is made here.
 	switch (caller.kind) {
 		case "person":
-			return `person:${caller.person}`;
+			return `person:${caller.person}` as CallerKey;
 		case "agent":
-			return `worker:${caller.session}`;
+			return `worker:${caller.session}` as CallerKey;
 		case "server":
-			return "server";
+			return "server" as CallerKey;
 	}
+}
+
+/**
+ * Workspace `workspace`'s id as a session's (a session's id is its workspace's): for a session workspace's line, or
+ * for the agent party a workspace has should it be a session (what a removal or an archive clears).
+ */
+export function sessionOf(workspace: WorkspaceId): SessionId {
+	return workspace as SessionId;
+}
+
+/** Session `session`'s workspace (see `sessionOf`). */
+export function sessionWorkspace(session: SessionId): WorkspaceId {
+	return session as string as WorkspaceId;
+}
+
+/**
+ * `row`, a thing's or a workspace's id, read as a thing's: a workspace's id finds no thing, which is what a read by it
+ * asks (the read decides which it is; the ids share one space).
+ */
+export function asThing(row: ThingOrWorkspaceId): ThingId {
+	return row as ThingId;
+}
+
+/** `row`, a thing's or a workspace's id, read as a workspace's (see `asThing`). */
+export function asWorkspace(row: ThingOrWorkspaceId): WorkspaceId {
+	return row as WorkspaceId;
 }
 
 /** The admission data of every thing's object besides `granted`: who calls, and the thing's name. */
 export const ThingAdmission = obj({ caller: Caller, name: str() });
 
 /** The params of every thing's object: the workspace it is held in, and the thing. */
-export const THING_PARAMS = { workspace: str(), thing: str() };
+export const THING_PARAMS = { workspace: WorkspaceId, thing: ThingId };
 
-/** The party keys of everyone present and of the agents (what `partyKey` writes for them). */
-export const EVERYONE = "everyone";
-export const AGENTS = "agents";
+/**
+ * The caller key of a new session's own agents in a workspace (no session yet: what its make offers them, its models
+ * and machines): Editor of their session, so Participant on what comes down there (rule (c), target §11). Only server
+ * code names it; no principal is it.
+ */
+export const NEW_AGENTS = "agents" as CallerKey;
+
+/** No group: an invite's `group` when it joins none. */
+export const NO_GROUP = "" as GroupId;
+
+/** No person: an invite's `redeemedBy` while no new person waits on it, a list's asker that is no person. */
+export const NO_PERSON = "" as PersonId;
 
 /**
  * What a row asks of its viewers (its `attention`, target §14): nothing, it is working, it waits for someone, it
@@ -180,41 +270,53 @@ export const RowMarks = map(union([bool(), num(), str()]));
 /** The marks a reader has on a row (see `RowMarks`). */
 export type RowMarks = Static<typeof RowMarks>;
 
+/** The beginning of every session's agents' party key (`partyKey`'s `agent/<session>`): what a prefix query reads. */
+export const AGENT_KEY_PREFIX = "agent/";
+
 /** The key of `party`: what the tables store and every map in memory is keyed by. The only writer of such a text. */
-export function partyKey(party: Party): string {
+export function partyKey(party: Party): PartyKey {
+	// The brand is made here, on each case's text.
 	switch (party.kind) {
-		case "everyone":
-		case "agents":
-			return party.kind;
 		case "person":
-			return `person/${party.person}`;
+			return `person/${party.person}` as PartyKey;
 		case "group":
-			return `group/${party.group}`;
+			return `group/${party.group}` as PartyKey;
 		case "agent":
-			return `agent/${party.session}`;
+			return `${AGENT_KEY_PREFIX}${party.session}` as PartyKey;
 	}
 }
 
 /** The party whose key (`partyKey`) is `key`: its inverse, for what the index keeps by key. */
-export function partyOf(key: string): Party {
-	if (key === "everyone" || key === "agents") return { kind: key };
+export function partyOf(key: PartyKey): Party {
 	const at = key.indexOf("/");
+	// The id `partyKey` wrote after the `/`, typed as it was (the key's text holds no type).
 	const id = key.slice(at + 1);
 	switch (key.slice(0, at)) {
 		case "person":
-			return { kind: "person", person: id };
+			return { kind: "person", person: id as PersonId };
 		case "group":
-			return { kind: "group", group: id };
+			return { kind: "group", group: id as GroupId };
 		default:
-			return { kind: "agent", session: id };
+			return { kind: "agent", session: id as SessionId };
 	}
 }
+
+/** The beginning of every invite link's source key (`sourceKey`'s `invite/<invite>`): what a prefix query reads. */
+export const INVITE_KEY_PREFIX = "invite/";
+
+/** The beginning of the system's source keys (`system/<as>`). */
+export const SYSTEM_KEY_PREFIX = "system/";
 
 /**
  * The key of `source`; a thing's, a provider's and a plugin's are the same texts as `managedByKey` makes (a source's
  * cleanup finds the groups it manages by it).
  */
-export function sourceKey(source: Source): string {
+export function sourceKey(source: Source): SourceKey {
+	return sourceText(source) as SourceKey;
+}
+
+/** The text of `source`'s key (see `sourceKey`), which a manager's key shares for a thing, a provider and a plugin. */
+function sourceText(source: Source): string {
 	switch (source.kind) {
 		case "person":
 			return `person/${source.person}`;
@@ -226,6 +328,10 @@ export function sourceKey(source: Source): string {
 			return `provider/${source.name}`;
 		case "plugin":
 			return `plugin/${source.plugin}`;
+		case "invite":
+			return `${INVITE_KEY_PREFIX}${source.invite}`;
+		case "system":
+			return `${SYSTEM_KEY_PREFIX}${source.as}`;
 		case "manual":
 			return "manual";
 	}
@@ -234,41 +340,40 @@ export function sourceKey(source: Source): string {
 /** The beginning of a thing's item key. */
 const THING_ITEM = "thing/";
 
-/** The key of `item`: a thing's `thing/<id>`, a party's its party key (no party key starts with `thing/`). */
-export function itemKey(item: Item): string {
-	return item.kind === "thing" ? `${THING_ITEM}${item.thing}` : partyKey(item.party);
+/** The key of `item`: its thing's `thing/<id>`. */
+export function itemKey(item: Item): ItemKey {
+	return thingItemKey(item.thing);
 }
 
-/** Whether item key `key` (`itemKey`) names a party, not a thing. */
-export function namesParty(key: string): boolean {
-	return !key.startsWith(THING_ITEM);
+/** The item key of thing `thing` (`itemKey` of `{ kind: "thing", thing }`), with no item to build. */
+export function thingItemKey(thing: ThingId): ItemKey {
+	return `${THING_ITEM}${thing}` as ItemKey;
 }
 
 /** The key of `by`: as `sourceKey` for a thing, a provider and a plugin, so a source's cleanup finds its groups. */
-export function managedByKey(by: ManagedBy): string {
+export function managedByKey(by: ManagedBy): ManagedByKey {
 	switch (by.kind) {
 		case "people":
-			return "people";
+			return "people" as ManagedByKey;
 		case "workspace":
-			return `workspace/${by.workspace}`;
+			return `workspace/${by.workspace}` as ManagedByKey;
 		default:
-			return sourceKey(by);
+			return sourceText(by) as ManagedByKey;
 	}
 }
 
 /** The manager whose key (`managedByKey`) is `key`: its inverse, for what a join reads by key (a person's groups). */
-export function managedByOf(key: string): ManagedBy {
+export function managedByOf(key: ManagedByKey): ManagedBy {
 	if (key === "people") return { kind: "people" };
 	const at = key.indexOf("/");
+	// The id `managedByKey` wrote after the `/`, typed as it was (the key's text holds no type).
 	const id = key.slice(at + 1);
 	switch (key.slice(0, at)) {
 		case "workspace":
-			return { kind: "workspace", workspace: id };
-		case "thing":
-			return { kind: "thing", thing: id };
+			return { kind: "workspace", workspace: id as WorkspaceId };
 		case "provider":
 			return { kind: "provider", name: id };
 		default:
-			return { kind: "plugin", plugin: id };
+			return { kind: "plugin", plugin: id as PluginName };
 	}
 }

@@ -9,7 +9,7 @@ import { messages } from "./messages.ts";
 import type { TallyMode } from "./tally-route.ts";
 
 /** A tally: what a reader sees, what a counter does. */
-export function TallyView({ ref, route }: ThingViewProps<typeof TallyKind, TallyMode>) {
+export function TallyScreen({ ref, route }: ThingViewProps<typeof TallyKind, TallyMode>) {
 	const read = withTicks(ref, "read"); // every tick of the kind includes Read
 	const write = withTicks(ref, "write"); // undefined without Count
 	const count = useWatch(read?.count);

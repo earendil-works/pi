@@ -2,13 +2,17 @@
 // serves as `SessionAccess` (`ProbeAgents`), which the route to session workers holds before it admits a caller (the
 // sessions plugin serves `SessionAccess` in a Pi; a test loads the agents probe in its place).
 
-import { arr, bool, local, method, num, obj, queries, remote, Session, str } from "@earendil-works/p4/v1";
+import { arr, bool, CallerKey, method, num, obj, queries, Session, SessionId, str } from "@earendil-works/p4/v1";
+import { probePlugin } from "./plugin.ts";
+
+/** What pi-ai's late loads answer on a host (`late-loads.ts`). */
+const LateLoads = obj({ oauth: str(), bedrock: str() });
 
 /** The probe on a session's worker, for whoever the route let reach that worker. */
-export const Probe = remote("probe.probe", {
+export const Probe = probePlugin.remote("probe", {
 	version: 1,
-	params: { session: str() },
-	hostAddress: ({ session }) => Session({ id: session }),
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
 	state: { pid: num() },
 	methods: {
 		/** Sets the probe's `WorkerBusy` count. */
@@ -34,19 +38,27 @@ export const Probe = remote("probe.probe", {
 		 * completed and its value or error, as text.
 		 */
 		script: method(obj({ code: str() }), obj({ ok: bool(), text: str() })),
+		/** pi-ai's late loads on the worker (`late-loads.ts`): Anthropic's OAuth flow's first question, Bedrock's payload. */
+		lateLoads: method(obj({}), LateLoads),
 	},
 });
 
+/** What Anthropic's OAuth sign-in of `late-loads.ts` answers once it asked its first question: its flow loaded. */
+export const ASKED = "probe: the Anthropic sign-in asked";
+
+/** The error a Bedrock request of `late-loads.ts` ends with once its payload is made: its request code loaded. */
+export const PAYLOAD_MADE = "probe: the Bedrock payload is made";
+
 /** Who the probe lets in on a session's agent thing (server code only): what `SessionAccess` answers, by caller. */
-export const ProbeAgents = local("probe.agents", {
+export const ProbeAgents = probePlugin.local("agents", {
 	version: 1,
 	params: {},
 	members: {
 		/** The ticks a caller (`callerKey`) holds on a session's agent thing: no row, not let in. */
-		answers: queries(obj({ ticks: arr(str()) }), { one: obj({ session: str(), caller: str() }) }),
+		answers: queries(obj({ ticks: arr(str()) }), { one: obj({ session: SessionId, callerKey: CallerKey }) }),
 		/** Lets `caller` in on session `session`'s agent thing with `ticks`. */
-		letIn: method(obj({ session: str(), caller: str(), ticks: arr(str()) })),
+		letIn: method(obj({ session: SessionId, callerKey: CallerKey, ticks: arr(str()) })),
 		/** Takes `caller` out again: `SessionAccess` answers `null`. */
-		shut: method(obj({ session: str(), caller: str() })),
+		shut: method(obj({ session: SessionId, callerKey: CallerKey })),
 	},
 });

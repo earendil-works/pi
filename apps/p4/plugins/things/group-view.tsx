@@ -1,93 +1,104 @@
-// The group page (target §10, §21): the things plugin's view of groups, `things.group`, on a group's address
-// (`/w/<path>/g/<group>`) and in a host's tab. Its header is the group's row as Who is here shows it from the workspace
-// (`Locate`'s `people` row, the hold the page host reads too): its name, where it comes from, "Hidden here" for a
-// Manage people holder, and who manages it. Its members come from `Group` (held with `useThingHold` naming them, so its
-// first answer carries them; it tells a denial from loading) for whoever its admission lets see them (its managers, an
-// owner, a member present where it is put in), whole, one row per person (their rows joined by id), each name opening
-// the person's page through the view host; for its manager (the tick `change`) Remove on a person with a row
-// `removeMember` takes and Add member, a sheet with the people picker's persons that takes one pick at a time. A reader
-// the group's row shows to but its admission refuses (a hidden group, for a Manage people holder) reads that they can't
-// see its members. On a phone a member's Remove sits under their name, a long name wraps, and both are 48 px touch
-// targets.
+// The group page (target §10, §21; groups mock 5): the things plugin's view of groups, `pi.things.group`, on a group's
+// address (`/w/<path>/g/<group>`) and in a host's tab, on the Settings frame's rows. The head: the group's icon, its
+// name, who manages it ("Group · managed by Family"); read from the group's hold (`Group`, held with `useThingHold`
+// naming its members, so its first answer carries them), so a group with no role anywhere yet opens for its manager
+// too. Members: one row per person (their rows joined by id), how they came in under the name; a row opens its sheet
+// (Open their page, Remove from <group> for the manager where a row of theirs `removeMember` takes); + Add member for
+// its manager (the people picker's persons, one pick at a time). Used in: its role at the workspace it is seen from, a
+// pick for a Share holder there (a group made without one gets it here), read only otherwise. A reader the group's
+// admission refuses (present where it is put in, neither a member nor its manager nor an owner) reads that they can't
+// see its members.
 
-import { Button, Chip, Heading, PageHeader, Table } from "@earendil-works/elanor-react";
-import { type Context, type Reference, withTicks } from "@earendil-works/p4/v1";
+import { Heading } from "@earendil-works/elanor-react";
+import type { Context, GroupId, PersonId, Reference, Rung, WorkspaceId } from "@earendil-works/p4/v1";
+import { withTicks } from "@earendil-works/p4/v1";
 import {
-	FromLabel,
+	ActionRow,
+	AddIcon,
+	ChevronRightIcon,
+	GroupIcon,
 	type GroupViewProps,
+	PersonIcon,
+	PersonRemoveIcon,
+	PickRow,
+	RowHeading,
+	RowList,
+	RowNote,
+	RowSheet,
 	SheetFrame,
 	useAction,
 	useLocate,
 	useMessages,
-	useNarrowViewport,
+	useNames,
 	useViewHost,
 	useWatch,
+	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import { ActionError } from "./action-error.tsx";
 import { type ManagedBy, takenByRemoveMember } from "./contract.ts";
 import { useDialog } from "./dialog.ts";
+import { ErrorLine } from "./error-line.tsx";
 import { Group, type GroupMember } from "./group.ts";
-import { page } from "./page-messages.ts";
-import styles from "./page-parts.module.css";
+import { page, RUNG_WORD } from "./page-messages.ts";
 import { PartyPicker } from "./party-picker.tsx";
-import { type Joined, joinedById, type PeopleTexts, useManagingWorkspace, usePeopleTexts } from "./people-lines.ts";
-import pages from "./people-pages.module.css";
+import { type Joined, joinedBy, type PeopleTexts, useManagingWorkspace, usePeopleTexts } from "./people-lines.ts";
+import { PersonRow } from "./person-row.tsx";
+import { RUNGS } from "./rungs.ts";
 import { useThingHold } from "./thing-page.ts";
+import styles from "./thing-settings.module.css";
+import titles from "./thing-title.module.css";
 
 /** The group's hold names its members: the first answer carries them. */
 const MEMBERS = { follow: ["members"] } as const;
 
 /** Group `group` as seen from `workspace`. */
-export function GroupView({ workspace, group }: GroupViewProps) {
+export function GroupScreen({ workspace, group }: GroupViewProps) {
 	const { t } = useMessages(page);
 	const texts = usePeopleTexts();
-	const located = useLocate({ workspace, group });
 	const held = useThingHold(Group, { group }, MEMBERS);
-	if (located.kind !== "ready" || located.placement !== "people") return null;
-	const { row } = located;
 	const ref = held.kind === "ready" ? held.ref : undefined;
+	const info = useWatch(ref?.info);
 	return (
-		<div className={pages.page} data-things-group={group}>
-			<PageHeader.Root>
-				<Heading level={1} size={3}>
-					<span className={pages.title}>
-						{row.name}
-						{row.hidden ? (
-							<Chip.Root data-things-group-mark="hidden" density="compact" variant="soft">
-								<Chip.Label>{t("hiddenHere")}</Chip.Label>
-							</Chip.Root>
-						) : null}
+		<div className={styles.face} data-things-group={group}>
+			{info === undefined ? null : (
+				<div className={styles.head}>
+					<span className={styles.kindIcon}>
+						<GroupIcon />
 					</span>
-				</Heading>
-				<PageHeader.Description>
-					{row.from === null ? null : <FromLabel from={row.from} />}
-					{ref === undefined ? null : <Manager group={ref} texts={texts} />}
-				</PageHeader.Description>
-			</PageHeader.Root>
+					<div className={styles.headText}>
+						<Heading className={titles.title} data-things-name="" level={2}>
+							{info.name}
+						</Heading>
+						<ManagerLine managedBy={info.managedBy} texts={texts} />
+					</div>
+				</div>
+			)}
 			{held.kind === "denied" ? (
-				<p className={styles.faded} data-things-members-hidden="">
-					{t("membersHidden")}
-				</p>
+				<RowNote data={{ "data-things-members-hidden": "" }}>{t("membersHidden")}</RowNote>
 			) : ref === undefined ? null : (
-				<Members group={ref} texts={texts} workspace={workspace} />
+				<>
+					<Members group={ref} texts={texts} workspace={workspace} />
+					<UsedIn group={group} workspace={workspace} />
+				</>
 			)}
 		</div>
 	);
 }
 
-/** Who manages the held group, in words. */
-function Manager({ group, texts }: { readonly group: Reference<typeof Group>; readonly texts: PeopleTexts }) {
-	const info = useWatch(group.info);
-	return info === undefined ? null : <ManagerText managedBy={info.managedBy} texts={texts} />;
+/** "Group · managed by <place>" (a component of its own: its hook holds the managing workspace). */
+function ManagerLine({ managedBy, texts }: { readonly managedBy: ManagedBy; readonly texts: PeopleTexts }) {
+	const { t } = useMessages(page);
+	const named = useManagingWorkspace(managedBy);
+	return (
+		<span className={styles.line} data-things-group-manager="">
+			{managedBy.kind === "workspace" && named !== undefined
+				? t("groupManagedBy", named)
+				: texts.manager(managedBy, named)}
+		</span>
+	);
 }
 
-/** Who manages a group (a component of its own: its hook holds the managing workspace). */
-function ManagerText({ managedBy, texts }: { readonly managedBy: ManagedBy; readonly texts: PeopleTexts }) {
-	return <span data-things-group-manager="">{texts.manager(managedBy, useManagingWorkspace(managedBy))}</span>;
-}
-
-/** The held group's members, with Remove and Add member for its manager. */
+/** The held group's members as rows, each opening its sheet; + Add member for its manager. */
 function Members({
 	group,
 	texts,
@@ -95,55 +106,58 @@ function Members({
 }: {
 	readonly group: Reference<typeof Group>;
 	readonly texts: PeopleTexts;
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 }) {
 	const { t } = useMessages(page);
-	const narrow = useNarrowViewport();
 	const info = useWatch(group.info);
 	const members = useWatch(group.members);
 	const change = withTicks(group, "change");
-	const action = useAction();
 	const [adding, setAdding] = useState(false);
+	// The member whose sheet is open, by person.
+	const [open, setOpen] = useState<PersonId | undefined>(undefined);
 	if (members === undefined || info === undefined) return null;
-	// The picker where the manager passes its admission: a workspace-managed group's own workspace (Manage people
-	// there makes its manager), else this one (a people-managed group's manager is an owner).
+	const joined = joinedBy(members.rows, (row) => row.person);
+	const shown = joined.find((each) => each.row.person === open);
+	// The picker where the manager passes its admission: a workspace-managed group's own workspace (Share there makes
+	// its manager), else this one (a people-managed group's manager is an owner).
 	const pickerAt = info.managedBy.kind === "workspace" ? info.managedBy.workspace : workspace;
 	return (
-		<section className={styles.part} data-things-members="">
-			<div className={styles.head}>
-				<Heading level={2} size={5}>
-					{t("members")}
-				</Heading>
+		<>
+			<RowHeading>{t("members")}</RowHeading>
+			<RowList data={{ "data-things-members": "" }}>
+				{joined.map((each) => (
+					<PersonRow
+						data={{ "data-things-member": each.row.person }}
+						key={each.row.person}
+						name={each.row.name}
+						onChoose={() => setOpen(each.row.person)}
+						person={each.row.person}
+						value={texts.sources(each.sources)}
+					/>
+				))}
 				{change === undefined ? null : (
-					<Button data-things-add-member="" hierarchy="secondary" onClick={() => setAdding(true)}>
-						{t("addMember")}
-					</Button>
+					<ActionRow
+						data={{ "data-things-add-member": "" }}
+						Icon={AddIcon}
+						label={t("addMember")}
+						onChoose={() => setAdding(true)}
+					/>
 				)}
-			</div>
-			<ActionError text={action.error} />
-			{members.rows.length === 0 ? (
-				<p className={styles.faded}>{t("noMembers")}</p>
-			) : (
-				<Table.Container>
-					<Table.Root>
-						<Table.Body>
-							{joinedById(members.rows).map((joined) => (
-								<MemberRow
-									joined={joined}
-									key={joined.row.id}
-									narrow={narrow}
-									onRemove={
-										change === undefined || !joined.sources.some(takenByRemoveMember)
-											? undefined
-											: () => action.run((ctx) => change.removeMember({ person: joined.row.id }, ctx))
-									}
-									sources={texts.sources(joined.sources)}
-									workspace={workspace}
-								/>
-							))}
-						</Table.Body>
-					</Table.Root>
-				</Table.Container>
+			</RowList>
+			{joined.length === 0 ? <RowNote>{t("noMembers")}</RowNote> : null}
+			{shown === undefined ? null : (
+				<MemberSheet
+					group={info.name}
+					joined={shown}
+					onClose={() => setOpen(undefined)}
+					onRemove={
+						change === undefined || !shown.sources.some(takenByRemoveMember)
+							? undefined
+							: (ctx) => change.removeMember({ person: shown.row.person }, ctx)
+					}
+					sources={texts.sources(shown.sources)}
+					workspace={workspace}
+				/>
 			)}
 			{change !== undefined && adding ? (
 				<AddMember
@@ -152,63 +166,124 @@ function Members({
 					workspace={pickerAt}
 				/>
 			) : null}
-		</section>
+		</>
+	);
+}
+
+/** A member's sheet: Open their page, Remove from <group> (where the manager may), its line saying what it does. */
+function MemberSheet({
+	joined,
+	group,
+	sources,
+	workspace,
+	onRemove,
+	onClose,
+}: {
+	readonly joined: Joined<GroupMember>;
+	readonly group: string;
+	readonly sources: string;
+	readonly workspace: WorkspaceId;
+	readonly onRemove: ((ctx: Context) => Promise<unknown>) | undefined;
+	readonly onClose: () => void;
+}) {
+	const { t } = useMessages(page);
+	const host = useViewHost();
+	const action = useAction();
+	const person = joined.row.person;
+	return (
+		<RowSheet
+			data={{ "data-things-member-sheet": person }}
+			Icon={PersonIcon}
+			line={sources}
+			note={onRemove === undefined ? undefined : t("removeMemberNote", joined.row.name, group)}
+			onClose={onClose}
+			title={joined.row.name}
+		>
+			{({ close }) => (
+				<>
+					<RowList>
+						<ActionRow
+							data={{ "data-things-member-open": person }}
+							Icon={ChevronRightIcon}
+							label={t("openPage", joined.row.name)}
+							onChoose={() => host.openTarget({ kind: "person", workspace, person })}
+							plain
+						/>
+						{onRemove === undefined ? null : (
+							<ActionRow
+								danger
+								data={{ "data-things-member-remove": person }}
+								Icon={PersonRemoveIcon}
+								label={t("removeFromGroup", group)}
+								onChoose={() =>
+									action.run(async (ctx) => {
+										await onRemove(ctx);
+										close();
+									})
+								}
+							/>
+						)}
+					</RowList>
+					<ErrorLine text={action.error} />
+				</>
+			)}
+		</RowSheet>
 	);
 }
 
 /**
- * One member: their name (opening their page here), how they came in (`sources`, in words), and Remove where it may be:
- * at the row's end on a wide viewport, under the name on a phone.
+ * Used in: the group's role at `workspace` ("Role in Family"), as Share shows it there (`Locate`'s people row; none
+ * yet: "No role"); a Share holder there picks it (a rung, or none to take it away), others read it.
  */
-function MemberRow({
-	joined,
-	sources,
-	narrow,
-	workspace,
-	onRemove,
-}: {
-	readonly joined: Joined<GroupMember>;
-	readonly sources: string;
-	readonly narrow: boolean;
-	readonly workspace: string;
-	readonly onRemove: (() => void) | undefined;
-}) {
+function UsedIn({ group, workspace }: { readonly group: GroupId; readonly workspace: WorkspaceId }) {
 	const { t } = useMessages(page);
-	const host = useViewHost();
-	const person = joined.row.id;
-	const remove =
-		onRemove === undefined ? null : (
-			<Button
-				className={narrow ? pages.touch : undefined}
-				data-things-member-remove={person}
-				density="compact"
-				hierarchy="tertiary"
-				onClick={onRemove}
-			>
-				{t("removeMember")}
-			</Button>
-		);
+	const located = useLocate({ workspace, group });
+	const held = useWorkspace(workspace);
+	const ref = held.kind === "ready" ? held.ref : undefined;
+	const info = useWatch(ref?.info);
+	const names = useNames();
+	const place = info === undefined ? "" : names.place(info.kind, info.name);
+	const share = withTicks(ref, "share");
+	const action = useAction();
+	const row = located.kind === "ready" && located.placement === "people" ? located.row : undefined;
+	const role: Rung | typeof NONE = row === undefined ? NONE : row.role;
+	const options = [
+		...RUNGS.map((rung) => ({ value: rung as string, label: t(RUNG_WORD[rung]) })),
+		{ value: NONE, label: t("noRole") },
+	];
 	return (
-		<Table.Row data-things-member={person}>
-			<Table.Cell>
-				<Table.CellPrimary>
-					<Button
-						className={narrow ? `${pages.name} ${pages.touch}` : pages.name}
-						data-things-member-open={person}
-						density="compact"
-						hierarchy="tertiary"
-						onClick={() => host.openTarget({ kind: "person", workspace, person })}
-					>
-						{joined.row.name}
-					</Button>
-				</Table.CellPrimary>
-				<Table.CellSecondary>{sources}</Table.CellSecondary>
-				{narrow ? remove : null}
-			</Table.Cell>
-			{narrow || remove === null ? null : <Table.Cell className={pages.action}>{remove}</Table.Cell>}
-		</Table.Row>
+		<>
+			<RowHeading>{t("usedIn")}</RowHeading>
+			<RowList data={{ "data-things-group-used-in": workspace }}>
+				<PickRow
+					data={{ "data-things-group-role": role }}
+					label={t("roleInPlace", place)}
+					onPick={
+						share === undefined
+							? undefined
+							: (value) =>
+									action.run((ctx) =>
+										share.setRole(
+											{
+												party: { kind: "group", group },
+												role: value === NONE ? "none" : (value as Rung),
+												extras: [],
+											},
+											ctx,
+										),
+									)
+					}
+					options={options}
+					value={role}
+				/>
+			</RowList>
+			<ErrorLine text={action.error} />
+		</>
 	);
 }
+
+/** No role here: the pick that takes it away. */
+const NONE = "none";
 
 /**
  * The Add member sheet: the persons the people picker offers in `workspace`; a pick is added and the sheet closes (it
@@ -220,8 +295,8 @@ function AddMember({
 	onAdd,
 	onClose,
 }: {
-	readonly workspace: string;
-	readonly onAdd: (person: string, ctx: Context) => Promise<unknown>;
+	readonly workspace: WorkspaceId;
+	readonly onAdd: (person: PersonId, ctx: Context) => Promise<unknown>;
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(page);
@@ -230,7 +305,7 @@ function AddMember({
 	if (!open) return null;
 	return (
 		<SheetFrame onClose={sheet.close} title={t("addMember")}>
-			<div className={styles.fields} data-things-add-member-sheet="">
+			<div data-things-add-member-sheet="">
 				<PartyPicker
 					disabled={action.pending}
 					label={t("search")}
@@ -246,7 +321,7 @@ function AddMember({
 					purpose="people"
 					workspace={workspace}
 				/>
-				<ActionError text={action.error} />
+				<ErrorLine text={action.error} />
 			</div>
 		</SheetFrame>
 	);

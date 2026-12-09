@@ -5,6 +5,7 @@ import {
 	arr,
 	evolve,
 	hostKind,
+	type IntegerSchema,
 	int,
 	local,
 	method,
@@ -95,10 +96,10 @@ forEachCodec(() => {
 			});
 		});
 
-		it("gone: the reference ends, its pending calls reject with the error", async () => {
+		it("gone: the reference ends keeping its last values (read or not), its pending calls reject with the error", async () => {
 			const { client, peer } = await rawProvider();
 			const got = client.get(Notes, { session: "S1" }, context);
-			const hold = await bindNext(peer);
+			const hold = await bindNext(peer, [{ text: "a" }]);
 			const notes = await got;
 			const watch = await notes.notes.watch(context);
 			const call = notes.wait(context);
@@ -110,7 +111,9 @@ forEachCodec(() => {
 			});
 			expect(await rejection(call)).toEqual({ code: "released", reason: "ended", message: "app.notes(S1): ended" });
 			expect(await watch.closed).toEqual({ kind: "ended" });
-			expect(() => notes.count.value).toThrow("app.notes(S1): ended");
+			// Watched and unread alike: what the replicas had when the hold went.
+			expect([notes.notes.value, notes.count.value]).toEqual([[{ text: "a" }], 1]);
+			expect(notes.state.value).toMatchObject({ kind: "ended", error: { message: "app.notes(S1): ended" } });
 		});
 
 		it("two references from one host with one key share one hold; another key is another hold", async () => {
@@ -209,7 +212,7 @@ forEachCodec(() => {
 					version: 1,
 					params: {},
 					hostAddress: () => Server(),
-					state: Object.fromEntries(names.map((name) => [name, int()])) as Record<string, ReturnType<typeof int>>,
+					state: Object.fromEntries(names.map((name) => [name, int()])) as Record<string, IntegerSchema>,
 				});
 				const { client, peer } = await rawProvider();
 				try {
@@ -589,6 +592,61 @@ forEachCodec(() => {
 			expect(errors.client).toEqual([]);
 			await expectCollected(...refs);
 			expect([server, client]).toBeDefined();
+		});
+	});
+
+	describe("the last state of a reference that went away (ERNDL-1536)", () => {
+		// Astra, round 1: the reference's sources read again after the hold's end had ended the replica.
+		it("a live derive over a remote dependency keeps its input at that dependency's last release", async () => {
+			const { server, client } = await linked((h) => void serveNotes(h));
+			const Reader = local("test.reader", { version: 1, params: {}, members: { plus: int() } });
+			let dependency!: Reference<typeof Notes>;
+			const facet = defineFacet<TestPrincipal>((h) =>
+				h.serve(Reader, (_, self) => {
+					dependency = self.get(Notes, { session: "S1" });
+					return { plus: self.derive([dependency.count], ([n]) => n + 1) };
+				}),
+			);
+			await client.reload([{ name: "@test/reader", facet }], context);
+			const reader = await client.get(Reader, {}, context);
+			expect(reader.plus.value).toBe(1);
+			dependency.release();
+			expect([dependency.count.value, reader.state.value.kind, reader.plus.value]).toEqual([0, "live", 1]);
+			await client.close(context);
+			await server.close(context);
+		});
+
+		it("released, a member failed at the end keeps its own error, the others their values", async () => {
+			const { client, peer } = await rawProvider();
+			const got = client.get(Notes, { session: "S1" }, context);
+			const hold = await bindNext(peer, [{ text: "a" }]);
+			const notes = await got;
+			const failed = [{ member: EDITOR.state.count!, error: wireError(new PluginError("derive", "count threw")) }];
+			peer.send({ kind: "state", holds: [{ hold, members: [], failed, retired: [], fresh: [] }] });
+			await delivered();
+			notes.release();
+			expect(notes.notes.value).toEqual([{ text: "a" }]);
+			expect(() => notes.count.value).toThrow("count threw");
+		});
+
+		it("denied, then released: the last state stays, a retained one keeps no remote object or source (GC)", async () => {
+			const { client, peer } = await rawProvider();
+			const { notes, refs } = await (async () => {
+				const made = remoteObjects.length;
+				const got = client.get(Notes, { session: "S1" }, context);
+				const hold = await bindNext(peer, [{ text: "a" }]);
+				const notes = await got;
+				const source = new WeakRef(resolveWatchable(notes.notes)!);
+				const error = { kind: "chord", error: { code: "forbidden", message: "no access" } } as const;
+				peer.send({ kind: "failed", hold, cause: { kind: "denied", error } });
+				await delivered();
+				expect([notes.count.value, grantOf(notes)]).toEqual([1, NOTES_GRANTED]);
+				notes.release();
+				return { notes, refs: [source, ...remoteObjects.slice(made)] };
+			})();
+			await expectCollected(...refs);
+			expect([notes.notes.value, notes.count.value, grantOf(notes)]).toEqual([[{ text: "a" }], 1, NOTES_GRANTED]);
+			await client.close(context);
 		});
 	});
 
@@ -1959,7 +2017,6 @@ describe('references sharing one wire hold (decision "References share one wire 
 				const states = await Promise.all(refs.map(async (ref) => statesOf(await ref.state.watch(context))));
 				const watches = await Promise.all(refs.map((ref) => ref.score.watch(context)));
 				const heard: string[] = [];
-				// Taken while granted: an ended reference's members throw when read.
 				const paddles = refs.map((ref) => ref.paddle!);
 				for (const [index, member] of paddles.entries()) {
 					await member.on(({ value }) => void heard.push(`${index}:${value.y}`), context);
@@ -1992,6 +2049,11 @@ describe('references sharing one wire hold (decision "References share one wire 
 				// The host's close closes its links first: running calls see the link drop.
 				const called = terminal === "the host's close" ? "unavailable" : code;
 				expect((await Promise.all(calls)).map((error) => (error as ChordError).code)).toEqual([called, called]);
+				// Their last state stays readable: the replica's value, the last grant and its given member (the same one).
+				expect(refs.map((ref) => [ref.score.value, ref.paddle === paddles[refs.indexOf(ref)]])).toEqual([
+					[0, true],
+					[0, true],
+				]);
 				// Their subscriptions ended: a new one is refused, and nothing more reaches the old listeners.
 				expect(await rejection(paddles[0]!.on(() => {}, context))).toMatchObject({ code });
 				if (!peer.closed) paddle(peer, hold, 2);

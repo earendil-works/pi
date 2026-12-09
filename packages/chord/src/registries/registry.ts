@@ -8,7 +8,7 @@ import type { NativeObservation, NativeObserver } from "../state/index.ts";
 import type { NativeWatchable, Watchable } from "../watch.ts";
 
 /**
- * A registry token: its name (as type names, `[a-z0-9@/._~-]`), the version the bundling plugin was built against, the
+ * A registry token: its name (as type names, `[a-z0-9@/._-]`), the version the bundling plugin was built against, the
  * contribution type `C` and the composed value type `V`. Shared: every contributor and reader bundles its own copy.
  */
 export type Registry<C, V> = {

@@ -45,7 +45,7 @@ export default defineFacet((host) => {
 				if (!errors.length) return undefined;
 				const text = [
 					"<artifact-errors>",
-					"New errors of html artifacts open on the person's devices (artifact_html_errors lists them; the text is the page's):",
+					"New errors of html artifacts open on the person's devices (artifact__html_errors lists them; the text is the page's):",
 					...errors.map((error) => `- ${error.id} (${error.title}): ${error.text}`),
 					"</artifact-errors>",
 				].join("\n");

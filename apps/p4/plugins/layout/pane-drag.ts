@@ -1,19 +1,19 @@
 // Drags onto pane layouts (target §21, "The pane grid"): where a point falls (`dropAt`: the innermost layout under it
 // and the place on its own groups, never a group of a layout nested inside it), each layout's drop zone, found by its
-// root element, and a drag from outside any layout (`startPaneDrag`: a Super Admin tree node) that the layout under the
+// root element, and a drag from outside any layout (`startPaneDrag`: a tree node) that the layout under the
 // pointer previews and takes if its host accepts outside drops. Pointer events, so mouse, pen and touch alike;
 // Escape cancels.
 
 import type { PaneDropAt } from "./contract.web.ts";
-import type { PaneEdge } from "./tree.ts";
+import type { PaneEdge, PaneGroupId } from "./tree.ts";
 
-/** What a component outside a layout drags onto one: a target, by its key (a Super Admin tab's). */
+/** What a component outside a layout drags onto one: a target, by its key (a tab's). */
 export type PaneDrop = { readonly kind: "target"; readonly key: string };
 
 /** Where a dragged pane would drop on a layout: into a group's tab bar at an index, or on its body's edge or middle. */
 export type DropTarget =
-	| { readonly kind: "tabs"; readonly group: string; readonly index: number }
-	| { readonly kind: "body"; readonly group: string; readonly edge: PaneEdge | "center" };
+	| { readonly kind: "tabs"; readonly paneGroup: PaneGroupId; readonly index: number }
+	| { readonly kind: "body"; readonly paneGroup: PaneGroupId; readonly edge: PaneEdge | "center" };
 
 /** What a drag shows while it moves: its title, beside the pointer. */
 export type Ghost = { readonly title: string; readonly x: number; readonly y: number };
@@ -85,8 +85,9 @@ function outsideDropAt(
 
 /** The place (`x`, `y`) names on `group`: its own tab bar at an index, else its own body's edge or middle. */
 function targetOn(group: HTMLElement, element: Element, x: number, y: number): DropTarget | undefined {
-	const id = group.dataset.paneGroup;
-	if (id === undefined) return undefined;
+	// The group's element carries its id (`data-pane-group`, the layout's own): read back as one here.
+	const paneGroup = group.dataset.paneGroup as PaneGroupId | undefined;
+	if (paneGroup === undefined) return undefined;
 	const bar = element.closest("[data-pane-tabs]");
 	if (bar !== null && bar.closest("[data-pane-group]") === group) {
 		const tabs = [...bar.querySelectorAll("[data-pane-tab]")];
@@ -94,7 +95,7 @@ function targetOn(group: HTMLElement, element: Element, x: number, y: number): D
 			const box = tab.getBoundingClientRect();
 			return x < box.left + box.width / 2;
 		});
-		return { kind: "tabs", group: id, index: index === -1 ? tabs.length : index };
+		return { kind: "tabs", paneGroup, index: index === -1 ? tabs.length : index };
 	}
 	const body = group.querySelector(":scope > [data-pane-body]")?.getBoundingClientRect();
 	if (body === undefined) return undefined;
@@ -107,7 +108,7 @@ function targetOn(group: HTMLElement, element: Element, x: number, y: number): D
 		["bottom", 1 - down],
 	];
 	const [edge, distance] = [...edges].sort((a, b) => a[1] - b[1])[0]!;
-	return { kind: "body", group: id, edge: distance < EDGE ? edge : "center" };
+	return { kind: "body", paneGroup, edge: distance < EDGE ? edge : "center" };
 }
 
 /** How far (px) a pointer moves before it drags. */
@@ -182,7 +183,7 @@ export function startPaneDrag(
 			const target = over?.target;
 			if (over === undefined || target === undefined) return;
 			const dropped: Dropped = {
-				at: { group: target.group, edge: target.kind === "tabs" ? "center" : target.edge },
+				at: { paneGroup: target.paneGroup, edge: target.kind === "tabs" ? "center" : target.edge },
 				drop,
 			};
 			over.root.dispatchEvent(new CustomEvent<Dropped>(DROP, { detail: dropped }));

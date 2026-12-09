@@ -1,35 +1,44 @@
 // The probe's page: the page's one slot showing a session's conversation (`?session=<id>&conversation=<key>`): the
 // transcript above the composer, its `onShown` reports kept for the test (`window.transcriptShown`), an answer's Quote
 // quoting into the composer; a card for the probe's tool and a renderer for its entry kind. With `controlled`, the
-// composer alone with a send the test answers (`window.answerSend[text](refused)`); with `senders`, the sender line
+// composer alone with a send the test answers (`window.answerSend[text](refused)`), and with `lateCheck` a `check`
+// that never answers (`window.stuckChecks` counts its asks) until the test calls `window.giveCheck()`, which gives one
+// that does (a mention of the subject id `secret` unavailable), and with `noSession` writing where no session is (a
+// new-session screen's composer);
+// with `senders`, the sender line
 // (`SenderLine`) of each kind of sender in a message bubble.
 
 import { Message } from "@earendil-works/elanor-react";
-import { defineFacet, defineMessages, Translations } from "@earendil-works/p4/v1";
+import { type ConversationKey, defineFacet, type EpochMs, type SessionId, Translations } from "@earendil-works/p4/v1";
 import {
 	Composer,
-	type ComposerHandle,
 	entryRenderer,
 	PageRoot,
 	SenderLine,
 	SessionComposer,
+	type SessionComposerHandle,
 	Transcript,
 	toolCard,
 } from "@earendil-works/p4/v1/web";
 import { useRef, useState } from "react";
 import { ProbeNote } from "./contract.ts";
+import { transcriptProbePlugin } from "./plugin.ts";
 
 declare global {
 	interface Window {
 		/** Every time the transcript reported as shown, in order. */
-		transcriptShown: number[];
+		transcriptShown: EpochMs[];
 		/** With `controlled`: each send's answer, by its text (refused with an error, or taken). */
 		answerSend: Record<string, (refused: boolean) => void>;
+		/** With `controlled` and `lateCheck`: gives the composer a `check` that answers. */
+		giveCheck: () => void;
+		/** With `controlled` and `lateCheck`: how often the `check` that never answers was asked. */
+		stuckChecks: number;
 	}
 }
 
 /** The probe card's words. */
-const messages = defineMessages("probe", {
+const messages = transcriptProbePlugin.messages({
 	en: { probed: "Probed", probes: (count: number) => (count === 1 ? "Probed once" : `Probed ${count} times`) },
 });
 
@@ -58,22 +67,20 @@ export default defineFacet((_host, self) => {
  */
 function ProbePage() {
 	const params = new URLSearchParams(location.search);
-	const [session, setSession] = useState(params.get("session") ?? "");
+	// The test's address names a session and a conversation (a test plugin can't use `ids`: it mints them here).
+	const first = (params.get("session") ?? "") as SessionId;
+	const [session, setSession] = useState(first);
 	const [hidden, setHidden] = useState(false);
-	const conversation = params.get("conversation") ?? "1";
-	const other = params.get("other") ?? "";
-	const composer = useRef<ComposerHandle>(null);
+	const conversation = (params.get("conversation") ?? "1") as ConversationKey;
+	const other = (params.get("other") ?? "") as SessionId;
+	const composer = useRef<SessionComposerHandle>(null);
 	window.transcriptShown ??= [];
 	if (params.has("controlled")) return <ControlledComposer session={session} />;
 	if (params.has("senders")) return <Senders />;
 	return (
 		<main data-probe-page="" style={{ display: "flex", flexDirection: "column", height: "100dvh" }}>
 			<div style={{ display: "flex" }}>
-				<button
-					type="button"
-					data-probe-switch=""
-					onClick={() => setSession(session === other ? (params.get("session") ?? "") : other)}
-				>
+				<button type="button" data-probe-switch="" onClick={() => setSession(session === other ? first : other)}>
 					switch
 				</button>
 				<button type="button" data-probe-hide="" onClick={() => setHidden(!hidden)}>
@@ -96,14 +103,30 @@ function ProbePage() {
 }
 
 /** The composer alone, its sends answered by the test (`window.answerSend`). */
-function ControlledComposer({ session }: { readonly session: string }) {
+function ControlledComposer({ session }: { readonly session: SessionId }) {
 	window.answerSend ??= {};
+	const params = new URLSearchParams(location.search);
+	const late = params.has("lateCheck");
+	const [answering, setAnswering] = useState(!late);
+	window.giveCheck = () => setAnswering(true);
 	return (
 		<Composer
-			workspace={session}
+			where={params.has("noSession") ? { workspace: session } : { workspace: session, session }}
 			draft={`controlled/${session}`}
-			send={(text) =>
+			check={
+				answering
+					? async (mentions) =>
+							mentions.map(({ subject }) =>
+								(subject as { id?: string } | null)?.id === "secret" ? "unavailable" : "readable",
+							)
+					: () => {
+							window.stuckChecks = (window.stuckChecks ?? 0) + 1;
+							return new Promise(() => undefined);
+						}
+			}
+			send={(parts) =>
 				new Promise((resolve, reject) => {
+					const text = parts.map((part) => (typeof part === "string" ? part : `@${part.label}`)).join("");
 					window.answerSend[text] = (refused) => (refused ? reject(new Error("refused")) : resolve(null));
 				})
 			}

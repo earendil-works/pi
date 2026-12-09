@@ -41,6 +41,7 @@ import { Attempt } from "../../src/host/attempt.ts";
 import { ChordHost } from "../../src/host/host.ts";
 import {
 	type Admit,
+	type AdmitSelf,
 	allow,
 	createHost,
 	defineFacet,
@@ -418,9 +419,12 @@ describe("a denial's message (slice 15 §2)", () => {
 			key: "revoked",
 			params: ["server"],
 		});
-		const refused = (await rejection(doc.text.watch(context).then(() => doc.text.value))) as ChordError;
-		expect(refused.code).toBe("forbidden");
-		expect((refused.details as { message: unknown }).message).toMatchObject({ key: "revoked" });
+		// A watch opened now starts at the last value and gets the denial once, its message with it.
+		const calls = changesOf(await doc.text.watch(context));
+		await delivered();
+		const [refused] = calls as { readonly kind: string; readonly error?: ChordError }[];
+		expect([refused?.kind, refused?.error?.code]).toEqual(["failed", "forbidden"]);
+		expect((refused?.error?.details as { message: unknown }).message).toMatchObject({ key: "revoked" });
 		gate.resolve();
 		await h.close(context);
 	});
@@ -1230,8 +1234,78 @@ describe("the watch table (2.2)", () => {
 	});
 });
 
-describe("what a denial removes", () => {
-	it("references hold no value, a watch gets one failed call and keeps what it delivered, a derive over a member fails until the next allow", async () => {
+describe("an admission over a reference that ends (ERNDL-1536)", () => {
+	it("fails closed: the ended source's last value allows nothing, the attempt is sealed in that flush", async () => {
+		const gate = Promise.withResolvers<void>();
+		const { h } = await served({ built: [], gate: gate.promise }, { mode: "write" });
+		const doc = await h.get(Doc, { id: "a" }, context);
+		const writing = rejection(doc.write!("x", context));
+		for (const object of objects) {
+			const access = object.deref();
+			if (access?.label === "test.access") access.end();
+		}
+		// Sealed at once (the decision's reference ended): its running call is cut, the object admits afresh.
+		expect(told(await writing)).toMatchObject({ code: "unavailable" });
+		expect(doc.state.value.kind).not.toBe("live");
+		gate.resolve();
+		await h.close(context);
+	});
+});
+
+describe("what a denial keeps (ERNDL-1536)", () => {
+	// Astra, round 1: the outer source took the held member's watch start (failed, its last value) for a failed member.
+	it("a second denial keeps a re-exposed value held through a first: reads keep it, its watch gets one failure", async () => {
+		const Gate = local("test.gate", { version: 1, params: { id: int() }, members: { open: bool(), off: method() } });
+		const Leaf = remote("test.leaf", {
+			version: 1,
+			params: {},
+			hostAddress: () => Server(),
+			admission: obj({}),
+			state: { n: int() },
+		});
+		const View = remote("test.view", {
+			version: 1,
+			params: {},
+			hostAddress: () => Server(),
+			admission: obj({}),
+			state: { n: int() },
+		});
+		const h = createHost<TestPrincipal>({ address: Server(), principal: { kind: "owner" }, onError: () => {} });
+		const gated = (id: number, reason: string) => (_params: unknown, _principal: unknown, self: AdmitSelf) =>
+			self.derive([self.get(Gate, { id }).open], ([open]) => (open ? allow({}) : deny(reason)));
+		const facet = defineFacet<TestPrincipal>((host) => {
+			host.serve(Gate, (_, self) => {
+				const open = self.writable(true);
+				return {
+					open: self.derive([open], ([value]) => value),
+					off: async () => {
+						open.set(false);
+						return null;
+					},
+				};
+			});
+			host.serve(Leaf, () => ({ n: constant(7) }), { admit: gated(1, "leaf gone") });
+			host.serve(View, (_, _principal, _admitted, self) => ({ n: self.get(Leaf, {}).n }), {
+				admit: gated(2, "view gone"),
+			});
+		});
+		await h.load([{ name: "@test/app", facet }], context);
+		const view = await h.get(View, {}, context);
+		const calls = changesOf(await view.n.watch(context));
+		await (await h.get(Gate, { id: 1 }, context)).off(context);
+		await delivered();
+		expect(view.n.value).toBe(7);
+		await (await h.get(Gate, { id: 2 }, context)).off(context);
+		await delivered();
+		expect(view.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } });
+		// Readable before the second denial, readable after it: a held value, not a failed member.
+		expect(view.n.value).toBe(7);
+		// One failure for the episode: the second denial tells its watch nothing more.
+		expect(valuesOf(calls)).toEqual([{ failed: "leaf gone" }]);
+		await h.close(context);
+	});
+
+	it("references keep their last values and grant, a watch gets one failed call, calls reject, a derive over a member keeps computing on it; an allow binds again", async () => {
 		const { h, set } = await served({ built: [] }, { mode: "write" });
 		const doc = await h.get(Doc, { id: "a" }, context);
 		const panel = await h.get(Panel, { id: "a" }, context);
@@ -1240,25 +1314,19 @@ describe("what a denial removes", () => {
 		const shouts = changesOf(await panel.shout.watch(context));
 		await set("none");
 		await delivered();
-		expect(told(await rejection((async () => doc.text.value)()))).toEqual({
-			code: "forbidden",
-			message: "no access",
-		});
-		expect(role(doc)).toBe(undefined);
+		// Sync reads keep the last state: its value, its last grant and the given member, a function that rejects.
+		expect([doc.text.value, [...doc.granted].sort()]).toEqual(["t", ["write", "writer"]]);
+		expect(told(await rejection(doc.write!("x", context)))).toEqual({ code: "forbidden", message: "no access" });
 		expect(valuesOf(frames)).toEqual([{ failed: "no access" }]);
-		// Data already delivered to application code is not retracted.
 		expect(watch.value).toBe("t");
-		// The dependent stays live (R18); its derive over the member fails as a member.
-		expect(panel.state.value.kind).toBe("live");
-		expect(valuesOf(shouts)).toEqual([{ failed: "no access" }]);
-		expect(told(await rejection((async () => panel.shout.value)()))).toEqual({
-			code: "forbidden",
-			message: "no access",
-		});
+		// The dependent stays live (R18); its derive over the member still reads the last value.
+		expect([panel.state.value.kind, panel.shout.value]).toEqual(["live", "T"]);
+		expect(valuesOf(shouts)).toEqual([]);
 		await set("read");
 		await delivered();
+		// The allow binds again: its watch gets the value whole after the failure, its grant is the new one.
 		expect(valuesOf(frames)).toEqual([{ failed: "no access" }, "t"]);
-		expect(valuesOf(shouts)).toEqual([{ failed: "no access" }, "T"]);
+		expect(role(doc)).toBe("reader");
 		await h.close(context);
 	});
 
@@ -1285,7 +1353,7 @@ describe("what a denial removes", () => {
 });
 
 describe("a failed admitted object", () => {
-	it("that failed live follows a denial: failed { denied }, no value, out of presence, its factory not run again", async () => {
+	it("that failed live follows a denial: failed { denied }, its last value kept, out of presence, its factory not run again", async () => {
 		const built: string[] = [];
 		const selves: Self<TestPrincipal>[] = [];
 		const { h, errors, set } = await served({ built, declare: (self) => void selves.push(self) }, { mode: "read" });
@@ -1303,7 +1371,7 @@ describe("a failed admitted object", () => {
 			cause: { kind: "denied", error: { code: "forbidden", message: "no access" } },
 			retryAt: undefined,
 		});
-		expect(() => doc.text.value).toThrow("no access");
+		expect(doc.text.value).toBe("t");
 		expect([role(doc), present.value]).toEqual([undefined, []]);
 		await delivered();
 		expect([built, decisions.length - made]).toEqual([["a:read"], 0]);
@@ -1750,7 +1818,7 @@ describe("over a link", () => {
 		return { ...linkedHosts, set };
 	}
 
-	it("a denied hold is failed { denied }; a denial of a bound one drops its replicas, an allow binds it again", async () => {
+	it("a denied hold is failed { denied }; a denial of a bound one keeps its replicas and grant as last state, an allow binds it again", async () => {
 		const { server, client, set } = await overLink();
 		const doc = client.hold(Doc, { id: "a" }, context);
 		const states = statesOf(await doc.state.watch(context));
@@ -1769,11 +1837,9 @@ describe("over a link", () => {
 		const frames = changesOf(await doc.text.watch(context));
 		await set("none");
 		await delivered();
-		expect(role(doc)).toBe(undefined);
-		expect(told(await rejection((async () => doc.text.value)()))).toEqual({
-			code: "forbidden",
-			message: "no access",
-		});
+		// Its last state: the replica's value and the last grant (`write` there, a call through it rejects).
+		expect([doc.text.value, doc.granted.has("writer")]).toEqual(["t", true]);
+		expect(told(await rejection(doc.write!("x", context)))).toMatchObject({ code: "forbidden" });
 		expect(valuesOf(frames)).toEqual([{ failed: "no access" }]);
 		await set("read");
 		await delivered();
@@ -2155,9 +2221,10 @@ describe("a reload of the admitted type (2.5, test 20)", () => {
 		const present = h.references(Doc);
 		expect(present.value.length).toBe(1);
 		await set("none");
-		// The cut is the denial's flush, not the successor's later admission: no value, no presence, from here on.
+		// The cut is the denial's flush, not the successor's later admission: denied, no presence, from here on (its
+		// last value kept).
 		expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } });
-		expect(() => doc.text.value).toThrow("no access");
+		expect(doc.text.value).toBe("t");
 		expect(present.value).toEqual([]);
 		expect(told(await writing)).toMatchObject({ code: "forbidden", reason: "revoked" });
 		await delivered();
@@ -2185,7 +2252,7 @@ describe("a reload of the admitted type (2.5, test 20)", () => {
 		expect(doc.text.value).toBe("t");
 		await set("none");
 		expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } });
-		expect(() => doc.text.value).toThrow("no access");
+		expect(doc.text.value).toBe("t");
 		expect(told(await writing)).toMatchObject({ code: "forbidden", reason: "revoked" });
 		gate.resolve();
 		await h.close(context);

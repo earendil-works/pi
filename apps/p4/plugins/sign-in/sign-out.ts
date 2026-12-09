@@ -9,11 +9,12 @@
 import { contribute, type FacetHost, forbidden, type P4Principal, SIGN_OUT_PATH } from "@earendil-works/p4/v1";
 import { Http } from "@earendil-works/p4/v1/server";
 import { SignIns } from "./contract.server.ts";
+import { signInPlugin } from "./plugin.ts";
 import { issuedHere } from "./sign-ins.ts";
 
 /** Serves the sign-out route on `host`. */
 export function serveSignOut(host: FacetHost<P4Principal>): void {
-	contribute(host, "sign-in.sign-out", (self) => {
+	contribute(host, signInPlugin.id("sign-out"), (self) => {
 		self.contribute(Http, {
 			routes: {
 				[`POST ${SIGN_OUT_PATH}`]: {
@@ -28,7 +29,10 @@ export function serveSignOut(host: FacetHost<P4Principal>): void {
 							throw forbidden("sign-in: another authenticator's sign-in does not end here");
 						}
 						// `false`: a request just before ended it (both were authenticated first): ended all the same.
-						await (await ctx.get(SignIns, {})).revoke({ person: principal.id, id: principal.signIn }, ctx);
+						await (await ctx.get(SignIns, {})).revoke(
+							{ person: principal.person, signIn: principal.signIn },
+							ctx,
+						);
 						return { kind: "json", value: null, status: 204 };
 					},
 				},

@@ -1,14 +1,24 @@
-// The things plugin's contract for worker facets (target §6): what a session's agent gets from the things it holds. A
-// kind's harness part (`thingHarness`, `thing-harness.ts`) is called with every held thing of its kind (`HeldThing`)
-// and the session (`HarnessSession`), and answers what it gives the agent (`HarnessPart`): its code-mode namespace,
-// tools (`HarnessTool`, made with `defineTool`), prompt sections, Durable hooks, tasks, a one-time effect, how it
-// follows live state, an execution environment, model providers, and when it is complete. Types and `defineTool` only
-// beside the re-exports: the holding (ERNDL-1250) publishes the held things to the harness, which builds the session
-// and calls the parts (ERNDL-1265) and installs their tools (code mode: ERNDL-1252); the session's `makes` and `make`
-// (`AgentMake` over `makeAsAgent`, `held-make.ts`) come with the holding, `request` with step 5.
-// `/v1/worker` re-exports it.
+// The things plugin's contract for worker facets (target §6): what a session's agent gets. Every harness part and every
+// kind's tool builder gets the session's own objects (`SessionObjects`: its `Workspace` and its agent thing, held as
+// the session's worker). Shaping kinds (coding tools, machines, model providers) give a part over the things the agent
+// holds (`thingHarness`, `thing-harness.ts`): called with every held thing of its kind (`HeldThing`), it answers what
+// it gives (`HarnessPart`): tools (`HarnessTool`, made with `defineTool`), prompt sections, Durable hooks, tasks, a
+// one-time effect, how it follows live state, an execution environment, model providers, and when it is complete.
+// Acting kinds (notes, sessions) give tools and the hooks guarding them with `thingTools` / `workspaceTools`
+// (`thing-tools.ts`), never held: their tools open a thing for one call. Types and `defineTool` only beside the
+// re-exports. `/v1/worker` re-exports it.
 
-import type { Context, Contract, JsonValue, ParamsOf, Reference } from "@earendil-works/p4/v1";
+import type {
+	AgentKind,
+	Context,
+	FolderPath,
+	JsonValue,
+	KindName,
+	Reference,
+	ThingId,
+	Workspace,
+	WorkspaceId,
+} from "@earendil-works/p4/v1";
 import type {
 	Agent,
 	ConversationId,
@@ -18,13 +28,21 @@ import type {
 	Provider,
 } from "@earendil-works/p4/v1/worker";
 import type { Harness, Submission, SubmissionId, ToolRegistration } from "@earendil-works/pi-durable";
-import type { MakeFields } from "./held-make.ts";
 import type { ThingInterface } from "./interface.ts";
 import type { InterfaceRef } from "./interface-ref.ts";
-import type { AnyKind, ThingKind } from "./kind.ts";
+import type { AnyKind, IdOf, IdOfEither } from "./kind.ts";
 
-export { makeAsAgent } from "./held-make.ts";
 export {
+	inEffectAt,
+	MAKER_NOTE,
+	makeAsAgents,
+	makeWorkspaceAsAgents,
+	noPlace,
+	WORKSPACE_FROM,
+} from "./agent-make.ts";
+export { getThing, getThingWith } from "./get-thing.ts";
+export {
+	type ExactPart,
 	type InterfaceHarness,
 	InterfaceHarnessParts,
 	interfaceSlot,
@@ -33,19 +51,53 @@ export {
 	ThingHarnessParts,
 	thingHarness,
 } from "./thing-harness.ts";
+export {
+	type KindTool,
+	KindTools,
+	type KindToolsDeclaration,
+	type KindToolsEntry,
+	thingTools,
+	workspaceTools,
+} from "./thing-tools.ts";
 
 /**
- * One thing the agent holds: its id, the workspace it is held in, how far above the session's workspace it is linked
- * (0 in it), its kind and the interface it implements (`""`: none; from the thing's answer, target §7), the agent's
- * reference to it (a reference has no params, so a part names a thing to its tools by `thing`), and the ticks it had
- * granted when the list was published.
+ * Where a thing is in the list its kind's part was given, once that give is installed: the nearest (`"last"`: in
+ * effect), before a nearer one (`"not-last"`), or not given in time (`"not-given"`).
+ */
+export type GivenAnswer = "last" | "not-last" | "not-given";
+
+/**
+ * What every harness part and every tool builder on a session's worker gets: the session's own objects, held as its
+ * worker (its agents) and given only while both are live.
+ */
+export type SessionObjects = {
+	/** The session's workspace, held as its worker: info, makes, makeThing, makeWorkspace, ... */
+	readonly here: Reference<typeof Workspace>;
+	/** The session's agent thing: model, location, settings, conversations (its own agents configure it: Editor). */
+	readonly agent: Reference<typeof AgentKind.contract>;
+	/**
+	 * Resolves once the harness has given `Kind`'s part a list holding `thing` and that give's extension is the one
+	 * installed for the kind (the agent's next request has it), saying where `thing` is in that list: `"last"` (the
+	 * nearest: in effect) or `"not-last"` (a nearer one comes after it); `"not-given"` when the harness's bound
+	 * (`READY_MS`) passes, the holding is withdrawn, the harness closes, or `context` ends first (also before the call).
+	 * A give whose extension Durable refused (it waits out of the registry), or whose part threw, is no give. A reload of
+	 * the kind's plugin meanwhile changes nothing for the waiter: it takes the successor part's give the same way.
+	 */
+	given(Kind: AnyKind, thing: ThingId, context: Context): Promise<GivenAnswer>;
+};
+
+/**
+ * One thing the agent holds: its id, the workspace it is held in, how far above the session's workspace it lives (0 in
+ * it), its kind and the interface it implements (`""`: none; from the thing's answer, target §7), the agent's reference
+ * to it (a reference has no params, so a part names a thing to its tools by `thing`), and the ticks it had granted when
+ * the list was published.
  */
 export type HeldThing<K extends AnyKind = AnyKind> = {
-	readonly thing: string;
-	readonly workspace: string;
+	readonly thing: IdOfEither<K>;
+	readonly workspace: WorkspaceId;
 	readonly depth: number;
-	readonly kind: string;
-	readonly implements: string;
+	readonly kind: KindName;
+	readonly implements: KindName;
 	readonly ref: Reference<K["contract"]>;
 	/**
 	 * The grant as the published list has it: what decides which tools to offer reads this, never `ref.granted` (the
@@ -58,64 +110,65 @@ export type HeldThing<K extends AnyKind = AnyKind> = {
  * One thing the agent holds as interface `I` (an interface-wide part's, `thingHarness(self, I, part)`): as `HeldThing`,
  * its reference typed by the interface.
  */
-export type InterfaceHeld<I extends ThingInterface = ThingInterface> = Omit<HeldThing, "ref"> & {
+export type InterfaceHeld<I extends ThingInterface = ThingInterface> = Omit<HeldThing, "thing" | "ref"> & {
+	readonly thing: IdOf<I>;
 	readonly ref: InterfaceRef<I>;
 };
 
-/** What an agent's make answers (`makeAsAgent`, `AgentMake`): the new thing's id and its held thing. */
-export type AgentMade<K extends AnyKind> = { readonly thing: string; readonly held: HeldThing<K> };
-
-/**
- * An agent's make, its input typed by the kind: the type of `HarnessSession.make`, which the holding (ERNDL-1250) adds
- * over `makeAsAgent`.
- */
-export type AgentMake = <C extends Contract, I, F>(
-	Kind: ThingKind<C, I, F>,
-	args: MakeFields<NoInfer<I>>,
-	context: Context,
-) => Promise<AgentMade<ThingKind<C, I, F>>>;
-
 /** Where a conversation works: a machine (its thing's id) and a folder on it. */
-export type HarnessLocation = { readonly machine: string; readonly folder: string };
+export type HarnessLocation = { readonly machine: ThingId; readonly folder: FolderPath };
 
 /**
- * What a kind's part has of the session, built once per session outside any tool call (a tool's `ToolExecutionApi` is
- * the per-call side): the session's id and the workspace its agent holds its things in (today the same id; a part
- * never relies on it); the held things of another kind as of the last published list; a session-scoped object held
- * as the session's worker for as long as `context` lasts (a give's `ready` context ends with the give, an `effect`
- * context with the part function; a plain reference each time, Chord sharing one wire hold among a host's references
- * to one object; a tool needing an object for one call uses `chord()`'s call scope instead); where a conversation
- * works.
- */
-export type HarnessSession = {
-	readonly session: string;
-	readonly workspace: string;
-	things<K extends AnyKind>(Kind: K): readonly HeldThing<K>[];
-	hold<C extends Contract>(Type: C, params: ParamsOf<C>, context: Context): Reference<C>;
-	location(conversation: ConversationId, context: Context): Promise<HarnessLocation | undefined>;
-};
-
-/**
- * A tool as a part or an always-installed extension gives it: Durable's, behind code mode by default; `direct: true`
- * also offers it to the model, `scope: "main"` keeps it to the session's top-level conversations (also for nested
- * calls). The harness owns Durable's `deferred` and `callers` (`direct` decides them), so a tool gives neither. A tool
- * behind code mode declares what scripts get back (`structuredOutputSchema`; `str()` for a tool whose answer is text,
+ * A tool behind code mode (Durable's, its `deferred` and `callers` the harness's: never offered to the model, callable
+ * from scripts). It declares what scripts get back (`structuredOutputSchema`; `str()` for a tool whose answer is text,
  * returned as `structuredOutput` on success only: an error result leaves it out, so the script's call rejects with the
- * result's text), so a script always gets a value, never JSON text to parse; a direct tool may leave it out.
+ * result's text), so a script always gets a value, never JSON text to parse. `scope: "main"` keeps it to the session's
+ * top-level conversations (also for nested calls).
  */
-export type HarnessTool<
+export type CodeModeTool<
 	P extends object = object,
 	D extends JsonValue = JsonValue,
 	C extends JsonValue = JsonValue,
 > = Omit<ToolRegistration<P, D, C>, "deferred" | "callers"> & {
 	readonly scope?: "main";
-} & ({ readonly direct: true } | { readonly direct?: undefined; readonly structuredOutputSchema: object });
+	readonly direct?: undefined;
+	readonly structuredOutputSchema: object;
+};
 
-/** A tool a part gives (Durable's `defineTool`, typed with `direct?` and `scope?`): it infers `args` from `parameters`. */
+/** A tool also offered to the model (Durable's coding tools, a subagent tool); scripts may call it too. */
+export type DirectTool<
+	P extends object = object,
+	D extends JsonValue = JsonValue,
+	C extends JsonValue = JsonValue,
+> = Omit<ToolRegistration<P, D, C>, "deferred" | "callers"> & { readonly scope?: "main"; readonly direct: true };
+
+/** What a part or an always-installed extension gives: a tool behind code mode, or one also offered to the model. */
+export type HarnessTool<P extends object = object, D extends JsonValue = JsonValue, C extends JsonValue = JsonValue> =
+	| CodeModeTool<P, D, C>
+	| DirectTool<P, D, C>;
+
+/**
+ * Durable's `defineTool`, typed: a declaration with `direct: true` is a `DirectTool` (`args` inferred from
+ * `parameters`).
+ */
 export function defineTool<P extends object, D extends JsonValue = JsonValue, C extends JsonValue = JsonValue>(
-	tool: HarnessTool<P, D, C>,
-): HarnessTool<P, D, C> {
+	tool: DirectTool<P, D, C>,
+): DirectTool<P, D, C>;
+/** Durable's `defineTool`, typed: a declaration without `direct` is a `CodeModeTool`, its output schema required. */
+export function defineTool<P extends object, D extends JsonValue = JsonValue, C extends JsonValue = JsonValue>(
+	tool: CodeModeTool<P, D, C>,
+): CodeModeTool<P, D, C>;
+export function defineTool(tool: HarnessTool): HarnessTool {
 	return tool;
+}
+
+/**
+ * A tool's answer of `value`: its text (the JSON, what the model reads) and its structured output (what scripts get).
+ */
+export function answered<T extends JsonValue>(
+	value: T,
+): { output: { type: "text"; text: string }[]; structuredOutput: T } {
+	return { output: [{ type: "text", text: JSON.stringify(value) }], structuredOutput: value };
 }
 
 /**
@@ -132,8 +185,18 @@ export type { PromptSection };
 
 /** What the things of one kind give the agent together (target §6, every field optional). */
 export type HarnessPart = {
-	/** The part's code-mode namespace, listed while the part is installed, also before it has tools. */
-	readonly namespace?: Extension["namespace"];
+	/**
+	 * The one line of the kind's (or interface's) code-mode namespace, a sentence that stands alone; the harness names
+	 * the namespace after the kind's agent form. No description, no namespace (a part giving only direct tools, prompt
+	 * or `env`). An interface's namespace takes its owner plugin's part's: another plugin's part over it gives none.
+	 */
+	readonly description?: string;
+	/** What `describeNamespace` answers beside the namespace's tools (rules a script must know); none: nothing. */
+	readonly instructions?: string;
+	/**
+	 * Its tools. One behind code mode is named under its kind's (or interface's) agent form, a kebab-case verb after it
+	 * (`agentTool(Kind.name, "models")`); a direct one keeps its name (Durable's `read`, `bash`).
+	 */
 	readonly tools?: readonly HarnessTool[];
 	/** Prompt sections, rendered at each request. */
 	readonly prompt?: PromptSection | readonly PromptSection[];

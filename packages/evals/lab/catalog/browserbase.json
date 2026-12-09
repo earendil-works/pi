@@ -1,0 +1,109 @@
+{
+	"name": "browserbase",
+	"tools": [
+		{
+			"name": "start",
+			"description": "Create or reuse a Browserbase session",
+			"inputSchema": {
+				"$schema": "http://json-schema.org/draft-07/schema#",
+				"type": "object",
+				"properties": {}
+			},
+			"execution": {
+				"taskSupport": "forbidden"
+			}
+		},
+		{
+			"name": "end",
+			"description": "Close the current Browserbase session",
+			"inputSchema": {
+				"$schema": "http://json-schema.org/draft-07/schema#",
+				"type": "object",
+				"properties": {}
+			},
+			"execution": {
+				"taskSupport": "forbidden"
+			}
+		},
+		{
+			"name": "navigate",
+			"description": "Navigate to a URL",
+			"inputSchema": {
+				"type": "object",
+				"properties": {
+					"url": {
+						"type": "string",
+						"minLength": 1
+					}
+				},
+				"required": [
+					"url"
+				],
+				"additionalProperties": false,
+				"$schema": "http://json-schema.org/draft-07/schema#"
+			},
+			"execution": {
+				"taskSupport": "forbidden"
+			}
+		},
+		{
+			"name": "act",
+			"description": "Perform an action on the page",
+			"inputSchema": {
+				"type": "object",
+				"properties": {
+					"action": {
+						"type": "string",
+						"minLength": 1
+					}
+				},
+				"required": [
+					"action"
+				],
+				"additionalProperties": false,
+				"$schema": "http://json-schema.org/draft-07/schema#"
+			},
+			"execution": {
+				"taskSupport": "forbidden"
+			}
+		},
+		{
+			"name": "observe",
+			"description": "Observe actionable elements on the page",
+			"inputSchema": {
+				"type": "object",
+				"properties": {
+					"instruction": {
+						"type": "string",
+						"minLength": 1
+					}
+				},
+				"required": [
+					"instruction"
+				],
+				"additionalProperties": false,
+				"$schema": "http://json-schema.org/draft-07/schema#"
+			},
+			"execution": {
+				"taskSupport": "forbidden"
+			}
+		},
+		{
+			"name": "extract",
+			"description": "Extract data from the page",
+			"inputSchema": {
+				"type": "object",
+				"properties": {
+					"instruction": {
+						"type": "string"
+					}
+				},
+				"additionalProperties": false,
+				"$schema": "http://json-schema.org/draft-07/schema#"
+			},
+			"execution": {
+				"taskSupport": "forbidden"
+			}
+		}
+	]
+}

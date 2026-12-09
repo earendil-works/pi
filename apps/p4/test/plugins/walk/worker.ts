@@ -1,8 +1,8 @@
 // The walk's worker facet: the provider kind's part (a faux provider per provider thing, scripted with the notes
-// tools' turn: a code-mode script adding Eggs and Coffee to the notebook, waiting at the gate between them), the `walk_wait`
-// tool, and `Walk`, through which the test sends to the main conversation.
+// tools' turn: a code-mode script adding Eggs and Coffee to the notebook, waiting at the gate between them), the
+// `walk__wait` tool, and `Walk`, through which the test sends to the main conversation.
 
-import { allow, constant, defineFacet, deny, obj, until } from "@earendil-works/p4/v1";
+import { allow, constant, defineFacet, deny, type NotebookId, obj, type PersonId, until } from "@earendil-works/p4/v1";
 import {
 	chord,
 	defineExtension,
@@ -18,18 +18,18 @@ import {
 import { Walk, WalkGate, WalkProvider } from "./contract.ts";
 
 /** The notes tools' script for notebook `notebook`, waiting at the gate between its two writes. */
-const script = (notebook: string) =>
+const script = (notebook: NotebookId) =>
 	[
-		`await tools.notes_write({ notebook: ${JSON.stringify(notebook)}, change: { kind: "add", text: "Eggs" } });`,
-		"await tools.walk_wait({});",
-		`await tools.notes_write({ notebook: ${JSON.stringify(notebook)}, change: { kind: "add", text: "Coffee" } });`,
+		`await tools.pi__notes__notes__add({ notebook: ${JSON.stringify(notebook)}, text: "Eggs" });`,
+		"await tools.walk__wait({});",
+		`await tools.pi__notes__notes__add({ notebook: ${JSON.stringify(notebook)}, text: "Coffee" });`,
 	].join("\n");
 
-/** The notebook the next send names (the script is the provider's next answer). */
-const next = { notebook: "" };
+/** The notebook the next send names (the script is the provider's next answer, asked only after a send). */
+const next: { notebook?: NotebookId } = {};
 
-/** Who the walk's inputs are from: a person. */
-const WALKER = { kind: "person", id: "walker", name: "Walker" } as const;
+/** Who the walk's inputs are from: a person (a fixture's id: a test plugin mints its own). */
+const WALKER = { kind: "person", person: "walker" as PersonId, name: "Walker" } as const;
 
 export default defineFacet((host, self) => {
 	// One faux provider per provider thing (a part is called again at every change of the holding).
@@ -41,7 +41,7 @@ export default defineFacet((host, self) => {
 				const faux = fauxProvider({ provider: thing, models: [{ id: "m1" }] });
 				faux.setResponses([
 					() =>
-						fauxAssistantMessage([fauxToolCall("codemode", { code: script(next.notebook) })], {
+						fauxAssistantMessage([fauxToolCall("codemode", { code: script(next.notebook!) })], {
 							stopReason: "toolUse",
 						}),
 					() => fauxAssistantMessage("done"),
@@ -57,7 +57,7 @@ export default defineFacet((host, self) => {
 			name: "walk",
 			tools: [
 				defineTool({
-					name: "walk_wait",
+					name: "walk__wait",
 					description: "Waits at the test's gate.",
 					parameters: obj({}),
 					structuredOutputSchema: obj({}),
@@ -103,7 +103,7 @@ export default defineFacet((host, self) => {
 					const harness = (await until(harnesses, (value) => value !== undefined, ctx))!;
 					return (await (await harness.durable.root(ctx)).agent(ctx)).extensions
 						.flatMap(({ tools }) => (tools ?? []).map(({ name }) => name))
-						.filter((name) => name.startsWith("notes_"))
+						.filter((name) => name.startsWith("pi__notes__notes__"))
 						.sort();
 				},
 			};

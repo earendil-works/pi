@@ -6,6 +6,12 @@
 
 - Fixed `findWordBackward` recompiling the punctuation regex on every word-backward jump: the global regex is now compiled once at module scope and reused
 
+## [1.9.0] - 2026-12-09
+
+### Added
+
+- Added an optional `getPenalty` to `fuzzyFilter`, added to each match score to demote items among similar matches without hiding them ([#12926](https://github.com/earendil-works/pi/pull/12926))
+
 ## [1.8.0] - 2026-12-03
 
 ### Changed

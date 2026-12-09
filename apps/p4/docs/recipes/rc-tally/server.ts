@@ -14,7 +14,7 @@ export default defineFacet((host) => {
 			const store = self.get(TallyStore, {});
 			const counting = self.get(TallyCounting, { tally: thing });
 			// Builders: each runs only for a caller granted the member (Read gives all three).
-			const row = () => self.liveQuery(store.rows.of, { tally: thing }, { first: 1 });
+			const row = () => self.liveQuery(store.rows.one, { tally: thing }, { first: 1 });
 			return {
 				count: () => self.derive([row()], ([{ rows }]) => rows[0]?.count ?? 0),
 				goal: () => self.derive([row()], ([{ rows }]) => rows[0]?.goal ?? 0),

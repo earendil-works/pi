@@ -4,7 +4,7 @@
 // host, serves `WorkerRuntime` (with the worker's one image processor and code mode's thread entry) and `WorkerBusy`,
 // loads the shipped plugins, says `ready` with what it runs and applies reloads, each answered with what it runs then
 // (`PluginRuntime.runs`). It stops on `WorkerRuntime.close` (saying `closed` first: a clean exit) or after
-// `WorkerRuntime.end`'s step (an ending worker takes no reload), `shutdown`, a disconnect or a signal: it closes its
+// `WorkerRuntime.end`'s step (an ending worker takes no reload: it answers `ending` at once), `shutdown`, a disconnect or a signal: it closes its
 // host, then its store (which settles the queued commits), and exits 0, non-zero when a close failed or did not finish
 // in 3 s. Control messages travel beside the link's frames on the same IPC channel (`api/v1/control.ts`).
 
@@ -20,6 +20,7 @@ import * as v1worker from "@earendil-works/p4/v1/worker";
 import { WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import { type FromWorker, type ToWorker, workerControl, workerMessage } from "./api/v1/control.ts";
+import type { SessionId } from "./api/v1/ids.ts";
 import { callerKey, type P4Principal, SERVER, workerPrincipal } from "./app.ts";
 import { openPrivateStore, privateDirectory } from "./files.ts";
 
@@ -89,7 +90,7 @@ function runWorker(): void {
 			started.host,
 			{
 				kind: "worker",
-				core: [{ name: "p4.worker", facet: workerCoreFacet(started) }],
+				core: [{ name: "pi.worker", facet: workerCoreFacet(started) }],
 				scripts: message.scripts,
 				modules: WORKER_MODULES,
 			},
@@ -109,8 +110,12 @@ function runWorker(): void {
 	};
 	// The runner sends a reload only once the previous one was answered, and the plugin runtime queues a host's reloads.
 	const reload = async (scripts: readonly PluginScript[]): Promise<void> => {
-		// An ending worker takes no reload: its session's next worker runs the new code.
-		if (started === undefined || stopping || started.ending) return;
+		if (started === undefined) return;
+		// An ending worker takes no reload: it says so at once (its session's next worker runs the new code).
+		if (stopping || started.ending) {
+			void sent({ kind: "ending" });
+			return;
+		}
 		try {
 			const report = await runtime.reload(started.host, scripts, context);
 			void sent({ kind: "reloaded", report: crossedReport(report), runs: runtime.runs(started.host) });
@@ -145,7 +150,7 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
 	// turned on or off for the session.
 	const store = await openPrivateStore(join(message.dir, "store.sqlite"), context);
 	const host = createHost<P4Principal>({
-		address: Session({ id: message.session }),
+		address: Session({ session: message.session }),
 		principal: workerPrincipal(message.session),
 		// Every host keys principals alike (Chord's rule): as the server does.
 		principalKey: callerKey,
@@ -159,8 +164,7 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
 	// Defined: the worker runs with `--expose-gc` (`WORKER_V8_FLAGS`).
 	const gc = globalThis.gc!;
 	const images = await createNodePiImages({ worker: false, onDropped: () => gc() });
-	const ending = workerEnding(message.session, close);
-	return {
+	return workerRuntime({
 		session: message.session,
 		host,
 		store,
@@ -169,6 +173,14 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
 		images,
 		codemode: { worker: CODEMODE_WORKER },
 		close,
+	});
+}
+
+/** A session worker's process values for `values`, with its ending (`workerEnding`) stopping it by `values.close`. */
+export function workerRuntime(values: Omit<WorkerRuntime, "end" | "atEnd" | "ending">): WorkerRuntime {
+	const ending = workerEnding(values.session, values.close);
+	return {
+		...values,
 		end: ending.end,
 		atEnd: ending.atEnd,
 		get ending() {
@@ -182,7 +194,7 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
  * the latch, the registered steps under the process's own context (no plugin reload or object's end cancels what the
  * end owes), each once, then the stop.
  */
-export function workerEnding(session: string, close: () => void): Pick<WorkerRuntime, "end" | "atEnd" | "ending"> {
+export function workerEnding(session: SessionId, close: () => void): Pick<WorkerRuntime, "end" | "atEnd" | "ending"> {
 	/** The registered steps, each registration its own entry (one step registered twice is two). */
 	const steps = new Set<{ readonly step: (context: Context) => Promise<void> }>();
 	let ending = false;

@@ -87,7 +87,7 @@ struct Origin: Equatable {
 				start += 1
 				continue
 			}
-			let end = groups[start...].firstIndex { $0 != 0 } ?? groups.count
+			let end: Int = groups[start...].firstIndex(where: { $0 != 0 }) ?? groups.count
 			if end - start > max(1, zeros?.count ?? 0) { zeros = start..<end }
 			start = end
 		}

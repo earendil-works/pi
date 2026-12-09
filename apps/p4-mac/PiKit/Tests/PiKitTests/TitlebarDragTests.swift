@@ -20,7 +20,7 @@ import Testing
 @testable import PiKit
 
 // Serialized: the drags follow every menu's notifications, which one test's posts would give another's waiting drag.
-@Suite(.serialized) @MainActor struct TitlebarDragTests {
+@Suite(.serialized, .timeLimit(.minutes(1))) @MainActor struct TitlebarDragTests {
 	let point = CGPoint(x: 300.5, y: 10.25)
 	let area = CGRect(x: 80, y: 0, width: 520, height: 32)
 

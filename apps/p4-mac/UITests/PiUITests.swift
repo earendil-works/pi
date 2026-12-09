@@ -2,14 +2,14 @@
 // sandboxed and cannot start one; it gets the data directory as `P4_DATA_DIR`, and fails without it), through
 // XCUIAutomation: frames and elements are read through accessibility, clicks and drags are the real pointer's. The page
 // loads through the Pi's command channel and replaces the cover once the page is ready (that the app waits for `ready`
-// is pinned by PiWindowModelTests, when the page says it by `apps/p4/plugins/host-bridge/test/page.test.ts`); clicks on
+// is pinned by PiWindowModelTests, when the page says it by `apps/p4/plugins/host-bridge/test/signed-in.test.ts`); clicks on
 // the page's controls in the top row reach the page, windowed and in full screen, in both full-screen bar modes chosen
 // in the Debug menu (in the transparent one in the bar's row, also while the menu bar is shown; below the bar in the
 // opaque one, also with the menu bar away); the empty part of the top bar drags the window, a drag from the page's
 // control there does not; the Edit menu is there; File > New Pi Window opens another window showing the Pi, a window of
 // its own also with tabs preferred; with no Pi the window shows the cover, says it waits for one, and its covered page
-// is out of the accessibility tree. Run with ⌘U or `xcodebuild test -scheme Pi` (it takes the screen; the Mac must be
-// unlocked and in automation mode).
+// is out of the accessibility tree. Run with `scripts/ui-tests` or ⌘U (it takes the screen; the Mac must be unlocked
+// and in automation mode).
 import XCTest
 
 @MainActor

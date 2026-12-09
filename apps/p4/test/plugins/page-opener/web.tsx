@@ -4,7 +4,7 @@
 // `page-opener.open` on `window` with the workspace's id as `detail`; `data-page-opener` on the document marks it
 // ready.
 
-import { defineFacet } from "@earendil-works/p4/v1";
+import { defineFacet, type WorkspaceId } from "@earendil-works/p4/v1";
 import { pageHold, useViewHost } from "@earendil-works/p4/v1/web";
 import { useEffect } from "react";
 
@@ -17,7 +17,7 @@ function PageOpener() {
 	const host = useViewHost();
 	useEffect(() => {
 		const open = (event: Event) =>
-			host.openTarget({ kind: "workspace", workspace: (event as CustomEvent<string>).detail });
+			host.openTarget({ kind: "workspace", workspace: (event as CustomEvent<string>).detail as WorkspaceId });
 		window.addEventListener("page-opener.open", open);
 		document.documentElement.dataset.pageOpener = "";
 		return () => {

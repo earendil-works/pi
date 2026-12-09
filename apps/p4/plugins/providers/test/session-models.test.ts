@@ -12,12 +12,14 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	ModelProviderV1,
 	type P4Principal,
 	type ParamsOf,
 	type Reference,
+	type SessionId,
 	until,
 } from "@earendil-works/p4/v1";
-import { testModelProvider } from "@earendil-works/p4/v1/testing";
+import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
 import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
 import { collected, within } from "../../../test/until.ts";
 import { refused } from "../../things/test/kind-server.ts";
@@ -29,10 +31,11 @@ import {
 	NOT_OFFERED,
 	SessionModels,
 } from "../contract.ts";
+import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "providers.anthropic")!;
-const OpenAI = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "providers.openai")!;
+const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
+const OpenAI = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.openai")!;
 
 let s: ProvidersServer;
 
@@ -57,14 +60,17 @@ const completed = async (ref: Reference<typeof SessionModels> | Reference<typeof
 };
 
 /** Session `session`'s worker. */
-const worker = (session: string): P4Principal => ({ kind: "worker", session });
+const worker = (session: SessionId): P4Principal => ({ kind: "worker", session });
+
+/** Who writes the cases' rows. */
+const BY_MAKER = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 
 describe("SessionModels", () => {
 	it("lists the model providers the session's agent may Use, nearest last, once their rows are in", async () => {
 		const ann = await s.person("Ann");
 		const s1 = await s.workspace("s1");
-		const far = await s.make(ann, s.pi, OpenAI.name, "Far");
-		const near = await s.make(ann, s1, Anthropic.name, "Near");
+		const far = await s.make(ann, s.pi, OpenAI, "Far");
+		const near = await s.make(ann, s1, Anthropic, "Near");
 		await holding(worker(s1), SessionModels, { session: s1 }, async (ref) => {
 			assert.deepEqual(await completed(ref, "the list"), [far, near]);
 		});
@@ -73,15 +79,18 @@ describe("SessionModels", () => {
 	it("follows a withheld Use live", async () => {
 		const ann = await s.person("Ann");
 		const s1 = await s.workspace("s1");
-		const near = await s.make(ann, s1, Anthropic.name);
+		const near = await s.make(ann, s1, Anthropic);
 		await holding(worker(s1), SessionModels, { session: s1 }, async (ref) => {
 			assert.deepEqual(await completed(ref, "the list"), [near]);
-			await s.things.setTicks(
+			// The agents' None row on it, where it lives: no Use.
+			await s.things.setRole(
 				{
-					source: { kind: "plugin", plugin: "test" },
-					ticks: [
-						{ workspace: s1, thing: near, party: { kind: "agent", session: s1 }, tick: "use", gives: false },
-					],
+					workspace: s1,
+					thing: near,
+					party: { kind: "agent", session: s1 },
+					role: "none",
+					source: BY_MAKER,
+					by: BY_MAKER,
 				},
 				context,
 			);
@@ -92,16 +101,19 @@ describe("SessionModels", () => {
 	it("gives the session's own worker one model's definition, refused for a model not offered or a provider not listed", async () => {
 		const ann = await s.person("Ann");
 		const s1 = await s.workspace("s1");
-		const near = await s.make(ann, s1, Anthropic.name);
+		const near = await s.make(ann, s1, Anthropic);
 		await holding(worker(s1), SessionModels, { session: s1 }, async (ref, ctx) => {
 			await completed(ref, "the list");
 			const [rows] = await ref.list!({}, ctx);
-			const model = rows!.models[0]!.id;
+			const model = rows!.models[0]!.model;
 			const definition = (await ref.definition!({ provider: near, model }, ctx)) as { id: string; provider: string };
 			assert.deepEqual([definition.id, definition.provider], [model, "anthropic"]);
 			const notOffered = (error: { readonly code?: unknown }) => error.code === NOT_OFFERED;
-			await assert.rejects(ref.definition!({ provider: near, model: "no-such-model" }, ctx), notOffered);
-			await assert.rejects(ref.definition!({ provider: "elsewhere", model }, ctx), notOffered);
+			await assert.rejects(ref.definition!({ provider: near, model: own.model("no-such-model") }, ctx), notOffered);
+			await assert.rejects(
+				ref.definition!({ provider: ids.thing("elsewhere", ModelProviderV1), model }, ctx),
+				notOffered,
+			);
 		});
 	});
 
@@ -109,7 +121,7 @@ describe("SessionModels", () => {
 		const ann = await s.person("Ann");
 		const kim = await s.person("Kim");
 		const s1 = await s.workspace("s1");
-		const near = await s.make(ann, s1, Anthropic.name);
+		const near = await s.make(ann, s1, Anthropic);
 		await s.agent(s1, kim, true);
 		await holding(kim, SessionModels, { session: s1 }, async (ref) => {
 			assert.deepEqual(await completed(ref, "the list"), [near]);
@@ -127,7 +139,7 @@ describe("the provider sets' memory", () => {
 	it("lets a session's computation go after its last holder", async () => {
 		const ann = await s.person("Ann");
 		const s1 = await s.workspace("s1");
-		await s.make(ann, s1, Anthropic.name);
+		await s.make(ann, s1, Anthropic);
 		const kept = await holding(worker(s1), SessionModels, { session: s1 }, async (ref, ctx) => {
 			await completed(ref, "the list");
 			return new WeakRef(await ref.list!({}, ctx));
@@ -143,20 +155,20 @@ describe("the provider sets' memory", () => {
 describe("a model provider whose kind is uninstalled", () => {
 	it("leaves the session's list while its thing stays, and comes back when the kind is reinstalled", async () => {
 		await s.close();
-		s = await providersServer([], [{ name: "p4-test-model-provider", facet: fauxServer }]);
+		s = await providersServer([], [{ name: "pi.test-model-provider", facet: fauxServer }]);
 		const ann = await s.person("Ann");
 		const s1 = await s.workspace("s1");
 		const thing = await testModelProvider(s, { workspace: s1, by: ann }, context);
 		await holding(worker(s1), SessionModels, { session: s1 }, async (ref) => {
 			assert.deepEqual(await completed(ref, "the list"), [thing]);
 			await s.w.reload(
-				"p4-test-model-provider",
+				"pi.test-model-provider",
 				context,
 				defineFacet(() => {}),
 			);
 			await until(ref.providers, (providers) => providers.length === 0, within("the kind gone", context));
 			assert.equal((await s.things.things.one.page({ thing }, 1, context)).items.length, 1, "its thing stays");
-			await s.w.reload("p4-test-model-provider", context, fauxServer);
+			await s.w.reload("pi.test-model-provider", context, fauxServer);
 			await until(ref.providers, (providers) => providers.includes(thing), within("the kind back", context));
 		});
 	});
@@ -165,7 +177,7 @@ describe("a model provider whose kind is uninstalled", () => {
 describe("NewSessionModels", () => {
 	it("lists what the Agents get in the workspace, for anyone present there", async () => {
 		const ann = await s.person("Ann");
-		const far = await s.make(ann, s.pi, Anthropic.name);
+		const far = await s.make(ann, s.pi, Anthropic);
 		await holding(ann, NewSessionModels, { workspace: s.pi }, async (ref) => {
 			assert.deepEqual(await completed(ref, "the list"), [far]);
 		});
@@ -181,7 +193,7 @@ describe("NewSessionModels", () => {
 describe("ModelProviderModels", () => {
 	it("sends its rows only while followed, the same array to every holder on a host", async () => {
 		const ann = await s.person("Ann");
-		const thing = await s.make(ann, s.pi, Anthropic.name);
+		const thing = await s.make(ann, s.pi, Anthropic);
 		await holding(ann, ModelProviderModels, { provider: thing }, async (ref) => {
 			await until(ref.providerName, (name) => name === "Anthropic", within("its name", context));
 			assert.throws(
@@ -206,7 +218,7 @@ describe("ModelProviderModels", () => {
 	it("names the provider, never the thing, and lists the account's models for any signed-in person", async () => {
 		const ann = await s.person("Ann");
 		const bob = await s.person("Bob");
-		const thing = await s.make(ann, s.pi, Anthropic.name, "Anna's work key");
+		const thing = await s.make(ann, s.pi, Anthropic, "Anna's work key");
 		await holding(bob, ModelProviderModels, { provider: thing }, async (ref, ctx) => {
 			const watch = await ref.models.watch(ctx);
 			const models = await until(
@@ -215,7 +227,7 @@ describe("ModelProviderModels", () => {
 				within("the rows", context),
 			);
 			assert.equal(ref.providerName.value, "Anthropic");
-			assert.ok(models.every(({ id, name }) => id.length > 0 && name.length > 0));
+			assert.ok(models.every(({ model, name }) => model.length > 0 && name.length > 0));
 			await watch.stop();
 		});
 	});

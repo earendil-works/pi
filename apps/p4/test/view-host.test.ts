@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, openPage } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, openPage } from "@earendil-works/p4/v1/testing";
 
 describe("the view host's provider", { skip: BROWSER_SKIP }, () => {
 	it("gets the call of a part below it, and the address stays", async () => {
@@ -14,7 +14,7 @@ describe("the view host's provider", { skip: BROWSER_SKIP }, () => {
 			{
 				plugins: ["test/plugins/base-probe"],
 				leaveOut: ["chrome"],
-				as: { kind: "person", id: "anna", name: "Anna" },
+				as: { kind: "person", person: ids.person("anna"), name: "Anna" },
 				viewport: DESKTOP,
 			},
 			context,

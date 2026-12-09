@@ -17,32 +17,38 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	int,
-	local,
 	method,
 	nul,
-	str,
+	plugin,
 	union,
 	withCancel,
 } from "@earendil-works/p4/v1";
 import { NodeExecutionEnv } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import type { SyncFileSystem } from "@earendil-works/p4/v1/worker";
 import { eventually } from "../../../test/until.ts";
-import type { BackupStatus } from "../contract.ts";
+import { type BackupStatus, BackupTargetId } from "../contract.ts";
 import { StoreUploads } from "../store-uploads.ts";
 import type { BackupUploader } from "../uploader.ts";
 import { storeWithWriter } from "./store-with-writer.ts";
 
+const backupTestPlugin = plugin("backup-test");
+
+/** Two targets' ids: the backup's own brand, made here for the test. */
+const T1 = "t1" as BackupTargetId;
+const T2 = "t2" as BackupTargetId;
+
 /** What the test switches: whether the store is backed up, and the chosen target. */
-const Switch = local("backup-test.switch", {
+const Switch = backupTestPlugin.local("switch", {
 	version: 1,
 	params: {},
 	members: {
 		on: bool(),
-		target: union([str(), nul()]),
+		target: union([BackupTargetId, nul()]),
 		/** A change of neither (a target's settings edited, its id kept). */
 		nudges: int(),
 		set: method(bool()),
-		setTarget: method(union([str(), nul()])),
+		setTarget: method(union([BackupTargetId, nul()])),
 		nudge: method(),
 	},
 });
@@ -50,7 +56,7 @@ const Switch = local("backup-test.switch", {
 const switchFacet = defineFacet((host) =>
 	host.serve(Switch, (_params, self) => {
 		const on = self.writable(false);
-		const target = self.writable<string | null>(null);
+		const target = self.writable<BackupTargetId | null>(null);
 		const nudges = self.writable(0);
 		return {
 			on: self.derive([on], ([value]) => value),
@@ -90,7 +96,7 @@ async function withUploads(
 		readonly dir: string;
 		readonly sw: {
 			set(on: boolean): Promise<unknown>;
-			setTarget(target: string | null): Promise<unknown>;
+			setTarget(target: BackupTargetId | null): Promise<unknown>;
 			nudge(): Promise<unknown>;
 		};
 		readonly made: Fake[];
@@ -103,7 +109,7 @@ async function withUploads(
 	const opened = await storeWithWriter([{ name: "backup-test-switch", facet: switchFacet }]);
 	const sw = await opened.host.get(Switch, {}, context);
 	const made: Fake[] = [];
-	const reports: { status: BackupStatus; target: string | undefined }[] = [];
+	const reports: { status: BackupStatus; target: BackupTargetId | undefined }[] = [];
 	const uploads = new StoreUploads({
 		store: opened.store,
 		dir,
@@ -169,7 +175,7 @@ describe("a store's uploads", () => {
 				(found) => found,
 			);
 			assert.equal(made.length, 0);
-			await sw.setTarget("t1");
+			await sw.setTarget(T1);
 			await eventually(
 				() => made.length,
 				(n) => n === 1,
@@ -177,7 +183,7 @@ describe("a store's uploads", () => {
 			assert.equal(made[0]!.bookmarks, join(dir, "backup", "t1"));
 			// The same target, followed again (its settings edited): the same uploader; the next one made is t2's.
 			await sw.nudge();
-			await sw.setTarget("t2");
+			await sw.setTarget(T2);
 			await eventually(
 				() => made.length,
 				(n) => n === 2,
@@ -185,14 +191,17 @@ describe("a store's uploads", () => {
 			assert.equal(made[0]!.stopped, true);
 			assert.equal(made[1]!.bookmarks, join(dir, "backup", "t2"));
 			// The uploader's statuses go out with its target.
-			made[1]!.report({ state: { kind: "synced" }, at: 1 });
-			assert.deepEqual(reports.at(-1), { status: { state: { kind: "synced" }, at: 1 }, target: "t2" });
+			made[1]!.report({ state: { kind: "synced" }, reportedAt: ids.epochMs(1) });
+			assert.deepEqual(reports.at(-1), {
+				status: { state: { kind: "synced" }, reportedAt: ids.epochMs(1) },
+				target: T2,
+			});
 		});
 	});
 
 	it("pause with off when backup is turned off after uploads ran; report none for one never backed up", async () => {
 		await withUploads(async ({ sw, made, reports }) => {
-			await sw.setTarget("t1");
+			await sw.setTarget(T1);
 			await sw.set(false);
 			assert.deepEqual(reports, []);
 			await sw.set(true);
@@ -211,7 +220,7 @@ describe("a store's uploads", () => {
 
 	it("feed each commit to the uploader, and send what is left once more when they end", async () => {
 		await withUploads(async ({ add, sw, made, end }) => {
-			await sw.setTarget("t1");
+			await sw.setTarget(T1);
 			await sw.set(true);
 			await eventually(
 				() => made.length,
@@ -228,7 +237,7 @@ describe("a store's uploads", () => {
 	it("pause the store when an uploader stops, and resume it with a new one", async () => {
 		await withUploads(async ({ dir, sw, made }) => {
 			const pausedFile = join(dir, "backup", "paused.json");
-			await sw.setTarget("t1");
+			await sw.setTarget(T1);
 			await sw.set(true);
 			await eventually(
 				() => made.length,
@@ -236,13 +245,13 @@ describe("a store's uploads", () => {
 			);
 			made[0]!.report({
 				state: { kind: "stopped", reason: "refused", error: "no" },
-				at: 1,
+				reportedAt: ids.epochMs(1),
 			});
 			await eventually(
 				() => existsSync(pausedFile),
 				(written) => written,
 			);
-			await sw.setTarget("t2");
+			await sw.setTarget(T2);
 			await eventually(
 				() => existsSync(pausedFile),
 				(written) => !written,
@@ -268,7 +277,7 @@ describe("a store's uploads", () => {
 			});
 		await withUploads(async ({ dir, sw, made }) => {
 			// Off with a target: paused (its file written, held); then on: resumed, the uploader made.
-			await sw.setTarget("t1");
+			await sw.setTarget(T1);
 			await sw.set(true);
 			gate.resolve();
 			await written.promise;
@@ -303,7 +312,7 @@ describe("a store's uploads", () => {
 						: bound(target, key),
 			});
 		await withUploads(async ({ sw, made, end }) => {
-			await sw.setTarget("t1");
+			await sw.setTarget(T1);
 			await sw.set(true);
 			await eventually(
 				() => made.length,
@@ -311,7 +320,10 @@ describe("a store's uploads", () => {
 			);
 			// Its close (the final flush) reports stopped: the store is paused as it ends.
 			made[0]!.closing = () =>
-				made[0]!.report({ state: { kind: "stopped", reason: "invalid_target", error: "x" }, at: 1 });
+				made[0]!.report({
+					state: { kind: "stopped", reason: "invalid_target", error: "x" },
+					reportedAt: ids.epochMs(1),
+				});
 			armed = true;
 			// Whether the pause was written when `run` returned.
 			const savedAtEnd = end().then(() => saved);

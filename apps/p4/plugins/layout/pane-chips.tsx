@@ -1,9 +1,9 @@
 // The pane layout below 48rem of the viewport (`PaneLayout`): one pane at a time under a row of Elanor chips, one per
-// open pane in the tree's order, the shown one marked and scrolled into view; a tap on a chip shows its pane (a focus
-// change: the host pushes it), its remove button closes it; the shown pane's header sits under the chips; a swipe
-// sideways on the pane goes to the neighbour. A swipe belongs to the innermost layout under the finger: one starting
-// inside a nested layout, or on an element taking its touches itself (a canvas), is never this layout's. The same tree
-// as the split form: a pane opened here shows in its group on a wider screen.
+// open pane in the tree's order (a new one with its dot), the shown one marked and scrolled into view; a tap on a chip
+// shows its pane (a focus change: the host pushes it), its remove button closes it; the shown pane's header sits under
+// the chips; a swipe sideways on the pane goes to the neighbour. A swipe belongs to the innermost layout under the
+// finger: one starting inside a nested layout, or on an element taking its touches itself (a canvas), is never this
+// layout's. The same tree as the split form: a pane opened here shows in its group on a wider screen.
 
 import { Chip } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/p4/v1/web";
@@ -11,31 +11,32 @@ import { type PointerEvent as ReactPointerEvent, type RefObject, useEffect, useR
 import type { PaneLayoutProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./pane-chips.module.css";
-import { activatePane, groupsOf, panesOf } from "./tree.ts";
+import { Unseen } from "./tab-bar.tsx";
+import { activatePane, groupsOf, type PaneId, panesOf } from "./tree.ts";
 
 /** The phone's form of the layout, `root` being the layout's root element (its swipes' scope). */
 export function PaneChips(props: PaneLayoutProps & { readonly root: RefObject<HTMLDivElement | null> }) {
 	const { t } = useMessages(messages);
-	const byId = new Map(props.panes.map((pane) => [pane.id, pane]));
-	const open = panesOf(props.tree).flatMap((id) => byId.get(id) ?? []);
+	const byId = new Map(props.panes.map((pane) => [pane.pane, pane]));
+	const open = panesOf(props.tree).flatMap((pane) => byId.get(pane) ?? []);
 	const firstActive = groupsOf(props.tree).find((group) => group.active !== null)?.active;
 	const shown =
-		open.find((pane) => pane.id === props.focused) ?? open.find((pane) => pane.id === firstActive) ?? open[0];
+		open.find((pane) => pane.pane === props.focused) ?? open.find((pane) => pane.pane === firstActive) ?? open[0];
 	const index = shown === undefined ? -1 : open.indexOf(shown);
 	const chips = useRef<HTMLDivElement>(null);
-	const shownId = shown?.id;
+	const shownPane = shown?.pane;
 	useEffect(() => {
-		if (shownId !== undefined)
+		if (shownPane !== undefined)
 			chips.current?.querySelector("[data-active]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
-	}, [shownId]);
-	const go = (pane: string) => {
-		if (pane === shownId) return;
+	}, [shownPane]);
+	const go = (pane: PaneId) => {
+		if (pane === shownPane) return;
 		props.onChange(activatePane(props.tree, pane));
 		props.onFocus(pane);
 	};
 	const swipe = useSwipe(props.root, (direction) => {
 		const neighbour = open[index + (direction === "next" ? 1 : -1)];
-		if (neighbour !== undefined) go(neighbour.id);
+		if (neighbour !== undefined) go(neighbour.pane);
 	});
 	return (
 		<div className={styles.form}>
@@ -43,38 +44,39 @@ export function PaneChips(props: PaneLayoutProps & { readonly root: RefObject<HT
 				{open.map((pane) => (
 					<Chip.Root
 						data-active={pane === shown ? "" : undefined}
-						data-pane-chip={pane.id}
-						key={pane.id}
+						data-pane-chip={pane.pane}
+						key={pane.pane}
 						variant={pane === shown ? "soft" : "outline"}
 					>
 						<Chip.Label
 							render={
-								<button aria-selected={pane === shown} onClick={() => go(pane.id)} role="tab" type="button" />
+								<button aria-selected={pane === shown} onClick={() => go(pane.pane)} role="tab" type="button" />
 							}
 						>
 							{pane.title}
 						</Chip.Label>
+						<Unseen pane={pane} />
 						{pane.closable ? (
 							<Chip.Remove
 								aria-label={t("close", pane.title)}
-								data-pane-close={pane.id}
-								onClick={() => props.onClose([pane.id])}
+								data-pane-close={pane.pane}
+								onClick={() => props.onClose([pane.pane])}
 							/>
 						) : null}
 					</Chip.Root>
 				))}
 			</div>
 			{shown?.header === undefined ? null : (
-				<div className={styles.header} data-pane-header={shown.id}>
+				<div className={styles.header} data-pane-header={shown.pane}>
 					{shown.header}
 				</div>
 			)}
 			{shown === undefined ? null : (
 				<div
 					className={styles.body}
-					data-pane={shown.id}
+					data-pane={shown.pane}
 					data-pane-body=""
-					key={shown.id}
+					key={shown.pane}
 					onPointerCancel={swipe.cancel}
 					onPointerDown={swipe.down}
 					onPointerUp={swipe.up}

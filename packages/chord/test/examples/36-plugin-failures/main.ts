@@ -102,7 +102,7 @@ await edit("boot/server.ts", "const Boot", 'throw new Error("boot: config missin
 await edit("counter/server.ts", "() => ({ start: constant(1) })", '() => {\n\tthrow new Error("counter: no seed");\n}');
 await edit("prices/contract.ts", "version: 1", "version: 2");
 await edit("prices/server.ts", "constant(250)", "constant(250");
-const bad = await buildDirty(["@example/greeter", "@example/boot", "@example/counter", "@example/summary"]);
+const bad = await buildDirty(["greeter", "boot", "counter", "summary"]);
 console.log("2. built:", bad.facets.map(({ plugin, kind }) => `${plugin}: ${kind}`).join(", "));
 // Each failed plugin keeps its old code; the summary's new code would ask for `Price` v2, which only the prices
 // plugin's new (failed) code serves: the closure rule keeps the summary on its old code too.
@@ -116,7 +116,7 @@ await edit("boot/server.ts", 'throw new Error("boot: config missing");\n\n', "")
 await edit("boot/server.ts", 'constant("v1")', 'constant("v2")');
 await edit("counter/server.ts", '() => {\n\tthrow new Error("counter: no seed");\n}', "() => ({ start: constant(2) })");
 await edit("prices/server.ts", "constant(250", "constant(300)");
-const good = await buildDirty(["@example/greeter", "@example/boot", "@example/counter", "@example/prices"]);
+const good = await buildDirty(["greeter", "boot", "counter", "prices"]);
 console.log("3. fixed:");
 print(await plugins.reload(host, good, context));
 console.log("   running:", values());
@@ -133,11 +133,11 @@ const watchStatus = await status.state.watch(context);
 watchStatus.start(async (call) => {
 	if (call.kind === "value") console.log("   the status reference:", call.value.kind, "|", status.text.value);
 });
-print(await plugins.reload(host, await buildDirty(["@example/cache"]), context));
+print(await plugins.reload(host, await buildDirty(["cache"]), context));
 await until(() => status.text.value === "cache v2");
 console.log("   status:", status.text.value);
 await edit("greeter/label.ts", '"hi"', '"hey"');
-print(await plugins.reload(host, await buildDirty(["@example/greeter"]), context));
+print(await plugins.reload(host, await buildDirty(["greeter"]), context));
 await until(() => greeting.text.value === "hey");
 console.log("   after another reload:", status.text.value, "| greeting:", greeting.text.value);
 

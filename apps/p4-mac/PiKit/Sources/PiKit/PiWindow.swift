@@ -71,7 +71,7 @@ private struct Cover: View {
 			VStack(spacing: 12) {
 				if state.isLoading { ProgressView().controlSize(.small) }
 				if case .signedOut = state {
-					Text("Signed out", bundle: .module)
+					Text("Signed out of Pi", bundle: .module)
 					Button(String(localized: "Sign In", bundle: .module), action: signIn)
 				}
 				if let trouble = state.trouble {

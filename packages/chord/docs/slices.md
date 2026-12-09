@@ -316,6 +316,76 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   `test/host/member-demand.test.ts`, `test/remote/hold.test.ts` ("fresh starts and the window"),
   `test/contracts/declare.test.ts`; example 100. Outside the common case (a drain, a rollback, a mapping) the hold binds
   as without a follow set: carry-over below ("Later: follows", ERNDL-1490).
+- **A reference that goes away keeps its last state** (built 2026-12-05, no slice of its own; decision "A reference that
+  goes away keeps its last state", ERNDL-1536): a denied or ended reference (released, its object ended, revoked,
+  `gone`, its host closed) answers sync reads with its last state: each state member of its last grant, read or not,
+  taken once before it lets go (`Binding.read`, `#lastOf`, `#lastState` in `host/reference.ts`), its last grant
+  (`#granted`, a denial no longer emptying it), an `at(key)` its key's (`KeyedMemberAt`); a member never valued throws
+  the end's error, one failed on its own its failure, a given member a grant seen live lacks its not-granted failure
+  (`notGranted` in `host/members.ts`, its stack made text); `watch`, `on`, `followMembers`, calls and a member's source
+  reject on an ended one. The reference's sources and held keys keep the values taken then for the derives still reading
+  them (`ReferenceSource.end(error, kept)` in `host/reference-source.ts`, `ReferenceKeys.lastValues` in
+  `host/reference-keys.ts`; held keys end before their `at(key)` pins go). A denial is the failed path: `followed()`
+  answers it as `failed` with the last member (`host/object.ts`, `remote/remote-object.ts`), a consumer keeps its
+  replicas; an object over a link ends its references before it drops its replicas (`RemoteObject.lost`). Tests in
+  `test/host/reference.test.ts`, `reference-source.test.ts`, `admission.test.ts`, `route-admission.test.ts`,
+  `adapted.test.ts`, `ref-state.test.ts`, `ctx.test.ts`, `host.test.ts`, the grantable model,
+  `test/remote/remote-object.test.ts`, `relay.test.ts`, `test/surfaces/live.test.ts` (with the GC cases: plain values
+  only, no host); examples 01, 05, 69, 77.
+- **Brands** (built 2026-12-05, no slice of its own; ERNDL-1537): `Brand<B, N>` and the type parameter of `str<T>()`,
+  `int<T>()`, `num<T>()` (`StringSchema<T>`, `IntegerSchema<T>`, `NumberSchema<T>` in `contracts/schema.ts`, exported by
+  `contracts/index.ts`): types only, the schema and its fingerprint the plain helper's; names stack (a sub-brand); the
+  type parameter takes any `string` or `number` subtype (another library's brand, a literal union); each branded helper
+  takes a `default` too. The store keeps them: a table's key (`KeyOf` in `store/table.ts`, through `ValueOf`) keeps each
+  key column's own type; `eq`, `ne`, `lt`, `lte`, `gt`, `gte` and `inArray` (`store/expression.ts`) infer from the
+  column alone (`NoInfer`), so a parent-branded, other-branded or plain value is refused and a sub-brand passes;
+  `replacePrefix<T>` keeps a branded column's type. Tests in `test/contracts/schema.test.ts` (the describe "brands":
+  equal JSON, contract and table fingerprints and records; typed params, rows and conditions refusing a swapped id; a
+  foreign brand and a literal union; the declaration emit naming `Brand` through the entry point),
+  `test/store/table.test.ts` (keys by brand) and `test/store/expression.test.ts` (comparisons by the column's type);
+  example 101.
+- **Names lose `~`** (built 2026-12-06, no slice of its own; ERNDL-1539): a restricted name (host kinds, object types,
+  tables, documents, jobs, registries, messages namespaces, store owners) is `[a-z0-9@/._-]` (`contracts/names.ts`
+  `NAME`), so an app may delimit names with `~`; the tests' refusal of `~` in `test/contracts/host-kind.test.ts`,
+  `test/documents/definition.test.ts` and `test/jobs/definition.test.ts`; decisions "Names lose `~`".
+- **A plugin is a folder of a repository** (built 2026-12-06, no slice of its own; ERNDL-1542): discovery by
+  repositories (`node/plugins/discover.ts`: a root with `chord.plugins` is one repository, else its top folders and
+  `@scope` folders; a repository is its listed folders or one plugin with facets at its top or in `src/`; a root whose
+  own `package.json` can't be read is reported and lists nothing; globs follow links inside the repository and read
+  only folders a remaining segment may match), a plugin named by its folder's path in its root (`host/staging.ts`
+  `isPluginName`; published files write `/` as `~`), its package the nearest `package.json` above its facets and its
+  install top (workspace membership by npm's own rule, ported from `@npmcli/map-workspaces`; `install.ts`: one install
+  per top; `installPlugin(source, root, kinds, ctx)`, refused into a root that is one repository), install marks from
+  what is installed (`watcher.ts`: a package's hash with its install top's, compared at every discovery; an event no
+  discovery has seen keeps its mark; an install counts the bytes its discovery read), builds copying any file of the
+  root and checking a bare import against the importing file's own `package.json` (a package's imports against every
+  one admitting it), recording `BuiltFacet.tops` (an install there rebuilds the facet) and `BuiltFacet.links` (a link
+  pointing elsewhere rebuilds it) (`build.ts`; the host-kind import check removed), `testPlugin` discovering by the
+  same rules (`testing.ts`). Tests in `test/node/plugins/discover.test.ts`, `install.test.ts`, `build.test.ts`,
+  `watcher.test.ts`, `plugins.test.ts`, `testing.test.ts`; example 102; decisions "A plugin is a folder of a
+  repository".
+- **A facet is bound to its plugin's directory** (built 2026-12-07, no slice of its own; ERNDL-1548): a loaded facet is
+  kept at a reload only when its script has the same digest and comes from the same plugin directory (`pluginFile`'s):
+  `SetEntry.dir`, `LoadedScript` (`surfaces/loaded.ts`; a client's scripts bind none), the runtime's entries and
+  `runs(host)` (`node/plugins/runtime.ts`), and the workers' rollout decision (`Runs`, `StartSet`, `sameStart`,
+  `runsAll` in `node/workers/control.ts` and `runs.ts`), so the same script shipped from another root is evaluated
+  again and shipped to workers. Tests in `test/node/plugins/runtime.test.ts`, `plugins.test.ts` (the describe "plugins
+  whose files move, and removed plugins") and `test/node/workers/runs.test.ts`.
+- **A build memo for test harnesses** (built 2026-12-08, no slice of its own; ERNDL-1586): `BuildMemo`
+  (`node/surfaces/build-memo.ts`, exported from `@earendil-works/chord/surfaces` with `BuildMemoOptions`) keeps a base
+  bundle for the life of the process by its request (entry, platform, prefix, conditions, tsconfig), for entries under
+  its `under`, checking nothing before a reuse: the harness's contract is that those directories do not change
+  meanwhile. One build per request at a time; a failed build is never kept; a joiner's wait is bounded by its own
+  context. `changedInputs()` (synchronous, `node_modules` skipped, a gone input counted) names the kept inputs whose
+  bytes changed, for the harness's exit check (p4 fails a test process with them). `webSurface({ memo })` passes it
+  to `SurfaceBuild`, which resolves its conditions once for the key and the build alike; production passes none.
+  Tests in `test/node/surfaces/build-memo.test.ts` (with a GC case) and `surface-build.test.ts` (the describe "a build
+  memo"); decisions "A build memo for test harnesses".
+- **Every file a build reads is an input** (built 2026-12-08, no slice of its own; ERNDL-1586): a facet's own or
+  copied file of an extension `LOADERS` doesn't name (`.txt`) is read, hashed and loaded with esbuild's `"default"`
+  loader (`node/plugins/build.ts`), so an apply's sweep sees its edit; packages stay unread. Tests in
+  `test/node/plugins/build.test.ts` and `plugins.test.ts` (the describe "an apply's sweep and its base answer");
+  decisions "Every file a build reads is an input".
 
 ## The slices
 
@@ -458,7 +528,7 @@ pattern, no code. Decided cuts are noted where they apply.
 | 20 | flows kept by their owner, the `steps` helper, the Questions service | doc (5); deferred decisions #9, #11 |
 | 21 | `host.reload`: staging, atomic commit, restarts with old work on old code, removal and re-serving | 7b, restart-only 2026-11-05 |
 | 21 | loading plugins (loader D), dev loop; the rollout across hosts is the app's (decision "Slice 7b's open points" (3)) | 7c |
-| 21, 23 | `PluginRuntime.runs`; a worker sends what it runs with `ready`, `reloaded`, `reload_failed`; the rollout decides at each worker's turn (a starting worker from its start message) and ships only a set it does not run; a start a rollout recovers loads that rollout's set, later rollouts ship to it once it started; the start timer covers the app's start hook; the crossing of reports and errors exported from `workers/child`; `test/bench/workers-rollout.ts` | after 15 (ERNDL-1296) |
+| 21, 23 | `PluginRuntime.runs` (each script's digest and directory); a worker sends what it runs with `ready`, `reloaded`, `reload_failed`; the rollout decides at each worker's turn (a starting worker from its start message) and ships only a set it does not run; a start a rollout recovers loads that rollout's set, later rollouts ship to it once it started; the start timer covers the app's start hook; the crossing of reports and errors exported from `workers/child`; `test/bench/workers-rollout.ts` | after 15 (ERNDL-1296) |
 | 22 | message format, header schema, unknown ids, one message per commit per link, consumers apply ops, plugin errors | 3a |
 | 22 | relays, size limits per part, compression at the origin, adapted bindings get diffs | 4a (relays), 4b (limits, compression), 7b |
 | 22 | trace carriers (R5) | 9 |
@@ -473,11 +543,16 @@ pattern, no code. Decided cuts are noted where they apply.
 | 23 | web and TUI: base bundles, registered plugin scripts and the combined file, `WebScripts`/`TuiScripts`, `startPage` with the connection loop and in-place reloads, React bindings, the sandboxed terminal (launcher, sandbox, `TuiScope`), themes (`Themes`, `ThemeChoice`, CSS variables, terminal colours), CSS modules | 11 |
 | 21, 23 | a base change answers restart needed: `Plugins.changedBase` naming the files, an apply's sweep reading every tracked file so every save before it counts (D136, D172, D179; per reader, reads bounded, `compare_failed`: D154), the kit's `applyChanges` answering `restartNeeded`, a base that did not build recorded as never built, the start's inventory owning new base files, a base file a plugin uses marking both, roots marked `installed` and their links unwatched (D210), base builds and scans in the base child killed at close, the surfaces' context ended by the kit before the HTTP drain, `WebScripts`/`TuiScripts` v2 with a tagged building state followed by `self.follow`, a plugin's published files encoded once (no live rebuild: decision "A base change answers restart needed") | base changes (ERNDL-1294, 2026-11-29) |
 | 21, 23 | the marks' `base` names the changed base files (in order, empty when none), kept from the comparisons events and sweeps start, never a sweep of its own; the same array `changedBase` answers | the changed base files in the marks (ERNDL-1315, 2026-11-30) |
+| 21 | a plugin is a folder of a repository: roots of repositories, `chord.plugins` folders or one plugin (top or `src/`), names by folder path, dependencies from the nearest `package.json` installed per install top (npm's workspace rule), install marks from what is installed, builds copying root files with per-file dependency checks, `tops` and `links` (decision "A plugin is a folder of a repository") | ERNDL-1542 |
+| 23 | a build memo for test harnesses: `BuildMemo` keeping a base bundle per request for the process's life under the harness's contract (no validation), single flight, `changedInputs()` for an exit check, `webSurface({ memo })` with the conditions resolved once (decision "A build memo for test harnesses") | ERNDL-1586 |
+| 21 | every file a build reads is an input: a facet's own or copied file of an extension without a loader of Chord's (`.txt`) read, recorded and loaded with esbuild's default (decision "Every file a build reads is an input") | ERNDL-1586 |
 | 24 | Durable integration: `chord(fn, context)` (Q6), a `RegistryReader` over composed registries; the harness object and its model and env registries are p3's (base code, owner, 2026-10-27) | 8 (Chord parts), p3 |
 | 24 | `StoreStorage` | 6b |
 | 27 | versions table: contracts (L1 done), registries 8, documents 6, jobs 5, link protocol 3a | as listed |
 | 7, 22 | a reference's followed member (no value nor last value while unfollowed, no hydration wait unless declared: the row below), the consumer's follow counts per wire hold, `hold.follows` and the `follow` message with numbered follow sets, a `state` entry's `fresh` and a `bound` entry's `follows` echoing them (the fence), relays keeping the latest follows, `PROTOCOL_VERSION` 3 | ERNDL-1242 |
 | 7, 11, 22 | a hold's declared follow set (`HoldOptions<C>` `{ follow }`, `FollowedName<C>`, `"all"`): a lease for the reference's life named in its `hold` and counted by its object; in §7's common case the reference hydrated and the provider's `bound` sent only once each member has its first outcome (`FirstOutcomes`, ended at the instance's detach), over a link never live without them; `followMembers` adding names later; example 100 | ERNDL-1476 (drain, rollback, mapping: ERNDL-1490) |
+| 6, 7, 22 | a reference that goes away keeps its last state: sync reads of a denied or ended reference answer its last values (every state member of its last grant, read or not) and last grant; a member never valued throws the end's error, one failed on its own (also not granted, for a grant seen live) its failure; acquiring calls (`watch`, `on`, `followMembers`, calls, a member's source) reject on an ended one; a consumer keeps its replicas on a denial; a live derive over an ended dependency computes on its last value | ERNDL-1536 |
+| 10, 27 | brands: `Brand<B, N>` and `str<T>()`, `int<T>()`, `num<T>()` over any string or number subtype, with a `default`, types only (the plain schema, JSON and fingerprint), names stacking into sub-brands; a table key keeps each key column's type, comparisons infer from the column alone (a parent, other or plain value refused, a sub-brand passes), `replacePrefix<T>`; example 101 | ERNDL-1537 |
 | 27 | a member becoming followed or plain is an evolve edit (a plain version keeps it subscribed and demanded; its holders hydrate once it has a first outcome; a declared follow set is the same promise only in §7's common case) | ERNDL-1242, ERNDL-1476 |
 | 29 | telemetry spans, events, metrics, carriers | 9 (cost counters: every slice) |
 | 30 | cost guards per hop | every slice |
@@ -618,6 +693,14 @@ deleted (the slice's spec and code are the record). Moved here from `carry-over.
   until it is ported: it passes `store` to `createWorkers` now, so they are redundant, not wrong.
 - **`useLive`'s snapshot** (the reference's `granted`, so two `live` states with different grants differ to React) is
   tested through the page (a grant change while mounted), not with a forced coalesced render.
+
+### Process locks
+
+- **Remove the legacy check** in the release after the one that ships kernel locks (decision "Process locks are
+  kernel locks on macOS and the BSDs"): in `src/node/workers/lock.ts` the `legacy` field of the flock address,
+  `legacySocket`, `LEGACY_NOBODY`, `legacyGone`, `releasing` and their call in `processLock`; in
+  `test/node/workers/lock.test.ts` the describe "the previous release's holders"; the fixture
+  `test/node/fixtures/workers/legacy-holder.ts`; the CHANGELOG's line on it stays.
 
 ### Later: reload (when a case needs it)
 

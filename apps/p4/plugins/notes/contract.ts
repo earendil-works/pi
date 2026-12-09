@@ -1,40 +1,51 @@
-// The notes kind (`notes.notes`, target §3, §24): notebooks. Anyone, people and agents, may make one; it may be linked
-// in any number of workspaces, its notes, keyed by the thing's id, the same in each. Read sees the notes and their
-// order; Write includes Read and adds, edits and removes notes and sets the order. A new link starts with both for
-// everyone there and the agents (so withholding Write leaves a reader); a share's guests read. A make may hand over the
-// first note. Data only: every facet imports it, and `/v1` promises it (`NotesKind`).
+// The notes kind (`pi.notes.notes`, target §3, §24): notebooks. A notebook lives in one workspace (its home; a move
+// takes it elsewhere), its notes keyed by the thing's id. People and agents with Editor where it is made may make one
+// (its maker is Admin of it). Read (at Viewer) sees the notes and their order; Write (at Participant) includes Read and
+// adds, edits and removes notes and sets the order. A make may hand over the first note. Data only: every facet
+// imports it, and `/v1` promises it (`NotesKind`).
 
 import {
 	arr,
-	defineThing,
-	int,
+	type Brand,
+	EpochMs,
+	editor,
+	type IdOf,
 	listOf,
 	lit,
 	method,
 	obj,
 	oneOf,
 	opt,
+	PersonId,
+	participant,
+	SessionId,
 	type Static,
 	str,
 	union,
+	viewer,
 } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
+import { notesPlugin } from "./plugin.ts";
+
+/** A note's id in its notebook: made by the store's `add`. */
+export type NoteId = Brand<string, "pi.notes.note">;
+export const NoteId = str<NoteId>();
 
 /** A note's text: 1 to 10,000 characters. */
 export const NoteText = str({ min: 1, max: 10_000 });
 
 /** Who wrote a note last, as readers see them: a person with their name now, a session's agent, or the server. */
 export const Author = union([
-	obj({ kind: lit("person"), person: str(), name: str() }),
-	obj({ kind: lit("agent"), session: str() }),
+	obj({ kind: lit("person"), person: PersonId, name: str() }),
+	obj({ kind: lit("agent"), session: SessionId }),
 	obj({ kind: lit("server") }),
 ]);
 
 /** Who wrote a note last (see `Author`). */
 export type Author = Static<typeof Author>;
 
-/** A note as readers see it: its id, its text, when it was written last (ms, unique in its notebook), by whom. */
-export const Note = obj({ id: str(), text: str(), at: int(), author: Author });
+/** A note as readers see it: its id, its text, when it was written last (unique in its notebook), by whom. */
+export const Note = obj({ note: NoteId, text: str(), writtenAt: EpochMs, author: Author });
 
 /** A note as readers see it (see `Note`). */
 export type Note = Static<typeof Note>;
@@ -54,14 +65,17 @@ export const NotesPage = obj({ order: NotesOrder, rows: arr(Note), next: opt(str
 /** A page of notes read now (see `NotesPage`). */
 export type NotesPage = Static<typeof NotesPage>;
 
+/** The notes kind's one view (`pi.notes.notes`): the token other plugins name it by ("Opens with", `Recommended`). */
+export const NotesView = notesPlugin.view("notes");
+
 /**
  * A notebook: Read sees its notes and order; Write includes Read and adds, edits and removes notes and sets the order.
  */
-export const NotesKind = defineThing("notes.notes", {
+export const NotesKind = notesPlugin.thing("notes", {
 	version: 1,
-	makers: "anyone",
+	make: { atLeast: editor },
 	// Its one view (`web.tsx` registers exactly these: target §5).
-	views: ["notes.notes"],
+	views: [NotesView],
 	state: {
 		/** The notebook's order: its stored one, `newest` while none was set; live for every reader, watched or not. */
 		order: NotesOrder,
@@ -78,20 +92,27 @@ export const NotesKind = defineThing("notes.notes", {
 		 */
 		page: method(obj({ after: opt(str()) }), NotesPage),
 		/** Adds a note, written now by the caller; answers its id. */
-		add: method(obj({ text: NoteText }), str()),
+		add: method(obj({ text: NoteText }), NoteId),
 		/** Replaces a note's text: it is written now, by the caller. */
-		edit: method(obj({ id: str(), text: NoteText })),
+		edit: method(obj({ note: NoteId, text: NoteText })),
 		/** Removes a note. */
-		remove: method(obj({ id: str() })),
+		remove: method(obj({ note: NoteId })),
 		/** Sets the notebook's order. */
 		setOrder: method(obj({ order: NotesOrder })),
 	},
 	ticks: {
-		read: { label: messages.message("tickRead"), gives: ["order", "list", "more", "page"] },
+		read: { label: messages.message("tickRead"), gives: ["order", "list", "more", "page"], atLeast: viewer },
 		// An editing tick gives the reading one (target §3): nobody adds notes they can't see.
-		write: { label: messages.message("tickWrite"), gives: ["read", "add", "edit", "remove", "setOrder"] },
+		write: {
+			label: messages.message("tickWrite"),
+			gives: ["read", "add", "edit", "remove", "setOrder"],
+			atLeast: participant,
+		},
 	},
-	defaultTicks: { everyone: ["read", "write"], agents: ["read", "write"], guests: ["read"] },
 	/** An optional first note. */
 	input: obj({ text: opt(NoteText) }),
 });
+
+/** A notebook's id: a thing of `NotesKind`. */
+export type NotebookId = IdOf<typeof NotesKind>;
+export const NotebookId = str<NotebookId>();

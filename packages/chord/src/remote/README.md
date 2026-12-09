@@ -110,47 +110,46 @@ within each link's limits, compression at the origin, activation chains and revo
 - `Hold` (one per `hold` served here, a `Holder` of its object, an `UnboundRequest` of the host's index): before the
   host's publication it waits in the unbound index (`unplaced`, nothing sent: the consumer is `loading`) and the
   publication starts it; then it takes its object in the turn it arrived; the hold's `params` part is parsed then
-  (malformed: a protocol error). A type not served here (or as a local type), a mismatch, or params the provider's
-  code places on another host leave it refused `failed { waiting }`, indexed under its type until a publication re-runs
-  its start (`loading`, then `bound` or `failed`); invalid params or a cycle leave it refused `failed { broken }`; both
-  are kept for a `retry`, which re-runs the start. An object its admission denies (slice 14) is `failed { denied }`:
-  the hold unbinds, every call made before its consumer learnt of it is answered `forbidden/revoked` (in flight,
-  waiting for a call-window slot at the consumer or at a relay, or crossing the `failed`), and the consumer drops its
-  replicas (no
-  value of it stays readable); the next allow sends `loading`, then `bound`. **Bindings are fenced per
-  acknowledgement:** one fence per unacknowledged `bound`, so a call is decoded by what its consumer had applied when
-  it sent it (A, B, C before the first `ack`: a call sent between B's and C's application by B's names), and a call
-  sent after the consumer was told a failure is refused with it. A path of a route with an admission (`path.ts`)
-  holds on its links only the holders its gate admits (a lost link asks the gate, `unlinked`, which takes back what
-  it cannot forward on the next one: a new link fails closed): a denial releases a holder upstream (`withheld`), an
-  allow
-  tells it `loading` (`admitted`) and holds it again under its id behind a fence (`release`, a `ping`, the hold after that ping's `pong`), which relies
-  on the route's `resolve` returning the link to the final provider of the address. While pending it follows its object's `state`: each failure is sent
-  as `failed` (with `retryIn`, the rest of the object's backoff window, for a transient one; absent for broken and
-  waiting), each new cause of an object parked on a failed dependency too, the current one at once when the object is
-  failed already; the next attempt (or the parked object's next `loading`) is announced with `loading`; the hold stays,
-  so a `retry` (from any holder) renews even a broken object for every holder (a parked object passes it on, one walk
-  of this host with one hop less of the message's budget). Across a reload's restart it stays bound while the old
-  attempt serves its version; a fresh `bound` follows once the new instance is live, the hold answering calls by the
-  names it was bound with until that is sent (the window may hold it). An object leaving `live` unbinds it with `failed` (its calls in flight rejected) or `loading`: then its calls in flight
-  stay, each answered by the instance it runs on or by the object's gate, and calls by the names it was bound with
-  still arrive and wait at the gate until its fresh `bound` (decision "Calls in flight survive a `loading` unbind"). Live,
-  it binds through the window (`boundEntry`: the granted names as indexes, an older version's read back by
-  `grantIndexes`, and each granted member's value as a part, names as indexes into the bound version); its `bound` also taps its instance's event members from the host's counter value then (an older
-  version's through the instance's mapping), untapped when it unbinds. Its members' frames arrive as `Subscriber` calls
-  inside the batch; at its
-  end the hold's entry lists the members that changed with their ops, each encoded with that member's own Delta
-  encoder (`entry`), or queues them (`queue`, later `pendingEntry`). Each entry counts one `chord.link.encodes`. A
-  call's method is an index into the binding's methods; one outside them is a protocol error, its arguments are
-  parsed when it arrives. A member that fails is listed in the header of the message that carries the failure, once
-  per failure episode; while the window is full a member keeps one pending failure at most (a later one replaces it,
-  dropping the member's pending ops; a value after it replaces it), and a retirement of a failed member waits for its
-  next value (never listed beside its failure). Its
-  object's end sends `gone` with its error (`forbidden/revoked` for a revocation; its running calls aborted with it). A
-  released hold before the publication leaves the index at once. Params past the link's wire limit, or its decoded
-  one, fail the hold broken `too_large/part`; a cycle its chain closes, broken `invalid/cycle` (`host.serving`). It
-  counts as one of the host's `references` (`host.activity`) from its arrival to its end, bound or not (relayed, it
-  counts at its destination instead).
+  (malformed: a protocol error). A type not served here (or as a local type), a mismatch, or params the provider's code
+  places on another host leave it refused `failed { waiting }`, indexed under its type until a publication re-runs its
+  start (`loading`, then `bound` or `failed`); invalid params or a cycle leave it refused `failed { broken }`; both are
+  kept for a `retry`, which re-runs the start. An object its admission denies (slice 14) is `failed { denied }`: the
+  hold unbinds, every call made before its consumer learnt of it is answered `forbidden/revoked` (in flight, waiting for
+  a call-window slot at the consumer or at a relay, or crossing the `failed`), and the consumer keeps its replicas as
+  its references' last values, unbound (design §7, "A reference that goes away"); the next allow sends `loading`, then
+  `bound`. **Bindings are fenced per acknowledgement:** one fence per unacknowledged `bound`, so a call is decoded by
+  what its consumer had applied when it sent it (A, B, C before the first `ack`: a call sent between B's and C's
+  application by B's names), and a call sent after the consumer was told a failure is refused with it. A path of a route
+  with an admission (`path.ts`) holds on its links only the holders its gate admits (a lost link asks the gate,
+  `unlinked`, which takes back what it cannot forward on the next one: a new link fails closed): a denial releases a
+  holder upstream (`withheld`), an allow tells it `loading` (`admitted`) and holds it again under its id behind a fence
+  (`release`, a `ping`, the hold after that ping's `pong`), which relies on the route's `resolve` returning the link to
+  the final provider of the address. While pending it follows its object's `state`: each failure is sent as `failed`
+  (with `retryIn`, the rest of the object's backoff window, for a transient one; absent for broken and waiting), each
+  new cause of an object parked on a failed dependency too, the current one at once when the object is failed already;
+  the next attempt (or the parked object's next `loading`) is announced with `loading`; the hold stays, so a `retry`
+  (from any holder) renews even a broken object for every holder (a parked object passes it on, one walk of this host
+  with one hop less of the message's budget). Across a reload's restart it stays bound while the old attempt serves its
+  version; a fresh `bound` follows once the new instance is live, the hold answering calls by the names it was bound
+  with until that is sent (the window may hold it). An object leaving `live` unbinds it with `failed` (its calls in
+  flight rejected) or `loading`: then its calls in flight stay, each answered by the instance it runs on or by the
+  object's gate, and calls by the names it was bound with still arrive and wait at the gate until its fresh `bound`
+  (decision "Calls in flight survive a `loading` unbind"). Live, it binds through the window (`boundEntry`: the granted
+  names as indexes, an older version's read back by `grantIndexes`, and each granted member's value as a part, names as
+  indexes into the bound version); its `bound` also taps its instance's event members from the host's counter value then
+  (an older version's through the instance's mapping), untapped when it unbinds. Its members' frames arrive as
+  `Subscriber` calls inside the batch; at its end the hold's entry lists the members that changed with their ops, each
+  encoded with that member's own Delta encoder (`entry`), or queues them (`queue`, later `pendingEntry`). Each entry
+  counts one `chord.link.encodes`. A call's method is an index into the binding's methods; one outside them is a
+  protocol error, its arguments are parsed when it arrives. A member that fails is listed in the header of the message
+  that carries the failure, once per failure episode; while the window is full a member keeps one pending failure at
+  most (a later one replaces it, dropping the member's pending ops; a value after it replaces it), and a retirement of a
+  failed member waits for its next value (never listed beside its failure). Its object's end sends `gone` with its error
+  (`forbidden/revoked` for a revocation; its running calls aborted with it). A released hold before the publication
+  leaves the index at once. Params past the link's wire limit, or its decoded one, fail the hold broken
+  `too_large/part`; a cycle its chain closes, broken `invalid/cycle` (`host.serving`). It counts as one of the host's
+  `references` (`host.activity`) from its arrival to its end, bound or not (relayed, it counts at its destination
+  instead).
 - `RelayedHold` (a hold this host neither serves nor parses, `host.place` decided it): id `h` of its downstream origin,
   held with the same id on its path's current link under that origin's number, as the arriving hold's caller, from its
   kept `hold` message (params copied once out of the received message, so no view keeps the buffer), marked `rebind`
@@ -215,43 +214,43 @@ within each link's limits, compression at the origin, activation chains and revo
 - `RemoteObject` (one per sharing key, owned by its host across the links of its path; decision "References share one
   wire hold"): the host's table per path (`ChordHost.#shared`, a `WeakMap` from the path) maps the key (type, version,
   fingerprint, params key, placed address, the caller's principal JSON and incarnation) to it; it is stored and its
-  first binding bound before it attaches (a resolver re-entering finds it, and a reference that resolver releases is
-  not its last), and only it takes its entry out (by identity): at its last release, a broken failure, `gone`,
-  revocation and the host's close, each before anything is told, and never put back. `self.get` references, a private
-  retry's object and one made where the key's object is failed `waiting` over a link are never stored. Its bindings
-  (one per reference, in the order they joined): `hold` adds one (one joining a bound object records, per member it
-  has not seen, the replica's count of values then: every member when the object is not live, else those failed or
-  missing; `Replica.generation`), `unhold` removes one (not the last: `cancelCalls` on the current hold, nothing else
-  sent; the last: `release`). Its `state` (`loading`
-  until a link's hold is bound and again on every drop or `loading`, `failed` from `failed` with `retryAt = now +
-  retryIn` for a transient cause, `retryAt` undefined for a broken or waiting one, `live` on `bound`, `released`;
-  every change tells every binding, all retargeted in one batch, then each told (`moved`), whose parked dependent
-  checks again: no new hold, no backoff), `remote` and
-  `blocksFirstPass` (never: a wait on another host ends this host's first pass), `lastFailure`, `granted` (set in `bound`'s batch, before derives recompute; the last
-  binding's set when equal) and `member` (the last binding's, kept while loading or failed; one it lacks fails,
-  `forbidden` when not granted), `call` (only while live; one it lacks fails likewise), `retry` (sends `retry` while failed on an open link, for every
-  binding; after a part past the limits only the retrying binding moves, `Binding.transfer`, to a private
-  `RemoteObject` with copies of the replicas, `Replica.fork`, placed anew with `host.pathOf` and held with a new id,
-  now or on that path's next link; a placement that throws fails only that object broken). Its holds made
-  while the object that declared it activates carry that object's chain (`activationChain`). A snapshot or state part
-  past the link's limits fails only its hold (`tooLarge`): released at the provider, out of the table, every reference broken
-  `too_large/part` and moved to the host's `unplaced` path, so no reconnect holds it and no route resolves for it,
-  until `retry`; the message's other entries apply. Its call arguments go up a parent link
-  uncompressed (the parent may have accepted it as a child). It keeps its
-  first binding's caller: two references with different principals are two remote objects. Its `chord.hold` span is
-  shared work: a root on the host's adapter, linked to its first getter's span when traced; a joining getter links to
-  it while it is open. Its holds carry the params as a
-  part and the address its `hostAddress` computed. A `bound` (a first binding, a re-hold; also on a live hold)
-  replaces the replicas in the message's batch: members it had get the snapshot as one frame `[["r", value]]` and a
-  fresh decoder, members a new binding lacks vanish (reads throw `forbidden` when not granted, watches get one `failed` call and
-  stay open, derives over them fail; a later binding with the member brings it back as `[["r", value]]`, as on the
-  provider's host), new members are made, and new event nodes (a new binding's: its reference's subscriptions move
-  there from their counter value); then the reference goes live (its parked calls are sent). An `event` entry for its
-  hold (`event`) goes to its member's node as a host event (the receiving host's next counter value), dropped when it
-  is not live, when nothing taps the node (not even parsed) or past the link's limits (`too_large`, counted, the hold
-  stays bound); an index outside the bound version is a protocol error. Its last release sends
-  `release` on the current link and rejects its calls `released`; `gone`, revocation and the host's close end every
-  reference with their error, each exactly once.
+  first binding bound before it attaches (a resolver re-entering finds it, and a reference that resolver releases is not
+  its last), and only it takes its entry out (by identity): at its last release, a broken failure, `gone`, revocation
+  and the host's close, each before anything is told, and never put back. `self.get` references, a private retry's
+  object and one made where the key's object is failed `waiting` over a link are never stored. Its bindings (one per
+  reference, in the order they joined): `hold` adds one (one joining a bound object records, per member it has not seen,
+  the replica's count of values then: every member when the object is not live, else those failed or missing;
+  `Replica.generation`), `unhold` removes one (not the last: `cancelCalls` on the current hold, nothing else sent; the
+  last: `release`). Its `state` (`loading` until a link's hold is bound and again on every drop or `loading`, `failed`
+  from `failed` with `retryAt = now + retryIn` for a transient cause, `retryAt` undefined for a broken or waiting one,
+  `live` on `bound`, `released`; every change tells every binding, all retargeted in one batch, then each told
+  (`moved`), whose parked dependent checks again: no new hold, no backoff), `remote` and `blocksFirstPass` (never: a
+  wait on another host ends this host's first pass), `lastFailure`, `granted` (set in `bound`'s batch, before derives
+  recompute; the last binding's set when equal) and `member` (the last binding's, kept while loading, failed or denied:
+  its references' last values; one it lacks fails, `forbidden` when not granted), `call` (only while live; one it lacks
+  fails likewise), `retry` (sends `retry` while failed on an open link, for every binding; after a part past the limits
+  only the retrying binding moves, `Binding.transfer`, to a private `RemoteObject` with copies of the replicas,
+  `Replica.fork`, placed anew with `host.pathOf` and held with a new id, now or on that path's next link; a placement
+  that throws fails only that object broken). Its holds made while the object that declared it activates carry that
+  object's chain (`activationChain`). A snapshot or state part past the link's limits fails only its hold (`tooLarge`):
+  released at the provider, out of the table, every reference broken `too_large/part` and moved to the host's `unplaced`
+  path, so no reconnect holds it and no route resolves for it, until `retry`; the message's other entries apply. Its
+  call arguments go up a parent link uncompressed (the parent may have accepted it as a child). It keeps its first
+  binding's caller: two references with different principals are two remote objects. Its `chord.hold` span is shared
+  work: a root on the host's adapter, linked to its first getter's span when traced; a joining getter links to it while
+  it is open. Its holds carry the params as a part and the address its `hostAddress` computed. A `bound` (a first
+  binding, a re-hold; also on a live hold) replaces the replicas in the message's batch: members it had get the snapshot
+  as one frame `[["r", value]]` and a fresh decoder, members a new binding lacks vanish (reads throw `forbidden` when
+  not granted, watches get one `failed` call and stay open, derives over them fail; a later binding with the member
+  brings it back as `[["r", value]]`, as on the provider's host), new members are made, and new event nodes (a new
+  binding's: its reference's subscriptions move there from their counter value); then the reference goes live (its
+  parked calls are sent). An `event` entry for its hold (`event`) goes to its member's node as a host event (the
+  receiving host's next counter value), dropped when it is not live, when nothing taps the node (not even parsed) or
+  past the link's limits (`too_large`, counted, the hold stays bound); an index outside the bound version is a protocol
+  error. Its last release sends `release` on the current link and rejects its calls `released`; `gone`, revocation and
+  the host's close end every reference with their error, each exactly once: it ends first (a reference released
+  meanwhile changes nothing), then each reference, which keeps its last values read through `followed` from the
+  replicas, and only then does it drop its binding and end the replicas (design §7, "A reference that goes away").
 - `Replica`: a state member on the consumer, a `Source` with its own Delta decoder: built from the snapshot, then
   `decode(wire)` (the new value by Delta's `applyImmutable`, structure shared, nothing validated) and `adopt(value,
   ops)` inside the batch, `fail(error)` (a failure call: the watches stay open; the provider's next value for it is

@@ -1,5 +1,6 @@
 // The app's frame (`app-frame.tsx`, Astra's round-1 cases): the phone's drawer opens at the left edge; widening the
-// viewport with it open closes it through its sheet, so no invisible sheet keeps a history entry.
+// viewport with it open closes it through its sheet, so no invisible sheet keeps a history entry; a swipe opening it
+// takes the focus from the composer behind (a phone's caret handle would float over the drawer).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -12,7 +13,7 @@ describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 		const w = await codingWorld(PHONE);
 		try {
 			const { browser } = w.page;
-			await w.page.open(w.at([w.pi, w.coding, w.p3]));
+			await w.page.open(w.at([w.pi, w.p3]));
 			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
 			await browser.click("[data-coding-rail-open]");
 			await browser.wait(`document.querySelector("[data-coding-drawer]") !== null`);
@@ -26,11 +27,30 @@ describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
+	it("takes the focus from the main area's field when a swipe opens the drawer (phone)", async () => {
+		const w = await codingWorld(PHONE);
+		try {
+			const { browser } = w.page;
+			await w.page.open("/?app=pi.coding.app");
+			const field = "[data-coding-start-composer] [data-message]";
+			await browser.wait(`document.querySelector(${JSON.stringify(field)}) !== null`);
+			await browser.evaluate(`document.querySelector(${JSON.stringify(field)}).focus()`);
+			await browser.wait(`document.activeElement === document.querySelector(${JSON.stringify(field)})`);
+			// In headless Chromium the focus also leaves as the chrome takes it for the drawer's history entry, so this pins
+			// the outcome a phone needs, not the frame's own blur (a phone's caret handle stayed: checked on the device).
+			await browser.swipe(100, 600, 380, 600);
+			await browser.wait(`document.querySelector("[data-coding-drawer]") !== null`);
+			await browser.wait(`!document.querySelector("[data-coding-app] > main")?.contains(document.activeElement)`);
+		} finally {
+			await w.close();
+		}
+	});
+
 	it("closes the drawer when the viewport widens, leaving its history entry (phone, then desktop)", async () => {
 		const w = await codingWorld(PHONE);
 		try {
 			const { browser } = w.page;
-			await w.page.open(w.at([w.pi, w.coding, w.p3]));
+			await w.page.open(w.at([w.pi, w.p3]));
 			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
 			const base = (await browser.history()).index;
 			await browser.click("[data-coding-rail-open]");

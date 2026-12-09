@@ -77,8 +77,8 @@ export type CompactionStatus = {
 	/** Whether a generation waits for it: a compaction the generation owns. */
 	blocking: boolean;
 	attempt: number;
-	/** Durable backoff before the next summarization attempt. */
-	retry?: { at: number; error: string };
+	/** Durable backoff before the next summarization attempt: scheduled `from`, due `at`, as `generation.retry`. */
+	retry?: { from: number; at: number; error: string };
 };
 
 /** The newest compaction that failed since a compaction last produced a summary (spec §8.7). */
@@ -172,8 +172,11 @@ export type LiveState = {
 		attempt: number;
 		/** Committed throttled partial of the in-flight response. */
 		message?: JsonRepresentation<AssistantMessage>;
-		/** Durable backoff before the next attempt. */
-		retry?: { at: number; error: string };
+		/**
+		 * Durable backoff before the next attempt: scheduled `from` (the scheduling commit's `now`), due `at`, so a client
+		 * that joins during it can show how much of it has passed.
+		 */
+		retry?: { from: number; at: number; error: string };
 		/** Provider-side deferred response being polled. */
 		deferred?: { pollAt: number };
 	};
@@ -201,21 +204,30 @@ export type LiveState = {
 
 export const LiveDoc = defineDoc<LiveState>({
 	kind: "pi.live",
-	version: 3,
+	version: 4,
 	scope: "conversation",
 	history: "latest",
 	fork: "initial",
 	initial: () => ({}),
 	// Version 1 named a compaction's trigger `reason`, in `compactions` and `compactionFailure`. Versions 1 and 2 (as
 	// builds before `run.turns` stored it) may lack `run.turns`: a run in flight across the upgrade counts its turns
-	// from 0. Version 2 already names the trigger `trigger`, so renaming leaves it alone.
+	// from 0. Version 2 already names the trigger `trigger`, so renaming leaves it alone. Versions 1 to 3 stored a
+	// retry backoff without its start `from`: a pending one gets `from = at`, a backoff of unknown length shown as due.
 	migrate: (value) => {
-		const live = value as { run?: JsonObject; compactions?: JsonObject[]; compactionFailure?: JsonObject };
-		const { run, compactions, compactionFailure } = live;
+		const live = value as {
+			run?: JsonObject;
+			generation?: JsonObject;
+			compactions?: JsonObject[];
+			compactionFailure?: JsonObject;
+		};
+		const { run, generation, compactions, compactionFailure } = live;
 		return {
 			...value,
 			...(run === undefined ? {} : { run: { ...run, turns: typeof run.turns === "number" ? run.turns : 0 } }),
-			...(compactions === undefined ? {} : { compactions: compactions.map(renameReason) }),
+			...(generation === undefined ? {} : { generation: startRetry(generation) }),
+			...(compactions === undefined
+				? {}
+				: { compactions: compactions.map((status) => startRetry(renameReason(status))) }),
 			...(compactionFailure === undefined ? {} : { compactionFailure: renameReason(compactionFailure) }),
 		} as LiveState;
 	},
@@ -233,6 +245,13 @@ export const LiveDoc = defineDoc<LiveState>({
 /** A copy of a version 1 compaction status or failure with `reason` renamed `trigger`, its keys in their order. */
 function renameReason(value: JsonObject): JsonObject {
 	return Object.fromEntries(Object.entries(value).map(([key, field]) => [key === "reason" ? "trigger" : key, field]));
+}
+
+/** A generation or compaction status whose pending retry, stored before version 4, gets `from = at`. */
+function startRetry(value: JsonObject): JsonObject {
+	const retry = value.retry as JsonObject | undefined;
+	if (retry === undefined) return value;
+	return { ...value, retry: { from: retry.at, ...retry } };
 }
 
 /**

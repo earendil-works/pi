@@ -3,31 +3,40 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { ModelProviderV1 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { filtered, filteredModels } from "../search.ts";
+import { own } from "./own-ids.ts";
 
 describe("search", () => {
 	it("keeps the models each of whose words prefixes a word of the provider's or the model's name", () => {
 		const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-		const model = (id: string, name: string) => ({ id, name, reasoning: false, contextWindow: 1, cost });
+		const model = (id: string, name: string) => ({
+			model: own.model(id),
+			name,
+			reasoning: false,
+			contextWindow: 1,
+			cost,
+		});
 		const rows = [
 			{
-				id: "a",
+				provider: ids.thing("a", ModelProviderV1),
 				providerName: "Anthropic",
 				models: [model("claude-sonnet-4", "Claude Sonnet 4"), model("claude-haiku", "Claude Haiku")],
 			},
-			{ id: "b", providerName: "OpenAI", models: [model("gpt-5", "GPT-5")] },
+			{ provider: ids.thing("b", ModelProviderV1), providerName: "OpenAI", models: [model("gpt-5", "GPT-5")] },
 		];
 		assert.deepEqual(
-			filtered(rows, "anth son").map(({ models }) => models.map(({ id }) => id)),
+			filtered(rows, "anth son").map(({ models }) => models.map(({ model }) => model)),
 			[["claude-sonnet-4"]],
 		);
 		assert.deepEqual(
-			filtered(rows, "gpt").map(({ id }) => id),
+			filtered(rows, "gpt").map(({ provider }) => provider),
 			["b"],
 		);
 		assert.equal(filtered(rows, undefined).length, 2);
 		assert.deepEqual(
-			filteredModels(rows[0]!.models, "Anthropic", "haiku").map(({ id }) => id),
+			filteredModels(rows[0]!.models, "Anthropic", "haiku").map(({ model }) => model),
 			["claude-haiku"],
 		);
 	});
@@ -36,20 +45,20 @@ describe("search", () => {
 		const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 		const rows = [
 			{
-				id: "m",
+				provider: ids.thing("m", ModelProviderV1),
 				providerName: "Mistral",
 				models: [
-					{ id: "pixtral", name: "Pixtral Élan", reasoning: false, contextWindow: 1, cost },
-					{ id: "tuned", name: "ﬁne tuned", reasoning: false, contextWindow: 1, cost },
+					{ model: own.model("pixtral"), name: "Pixtral Élan", reasoning: false, contextWindow: 1, cost },
+					{ model: own.model("tuned"), name: "ﬁne tuned", reasoning: false, contextWindow: 1, cost },
 				],
 			},
 		];
 		assert.deepEqual(
-			filtered(rows, "elan").flatMap(({ models }) => models.map(({ id }) => id)),
+			filtered(rows, "elan").flatMap(({ models }) => models.map(({ model }) => model)),
 			["pixtral"],
 		);
 		assert.deepEqual(
-			filtered(rows, "fine").flatMap(({ models }) => models.map(({ id }) => id)),
+			filtered(rows, "fine").flatMap(({ models }) => models.map(({ model }) => model)),
 			["tuned"],
 		);
 	});

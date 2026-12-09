@@ -1,31 +1,20 @@
 // The walk's server facet: the provider kind served (no data of its own) and the gate, whose state is one row of a
 // store of its own (`GateStore`), so every holder of `WalkGate` (the worker's script, the test) reads the same.
 
-import {
-	bool,
-	defineFacet,
-	defineTable,
-	eq,
-	int,
-	local,
-	method,
-	obj,
-	queries,
-	query,
-	str,
-} from "@earendil-works/p4/v1";
+import { bool, defineFacet, eq, int, method, obj, queries, query, str } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
 import { WalkGate, WalkProvider } from "./contract.ts";
+import { walkPlugin } from "./plugin.ts";
 
 /** The gate's one row. */
-const Gate = defineTable("walk.gate", {
+const Gate = walkPlugin.table("gate", {
 	version: 1,
 	columns: { gate: str(), entered: int(), opened: int() },
 	key: ["gate"],
 });
 
 /** The gate's state and its writes. */
-const GateStore = local("walk.gate-store", {
+const GateStore = walkPlugin.local("gate-store", {
 	version: 1,
 	params: {},
 	members: {

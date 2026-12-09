@@ -1,23 +1,22 @@
-// The host bridge plugin's web facet: the page's side of the bridge to the host that shows it (`page-bridge.ts`; the
-// spec every host implements: ERNDL-1474), and the host's link base for the page's links (`LinkBase`,
-// `contract.web.ts`). In a browser it does nothing, and there is no link base.
+// The host bridge's page facet: starts the signed-in page's bridge (`signed-in.ts`) on load, stops it at a reload or a
+// removal, and contributes the host's link base to the base's `LinkBase`. In a browser there is no host and no base.
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
-import { LinkBase } from "./contract.web.ts";
-import { pageBridge } from "./page-bridge.ts";
-import { withdrawLayout } from "./safe-areas.ts";
+import { LinkBase } from "@earendil-works/p4/v1/web";
+import { hostBridgePlugin } from "./plugin.ts";
+import { removeSafeAreas } from "./safe-areas.ts";
+import { signedInBridge } from "./signed-in.ts";
 
 export default defineFacet((host) => {
-	host.serve(LinkBase, { compose: ([first]) => first?.value ?? null });
-	contribute(host, "host-bridge.page", (self) => {
+	contribute(host, hostBridgePlugin.id("page"), (self) => {
 		const linkBase = self.writable<string | null>(null);
 		self.contribute(LinkBase, linkBase);
 		self.open(
-			async () => pageBridge((base) => linkBase.set(base)),
+			async () => signedInBridge((base) => linkBase.set(base)),
 			(bridge, reason) => {
 				bridge?.stop();
-				// The plugin removed (`end`); replaced (`reload`), the next code takes the layout over as it is.
-				if (reason.kind === "end") withdrawLayout();
+				// Replaced (`reload`), the properties stay until the next code's `hello`, so the layout does not jump.
+				if (reason.kind === "end") removeSafeAreas();
 			},
 		);
 	});

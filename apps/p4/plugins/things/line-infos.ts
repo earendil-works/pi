@@ -9,33 +9,37 @@ import {
 	bool,
 	type CachedChange,
 	type Context,
+	EpochMs,
 	type FollowAttachment,
 	type FollowObserver,
-	int,
+	KindName,
 	nul,
 	obj,
 	oneOf,
 	type Static,
 	str,
 	union,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { Caches, WorkspaceLine } from "./caches.ts";
-import { RowSummary } from "./contract.ts";
+import { OpensWith, RowSummary } from "./contract.ts";
 import { addTo, removeFrom } from "./keyed-sets.ts";
 import type { SummaryReads } from "./summaries.ts";
+import { NO_PARENT, opensWithOf } from "./tables.ts";
 
 /**
- * A workspace's line as `Workspace.info` shows it: its name, workspace kind and parent (`null`: Pi), the view it opens
- * with (`null`: none), whether things and people from above show there by default, and its row's facts.
+ * A workspace's line as `Workspace.info` shows it: its name, workspace kind and parent (`null`: Pi), what it opens
+ * with (a view or an app, `null`: none), whether things from above show there by default, whether it is Private, and
+ * its row's facts.
  */
 export const LineInfo = obj({
 	name: str(),
-	kind: str(),
-	parent: union([str(), nul()]),
-	view: union([str(), nul()]),
+	kind: KindName,
+	parent: union([WorkspaceId, nul()]),
+	opensWith: OpensWith,
 	showsThings: bool(),
-	showsPeople: bool(),
-	touchedAt: int(),
+	private: bool(),
+	touchedAt: EpochMs,
 	attention: oneOf(...ATTENTION),
 	summary: RowSummary,
 });
@@ -51,7 +55,7 @@ export class LineInfos {
 	readonly #c: Caches;
 	readonly #summaries: SummaryReads;
 	readonly #context: Context;
-	readonly #watchers = new Map<string, Set<Watcher>>();
+	readonly #watchers = new Map<WorkspaceId, Set<Watcher>>();
 
 	constructor(c: Caches, summaries: SummaryReads, context: Context) {
 		this.#c = c;
@@ -60,7 +64,7 @@ export class LineInfos {
 	}
 
 	/** Attaches `observer` to `workspace`'s line: answers it now (`null`: no live workspace), tells each change. */
-	attach(workspace: string, observer: FollowObserver<unknown>): FollowAttachment<LineInfo | null> {
+	attach(workspace: WorkspaceId, observer: FollowObserver<unknown>): FollowAttachment<LineInfo | null> {
 		const watcher: Watcher = { observer, last: this.#infoOf(workspace) };
 		addTo(this.#watchers, workspace, watcher);
 		return { value: watcher.last, detach: () => removeFrom(this.#watchers, workspace, watcher) };
@@ -76,7 +80,7 @@ export class LineInfos {
 	}
 
 	/** The summaries in use of `kinds` changed: the holders of their workspaces told their summaries anew. */
-	resummarized(kinds: readonly string[]): void {
+	resummarized(kinds: readonly KindName[]): void {
 		if (kinds.length === 0) return;
 		for (const workspace of [...this.#watchers.keys()]) {
 			const kind = this.#c.workspaces.get({ workspace })?.kind;
@@ -92,7 +96,7 @@ export class LineInfos {
 	}
 
 	/** Tells `workspace`'s holders its line now. */
-	#tell(workspace: string): void {
+	#tell(workspace: WorkspaceId): void {
 		const watchers = this.#watchers.get(workspace);
 		if (watchers === undefined) return;
 		const info = this.#infoOf(workspace);
@@ -103,17 +107,16 @@ export class LineInfos {
 	}
 
 	/** `workspace`'s line as `Workspace.info` shows it now, or `null`. */
-	#infoOf(workspace: string): LineInfo | null {
+	#infoOf(workspace: WorkspaceId): LineInfo | null {
 		const line = this.#c.workspaces.get({ workspace });
 		if (line === undefined) return null;
 		return {
 			name: line.name,
 			kind: line.kind,
-			parent: line.parent === "" ? null : line.parent,
-			// The line keeps "" for none (`setView` with "" clears it).
-			view: line.view === "" ? null : line.view,
+			parent: line.parent === NO_PARENT ? null : line.parent,
+			opensWith: opensWithOf(line),
 			showsThings: line.showsThings,
-			showsPeople: line.showsPeople,
+			private: line.private,
 			touchedAt: line.touchedAt,
 			attention: line.attention as LineInfo["attention"],
 			// A summary in its shape is the stored JSON (or its kind's migration of it), checked at its write.
@@ -129,8 +132,9 @@ function sameInfo(before: WorkspaceLine, after: WorkspaceLine): boolean {
 		before.kind === after.kind &&
 		before.parent === after.parent &&
 		before.view === after.view &&
+		before.opensApp === after.opensApp &&
 		before.showsThings === after.showsThings &&
-		before.showsPeople === after.showsPeople &&
+		before.private === after.private &&
 		before.touchedAt === after.touchedAt &&
 		before.attention === after.attention &&
 		before.summary === after.summary &&

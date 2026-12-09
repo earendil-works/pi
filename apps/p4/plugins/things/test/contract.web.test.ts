@@ -54,7 +54,7 @@ async function rendered(): Promise<{ current(): Action }> {
 	const modules: Record<string, unknown> = {
 		react,
 		"@earendil-works/p4/v1": { BACKGROUND_CONTEXT: {} },
-		"@earendil-works/p4/v1/web": { defineComponent: () => () => null },
+		"@earendil-works/p4/v1/web": { plugin: () => ({ component: () => () => null }) },
 		"./texts.ts": { useErrorText: () => (error: unknown) => `failed: ${(error as Error).message}` },
 	};
 	const module = { exports: {} as Record<string, unknown> };
@@ -118,7 +118,7 @@ describe("useAction, in a browser", { skip: BROWSER_SKIP }, () => {
 	afterEach(() => closeChecked(w));
 
 	it("is pending while a call runs; a refusal's error is its message as text, cleared by the next call", async () => {
-		const bell = await w.bell({ ticks: ["pull"] });
+		const bell = await w.bell({ role: "participant" });
 		await w.probe("action", { w: w.team, t: bell });
 		await w.shows(`[data-action][data-pending="false"][data-error=""]`);
 		// Every frame from now on held back: the call is under way until they go.
@@ -140,7 +140,7 @@ describe("useAction, in a browser", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("stays pending while any call runs: Refuse ended, Ring still out", async () => {
-		const bell = await w.bell({ ticks: ["pull"] });
+		const bell = await w.bell({ role: "participant" });
 		await w.probe("action", { w: w.team, t: bell });
 		await w.shows(`[data-action][data-pending="false"]`);
 		await w.gate("");

@@ -13,26 +13,28 @@
 import {
 	type Context,
 	type FacetHost,
-	local,
 	method,
 	obj,
 	type P4Principal,
 	type Reference,
-	str,
+	type SessionId,
+	sessionOf,
 	type TableItem,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { CatchUp } from "./catch-up.ts";
+import { backupPlugin } from "./plugin.ts";
 import { BackupStore } from "./store.ts";
 import { BackupTargets, type BackupTargetType } from "./targets.ts";
 import { openOwnersTarget, Uploads } from "./uploads.ts";
 
 /** The deletion of a deleted session's backup, for the backup kind's `workspaceGone`. */
-export const Deletions = local("backup.deletions", {
+export const Deletions = backupPlugin.local("deletions", {
 	version: 1,
 	params: {},
 	members: {
 		/** Deletes workspace `workspace`'s backup if it is a session this Pi backed up (see `deleteBackupOf`). */
-		deleted: method(obj({ workspace: str() })),
+		deleted: method(obj({ workspace: WorkspaceId })),
 	},
 });
 
@@ -45,7 +47,8 @@ export function serveDeletions(host: FacetHost<P4Principal>): void {
 		const targets = self.registry(BackupTargets);
 		return {
 			deleted: async ({ workspace }, ctx) => {
-				await deleteBackupOf(workspace, { store, catchUp, uploads, targets: targets.value }, ctx);
+				// Any gone workspace is asked as a session: only one this Pi backed up has rows here.
+				await deleteBackupOf(sessionOf(workspace), { store, catchUp, uploads, targets: targets.value }, ctx);
 				return null;
 			},
 		};
@@ -68,7 +71,7 @@ export type Deleting = {
  * chosen the rows just go.
  */
 export async function deleteBackupOf(
-	session: string,
+	session: SessionId,
 	{ store, catchUp, uploads, targets }: Deleting,
 	context: Context,
 ): Promise<void> {

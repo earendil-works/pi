@@ -2,8 +2,8 @@
 // (`ThingKindsView`: ticks with labels, whom each is for and what it gives, as the registered contract has them; the
 // version, the default ticks, the plugin that registered it), for a session's worker and a person alike; every
 // registered workspace kind's data (Pi and a plain workspace, the things plugin's); a kind implementing an interface
-// with its interface's ticks and its own, the interface named (a kind's plugin uninstalled gone from the list); a page's
-// view of them over a link runs no query on the server and follows a kind's uninstall and reinstall while held.
+// with its interface's ticks and its own, the interface named (a kind's plugin uninstalled gone from the list); a
+// page's view of them over a link runs no query on the server and follows a kind's uninstall and reinstall while held.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -14,6 +14,7 @@ import {
 	type P4Principal,
 	until,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import { THINGS_PLUGIN } from "../contract.ts";
 import { ThingKindsView } from "../kinds-view.ts";
@@ -32,8 +33,8 @@ afterEach(() => w.close(context));
 describe("the things plugin on the server", () => {
 	it("gives every kind's data to a session's worker and a person, read from the registered contract", async () => {
 		for (const principal of [
-			{ kind: "worker", session: "s1" },
-			{ kind: "person", id: "p", name: "P" },
+			{ kind: "worker", session: ids.session("s1") },
+			{ kind: "person", person: ids.person("p"), name: "P" },
 		] as const) {
 			const kinds = await w.host.root(
 				async (ctx) => {
@@ -56,10 +57,7 @@ describe("the things plugin on the server", () => {
 				],
 			);
 			assert.deepEqual(board.ticks[0]?.label, { namespace: "test", key: "bash", params: [] });
-			assert.deepEqual(
-				[board.version, board.defaultTicks, board.plugin],
-				[1, Board.info.defaultTicks, BOARD_PLUGIN],
-			);
+			assert.deepEqual([board.version, board.make, board.plugin], [1, Board.info.make, BOARD_PLUGIN]);
 		}
 	});
 
@@ -67,11 +65,11 @@ describe("the things plugin on the server", () => {
 		const view = await w.host.get(ThingKindsView, {}, context);
 		const table = await until(
 			view.workspaceKinds,
-			(kinds) => kinds["things.pi"] !== undefined && kinds["things.plain"] !== undefined,
+			(kinds) => kinds["pi.things.pi"] !== undefined && kinds["pi.things.plain"] !== undefined,
 			within("the workspace kinds", context),
 		);
 		assert.deepEqual(
-			[table["things.pi"]?.plugin, table["things.plain"]?.plugin, table["things.plain"]?.leaf],
+			[table["pi.things.pi"]?.plugin, table["pi.things.plain"]?.plugin, table["pi.things.plain"]?.leaf],
 			[THINGS_PLUGIN, THINGS_PLUGIN, false],
 		);
 		view.release();
@@ -84,12 +82,12 @@ describe("the things plugin on the server", () => {
 		await until(view.kinds, (table) => table[Remote.name] !== undefined, within("the device kinds", context));
 		const [local, remote] = [view.kinds.value[Local.name], view.kinds.value[Remote.name]];
 		assert.deepEqual(
-			[local?.ticks.map(({ name }) => name), local?.implements, local?.plugin, local?.makers],
-			[["use", "work"], Device.name, "test-devices", "plugin"],
+			[local?.ticks.map(({ name }) => name), local?.implements, local?.plugin, local?.make],
+			[["use", "work"], Device.name, "test", null],
 		);
 		assert.deepEqual(
-			[remote?.ticks.map(({ name }) => name), remote?.implements, remote?.plugin, remote?.makers],
-			[["edit", "use", "work"], Device.name, "test-remote", "people"],
+			[remote?.ticks.map(({ name }) => name), remote?.implements, remote?.plugin, remote?.make],
+			[["edit", "use", "work"], Device.name, "test-remote", Remote.info.make],
 		);
 		await w.reload(REMOTE.name, context, NO_REMOTE);
 		await until(view.kinds, (table) => table[Remote.name] === undefined, within("the uninstall", context));
@@ -102,7 +100,7 @@ describe("the things plugin on the server", () => {
 		w = await world(context, [DEVICES, REMOTE]);
 		const [toServer, fromClient] = memoryLinkPair();
 		const page = createHost<P4Principal>({ onError: (error) => assert.fail(`page error ${error.kind}`) });
-		w.host.accept(fromClient, { principal: { kind: "person", id: "p", name: "P" } }, context);
+		w.host.accept(fromClient, { principal: { kind: "person", person: ids.person("p"), name: "P" } }, context);
 		page.connect(toServer, { principal: { kind: "server" } }, context);
 		await page.load([], context);
 		try {
@@ -111,14 +109,14 @@ describe("the things plugin on the server", () => {
 			const members = () => devicesOf(view.kinds.value);
 			await until(view.state, (state) => state.kind === "live", within("held over the link", context));
 			await until(view.kinds, (table) => table[Remote.name] !== undefined, within("the device kinds", context));
-			assert.deepEqual(members(), ["test.local", "test.remote"]);
+			assert.deepEqual(members(), ["test-remote.remote", "test.local"]);
 			// The registries alone: no store read.
 			assert.equal(w.count("chord.query.runs") - before, 0);
 			await w.reload(REMOTE.name, context, NO_REMOTE);
 			await until(view.kinds, (table) => table[Remote.name] === undefined, within("the uninstall", context));
 			await w.reload(REMOTE.name, context, REMOTE.facet);
 			await until(view.kinds, (table) => table[Remote.name] !== undefined, within("the reinstall", context));
-			assert.deepEqual(members(), ["test.local", "test.remote"]);
+			assert.deepEqual(members(), ["test-remote.remote", "test.local"]);
 			view.release();
 		} finally {
 			await page.close(context);

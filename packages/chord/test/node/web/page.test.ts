@@ -45,7 +45,7 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 			await browser.evaluate('document.getElementById("draft").focus()');
 			await browser.type("half-typed");
 			await writeFile(join(root, "notes", "web.ts"), panelPlugin("Notes v2", "#654321")["web.ts"]!);
-			while (!app.plugins.state.value.dirty.includes("@test/notes"))
+			while (!app.plugins.state.value.dirty.includes("notes"))
 				await new Promise((resolve) => setTimeout(resolve, 10));
 			const result = await app.applyChanges(context);
 			expect(result.steps.map(({ name }) => name)).toEqual(["server", "web"]);

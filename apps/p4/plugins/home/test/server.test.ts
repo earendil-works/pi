@@ -4,14 +4,14 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, DefaultApp, withTicks } from "@earendil-works/p4/v1";
-import { owner } from "@earendil-works/p4/v1/testing";
+import { ids, owner } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { type World, world } from "../../things/test/world.ts";
-import { HOME_APP } from "../app-id.ts";
+import { HomeApp } from "../contract.ts";
 import homeServer from "../server.ts";
 
 /** The home plugin. */
-const HOME = { name: "@earendil-works/p4-home", facet: homeServer };
+const HOME = { name: "pi.home", facet: homeServer };
 
 let w: World | undefined;
 
@@ -32,7 +32,7 @@ describe("the home plugin's server", () => {
 				() => defaultApp(at),
 				(app) => app !== null,
 			),
-			HOME_APP,
+			HomeApp,
 		);
 		assert.deepEqual(at.errors, []);
 	});
@@ -42,7 +42,8 @@ describe("the home plugin's server", () => {
 		const before = await world(context);
 		const principal = await owner(before, context);
 		await before.host.root(
-			async (ctx) => withTicks(await ctx.get(DefaultApp, {}), "set")!.setApp({ app: "test.launcher" }, ctx),
+			async (ctx) =>
+				withTicks(await ctx.get(DefaultApp, {}), "set")!.setApp({ app: ids.view("test.launcher") }, ctx),
 			context,
 			{ principal },
 		);

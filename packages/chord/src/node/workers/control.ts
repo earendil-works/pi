@@ -7,6 +7,7 @@ import { ChordError, type FailureCause, isChordError } from "../../data/index.ts
 import { chordErrorFromJson } from "../../data/internal.ts";
 import type { ReloadReport } from "../../host/index.ts";
 import type { JsonValue } from "../../json.ts";
+import type { LoadedScript } from "../../surfaces/loaded.ts";
 import type { PluginScript } from "../plugins/runtime.ts";
 
 /** An error as it crosses: its message, and a ChordError's code and reason. */
@@ -35,10 +36,10 @@ export type ToWorker =
 	| { readonly kind: "reload"; readonly scripts: readonly PluginScript[] };
 
 /**
- * What a worker runs (`PluginRuntime.runs`): each loaded plugin's name and its script's digest. A `Map` crosses the
- * IPC channel as it is (V8 serialization).
+ * What a worker runs (`PluginRuntime.runs`): each loaded plugin's name and its script's digest with the plugin
+ * directory its evaluation bound. A `Map` crosses the IPC channel as it is (V8 serialization).
  */
-export type Runs = ReadonlyMap<string, string>;
+export type Runs = ReadonlyMap<string, LoadedScript>;
 
 /** What a worker sends the server. `ready`, `reloaded` and `reload_failed` carry what it runs then. */
 export type FromWorker =

@@ -12,7 +12,7 @@ import { asChordError } from "../data/internal.ts";
 import type { Batch } from "../state/internal.ts";
 import type { PinnedKey } from "./attempt.ts";
 import type { Target } from "./reference.ts";
-import { ReferenceSource } from "./reference-source.ts";
+import { type Kept, ReferenceSource } from "./reference-source.ts";
 
 /** What a reference's keys need of it. */
 export interface KeyHolder {
@@ -105,11 +105,26 @@ export class ReferenceKeys {
 		}
 	}
 
-	/** Its reference ended, inside a batch: every key ends with `error` and releases its pin. */
-	end(error: ChordError): void {
+	/**
+	 * What a read of each held key gives now, by its source: its reference takes it before it lets go of its target,
+	 * which may then drop the keys' documents.
+	 */
+	lastValues(): ReadonlyMap<ReferenceSource, Kept | undefined> {
+		const last = new Map<ReferenceSource, Kept | undefined>();
+		for (const byKey of this.#entries.values()) {
+			for (const { source } of byKey.values()) last.set(source, source.kept);
+		}
+		return last;
+	}
+
+	/**
+	 * Its reference ended, inside a batch: every key ends with `error`, keeping what `last` (`lastValues`, taken before
+	 * its reference let go) has for it, and releases its pin.
+	 */
+	end(error: ChordError, last: ReadonlyMap<ReferenceSource, Kept | undefined>): void {
 		for (const byKey of this.#entries.values()) {
 			for (const entry of byKey.values()) {
-				entry.source.end(error);
+				entry.source.end(error, last.get(entry.source));
 				this.#unpin(entry);
 			}
 		}
@@ -179,7 +194,7 @@ export class ReferenceKeys {
 		if (byKey.size === 0) this.#entries.delete(entry.member);
 		// Its source ends: it leaves the document, whose other holders would keep it and its reference (Astra, GC).
 		const released = new ChordError({ code: "released", message: `${entry.member}.at(${entry.key}): released` });
-		const end = (): void => entry.source.end(released);
+		const end = (): void => entry.source.end(released, entry.source.kept);
 		if (entry.source.inUse) this.#holder.batch.within(end, BACKGROUND_CONTEXT);
 		else end();
 		this.#unpin(entry);

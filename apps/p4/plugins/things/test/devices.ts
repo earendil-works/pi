@@ -8,61 +8,67 @@ import {
 	BACKGROUND_CONTEXT,
 	constant,
 	defineFacet,
-	defineTable,
+	editor,
 	eq,
 	type Facet,
-	local,
 	method,
 	obj,
 	oneOf,
 	type P4Principal,
 	type PluginFacet,
+	participant,
+	plugin,
 	queries,
 	query,
 	str,
+	ThingId,
 	until,
+	viewer,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { KindHooks } from "../contract.server.ts";
-import { defineInterface } from "../interface.ts";
-import { defineThing } from "../kind.ts";
 import { thingInterface } from "../thing-interface.ts";
 import { thingServer } from "../thing-server.ts";
 import type { World } from "./world.ts";
 
+const testNames = plugin("test");
+
+/** The remote device's own plugin name, apart from the local one's: the kind view names each by its declarer. */
+const remoteNames = plugin("test-remote");
+
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
-/** The device interface: a plain status, Use giving `doUse`, Work for agents. */
-export const Device = defineInterface("test.device", {
+/** The device interface: a plain status, Use giving `doUse` (people, Participant), Work for agents (Viewer). */
+export const Device = testNames.interface("device", {
 	version: 1,
 	state: { status: oneOf("ready", "unavailable") },
 	methods: { doUse: method(undefined, str()) },
 	ticks: {
-		use: { label: label("use"), for: "people", gives: ["doUse"] },
-		work: { label: label("work"), for: "agents" },
+		use: { label: label("use"), for: "people", gives: ["doUse"], atLeast: participant },
+		work: { label: label("work"), for: "agents", atLeast: viewer },
 	},
-	defaultTicks: { everyone: ["use"], agents: ["work"] },
 });
 
 /** The local device: made only by its plugin (its one thing). */
-export const Local = defineThing("test.local", {
+export const Local = testNames.thing("local", {
 	implements: Device,
 	version: 1,
 	ticks: {},
-	one: { name: "Local", input: {} },
+	seed: { name: "Local", input: {} },
 });
 
 /** A remote device's address: its own data, in its plugin's store. */
 export const Address = obj({ host: str({ min: 1 }) });
 
-/** A remote device: its address under its own Edit tick, made by people with an address. */
-export const Remote = defineThing("test.remote", {
+/** A remote device: its address under its own Edit tick (Editor), made by people (Editors) with an address. */
+export const Remote = remoteNames.thing("remote", {
 	implements: Device,
 	version: 1,
-	views: ["test.remote"],
-	makers: "people",
+	views: [ids.view("test.remote")],
+	make: { atLeast: editor, for: "people" },
 	state: { address: str() },
 	methods: { setAddress: method(Address) },
-	ticks: { edit: { label: label("edit"), for: "people", gives: ["address", "setAddress"] } },
+	ticks: { edit: { label: label("edit"), for: "people", gives: ["address", "setAddress"], atLeast: editor } },
 	input: obj({ address: Address }),
 });
 
@@ -88,20 +94,20 @@ export const DEVICES: PluginFacet<P4Principal> = {
 };
 
 /** The remote devices' addresses, by thing: the remote plugin's own table. */
-const Addresses = defineTable("test.remote.addresses", {
+const Addresses = testNames.table("remote-addresses", {
 	version: 1,
-	columns: { thing: str(), host: str() },
+	columns: { thing: ThingId, host: str() },
 	key: ["thing"],
 });
 
 /** The remote plugin's store: its addresses by thing, and their writes. */
-export const RemoteStore = local("test.remote.store", {
+export const RemoteStore = testNames.local("remote-store", {
 	version: 1,
 	params: {},
 	members: {
-		addresses: queries(obj({ thing: str(), host: str() }), { one: obj({ thing: str() }) }),
-		put: method(obj({ thing: str(), host: str() })),
-		clear: method(obj({ thing: str() })),
+		addresses: queries(obj({ thing: ThingId, host: str() }), { one: obj({ thing: ThingId }) }),
+		put: method(obj({ thing: ThingId, host: str() })),
+		clear: method(obj({ thing: ThingId })),
 	},
 });
 
@@ -117,7 +123,7 @@ export const REMOTE: PluginFacet<P4Principal> = {
 					rows,
 					{ map: ({ thing, host: at }) => ({ thing, host: at }) },
 					{
-						one: ({ thing }: { thing: string }) => query(Addresses).where((r) => eq(r.thing, thing)),
+						one: ({ thing }: { thing: ThingId }) => query(Addresses).where((r) => eq(r.thing, thing)),
 					},
 				),
 				put: (row, ctx) =>

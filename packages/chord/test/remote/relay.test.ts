@@ -1155,7 +1155,7 @@ forEachCodec(() => {
 			const got = tab.get(PlacedNotes, { session: "S1" }, context);
 			const worker = await workerAt(workers);
 			const held = await worker.next("hold");
-			bindPlaced(worker, held);
+			bindPlaced(worker, held, 3);
 			const notes = await got;
 			const watch = await notes.count.watch(context);
 			worker.send({
@@ -1165,11 +1165,12 @@ forEachCodec(() => {
 				error: { kind: "chord", error: { code: "unavailable", message: "revoked" } },
 			});
 			expect(await watch.closed).toEqual({ kind: "ended" });
-			expect(() => notes.count.value).toThrow("revoked");
-			// A state crossing the gone reaches the tab, which ignores it; nothing closes.
+			expect(notes.state.value).toMatchObject({ kind: "ended", error: { message: "revoked" } });
+			// A state crossing the gone reaches the tab, which ignores it; nothing closes, the last value stays.
 			worker.send(countState([held], 9));
 			await transported();
 			expect(worker.closed).toBe(false);
+			expect(notes.count.value).toBe(3);
 		});
 	});
 

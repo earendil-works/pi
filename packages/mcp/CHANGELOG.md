@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-09
+
+### Added
+
+- Added `isMcpInputSchemaDeclarable(schema)`: whether every property name of a tool's input schema is one LLM tool APIs accept (Anthropic rejects a whole request over `$vectorSearch` or `StartTime<`)
+
+### Changed
+
+- `createMcpResultSchema()` titles the content block schema `McpContent`, so code mode's `api()` declares it once per answer
+- `mcpServerSummary()` skips heading lines that end in a colon ("Azure MCP server usage rules:")
+
+### Fixed
+
+- `StdioTransport` terminates the process group of a server that exited on its own, so a wrapper's server or a helper with pipes of its own no longer outlives it
+- `OAuthCallbackServer` answers 400 to a request target that is no URL instead of throwing out of its request handler
+
 ## [1.8.0] - 2026-12-03
 
 ### Added

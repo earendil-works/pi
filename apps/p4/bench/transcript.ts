@@ -18,8 +18,8 @@
 
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type Source } from "@earendil-works/p4/v1";
-import { type Browser, DESKTOP, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
+import { BACKGROUND_CONTEXT as context, SessionWorkspace, type Source, sessionOf } from "@earendil-works/p4/v1";
+import { type Browser, DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import type { ConversationView, EntryRecord } from "@earendil-works/p4/v1/worker";
 import { viewMapper } from "../plugins/sessions/image-references.ts";
 import { pageWorld } from "../plugins/things/test/page-world.ts";
@@ -36,7 +36,7 @@ const DELTAS = results.runs(500, 100);
 const PROBE = fileURLToPath(new URL("../test/plugins/transcript-probe/", import.meta.url));
 
 /** Who makes the sessions: the bench. */
-const BY: Source = { kind: "plugin", plugin: "bench" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("bench") };
 
 /** An answer streamed at the end: long enough to keep its open block busy. */
 const STREAMED = Array.from(
@@ -97,10 +97,12 @@ for (const [name, viewport, slowdown] of [
 		const browser = world.page.browser;
 		await browser.call("Emulation.setCPUThrottlingRate", { rate: slowdown });
 		const session = async (title: string) =>
-			world.store((store, ctx) =>
-				store.makeWorkspace(
-					{ kind: "sessions.session", workspace: world.team, name: title, input: {}, by: BY },
-					ctx,
+			sessionOf(
+				await world.store((store, ctx) =>
+					store.makeWorkspace(
+						{ kind: SessionWorkspace.name, workspace: world.team, name: title, input: {}, by: BY },
+						ctx,
+					),
 				),
 			);
 		const empty = await session("Empty");

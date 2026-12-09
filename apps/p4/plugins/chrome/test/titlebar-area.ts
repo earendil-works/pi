@@ -1,7 +1,7 @@
 // An app's titlebar area in the chrome's page tests (ERNDL-1209): the host bridge's `--titlebar-area-*` (and
 // `--safe-area-inset-top`) set on the root as the bridge sets them, the areas one per case the chrome's rules tell
-// apart, and a design token's length measured on the page. The rules are stated as relations to the area: what each
-// app sends is that app's own test's.
+// apart, a design token's length measured on the page, and whether an app fills the main area below the bar
+// (ERNDL-1186). The rules are stated as relations to the area: what each app sends is that app's own test's.
 
 import type { Browser } from "@earendil-works/p4/v1/testing";
 import { PAINTED } from "./chrome-page.ts";
@@ -59,4 +59,17 @@ export function token(browser: Browser, name: string): Promise<number> {
 			return px;
 		})()`,
 	);
+}
+
+/**
+ * The script answering how far the main area scrolls and how far the end of `app`, an app filling the main area, falls
+ * short of the main area's content end: both 0 where the app fills it (ERNDL-1186).
+ */
+export function fills(app: string): string {
+	return `(() => {
+		const main = document.querySelector("[data-frame] > main");
+		const end = main.getBoundingClientRect().bottom - parseFloat(getComputedStyle(main).paddingBlockEnd);
+		const app = document.querySelector(${JSON.stringify(app)}).getBoundingClientRect().bottom;
+		return { scrolls: main.scrollHeight - main.clientHeight, gap: Math.round(end - app) };
+	})()`;
 }

@@ -200,7 +200,7 @@ import { UserMessageComponent } from "./components/user-message.ts";
 import { UserMessageSelectorComponent } from "./components/user-message-selector.ts";
 import { editInExternalEditor } from "./external-editor.ts";
 import { refreshModelCatalogs } from "./model-catalog-refresh.ts";
-import { getModelSearchText } from "./model-search.ts";
+import { getModelSearchPenalty, getModelSearchText } from "./model-search.ts";
 import { ProgramResumeReporter } from "./program-resume-reporter.ts";
 import { type BlockedStatus, dialogBlockedStatus, ProgramStatusReporter } from "./program-status-reporter.ts";
 import { shareSession } from "./session-share.ts";
@@ -441,8 +441,9 @@ function createFuzzyAutocompleteItems<T>(
 	prefix: string,
 	getSearchText: (item: T) => string,
 	toAutocompleteItem: (item: T) => AutocompleteItem,
+	getPenalty?: (item: T) => number,
 ): AutocompleteItem[] | null {
-	const filtered = fuzzyFilter(items, prefix, getSearchText);
+	const filtered = fuzzyFilter(items, prefix, getSearchText, getPenalty);
 	if (filtered.length === 0) return null;
 	return filtered.map(toAutocompleteItem);
 }
@@ -886,21 +887,17 @@ export class InteractiveMode {
 						? this.session.scopedModels.map((s) => s.model)
 						: this.session.modelRuntime.getAvailableSnapshot();
 
-				if (models.length === 0) return null;
-
-				// Create items with provider/id format
-				const items = models.map((m) => ({
-					id: m.id,
-					provider: m.provider,
-					name: m.name,
-					label: `${m.provider}/${m.id}`,
-				}));
-
-				return createFuzzyAutocompleteItems(items, prefix, getModelSearchText, (item) => ({
-					value: item.label,
-					label: item.id,
-					description: item.provider,
-				}));
+				return createFuzzyAutocompleteItems(
+					[...models],
+					prefix,
+					getModelSearchText,
+					(model) => ({
+						value: `${model.provider}/${model.id}`,
+						label: model.id,
+						description: model.label ? `${model.provider} · ${model.label}` : model.provider,
+					}),
+					getModelSearchPenalty,
+				);
 			};
 		}
 
@@ -6418,7 +6415,11 @@ export class InteractiveMode {
 		authType: "oauth" | "api_key",
 		previousModel: Model<any> | undefined,
 	): Promise<void> {
-		const actionLabel = authType === "oauth" ? `Logged in to ${providerName}` : `Saved API key for ${providerName}`;
+		const actionLabel =
+			authType === "oauth"
+				? (this.session.modelRuntime.getProvider(providerId)?.auth.oauth?.signedInLabel ??
+					`Logged in to ${providerName}`)
+				: `Saved API key for ${providerName}`;
 
 		const session = this.session;
 		// Matches LLAMA_PROVIDER_ID from extensions/llama/provider.ts; kept inline to avoid coupling interactive mode to the built-in extension.
@@ -6694,7 +6695,15 @@ export class InteractiveMode {
 
 	private async showLoginDialog(providerId: string, providerName: string, onBack?: () => void): Promise<void> {
 		const previousModel = this.session.model;
-		const dialog = new LoginDialogComponent(this.ui, providerId, (_success, _message) => {}, providerName);
+		// A provider's own sign-in wording (e.g. "Sign in with ChatGPT") replaces the generic "Login to <provider>".
+		const loginLabel = this.session.modelRuntime.getProvider(providerId)?.auth.oauth?.loginLabel;
+		const dialog = new LoginDialogComponent(
+			this.ui,
+			providerId,
+			(_success, _message) => {},
+			providerName,
+			loginLabel,
+		);
 		this.editorContainer.clear();
 		this.editorContainer.addChild(dialog);
 		this.ui.setFocus(dialog);

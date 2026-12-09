@@ -1,13 +1,29 @@
-// The code-mode bench on a session's worker (see `contract.ts`): what the sessions plugin will give the harness (a
-// holding with one model provider and the bench's kind, the session's settings choosing its model), a model-provider
-// kind whose part gives pi-ai's faux provider, answering every request from what it asks (a user message
-// `script:<code>` is a `codemode` call of that code, anything else a plain answer, a script's result checked first), a
-// kind whose part gives a tool that parks until it is stopped (a gate's wait) and one that marks a script's first
-// call, and the bench's object, which submits through `SessionHarness`.
+// The code-mode bench on a session's worker (see `contract.ts`): what the sessions plugin gives the harness, stood in
+// for (a holding with one model provider and the session's real objects, held as the worker; the session's settings
+// choosing its model), a model-provider kind whose part gives pi-ai's faux provider, answering every request from what
+// it asks (a user message `script:<code>` is a `codemode` call of that code, anything else a plain answer, a script's
+// result checked first), a kind with two tools (`thingTools`: `cmbench__bench__hold` parks until it is stopped, a
+// gate's wait; `cmbench__bench__mark` marks a script's first call), and the bench's object, which submits through
+// `SessionHarness`.
 
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { type Context, constant, contribute, defineFacet, defineThing, obj, str, until } from "@earendil-works/p4/v1";
+import {
+	AgentKind,
+	type Context,
+	constant,
+	contribute,
+	defineFacet,
+	idOf,
+	type ModelId,
+	obj,
+	type ProviderId,
+	str,
+	type ThingId,
+	ThingsList,
+	until,
+	Workspace,
+} from "@earendil-works/p4/v1";
 import {
 	type Conversation,
 	defineTool,
@@ -17,21 +33,31 @@ import {
 	fauxToolCall,
 	type HeldThing,
 	HeldThings,
+	type Holding,
 	type OpenHarness,
 	ROOT_CONVERSATION_ID,
 	SessionHarness,
 	SessionSettings,
 	thingHarness,
+	thingTools,
+	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
 import { CmBench } from "./contract.ts";
+import { cmbenchPlugin } from "./plugin.ts";
 import { scriptGave, textOf } from "./result.ts";
 
 /** The bench's model-provider kind and its one thing, under whose id its provider is registered. */
-const ModelProvider = defineThing("cmbench.model-provider", { version: 1, ticks: {}, input: obj({}) });
-const PROVIDER = "provider-1";
+const ModelProvider = cmbenchPlugin.thing("model-provider", { version: 1, ticks: {}, input: obj({}) });
+// A bench plugin mints its fixture ids (it can't use `ids`): this one names the bench's model-provider thing.
+const PROVIDER = "provider-1" as ProviderId;
+/** The same thing as any thing: the bench's kind implements no model provider interface, so its held things compare so. */
+const PROVIDER_THING: ThingId = PROVIDER;
 
-/** The bench's kind: its part gives the parked tool, in the namespace `cmbench`. */
-const Bench = defineThing("cmbench.bench", { version: 1, ticks: {}, input: obj({}) });
+/** The bench provider's one model (a fixture id). */
+const MODEL = "m1" as ModelId;
+
+/** The bench's kind: its tools, in the namespace `cmbench__bench`. */
+const Bench = cmbenchPlugin.thing("bench", { version: 1, ticks: {}, input: obj({}) });
 
 /** The prefix of a user message the faux model runs as a script. */
 const SCRIPT = "script:";
@@ -40,7 +66,7 @@ const SCRIPT = "script:";
 type Last = { readonly role: string; readonly content: unknown; readonly isError?: boolean };
 
 /** The scripts `start` runs: one computing until stopped, one waiting on the parked tool until stopped. */
-const STARTED = { spin: "for (;;) {}", wait: "return await tools.cmbench_hold({});" } as const;
+const STARTED = { spin: "for (;;) {}", wait: "return await tools.cmbench__bench__hold({});" } as const;
 
 export default defineFacet((host, facet) => {
 	/** The faux model, answering requests as `answer` says; each request takes one queued step. */
@@ -67,10 +93,10 @@ export default defineFacet((host, facet) => {
 		if (last?.role === "toolResult" && !scriptGave(last, expected)) failures.push(text);
 		return fauxAssistantMessage([fauxText("done")]);
 	};
-	/** Resolved by `cmbench_mark` when a script calls it: the first script's first call. */
+	/** Resolved by `cmbench__bench__mark` when a script calls it: the first script's first call. */
 	let marked: PromiseWithResolvers<number> | undefined;
 	const mark = defineTool({
-		name: "cmbench_mark",
+		name: "mark",
 		description: "Marks that a script made its first call.",
 		parameters: obj({}),
 		structuredOutputSchema: str(),
@@ -80,32 +106,40 @@ export default defineFacet((host, facet) => {
 		},
 	});
 	thingHarness(facet, ModelProvider, (things) => ({
-		providers: things.some(({ thing }) => thing === PROVIDER) ? [faux.provider] : [],
+		providers: things.some(({ thing }) => thing === PROVIDER_THING) ? [faux.provider] : [],
 	}));
 	const hold = defineTool({
-		name: "cmbench_hold",
+		name: "hold",
 		description: "Waits until it is stopped.",
 		parameters: obj({}),
 		structuredOutputSchema: str(),
 		execute: async () => ({ kind: "sleep", signals: [], until: Number.MAX_SAFE_INTEGER }),
 	});
-	thingHarness(facet, Bench, () => ({
-		namespace: { name: "cmbench", description: "The bench's tools." },
-		tools: [hold, mark],
-	}));
+	thingTools(facet, Bench, { description: "The bench's tools.", tools: () => [hold, mark] });
 	contribute(host, "cmbench.session", (self) => {
 		// The parts read only a held thing's id.
 		const held = { thing: PROVIDER } as unknown as HeldThing;
-		self.contribute(HeldThings, {
-			workspace: "cmbench",
-			things: new Map([
-				[ModelProvider.name, [held]],
-				[Bench.name, []],
-			]),
-		});
+		const runtime = self.registry(WorkerRuntime);
+		const holding = self.writable<Holding | undefined>(undefined);
+		// Published once the session's objects are live, as the sessions plugin's holding publishes.
+		self.open(
+			async (context) => {
+				const pair = await sessionPair(runtime.value, context);
+				holding.set({
+					...pair,
+					things: new Map([[ModelProvider.name, [held]]]),
+				});
+				return pair;
+			},
+			({ here, agent }) => {
+				here.release();
+				agent.release();
+			},
+		);
+		self.contribute(HeldThings, holding);
 		self.contribute(SessionSettings, {
 			ended: false,
-			model: { provider: PROVIDER, model: "m1", thinking: "off" },
+			model: { provider: PROVIDER, model: MODEL, thinking: "off" },
 			location: null,
 			conversations: new Map(),
 		});
@@ -146,7 +180,7 @@ export default defineFacet((host, facet) => {
 			first: async (_args, ctx) => {
 				marked = Promise.withResolvers<number>();
 				const began = performance.now();
-				await run("await tools.cmbench_mark({}); return 'first';", "first", ctx);
+				await run("await tools.cmbench__bench__mark({}); return 'first';", "first", ctx);
 				const settled = performance.now();
 				return { call: (await marked.promise) - began, settled: settled - began };
 			},
@@ -188,3 +222,25 @@ export default defineFacet((host, facet) => {
 		};
 	});
 });
+
+/**
+ * The session's objects, held as its worker for `context`'s life once both are live (the harness gives parts nothing
+ * without them): its `Workspace` and its agent thing, the agent kind's thing living in the session (the row the
+ * sessions plugin's holding takes from `AgentThings` at depth 0, which no `/v1` entry serves a plugin). The same as
+ * `hbench`'s: each bench plugin is copied alone into a server's user root (`support/fleet.ts`), so it can't import a
+ * file beside it.
+ */
+async function sessionPair(runtime: WorkerRuntime, context: Context): Promise<Pick<Holding, "here" | "agent">> {
+	const { host, session } = runtime;
+	const here = host.hold(Workspace, { workspace: session }, context);
+	const list = await host.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "here" }, context);
+	const watch = await list.list.watch(context);
+	const row = watch.value.rows.find((each) => each.kind === AgentKind.name);
+	await watch.stop();
+	list.release();
+	if (row === undefined) throw new Error(`bench: session ${session} has no agent thing`);
+	const agent = host.hold(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, row)! }, context);
+	await until(here.state, (state) => state.kind === "live", context);
+	await until(agent.state, (state) => state.kind === "live", context);
+	return { here, agent };
+}

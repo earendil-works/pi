@@ -2,7 +2,8 @@
 // only while the session is a workspace of the World (archived or removed: denied, how the worker learns its work
 // ended; restored: admitted again), what its agents follow (the agent thing's desired values, live, and each
 // conversation's own choices, a whole list), and its reports: the fence decided with the caller's own incarnation, the
-// session's facts published once a report changed them.
+// session's facts published once a report changed them; the naming from the first message: a session with its
+// stand-in name is renamed, one renamed meanwhile keeps its name, and the stand-in goes either way (ERNDL-1593).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -10,12 +11,16 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	MAIN_CONVERSATION,
+	MachineV1,
+	ModelProviderV1,
 	type P4Principal,
 	type Reference,
 	type RefState,
+	type SessionId,
 	until,
 } from "@earendil-works/p4/v1";
 import { Things } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { collected, within } from "../../../test/until.ts";
 import { RowFacts } from "../../things/row-facts.ts";
 import { OwnAgent, type Report } from "../contract.ts";
@@ -36,8 +41,8 @@ const whole = (seq: number, busy = 0): Report => ({
 	run: busy > 0 ? { kind: "busy" } : { kind: "idle" },
 	busy,
 	conversations: [],
-	lastMessage: 0,
-	answeredAt: 0,
+	lastMessageAt: ids.epochMs(0),
+	answeredAt: ids.epochMs(0),
 	wakeAt: null,
 });
 
@@ -47,7 +52,7 @@ const denied = (state: RefState) => state.kind === "failed" && state.cause.kind 
 /** Runs `fn` with `principal` holding session `session`'s `OwnAgent`. */
 function holding<T>(
 	principal: P4Principal,
-	session: string,
+	session: SessionId,
 	fn: (own: Reference<typeof OwnAgent>, ctx: Ctx<P4Principal>) => Promise<T>,
 ) {
 	return s.n.host.root(async (ctx) => fn(await ctx.get(OwnAgent, { session }, { readyTimeout: 500 }), ctx), context, {
@@ -59,7 +64,7 @@ describe("who holds it", () => {
 	it("admits the session's own worker only", async () => {
 		const session = await s.session("Robot");
 		await holding({ kind: "worker", session }, session, async (own) => assert.equal(own.state.value.kind, "live"));
-		await assert.rejects(holding({ kind: "worker", session: "other" }, session, async () => {}));
+		await assert.rejects(holding({ kind: "worker", session: ids.session("other") }, session, async () => {}));
 		const ann = await s.n.person("Ann");
 		await assert.rejects(holding(ann, session, async () => {}));
 	});
@@ -67,9 +72,9 @@ describe("who holds it", () => {
 	it("denies the worker once its session is archived, and admits it again once restored", async () => {
 		const session = await s.session("Robot");
 		await holding({ kind: "worker", session }, session, async (own, ctx) => {
-			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+			await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 			await until(own.state, denied, within("the denial", ctx));
-			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: false }, context);
+			await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: false }, context);
 			await until(own.state, (state) => state.kind === "live", within("the admission", ctx));
 		});
 	});
@@ -90,15 +95,15 @@ describe("the settings", () => {
 		await holding({ kind: "worker", session }, session, async (own, ctx) => {
 			assert.deepEqual(own.settings.value, { model: null, location: null });
 			await until(own.choices, (list) => list !== undefined && list.rows.length === 0, within("no choices", ctx));
-			const model = { provider: "p1", model: "m1", thinking: "low" } as const;
-			await s.store.setModel({ agent, model }, context);
+			const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m1"), thinking: "low" } as const;
+			await s.store.setModel({ agentThing: agent, model }, context);
 			await until(own.settings, (value) => value?.model?.model === "m1", within("the default model", ctx));
 			// The main conversation moved: its own choice; the move dropped: no choice of its own left.
-			const location = { machine: "box", folder: "/w" };
-			await s.store.moveLocation({ agent, conversation: MAIN_CONVERSATION, location }, context);
+			const location = { machine: ids.thing("box", MachineV1), folder: ids.folder("/w") };
+			await s.store.moveLocation({ agentThing: agent, conversation: MAIN_CONVERSATION, location }, context);
 			const choices = await until(own.choices, (list) => list?.rows.length === 1, within("the choice", ctx));
 			assert.deepEqual(choices, { rows: [{ conversation: MAIN_CONVERSATION, location }], moreAfter: false });
-			await s.store.moveLocation({ agent, conversation: MAIN_CONVERSATION, location: null }, context);
+			await s.store.moveLocation({ agentThing: agent, conversation: MAIN_CONVERSATION, location: null }, context);
 			await until(own.choices, (list) => list?.rows.length === 0, within("the move dropped", ctx));
 			assert.deepEqual(own.settings.value, { model, location: null });
 		});
@@ -160,12 +165,12 @@ describe("reports", () => {
 		await reports(session, [whole(1)]);
 		const before = s.n.count("chord.store.commits");
 		const agent = {
-			conversation: "7",
+			conversation: ids.conversation("7"),
 			name: "sub",
 			model: null,
 			location: null,
 			run: { kind: "idle" },
-			lastActivity: 9,
+			lastActivityAt: ids.epochMs(9),
 		} as const;
 		await reports(session, [{ kind: "changes", seq: 2, conversations: [agent] }]);
 		// One commit: the report's own (none on the things store).
@@ -174,7 +179,7 @@ describe("reports", () => {
 });
 
 /** Session `session`'s worker reports `values` in order, each applied. */
-async function reports(session: string, values: readonly Report[]): Promise<void> {
+async function reports(session: SessionId, values: readonly Report[]): Promise<void> {
 	await asWorker(
 		s,
 		session,
@@ -187,10 +192,62 @@ async function reports(session: string, values: readonly Report[]): Promise<void
 }
 
 /** Session `session`'s facts as the World holds them. */
-async function worldFacts(session: string) {
+async function worldFacts(session: SessionId) {
 	const things = await s.n.host.get(Things, {}, context);
 	return (await things.factsOf({ rows: [session] }, context))[0];
 }
+
+describe("naming from the first message (ERNDL-1593)", () => {
+	/** Session `session`'s name in the World. */
+	async function nameOf(session: SessionId): Promise<string | undefined> {
+		return (await s.n.things.workspaces.one.page({ workspace: session }, 1, context)).items[0]?.name;
+	}
+
+	it("renames a session that still has its stand-in, then waits no more", async () => {
+		const session = await s.session("Session", { nameFromFirstMessage: true });
+		await holding({ kind: "worker", session }, session, async (own, ctx) => {
+			assert.equal(own.naming.value, true, "waits for its first message");
+			await own.name({ name: "Fix the login bug" }, ctx);
+			await until(own.naming, (naming) => !naming, within("no more naming", ctx));
+		});
+		assert.equal(await nameOf(session), "Fix the login bug");
+	});
+
+	it("keeps a name someone chose after the make: the stand-in is only cleared", async () => {
+		const session = await s.session("Session", { nameFromFirstMessage: true });
+		await s.n.things.renameWorkspace({ workspace: session, name: "Auth" }, context);
+		await holding({ kind: "worker", session }, session, async (own, ctx) => {
+			await own.name({ name: "Fix the login bug" }, ctx);
+			await until(own.naming, (naming) => !naming, within("no more naming", ctx));
+		});
+		assert.equal(await nameOf(session), "Auth", "the person's name stays");
+	});
+
+	it("keeps the stand-in for a first message that gives no name, and waits no more", async () => {
+		const session = await s.session("Session", { nameFromFirstMessage: true });
+		await holding({ kind: "worker", session }, session, async (own, ctx) => {
+			await own.name({ name: "" }, ctx);
+			await until(own.naming, (naming) => !naming, within("no more naming", ctx));
+		});
+		assert.equal(await nameOf(session), "Session");
+	});
+
+	it("never renames a session named at its make, nor one already named: safe to repeat", async () => {
+		const named = await s.session("Robot");
+		await holding({ kind: "worker", session: named }, named, async (own, ctx) => {
+			assert.equal(own.naming.value, false);
+			await own.name({ name: "Something else" }, ctx);
+		});
+		assert.equal(await nameOf(named), "Robot");
+		const session = await s.session("Session", { nameFromFirstMessage: true });
+		await holding({ kind: "worker", session }, session, async (own, ctx) => {
+			await own.name({ name: "First" }, ctx);
+			await s.n.things.renameWorkspace({ workspace: session, name: "Session" }, context);
+			await own.name({ name: "Second" }, ctx);
+		});
+		assert.equal(await nameOf(session), "Session", "a second naming finds no stand-in");
+	});
+});
 
 describe("memory", () => {
 	it("lets go of a released hold of the worker's object", async () => {

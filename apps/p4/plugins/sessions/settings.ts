@@ -22,13 +22,14 @@ import {
 } from "@earendil-works/p4/v1";
 import { SessionSettings, type SessionSettings as Settings, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { type ConversationSetting, type FollowedSettings, OwnAgent } from "./contract.ts";
+import { sessionsPlugin } from "./plugin.ts";
 
 /** No choices (the work ended before any were known). */
 const NOTHING_CHOSEN: Settings = { ended: false, model: null, location: null, conversations: new Map() };
 
 /** Serves the settings follower on `host`. */
 export function serveSettings(host: FacetHost<P4Principal>): void {
-	contribute(host, "sessions.settings", (self) => {
+	contribute(host, sessionsPlugin.id("settings"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const published = self.writable<Settings | undefined>(undefined);
 		self.contribute(SessionSettings, published);

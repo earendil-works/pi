@@ -14,11 +14,13 @@ import {
 	type FacetHost,
 	type P4Principal,
 	type Static,
+	type ThingId,
 	ticksOf,
 	type Watchable,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
-import { askerOfKey, callerOfPrincipal, SERVER } from "./callers.ts";
+import { askerOfKey, callerOfKey, callerOfPrincipal, SERVER } from "./callers.ts";
 import { AccessHandles, attachToWorld, Gives, OnPath, type ThingRow, ThingsStore } from "./contract.server.ts";
 import type { Caller } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -45,7 +47,7 @@ type Decision = Admission<ThingAdmitted>;
 export function admitThing(contract: Contract) {
 	const all = ticksOf(contract).map(({ name }) => name);
 	return (
-		{ workspace, thing }: { readonly workspace: string; readonly thing: string },
+		{ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing: ThingId },
 		principal: P4Principal,
 		self: AdmitSelf,
 	): Watchable<Decision> => {
@@ -64,7 +66,7 @@ export function admitThing(contract: Contract) {
 }
 
 /** The server's admission reads the thing's row (target §22: a gone thing's row denies server code that holds it). */
-function serverRow(thing: string, self: AdmitSelf): Watchable<Static<typeof ThingRow> | undefined> {
+function serverRow(thing: ThingId, self: AdmitSelf): Watchable<Static<typeof ThingRow> | undefined> {
 	const row = self.liveQuery(self.get(ThingsStore, {}).things.one, { thing }, { first: 1 });
 	return self.derive([row], ([{ rows }]) => rows[0]);
 }
@@ -82,8 +84,8 @@ function serverDecision<A>(
 }
 
 /** What `principal` (a person or an agent) gets in `workspace`, live. */
-function givesOf(workspace: string, principal: P4Principal, self: AdmitSelf): Watchable<Answers> {
-	return self.get(Gives, { workspace, caller: callerKey(principal) }).answers;
+function givesOf(workspace: WorkspaceId, principal: P4Principal, self: AdmitSelf): Watchable<Answers> {
+	return self.get(Gives, { workspace, callerKey: callerKey(principal) }).answers;
 }
 
 /**
@@ -116,10 +118,10 @@ const CATCHING_UP: Admission<never> = deny(
  * present), following the World the store contributes.
  */
 export function serveGives(host: FacetHost<P4Principal>): void {
-	host.serve(OnPath, ({ workspace, caller }, self) => {
-		const asker = askerOfKey(caller);
-		// The server is present wherever a workspace exists, and the Agents party holds nothing: no path is inert.
-		if (asker.kind !== "person" && asker.kind !== "agent") return { onPath: constant(false) };
+	host.serve(OnPath, ({ workspace, callerKey: caller }, self) => {
+		const asker = callerOfKey(caller);
+		// The server is present wherever a workspace exists: no path is inert for it.
+		if (asker.kind === "server") return { onPath: constant(false) };
 		const handles = self.registry(AccessHandles);
 		self.retryOn(handles);
 		return {
@@ -128,7 +130,7 @@ export function serveGives(host: FacetHost<P4Principal>): void {
 			) as Watchable<boolean>,
 		};
 	});
-	host.serve(Gives, ({ workspace, caller }, self) => {
+	host.serve(Gives, ({ workspace, callerKey: caller }, self) => {
 		const handles = self.registry(AccessHandles);
 		// A store object that ended (it failed) ends this one's watchers: the next store's handle attaches again.
 		self.retryOn(handles);

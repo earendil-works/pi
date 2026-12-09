@@ -1,6 +1,6 @@
 {
 	"name": "@earendil-works/pi-mcp",
-	"version": "1.8.0",
+	"version": "1.9.0",
 	"description": "Standalone Model Context Protocol client for pi and other applications",
 	"type": "module",
 	"main": "./dist/index.js",
@@ -56,7 +56,7 @@
 		"node": ">=22.19.0"
 	},
 	"dependencies": {
-		"@earendil-works/pi-schema": "1.8.0",
+		"@earendil-works/pi-schema": "1.9.0",
 		"cross-spawn": "7.1.2"
 	},
 	"devDependencies": {

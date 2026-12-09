@@ -1,10 +1,12 @@
-// The app under test, driven as a person would: launched from `PI_APP`, read through UI Automation (FlaUI: the cover's
-// `loading`, and the stand-in page's control, which WebView2 gives UI Automation; what the page shows: StandIn.cs), and
-// moved with real input (SendInput through FlaUI) and Windows' own hit test (WM_NCHITTEST). Points are the client
-// area's DIPs; the test process is per-monitor DPI aware, so what it gets from Windows is physical pixels. Each launch
-// has a WebView2 user data folder of its own (WebView2's own variable, which overrides the app's folder), removed once
-// the app ended: no two launches share a browser, and the developer's own stays as it is (Astra, review round 1). A
-// launch owns its process from the start: one whose window never comes is ended all the same.
+// The app under test, driven as a person would: launched from `PI_APP` (or, installed as a package, from its AUMID),
+// read through UI Automation (FlaUI: the cover's `loading`, and the stand-in page's control, which WebView2 gives UI
+// Automation; what the page shows: StandIn.cs), and moved with real input (SendInput through FlaUI) and Windows' own
+// hit test (WM_NCHITTEST). Points are the client area's DIPs; the test process is per-monitor DPI aware, so what it
+// gets from Windows is physical pixels. Each launch has a WebView2 user data folder of its own (WebView2's own
+// variable, which overrides the app's folder), removed once the app ended: no two launches share a browser, and the
+// developer's own stays as it is (Astra, review round 1); a package launched from its AUMID gets none of the test's
+// environment and uses the app's own folder. A launch owns its process from the start: one whose window never comes is
+// ended all the same.
 using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
@@ -15,6 +17,7 @@ using System.Runtime.InteropServices;
 using FlaUI.Core;
 using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Definitions;
+using FlaUI.Core.Exceptions;
 using FlaUI.Core.Input;
 using FlaUI.Core.WindowsAPI;
 using FlaUI.UIA3;
@@ -31,7 +34,8 @@ sealed partial class PiApp : IDisposable
 	readonly Application app;
 	readonly UIA3Automation automation;
 	/// <summary>
-	/// The WebView2 user data folder of this launch's own, removed with it; none when the test owns it.
+	/// The WebView2 user data folder of this launch's own, removed with it; none when the test owns it, or for a package
+	/// launched from its AUMID (the app's own folder).
 	/// </summary>
 	readonly string? data;
 
@@ -117,6 +121,12 @@ sealed partial class PiApp : IDisposable
 	/// </summary>
 	public static PiApp Attach(Process process, string folder) => new(() => Application.Attach(process), folder, null);
 
+	/// <summary>
+	/// The installed package's app <paramref name="aumid"/>, launched as Start launches it (in its own environment, not
+	/// the test's: its WebView2 data is the app's own); its window found.
+	/// </summary>
+	public static PiApp LaunchPackaged(string aumid) => new(() => Application.LaunchStoreApp(aumid), null, null);
+
 	/// <summary>How the app at <c>PI_APP</c> starts with WebView2's user data in <paramref name="folder"/>.</summary>
 	public static ProcessStartInfo StartInfo(string folder)
 	{
@@ -150,7 +160,7 @@ sealed partial class PiApp : IDisposable
 			?? throw new InvalidOperationException("PI_APP names no app: run tools/vm ui-test");
 
 	/// <summary>Waits until the cover went and the page's control is there, both in one look.</summary>
-	public void WaitForPage() => Until(() => "the page shown", () => Shown);
+	public void WaitForPage() => Until(() => $"the page shown (the cover says {CoverSays})", () => Shown);
 
 	/// <summary>Waits until the cover is up.</summary>
 	public void WaitForCover() => Until(() => "the cover up", () => CoverUp == true);
@@ -205,10 +215,90 @@ sealed partial class PiApp : IDisposable
 			{
 				return Window.FindFirstDescendant(cf => cf.ByAutomationId("loading")) is not null;
 			}
-			catch (COMException)
+			catch (Exception error) when (error is COMException or TimeoutException)
 			{
 				return null;
 			}
+		}
+	}
+
+	/// <summary>
+	/// What the cover says (the window's state's debug string); none while it is down or UI Automation gave up on the
+	/// look.
+	/// </summary>
+	public string? CoverSays => Look("window-state", element => element.Name);
+
+	/// <summary>What the cover says to a person signed out (naming Pi); none in any other state.</summary>
+	public string? SignedOutSays => Look("signed-out", element => element.Name);
+
+	/// <summary>Presses Sign in on the cover (the window signed out), as <see cref="PressOnCover"/>.</summary>
+	public void SignIn() => PressOnCover("sign-in");
+
+	/// <summary>
+	/// Presses Reload on the cover (the fallback, or a page slow to say ready), as <see cref="PressOnCover"/>.
+	/// </summary>
+	public void Reload() => PressOnCover("reload");
+
+	/// <summary>
+	/// Presses the cover's button with the automation id <paramref name="id"/>, once it is there, through UI
+	/// Automation: once, never again (a press that timed out may have taken effect all the same; the caller waits for
+	/// what it brings).
+	/// </summary>
+	void PressOnCover(string id)
+	{
+		AutomationElement? button = null;
+		Until(() => $"{id} on the cover", () => (button = Look(id, element => element)) is not null);
+		try
+		{
+			button!.AsButton().Invoke();
+		}
+		catch (Exception error) when (error is COMException or TimeoutException or ElementNotAvailableException)
+		{
+			// Pressed or not, it is not pressed again: the caller's wait tells.
+		}
+	}
+
+	/// <summary>What the cover says happened (the fallback, a page slow to say ready); none otherwise.</summary>
+	public string? TroubleSays => Look("trouble", element => element.Name);
+
+	/// <summary>Whether the cover offers Reload, enabled (false also when UI Automation gave up on the look).</summary>
+	public bool OffersReload => Look("reload", element => element.IsEnabled);
+
+	/// <summary>Whether the cover offers Show anyway; none when UI Automation gave up on the look.</summary>
+	public bool? OffersShowAnyway
+	{
+		get
+		{
+			try
+			{
+				return Window.FindFirstDescendant(cf => cf.ByAutomationId("show-anyway")) is not null;
+			}
+			catch (Exception error) when (error is COMException or TimeoutException)
+			{
+				return null;
+			}
+		}
+	}
+
+	/// <summary>Whether Sign in on the cover has the keyboard.</summary>
+	public bool SignInHasKeyboard => HasKeyboard("sign-in");
+
+	/// <summary>Whether the cover's element with the automation id <paramref name="id"/> has the keyboard.</summary>
+	public bool HasKeyboard(string id) => Look(id, element => element.Properties.HasKeyboardFocus.ValueOrDefault);
+
+	/// <summary>
+	/// What <paramref name="read"/> reads of the window's element with the automation id <paramref name="id"/>, in one
+	/// look; the default when it is not there or UI Automation gave up on the look (the cover changed, a busy app).
+	/// </summary>
+	T? Look<T>(string id, Func<AutomationElement, T> read)
+	{
+		try
+		{
+			return Window.FindFirstDescendant(cf => cf.ByAutomationId(id)) is { } element ? read(element) : default;
+		}
+		catch (Exception error) when (error is COMException or TimeoutException or ElementNotAvailableException)
+		{
+			return default;
 		}
 	}
 
@@ -223,7 +313,7 @@ sealed partial class PiApp : IDisposable
 			{
 				return Window.FindFirstDescendant(cf => cf.ByAutomationId("loading")) is null && FindControl() is not null;
 			}
-			catch (COMException)
+			catch (Exception error) when (error is COMException or TimeoutException)
 			{
 				// UI Automation gives up on a busy app (a cold start in a VM without a GPU): ask again later.
 				return false;
@@ -237,6 +327,37 @@ sealed partial class PiApp : IDisposable
 	/// </summary>
 	AutomationElement? FindControl() =>
 		Window.FindFirstDescendant(cf => cf.ByControlType(ControlType.Button).And(cf.ByName("Control")));
+
+	/// <summary>
+	/// Whether UI Automation finds the stand-in page's control, asked again while it times out (a look it gave up on
+	/// answers nothing).
+	/// </summary>
+	public bool FindsControl() => Finds(FindControl);
+
+	/// <summary>
+	/// Whether UI Automation finds a button named <paramref name="name"/>, as <see cref="FindsControl"/>.
+	/// </summary>
+	public bool FindsButton(string name) =>
+		Finds(() => Window.FindFirstDescendant(cf => cf.ByControlType(ControlType.Button).And(cf.ByName(name))));
+
+	/// <summary>Whether <paramref name="find"/> finds an element, asked again while UI Automation times out.</summary>
+	static bool Finds(Func<AutomationElement?> find)
+	{
+		bool found = false;
+		Until(() => "an answer of UI Automation", () =>
+		{
+			try
+			{
+				found = find() is not null;
+				return true;
+			}
+			catch (Exception error) when (error is COMException or TimeoutException)
+			{
+				return false;
+			}
+		});
+		return found;
+	}
 
 	/// <summary>The stand-in page's control in its top bar, in client DIPs.</summary>
 	public CssRect Control()

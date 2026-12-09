@@ -1,14 +1,14 @@
 // The session's code mode (`codemode.ts`, target §6, the harness's first own extension): kind tools are behind it, out
-// of the model's list, found with `searchTools` and `describeNamespace` and called from scripts, the namespace listed
-// also while nothing is held; a direct tool is offered and callable from scripts; values reach scripts as values, a
-// text-only tool's as a string, its failure as a rejection; no `models.*`; each script runs in a worker thread of its
-// own, none before the first script, gone once it ended; a tick taken back mid-script refuses the next call and changes
-// no offered tool or system entry; a script survives a reload of the harness by replay (finished calls not run again,
-// a safe one cut off run again, an unsafe one `interrupted`), also while it waits on a parked nested call, which holds
-// its invocation; a computing script blocks no other conversation, Stop ends it at once, `timeout_ms` at its deadline,
-// the heap cap with an out-of-memory error; a changed heap cap ends an interrupted script ("the sandbox changed"); the
-// sandbox and the harness are collected after close. The notes tools run through code mode on the notes plugin's
-// real part (`kindServer`: real references, held as the session's worker) installed as the harness installs it.
+// of the model's list, found with `searchTools` and `describeNamespace` (`api()` answers from the same catalog) and
+// called from scripts, the namespace listed also while nothing is held; a direct tool is offered and callable from
+// scripts; values reach scripts as values, a text-only tool's as a string, its failure as a rejection; no `models.*`;
+// each script runs in a worker thread of its own, none before the first script, gone once it ended; a tick taken back
+// mid-script refuses the next call and changes no offered tool or system entry; a script survives a reload of the
+// harness by replay (finished calls not run again, a safe one cut off run again, an unsafe one `interrupted`), also
+// while it waits on a parked nested call, which holds its invocation; a computing script blocks no other conversation,
+// Stop ends it at once, `timeout_ms` at its deadline, the heap cap with an out-of-memory error; a changed heap cap ends
+// an interrupted script ("the sandbox changed"); the sandbox and the harness are collected after close. (The notes
+// kind's tools through code mode, on a real session: the notes plugin's worker test and the end-to-end walk.)
 
 import assert from "node:assert/strict";
 import diagnostics from "node:diagnostics_channel";
@@ -16,14 +16,15 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import type { Worker } from "node:worker_threads";
 import {
+	agentTool,
 	type Context,
 	BACKGROUND_CONTEXT as context,
-	defineThing,
+	defineFacet,
 	invalid,
 	obj,
+	plugin,
 	str,
 	untilAborted,
 } from "@earendil-works/p4/v1";
@@ -40,20 +41,18 @@ import {
 	fauxText,
 	fauxToolCall,
 	Harness,
-	type HarnessPart,
 	type HarnessTool,
 	type HeldThing,
+	hook,
 	type OpenHarness,
 	ROOT_CONVERSATION_ID,
 	type TaskId,
+	ToolTask,
+	thingTools,
 } from "@earendil-works/p4/v1/worker";
 import { defineSignal, MemoryStorage, type Storage } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { collected, eventually } from "../../../test/until.ts";
-import { NotesKind } from "../../notes/contract.ts";
-import notesServer from "../../notes/server.ts";
-import { kindServer } from "../../things/test/kind-server.ts";
-import { extensionOf } from "../agent-parts.ts";
 import { CODEMODE_HEAP_BYTES, sessionCodemode, workerSandbox } from "../codemode.ts";
 import {
 	FAUX,
@@ -68,6 +67,8 @@ import {
 	SETTINGS,
 } from "./world.ts";
 
+const testNames = plugin("test");
+
 let world: HarnessWorld | undefined;
 
 afterEach(async () => {
@@ -75,11 +76,11 @@ afterEach(async () => {
 	world = undefined;
 });
 
-/** The test kind: shelves of books, in the namespace `shelf`. */
-const Shelf = defineThing("test.shelf", { version: 1, ticks: {}, input: obj({}) });
+/** The test kind: shelves of books, in its namespace `test__shelf`. */
+const Shelf = testNames.thing("shelf", { version: 1, ticks: {}, input: obj({}) });
 
-/** The shelf kind's namespace. */
-const NAMESPACE = { name: "shelf", description: "Shelves of books." };
+/** The shelf kind's namespace's line. */
+const DESCRIPTION = "Shelves of books.";
 
 /** A held shelf (the part reads only that one is held). */
 const SHELF = { thing: "shelf-1" } as unknown as HeldThing;
@@ -95,14 +96,14 @@ async function shelfWorld(
 	world = await harnessWorld(context, {
 		holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Shelf.name]: shelves }),
 		settings: SETTINGS,
-		facets: [partFacet("test.shelf", Shelf, (things) => ({ namespace: NAMESPACE, tools: tools(things) }))],
+		facets: [partFacet("test.shelf", Shelf, (things) => ({ description: DESCRIPTION, tools: tools(things) }))],
 	});
 	return world;
 }
 
 /** A shelf tool behind code mode answering `text`. */
 const listTool = defineTool({
-	name: "shelf_list",
+	name: "test__shelf__list",
 	description: "Lists the shelf's books.",
 	parameters: obj({}),
 	structuredOutputSchema: obj({ books: str() }),
@@ -112,7 +113,7 @@ const listTool = defineTool({
 
 /** A direct shelf tool: offered to the model, callable from scripts. */
 const peekTool = defineTool({
-	name: "shelf_peek",
+	name: "shelf__peek",
 	description: "Peeks at the shelf.",
 	parameters: obj({}),
 	structuredOutputSchema: obj({ top: str() }),
@@ -177,15 +178,16 @@ async function codemodeSection(durable: Harness): Promise<string> {
 const gate = () => Promise.withResolvers<void>();
 
 describe("kind tools behind code mode", () => {
-	it("keeps a kind tool out of the model's list, callable from scripts and found in its namespace", async () => {
+	it("keeps a kind tool out of the model's list, callable from scripts (also as `tools.shelf.list`) and found in its namespace", async () => {
 		const harness = await (await shelfWorld(() => [listTool])).harness(context);
 		FAUX.setResponses([
 			scripted(
 				[
 					'const found = await searchTools("books on the shelf");',
-					'const namespace = await describeNamespace("shelf");',
-					"const listed = await tools.shelf_list({});",
-					"return { found: found.map((tool) => tool.name), tools: namespace.tools, books: listed.books };",
+					'const namespace = await describeNamespace("test__shelf");',
+					"const listed = await tools.test__shelf__list({});",
+					"const nested = await tools.test.shelf.list({});",
+					"return { found: found.map((tool) => tool.name), tools: namespace.tools, books: listed.books, nested: nested.books };",
 				].join("\n"),
 			),
 			answer("ok"),
@@ -196,13 +198,85 @@ describe("kind tools behind code mode", () => {
 			agent.tools.map(({ name }) => name),
 			["codemode"],
 		);
-		assert.ok(agent.callable.some(({ name }) => name === "shelf_list"));
+		assert.ok(agent.callable.some(({ name }) => name === "test__shelf__list"));
 		const result = await scriptResult(harness.durable);
 		assert.equal(result.isError, false, result.text);
-		assert.match(result.text, /"found":\["shelf_list"\],"tools":\["shelf_list"\],"books":"dune"/);
+		assert.match(
+			result.text,
+			/"found":\["test__shelf__list"\],"tools":\["test__shelf__list"\],"books":"dune","nested":"dune"/,
+		);
 		const section = await codemodeSection(harness.durable);
-		assert.match(section, /## shelf\nShelves of books\./);
-		assert.doesNotMatch(section, /shelf_list/);
+		assert.match(section, /\n- test__shelf: Shelves of books\.\n?/);
+		assert.doesNotMatch(section, /test__shelf__list/);
+	});
+
+	it("blocks a kind tool's call by its declaration's hook with no thing of the kind held (Opus M2 e)", async () => {
+		const Board = testNames.thing("board", { version: 1, ticks: {}, input: obj({}) });
+		const read = defineTool({
+			name: "read",
+			description: "Reads a board.",
+			parameters: obj({}),
+			structuredOutputSchema: str(),
+			execute: async () => said("read"),
+		});
+		const guard = hook(ToolTask, {
+			beforeTool: (call) =>
+				call.name === agentTool(Board.name, "read") ? { block: "boards are guarded" } : undefined,
+		});
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
+			settings: SETTINGS,
+			facets: [
+				{
+					name: "test.board",
+					facet: defineFacet((_host, self) =>
+						thingTools(self, Board, { description: "Boards.", tools: () => [read], hooks: [guard] }),
+					),
+				},
+			],
+		});
+		const harness = await world.harness(context);
+		FAUX.setResponses([
+			scripted(
+				"try { return await tools.test__board__read({}); } catch (error) { return 'refused: ' + error.message; }",
+			),
+			answer("ok"),
+		]);
+		assert.equal(await ask(harness, "read", "r-guarded"), "done");
+		assert.match((await scriptResult(harness.durable)).text, /refused: .*boards are guarded/);
+	});
+
+	it("lets a script call a kind's tool by its dotted name: tools.test.board.read() is test__board__read", async () => {
+		const Board = testNames.thing("board", { version: 1, ticks: {}, input: obj({}) });
+		const read = defineTool({
+			name: "read",
+			description: "Reads a board.",
+			parameters: obj({}),
+			structuredOutputSchema: str(),
+			execute: async () => said("cards"),
+		});
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
+			settings: SETTINGS,
+			facets: [
+				{
+					name: "test.board",
+					facet: defineFacet((_host, self) =>
+						thingTools(self, Board, { description: "Boards.", tools: () => [read] }),
+					),
+				},
+			],
+		});
+		const harness = await world.harness(context);
+		FAUX.setResponses([
+			scripted("return [await tools.test.board.read({}), await tools.test__board__read({})];"),
+			answer("ok"),
+		]);
+		assert.equal(await ask(harness, "read", "r-dotted"), "done");
+		const result = await scriptResult(harness.durable);
+		assert.equal(result.isError, false, result.text);
+		assert.match(result.text, /\["cards","cards"\]/);
+		assert.match(await codemodeSection(harness.durable), /\n- test__board: Boards\.\n?/);
 	});
 
 	it("lists the namespace also while nothing of the kind is held", async () => {
@@ -211,30 +285,58 @@ describe("kind tools behind code mode", () => {
 		);
 		FAUX.setResponses([answer("ok")]);
 		assert.equal(await ask(harness, "hi", "r-none"), "done");
-		assert.match(await codemodeSection(harness.durable), /## shelf\nShelves of books\./);
+		assert.match(await codemodeSection(harness.durable), /\n- test__shelf: Shelves of books\.\n?/);
 	});
 
-	it("offers a direct tool to the model, declares it in the section, and lets scripts call it", async () => {
+	it("leaves a kind tool without a namespace unnamed in the section: it is deferred, found with api()", async () => {
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Shelf.name]: [SHELF] }),
+			settings: SETTINGS,
+			facets: [partFacet("test.shelf", Shelf, () => ({ tools: [listTool] }))],
+		});
+		const harness = await world.harness(context);
+		FAUX.setResponses([answer("ok")]);
+		assert.equal(await ask(harness, "hi", "r-bare"), "done");
+		// Deferred: scripts find it with api(), the section does not name it (only the things plugin's own namespaces).
+		assert.equal(
+			await codemodeSection(harness.durable),
+			'<codemode>\nNamespaces of tools scripts can call; a namespace is not a tool, api("<namespace>") shows its tools:\n' +
+				"- pi__things__plain: Plain workspaces: make one below a place you have a role in, to hold things and " +
+				"workspaces.\n" +
+				"- pi__things__workspace: What you can reach: things here and from above, and the workspaces you have " +
+				"a role in; showing a thing to the person you work for; renaming the session, a place or a thing; " +
+				"removing a place or a thing.\n" +
+				"</codemode>",
+		);
+	});
+
+	it("offers a direct tool to the model, leaves it out of the section, and lets scripts call it", async () => {
 		const harness = await (await shelfWorld(() => [peekTool])).harness(context);
 		FAUX.setResponses([
-			fauxAssistantMessage([fauxToolCall("shelf_peek", {})], { stopReason: "toolUse" }),
-			scripted("const peeked = await tools.shelf_peek({}); return typeof peeked === 'object' && peeked.top;"),
+			fauxAssistantMessage([fauxToolCall("shelf__peek", {})], { stopReason: "toolUse" }),
+			scripted("const peeked = await tools.shelf__peek({}); return typeof peeked === 'object' && peeked.top;"),
 			answer("ok"),
 		]);
 		assert.equal(await ask(harness, "peek", "r-peek"), "done");
 		const agent = await (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!.agent(context);
-		assert.deepEqual(agent.tools.map(({ name }) => name).sort(), ["codemode", "shelf_peek"]);
-		assert.match(await codemodeSection(harness.durable), /### `shelf_peek`/);
+		assert.deepEqual(agent.tools.map(({ name }) => name).sort(), ["codemode", "shelf__peek"]);
+		// The model knows the tool from its own list; the section says only what a script gets from it.
+		const section = await codemodeSection(harness.durable);
+		assert.match(
+			section,
+			/\nIn scripts, the tools you are offered resolve to text, except: `tools\.shelf__peek\(\)` to `\{ top \}`\.\n/,
+		);
+		assert.equal(section.match(/shelf__peek/g)?.length, 1);
 		const [model, script] = await results(harness.durable);
 		// The model reads the tool's output as text; the script gets its value.
-		assert.deepEqual([model!.tool, model!.text], ["shelf_peek", "top: dune"]);
+		assert.deepEqual([model!.tool, model!.text], ["shelf__peek", "top: dune"]);
 		assert.match(script!.text, /\bdune\b/);
 		assert.doesNotMatch(script!.text, /top: dune/);
 	});
 
 	it("gives scripts a text-only tool's answer as a string, a thrown or returned failure as a rejection with its text", async () => {
 		const text = defineTool({
-			name: "shelf_text",
+			name: "test__shelf__text",
 			description: "Reads a shelf's label.",
 			parameters: obj({ shelf: str() }),
 			structuredOutputSchema: str(),
@@ -249,11 +351,11 @@ describe("kind tools behind code mode", () => {
 		FAUX.setResponses([
 			scripted(
 				[
-					'const label = await tools.shelf_text({ shelf: "top" });',
+					'const label = await tools.test__shelf__text({ shelf: "top" });',
 					"let failed;",
-					'try { await tools.shelf_text({ shelf: "attic" }); } catch (error) { failed = error.message; }',
+					'try { await tools.test__shelf__text({ shelf: "attic" }); } catch (error) { failed = error.message; }',
 					"let denied;",
-					'try { denied = "resolved: " + (await tools.shelf_text({ shelf: "locked" })); }',
+					'try { denied = "resolved: " + (await tools.test__shelf__text({ shelf: "locked" })); }',
 					'catch (error) { denied = "rejected: " + error.message; }',
 					"return { label: typeof label === 'string' ? label : 'not a string', failed, denied };",
 				].join("\n"),
@@ -262,7 +364,7 @@ describe("kind tools behind code mode", () => {
 		]);
 		assert.equal(await ask(harness, "label", "r-text"), "done");
 		const agent = await (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!.agent(context);
-		assert.ok(!agent.tools.some(({ name }) => name === "shelf_text"));
+		assert.ok(!agent.tools.some(({ name }) => name === "test__shelf__text"));
 		// Opus S1, review round 1: a str() tool's error result carrying its text as `structuredOutput` resolved.
 		assert.match(
 			(await scriptResult(harness.durable)).text,
@@ -306,7 +408,7 @@ describe("a tick taken back mid-script", () => {
 		const waiting = gate();
 		const entered = gate();
 		const add = defineTool({
-			name: "shelf_add",
+			name: "test__shelf__add",
 			description: "Adds a book.",
 			parameters: obj({ title: str() }),
 			structuredOutputSchema: str(),
@@ -316,7 +418,7 @@ describe("a tick taken back mid-script", () => {
 			},
 		});
 		const wait = defineTool({
-			name: "shelf_wait",
+			name: "test__shelf__wait",
 			description: "Waits.",
 			parameters: obj({}),
 			structuredOutputSchema: str(),
@@ -331,9 +433,9 @@ describe("a tick taken back mid-script", () => {
 		FAUX.setResponses([
 			scripted(
 				[
-					'await tools.shelf_add({ title: "Eggs" });',
-					"await tools.shelf_wait({});",
-					'try { await tools.shelf_add({ title: "Coffee" }); return "added"; }',
+					'await tools.test__shelf__add({ title: "Eggs" });',
+					"await tools.test__shelf__wait({});",
+					'try { await tools.test__shelf__add({ title: "Coffee" }); return "added"; }',
 					'catch (error) { return "refused: " + error.message; }',
 				].join("\n"),
 			),
@@ -346,11 +448,11 @@ describe("a tick taken back mid-script", () => {
 		w.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Shelf.name]: [] }));
 		await eventually(
 			() => root.agent(context),
-			({ callable }) => !callable.some(({ name }) => name === "shelf_add"),
+			({ callable }) => !callable.some(({ name }) => name === "test__shelf__add"),
 		);
 		waiting.resolve();
 		assert.equal((await (await harness.durable.submission(id, context))!.wait(context)).status, "done");
-		assert.match((await scriptResult(harness.durable)).text, /refused: .*shelf_add/);
+		assert.match((await scriptResult(harness.durable)).text, /refused: .*test__shelf__add/);
 		assert.deepEqual(added, ["Eggs"]);
 		assert.deepEqual(
 			(await root.agent(context)).tools.map(({ name }) => name),
@@ -374,14 +476,14 @@ describe("a script across a reload of the harness", () => {
 		};
 		const tools = [
 			defineTool({
-				name: "shelf_count",
+				name: "test__shelf__count",
 				description: "Counts.",
 				parameters: obj({}),
 				structuredOutputSchema: str(),
 				execute: async () => said(`count ${++runs.count}`),
 			}),
 			defineTool({
-				name: "shelf_poke",
+				name: "test__shelf__poke",
 				description: "Pokes, once (not safe to replay).",
 				parameters: obj({}),
 				structuredOutputSchema: str(),
@@ -391,7 +493,7 @@ describe("a script across a reload of the harness", () => {
 				},
 			}),
 			defineTool({
-				name: "shelf_slow",
+				name: "test__shelf__slow",
 				description: "Reads slowly (safe to replay).",
 				parameters: obj({}),
 				structuredOutputSchema: str(),
@@ -407,8 +509,8 @@ describe("a script across a reload of the harness", () => {
 		FAUX.setResponses([
 			scripted(
 				[
-					"const counted = await tools.shelf_count({});",
-					"const [poked, slow] = await Promise.allSettled([tools.shelf_poke({}), tools.shelf_slow({})]);",
+					"const counted = await tools.test__shelf__count({});",
+					"const [poked, slow] = await Promise.allSettled([tools.test__shelf__poke({}), tools.test__shelf__slow({})]);",
 					"return { counted, poked: poked.status === 'rejected' ? 'rejected: ' + poked.reason.message : poked.value,",
 					"  slow: slow.value };",
 				].join("\n"),
@@ -434,7 +536,7 @@ describe("a script waiting on a parked nested call", () => {
 	const parked = () => {
 		const at: { taskId?: TaskId; entered: PromiseWithResolvers<void> } = { entered: gate() };
 		const tool = defineTool({
-			name: "shelf_hold",
+			name: "test__shelf__hold",
 			description: "Waits for a word.",
 			parameters: obj({}),
 			structuredOutputSchema: str(),
@@ -453,7 +555,7 @@ describe("a script waiting on a parked nested call", () => {
 	it("holds its invocation while the call is parked, and gets the value once it is delivered", async () => {
 		const { at, tool } = parked();
 		const harness = await (await shelfWorld(() => [tool])).harness(context);
-		FAUX.setResponses([scripted("return await tools.shelf_hold({});"), answer("ok")]);
+		FAUX.setResponses([scripted("return await tools.test__shelf__hold({});"), answer("ok")]);
 		const id = await submit(harness, "wait", "r-park");
 		await at.entered.promise;
 		await eventually(
@@ -471,7 +573,7 @@ describe("a script waiting on a parked nested call", () => {
 		const { at, tool } = parked();
 		const w = await shelfWorld(() => [tool]);
 		const before = await w.harness(context);
-		FAUX.setResponses([scripted("return await tools.shelf_hold({});"), answer("ok")]);
+		FAUX.setResponses([scripted("return await tools.test__shelf__hold({});"), answer("ok")]);
 		const id = await submit(before, "wait", "r-park-reload");
 		await at.entered.promise;
 		await eventually(
@@ -643,80 +745,6 @@ describe("closing", () => {
 			return new WeakRef(opened.durable);
 		})();
 		assert.ok(await collected([sandbox!, durable]));
-	});
-});
-
-describe("the notes tools through code mode", () => {
-	// The notes plugin's real part, given the agent's real references (held as the session's worker), installed as the
-	// harness installs a kind's part, in Durable with code mode; the end-to-end walk on a test server is ERNDL-1250's.
-	const ROOT = fileURLToPath(new URL("../../notes/", import.meta.url));
-	const AGENT = { kind: "agent", session: "s1" } as const;
-	const SCRIPT = (titles: readonly string[]) =>
-		[
-			"const books = await tools.notes_list({});",
-			'const groceries = books.find((book) => book.name === "Groceries");',
-			"const page = await tools.notes_read({ notebook: groceries.id });",
-			`for (const text of ${JSON.stringify(titles)}) {`,
-			"  if (!page.rows.some((note) => note.text === text)) {",
-			'    try { await tools.notes_write({ notebook: groceries.id, change: { kind: "add", text } }); }',
-			'    catch (error) { return "refused " + text + ": " + error.message; }',
-			"    await tools.pause({});",
-			"  }",
-			"}",
-			'return "added";',
-		].join("\n");
-
-	it("adds Eggs and Coffee as the agent; Write taken back between them refuses Coffee and keeps Eggs", async () => {
-		const n = await kindServer(
-			{ name: "@earendil-works/p4-notes", root: ROOT, server: notesServer },
-			NotesKind,
-			context,
-		);
-		try {
-			const s1 = await n.workspace("s1");
-			const groceries = await n.thingIn(s1, "Groceries");
-			const ann = await n.person("Ann", s1);
-			const notes = async () => n.holding(ann, s1, groceries, async (ref, ctx) => (await ref.page!({}, ctx)).rows);
-			for (const takeBack of [false, true]) {
-				await n.giving({ session: "s1", workspace: s1 }, [groceries], async (part: HarnessPart) => {
-					let pauses = 0;
-					const pause = defineExtension({
-						name: "test.pause",
-						tools: [
-							defineTool({
-								name: "pause",
-								description: "Between two notes.",
-								parameters: obj({}),
-								structuredOutputSchema: str(),
-								direct: true,
-								execute: async () => {
-									// After the first note of the second run, Write is taken back from the agents.
-									if (takeBack && pauses++ === 0) await n.tick(s1, groceries, AGENT, "write", false);
-									return said("ok");
-								},
-							}),
-						],
-					});
-					const kind = extensionOf(NotesKind.name, part, part.tasks, part.hooks);
-					const opened = await durableWith(new MemoryStorage(), fromSource, [kind, pause]);
-					try {
-						const titles = takeBack ? ["Milk", "Bread"] : ["Eggs", "Coffee"];
-						FAUX.setResponses([scripted(SCRIPT(titles)), answer("ok")]);
-						assert.equal(await askDurable(opened.durable, "groceries"), "done");
-						const result = await scriptResult(opened.durable);
-						if (takeBack) assert.match(result.text, /refused Bread: notes: you may not write/);
-						else assert.match(result.text, /\badded\b/);
-					} finally {
-						await opened.close();
-					}
-				});
-			}
-			const rows = await notes();
-			assert.deepEqual(rows.map(({ text }) => text).sort(), ["Coffee", "Eggs", "Milk"]);
-			for (const { author } of rows) assert.deepEqual(author, { kind: "agent", session: "s1" });
-		} finally {
-			await n.close();
-		}
 	});
 });
 

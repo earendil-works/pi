@@ -3,15 +3,18 @@
 // transcript never does). Answers seen while scrolled up in history are older: nothing new is reported. One
 // `IntersectionObserver` per transcript, over its scroller; a hidden page reports nothing until it shows again.
 
+import type { EpochMs } from "@earendil-works/p4/v1";
+
 /** Tracks the answer rows on screen and reports the newest (see the file's head). */
 export class ShownTracker {
-	readonly #report: (answeredAt: number) => void;
-	readonly #rows = new Map<Element, number>();
+	readonly #report: (answeredAt: EpochMs) => void;
+	readonly #rows = new Map<Element, EpochMs>();
 	readonly #onScreen = new Set<Element>();
 	#observer: IntersectionObserver | undefined;
-	#reported = 0;
+	/** The newest answer reported (`undefined`: none yet). */
+	#reported: EpochMs | undefined;
 
-	constructor(report: (answeredAt: number) => void) {
+	constructor(report: (answeredAt: EpochMs) => void) {
 		this.#report = report;
 		document.addEventListener("visibilitychange", this.#check);
 	}
@@ -36,7 +39,7 @@ export class ShownTracker {
 	}
 
 	/** Watches answer row `element`, its answer written at `answeredAt`; the returned function stops. */
-	watch(element: Element, answeredAt: number): () => void {
+	watch(element: Element, answeredAt: EpochMs): () => void {
 		this.#rows.set(element, answeredAt);
 		this.#observer?.observe(element);
 		return () => {
@@ -55,8 +58,11 @@ export class ShownTracker {
 	readonly #check = (): void => {
 		if (document.visibilityState !== "visible") return;
 		let newest = this.#reported;
-		for (const element of this.#onScreen) newest = Math.max(newest, this.#rows.get(element) ?? 0);
-		if (newest === this.#reported) return;
+		for (const element of this.#onScreen) {
+			const at = this.#rows.get(element);
+			if (at !== undefined && (newest === undefined || at > newest)) newest = at;
+		}
+		if (newest === this.#reported || newest === undefined) return;
 		this.#reported = newest;
 		this.#report(newest);
 	};

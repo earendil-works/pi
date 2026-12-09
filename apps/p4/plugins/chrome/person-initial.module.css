@@ -1,0 +1,14 @@
+/* A person's initial in a soft circle (person-initial.tsx): Account's and who is in a session's. */
+
+.initial {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--semantic-dimension-size-medium);
+	block-size: var(--semantic-dimension-size-medium);
+	border-radius: 50%;
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-label);
+}

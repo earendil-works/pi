@@ -1,9 +1,10 @@
-// A session's worker linked to the providers plugin's tests' server (`server-world.ts`), as the server's route links a
-// real worker: a host at session `session`'s address with the worker's principal, on a SQLite store of its own, loaded
-// as a worker loads its plugins (a stand-in of the base's worker facet, the things plugin's, the harness's, the
-// providers plugin's and the test model provider's worker facets) and a fixture that stands in for the sessions plugin
-// (the holding and the session's settings, set by the test: ERNDL-1250 brings them). Its holds go to the server over
-// an in-memory link as the session's worker, so the harness runs the providers' part against the real server objects.
+// A session's worker linked to the providers plugin's tests' server (`server-world.ts`), as the server's route links
+// a real worker: a host at session `session`'s address with the worker's principal, on a SQLite store of its own,
+// loaded as a worker loads its plugins (a stand-in of the base's worker facet, the things plugin's, the harness's,
+// the providers plugin's and the test model provider's worker facets) and a fixture that stands in for the sessions
+// plugin (the holding, with the session's real objects held as the worker, and the session's settings, set by the
+// test). Its holds go to the server over an in-memory link as the session's worker, so the harness runs the
+// providers' part against the real server objects.
 
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -21,6 +22,7 @@ import {
 	type P4Principal,
 	type PluginFacet,
 	Session,
+	type SessionId,
 	sqliteBackend,
 	until,
 	type Writable,
@@ -36,16 +38,16 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import fauxWorker from "../../../src/api/v1/faux-model-provider/worker.ts";
-import { workerEnding } from "../../../src/worker.ts";
-import { HARNESS } from "../../harness/test/world.ts";
+import { workerRuntime } from "../../../src/worker.ts";
+import { HARNESS, type Held, pairOf } from "../../harness/test/world.ts";
 import thingsWorker from "../../things/worker.ts";
 import providersWorker from "../worker.ts";
 
 /** A session's worker linked to a test server, and what the test sets. */
 export type WorkerWorld = {
 	readonly host: Host<P4Principal>;
-	/** Publishes `holding` as the holding's value. */
-	hold(holding: Holding): void;
+	/** Publishes `held` with the session's objects as the holding's value. */
+	hold(held: Held): void;
 	/** Publishes the session's settings. */
 	settle(settings: SessionSettings): void;
 	/** The open harness, once it is open. */
@@ -56,11 +58,15 @@ export type WorkerWorld = {
 };
 
 /** Starts session `session`'s worker linked to `server` (the test server's host). */
-export async function workerWorld(server: Host<P4Principal>, session: string, context: Context): Promise<WorkerWorld> {
+export async function workerWorld(
+	server: Host<P4Principal>,
+	session: SessionId,
+	context: Context,
+): Promise<WorkerWorld> {
 	const dir = await mkdtemp(join(tmpdir(), "p4-providers-worker-"));
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(join(dir, "store.sqlite"))), context);
 	const host = createHost<P4Principal>({
-		address: Session({ id: session }),
+		address: Session({ session }),
 		principal: { kind: "worker", session },
 		store,
 		readyTimeout: 5000,
@@ -69,8 +75,7 @@ export async function workerWorld(server: Host<P4Principal>, session: string, co
 	const [up, down] = memoryLinkPair();
 	host.connect(up, { principal: { kind: "server" }, trusted: true }, context);
 	server.connect(down, { principal: { kind: "worker", session }, trusted: true }, context);
-	const ending = workerEnding(session, () => {});
-	const runtime: WorkerRuntime = {
+	const runtime = workerRuntime({
 		session,
 		host,
 		store,
@@ -79,12 +84,7 @@ export async function workerWorld(server: Host<P4Principal>, session: string, co
 		images: await createNodePiImages({ worker: false }),
 		codemode: { worker: undefined },
 		close: () => {},
-		end: ending.end,
-		atEnd: ending.atEnd,
-		get ending() {
-			return ending.ending;
-		},
-	};
+	});
 	const writables: { holding?: Writable<Holding | undefined>; settings?: Writable<SessionSettings | undefined> } = {};
 	const base = defineFacet((h) => {
 		h.serve(WorkerRuntime, { compose: () => runtime });
@@ -99,18 +99,20 @@ export async function workerWorld(server: Host<P4Principal>, session: string, co
 		}),
 	);
 	let facets: readonly PluginFacet<P4Principal>[] = [
-		{ name: "p4.worker", facet: base },
-		{ name: "@earendil-works/p4-things", facet: thingsWorker },
+		{ name: "pi.worker", facet: base },
+		{ name: "pi.things", facet: thingsWorker },
 		HARNESS,
-		{ name: "@earendil-works/p4-providers", facet: providersWorker },
-		{ name: "p4-test-model-provider", facet: fauxWorker },
+		{ name: "pi.providers", facet: providersWorker },
+		{ name: "pi.test-model-provider", facet: fauxWorker },
 		{ name: "test.session", facet: fixture },
 	];
 	const loaded = await host.load(facets, context);
 	if (loaded.failed.length > 0) throw new Error("worker world: plugins failed", { cause: loaded.failed[0]!.error });
+	// The session's objects, live before anything is published (as the holding publishes only then).
+	const pair = await pairOf(host, session, context);
 	return {
 		host,
-		hold: (holding) => writables.holding?.set(holding),
+		hold: (held) => writables.holding?.set({ ...pair, things: held.things }),
 		settle: (settings) => writables.settings?.set(settings),
 		harness: async (ctx) => {
 			const harness = await host.registry(SessionHarness, ctx);

@@ -2,21 +2,28 @@
 // with a fixed badge whose page words its fixed things' line, and a bare one made with a fixed badge whose page words
 // none (the things layer's generic line).
 
-import { defineThing, defineWorkspace, obj } from "@earendil-works/p4/v1";
+import { obj } from "@earendil-works/p4/v1";
+import { fixedProbePlugin } from "./plugin.ts";
 
 /** A message of the fixtures. */
-export const label = (key: string) => ({ namespace: "fixed-probe", key, params: [] });
+export const label = (key: string) => ({ namespace: fixedProbePlugin.name, key, params: [] });
 
 /** A badge, only a plugin makes it: Use, for everyone. */
-export const BadgeKind = defineThing("fixed-probe.badge", {
+export const BadgeKind = fixedProbePlugin.thing("badge", {
 	version: 1,
-	makers: "plugin",
-	ticks: { use: { label: label("use") } },
-	defaultTicks: { everyone: ["use"] },
+	ticks: { use: { label: label("use"), atLeast: "viewer" } },
 });
 
 /** A crew: holds workspaces, made with its fixed badge; its page words the line. */
-export const Crew = defineWorkspace("fixed-probe.crew", { leaf: false, makers: "people", input: obj({}) });
+export const Crew = fixedProbePlugin.workspace("crew", {
+	make: { atLeast: "editor", for: "people" },
+	leaf: false,
+	input: obj({}),
+});
 
 /** A bare workspace made with its fixed badge; its page words no line. */
-export const Bare = defineWorkspace("fixed-probe.bare", { leaf: false, makers: "people", input: obj({}) });
+export const Bare = fixedProbePlugin.workspace("bare", {
+	make: { atLeast: "editor", for: "people" },
+	leaf: false,
+	input: obj({}),
+});

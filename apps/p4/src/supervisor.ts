@@ -7,15 +7,15 @@
 //
 // The child tells over its IPC channel when it listens. A child that never listened failed its start (a busy port,
 // another server on the directory): the supervisor ends with its exit code instead of trying again for ever. A child
-// that exits 0 was stopped. Anything else after the listen is a crash (a failed store's server exits 1), and the next
-// start waits 1 s, doubled for each crash in a row.
+// that exits 0 was stopped; one that exits `RESTART_EXIT` asked to be started again, at once. Anything else after the
+// listen is a crash (a failed store's server exits 1), and the next start waits 1 s, doubled for each crash in a row.
 
 import "./minimum-node.ts";
 import { type ChildProcess, spawn } from "node:child_process";
 import { fchmodSync, openSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { privateDirectory } from "./files.ts";
+import { privateDirectory, RESTART_EXIT } from "./files.ts";
 import { type SupervisorAnswer, supervisorSocket, takeSocket } from "./local-socket.ts";
 
 /** The wait before a crashed server starts again: 1 s, doubled for each crash in a row, at most 30 s. */
@@ -71,6 +71,12 @@ async function supervise(dataDir: string, command: readonly string[]): Promise<v
 		child = undefined;
 		// A stop's `SIGTERM` that came before the server could handle it (it closes and exits 0 on it) ended it: stopped.
 		code = stopping && ended.signal === "SIGTERM" ? 0 : ended.code;
+		// Asked for (`ServerRuntime.restart`): started again at once, as no crash.
+		if (!stopping && ended.code === RESTART_EXIT) {
+			say("the server restarts");
+			delay = FIRST_DELAY_MS;
+			continue;
+		}
 		if (stopping || ended.code === 0 || !ended.listened) break;
 		if (Date.now() - started >= SETTLED_MS) delay = FIRST_DELAY_MS;
 		say(`the server exited with ${ended.code}; starting it again in ${delay} ms`);

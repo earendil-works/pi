@@ -33,7 +33,7 @@ built-in plugins could be changed, only by owner-started turns, and only in dev 
      or a host's load error), `refused` (unknown, or a discovery problem: an invalid `package.json`, a built-in's
      name), plus the server's and workers' errors logged since the apply began (`processLogs`);
    - in dev mode the dev status is notified like the Reload button.
-4. **Showing**: `view_open` (code mode) opens any kind a web facet registered in `ViewKinds` (`{ <kind>: { Pane } }`,
+4. **Showing**: `view__open` (code mode) opens any kind a web facet registered in `ViewKinds` (`{ <kind>: { Pane } }`,
    docs/views.md), with `item` naming what it shows. A plugin keeping several items per session also contributes an
    artifact kind (`ArtifactKinds`), so the artifacts side panel lists them and opens them as views.
 5. **Guidance** is a skill, `plugins/agent-plugins/skills/writing-p2-plugins/SKILL.md`, with a complete, tested

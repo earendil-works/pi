@@ -31,6 +31,7 @@ In Pi, run `/login`, choose **Sign in with an API key**, pick the plan, and past
 |---|---|---|
 | [ChatGPT plan](#chatgpt-plan) | `openai`, `openai-codex` | Sign in |
 | [GitHub Copilot](#github-copilot) | `github-copilot` | Sign in |
+| [Google AI Ultra plan](#google-ai-ultra-plan) | `google-ai-ultra` | Sign in |
 | [Kimi Code](#kimi-code) | `kimi-coding` | Sign in or API key |
 | [Meta Muse](#meta-muse) | `meta` | Sign in |
 | [SuperGrok or X Premium](#supergrok-or-x-premium) | `xai` | Sign in |
@@ -53,6 +54,27 @@ ChatGPT Business workspaces have their own usage limits; when one is reached, as
 ### GitHub Copilot
 
 Run `/login github-copilot`. Pi asks for a GitHub Enterprise domain (leave it blank for github.com), then shows a code to enter on GitHub. The model list follows what your Copilot plan includes.
+
+<a id="google-ai-ultra-plan"></a>
+
+### Google AI Ultra plan
+
+Use Gemini models on your Google AI Ultra plan.
+
+1. Run `/login google-ai-ultra`, or `/login`, **Sign in with an account**, **Google AI Ultra plan**.
+2. In the browser, continue with the Google account that has the AI Ultra plan and allow access.
+3. Pi shows "Google AI Ultra plan connected". Pick a model with `/model`.
+
+Models: Gemini 4 Hydrogen, Gemini 4 Neon, Gemini 4 Carbon and Gemini 3.5 Flash-Lite.
+
+Good to know:
+
+- The plan includes a monthly allowance for Gemini models in Pi, shared by all four models. When it is used up, Pi stops and shows Google's message, with the reset time when Google sends one. Use a Gemini API key until then.
+- Google ends the sign-in after 7 days. Pi then asks you to run `/login` again.
+- Requests on the plan follow Google's [Unpaid Services terms](https://ai.google.dev/gemini-api/terms#unpaid-services): Google may log and review prompts and responses.
+- To use a Gemini API key instead, choose **Google** under API keys in `/login`, or set `GEMINI_API_KEY`. Those requests are billed to the key.
+
+See Google's guide: https://ai.dev/connect
 
 ### Kimi Code
 

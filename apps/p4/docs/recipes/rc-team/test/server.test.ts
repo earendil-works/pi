@@ -1,5 +1,6 @@
-// The team plugin on the server: the team workspace kind (a quiet team starts without things from above), the message
-// of the day (one in Pi, made when the kind registers), a notebook filed by server code, the owners-only settings.
+// The team plugin on the server: the team workspace kind (a quiet team starts without things from above), the hub
+// (opening with the hub app), the message of the day (one in Pi, made when the kind registers), a notebook filed by
+// server code, the owners-only settings.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
@@ -9,26 +10,28 @@ import {
 	type P4Principal,
 	until,
 	Workspace,
+	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
-import { owner, person } from "@earendil-works/p4/v1/testing";
+import { ids, owner, person } from "@earendil-works/p4/v1/testing";
 import notesServer from "../../../../plugins/notes/server.ts";
 import { type World, world } from "../../../../plugins/things/test/world.ts";
 import { within } from "../../../../test/until.ts";
-import { Hub, MotdKind, Team } from "../contract.ts";
+import { Hub, HubApp, MotdKind, Team } from "../contract.ts";
 import { fileNotebook } from "../filing.ts";
+import { teamPlugin } from "../plugin.ts";
 import teamServer from "../server.ts";
 import { TeamSettings } from "../team-settings.ts";
 
-const BY = { kind: "plugin", plugin: "test" } as const;
+const BY = { kind: "plugin", plugin: ids.plugin("test") } as const;
 
 let w: World;
-let pi: string;
+let pi: WorkspaceId;
 beforeEach(async () => {
 	w = await world(context, [
-		{ name: "@earendil-works/p4-notes", facet: notesServer },
-		{ name: "@earendil-works/p4-team", facet: teamServer },
+		{ name: "pi.notes", facet: notesServer },
+		{ name: teamPlugin.name, facet: teamServer },
 	]);
 	pi = await (await w.host.get(Things, {}, context)).pi({}, context);
 });
@@ -47,7 +50,7 @@ describe("the team workspace kind", () => {
 });
 
 describe("the hub", () => {
-	it("is made once its plugin serves it with workspaceServer", async () => {
+	it("is made once its plugin serves it with workspaceServer, opening with the hub app", async () => {
 		const things = await w.host.get(Things, {}, context);
 		const { workspace } = await makeWorkspace(
 			things,
@@ -55,7 +58,9 @@ describe("the hub", () => {
 			{ workspace: pi, name: "Hub", input: {}, by: BY },
 			context,
 		);
-		assert.equal((await w.host.get(Workspace, { workspace }, context)).info.value.kind, Hub.name);
+		const { info } = await w.host.get(Workspace, { workspace }, context);
+		assert.equal(info.value.kind, Hub.name);
+		assert.deepEqual(info.value.opensWith, { kind: "app", app: HubApp });
 	});
 });
 

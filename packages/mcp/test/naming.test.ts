@@ -45,4 +45,11 @@ describe("mcpServerSummary", () => {
 		expect(mcpServerSummary("  ", "From instructions.")).toBe("From instructions.");
 		expect(mcpServerSummary(undefined, undefined)).toBe("");
 	});
+
+	it("skips heading lines that end in a colon", () => {
+		expect(mcpServerSummary(undefined, "Azure MCP server usage rules:\n- Use azd for deployments.")).toBe(
+			"- Use azd for deployments.",
+		);
+		expect(mcpServerSummary(undefined, "Only a heading:")).toBe("Only a heading:");
+	});
 });

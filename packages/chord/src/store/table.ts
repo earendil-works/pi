@@ -15,6 +15,7 @@ import {
 	type HostColumnOf,
 	type IndexColumn,
 	type OrderColumn,
+	type ValueOf,
 } from "./columns.ts";
 import { type ColumnRef, columnRefs } from "./expression.ts";
 import type { HostColumnSchema } from "./host-column.ts";
@@ -34,14 +35,15 @@ export type TableOptions<C extends Columns, K extends readonly OrderColumn<C>[],
 	readonly exposes?: ColumnSet;
 };
 
-/** The key of a row of a table with columns `C` and key `K`: an object with exactly the key columns. */
+/**
+ * The key of a row of a table with columns `C` and key `K`: an object with exactly the key columns, each typed as its
+ * column (a brand kept), so a swapped or plain value where a branded key column belongs is a type error.
+ */
 export type KeyOf<C extends Columns, K extends readonly string[]> = {
 	readonly [P in K[number]]: P extends keyof C
 		? C[P] extends HostColumnSchema<infer H extends KindShape>
 			? Address<H>
-			: C[P] extends { readonly type: "integer" }
-				? number
-				: string
+			: ValueOf<C[P]>
 		: never;
 };
 

@@ -112,6 +112,9 @@
 			"@earendil-works/pi-codemode/declarations": [
 				"../../../packages/codemode/src/declarations.ts"
 			],
+			"@earendil-works/pi-codemode/discovery": [
+				"../../../packages/codemode/src/discovery.ts"
+			],
 			"@earendil-works/pi-codemode/portable": [
 				"../../../packages/codemode/src/portable.ts"
 			],

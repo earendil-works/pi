@@ -56,7 +56,7 @@ const SHELL = "http://radius.localhost:8787";
 const PUBLIC_ORIGIN = "http://pi-test.radius.localhost:8787";
 
 /** The stand-in's sign-in route, its provider's page. */
-const SIGN_IN_ROUTE = "/_p4/sign-in/relay-stand-in/";
+const SIGN_IN_ROUTE = "/_p4/sign-in/radius/";
 
 /**
  * A test plugin: `POST /_test/echo` answers what the request carried; the socket `/_test/echo` echoes, `bye` closes.
@@ -543,7 +543,7 @@ describe("the relay stand-in", { timeout: 120_000 }, () => {
 		assert.equal(answer.kind === "response" && answer.status, 200);
 		assert.deepEqual(JSON.parse(answer.kind === "response" ? answer.body.toString("utf8") : "null"), {
 			kind: "person",
-			id: owner.id,
+			person: owner.person,
 			name: owner.name,
 			signIn: token.slice(0, token.indexOf(".")),
 		});
@@ -635,7 +635,7 @@ describe("the relay stand-in", { timeout: 120_000 }, () => {
 			await named(client.load([], context), "the client's load");
 			const owner = await machineOwner(t, context);
 			const me = await until((await named(client.get(Me, {}, context), "Me")).me, () => true, within("Me", context));
-			assert.deepEqual(me, { kind: "person", id: owner.id, name: owner.name, owner: true });
+			assert.deepEqual(me, { kind: "person", person: owner.person, name: owner.name, owner: true });
 			const held = t.host.references(Me);
 			assert.equal((await until(held, (all) => all.length === 1, within("the hold", context))).length, 1);
 			relay.drop();

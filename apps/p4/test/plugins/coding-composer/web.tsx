@@ -1,8 +1,8 @@
-// A composer contributed to the coding app's session parts that only marks that it is mounted, so a page test sees
-// when the frame mounts its composer slot (whatever composer the registry picked).
+// A composer replacing the transcript plugin's (`Components`, `replaces`) that only marks that it is mounted, so a page
+// test sees when the frame mounts its composer (whichever composer `Components` has).
 
 import { defineFacet } from "@earendil-works/p4/v1";
-import { CodingSessionParts, type SessionComposerProps } from "@earendil-works/p4/v1/web";
+import { Components, componentOf, SessionComposer, type SessionComposerProps } from "@earendil-works/p4/v1/web";
 
 /** Marks the session it is mounted for. */
 function MountedComposer({ session }: SessionComposerProps) {
@@ -10,5 +10,5 @@ function MountedComposer({ session }: SessionComposerProps) {
 }
 
 export default defineFacet((_host, self) => {
-	self.contribute(CodingSessionParts, [{ slot: "composer", id: "test.composer", Composer: MountedComposer }]);
+	self.contribute(Components, [componentOf(SessionComposer, MountedComposer, { replaces: true })]);
 });

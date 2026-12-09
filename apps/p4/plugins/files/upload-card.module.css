@@ -1,0 +1,17 @@
+/* An upload's card (upload-card.tsx): as wide as the pane; its progress bar a row of its own under the header, across
+   the card; a failure in the danger colour. Elanor's tokens only. */
+
+.card {
+	flex: 1 1 auto;
+	min-inline-size: 0;
+	max-inline-size: none;
+}
+
+.progress {
+	grid-column: 1 / -1;
+	padding-block-end: var(--semantic-dimension-space-padding-small);
+}
+
+.error {
+	color: var(--semantic-color-text-negative);
+}

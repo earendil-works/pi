@@ -3,8 +3,10 @@
 // sign-in token for the current link's, a 403 for any other), answers `/_p4/signed-in` as p4 does (200 to a sign-in it
 // gave and did not revoke, as `Bearer`; 401 otherwise, a document without one too), and answers every other request
 // with an empty document, as a p4 whose page has not rendered yet would look to the app, which records the sign-in it
-// read at its start (`window.signInAtStart`, as p4's page reads it once), (`/stand-in.html`: the bridge's shared
-// stand-in page, with its script `/stand-in.js`, Fixture.swift; `/cut`: the start of one, then the connection reset;
+// read at its start (`window.signInAtStart`, as p4's page head reads it) and, holding none, runs the signed-out page's
+// script as p4's base does (`SignedOutPageScripts`; it says `signedOut` to a host naming `signIn`); and
+// (`/stand-in.html`: the bridge's shared stand-in page, with its script `/stand-in.js`, Fixture.swift;
+// `/stand-in-signed-out.js`, the signed-out page's script; `/cut`: the start of one, then the connection reset;
 // `/cut-once`: so the first time, then the empty document; `/stall`: the start of one, never the rest; `/garbled`: the
 // start of one, then what is no HTTP; `/redirect-loop`: a redirect to itself; `/alert`: a document that alerts as it
 // starts; the root is the stand-in page too if asked for), recording each document's path and each sign-in it was asked
@@ -215,9 +217,21 @@ final class TestPi: @unchecked Sendable {
 		setsockopt(client, SOL_SOCKET, SO_LINGER, &linger, socklen_t(MemoryLayout<linger>.size))
 	}
 
-	/// The empty document: it records the sign-in it read at its start, as p4's page reads it once.
-	private static let emptyDocument =
-		#"<!doctype html><title>Pi</title><div id=root></div><script>window.signInAtStart = localStorage.getItem("p4.sign-in")</script>"#
+	/// The empty document: it records the sign-in it read at its start, as p4's page head reads it, and with none runs
+	/// the signed-out page's script in its head, as p4's base does (ERNDL-1474, section 6). It records the kinds of the
+	/// messages its page posts to the app (`window.posted`).
+	private static let emptyDocument = #"""
+		<!doctype html><title>Pi</title><script>
+		window.posted = [];
+		const handler = window.webkit?.messageHandlers?.piHost;
+		if (handler) {
+			const post = handler.postMessage.bind(handler);
+			handler.postMessage = (message) => { window.posted.push(message?.kind); return post(message); };
+		}
+		window.signInAtStart = localStorage.getItem("pi.sign-in");
+		if (window.signInAtStart === null) document.write('<script src="/stand-in-signed-out.js"></scr' + 'ipt>');
+		</script><div id=root></div>
+		"""#
 
 	/// The token of a request's `Authorization: Bearer <token>`, if any.
 	private static func bearer(in head: String) -> String? {
@@ -236,6 +250,7 @@ final class TestPi: @unchecked Sendable {
 	/// The shared stand-in's files by path, each with its type: p4's real page bridge in a small page.
 	private static let standIn: [String: (name: String, type: String)] = [
 		"/stand-in.html": ("stand-in.html", "text/html"), "/stand-in.js": ("stand-in.js", "text/javascript"),
+		"/stand-in-signed-out.js": ("stand-in-signed-out.js", "text/javascript"),
 	]
 
 	/// An answer with `body` of `type`.
@@ -348,16 +363,15 @@ final class TestPi: @unchecked Sendable {
 	}
 
 	/// Removes the app's persistent data store for this Pi, waiting while WebKit still holds it ("in use", also "by
-	/// network process": it releases a page's store asynchronously), up to 10 s (5 s ran out under load, with the
-	/// checks running beside the tests, round 20).
+	/// network process": it releases a page's store asynchronously). No deadline of its own: the suite's `.timeLimit`
+	/// bounds it, as it bounds `until`.
 	@MainActor
 	func removeStore() async throws {
 		let id = piDataStoreID(for: piDataDirectory(dataDirectory))
-		let deadline = ContinuousClock.now + .seconds(10)
 		while true {
 			do {
 				return try await WKWebsiteDataStore.remove(forIdentifier: id)
-			} catch let error as NSError where error.domain == "WKWebSiteDataStore" && error.code == 1 && ContinuousClock.now < deadline {
+			} catch let error as NSError where error.domain == "WKWebSiteDataStore" && error.code == 1 {
 				try await Task.sleep(for: .milliseconds(50))
 			}
 		}

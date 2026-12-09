@@ -3,6 +3,7 @@
 // stops sending to is dropped, failing the target's read so nothing is written. Ported from p2's backup
 // (`apps/p2/plugins/backup/uploads.ts`), unchanged in behaviour.
 
+import type { SessionId } from "@earendil-works/p4/v1";
 import type { PutBatchResult, SyncBody } from "@earendil-works/p4/v1/server";
 
 /** An upload whose worker sends nothing for this long is dropped (its body was abandoned). */
@@ -16,7 +17,7 @@ const UPLOAD_IDLE_MS = 60_000;
  */
 export class StreamedUpload {
 	/** The session whose store the slot is of. */
-	readonly session: string;
+	readonly session: SessionId;
 	readonly result: Promise<PutBatchResult>;
 	/** Resolves when the remote asks for the next chunk, or once it answered. */
 	#asked = Promise.withResolvers<void>();
@@ -28,7 +29,7 @@ export class StreamedUpload {
 	#onIdle: (() => void) | undefined;
 	#idleMs = UPLOAD_IDLE_MS;
 
-	constructor(session: string, put: (body: SyncBody) => Promise<PutBatchResult>) {
+	constructor(session: SessionId, put: (body: SyncBody) => Promise<PutBatchResult>) {
 		this.session = session;
 		this.result = put(this.#body());
 		const settled = (): void => {

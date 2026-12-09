@@ -13,9 +13,10 @@ from `@earendil-works/chord`.
   a `require` answering the client's modules only (an ES module namespace wrapped once for CommonJS: `interop`, shared
   with the Node plugins' evaluation) and checks the default export is a facet.
 - **Loaded facets** (`loaded.ts`): a host's loaded plugins and loads and reloads with complete sets, shared by the Node
-  plugin runtime and clients: unchanged plugins (same digest) pass as the same facets, removed ones leave, a plugin whose
-  script fails keeps its loaded facet (left out at the first load) and is named to the host's closure rule; reloads run
-  one after another; an `aborted` reload after its commit adopts the commit.
+  plugin runtime and clients: unchanged plugins (same digest and plugin directory, a client's scripts having none) pass
+  as the same facets, removed ones leave, a plugin whose script fails keeps its loaded facet (left out at the first
+  load) and is named to the host's closure rule; reloads run one after another; an `aborted` reload after its commit
+  adopts the commit.
 - **The connection loop** (`connection.ts`, p2's `keepConnected`): reconnects after 250 ms doubling to 5 s (reset by a
   connection open 10 s; the longest while offline), at once on a wake; gives up a socket not open in 20 s; replaces an
   open socket silent past the server's pings (25 s) on a wake, once its next ping is overdue, and retries at once a drop

@@ -21,22 +21,21 @@ import {
 	type FacetHost,
 	int,
 	invalid,
-	local,
 	type MessageData,
 	method,
 	obj,
 	opt,
 	type P4Principal,
 	PluginError,
+	SessionId,
 	type Static,
 	str,
 	type TableItem,
 } from "@earendil-works/p4/v1";
-import { Things } from "@earendil-works/p4/v1/server";
+import { type PutBatchResult, Things } from "@earendil-works/p4/v1/server";
 import {
 	Begun,
 	CHUNK_BYTES,
-	type ChosenTarget,
 	CopyId,
 	type CopyMeta,
 	copyName,
@@ -44,31 +43,35 @@ import {
 	NO_TARGET,
 	PutResult,
 	SESSION_GONE,
+	type TargetChoice,
 	UNREACHABLE,
+	UploadId,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { backupPlugin } from "./plugin.ts";
 import { BackupStore } from "./store.ts";
 import { StreamedUpload } from "./streamed-upload.ts";
 import { BackupTargets, type BackupTargetType, type OpenTarget, openChoice } from "./targets.ts";
 
 /** What `Uploads.begin` takes: `SessionBackup.begin`'s arguments with the session. */
-const BeginArgs = obj({ session: str(), after: int(), to: int(), archive: opt(bool()), copy: opt(CopyId) });
+const BeginArgs = obj({ session: SessionId, after: int(), to: int(), archive: opt(bool()), copy: opt(CopyId) });
 
 /** The uploads of every session's slots, by session: `SessionBackup`'s methods with the session filled in. */
-export const Uploads = local("backup.uploads", {
+export const Uploads = backupPlugin.local("uploads", {
 	version: 1,
 	params: {},
 	members: {
 		begin: method(BeginArgs, Begun),
-		describe: method(obj({ session: str(), copy: CopyId, at: str() })),
-		append: method(obj({ session: str(), upload: str(), bytes: bytes({ max: CHUNK_BYTES }) })),
-		finish: method(obj({ session: str(), upload: str() }), PutResult),
-		abort: method(obj({ session: str(), upload: str() })),
+		/** Writes copy `copy`'s metadata of the store named `name` at the target (a session's id, or the server's). */
+		describe: method(obj({ name: str(), copy: CopyId, at: str() })),
+		append: method(obj({ session: SessionId, upload: UploadId, bytes: bytes({ max: CHUNK_BYTES }) })),
+		finish: method(obj({ session: SessionId, upload: UploadId }), PutResult),
+		abort: method(obj({ session: SessionId, upload: UploadId })),
 		/**
 		 * At its turn in session `session`'s lane: ends its current upload's ownership (an abandoned one aborted, a
 		 * finishing one published) and resolves once its write settled. The deletion's first step.
 		 */
-		drain: method(obj({ session: str() })),
+		drain: method(obj({ session: SessionId })),
 	},
 });
 
@@ -76,7 +79,7 @@ export const Uploads = local("backup.uploads", {
  * A session's current upload: its id and the upload; `finishing` once `finish` asked for its result (it can no longer
  * be aborted). It stays current until its write settled, whatever ended it.
  */
-type Current = { readonly id: string; readonly upload: StreamedUpload; finishing: boolean };
+type Current = { readonly upload: UploadId; readonly streamed: StreamedUpload; finishing: boolean };
 
 /**
  * A session's lane: what it runs one at a time (`tail`, the last queued; `queued`, how many are queued or running) and
@@ -91,20 +94,20 @@ export function serveUploads(host: FacetHost<P4Principal>): void {
 		const things = self.get(Things, {});
 		const targets = self.registry(BackupTargets);
 		/** Each session's lane (see the file's head). */
-		const lanes = new Map<string, Lane>();
+		const lanes = new Map<SessionId, Lane>();
 		self.open(
 			async () => lanes,
 			(all) => {
-				for (const { current } of all.values()) current?.upload.abort();
+				for (const { current } of all.values()) current?.streamed.abort();
 				all.clear();
 			},
 		);
 		/** Removes session `session`'s lane once it holds nothing. */
-		const release = (session: string, lane: Lane) => {
+		const release = (session: SessionId, lane: Lane) => {
 			if (lane.queued === 0 && lane.current === undefined && lanes.get(session) === lane) lanes.delete(session);
 		};
 		/** Runs `work` in session `session`'s lane once what was queued before it settled. */
-		const inLane = <T>(session: string, work: (lane: Lane) => Promise<T>): Promise<T> => {
+		const inLane = <T>(session: SessionId, work: (lane: Lane) => Promise<T>): Promise<T> => {
 			let lane = lanes.get(session);
 			if (lane === undefined) {
 				lane = { tail: Promise.resolve(), queued: 0, current: undefined };
@@ -130,15 +133,15 @@ export function serveUploads(host: FacetHost<P4Principal>): void {
 		const settle = async (lane: Lane) => {
 			const current = lane.current;
 			if (current === undefined) return;
-			if (!current.finishing) current.upload.abort();
-			await current.upload.result.catch(() => {});
+			if (!current.finishing) current.streamed.abort();
+			await current.streamed.result.catch(() => {});
 		};
 		/** The owner's target, open; refused with why when there is none or it does not open now. */
 		const openTarget = (ctx: Ctx<P4Principal>) => openOwnersTarget(store.target.value, targets.value, ctx);
-		/** Session `session`'s current upload `id`, still taking chunks: a session never reaches another's. */
-		const taking = (session: string, id: string): Current => {
+		/** Session `session`'s current upload `upload`, still taking chunks: a session never reaches another's. */
+		const taking = (session: SessionId, upload: UploadId): Current => {
 			const current = lanes.get(session)?.current;
-			if (current?.id !== id || current.finishing) throw invalid("args", "backup: no such upload");
+			if (current?.upload !== upload || current.finishing) throw invalid("args", "backup: no such upload");
 			return current;
 		};
 		const begin = async (lane: Lane, slot: Static<typeof BeginArgs>, ctx: Ctx<P4Principal>): Promise<Begun> => {
@@ -171,8 +174,9 @@ export function serveUploads(host: FacetHost<P4Principal>): void {
 			upload.result.then(close, close);
 			await upload.ready;
 			// Answered without the body (the slot is taken, the history ends elsewhere), or failed before asking for it.
-			if (upload.answered) return { kind: "result", result: await upload.result };
-			const current: Current = { id: randomUUID(), upload, finishing: false };
+			if (upload.answered) return { kind: "result", result: putResultOf(await upload.result) };
+			// An upload's id is made here.
+			const current: Current = { upload: randomUUID() as UploadId, streamed: upload, finishing: false };
 			lane.current = current;
 			const ended = () => {
 				if (lane.current !== current) return;
@@ -184,22 +188,22 @@ export function serveUploads(host: FacetHost<P4Principal>): void {
 			upload.watch(() => {
 				if (!current.finishing) upload.abort();
 			});
-			return { kind: "upload", upload: current.id };
+			return { kind: "upload", upload: current.upload };
 		};
 		return {
 			begin: (slot, ctx) => inLane(slot.session, (lane) => begin(lane, slot, ctx)),
 			append: async ({ session, upload, bytes: chunk }) => {
-				await taking(session, upload).upload.push(chunk);
+				await taking(session, upload).streamed.push(chunk);
 				return null;
 			},
-			finish: ({ session, upload }) => {
+			finish: async ({ session, upload }) => {
 				const current = taking(session, upload);
 				current.finishing = true;
-				return current.upload.end();
+				return putResultOf(await current.streamed.end());
 			},
 			abort: async ({ session, upload }) => {
 				const current = lanes.get(session)?.current;
-				if (current?.id === upload && !current.finishing) current.upload.abort();
+				if (current?.upload === upload && !current.finishing) current.streamed.abort();
 				return null;
 			},
 			drain: ({ session }) =>
@@ -207,12 +211,12 @@ export function serveUploads(host: FacetHost<P4Principal>): void {
 					await settle(lane);
 					return null;
 				}),
-			describe: async ({ session, copy, at }, ctx) => {
+			describe: async ({ name, copy, at }, ctx) => {
 				const target = await openTarget(ctx);
 				try {
 					// What it is a copy of and where it came from are the server's to say: the worker names only the copy.
-					const meta: CopyMeta = { copyOf: session, reason: "diverged", from: target.device, at };
-					await target.remote.putMeta(copyName(session, copy), meta, ctx);
+					const meta: CopyMeta = { copyOf: name, reason: "diverged", from: target.device, at };
+					await target.remote.putMeta(copyName(name, copy), meta, ctx);
 				} finally {
 					await target.close(ctx);
 				}
@@ -223,11 +227,12 @@ export function serveUploads(host: FacetHost<P4Principal>): void {
 }
 
 /**
- * The owner's target `choice`, open with the target types `types`; refused with why (`NO_TARGET`, `UNREACHABLE`,
- * `INVALID_TARGET`) when there is none or it does not open now. Opened again at every upload.
+ * The owner's target `choice` (the chosen one, or one the owner names: a restore's), open with the target types
+ * `types`; refused with why (`NO_TARGET`, `UNREACHABLE`, `INVALID_TARGET`) when there is none or it does not open now.
+ * Opened again at every upload.
  */
 export async function openOwnersTarget(
-	choice: ChosenTarget | null,
+	choice: TargetChoice | null,
 	types: ReadonlyMap<string, TableItem<BackupTargetType>>,
 	context: Context,
 ): Promise<OpenTarget> {
@@ -241,4 +246,10 @@ export async function openOwnersTarget(
 /** Why an upload did not begin: `code` for the worker, `message` for the owner. */
 function refusal(code: string, text: string, message: MessageData): PluginError {
 	return new PluginError(code, `backup: ${text}`, { message });
+}
+
+/** A slot's result as `PutResult` says it: a slot taken names the device that wrote it, read back as one here. */
+function putResultOf(result: PutBatchResult): PutResult {
+	// The sync layer's result carries the device as text; it is the `DeviceId` the slot's writer stored.
+	return result as PutResult;
 }

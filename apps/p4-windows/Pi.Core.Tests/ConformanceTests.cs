@@ -1,17 +1,26 @@
 // The bridge's shared conformance cases (`conformance.json`, ERNDL-1474, section 8; the page side's fixture in
-// `apps/p4/plugins/host-bridge/test/fixture/`, which the project copies beside the tests) against the app: the app
+// `apps/p4/plugins/host-bridge/spec/fixture/`, which the project copies beside the tests) against the app: the app
 // reads each of the page's messages as the case expects (taken, ignored quietly, reported, or a `hello` in another
 // version), and the window's model with its state machine and the bridge's numbering and sends (WebViewBridge, its
 // scripts run by the test and read back) follows every trace for any host and for the apps: whether the page is covered
-// after each event, and which `hello` and `values` the app sends, by number (the pointer wired through PageLink, as in
-// PageHost, given again at each hello, its scripts in the same chain; the traces read none of them). The cases' host
-// messages are the page's to read (the app reads none), and its route keys the host's that speaks `route` (the app
-// drops a route once it fits).
+// and taken as signed out (the window in `SignedOut`) after each event, and which `hello` and `values` the app sends,
+// by number (the pointer wired through PageLink, as in PageHost, given again at each hello, its scripts in the same
+// chain; the traces read none of them). The cases' host messages are the page's to read (the app reads none), and its
+// route keys the host's that speaks `route` (the app drops a route once it fits).
 //
 // The traces start as a host does: the page covered with nothing asked, the values measured, the numbers at 0. The
-// model gets there as the app does: it signs in, is measured and loads the owner link, whose document commits; the
-// bridge trusts the Pi only from the trace's start, so that commit asks nothing yet. A trace's commit is a navigation
-// of the page's that starts, commits and ends, as WebView2 tells it; a change of the values is the bridge's `Update`.
+// model gets there as the app does: measured, it opens the sign-in's document, finds a valid sign-in kept there and
+// loads the Pi's root, whose document commits; the bridge trusts the Pi only from the trace's start, so that commit
+// asks nothing yet. A trace's commit is a navigation of the page's that starts, commits and ends, as WebView2 tells it;
+// a change of the values is the bridge's `Update`.
+//
+// And the window's table follows every window trace of both apps and the Windows app's own (`windowTraces`, the table
+// of `reference-window.ts`: ERNDL-1474's window states with ERNDL-1185's recovery): its state, `recovered`, the
+// fallback's reason and `slow` after each event, and the effects it asks for, in order; the macOS app's own traces
+// (SwiftUI's task started again) are not the Windows app's. The traces leave the bridge's numbers out: each `hello` the
+// table asks for is said at once with the next number, as the reference says it, none while the bridge is silent (shown
+// anyway; the app's model then takes `Delivered`, which no trace's view shows), and a trace's `ready` and `signedOut`
+// answer the latest.
 using System.Text.Json;
 using Pi.Core;
 
@@ -79,9 +88,154 @@ public sealed class ConformanceTests
 				CollectionAssert.AreEqual(sends, host.Sent.ToArray(), $"{name}, step {step}: sent");
 				Assert.AreEqual(
 					expected.GetProperty("covered").GetBoolean(), host.Covered, $"{name}, step {step}: {host.State}");
+				Assert.AreEqual(
+					expected.GetProperty("signedOut").GetBoolean(), host.State is WindowState.SignedOut,
+					$"{name}, step {step}: signed out ({host.State})");
 			}
 		}
 	});
+
+	[TestMethod]
+	public void TheWindowFollowsEveryWindowTraceOfBothAppsAndOfWindows()
+	{
+		var traces = Cases().GetProperty("windowTraces").EnumerateArray().ToList();
+		Assert.IsTrue(traces.Count > 0);
+		Assert.IsTrue(traces.Any(trace => trace.GetProperty("apps").GetString() == "windows"));
+		int run = 0;
+		foreach (var trace in traces)
+		{
+			string name = trace.GetProperty("name").GetString()!;
+			string apps = trace.GetProperty("apps").GetString()!;
+			Assert.IsTrue(apps is "both" or "windows" or "mac", name);
+			if (apps == "mac") continue;
+			var machine = WindowMachine.Opened(
+				trace.TryGetProperty("route", out var route) ? route.GetString() : null);
+			long hellos = 0;
+			int step = 0;
+			foreach (var expected in trace.GetProperty("steps").EnumerateArray())
+			{
+				step++;
+				(machine, var effects) = machine.Take(WindowEvent(expected.GetProperty("event"), hellos));
+				foreach (var effect in effects)
+				{
+					if (effect is not WindowEffect.Hello || !machine.State.SpeaksBridge) continue;
+					(machine, _) = machine.Take(new WindowEvent.Said(++hellos));
+				}
+				CollectionAssert.AreEqual(
+					expected.GetProperty("effects").EnumerateArray().Select(Effect).ToArray(),
+					effects.Select(Effect).ToArray(), $"{name}, step {step}: effects");
+				Assert.AreEqual(View(expected.GetProperty("view")), View(machine), $"{name}, step {step}: {machine}");
+			}
+			run++;
+		}
+		// Every trace of both apps and of Windows ran to its end; only the macOS app's own were left out.
+		Assert.AreEqual(
+			traces.Count(trace => trace.GetProperty("apps").GetString() is "both" or "windows"), run, "traces run");
+		Assert.IsTrue(traces.Any(trace => trace.GetProperty("apps").GetString() == "both"));
+	}
+
+	/// <summary>
+	/// A trace's window event as the model tells it; a <c>ready</c> and a <c>signedOut</c> answer the latest hello.
+	/// </summary>
+	static WindowEvent WindowEvent(JsonElement @event, long latest)
+	{
+		string? route = @event.TryGetProperty("route", out var given) ? given.GetString() : null;
+		bool Flag(string name) => @event.GetProperty(name).GetBoolean();
+		string Result() => @event.GetProperty("result").GetString()!;
+		return @event.GetProperty("kind").GetString() switch
+		{
+			"connected" => new WindowEvent.Connected(Pi),
+			"noPi" => new WindowEvent.NoPi(),
+			"waited" => new WindowEvent.Waited(),
+			"navigationStarted" => new WindowEvent.NavigationStarted(),
+			"committed" => new WindowEvent.Committed(Flag("document"), Flag("settled")),
+			"navigationEnded" => new WindowEvent.NavigationEnded(Flag("settled")),
+			"checked" => new WindowEvent.Checked(
+				Result() switch
+				{
+					"valid" => SignInCheck.Valid,
+					"none" => SignInCheck.None,
+					"refused" => SignInCheck.Refused,
+					_ => SignInCheck.Failed,
+				},
+				Flag("measured")),
+			"redeemed" => new WindowEvent.Redeemed(
+				Result() switch
+				{
+					"kept" => Redemption.Kept,
+					"refused" => Redemption.Refused,
+					_ => Redemption.Failed,
+				},
+				Flag("measured")),
+			"measured" => new WindowEvent.Measured(),
+			"ready" => new WindowEvent.Ready(latest),
+			"delivered" => new WindowEvent.Delivered(),
+			"signedOut" => new WindowEvent.SignedOut(latest),
+			"signInStarted" => new WindowEvent.SignInStarted(route),
+			"crashed" => new WindowEvent.Crashed(),
+			"browserGone" => new WindowEvent.BrowserGone(route),
+			"lost" => new WindowEvent.Lost(route),
+			"scriptFailed" => new WindowEvent.ScriptFailed(),
+			"slow" => new WindowEvent.Slow(),
+			"showAnyway" => new WindowEvent.ShowAnyway(),
+			var kind => throw new AssertFailedException($"a window event the app does not know: {kind}"),
+		};
+	}
+
+	/// <summary>An effect as a trace writes it: its kind, and a load's route.</summary>
+	static string Effect(JsonElement effect) => effect.GetProperty("kind").GetString() +
+		(effect.TryGetProperty("route", out var route) ? " " + route.GetString() : "");
+
+	static string Effect(WindowEffect effect) => effect switch
+	{
+		WindowEffect.Ask => "ask",
+		WindowEffect.Wait => "wait",
+		WindowEffect.Open => "open",
+		WindowEffect.Check => "check",
+		WindowEffect.Redeem => "redeem",
+		WindowEffect.Load load => "load " + load.Route,
+		WindowEffect.Reload => "reload",
+		WindowEffect.Recreate => "recreate",
+		WindowEffect.Hello => "hello",
+		WindowEffect.GiveAgain => "giveAgain",
+		_ => effect.ToString(),
+	};
+
+	/// <summary>
+	/// The window as a trace checks it: the state's name, <c>recovered</c>, the fallback's reason, and slow.
+	/// </summary>
+	static string View(JsonElement view) => string.Join(" ",
+		view.GetProperty("state").GetString(), view.GetProperty("recovered").GetBoolean(),
+		view.TryGetProperty("reason", out var reason) ? reason.GetString() : "-",
+		view.TryGetProperty("slow", out var slow) && slow.GetBoolean());
+
+	static string View(WindowMachine machine) => string.Join(" ",
+		machine.State switch
+		{
+			WindowState.Connecting => "connecting",
+			WindowState.WaitingForPi => "waitingForPi",
+			WindowState.Opening => "opening",
+			WindowState.Checking => "checking",
+			WindowState.Redeeming => "redeeming",
+			WindowState.SignedOut => "signedOut",
+			WindowState.Measuring => "measuring",
+			WindowState.Loading => "loading",
+			WindowState.Shown => "shown",
+			WindowState.Fallback => "fallback",
+			_ => machine.State.ToString(),
+		},
+		machine.Recovered,
+		machine.State is WindowState.Fallback fallback
+			? fallback.Reason switch
+			{
+				FallbackReason.Crashed => "crashed",
+				FallbackReason.Unreachable => "unreachable",
+				FallbackReason.SignInRefused => "signInRefused",
+				FallbackReason.NotReady => "notReady",
+				_ => fallback.Reason.ToString(),
+			}
+			: "-",
+		machine.State is WindowState.Loading { Slow: true });
 
 	/// <summary>
 	/// A host as the app runs one, without WebView2: the window's model, its state machine and the bridge, at a trace's
@@ -114,17 +268,19 @@ public sealed class ConformanceTests
 		/// <summary>The host at a trace's start: covered, nothing asked, the values measured.</summary>
 		public Host()
 		{
-			model = new PageModel(this, this, new RecoveryBudget(), TimeSpan.FromSeconds(1));
+			// No trace waits: the app's times, on a clock that never goes off.
+			model = new PageModel(this, this, WindowStart.Opened(), PageTimes.App with { Clock = new TestClock() });
 			link = new PageLink(
-				Run, model.Stamp, (called, _) => Failures.Add($"script {called.Number}"), _ => { },
+				Run, number => Failures.Add($"script {number}"), model.Delivered, _ => { },
 				error => Failures.Add(error.Message));
 			link.Update(Values());
 			model.Measured();
 			model.Start();
-			model.NavigationStarting(navigation, Pi + "stand-in.html", new NavigationCause(false, false));
-			model.ContentLoading(navigation, errorPage: false, PiPage);
-			model.NavigationCompleted(navigation, unreachable: false);
-			Assert.AreEqual(new WindowState.Loading(Pi, true, null, new NavigationState.None()), model.State);
+			// The sign-in's document, its check valid, then the root.
+			Load(PageSignIn.Address(Pi));
+			navigation++;
+			Load(Pi.ToString());
+			Assert.AreEqual(new WindowState.Loading(Pi, true, new NavigationState.None()), model.State);
 			started = true;
 			link.Trust(trusted);
 		}
@@ -145,9 +301,7 @@ public sealed class ConformanceTests
 					break;
 				case "commit":
 					navigation++;
-					model.NavigationStarting(navigation, Pi + "stand-in.html", new NavigationCause(false, false));
-					model.ContentLoading(navigation, errorPage: false, PiPage);
-					model.NavigationCompleted(navigation, unreachable: false);
+					Load(PiPage);
 					break;
 				case "values-changed":
 					width++;
@@ -159,13 +313,22 @@ public sealed class ConformanceTests
 			}
 		}
 
+		/// <summary>
+		/// A navigation of the page's to <paramref name="address"/> that starts, commits and ends, as WebView2 tells it.
+		/// </summary>
+		void Load(string address)
+		{
+			model.NavigationStarting(navigation, address, new NavigationCause(false, false));
+			model.ContentLoading(navigation, errorPage: false, address);
+			model.NavigationCompleted(navigation, unreachable: false);
+		}
+
 		/// <summary>The values of a window as wide as <see cref="width"/>.</summary>
 		SafeAreas Values() => SafeAreas.Measure(width, new CaptionBar(48, 0, 138));
 
 		/// <summary>
 		/// Runs a script the bridge sent: its hellos and values recorded, pointers left out. One it cannot read is a
-		/// failure recorded here: a pointer's failure would go to the pointer, not to the link's sink (Astra, the fix
-		/// review of round 10).
+		/// failure recorded here, where the test sees it, not one the link would report to the model as the page's.
 		/// </summary>
 		Task Run(string script)
 		{
@@ -185,10 +348,25 @@ public sealed class ConformanceTests
 
 		public bool BrowserGone => false;
 
+		public string? Address => null;
+
 		public string Key => "C:\\STAND-INS\\CONFORMANCE";
 
-		public Task<PiConnection> ConnectAsync(CancellationToken cancellation) =>
-			Task.FromResult(new PiConnection(Pi, new Uri(Pi, "stand-in.html")));
+		public Task<Uri> ConnectAsync(CancellationToken cancellation) => Task.FromResult(Pi);
+
+		/// <summary>Never asked: the sign-in kept is valid.</summary>
+		public Task<Uri> OwnerLinkAsync(CancellationToken cancellation) =>
+			Task.FromException<Uri>(new InvalidOperationException("no owner link here"));
+
+		/// <summary>
+		/// The sign-in's check as a page that keeps a valid sign-in answers it; any other script a failure the test reads
+		/// (thrown here, the model would take it as a failed script and go on).
+		/// </summary>
+		public Task<string> EvaluateAsync(string script)
+		{
+			if (script != PageSignIn.Check(Pi)) Failures.Add("a script in the page other than the check");
+			return Task.FromResult("valid");
+		}
 
 		public void Show(WindowState state)
 		{
@@ -202,7 +380,7 @@ public sealed class ConformanceTests
 			if (started) link.Trust(origin);
 		}
 
-		public long LatestNumber => link.LatestNumber;
+		public void Speak(bool speaks) => link.Speak(speaks);
 
 		public long? SendHello() => link.SendHello();
 
@@ -218,11 +396,15 @@ public sealed class ConformanceTests
 		{
 		}
 
-		public void Navigate(string link)
+		public void Navigate(string address)
 		{
 		}
 
-		public void Gone() => Assert.Fail("the browser never ends here");
+		public void Reload() => Assert.Fail("the page never crashes here");
+
+		public void Stop() => Assert.Fail("the sign-in's document never takes 5 s here");
+
+		public void Gone(WindowStart next) => Assert.Fail("the browser never ends here");
 
 		public void EndApp(Exception error) => Assert.Fail($"the app ended: {error}");
 	}

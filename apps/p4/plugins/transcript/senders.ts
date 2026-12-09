@@ -4,7 +4,7 @@
 // once per page through `useHeld` and looked up by id, so a renamed person shows their new name; a person not in the
 // list (gone, or a list the reader may not see) keeps the name the entry stored. Every reader sees the names.
 
-import type { InputAuthor } from "@earendil-works/p4/v1";
+import type { InputAuthor, PersonId, WorkspaceId } from "@earendil-works/p4/v1";
 import { useMe, usePeople } from "@earendil-works/p4/v1/web";
 import { createContext, useMemo } from "react";
 import type { MessageSender } from "./contract.web.ts";
@@ -12,9 +12,9 @@ import type { MessageSender } from "./contract.web.ts";
 /** Who reads the transcript and the people's names now, for the rows' sender lines. */
 export type Senders = {
 	/** The reader's person id; `undefined` while the page doesn't know its reader (every person's message is theirs). */
-	readonly reader: string | undefined;
+	readonly reader: PersonId | undefined;
 	/** A person's name now by their id; `undefined` for one the page doesn't know. */
-	readonly nameOf: (person: string) => string | undefined;
+	readonly nameOf: (person: PersonId) => string | undefined;
 };
 
 /**
@@ -27,15 +27,15 @@ export const SendersContext = createContext<Senders>({ reader: undefined, nameOf
  * The `Senders` of session `session`'s transcript: the reader from `useMe`, the names from the session's people list
  * (`usePeople`, the page's one hold of it), a new value only when either changes.
  */
-export function useSenders(session: string): Senders {
+export function useSenders(session: WorkspaceId): Senders {
 	const me = useMe();
 	const people = usePeople(session);
-	const reader = me?.kind === "person" ? me.id : undefined;
+	const reader = me?.kind === "person" ? me.person : undefined;
 	// By the rows' identity: the hold's answer is a new object at each render, its rows the same until the list changes
 	// (else every message would render again with each new entry).
 	const rows = people.kind === "ready" ? people.rows : undefined;
 	return useMemo(() => {
-		const names = new Map<string, string>();
+		const names = new Map<PersonId, string>();
 		for (const { party, name } of rows ?? [])
 			if (party.kind === "person" && name !== "") names.set(party.person, name);
 		return { reader, nameOf: (person) => names.get(person) };
@@ -63,9 +63,9 @@ export function senderOf(author: InputAuthor | undefined, senders: Senders): Sen
 		case undefined:
 			return OWN_AGENT;
 		case "person":
-			return senders.reader === undefined || author.id === senders.reader
+			return senders.reader === undefined || author.person === senders.reader
 				? READER
-				: { kind: "person", name: senders.nameOf(author.id) ?? author.name };
+				: { kind: "person", name: senders.nameOf(author.person) ?? author.name };
 		case "agent":
 			return { kind: "agent", title: author.name };
 		case "subagent":
@@ -79,7 +79,7 @@ export function sameAuthor(one: InputAuthor | undefined, other: InputAuthor | un
 		case undefined:
 			return other === undefined;
 		case "person":
-			return other?.kind === "person" && other.id === one.id;
+			return other?.kind === "person" && other.person === one.person;
 		case "agent":
 			return other?.kind === "agent" && other.session === one.session;
 		case "subagent":

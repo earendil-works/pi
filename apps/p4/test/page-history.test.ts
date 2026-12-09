@@ -160,6 +160,43 @@ describe("the page's history moves", () => {
 	});
 });
 
+describe("no two entries in a row show one address", () => {
+	it("a navigation to where the page is makes no entry: it renews the current one in place", () => {
+		const window = new RecordedWindow([{ url: "/a" }, { url: "/w/s?app=x" }]);
+		const history = new PageHistory(window);
+		history.push("/w/s?app=x", () => ({ key: "new" }));
+		assert.deepEqual([window.urls(), window.calls], [["/a", "/w/s?app=x"], ["replaceState"]]);
+		assert.deepEqual(window.entries[1]!.state, { key: "new" }, "the navigation's state: a new screen");
+		history.push("/w/s?app=y", plain);
+		assert.deepEqual(window.urls(), ["/a", "/w/s?app=x", "/w/s?app=y"], "another query is another address");
+	});
+
+	it("a replace that repeats the entry below is made, then the page goes back to that entry", async () => {
+		const window = new RecordedWindow([{ url: "/w/s" }, { url: "/w/s/-/~side/files" }]);
+		const history = new PageHistory(window);
+		history.replace("/w/s", plain);
+		assert.deepEqual([window.url, window.index], ["/w/s", 1], "replaced at once");
+		await turn();
+		assert.deepEqual(
+			[window.index, window.calls],
+			[0, ["replaceState", "traverseTo e0"]],
+			"then back to the entry below",
+		);
+	});
+
+	it("a replace keeping its address (a stack of sheets' entry over its base) or giving another one moves nothing more", async () => {
+		const window = new RecordedWindow([{ url: "/a" }, { url: "/a" }]);
+		const history = new PageHistory(window);
+		history.replace("/a", plain);
+		history.replace("/b", plain);
+		await turn();
+		assert.deepEqual(
+			[window.urls(), window.index, window.calls],
+			[["/a", "/b"], 1, ["replaceState", "replaceState"]],
+		);
+	});
+});
+
 describe("each window's history owner", () => {
 	it("is one per window, and goes with its window", async () => {
 		let window: RecordedWindow | undefined = new RecordedWindow([{ url: "/a" }]);

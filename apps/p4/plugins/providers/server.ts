@@ -15,10 +15,10 @@ import {
 	type ModelProviderType,
 	ModelProviderTypes,
 } from "./contract.server.ts";
-import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1 } from "./contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, flowOf, ModelProviderV1, type ProviderTypeId } from "./contract.ts";
 import { modelProviderFlow, serveCredentialFlows } from "./credential-flows.ts";
 import { serveCredentialSignIns } from "./credential-sign-ins.ts";
-import { BUILT_IN_PROVIDERS, type BuiltInProvider } from "./kinds.ts";
+import { BUILT_IN_PROVIDERS, type BuiltInProvider, providerTypeOf } from "./kinds.ts";
 import { serveBuiltInKind } from "./model-provider.ts";
 import { accountDefinition, serveModelProviderAccount } from "./model-provider-account.ts";
 import { serveModelProviderModels } from "./model-provider-models.ts";
@@ -28,7 +28,7 @@ import { serveSessionModels } from "./session-models.ts";
 
 export default defineFacet((host, self) => {
 	thingInterface(host, ModelProviderV1);
-	host.serve(ModelProviderTypes, { compose: firstByKey((type: ModelProviderType) => type.id) });
+	host.serve(ModelProviderTypes, { compose: firstByKey((type: ModelProviderType) => type.providerType) });
 	host.serve(ModelDefinitions, { compose: firstByKey((source: ModelDefinitionSource) => source.kind) });
 	serveCredentialFlows(host);
 	serveModelProviderStore(host);
@@ -43,13 +43,14 @@ export default defineFacet((host, self) => {
 	const definitions: ModelDefinitionSource[] = [];
 	for (const [at, Kind] of BUILT_IN_MODEL_PROVIDERS.entries()) {
 		const provider: BuiltInProvider = BUILT_IN_PROVIDERS[at]!;
-		const type = { id: provider.id, name: provider.name, load: loaderOf(provider.id) };
-		serveBuiltInKind(host, Kind, provider);
+		const providerType = providerTypeOf(provider);
+		const type: ModelProviderType = { providerType, name: provider.name, load: loaderOf(providerType) };
+		serveBuiltInKind(host, Kind, type);
 		types.push(type);
-		flows.push(modelProviderFlow(Kind.name, provider, type.load));
+		flows.push(modelProviderFlow(flowOf(Kind), provider, type.load));
 		definitions.push({
 			kind: Kind.name,
-			definition: (thing, model, ctx) => accountDefinition(provider.id, thing, model, ctx),
+			definition: (thing, model, ctx) => accountDefinition(providerType, thing, model, ctx),
 		});
 	}
 	self.contribute(ModelProviderTypes, types);
@@ -58,14 +59,14 @@ export default defineFacet((host, self) => {
 });
 
 /**
- * Loads pi-ai's built-in provider `id` at the first call, and answers the same provider after it; callers while it
+ * Loads pi-ai's built-in provider `providerType` at the first call, and answers the same provider after it; callers while it
  * loads share the load, and a failed load is forgotten, so the next call tries again (as the worker's request code).
  */
-function loaderOf(id: string): () => Promise<Provider> {
+function loaderOf(providerType: ProviderTypeId): () => Promise<Provider> {
 	let loaded: Promise<Provider> | undefined;
 	return () => {
 		if (loaded === undefined) {
-			const loading = builtIn(id);
+			const loading = builtIn(providerType);
 			loaded = loading;
 			loading.catch(() => {
 				if (loaded === loading) loaded = undefined;
@@ -75,9 +76,9 @@ function loaderOf(id: string): () => Promise<Provider> {
 	};
 }
 
-/** pi-ai's built-in provider `id`, loaded (the kinds are declared from pi-ai's list: it has one). */
-async function builtIn(id: string): Promise<Provider> {
-	const provider = await loadProvider(id);
-	if (provider === undefined) throw new Error(`providers: pi-ai has no provider ${id}`);
+/** pi-ai's built-in provider `providerType`, loaded (the kinds are declared from pi-ai's list: it has one). */
+async function builtIn(providerType: ProviderTypeId): Promise<Provider> {
+	const provider = await loadProvider(providerType);
+	if (provider === undefined) throw new Error(`providers: pi-ai has no provider ${providerType}`);
 	return provider;
 }

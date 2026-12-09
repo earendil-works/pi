@@ -30,7 +30,7 @@ host.serve(Server, (_, self) => {
 });
 ```
 
-- `defineRegistry<C, V>(name, { version })`: a token. `name` follows the type names' rule (`[a-z0-9@/._~-]`),
+- `defineRegistry<C, V>(name, { version })`: a token. `name` follows the type names' rule (`[a-z0-9@/._-]`),
   `version` is the version this plugin is built against. `C` is what contributors give, `V` what readers get.
 - `host.serve(R, { compose, accepts? })` in the defining plugin's facet (`host/`). `compose(table, { report })` is pure
   and synchronous and always returns a value (a fallback built in); `report({ message, plugins })` reports a conflict

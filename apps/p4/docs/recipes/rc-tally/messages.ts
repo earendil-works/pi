@@ -1,7 +1,8 @@
 // The tally plugin's texts people read: its ticks' labels, its titles, its view's texts, its refusals.
-import { defineMessages } from "@earendil-works/p4/v1";
 
-export const messages = defineMessages("tally", {
+import { tallyPlugin } from "./plugin.ts";
+
+export const messages = tallyPlugin.messages({
 	en: {
 		plugin: "Tallies",
 		kindTitle: "Tally",
@@ -20,5 +21,6 @@ export const messages = defineMessages("tally", {
 		readOnly: "You may see this tally, not count.",
 		cardCounted: "Counted",
 		cardCountedTimes: (count: number) => (count === 1 ? "Counted once" : `Counted ${count} times`),
+		countIt: "Count it",
 	},
 });

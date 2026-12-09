@@ -1,6 +1,6 @@
 /*
- * The page's reset: box sizing, the canvas and the text in the brand's tokens, the root filling the window, and Base
- * UI's scrollbar hiding (page.tsx turns off Base UI's inline `<style>` for it, which the CSP blocks).
+ * The page's reset: box sizing, the canvas and the text in the brand's tokens, and the root filling the window. Base
+ * UI's scrollbar hiding, whose inline `<style>` page.tsx turns off for the CSP, is Elanor's own CSS.
  */
 
 *,
@@ -29,13 +29,4 @@ body {
 #root {
 	height: 100%;
 	isolation: isolate;
-}
-
-/* Copied from Base UI's CSPProvider docs: hides the native scrollbar of scroll area viewports and select popups. */
-.base-ui-disable-scrollbar {
-	scrollbar-width: none;
-}
-
-.base-ui-disable-scrollbar::-webkit-scrollbar {
-	display: none;
 }

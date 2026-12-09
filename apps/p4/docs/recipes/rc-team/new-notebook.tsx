@@ -1,6 +1,6 @@
 // "New notebook": a button that opens a sheet (Back closes it first) with the name, made with the workspace's Make.
 import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
-import { mayMake, NotesKind } from "@earendil-works/p4/v1";
+import { mayMake, NotesKind, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	SheetFrame,
 	useAction,
@@ -15,7 +15,7 @@ import { useState } from "react";
 import { messages } from "./messages.ts";
 
 /** The button and its sheet; nothing while the workspace offers no notebooks to make. */
-export function NewNotebook({ workspace }: { readonly workspace: string }) {
+export function NewNotebook({ workspace }: { readonly workspace: WorkspaceId }) {
 	const held = useWorkspace(workspace);
 	const makes = useWatch(held.kind === "ready" ? held.ref.makes : undefined);
 	if (makes === undefined || !mayMake(makes, NotesKind)) return null;
@@ -25,7 +25,7 @@ export function NewNotebook({ workspace }: { readonly workspace: string }) {
 }
 
 /** The button and the sheet it opens, which owns the sheet's history entry. */
-function NewNotebookSheet({ workspace }: { readonly workspace: string }) {
+function NewNotebookSheet({ workspace }: { readonly workspace: WorkspaceId }) {
 	const sheet = useSheet();
 	const makeIn = useMakeIn();
 	const host = useViewHost();

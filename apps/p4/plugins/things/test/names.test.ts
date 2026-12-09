@@ -11,16 +11,23 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
 import { BY, closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
 
 let w: HooksWorld;
 
 /** A session (a workspace below Pi) named `name`, with Anna put in when `present`. */
-async function session(name: string, present: boolean): Promise<string> {
+async function session(name: string, present: boolean) {
 	return w.store(async (s, ctx) => {
-		const made = await s.makeWorkspace({ kind: "things.plain", workspace: w.pi, name, input: {}, by: BY }, ctx);
-		if (present) await s.putParty({ workspace: made, party: { kind: "person", person: w.anna }, source: BY }, ctx);
+		const made = await s.makeWorkspace(
+			{ kind: ids.kind("pi.things.plain"), workspace: w.pi, name, input: {}, by: BY },
+			ctx,
+		);
+		if (present)
+			await s.setRole(
+				{ workspace: made, party: { kind: "person", person: w.anna }, role: "editor", source: BY, by: BY },
+				ctx,
+			);
 		return made;
 	});
 }
@@ -55,7 +62,7 @@ describe("useNames and useAgentName, in a browser", { skip: BROWSER_SKIP }, () =
 		await named("an agent");
 		await w.release();
 		await named("Deploy fix");
-		await w.store((st, ctx) => st.rename({ thing: s, name: "Deploy hotfix" }, ctx));
+		await w.store((st, ctx) => st.renameWorkspace({ workspace: s, name: "Deploy hotfix" }, ctx));
 		await named("Deploy hotfix");
 	});
 
@@ -68,7 +75,7 @@ describe("useNames and useAgentName, in a browser", { skip: BROWSER_SKIP }, () =
 		const s = await session("Deploy fix", true);
 		await w.probe("agent", { s });
 		await named("Deploy fix");
-		await w.store((st, ctx) => st.removeParty({ workspace: s, party: { kind: "person", person: w.anna } }, ctx));
+		await w.store((st, ctx) => st.unsetRole({ workspace: s, party: { kind: "person", person: w.anna } }, ctx));
 		await named("an agent");
 	});
 
@@ -93,7 +100,7 @@ describe("useNames and useAgentName, in a browser", { skip: BROWSER_SKIP }, () =
 		await w.page.browser.wait(`hooksProbe.connections.length >= 3 && hooksProbe.connections.at(-1) === "connected"`);
 		assert.equal(await w.value("window.unnamed"), false, "the name stayed while the session loaded again");
 		// Live again: a rename shows.
-		await w.store((st, ctx) => st.rename({ thing: s, name: "Deploy hotfix" }, ctx));
+		await w.store((st, ctx) => st.renameWorkspace({ workspace: s, name: "Deploy hotfix" }, ctx));
 		await named("Deploy hotfix");
 	});
 
@@ -103,7 +110,9 @@ describe("useNames and useAgentName, in a browser", { skip: BROWSER_SKIP }, () =
 		await w.probe("agent", { s, n: "3" });
 		await w.page.browser.wait(`document.querySelectorAll("[data-agent]").length === 3`);
 		await named("Deploy fix");
-		const holds = (await w.holds()).filter((hold) => hold.contract === "things.workspace" && hold.params.includes(s));
+		const holds = (await w.holds()).filter(
+			(hold) => hold.contract === "pi.things.workspace" && hold.params.includes(s),
+		);
 		assert.equal(holds.length, 1, "one wire hold for the three");
 		const id = holds[0]!.id;
 		const before = (await w.longTimers()).length;
@@ -111,7 +120,7 @@ describe("useNames and useAgentName, in a browser", { skip: BROWSER_SKIP }, () =
 		await w.page.browser.click("[data-fewer]");
 		await w.shows(`[data-agents="1"]`);
 		// The last one still follows the session (a rename shows): nothing armed to release it, nothing released.
-		await w.store((st, ctx) => st.rename({ thing: s, name: "Deploy hotfix" }, ctx));
+		await w.store((st, ctx) => st.renameWorkspace({ workspace: s, name: "Deploy hotfix" }, ctx));
 		await named("Deploy hotfix");
 		assert.deepEqual((await w.longTimers()).slice(before), [], "a partial unmount arms no release");
 		assert.equal((await w.releases()).includes(id), false);

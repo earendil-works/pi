@@ -40,7 +40,8 @@ describe("liveGrant", () => {
 		await waitFor(async () =>
 			expect(await (() => held.state.value)()).toMatchObject({ kind: "failed", cause: { kind: "denied" } }),
 		);
-		expect([liveGrant(held), held.write]).toEqual([undefined, undefined]);
+		// Denied: nothing for a UI, though the reference keeps its last grant (its given member a function that rejects).
+		expect([liveGrant(held), typeof held.write]).toEqual([undefined, "function"]);
 		await admit("reader");
 		await waitFor(async () => expect(await (() => liveGrant(held))()).toBeDefined());
 		// A rebind is a new grant: what a UI compares to redraw.

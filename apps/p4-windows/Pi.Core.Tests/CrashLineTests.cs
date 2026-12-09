@@ -1,5 +1,5 @@
 // The crash log's line (CrashLine.cs): an error's type, HRESULT and where it was thrown, never its message (which may
-// quote an owner link); the app's own reasons (AppEndException) in their words; an error never thrown says so.
+// quote an owner link or a sign-in); an error never thrown says so.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -28,14 +28,6 @@ public sealed class CrashLineTests
 		StringAssert.StartsWith(
 			line, "2026-12-02T18:00:00.0000000+00:00 System.InvalidOperationException 0x80131509 at ");
 		StringAssert.Contains(line, nameof(AnErrorsMessageNeverReachesTheLine));
-	}
-
-	[TestMethod]
-	public void TheAppsOwnReasonIsInItsWords()
-	{
-		string line = CrashLine.Of(new AppEndException("the page's process ended again before a page was shown"), At);
-		StringAssert.EndsWith(
-			line, "Pi.Core.AppEndException 0x80131500 the page's process ended again before a page was shown");
 	}
 
 	[TestMethod]

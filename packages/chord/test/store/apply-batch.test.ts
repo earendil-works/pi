@@ -29,8 +29,8 @@ import { archiveStore, exported, memoryStore, rejection, tableIn } from "../supp
 
 const OPEN = { admit: () => true, adopt: () => {} };
 
-/** The column references a table's callbacks get (the changes are untyped below the transaction). */
-type Refs = { readonly [column: string]: ColumnRef<never, never> | undefined };
+/** The column references `Counts`' callbacks get (the changes are untyped below the transaction: typed here). */
+type Refs = { readonly n: ColumnRef<number, "int">; readonly tag: ColumnRef<string, "str"> };
 
 const CountsV1 = defineTable("counts", {
 	version: 1,
@@ -51,10 +51,10 @@ async function everyKind(): Promise<ChordStore> {
 	await store.commit(staged, OPEN, context);
 	const bulk: StagedWrite[] = [];
 	const more = new TableChanges(counts, bulk);
-	more.update({ id: "c1" }, (c: Refs) => ({ n: add(c.n!, 10) }));
+	more.update({ id: "c1" }, (c: Refs) => ({ n: add(c.n, 10) }));
 	more.delete({ id: "c2" });
-	more.updateWhere((c: Refs) => prefix(c.tag!, "ev"), { tag: "EVEN" });
-	more.deleteWhere((c: Refs) => lt(c.n!, 1));
+	more.updateWhere((c: Refs) => prefix(c.tag, "ev"), { tag: "EVEN" });
+	more.deleteWhere((c: Refs) => lt(c.n, 1));
 	await store.commit(bulk, OPEN, context);
 	await prepareTables([{ definition: CountsV2, table: "app.store:counts" }], store, OPEN, "app.store", context);
 	const created: number[] = [];

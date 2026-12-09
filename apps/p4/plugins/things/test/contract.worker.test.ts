@@ -1,13 +1,13 @@
 // The things layer's worker contract (`contract.worker.ts`, target §6), its types: `defineTool` takes `direct` and
-// `scope` and infers `args` from `parameters`; a tool behind code mode (not `direct`) must declare
-// `structuredOutputSchema`, a direct one need not; neither takes `deferred` or `callers`; a part's tools are checked
-// the same way. The cases are type checks
+// `scope` and infers `args` from `parameters`; a declaration without `direct` is a `CodeModeTool` and must declare
+// `structuredOutputSchema`, one with `direct: true` is a `DirectTool` and need not; neither takes `deferred` or
+// `callers`; a part's tools are checked the same way. The cases are type checks
 // (`npm run check` fails when one breaks); each also runs, so a renamed export fails here too.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { obj, str } from "@earendil-works/p4/v1";
-import { defineTool, type HarnessPart } from "../contract.worker.ts";
+import { type CodeModeTool, type DirectTool, defineTool, type HarnessPart } from "../contract.worker.ts";
 
 /** A tool's answer for the cases. */
 const answer = async (text: string) => ({ output: [{ type: "text" as const, text }], structuredOutput: text });
@@ -15,7 +15,7 @@ const answer = async (text: string) => ({ output: [{ type: "text" as const, text
 describe("defineTool", () => {
 	it("takes `direct` and `scope`, and types `args` from `parameters`", () => {
 		const tool = defineTool({
-			name: "notes_read",
+			name: "pi__notes__notes__read",
 			description: "Reads.",
 			parameters: obj({ notebook: str() }),
 			structuredOutputSchema: str(),
@@ -30,7 +30,7 @@ describe("defineTool", () => {
 			execute: async ({ command }) => answer(command),
 		});
 		defineTool({
-			name: "notes_list",
+			name: "pi__notes__notes__list",
 			description: "Lists.",
 			parameters: obj({ notebook: str() }),
 			structuredOutputSchema: str(),
@@ -38,7 +38,7 @@ describe("defineTool", () => {
 			execute: async ({ page }) => answer(page),
 		});
 		defineTool({
-			name: "notes_list",
+			name: "pi__notes__notes__list",
 			description: "Lists.",
 			parameters: obj({}),
 			structuredOutputSchema: str(),
@@ -49,9 +49,34 @@ describe("defineTool", () => {
 		assert.deepEqual([tool.scope, direct.direct], ["main", true]);
 	});
 
+	it("answers a `CodeModeTool` for a declaration without `direct`, a `DirectTool` for one with `direct: true`", () => {
+		const behind: CodeModeTool = defineTool({
+			name: "pi__notes__notes__read",
+			description: "Reads.",
+			parameters: obj({}),
+			structuredOutputSchema: str(),
+			execute: async () => answer(""),
+		});
+		const direct: DirectTool = defineTool({
+			name: "bash",
+			description: "Runs.",
+			parameters: obj({}),
+			direct: true,
+			execute: async () => answer(""),
+		});
+		// @ts-expect-error a direct tool is no tool behind code mode.
+		const wrong: CodeModeTool = direct;
+		assert.deepEqual([behind.direct, direct.direct, wrong.direct], [undefined, true, true]);
+	});
+
 	it("refuses a tool behind code mode without `structuredOutputSchema`, and lets a direct one leave it out", () => {
 		// @ts-expect-error behind code mode, a tool declares what scripts get back.
-		defineTool({ name: "notes_list", description: "Lists.", parameters: obj({}), execute: async () => answer("") });
+		defineTool({
+			name: "pi__notes__notes__list",
+			description: "Lists.",
+			parameters: obj({}),
+			execute: async () => answer(""),
+		});
 		const direct = defineTool({
 			name: "read",
 			description: "Reads a file.",
@@ -63,18 +88,18 @@ describe("defineTool", () => {
 	});
 
 	it("takes neither `deferred` nor `callers`: `direct` decides them", () => {
+		// Opus S2, review round 1: a direct tool for scripts only was offered to no one.
 		defineTool({
 			name: "read",
 			description: "Reads.",
 			parameters: obj({}),
+			// @ts-expect-error the harness gives `callers` (no overload takes a direct tool with them).
 			direct: true,
-			// Opus S2, review round 1: a direct tool for scripts only was offered to no one.
-			// @ts-expect-error the harness gives `callers`.
 			callers: ["tools"],
 			execute: async () => ({ output: [] }),
 		});
 		defineTool({
-			name: "notes_list",
+			name: "pi__notes__notes__list",
 			description: "Lists.",
 			parameters: obj({}),
 			structuredOutputSchema: str(),
@@ -88,7 +113,12 @@ describe("defineTool", () => {
 		const part: HarnessPart = {
 			tools: [
 				// @ts-expect-error a part's tool behind code mode declares what scripts get back.
-				{ name: "notes_list", description: "Lists.", parameters: obj({}), execute: async () => answer("") },
+				{
+					name: "pi__notes__notes__list",
+					description: "Lists.",
+					parameters: obj({}),
+					execute: async () => answer(""),
+				},
 				{ name: "read", description: "Reads.", parameters: obj({}), direct: true, execute: async () => answer("") },
 			],
 		};

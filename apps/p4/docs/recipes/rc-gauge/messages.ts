@@ -1,7 +1,8 @@
 // The gauge plugin's texts people read.
-import { defineMessages } from "@earendil-works/p4/v1";
 
-export const messages = defineMessages("gauge", {
+import { gaugePlugin } from "./plugin.ts";
+
+export const messages = gaugePlugin.messages({
 	en: {
 		tickRead: "Read",
 		tickSet: "Set",

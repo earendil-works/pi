@@ -10,12 +10,13 @@ import {
 	invalid,
 	mapShared,
 	type P4Principal,
+	type PersonId,
 	type Reference,
 	type Self,
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import { callerOf, People, thingServer } from "@earendil-works/p4/v1/server";
-import { type Note, NotesKind, type NotesOrder, type NotesPage } from "./contract.ts";
+import { type Note, type NotebookId, NotesKind, type NotesOrder, type NotesPage } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { NotesStore, type StoredNote, serveStore } from "./store.ts";
 
@@ -45,8 +46,8 @@ export default defineFacet((host) => {
 				more: (ctx) => loaded!.more(ctx),
 				page: ({ after }, ctx) => pageOf(store, people, { notebook: thing, after }, ctx),
 				add: ({ text }, ctx) => store.add({ notebook: thing, text, author: caller }, ctx),
-				edit: ({ id, text }, ctx) => store.edit({ notebook: thing, id, text, author: caller }, ctx),
-				remove: ({ id }, ctx) => store.remove({ notebook: thing, id }, ctx),
+				edit: ({ note, text }, ctx) => store.edit({ notebook: thing, note, text, author: caller }, ctx),
+				remove: ({ note }, ctx) => store.remove({ notebook: thing, note }, ctx),
 				setOrder: ({ order }, ctx) => store.setOrder({ notebook: thing, order }, ctx),
 			};
 		},
@@ -72,9 +73,9 @@ type NotesList = {
 function orderOf(
 	self: Self<P4Principal>,
 	store: Reference<typeof NotesStore>,
-	notebook: string,
+	notebook: NotebookId,
 ): Watchable<NotesOrder> {
-	const set = self.liveQuery(store.orders.of, { notebook }, { first: 1 });
+	const set = self.liveQuery(store.orders.ofNotebook, { notebook }, { first: 1 });
 	return self.derive([set], ([{ rows }]) => rows[0]?.order ?? "newest");
 }
 
@@ -88,10 +89,10 @@ function notesList(
 	self: Self<P4Principal>,
 	store: Reference<typeof NotesStore>,
 	people: Reference<typeof People>,
-	notebook: string,
+	notebook: NotebookId,
 ): NotesList {
 	const args = self.derive([orderOf(self, store, notebook)], ([order]) => ({ notebook, order }));
-	const list = self.list("notes", [[store.notes.of, args]], { first: PAGE });
+	const list = self.list("notes", [[store.notes.ofNotebook, args]], { first: PAGE });
 	// The same authors are an equal value: the names query keeps its arguments.
 	const ids = self.derive([list.value], ([{ rows }]) => ({ persons: personsOf(rows).slice(0, AUTHORS) }));
 	const persons = self.liveQuery(people.persons.ofIds, ids, { first: AUTHORS });
@@ -114,10 +115,10 @@ function notesList(
 async function pageOf(
 	store: Reference<typeof NotesStore>,
 	people: Reference<typeof People>,
-	{ notebook, after }: { readonly notebook: string; readonly after: string | undefined },
+	{ notebook, after }: { readonly notebook: NotebookId; readonly after: string | undefined },
 	ctx: Ctx<P4Principal>,
 ): Promise<NotesPage> {
-	const order = (await store.orders.of.page({ notebook }, 1, ctx)).items[0]?.order ?? "newest";
+	const order = (await store.orders.ofNotebook.page({ notebook }, 1, ctx)).items[0]?.order ?? "newest";
 	const prefix = `${order}:`;
 	// `after` is the caller's (an agent's): a cursor of another order, or none of ours, is refused.
 	if (after !== undefined && !after.startsWith(prefix)) {
@@ -125,7 +126,7 @@ async function pageOf(
 			message: messages.message("orderChanged"),
 		});
 	}
-	const found = await store.notes.of.page(
+	const found = await store.notes.ofNotebook.page(
 		{ notebook, order },
 		PAGE,
 		ctx,
@@ -142,12 +143,12 @@ async function pageOf(
 }
 
 /** The persons among `notes`' authors, each once, sorted (the same authors are the same query arguments). */
-function personsOf(notes: readonly StoredNote[]): string[] {
+function personsOf(notes: readonly StoredNote[]): PersonId[] {
 	return [...new Set(notes.flatMap(({ author }) => (author.kind === "person" ? [author.person] : [])))].sort();
 }
 
 /** A person's id and name, as `People` reads them. */
-type PersonName = { readonly person: string; readonly name: string };
+type PersonName = { readonly person: PersonId; readonly name: string };
 
 /**
  * Names notes' authors by `persons` (a person without a name read, past `AUTHORS` or gone, shows their id), each note

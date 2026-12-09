@@ -5,14 +5,15 @@
 
 import {
 	Caller,
-	defineTable,
+	EpochMs,
+	epochNow,
+	epochPlus,
 	eq,
 	type FacetHost,
-	int,
 	invalid,
 	json,
-	local,
 	method,
+	NO_TIME,
 	obj,
 	type P4Principal,
 	queries,
@@ -21,49 +22,56 @@ import {
 	str,
 	type Tx,
 } from "@earendil-works/p4/v1";
-import { NotesOrder, NoteText } from "./contract.ts";
+import { NotebookId, NoteId, NotesOrder, NoteText } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { notesPlugin } from "./plugin.ts";
 
 /** A note as stored: the author as their admission said (a person's id, not their name). */
-export const StoredNote = obj({ id: str(), text: str(), at: int(), author: Caller });
+export const StoredNote = obj({ note: NoteId, text: str(), writtenAt: EpochMs, author: Caller });
 
 /** A note as stored (see `StoredNote`). */
 export type StoredNote = Static<typeof StoredNote>;
 
 /** Every notebook's notes and order, keyed by the notebook's thing id; its named queries and every write. */
-export const NotesStore = local("notes.store", {
+export const NotesStore = notesPlugin.local("store", {
 	version: 1,
 	params: {},
 	members: {
 		/** Notebook `notebook`'s notes in `order`. */
-		notes: queries(StoredNote, { of: obj({ notebook: str(), order: NotesOrder }) }),
+		notes: queries(StoredNote, { ofNotebook: obj({ notebook: NotebookId, order: NotesOrder }) }),
 		/** Notebook `notebook`'s order; none while none was set (`newest`). */
-		orders: queries(obj({ order: NotesOrder }), { of: obj({ notebook: str() }) }),
+		orders: queries(obj({ order: NotesOrder }), { ofNotebook: obj({ notebook: NotebookId }) }),
 		/** Adds a note to `notebook`, written now by `author`; answers its id. */
-		add: method(obj({ notebook: str(), text: NoteText, author: Caller }), str()),
-		/** Replaces note `id`'s text: written now, by `author`. Refused for a note the notebook doesn't have. */
-		edit: method(obj({ notebook: str(), id: str(), text: NoteText, author: Caller })),
-		/** Removes note `id`. Refused for a note the notebook doesn't have. */
-		remove: method(obj({ notebook: str(), id: str() })),
+		add: method(obj({ notebook: NotebookId, text: NoteText, author: Caller }), NoteId),
+		/** Replaces note `note`'s text: written now, by `author`. Refused for a note the notebook doesn't have. */
+		edit: method(obj({ notebook: NotebookId, note: NoteId, text: NoteText, author: Caller })),
+		/** Removes note `note`. Refused for a note the notebook doesn't have. */
+		remove: method(obj({ notebook: NotebookId, note: NoteId })),
 		/** Sets notebook `notebook`'s order. */
-		setOrder: method(obj({ notebook: str(), order: NotesOrder })),
+		setOrder: method(obj({ notebook: NotebookId, order: NotesOrder })),
 		/** Removes a notebook's notes and order. Safe to repeat. */
-		clear: method(obj({ notebook: str() })),
+		clear: method(obj({ notebook: NotebookId })),
 	},
 });
 
 /** One row per note. Index `by_time`: a notebook's notes in the order they were written last. */
-const Rows = defineTable("notes.rows", {
+const Rows = notesPlugin.table("rows", {
 	version: 1,
-	columns: { notebook: str(), id: str(), text: str(), at: int(), author: json(Caller, { version: 1 }) },
-	key: ["notebook", "id"],
-	indexes: { by_time: ["notebook", "at"] },
+	columns: {
+		notebook: NotebookId,
+		note: NoteId,
+		text: str(),
+		writtenAt: EpochMs,
+		author: json(Caller, { version: 1 }),
+	},
+	key: ["notebook", "note"],
+	indexes: { by_time: ["notebook", "writtenAt"] },
 });
 
 /** One row per notebook whose order someone set; no row means `newest`. */
-const Orders = defineTable("notes.orders", {
+const Orders = notesPlugin.table("orders", {
 	version: 1,
-	columns: { notebook: str(), order: json(NotesOrder, { version: 1 }) },
+	columns: { notebook: NotebookId, order: json(NotesOrder, { version: 1 }) },
 	key: ["notebook"],
 });
 
@@ -73,26 +81,31 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const rows = self.table(Rows);
 		const orders = self.table(Orders);
 		/**
-		 * When a note of `notebook` written now is: now, or just after its newest note, so `at` stays unique in a
-		 * notebook and the last written stays first also within one millisecond (index `by_time`, one row).
+		 * When a note of `notebook` written now is: now, or just after its newest note, so `writtenAt` stays unique in
+		 * a notebook and the last written stays first also within one millisecond (index `by_time`, one row).
 		 */
-		const nextAt = async (tx: Tx, notebook: string) => {
+		const nextAt = async (tx: Tx, notebook: NotebookId): Promise<EpochMs> => {
 			const last = query(Rows)
-				.where((note) => eq(note.notebook, notebook))
-				.orderBy((note) => note.at, "desc");
+				.where((row) => eq(row.notebook, notebook))
+				.orderBy((row) => row.writtenAt, "desc");
 			const [newest] = (await tx.page(rows, last, 1)).items;
-			return Math.max(Date.now(), (newest?.at ?? 0) + 1);
+			const after = epochPlus(newest?.writtenAt ?? NO_TIME, 1);
+			const now = epochNow();
+			return now > after ? now : after;
 		};
 		return {
 			notes: self.queries(
 				rows,
-				{ map: ({ id, text, at, author }) => ({ id, text, at, author }), reads: ["id", "text", "at", "author"] },
 				{
-					// Index `by_time`: the notebook fixed, then `at` either way.
-					of: ({ notebook, order }: { notebook: string; order: NotesOrder }) =>
+					map: ({ note, text, writtenAt, author }) => ({ note, text, writtenAt, author }),
+					reads: ["note", "text", "writtenAt", "author"],
+				},
+				{
+					// Index `by_time`: the notebook fixed, then `writtenAt` either way.
+					ofNotebook: ({ notebook, order }: { notebook: NotebookId; order: NotesOrder }) =>
 						query(Rows)
-							.where((note) => eq(note.notebook, notebook))
-							.orderBy((note) => note.at, order === "newest" ? "desc" : "asc"),
+							.where((row) => eq(row.notebook, notebook))
+							.orderBy((row) => row.writtenAt, order === "newest" ? "desc" : "asc"),
 				},
 			),
 			orders: self.queries(
@@ -100,27 +113,29 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				{ map: ({ order }) => ({ order }), reads: ["order"] },
 				{
 					// The key.
-					of: ({ notebook }: { notebook: string }) => query(Orders).where((row) => eq(row.notebook, notebook)),
+					ofNotebook: ({ notebook }: { notebook: NotebookId }) =>
+						query(Orders).where((row) => eq(row.notebook, notebook)),
 				},
 			),
 			add: async ({ notebook, text, author }, ctx) => {
-				const id = crypto.randomUUID();
+				// A note's id is made here.
+				const note = crypto.randomUUID() as NoteId;
 				await self.tx(async (tx) => {
-					tx.put(rows, { notebook, id, text, at: await nextAt(tx, notebook), author });
+					tx.put(rows, { notebook, note, text, writtenAt: await nextAt(tx, notebook), author });
 					return null;
 				}, ctx);
-				return id;
+				return note;
 			},
-			edit: ({ notebook, id, text, author }, ctx) =>
+			edit: ({ notebook, note, text, author }, ctx) =>
 				self.tx(async (tx) => {
-					if ((await tx.get(rows, { notebook, id })) === undefined) throw noNote(notebook, id);
-					tx.update(rows, { notebook, id }, { text, at: await nextAt(tx, notebook), author });
+					if ((await tx.get(rows, { notebook, note })) === undefined) throw noNote(notebook, note);
+					tx.update(rows, { notebook, note }, { text, writtenAt: await nextAt(tx, notebook), author });
 					return null;
 				}, ctx),
-			remove: ({ notebook, id }, ctx) =>
+			remove: ({ notebook, note }, ctx) =>
 				self.tx(async (tx) => {
-					if ((await tx.get(rows, { notebook, id })) === undefined) throw noNote(notebook, id);
-					tx.delete(rows, { notebook, id });
+					if ((await tx.get(rows, { notebook, note })) === undefined) throw noNote(notebook, note);
+					tx.delete(rows, { notebook, note });
 					return null;
 				}, ctx),
 			setOrder: ({ notebook, order }, ctx) =>
@@ -131,7 +146,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			clear: ({ notebook }, ctx) =>
 				self.tx(async (tx) => {
 					// The key's prefix: one statement.
-					tx.deleteWhere(rows, (note) => eq(note.notebook, notebook));
+					tx.deleteWhere(rows, (row) => eq(row.notebook, notebook));
 					tx.delete(orders, { notebook });
 					return null;
 				}, ctx),
@@ -140,6 +155,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 }
 
 /** The refusal of a note the notebook doesn't have (removed meanwhile, or another notebook's). */
-function noNote(notebook: string, id: string) {
-	return invalid("args", `notes: ${notebook} has no note ${id}`, { message: messages.message("noNote") });
+function noNote(notebook: NotebookId, note: NoteId) {
+	return invalid("args", `notes: ${notebook} has no note ${note}`, { message: messages.message("noNote") });
 }

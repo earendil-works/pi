@@ -1,0 +1,24 @@
+# pi-env's daemons the payload ships (ERNDL-1376): the output of scripts/pi-env-daemons.sh for the released pi-env p4
+# depends on (apps/p4/package.json), every file of its bin/ with its sha256 and mode 755. release:p4:local ships
+# whatever packages/env/bin/ holds, and the sign job (ERNDL-1089) trusts its checkout, never the build job: payload.sh
+# and sign-app.sh refuse anything else, so a daemon of another build or system, or one that cannot run, is never signed
+# or shipped. How to get the daemons: the README's "Package". A new pi-env version changes this list:
+#   npm pack @earendil-works/pi-env@<version>, unpack it, then ./scripts/pi-env-daemons.sh <unpacked>/package
+version 1.8.0
+folder 755 bin/
+folder 755 bin/pi-env-android-arm64/
+54524677709a163fff623d7ff2c0d285f437179296343cba1e71a64539de7fca 755 bin/pi-env-android-arm64/pi-env
+folder 755 bin/pi-env-android-x64/
+c0b1502e58a5b6ccf5052d683e9985ec55f1a3de17bcc9e558eb0767f19385f7 755 bin/pi-env-android-x64/pi-env
+folder 755 bin/pi-env-darwin-arm64/
+4ed276835cffbc5b5458f4fe897fa5462e3125c5fed6115b7abd78af30c003d3 755 bin/pi-env-darwin-arm64/pi-env
+folder 755 bin/pi-env-darwin-x64/
+200307db1dd90260684b07daa128b358fd4782cfee8799103f23635b62e66020 755 bin/pi-env-darwin-x64/pi-env
+folder 755 bin/pi-env-linux-arm64/
+10f0f5ebdc278447b70c64061cd30de8d0fd555b6402805ad2d05ff75c861d46 755 bin/pi-env-linux-arm64/pi-env
+folder 755 bin/pi-env-linux-x64/
+8d085377f551c153802db2965c1d7e2ada71aaf6cc0e7a1095a6629b115befe4 755 bin/pi-env-linux-x64/pi-env
+folder 755 bin/pi-env-windows-arm64/
+d861d175b40e6c968b600c6bc3659ce38ab6b16bacfadee951edc3b49091d931 755 bin/pi-env-windows-arm64/pi-env.exe
+folder 755 bin/pi-env-windows-x64/
+fa4d77c0fc269abf8268f19514e9262ffcb441d5309a112f55c82225257c8d68 755 bin/pi-env-windows-x64/pi-env.exe

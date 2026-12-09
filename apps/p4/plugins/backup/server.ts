@@ -7,7 +7,8 @@
 // started a few at a time until each is uploaded once (`catch-up.ts`). The server's own store, the session index, is
 // backed up too, and goes before each session's slot (`server-backup.ts`). A session deleted here has its backup
 // deleted at the target too, and leaves the counts, the lists and the catch-up (the kind's `workspaceGone`,
-// `deletions.ts`).
+// `deletions.ts`). A new Pi is restored from a backup through the thing too: staged, then the server restarts into it
+// (`onboarding.ts`).
 
 import { allow, constant, defineFacet, deny } from "@earendil-works/p4/v1";
 import { callerOfPrincipal, givesTo, thingServer } from "@earendil-works/p4/v1/server";
@@ -16,6 +17,8 @@ import { BackupKind, BackupsList, SessionBackup } from "./contract.ts";
 import { Deletions, serveDeletions } from "./deletions.ts";
 import { BackupDevice, serveDevice } from "./device.ts";
 import { serveFolderTarget } from "./folder.ts";
+import { Onboarding, serveOnboarding } from "./onboarding.ts";
+import { serveRadiusTarget } from "./radius.ts";
 import { ServerBackup, serveServerBackup } from "./server-backup.ts";
 import { BackupStore, serveStore } from "./store.ts";
 import { serveTargets } from "./targets.ts";
@@ -31,17 +34,20 @@ export default defineFacet((host) => {
 	serveDevice(host);
 	serveTargets(host);
 	serveFolderTarget(host);
+	serveRadiusTarget(host);
 	serveStore(host);
 	serveUploads(host);
 	serveCatchUp(host);
 	serveDeletions(host);
 	serveServerBackup(host);
+	serveOnboarding(host);
 
 	thingServer(host, BackupKind, {
 		// Manage gives every member: built only for a caller holding it (the owner, and whom the owner gives it).
 		implement: ({ self }) => {
 			const store = self.get(BackupStore, {});
 			const server = self.get(ServerBackup, {});
+			const onboarding = self.get(Onboarding, {});
 			return {
 				enabled: () => store.enabled,
 				target: () => store.target,
@@ -49,6 +55,9 @@ export default defineFacet((host) => {
 				counts: () => store.counts,
 				setEnabled: (on, ctx) => store.setEnabled(on, ctx),
 				setTarget: (choice, ctx) => store.setTarget(choice, ctx),
+				isNew: (args, ctx) => onboarding.isNew(args, ctx),
+				backupsIn: (choice, ctx) => onboarding.backupsIn(choice, ctx),
+				restore: (args, ctx) => onboarding.restore(args, ctx),
 			};
 		},
 		// A gone workspace that is a session this Pi backed up: its backup at the target, then its rows (`deletions.ts`).
@@ -65,10 +74,10 @@ export default defineFacet((host) => {
 		},
 		{
 			// The tick that gives the overview gives its lists: the caller's answer on the backup thing there, live.
-			admit: ({ workspace, thing }, principal, self) => {
+			admit: ({ workspace, backup }, principal, self) => {
 				const answers = givesTo(self, workspace, callerOfPrincipal(principal));
 				return self.derive([answers], ([given]) => {
-					const answer = given[thing];
+					const answer = given[backup];
 					return answer?.kind === BackupKind.name && answer.ticks.includes("manage") ? allow({}) : NO_MANAGE;
 				});
 			},
@@ -87,7 +96,7 @@ export default defineFacet((host) => {
 			return {
 				enabled: store.enabled,
 				device: device.device,
-				target: self.derive([store.target], ([chosen]) => chosen?.id ?? null),
+				target: self.derive([store.target], ([chosen]) => chosen?.target ?? null),
 				report: async ({ status, target }, ctx) => {
 					await store.report({ session, status }, ctx);
 					await catchUp.reported({ session, status, ...(target === undefined ? {} : { target }) }, ctx);
@@ -101,7 +110,7 @@ export default defineFacet((host) => {
 				append: (chunk, ctx) => uploads.append({ session, ...chunk }, ctx),
 				finish: (args, ctx) => uploads.finish({ session, ...args }, ctx),
 				abort: (args, ctx) => uploads.abort({ session, ...args }, ctx),
-				describe: (args, ctx) => uploads.describe({ session, ...args }, ctx),
+				describe: (args, ctx) => uploads.describe({ name: session, ...args }, ctx),
 			};
 		},
 		{

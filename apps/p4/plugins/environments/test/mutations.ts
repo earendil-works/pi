@@ -1,6 +1,7 @@
-// The mutation check (testing.md rule 12; `test/mutate.ts`) for the environments plugin's rules ([ERNDL-1261 p4:
-// environments reimplemented](https://linear.app/earendil/issue/ERNDL-1261)): the machine interface and This device,
-// the machine rule, the machine picker's projection, the worker's environments and part, and `Location`'s full path.
+// The mutation check (testing.md rule 12; `test/mutate.ts`) for the environments plugin's rules: the machine interface
+// and This device, the machine rule, the machine picker's projection, the worker's environments, programs and part,
+// `Location`'s full path, the keeper of machine connections and This device's modes, and a machine's home. Its daemon cases need
+// `P4_PI_ENV_DAEMONS` (a copy has no cargo build).
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/environments/test/mutations.ts
 
@@ -12,40 +13,208 @@ const SERVER = [`${E}/test/server.test.ts`];
 const RULE = [`${E}/test/contract.server.test.ts`];
 const MACHINES = [`${E}/test/machines.test.ts`];
 const WORKER = [`${E}/test/worker.test.ts`];
+const KEEPER = [`${E}/test/keeper.test.ts`];
+const LOCAL_MODE = [`${E}/test/local-mode.test.ts`];
+const THIS_DEVICE = [`${E}/test/this-device.test.ts`];
 const LOCATION = ["plugins/harness/test/contract.test.ts"];
+const HOSTS = [`${E}/test/hosts.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
 	{
-		rule: "a machine's people get Use by default",
+		rule: "a machine's people use it from Participant",
 		file: `${E}/contract.ts`,
-		find: 'defaultTicks: { everyone: ["use"], agents: ["work"] },',
-		replace: 'defaultTicks: { agents: ["work"] },',
+		find: 'use: { label: messages.message("tickUse"), for: "people", gives: ["read"], atLeast: participant },',
+		replace: 'use: { label: messages.message("tickUse"), for: "people", gives: ["read"], atLeast: viewer },',
 		tests: CONTRACT,
 	},
 	{
-		rule: "a share's guests get nothing on a machine",
+		rule: "a Viewer sees a machine but may not use it",
 		file: `${E}/contract.ts`,
-		find: 'defaultTicks: { everyone: ["use"], agents: ["work"] },',
-		replace: 'defaultTicks: { everyone: ["use"], agents: ["work"], guests: ["use"] },',
+		find: 'use: { label: messages.message("tickUse"), for: "people", gives: ["read"], atLeast: participant },',
+		replace: 'use: { label: messages.message("tickUse"), for: "people", gives: ["read"], atLeast: viewer },',
 		tests: SERVER,
-		fails: "no answer for a guest",
+		fails: "Read only for a Viewer",
 	},
 	{
 		rule: "This device is made only by its plugin",
 		file: `${E}/contract.ts`,
-		find: 'makers: "plugin",',
-		replace: 'makers: "people",',
+		find: '\tseed: { name: "This device", input: {} },\n\tinput: obj({}),',
+		replace: '\tseed: { name: "This device", input: {} },\n\tmake: { atLeast: "editor" },\n\tinput: obj({}),',
 		tests: SERVER,
-		fails: "offered: the box kind alone",
+		fails: "This device never",
 	},
 	{
-		rule: "This device is ready while served",
-		file: `${E}/server.ts`,
-		find: 'constant("ready" as const)',
-		replace: 'constant("unavailable" as const)',
+		rule: "a machine's status is the keeper's (This device ready while served)",
+		file: `${E}/contract.server.ts`,
+		find: "([keep]) => keep.status(machine)",
+		replace: '() => "unavailable" as const',
 		tests: SERVER,
 		fails: "its status while served",
+	},
+	{
+		rule: "the keeper keeps one connection per machine for every caller",
+		file: `${E}/keeper.ts`,
+		find: "if (entry === undefined) return this.#connect(machine, connector, context);",
+		replace: "return this.#connect(machine, connector, context);",
+		tests: KEEPER,
+		fails: "a single connect for every caller",
+	},
+	{
+		rule: "a failed connect is not kept: the next reach tries again",
+		file: `${E}/keeper.ts`,
+		find: "// A failed connect is not kept: the next reach tries again.\n\t\t\t\tthis.#entries.delete(machine);",
+		replace: "// A failed connect is not kept: the next reach tries again.",
+		tests: KEEPER,
+		fails: "the reach after a failed connect",
+	},
+	{
+		rule: "a machine is unavailable after a failed connect",
+		file: `${E}/keeper.ts`,
+		find: 'this.#setStatus(machine, "unavailable");',
+		replace: "",
+		tests: KEEPER,
+		fails: "after a failed connect",
+	},
+	{
+		rule: "a dropped connection is closed, also one still connecting when it was dropped",
+		file: `${E}/keeper.ts`,
+		find: "void entry.connection.then(closeConnection, () => {});",
+		replace: "void entry;",
+		tests: KEEPER,
+		fails: "closed once when it resolved",
+	},
+	{
+		rule: "machineGone forgets the machine's status",
+		file: `${E}/keeper.ts`,
+		find: "statuses.delete(machine);\n\t\tthis.#statuses = statuses;\n\t\tthis.#publish();\n\t}\n\n\t/** The keeper's end",
+		replace: "this.#statuses = statuses;\n\t\tthis.#publish();\n\t}\n\n\t/** The keeper's end",
+		tests: KEEPER,
+		fails: "forgotten: as before any connect",
+	},
+	{
+		rule: "the flag without a daemon refuses the start",
+		file: `${E}/local-mode.ts`,
+		find: 'if (daemon === undefined) throw new Error(NO_DAEMON);\n\t\treturn { kind: "pi-env", daemon };',
+		replace: 'return { kind: "pi-env", daemon: daemon ?? "" };',
+		tests: LOCAL_MODE,
+		fails: "the flag without a daemon throws",
+	},
+	{
+		rule: "This device is wholly the daemon under the flag, on the server and the worker",
+		file: `${E}/local-mode.ts`,
+		find: "new classes.RemoteExecutionEnv({ connection, id: THIS_DEVICE_FILES, cwd })",
+		replace: "new classes.LocalExecutionEnv({ cwd, connection })",
+		tests: [...THIS_DEVICE, ...WORKER],
+		fails: "the remote path",
+	},
+	{
+		rule: "This device's listing mode is Node with the daemon's listFiles, on the worker",
+		file: `${E}/local-mode.ts`,
+		find: "new classes.LocalExecutionEnv({ cwd, connection })",
+		replace: "new classes.NodeExecutionEnv({ cwd })",
+		tests: WORKER,
+		fails: "Node with the daemon's listing on the worker",
+	},
+	{
+		rule: "the keeper drops a connection whose connector was replaced, at each composition in order",
+		file: `${E}/keeper.ts`,
+		find: 'if (call.kind === "value") this.#connectorsChanged(call.value);',
+		replace: "void call;",
+		tests: KEEPER,
+		fails: "a new connection after the replacement",
+	},
+	{
+		rule: "the keeper's end closes every connection",
+		file: `${E}/keeper.ts`,
+		find: "for (const machine of [...this.#entries.keys()]) this.drop(machine);",
+		replace: "",
+		tests: KEEPER,
+		fails: "each closed once at the server's close",
+	},
+	{
+		rule: "a drop refuses the callers waiting on its connect at once",
+		file: `${E}/keeper.ts`,
+		find: "settle(entry, (waiter) => waiter.reject(dropped(machine)));",
+		replace: "",
+		tests: KEEPER,
+		fails: "the refusal at the drop",
+	},
+	{
+		rule: "a caller's cancel ends its own wait",
+		file: `${E}/keeper.ts`,
+		find: 'signal?.addEventListener("abort", leave, { once: true });',
+		replace: "",
+		tests: KEEPER,
+		fails: "the cancelled caller's refusal",
+	},
+	{
+		rule: "a cancelled caller keeps nothing waiting on the connect",
+		file: `${E}/keeper.ts`,
+		find: "entry.waiters.delete(waiter);",
+		replace: "",
+		tests: KEEPER,
+		fails: "the cancelled caller is let go before the connect ends",
+	},
+	{
+		rule: "a connector that throws at once fails as one that rejects",
+		file: `${E}/keeper.ts`,
+		find: "(async () => connector.connect(machine, BACKGROUND_CONTEXT))()",
+		replace: "connector.connect(machine, BACKGROUND_CONTEXT)",
+		tests: KEEPER,
+		fails: "unavailable after a connector threw",
+	},
+	{
+		rule: "a second contribution to MachineConnections is reported",
+		file: `${E}/keeper.ts`,
+		find: "if (more.length > 0) {",
+		replace: "if (more.length < 0) {",
+		tests: KEEPER,
+		fails: "the second contribution reported",
+	},
+	{
+		rule: "the keeper keeps a connect and its first caller before the connector runs",
+		file: `${E}/keeper.ts`,
+		find: "this.#entries.set(machine, entry);\n\t\tconst waiting = waitFor(entry, context);\n\t\tresolve((async () => connector.connect(machine, BACKGROUND_CONTEXT))());",
+		replace:
+			"const started = (async () => connector.connect(machine, BACKGROUND_CONTEXT))();\n\t\tthis.#entries.set(machine, entry);\n\t\tconst waiting = waitFor(entry, context);\n\t\tresolve(started);",
+		tests: KEEPER,
+		fails: "the first reach is refused",
+	},
+	{
+		rule: "the worker's daemon connection closes with This device's entry",
+		file: `${E}/worker.ts`,
+		find: "(opened) => opened.close(),",
+		replace: "() => {},",
+		tests: WORKER,
+		fails: "the worker's daemon connection is closed",
+	},
+	{
+		rule: "the worker's folders share one daemon connection",
+		file: `${E}/local-mode.ts`,
+		find: "at: (cwd) => new classes.RemoteExecutionEnv({ connection, id: THIS_DEVICE_FILES, cwd }),",
+		replace:
+			"at: (cwd) =>\n\t\t\t\t\tnew classes.RemoteExecutionEnv({ connection: new classes.Connection({ command: [mode.daemon] }), id: THIS_DEVICE_FILES, cwd }),",
+		tests: WORKER,
+		fails: "one daemon for both folders",
+	},
+	{
+		rule: "This device has no listFiles without a daemon, on the server",
+		file: `${E}/local-mode.ts`,
+		find: "at: (cwd) => new classes.NodeExecutionEnv({ cwd }),",
+		replace:
+			'at: (cwd) => new classes.LocalExecutionEnv({ cwd, connection: new classes.Connection({ command: ["pi-env"] }) }),',
+		tests: THIS_DEVICE,
+		fails: "no listFiles without a daemon",
+	},
+	{
+		rule: "This device has no listFiles without a daemon, on the worker",
+		file: `${E}/local-mode.ts`,
+		find: "at: (cwd) => new classes.NodeExecutionEnv({ cwd }),",
+		replace:
+			'at: (cwd) => new classes.LocalExecutionEnv({ cwd, connection: new classes.Connection({ command: ["pi-env"] }) }),',
+		tests: WORKER,
+		fails: "no listFiles on the worker without a daemon",
 	},
 	{
 		rule: "the machine rule asks Use of a person, not any answer",
@@ -71,15 +240,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the picker lists only things of a kind implementing the machine interface",
 		file: `${E}/machines.ts`,
-		find: ".filter(([, answer]) => answer.implements === MachineV1.name)",
-		replace: "",
+		find: "idOf(MachineV1, { thing: thing as ThingId, kind, implements: face })",
+		replace: "(thing as MachineId)",
 		tests: MACHINES,
 	},
 	{
 		rule: "a row's usable is the machine rule's answer",
 		file: `${E}/machines.ts`,
-		find: "usable: machineAvailable(caller, answer),",
-		replace: "usable: true,",
+		find: "const usable = machineAvailable(caller, answer);",
+		replace: "const usable = true;",
 		tests: MACHINES,
 	},
 	{
@@ -99,7 +268,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the picker's rows are in id order",
 		file: `${E}/machines.ts`,
-		find: ".sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))",
+		find: ".sort((a, b) => (a.machine < b.machine ? -1 : a.machine > b.machine ? 1 : 0))",
 		replace: "",
 		tests: MACHINES,
 		fails: "the machines by id",
@@ -142,15 +311,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "with no environment the prompt says no machine is available",
 		file: `${E}/worker.ts`,
-		find: "if (env === undefined) return NO_MACHINE;",
-		replace: "if (env === undefined) return undefined;",
+		find: "\t\t\t\treturn kept ?? NO_MACHINE;\n",
+		replace: "\t\t\t\treturn kept;\n",
 		tests: WORKER,
 	},
 	{
 		rule: "the prompt names the machine of the request's own environment",
 		file: `${E}/worker.ts`,
-		find: "given.set(env, held.ref.name.value);",
-		replace: "given.set(env, things[0]!.ref.name.value);",
+		find: "machine: held.ref.name.value,",
+		replace: "machine: things[0]!.ref.name.value,",
 		tests: WORKER,
 	},
 	{
@@ -163,8 +332,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the reference's current Work decides at the call",
 		file: `${E}/worker.ts`,
-		find: 'held.ref.state.value.kind !== "live" || !held.ref.granted.has("work")',
-		replace: "false",
+		find: "if (held === undefined || !worksNow(held)) return undefined;",
+		replace: "if (held === undefined) return undefined;",
+		tests: WORKER,
+	},
+	{
+		rule: "the reference's current Work decides at a program's start",
+		file: `${E}/worker.ts`,
+		find: "if (entry === undefined || !worksNow(held))",
+		replace: "if (entry === undefined)",
 		tests: WORKER,
 	},
 	{
@@ -184,10 +360,49 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a location's folder is a full path",
-		file: "plugins/harness/contract.ts",
-		find: 'folder: str({ min: 1, max: 4096, pattern: "^/" })',
-		replace: "folder: str({ min: 1, max: 4096 })",
+		file: "src/api/v1/ids.ts",
+		find: 'str<FolderPath>({ min: 1, max: 4096, pattern: "^/" })',
+		replace: "str<FolderPath>({ min: 1, max: 4096 })",
 		tests: LOCATION,
+	},
+	{
+		rule: "a machine's home is its kept host's",
+		file: `${E}/keeper.ts`,
+		find: "?.home ??",
+		replace: "?.home &&",
+		tests: KEEPER,
+		fails: "the box's home",
+	},
+	{
+		rule: "This device's home is the server option's",
+		file: `${E}/this-device.ts`,
+		find: "{ env: envs.at(ROOT), home, hidden: [dataDir], platform: PLATFORM }",
+		replace: "{ env: envs.at(ROOT), home: dataDir, hidden: [dataDir], platform: PLATFORM }",
+		tests: HOSTS,
+		fails: "This device's home: the server option's",
+	},
+	{
+		rule: "the machine kinds' connectors are version 2 (a host has its home)",
+		file: `${E}/contract.server.ts`,
+		find: "// 2: a connector's host has `home`.\n\t{ version: 2 },",
+		replace: "{ version: 1 },",
+		tests: RULE,
+		fails: "no version 1 connector",
+	},
+	{
+		rule: "the keeper's registry is version 2 (a reached host has its home)",
+		file: `${E}/contract.server.ts`,
+		find: "// 2: a reached host has `home`.\n\tversion: 2,",
+		replace: "version: 1,",
+		tests: RULE,
+		fails: "the reader waiting",
+	},
+	{
+		rule: "the machine line shown last stays while the conversation's machine still loads (kv-audit F3)",
+		file: `${E}/worker.ts`,
+		find: '? shownText(shown, "machine") : undefined',
+		replace: "? undefined : undefined",
+		tests: [`${E}/test/worker.test.ts`],
 	},
 ];
 

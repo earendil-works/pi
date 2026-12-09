@@ -1,39 +1,49 @@
 // The agent thing's store (`AgentStore`, target §9): its tables' rows as named queries and every write: A's row made
-// before the session's commit (`insert`, the session's own folder made on disk first), the choices people and agents
-// make (`setModel`, `moveLocation`, `setCompaction`), the worker's reports through the fence (`report`), A's removal
-// with the worker's data (`remove`), and the reads a move's report counts the stored choices naming things by
-// (`agentChoices`, `settingChoices`; `references.ts`). Each write is one transaction; the store object
-// holds its line from a body through its commit, so a body's reads are at its commit's turn. Every write but `insert`
-// changes only rows that exist: after A went, a late report or choice writes nothing. Server code of this plugin only:
-// it checks no caller (A's admission gives the methods; the checks a method makes beyond its tick are made before it
-// is called).
+// before the session's commit (`insert`), the choices people and agents make (`setModel`, `moveLocation`,
+// `setCompaction`), the recent folders of the person who made a session (`remember`, from the make's values after its
+// commit) or moved it (with the move) (`recent`), the worker's reports through the fence (`report`), the session's
+// stand-in name cleared once its first message named it (`named`), A's removal with the worker's data (`remove`), and
+// the reads a move's report counts the stored choices naming things by (`agentChoices`, `settingChoices`;
+// `references.ts`). Each write is one transaction; the store object holds its line from a body through its commit, so a
+// body's reads are at its commit's turn. Every write but `insert` changes only rows that exist: after A went, a late
+// report or choice writes nothing. Server code of this plugin only: it checks no caller (A's admission gives the
+// methods; the checks a method makes beyond its tick are made before it is called).
 
-import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
 import {
+	and,
 	arr,
 	ConversationKey,
 	type Ctx,
+	EpochMs,
+	epochNow,
 	eq,
 	type FacetHost,
+	FolderPath,
 	inArray,
 	int,
 	invalid,
-	local,
+	Location,
 	MAIN_CONVERSATION,
+	type MachineId,
 	method,
+	NO_TIME,
 	obj,
 	opt,
 	type P4Principal,
+	PersonId,
+	type ProviderId,
 	queries,
 	query,
+	SessionId,
 	type Static,
 	str,
+	ThingId,
 	type Tx,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ServerRuntime, Things } from "@earendil-works/p4/v1/server";
-import { SessionIndexRow } from "./contract.server.ts";
+import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import {
+	AgentThingId,
 	CompactionOrNull,
 	ConversationInfo,
 	ConversationSetting,
@@ -42,34 +52,42 @@ import {
 	Report,
 	ReportAnswer,
 	RunState,
-	StartLocation,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { sessionsPlugin } from "./plugin.ts";
 import {
 	type AgentLine,
 	Agents,
 	type Choice,
 	Conversations,
 	machineOf,
+	NO_MACHINE,
+	NO_PROVIDER,
 	providerOf,
+	RECENT_FOLDERS,
+	Recent,
 	type SettingLine,
 	Settings,
 } from "./tables.ts";
 
-/** An agent thing's row as the store's queries answer it: its session, desired values, fence and observed state. */
+/**
+ * An agent thing's row as the store's queries answer it: its session, desired values, fence and observed state, and
+ * the session's stand-in name (`""`: none).
+ */
 export const AgentRow = obj({
-	agent: str(),
-	session: str(),
-	createdAt: int(),
+	agentThing: AgentThingId,
+	session: SessionId,
+	createdAt: EpochMs,
 	model: ModelChoiceOrNull,
 	location: LocationOrNull,
 	incarnation: str(),
 	seq: int(),
 	run: RunState,
 	busy: int(),
-	lastMessage: int(),
-	answeredAt: int(),
-	wakeAt: int(),
+	lastMessageAt: EpochMs,
+	answeredAt: EpochMs,
+	wakeAt: EpochMs,
+	standIn: str(),
 });
 
 /** An agent thing's row (see `AgentRow`). */
@@ -77,16 +95,23 @@ export type AgentRow = Static<typeof AgentRow>;
 
 /**
  * A stored choice's row as a move's report reads it (`references.ts`): its session and agent thing, and the things it
- * names (a location's machine, a model's provider; `""` for none).
+ * names (a location's machine, a model's provider; `NO_MACHINE`, `NO_PROVIDER` for none).
  */
-export const ChoiceRow = obj({ session: str(), agent: str(), machine: str(), provider: str() });
+export const ChoiceRow = obj({
+	session: SessionId,
+	agentThing: AgentThingId,
+	machine: str<MachineId>(),
+	provider: str<ProviderId>(),
+});
 
 /** A stored choice's row (see `ChoiceRow`). */
 export type ChoiceRow = Static<typeof ChoiceRow>;
 
 /** The agent thing's store: its rows as named queries (each a key or index search), and every write. */
-export const AgentStore = local("sessions.store", {
-	version: 1,
+export const AgentStore = sessionsPlugin.local("store", {
+	// 3: `insert` takes the resolved location and its maker; `moveLocation` its mover; `recent`. 4: the row's `standIn`,
+	// `insert`'s, and `named`.
+	version: 4,
 	params: {},
 	members: {
 		/**
@@ -95,56 +120,82 @@ export const AgentStore = local("sessions.store", {
 		 * resume).
 		 */
 		agents: queries(AgentRow, {
-			one: obj({ agent: str() }),
+			one: obj({ agentThing: AgentThingId }),
 			all: obj({}),
-			ofSession: obj({ session: str() }),
+			ofSession: obj({ session: SessionId }),
 			pending: obj({}),
 		}),
-		/**
-		 * The sessions there are, by their agent things' rows (`SessionIndex`'s, `contract.server.ts`): one by id; every
-		 * one in id order (index `by_session`).
-		 */
-		index: queries(SessionIndexRow, { one: obj({ session: str() }), all: obj({}) }),
 		/** An agent thing's conversations with a choice of their own. */
-		settings: queries(ConversationSetting, { of: obj({ agent: str() }) }),
+		settings: queries(ConversationSetting, { ofAgentThing: obj({ agentThing: AgentThingId }) }),
 		/** An agent thing's reported conversations, newest first. */
-		conversations: queries(ConversationInfo, { of: obj({ agent: str() }) }),
+		conversations: queries(ConversationInfo, { ofAgentThing: obj({ agentThing: AgentThingId }) }),
+		/** A person's recent folders on a machine, newest first (index `by_used`). */
+		recent: queries(FolderPath, { ofMachine: obj({ person: PersonId, machine: str<MachineId>() }) }),
 		/**
-		 * Writes agent thing `agent`'s row for session `session` (before the commit that makes it): the start location
-		 * resolved (`ownFolder`: `<workRoot>/<Pi's id>/<session>` on that machine, made on disk first, mode 0700).
+		 * Writes agent thing `agentThing`'s row for session `session` (before the commit that makes it), at the start
+		 * location its making resolved, with the session's stand-in name (`""`: none).
 		 */
-		insert: method(obj({ agent: str(), session: str(), model: ModelChoiceOrNull, location: StartLocation })),
+		insert: method(
+			obj({
+				agentThing: AgentThingId,
+				session: SessionId,
+				model: ModelChoiceOrNull,
+				location: LocationOrNull,
+				standIn: str(),
+			}),
+		),
 		/**
-		 * Removes agent thing `agent`'s rows, after its session's worker stopped and its data was deleted (a failure
+		 * Records `person`'s make of agent thing `agentThing` at `location` (its `made`, after the make's commit: a refused
+		 * make records none) as a use of that recent folder at the make's time (A's `createdAt`): the same make recorded
+		 * again changes nothing, and a newer use of the folder stays. None once A's row went.
+		 */
+		remember: method(obj({ agentThing: AgentThingId, person: PersonId, location: Location })),
+		/**
+		 * Removes agent thing `agentThing`'s rows, after its session's worker stopped and its data was deleted (a failure
 		 * rejects, its rows kept, so a retry finds the session again; no runner now: the sweep finds the data later).
 		 * Safe to repeat.
 		 */
-		remove: method(obj({ agent: str() })),
+		remove: method(obj({ agentThing: AgentThingId })),
 		/** Sets the session's default model (no `conversation`) or a conversation's own. */
-		setModel: method(obj({ agent: str(), conversation: opt(ConversationKey), model: ModelChoiceOrNull })),
-		/** Sets the session's default location (no `conversation`) or moves a conversation (`null`: its move dropped). */
-		moveLocation: method(obj({ agent: str(), conversation: opt(ConversationKey), location: LocationOrNull })),
+		setModel: method(obj({ agentThing: AgentThingId, conversation: opt(ConversationKey), model: ModelChoiceOrNull })),
+		/**
+		 * Sets the session's default location (no `conversation`) or moves a conversation (`null`: its move dropped); a
+		 * person's move (`person`) is their recent folder there.
+		 */
+		moveLocation: method(
+			obj({
+				agentThing: AgentThingId,
+				conversation: opt(ConversationKey),
+				location: LocationOrNull,
+				person: opt(PersonId),
+			}),
+		),
+		/** Clears the session's stand-in name: its first message named it, or found it renamed (`first-message-name.ts`). */
+		named: method(obj({ agentThing: AgentThingId })),
 		/** Sets a conversation's own compaction (`null`: cleared). */
-		setCompaction: method(obj({ agent: str(), conversation: ConversationKey, compaction: CompactionOrNull })),
+		setCompaction: method(
+			obj({ agentThing: AgentThingId, conversation: ConversationKey, compaction: CompactionOrNull }),
+		),
 		/**
 		 * Applies session `session`'s report from its worker of incarnation `incarnation` (Chord's, never the report's)
 		 * through the fence (see `fence`), and answers what it did.
 		 */
-		report: method(obj({ session: str(), incarnation: str(), report: Report }), ReportAnswer),
+		report: method(obj({ session: SessionId, incarnation: str(), report: Report }), ReportAnswer),
 		/**
 		 * The sessions' defaults naming things (a move's report): those whose location's machine (`byMachine`) or model's
-		 * provider (`byProvider`) is one of `things`, each in its index's order; those of `sessions` (index `by_session`).
+		 * provider (`byProvider`) is one of `things` (of any kind: the things a move loses), each in its index's order;
+		 * those of the sessions among `workspaces` (index `by_session`).
 		 */
 		agentChoices: queries(ChoiceRow, {
-			byMachine: obj({ things: arr(str()) }),
-			byProvider: obj({ things: arr(str()) }),
-			ofSessions: obj({ sessions: arr(str()) }),
+			byMachine: obj({ things: arr(ThingId) }),
+			byProvider: obj({ things: arr(ThingId) }),
+			ofWorkspaces: obj({ workspaces: arr(WorkspaceId) }),
 		}),
-		/** The conversations' own choices naming things, as `agentChoices`; those of `agents` (the key's prefix). */
+		/** The conversations' own choices naming things, as `agentChoices`; those of `agentThings` (the key's prefix). */
 		settingChoices: queries(ChoiceRow, {
-			byMachine: obj({ things: arr(str()) }),
-			byProvider: obj({ things: arr(str()) }),
-			ofAgents: obj({ agents: arr(str()) }),
+			byMachine: obj({ things: arr(ThingId) }),
+			byProvider: obj({ things: arr(ThingId) }),
+			ofAgentThings: obj({ agentThings: arr(AgentThingId) }),
 		}),
 	},
 });
@@ -155,30 +206,16 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const agents = self.table(Agents);
 		const settings = self.table(Settings);
 		const conversations = self.table(Conversations);
+		const recent = self.table(Recent);
 		const runtime = self.registry(ServerRuntime);
-		const things = self.get(Things, {});
-		/**
-		 * Where session `session` starting at `start` works: its location; its own folder, `<workRoot>/<Pi's id>/<session>`
-		 * (Pis on one machine never share one; one keyed read of Pi's id per make, a rare write), made on disk first, mode
-		 * 0700 (an empty folder a refused make leaves is harmless; a session without its folder is not); or nowhere.
-		 */
-		const located = async (session: string, start: StartLocation, ctx: Ctx<P4Principal>) => {
-			switch (start.kind) {
-				case "at":
-					return start.location;
-				case "ownFolder": {
-					const folder = join(runtime.value.workRoot, await things.pi({}, ctx), session);
-					await mkdir(folder, { recursive: true, mode: 0o700 });
-					return { machine: start.machine, folder };
-				}
-				case "nowhere":
-					return null;
-			}
-		};
-		/** Runs `change` over agent thing `agent`'s row while it is there (it went: nothing written). */
-		const onRow = (agent: string, change: (tx: Tx, row: AgentLine) => Promise<void>, ctx: Ctx<P4Principal>) =>
+		/** Runs `change` over agent thing `agentThing`'s row while it is there (it went: nothing written). */
+		const onRow = (
+			agentThing: AgentThingId,
+			change: (tx: Tx, row: AgentLine) => Promise<void>,
+			ctx: Ctx<P4Principal>,
+		) =>
 			self.tx(async (tx) => {
-				const row = await tx.get(agents, { agent });
+				const row = await tx.get(agents, { agentThing });
 				if (row === undefined) return null;
 				await change(tx, row);
 				return null;
@@ -189,25 +226,16 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				{ map: agentRowOf },
 				{
 					// The key.
-					one: ({ agent }: { agent: string }) => query(Agents).where((row) => eq(row.agent, agent)),
-					all: (_args: Record<never, never>) => query(Agents).orderBy((row) => row.agent),
+					one: ({ agentThing }: { agentThing: AgentThingId }) =>
+						query(Agents).where((row) => eq(row.agentThing, agentThing)),
+					all: (_args: Record<never, never>) => query(Agents).orderBy((row) => row.agentThing),
 					// Index `by_session`.
-					ofSession: ({ session }: { session: string }) => query(Agents).where((row) => eq(row.session, session)),
+					ofSession: ({ session }: { session: SessionId }) => ofSession(session),
 					// Index `pending`.
 					pending: (_args: Record<never, never>) =>
 						query(Agents)
 							.where((row) => eq(row.pending, 1))
-							.orderBy((row) => row.agent),
-				},
-			),
-			index: self.queries(
-				agents,
-				{ map: ({ session }) => ({ session }), reads: ["session"] },
-				{
-					// Index `by_session`.
-					one: ({ session }: { session: string }) => query(Agents).where((row) => eq(row.session, session)),
-					// Index `by_session`.
-					all: (_args: Record<never, never>) => query(Agents).orderBy((row) => row.session),
+							.orderBy((row) => row.agentThing),
 				},
 			),
 			settings: self.queries(
@@ -215,83 +243,98 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				{ map: settingRowOf },
 				{
 					// The key's prefix.
-					of: ({ agent }: { agent: string }) => query(Settings).where((row) => eq(row.agent, agent)),
+					ofAgentThing: ({ agentThing }: { agentThing: AgentThingId }) =>
+						query(Settings).where((row) => eq(row.agentThing, agentThing)),
 				},
 			),
 			conversations: self.queries(
 				conversations,
 				{
-					map: ({ conversation, name, model, location, run, lastActivity }) => ({
+					map: ({ conversation, name, model, location, run, lastActivityAt }) => ({
 						conversation,
 						name,
 						model,
 						location,
 						run,
-						lastActivity,
+						lastActivityAt,
 					}),
 				},
 				{
 					// Index `by_activity`, newest first.
-					of: ({ agent }: { agent: string }) =>
+					ofAgentThing: ({ agentThing }: { agentThing: AgentThingId }) =>
 						query(Conversations)
-							.where((row) => eq(row.agent, agent))
-							.orderBy((row) => row.lastActivity, "desc")
+							.where((row) => eq(row.agentThing, agentThing))
+							.orderBy((row) => row.lastActivityAt, "desc")
 							.orderBy((row) => row.conversation, "desc"),
 				},
 			),
-			insert: async ({ agent, session, model, location }, ctx) => {
-				const resolved = await located(session, location, ctx);
-				return self.tx(async (tx) => {
+			recent: self.queries(
+				recent,
+				{ map: ({ folder }) => folder },
+				{
+					ofMachine: ({ person, machine }: { person: PersonId; machine: MachineId }) => recentOf(person, machine),
+				},
+			),
+			insert: ({ agentThing, session, model, location, standIn }, ctx) =>
+				self.tx(async (tx) => {
 					tx.put(agents, {
-						agent,
+						agentThing,
 						session,
-						createdAt: Date.now(),
+						createdAt: epochNow(),
 						model,
-						location: resolved,
-						machine: machineOf(resolved),
+						location,
+						machine: machineOf(location),
 						provider: providerOf(model),
 						incarnation: "",
 						seq: 0,
 						run: { kind: "idle" },
 						busy: 0,
 						pending: 0,
-						lastMessage: 0,
-						answeredAt: 0,
-						wakeAt: 0,
+						lastMessageAt: NO_TIME,
+						answeredAt: NO_TIME,
+						wakeAt: NO_TIME,
+						standIn,
 					});
 					return null;
-				}, ctx);
-			},
-			remove: async ({ agent }, ctx) => {
-				const row = await agents.get({ agent }, ctx);
+				}, ctx),
+			remember: ({ agentThing, person, location }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await tx.get(agents, { agentThing });
+					if (row !== undefined) await used(tx, person, location, row.createdAt);
+					return null;
+				}, ctx),
+			remove: async ({ agentThing }, ctx) => {
+				const row = await agents.get({ agentThing }, ctx);
 				if (row === undefined) return null;
 				// The worker stopped and its data deleted before the rows go: a failure keeps them, so a retry knows the
 				// session. The runner the route uses (its wraps: one running the worker elsewhere removes its own); none now
 				// (its plugin reloading): the sweep at the next runner finds the data.
 				await (await runtime.value.runner(ctx))?.remove(row.session, ctx);
 				return self.tx(async (tx) => {
-					tx.delete(agents, { agent });
+					tx.delete(agents, { agentThing });
 					// The keys' prefix: one statement each.
-					tx.deleteWhere(settings, (r) => eq(r.agent, agent));
-					tx.deleteWhere(conversations, (r) => eq(r.agent, agent));
+					tx.deleteWhere(settings, (r) => eq(r.agentThing, agentThing));
+					tx.deleteWhere(conversations, (r) => eq(r.agentThing, agentThing));
 					return null;
 				}, ctx);
 			},
-			setModel: ({ agent, conversation, model }, ctx) =>
+			setModel: ({ agentThing, conversation, model }, ctx) =>
 				onRow(
-					agent,
+					agentThing,
 					async (tx, row) => {
-						if (conversation === undefined) tx.update(agents, { agent }, { model, provider: providerOf(model) });
+						if (conversation === undefined)
+							tx.update(agents, { agentThing }, { model, provider: providerOf(model) });
 						else await choose(tx, row, conversation, { model: { kind: "set", value: model } });
 					},
 					ctx,
 				),
-			moveLocation: ({ agent, conversation, location }, ctx) =>
+			moveLocation: ({ agentThing, conversation, location, person }, ctx) =>
 				onRow(
-					agent,
+					agentThing,
 					async (tx, row) => {
+						if (person !== undefined && location !== null) await used(tx, person, location, epochNow());
 						if (conversation === undefined)
-							tx.update(agents, { agent }, { location, machine: machineOf(location) });
+							tx.update(agents, { agentThing }, { location, machine: machineOf(location) });
 						// A dropped move: the conversation follows its owner again.
 						else
 							await choose(tx, row, conversation, {
@@ -300,22 +343,18 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					},
 					ctx,
 				),
-			setCompaction: ({ agent, conversation, compaction }, ctx) =>
+			named: ({ agentThing }, ctx) =>
+				onRow(agentThing, async (tx) => tx.update(agents, { agentThing }, { standIn: "" }), ctx),
+			setCompaction: ({ agentThing, conversation, compaction }, ctx) =>
 				onRow(
-					agent,
+					agentThing,
 					(tx, row) => choose(tx, row, conversation, { compaction: { kind: "set", value: compaction } }),
 					ctx,
 				),
 			report: ({ session, incarnation, report }, ctx) =>
 				self
 					.tx(async (tx) => {
-						const [row] = (
-							await tx.page(
-								agents,
-								query(Agents).where((r) => eq(r.session, session)),
-								1,
-							)
-						).items;
+						const [row] = (await tx.page(agents, ofSession(session), 1)).items;
 						if (row === undefined) return GONE;
 						const current = () => runtime.value.currentWorker(session) === incarnation;
 						switch (fence(row, incarnation, report, current())) {
@@ -343,22 +382,22 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				agents,
 				{ map: choiceRowOf },
 				{
-					// Index `by_machine`, in its order (the key appended: `agent`).
-					byMachine: ({ things }: { things: string[] }) =>
+					// Index `by_machine`, in its order (the key appended: `agentThing`).
+					byMachine: ({ things }: { things: ThingId[] }) =>
 						query(Agents)
-							.where((r) => inArray(r.machine, things))
+							.where((r) => inArray<ThingId>(r.machine, things))
 							.orderBy((r) => r.machine)
 							.orderBy((r) => r.session),
 					// Index `by_provider`, in its order.
-					byProvider: ({ things }: { things: string[] }) =>
+					byProvider: ({ things }: { things: ThingId[] }) =>
 						query(Agents)
-							.where((r) => inArray(r.provider, things))
+							.where((r) => inArray<ThingId>(r.provider, things))
 							.orderBy((r) => r.provider)
 							.orderBy((r) => r.session),
 					// Index `by_session`, in its order.
-					ofSessions: ({ sessions }: { sessions: string[] }) =>
+					ofWorkspaces: ({ workspaces }: { workspaces: WorkspaceId[] }) =>
 						query(Agents)
-							.where((r) => inArray(r.session, sessions))
+							.where((r) => inArray<WorkspaceId>(r.session, workspaces))
 							.orderBy((r) => r.session),
 				},
 			),
@@ -366,20 +405,21 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				settings,
 				{ map: choiceRowOf },
 				{
-					// Index `by_machine`, in its order (the key appended: `agent`, `conversation`).
-					byMachine: ({ things }: { things: string[] }) =>
+					// Index `by_machine`, in its order (the key appended: `agentThing`, `conversation`).
+					byMachine: ({ things }: { things: ThingId[] }) =>
 						query(Settings)
-							.where((r) => inArray(r.machine, things))
+							.where((r) => inArray<ThingId>(r.machine, things))
 							.orderBy((r) => r.machine)
 							.orderBy((r) => r.session),
 					// Index `by_provider`, in its order.
-					byProvider: ({ things }: { things: string[] }) =>
+					byProvider: ({ things }: { things: ThingId[] }) =>
 						query(Settings)
-							.where((r) => inArray(r.provider, things))
+							.where((r) => inArray<ThingId>(r.provider, things))
 							.orderBy((r) => r.provider)
 							.orderBy((r) => r.session),
 					// The key's prefix, in its order.
-					ofAgents: ({ agents: ids }: { agents: string[] }) => query(Settings).where((r) => inArray(r.agent, ids)),
+					ofAgentThings: ({ agentThings }: { agentThings: AgentThingId[] }) =>
+						query(Settings).where((r) => inArray(r.agentThing, agentThings)),
 				},
 			),
 		};
@@ -390,29 +430,29 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		 */
 		async function choose(
 			tx: Tx,
-			{ agent, session }: AgentLine,
-			conversation: string,
+			{ agentThing, session }: AgentLine,
+			conversation: ConversationKey,
 			chosen: Partial<StoredChoices>,
 		): Promise<void> {
 			if (
 				conversation !== MAIN_CONVERSATION &&
-				(await tx.get(conversations, { agent, conversation })) === undefined
+				(await tx.get(conversations, { agentThing, conversation })) === undefined
 			) {
-				throw invalid("args", `sessions: ${agent} has no conversation ${conversation}`, {
+				throw invalid("args", `sessions: ${agentThing} has no conversation ${conversation}`, {
 					message: messages.message("noConversation"),
 				});
 			}
-			const before = await tx.get(settings, { agent, conversation });
+			const before = await tx.get(settings, { agentThing, conversation });
 			const model = chosen.model ?? before?.model ?? UNSET;
 			const location = chosen.location ?? before?.location ?? UNSET;
 			const compaction = chosen.compaction ?? before?.compaction ?? UNSET;
 			// A conversation with no choice of its own left (a dropped move) has no row.
 			if (model.kind === "unset" && location.kind === "unset" && compaction.kind === "unset") {
-				tx.delete(settings, { agent, conversation });
+				tx.delete(settings, { agentThing, conversation });
 			} else {
-				const machine = location.kind === "set" ? machineOf(location.value) : "";
-				const provider = model.kind === "set" ? providerOf(model.value) : "";
-				tx.put(settings, { agent, conversation, session, model, location, compaction, machine, provider });
+				const machine = location.kind === "set" ? machineOf(location.value) : NO_MACHINE;
+				const provider = model.kind === "set" ? providerOf(model.value) : NO_PROVIDER;
+				tx.put(settings, { agentThing, conversation, session, model, location, compaction, machine, provider });
 			}
 		}
 
@@ -423,49 +463,89 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		 * fence and the observed columns only, never a choice.
 		 */
 		async function apply(tx: Tx, row: AgentLine, incarnation: string, report: Report): Promise<void> {
-			const { agent } = row;
+			const { agentThing } = row;
 			if (report.kind === "whole") {
 				const kept = new Set(report.conversations.map(({ conversation }) => conversation));
 				for await (const old of tx.rows(
 					conversations,
-					query(Conversations).where((r) => eq(r.agent, agent)),
+					query(Conversations).where((r) => eq(r.agentThing, agentThing)),
 				)) {
-					if (!kept.has(old.conversation)) ended(tx, agent, old.conversation);
+					if (!kept.has(old.conversation)) ended(tx, agentThing, old.conversation);
 				}
-			} else for (const conversation of report.ended ?? []) ended(tx, agent, conversation);
-			for (const reported of report.conversations ?? []) tx.put(conversations, { agent, ...reported });
+			} else for (const conversation of report.ended ?? []) ended(tx, agentThing, conversation);
+			for (const reported of report.conversations ?? []) tx.put(conversations, { agentThing, ...reported });
 			const busy = report.busy ?? row.busy;
-			const wakeAt = report.wakeAt === undefined ? row.wakeAt : (report.wakeAt ?? 0);
+			const wakeAt = report.wakeAt === undefined ? row.wakeAt : (report.wakeAt ?? NO_TIME);
 			tx.update(
 				agents,
-				{ agent },
+				{ agentThing },
 				{
 					incarnation,
 					seq: report.seq,
 					run: report.run ?? row.run,
 					busy,
 					pending: busy > 0 || wakeAt > 0 ? 1 : 0,
-					lastMessage: Math.max(row.lastMessage, report.lastMessage ?? 0),
-					answeredAt: Math.max(row.answeredAt, report.answeredAt ?? 0),
+					lastMessageAt: later(row.lastMessageAt, report.lastMessageAt),
+					answeredAt: later(row.answeredAt, report.answeredAt),
 					wakeAt,
 				},
 			);
 		}
 
+		/**
+		 * Records `person`'s use of `location` at `at` among their recent folders on its machine, the five newest by
+		 * `usedAt` kept: a use no newer than the folder's kept one changes nothing (a repeat, an older make arriving
+		 * late), and one older than all five kept, with the folder not among them, is not kept either (nothing newer is
+		 * evicted for it). The kept ones are read first (one page by `by_used`), then the writes.
+		 */
+		async function used(tx: Tx, person: PersonId, { machine, folder }: Location, at: EpochMs): Promise<void> {
+			const kept = (await tx.page(recent, recentOf(person, machine), RECENT_FOLDERS)).items;
+			const same = kept.find((row) => row.folder === folder);
+			if (same !== undefined && same.usedAt >= at) return;
+			// A full page was read: its last is the oldest.
+			const oldest = kept.length === RECENT_FOLDERS ? kept[RECENT_FOLDERS - 1] : undefined;
+			if (same === undefined && oldest !== undefined) {
+				if (at <= oldest.usedAt) return;
+				tx.delete(recent, { person, machine, folder: oldest.folder });
+			}
+			tx.put(recent, { person, machine, folder, usedAt: at });
+		}
+
 		/** Removes an ended conversation's row and its choices (decision 127). */
-		function ended(tx: Tx, agent: string, conversation: string): void {
-			tx.delete(conversations, { agent, conversation });
-			tx.delete(settings, { agent, conversation });
+		function ended(tx: Tx, agentThing: AgentThingId, conversation: ConversationKey): void {
+			tx.delete(conversations, { agentThing, conversation });
+			tx.delete(settings, { agentThing, conversation });
 		}
 	});
+}
+
+/**
+ * A person's recent folders on a machine, newest first (uses in the same millisecond by folder, the later name first):
+ * index `by_used`, the one order the read and the trim share.
+ */
+function recentOf(person: PersonId, machine: MachineId) {
+	return query(Recent)
+		.where((row) => and(eq(row.person, person), eq(row.machine, machine)))
+		.orderBy((row) => row.usedAt, "desc")
+		.orderBy((row) => row.folder, "desc");
+}
+
+/** Session `session`'s agent thing's row: index `by_session`. */
+function ofSession(session: SessionId) {
+	return query(Agents).where((row) => eq(row.session, session));
 }
 
 /** A choice never set. */
 const UNSET = { kind: "unset" } as const;
 
+/** The later of a stored time and a reported one (none reported: the stored one). */
+function later(stored: EpochMs, reported: EpochMs | undefined): EpochMs {
+	return reported === undefined || reported <= stored ? stored : reported;
+}
+
 /** A row of A's or of a conversation's choices as the report's queries answer it (see `ChoiceRow`). */
-function choiceRowOf({ session, agent, machine, provider }: ChoiceRow): ChoiceRow {
-	return { session, agent, machine, provider };
+function choiceRowOf({ session, agentThing, machine, provider }: ChoiceRow): ChoiceRow {
+	return { session, agentThing, machine, provider };
 }
 
 /** A conversation's own choices as stored (see `Settings`). */

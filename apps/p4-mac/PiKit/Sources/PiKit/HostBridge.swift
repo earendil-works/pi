@@ -1,9 +1,10 @@
 // The app's side of the host bridge (ERNDL-1474, the one spec every host implements; the page's side and the wire
-// format: `apps/p4/plugins/host-bridge/bridge.ts`):
+// format: `apps/p4/plugins/host-bridge/spec/schemas.ts`):
 //
 // - The page says `hello` as its bridge starts, with its light or dark preference; the app answers with its own `hello`
-//   (`hello()`): its values, numbered, and the capability it speaks (`pointer`). It sends one after each commit too.
-//   The page answers each with `ready` once those values (or newer) are on screen; when to uncover is the window's
+//   (`hello()`): its values, numbered, and the capabilities it speaks (`pointer`, `signIn`). It sends one after each
+//   commit too. The page answers each with `ready` once those values (or newer) are on screen, a page with no sign-in
+//   with `signedOut` first, numbered as the `hello` it answers (`signed-out.ts`); when to uncover is the window's
 //   state's (WindowState.swift). A change of the values is `values` (`update(_:)`), not answered. The page renders
 //   under the cover until the app's `hello` comes: nothing goes into the page before its scripts run.
 // - Every message the app sends with values takes the next number (`sequence`): it grows, and never starts again for
@@ -50,6 +51,9 @@ enum PageMessage: Equatable {
 	case pointer(sequence: Int, ask: Int, control: CGRect?)
 	/// The page's route (the capability `route`, which the app does not speak: read as the spec has it, then dropped).
 	case route
+	/// The page has no sign-in (the capability `signIn`), in answer to the app's `hello` numbered `sequence`: its
+	/// `ready` after it does not uncover it.
+	case signedOut(sequence: Int)
 }
 
 /// How the app takes what the page posted (ERNDL-1474, section 8): a message, or nothing, quietly or reported.
@@ -94,6 +98,9 @@ extension PageMessage {
 			return .message(.bye)
 		case "pointer":
 			return pointer(message)
+		case "signedOut":
+			guard let sequence = Wire.sequence(message["sequence"]) else { return .report("signedOut: no sequence") }
+			return .message(.signedOut(sequence: sequence))
 		default:
 			return route(message)
 		}
@@ -107,6 +114,7 @@ extension PageMessage {
 		"bye": ["kind", "version"],
 		"pointer": ["kind", "version", "sequence", "ask", "control"],
 		"route": ["kind", "version", "key", "title", "entry"],
+		"signedOut": ["kind", "version", "sequence"],
 	]
 
 	private static func pointer(_ message: [String: Any]) -> PageReading {
@@ -130,7 +138,7 @@ extension PageMessage {
 	}
 }
 
-/// The bridge's values on the wire, as the page side's schemas have them (`bridge.ts`).
+/// The bridge's values on the wire, as the page side's schemas have them (`spec/schemas.ts`).
 private enum Wire {
 	/// The largest number the bridge takes: 2^53 - 1.
 	static let maxSequence = (1 << 53) - 1
@@ -177,8 +185,9 @@ enum HostMessage: Encodable, Equatable {
 	/// The pointer in the titlebar area at `at`, or gone (`nil`), numbered `ask`.
 	case pointer(ask: Int, at: CGPoint?)
 
-	/// The capabilities the app speaks.
-	static let capabilities = ["pointer"]
+	/// The capabilities the app speaks: the pointer in the titlebar area, and signing the person in (a page with no
+	/// sign-in says `signedOut`).
+	static let capabilities = ["pointer", "signIn"]
 
 	private enum Keys: String, CodingKey { case kind, version, sequence, values, capabilities, ask, at, x, y }
 
@@ -228,7 +237,7 @@ enum ScriptOutcome: Equatable {
 final class HostBridge {
 	/// The handler's name in the page: `window.webkit.messageHandlers.piHost`.
 	static let handler = "piHost"
-	/// The bridge's version the app speaks: in every message it sends, and the one it takes (`VERSION` in bridge.ts).
+	/// The bridge's version the app speaks: in every message it sends, and the one it takes (`VERSION` in spec/wire.ts).
 	nonisolated static let version = 1
 
 	private static let log = Logger(subsystem: "com.earendil.pi", category: "bridge")

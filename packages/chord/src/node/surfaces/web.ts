@@ -13,6 +13,7 @@ import { defineFacet, type Facet } from "../../host/index.ts";
 import { REGISTER, type ScriptSet } from "../../surfaces/index.ts";
 import { Http, type HttpRequest, type HttpResponse, type HttpRouteOptions } from "../http/index.ts";
 import type { Plugins, RolloutStep } from "../plugins/index.ts";
+import type { BuildMemo } from "./build-memo.ts";
 import type { BaseBundle } from "./bundle.ts";
 import { scriptsFacet } from "./current.ts";
 import { SurfaceBuild, type SurfaceBuilt } from "./surface-build.ts";
@@ -31,6 +32,11 @@ export type WebSurfaceOptions = {
 	readonly conditions?: readonly string[];
 	/** A tsconfig.json whose `paths` the base bundle's packages resolve through, as the server's loader does (`BaseResolution`). */
 	readonly tsconfig?: string;
+	/**
+	 * Base bundles kept across the surfaces of the process: a test harness's (decision "A build memo for test
+	 * harnesses").
+	 */
+	readonly memo?: BuildMemo;
 } & (WebRoutesOptions | { readonly routes: false });
 
 /** The surface's routes (`Http` contributions): the page through the app's template, the files, the base hash. */
@@ -92,12 +98,12 @@ export const WEB_PREFIX = "/_chord/web/";
  * the server's lifetime.
  */
 export function webSurface<P extends Principal>(options: WebSurfaceOptions, context: Context): WebSurface<P> {
-	const { kind = "web", entry, conditions, tsconfig, plugins } = options;
+	const { kind = "web", entry, conditions, tsconfig, plugins, memo } = options;
 	const resolution = {
 		...(conditions === undefined ? {} : { conditions }),
 		...(tsconfig === undefined ? {} : { tsconfig }),
 	};
-	const building = new SurfaceBuild("browser", WEB_PREFIX, { kind, entry, resolution, plugins }, context);
+	const building = new SurfaceBuild("browser", WEB_PREFIX, { kind, entry, resolution, plugins, memo }, context);
 	const facet = defineFacet<P>((host, self) => {
 		scriptsFacet<P>("web", building).setup(host, self);
 		if (options.routes === false) return;

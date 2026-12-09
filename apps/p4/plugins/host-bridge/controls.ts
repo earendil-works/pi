@@ -1,34 +1,8 @@
-// The page's control under the app's pointer in the titlebar area, for the app to drag the window from the rest of the
-// area: WebKit has no CSS `app-region` and the web view takes the clicks in the top bar, so the page says what is under
-// the pointer (ERNDL-1084, "Window dragging"; owner, 2026-12-01). The Windows app uses the same answers: one mechanism
-// for every app.
-//
-// The window drags only where the page marks it, as with CSS `app-region` in Chromium and Electron and the Window
-// Controls Overlay (owner, 2026-12-01, review round 8): `--app-region: drag`, a custom property standing in for
-// `app-region`, which WebKit does not parse, inherited as custom properties are, `no-drag` taking a part out again.
-// Everywhere else every press is the page's, so what the page cannot see (a scrollbar, a resize handle, the document's
-// scrollbar, where its hit test finds no element) can never lose a press to a drag. Before, every point not proven a
-// control dragged, and each review round found another kind of control the page missed. Inside a marked region a
-// control is still the page's: the element under the point (inside open shadow roots too) that is interactive (a link
-// or an image map's area, a button, a field, a `<details>` with the summary the browser draws for it, an element with a
-// role a person clicks among its role's tokens, anything editable) or inside one, in the flat tree (an element slotted
-// into a shadow root's button is inside the button), or the outermost element marked `--app-region: no-drag`.
-//
-// The app gives the pointer's point on each move in the area (`pointer`, numbered), and `null` once it left. The page
-// answers at once, and again at each animation frame while the pointer stays, whenever the answer changed, with the
-// number it answers: one hit test a frame (one or two more for each open shadow root on the way), and none while the
-// pointer is elsewhere. Whatever changes what is under a resting pointer (a `:hover`, the focus, a stylesheet switched
-// on, a transition, an animation, a timer) is answered within a frame, with nothing of the page's own changes followed.
-// Following every change instead (the design before, sampling the whole area on a grid) missed one way after another
-// and cost samples for changes far from the bar. What it cannot answer is a change in the last frame before a press,
-// while its answer is on its way: a control painted then can lose that press to a drag.
-//
-// The answer is the control's box when it holds the point, else the box of the element hit (a control of no box of its
-// own, `display: contents`, or a part sticking out of its control's box), clipped to the viewport, edges rounded
-// outwards; `null` where the window drags. An app may take the box's other points as the control's until the next
-// answer (the Windows app's caption regions); it takes a point as free only from an answer for that very point.
+// The control under the app's pointer in the titlebar area (`spec/README.md`, "Capabilities", `pointer`): WebKit has
+// no CSS `app-region` and the web view takes the top bar's clicks, so the page tells the app where the window drags.
+// It drags only where the page marks it: what the page cannot see (a scrollbar, a resize handle) never loses a press.
 
-import { type Point, type Rect, sameRect } from "./bridge.ts";
+import type { Point, Rect } from "./spec/schemas.ts";
 
 /** Answers the app's pointer in the titlebar area with the control under it, to `report`; `stop` ends it. */
 export class TitlebarControls {
@@ -61,7 +35,11 @@ export class TitlebarControls {
 		this.#frame = 0;
 	}
 
-	/** Answers the app when the control under its pointer changed, and looks again next frame. */
+	/**
+	 * Answers the app when the control under its pointer changed, and looks again next frame: one hit test a frame
+	 * catches whatever changes under a resting pointer (a `:hover`, the focus, a stylesheet, a transition) without
+	 * following the page's own changes. Only a change in the frame before a press can lose that press to a drag.
+	 */
 	#answer(): void {
 		const at = this.#at;
 		if (at === undefined) return;
@@ -77,8 +55,7 @@ export class TitlebarControls {
 
 /**
  * What a person clicks: such an element, or anything inside one, is a control. A role is any of the attribute's tokens
- * (the first the browser knows counts, which may be any of them), in any ASCII case, as the browser reads it (Astra,
- * review round 13).
+ * (the first the browser knows counts, which may be any of them), in any ASCII case, as the browser reads it.
  */
 const INTERACTIVE = [
 	":any-link",
@@ -106,6 +83,8 @@ const INTERACTIVE = [
 	'[role~="searchbox" i]',
 	'[role~="spinbutton" i]',
 	'[tabindex]:not([tabindex="-1"])',
+	// An editable region: any value but `false` (`plaintext-only` among them); what is inside it inherits it.
+	'[contenteditable]:not([contenteditable="false" i])',
 	"iframe",
 	"video",
 	"audio",
@@ -117,9 +96,9 @@ const INTERACTIVE = [
  * or nothing is hit (the document's scrollbar).
  */
 function controlAt(at: Point): Rect | null {
-	const hit = hitAt(at);
+	const hit = document.elementFromPoint(at.x, at.y);
 	if (hit === null) return dot(at);
-	const control = interactive(hit) ?? implicitSummary(hit) ?? editableRegion(hit) ?? marked(hit);
+	const control = hit.closest(INTERACTIVE) ?? marked(hit);
 	if (control === null) return null;
 	// The layout viewport without its scrollbars: what `elementFromPoint` hits.
 	const root = document.documentElement;
@@ -137,101 +116,33 @@ function dot(at: Point): Rect {
 }
 
 /**
- * The element at `at`, looked for inside open shadow roots too (the document's hit is their host), descending only to
- * an element of the root looked in: for text slotted straight into a shadow root's element Chromium's
- * `elementFromPoint` gives the host, also the root's, and for text passed on through two slots the inner root's gives
- * the outer host (Astra, review rounds 6 and 7: going back there never ends). Then the root's topmost element there,
- * when it is the root's own.
- */
-function hitAt(at: Point): Element | null {
-	let hit = document.elementFromPoint(at.x, at.y);
-	while (hit?.shadowRoot) {
-		const root = hit.shadowRoot;
-		let inner = root.elementFromPoint(at.x, at.y);
-		if (inner?.getRootNode() !== root) {
-			const top = root.elementsFromPoint(at.x, at.y)[0];
-			inner = top?.getRootNode() === root ? top : null;
-		}
-		if (inner === null) break;
-		hit = inner;
-	}
-	return hit;
-}
-
-/**
- * `element`'s parent in the flat tree, what a click on it reaches: the slot it is assigned to, else its parent, else
- * (at a shadow root) the root's host.
- */
-function parentOf(element: Element): Element | null {
-	if (element.assignedSlot !== null) return element.assignedSlot;
-	if (element.parentElement !== null) return element.parentElement;
-	const root = element.getRootNode();
-	return root instanceof ShadowRoot ? root.host : null;
-}
-
-/** The nearest of `hit` and its ancestors (across shadow roots) that a person clicks, or `null`. */
-function interactive(hit: Element): Element | null {
-	for (let element: Element | null = hit; element !== null; element = parentOf(element)) {
-		if (element.matches(INTERACTIVE)) return element;
-	}
-	return null;
-}
-
-/**
- * `hit` when it is a `<details>` with no `<summary>` of its own: the point is on the summary the browser draws for it,
- * whose click opens and closes it, or on its content (a control too: a missed drag at most).
- */
-function implicitSummary(hit: Element): Element | null {
-	return hit instanceof HTMLDetailsElement && hit.querySelector(":scope > summary") === null ? hit : null;
-}
-
-/**
- * The editable region `hit` is in (`contenteditable`, any value but `false`, inherited), or `null`: looked for from the
- * nearest HTML element (an SVG or MathML element has no `isContentEditable`), its outermost editable ancestor (an
- * editable region is one control, not one per child).
- */
-function editableRegion(hit: Element): Element | null {
-	let html: Element | null = hit;
-	while (html !== null && !(html instanceof HTMLElement)) html = parentOf(html);
-	return html !== null && editable(html) ? widest(html, editable) : null;
-}
-
-/** Whether a person edits `element`. */
-function editable(element: Element): boolean {
-	return element instanceof HTMLElement && element.isContentEditable;
-}
-
-/** The outermost of `element` (which `is` holds for) and its ancestors that `is` holds for, in an unbroken line. */
-function widest(element: Element, is: (element: Element) => boolean): Element {
-	let outer = element;
-	for (let parent = parentOf(outer); parent !== null && is(parent); parent = parentOf(outer)) outer = parent;
-	return outer;
-}
-
-/**
  * What `hit`'s mark makes of it (`--app-region` as it inherits it, read once): `null` in a region marked for dragging;
- * the outermost element marked `no-drag`; else `hit`, which the page has not marked (Opus and Astra, review round 10:
- * the mark read once a look, and only for a hit that is no control of its own).
+ * the outermost element marked `no-drag`; else `hit`, which the page has not marked. Read only for a hit that is no
+ * control of its own: a computed style each look costs.
  */
 function marked(hit: Element): Element | null {
 	switch (region(hit)) {
 		case "drag":
 			return null;
-		case "no-drag":
-			return widest(hit, noDrag);
+		case "no-drag": {
+			// The outermost: a region marked `no-drag` is one control, not one per child.
+			let outer = hit;
+			while (outer.parentElement !== null && region(outer.parentElement) === "no-drag") outer = outer.parentElement;
+			return outer;
+		}
 		default:
 			return hit;
 	}
 }
 
-/** Whether `element` is marked `--app-region: no-drag`. */
-function noDrag(element: Element): boolean {
-	return region(element) === "no-drag";
-}
-
 /** `element`'s `--app-region`, as it inherits it: `drag`, `no-drag`, or none. */
 function region(element: Element): string {
 	return getComputedStyle(element).getPropertyValue("--app-region").trim();
+}
+
+/** Whether `a` and `b` are the same rectangle. */
+function sameRect(a: Rect, b: Rect): boolean {
+	return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }
 
 /** Whether `box` holds `at`. */

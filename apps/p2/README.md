@@ -224,7 +224,7 @@ agent's texts and its tool calls on one wheel per turn; 2 the texts too, thinkin
 no wheels.
 `telemetry` (boolean, default `false`) records traces and metrics: the server's own, every session worker's and owners'
 pages', in `<P2_DATA_DIR>/telemetry.sqlite` (7 days), read in the Traces pane (Settings, or the command "Show traces")
-and by the agent's `telemetry_*` code-mode tools. It costs CPU and storage on every request, so it is off unless set to
+and by the agent's `telemetry__*` code-mode tools. It costs CPU and storage on every request, so it is off unless set to
 `true`; off, the Traces pane and the tools say "telemetry is off (settings.json telemetry)". Unlike the other keys it is
 read once when the server starts: a change needs a server restart.
 

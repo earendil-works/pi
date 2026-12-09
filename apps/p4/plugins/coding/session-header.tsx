@@ -1,45 +1,116 @@
-// The session frame's header (ERNDL-1278): on a phone the rail's ☰ first; the session's name and its status mark
-// (from its row facts in `info`), the gear (the session's settings screen, in the app), then the header items the
-// coding app's registry holds, in plugin order. No model chip: the composer's pickers are the one place to see and set
-// the model.
+// The session frame's header (`MainHeader`): the session's name (renamed in place while its Settings show,
+// `WorkspaceTitle`) after its status mark in a slot of its own, as the
+// rail's rows have it (the icon column and its gap; an idle session its own icon, so the name never moves), from its
+// row facts in `info`; under it where it runs (`SessionLocation`: its machine and folder); then who else is here
+// (`session-here.tsx`: their initials, the Share sheet with Here now); then Things · N on a desktop
+// (the things living in the session: `session-things.tsx`; on a phone the area's strip ends with it); then the plugins'
+// hook points (target §20, "The session frame"): the header items of `SessionParts` in plugin order, then a toggle per
+// side entry (its plugin's icon, named by its title, its tooltip, pressed while the entry is open in the session's
+// area): a press opens it there with the focus, or closes it when open; then the gear (the session's settings sheet, in
+// the app). No model chip: the composer's pickers are the one place to see and set the model.
 
-import { Heading } from "@earendil-works/elanor-react";
-import type { Workspace } from "@earendil-works/p4/v1";
-import { SessionMark, type ThingHold, useWatch } from "@earendil-works/p4/v1/web";
-import { RailButton } from "./app-frame.tsx";
+import { IconButton, Tooltip } from "@earendil-works/elanor-react";
+import type { SessionId, Workspace } from "@earendil-works/p4/v1";
+import {
+	ChatBubbleIcon,
+	markOf,
+	type RowStatus,
+	SessionLocation,
+	SessionMark,
+	type ThingHold,
+	useMessageText,
+	useWatch,
+	WorkspaceTitle,
+} from "@earendil-works/p4/v1/web";
+import { type ReactNode, useContext } from "react";
 import styles from "./coding.module.css";
-import type { CodingSessionPart } from "./contract.web.ts";
-import { SettingsGear } from "./settings-gear.tsx";
+import { MainHeader } from "./main-header.tsx";
+import { SessionHere } from "./session-here.tsx";
+import type { HeaderPart, SidePart } from "./session-parts.ts";
+import { SettingsRoute } from "./settings-route.tsx";
 
 /** No marks: the frame shows the session, so its header never says unread. */
 const NO_MARKS = {};
 
-/** The header of session `session` (held as `workspace`), with the registry's `items`. */
+/**
+ * The header of session `session` (held as `workspace`), with the registry's header `items` and a toggle per side
+ * entry (`side`; `open` the parts open in the area).
+ */
 export function SessionHeader({
 	session,
 	workspace,
 	items,
+	side,
+	open,
+	onToggle,
+	things,
 }: {
-	readonly session: string;
+	readonly session: SessionId;
 	readonly workspace: ThingHold<typeof Workspace>;
-	readonly items: readonly Extract<CodingSessionPart, { readonly slot: "header" }>[];
+	readonly items: readonly HeaderPart[];
+	readonly side: readonly SidePart[];
+	readonly open: ReadonlySet<string>;
+	readonly onToggle: (part: string) => void;
+	/** Things · N, the header's on a desktop (on a phone it ends the area's strip); none: not here. */
+	readonly things: ReactNode;
 }) {
 	const info = useWatch(workspace.kind === "ready" ? workspace.ref.info : undefined);
+	const settings = useContext(SettingsRoute).shown;
+	const text = useMessageText();
 	return (
-		<div className={styles.header} data-coding-session-header="">
-			<RailButton />
-			{info?.present === true ? (
-				<SessionMark row={{ attention: info.attention, summary: info.summary, marks: NO_MARKS }} />
-			) : null}
-			<Heading className={styles.title} level={2}>
-				{info?.name ?? ""}
-			</Heading>
-			<SettingsGear name={info?.name} />
-			{items.map(({ id, Item }) => (
-				<span data-coding-header-item={id} key={id}>
-					<Item session={session} />
-				</span>
-			))}
-		</div>
+		<MainHeader
+			actions={
+				<>
+					<SessionHere session={session} />
+					{things}
+					{items.map(({ part, component: Item }) => (
+						<span data-coding-header-item={part} key={part}>
+							<Item session={session} />
+						</span>
+					))}
+					{side.map(({ part, title, Icon }) => (
+						<Tooltip.Root key={part}>
+							<Tooltip.Trigger
+								render={
+									<IconButton
+										aria-label={text(title)}
+										aria-pressed={open.has(part)}
+										className={styles.gear}
+										data-coding-side-toggle={part}
+										hierarchy="tertiary"
+										onClick={() => onToggle(part)}
+									/>
+								}
+							>
+								<Icon />
+							</Tooltip.Trigger>
+							<Tooltip.Portal>
+								<Tooltip.Positioner>
+									<Tooltip.Popup>{text(title)}</Tooltip.Popup>
+								</Tooltip.Positioner>
+							</Tooltip.Portal>
+						</Tooltip.Root>
+					))}
+				</>
+			}
+			data={{ "data-coding-session-header": "" }}
+			gear="toggle"
+			line={<SessionLocation session={session} />}
+			mark={
+				info?.present === true ? <HeaderMark row={{ attention: info.attention, summary: info.summary }} /> : null
+			}
+			name={info?.name}
+			title={settings && info !== undefined ? <WorkspaceTitle workspace={info.workspace} /> : undefined}
+		/>
+	);
+}
+
+/** The session's status mark in the header's slot: the mark while it has one, else the session's own icon. */
+function HeaderMark({ row }: { readonly row: Omit<RowStatus, "marks"> }) {
+	const mark: RowStatus = { ...row, marks: NO_MARKS };
+	return (
+		<span className={styles.titleMark} data-coding-title-mark={markOf(mark)}>
+			{markOf(mark) === "idle" ? <ChatBubbleIcon /> : <SessionMark row={mark} />}
+		</span>
 	);
 }

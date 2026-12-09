@@ -10,7 +10,7 @@
 // check is asked once while one is queued (no work per ordinary commit). `settled` waits for what is queued.
 
 import { join } from "node:path";
-import type { ChordStore, Context } from "@earendil-works/p4/v1";
+import { type ChordStore, type Context, type EpochMs, epochNow } from "@earendil-works/p4/v1";
 import type { SyncFileSystem } from "@earendil-works/p4/v1/worker";
 
 /** How long uploads may stay stopped before a store's pending commits are dropped. */
@@ -23,7 +23,7 @@ export class PausedOutbox {
 	/** `backup/paused.json` in the store's directory: `{ since }`, while uploads are stopped. */
 	readonly #file: string;
 	/** When uploads stopped, as the file says; `undefined` while they run. */
-	#since: number | undefined;
+	#pausedAt: EpochMs | undefined;
 	/** The changes of the pause, one at a time: the last one queued. */
 	#queue: Promise<void> = Promise.resolve();
 	/** A commit's check is queued and has not run yet: another commit asks none. */
@@ -38,7 +38,7 @@ export class PausedOutbox {
 	/** Uploads stopped: keeps when (the first time only, so a restart keeps the count), then checks. */
 	paused(context: Context): Promise<void> {
 		return this.#serial(async () => {
-			this.#since = (await this.#stored(context)) ?? (await this.#write(Date.now(), context));
+			this.#pausedAt = (await this.#stored(context)) ?? (await this.#write(epochNow(), context));
 			await this.#check(context);
 		});
 	}
@@ -46,7 +46,7 @@ export class PausedOutbox {
 	/** Uploads run again: nothing is dropped from here on. */
 	resumed(context: Context): Promise<void> {
 		return this.#serial(async () => {
-			this.#since = undefined;
+			this.#pausedAt = undefined;
 			const removed = await this.#files.remove(this.#file, { force: true }, context);
 			if (!removed.ok) throw removed.error;
 		});
@@ -54,7 +54,7 @@ export class PausedOutbox {
 
 	/** The store committed: while paused, a check once the 30 days are up (one queued at most). */
 	committed(context: Context): void {
-		if (this.#since === undefined || this.#checkQueued || Date.now() - this.#since < MAX_PAUSE_MS) return;
+		if (this.#pausedAt === undefined || this.#checkQueued || epochNow() - this.#pausedAt < MAX_PAUSE_MS) return;
 		this.#checkQueued = true;
 		void this.#serial(async () => {
 			this.#checkQueued = false;
@@ -72,13 +72,13 @@ export class PausedOutbox {
 		return this.#queue;
 	}
 
-	/** `check` at its turn: `#since` is what the changes before it left. */
+	/** `check` at its turn: `#pausedAt` is what the changes before it left. */
 	async #check(context: Context): Promise<void> {
 		const outbox = this.#store.outbox;
-		if (this.#since === undefined || outbox === undefined) return;
-		if (Date.now() - this.#since < MAX_PAUSE_MS) return;
+		if (this.#pausedAt === undefined || outbox === undefined) return;
+		if (epochNow() - this.#pausedAt < MAX_PAUSE_MS) return;
 		if (this.#store.lastSeq > outbox.floor) await outbox.trim(this.#store.lastSeq, context);
-		this.#since = await this.#write(Date.now(), context);
+		this.#pausedAt = await this.#write(epochNow(), context);
 	}
 
 	/** Runs `change` once the changes before it settled. */
@@ -91,25 +91,26 @@ export class PausedOutbox {
 		return run;
 	}
 
-	/** Writes `since` as when uploads stopped; answers it. */
-	async #write(since: number, context: Context): Promise<number> {
+	/** Writes `pausedAt` as when uploads stopped (the file's `since`, its stored name); answers it. */
+	async #write(pausedAt: EpochMs, context: Context): Promise<EpochMs> {
 		const made = await this.#files.createDir(join(this.#file, ".."), { recursive: true }, context);
 		if (!made.ok) throw made.error;
-		const written = await this.#files.writeFile(this.#file, JSON.stringify({ since }), context);
+		const written = await this.#files.writeFile(this.#file, JSON.stringify({ since: pausedAt }), context);
 		if (!written.ok) throw written.error;
-		return since;
+		return pausedAt;
 	}
 
 	/**
 	 * When uploads stopped, as stored; `undefined` without the file, and for a file this code did not write (a file on
 	 * disk: a trust boundary).
 	 */
-	async #stored(context: Context): Promise<number | undefined> {
+	async #stored(context: Context): Promise<EpochMs | undefined> {
 		const read = await this.#files.readTextFile(this.#file, context);
 		if (!read.ok) return undefined;
 		try {
 			const { since } = JSON.parse(read.value) as { readonly since?: unknown };
-			return Number.isSafeInteger(since) ? (since as number) : undefined;
+			// A time this code wrote, read back as one.
+			return Number.isSafeInteger(since) ? (since as EpochMs) : undefined;
 		} catch {
 			return undefined;
 		}

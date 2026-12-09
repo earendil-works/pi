@@ -4,7 +4,7 @@
 // keeps and recording each removal, and the starts the start pass asks (its holds of `SessionStart`, recorded instead
 // of routed: this tier has no session workers).
 
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,37 +13,58 @@ import {
 	type Ctx,
 	contribute,
 	defineFacet,
+	type FolderPath,
 	type Host,
 	type P4Principal,
 	type PluginFacet,
 	type Reference,
+	type SessionId,
+	SessionWorkspace,
+	sessionOf,
+	type ThingId,
+	type ThingKind,
+	ThisDevice,
+	until,
+	Workspace,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ServerRuntime, type WorkerRunner, WorkerRunners, WorkerRunnerWraps } from "@earendil-works/p4/v1/server";
+import {
+	OneThing,
+	ServerRuntime,
+	type WorkerRunner,
+	WorkerRunners,
+	WorkerRunnerWraps,
+} from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
 import { usedRunner } from "../../../src/server.ts";
+import { within } from "../../../test/until.ts";
 import environmentsServer from "../../environments/server.ts";
 import { BOXES } from "../../environments/test/test-machine.ts";
 import providersServer from "../../providers/server.ts";
 import { BY, type KindServer, kindServer } from "../../things/test/kind-server.ts";
 import type { Recording } from "../../things/test/world.ts";
-import { AgentKind, SessionStart } from "../contract.ts";
+import { AgentKind, type AgentThingId, SessionStart } from "../contract.ts";
 import sessionsFacet from "../server.ts";
 import { AgentStore } from "../store.ts";
 
 /** The environments plugin and a second machine kind (`test.box`): This device in Pi, boxes people make. */
 export const WITH_MACHINES: readonly PluginFacet<P4Principal>[] = [
-	{ name: "@earendil-works/p4-environments", facet: environmentsServer },
+	{ name: "pi.environments", facet: environmentsServer },
 	BOXES,
 ];
 
 /** The providers plugin and the test model provider (`testModelProvider`): models a session's agents are offered. */
 export const WITH_MODELS: readonly PluginFacet<P4Principal>[] = [
-	{ name: "@earendil-works/p4-providers", facet: providersServer },
-	{ name: "p4-test-model-provider", facet: fauxServer },
+	{ name: "pi.providers", facet: providersServer },
+	{ name: "pi.test-model-provider", facet: fauxServer },
 ];
 
+/** A session defaults thing's input presetting nothing (shared sessions). */
+export const NO_PRESET = { defaults: { model: null, location: null, shared: true, opensWith: null } } as const;
+
 /** The sessions plugin's name. */
-export const SESSIONS = "@earendil-works/p4-sessions";
+export const SESSIONS = "pi.sessions";
 
 /** The sessions plugin's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -53,10 +74,10 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
  * that fails while `failing` names it.
  */
 export type TestRunner = WorkerRunner & {
-	readonly kept: Set<string>;
-	readonly attempts: string[];
-	readonly removed: string[];
-	readonly failing: Set<string>;
+	readonly kept: Set<SessionId>;
+	readonly attempts: SessionId[];
+	readonly removed: SessionId[];
+	readonly failing: Set<SessionId>;
 };
 
 /** A test's sessions server: the kind server, and the base's parts a test sets. */
@@ -64,9 +85,9 @@ export type SessionsServer = {
 	readonly n: KindServer<typeof AgentKind>;
 	readonly store: Reference<typeof AgentStore>;
 	/** Each session's current worker's incarnation, as the base records it. */
-	readonly current: Map<string, string>;
+	readonly current: Map<SessionId, string>;
 	/** The sessions the start pass started, in order. */
-	readonly starts: string[];
+	readonly starts: SessionId[];
 	/** The most starts the start pass had under way at once. */
 	readonly mostAtOnce: () => number;
 	/** Holds every start from now until the returned function lets them all answer. */
@@ -76,17 +97,18 @@ export type SessionsServer = {
 	/** Renews the base's facet: its runner is withdrawn and a new one appears, as after a reload of the runner plugin. */
 	newRunner(): Promise<void>;
 	/** The sessions every runner so far removed the data of, in order. */
-	removed(): string[];
-	readonly workRoot: string;
-	/** Makes session `name` below `parent` (Pi by default), as server code with `input`; its id. */
-	session(name: string, input?: object, parent?: string): Promise<string>;
+	removed(): SessionId[];
+	/** This device's home (the server option's stand-in), in the test's own folder. */
+	readonly home: FolderPath;
+	/** Makes session `name` below `parent` (Pi by default) as server code with `input`, its `made` run; its id. */
+	session(name: string, input?: object, parent?: WorkspaceId): Promise<SessionId>;
 	/** Session `session`'s agent thing. */
-	agentOf(session: string): Promise<string>;
+	agentOf(session: SessionId): Promise<AgentThingId>;
 	close(): Promise<void>;
 };
 
 /** A runner that keeps `kept` and records removals (see `TestRunner`). */
-export function testRunner(kept: Iterable<string> = []): TestRunner {
+export function testRunner(kept: Iterable<SessionId> = []): TestRunner {
 	const runner: TestRunner = {
 		kept: new Set(kept),
 		attempts: [],
@@ -118,14 +140,17 @@ export async function sessionsServer(
 	beside: readonly PluginFacet<P4Principal>[] = [],
 	telemetry: Recording = "recorded",
 ): Promise<SessionsServer> {
-	const workRoot = await mkdtemp(join(tmpdir(), "p4-sessions-"));
-	const current = new Map<string, string>();
-	const starts: string[] = [];
+	// The test's own folder: This device's home and Pi's data directory inside (a real path, as the server's are).
+	const own = await realpath(await mkdtemp(join(tmpdir(), "p4-sessions-")));
+	const home = ids.folder(join(own, "home"));
+	await mkdir(home);
+	const current = new Map<SessionId, string>();
+	const starts: SessionId[] = [];
 	let held: Promise<void> | undefined;
 	let underWay = 0;
 	let most = 0;
 	/** A start the start pass asks (its hold of `SessionStart`), recorded, answering at once (or once `held` is). */
-	const start = async (session: string) => {
+	const start = async (session: SessionId) => {
 		starts.push(session);
 		most = Math.max(most, ++underWay);
 		try {
@@ -149,7 +174,7 @@ export async function sessionsServer(
 								const value = Reflect.get(target, name, target);
 								return typeof value === "function" ? value.bind(target) : value;
 							}
-							return (type: unknown, params: { session: string }, ...rest: unknown[]) =>
+							return (type: unknown, params: { session: SessionId }, ...rest: unknown[]) =>
 								type === SessionStart
 									? start(params.session)
 									: (target.get as (...args: unknown[]) => unknown)(type, params, ...rest);
@@ -175,16 +200,17 @@ export async function sessionsServer(
 		return used.now(ctx);
 	};
 	const base: PluginFacet<P4Principal> = {
-		name: "p4.server",
+		name: "pi.server",
 		facet: defineFacet((facet) => {
 			facet.serve(ServerRuntime, {
-				// What the sessions and things plugins read of it: the machine, the work root, the current workers, and the
-				// host the start pass starts workers through (recording them).
+				// What the sessions, things and environments plugins read of it: the machine, This device's home and Pi's
+				// data directory, the current workers, and the host the start pass starts workers through (recording them).
 				compose: () =>
 					({
 						machine: { user: "ann", hostname: "test" },
-						workRoot,
-						currentWorker: (session: string) => current.get(session),
+						home,
+						dataDir: join(own, "data"),
+						currentWorker: (session: SessionId) => current.get(session),
 						runner,
 						host: recording,
 					}) as unknown as ServerRuntime,
@@ -207,6 +233,11 @@ export async function sessionsServer(
 	);
 	real = n.host;
 	hostOf.resolve(n.host);
+	// With the environments plugin, This device is seeded in Pi as it starts: the cases make sessions there at once.
+	if (beside.some(({ name }) => name === "pi.environments")) {
+		const device = await n.host.get(OneThing, { kind: ThisDevice.name }, context);
+		await until(device.thing, (id) => id !== "", within("This device", context));
+	}
 	const store = await n.host.get(AgentStore, {}, context);
 	return {
 		n,
@@ -223,17 +254,31 @@ export async function sessionsServer(
 			};
 		},
 		runners,
-		newRunner: () => n.world.reload("p4.server", context),
+		newRunner: () => n.world.reload("pi.server", context),
 		removed: () => runners.flatMap((runner) => runner.removed),
-		workRoot,
-		session: (name, input = {}, parent = n.pi) =>
-			n.things.makeWorkspace({ kind: "sessions.session", workspace: parent, name, input, by: BY }, context),
-		agentOf: async (session) => (await store.agents.ofSession.page({ session }, 1, context)).items[0]!.agent,
+		home,
+		session: async (name, input = {}, parent = n.pi) => {
+			const session = sessionOf(
+				await n.things.makeWorkspace(
+					{ kind: SessionWorkspace.name, workspace: parent, name, input, by: BY },
+					context,
+				),
+			);
+			// Its agent thing's `made` run (until then it can't be archived), as a session is once its maker sees it.
+			const agentThing = (await store.agents.ofSession.page({ session }, 1, context)).items[0]?.agentThing;
+			await until(
+				n.things.madePending,
+				(pending) => !pending.some(({ thing }) => thing === agentThing),
+				within(`session ${name}'s made`, context),
+			);
+			return session;
+		},
+		agentOf: async (session) => (await store.agents.ofSession.page({ session }, 1, context)).items[0]!.agentThing,
 		close: async () => {
 			try {
 				await n.close();
 			} finally {
-				await rm(workRoot, { recursive: true, force: true });
+				await rm(own, { recursive: true, force: true });
 			}
 		},
 	};
@@ -242,9 +287,54 @@ export async function sessionsServer(
 /** Runs `fn` as session `session`'s worker on `s`'s host. */
 export function asWorker<T>(
 	s: SessionsServer,
-	session: string,
+	session: SessionId,
 	fn: (ctx: Ctx<P4Principal>) => Promise<T>,
 	context: Context,
 ): Promise<T> {
 	return s.n.host.root(fn, context, { principal: { kind: "worker", session } });
+}
+
+/** Runs `fn` as `principal` holding workspace `workspace`'s `Workspace` on `s`'s host. */
+export function onWorkspace<T>(
+	s: SessionsServer,
+	principal: P4Principal,
+	workspace: WorkspaceId,
+	fn: (ref: Reference<typeof Workspace>, ctx: Ctx<P4Principal>) => Promise<T>,
+	context: Context,
+): Promise<T> {
+	return s.n.host.root(
+		async (ctx) => fn(await ctx.get(Workspace, { workspace }, { readyTimeout: 500 }), ctx),
+		context,
+		{ principal },
+	);
+}
+
+/** Which of the `Workspace`'s methods for making, moving, renaming, hiding and sharing `ref` has, in that order. */
+export function workspaceMethods(ref: Reference<typeof Workspace>): readonly string[] {
+	return (["makeThing", "moveThing", "removeThing", "setName", "renameThing", "hideThing", "setRole"] as const).filter(
+		(name) => ref[name] !== undefined,
+	);
+}
+
+/** The ticks and members `principal` is granted on thing `thing` of `Kind` held at `workspace`, sorted. */
+export function grantedOn(
+	s: SessionsServer,
+	principal: P4Principal,
+	workspace: WorkspaceId,
+	Kind: ThingKind,
+	thing: ThingId,
+	context: Context,
+): Promise<string[]> {
+	return s.n.host.root(
+		async (ctx) => {
+			const ref = await ctx.get(Kind.contract, { workspace, thing }, { readyTimeout: 500 });
+			try {
+				return [...ref.granted].sort();
+			} finally {
+				ref.release();
+			}
+		},
+		context,
+		{ principal },
+	);
 }

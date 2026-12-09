@@ -8,11 +8,11 @@ import type { ComposeContext, RegistryTable, TableItem } from "@earendil-works/p
  * A registry's value: every contribution's entries by key (`keyOf`), in table order (by plugin name); a key taken
  * already, by another plugin or the same contribution, is reported naming both, and the first keeps it.
  */
-export function firstByKey<T>(
-	keyOf: (entry: T) => string,
-): (table: RegistryTable<readonly T[]>, context: ComposeContext) => ReadonlyMap<string, TableItem<T>> {
+export function firstByKey<T, K extends string>(
+	keyOf: (entry: T) => K,
+): (table: RegistryTable<readonly T[]>, context: ComposeContext) => ReadonlyMap<K, TableItem<T>> {
 	return (table, { report }) => {
-		const byKey = new Map<string, TableItem<T>>();
+		const byKey = new Map<K, TableItem<T>>();
 		for (const { value, plugin } of table) {
 			for (const entry of value) {
 				const key = keyOf(entry);

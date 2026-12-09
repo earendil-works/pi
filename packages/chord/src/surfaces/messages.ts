@@ -69,7 +69,7 @@ export type MessagesSource = {
 };
 
 /**
- * The messages of `namespace` (a name like a type's, `[a-z0-9@/._~-]`) in `catalogs` by locale; the first catalog
+ * The messages of `namespace` (a name like a type's, `[a-z0-9@/._-]`) in `catalogs` by locale; the first catalog
  * defines the keys and signatures, the others match it.
  */
 export function defineMessages<const N extends string, M extends Catalog>(

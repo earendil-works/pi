@@ -76,10 +76,10 @@ describe("views (fake provider)", () => {
 
 	it("opens, lists and closes views by kind and item", async () => {
 		assert.deepEqual(
-			await run('return await tools.view_open({ kind: "markdown", title: "Notes", item: "notes.md" });'),
+			await run('return await tools.view__open({ kind: "markdown", title: "Notes", item: "notes.md" });'),
 			{ id: "notes" },
 		);
-		assert.deepEqual(await run('return await tools.view_open({ kind: "changes", id: "diff" });'), { id: "diff" });
+		assert.deepEqual(await run('return await tools.view__open({ kind: "changes", id: "diff" });'), { id: "diff" });
 		const listed = await until(views.views, (value) => value.length === 2);
 		assert.deepEqual(
 			listed.map((view) => [view.id, view.kind, view.item ?? null]),
@@ -88,21 +88,21 @@ describe("views (fake provider)", () => {
 				["diff", "changes", null],
 			],
 		);
-		const list = (await run("return await tools.view_list({});")) as { views: unknown[] };
+		const list = (await run("return await tools.view__list({});")) as { views: unknown[] };
 		assert.deepEqual(list.views, [
 			{ id: "notes", kind: "markdown", item: "notes.md", title: "Notes" },
 			{ id: "diff", kind: "changes", title: "Changes" },
 		]);
 		// Opening an existing ID shows it again in front; another kind under it is refused.
 		const focus = views.views.value.find((view) => view.id === "notes")?.focus ?? 0;
-		await run('return await tools.view_open({ kind: "markdown", id: "notes" });');
+		await run('return await tools.view__open({ kind: "markdown", id: "notes" });');
 		await until(views.views, (value) => (value.find((view) => view.id === "notes")?.focus ?? 0) > focus);
 		assert.match(
-			text(await script('await tools.view_open({ kind: "changes", id: "notes" });')),
+			text(await script('await tools.view__open({ kind: "changes", id: "notes" });')),
 			/is a markdown view, not changes/,
 		);
-		assert.match(text(await script('await tools.view_open({ kind: "markdown", title: "x" });')), /needs item/);
-		assert.deepEqual(await run('return await tools.view_close({ id: "diff" });'), { closed: "diff" });
+		assert.match(text(await script('await tools.view__open({ kind: "markdown", title: "x" });')), /needs item/);
+		assert.deepEqual(await run('return await tools.view__close({ id: "diff" });'), { closed: "diff" });
 		await until(views.views, (value) => value.length === 1);
 	});
 
@@ -141,7 +141,7 @@ describe("views (fake provider)", () => {
 		);
 		assert.ok(next);
 		// The agent reads annotations and resolves them.
-		const list = (await run("return await tools.view_list({});")) as {
+		const list = (await run("return await tools.view__list({});")) as {
 			selections: { view: string }[];
 			annotations: { text: string }[];
 		};
@@ -150,7 +150,7 @@ describe("views (fake provider)", () => {
 			["notes"],
 		);
 		assert.ok(list.annotations.some((annotation) => annotation.text.includes("too loud")));
-		assert.deepEqual(await run('return await tools.view_resolve({ view: "transcript" });'), { resolved: 1 });
+		assert.deepEqual(await run('return await tools.view__resolve({ view: "transcript" });'), { resolved: 1 });
 		await until(views.annotations, (value) => value.length === 1);
 		// What the person drops never goes.
 		await views.annotate({ kind: "comment", view: "notes", quote: "letter", note: "drop me" }, BACKGROUND_CONTEXT);
@@ -178,7 +178,7 @@ describe("views (fake provider)", () => {
 		assert.match(sentText, /Selected in html "counter" \("Counter"\) shown in the transcript: count 42/);
 		await until(views.inline, (value) => value[0]?.selection.sent === true);
 		await until(chat.view, idle);
-		const list = (await run("return await tools.view_list({});")) as {
+		const list = (await run("return await tools.view__list({});")) as {
 			selections: { view: string; kind?: string; item?: string; summary: string }[];
 		};
 		assert.deepEqual(
@@ -189,35 +189,35 @@ describe("views (fake provider)", () => {
 
 	it("arranges the person's panes and refuses layouts that name no view", async () => {
 		await run(
-			'return await tools.view_arrange({ layout: { column: ["notes", { tabs: ["transcript"] }], sizes: [2, 1] } });',
+			'return await tools.view__arrange({ layout: { column: ["notes", { tabs: ["transcript"] }], sizes: [2, 1] } });',
 		);
 		const arranged = await until(views.arrangement, (value) => value !== null);
 		assert.deepEqual(arranged?.layout, { column: ["notes", { tabs: ["transcript"] }], sizes: [2, 1] });
 		assert.match(
-			text(await script('await tools.view_arrange({ layout: { row: ["transcript", "nope"] } });')),
+			text(await script('await tools.view__arrange({ layout: { row: ["transcript", "nope"] } });')),
 			/no view "nope"/,
 		);
-		const list = (await run("return await tools.view_list({});")) as { arrangement?: { layout: unknown } };
+		const list = (await run("return await tools.view__list({});")) as { arrangement?: { layout: unknown } };
 		assert.deepEqual(list.arrangement?.layout, { column: ["notes", { tabs: ["transcript"] }], sizes: [2, 1] });
 	});
 
 	it("offers the view tools to code mode only, in the namespace view", async () => {
 		const described = await run('return await describeNamespace("view");');
-		assert.match(JSON.stringify(described), /view_open/);
+		assert.match(JSON.stringify(described), /view__open/);
 		await chat.send(
-			{ text: `view_open ${JSON.stringify({ kind: "changes" })}`, requestId: "direct" },
+			{ text: `view__open ${JSON.stringify({ kind: "changes" })}`, requestId: "direct" },
 			BACKGROUND_CONTEXT,
 		);
 		const view = await until(chat.view, (value) =>
 			(value?.entries ?? []).some((entry) =>
-				(entry.model ?? []).some((message) => message.role === "toolResult" && message.toolName === "view_open"),
+				(entry.model ?? []).some((message) => message.role === "toolResult" && message.toolName === "view__open"),
 			),
 		);
 		const direct = (view?.entries ?? [])
 			.flatMap((entry) => entry.model ?? [])
 			.find(
 				(message): message is ToolResultMessage =>
-					message.role === "toolResult" && message.toolName === "view_open",
+					message.role === "toolResult" && message.toolName === "view__open",
 			);
 		assert.equal(direct?.isError, true, "the model is not offered it");
 		await until(chat.view, idle);

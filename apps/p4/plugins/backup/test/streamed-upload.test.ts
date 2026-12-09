@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PutBatchResult, SyncBody } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { StreamedUpload } from "../streamed-upload.ts";
 
 /** A remote that reads the whole body, then answers `created` with what it read. */
@@ -17,7 +18,7 @@ function reader(read: Uint8Array[]): (body: SyncBody) => Promise<PutBatchResult>
 
 test("streams the chunks to the remote in order, each taken before the next is sent", async () => {
 	const read: Uint8Array[] = [];
-	const upload = new StreamedUpload("s1", reader(read));
+	const upload = new StreamedUpload(ids.session("s1"), reader(read));
 	await upload.ready;
 	assert.equal(upload.answered, false, "the remote asked for the body");
 	for (const value of [1, 2, 3]) {
@@ -32,7 +33,7 @@ test("streams the chunks to the remote in order, each taken before the next is s
 });
 
 test("a remote that answers without the body is ready at once, answered", async () => {
-	const upload = new StreamedUpload("s1", async () => {
+	const upload = new StreamedUpload(ids.session("s1"), async () => {
 		// As a remote whose slot is taken: it looks first, and never reads the body.
 		await new Promise((resolve) => setTimeout(resolve, 20));
 		return { type: "exists", to: 7, device: "other" };
@@ -44,7 +45,7 @@ test("a remote that answers without the body is ready at once, answered", async 
 
 test("an upload whose worker stops sending is dropped: the remote's read fails", async () => {
 	const read: Uint8Array[] = [];
-	const upload = new StreamedUpload("s1", reader(read));
+	const upload = new StreamedUpload(ids.session("s1"), reader(read));
 	await upload.ready;
 	let dropped = false;
 	upload.watch(() => {

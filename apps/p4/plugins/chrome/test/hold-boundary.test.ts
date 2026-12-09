@@ -11,12 +11,12 @@ describe("a page hold's boundary", { skip: BROWSER_SKIP }, () => {
 		await chromePage(
 			"anna",
 			async (page, { pi, A }) => {
-				await page.open(`/w/${pi}/${A}?view=test-app.wide`);
+				await page.open(`/w/${pi}/${A}?view=p4-test-app.wide`);
 				await page.browser.wait(`document.querySelector("[data-wide]") !== null`);
 				await page.browser.wait(`document.querySelector("[data-held]") !== null`);
 				const errors = page.browser.errors.splice(0);
 				assert.ok(
-					errors.some((error) => error.includes("a page hold of p4-hold-probe failed")),
+					errors.some((error) => error.includes("a page hold of hold-probe failed")),
 					errors.join("\n"),
 				);
 			},

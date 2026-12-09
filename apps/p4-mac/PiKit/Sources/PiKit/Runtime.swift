@@ -8,15 +8,16 @@
 // own staging folders and its key's folder.
 //
 // The copy is a clone of the payload's folder: one `clonefile`, under 1 s for p4's 28,000 files on an M2, where cloning
-// them one by one took 12 s. Across volumes, where APFS cannot clone, it is copied file by file instead (`copyItem`,
-// about as slow as cloning them one by one, or slower), and then every file's hash is checked too: a copy file by file
-// is no snapshot of a folder an update may replace meanwhile. It is made in a staging folder, checked (every file the
-// manifest lists, with its size, and nothing else) and renamed into place, under a lock (`<root>/.lock`, `flock`; the
-// updater's switch takes it too, `withRuntimeLock`), so two app instances make one copy, and a folder under a key is
-// always a complete copy: the rename is the copy's last step, and a removal renames a copy away before it deletes it.
-// What a crash leaves (a staging folder, half copied or half deleted) the next copy clears. The check of a clone reads
-// no file's bytes (6 s for the payload's 380 MiB): the bundle's signature covers them, and the clone shares them. The
-// smoke test checks the hashes. The copy's executables carry no quarantine (`unquarantine`).
+// them one by one took 12 s. Across volumes, where APFS cannot clone, it is copied file by file instead (`copyItem`:
+// 97 s from the app's mounted, compressed DMG on an M2, measured before the payload carried pi-env's daemons), and then
+// every file's hash is checked too: a copy file by file is no snapshot of a folder an update may replace meanwhile. It
+// is made in a staging folder, checked (every file the manifest lists, with its size, and nothing else) and renamed
+// into place, under a lock (`<root>/.lock`, `flock`; the updater's switch takes it too, `withRuntimeLock`), so two app
+// instances make one copy, and a folder under a key is always a complete copy: the rename is the copy's last step, and
+// a removal renames a copy away before it deletes it. What a crash leaves (a staging folder, half copied or half
+// deleted) the next copy clears. The check of a clone reads no file's bytes (6 s for the payload's 380 MiB before
+// pi-env's daemons; about 420 MiB with them): the bundle's signature covers them, and the clone shares them. The smoke
+// test checks the hashes. The copy's executables carry no quarantine (`unquarantine`).
 import CryptoKit
 import Darwin
 import Foundation
@@ -45,7 +46,7 @@ public struct RuntimeCopy: Sendable, Equatable {
 
 /// Which build a payload is, as `scripts/payload.sh` writes it into its `build.json`.
 public struct RuntimeBuild: Sendable, Equatable, Decodable {
-	/// The commit the app and its p4 were built from.
+	/// The commit the app and its p4 were built from, with `-dirty` when the checkout had changes.
 	public let commit: String
 	/// When that commit was made, UTC.
 	public let committedAt: Date
@@ -163,7 +164,8 @@ private func checkKey(_ key: String) throws {
 	guard key.count == 64, key.allSatisfy(\.isLowercaseHexDigit) else { throw RuntimeCopyError.notAKey(key) }
 }
 
-/// `root`, made when missing and kept out of Time Machine: 380 MiB a copy, which the bundle can always make again.
+/// `root`, made when missing and kept out of Time Machine: about 420 MiB a copy (with pi-env's daemons, 2026-12-08),
+/// which the bundle can always make again.
 private func makeRoot(_ root: URL) throws {
 	try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
 	var values = URLResourceValues()
@@ -286,12 +288,12 @@ private func checkHashes(_ copy: URL, against entries: [String: ManifestEntry]) 
 	}
 }
 
-/// Takes the quarantine off the files `paths` of `copy`. An app opened from a download carries
-/// `com.apple.quarantine` on every file of its bundle, and a clone keeps it; Gatekeeper then assesses the copy's Node
-/// on its own when it is executed, outside the app it was notarized with, and a Node signed ad hoc was killed on its
-/// first start (measured). The app itself passed Gatekeeper before it ran, and the copy holds the bytes it was assessed
-/// with. Only the executable files (9 of 28,000): Gatekeeper assesses what is executed, and taking it off every file
-/// cost 4 s (measured).
+/// Takes the quarantine off the files `paths` of `copy`. An app opened from a download carries `com.apple.quarantine`
+/// on every file of its bundle, and a clone keeps it; Gatekeeper then assesses the copy's Node on its own when it is
+/// executed, outside the app it was notarized with, and a Node signed ad hoc was killed on its first start (measured).
+/// The app itself passed Gatekeeper before it ran, and the copy holds the bytes it was assessed with. Only the
+/// executable files (17 of 28,475 with pi-env's daemons, 2026-12-08): Gatekeeper assesses what is executed, and taking
+/// it off every file cost 4 s (measured).
 private func unquarantine(_ paths: [String], in copy: URL) throws {
 	for path in paths {
 		let file = copy.appending(path: path).path(percentEncoded: false)

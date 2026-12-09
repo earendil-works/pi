@@ -13,9 +13,15 @@ import {
 	type Context,
 	defineFacet,
 	type EventMember,
+	type IdOf,
+	type KindName,
 	type MessageData,
 	type Reference,
+	type SessionId,
+	type ThingId,
 	Translations,
+	type ViewId,
+	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import {
@@ -41,6 +47,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { BellKind, messages, PARTIAL } from "./contract.ts";
+import { hooksProbePlugin } from "./plugin.ts";
 
 /** What the probe counts for a test to read (`globalThis.hooksProbe`). */
 const seen = {
@@ -67,7 +74,7 @@ export default defineFacet((_host, self) => {
 	thingPage(self, BellKind, {
 		title: messages.message("kindTitle"),
 		Icon: SettingsIcon,
-		views: [{ view: "hooks-probe.bell", title: messages.message("view"), area: "main", View: BellView }],
+		views: [{ view: hooksProbePlugin.view("bell"), title: messages.message("view"), area: "main", View: BellView }],
 	});
 	self.contribute(Translations, [...messages.translations, ...PARTIAL]);
 });
@@ -97,11 +104,12 @@ function HooksProbe() {
 
 /** One hook. */
 function Probe({ query }: { readonly query: URLSearchParams }) {
-	const w = query.get("w") ?? "";
-	const t = query.get("t") ?? "";
+	// The address is where the probe's ids come from: made here, once.
+	const w = (query.get("w") ?? "") as WorkspaceId;
+	const t = (query.get("t") ?? "") as ThingId;
 	switch (query.get("probe")) {
 		case "view":
-			return <ThingPart workspace={w} thing={t} part={query.get("part") ?? ""} />;
+			return <ThingPart workspace={w} thing={t} part={(query.get("part") ?? "") as ViewId} />;
 		case "thing":
 			return <ThingState workspace={w} thing={t} />;
 		case "workspace":
@@ -111,7 +119,7 @@ function Probe({ query }: { readonly query: URLSearchParams }) {
 		case "agent":
 			return (
 				<AgentProbe
-					session={query.get("s") ?? ""}
+					session={(query.get("s") ?? "") as SessionId}
 					count={Number(query.get("n") ?? "1")}
 					watch={query.has("watch")}
 				/>
@@ -150,8 +158,8 @@ function BellView({ ref }: ThingViewProps<typeof BellKind>) {
 }
 
 /** `useThing` of the bell: its answer, and with a reference what its ticks give and its count. */
-function ThingState({ workspace, thing }: { readonly workspace: string; readonly thing: string }) {
-	const hold = useThing(BellKind, workspace, thing);
+function ThingState({ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing: ThingId }) {
+	const hold = useThing(BellKind, workspace, thing as IdOf<typeof BellKind>);
 	const ref = hold.kind === "ready" ? hold.ref : undefined;
 	const rings = useWatch(withTicks(ref, "hear")?.rings);
 	return (
@@ -165,7 +173,7 @@ function ThingState({ workspace, thing }: { readonly workspace: string; readonly
 }
 
 /** `useWorkspace`: its answer, and with a reference the workspace's name. */
-function WorkspaceState({ workspace }: { readonly workspace: string }) {
+function WorkspaceState({ workspace }: { readonly workspace: WorkspaceId }) {
 	const hold = useWorkspace(workspace);
 	const info = useWatch(hold.kind === "ready" ? hold.ref.info : undefined);
 	return <p data-workspace={hold.kind} data-name={info?.name ?? ""} />;
@@ -180,7 +188,7 @@ function NamesProbe() {
 		names.thing(BellKind.name, undefined),
 		names.thing(BellKind.name, ""),
 		names.thing(BellKind.name, "Plans"),
-		names.thing("nobody.nothing", undefined),
+		names.thing("nobody.nothing" as KindName, undefined),
 	];
 	return <p data-names={JSON.stringify(shown)} />;
 }
@@ -191,7 +199,7 @@ function AgentProbe({
 	count,
 	watch,
 }: {
-	readonly session: string;
+	readonly session: SessionId;
 	readonly count: number;
 	readonly watch: boolean;
 }) {
@@ -211,7 +219,7 @@ function AgentProbe({
 }
 
 /** One component naming an agent. */
-function AgentName({ session }: { readonly session: string }) {
+function AgentName({ session }: { readonly session: SessionId }) {
 	return <span data-agent>{useAgentName(session)}</span>;
 }
 
@@ -221,11 +229,11 @@ function Held({
 	thing,
 	render,
 }: {
-	readonly workspace: string;
-	readonly thing: string;
+	readonly workspace: WorkspaceId;
+	readonly thing: ThingId;
 	readonly render: (ref: Reference<typeof BellKind.contract>) => ReactNode;
 }) {
-	const hold = useThing(BellKind, workspace, thing);
+	const hold = useThing(BellKind, workspace, thing as IdOf<typeof BellKind>);
 	return hold.kind === "ready" ? render(hold.ref) : <p data-thing={hold.kind} />;
 }
 

@@ -1,14 +1,14 @@
-// The account menu (`account-menu.tsx`) in a browser: who is signed in, their own page, and Sign out, which ends the
-// page's sign-in and shows the page signed out, no error shown on the way; a sign-out that fails (the server erring or
-// gone) or that the server refuses (another provider's sign-in) shows the chrome's words beside the menu, the page
-// stays signed in, and a second click signs out. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The account menu (`account-menu.tsx`) in a browser: who is signed in, their own page, and Sign out, which ends the page's sign-in and shows the page signed out, no error shown
+// on the way; a sign-out that fails (the server erring or gone) or that the server refuses (another provider's sign-in)
+// shows the chrome's words beside the menu, the page stays signed in, and a second click signs out. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, openPage, owner } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, openPage, owner } from "@earendil-works/p4/v1/testing";
 import {
 	at,
 	chromePage,
@@ -21,7 +21,7 @@ import {
 
 /** Records in the session's storage whether an error appeared on the page, across the reload a sign-out makes. */
 const WATCH_ERRORS = `new MutationObserver(() => {
-	if (document.querySelector("[data-chrome-error], [data-view-error]") !== null) sessionStorage.setItem("flashed", "1");
+	if (document.querySelector("[data-error-line], [data-view-error]") !== null) sessionStorage.setItem("flashed", "1");
 }).observe(document.body, { childList: true, subtree: true })`;
 
 /** The page's token, `null` once forgotten. */
@@ -67,7 +67,7 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 			// The menu stayed open: Sign out is beside the failure, to try again.
 			assert.equal(
 				await page.browser.evaluate(
-					`document.querySelector(":is([data-account-popup], [data-account-sheet]) [data-chrome-error]") !== null`,
+					`document.querySelector(":is([data-account-popup], [data-account-sheet]) [data-error-line]") !== null`,
 				),
 				true,
 			);
@@ -108,7 +108,7 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 	it("truncates a long name on a desktop, whole as its text, the menu reachable", async () => {
 		const name = "W".repeat(115);
 		const page = await openPage(
-			{ plugins: [], as: { kind: "person", id: "anna", name }, viewport: DESKTOP },
+			{ plugins: [], as: { kind: "person", person: ids.person("anna"), name }, viewport: DESKTOP },
 			context,
 		);
 		try {
@@ -153,13 +153,13 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 			await page.browser.click("[data-account-menu]");
 			await page.browser.click(":is([data-account-popup], [data-account-sheet]) [data-account-sign-out]");
 			const READ = `(() => {
-				const line = document.querySelector(":is([data-account-popup], [data-account-sheet]) [data-chrome-error]");
+				const line = document.querySelector(":is([data-account-popup], [data-account-sheet]) [data-error-line]");
 				if (line === null) return null;
 				const box = line.getBoundingClientRect();
 				return {
 					text: line.textContent,
 					whole: line.scrollWidth <= line.clientWidth && box.left >= 0 && box.right <= innerWidth,
-					bar: document.querySelector("[data-top-bar] [data-chrome-error]") === null,
+					bar: document.querySelector("[data-top-bar] [data-error-line]") === null,
 				};
 			})()`;
 			// The menu places itself again around its new line: within the window, the line whole.

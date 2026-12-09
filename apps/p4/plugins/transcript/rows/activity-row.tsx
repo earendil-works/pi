@@ -27,7 +27,7 @@ export function ActivityRow(props: {
 		(listener: () => void) => {
 			const stops = [
 				live.subscribe("busy", listener),
-				...calls.map((call) => live.subscribe(`slot:${call.id}`, listener)),
+				...calls.map((call) => live.subscribe(`slot:${call.toolCall}`, listener)),
 			];
 			return () => {
 				for (const stop of stops) stop();
@@ -39,7 +39,7 @@ export function ActivityRow(props: {
 	const running = useSyncExternalStore(subscribe, () => {
 		const busy = live.get("busy");
 		return calls.filter((call) => {
-			const status = callStatus(call, live.get(`slot:${call.id}`), busy);
+			const status = callStatus(call, live.get(`slot:${call.toolCall}`), busy);
 			return status === "pending" || status === "running" || status === "parked";
 		}).length;
 	});

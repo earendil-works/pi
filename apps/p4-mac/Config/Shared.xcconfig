@@ -8,7 +8,8 @@ MACOSX_DEPLOYMENT_TARGET = 26.2
 ARCHS = arm64
 SWIFT_VERSION = 6.0
 
-// Ad-hoc signed, run on this Mac only. A team and Developer ID signing come with ERNDL-732.
+// Ad-hoc signed, run on this Mac only. A release is signed by scripts/sign-app.sh alone, with DEVELOPMENT_TEAM and
+// CODE_SIGN_IDENTITY from scripts/release-env.sh (ERNDL-1326): no team here.
 CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY = -
 DEVELOPMENT_TEAM =

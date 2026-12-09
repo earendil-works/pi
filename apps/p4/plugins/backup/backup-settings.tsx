@@ -1,40 +1,40 @@
 // The backup thing's Settings part (target §5, §20 "Flat settings screens"): what the owner reads and sets about the
 // Pi's backup, embeddable in any app's settings screen (`<ThingPart workspace={pi} thing={backup} part="Settings" />`).
-// From the top: the switch "Back up this Pi"; where backups go (a folder on one of the machines linked in Pi, picked
-// from those the owner may use there, and its full path; Save checks and opens it, a refusal saying why; Clear chooses
-// nowhere); how the server's own store stands; and how many sessions are in each state, each state folding open the
-// sessions in it (the longest in it first, a page at a time, named through their own holds). One column on a phone and
-// a desktop alike. Nothing without Manage.
+// As rows: the switch "Back up this Pi"; where backups go, its value the folder picker (`LocationPicker`: a folder on
+// one of the machines the owner may use in Pi, This device's home, a recent folder or one browsed to; a pick is the
+// target at once, the folder checked and opened, a refusal saying why), or the owner's Radius account (a row choosing
+// it, the organization the Pi is signed in to completed on the server; refused while signed out), with Clear (nowhere)
+// while one is chosen and a note that another place is a new backup; then Sessions, how many are in each state, each opening the sessions in it
+// in a sheet (the longest in it first, a page at a time, named through their own holds). How the server's own store
+// stands is the thing's status line (`BackupStatusLine`). One column on a phone and a desktop alike. Nothing without
+// Manage.
 
+import { Button, Stack, Text } from "@earendil-works/elanor-react";
+import { type FolderPath, type Location, type MachineId, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
-	Button,
-	Collapsible,
-	Dropdown,
-	Field,
-	Heading,
-	Input,
-	KeyValue,
-	SelectionControlAndLabel,
-	Stack,
-	Switch,
-	Text,
-} from "@earendil-works/elanor-react";
-import { withTicks } from "@earendil-works/p4/v1";
-import {
-	ChevronRightIcon,
+	ActionRow,
+	ErrorLine,
+	LocationPicker,
+	RowHeading,
+	RowList,
+	RowNote,
+	SheetFrame,
+	SwitchRow,
 	type ThingViewProps,
 	useAction,
 	useHeld,
 	useLive,
-	useMachines,
 	useMessages,
 	useScreenId,
+	useSheet,
 	useWatch,
 	useWorkspace,
+	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import styles from "./backup.module.css";
 import {
+	type BackupId,
 	type BackupKind,
 	type BackupState,
 	type BackupStatus,
@@ -53,194 +53,121 @@ export function BackupSettings({ workspace, thing, ref }: ThingViewProps<typeof 
 	const manage = withTicks(ref, "manage");
 	const enabled = useWatch(manage?.enabled);
 	const target = useWatch(manage?.target);
-	const server = useWatch(manage?.server);
 	const counts = useWatch(manage?.counts);
 	const action = useAction();
+	const sheet = useSheet();
+	const [state, setState] = useState<StateKind>("synced");
 	const { t } = useMessages(messages);
 	if (manage === undefined || enabled === undefined || target === undefined || counts === undefined) return null;
+	const folder = folderOf(target);
+	const choose = (location: Location) =>
+		action.run((ctx) =>
+			manage.setTarget({ type: "folder", settings: { machine: location.machine, path: location.folder } }, ctx),
+		);
 	return (
 		<div className={styles.part} data-backup-settings="">
-			<SelectionControlAndLabel
-				control={
-					<Switch.Root
-						checked={enabled}
-						data-backup-enabled=""
+			<RowList>
+				<SwitchRow
+					checked={enabled}
+					data={{ "data-backup-enabled": "" }}
+					disabled={action.pending}
+					label={t("enabled")}
+					onChange={(on) => action.run((ctx) => manage.setEnabled(on, ctx))}
+				/>
+				<ValueRow
+					control={
+						<LocationPicker
+							empty={
+								target === null
+									? messages.message("chooseTarget")
+									: target.type === "radius"
+										? messages.message("radius")
+										: messages.message("otherTarget", target.type)
+							}
+							look="row"
+							onChange={choose}
+							value={folder ?? null}
+							workspace={workspace}
+						/>
+					}
+					data={{ "data-backup-target": "" }}
+					label={t("where")}
+				/>
+				{target?.type === "radius" ? null : (
+					<ActionRow
+						data={{ "data-backup-radius": "" }}
 						disabled={action.pending}
-						onCheckedChange={(on) => action.run((ctx) => manage.setEnabled(on, ctx))}
-					>
-						<Switch.Thumb />
-					</Switch.Root>
-				}
-			>
-				{t("enabled")}
-			</SelectionControlAndLabel>
-			<TargetForm
-				onClear={() => action.run((ctx) => manage.setTarget(null, ctx))}
-				onSave={(machine, path) =>
-					action.run((ctx) => manage.setTarget({ type: "folder", settings: { machine, path } }, ctx))
-				}
-				pending={action.pending}
-				target={target}
-				workspace={workspace}
-			/>
-			{action.error === undefined ? null : (
-				<Text className={styles.error} role="alert">
-					{action.error}
-				</Text>
-			)}
-			<KeyValue.Inline>
-				<KeyValue.Key>{t("serverStore")}</KeyValue.Key>
-				<KeyValue.Value data-backup-server="">
-					{server == null ? t("notYet") : <StatusText status={server} />}
-				</KeyValue.Value>
-			</KeyValue.Inline>
-			<Stack gap="xSmall">
-				<Heading level={3} size={6}>
-					{t("sessions")}
-				</Heading>
-				{STATES.map((state) => (
-					<StateFold count={counts[state]} key={state} state={state} thing={thing} workspace={workspace} />
+						label={t("useRadius")}
+						onChoose={() => action.run((ctx) => manage.setTarget({ type: "radius", settings: {} }, ctx))}
+					/>
+				)}
+				{target === null ? null : (
+					<ActionRow
+						data={{ "data-backup-clear": "" }}
+						disabled={action.pending}
+						label={t("clear")}
+						onChoose={() => action.run((ctx) => manage.setTarget(null, ctx))}
+					/>
+				)}
+			</RowList>
+			<RowNote>{t("newPlace")}</RowNote>
+			<ErrorLine text={action.error} />
+			<RowHeading>{t("sessions")}</RowHeading>
+			<RowList>
+				{STATES.map((each) => (
+					<ValueRow
+						data={{ "data-backup-state": each }}
+						key={each}
+						label={t(each)}
+						onChoose={
+							counts[each] === 0
+								? undefined
+								: () => {
+										setState(each);
+										sheet.open(SESSIONS);
+									}
+						}
+						value={<span data-backup-count={each}>{counts[each]}</span>}
+					/>
 				))}
-			</Stack>
+			</RowList>
+			{sheet.isOpen(SESSIONS) ? (
+				<SheetFrame onClose={sheet.close} title={t(state)}>
+					<SessionsIn backup={thing} state={state} workspace={workspace} />
+				</SheetFrame>
+			) : null}
 		</div>
 	);
 }
 
-/** A folder target's settings, as the part reads them from the chosen target (another type's: none). */
-function folderOf(target: ChosenTarget | null): { machine: string; path: string } | undefined {
-	if (target?.type !== "folder") return undefined;
-	// The store checked them against the folder type's schema when they were chosen.
-	return target.settings as { machine: string; path: string };
+/** The status line under the backup's name: how this Pi's own data stands. */
+export function BackupStatusLine({ ref }: ThingViewProps<typeof BackupKind>) {
+	const { t } = useMessages(messages);
+	const server = useWatch(withTicks(ref, "manage")?.server);
+	return <Text data-backup-server="">{server == null ? t("notYet") : <StatusText status={server} />}</Text>;
 }
 
-/**
- * Where backups go: the machine (those the owner may use in `workspace`, the one chosen kept) and the folder's full
- * path, saved together; Clear while a target is chosen. A target of another type shows its type.
- */
-function TargetForm({
-	workspace,
-	target,
-	pending,
-	onSave,
-	onClear,
-}: {
-	readonly workspace: string;
-	readonly target: ChosenTarget | null;
-	readonly pending: boolean;
-	readonly onSave: (machine: string, path: string) => void;
-	readonly onClear: () => void;
-}) {
-	const { t } = useMessages(messages);
-	const machines = useMachines(workspace);
-	const chosen = folderOf(target);
-	// What the owner typed or picked; absent while untouched (the chosen target shows).
-	const [machine, setMachine] = useState<string>();
-	const [path, setPath] = useState<string>();
-	const shownMachine = machine ?? chosen?.machine ?? "";
-	const shownPath = path ?? chosen?.path ?? "";
-	const items = (machines ?? [])
-		.filter(({ id, usable }) => usable || id === shownMachine)
-		.map(({ id, name }) => ({ value: id, label: name }));
-	const complete = shownMachine !== "" && shownPath.startsWith("/");
-	return (
-		<form
-			data-backup-target=""
-			onSubmit={(event) => {
-				event.preventDefault();
-				if (complete) onSave(shownMachine, shownPath);
-			}}
-		>
-			<Stack gap="small">
-				<Heading level={3} size={6}>
-					{t("where")}
-				</Heading>
-				{target !== null && chosen === undefined ? <Text>{t("otherTarget", target.type)}</Text> : null}
-				<Dropdown.Root
-					items={items}
-					onValueChange={(next: string | null) => setMachine(next ?? "")}
-					value={shownMachine === "" ? null : shownMachine}
-				>
-					<Dropdown.Label>{t("machine")}</Dropdown.Label>
-					<Dropdown.Trigger data-backup-machine="">
-						<Dropdown.Value placeholder={t("pickMachine")} />
-						<Dropdown.Icon />
-					</Dropdown.Trigger>
-					<Dropdown.Portal>
-						<Dropdown.Positioner>
-							<Dropdown.Popup>
-								<Dropdown.List>
-									{items.map((item) => (
-										<Dropdown.Item data-backup-machine-item={item.value} key={item.value} value={item.value}>
-											<Dropdown.ItemText>{item.label}</Dropdown.ItemText>
-										</Dropdown.Item>
-									))}
-								</Dropdown.List>
-							</Dropdown.Popup>
-						</Dropdown.Positioner>
-					</Dropdown.Portal>
-				</Dropdown.Root>
-				<Field.Root className={styles.field}>
-					<Field.Label>{t("folderPath")}</Field.Label>
-					<Input
-						className={styles.path}
-						data-backup-path=""
-						onChange={(event) => setPath(event.currentTarget.value)}
-						placeholder={t("folderPlaceholder")}
-						value={shownPath}
-					/>
-					<Field.Description>{shownPath === "" || complete ? t("newPlace") : t("fullPath")}</Field.Description>
-				</Field.Root>
-				<Stack direction="row" gap="xSmall">
-					<Button data-backup-save="" disabled={!complete || pending} type="submit">
-						{t("save")}
-					</Button>
-					{target === null ? null : (
-						<Button
-							data-backup-clear=""
-							disabled={pending}
-							hierarchy="tertiary"
-							onClick={() => {
-								setMachine(undefined);
-								setPath(undefined);
-								onClear();
-							}}
-							type="button"
-						>
-							{t("clear")}
-						</Button>
-					)}
-				</Stack>
-			</Stack>
-		</form>
-	);
+/** The sheet of the sessions in one state. */
+const SESSIONS = "sessions";
+
+/** A folder target's place, as the part reads it from the chosen target (another type's: none). */
+function folderOf(target: ChosenTarget | null): Location | undefined {
+	if (target?.type !== "folder") return undefined;
+	// The store checked them against the folder type's schema when they were chosen (a full path).
+	const { machine, path } = target.settings as { machine: MachineId; path: FolderPath };
+	return { machine, folder: path };
 }
 
 /** Where the backup thing is held: the Settings part's workspace and thing. */
-type Held = { readonly workspace: string; readonly thing: string };
-
-/** How many sessions are in `state`, folding open the sessions in it (held only while open). */
-function StateFold({ state, count, ...held }: Held & { readonly state: StateKind; readonly count: number }) {
-	const { t } = useMessages(messages);
-	const [open, setOpen] = useState(false);
-	return (
-		<Collapsible.Root data-backup-state={state} onOpenChange={setOpen} open={open}>
-			<Collapsible.Trigger className={styles.fold} disabled={count === 0}>
-				<ChevronRightIcon />
-				<span>{t(state)}</span>
-				<span data-backup-count={state}>{count}</span>
-			</Collapsible.Trigger>
-			<Collapsible.Panel>{open ? <SessionsIn state={state} {...held} /> : null}</Collapsible.Panel>
-		</Collapsible.Root>
-	);
-}
+type Held = { readonly workspace: WorkspaceId; readonly backup: BackupId };
 
 /** The sessions in `state`, the longest in it first, a page at a time (`BackupsList`, one per screen and state). */
-function SessionsIn({ state, workspace, thing }: Held & { readonly state: StateKind }) {
+function SessionsIn({ state, workspace, backup }: Held & { readonly state: StateKind }) {
 	const { t } = useMessages(messages);
-	const view = useScreenId();
+	const screen = useScreenId();
 	const held = useLive(
 		// The hold names the list it shows: its first answer carries the rows.
-		useHeld(BackupsList, { workspace, thing, view, state }, { follow: ["list"] }),
+		useHeld(BackupsList, { workspace, backup, screen, state }, { follow: ["list"] }),
 	);
 	const list = useWatch(held?.list);
 	const action = useAction();
@@ -277,7 +204,7 @@ function SessionLine({ row }: { readonly row: SessionBackupRow }) {
 			<Text className={styles.detail}>
 				<StateText state={row.state} />
 			</Text>
-			<Text className={styles.detail}>{t("since", row.since)}</Text>
+			<Text className={styles.detail}>{t("since", row.changedAt)}</Text>
 		</li>
 	);
 }

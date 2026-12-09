@@ -1,15 +1,19 @@
-// The move probe's workspace kinds (`move-dialog.test.ts`'s destination rule): a desk, made only in a plain workspace
-// (`madeIn`), and a room, a container of another kind it may not go into. Registered by the probe's server facet.
+// The move probe's workspace kinds (`move-dialog.test.ts`): a desk and a room, two containers of kinds of their own.
+// Registered by the probe's server facet.
 
-import { defineWorkspace, obj } from "@earendil-works/p4/v1";
+import { obj } from "@earendil-works/p4/v1";
+import { moveProbePlugin } from "./plugin.ts";
 
-/** A workspace kind made only in a plain workspace. */
-export const Desk = defineWorkspace("move-probe.desk", {
+/** A container kind: a desk. */
+export const Desk = moveProbePlugin.workspace("desk", {
+	make: { atLeast: "editor", for: "people" },
 	leaf: false,
-	makers: "people",
-	madeIn: ["things.plain"],
 	input: obj({}),
 });
 
-/** A container kind a desk's `madeIn` doesn't name. */
-export const Room = defineWorkspace("move-probe.room", { leaf: false, makers: "people", input: obj({}) });
+/** A container kind: a room. */
+export const Room = moveProbePlugin.workspace("room", {
+	make: { atLeast: "editor", for: "people" },
+	leaf: false,
+	input: obj({}),
+});

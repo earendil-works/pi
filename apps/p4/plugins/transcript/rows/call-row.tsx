@@ -16,8 +16,8 @@ import styles from "./rows.module.css";
 /** `call`'s card. */
 export function CallRow({ call }: { readonly call: CallRef }) {
 	const { session } = useTranscript();
-	const slot = useLiveSlice(`slot:${call.id}`);
-	const nested = useLiveSlice(`nested:${call.id}`);
+	const slot = useLiveSlice(`slot:${call.toolCall}`);
+	const nested = useLiveSlice(`nested:${call.toolCall}`);
 	const busy = useLiveSlice("busy");
 	const cards = useRegistry(ToolCards);
 	// A call known only by its result has no arguments its tool's card could read: the generic card, until it loads.

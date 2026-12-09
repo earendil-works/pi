@@ -89,11 +89,11 @@ describe("views in Chromium", { skip: !browserTests }, () => {
 		session = (await sessions.create({ cwd: fixture.workspace, title: "Views" }, BACKGROUND_CONTEXT)).id;
 		chat = await holdWith(owner, Chat, { session, conversation: 1 }, ...CHAT_PARTICIPANT);
 		views = await holdWith(owner, Views, { session }, ...VIEWS_EDITING);
-		await script(`await tools.view_open({ kind: "markdown", title: "Plan", item: "notes.md", id: "plan" });`);
+		await script(`await tools.view__open({ kind: "markdown", title: "Plan", item: "notes.md", id: "plan" });`);
 		await script(
 			[
-				`await tools.artifact_write({ id: "glyph", kind: "html", title: "Glyph editor", content: ${JSON.stringify(EDITOR)} });`,
-				`await tools.view_open({ kind: "html", item: "glyph", title: "Glyph editor", id: "glyph" });`,
+				`await tools.artifact__write({ id: "glyph", kind: "html", title: "Glyph editor", content: ${JSON.stringify(EDITOR)} });`,
+				`await tools.view__open({ kind: "html", item: "glyph", title: "Glyph editor", id: "glyph" });`,
 			].join("\n"),
 		);
 		browser = await Browser.start();
@@ -152,8 +152,8 @@ describe("views in Chromium", { skip: !browserTests }, () => {
 		// The agent reads the whole state as an object and replaces it: the page draws it.
 		const result = await script(
 			[
-				`const { state } = await tools.artifact_html_state({ id: "glyph" });`,
-				`await tools.artifact_html_set_state({ id: "glyph", state: { ...state, glyph: "b" } });`,
+				`const { state } = await tools.artifact__html_state({ id: "glyph" });`,
+				`await tools.artifact__html_set_state({ id: "glyph", state: { ...state, glyph: "b" } });`,
 				"return state.selected;",
 			].join("\n"),
 		);
@@ -240,7 +240,7 @@ describe("views in Chromium", { skip: !browserTests }, () => {
 	it("adopts the agent's arrangement", async () => {
 		// The notes would go with the next message, which the fake provider reads as the tool's call.
 		await views.discard(BACKGROUND_CONTEXT);
-		await script(`await tools.view_arrange({ layout: { column: ["plan", { row: ["transcript", "glyph"] }] } });`);
+		await script(`await tools.view__arrange({ layout: { column: ["plan", { row: ["transcript", "glyph"] }] } });`);
 		await browser.wait(
 			`(() => { const box = (id) => document.querySelector('[data-view-pane="' + id + '"]').getBoundingClientRect(); return box('plan').bottom <= box('transcript').top && box('transcript').right <= box('glyph').left; })()`,
 		);

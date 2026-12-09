@@ -8,10 +8,13 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	type GroupId,
 	type P4Principal,
+	type PersonId,
 	type Reference,
 	until,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
@@ -19,8 +22,8 @@ import { Person } from "../person.ts";
 import { refused } from "./kind-server.ts";
 import { type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
-const SHARE: Source = { kind: "thing", thing: "a-share" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
+const SHARE: Source = { kind: "thing", thing: ids.thing("a-share") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
@@ -30,20 +33,20 @@ beforeEach(async () => {
 	w = await world(context);
 	store = await w.host.get(ThingsStore, {}, context);
 	const found = await store.machineOwner({}, context);
-	owner = { kind: "person", id: found.person, name: found.name };
+	owner = { kind: "person", person: found.person, name: found.name };
 });
 
 afterEach(() => w.close(context));
 
 /** A person made by `madeBy`; their principal. */
 async function person(name: string, madeBy: Source = BY): Promise<Extract<P4Principal, { kind: "person" }>> {
-	return { kind: "person", id: await store.createPerson({ name, madeBy }, context), name };
+	return { kind: "person", person: await store.createPerson({ name, madeBy }, context), name };
 }
 
 /** Runs `fn` as `principal` holding person `person`, its groups followed (as a page showing them follows them). */
 function holding<T>(
 	principal: P4Principal,
-	person: string,
+	person: PersonId,
 	fn: (ref: Reference<typeof Person>, ctx: Ctx<P4Principal>) => Promise<T>,
 ): Promise<T> {
 	return w.host.root(
@@ -60,17 +63,17 @@ function holding<T>(
 describe("who holds a person", () => {
 	it("admits the person with `rename` and an owner without it", async () => {
 		const leo = await person("Leo");
-		await holding(leo, leo.id, async (ref) => {
+		await holding(leo, leo.person, async (ref) => {
 			assert.ok(ref.granted.has("rename"));
 			assert.notEqual(ref.renamePerson, undefined);
-			assert.deepEqual(ref.info.value, { id: leo.id, name: "Leo", owner: false });
+			assert.deepEqual(ref.info.value, { person: leo.person, name: "Leo", owner: false });
 		});
-		await holding(owner, leo.id, async (ref) => {
+		await holding(owner, leo.person, async (ref) => {
 			assert.equal(ref.granted.has("rename"), false);
 			assert.equal(ref.renamePerson, undefined);
 			assert.equal(ref.info.value.name, "Leo");
 		});
-		await holding(owner, owner.id, async (ref) => {
+		await holding(owner, owner.person, async (ref) => {
 			assert.ok(ref.granted.has("rename"));
 			assert.equal(ref.info.value.owner, true);
 		});
@@ -79,9 +82,9 @@ describe("who holds a person", () => {
 	it("denies another person, a session's agent and the server", async () => {
 		const leo = await person("Leo");
 		const kim = await person("Kim");
-		for (const principal of [kim, { kind: "worker", session: "s1" }, { kind: "server" }] as const) {
+		for (const principal of [kim, { kind: "worker", session: ids.session("s1") }, { kind: "server" }] as const) {
 			await refused(
-				holding(principal, leo.id, async () => null),
+				holding(principal, leo.person, async () => null),
 				"forbidden",
 				"notGiven",
 			);
@@ -90,7 +93,7 @@ describe("who holds a person", () => {
 
 	it("denies every holder once the person is removed, live", async () => {
 		const leo = await person("Leo", SHARE);
-		await holding(owner, leo.id, async (ref, ctx) => {
+		await holding(owner, leo.person, async (ref, ctx) => {
 			await store.deleteEverythingFrom({ source: SHARE }, context);
 			await until(
 				ref.state,
@@ -104,67 +107,71 @@ describe("who holds a person", () => {
 describe("a person's info and rename", () => {
 	it("renames the person themself and follows the row: their info and every reader of the row", async () => {
 		const leo = await person("Leo");
-		await holding(leo, leo.id, async (ref, ctx) => {
+		await holding(leo, leo.person, async (ref, ctx) => {
 			await ref.renamePerson!({ name: "Leonardo" }, ctx);
 			await until(ref.info, (info) => info.name === "Leonardo", within("the new name", ctx));
 		});
-		assert.equal((await store.persons.one.page({ person: leo.id }, 1, context)).items[0]?.name, "Leonardo");
+		assert.equal((await store.persons.one.page({ person: leo.person }, 1, context)).items[0]?.name, "Leonardo");
 	});
 
 	it("keeps the name as sent: the page trims, the method doesn't", async () => {
 		// Astra, ERNDL-1273 round 1: the method's comment said it trims.
 		const leo = await person("Leo");
-		await holding(leo, leo.id, async (ref, ctx) => {
+		await holding(leo, leo.person, async (ref, ctx) => {
 			await ref.renamePerson!({ name: " Leo " }, ctx);
 		});
-		assert.equal((await store.persons.one.page({ person: leo.id }, 1, context)).items[0]?.name, " Leo ");
+		assert.equal((await store.persons.one.page({ person: leo.person }, 1, context)).items[0]?.name, " Leo ");
 	});
 
 	it("refuses an empty name and one of more than 200 characters", async () => {
 		const leo = await person("Leo");
-		await holding(leo, leo.id, async (ref, ctx) => {
+		await holding(leo, leo.person, async (ref, ctx) => {
 			await refused(ref.renamePerson!({ name: "" }, ctx), "invalid");
 			await refused(ref.renamePerson!({ name: "x".repeat(201) }, ctx), "invalid");
 		});
 	});
 
 	it("the store refuses a rename of a person who isn't there", async () => {
-		await refused(store.renamePerson({ person: "nobody", name: "Kim" }, context), "invalid");
+		await refused(store.renamePerson({ person: ids.person("nobody"), name: "Kim" }, context), "invalid");
 	});
 });
 
 describe("a person's groups", () => {
 	it("come whole, one row per source with the group's name and manager, an outside group too, live", async () => {
 		const leo = await person("Leo");
-		const groups: string[] = [];
+		const groups: GroupId[] = [];
 		// More groups than a list page (50): whole from the first value.
 		for (let i = 0; i < 60; i++) {
-			const group = await store.makeGroup({ name: `g${i}`, managedBy: { kind: "people" }, outside: false }, context);
-			await store.addToGroup({ group, person: leo.id, source: BY }, context);
+			const group = await store.makeGroup({ name: `g${i}`, managedBy: { kind: "people" } }, context);
+			await store.addToGroup({ group, person: leo.person, source: BY }, context);
 			groups.push(group);
 		}
 		const guests = await store.makeGroup(
-			{ name: "Guests", managedBy: { kind: "workspace", workspace: "w1" }, outside: true },
+			{ name: "Guests", managedBy: { kind: "workspace", workspace: ids.workspace("w1") } },
 			context,
 		);
-		await store.addToGroup({ group: guests, person: leo.id, source: BY }, context);
-		await store.addToGroup({ group: guests, person: leo.id, source: { kind: "manual" } }, context);
-		await holding(leo, leo.id, async (ref, ctx) => {
+		await store.addToGroup({ group: guests, person: leo.person, source: BY }, context);
+		await store.addToGroup({ group: guests, person: leo.person, source: { kind: "manual" } }, context);
+		await holding(leo, leo.person, async (ref, ctx) => {
 			await until(ref.groups, (list) => list.rows.length > 0, within("the groups", ctx));
 			assert.equal(ref.groups.value.rows.length, 62);
 			assert.equal(ref.groups.value.moreAfter, false);
 			assert.deepEqual(
 				ref.groups.value.rows
-					.filter(({ id }) => id === guests)
+					.filter(({ group }) => group === guests)
 					.sort((a, b) => a.source.kind.localeCompare(b.source.kind))
 					.map(({ name, managedBy, source }) => [name, managedBy, source]),
 				[
-					["Guests", { kind: "workspace", workspace: "w1" }, { kind: "manual" }],
-					["Guests", { kind: "workspace", workspace: "w1" }, BY],
+					["Guests", { kind: "workspace", workspace: ids.workspace("w1") }, { kind: "manual" }],
+					["Guests", { kind: "workspace", workspace: ids.workspace("w1") }, BY],
 				],
 			);
-			await store.removeFromGroup({ group: groups[0]!, person: leo.id, source: BY }, context);
-			await until(ref.groups, (list) => !list.rows.some(({ id }) => id === groups[0]), within("out of g0", ctx));
+			await store.removeFromGroup({ group: groups[0]!, person: leo.person, source: BY }, context);
+			await until(
+				ref.groups,
+				(list) => !list.rows.some(({ group }) => group === groups[0]),
+				within("out of g0", ctx),
+			);
 		});
 	});
 
@@ -172,16 +179,15 @@ describe("a person's groups", () => {
 		const leo = await person("Leo");
 		const managers = [
 			{ kind: "people" },
-			{ kind: "workspace", workspace: "w1" },
-			{ kind: "thing", thing: "t1" },
+			{ kind: "workspace", workspace: ids.workspace("w1") },
 			{ kind: "provider", name: "radius" },
-			{ kind: "plugin", plugin: "@scope/plugin" },
+			{ kind: "plugin", plugin: ids.plugin("acme.polls") },
 		] as const;
 		for (const managedBy of managers) {
-			const group = await store.makeGroup({ name: managedBy.kind, managedBy, outside: false }, context);
-			await store.addToGroup({ group, person: leo.id, source: BY }, context);
+			const group = await store.makeGroup({ name: managedBy.kind, managedBy }, context);
+			await store.addToGroup({ group, person: leo.person, source: BY }, context);
 		}
-		await holding(leo, leo.id, async (ref, ctx) => {
+		await holding(leo, leo.person, async (ref, ctx) => {
 			await until(ref.groups, (list) => list.rows.length === managers.length, within("the groups", ctx));
 			const byName = new Map(ref.groups.value.rows.map((row) => [row.name, row.managedBy]));
 			for (const managedBy of managers) assert.deepEqual(byName.get(managedBy.kind), managedBy);

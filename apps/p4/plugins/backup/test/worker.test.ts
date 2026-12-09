@@ -19,51 +19,54 @@ import {
 	BACKGROUND_CONTEXT as context,
 	contribute,
 	defineFacet,
-	defineTable,
 	INPUT_ENTRY,
 	int,
-	local,
 	method,
 	nul,
 	obj,
 	type P4Principal,
 	type PluginFacet,
-	remote,
+	plugin,
 	Server,
-	str,
 	union,
 } from "@earendil-works/p4/v1";
-import { testPlugin } from "@earendil-works/p4/v1/testing";
+import { ids, testPlugin } from "@earendil-works/p4/v1/testing";
 import { type OpenHarness, SessionHarness, WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { eventually } from "../../../test/until.ts";
-import { BackupStatus, SessionBackup } from "../contract.ts";
+import { BackupStatus, BackupTargetId, type DeviceId, SessionBackup } from "../contract.ts";
 import { MAX_PAUSE_MS } from "../pause.ts";
 import { followUrgent, isUrgentCommit } from "../worker.ts";
+
+const backupTestPlugin = plugin("backup-test");
+
+/** Two targets' ids: the backup's own brand, made here for the test. */
+const T1 = "t1" as BackupTargetId;
+const T2 = "t2" as BackupTargetId;
 
 /** The plugin's directory. */
 const PLUGIN = fileURLToPath(new URL("../", import.meta.url));
 
 /** The test's switch on the stand-in server: what `SessionBackup` shows, and what the worker reported. */
-const Switch = remote("backup-test.switch", {
+const Switch = backupTestPlugin.remote("switch", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
 	methods: {
 		set: method(bool()),
-		setTarget: method(union([str(), nul()])),
+		setTarget: method(union([BackupTargetId, nul()])),
 		reports: method(obj({}), arr(BackupStatus)),
 	},
 });
 
 /** Where the stand-in keeps what the switch sets and what the worker reported. */
-const Value = local("backup-test.value", {
+const Value = backupTestPlugin.local("value", {
 	version: 1,
 	params: {},
 	members: {
 		enabled: bool(),
-		target: union([str(), nul()]),
+		target: union([BackupTargetId, nul()]),
 		set: method(bool()),
-		setTarget: method(union([str(), nul()])),
+		setTarget: method(union([BackupTargetId, nul()])),
 		report: method(BackupStatus),
 		reports: method(obj({}), arr(BackupStatus)),
 	},
@@ -85,7 +88,7 @@ let syncedArrived = 0;
 const standIn = defineFacet((host) => {
 	host.serve(Value, (_params, self) => {
 		const enabled = self.writable<boolean>(false);
-		const target = self.writable<string | null>(null);
+		const target = self.writable<BackupTargetId | null>(null);
 		const reports: BackupStatus[] = [];
 		return {
 			enabled: self.derive([enabled], ([value]) => value),
@@ -94,8 +97,8 @@ const standIn = defineFacet((host) => {
 				enabled.set(on);
 				return null;
 			},
-			setTarget: async (id: string | null) => {
-				target.set(id);
+			setTarget: async (chosen: BackupTargetId | null) => {
+				target.set(chosen);
 				return null;
 			},
 			report: async (status: BackupStatus) => {
@@ -109,7 +112,7 @@ const standIn = defineFacet((host) => {
 		const value = self.get(Value, {});
 		return {
 			set: (on, ctx) => value.set(on, ctx),
-			setTarget: (id, ctx) => value.setTarget(id, ctx),
+			setTarget: (chosen, ctx) => value.setTarget(chosen, ctx),
 			reports: (args, ctx) => value.reports(args, ctx),
 		};
 	});
@@ -119,7 +122,7 @@ const standIn = defineFacet((host) => {
 			const value = self.get(Value, {});
 			return {
 				enabled: value.enabled,
-				device: constant("dev-test"),
+				device: constant("dev-test" as DeviceId),
 				target: value.target,
 				report: async ({ status }, ctx) => {
 					if (status.state.kind === "synced") {
@@ -139,15 +142,15 @@ const standIn = defineFacet((host) => {
 			};
 		},
 		// Every worker: the stand-in admits as the real door does for workers.
-		{ admit: () => constant(allow({ session: "s1" })) },
+		{ admit: () => constant(allow({ session: ids.session("s1") })) },
 	);
 });
 
 /** A table on the worker the test writes: one row per commit of the session's store. */
-const Rows = defineTable("backup-test.rows", { version: 1, columns: { n: int() }, key: ["n"] });
+const Rows = backupTestPlugin.table("rows", { version: 1, columns: { n: int() }, key: ["n"] });
 
 /** The object owning `Rows` on the worker: `add` commits one row. */
-const Writer = local("backup-test.writer", { version: 1, params: {}, members: { add: method(int()) } });
+const Writer = backupTestPlugin.local("writer", { version: 1, params: {}, members: { add: method(int()) } });
 
 /**
  * The worker's stubs: `Writer`, and the harness plugin's `SessionHarness` with no harness open (as before it opens).
@@ -175,7 +178,7 @@ async function withWorkerFacet(
 		PLUGIN,
 		{
 			kind: "worker",
-			session: "s1",
+			session: ids.session("s1"),
 			server: [{ name: "backup-test", facet: standIn }],
 			stubs: [{ name: "backup-test-writer", facet: writer }, ...more],
 		},
@@ -274,14 +277,14 @@ describe("the session's uploads", () => {
 				(all) => all.some(({ state }) => state.kind === "paused" && state.reason === "no_target"),
 			);
 			await commit(t, 1);
-			await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget("t1", ctx), context);
+			await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget(T1, ctx), context);
 			await eventually(
 				() => existsSync(join(dir, "backup", "t1", "s1.json")),
 				(written) => written,
 			);
 			// Another target: its own bookmark, the first one kept for a switch back.
 			await commit(t, 2);
-			await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget("t2", ctx), context);
+			await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget(T2, ctx), context);
 			await eventually(
 				() => existsSync(join(dir, "backup", "t2", "s1.json")),
 				(written) => written,
@@ -294,7 +297,7 @@ describe("the session's uploads", () => {
 	it("upload a commit made while running, within the ordinary flush", async () => {
 		await withWorkerFacet(async (t) => {
 			const { dir, store } = (await t.host.registry(WorkerRuntime, context)).value;
-			await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget("t1", ctx), context);
+			await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget(T1, ctx), context);
 			await setEnabled(t, true);
 			await commit(t, 1);
 			const bookmark = join(dir, "backup", "t1", "s1.json");
@@ -316,7 +319,7 @@ describe("the session's uploads", () => {
 			const gate = Promise.withResolvers<void>();
 			held = gate.promise;
 			try {
-				await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget("t1", ctx), context);
+				await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget(T1, ctx), context);
 				await setEnabled(t, true);
 				await commit(t, 1);
 				await eventually(
@@ -341,7 +344,7 @@ describe("the session's uploads", () => {
 			heldSynced = gate.promise;
 			try {
 				const arrived = syncedArrived;
-				await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget("t1", ctx), context);
+				await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget(T1, ctx), context);
 				await setEnabled(t, true);
 				await commit(t, 1);
 				// The upload ended (its `uploading` over); its `synced` report waits at the server: still busy.
@@ -364,7 +367,7 @@ describe("the session's uploads", () => {
 
 	it("pause when backup is turned off", async () => {
 		await withWorkerFacet(async (t) => {
-			await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget("t1", ctx), context);
+			await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget(T1, ctx), context);
 			await setEnabled(t, true);
 			await commit(t, 1);
 			await setEnabled(t, false);
@@ -395,7 +398,7 @@ describe("a paused session's outbox", () => {
 				() => store.outbox?.floor,
 				(floor) => floor === store.lastSeq,
 			);
-			await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget("t1", ctx), context);
+			await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget(T1, ctx), context);
 			await setEnabled(t, true);
 			await eventually(
 				() => existsSync(file),
@@ -459,7 +462,7 @@ describe("the harness's urgent commits", () => {
 		const before = observed;
 		await withWorkerFacet(
 			async (t) => {
-				await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget("t1", ctx), context);
+				await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget(T1, ctx), context);
 				await setEnabled(t, true);
 				await eventually(
 					() => observed,

@@ -39,12 +39,12 @@ describe("defineDocument", () => {
 		);
 	});
 
-	it('takes a restricted name only: lowercase [a-z0-9@/._~-] (decision "Restricted names")', () => {
+	it('takes a restricted name only: lowercase [a-z0-9@/._-] (decision "Restricted names")', () => {
 		const options = { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) };
-		for (const name of ["@app/notes.v_1~x-y", "n"]) expect(defineDocument(name, options).name).toBe(name);
-		for (const name of ["", "Notes", "app:notes", "app notes", "a\0b", "a\uD800", "é"]) {
+		for (const name of ["@app/notes.v_1-y", "n"]) expect(defineDocument(name, options).name).toBe(name);
+		for (const name of ["", "Notes", "app:notes", "app~notes", "app notes", "a\0b", "a\uD800", "é"]) {
 			expect(() => defineDocument(name, options)).toThrow(
-				`A document name ${JSON.stringify(name)}: expected lowercase [a-z0-9@/._~-]`,
+				`A document name ${JSON.stringify(name)}: expected lowercase [a-z0-9@/._-]`,
 			);
 		}
 		// Plugin code, not type-checked.

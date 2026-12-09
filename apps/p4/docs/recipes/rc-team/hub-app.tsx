@@ -1,9 +1,12 @@
-// The hub app: drawn wherever a hub is on the address's path. Its rail lists the teams below the hub (held by the
-// app's frame for its whole life: present ones open, inert ones are named only); its main area shows the focus's own
-// view by the view order, hosted with the rest of the app's piece, or a level's Settings under `~settings`.
+// The hub app: drawn wherever a place on the address's path opens with it (a hub does from its first commit). Its rail
+// lists the teams below its root (held by the app's frame for its whole life: present ones open, inert ones are named
+// only); its main area shows the focus's own view by the view order, hosted with the rest of the app's piece, or a
+// level's Settings under `~settings`. Named where no place opening with it is above the target (the switcher's pick),
+// it can't show the target and says so (`AppCannotShow`).
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
-import type { PathRow } from "@earendil-works/p4/v1";
+import type { PathRow, WorkspaceId } from "@earendil-works/p4/v1";
 import {
+	AppCannotShow,
 	type AppProps,
 	compareNames,
 	HostedView,
@@ -17,14 +20,14 @@ import {
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
-import { Team } from "./contract.ts";
+import { HubApp, Team } from "./contract.ts";
 import type { HubMode } from "./hub-route.ts";
 import { messages } from "./messages.ts";
 
-/** The hub app: nothing to show where no hub is on the path, else its rail and main area. */
-export function HubApp({ root, path, focus, route }: AppProps<HubMode>) {
+/** The hub app: its rail and main area; with no place opening with it above, a line at home, else "can't show". */
+export function HubAppView({ root, path, focus, route }: AppProps<HubMode>) {
 	const { t } = useMessages(messages);
-	if (root === null) return <Text>{t("noHub")}</Text>;
+	if (root === null) return focus === null ? <Text>{t("noHub")}</Text> : <AppCannotShow app={HubApp} target={focus} />;
 	return (
 		<Stack direction="row" gap="medium">
 			<Teams root={root} />
@@ -34,7 +37,7 @@ export function HubApp({ root, path, focus, route }: AppProps<HubMode>) {
 }
 
 /** The teams right below the hub, by name: a present one opens, an inert one (on the way to a team below) is named. */
-function Teams({ root }: { readonly root: string }) {
+function Teams({ root }: { readonly root: WorkspaceId }) {
 	const host = useViewHost();
 	const hub = useWorkspace(root, { follow: ["children"] });
 	const level = useWatch(hub.kind === "ready" ? hub.ref.children : undefined);
@@ -44,14 +47,14 @@ function Teams({ root }: { readonly root: string }) {
 			{teams.map((row) =>
 				row.presence.kind === "present" ? (
 					<Button
-						key={row.id}
+						key={row.workspace}
 						hierarchy="tertiary"
-						onClick={() => host.openTarget({ kind: "workspace", workspace: row.id })}
+						onClick={() => host.openTarget({ kind: "workspace", workspace: row.workspace })}
 					>
 						{row.name}
 					</Button>
 				) : (
-					<Text key={row.id}>{row.name}</Text>
+					<Text key={row.workspace}>{row.name}</Text>
 				),
 			)}
 		</Stack>
@@ -65,7 +68,7 @@ function Main({
 	focus,
 	route,
 }: {
-	readonly root: string;
+	readonly root: WorkspaceId;
 	readonly path: readonly PathRow[];
 	readonly focus: Target | null;
 	readonly route: ViewRoute<HubMode>;

@@ -1,0 +1,50 @@
+/* The MCP server's status line and Settings part. Elanor's tokens only. */
+
+/* The status line's dot: green when connected, the warning colour otherwise, muted while connecting. */
+.dot {
+	display: inline-block;
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+	margin-inline-end: var(--semantic-dimension-space-gap-x-small);
+	border-radius: 50%;
+	background: var(--semantic-color-icon-warning);
+}
+
+.dot[data-status="connected"] {
+	background: var(--semantic-color-icon-positive);
+}
+
+.dot[data-status="connecting"] {
+	background: var(--semantic-color-icon-secondary);
+}
+
+.problem {
+	color: var(--semantic-color-text-negative);
+	overflow-wrap: anywhere;
+}
+
+.muted {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.tools {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.tool {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.name {
+	font-family: var(--semantic-font-family-code);
+	overflow-wrap: anywhere;
+}

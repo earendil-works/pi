@@ -1,28 +1,60 @@
 // The composer wired to a conversation (`SessionComposer`, target §18): the field (`Composer`, whichever implementation
 // the page has) sending through the feed's `submit` with a request id per send, and stopping through `abort` while the
-// agent works for a holder with Stop; in its footer, the model and thinking pickers of the session's agent thing
-// (Ramiz's, ported from p3's max-roam: the conversation's choice, set with `setModel` by a holder of Configure,
-// disabled for anyone else; a pick shows at once, a refused one comes back with a notice above the field). A pick and a
-// send go out at once, unordered against each other: the session's settings reach the worker eventually, so a send
-// right after a pick may still go to the previous model. Nothing for a reader without Send (no disabled composer). It
-// holds the same feed as the transcript (`useHeld`) and keeps the conversation's model following while it shows.
+// agent works for a holder with Stop; in its footer, `ModelPicker` over the session's agent thing (the conversation's
+// choice, set with `setModel` by a holder of Configure, plain text for anyone else; a pick shows at once, a refused one
+// comes back with a notice above the field; a pick or a close puts the focus back in the text, not on a touch screen).
+// No model to answer (none offered here, or the choice no longer offered) is said above the field, a state notice.
+// A pick and a send go out at once, unordered against each other: the session's settings reach the worker eventually,
+// so a send right after a pick may still go to the previous model. Nothing for a reader without Send (no disabled
+// composer). It holds the same feed as the transcript (`useHeld`) and keeps the conversation's model following while
+// it shows. It gives the field `check` over the conversation's `Mentions` on the same worker, held only while the feed
+// is held with Send (so asking never starts a worker the feed hadn't).
 
+import { Composer as ElanorComposer } from "@earendil-works/elanor-react";
 import {
 	AgentConversation,
 	AgentKind,
 	type Context,
+	type ConversationKey,
 	MAIN_CONVERSATION,
+	Mentions,
+	type MentionWhere,
 	type ModelChoice,
+	type ProviderRows,
+	type SendPart,
+	type SessionId,
 	type WithTicks,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { useHeld, useLive, useSessionModels, useThings, useWatch } from "@earendil-works/p4/v1/web";
-import { useCallback, useMemo, useSyncExternalStore } from "react";
-import { Composer, type SessionComposerProps } from "./contract.web.ts";
+import {
+	ModelPicker,
+	type ModelPickerHandle,
+	useHeld,
+	useLive,
+	useModelNotice,
+	useSessionModels,
+	useThings,
+	useWatch,
+} from "@earendil-works/p4/v1/web";
+import {
+	type RefObject,
+	useCallback,
+	useImperativeHandle,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
+import {
+	Composer,
+	type ComposerHandle,
+	type ComposerProps,
+	type SessionComposerHandle,
+	type SessionComposerProps,
+} from "./contract.web.ts";
 import type { ConversationModel, ConversationModels, FeedRef } from "./conversation-model.ts";
 import { type ModelSetter, useModelChoice } from "./model-choice.ts";
-import { modelFacts } from "./model-facts.ts";
-import { ModelPickers } from "./model-pickers.tsx";
+import { useTouch } from "./touch.ts";
 
 /** The session's composer (see the file's head). */
 export function SessionComposerView(props: SessionComposerProps & { readonly models: ConversationModels }) {
@@ -44,14 +76,14 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 		(listener) => model.live.subscribe("busy", listener),
 		() => model.live.get("busy"),
 	);
-	// The session's own agent thing: its kind's last row, linked right here (rows come nearest last). `useHeld`, not
+	// The session's own agent thing: its kind's last row, living right here (rows come nearest last). `useHeld`, not
 	// `useThing`: the thing's id is known only once the row is there (until ERNDL-1484 makes it the session's id:
 	// `useThing(AgentKind, session, session)`).
-	const listed = useThings(session, { of: AgentKind });
+	const listed = useThings(session, { kind: AgentKind });
 	const nearest = listed.kind === "ready" ? listed.rows.at(-1) : undefined;
 	// The hold names the followed members read below (`model` is a plain member: it always comes).
 	const agent = useLive(
-		useHeld(AgentKind.contract, nearest?.from === null ? { workspace: session, thing: nearest.id } : undefined, {
+		useHeld(AgentKind.contract, nearest?.from === null ? { workspace: session, thing: nearest.thing } : undefined, {
 			follow: ["settings", "conversations"],
 		}),
 	);
@@ -70,40 +102,103 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 				: (choice, ctx) => configure.setModel({ conversation, model: choice }, ctx),
 		[configure, conversation],
 	);
-	const choice = useModelChoice(saved, setter);
 	const models = useSessionModels(session);
-	const facts = useMemo(() => modelFacts(models, choice.chosen ?? null), [models, choice.chosen]);
+	const choice = useModelChoice(saved, setter, models);
+	// The choice loads with the agent thing: until then, as the models loading.
+	const shownModels = saved === undefined ? undefined : models;
+	const noModel = useModelNotice(shownModels, choice.chosen);
+	// Announced only when it starts while the person watches: one there as the models and the choice arrive is no news.
+	const [answering, setAnswering] = useState(false);
+	if (!answering && models !== undefined && choice.chosen !== undefined && noModel === undefined) setAnswering(true);
+	const state = useMemo(
+		() => (noModel === undefined ? undefined : { text: noModel, live: answering }),
+		[noModel, answering],
+	);
+	const picker = useRef<ModelPickerHandle>(null);
+	const field = useRef<ComposerHandle>(null);
+	useImperativeHandle(
+		props.ref,
+		(): SessionComposerHandle => ({
+			quote: (quote) => field.current?.quote(quote),
+			pickModel: () => picker.current?.open(),
+		}),
+		[],
+	);
 	const footer = useMemo(
 		() => (
-			<ModelPickers disabled={setter === undefined || saved === undefined} facts={facts} onChoose={choice.choose} />
+			<FooterPicker
+				models={shownModels}
+				onChange={setter === undefined ? undefined : choice.choose}
+				picker={picker}
+				session={session}
+				value={choice.chosen ?? null}
+			/>
 		),
-		[setter, saved, facts, choice.choose],
+		[shownModels, setter, choice.chosen, choice.choose, session],
 	);
 	const send = useCallback(
-		(text: string, ctx: Context) => feed.submit({ text, requestId: crypto.randomUUID() }, ctx),
+		(parts: readonly SendPart[], ctx: Context) =>
+			feed.submit({ parts: [...parts], requestId: crypto.randomUUID() }, ctx),
 		[feed],
 	);
+	const mentions = withTicks(useLive(useHeld(Mentions, { session, conversation })), "send");
+	const check = useMemo<ComposerProps["check"]>(
+		() => mentions && ((asked, ctx) => mentions.check({ mentions: [...asked] }, ctx)),
+		[mentions],
+	);
+	const where = useMemo<MentionWhere>(() => ({ workspace: session, session, conversation }), [session, conversation]);
 	const stopper = withTicks(feed, "stop");
 	const stop = useMemo(() => stopper && ((ctx: Context) => stopper.abort(ctx)), [stopper]);
 	return (
 		<Composer
 			draft={`${session}/${conversation}`}
-			workspace={session}
+			where={where}
 			send={send}
+			check={check}
 			stop={busy ? stop : undefined}
 			footer={footer}
 			notice={choice.notice}
-			ref={props.ref}
+			state={state}
+			ref={field}
+		/>
+	);
+}
+
+/**
+ * `ModelPicker` in the composer's footer, a toolbar's ghost triggers: inside `Composer.Root`, so a pick or a close puts
+ * the focus back in its text at the caret; not on a touch screen, where that would raise the keyboard.
+ */
+function FooterPicker(props: {
+	/** Where its empty list adds a model provider: the session. */
+	readonly session: SessionId;
+	readonly models: readonly ProviderRows[] | undefined;
+	readonly value: ModelChoice | null;
+	readonly onChange: ((choice: ModelChoice) => void) | undefined;
+	/** Receives the picker's handle while it can change the choice (the composer's `pickModel`). */
+	readonly picker: RefObject<ModelPickerHandle | null>;
+}) {
+	const actions = ElanorComposer.useActions();
+	const touch = useTouch();
+	const returnFocus = useCallback(() => actions.focus({ at: "caret" }), [actions]);
+	return (
+		<ModelPicker
+			addProvidersAt={props.session}
+			models={props.models}
+			onChange={props.onChange}
+			ref={props.picker}
+			returnFocus={touch ? undefined : returnFocus}
+			value={props.value}
+			variant="ghost"
 		/>
 	);
 }
 
 /** A conversation's model choice: its own, else the session's (the main one) or its reported model (a subagent's). */
 function savedChoice(
-	conversation: string,
-	settings: readonly { readonly conversation: string; readonly model?: ModelChoice | null }[] | undefined,
+	conversation: ConversationKey,
+	settings: readonly { readonly conversation: ConversationKey; readonly model?: ModelChoice | null }[] | undefined,
 	sessionModel: ModelChoice | null | undefined,
-	conversations: readonly { readonly conversation: string; readonly model: ModelChoice | null }[] | undefined,
+	conversations: readonly { readonly conversation: ConversationKey; readonly model: ModelChoice | null }[] | undefined,
 ): ModelChoice | null | undefined {
 	if (settings === undefined) return undefined;
 	const own = settings.find((row) => row.conversation === conversation)?.model;

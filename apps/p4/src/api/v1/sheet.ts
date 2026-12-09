@@ -87,7 +87,7 @@ export class SheetCoordinator {
 		window.navigation.addEventListener("currententrychange", (event) =>
 			this.#history.operation(() => this.#landed(event)),
 		);
-		this.#history.onNavigate(() => this.#leave());
+		this.#history.onNavigate((here) => this.#leave(here));
 		// A page loaded on a stack's entry has no sheet open: passed as a landing is, from the entry the document was
 		// loaded from (a forward jump from another document goes on; a reload, from the entry itself, goes back).
 		const marker = markerOf(window.history.state);
@@ -198,10 +198,15 @@ export class SheetCoordinator {
 	/**
 	 * A navigation leaves the sheets: one still opening ends; with a stack open, the navigation replaces the stack's
 	 * entry, and the stack closes when that write lands (an entry without the marker); refused, it stays with its entry.
+	 * One going where the page is (`here`: the stack's entry has the address of the entry under it) makes no entry: an
+	 * open stack closes, back to the entry under it.
 	 */
-	#leave(): NavigationStep {
+	#leave(here: boolean): NavigationStep {
 		if (this.#opening !== undefined) this.#endOpening(this.#opening);
-		return this.#stack.length === 0 ? "push" : "replace";
+		if (this.#stack.length === 0) return here ? "renew" : "push";
+		if (!here) return "replace";
+		this.#close(0);
+		return "stay";
 	}
 
 	/**

@@ -6,9 +6,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE, type SignInId } from "@earendil-works/p4/v1";
 import { SignIns } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage } from "@earendil-works/p4/v1/testing";
 
 const TOKEN = `localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)})`;
 
@@ -17,7 +17,7 @@ async function signedIn(fn: (page: OpenedPage) => Promise<void>): Promise<void> 
 	const page = await openPage(
 		{
 			plugins: [],
-			as: { kind: "person", id: "anna", name: "anna" },
+			as: { kind: "person", person: ids.person("anna"), name: "anna" },
 			viewport: DESKTOP,
 		},
 		context,
@@ -32,23 +32,24 @@ async function signedIn(fn: (page: OpenedPage) => Promise<void>): Promise<void> 
 }
 
 /** Anna's sign-ins left on the server, by id. */
-function left(page: OpenedPage): Promise<readonly string[]> {
+function left(page: OpenedPage): Promise<readonly SignInId[]> {
 	return page.server.host.root(
 		async (ctx) =>
-			(await (await ctx.get(SignIns, {})).rows.ofPersonByLastUse.page({ person: "anna" }, 10, ctx)).items.map(
-				({ id }) => id,
-			),
+			(
+				await (await ctx.get(SignIns, {})).rows.ofPersonByLastUse.page({ person: ids.person("anna") }, 10, ctx)
+			).items.map(({ signIn }) => signIn),
 		context,
 	);
 }
 
 /** Another sign-in of Anna's, as another tab of the origin signing in again makes. */
-function anotherTab(page: OpenedPage): Promise<{ readonly id: string; readonly token: string }> {
+function anotherTab(page: OpenedPage): Promise<{ readonly signIn: SignInId; readonly token: string }> {
 	return page.server.host.root(
 		async (ctx) =>
 			(await ctx.get(SignIns, {})).issue(
 				{
-					person: { id: "anna", name: "anna" },
+					person: ids.person("anna"),
+					name: "anna",
 					provider: "test",
 					subject: "anna",
 					label: "tab 2",
@@ -107,8 +108,8 @@ describe("signing the page out", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(
 				`document.querySelector("[data-account-menu]") !== null && ${TOKEN} === ${JSON.stringify(other.token)}`,
 			);
-			assert.notEqual(mine, other.id);
-			assert.deepEqual(await left(page), [other.id]);
+			assert.notEqual(mine, other.signIn);
+			assert.deepEqual(await left(page), [other.signIn]);
 		});
 	});
 

@@ -5,8 +5,17 @@
 // an optional dependency is a registry its dependent owns). `SessionHarness`: the open harness, for the transcript and
 // the reporter. `/v1/worker` re-exports it.
 
-import { type Context, defineRegistry, type NativeWatchable, type TableItem } from "@earendil-works/p4/v1";
-import type { HeldThing } from "@earendil-works/p4/v1/worker";
+import type {
+	AgentKind,
+	Context,
+	EpochMs,
+	NativeWatchable,
+	Reference,
+	TableItem,
+	Watchable,
+	Workspace,
+} from "@earendil-works/p4/v1";
+import type { HeldThing, SessionObjects } from "@earendil-works/p4/v1/worker";
 import type {
 	CompactionSettings,
 	HarnessSettings as DurableSettings,
@@ -14,7 +23,9 @@ import type {
 	Harness,
 	SubmissionId,
 } from "@earendil-works/pi-durable";
-import type { ConversationKey, InputAuthor, Location, ModelChoice } from "./contract.ts";
+import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
+import type { ConversationKey, ExpandedMention, InputAuthor, Location, ModelChoice } from "./contract.ts";
+import { harnessPlugin } from "./plugin.ts";
 
 /**
  * Extensions installed in every conversation of the session, before work resumes: one contribution per facet, an array.
@@ -24,10 +35,21 @@ import type { ConversationKey, InputAuthor, Location, ModelChoice } from "./cont
  * a tool made without `defineTool` is outside its type check, and one behind code mode without an output schema
  * resolves in a script as its text (Durable's rule for any schema-less tool).
  */
-export const HarnessPlugins = defineRegistry<readonly Extension[], ReadonlyMap<string, TableItem<Extension>>>(
-	"harness.plugins",
+export const HarnessPlugins = harnessPlugin.registry<readonly Extension[], ReadonlyMap<string, TableItem<Extension>>>(
+	"plugins",
 	{ version: 1 },
 );
+
+/**
+ * The text tagged section `key` showed last (`shown`, Durable's sections in effect: each as `<key>\n…\n</key>`), its
+ * tags taken off; `undefined` when it shows none. What a section renders while what it reads is not there yet (a cold
+ * worker's first request): kept, never dropped and added again later, which would make Durable send the whole prompt
+ * again.
+ */
+export function shownText(shown: Readonly<Record<string, string>>, key: string): string | undefined {
+	const text = shown[key];
+	return text?.slice(`<${key}>\n`.length, -`\n</${key}>`.length);
+}
 
 /** Durable's run settings a plugin may give (its extension selection stays the harness's: every installed one). */
 export type RunSettings = Omit<DurableSettings, "extensions">;
@@ -37,23 +59,30 @@ export type RunSettings = Omit<DurableSettings, "extensions">;
  * by plugin name that sets it; another that sets it too is reported and that field of it left out. An object field
  * (`stream`, `retry`, `compaction`) is one field, not merged across plugins. No contribution: Durable's defaults.
  */
-export const HarnessSettings = defineRegistry<RunSettings, RunSettings>("harness.settings", { version: 1 });
+export const HarnessSettings = harnessPlugin.registry<RunSettings, RunSettings>("settings", { version: 1 });
 
-/** One value of the holding: the workspace its things are held in, and the held things by kind name. */
+/**
+ * One value of the holding: the held things by slot, and the session's objects it holds as the worker (its
+ * `Workspace` and its agent thing), both live when it is published (the harness gives parts nothing without them).
+ */
 export type Holding = {
-	readonly workspace: string;
+	readonly here: Reference<typeof Workspace>;
+	readonly agent: Reference<typeof AgentKind.contract>;
 	/**
-	 * By kind name, each kind's things nearest last (by depth, then id); a kind whose list didn't change keeps its
-	 * array.
+	 * By slot (a kind's name for its part, `interfaceSlot` for an interface-wide part), each slot's things nearest last
+	 * (by depth, then id); a slot whose list didn't change keeps its array.
 	 */
 	readonly things: ReadonlyMap<string, readonly HeldThing[]>;
 };
 
 /**
- * What the session's agent holds: `undefined` while the holding is not ready yet; `null` when no plugin contributes one
- * (no holding on this worker: the agent holds nothing, no part is called and nothing a part gave stays).
+ * What the session's agent holds: `undefined` until the holding first published (it publishes only once its objects
+ * are live); `null` when no plugin contributes one (no holding on this worker, or a moment of a reload). A published
+ * value stays while its objects go down: the harness follows their states, gives the parts only a live pair, and keeps
+ * the holding it applied last while no new one is published and that one's pair stays live (a hand-over); the old
+ * holding releasing its objects (after the hand-over, or at once when its plugin goes) withdraws everything.
  */
-export const HeldThings = defineRegistry<Holding | undefined, Holding | undefined | null>("harness.held", {
+export const HeldThings = harnessPlugin.registry<Holding | undefined, Holding | undefined | null>("held", {
 	version: 1,
 });
 
@@ -89,13 +118,13 @@ export type SessionSettings = {
  * The session's settings: `undefined` while the sessions plugin has none yet; `null` when nothing contributes them (no
  * session on this worker: no model is chosen, no conversation works anywhere).
  */
-export const SessionSettings = defineRegistry<SessionSettings | undefined, SessionSettings | undefined | null>(
-	"harness.session-settings",
+export const SessionSettings = harnessPlugin.registry<SessionSettings | undefined, SessionSettings | undefined | null>(
+	"session-settings",
 	{ version: 1 },
 );
 
-/** The earliest sleep's deadline (`undefined`: no sleep armed), published anew at each change of `at`. */
-export type Deadline = { readonly at: number | undefined };
+/** The earliest sleep's deadline (`undefined`: no sleep armed), published anew at each change of `wakeAt`. */
+export type Deadline = { readonly wakeAt: EpochMs | undefined };
 
 /** The session's open harness, for the transcript and the reporter. */
 export type OpenHarness = {
@@ -108,19 +137,49 @@ export type OpenHarness = {
 	readonly closing: boolean;
 	/** The earliest sleep's deadline (Durable's `wake().at`), live: the reporter sends each change. */
 	readonly deadline: NativeWatchable<Deadline>;
-	/** Where conversation `conversation` works now: its own location, else its owner's, else the session's. */
+	/**
+	 * The session's objects the parts and kind tools get (`SessionObjects`), for work done as the agents outside a part
+	 * (a mention's check and expansion): `undefined` while no holding is applied (before the first, once withdrawn).
+	 */
+	readonly objects: SessionObjects | undefined;
+	/**
+	 * Where conversation `conversation` works now: while a run is under way, where that run started (a move applies from
+	 * its next run); else its own location, else its owner's, else the session's.
+	 */
 	location(conversation: ConversationKey, context: Context): Promise<Location | undefined>;
 	/**
-	 * The one way to start work: waits until what the agent holds is applied, its parts are ready and their effects ran
-	 * (each at most the harness's ready bound), then submits `text` by `author` to `conversation` (the main one when
-	 * `undefined`), placed as an input entry with the sender block first (`inputDraft`).
+	 * Where each conversation works now, live, by its key (a JSON record, as every watchable's value): a running one
+	 * where its run started (pinned at the run's first call for its environment, until the run ends), else the root and
+	 * each conversation with a location of its own where the settings want them; a conversation working nowhere is left
+	 * out. What follows the places the agents work in (the prompt plugin's AGENTS.md loads) opens and closes by it.
+	 */
+	readonly locations: Watchable<Readonly<Record<ConversationKey, Location>>>;
+	/** The execution environment at `location`, as the agents' tools get it there (`undefined`: none there). */
+	env(location: Location, context: Context): Promise<ExecutionEnv | undefined>;
+	/**
+	 * Waits until what the agent holds is applied, its parts are ready and their effects ran, and the settings are
+	 * applied: at most the harness's ready bound (past it, or on a failure, it goes on, reported), at once once the
+	 * session's work ended; rejects only when `context` is cancelled. What `submit` waits before it places an input.
+	 */
+	ready(context: Context): Promise<void>;
+	/**
+	 * The one way to start work: waits as `ready` does, then has `mentions` expanded (given the send's one deadline:
+	 * the ready bound from the call, what readiness left of it), fits their images to the conversation's model, and
+	 * submits `text` by `author` to `conversation` (the main one when `undefined`), placed as an input entry with the
+	 * sender block first and the expansions last (`inputDraft`). One readiness per send; the end of the session's work
+	 * is checked again at the write.
 	 */
 	submit(
 		conversation: ConversationKey | undefined,
-		input: { readonly text: string; readonly requestId: string; readonly author: InputAuthor },
+		input: {
+			readonly text: string;
+			readonly requestId: string;
+			readonly author: InputAuthor;
+			readonly mentions?: (deadline: EpochMs, context: Context) => Promise<readonly ExpandedMention[]>;
+		},
 		context: Context,
 	): Promise<SubmissionId>;
 };
 
 /** The open harness (see `OpenHarness`); `undefined` until it is open. */
-export const SessionHarness = defineRegistry<OpenHarness, OpenHarness | undefined>("harness.session", { version: 1 });
+export const SessionHarness = harnessPlugin.registry<OpenHarness, OpenHarness | undefined>("session", { version: 1 });

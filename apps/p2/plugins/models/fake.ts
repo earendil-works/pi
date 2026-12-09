@@ -22,8 +22,8 @@ const SCRIPTED: Record<string, () => ReturnType<typeof fauxToolCall>> = {
 	artifact: () =>
 		fauxToolCall("codemode", {
 			code: [
-				'const { id } = await tools.artifact_write({ id: "demo", kind: "html", title: "Demo artifact", content: "<!doctype html><title>Demo</title><h1>Artifact demo</h1>" });',
-				"await tools.artifact_show({ id });",
+				'const { id } = await tools.artifact__write({ id: "demo", kind: "html", title: "Demo artifact", content: "<!doctype html><title>Demo</title><h1>Artifact demo</h1>" });',
+				"await tools.artifact__show({ id });",
 				"return id;",
 			].join("\n"),
 		}),
@@ -208,8 +208,8 @@ export function createFakeModels(options: CreateModelsOptions = {}) {
 							() =>
 								fauxToolCall("codemode", {
 									code: [
-										'await tools.artifact_write({ id: "steps", kind: "md", title: "Steps", content: "# Between the calls\\n\\nShown where it was made." });',
-										'await tools.artifact_show({ id: "steps" });',
+										'await tools.artifact__write({ id: "steps", kind: "md", title: "Steps", content: "# Between the calls\\n\\nShown where it was made." });',
+										'await tools.artifact__show({ id: "steps" });',
 									].join("\n"),
 								}),
 							() => fauxToolCall("read", { path: "fixture.txt" }),

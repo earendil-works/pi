@@ -29,7 +29,7 @@ export class StoreOwnerTables {
 	readonly #claimant: Claimant;
 	readonly #tables: OwnerTable[] = [];
 
-	/** `owner` is a restricted name (lowercase `[a-z0-9@/._~-]`): it becomes the first part of SQL names. */
+	/** `owner` is a restricted name (lowercase `[a-z0-9@/._-]`): it becomes the first part of SQL names. */
 	constructor(store: ChordStore, owner: string, claimant: Claimant) {
 		checkName(owner, "An owner name");
 		this.store = store;

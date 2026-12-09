@@ -703,10 +703,8 @@ export class ChordObject implements Target {
 					? state.shown
 					: undefined;
 		if (failure === undefined) return { kind: "loading", last: shown, instance: exposed };
-		const { kind, error } = failure.cause;
-		// A denial keeps no value (slice 14 §2.2): what the caller may read is withdrawn with its access.
-		if (kind === "denied") return { kind: "denied", error };
-		return { kind: "failed", error, last: shown, instance: exposed };
+		// A denial too: its references keep their last values (sync reads keep the last state), their calls reject.
+		return { kind: "failed", error: failure.cause.error, last: shown, instance: exposed };
 	}
 
 	/**
@@ -1153,8 +1151,8 @@ export class ChordObject implements Target {
 	/**
 	 * Seals the object's attempt `attempt` at once, with no drain, and admits afresh: its running calls are rejected
 	 * `forbidden/revoked` for a denial (`denial`, its `forbidden` error) and `unavailable` otherwise, nothing of it is
-	 * published from here on (its holders stop following it in this flush: they keep their last values while it loads,
-	 * none for a denial, which the object shows at once), and it is torn down in the background. A new attempt admits,
+	 * published from here on (its holders stop following it in this flush, keeping their last values, with one failure
+	 * for a denial, which the object shows at once), and it is torn down in the background. A new attempt admits,
 	 * one microtask later, and a call that crossed the seal waits for it at the gate. A lingering object without
 	 * holders ends instead.
 	 */
@@ -1191,8 +1189,8 @@ export class ChordObject implements Target {
 
 	/**
 	 * A failed object follows its last attempt's admission (the factory of `attempt` broke, or it failed live): a
-	 * denial is shown at once, `failed { denied }` in place of its failure, with no value kept and its holders out of
-	 * presence, and the failed factory is not run for it; another allowed value retries the object, as a wake signal
+	 * denial is shown at once, `failed { denied }` in place of its failure, its holders keeping their last values and out
+	 * of presence, and the failed factory is not run for it; another allowed value retries the object, as a wake signal
 	 * does; a source that failed changes nothing.
 	 */
 	#followFailed(attempt: Attempt, verdict: Verdict): void {
@@ -1229,7 +1227,7 @@ export class ChordObject implements Target {
 
 	/**
 	 * Nothing of `attempt` is published from here on: the references that follow it leave it now, taking what the
-	 * object shows (their last values while it loads, none for a denial), and every holder is told.
+	 * object shows (their last values, with one failure for a denial), and every holder is told.
 	 */
 	#cut(attempt: Attempt): void {
 		const exposed = this.#exposed === attempt;

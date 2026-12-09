@@ -1,14 +1,18 @@
 // One open view of the World (target §14, "Views"; as the World page proved it): its rows are the cached records
-// themselves, held by reference in one sorted array (8 bytes a slot): a workspace's line, or a link (a thing at one of
-// its links). Its order is computed from the record (a link's: from its thing's), its summary (read in its kind's
-// summary in use) and its viewer's marks, never stored; what a page shows is made only for the rows a window holds
-// (`project`).
+// themselves, held by reference in one sorted array (8 bytes a slot): a workspace's line, or a thing's place (the thing
+// at the workspace it lives in). Its order is computed from the record (a place's: from its thing's), its summary (read
+// in its kind's summary in use) and its viewer's marks, never stored; what a page shows is made only for the rows a
+// window holds (`project`).
 //
 // Built on open: its candidates (a plan over the cache's indexes when `where` gives one, else every candidate under its
 // scope), admitted for its viewer by the World's rules (a line: the owner, or counted there, or, in a children list, on
-// its viewer's paths to presence, inert; a link: an owner viewer whose route there keeps a tick), kept by `where`,
+// its viewer's paths to presence, inert; a thing: an owner viewer whose route there keeps a tick), kept by `where`,
 // sorted once. After a commit the World touches the candidates a change can concern, or marks the view stale (built
 // again at the end of that commit's `apply`).
+//
+// A time window in `where` (`within`) is measured against the view's moment, read from the World's clock once per
+// build or settle. Time only turns a window false, so each row it keeps through one gets a time to be evaluated again
+// (the World's timer queue, `expiries.ts`): the end of the earliest window it passes.
 //
 // Its observers are told each change as it is made (`ViewOp`, Chord's ops of an ordered source over the owner's values:
 // a source with `project` reads each call against the array as it is then): a row taken out, put in, or replaced in its
@@ -27,24 +31,37 @@
 // marks from the viewer's own map (`ViewerState.marks`), the place names compared in parts. A text sort by name or
 // place compares the folded names the records keep (`sort`), so "apple" comes before "Zebra".
 
-import type { OrderedValueOp } from "@earendil-works/p4/v1";
-import type { Caches, LinkLine, ThingLine, WorkspaceLine } from "./caches.ts";
+import {
+	type EpochMs,
+	type KindName,
+	NO_TIME,
+	type OrderedValueOp,
+	type PartyKey,
+	type PersonId,
+	type SelectionRowKey,
+	type ThingId,
+	type ThingOrWorkspaceId,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import type { Caches, PlaceLine, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Attention, RowSummary } from "./contract.ts";
 import { foldName } from "./fold.ts";
 import type { ChildRow } from "./lists.ts";
+import { NOT_ASKED } from "./locate.ts";
 import type { Mark, MarkValue } from "./marks.ts";
 import type { PathsHold } from "./presence-paths.ts";
 import type { Condition, SelectionRow, Sort, ViewSpec, Where } from "./selection-spec.ts";
 import type { Summary } from "./summaries.ts";
 import type { SummaryDeclaration } from "./summary.ts";
+import { NO_PARENT } from "./tables.ts";
 
-/** A row a view holds: a workspace's line, or a link (its thing at that workspace). */
-export type Ref = WorkspaceLine | LinkLine;
+/** A row a view holds: a workspace's line, or a thing's place (the thing at the workspace it lives in). */
+export type Ref = WorkspaceLine | PlaceLine;
 
-/** A candidate row: a workspace's line, or a thing at one of its links. */
+/** A candidate row: a workspace's line, or a thing (at its place). */
 export type Candidate =
-	| { readonly table: "line"; readonly id: string }
-	| { readonly table: "link"; readonly thing: string; readonly at: string };
+	| { readonly table: "line"; readonly workspace: WorkspaceId }
+	| { readonly table: "thing"; readonly thing: ThingId };
 
 /**
  * A viewer as the views keep it while one of its views is open: its key (its party key: `person/<id>`, `group/<id>`,
@@ -52,13 +69,16 @@ export type Candidate =
  * marks the open views read (by mark, by row: what a comparison reads instead of the cache), and the place names of the
  * containers its views ordered rows by, as it may read them (`WorldReads.pathNames`).
  */
+/** A viewer's key: its party's key (`person/<id>`, `group/<id>`, `agent/<session>`), or `server`. */
+export type ViewerKey = PartyKey | "server";
+
 export type ViewerState = {
-	readonly key: string;
+	readonly key: ViewerKey;
 	readonly viewer: ViewSpec["viewer"];
 	owner: boolean;
-	parties: readonly string[];
-	readonly marks: Map<string, Map<string, MarkValue>>;
-	readonly paths: Map<string, string>;
+	parties: readonly PartyKey[];
+	readonly marks: Map<string, Map<ThingOrWorkspaceId, MarkValue>>;
+	readonly paths: Map<WorkspaceId, string>;
 };
 
 /** What a view reads of the World besides its caches. */
@@ -66,22 +86,28 @@ export type WorldReads = {
 	readonly c: Caches;
 	/** Whether `state` sees line `line` (the owner, or counted there). */
 	seesLine(state: ViewerState, line: WorkspaceLine): boolean;
-	/** Whether owner `state` sees thing `row` at its link in `workspace` (a route there keeps a tick). */
-	ownerSeesLink(state: ViewerState, row: ThingLine, workspace: string): boolean;
+	/** Whether owner `state` sees thing `row` living in `workspace` (a route there keeps a tick). */
+	ownerSeesThing(state: ViewerState, row: ThingLine, workspace: WorkspaceId): boolean;
 	/**
 	 * The place key of `workspace` for viewer `state`: from below the root down to it, each workspace's folded name
 	 * (`sort`) where the viewer is present, else its id (no hidden name leaves the server in a row's order), joined by
 	 * `PATH_SEPARATOR`; memoized per viewer for containers.
 	 */
-	pathNames(state: ViewerState, workspace: string): string;
+	pathNames(state: ViewerState, workspace: WorkspaceId): string;
 	/** `state`'s memoized place key of `workspace` (a container's), else `undefined`. */
-	knownNames(state: ViewerState, workspace: string): string | undefined;
+	knownNames(state: ViewerState, workspace: WorkspaceId): string | undefined;
 	/** Kind `kind`'s summary in use (a thing kind's or a workspace kind's). */
-	summaryIn(kind: string): SummaryDeclaration | undefined;
+	summaryIn(kind: KindName): SummaryDeclaration | undefined;
 	/** `row`'s summary in the shape of its kind's summary in use (`summaries.ts`), or none. */
 	summaryOf(row: WorkspaceLine | ThingLine): Summary | null;
 	/** Whether workspace kind `kind` is a leaf (it holds no workspaces: a session). */
-	isLeaf(kind: string): boolean;
+	isLeaf(kind: KindName): boolean;
+	/** Now, by the World's clock (`expiries.ts`): what a view's time windows are measured against. */
+	now(): EpochMs;
+	/** Sets when `view`'s row `candidate` is due to be evaluated again as its time window ends (`undefined`: never). */
+	expire(view: View, candidate: Candidate, at: EpochMs | undefined): void;
+	/** Drops every time `view` set (`expire`): it builds again or closes. */
+	dropExpiries(view: View): void;
 	/** Reports an observer that threw (the others are still told). */
 	report(error: unknown): void;
 };
@@ -97,8 +123,8 @@ export type ViewObserver = (op: ViewOp, rows: readonly Ref[]) => void;
  * children list's level) and thing kinds, and the marks it reads by name.
  */
 export type Resolved = {
-	readonly lineKinds: ReadonlySet<string> | "every";
-	readonly thingKinds: ReadonlySet<string>;
+	readonly lineKinds: ReadonlySet<KindName> | "every";
+	readonly thingKinds: ReadonlySet<KindName>;
 	readonly marks: ReadonlyMap<string, Mark>;
 	/** The summary fields it sorts by whose values are texts (every selected kind's schema says so). */
 	readonly texts: ReadonlySet<string>;
@@ -109,12 +135,12 @@ export type Resolved = {
  * holds by, since their order was computed from these.
  */
 export type Befores = {
-	readonly lines: ReadonlyMap<string, WorkspaceLine | undefined>;
-	/** By thing, then workspace. */
-	readonly links: ReadonlyMap<string, ReadonlyMap<string, LinkLine | undefined>>;
-	readonly things: ReadonlyMap<string, ThingLine | undefined>;
+	readonly lines: ReadonlyMap<WorkspaceId, WorkspaceLine | undefined>;
+	/** By thing: its place before (`undefined`: it had none). */
+	readonly places: ReadonlyMap<ThingId, PlaceLine | undefined>;
+	readonly things: ReadonlyMap<ThingId, ThingLine | undefined>;
 	/** By person, then mark, then row. */
-	readonly marks: ReadonlyMap<string, ReadonlyMap<string, ReadonlyMap<string, MarkValue | undefined>>>;
+	readonly marks: ReadonlyMap<PersonId, ReadonlyMap<string, ReadonlyMap<ThingOrWorkspaceId, MarkValue | undefined>>>;
 };
 
 /** What a spec that no longer resolves selects: nothing. */
@@ -123,17 +149,12 @@ const NOTHING: Resolved = { lineKinds: new Set(), thingKinds: new Set(), marks: 
 /** What joins the names of a place's path: below every character a name holds. */
 export const PATH_SEPARATOR = "\u0001";
 
-/** A link's id as a page shows it (`<thing>@<workspace>`). */
-export function linkKey(thing: string, workspace: string): string {
-	return `${thing}@${workspace}`;
-}
-
 /**
- * Whether `ref` is a link: a view holds two cached tables' records, told apart by the column only links have (the
- * tables' stored row shapes: a version of either that changed it would change this).
+ * Whether `ref` is a thing's place: a view holds two cached tables' records, told apart by the column only places
+ * have (the tables' stored row shapes: a version of either that changed it would change this).
  */
-export function isLink(ref: Ref): ref is LinkLine {
-	return "of" in ref;
+export function isThing(ref: Ref): ref is PlaceLine {
+	return "thing" in ref;
 }
 
 /** What a view did: the counted tests read it (plain numbers, no telemetry: one is added per comparison). */
@@ -164,9 +185,8 @@ type Decorated = {
 	readonly n2: number;
 	readonly s2: string;
 	readonly t: string;
-	/** The key: a line's id or a link's thing, then its workspace (`""` for a line). */
-	readonly id: string;
-	readonly second: string;
+	/** The key: a line's id or a thing's (the ids share one space). */
+	readonly id: ThingOrWorkspaceId;
 };
 
 /**
@@ -180,6 +200,9 @@ type NumberKey =
 
 /** A text sort key. */
 type TextSort = Extract<Sort, { readonly by: "name" | "kind" | "where" }>;
+
+/** A time window condition. */
+type Window = Extract<Condition, { readonly op: "within" }>;
 
 /** One view, for one spec. */
 export class View {
@@ -206,21 +229,25 @@ export class View {
 	readonly #w: WorldReads;
 	#numbers: readonly NumberKey[] = [];
 	#text: TextSort | undefined;
-	readonly since: number;
+	/** The time windows its `where` holds: a row it keeps through one is evaluated again as the window ends. */
+	#windows: readonly Window[] = [];
+	/**
+	 * The moment its time windows are measured against: read once per build or settle (`WorldReads.now`), only while it
+	 * has windows.
+	 */
+	#now = NO_TIME;
 	/** Its rows, in its order: the cached records themselves. */
 	rows: Ref[] = [];
 	/** Told each change as it is made (see the file's head). */
 	readonly observers = new Set<ViewObserver>();
-	/** The touched lines by id, the touched links by thing and workspace. */
-	readonly #lines = new Map<string, Touch>();
-	readonly #links = new Map<string, Map<string, Touch>>();
-	#touched = 0;
+	/** The touched lines and things, by id. */
+	readonly #touches = new Map<ThingOrWorkspaceId, Touch>();
 	/** While a settle looks rows up where they were: the commit's rows, and its viewer's marks before. */
 	#old: Befores | undefined;
 	#oldMarks: ReadonlyMap<string, ReadonlyMap<string, MarkValue | undefined>> | undefined;
 	/** The keys its comparisons read records by, reused (a cached table's `get` reads its key and keeps nothing). */
-	readonly #thingKey = { thing: "" };
-	readonly #lineKey = { workspace: "" };
+	readonly #thingKey: { thing: ThingId } = { thing: NOT_ASKED.thing };
+	readonly #lineKey: { workspace: WorkspaceId } = { workspace: NO_PARENT };
 
 	constructor(
 		id: string,
@@ -236,7 +263,6 @@ export class View {
 		this.state = state;
 		this.paths = paths;
 		this.#w = world;
-		this.since = spec.since ?? 0;
 		this.#derive();
 	}
 
@@ -253,9 +279,10 @@ export class View {
 			return [];
 		});
 		this.#text = spec.sort.find(isText);
+		this.#windows = conditionsOf(spec.where).filter(isWindow);
 		const reads = new Set<string>(["name", "kind"]);
 		for (const condition of conditionsOf(spec.where)) {
-			if (condition.op === "since" || condition.op === "before") reads.add(condition.field);
+			if (condition.op === "within" || condition.op === "before") reads.add(condition.field);
 			if (condition.op === "attention") reads.add("attention");
 		}
 		for (const sort of spec.sort) {
@@ -267,17 +294,17 @@ export class View {
 	}
 
 	/**
-	 * Takes spec `spec` (its registration changed: the same viewer, scope and `since`) resolved as `resolved`
-	 * (`undefined`: it no longer resolves, and holds nothing); built again by the World.
+	 * Takes spec `spec` (its registration changed: the same viewer and workspace) resolved as `resolved` (`undefined`: it
+	 * no longer resolves, and holds nothing); built again by the World.
 	 */
 	respec(spec: ViewSpec, resolved: Resolved | undefined): void {
 		this.spec = spec;
 		this.redeclare(resolved);
 	}
 
-	/** Whether it selects rows of workspace kind (`line`) or thing kind (`link`) `kind`. */
-	selects(table: Candidate["table"], kind: string): boolean {
-		if (table === "link") return this.resolved.thingKinds.has(kind);
+	/** Whether it selects rows of workspace kind (`line`) or thing kind (`thing`) `kind`. */
+	selects(table: Candidate["table"], kind: KindName): boolean {
+		if (table === "thing") return this.resolved.thingKinds.has(kind);
 		const { lineKinds } = this.resolved;
 		return lineKinds === "every" || lineKinds.has(kind);
 	}
@@ -298,9 +325,12 @@ export class View {
 	/**
 	 * Builds its rows from scratch (on open, and when stale): its candidates evaluated, sorted once; its observers told
 	 * the rows whole (also the same records: what they show may have changed; a window reads them whole, O(its rows)).
+	 * The times its rows set before are dropped, and each row kept through a window sets its own anew.
 	 */
 	build(): void {
-		this.#clearTouches();
+		this.#touches.clear();
+		this.#w.dropExpiries(this);
+		this.#readNow();
 		const decorated: Decorated[] = [];
 		if (!this.#unresolved) {
 			for (const candidate of this.candidates()) {
@@ -331,48 +361,55 @@ export class View {
 		if (scope === undefined) return;
 		const planned = this.#plan(scope);
 		if (planned !== undefined) {
-			for (const id of planned) yield { table: "line", id };
+			for (const workspace of planned) yield { table: "line", workspace };
 			return;
 		}
 		yield* this.#candidatesUnder(scope, scope);
 	}
 
+	/** Reads now as its time windows' moment, when it has any. */
+	#readNow(): void {
+		if (this.#windows.length > 0) this.#now = this.#w.now();
+	}
+
 	/**
-	 * The plan of a `here` view of lines whose `where` is an `or` of plannable conditions: `since` on `touchedAt` walks
-	 * the scope's lines newest first down to `since` (ordered index `recent`), `attention` reads index `attentive`, the
-	 * viewer's marks its own map; the ids, each once. `undefined`: no plan.
+	 * The plan of a `here` view of lines whose `where` is an `or` of plannable conditions: `within` on `touchedAt` walks
+	 * the scope's lines newest first down to the window's start (ordered index `recent`), `attention` reads index
+	 * `attentive`, the viewer's marks its own map; the ids, each once. `undefined`: no plan.
 	 */
-	#plan(scope: WorkspaceLine): Set<string> | undefined {
+	#plan(scope: WorkspaceLine): Set<WorkspaceId> | undefined {
 		const where = this.spec.where;
 		if (this.spec.depth !== "here" || this.resolved.thingKinds.size > 0 || where === undefined) return undefined;
 		// An `and` plans through any one of its conditions (the row is evaluated against all of them anyway).
 		if (where.op === "and") {
-			for (const condition of where.of) {
-				const ids = new Set<string>();
+			for (const condition of where.conditions) {
+				const ids = new Set<WorkspaceId>();
 				if (this.#planOf(condition, scope, ids)) return ids;
 			}
 			return undefined;
 		}
-		const ids = new Set<string>();
-		for (const condition of where.op === "or" ? where.of : [where]) {
+		const ids = new Set<WorkspaceId>();
+		for (const condition of where.op === "or" ? where.conditions : [where]) {
 			if (!this.#planOf(condition, scope, ids)) return undefined;
 		}
 		return ids;
 	}
 
-	#planOf(condition: Condition, scope: WorkspaceLine, ids: Set<string>): boolean {
+	#planOf(condition: Condition, scope: WorkspaceLine, ids: Set<WorkspaceId>): boolean {
 		const { c } = this.#w;
 		const under = scope.workspace;
 		const markedHere = (mark: string) => {
 			for (const row of this.state.marks.get(mark)?.keys() ?? []) {
-				if (c.workspaces.get({ workspace: row })?.parent === under) ids.add(row);
+				// A thing's mark finds no line: only a workspace's row is a candidate here.
+				const workspace = row as WorkspaceId;
+				if (c.workspaces.get({ workspace })?.parent === under) ids.add(workspace);
 			}
 		};
 		switch (condition.op) {
-			case "since": {
+			case "within": {
 				if (condition.field !== "touchedAt") return false;
 				for (const row of c.workspaces.ordered("recent").rows(under)) {
-					if (row.touchedAt <= this.since) break;
+					if (!inWindow(row.touchedAt, condition, this.#now)) break;
 					ids.add(row.workspace);
 				}
 				return true;
@@ -414,14 +451,14 @@ export class View {
 					);
 		for (const rows of groups) {
 			for (const row of rows.values())
-				if (row.workspace !== scope.workspace) yield { table: "line", id: row.workspace };
+				if (row.workspace !== scope.workspace) yield { table: "line", workspace: row.workspace };
 		}
 		if (this.resolved.thingKinds.size === 0) return;
 		const places = here ? [scope] : c.workspaces.index("under").get(line.pathText).values();
 		for (const place of places) {
 			if (this.spec.depth === "below" && this.#w.isLeaf(place.kind)) continue;
-			for (const link of c.links.index("here").get(place.workspace).values()) {
-				if (this.resolved.thingKinds.has(link.of)) yield { table: "link", thing: link.thing, at: place.workspace };
+			for (const { thing, kind } of c.places.index("here").get(place.workspace).values()) {
+				if (this.resolved.thingKinds.has(kind)) yield { table: "thing", thing };
 			}
 		}
 	}
@@ -431,7 +468,7 @@ export class View {
 	 * deep view, every candidate under it.
 	 */
 	*candidatesAt(line: WorkspaceLine): Generator<Candidate> {
-		yield { table: "line", id: line.workspace };
+		yield { table: "line", workspace: line.workspace };
 		if (this.spec.depth === "here") return;
 		const scope = this.#w.c.workspaces.get({ workspace: this.spec.under });
 		if (scope !== undefined) yield* this.#candidatesUnder(line, scope);
@@ -442,23 +479,10 @@ export class View {
 	 * only takes the old one's slot; a touch to evaluate wins over a swap.
 	 */
 	touch(candidate: Candidate, swap: boolean): void {
-		const touch: Touch = { candidate, swap };
-		if (candidate.table === "line") {
-			const known = this.#lines.get(candidate.id);
-			if (known === undefined) this.#touched++;
-			else if (swap || !known.swap) return;
-			this.#lines.set(candidate.id, touch);
-			return;
-		}
-		let at = this.#links.get(candidate.thing);
-		if (at === undefined) {
-			at = new Map();
-			this.#links.set(candidate.thing, at);
-		}
-		const known = at.get(candidate.at);
-		if (known === undefined) this.#touched++;
-		else if (swap || !known.swap) return;
-		at.set(candidate.at, touch);
+		const id = candidateKey(candidate);
+		const known = this.#touches.get(id);
+		if (known !== undefined && (swap || !known.swap)) return;
+		this.#touches.set(id, { candidate, swap });
 	}
 
 	/**
@@ -466,8 +490,9 @@ export class View {
 	 * `befores`: the commit's rows and marks before it.
 	 */
 	settle(befores: Befores): void {
-		const k = this.#touched;
+		const k = this.#touches.size;
 		if (k === 0) return;
+		this.#readNow();
 		// The view's size after the settle at most: an empty view filled by many rows is one sorted batch too.
 		const n = this.rows.length + k;
 		if (k * Math.log2(n + 1) > n) this.#pass();
@@ -529,14 +554,13 @@ export class View {
 	 */
 	#pass(): void {
 		this.counts.passes++;
-		const lines = this.#lines;
-		const links = this.#links;
+		const touches = this.#touches;
 		const kept: Ref[] = [];
-		// A touched row held: what it shows may have changed though its record is the same (a link whose thing changed,
-		// a mark behind it).
+		// A touched row held: what it shows may have changed though its record is the same (a place whose thing
+		// changed, a mark behind it).
 		let touchedHeld = false;
 		for (const ref of this.rows) {
-			const touch = isLink(ref) ? links.get(ref.thing)?.get(ref.workspace) : lines.get(ref.workspace);
+			const touch = touches.get(isThing(ref) ? ref.thing : ref.workspace);
 			if (touch === undefined) kept.push(ref);
 			else {
 				if (!touch.swap) touchedHeld = true;
@@ -564,33 +588,27 @@ export class View {
 
 	/** The touches, taken (each once), cleared. */
 	#takeTouches(): Touch[] {
-		const touches = [...this.#lines.values()];
-		for (const at of this.#links.values()) touches.push(...at.values());
-		this.#clearTouches();
+		const touches = [...this.#touches.values()];
+		this.#touches.clear();
 		return touches;
 	}
 
-	#clearTouches(): void {
-		this.#lines.clear();
-		this.#links.clear();
-		this.#touched = 0;
-	}
-
-	/** The record a candidate was before the commit: its line or link before (`befores`), else now. */
+	/** The record a candidate was before the commit: its line or place before (`befores`), else now. */
 	#oldRef(candidate: Candidate, befores: Befores): Ref | undefined {
 		if (candidate.table === "line") {
-			return befores.lines.has(candidate.id) ? befores.lines.get(candidate.id) : this.#refOf(candidate);
+			return befores.lines.has(candidate.workspace)
+				? befores.lines.get(candidate.workspace)
+				: this.#refOf(candidate);
 		}
-		const before = befores.links.get(candidate.thing);
-		return before?.has(candidate.at) === true ? before.get(candidate.at) : this.#refOf(candidate);
+		return befores.places.has(candidate.thing) ? befores.places.get(candidate.thing) : this.#refOf(candidate);
 	}
 
 	/** The record of `candidate` now. */
 	#refOf(candidate: Candidate): Ref | undefined {
 		const { c } = this.#w;
 		return candidate.table === "line"
-			? c.workspaces.get({ workspace: candidate.id })
-			: c.links.get({ workspace: candidate.at, thing: candidate.thing });
+			? c.workspaces.get({ workspace: candidate.workspace })
+			: c.places.get({ thing: candidate.thing });
 	}
 
 	/** The place of `ref` among `rows` by its order (before, inside a lookup): -1 when it is not there. */
@@ -618,11 +636,11 @@ export class View {
 	 */
 	#compare(ref: Ref, d: Decorated): number {
 		this.counts.compared++;
-		const link = isLink(ref);
-		const id = link ? ref.thing : ref.workspace;
+		const thing = isThing(ref);
+		const id = thing ? ref.thing : ref.workspace;
 		const row = this.#rowOf(ref);
-		if (row === undefined) return compareKey(id, link ? ref.workspace : "", d);
-		const at = link ? ref.workspace : ref.parent;
+		if (row === undefined) return compareIds(id, d.id);
+		const at = thing ? ref.workspace : ref.parent;
 		if (this.spec.group !== undefined) {
 			const order = this.spec.group === "kind" ? compareText(row.kind, d.g) : this.#comparePlace(at, "", d.g);
 			if (order !== 0) return order;
@@ -639,11 +657,11 @@ export class View {
 			const order = this.#compareText(this.#text, ref, at, row, d.t);
 			if (order !== 0) return order;
 		}
-		return compareKey(id, link ? ref.workspace : "", d);
+		return compareIds(id, d.id);
 	}
 
 	/** Text sort `sort` of row `ref` (at `at`, its fields `row`) against `other`, building no text. */
-	#compareText(sort: TextSort, ref: Ref, at: string, row: WorkspaceLine | ThingLine, other: string): number {
+	#compareText(sort: TextSort, ref: Ref, at: WorkspaceId, row: WorkspaceLine | ThingLine, other: string): number {
 		switch (sort.by) {
 			case "name":
 				return compareText(row.sort, other);
@@ -651,8 +669,8 @@ export class View {
 				return compareText(row.kind, other);
 			case "where":
 				// The names down to the row, the row's own last (a line's from its own record).
-				if (isLink(ref)) return this.#comparePlace(at, row.sort, other);
-				return ref.parent === "" ? compareText("", other) : this.#comparePlace(ref.parent, ref.sort, other);
+				if (isThing(ref)) return this.#comparePlace(at, row.sort, other);
+				return ref.parent === NO_PARENT ? compareText("", other) : this.#comparePlace(ref.parent, ref.sort, other);
 		}
 	}
 
@@ -661,20 +679,20 @@ export class View {
 	 * `other`: a container's is kept, a leaf's is its parent's and its own part (its line before, inside a lookup),
 	 * compared in parts.
 	 */
-	#comparePlace(workspace: string, tail: string, other: string): number {
+	#comparePlace(workspace: WorkspaceId, tail: string, other: string): number {
 		const known = this.#containerKey(workspace);
 		if (known !== undefined) return compareJoined(known, tail, "", other);
 		const line = this.#lineOf(workspace);
-		if (line === undefined || line.parent === "") return compareJoined("", tail, "", other);
+		if (line === undefined || line.parent === NO_PARENT) return compareJoined("", tail, "", other);
 		return compareJoined(this.#w.pathNames(this.state, line.parent), this.#partOf(line), tail, other);
 	}
 
 	/** The place key of workspace `workspace` (see `#comparePlace`), built: a decorated row's. */
-	#placeNames(workspace: string): string {
+	#placeNames(workspace: WorkspaceId): string {
 		const known = this.#containerKey(workspace);
 		if (known !== undefined) return known;
 		const line = this.#lineOf(workspace);
-		return line === undefined || line.parent === ""
+		return line === undefined || line.parent === NO_PARENT
 			? ""
 			: join(this.#w.pathNames(this.state, line.parent), this.#partOf(line));
 	}
@@ -684,7 +702,7 @@ export class View {
 	 * reads it, then read: no comparison builds one), else `undefined`: a leaf (its key built from its parent's, in
 	 * parts), or a workspace this commit changed, read as it was inside a lookup.
 	 */
-	#containerKey(workspace: string): string | undefined {
+	#containerKey(workspace: WorkspaceId): string | undefined {
 		const known = this.#w.knownNames(this.state, workspace);
 		if (known !== undefined || this.#old?.lines.has(workspace) === true) return known;
 		const holds = this.#w.c.workspaces.index("children").get(workspace).size > 0;
@@ -697,7 +715,7 @@ export class View {
 	}
 
 	/** Workspace `workspace`'s line: before the commit inside a lookup, else now. */
-	#lineOf(workspace: string): WorkspaceLine | undefined {
+	#lineOf(workspace: WorkspaceId): WorkspaceLine | undefined {
 		if (this.#old?.lines.has(workspace)) return this.#old.lines.get(workspace);
 		this.#lineKey.workspace = workspace;
 		return this.#w.c.workspaces.get(this.#lineKey);
@@ -714,12 +732,11 @@ export class View {
 
 	/** `ref` with its order computed (see `#decorate`; a projection's, not counted). */
 	#orderOf(ref: Ref): Decorated {
-		const link = isLink(ref);
-		const id = link ? ref.thing : ref.workspace;
-		const second = link ? ref.workspace : "";
+		const thing = isThing(ref);
+		const id = thing ? ref.thing : ref.workspace;
 		const row = this.#rowOf(ref);
-		if (row === undefined) return { ref, g: "", n1: 0, s1: "", n2: 0, s2: "", t: "", id, second };
-		const at = link ? ref.workspace : ref.parent;
+		if (row === undefined) return { ref, g: "", n1: 0, s1: "", n2: 0, s2: "", t: "", id };
+		const at = thing ? ref.workspace : ref.parent;
 		const n1 = this.#numbers[0];
 		const n2 = this.#numbers[1];
 		return {
@@ -731,7 +748,6 @@ export class View {
 			s2: n2 === undefined ? "" : this.#textKey(n2, row),
 			t: this.#text === undefined ? "" : this.#textOf(this.#text, ref, at, row),
 			id,
-			second,
 		};
 	}
 
@@ -746,37 +762,64 @@ export class View {
 	}
 
 	/** A key's number (a descending one negated; missing: last either way; a present text 0, its text deciding). */
-	#value(key: NumberKey, id: string, row: WorkspaceLine | ThingLine): number {
+	#value(key: NumberKey, id: ThingOrWorkspaceId, row: WorkspaceLine | ThingLine): number {
 		const n = this.#number(key, id, row);
 		// `0 - n`, not `-n`: a descending 0 stays 0 (a row's order field is JSON, which has no -0).
 		return n === MISSING ? MISSING : key.desc ? 0 - n : n;
 	}
 
-	/** The record whose fields `ref` shows: the line itself, a link's thing (before, inside a lookup). */
+	/** The record whose fields `ref` shows: the line itself, a place's thing (before, inside a lookup). */
 	#rowOf(ref: Ref): WorkspaceLine | ThingLine | undefined {
-		if (!isLink(ref)) return ref;
+		if (!isThing(ref)) return ref;
 		if (this.#old?.things.has(ref.thing)) return this.#old.things.get(ref.thing);
 		this.#thingKey.thing = ref.thing;
 		return this.#w.c.things.get(this.#thingKey);
 	}
 
-	/** Its row for `candidate` now: the record, or `undefined` (gone, out of scope, not seen, filtered out). */
+	/**
+	 * Its row for `candidate` now: the record, or `undefined` (gone, out of scope, not seen, filtered out). With time
+	 * windows, the row's time to be evaluated again is set too: the end of the earliest window it passes when kept,
+	 * none otherwise (time only takes rows out: a row not kept needs none).
+	 */
 	#evaluate(candidate: Candidate): Ref | undefined {
+		const ref = this.#keptRef(candidate);
+		if (this.#windows.length > 0) {
+			// A kept row has its record (a place's thing, read once more from the cache: a keyed read).
+			this.#w.expire(this, candidate, ref === undefined ? undefined : this.#windowEnd(this.#rowOf(ref)!));
+		}
+		return ref;
+	}
+
+	/** The end of the earliest of its time windows `row` passes now, or none. */
+	#windowEnd(row: WorkspaceLine | ThingLine): EpochMs | undefined {
+		let end: number | undefined;
+		for (const window of this.#windows) {
+			const value = this.#field(window.field, row);
+			if (value === undefined || !inWindow(value, window, this.#now)) continue;
+			if (end === undefined || value + window.ms < end) end = value + window.ms;
+		}
+		// A field's time plus a window's length: a time (a summary's number field holds one too). Cast, not `epochOf`: an
+		// end rounded down would fire before the row leaves its window.
+		return end as EpochMs | undefined;
+	}
+
+	/** The record `candidate` is a row of the view by now (in scope, seen, kept by `where`), or `undefined`. */
+	#keptRef(candidate: Candidate): Ref | undefined {
 		this.counts.evaluated++;
 		const { c } = this.#w;
 		if (candidate.table === "line") {
-			const line = c.workspaces.get({ workspace: candidate.id });
+			const line = c.workspaces.get({ workspace: candidate.workspace });
 			if (line === undefined || !this.selects("line", line.kind) || !this.#inScopeLine(line)) return undefined;
 			if (!this.#w.seesLine(this.state, line) && this.paths?.has(line.workspace) !== true) return undefined;
-			return this.#kept(candidate.id, line) ? line : undefined;
+			return this.#kept(candidate.workspace, line) ? line : undefined;
 		}
 		const row = c.things.get({ thing: candidate.thing });
 		if (row === undefined || !this.resolved.thingKinds.has(row.kind)) return undefined;
-		const link = c.links.get({ workspace: candidate.at, thing: candidate.thing });
-		const place = c.workspaces.get({ workspace: candidate.at });
-		if (link === undefined || place === undefined || !this.#inScopeLink(place)) return undefined;
-		if (!this.#w.ownerSeesLink(this.state, row, candidate.at)) return undefined;
-		return this.#kept(candidate.thing, row) ? link : undefined;
+		const placed = c.places.get({ thing: candidate.thing });
+		const place = placed === undefined ? undefined : c.workspaces.get({ workspace: placed.workspace });
+		if (placed === undefined || place === undefined || !this.#inScopePlace(place)) return undefined;
+		if (!this.#w.ownerSeesThing(this.state, row, placed.workspace)) return undefined;
+		return this.#kept(candidate.thing, row) ? placed : undefined;
 	}
 
 	#inScopeLine(line: WorkspaceLine): boolean {
@@ -786,32 +829,32 @@ export class View {
 		return scope !== undefined && line.pathText.startsWith(scope.pathText);
 	}
 
-	#inScopeLink(place: WorkspaceLine): boolean {
+	#inScopePlace(place: WorkspaceLine): boolean {
 		if (this.spec.depth === "here") return place.workspace === this.spec.under;
 		if (this.spec.depth === "below" && this.#w.isLeaf(place.kind)) return false;
 		const scope = this.#w.c.workspaces.get({ workspace: this.spec.under });
 		return scope !== undefined && place.pathText.startsWith(scope.pathText);
 	}
 
-	/** Whether `where` keeps the row `id` (a line's id, a link's thing), record `row`. */
-	#kept(id: string, row: WorkspaceLine | ThingLine): boolean {
+	/** Whether `where` keeps the row `id` (a line's id, a thing's), record `row`. */
+	#kept(id: ThingOrWorkspaceId, row: WorkspaceLine | ThingLine): boolean {
 		const where = this.spec.where;
 		if (where === undefined) return true;
 		switch (where.op) {
 			case "or":
-				return where.of.some((each) => this.#test(each, id, row));
+				return where.conditions.some((each) => this.#test(each, id, row));
 			case "and":
-				return where.of.every((each) => this.#test(each, id, row));
+				return where.conditions.every((each) => this.#test(each, id, row));
 			default:
 				return this.#test(where, id, row);
 		}
 	}
 
-	#test(condition: Condition, id: string, row: WorkspaceLine | ThingLine): boolean {
+	#test(condition: Condition, id: ThingOrWorkspaceId, row: WorkspaceLine | ThingLine): boolean {
 		switch (condition.op) {
-			case "since": {
+			case "within": {
 				const value = this.#field(condition.field, row);
-				return value !== undefined && value > this.since;
+				return value !== undefined && inWindow(value, condition, this.#now);
 			}
 			case "attention":
 				return condition.values.includes(row.attention as Attention);
@@ -840,7 +883,7 @@ export class View {
 	 * Its viewer's value of mark `name` on row `row` (a line's id, a thing's): its own map's, else the fallback; inside
 	 * a lookup, the value before the commit.
 	 */
-	#mark(name: string, row: string): MarkValue {
+	#mark(name: string, row: ThingOrWorkspaceId): MarkValue {
 		const fallback = this.resolved.marks.get(name)!.fallback;
 		const before = this.#oldMarks?.get(name);
 		if (before?.has(row) === true) return before.get(row) ?? fallback;
@@ -848,7 +891,7 @@ export class View {
 	}
 
 	/** Whether its viewer's (number) mark `name` on the row is before the row's `field` (at its fallback: no). */
-	#before(name: string, field: string, id: string, row: WorkspaceLine | ThingLine): boolean {
+	#before(name: string, field: string, id: ThingOrWorkspaceId, row: WorkspaceLine | ThingLine): boolean {
 		const stored = this.#mark(name, id);
 		const value = this.#field(field, row);
 		return typeof stored === "number" && value !== undefined && stored !== this.resolved.marks.get(name)!.fallback
@@ -857,7 +900,7 @@ export class View {
 	}
 
 	/** A number key's value for row `id` (record `row`), read in place (no text built). */
-	#number(key: NumberKey, id: string, row: WorkspaceLine | ThingLine): number {
+	#number(key: NumberKey, id: ThingOrWorkspaceId, row: WorkspaceLine | ThingLine): number {
 		switch (key.kind) {
 			case "mark": {
 				const value = this.#mark(key.name, id);
@@ -873,7 +916,7 @@ export class View {
 		}
 	}
 
-	#textOf(sort: TextSort, ref: Ref, at: string, row: WorkspaceLine | ThingLine): string {
+	#textOf(sort: TextSort, ref: Ref, at: WorkspaceId, row: WorkspaceLine | ThingLine): string {
 		switch (sort.by) {
 			case "name":
 				return row.sort;
@@ -881,8 +924,8 @@ export class View {
 				return row.kind;
 			case "where":
 				// The names down to the row, the row's own last (a line's from its own record).
-				if (isLink(ref)) return join(this.#placeNames(at), row.sort);
-				return ref.parent === "" ? "" : join(this.#placeNames(ref.parent), ref.sort);
+				if (isThing(ref)) return join(this.#placeNames(at), row.sort);
+				return ref.parent === NO_PARENT ? "" : join(this.#placeNames(ref.parent), ref.sort);
 		}
 	}
 
@@ -891,13 +934,13 @@ export class View {
 	 * read them), place, kind, name, facts, summary, marks it reads.
 	 */
 	project(ref: Ref): SelectionRow {
-		const link = isLink(ref);
+		const thing = isThing(ref);
 		const row = this.#rowOf(ref)!;
-		const id = link ? ref.thing : ref.workspace;
+		const id = thing ? ref.thing : ref.workspace;
 		const marks = this.#marksOn(id);
 		const { g, n1, s1, n2, s2, t } = this.#orderOf(ref);
 		return {
-			id: link ? linkKey(ref.thing, ref.workspace) : ref.workspace,
+			row: id,
 			g,
 			m1: n1 === MISSING,
 			n1: n1 === MISSING ? 0 : n1,
@@ -906,7 +949,7 @@ export class View {
 			n2: n2 === MISSING ? 0 : n2,
 			s2,
 			t,
-			parent: link ? ref.workspace : ref.parent,
+			parent: thing ? ref.workspace : ref.parent,
 			kind: row.kind,
 			name: row.name,
 			touchedAt: row.touchedAt,
@@ -922,10 +965,10 @@ export class View {
 	 * mark its viewer has on it, where its viewer sees it; else inert (it leads toward their presence), with no fact.
 	 */
 	projectChild(line: WorkspaceLine): ChildRow {
-		const { workspace: id, kind, name } = line;
-		if (!this.#w.seesLine(this.state, line)) return { id, kind, name, presence: INERT };
+		const { workspace, kind, name } = line;
+		if (!this.#w.seesLine(this.state, line)) return { workspace, kind, name, presence: INERT };
 		return {
-			id,
+			workspace,
 			kind,
 			name,
 			presence: {
@@ -934,7 +977,7 @@ export class View {
 				attention: line.attention as Attention,
 				// A summary in its shape is the stored JSON (or its kind's migration of it), checked at its write.
 				summary: this.summaryOf(line) as RowSummary,
-				marks: this.#marksOn(id),
+				marks: this.#marksOn(workspace),
 			},
 		};
 	}
@@ -943,7 +986,7 @@ export class View {
 	 * Every mark its viewer has stored on row `id`, by name: only the stored ones (a mark at its fallback is no mark the
 	 * viewer has, and travels nowhere; conditions and sorts read the fallback through `#mark`).
 	 */
-	#marksOn(id: string): Record<string, MarkValue> {
+	#marksOn(id: ThingOrWorkspaceId): Record<string, MarkValue> {
 		const marks: Record<string, MarkValue> = {};
 		for (const name of this.resolved.marks.keys()) {
 			const stored = this.state.marks.get(name)?.get(id);
@@ -1015,32 +1058,9 @@ function foldedField(summary: Summary, field: string): string {
 	return folded;
 }
 
-/** The key's order against `d`'s (see `compareIds`). */
-function compareKey(id: string, second: string, d: Decorated): number {
-	return compareIds(id, second, d.id, d.second);
-}
-
-/**
- * Key `a` (`second` its link's workspace, `""` for a line) against key `b` as their projected ids compare (`linkKey`'s
- * `<thing>@<workspace>`, a line's id alone: what a kept end compares), code unit by code unit, building neither.
- */
-function compareIds(a: string, aSecond: string, b: string, bSecond: string): number {
-	const aLength = aSecond === "" ? a.length : a.length + 1 + aSecond.length;
-	const bLength = bSecond === "" ? b.length : b.length + 1 + bSecond.length;
-	const shorter = Math.min(aLength, bLength);
-	for (let i = 0; i < shorter; i++) {
-		const order = idCodeAt(a, aSecond, i) - idCodeAt(b, bSecond, i);
-		if (order !== 0) return order;
-	}
-	return aLength - bLength;
-}
-
-const AT_CODE = "@".charCodeAt(0);
-
-/** The code unit at `i` of a key's projected id (`id`, then `@` and `second` when there is one). */
-function idCodeAt(id: string, second: string, i: number): number {
-	if (i < id.length) return id.charCodeAt(i);
-	return i === id.length ? AT_CODE : second.charCodeAt(i - id.length - 1);
+/** Key `a` against key `b` (ids, code unit by code unit: what a kept end compares). */
+function compareIds(a: ThingOrWorkspaceId, b: ThingOrWorkspaceId): number {
+	return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /** Ascending by group, the numbers, the text, then the key. */
@@ -1051,7 +1071,7 @@ function compareDecorated(a: Decorated, b: Decorated): number {
 	if (a.n2 !== b.n2) return a.n2 < b.n2 ? -1 : 1;
 	if (a.s2 !== b.s2) return a.s2 < b.s2 ? -1 : 1;
 	if (a.t !== b.t) return a.t < b.t ? -1 : 1;
-	return compareIds(a.id, a.second, b.id, b.second);
+	return compareIds(a.id, b.id);
 }
 
 /** Whether `before` and `after` hold the same records, in order. */
@@ -1059,18 +1079,32 @@ function sameRefs(before: readonly Ref[], after: readonly Ref[]): boolean {
 	return before.length === after.length && before.every((ref, at) => ref === after[at]);
 }
 
-/** Whether two records are one row of a view (a line by its id, a link by its thing and workspace). */
+/** Whether two records are one row of a view (a line by its id, a place by its thing). */
 function sameRow(a: Ref, b: Ref): boolean {
-	if (isLink(a)) return isLink(b) && a.thing === b.thing && a.workspace === b.workspace;
-	return !isLink(b) && a.workspace === b.workspace;
+	if (isThing(a)) return isThing(b) && a.thing === b.thing;
+	return !isThing(b) && a.workspace === b.workspace;
 }
 
 function isText(sort: Sort): sort is TextSort {
 	return sort.by === "name" || sort.by === "kind" || sort.by === "where";
 }
 
+function isWindow(condition: Condition): condition is Window {
+	return condition.op === "within";
+}
+
+/** Whether a field's `value` is inside `window` at `now`: after `now - ms`. */
+function inWindow(value: number, window: Window, now: EpochMs): boolean {
+	return value + window.ms > now;
+}
+
+/** A candidate's key (its touch's, among a view's times, `WorldReads.expire`): a line's id or a thing's, its row's. */
+export function candidateKey(candidate: Candidate): SelectionRowKey {
+	return candidate.table === "line" ? candidate.workspace : candidate.thing;
+}
+
 /** The conditions of `where`. */
 export function conditionsOf(where: Where | undefined): readonly Condition[] {
 	if (where === undefined) return [];
-	return where.op === "or" || where.op === "and" ? where.of : [where];
+	return where.op === "or" || where.op === "and" ? where.conditions : [where];
 }

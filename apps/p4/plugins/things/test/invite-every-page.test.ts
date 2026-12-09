@@ -1,0 +1,27 @@
+// Share and its invite sheet on every page (`share-rows.tsx`, `invite-dialog.tsx`; testing.md "Every look"): every
+// reader present sees every party, the owner's row marked; a Share holder makes a link with no note (the newcomer names
+// themself), at both widths, light and dark, as the owner, an Editor and a guest. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+
+import assert from "node:assert/strict";
+import { describe } from "node:test";
+import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
+import { onEveryPage } from "./page-world.ts";
+import { makeLink, openInvite, reads } from "./share-page.ts";
+
+describe("Share on every page", { skip: BROWSER_SKIP }, () => {
+	onEveryPage("share", async (w, role) => {
+		const leo = `person/${await w.person("Leo")}`;
+		await w.probe("share");
+		// Every reader present sees every row (anyone with a role sees the people list), the owners' marked.
+		await w.shows(`[data-things-share] [data-things-share-row="${leo}"]`);
+		const owner = `person/${(await w.store((store, ctx) => store.machineOwner({}, ctx))).person}`;
+		await reads(w, owner, "Owner · from Global");
+		if (role !== "owner" && role !== "admin") {
+			assert.ok(await w.gone("[data-things-invite-open]"));
+			return;
+		}
+		await openInvite(w);
+		// No note: the newcomer names themself.
+		await makeLink(w);
+	});
+});

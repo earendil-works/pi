@@ -11,12 +11,16 @@ import {
 	type Context,
 	contribute,
 	type FacetHost,
+	type KindName,
 	type P4Principal,
 	reportError,
 	type TableItem,
 } from "@earendil-works/p4/v1";
+import { INTERFACE_MISMATCH, INTERFACE_VERSION } from "./binding.ts";
 import { type InterfaceEntry, type RegisteredKind, ThingInterfaces, ThingKinds } from "./contract.server.ts";
+import { pluginOfName } from "./contract.ts";
 import { contradicts, historyOf, type ThingInterface } from "./interface.ts";
+import { thingsPlugin } from "./plugin.ts";
 
 /** Registers `face`'s owner on `host`: its history in `ThingInterfaces`, from an object of its own (`<name>.kind`). */
 export function thingInterface(host: FacetHost<P4Principal>, face: ThingInterface): void {
@@ -31,8 +35,8 @@ export type InterfaceReport = {
 	readonly message: string;
 	/** Its code (the one a holder of the interface gets refused with), the kind and the version it implements. */
 	readonly details: {
-		readonly code: "interface_mismatch" | "interface_version";
-		readonly kind: string;
+		readonly code: typeof INTERFACE_MISMATCH | typeof INTERFACE_VERSION;
+		readonly kind: KindName;
 		readonly version: number;
 	};
 };
@@ -43,8 +47,8 @@ export type InterfaceReport = {
  * implements only an older version than the owner's newest.
  */
 export function interfaceReports(
-	kinds: ReadonlyMap<string, TableItem<RegisteredKind>>,
-	owners: ReadonlyMap<string, TableItem<InterfaceEntry>>,
+	kinds: ReadonlyMap<KindName, TableItem<RegisteredKind>>,
+	owners: ReadonlyMap<KindName, TableItem<InterfaceEntry>>,
 ): InterfaceReport[] {
 	const reports: InterfaceReport[] = [];
 	for (const [name, { value: kind, plugin }] of kinds) {
@@ -60,17 +64,17 @@ export function interfaceReports(
 				kind,
 				owner: owner.value,
 				message,
-				details: { code: "interface_mismatch", kind: name, version: face.version },
+				details: { code: INTERFACE_MISMATCH, kind: name, version: face.version },
 			});
 		} else if (face.version < newest.version) {
 			const message =
 				`things: ${name} (${plugin}) implements ${face.name} v${face.version}; ` +
-				`v${newest.version} consumers can't use it: update the ${plugin} plugin`;
+				`v${newest.version} consumers can't use it: update the ${pluginOfName(name)} plugin`;
 			reports.push({
 				kind,
 				owner: owner.value,
 				message,
-				details: { code: "interface_version", kind: name, version: face.version },
+				details: { code: INTERFACE_VERSION, kind: name, version: face.version },
 			});
 		}
 	}
@@ -81,7 +85,7 @@ export function interfaceReports(
  * Tells, from a host-lifetime object of the things plugin, each of `interfaceReports` once per pair of registrations.
  */
 export function serveInterfaceReports(host: FacetHost<P4Principal>): void {
-	contribute(host, "things.interface-reports", (self) => {
+	contribute(host, thingsPlugin.id("interface-reports"), (self) => {
 		const kinds = self.registry(ThingKinds);
 		const owners = self.registry(ThingInterfaces);
 		// Keyed by both registrations: a re-registration of either is told again; a gone one's entries go with it.

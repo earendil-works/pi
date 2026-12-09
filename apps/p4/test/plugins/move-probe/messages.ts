@@ -1,6 +1,6 @@
 // The move probe's texts: what its stored choices are called in a move's report.
 
-import { defineMessages } from "@earendil-works/p4/v1";
+import { moveProbePlugin } from "./plugin.ts";
 
 /** The move probe's texts, by key. */
-export const messages = defineMessages("move-probe", { en: { probeChoice: "Probe choice" } });
+export const messages = moveProbePlugin.messages({ en: { probeChoice: "Probe choice" } });

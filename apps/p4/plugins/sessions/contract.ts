@@ -1,42 +1,54 @@
 // The sessions plugin's shared names (target §9, §20; `/v1` promises the kind and the data shapes): the agent thing
-// (`sessions.agent`: the session's agents, the rights over them, and the session's data, served from its own store),
-// the session workspace kind with its rows' summary and its readers' read mark (`ReadAt`), a conversation's run as the
-// worker reports it, where a session starts, and the objects between a session's worker and the server: `OwnAgent`
-// (what the worker follows and reports), `AgentThings` (what the session's agent party is given) and `SessionStart`
-// (what the start pass holds to start a worker), and `AgentConversation`, one agent conversation on the session's
-// worker (the transcript plugin draws it). Data only; every facet imports it.
+// (`pi.sessions.agent`: the session's agents, the rights over them, and the session's data, served from
+// its own store), the session workspace kind with its rows' summary and its readers' read mark (`ReadAt`), a
+// conversation's run as the worker reports it, where a session starts, and the objects between a session's worker and
+// the server: `OwnAgent` (what the worker follows and reports), `AgentThings` (what the session's agent party is given)
+// and `SessionStart` (what the start pass holds to start a worker), `AgentConversation`, one agent conversation on the
+// session's worker (the transcript plugin draws it), and `RecentFolders`, a person's recent folders on a machine (the
+// folder picker's Recent). Data only; every facet imports it.
 
 import {
+	admin,
 	arr,
 	bool,
 	bytes,
 	ConversationKey,
-	defineMark,
 	defineSummary,
-	defineThing,
-	defineWorkspace,
+	type EpochMs,
+	editor,
+	FolderPath,
+	type IdOf,
 	int,
+	KindName,
 	Location,
 	listOf,
 	lit,
-	MAKE_ANY,
+	type MachineId,
+	MentionPart,
 	ModelChoice,
 	map,
 	method,
+	NO_TIME,
 	nul,
 	obj,
 	oneOf,
 	opt,
-	remote,
+	PersonId,
+	participant,
 	Server,
 	Session,
+	SessionId,
 	type Static,
 	str,
+	ThingId,
 	union,
 	unknown,
-	VIEW_ID_PATTERN,
+	ViewId,
+	viewer,
 } from "@earendil-works/p4/v1";
+import type { EntryId } from "@earendil-works/pi-durable";
 import { messages } from "./messages.ts";
+import { sessionsPlugin } from "./plugin.ts";
 
 /** A model choice, or none (`null`: no model chosen). */
 export const ModelChoiceOrNull = union([ModelChoice, nul()]);
@@ -81,8 +93,8 @@ export const Step = union([
 	obj({ kind: lit("working") }),
 ]);
 
-/** A busy conversation's work: since when its run runs, its tool rounds so far (`pi.live.run.turns`), its step. */
-export const Work = obj({ since: int({ min: 0 }), rounds: int({ min: 0 }), step: Step });
+/** A busy conversation's work: when its run started, its tool rounds so far (`pi.live.run.turns`), its step. */
+export const Work = obj({ startedAt: int<EpochMs>({ min: 0 }), rounds: int({ min: 0 }), step: Step });
 
 /**
  * A conversation's run, from Durable's committed `pi.live` (spec §8.2), as the worker's reporter maps it: busy while a
@@ -109,7 +121,7 @@ export const ConversationInfo = obj({
 	model: ModelChoiceOrNull,
 	location: LocationOrNull,
 	run: RunState,
-	lastActivity: int({ min: 0 }),
+	lastActivityAt: int<EpochMs>({ min: 0 }),
 });
 
 /** One of the session's conversations (see `ConversationInfo`). */
@@ -129,13 +141,11 @@ export const ConversationSetting = obj({
 /** One conversation's own choices (see `ConversationSetting`). */
 export type ConversationSetting = Static<typeof ConversationSetting>;
 
-/** Where a new session starts: a checked location, a folder of its own on a machine, or nowhere. */
-export const StartLocation = union([
-	obj({ kind: lit("at"), location: Location }),
-	// The machine resolved at the make, never looked up again.
-	obj({ kind: lit("ownFolder"), machine: str({ max: 200 }) }),
-	obj({ kind: lit("nowhere") }),
-]);
+/**
+ * Where a new session starts: a checked location (an asked one, the Defaults' preset, or This device's home resolved
+ * at the make), or nowhere (no machine the maker may use).
+ */
+export const StartLocation = union([obj({ kind: lit("at"), location: Location }), obj({ kind: lit("nowhere") })]);
 
 /** Where a new session starts (see `StartLocation`). */
 export type StartLocation = Static<typeof StartLocation>;
@@ -147,12 +157,17 @@ export type StartLocation = Static<typeof StartLocation>;
  * message, a queued follow-up), Stop stops a run, both including Read; Configure chooses models, locations and
  * compaction, without Read (the agents hold it by default, which must not open every session's transcripts to them).
  */
-export const AgentKind = defineThing("sessions.agent", {
+export const AgentKindV1 = sessionsPlugin.thing("agent", {
 	version: 1,
-	makers: "plugin",
-	workspaces: "one",
 	/** The session's resolved start values, named in the session's `making`. */
-	input: obj({ model: ModelChoiceOrNull, location: StartLocation }),
+	input: obj({
+		model: ModelChoiceOrNull,
+		location: union([
+			obj({ kind: lit("at"), location: Location }),
+			obj({ kind: lit("ownFolder"), machine: str<MachineId>({ max: 200 }) }),
+			obj({ kind: lit("nowhere") }),
+		]),
+	}),
 	state: {
 		/** The main conversation and the subagents' conversations, newest first, whole: what the worker reported. */
 		conversations: listOf(ConversationInfo),
@@ -164,7 +179,9 @@ export const AgentKind = defineThing("sessions.agent", {
 		settings: listOf(ConversationSetting),
 	},
 	methods: {
-		/** Chooses a conversation's model, or the session's default for new top-level conversations (no `conversation`). */
+		/**
+		 * Chooses a conversation's model, or the session's default for new top-level conversations (no `conversation`).
+		 */
 		setModel: method(obj({ conversation: opt(ConversationKey), model: ModelChoiceOrNull })),
 		/** Moves a conversation (`null`: it follows its owner again), or the session's default (no `conversation`). */
 		moveLocation: method(obj({ conversation: opt(ConversationKey), location: LocationOrNull })),
@@ -172,27 +189,54 @@ export const AgentKind = defineThing("sessions.agent", {
 		setCompaction: method(obj({ conversation: ConversationKey, compaction: CompactionOrNull })),
 	},
 	ticks: {
-		read: { label: messages.message("tickRead"), for: "all" },
+		read: { label: messages.message("tickRead"), for: "all", atLeast: viewer },
 		// An editing tick gives the reading one (target §3): nobody writes to or configures agents whose transcripts they
 		// can't see.
-		send: { label: messages.message("tickSend"), for: "people", gives: ["read"] },
-		stop: { label: messages.message("tickStop"), for: "people", gives: ["read"] },
+		// People's until agents may reach other sessions (ERNDL-726).
+		send: { label: messages.message("tickSend"), for: "people", gives: ["read"], atLeast: participant },
+		stop: { label: messages.message("tickStop"), for: "people", gives: ["read"], atLeast: participant },
 		configure: {
 			label: messages.message("tickConfigure"),
 			for: "all",
 			gives: ["read", "setModel", "moveLocation", "setCompaction"],
+			atLeast: editor,
 		},
 	},
-	defaultTicks: { everyone: ["read", "send"], agents: ["configure"], guests: ["read"] },
 });
+
+/**
+ * Version 2: the input's start location is `at` or `nowhere` (a folder of its own per session went: a session starts
+ * in This device's home). The members are version 1's. Version 1 stored no input (it had no `made`), so nothing
+ * migrates; from version 2 on, A's `made` stores its input with each pending make, so a later change to the input
+ * must accept stored ones.
+ */
+export const AgentKindV2 = AgentKindV1.evolve((e) => e, {
+	input: obj({ model: ModelChoiceOrNull, location: StartLocation }),
+});
+
+/**
+ * Version 3: the input's stand-in name (`standIn`: the make's name when its maker chose none, which the session's
+ * first message replaces; absent or `""`: a name someone chose). Optional, so the inputs version 2's pending makes
+ * stored still pass. The members are version 1's.
+ */
+export const AgentKind = AgentKindV2.evolve((e) => e, {
+	input: obj({ model: ModelChoiceOrNull, location: StartLocation, standIn: opt(str({ max: 200 })) }),
+});
+
+/** A session's agent thing's id (see `AgentKind`). */
+export type AgentThingId = IdOf<typeof AgentKind>;
+
+/** A session's agent thing's id as a schema (see `AgentKind`). */
+export const AgentThingId = str<AgentThingId>();
 
 /**
  * What every list shows of a session (target §9, "The session's row facts"), to anyone who sees its row: nothing a tick
  * guards. `run`: the main conversation's run kind; `reason`: a failure's or a stop's reason (never its detail, which
  * may quote the transcript); `busy`: the conversations with work in the foreground; `answeredAt`: the time of the
- * newest answer (`pi.assistant` entry) over the session's top-level conversations, 0 before the first, which only
- * moves forward and moves with each new answer the worker reports: a person's read mark (`sessions.read-at`, the newest
- * answer's time they saw) below it makes the session unread.
+ * newest final answer (a `pi.assistant` entry with no tool call and words or thinking, the transcript's answer with
+ * its foot; a step of a run never moves it) over the session's top-level conversations, 0 before the first, which
+ * only moves forward and moves with each new final answer the worker reports: a person's read mark
+ * (`pi.sessions.read-at`, the newest answer's time they saw) below it makes the session unread.
  */
 export const SessionSummary = defineSummary({
 	version: 1,
@@ -200,7 +244,7 @@ export const SessionSummary = defineSummary({
 		run: oneOf("idle", "busy", "failed", "stopped"),
 		reason: opt(str({ max: 200 })),
 		busy: int({ min: 0 }),
-		answeredAt: int({ min: 0 }),
+		answeredAt: int<EpochMs>({ min: 0 }),
 	}),
 	fields: ["run", "busy", "answeredAt"],
 });
@@ -215,33 +259,34 @@ export type SessionSummary = Static<typeof SessionSummary.schema>;
  * `markOf` on the page); none stored (its fallback) is never unread. It only rises, so a stale device can't make an
  * answer unread again. Set only by what shows the session, as it shows it.
  */
-export const ReadAt = defineMark("sessions.read-at", int({ min: 0 }), 0, { rises: true });
+export const ReadAt = sessionsPlugin.mark("read-at", int<EpochMs>({ min: 0 }), NO_TIME, { rises: true });
 
 /** A view's id, or none (`null`: the workspace kind's first). */
-export const ViewOrNull = union([str({ pattern: VIEW_ID_PATTERN }), nul()]);
+export const ViewOrNull = union([ViewId, nul()]);
 
 /**
  * A session (target §9): a leaf workspace with its own agents, made by people and by agents with Make; its make input
- * what the form may set (a field left out comes from the nearest session defaults; `location: null`: a folder of its
- * own), its agents may make the content kinds in it, and its rows' summary is `SessionSummary`. Its data is its agent
- * thing's (`AgentKind`), its fixed thing.
+ * what the form may set (a field left out comes from the nearest session defaults; `location: null`: This device's
+ * home; `nameFromFirstMessage`: the make's name is a stand-in, which the session's first message replaces while the
+ * session still has it), its agents may make the content kinds in it, and its rows' summary is `SessionSummary`. Its
+ * data is its agent thing's (`AgentKind`), its fixed thing.
  */
-export const SessionWorkspace = defineWorkspace("sessions.session", {
+export const SessionWorkspace = sessionsPlugin.workspace("session", {
 	leaf: true,
 	agent: true,
-	makers: "anyone",
+	make: { atLeast: editor },
 	input: obj({
 		shared: opt(bool()),
 		model: opt(ModelChoiceOrNull),
 		location: opt(LocationOrNull),
 		opensWith: opt(ViewOrNull),
+		nameFromFirstMessage: opt(bool()),
 	}),
-	defaultTicks: { agents: [MAKE_ANY] },
 	summary: SessionSummary,
 });
 
 /**
- * What a new session starts with where nothing else is chosen: its model, its location (`null`: a folder of its own),
+ * What a new session starts with where nothing else is chosen: its model, its location (`null`: This device's home),
  * whether it is shared (people from above see it), the view it opens with (`null`: its kind's first).
  */
 export const SessionDefaults = obj({
@@ -254,30 +299,55 @@ export const SessionDefaults = obj({
 /** What a new session starts with (see `SessionDefaults`). */
 export type SessionDefaults = Static<typeof SessionDefaults>;
 
-/** The defaults a Pi's one "Defaults" thing starts with. */
-const FIRST_DEFAULTS: SessionDefaults = { model: null, location: null, shared: true, opensWith: null };
+/**
+ * The defaults a Pi's one "Session defaults" thing starts with, and what a session starts with where none is found:
+ * a new Override here starts from them where none is in effect.
+ */
+export const FIRST_DEFAULTS: SessionDefaults = { model: null, location: null, shared: true, opensWith: null };
+
+/** A change of session defaults (`setFields`): each field given replaces its own, each left out is kept. */
+export const DefaultsFields = {
+	model: opt(ModelChoiceOrNull),
+	location: opt(LocationOrNull),
+	shared: opt(bool()),
+	opensWith: opt(ViewOrNull),
+};
 
 /**
  * Session defaults (target §20, "Session defaults"): the nearest at or above a workspace gives what a new session made
- * there starts with. Read sees them, Use lets the agents read them, Edit includes Read and sets them. A Pi has its one
- * "Defaults" thing; people make more in their workspaces.
+ * there starts with. Read sees them (people and agents); Edit includes Read and changes the fields given (`setFields`,
+ * merged in the store's commit: the page's form and the agents' tool alike; no whole-value setter): a person's at
+ * Editor, the agents' only at Admin (a setup agent configures them, a session's own agents, Editor of their session,
+ * don't: they change what agents do). A Pi has its one "Session defaults" thing; more are made in workspaces below
+ * (Override here), by the same rungs.
  */
-export const SessionDefaultsKind = defineThing("sessions.defaults", {
+export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 	version: 1,
-	makers: "people",
-	stacking: "nearest",
+	make: { atLeast: { people: editor, agents: admin } },
+	override: true,
 	state: { defaults: SessionDefaults },
-	methods: { set: method(obj({ defaults: SessionDefaults })) },
-	ticks: {
-		read: { label: messages.message("tickRead"), for: "people", gives: ["defaults"] },
-		use: { label: messages.message("tickUse"), for: "agents", gives: ["defaults"] },
-		// An editing tick gives the reading one (target §3).
-		edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "set"] },
+	methods: {
+		// The fields given replace theirs in the store's commit, the others kept: two changes at once both hold.
+		setFields: method(obj(DefaultsFields), SessionDefaults),
 	},
-	defaultTicks: { everyone: ["read"], agents: ["use"] },
+	ticks: {
+		read: { label: messages.message("tickRead"), gives: ["defaults"], atLeast: viewer },
+		// An editing tick gives the reading one (target §3).
+		edit: {
+			label: messages.message("tickEdit"),
+			gives: ["read", "setFields"],
+			atLeast: { people: editor, agents: admin },
+		},
+	},
 	input: obj({ defaults: SessionDefaults }),
-	one: { name: "Defaults", input: { defaults: FIRST_DEFAULTS } },
+	seed: { name: "Session defaults", input: { defaults: FIRST_DEFAULTS } },
 });
+
+/** A session defaults thing's id (see `SessionDefaultsKind`). */
+export type SessionDefaultsId = IdOf<typeof SessionDefaultsKind>;
+
+/** A session defaults thing's id as a schema (see `SessionDefaultsKind`). */
+export const SessionDefaultsId = str<SessionDefaultsId>();
 
 /**
  * What a whole report carries: the main conversation's run, the conversations with work in the foreground (`busy`),
@@ -290,9 +360,9 @@ const WholeReport = obj({
 	run: RunState,
 	busy: int({ min: 0 }),
 	conversations: arr(ConversationInfo),
-	lastMessage: int({ min: 0 }),
-	answeredAt: int({ min: 0 }),
-	wakeAt: union([int({ min: 0 }), nul()]),
+	lastMessageAt: int<EpochMs>({ min: 0 }),
+	answeredAt: int<EpochMs>({ min: 0 }),
+	wakeAt: union([int<EpochMs>({ min: 0 }), nul()]),
 });
 
 /** What changed since the report before: each field only when it changed; `ended` the conversations that ended. */
@@ -303,9 +373,9 @@ const ChangesReport = obj({
 	busy: opt(int({ min: 0 })),
 	conversations: opt(arr(ConversationInfo)),
 	ended: opt(arr(ConversationKey)),
-	lastMessage: opt(int({ min: 0 })),
-	answeredAt: opt(int({ min: 0 })),
-	wakeAt: opt(union([int({ min: 0 }), nul()])),
+	lastMessageAt: opt(int<EpochMs>({ min: 0 })),
+	answeredAt: opt(int<EpochMs>({ min: 0 })),
+	wakeAt: opt(union([int<EpochMs>({ min: 0 }), nul()])),
 });
 
 /** A report of the session's worker: whole (the first of a worker, and after `sendWhole`), or the changes. */
@@ -343,18 +413,26 @@ export type FollowedSettings = Static<typeof FollowedSettings>;
  * agent thing's row is there) and each conversation's own choices (`choices`, whole), and its reports, fenced by the
  * worker's incarnation and `seq`. A report's count is the worker's own: `busy` the reported conversations with a run,
  * the main one included; a conversation's run changing names it in `conversations`, and the main one's is `run` too.
+ * `naming`: the session waits for its first message to name it (made with a stand-in name, not named yet); `name`
+ * names it so, renaming it while it still has its stand-in, and then it waits no more.
  */
-export const OwnAgent = remote("sessions.own-agent", {
-	version: 1,
-	params: { session: str() },
+export const OwnAgent = sessionsPlugin.remote("own-agent", {
+	// 2: `naming` and `name`; the worker and the server restart together (an older holder waits `contract_mismatch`).
+	version: 2,
+	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { settings: union([FollowedSettings, nul()]), choices: listOf(ConversationSetting) },
-	methods: { report: method(Report, ReportAnswer) },
+	state: { settings: union([FollowedSettings, nul()]), choices: listOf(ConversationSetting), naming: bool() },
+	methods: {
+		report: method(Report, ReportAnswer),
+		// The name the first message gives: at most 100 characters (`nameFrom`), within a name's bounds; `""`: none (the
+		// session keeps its stand-in).
+		name: method(obj({ name: str({ max: 200 }) })),
+	},
 });
 
 /** One thing the session's agent party is given: its id, kind, the interface its kind implements, how far above. */
-export const GivenThing = obj({ thing: str(), kind: str(), implements: str(), depth: int({ min: 0 }) });
+export const GivenThing = obj({ thing: ThingId, kind: KindName, implements: KindName, depth: int({ min: 0 }) });
 
 /** One thing the session's agent party is given (see `GivenThing`). */
 export type GivenThing = Static<typeof GivenThing>;
@@ -363,9 +441,9 @@ export type GivenThing = Static<typeof GivenThing>;
  * What session `session`'s agent party is given there, nearest last (by depth, then id), for its worker only: what the
  * worker's holding holds.
  */
-export const AgentThings = remote("sessions.agent-things", {
+export const AgentThings = sessionsPlugin.remote("agent-things", {
 	version: 1,
-	params: { session: str() },
+	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { things: arr(GivenThing) },
@@ -375,17 +453,29 @@ export const AgentThings = remote("sessions.agent-things", {
  * The session's worker's object the start pass holds to start it (the server only): answering it means the worker's
  * host is up.
  */
-export const SessionStart = remote("sessions.start", {
+export const SessionStart = sessionsPlugin.remote("start", {
 	version: 1,
-	params: { session: str() },
-	hostAddress: ({ session }) => Session({ id: session }),
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
 	state: {},
 });
 
+/**
+ * The person's recent folders on machine `machine` (the folder picker's Recent: folders of sessions they made or moved
+ * there), newest first, at most five; for a person only, theirs from the admission.
+ */
+export const RecentFolders = sessionsPlugin.remote("recent-folders", {
+	version: 1,
+	params: { machine: str<MachineId>({ min: 1, max: 200 }) },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { folders: arr(FolderPath) },
+});
+
 /** Where an image's bytes are: a part of a committed entry's model message, or of a queued input. */
 export const ImageRef = union([
-	obj({ kind: lit("entry"), entry: int({ min: 1 }), message: int({ min: 0 }), part: int({ min: 0 }) }),
+	obj({ kind: lit("entry"), entry: int<EntryId>({ min: 1 }), message: int({ min: 0 }), part: int({ min: 0 }) }),
 	obj({ kind: lit("queued"), item: int({ min: 1 }), part: int({ min: 0 }) }),
 ]);
 
@@ -411,12 +501,13 @@ export const EntriesPage = obj({ items: arr(unknown()), more: bool() });
 export type EntriesPage = Static<typeof EntriesPage>;
 
 /**
- * What `entries` takes: Durable's entry query (bounds inclusive, ids from the entries a view holds) and how many: 100
- * at most, one page as p2 measured it (about 1 MB with long tool outputs, images aside).
+ * What `entries` takes: Durable's entry query (`minEntry` and `maxEntry` its `minEntryId` and `maxEntryId`: bounds
+ * inclusive, ids from the entries a view holds) and how many: 100 at most, one page as p2 measured it (about 1 MB with
+ * long tool outputs, images aside).
  */
 export const EntriesQuery = obj({
-	minEntryId: opt(int({ min: 1 })),
-	maxEntryId: opt(int({ min: 1 })),
+	minEntry: opt(int<EntryId>({ min: 1 })),
+	maxEntry: opt(int<EntryId>({ min: 1 })),
 	order: opt(oneOf("ascending", "descending")),
 	limit: int({ min: 1, max: 100 }),
 });
@@ -424,8 +515,20 @@ export const EntriesQuery = obj({
 /** What `entries` takes (see `EntriesQuery`). */
 export type EntriesQuery = Static<typeof EntriesQuery>;
 
-/** A message to send: its text and an id the client chose (a retried send with the same id is taken once). */
-export const Send = obj({ text: str({ min: 1, max: 1_000_000 }), requestId: str({ min: 1, max: 200 }) });
+/** One part of a message to send: words, or a mention (sent in the said text as `@<label>`). */
+export const SendPart = union([str({ max: 1_000_000 }), MentionPart]);
+
+/** One part of a message to send (see `SendPart`). */
+export type SendPart = Static<typeof SendPart>;
+
+/**
+ * A message to send: its parts in order (words and mentions; the said text they make, at most `SAID_MAX` long and not
+ * blank) and an id the client chose (a retried send with the same id is taken once).
+ */
+export const Send = obj({ parts: arr(SendPart, { min: 1, max: 1_000 }), requestId: str({ min: 1, max: 200 }) });
+
+/** How long the said text of a message may be, in UTF-16 units (a mention counts as `@<label>`). */
+export const SAID_MAX = 1_000_000;
 
 /**
  * One agent conversation of a session (the main one or a subagent's), on the session's worker, as the people let in on
@@ -436,10 +539,12 @@ export const Send = obj({ text: str({ min: 1, max: 1_000_000 }), requestId: str(
  * Images travel as references (`ImageReference`), never as bytes: a window of screenshots would weigh megabytes. The
  * transcript plugin draws it; `/v1` re-exports it.
  */
-export const AgentConversation = remote("sessions.agent-conversation", {
-	version: 1,
-	params: { session: str(), conversation: ConversationKey },
-	hostAddress: ({ session }) => Session({ id: session }),
+export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
+	// 2: `submit` takes the message's parts (words and mentions), not its text; an older holder waits
+	// `contract_mismatch` (a page from before reloads).
+	version: 2,
+	params: { session: SessionId, conversation: ConversationKey },
+	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
 	state: { view: unknown() },
 	methods: {
@@ -453,4 +558,46 @@ export const AgentConversation = remote("sessions.agent-conversation", {
 		send: { gives: ["submit"] },
 		stop: { gives: ["abort"] },
 	},
+});
+
+/** A person who has a session open now: their id and name (as signed in). */
+export const PresentPerson = obj({ person: PersonId, name: str() });
+
+/** A person who has a session open now (see `PresentPerson`). */
+export type PresentPerson = Static<typeof PresentPerson>;
+
+/**
+ * How many people a presence names by name (`SessionPresence.first`): an indicator's three faces of others, and the
+ * reader, who may be one of the first.
+ */
+export const FIRST_HERE = 4;
+
+/**
+ * Who has session `session` open now (target §9, "Who is here"), on the server: every page showing the session holds
+ * it, and it says how many people hold it (`count`, each person once however many tabs) and the first `FIRST_HERE` of
+ * them by name (`first`; the page leaves the reader out): a join or a leave sends its holders a number, and a face only
+ * when the first ones change. Holding it is being here: nothing is stored, nothing is sent to say so, and a closed tab,
+ * a dropped link or a lost access (a revoked invite, a removal) takes the person out. Anyone let in on the session's
+ * agent thing (`SessionAccess`) holds it. Everyone by name is `SessionHere`'s.
+ */
+export const SessionPresence = sessionsPlugin.remote("presence", {
+	// 2: `count` and `first` instead of everyone (`here`); nothing stored, a page from before reloads.
+	version: 2,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { count: int({ min: 0 }), first: arr(PresentPerson, { max: FIRST_HERE }) },
+});
+
+/**
+ * Everyone who has session `session` open now, by name, a page at a time (`more`), live: held only while someone looks
+ * at the list (the Share sheet's Here now). Admitted as `SessionPresence`.
+ */
+export const SessionHere = sessionsPlugin.remote("here", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { list: listOf(PresentPerson) },
+	methods: { more: method() },
 });

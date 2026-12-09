@@ -1,10 +1,11 @@
 // The install's team settings: an object only owners hold (Chord admits them while they have the owner flag).
-import { bool, type FacetHost, method, obj, type P4Principal, remote, Server } from "@earendil-works/p4/v1";
+import { bool, type FacetHost, method, obj, type P4Principal, Server } from "@earendil-works/p4/v1";
 import { admitOwner } from "@earendil-works/p4/v1/server";
+import { teamPlugin } from "./plugin.ts";
 import { TeamStore } from "./store.ts";
 
 /** Whether new teams start quiet unless asked otherwise; owners read and set it. */
-export const TeamSettings = remote("team.settings", {
+export const TeamSettings = teamPlugin.remote("settings", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),

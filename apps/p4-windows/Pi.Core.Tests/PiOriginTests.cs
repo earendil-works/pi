@@ -1,6 +1,7 @@
 // The Pi's origin (PiOrigin.cs): an address is on it with the same scheme, host and port, a default port
 // written or not and the host in any case or in its ASCII or Unicode form, and on nothing before the app signed in; a
-// page writes it as `location.origin` does, without a default port or a user name, its host in ASCII.
+// page writes it as `location.origin` does, without a default port or a user name, its host in ASCII; an address's
+// route is its path, query and fragment as written.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -9,6 +10,17 @@ namespace Pi.Core.Tests;
 public sealed class PiOriginTests
 {
 	static readonly Uri Pi = new("http://127.0.0.1:8789");
+
+	[TestMethod]
+	public void AnAddressesRouteIsItsPathQueryAndFragmentAsWritten()
+	{
+		Assert.AreEqual("/w/%7Eme?q=%41#f%20x", PiOrigin.Route("http://127.0.0.1:8789/w/%7Eme?q=%41#f%20x"));
+		Assert.AreEqual("/%5Fp4/notes", PiOrigin.Route("http://127.0.0.1:8789/%5Fp4/notes"));
+		Assert.AreEqual("/", PiOrigin.Route("http://127.0.0.1:8789/"));
+		Assert.AreEqual("/?a=/b", PiOrigin.Route("http://127.0.0.1:8789?a=/b"), "no path, a slash in the query");
+		Assert.AreEqual("/w/%7Eme", PiOrigin.Path("http://127.0.0.1:8789/w/%7Eme?q=%41#f%20x"));
+		Assert.AreEqual("/a", PiOrigin.Path("http://127.0.0.1:8789/a#b?c"));
+	}
 
 	[TestMethod]
 	public void AnAddressIsOnThePisOriginWithItsSchemeHostAndPort()

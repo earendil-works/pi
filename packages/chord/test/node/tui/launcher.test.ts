@@ -32,9 +32,7 @@ describe("the Node it needs", () => {
 describe("the files the sandbox may fetch", () => {
 	it("are the terminal surface's, after dot segments and encodings resolve (Opus M2, Fable L1)", () => {
 		const server = new URL("http://127.0.0.1:8788");
-		expect(terminalFile("/_chord/tui/plugin/@test~lines.abc.js", server)).toBe(
-			"/_chord/tui/plugin/@test~lines.abc.js",
-		);
+		expect(terminalFile("/_chord/tui/plugin/lines.abc.js", server)).toBe("/_chord/tui/plugin/lines.abc.js");
 		expect(terminalFile("/_chord/tui/plugins.0123.js", server)).toBe("/_chord/tui/plugins.0123.js");
 		for (const path of [
 			"/_chord/tui/../../_chord/export/x",
@@ -73,7 +71,7 @@ describe.skipIf(TUI_NODE === undefined)("a terminal client", () => {
 			expect(launched.output).not.toContain("(opener");
 			// An edit of the terminal plugin applies in place: the sandbox fetches the new script through the launcher.
 			await writeFile(join(root, "lines", "tui.ts"), linesPlugin("plugin v2")["tui.ts"]!);
-			while (!app.plugins.state.value.dirty.includes("@test/lines"))
+			while (!app.plugins.state.value.dirty.includes("lines"))
 				await new Promise((resolve) => setTimeout(resolve, 10));
 			const result = await app.applyChanges(context);
 			expect(result.steps.map(({ name }) => name)).toEqual(["server", "tui"]);

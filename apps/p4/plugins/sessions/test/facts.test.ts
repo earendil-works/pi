@@ -7,19 +7,31 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import {
+	type Context,
+	BACKGROUND_CONTEXT as context,
+	type SessionId,
+	type ThingOrWorkspaceId,
+} from "@earendil-works/p4/v1";
 import { Things } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { OwnAgent, type Report, type RunState } from "../contract.ts";
 import { FactsPublisher, factsOf, healFacts, sameFacts } from "../facts.ts";
 import { asWorker, SESSIONS, type SessionsServer, sessionsServer } from "./sessions.ts";
 
-const ROW = { createdAt: 10, lastMessage: 0, run: { kind: "idle" } as RunState, busy: 0, answeredAt: 0 };
+const ROW = {
+	createdAt: ids.epochMs(10),
+	lastMessageAt: ids.epochMs(0),
+	run: { kind: "idle" } as RunState,
+	busy: 0,
+	answeredAt: ids.epochMs(0),
+};
 
 describe("the facts of a row", () => {
 	it("are last active at the newest message, else at the making", () => {
 		assert.equal(factsOf(ROW).touchedAt, 10);
-		assert.equal(factsOf({ ...ROW, lastMessage: 30 }).touchedAt, 30);
+		assert.equal(factsOf({ ...ROW, lastMessageAt: ids.epochMs(30) }).touchedAt, 30);
 	});
 
 	it("ask for attention: failed, else working, else none", () => {
@@ -31,7 +43,7 @@ describe("the facts of a row", () => {
 
 	it("summarize the run with its reason, never a failure's detail", () => {
 		const failed: RunState = { kind: "failed", reason: "model_error", detail: "the transcript's words" };
-		assert.deepEqual(factsOf({ ...ROW, run: failed, busy: 2, answeredAt: 7 }).summary, {
+		assert.deepEqual(factsOf({ ...ROW, run: failed, busy: 2, answeredAt: ids.epochMs(7) }).summary, {
 			run: "failed",
 			reason: "model_error",
 			busy: 2,
@@ -46,7 +58,7 @@ describe("the facts of a row", () => {
 
 	it("are compared field by field", () => {
 		assert.ok(sameFacts(factsOf(ROW), factsOf({ ...ROW })));
-		assert.ok(!sameFacts(factsOf(ROW), factsOf({ ...ROW, answeredAt: 1 })));
+		assert.ok(!sameFacts(factsOf(ROW), factsOf({ ...ROW, answeredAt: ids.epochMs(1) })));
 		assert.ok(!sameFacts(factsOf(ROW), factsOf({ ...ROW, run: { kind: "failed", reason: "x" } })));
 	});
 });
@@ -61,7 +73,7 @@ describe("the start pass", () => {
 	afterEach(() => s.close());
 
 	/** Session `session`'s worker `w1` reports a busy run, committed only (no publication: as when the server died). */
-	async function committedBusy(session: string): Promise<void> {
+	async function committedBusy(session: SessionId): Promise<void> {
 		s.current.set(session, "w1");
 		const report: Report = {
 			kind: "whole",
@@ -69,20 +81,20 @@ describe("the start pass", () => {
 			run: { kind: "busy" },
 			busy: 1,
 			conversations: [],
-			lastMessage: 50,
-			answeredAt: 0,
+			lastMessageAt: ids.epochMs(50),
+			answeredAt: ids.epochMs(0),
 			wakeAt: null,
 		};
 		assert.deepEqual(await s.store.report({ session, incarnation: "w1", report }, context), { kind: "applied" });
 	}
 
 	/** Publishes as the facts object does (one at a time per session, the row read at its turn). */
-	async function publish(session: string): Promise<void> {
+	async function publish(session: SessionId): Promise<void> {
 		await (await s.n.host.get(FactsPublisher, {}, context)).publish({ session }, context);
 	}
 
 	/** Session `session`'s facts as the World holds them. */
-	async function facts(session: string) {
+	async function facts(session: SessionId) {
 		const things = await s.n.host.get(Things, {}, context);
 		return (await things.factsOf({ rows: [session] }, context))[0];
 	}
@@ -120,7 +132,7 @@ describe("the start pass", () => {
 		const reading = Promise.withResolvers<void>();
 		const go = Promise.withResolvers<void>();
 		const gated = {
-			factsOf: async (args: { rows: string[] }, ctx: Context) => {
+			factsOf: async (args: { rows: ThingOrWorkspaceId[] }, ctx: Context) => {
 				reading.resolve();
 				await go.promise;
 				return things.factsOf(args, ctx);
@@ -139,8 +151,8 @@ describe("the start pass", () => {
 					run: { kind: "busy" },
 					busy: 1,
 					conversations: [],
-					lastMessage: 0,
-					answeredAt: 0,
+					lastMessageAt: ids.epochMs(0),
+					answeredAt: ids.epochMs(0),
 					wakeAt: null,
 				};
 				assert.deepEqual(await (await ctx.get(OwnAgent, { session: robot })).report(report, ctx), {
@@ -159,10 +171,10 @@ describe("the start pass", () => {
 		const things = await s.n.host.get(Things, {}, context);
 		const robot = await s.session("Robot");
 		await healFacts(s.store, things, publish, context);
-		await s.n.things.setArchived({ parent: s.n.pi, thing: robot, archived: true }, context);
+		await s.n.things.setArchived({ parent: s.n.pi, workspace: robot, archived: true }, context);
 		await committedBusy(robot);
 		assert.equal(await healFacts(s.store, things, publish, context), 0);
-		await s.n.things.setArchived({ parent: s.n.pi, thing: robot, archived: false }, context);
+		await s.n.things.setArchived({ parent: s.n.pi, workspace: robot, archived: false }, context);
 		assert.equal(await healFacts(s.store, things, publish, context), 1);
 		assert.equal((await facts(robot))?.attention, "working");
 	});

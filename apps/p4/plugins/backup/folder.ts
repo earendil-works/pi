@@ -1,43 +1,47 @@
 // The folder target type: a folder on one of the Pi's machines (This device, or another machine kind's), written
 // through that machine's host by Chord's `FileSystemSyncRemote`, the same code for every machine. The machine is one
-// linked in Pi (the owner picks it there), reached as the server through the environments plugin's `MachineHosts`
-// (`reachMachine`: by its kind). Its path is absolute, resolved through symbolic links, never in a folder the machine
-// hides (Pi's own data folder), and never made. It is this Pi's alone: two Pis never share a backup folder (a folder is
-// on a machine's own disk; a Pi restored on a new machine backs up to its own). A session's backup is deleted as its
-// folder, its copies kept.
+// living in Pi (the owner picks it there), reached as the server through the environments plugin's keeper
+// (`MachineConnections`, `reachMachine`: by its kind, on the connection it keeps). Its path is absolute, resolved
+// through symbolic links, never in a folder the machine hides (Pi's own data folder), and never made. It is this Pi's
+// alone: two Pis never share a backup folder (a folder is on a machine's own disk; a Pi restored on a new machine backs
+// up to its own). A session's backup is deleted as its folder, its copies kept.
 
 import { join } from "node:path";
 import {
 	type Context,
 	contribute,
 	type FacetHost,
+	type MachineId,
 	obj,
 	type P4Principal,
+	type SessionId,
 	type Static,
 	str,
 } from "@earendil-works/p4/v1";
 import {
 	type FileError,
 	FileSystemSyncRemote,
+	MachineConnections,
 	type MachineHost,
-	MachineHosts,
 	reachMachine,
 	Things,
 } from "@earendil-works/p4/v1/server";
+import type { DeviceId } from "./contract.ts";
 import { BackupDevice } from "./device.ts";
 import { messages } from "./messages.ts";
+import { backupPlugin } from "./plugin.ts";
 import { BackupTargets, type BackupTargetType, type Opened } from "./targets.ts";
 
 /** Contributes the folder target type on `host`, its slots named with this Pi server's device. */
 export function serveFolderTarget(host: FacetHost<P4Principal>): void {
-	contribute(host, "backup.folder-target", (self) => {
-		const hosts = self.registry(MachineHosts);
+	contribute(host, backupPlugin.id("folder-target"), (self) => {
+		const keep = self.registry(MachineConnections);
 		const things = self.get(Things, {});
 		const device = self.get(BackupDevice, {});
 		self.contribute(
 			BackupTargets,
 			folderTarget(
-				async (machine, ctx) => reachMachine(things, hosts.value, await things.pi({}, ctx), machine, ctx),
+				async (machine, ctx) => reachMachine(things, keep.value, await things.pi({}, ctx), machine, ctx),
 				async () => device.device.value,
 			),
 		);
@@ -48,24 +52,25 @@ export function serveFolderTarget(host: FacetHost<P4Principal>): void {
 type NotOpened = Exclude<Opened, { readonly kind: "open" }>;
 
 /** How the folder target reaches a machine's host: none when it is no machine there. */
-export type MachineReach = (machine: string, context: Context) => Promise<MachineHost | undefined>;
+export type MachineReach = (machine: MachineId, context: Context) => Promise<MachineHost | undefined>;
 
 /** A folder path without its trailing `/` (`/` itself kept). */
 function placeOf(path: string): string {
 	return path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
 }
 
-/** A folder's settings: the machine (a machine's thing id, linked in Pi) and the folder's full path on it. */
-const FolderSettings = obj({ machine: str({ min: 1, max: 200 }), path: str({ min: 1, max: 4096 }) });
+/** A folder's settings: the machine (a machine's thing id, living in Pi) and the folder's full path on it. */
+const FolderSettings = obj({ machine: str<MachineId>({ min: 1, max: 200 }), path: str({ min: 1, max: 4096 }) });
 
 /** The folder target type, opening machines through `hosts` and naming slots with this Pi's device (`device`). */
-export function folderTarget(hosts: MachineReach, device: () => Promise<string>): BackupTargetType {
+export function folderTarget(hosts: MachineReach, device: () => Promise<DeviceId>): BackupTargetType {
 	return {
 		type: "folder",
 		label: messages.message("folder"),
 		settings: FolderSettings,
 		// `openChoice` checked them against `FolderSettings` before this open.
 		open: (settings, context) => openFolder(settings as Static<typeof FolderSettings>, hosts, device, context),
+		complete: async (settings) => settings,
 		// A folder's place is its machine and its path, as written but for a trailing `/`: another path to the same
 		// folder (through a link) is another target.
 		samePlace: (a, b) => {
@@ -79,7 +84,7 @@ export function folderTarget(hosts: MachineReach, device: () => Promise<string>)
 async function openFolder(
 	settings: Static<typeof FolderSettings>,
 	hosts: MachineReach,
-	device: () => Promise<string>,
+	device: () => Promise<DeviceId>,
 	context: Context,
 ): Promise<Opened> {
 	const found = await foundFolder(settings, hosts, context);
@@ -112,9 +117,9 @@ async function foundFolder(
 }
 
 /** The open target of the folder `root` on `host`, its slots named with this Pi's device. */
-async function opened(host: MachineHost, root: string, device: () => Promise<string>): Promise<Opened> {
+async function opened(host: MachineHost, root: string, device: () => Promise<DeviceId>): Promise<Opened> {
 	const remote = new FileSystemSyncRemote(host.env, root);
-	const deleteSession = async (session: string, ctx: Context) => {
+	const deleteSession = async (session: SessionId, ctx: Context) => {
 		// A session's backup is its folder, as `FileSystemSyncRemote` lays it out; gone already is done.
 		const removed = await host.env.remove(join(root, session), { recursive: true, force: true }, ctx);
 		if (!removed.ok) throw removed.error;
@@ -124,7 +129,7 @@ async function opened(host: MachineHost, root: string, device: () => Promise<str
 }
 
 /** The host of machine `machine`, `undefined` when it is not there or does not connect; a cancel stays a cancel. */
-async function reached(hosts: MachineReach, machine: string, context: Context): Promise<MachineHost | undefined> {
+async function reached(hosts: MachineReach, machine: MachineId, context: Context): Promise<MachineHost | undefined> {
 	try {
 		return await hosts(machine, context);
 	} catch (error) {

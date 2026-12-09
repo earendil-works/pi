@@ -1,0 +1,244 @@
+// The MCP server's Settings face: the status line under its name (`McpServerStatus`: Connected with its tools' count,
+// Connecting…, Can't connect, Needs a sign-in), and its Settings part (`McpServerSettings`): what went wrong in plain
+// words with the details to expand or copy, "Tools 3 ›" opening the tools the server lists in a sheet, then for Edit
+// (unless the part is read-only) how it is reached (`TransportFields`) with Save once changed, Sign in while the server
+// asks for it, Sign in again and Sign out while a sign-in is kept (the providers plugin's sign-in form in a sheet,
+// started through the server, its finished attempt handed to `signIn`), and Reconnect.
+// A reader without Edit sees the status, the problem and the tools. One column, desktop and phone alike.
+
+import { Button, CodeSnippet, Collapsible, CopyButton, Stack, Text } from "@earendil-works/elanor-react";
+import { type Context, type WithTicks, withTicks } from "@earendil-works/p4/v1";
+import {
+	ActionRow,
+	ErrorLine,
+	KeyIcon,
+	LogoutIcon,
+	RefreshIcon,
+	RowList,
+	RowNote,
+	SheetFrame,
+	SignInForm,
+	type ThingSettingsProps,
+	useAction,
+	useMessages,
+	useMessageText,
+	useSheet,
+	useWatch,
+	ValueRow,
+} from "@earendil-works/p4/v1/web";
+import { useMemo, useState } from "react";
+import {
+	MCP_FLOW,
+	type McpServerKind,
+	type McpTool,
+	type McpTransport,
+	type Problem,
+	sameTransport,
+	statusProblem,
+} from "./contract.ts";
+import { messages } from "./messages.ts";
+import styles from "./server-settings.module.css";
+import { checkedTransport, draftOf, nameOf } from "./transport-draft.ts";
+import { TransportFields } from "./transport-fields.tsx";
+
+/** The tools' sheet. */
+const TOOLS_SHEET = "tools";
+
+/** The sign-in's sheet. */
+const SIGN_IN_SHEET = "sign-in";
+
+/** The status line under the server's name: see the file's head. */
+export function McpServerStatus({ ref }: ThingSettingsProps<typeof McpServerKind>) {
+	const { t } = useMessages(messages);
+	const read = withTicks(ref, "read");
+	const status = useWatch(read?.status);
+	const tools = useWatch(read?.tools);
+	if (status === undefined || tools === undefined) return null;
+	return (
+		<Text data-mcp-status={status.kind}>
+			<span className={styles.dot} data-status={status.kind} />
+			{status.kind === "connected" ? t("connectedTools", tools.length) : t(status.kind)}
+		</Text>
+	);
+}
+
+/** The Settings part: see the file's head. */
+export function McpServerSettings({ thing, ref, readOnly }: ThingSettingsProps<typeof McpServerKind>) {
+	const { t } = useMessages(messages);
+	const sheet = useSheet();
+	const read = withTicks(ref, "read");
+	const status = useWatch(read?.status);
+	const tools = useWatch(read?.tools);
+	const edit = readOnly ? undefined : withTicks(ref, "edit");
+	const transport = useWatch(edit?.transport);
+	const signedIn = useWatch(edit?.signedIn);
+	const action = useAction();
+	// The sign-in starts through the server (Edit decides): the form follows its attempt.
+	const forThing = useMemo(
+		() =>
+			edit === undefined
+				? undefined
+				: { thing, start: (method: string, context: Context) => edit.startSignIn({ method }, context) },
+		[edit, thing],
+	);
+	if (status === undefined || tools === undefined) return null;
+	const problem = statusProblem(status);
+	const signIn: SignInRow =
+		transport?.kind !== "http" ? "none" : status.kind === "signIn" ? "ask" : signedIn === true ? "again" : "none";
+	return (
+		<Stack align="stretch" data-mcp-settings gap="small">
+			{problem === null ? null : <ProblemLines problem={problem} retrying={status.kind === "failed"} />}
+			<RowList>
+				<ValueRow
+					data={{ "data-mcp-tools-open": "" }}
+					label={t("tools")}
+					onChoose={() => sheet.open(TOOLS_SHEET)}
+					value={String(tools.length)}
+				/>
+			</RowList>
+			{edit === undefined || transport === undefined || transport === null ? null : (
+				// Keyed by the thing: a host showing another thing in the same place gets a new form, never this draft.
+				<Editing
+					edit={edit}
+					key={thing}
+					onSignIn={() => sheet.open(SIGN_IN_SHEET)}
+					signIn={signIn}
+					transport={transport}
+				/>
+			)}
+			{edit !== undefined && transport?.kind === "http" && sheet.isOpen(SIGN_IN_SHEET) ? (
+				<SheetFrame onClose={sheet.close} title={t("signInAction")}>
+					<SignInForm
+						flow={MCP_FLOW}
+						forThing={forThing}
+						name={nameOf(transport)}
+						onDone={(attempt) =>
+							action.run(async (ctx) => {
+								await edit.signIn({ attempt }, ctx);
+								sheet.close();
+							})
+						}
+					/>
+					<ErrorLine text={action.error} />
+				</SheetFrame>
+			) : null}
+			{sheet.isOpen(TOOLS_SHEET) ? (
+				<SheetFrame onClose={sheet.close} title={t("tools")}>
+					<ToolList tools={tools} />
+				</SheetFrame>
+			) : null}
+		</Stack>
+	);
+}
+
+/** What went wrong, in plain words, whether Pi tries again, and the details behind a toggle with a copy button. */
+function ProblemLines({ problem, retrying }: { readonly problem: Problem; readonly retrying: boolean }) {
+	const { t } = useMessages(messages);
+	const text = useMessageText();
+	return (
+		<Stack align="start" data-mcp-problem={problem.message.key} gap="xxSmall">
+			<Text className={styles.problem}>{text(problem.message)}</Text>
+			{retrying ? <Text className={styles.muted}>{t("retrying")}</Text> : null}
+			{problem.details === "" ? null : (
+				<Collapsible.Root>
+					<Collapsible.Trigger data-mcp-details-toggle>{t("details")}</Collapsible.Trigger>
+					<Collapsible.Panel>
+						<Stack align="start" gap="xxSmall">
+							<CodeSnippet data-mcp-details>{problem.details}</CodeSnippet>
+							<CopyButton aria-label={t("details")} copiedLabel={t("copied")} value={problem.details} />
+						</Stack>
+					</Collapsible.Panel>
+				</Collapsible.Root>
+			)}
+		</Stack>
+	);
+}
+
+/** The server's reference with Edit. */
+type Edit = WithTicks<typeof McpServerKind.contract, ["edit"]>;
+
+/**
+ * Which sign-in rows Settings shows: Sign in (the server asks for one), Sign in again with Sign out (one is kept), or
+ * none.
+ */
+type SignInRow = "ask" | "again" | "none";
+
+/** How the server is reached, Save once changed, the sign-in's rows (`signIn`, opening with `onSignIn`), Reconnect. */
+function Editing({
+	edit,
+	transport,
+	signIn,
+	onSignIn,
+}: {
+	readonly edit: Edit;
+	readonly transport: McpTransport;
+	readonly signIn: SignInRow;
+	readonly onSignIn: () => void;
+}) {
+	const { t } = useMessages(messages);
+	const action = useAction();
+	const [draft, setDraft] = useState(() => draftOf(transport));
+	const checked = useMemo(() => checkedTransport(draft), [draft]);
+	const changed = checked.kind === "ready" && !sameTransport(checked.transport, transport);
+	return (
+		<Stack align="stretch" gap="small">
+			<TransportFields onChange={setDraft} value={draft} />
+			{checked.kind === "missing" ? <RowNote>{t(checked.key)}</RowNote> : null}
+			<div>
+				<Button
+					data-mcp-save
+					disabled={!changed || action.pending}
+					onClick={() => {
+						if (checked.kind === "ready")
+							action.run((ctx) => edit.setTransport({ transport: checked.transport }, ctx));
+					}}
+				>
+					{t("save")}
+				</Button>
+			</div>
+			<RowList>
+				{signIn === "none" ? null : (
+					<ActionRow
+						data={{ "data-mcp-sign-in": signIn }}
+						Icon={KeyIcon}
+						label={t(signIn === "ask" ? "signInAction" : "signInAgainAction")}
+						onChoose={onSignIn}
+					/>
+				)}
+				{signIn === "again" ? (
+					<ActionRow
+						data={{ "data-mcp-sign-out": "" }}
+						disabled={action.pending}
+						Icon={LogoutIcon}
+						label={t("signOut")}
+						onChoose={() => action.run((ctx) => edit.signOut({}, ctx))}
+					/>
+				) : null}
+				<ActionRow
+					data={{ "data-mcp-reconnect": "" }}
+					disabled={action.pending}
+					Icon={RefreshIcon}
+					label={t("reconnect")}
+					onChoose={() => action.run((ctx) => edit.reconnect(ctx))}
+				/>
+			</RowList>
+			<ErrorLine text={action.error} />
+		</Stack>
+	);
+}
+
+/** The tools the server lists, each its name (or title) and description. */
+function ToolList({ tools }: { readonly tools: readonly McpTool[] }) {
+	const { t } = useMessages(messages);
+	if (tools.length === 0) return <Text>{t("noTools")}</Text>;
+	return (
+		<ul className={styles.tools}>
+			{tools.map((tool) => (
+				<li className={styles.tool} data-mcp-tool={tool.name} key={tool.name}>
+					<span className={styles.name}>{tool.title === "" ? tool.name : tool.title}</span>
+					{tool.description === "" ? null : <span className={styles.muted}>{tool.description}</span>}
+				</li>
+			))}
+		</ul>
+	);
+}

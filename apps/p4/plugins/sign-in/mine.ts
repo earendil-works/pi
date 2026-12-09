@@ -13,7 +13,7 @@ export function serveMine(host: FacetHost<P4Principal>): void {
 		if (principal.kind !== "person") throw forbidden("sign-in: `MySignIns` is a person's own");
 		const signIns = self.get(SignIns, {});
 		const providers = self.registry(SignInProviders);
-		const person = principal.id;
+		const person = principal.person;
 		// A `listOf` member: Chord follows the list only while the caller watches it.
 		const list = self.list("mine", [[signIns.rows.ofPersonByLastUse, { person }]], { first: PAGE });
 		return {
@@ -22,7 +22,7 @@ export function serveMine(host: FacetHost<P4Principal>): void {
 				moreAfter,
 			})),
 			more: (ctx) => list.more(ctx),
-			revoke: ({ id }, ctx) => signIns.revoke({ person, id }, ctx),
+			revoke: ({ signIn }, ctx) => signIns.revoke({ person, signIn }, ctx),
 		};
 	});
 }
@@ -35,7 +35,7 @@ const PAGE = 50;
  * providers there now (`byName`, live).
  */
 function shown(row: Omit<MySignIn, "via">, byName: ReadonlyMap<string, SignInProvider>): MySignIn {
-	const { id, provider, label, kind, created, lastUsed } = row;
+	const { signIn, provider, label, kind, createdAt, lastUsedAt } = row;
 	const via = byName.get(provider)?.title;
-	return { id, provider, ...(via === undefined ? {} : { via }), label, kind, created, lastUsed };
+	return { signIn, provider, ...(via === undefined ? {} : { via }), label, kind, createdAt, lastUsedAt };
 }

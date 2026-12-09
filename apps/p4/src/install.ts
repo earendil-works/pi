@@ -12,7 +12,7 @@ export type Files = {
 	readonly root: string;
 	/**
 	 * Whether this is a release (the built package): its plugins and base code change only by an upgrade, which
-	 * restarts, so its plugins root is marked installed and no base is recorded (D26, D210). A checkout is not.
+	 * restarts, so its plugins root is marked installed and no base is recorded. A checkout is not.
 	 */
 	readonly installed: boolean;
 	/** The built-in plugins root: plugins are source in both layouts (the server builds them when it starts). */

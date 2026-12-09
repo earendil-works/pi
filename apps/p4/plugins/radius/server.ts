@@ -1,0 +1,86 @@
+// The Radius plugin on the server: the Pi's one Radius sign-in (`sign-in.ts`), the Radius thing that shows it to the
+// owner (`account.ts`), and the sign-in as every other plugin's server code uses it: the base's `RadiusAccess` (the
+// gateway, the organization and a fresh access token, `undefined` while signed out or refused, changing live) and the
+// sign-in's commands (`commands.ts`). On it: the Radius machines (the kind `machine.ts` over its store `store.ts`, the
+// sync of the owner's machines at Radius into Pi `sync.ts`, the owner's machines for their pages `machines.ts` over
+// Radius's API `radius-api.ts`, every channel to a machine through the server's relay `machine-channels.ts`, its
+// connector for the keeper `connector.ts`, and its workers' way to their machines `targets.ts`), and the Radius model
+// provider (`model-provider.ts`, its models `models.ts`, the one the plugin keeps in Pi `provider-sync.ts`).
+
+import { contribute, defineFacet, type Reference } from "@earendil-works/p4/v1";
+import {
+	MachineHosts,
+	ModelDefinitions,
+	RadiusAccess,
+	type RadiusAccessValue,
+	ServerCommands,
+} from "@earendil-works/p4/v1/server";
+import { serveAccount } from "./account.ts";
+import { RADIUS_COMMANDS, runCommand } from "./commands.ts";
+import { radiusConnector } from "./connector.ts";
+import { serveMachine } from "./machine.ts";
+import { RadiusChannels, serveChannels } from "./machine-channels.ts";
+import { serveMachines } from "./machines.ts";
+import { radiusModelDefinitions, serveModelProvider } from "./model-provider.ts";
+import { serveModels } from "./models.ts";
+import { radiusPlugin } from "./plugin.ts";
+import { serveProviderSync } from "./provider-sync.ts";
+import { serveApi } from "./radius-api.ts";
+import { RadiusSignIn, type SignedIn, serveSignIn } from "./sign-in.ts";
+import { serveStore } from "./store.ts";
+import { serveSync } from "./sync.ts";
+import { serveTargets } from "./targets.ts";
+
+export default defineFacet((host, self) => {
+	serveSignIn(host);
+	serveAccount(host);
+	serveApi(host);
+	serveSync(host);
+	serveStore(host);
+	serveMachines(host);
+	serveMachine(host);
+	serveChannels(host);
+	serveTargets(host);
+	contribute(host, radiusPlugin.id("connector"), (object) => {
+		object.contribute(MachineHosts, radiusConnector(object.get(RadiusChannels, {})));
+	});
+	serveModels(host);
+	serveModelProvider(host);
+	serveProviderSync(host);
+	self.contribute(ModelDefinitions, [radiusModelDefinitions]);
+	contribute(host, radiusPlugin.id("access"), (object) => {
+		const signIn = object.get(RadiusSignIn, {});
+		const access = object.writable<RadiusAccessValue | undefined>(undefined);
+		let shown: string | undefined;
+		// A new value for each sign-in (its id is new), the same one while it lasts: readers tell an access that is gone by
+		// identity, and its tokens are that sign-in's only.
+		const follow = (value: SignedIn) => {
+			if (value?.signIn === shown) return;
+			shown = value?.signIn;
+			access.set(value === null ? undefined : accessOf(value, signIn));
+		};
+		// Set before the object goes live, so the registry has the sign-in from its first value on.
+		object.open(
+			async () => follow(signIn.access.value),
+			() => {},
+		);
+		object.on(signIn.access, ({ value }) => follow(value));
+		object.contribute(RadiusAccess, access);
+	});
+	// One contribution per object and registry: an object per command.
+	for (const command of RADIUS_COMMANDS) {
+		contribute(host, radiusPlugin.id(command.name), (object) => {
+			const signIn = object.get(RadiusSignIn, {});
+			object.contribute(ServerCommands, { name: command.name, run: (ctx) => runCommand(command, signIn, ctx) });
+		});
+	}
+});
+
+/** Sign-in `value` as `RadiusAccess` gives it: its gateway, its organization, and its fresh access tokens. */
+function accessOf(value: NonNullable<SignedIn>, signIn: Reference<typeof RadiusSignIn>): RadiusAccessValue {
+	return {
+		gateway: value.gateway,
+		organization: value.organization,
+		token: (ctx) => signIn.token({ signIn: value.signIn }, ctx),
+	};
+}

@@ -2,8 +2,9 @@
 // machine kind's plugin, `test.box`), target §3 (`one`), §7: This device is made in Pi at the first
 // start, found again after a restart and fixed there: its last link can't be removed (`OneThing`); its status is
 // `ready` while its plugin serves it; who gets what (a person present and the owner Use, the agents Work, a share's
-// guest nothing); `@make:environments.machine` offers every machine kind people may make, never This device;
-// uninstalled, its holders wait and the interface's holders are told `uninstalled`, reinstalled it is back as it was.
+// guest nothing); `@make:pi.environments.machine` offers every machine kind people may make, never This
+// device; uninstalled, its holders wait and the interface's holders are refused `UNINSTALLED` (the things layer's
+// code), reinstalled it is back as it was.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -11,41 +12,47 @@ import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	local,
+	type IdOf,
+	type MachineId,
 	MachineV1,
-	makeTick,
 	method,
 	obj,
 	type P4Principal,
 	type Party,
 	PluginError,
 	type PluginFacet,
+	plugin,
 	str,
 	ThisDevice,
 	until,
 	Workspace,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { callerKey, OneThing, Things, thingAs } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
+import { UNINSTALLED } from "../../things/binding.ts";
 import { BY, type KindServer, kindServer, refused } from "../../things/test/kind-server.ts";
 import { world } from "../../things/test/world.ts";
 import environmentsServer from "../server.ts";
 import { BOXES, TestBox } from "./test-machine.ts";
 
+const testNames = plugin("test");
+
 /** The environments plugin's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 /** The environments plugin's name. */
-const ENVIRONMENTS = "@earendil-works/p4-environments";
+const ENVIRONMENTS = "pi.environments";
 
 /** The environments plugin as a test host loads it. */
 const PLUGIN = { name: ENVIRONMENTS, facet: environmentsServer };
 
 /** Server code holding a machine through the interface: its status, or the code of the refusal. */
-const AsMachine = local("test.as-machine", {
+const AsMachine = testNames.local("as-machine", {
 	version: 1,
 	params: {},
-	members: { status: method(obj({ workspace: str(), thing: str() }), str()) },
+	members: { status: method(obj({ workspace: WorkspaceId, thing: str<MachineId>() }), str()) },
 });
 
 /** The probe's plugin: `AsMachine` over `thingAs`. */
@@ -80,11 +87,12 @@ beforeEach(async () => {
 afterEach(() => n.close());
 
 /** This device's thing on `host`, once the things layer made it. */
-async function thisDevice(host: KindServer<typeof ThisDevice>["host"], except = ""): Promise<string> {
+async function thisDevice(host: KindServer<typeof ThisDevice>["host"]): Promise<IdOf<typeof ThisDevice>> {
 	const one = await host.get(OneThing, { kind: ThisDevice.name }, context);
-	const found = await until(one.thing, (thing) => thing !== "" && thing !== except, within("This device", context));
+	const found = await until(one.thing, (thing) => thing !== "", within("This device", context));
 	one.release();
-	return found;
+	// `OneThing` answers any kind's id: this one is This device's.
+	return ids.thing(found, ThisDevice);
 }
 
 describe("This device", () => {
@@ -95,9 +103,9 @@ describe("This device", () => {
 			[row?.kind, row?.name, row?.madeBy],
 			[ThisDevice.name, "This device", { kind: "plugin", plugin: ENVIRONMENTS }],
 		);
-		const links = (await n.things.links.where.page({ thing }, 10, context)).items;
+		const places = (await n.things.places.one.page({ thing }, 10, context)).items;
 		assert.deepEqual(
-			links.map(({ workspace }) => workspace),
+			places.map(({ workspace }) => workspace),
 			[n.pi],
 		);
 	});
@@ -123,7 +131,7 @@ describe("This device", () => {
 
 	it("is fixed in Pi: its last link can't be removed, so it stays the one This device", async () => {
 		const device = await thisDevice(n.host);
-		await refused(n.things.unlink({ workspace: n.pi, thing: device }, context), "invalid", "fixedStays");
+		await refused(n.things.remove({ workspace: n.pi, thing: device }, context), "invalid", "fixedStays");
 		assert.equal(await thisDevice(n.host), device);
 	});
 
@@ -136,74 +144,60 @@ describe("This device", () => {
 });
 
 describe("who gets what", () => {
-	it("a person present gets Use, the owner Use without being put in, the agents Work", async () => {
+	it("a person present gets Read and Use, the owner too without being put in, the agents Work", async () => {
 		const device = await thisDevice(n.host);
 		const leo = await n.person("Leo");
 		const owner = await n.things.machineOwner({}, context);
-		const deployFix = await n.workspace("s1");
-		const agent: P4Principal = { kind: "worker", session: "s1" };
-		assert.deepEqual(await n.granted(leo, n.pi, device), ["use"]);
-		assert.deepEqual(await n.granted({ kind: "person", id: owner.person, name: owner.name }, n.pi, device), ["use"]);
+		const deployFix = await n.workspace(ids.session("s1"));
+		const agent: P4Principal = { kind: "worker", session: ids.session("s1") };
+		assert.deepEqual(await n.granted(leo, n.pi, device), ["read", "use"]);
+		assert.deepEqual(await n.granted({ kind: "person", person: owner.person, name: owner.name }, n.pi, device), [
+			"read",
+			"use",
+		]);
 		assert.deepEqual(await n.granted(agent, deployFix, device), ["work"]);
 	});
 
-	it("a share's guest gets nothing on a machine (no guests default)", async () => {
+	it("a Viewer by invite sees a machine (Read) but may not use it (Use from Participant)", async () => {
 		const device = await thisDevice(n.host);
 		const anna = await n.person("Anna");
-		const manager: Party = { kind: "person", person: anna.id };
-		await n.things.setTicks(
-			{ source: BY, ticks: [{ workspace: n.pi, thing: n.pi, party: manager, tick: "managePeople", gives: true }] },
-			context,
-		);
+		const manager: Party = { kind: "person", person: anna.person };
+		await n.things.setRole({ workspace: n.pi, party: manager, role: "admin", source: BY, by: BY }, context);
 		const { url } = await n.host.root(
 			async (ctx) => {
 				const pi = await ctx.get(Workspace, { workspace: n.pi }, { readyTimeout: 500 });
-				await until(pi.state, () => pi.invite !== undefined, within("Manage people", ctx));
-				return pi.invite!({ note: "Kim", role: "guest" }, ctx);
+				await until(pi.state, () => pi.invite !== undefined, within("Share", ctx));
+				return pi.invite!({ note: "Kim", role: "viewer" }, ctx);
 			},
 			context,
 			{ principal: anna },
 		);
 		const redeemed = await n.things.redeemInvite({ link: url.slice(url.indexOf("#") + 1), name: "Kim" }, context);
 		assert.equal(redeemed.kind, "made");
-		const kim = redeemed.kind === "made" ? redeemed.person : "";
+		const kim = redeemed.kind === "made" ? redeemed.person : ids.person("");
 		const things = await n.host.get(Things, {}, context);
-		const caller = callerKey({ kind: "person", id: kim, name: "Kim" });
-		assert.equal(
-			await things.answerOf({ workspace: n.pi, thing: device, caller }, context),
-			null,
-			"no answer for a guest",
+		const kimKey = callerKey({ kind: "person", person: kim, name: "Kim" });
+		assert.deepEqual(
+			(await things.answerOf({ workspace: n.pi, thing: device, callerKey: kimKey }, context))?.ticks,
+			["read"],
+			"Read only for a Viewer",
 		);
-		assert.notEqual(await things.answerOf({ workspace: n.pi, thing: n.pi, caller }, context), null);
+		assert.notEqual(await things.answerOf({ workspace: n.pi, thing: n.pi, callerKey: kimKey }, context), null);
 	});
 });
 
 describe("making machines", () => {
-	it("Make for the machine interface offers every machine kind people may make, never This device", async () => {
+	it("`makes` offers every machine kind people may make, never This device (made by its plugin only)", async () => {
 		const leo = await n.person("Leo");
-		await n.things.setTicks(
-			{
-				source: BY,
-				ticks: [
-					{
-						workspace: n.pi,
-						thing: n.pi,
-						party: { kind: "person", person: leo.id },
-						tick: makeTick(MachineV1),
-						gives: true,
-					},
-				],
-			},
-			context,
-		);
 		const things = await n.host.get(Things, {}, context);
-		const answer = await things.answerOf({ workspace: n.pi, thing: n.pi, caller: callerKey(leo) }, context);
-		assert.deepEqual(answer?.makes, [TestBox.name], "offered: the box kind alone");
+		const answer = await things.answerOf({ workspace: n.pi, thing: n.pi, callerKey: callerKey(leo) }, context);
+		assert.ok(answer?.makes?.includes(TestBox.name), "the box kind offered");
+		assert.ok(!answer?.makes?.includes(ThisDevice.name), "This device never");
 	});
 });
 
 describe("uninstalled", () => {
-	it("its holders wait, the interface's are told uninstalled; reinstalled, it is back as it was", async () => {
+	it("its holders wait, the interface's are refused UNINSTALLED; reinstalled, it is back as it was", async () => {
 		const device = await thisDevice(n.host);
 		const leo = await n.person("Leo");
 		const probe = await n.host.get(AsMachine, {}, context);
@@ -215,7 +209,7 @@ describe("uninstalled", () => {
 				defineFacet(() => {}),
 			);
 			await until(held.state, (state) => state.kind !== "live", within("not served", ctx));
-			assert.equal(await probe.status({ workspace: n.pi, thing: device }, context), "uninstalled");
+			assert.equal(await probe.status({ workspace: n.pi, thing: device }, context), UNINSTALLED);
 			await n.world.reload(ENVIRONMENTS, context, environmentsServer);
 			await until(held.state, (state) => state.kind === "live", within("served again", ctx));
 			assert.equal(held.status.value, "ready");

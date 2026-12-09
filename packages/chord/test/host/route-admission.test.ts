@@ -255,7 +255,7 @@ describe("a decision that changes while it is settled", () => {
 });
 
 describe("a denial", () => {
-	it("unbinds the principal's holds: released at the worker, replicas dropped, calls in flight forbidden/revoked", async () => {
+	it("unbinds the principal's holds: released at the worker, replicas and grant kept as last state, calls in flight forbidden/revoked", async () => {
 		const { tab, server, workers, set } = await gated();
 		await set("yes");
 		const notes = await tab.get(PlacedNotes, { session: "S1" }, context);
@@ -267,11 +267,9 @@ describe("a denial", () => {
 		expect(told(await waiting)).toMatchObject({ code: "forbidden", reason: "revoked" });
 		await transported();
 		expect(notes.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } });
-		expect(told(await rejection((async () => notes.count.value)()))).toEqual({
-			code: "forbidden",
-			message: "no access",
-		});
-		expect([grantOf(notes), notes.add]).toEqual([[], undefined]);
+		// Its last state: the replica's value, the last grant and its given member (a call through it rejects).
+		expect([notes.count.value, grantOf(notes)]).toEqual([0, NOTES_GRANTED]);
+		expect(told(await rejection(notes.add!({ text: "a" }, context)))).toMatchObject({ code: "forbidden" });
 		expect(worker.activity.value.references).toBe(0);
 		// Allowed again: `loading` at once, not "no access" until the hold is bound; then forwarded behind the fence (the
 		// worker answers the `ping`), under the tab's hold.

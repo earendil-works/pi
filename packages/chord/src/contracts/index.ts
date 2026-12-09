@@ -57,6 +57,7 @@ export {
 	arr,
 	type BooleanSchema,
 	type Bounds,
+	type Brand,
 	bool,
 	bytes,
 	type Defaulted,

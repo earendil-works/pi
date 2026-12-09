@@ -32,6 +32,16 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${L}/test/pane-layout.test.ts`],
 		fails: "the query follows the pane",
 	},
+	{
+		rule: "ERNDL-1539 round 1: a grid record's name is the plugin's name, then `:`",
+		file: `${L}/grid-store.ts`,
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text searched for, a template literal there.
+		find: "return `${GRID}:${person}:${key}`;",
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text put in its place, a template literal there.
+		replace: "return `${GRID}.${person}.${key}`;",
+		tests: [`${L}/test/grid-store.test.ts`],
+		fails: "a record's name: the plugin's name, then `:`",
+	},
 ];
 
 await mutate(MUTATIONS);

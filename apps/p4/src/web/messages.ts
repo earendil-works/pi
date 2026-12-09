@@ -2,10 +2,10 @@
 // it says in a browser too old for it. Neither has a host, so no reader's language: they read the first catalog,
 // English.
 
-import { defineMessages } from "@earendil-works/p4/v1";
+import { defineMessages } from "@earendil-works/chord";
 
 /** The page's messages, by key. */
-export const messages = defineMessages("p4.page", {
+export const messages = defineMessages("pi.page", {
 	en: {
 		signedOut: "Signed out",
 		signInHere: "Open a sign-in link to use Pi here.",

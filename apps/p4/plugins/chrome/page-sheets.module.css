@@ -1,13 +1,6 @@
-/* The phone's sheets (page-sheets.tsx): the View sheet's two sections stacked; in each list the group labels and the
- * entries' text line up with the sheet's title (the entries' highlight reaching into the sheet's padding), each entry
- * and Sign out a touch target of 48 px (Elanor's x-large size, 3rem), the entries in the primary text colour; an inert
- * crumb as text in the secondary colour, as tall as an entry, never a link. Elanor's tokens only. */
-
-.sections {
-	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-flow-medium);
-}
+/* The phone's sheets (page-sheets.tsx): the View sheet's list, its group label and entries' text lined up with the
+ * sheet's title (the entries' highlight reaching into the sheet's padding), each entry a touch target of 48 px (Elanor's
+ * x-large size, 3rem) in the primary text colour; the apps and account sheets' groups of rows. Elanor's tokens only. */
 
 .list {
 	margin-inline: calc(-1 * var(--semantic-dimension-space-padding-medium));
@@ -18,15 +11,31 @@
 	color: var(--semantic-color-text-primary);
 }
 
-.inert {
+/* The sheets' groups: a small label over a list, the same gap between every group. */
+.groups {
 	display: flex;
-	align-items: center;
-	min-block-size: var(--semantic-dimension-size-x-large);
-	padding-inline: var(--semantic-dimension-space-padding-medium);
-	color: var(--semantic-color-text-secondary);
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-flow-medium);
 }
 
-.action {
-	align-self: flex-start;
-	min-block-size: var(--semantic-dimension-size-x-large);
+.group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.label {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-label);
+}
+
+/* The account sheet's status lines (the Plugins chip, the connection): only what has something to say. */
+.status {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.status:empty {
+	display: none;
 }

@@ -65,8 +65,9 @@ public sealed class PagePointerTests
 	[TestMethod]
 	public void APointerLostIsGivenAgainAtTheNextLookAndAsksNothingMore()
 	{
-		// Astra, review of the migration, round 6: a pointer's failure went to the model, which asked the page again with
-		// a hello and could sign in again, also after a newer pointer reached the page.
+		// Astra, review of the migration, round 6: a pointer's failure asked the page again and could sign in again. The
+		// pointer itself asks nothing more; the model takes the failure as any script's, with one fresh hello by its own
+		// rule (PageLink), never a sign-in.
 		pointer.Give(Here);
 		pointer.Lost();
 		pointer.Give(Here);

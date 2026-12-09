@@ -56,7 +56,7 @@ type PersistOptions<S extends Schema> = {
  * Declares a document: a singleton per object, or with `keyed: true` many per object, each by a string key, or with
  * `keyed: <host kind>` many per object, each by an address of that kind, belonging to that host (the store exports,
  * imports and deletes it with the host's data); with `persist: true` stored in the host's store. Its name is a
- * restricted name (lowercase `[a-z0-9@/._~-]`).
+ * restricted name (lowercase `[a-z0-9@/._-]`).
  */
 export function defineDocument<S extends Schema, K extends KeyedBy = false>(
 	name: string,

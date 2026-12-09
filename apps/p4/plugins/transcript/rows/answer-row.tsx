@@ -7,6 +7,7 @@
 // its Markdown lexes only its open block.
 
 import { Collapsible, CopyButton, IconButton } from "@earendil-works/elanor-react";
+import { type EpochMs, epochOf } from "@earendil-works/p4/v1";
 import { type AssistantMessage, type EntryRecord, ReplyIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useRef } from "react";
 import { type Block, blocksOf, StreamingBlocks } from "../blocks.ts";
@@ -33,7 +34,7 @@ export function AnswerRow({ entry, final }: { readonly entry: EntryRecord; reado
 			blocks={blocks}
 			text={text}
 			thinking={thinking}
-			at={message.timestamp}
+			answeredAt={answerTime(message.timestamp)}
 			final={final}
 			onQuote={quote === undefined ? undefined : () => quote({ kind: "answer", key, markdown: text })}
 		/>
@@ -52,7 +53,7 @@ export function StreamingRow() {
 			blocks={blocks.current.update(text)}
 			text={text}
 			thinking={thinking}
-			at={partial.timestamp}
+			answeredAt={answerTime(partial.timestamp)}
 			final={false}
 		/>
 	);
@@ -66,25 +67,36 @@ export function StreamingRow() {
  */
 const keepFocus = (event: { preventDefault(): void }): void => event.preventDefault();
 
+/**
+ * An answer's time: its assistant message's timestamp, milliseconds since the epoch as pi-ai stamps it (the read mark's
+ * clock, target §20).
+ */
+function answerTime(timestamp: number): EpochMs {
+	return epochOf(timestamp);
+}
+
 /** An answer's body and, when `final`, its footer; reports itself on screen to `tracker` when given one. */
 function Answer(props: {
 	readonly tracker?: ShownTracker;
 	readonly blocks: readonly Block[];
 	readonly text: string;
 	readonly thinking: string;
-	readonly at: number;
+	readonly answeredAt: EpochMs;
 	readonly final: boolean;
 	/** Quotes the answer into the host's composer (a finished answer's footer action). */
 	readonly onQuote?: (() => void) | undefined;
 }) {
 	const { t } = useMessages(messages);
-	const { tracker, at } = props;
+	const { tracker, answeredAt } = props;
 	const root = useRef<HTMLElement>(null);
-	useEffect(() => (root.current === null ? undefined : tracker?.watch(root.current, at)), [tracker, at]);
+	useEffect(
+		() => (root.current === null ? undefined : tracker?.watch(root.current, answeredAt)),
+		[tracker, answeredAt],
+	);
 	const format = useMessageTime();
 	// Only a finished answer shows its time: none formatted on a streaming frame. Trust boundary: a stored entry may
 	// lack its time, and an invalid date throws in `toISOString` (Ramiz's).
-	const time = props.final && Number.isFinite(at) ? format(at) : undefined;
+	const time = props.final && Number.isFinite(answeredAt) ? format(answeredAt) : undefined;
 	return (
 		<article ref={root} className={styles.answer} data-transcript-answer={props.final ? "final" : "note"}>
 			{props.thinking === "" ? null : (

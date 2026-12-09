@@ -1,0 +1,82 @@
+/* A thing's Settings face (thing-settings.tsx): one column of rows, at most a readable width; the head (the kind's
+ * icon in a soft square, the name as the title, its line, a status line). Elanor's tokens only. */
+
+.face {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	inline-size: 100%;
+	max-inline-size: 40rem;
+	margin-inline: auto;
+	box-sizing: border-box;
+}
+
+/* Hidden while its parts load: it shows whole (thing-settings.tsx's `useDrawn`). */
+.face[data-drawing] {
+	visibility: hidden;
+}
+
+/* The kind's part, as if its rows were the face's own. */
+.part {
+	display: contents;
+}
+
+.head {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding-block: var(--semantic-dimension-space-padding-medium);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.kindIcon {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--semantic-dimension-size-large);
+	block-size: var(--semantic-dimension-size-large);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	color: var(--semantic-color-icon-primary);
+}
+
+.kindIcon > svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+.headText {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+}
+
+.line {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* The status line: the line's small size in the text's weight and colour (it says how the thing stands). */
+.status {
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-typography-ui-primary-font-weight);
+}
+
+/* A kind's status line is its own text (a paragraph): it takes the line's small type. */
+.status p {
+	margin: 0;
+	font: inherit;
+}
+
+/* Without a head (titled by its host), the status line stands at the rows' inset. */
+.face > .status {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+}
+
+.status:empty {
+	display: none;
+}

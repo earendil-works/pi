@@ -12,6 +12,7 @@ import {
 	deny,
 	type FacetHost,
 	type P4Principal,
+	type PersonId,
 	type TickName,
 	type Watchable,
 } from "@earendil-works/p4/v1";
@@ -39,7 +40,7 @@ export function servePerson(host: FacetHost<P4Principal>): void {
 			return {
 				// The admission denies once the row is gone, so a row is there while this object is.
 				info: self.derive([found], ([{ rows }]) => ({
-					id: person,
+					person,
 					name: rows[0]?.name ?? "",
 					owner: rows[0]?.owner ?? false,
 				})),
@@ -57,16 +58,16 @@ export function servePerson(host: FacetHost<P4Principal>): void {
  * anyone else nothing.
  */
 function admitPerson(
-	{ person }: { readonly person: string },
+	{ person }: { readonly person: PersonId },
 	principal: P4Principal,
 	self: AdmitSelf,
 ): Watchable<Admission<PersonAdmitted>> {
 	const row = self.liveQuery(self.get(ThingsStore, {}).persons.one, { person }, { first: 1 });
-	if (principal.kind === "person" && principal.id === person) {
+	if (principal.kind === "person" && principal.person === person) {
 		return self.derive([row], ([{ rows }]) => (rows[0] === undefined ? DENIED : allow({ granted: ["rename"] })));
 	}
 	if (principal.kind !== "person") return constant(DENIED);
-	const owner = self.get(OwnerAccess, { caller: callerKey(principal) }).owner;
+	const owner = self.get(OwnerAccess, { callerKey: callerKey(principal) }).owner;
 	return self.derive([row, owner], ([{ rows }, isOwner]) =>
 		rows[0] === undefined || !isOwner ? DENIED : allow({ granted: [] }),
 	);

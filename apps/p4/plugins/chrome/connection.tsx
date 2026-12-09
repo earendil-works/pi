@@ -21,11 +21,14 @@ const SHOWN = {
 	waiting: { word: "offline", semantic: "negative", Icon: WarningIcon },
 } as const;
 
-/** The connection's chip, with its word; on a phone (`narrow`) only while not connected. */
+/**
+ * The connection's chip, with its word; on a phone (`narrow`) only while not connected. Nothing until the registry
+ * answers (a chip mounted again, a bar coming back, would else say "Connecting…" for a frame).
+ */
 export function ConnectionStatus({ narrow }: { readonly narrow: boolean }) {
 	const { t } = useMessages(messages);
-	const state: ConnectionState = useRegistry(PageConnection) ?? "connecting";
-	if (narrow && state === "connected") return null;
+	const state: ConnectionState | undefined = useRegistry(PageConnection);
+	if (state === undefined || (narrow && state === "connected")) return null;
 	const { word, semantic, Icon } = SHOWN[state];
 	return (
 		<Chip.Root

@@ -1,0 +1,211 @@
+// The main area's scroll position per history entry (`entry-scroll.ts`) in a browser: Back and Forward put the main
+// area where each entry was left, as the browser put the document, both ways (a push keeps the position the main area
+// has); the position is the one the entry had when the page left it, also when it was scrolled in the same task; a page
+// the person leaves before it drew takes no position, and the entry the page goes back to is restored; nor does an
+// entry the frame never drew (two steps in one task); after a whole-page view a new entry starts at the top; a reload
+// puts its entry back and keeps every other entry's position; the sideways position too. Replaces:
+// `entry-replace.test.ts`; pages loading: `entry-loading.test.ts`; a restore still waiting: `entry-restore.test.ts`,
+// `entry-restore-moves.test.ts`, `entry-restore-yields.test.ts`; the focus: `entry-focus.test.ts`; an apply of the
+// chrome: `entry-scroll-apply.test.ts`. The views are `test/plugins/tall-view`'s (`tall-page.ts`). Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
+import { gatedFrames, gateFrames, recordFrames, releaseFrames } from "../../things/test/page-world.ts";
+import { at, chromePage, pathTo } from "./chrome-page.ts";
+import { drawn, go, goTo, LISTENING, LOOKS, MAIN, PLUGINS, position, scroll, tall } from "./tall-page.ts";
+
+describe("the main area's position per history entry", { skip: BROWSER_SKIP }, () => {
+	// Astra, review round 1: Back from a page still loading found the entry it went to taken already.
+	it("restores the entry Back goes to from a page that never drew", async () => {
+		await chromePage(
+			"anna",
+			async (page, { pi, A, C }) => {
+				const { browser } = page;
+				await recordFrames(page);
+				await page.open(tall([pi, A]));
+				await drawn(browser, A);
+				await scroll(browser, 1000);
+				await browser.wait(LISTENING);
+				await gateFrames(page, "pi.things.locate");
+				await browser.evaluate(goTo(tall([pi, A, C])));
+				await gatedFrames(page);
+				await at(page, tall([pi, A, C]));
+				// The person scrolls while C loads (the frame keeping A's page drawn): Back has to put A's position back.
+				await scroll(browser, 0);
+				await browser.back();
+				await at(page, tall([pi, A]));
+				await drawn(browser, A);
+				await browser.wait(`${MAIN}.scrollTop === 1000`);
+				await releaseFrames(page);
+			},
+			{ viewport: DESKTOP, plugins: PLUGINS },
+		);
+	});
+
+	for (const [width, viewport] of LOOKS) {
+		it(`puts it back on Back and Forward where each entry was left; a push keeps it (${width})`, async () => {
+			await chromePage(
+				"anna",
+				async (page, { pi, A, C }) => {
+					const { browser } = page;
+					await page.open(tall([pi, A]));
+					await drawn(browser, A);
+					await scroll(browser, 500);
+					// A push to the same view at another piece: a new entry, the page drawn as it is. (A push to the address
+					// shown makes no entry: page-history.ts.)
+					const first = await browser.evaluate<number>("navigation.currentEntry.index");
+					await browser.wait(LISTENING);
+					await browser.evaluate(goTo(pathTo([pi, A], "/-/x?view=p4-test-tall-view.tall")));
+					await browser.wait(`navigation.currentEntry.index === ${first + 1}`);
+					assert.equal(await position(browser), 500, "a push keeps the position");
+					await scroll(browser, 100);
+					await go(page, tall([pi, A, C]));
+					await drawn(browser, C);
+					await scroll(browser, 300);
+					await go(page, "/me");
+					await browser.back();
+					await at(page, tall([pi, A, C]));
+					await drawn(browser, C);
+					await browser.wait(`${MAIN}.scrollTop === 300`);
+					await browser.back();
+					await drawn(browser, A);
+					await browser.wait(`${MAIN}.scrollTop === 100`);
+					await browser.back();
+					await browser.wait(`${MAIN}.scrollTop === 500`);
+					await browser.forward();
+					await browser.wait(`${MAIN}.scrollTop === 100`);
+					await browser.forward();
+					await at(page, tall([pi, A, C]));
+					await drawn(browser, C);
+					await browser.wait(`${MAIN}.scrollTop === 300`);
+					assert.equal(await browser.evaluate("scrollY"), 0, "the document never scrolls");
+				},
+				{ viewport, plugins: PLUGINS },
+			);
+		});
+	}
+
+	// Astra, review round 2: positions kept in the frame's memory were gone after a reload of another entry.
+	it("keeps every entry's position over a reload of another", async () => {
+		await chromePage(
+			"anna",
+			async (page, { pi, A }) => {
+				const { browser } = page;
+				await page.open(tall([pi, A]));
+				await drawn(browser, A);
+				await scroll(browser, 800);
+				await go(page, "/me");
+				await browser.reload();
+				await browser.wait(`document.querySelector("[data-me]") !== null`);
+				await browser.back();
+				await at(page, tall([pi, A]));
+				await drawn(browser, A);
+				await browser.wait(`${MAIN}.scrollTop === 800`);
+			},
+			{ viewport: DESKTOP, plugins: PLUGINS },
+		);
+	});
+
+	it("puts the main area back after a reload, as the browser put the document", async () => {
+		await chromePage(
+			"anna",
+			async (page, { pi, A }) => {
+				const { browser } = page;
+				await page.open(tall([pi, A]));
+				await drawn(browser, A);
+				await scroll(browser, 600);
+				await browser.reload();
+				await drawn(browser, A);
+				await browser.wait(`${MAIN}.scrollTop === 600`);
+			},
+			{ viewport: DESKTOP, plugins: PLUGINS },
+		);
+	});
+
+	// Astra, review round 2: the offset the main area kept under a whole-page view came back on the next view.
+	it("starts a new entry at the top after a whole-page view", async () => {
+		await chromePage(
+			"anna",
+			async (page, { pi, A }) => {
+				const { browser } = page;
+				await page.open(tall([pi, A]));
+				await drawn(browser, A);
+				await scroll(browser, 900);
+				await go(page, pathTo([pi, A], "?view=p4-test-tall-view.whole"));
+				await browser.wait(`document.querySelector('[data-area="page"] [data-tall-row="99"]') !== null`);
+				await go(page, tall([pi, A]));
+				await browser.wait(`document.querySelector('[data-area="main"] [data-tall-row="99"]') !== null`);
+				assert.equal(await position(browser), 0, "after a whole-page view, the top");
+			},
+			{ viewport: DESKTOP, plugins: PLUGINS },
+		);
+	});
+
+	// Opus, review round 6: a second step in the task of a first leaves an entry the frame never drew; the main area's
+	// position then is no entry's.
+	it("takes no position for an entry the frame never drew, two steps in one task", async () => {
+		await chromePage(
+			"anna",
+			async (page, { pi, A, C }) => {
+				const { browser } = page;
+				await page.open(tall([pi, A]));
+				await drawn(browser, A);
+				await browser.wait(LISTENING);
+				await browser.evaluate(
+					`${MAIN}.scrollTop = 750; ${goTo(tall([pi, A, C]))}; ${MAIN}.scrollTop = 300; ${goTo("/me")}`,
+				);
+				await at(page, "/me");
+				await browser.back();
+				await at(page, tall([pi, A, C]));
+				await drawn(browser, C);
+				await browser.back();
+				await at(page, tall([pi, A]));
+				await drawn(browser, A);
+				await browser.wait(`${MAIN}.scrollTop === 750`);
+			},
+			{ viewport: DESKTOP, plugins: PLUGINS },
+		);
+	});
+
+	// Astra, review round 1: a scroll's event comes with the next frame, after a push in the same task.
+	it("takes the position the entry has when the page leaves it, also scrolled in the same task", async () => {
+		await chromePage(
+			"anna",
+			async (page, { pi, A }) => {
+				const { browser } = page;
+				await page.open(tall([pi, A]));
+				await drawn(browser, A);
+				await browser.wait(LISTENING);
+				await browser.evaluate(`${MAIN}.scrollTop = 700; ${goTo("/me")}`);
+				await at(page, "/me");
+				await browser.back();
+				await drawn(browser, A);
+				await browser.wait(`${MAIN}.scrollTop === 700`);
+			},
+			{ viewport: DESKTOP, plugins: PLUGINS },
+		);
+	});
+
+	// Astra, review round 1: the main area scrolls sideways too, and the browser restored both.
+	it("puts the sideways position back too", async () => {
+		await chromePage(
+			"anna",
+			async (page, { pi, A }) => {
+				const { browser } = page;
+				await page.open("/me");
+				await browser.wait(`document.querySelector("[data-me]") !== null`);
+				await browser.evaluate(`void (document.documentElement.dataset.tallSideways = "")`);
+				await go(page, tall([pi, A]));
+				await browser.wait(`document.querySelector("[data-tall-wide]") !== null`);
+				await browser.evaluate(`void (${MAIN}.scrollLeft = 420)`);
+				await go(page, "/me");
+				await browser.back();
+				await browser.wait(`document.querySelector("[data-tall-wide]") !== null`);
+				await browser.wait(`${MAIN}.scrollLeft === 420`);
+			},
+			{ viewport: DESKTOP, plugins: PLUGINS },
+		);
+	});
+});

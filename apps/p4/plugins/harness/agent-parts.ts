@@ -1,19 +1,31 @@
-// What a session's agent gets from what it holds (target §6; decisions 135, 142; p3's `agent-parts.ts`, made tidy to
-// the target): one Durable registry, one `Models` and the execution environments, kept in step with the holding
-// (`HeldThings`), the kinds' parts on this worker (`ThingHarnessParts`), the interface-wide parts
-// (`InterfaceHarnessParts`) and the always-installed extensions (`HarnessPlugins`). At open the harness's own
-// extensions and the always-installed ones are installed (code mode, the `HarnessPlugins` ones, image fitting); each
-// kind's part is called with every held thing of its kind (also none), each plugin's interface-wide part with the
-// things the holding lists at its slot (`<interface>@<plugin>`: those implementing its interface, whatever their kind,
-// at the binding selected for the part; also none), and each part's extension is installed under its kind's name or
-// its slot (`installs.ts`: one owner per name, departures before arrivals, never reordered but image fitting kept
-// last), its tools behind code mode unless direct (`installed-tool.ts`), its hooks only while one of its things is
-// held. A part is another plugin's code:
-// every call into it is guarded per kind. An effect runs once per kind and part function, after the extension that
-// holds the part's new tasks back is installed; once it ran, those tasks are installed. Providers of the installed
-// kinds compose into a new `Models` when they change.
-
-import { BACKGROUND_CONTEXT, type Context, reportError, type TableItem, withCancel } from "@earendil-works/p4/v1";
+// What a session's agent gets from what it holds and the kinds' tools (target §6; decisions 135, 142): one Durable
+// registry, one `Models` and the execution environments, kept in step with the holding (`HeldThings`: the held things
+// and the session's objects), the shaping kinds' parts on this worker (`ThingHarnessParts`), the interface-wide parts
+// (`InterfaceHarnessParts`), the acting kinds' tools (`KindTools`) and the always-installed extensions
+// (`HarnessPlugins`). At open the harness's own extensions and the always-installed ones are installed (code mode, the
+// `HarnessPlugins` ones, image fitting); each kind's part is called with every held thing of its kind (also none) and
+// the session's objects, each plugin's interface-wide part with the things the holding lists at its slot
+// (`<interface>@<plugin>`: those implementing its interface, whatever their kind, at the binding selected for the
+// part; also none); a kind with tools gets them built once per declaration and objects, renamed under its agent form
+// (`agentTool`). Each slot's extension is installed under its kind's name or its slot (`installs.ts`: one owner per
+// name and per tool name, departures before arrivals, never reordered but image fitting kept last): its part's tools
+// first, then the kind's, behind code mode unless direct (`installed-tool.ts`), each name checked (`tool-names.ts`);
+// its part's hooks only while one of its things is held, its tools' hooks always; its namespace named after the kind's
+// (or interface's) agent form with the declaration's (or the part's; an interface's owner plugin's) description. A part
+// is another plugin's code: every call into it is guarded per kind. An effect runs once per kind, part function and
+// objects, after the extension that holds the part's new tasks back is installed; once it ran, those tasks are
+// installed. Providers of the installed kinds compose into a new `Models` when they change. A tool waiting for its
+// thing to be given (`SessionObjects.given`) is answered from the installed gives (`given-waits.ts`).
+import {
+	agentKind,
+	agentTool,
+	BACKGROUND_CONTEXT,
+	type Context,
+	reportError,
+	type SessionId,
+	type TableItem,
+	withCancel,
+} from "@earendil-works/p4/v1";
 import {
 	createModels,
 	type ExecutionEnv,
@@ -21,20 +33,25 @@ import {
 	type HarnessEffects,
 	type HarnessLocation,
 	type HarnessPart,
-	type HarnessSession,
+	type HarnessTool,
 	type HeldThing,
 	type Holding,
 	type InterfaceHarness,
 	interfaceSlot,
 	type KindPart,
+	type KindToolsEntry,
 	type Models,
 	type PromptSection,
 	type Provider,
 	type Registry,
+	type SessionObjects,
 	type ThingHarness,
 } from "@earendil-works/p4/v1/worker";
+import { GivenWaits } from "./given-waits.ts";
 import { installedTool } from "./installed-tool.ts";
 import { Installs, type Own } from "./installs.ts";
+import { pairState } from "./pair.ts";
+import { type ToolNaming, toolNameRefusal, verbRefusal } from "./tool-names.ts";
 import { Completion } from "./waits.ts";
 
 /** The kinds' parts by kind name (the composed `ThingHarnessParts`). */
@@ -43,23 +60,82 @@ export type Parts = ReadonlyMap<string, TableItem<ThingHarness>>;
 /** The interface-wide parts by interface name, each plugin's (the composed `InterfaceHarnessParts`). */
 export type InterfaceParts = ReadonlyMap<string, readonly TableItem<InterfaceHarness>[]>;
 
+/** The acting kinds' tools by kind name (the composed `KindTools`). */
+export type KindToolsTable = ReadonlyMap<string, TableItem<KindToolsEntry>>;
+
+/**
+ * Each installed interface's owner by interface name: Chord's name of the plugin that registered it
+ * (`ThingKindsView.interfaces`), whose part's description names the interface's namespace.
+ */
+export type Owners = Readonly<Record<string, { readonly plugin: string }>>;
+
 /** The always-installed extensions by name (the composed `HarnessPlugins`). */
 export type Plugins = ReadonlyMap<string, TableItem<Extension>>;
 
-/** What one kind gives now, and what it was given from (its held things and its part). */
+/** What the parts are given besides the holding: the registries' tables and the interfaces' owners. */
+export type Tables = {
+	readonly parts: Parts;
+	readonly interfaces: InterfaceParts;
+	readonly tools: KindToolsTable;
+	readonly owners: Owners;
+};
+
+/** What the agent's parts are made with. */
+export type AgentPartsOptions = {
+	/** The registry Durable opened with. */
+	readonly registry: Registry;
+	/** The session's id, for reports. */
+	readonly session: SessionId;
+	/** The harness's own extensions, installed at once. */
+	readonly own: Own;
+	/** The always-installed extensions at the start. */
+	readonly plugins: Plugins;
+	/** What effects run with. */
+	readonly effects: HarnessEffects;
+	/** Told each new `Models`. */
+	readonly composed: () => void;
+	/** How long `SessionObjects.given` waits at most (the harness's ready bound). */
+	readonly readyMs: number;
+};
+
+/**
+ * What one slot gives now, and what it was given from: its held things, its part and the objects (its identity), and
+ * the kind's tools' declaration its extension was last built with.
+ */
 type Given = {
 	readonly things: readonly HeldThing[];
-	readonly part: KindPart;
-	/** What the part answered; nothing (`{}`) when it or its `again` threw. Set once given. */
+	readonly part: KindPart | undefined;
+	readonly objects: SessionObjects;
+	entry: KindToolsEntry | undefined;
+	/** The part's tools, their names checked once for the give (those failing left out). */
+	partTools: readonly HarnessTool[];
+	/** What the part answered; nothing (`{}`) when there is none, or it or its `again` threw. Set once given. */
 	result: HarnessPart;
-	/** What the kind wants installed; `undefined`: nothing (its part or its `again` threw). */
+	/** Whether its part or `again` threw. */
+	failed: boolean;
+	/** The tasks the extension holds now: its part's, less the new ones while its effect has not run. */
+	tasks: HarnessPart["tasks"];
+	/** What the slot wants installed; `undefined`: nothing (its part or its `again` threw). */
 	extension: Extension | undefined;
 	/** The extension with every task, while `extension` holds the new ones back for the part's effect. */
 	full: Extension | undefined;
+	/** What `extension` was built from: its namespace, tools (before the harness's install rules) and hooks. */
+	built: Built | undefined;
 	/** Stops following what the part asked to follow (`again`). */
 	stop: (() => void) | undefined;
 	/** Its `ready`, called once for the give when first waited for; ends with the give. */
 	readiness: Readiness | undefined;
+};
+
+/** What a slot's extension is built from. */
+type Built = {
+	readonly namespace: Extension["namespace"];
+	readonly tools: readonly HarnessTool[];
+	readonly hooks: Extension["hooks"];
+	readonly tasks: HarnessPart["tasks"];
+	readonly result: HarnessPart;
+	/** Whether a tool of it is behind code mode (its namespace groups them): found once, when the tools are built. */
+	readonly codeMode: boolean;
 };
 
 /**
@@ -68,82 +144,103 @@ type Given = {
  */
 type Readiness = { readonly done: Completion; readonly cancel: () => void; readonly settings: unknown };
 
-/** One kind's effect, run once per part function: running (its new tasks held back) or ran. */
+/** One slot's effect, run once per part function and objects: running (its new tasks held back) or ran. */
 type Effect = {
 	readonly part: KindPart;
+	readonly objects: SessionObjects;
 	ran: boolean;
 	/** Comes once it ran, failed or ended: what readiness waits for (each waiter detachable). */
 	readonly done: Completion;
-	/** Ends it: its kind is gone, its part replaced, the holding withdrawn, or the harness closed. */
+	/** Ends it: its slot is gone, its part or objects replaced, the holding withdrawn, or the harness closed. */
 	readonly cancel: () => void;
 };
 
-/** What the parts were last given: the holding and the parts tables. */
-type Inputs = { readonly holding: Holding; readonly parts: Parts; readonly interfaces: InterfaceParts };
+/** What the parts were last given: the holding and the tables. */
+type Inputs = { readonly holding: Holding; readonly tables: Tables };
 
-/** What one part is to be given: its function and the held things it is called with. */
-type Wanted = { readonly part: KindPart; readonly things: readonly HeldThing[] };
+/**
+ * What one slot is to be given: its part (if any), the held things it is called with, its kind's tools (a kind's slot),
+ * and the declared name its namespace and its part's code-mode tools are named after (the kind's or the interface's).
+ */
+type Wanted = {
+	readonly part: KindPart | undefined;
+	readonly things: readonly HeldThing[];
+	readonly entry: KindToolsEntry | undefined;
+	readonly name: string;
+	/** A kind's slot, or an interface's, with its owner plugin's slot (whose part's description names the namespace). */
+	readonly slot: { readonly kind: "kind" } | { readonly kind: "interface"; readonly owner: string | undefined };
+};
+
+/** A kind's slot. */
+const KIND_SLOT: Wanted["slot"] = { kind: "kind" };
+
+/** A kind's tools as built for one objects value: renamed under its agent form, those failing a check left out. */
+type BuiltTools = { readonly objects: SessionObjects; readonly tools: readonly HarnessTool[] };
 
 /** No held thing (the same array for every kind not held, so it never counts as a change). */
 const NOTHING: readonly HeldThing[] = Object.freeze([]);
 
-/** What a kind gives whose part or `again` threw. */
+/** What a slot gives whose part or `again` threw, or that has no part. */
 const NO_RESULT: HarnessPart = Object.freeze({});
 
-/** The agent's registry, models and environments over what it holds. */
+/** No tools. */
+const NO_TOOLS: readonly HarnessTool[] = Object.freeze([]);
+
+/** The agent's registry, models and environments over what it holds and the kinds' tools. */
 export class AgentParts {
 	readonly #installs: Installs;
-	readonly #session: HarnessSession;
+	readonly #session: SessionId;
 	readonly #effects: HarnessEffects;
 	/** The harness's context: effects run in a child of it, and it is aborted when the harness closes. */
 	readonly #context: Context;
 	#models: Models = createModels();
 	/** Told each new `Models` (the settings follower writes a model only once the models have it). */
 	readonly #composed: () => void;
-	/** What each kind gives, by kind name, in the order of first install; a new map per apply that changed it. */
+	/** What each slot gives, by slot, in the order of first install; a new map per apply that changed it. */
 	#given: ReadonlyMap<string, Given> = new Map();
 	/** The names of the `HarnessPlugins` extensions given last. */
 	#plugins: Plugins = new Map();
 	/**
-	 * Each contributed `HarnessPlugins` extension as installed (its tools through `installedTool`), by the contributed
-	 * object: an unchanged contribution keeps its installed object, which `Installs` compares by identity.
+	 * Each contributed `HarnessPlugins` extension as installed (its tools through `installedTool`, those failing a name
+	 * check left out), by the contributed object: an unchanged contribution keeps its installed object, which `Installs`
+	 * compares by identity.
 	 */
 	readonly #installedPlugins = new WeakMap<Extension, Extension>();
+	/** Each kind's tools as built for the objects last given (again for new objects or a new declaration). */
+	readonly #kindTools = new WeakMap<KindToolsEntry, BuiltTools>();
+	/** The session's objects for the holding's pair: one object per pair of references. */
+	#objects: SessionObjects | undefined;
 	/** What the parts are to be given (`undefined`: no holding), and what they were given last. */
 	#inputs: Inputs | undefined;
 	#applied: Inputs | undefined;
-	/** The kinds whose part asked to be given again (`again`), with the give that asked. */
+	/** The slots whose part asked to be given again (`again`), with the give that asked. */
 	#stale = new Map<string, Given>();
 	/** Whether an apply runs (a refresh asked during it is taken by its next round). */
 	#applying = false;
 	#closed = false;
 	/** Counts what readiness must wait for anew: each new set of gives, each effect started. */
 	#generation = 0;
-	/** Each kind's effect, by kind name. */
+	/** Each slot's effect, by slot. */
 	readonly #running = new Map<string, Effect>();
 	/** Gives whose effect starts once their extension is installed. */
 	readonly #starting = new Set<Given>();
-	/** The providers the current `Models` was composed from: each installed kind that gives some, in order. */
+	/** The providers the current `Models` was composed from: each installed slot that gives some, in order. */
 	#providers: readonly (readonly [string, readonly Provider[]])[] = [];
+	/** The tools waiting for a thing to be given (`SessionObjects.given`). */
+	readonly #waits: GivenWaits;
 	/** What was reported already (`<key>:<why>`), so a kind that stays broken is reported once. */
 	readonly #reported = new Set<string>();
 
 	/**
-	 * The agent's parts for `session`, kept in `registry` (the one Durable opened with), with `own` and `plugins`
-	 * installed at once, `composed` told of each new `Models`; effects run with `effects` in a child of `context`.
+	 * The agent's parts for the session, kept in `options.registry` (the one Durable opened with), with its own and its
+	 * always-installed extensions installed at once; effects run in a child of `context`.
 	 */
-	constructor(
-		registry: Registry,
-		session: HarnessSession,
-		own: Own,
-		plugins: Plugins,
-		effects: HarnessEffects,
-		composed: () => void,
-		context: Context,
-	) {
-		this.#session = session;
-		this.#effects = effects;
-		this.#composed = composed;
+	constructor(options: AgentPartsOptions, context: Context) {
+		const { registry, own, plugins } = options;
+		this.#session = options.session;
+		this.#effects = options.effects;
+		this.#composed = options.composed;
+		this.#waits = new GivenWaits(options.readyMs);
 		this.#context = context;
 		this.#installs = new Installs(registry, own, (source, name, why, error) =>
 			this.#report(source === "kind" ? name : `${source} ${name}`, why, error),
@@ -167,10 +264,10 @@ export class AgentParts {
 	}
 
 	/**
-	 * The environment at `location`: the first installed kind's that gives one there (a kind left out, refused or
+	 * The environment at `location`: the first installed slot's that gives one there (a slot left out, refused or
 	 * losing its name, gives none, as it gives no providers); `undefined`: none does. The gives are those of the call's
 	 * start: one replaced or withdrawn meanwhile is skipped before it is asked, and its answer, a failure included,
-	 * counts for nothing (the next kind is asked).
+	 * counts for nothing (the next slot is asked).
 	 */
 	async env(location: HarnessLocation, context: Context): Promise<ExecutionEnv | undefined> {
 		// The map of the call's start: an apply makes a new one, never changes it.
@@ -202,37 +299,53 @@ export class AgentParts {
 		this.#installed();
 	}
 
-	/** `extension` as the harness installs it: its tools as a part's (`installedTool`), one object per contribution. */
+	/**
+	 * `extension` as the harness installs it: its tools as a part's (`installedTool`), a tool whose name is no identifier
+	 * a script calls as it is left out (reported); one object per contribution.
+	 */
 	#installedPlugin(extension: Extension): Extension {
 		let installed = this.#installedPlugins.get(extension);
 		if (installed === undefined) {
+			const key = `plugin ${extension.name}`;
 			installed =
-				extension.tools === undefined ? extension : { ...extension, tools: extension.tools.map(installedTool) };
+				extension.tools === undefined
+					? extension
+					: { ...extension, tools: this.#named(key, extension.tools, { kind: "free" }).map(installedTool) };
 			this.#installedPlugins.set(extension, installed);
 		}
 		return installed;
 	}
 
 	/**
-	 * Applies `holding` with `parts` and `interfaces`: calls each part whose held things or function changed (or that
-	 * asked again), installs what changed, and composes the providers again when they changed. Synchronous, so a submit
-	 * that applies first never runs against an older registry.
+	 * Applies `holding` with `tables`: calls each part whose held things, function or objects changed (or that asked
+	 * again), builds the kinds' tools for new objects, installs what changed, and composes the providers again when they
+	 * changed. Synchronous, so a submit that applies first never runs against an older registry. The caller gives only a
+	 * holding whose objects are live.
 	 */
-	apply(holding: Holding, parts: Parts, interfaces: InterfaceParts): void {
-		const inputs = this.#inputs;
-		if (holding !== inputs?.holding || parts !== inputs.parts || interfaces !== inputs.interfaces)
-			this.#inputs = { holding, parts, interfaces };
+	apply(holding: Holding, tables: Tables): void {
+		if (holding !== this.#inputs?.holding || tables !== this.#inputs.tables) this.#inputs = { holding, tables };
 		this.#settle();
 	}
 
-	/** The holding is withdrawn (no plugin gives one): every kind's extension leaves, its effect and watch end. */
+	/**
+	 * The holding is withdrawn (no plugin gives one, or its objects are not live): every slot's extension leaves, its
+	 * effect and watch end, and every tool waiting for a give is answered `"not-given"`.
+	 */
 	withdraw(): void {
 		this.#inputs = undefined;
 		this.#settle();
 	}
 
 	/**
-	 * Resolves once every kind's contribution is complete (`ready`: a model provider's models) and every effect under
+	 * The session's objects of the holding applied now (its pair live, or only loading within its bound); `undefined`
+	 * while none is (before the first, once withdrawn): what work done as the agents outside a part runs with.
+	 */
+	get objects(): SessionObjects | undefined {
+		return this.#applied === undefined ? undefined : this.#objects;
+	}
+
+	/**
+	 * Resolves once every slot's contribution is complete (`ready`: a model provider's models) and every effect under
 	 * way ran, for what the parts were given last when it resolves (a give or an effect started during the wait is
 	 * waited for too; a give or effect that ends meanwhile stops being waited for). Each give's `ready` is called once
 	 * per value of the session's settings (`settings()`, read anew each round, so every caller asks for the same: a
@@ -256,27 +369,45 @@ export class AgentParts {
 	}
 
 	/**
-	 * Ends what the parts follow (`again`) and their effects: the harness these parts were given to closed. An effect
-	 * leaves `#running` before it is cancelled (`#end`), so one that returns after its abort installs nothing.
+	 * Ends what the parts follow (`again`), their effects and the waits for gives: the harness these parts were given to
+	 * closed. An effect leaves `#running` before it is cancelled (`#end`), so one that returns after its abort installs
+	 * nothing.
 	 */
 	close(): void {
 		this.#closed = true;
 		for (const [kind, given] of this.#given) this.#leave(kind, given);
 		for (const kind of [...this.#running.keys()]) this.#end(kind);
+		this.#waits.end();
 	}
 
-	/** Applies until the parts were given what they are to be given and no kind asks again. */
+	/**
+	 * Applies until the parts were given what they are to be given and no slot asks again. A holding whose pair is gone
+	 * (denied, failed or ended: the harness hears of it a moment later) is withdrawn first. A pair only loading (the
+	 * harness keeps it within its bound, `pair.ts`) keeps what is installed and gives nothing anew: a part's refresh, a
+	 * new give and an effect's start wait, and are applied once, when the harness applies the pair live again (or are
+	 * dropped with a withdrawal). So no part is called, and no effect started, with a pair that isn't live.
+	 */
 	#settle(): void {
 		if (this.#applying || this.#closed) return;
+		const state = this.#inputs === undefined ? undefined : pairState(this.#inputs.holding);
+		if (state === "loading") return;
+		if (state === "gone") this.#inputs = undefined;
 		this.#applying = true;
 		try {
 			while (this.#inputs !== this.#applied || this.#stale.size > 0) this.#applyOnce();
 		} finally {
 			this.#applying = false;
 		}
+		// An effect whose extension got in while the pair was loading starts now.
+		if (this.#starting.size > 0) this.#installed();
+		// No holding: nothing will be given until one is applied again.
+		if (this.#inputs === undefined) this.#waits.end();
 	}
 
-	/** One round of `#settle`: gives the kinds that changed, installs what they give, ends what is gone. */
+	/**
+	 * One round of `#settle`: gives the slots that changed, builds every slot's extension (an unchanged one keeps its
+	 * object), installs what changed, ends what is gone.
+	 */
 	#applyOnce(): void {
 		const inputs = this.#inputs;
 		const stale = this.#stale;
@@ -285,13 +416,26 @@ export class AgentParts {
 		const before = this.#given;
 		const next = new Map<string, Given>();
 		const wanted = inputs === undefined ? new Map<string, Wanted>() : wantedOf(inputs);
+		const objects = inputs === undefined ? undefined : this.#objectsOf(inputs.holding);
 		for (const kind of [...before.keys(), ...wanted.keys()]) {
-			const entry = wanted.get(kind);
-			if (entry === undefined || next.has(kind)) continue;
-			const { part, things } = entry;
+			const want = wanted.get(kind);
+			if (want === undefined || next.has(kind)) continue;
 			const old = before.get(kind);
-			const same = old !== undefined && old.things === things && old.part === part && stale.get(kind) !== old;
-			next.set(kind, same ? old : this.#give(kind, things, part, old));
+			const same =
+				old !== undefined &&
+				old.things === want.things &&
+				old.part === want.part &&
+				old.objects === objects &&
+				stale.get(kind) !== old;
+			// `objects` is set whenever something is wanted (a holding is applied).
+			next.set(kind, same ? old : this.#give(kind, want, objects!, old));
+		}
+		// Built once every slot was given: an interface's namespace takes its owner's part's description, so a kept give
+		// may get a new extension.
+		const rebuilt = new Set<string>();
+		for (const [kind, given] of next) {
+			const fresh = before.get(kind) !== given;
+			if (this.#extend(kind, given, wanted.get(kind)!, next, fresh)) rebuilt.add(kind);
 		}
 		const changes = new Map<string, Extension | undefined>();
 		for (const [kind, given] of before) {
@@ -303,73 +447,206 @@ export class AgentParts {
 			this.#end(kind);
 		}
 		for (const [kind, given] of next) {
-			if (before.get(kind) === given) continue;
+			if (before.get(kind) === given && !rebuilt.has(kind)) continue;
 			changes.set(kind, given.extension);
-			// An effect of the kind's earlier part function (a reload) ends; the new part's runs once installed.
-			if (this.#running.get(kind)?.part !== given.part) this.#end(kind);
+			// An effect of the slot's earlier part function or objects (a reload, a new pair) ends; the new one runs once
+			// installed.
+			const effect = this.#running.get(kind);
+			if (effect?.part !== given.part || effect?.objects !== given.objects) this.#end(kind);
 		}
-		// Every new give and every departure is in `changes`: the gives changed exactly when it has an entry.
+		// Every new give, every rebuilt extension and every departure is in `changes`: the gives changed exactly then.
 		if (changes.size > 0) this.#generation++;
 		this.#given = next;
 		this.#installs.change("kind", changes);
 		this.#installed();
 	}
 
+	/** The session's objects for `holding`'s pair: the same object while the pair is the same. */
+	#objectsOf({ here, agent }: Holding): SessionObjects {
+		const objects = this.#objects;
+		if (objects?.here === here && objects.agent === agent) return objects;
+		const made: SessionObjects = {
+			here,
+			agent,
+			// Closed or withdrawn, nothing is given (a caller that kept these objects gets no stale answer).
+			given: (Kind, thing, context) =>
+				this.#closed || this.#inputs === undefined
+					? Promise.resolve("not-given")
+					: this.#waits.wait(Kind.name, thing, this.#installedGive, context),
+		};
+		this.#objects = made;
+		return made;
+	}
+
 	/**
-	 * What `kind`'s held `things` give through `part`: the same fields as `old`'s keep its extension object; a new task
-	 * waits for the part's effect, which starts once the extension is installed. A part or `again` that throws gives
-	 * that kind nothing, reported.
+	 * The things of `kind`'s give whose part gave (it has one and it didn't throw) and whose extension is installed now
+	 * (`undefined`: none is): an acting kind's tools installed alone certify no shaping give.
 	 */
-	#give(kind: string, things: readonly HeldThing[], part: KindPart, old: Given | undefined): Given {
+	readonly #installedGive = (kind: string): readonly HeldThing[] | undefined => {
+		const given = this.#given.get(kind);
+		if (given === undefined || given.part === undefined || given.failed || given.extension === undefined)
+			return undefined;
+		return this.#installs.installed("kind", kind) === given.extension ? given.things : undefined;
+	};
+
+	/**
+	 * What `kind`'s held things give through its part with `objects` (no part: nothing), starting from `old`'s extension
+	 * (kept when nothing it is built from changed). A new task waits for the part's effect, which starts once the
+	 * extension is installed. A part or `again` that throws gives that slot nothing of its part, reported.
+	 */
+	#give(kind: string, { part, things, name }: Wanted, objects: SessionObjects, old: Given | undefined): Given {
 		const given: Given = {
 			things,
 			part,
+			objects,
+			entry: old?.entry,
+			partTools: NO_TOOLS,
 			result: NO_RESULT,
-			extension: undefined,
+			failed: false,
+			tasks: undefined,
+			extension: old?.extension,
 			full: undefined,
+			built: old?.built,
 			stop: undefined,
 			readiness: undefined,
 		};
+		if (part === undefined) return given;
 		try {
-			const result = part(things, this.#session);
+			const result = part(things, objects);
 			// Attached before the give is current: a refresh it asks for at once is taken by the apply's next round.
 			given.stop = result.again?.(() => this.#refresh(kind, given));
 			given.result = result;
 		} catch (error) {
-			// A kind's part is another plugin's code: its failure gives that kind nothing, the others keep theirs.
+			// A kind's part is another plugin's code: its failure gives that slot nothing of it, the others keep theirs.
 			this.#report(kind, "part", error);
+			given.failed = true;
 			return given;
 		}
 		const { result } = given;
+		given.partTools = this.#named(kind, result.tools ?? NO_TOOLS, { kind: "under", name });
 		const effect = this.#running.get(kind);
-		const waits = result.effect !== undefined && (effect?.part !== part || !effect.ran);
+		const fresh = effect?.part !== part || effect.objects !== objects;
+		const waits = result.effect !== undefined && (fresh || !effect.ran);
 		const installed = new Set(this.#installs.installed("kind", kind)?.tasks?.map((task) => task.definition.name));
-		const tasks = waits ? result.tasks?.filter((task) => installed.has(task.definition.name)) : result.tasks;
-		// A kind's hooks apply only while one of its things is held (target §12): called with none, it installs none.
-		const hooks = things.length > 0 ? result.hooks : undefined;
-		given.extension =
-			old?.extension !== undefined &&
-			sameResult(old.result, result) &&
-			sameList(old.extension.tasks, tasks) &&
-			sameList(old.extension.hooks, hooks)
-				? old.extension
-				: extensionOf(kind, result, tasks, hooks);
-		if (tasks !== result.tasks) given.full = extensionOf(kind, result, result.tasks, hooks);
-		if (waits && effect?.part !== part) this.#starting.add(given);
+		given.tasks = waits ? result.tasks?.filter((task) => installed.has(task.definition.name)) : result.tasks;
+		if (waits && fresh) this.#starting.add(given);
 		return given;
 	}
 
 	/**
-	 * After the registry changed: starts the effects whose extension got in, composes the providers if they changed.
+	 * Builds `given`'s extension (and its `full` one while an effect holds tasks back), keeping the object it has when
+	 * nothing it is built from changed: its namespace, its part's tools then its kind's, its hooks (the part's only while
+	 * a thing of the kind is held: target §12; the kind's tools' always), its tasks and sections. A kept give (`fresh`
+	 * false) is built again only when its kind's tools' declaration changed, and an interface slot's namespace looked at
+	 * again (its owner's part or the owners may have changed); nothing else of it changes. A slot whose part threw and
+	 * that has no tools of its kind keeps nothing. Whether its extension changed.
+	 */
+	#extend(kind: string, given: Given, wanted: Wanted, next: ReadonlyMap<string, Given>, fresh: boolean): boolean {
+		const before = given.extension;
+		const { entry } = wanted;
+		const declared = given.entry !== entry;
+		given.entry = entry;
+		if (!fresh && !declared && wanted.slot.kind === "kind") return false;
+		if (given.failed && entry === undefined) {
+			given.extension = undefined;
+			given.built = undefined;
+			given.full = undefined;
+			return before !== undefined;
+		}
+		const namespace = namespaceOf(wanted, given, next);
+		const built: Built =
+			!fresh && !declared && given.built !== undefined
+				? { ...given.built, namespace }
+				: this.#built(kind, given, entry, namespace);
+		// Reported once the namespace's source is known (a kind's slot, or an interface slot whose owner is).
+		const settled = wanted.slot.kind === "kind" || wanted.slot.owner !== undefined;
+		if (settled && namespace === undefined && built.codeMode)
+			this.#report(kind, "namespace", new Error("tools behind code mode with no namespace (no description)"));
+		const kept = given.extension !== undefined && given.built !== undefined && sameBuilt(given.built, built);
+		if (!kept) {
+			given.built = built;
+			given.extension = extensionOf(kind, built, given.tasks);
+		}
+		// While the effect holds new tasks back, the extension with every task, installed once it ran.
+		if (given.tasks === given.result.tasks) given.full = undefined;
+		else if (!kept || given.full === undefined) given.full = extensionOf(kind, built, given.result.tasks);
+		return given.extension !== before;
+	}
+
+	/**
+	 * What `given`'s extension is built from: `namespace`, its part's checked tools then its kind's (`entry`'s, built once
+	 * per declaration and objects), its hooks.
+	 */
+	#built(kind: string, given: Given, entry: KindToolsEntry | undefined, namespace: Extension["namespace"]): Built {
+		const { result, things, partTools } = given;
+		const kindTools = entry === undefined ? NO_TOOLS : this.#kindToolsOf(kind, entry, given.objects);
+		const tools = kindTools.length === 0 ? partTools : [...partTools, ...kindTools];
+		const partHooks = things.length > 0 ? result.hooks : undefined;
+		const hooks = entry?.hooks === undefined ? partHooks : [...(partHooks ?? []), ...entry.hooks];
+		const codeMode = tools.some((tool) => tool.direct !== true);
+		return { namespace, tools, hooks, tasks: given.tasks, result, codeMode };
+	}
+
+	/**
+	 * `entry`'s tools for `objects`, built once per declaration and objects: each verb checked and installed under
+	 * `kind`'s agent form; a `tools` that throws gives the kind no tools of its own, reported once.
+	 */
+	#kindToolsOf(kind: string, entry: KindToolsEntry, objects: SessionObjects): readonly HarnessTool[] {
+		const built = this.#kindTools.get(entry);
+		if (built?.objects === objects) return built.tools;
+		let tools: readonly HarnessTool[] = NO_TOOLS;
+		try {
+			const verbs = entry.tools(objects).filter((tool) => {
+				const refusal = verbRefusal(kind, tool.name);
+				if (refusal !== undefined) this.#report(kind, `tool:${tool.name}`, new Error(refusal));
+				return refusal === undefined;
+			});
+			tools = this.#named(
+				kind,
+				verbs.map((tool) => ({ ...tool, name: agentTool(kind, tool.name) })),
+				{ kind: "free" },
+			);
+		} catch (error) {
+			this.#report(kind, "tools", error);
+		}
+		this.#kindTools.set(entry, { objects, tools });
+		return tools;
+	}
+
+	/** `tools` less those whose names fail `naming` (`tool-names.ts`), each reported once for `key`. */
+	#named<T extends { readonly name: string; readonly direct?: true }>(
+		key: string,
+		tools: readonly T[],
+		naming: ToolNaming,
+	): readonly T[] {
+		let kept: T[] | undefined;
+		tools.forEach((tool, i) => {
+			const refusal = toolNameRefusal(tool.name, tool.direct === true ? { kind: "free" } : naming);
+			if (refusal === undefined) {
+				kept?.push(tool);
+				return;
+			}
+			this.#report(key, `tool:${tool.name}`, new Error(refusal));
+			kept ??= tools.slice(0, i);
+		});
+		return kept ?? tools;
+	}
+
+	/**
+	 * After the registry changed: starts the effects whose extension got in, answers the tools waiting for a give,
+	 * composes the providers if they changed.
 	 */
 	#installed(): void {
 		for (const given of this.#starting) {
 			const kind = given.extension?.name;
 			if (kind === undefined || this.#installs.installed("kind", kind) !== given.extension) continue;
+			// No effect starts with a pair that isn't live: it waits for the pair (`#settle`) or goes with the give.
+			if (pairState(given.objects) !== "live") continue;
 			this.#starting.delete(given);
-			// `#give` only marks a give whose result has an effect.
-			this.#run(kind, given.part, given.result.effect!);
+			// `#give` only marks a give whose part has an effect.
+			this.#run(kind, given, given.result.effect!);
 		}
+		this.#waits.check(this.#installedGive);
 		const composed = [...this.#given]
 			.filter(([kind, { result }]) => (result.providers?.length ?? 0) > 0 && this.#installs.installed("kind", kind))
 			.map(([kind, { result }]) => [kind, result.providers!] as const);
@@ -377,15 +654,16 @@ export class AgentParts {
 	}
 
 	/**
-	 * Runs `kind`'s effect `run` of `part`; once it ran, the kind's live give from `part` gets every task. Only the
-	 * effect `#running` holds for its kind acts on its outcome: one ended (its kind gone, its part replaced, the harness
-	 * closed) installs nothing, also when it returns after its abort.
+	 * Runs `kind`'s effect `run` of `given`'s part and objects; once it ran, the slot's live give from them gets every
+	 * task. Only the effect `#running` holds for its slot acts on its outcome: one ended (its slot gone, its part or
+	 * objects replaced, the harness closed) installs nothing, also when it returns after its abort.
 	 */
-	#run(kind: string, part: KindPart, run: NonNullable<HarnessPart["effect"]>): void {
+	#run(kind: string, given: Given, run: NonNullable<HarnessPart["effect"]>): void {
 		this.#end(kind);
 		this.#generation++;
 		const { context, cancel } = withCancel(this.#context);
-		const effect: Effect = { part, ran: false, cancel, done: new Completion() };
+		// `#give` marks only a give with a part.
+		const effect: Effect = { part: given.part!, objects: given.objects, ran: false, cancel, done: new Completion() };
 		this.#running.set(kind, effect);
 		// Called inside the async function, so a synchronous throw is a rejection like any other.
 		(async () => run(this.#effects, context))()
@@ -393,18 +671,21 @@ export class AgentParts {
 				() => {
 					if (this.#running.get(kind) !== effect) return;
 					effect.ran = true;
-					// The kind is live with this part: its gone kind or a new part function ended the effect.
+					// The slot is live with this part and objects: a gone slot or a new part or pair ended the effect.
 					const live = this.#given.get(kind);
 					if (live?.full === undefined) return;
 					live.extension = live.full;
+					live.tasks = live.result.tasks;
+					live.built = live.built === undefined ? undefined : { ...live.built, tasks: live.tasks };
 					live.full = undefined;
 					this.#installs.change("kind", new Map([[kind, live.extension]]));
 					this.#installed();
 				},
 				(error: unknown) => {
 					if (this.#running.get(kind) !== effect) return;
-					// Its new tasks stay out until the part's next call runs the effect again.
+					// Its new tasks stay out until the part's next call runs the effect again; what it held goes with it.
 					this.#running.delete(kind);
+					effect.cancel();
 					this.#report(kind, "effect", error);
 				},
 			)
@@ -501,61 +782,93 @@ export class AgentParts {
 		const reported = `${key}:${why}`;
 		if (this.#reported.has(reported)) return;
 		this.#reported.add(reported);
-		reportError(`p4 harness: session ${this.#session.session}: ${key}`, error, BACKGROUND_CONTEXT);
+		reportError(`p4 harness: session ${this.#session}: ${key}`, error, BACKGROUND_CONTEXT);
 	}
 }
 
 /**
- * What each part is to be given, by the name its extension is installed under: each kind's part its kind's held things;
- * each plugin's interface-wide part the things the holding lists at its slot (`interfaceSlot`, `<interface>@<plugin>`):
- * the things implementing its interface, of every kind, nearest last, each held at the binding the holding selected for
- * that part's interface version (a part built against an older copy of the interface gets its own). The holding keeps
- * a slot's array while its things stay the same, so an unchanged list gives nothing again.
+ * What each slot is to be given, by the name its extension is installed under: each kind's part its kind's held things
+ * (with its kind's tools when it has some); each plugin's interface-wide part the things the holding lists at its slot
+ * (`interfaceSlot`, `<interface>@<plugin>`): the things implementing its interface, of every kind, nearest last, each
+ * held at the binding the holding selected for that part's interface version; each kind with tools and no part its
+ * tools alone. The holding keeps a slot's array while its things stay the same, so an unchanged list gives nothing
+ * again.
  */
-function wantedOf({ holding, parts, interfaces }: Inputs): Map<string, Wanted> {
+function wantedOf({ holding, tables }: Inputs): Map<string, Wanted> {
+	const { parts, interfaces, tools, owners } = tables;
 	const wanted = new Map<string, Wanted>();
-	for (const [kind, { value }] of parts)
-		if (value.part !== undefined) wanted.set(kind, { part: value.part, things: holding.things.get(kind) ?? NOTHING });
+	for (const [kind, { value }] of parts) {
+		if (value.part === undefined) continue;
+		const things = holding.things.get(kind) ?? NOTHING;
+		wanted.set(kind, { part: value.part, things, entry: tools.get(kind)?.value, name: kind, slot: KIND_SLOT });
+	}
 	for (const [name, entries] of interfaces) {
+		const owner = owners[name]?.plugin;
 		for (const { value, plugin } of entries) {
 			const slot = interfaceSlot(name, plugin);
 			// The holding lists at an interface part's slot only things held at a binding of that interface's version.
 			const part = value.part as unknown as KindPart;
-			wanted.set(slot, { part, things: holding.things.get(slot) ?? NOTHING });
+			const things = holding.things.get(slot) ?? NOTHING;
+			wanted.set(slot, {
+				part,
+				things,
+				entry: undefined,
+				name,
+				slot: { kind: "interface", owner: owner === undefined ? undefined : interfaceSlot(name, owner) },
+			});
 		}
 	}
+	for (const [kind, { value }] of tools)
+		if (!wanted.has(kind))
+			wanted.set(kind, { part: undefined, things: NOTHING, entry: value, name: kind, slot: KIND_SLOT });
 	return wanted;
 }
 
 /**
- * `kind`'s extension from its part's `result`, with `tasks` and `hooks`: named after the kind, also when it gives
- * nothing; its tools as the harness installs them (`installedTool`: behind code mode unless `direct`).
+ * A slot's namespace, named after its kind's (or interface's) agent form: its description and instructions from its
+ * kind's tools' declaration, else its own part's answer (a kind's slot), or its interface's owner plugin's part's (an
+ * interface slot; none while the owner is unknown or gives none). No description, no namespace.
  */
-export function extensionOf(
-	kind: string,
-	result: HarnessPart,
-	tasks: HarnessPart["tasks"],
-	hooks: HarnessPart["hooks"],
-): Extension {
-	const sections = sectionsOf(result.prompt);
+function namespaceOf(
+	{ slot, entry, name }: Wanted,
+	given: Given,
+	next: ReadonlyMap<string, Given>,
+): Extension["namespace"] {
+	const source: Pick<HarnessPart, "description" | "instructions"> | undefined =
+		entry ??
+		(slot.kind === "kind" ? given.result : slot.owner === undefined ? undefined : next.get(slot.owner)?.result);
+	const description = source?.description;
+	if (description === undefined) return undefined;
+	const instructions = source?.instructions;
+	return { name: agentKind(name), description, ...(instructions === undefined ? {} : { instructions }) };
+}
+
+/**
+ * A slot's extension from what it is `built` from, with `tasks`: named after the slot, also when it gives nothing; its
+ * tools as the harness installs them (`installedTool`: behind code mode unless `direct`).
+ */
+function extensionOf(kind: string, built: Built, tasks: HarnessPart["tasks"]): Extension {
+	const sections = sectionsOf(built.result.prompt);
 	return {
 		name: kind,
-		...(result.namespace === undefined ? {} : { namespace: result.namespace }),
-		...(result.tools === undefined ? {} : { tools: result.tools.map(installedTool) }),
+		...(built.namespace === undefined ? {} : { namespace: built.namespace }),
+		...(built.tools.length === 0 ? {} : { tools: built.tools.map(installedTool) }),
 		...(sections === undefined ? {} : { sections }),
-		...(hooks === undefined ? {} : { hooks }),
+		...(built.hooks === undefined ? {} : { hooks: built.hooks }),
 		...(tasks === undefined ? {} : { tasks }),
 	};
 }
 
-/** Whether two results of a part give the same extension: the same namespace, tools and sections. */
-function sameResult(a: HarnessPart, b: HarnessPart): boolean {
+/** Whether two builds give the same extension: the same namespace, tools, hooks, tasks and sections. */
+function sameBuilt(a: Built, b: Built): boolean {
 	return (
 		a.namespace?.name === b.namespace?.name &&
 		a.namespace?.description === b.namespace?.description &&
 		a.namespace?.instructions === b.namespace?.instructions &&
 		sameList(a.tools, b.tools) &&
-		samePrompt(a.prompt, b.prompt)
+		sameList(a.hooks, b.hooks) &&
+		sameList(a.tasks, b.tasks) &&
+		samePrompt(a.result.prompt, b.result.prompt)
 	);
 }
 
@@ -593,6 +906,8 @@ function isList(prompt: NonNullable<HarnessPart["prompt"]>): prompt is readonly 
 
 /** Whether two lists hold the same objects in the same order (absent and empty are the same). */
 function sameList<T>(a: readonly T[] | undefined, b: readonly T[] | undefined): boolean {
+	// One list (a kept give's): nothing to walk.
+	if (a === b) return true;
 	const x = a ?? NOTHING;
 	const y = b ?? NOTHING;
 	return x.length === y.length && x.every((item, i) => item === y[i]);

@@ -1,7 +1,8 @@
 // The team plugin's texts people read.
-import { defineMessages } from "@earendil-works/p4/v1";
 
-export const messages = defineMessages("team", {
+import { teamPlugin } from "./plugin.ts";
+
+export const messages = teamPlugin.messages({
 	en: {
 		plugin: "Teams",
 		team: "Team",
@@ -27,5 +28,8 @@ export const messages = defineMessages("team", {
 		chip: "Team",
 		moveTo: "Move to…",
 		opensOnBoard: "Open on its board there",
+		teams: "Teams",
+		openBoard: "Open its board",
+		teamCount: (count: number) => `${count} below`,
 	},
 });

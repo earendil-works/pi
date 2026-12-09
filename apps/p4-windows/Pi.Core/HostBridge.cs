@@ -1,11 +1,13 @@
 // The app's side of the host bridge (ERNDL-1474, the one spec every host implements; the page's side and the wire
-// format: `apps/p4/plugins/host-bridge/bridge.ts`): what the app reads of the page's messages and the scripts that
+// format: `apps/p4/plugins/host-bridge/spec/schemas.ts`): what the app reads of the page's messages and the scripts that
 // give the page the app's, without WebView2 (WebViewBridge.cs runs them and numbers the values).
 //
 // - The page says `hello` as its bridge starts, with its light or dark preference; the app answers with its own
-//   (`Hello`): the values, numbered, and the capability it speaks (`pointer`). A change of the values is `values`
-//   (`Values`), which the page does not answer. The pointer in the titlebar area goes to the page as `pointer`
-//   (`Pointer`), numbered on its own (`ask`); the page answers with the control at that point, or none.
+//   (`Hello`): the values, numbered, and the capabilities it speaks (`pointer`, `signIn`). A change of the values is
+//   `values` (`Values`), which the page does not answer. The pointer in the titlebar area goes to the page as
+//   `pointer` (`Pointer`), numbered on its own (`ask`); the page answers with the control at that point, or none. A
+//   page with no sign-in says `signedOut` to a host naming `signIn` (section 6), before its `ready`, numbered as the
+//   app's `hello` it answers.
 // - Each script dispatches `pi-host` on `window` with the message, in the top-level document (where WebView2 runs it)
 //   and only on the Pi's origin: it runs in whatever document the web view holds then. Nothing is put in the page
 //   before its own scripts run: it renders under the cover until the app's `hello` comes.
@@ -58,6 +60,12 @@ public abstract record PageMessage
 	/// <paramref name="Sequence"/>.
 	/// </summary>
 	public sealed record Pointer(long Sequence, long Ask, CssRect? Control) : PageMessage;
+
+	/// <summary>
+	/// The page holds no sign-in (the capability <c>signIn</c>), in answer to the app's <c>hello</c> numbered
+	/// <paramref name="Sequence"/>: the window offers Sign in.
+	/// </summary>
+	public sealed record SignedOut(long Sequence) : PageMessage;
 
 	/// <summary>
 	/// The page's route (the capability <c>route</c>, which the app does not speak): read, then dropped.
@@ -158,6 +166,9 @@ public abstract record PageReading
 				: null,
 			"bye" => Closed(fields) ? new PageMessage.Bye() : null,
 			"pointer" => ReadPointer(fields),
+			"signedOut" => Closed(fields, "sequence") && Sequence(fields["sequence"]) is { } answered
+				? new PageMessage.SignedOut(answered)
+				: null,
 			// The last of `Kinds`: route.
 			_ => IsRoute(fields) ? new PageMessage.Route() : null,
 		};
@@ -165,7 +176,7 @@ public abstract record PageReading
 	}
 
 	/// <summary>The kinds of the page's messages the spec names.</summary>
-	static readonly string[] Kinds = ["hello", "ready", "appearance", "bye", "pointer", "route"];
+	static readonly string[] Kinds = ["hello", "ready", "appearance", "bye", "pointer", "signedOut", "route"];
 
 	/// <summary>The names of the fields of the page's messages.</summary>
 	static readonly string[] Names =
@@ -325,12 +336,15 @@ public static class HostBridge
 	/// <summary>The event the app dispatches in the page with each message (the bridge's <c>HOST_EVENT</c>).</summary>
 	const string Event = "pi-host";
 
-	/// <summary>The capability the app speaks: the page answers its pointer in the titlebar area.</summary>
-	const string Capability = "pointer";
+	/// <summary>
+	/// The capabilities the app speaks: the page answers its pointer in the titlebar area (<c>pointer</c>), and a page
+	/// with no sign-in says so (<c>signIn</c>).
+	/// </summary>
+	static readonly string[] Capabilities = ["pointer", "signIn"];
 
 	/// <summary>
 	/// The script that gives the top-level document on <paramref name="origin"/> the app's <c>hello</c>:
-	/// <paramref name="values"/> numbered <paramref name="sequence"/> and the app's capability. The page answers it
+	/// <paramref name="values"/> numbered <paramref name="sequence"/> and the app's capabilities. The page answers it
 	/// with <c>ready</c>.
 	/// </summary>
 	public static string Hello(SafeAreas values, long sequence, Uri origin) => Script(origin, "hello", json =>
@@ -339,7 +353,7 @@ public static class HostBridge
 		json.WritePropertyName("values");
 		values.WriteTo(json);
 		json.WriteStartArray("capabilities");
-		json.WriteStringValue(Capability);
+		foreach (string capability in Capabilities) json.WriteStringValue(capability);
 		json.WriteEndArray();
 	});
 

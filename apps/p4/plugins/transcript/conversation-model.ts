@@ -206,8 +206,8 @@ function loaderOf(feed: FeedRef): EntryLoader {
 		const order = query.order ?? "descending";
 		const page = await feed.entries(
 			{
-				...(query.minEntryId === undefined ? {} : { minEntryId: query.minEntryId }),
-				...(query.maxEntryId === undefined ? {} : { maxEntryId: query.maxEntryId }),
+				...(query.minEntryId === undefined ? {} : { minEntry: query.minEntryId }),
+				...(query.maxEntryId === undefined ? {} : { maxEntry: query.maxEntryId }),
 				order,
 				limit: Math.min(limit, PAGE),
 			},

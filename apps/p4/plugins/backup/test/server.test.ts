@@ -9,6 +9,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BackupKind, BACKGROUND_CONTEXT as context, isChordError, type P4Principal } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { BY, refused } from "../../things/test/kind-server.ts";
 import { SessionBackup } from "../contract.ts";
@@ -24,7 +25,7 @@ import {
 } from "./backup-world.ts";
 
 /** A session's worker. */
-const WORKER: P4Principal = { kind: "worker", session: "s1" };
+const WORKER: P4Principal = { kind: "worker", session: ids.session("s1") };
 
 /** Whether `SessionBackup.enabled` shows backup on, for session `s1`'s worker. */
 function workerSees({ t }: BackupWorld): Promise<boolean> {
@@ -68,7 +69,7 @@ describe("the backup thing", () => {
 		await withBackup(async (world) => {
 			const thing = await oneOf(world.t, BackupKind.name);
 			const store = await world.t.host.get(ThingsStore, {}, context);
-			await refused(store.unlink({ workspace: world.pi, thing }, context), "invalid", "fixedStays");
+			await refused(store.remove({ workspace: world.pi, thing }, context), "invalid", "fixedStays");
 			assert.equal(await oneOf(world.t, BackupKind.name), thing);
 		});
 	});
@@ -79,18 +80,21 @@ describe("who may use what", () => {
 		await withBackup(async (world) => {
 			const store = await world.t.host.get(ThingsStore, {}, context);
 			const id = await store.createPerson({ name: "Leo", madeBy: BY }, context);
-			await store.putParty({ workspace: world.pi, party: { kind: "person", person: id }, source: BY }, context);
-			const leo: P4Principal = { kind: "person", id, name: "Leo" };
+			await store.setRole(
+				{ workspace: world.pi, party: { kind: "person", person: id }, role: "editor", source: BY, by: BY },
+				context,
+			);
+			const leo: P4Principal = { kind: "person", person: id, name: "Leo" };
 			for (const principal of [leo, WORKER]) {
 				await assert.rejects(asOwner(world, async () => null, principal));
 				await assert.rejects(listed(world, "synced", principal), (error) => isChordError(error, "forbidden"));
 			}
 			assert.deepEqual(await listed(world, "synced"), []);
 			// Reviewers' finding (Opus, ERNDL-1269, 2026-12-03): a person given Manage saw the overview but the lists
-			// refused them. One tick decides both.
+			// refused them. One tick decides both: Manage, an Admin's of the backup.
 			const thing = await oneOf(world.t, BackupKind.name);
-			await store.setTick(
-				{ workspace: world.pi, thing, party: { kind: "person", person: id }, tick: "manage", gives: true },
+			await store.setRole(
+				{ workspace: world.pi, thing, party: { kind: "person", person: id }, role: "admin", source: BY, by: BY },
 				context,
 			);
 			assert.deepEqual(await asOwner(world, async (backup) => backup.enabled.value, leo), false);
@@ -112,7 +116,7 @@ describe("who may use what", () => {
 			assert.equal((await seen()).target, null);
 			await setTarget(world, folderChoice(world));
 			const { target, device } = await seen();
-			assert.equal(target, (await targetOf(world))?.id);
+			assert.equal(target, (await targetOf(world))?.target);
 			assert.deepEqual(JSON.parse(await readFile(join(world.dataDir, "backup-device.json"), "utf8")), { device });
 		});
 	});

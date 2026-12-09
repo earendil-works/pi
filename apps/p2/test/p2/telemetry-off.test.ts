@@ -110,7 +110,7 @@ describe("telemetry off (the default)", () => {
 			["unavailable", TELEMETRY_OFF],
 		);
 		traces.release();
-		const result = await script("return await tools.telemetry_find_traces({ limit: 1 });");
+		const result = await script("return await tools.telemetry__find_traces({ limit: 1 });");
 		assert.match(text(result), /telemetry is off \(settings\.json telemetry\)/);
 	});
 

@@ -1,10 +1,11 @@
 // The app's link to the page in one web view, as the window's model needs it from its view (PageModel's `IPageView`):
 // the host bridge's scripts (WebViewBridge) and the pointer as the page hears of it (PagePointer), wired together. Each
 // `hello` the app sends tells the pointer its number (an answer counts only with those values or newer; the model then
-// has the pointer given again, `GiveAgain`); the pointer leaves as the cover rises (`Show`); a script's failure goes
-// to the model with its stamps, a pointer's to the pointer, each heard on a later turn (ScriptFailure). One place for
-// this wiring, so the app's web view (`Pi/PageHost.cs`, which runs the scripts with WebView2) and the conformance tests
-// run the same.
+// has the pointer given again, `GiveAgain`); the pointer leaves as the cover rises (`Show`); how a script with values
+// ended goes to the model with its number (a `hello` that ran, any that failed), a pointer's failure to the model with
+// the number of the values before it and to the pointer, each heard on a later turn (ScriptEnd). One place for this
+// wiring, so the app's web view (`Pi/PageHost.cs`, which runs the scripts with WebView2) and the conformance tests run
+// the same.
 namespace Pi.Core;
 
 /// <summary>The app's link to the page in one web view: the bridge's scripts and the pointer, wired together.</summary>
@@ -12,35 +13,38 @@ public sealed class PageLink
 {
 	readonly WebViewBridge bridge;
 	readonly PagePointer pointer;
-	readonly Action<ScriptStamp, ScriptStamp> scriptFailed;
+	readonly Action<long> scriptFailed;
+	readonly Action<long> delivered;
 	readonly Action<Exception> crashed;
 
 	/// <summary>
-	/// A link running its scripts with <paramref name="run"/> (WebView2's <c>ExecuteScriptAsync</c>), stamped by
-	/// <paramref name="stamp"/> (PageModel's <c>Stamp</c>); a script's failure goes to <paramref name="scriptFailed"/>
-	/// with its stamps, the point the window may drag from to <paramref name="dragChanged"/>, and a failure in the work
-	/// nobody awaits to <paramref name="crashed"/> (Unawaited).
+	/// A link running its scripts with <paramref name="run"/> (WebView2's <c>ExecuteScriptAsync</c>); the number of a
+	/// script with values that failed goes to <paramref name="scriptFailed"/> (PageModel's <c>ScriptFailed</c>), of a
+	/// <c>hello</c> that ran to <paramref name="delivered"/> (PageModel's <c>Delivered</c>), the point the window may
+	/// drag from to <paramref name="dragChanged"/>, and a failure in the work nobody awaits to
+	/// <paramref name="crashed"/> (Unawaited).
 	/// </summary>
 	public PageLink(
 		Func<string, Task> run,
-		Func<long, ScriptStamp> stamp,
-		Action<ScriptStamp, ScriptStamp> scriptFailed,
+		Action<long> scriptFailed,
+		Action<long> delivered,
 		Action<CssPoint?> dragChanged,
 		Action<Exception> crashed)
 	{
 		this.scriptFailed = scriptFailed;
+		this.delivered = delivered;
 		this.crashed = crashed;
-		bridge = new WebViewBridge(run, stamp, ObserveScript, ObservePointer);
+		bridge = new WebViewBridge(run, ObserveScript, ObservePointer);
 		pointer = new PagePointer(bridge.Pointer, dragChanged);
 	}
-
-	/// <summary>The number taken last, for a <c>hello</c> or a change (0: none yet).</summary>
-	public long LatestNumber => bridge.LatestNumber;
 
 	/// <summary>
 	/// The bridge gives the page the values to documents on <paramref name="origin"/> only (none: to none).
 	/// </summary>
 	public void Trust(Uri? origin) => bridge.Trust(origin);
+
+	/// <summary>Whether the bridge speaks to the page (WebViewBridge's <c>Speak</c>).</summary>
+	public void Speak(bool speaks) => bridge.Speak(speaks);
 
 	/// <summary>
 	/// Takes <paramref name="values"/> as the window's values: in the next <c>hello</c>, and as a change now.
@@ -49,7 +53,7 @@ public sealed class PageLink
 
 	/// <summary>
 	/// Sends the document there the app's <c>hello</c> with a new number, the pointer told it: the number, none before
-	/// any values or while signed out (nothing sent).
+	/// any values, while no Pi is trusted or while silent (nothing sent).
 	/// </summary>
 	public long? SendHello()
 	{
@@ -73,19 +77,27 @@ public sealed class PageLink
 	/// <summary>The cursor is at <paramref name="at"/> in the titlebar area (none: not in it).</summary>
 	public void PointerAt(CssPoint? at) => pointer.Give(at);
 
-	/// <summary>Tells the model if the script <paramref name="sent"/> fails, with its stamps, on a later turn.</summary>
-	void ObserveScript(Task sent, Func<(ScriptStamp Called, ScriptStamp Failed)> stamps) =>
-		Unawaited.Run(ScriptFailure.ObserveAsync(sent, () => true, () =>
+	/// <summary>
+	/// Tells the model, on a later turn, if the script <paramref name="sent"/> with the values numbered
+	/// <paramref name="number"/> failed, or ran if it is a <paramref name="hello"/>.
+	/// </summary>
+	void ObserveScript(Task sent, long number, bool hello) => Unawaited.Run(
+		ScriptEnd.ObserveAsync(sent, () =>
 		{
-			var (called, failed) = stamps();
-			scriptFailed(called, failed);
-		}), crashed);
+			if (hello) delivered(number);
+		}, () => scriptFailed(number)),
+		crashed);
 
 	/// <summary>
-	/// Tells the pointer if its script <paramref name="sent"/> fails while it is still the <paramref name="latest"/>
-	/// pointer then, on a later turn: given again at the next look, never a matter for the model (the browser's end, if
-	/// that was why, the model hears from WebView2's own events).
+	/// Tells the model, on a later turn, if the pointer's script <paramref name="sent"/> after the values numbered
+	/// <paramref name="number"/> failed (a script sent since the latest <c>hello</c> failed, ERNDL-1185), and the
+	/// pointer, if it is still the <paramref name="latest"/> pointer then: given again at the next look.
 	/// </summary>
-	void ObservePointer(Task sent, Func<bool> latest) =>
-		Unawaited.Run(ScriptFailure.ObserveAsync(sent, latest, pointer.Lost), crashed);
+	void ObservePointer(Task sent, long number, Func<bool> latest) => Unawaited.Run(
+		ScriptEnd.ObserveAsync(sent, () => { }, () =>
+		{
+			if (latest()) pointer.Lost();
+			scriptFailed(number);
+		}),
+		crashed);
 }

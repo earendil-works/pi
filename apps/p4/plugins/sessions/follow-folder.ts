@@ -12,18 +12,22 @@ import {
 	type Contract,
 	forbidden,
 	type Host,
+	type KindName,
 	type Location,
 	MAIN_CONVERSATION,
 	Machines,
 	type P4Principal,
 	type ParamsOf,
 	type Reference,
+	type ThingId,
 	ThingsList,
+	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import type { MoveOfferArgs, MoveOption } from "@earendil-works/p4/v1/web";
 import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { moveWork } from "./move-work.ts";
 
 /** The folder option for moves of sessions (see the file's head). */
 export const followFolder: MoveOption = {
@@ -63,7 +67,7 @@ export const followFolder: MoveOption = {
 			host,
 			Machines,
 			{ workspace: to },
-			(ref) => ref.machines.value.find(({ id }) => id === location.machine),
+			(ref) => ref.machines.value.find(({ machine }) => machine === location.machine),
 			context,
 		);
 		if (machine === undefined || !machine.usable || !machine.agentsWork) return undefined;
@@ -82,8 +86,7 @@ export const followFolder: MoveOption = {
 								message: messages.message("mayNotConfigure"),
 							});
 						}
-						await configured.moveLocation({ location }, ctx);
-						await configured.moveLocation({ conversation: MAIN_CONVERSATION, location }, ctx);
+						await moveWork(configured, MAIN_CONVERSATION, location, ctx);
 					},
 					ctx,
 				),
@@ -97,20 +100,20 @@ export const followFolder: MoveOption = {
  */
 function nearest(
 	host: Host<P4Principal>,
-	workspace: string,
-	kind: string,
+	workspace: WorkspaceId,
+	kind: KindName,
 	context: Context,
-): Promise<string | undefined> {
+): Promise<ThingId | undefined> {
 	return held(
 		host,
 		ThingsList,
-		{ workspace, of: kind, from: "" },
+		{ workspace, kind, from: "" },
 		async (ref) => {
 			// The list is sent only while followed: one look, then let go.
 			const listed = await ref.list.watch(context);
 			const row = listed.value.rows.findLast((found) => !found.hidden);
 			await listed.stop();
-			return row?.letIn === true ? row.id : undefined;
+			return row?.letIn === true ? row.thing : undefined;
 		},
 		context,
 	);

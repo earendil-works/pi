@@ -3,15 +3,48 @@
 The Windows app of p4: a native window that shows a Pi's page, with the system's caption buttons floating over the
 page and the page told where they are (its safe areas). The plan and the decisions are in ERNDL-1085 ("Windows app:
 skeleton"); it parallels the macOS app (`apps/p4-mac`, ERNDL-1084). C# with WinUI 3 (Windows App SDK 2.7) and
-WebView2, unpackaged and self-contained, Windows 11 on x64 and ARM64, Release builds with Native AOT.
+WebView2, unpackaged and self-contained, Windows 11 on x64 and ARM64, Release builds with Native AOT. Builds for people
+are packed as MSIX from the published app (below, "The package"; ERNDL-1387).
 
-**For now the Pi is a stand-in.** The app shows the host bridge's shared stand-in page (`stand-in.html` with
-`stand-in.js` from `apps/p4/plugins/host-bridge/test/fixture/`, ERNDL-1474, section 8, copied into the app's `StandIn`
-folder by the build), answered by `Pi/StandInChannel.cs`. The page is p4's real page bridge in a small page: a top bar
-marked for dragging with a control in it, and the values it applied. Remote Pis come first (owner, 2026-12-01): the
-channel to a remote Pi takes the stand-in's place as the window's channel (ERNDL-1088, its Windows part ERNDL-1227;
-`IPiChannel`: the model of the page knows no other). A Pi on this PC waits for p4's command channel to be safe on
-Windows (ERNDL-1059).
+**For now the Pi is a stand-in.** The app shows the host bridge's shared stand-in pages (`stand-in.html` with
+`stand-in.js`, and the page with no sign-in, `stand-in-signed-out.html` with `stand-in-signed-out.js`, from
+`apps/p4/plugins/host-bridge/spec/fixture/`, ERNDL-1474, section 8, copied into the app's `StandIn` folder by the
+build), answered by `Pi/StandInChannel.cs`. The page is p4's real page bridge in a small page (the page with no sign-in:
+p4's signed-out script): a top bar marked for dragging with a control in it, and the values it applied. Remote Pis come
+first (owner, 2026-12-01): the channel to a remote Pi takes the stand-in's place as the window's channel (ERNDL-1088,
+its Windows part ERNDL-1227; `IPiChannel`: the model of the page knows no other). A Pi on this PC waits for p4's command
+channel to be safe on Windows (ERNDL-1059).
+
+**Signing in** is p4's own (`Pi.Core/PageSignIn.cs`; the window's states in `Pi.Core/WindowState.cs`, shared with the
+macOS app on ERNDL-1474): the web view keeps one sign-in per Pi in the origin's storage, as a p4 browser does. The
+window opens the Pi's `/_p4/signed-in` under the cover, checks the sign-in kept there, redeems an owner link from the
+channel only when none is kept or the Pi refused it, then loads the page's last known route (the Pi's root at first). A
+page with no sign-in says so (the host bridge's `signedOut`, capability `signIn`, ERNDL-1474, section 6), numbered as
+the app's `hello` it answers and told by number as `ready` is (one answering an older `hello` is a document before's):
+p4's base runs the bridge's signed-out script in every page whose head reads no sign-in, and reloads a page whose
+sign-in the server refuses into such a document; the window covers it, signed out, with Sign in, which signs in as
+above. The stand-in serves its page with no sign-in whenever no sign-in it gave is on: once a sign out (p4's `POST
+/_p4/sign-out`, which ends the sign-in it names as `Bearer`) ended the last.
+
+**Recovery** is ERNDL-1185's, in the same table as the macOS app's: the app never ends for a failure of the page or the
+Pi. The page's process ended reloads the page in place (never a sign-in); WebView2's browser process ended while the
+window can still recover a page or a sign-in under way makes a new web view at once, which goes on where the window's
+table left it (`WindowStart`): it loads the page's last route, or signs in again; anywhere else (the fallback, a second
+end, signed out, measuring) the web view is noted gone, and the next need makes the new one: the person's Reload or Sign
+in, the load once measured; the Pi lost (a load that could not reach it, a document cut off) waits a second and signs in
+with the kept sign-in, then loads that route. One recovery between two pages shown: a second failure, a sign-in refused
+twice, or a covered page whose fresh `hello` after a failed script failed too shows the fallback, which says what
+happened ("The page stopped working.", "Pi isn't reachable.", "Couldn't sign in.", "The page isn't responding.") with
+Reload (a sign-in with the kept sign-in, then the route) and, where a document of the Pi is there, Show anyway. A page
+that has not said `ready` 8 s after the window began loading (or after a new web view started in it, unless it was slow
+already) offers Reload over the cover, and Show anyway where a document of the Pi is there. Show anyway shows the page
+as it is, the bridge silent until the page's next `hello` or a new document (ERNDL-1474, section 5). The app has one
+window, so no other window shares its sign-in (the macOS app's windows take turns redeeming a link). The page under the
+cover is out of a screen reader's reach: the app makes the document `inert` while it is covered, and each new document
+starts so (`PageInert.cs`); the element that had the focus when the cover rose gets it back once the page is shown, and
+the web view gets the keyboard back (and is in the tab order again) only once the page is inert no more, so a page that
+takes the focus at the window's `focus` (p4's main area) can; a click on the page in the few calls between gives the web
+view the focus before the window puts it back in the tab order.
 
 ## Build, run and test from a Mac
 
@@ -27,6 +60,8 @@ tools/vm format            # dotnet format in the VM, the C# files it changed co
 tools/vm ui-test           # the UI tests (they take the VM's screen)
 tools/vm publish           # Release with Native AOT (needs the MSVC Build Tools: tools/vm setup --native-aot)
 tools/vm measure win-arm64 # publish, size; time to shown and settled memory, stand-in's page and a blank one
+tools/vm package           # publish x64 and ARM64, a test-signed bundle of both, installed (identity features)
+tools/vm package-test      # package, then the package's tests (they install and remove it)
 tools/vm shot              # the VM's screen
 tools/vm eval 'innerWidth' # JavaScript in the page, over WebView2's DevTools
 tools/vm page-shot         # the page's pixels, over WebView2's DevTools
@@ -34,18 +69,20 @@ tools/vm input hittest 400,24 70,24   # by hand: what Windows answers there (cap
 ```
 
 `tools/vm sync` also copies the fixture's files the projects take (the stand-in, `conformance.json`) to
-`C:\dev\p4\plugins\host-bridge\test\fixture`, beside the app's folder as in the repo. `tools/vm` with no arguments lists
+`C:\dev\p4\plugins\host-bridge\spec\fixture`, beside the app's folder as in the repo. `tools/vm` with no arguments lists
 everything; it uses whichever VM runs (`PI_WIN_TARGET=qemu` or `parallels` when both do). SSH commands run in Windows'
 service session, where windows are invisible, so the app and the UI tests start in the signed-in user's session through
 a one-off scheduled task (`C:\Tools\desktop-run.ps1`). The page's DevTools are opened by WebView2's own environment
 variable (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, set by `tools/vm run`), never by the app, and reached through an SSH
-tunnel; any process in the VM can reach that port, which is harmless with the stand-in but gives it the owner's page
-once the window shows a real Pi (ERNDL-1227). Under QEMU, WebView2 renders on the CPU, so numbers need Parallels (with
-its GPU) or a PC; the flash test, though, catches more without a GPU (QEMU), where the window's first frames come late.
+tunnel; any process in the VM can reach that port, which is harmless with the stand-in but gives it the owner's page,
+and the sign-in the web view keeps for the Pi (which lasts across runs), once the window shows a real Pi (ERNDL-1227).
+Under QEMU, WebView2 renders on the CPU, so numbers need Parallels (with its GPU) or a PC; the flash test, though,
+catches more without a GPU (QEMU), where the window's first frames come late.
 
 On a Windows PC, the same from the folder: `dotnet build Pi\Pi.csproj -r win-x64 -p:Platform=x64`, `dotnet test
-Pi.Core.Tests`, and with `PI_APP` naming the built `Pi.exe`, `dotnet test Pi.UITests` on the desktop (`tools/vm` passes
-`-p:Platform` there only to keep the VM's builds apart);
+Pi.Core.Tests`, and with `PI_APP` naming the built `Pi.exe`, `dotnet test Pi.UITests --filter TestCategory!=Package`
+on the desktop (the package's tests install and remove packages: `tools/vm package-test`; `tools/vm` passes
+`-p:Platform` only to keep the VM's builds apart);
 `dotnet publish Pi\Pi.csproj -c Release -r win-x64 -p:Platform=x64` for the Native AOT build (with the MSVC Build
 Tools). `Pi.Core` has no Windows dependency, so its tests should run with any .NET 10 SDK (`dotnet test
 Pi.Core.Tests`); only Windows ran them so far: the Macs this was built on have no .NET SDK.
@@ -70,7 +107,7 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
 - Tests read what the page shows through its DevTools (opened by WebView2's own variable, never by the app) and the
   window, its cover and its buttons through UI Automation; input is real (`SendInput`), and where the window drags comes
   from Windows' own hit test (`WM_NCHITTEST`).
-- A stand-in Pi acts as a Pi from outside: it answers the channel and serves the host bridge's shared stand-in page
+- A stand-in Pi acts as a Pi from outside: it answers the channel and serves the host bridge's shared stand-in pages
   (`Pi/StandInChannel.cs`). The channel to a remote Pi takes its place (ERNDL-1088, ERNDL-1227).
 - The flash test reads the window from the screen from the moment it appears, light and dark, every 25 to 40 ms; it
   catches more under QEMU than with a GPU.
@@ -85,12 +122,18 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   scripts and from which origin a message is taken, its calls into a web view (`WebViewBridgeTests.cs`: the scripts in
   order, a failure holding up nothing after it, the pointer's latest, the numbers), the Pi's origin, the pointer the
   page hears of and where the window may drag, the window's caption and what a resize makes anew, when the page is shown
-  (the cover: a `ready` to the latest `hello`), where a link goes (only a person opens another app), the window's
-  recoveries, the crash log's line, and the model of the page driven with WebView2's events in their orders (the sign-in
-  and its channel, the page's messages, a document a replaced navigation left, a Pi gone, a failed script (a fresh
-  `hello`, never a sign-in; only the latest `hello`'s or change's failure counts; a navigation's abort spends no
-  retry), a refused load, the browser gone before or after a failure, each recovery once until a page is shown, across
-  web views). The model's later work runs on the test's own thread (`TestThread.cs`), never waited for with a sleep.
+  (the cover: a `ready` to the latest `hello`), where a link goes (only a person opens another app), the window's table
+  with its recovery rows (`WindowStateTests.cs`, every row as the shared traces have it), the crash log's line, the
+  sign-in's scripts and how DevTools runs them (`PageSignIn.cs`, `PageScript.cs`), and the model of the page driven with
+  WebView2's events in their orders (the sign-in: its channel, the sign-in kept checked and reused, an owner link
+  redeemed when none is kept or it is refused, a page's `signedOut` from a document of the Pi there, told by number; the
+  page's messages, a document a replaced navigation left, a Pi lost and waited for once, a failed script (a fresh
+  `hello`, never a sign-in; only a script sent since the latest `hello` counts, and only that `hello` delivered ends its
+  retry), a refused load as a lost Pi, the page's process ended (reloaded in place, the route loaded while the sign-in's
+  document is still there), the browser gone before or after a failure (the table handed to the next web view, or the
+  web view noted gone until the next need), each recovery once until a page is shown, across web views, then the
+  fallback; the 8 s and Show anyway, the bridge silent). The model's later work runs on the test's own thread
+  (`TestThread.cs`), and its waits (1 s, 5 s, 8 s) on the test's clock (`TestClock.cs`), never waited for with a sleep.
 - **`Pi.UITests`** (MSTest with FlaUI and Windows' hit test, on the app `PI_APP` names):
   - the page loads and shows the values the app measured; its top bar stays clear of the caption buttons;
   - Windows answers caption only at the pixel the pointer rests on in the page's drag region, once the page answered it
@@ -104,9 +147,16 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   - a reloaded document stays covered until it said ready to its own `hello` (its answers held back and given through
     DevTools, also with the number before and 0); a reload on a route of the page's own shows the page there again (the
     stand-in serves its page for any path, as a Pi does); a covered page gets no key, and gets the keyboard back once
-    shown; the window and its cover follow the page's appearance; after the page's or WebView2's browser process
-    ended, the window signs in again (a new owner link) and shows a new document (after the page's, its numbers going
-    on);
+    shown; a page shown at launch hears its window `focus` only once it is inert no more (`FocusTests.cs`); the window
+    and its cover follow the page's appearance; after the page's process ended the window reloads the page in place on
+    its route (no sign-in, its numbers going on); after WebView2's browser process ended a new web view loads the route
+    (no sign-in); a page whose process ends again before it was shown is the fallback ("The page stopped working.", no
+    Show anyway), whose Reload signs in and loads the route; a page that does not say ready offers Show anyway after 8
+    s, which shows it with the bridge silent until its next `hello`;
+  - a launch redeems an owner link and keeps the sign-in; Back from the root to the sign-in's document is cancelled; a
+    sign-in the Pi refuses is forgotten at the person's next sign-in and a fresh one redeemed; a page with no sign-in
+    (the stand-in's) is covered, signed out of Pi, before it renders and after its `ready`, with Sign in, which signs in
+    anew and shows the page again;
   - each Pi has its own WebView2 profile: two stand-in Pis on 127.0.0.1 on two ports never get each other's cookies,
     either way, and a key finds its cookie again in a later run; the key is the data directory's real path in upper
     case (a junction, another case, a directory made later, a `..` taken by its spelling); the app opens the
@@ -116,6 +166,17 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   Each launch has a WebView2 user data folder of its own, removed afterwards. The tests change Windows settings for
   their run (light or dark, animation effects, text size) and put them back, also when they fail; a run killed at
   `tools/vm`'s timeout leaves them changed.
+- **The package** (`PackageTests.cs`, category Package, `tools/vm package-test` on the bundle `PI_BUNDLE` names,
+  packed with the feed `PI_FEED`; the other commands leave them out): the bundle holds x64 and ARM64 and installs
+  this PC's, for the person with the desktop session's limited token, as "Pi" by Earendil Inc. (the signer's CN and
+  the manifest's publisher name); the package carries its channel's `Pi.appinstaller`, naming the feed and this very
+  bundle; launched from its AUMID on a PC where Pi never ran, it shows its page and writes its data to
+  `%LocalAppData%\Earendil.PiDev`, nothing to the package's `LocalCache` (mutation-checked: `packagedClassicApp` fails
+  it). The tests touch only packages of the bundle's family (its name and signer: a release-signed `Earendil.PiDev`
+  stays), remove those installed before and the bundle's at their end. The person's data folder waits at
+  `%LocalAppData%\Earendil.PiDev.package-test` while the data test runs; a run killed meanwhile leaves it there, and
+  the next run puts it back; a data folder found in its place is kept as `Earendil.PiDev.package-test-<time>` (named
+  in the test's output), never deleted.
 - **By hand, at sign-off,** with a GPU: Snap Layouts on hover; F11 in and out; light and dark, the caption glyphs
   included; no flash and no jump while loading; 100, 150 and 200 % scaling and moving between screens; the text size
   changed while the app runs; copy and paste, F5, DevTools (F12) in a Release build; x64 on a PC.
@@ -124,13 +185,68 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
 - **Not tested:** which failed loads mean the Pi is gone (`PageHost.Unreachable`, over WebView2's own error status,
   which Pi.Core cannot name): the stand-in is never unreachable. A real channel comes with ERNDL-1088.
 
+## The package
+
+Builds for people are MSIX (ERNDL-1219, ERNDL-1387): one package per architecture, packed from its `dotnet publish`
+folder, in one `.msixbundle` that installs for the person without admin rights and that App Installer shows as "Pi"
+by Earendil Inc. Development builds stay unpackaged, with the same data folder.
+
+- `Package/AppxManifest.xml`: the manifest. Name `Earendil.PiDev`; `uap10:RuntimeBehavior="win32App"` with `mediumIL`
+  and `runFullTrust`, so the app's writes to AppData and HKCU are real ones, its data in `%LocalAppData%\Earendil.PiDev`
+  and not in the package's private folder, which an uninstall deletes; no `uap17:UpdateWhileInUse` (Windows would
+  ignore the forced shutdown Restart to Update needs). `pack.ps1` sets Publisher, Version and the architecture.
+- `Package/pack.ps1`: per publish folder (its architecture read from `Pi.exe`), the folder less its `.pdb` files, the
+  manifest, the logos and a `resources.pri` that indexes the logos and `Pi.pri` together, in `Pi.pri`'s place (a
+  `resources.pri` of the logos alone beside `Pi.pri` crashed the app at start: WinUI then read only that one); then
+  `makeappx pack` and `makeappx bundle`. Unsigned: only the bundle is signed (measured: the packages in it need no
+  signatures). It refuses a version that is not a UTC minute before any work, empties its output folder or fails (a
+  file left from an earlier run is never packed again), writes the channel's file beside the bundle only once the
+  bundle is made, and leaves the templates' comments out of what it writes.
+- `Package/sign.ps1`: signs the bundle, the one step that changes when Earendil Inc.'s certificate exists (ERNDL-1327:
+  Artifact Signing). Today it signs with a certificate in the user's store.
+- The channel's App Installer file (template `Package/Pi.appinstaller`): given the channel's addresses (`-FeedUri`,
+  where the file is published; `-BundleUri`, where this bundle is), `pack.ps1` writes it beside the bundle, naming
+  this bundle, to publish after it (dl.earendil.com, ERNDL-1608), and puts the same file at each package's root,
+  where the app reads its channel's feed address (ERNDL-1388): the same package name serves nightly and stable, so
+  the channel comes with the build. Without them the package names no feed and never updates (a development
+  package). No update settings in it: the app drives its updates.
+- `Package/sdk.ps1`: makeappx, makepri and signtool come from the `Microsoft.Windows.SDK.BuildTools` package
+  `Pi.csproj` pins, found where Pi's last restore put it (`project.assets.json`), so every machine packs with the same
+  tools, Windows SDK installed or not; a tool's output, stderr included, is shown when it fails.
+- `Package/logos.sh` makes `Package/Assets` from p4-mac's logo: each logo at scale 100, 200 and 400, the app list's at
+  every target size, plated, unplated and light unplated, as Microsoft's app icon guide asks (without the unplated
+  ones the taskbar puts the icon on an accent-coloured plate).
+- The version is `YYYY.MMDD.HHMM.0`, the commit's UTC minute, its parts written as numbers (09:05 on 8 January 2027
+  is `2027.108.905.0`). `tools/vm package` takes HEAD's commit's minute, or now's when the app's files differ from
+  HEAD's.
+- `tools/vm package` signs with the VM's test certificate (`CN=Earendil Inc., O=Earendil Inc. (test signing), C=US`),
+  made at the first run and trusted by that VM only (Trusted People). Its CN is the real one's, because App Installer
+  names the publisher by the signer's CN; its O keeps its packages a different identity from the real ones.
+- Sizes (ARM64 VM, 2026-12-08): 25.8 MB ARM64, 25.9 MB x64, 51.7 MB the bundle of both.
+
 ## Known limits
 
 - The cover stays until the page answers the app's latest `hello` (sent after its commit and to its own `hello`) with
   `ready` and that number (or a later one), so the window shows no page when that never comes (a page without the host
-  bridge or with one of another version, an error page, a bridge that said `bye` and no `hello` since, a `hello` whose
-  script failed and whose one retry failed too). The fallback screen is ERNDL-1185 (on ERNDL-1474's section 5:
-  ERNDL-1214).
+  bridge or with one of another version, an error page, a bridge that said `bye` and no `hello` since): after 8 s the
+  cover offers Reload, and Show anyway over a document of the Pi (ERNDL-1185).
+- WinUI 3 has no means to keep a WebView2 out of a screen reader's reach while it goes on painting: its page's UI
+  Automation tree is Edge's own, put under the window's by WinUI, where XAML's means do not reach it
+  (`AccessibilityView.Raw`, a panel whose automation peer has no children, a `ContentDialog` over it,
+  `EnableWindow(false)` on Chrome's windows, opacity 0 or moved off-screen: the page's elements still found), and a
+  collapsed web view (`CoreWebView2Controller.IsVisible` false) or hidden Chrome window stops painting, so the page
+  would never say `ready` under the cover (measured with FlaUI's UIA3; `aria-hidden` on the page's root or body is
+  ignored). So the app makes the document there `inert` itself (a function DevTools calls on the document there,
+  `Runtime.callFunctionOn`; a new document from its creation): out of UI Automation's reach, still painting. A modal
+  dialog escapes its root's `inert` (the top layer), so the app makes the open ones inert too, and those opened while
+  covered; one in a shadow root is not seen. An inert document cannot have the focus: the element that had it when the
+  cover rose gets it back once shown, but a focus the page gives while covered goes nowhere, so a page that focuses a
+  field as it loads (p4's composer) is shown without it (the person clicks or tabs into it); the macOS app's page keeps
+  it. Within a frame the frame gets the focus back, not its element. Not kept apart from the cover: the page's own
+  `inert` on its root (taken as the cover's: its modal dialogs stay reachable under the cover, it is cleared once shown,
+  and a page that clears it while covered is reachable) or on a modal dialog the cover made inert. Not covered: a root
+  the page puts in place of its own while covered, and a fullscreen element (`requestFullscreen`), which escapes its
+  root's `inert` as a modal dialog does (not measured).
 - The window learns where the pointer is by asking Windows (every frame while the cursor is in a shown page's
   titlebar area, every 100 ms otherwise): WebView2 gives it no mouse message over the page (measured). With the
   cursor resting over the page that costs the app 0.26 % of a core (measured in the VM; every frame over the whole
@@ -141,16 +257,38 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   flashes the window had before `FirstFrame.cs` (in the VM without a GPU, in most runs), and Chromium's empty canvas
   that showed when the page said it was ready right after its paint, before WebView2 presented it (with a GPU, 2 of 20
   starts; 0 of 40 once the page waits for its first contentful paint).
-- Alt+Left and the mouse's back button go back in the page's history (WebView2's browser keys are on): to the used owner
-  link, once a real Pi's owner link loads (ERNDL-1227; redeeming the link natively, as the Mac does, avoids it). Swipe
-  navigation is off.
+- Alt+Left and the mouse's back button go back in the page's history (WebView2's browser keys are on), but never to
+  the sign-in's document before the Pi's root (the window cancels it, `PageNavigation.Decide`). Swipe navigation is
+  off.
+- WebView2 sets no time limit per navigation: the app stops the sign-in's document's load after 5 s (the macOS app's
+  request timeout); ended so without a document of the Pi, the Pi is unreachable. The sign-in's scripts' requests fail
+  after 5 s.
+- A web view that cannot start at all (no WebView2 runtime, an environment that fails) ends the app, as at launch. One
+  whose browser process ends at each start is made anew only when the window needs it (the person's Reload or Sign in,
+  the load once measured), so it waits for the person rather than looping (ERNDL-1185).
+- WebView2's browser writes the page's storage to disk on a delay: when it ends, a sign-in kept in the seconds before
+  may be lost with it (measured: 1 run of 2 right after launch). A Pi's page that checks its own sign-in then holds none
+  and says so (`signedOut`), and the person's Sign in redeems a new owner link (the stand-in, which serves its page by
+  the sign-ins it gave, shows its page all the same).
+- A script under way as the page's process ends ends after WebView2 said so (`ProcessFailed`), as one that ran
+  (`null`), never as a failure (measured, 2026-12-09, ARM64 VM: 16 ends with the app's `hello` held in the page, the
+  script's end 9 to 75 ms after `ProcessFailed`; `WindowTests`, the page holding the app's hello). So the end is the
+  crash it is: the page reloads in place, and the fallback for a crash at a second end. The macOS app's WebKit fails
+  such scripts before it says the process ended; its model takes them as the crash (`PiWindowModel.swift`). Not
+  measured: whether WebView2 can end a navigation under way before it says the page's process ended. If it can, a page
+  whose `ready` was kept during a navigation is shown at that navigation's end (the recovery given back), so the
+  process's end reloads it again instead of the fallback: a navigation's end does not tell a page's process gone.
+- Shown anyway the bridge is silent, so the page answers nothing about the pointer: the window cannot be dragged from
+  the page's top bar until the page's next `hello` (the caption buttons work). Nor is the page laid out as one without
+  safe areas (ERNDL-1474, section 5): it keeps the values of its last `hello`, and a resize meanwhile reaches it at its
+  next `hello` (as in the macOS app).
 - F11 is a hot key while the window is active: WebView2 keeps the keys the page does not handle away from XAML, so a
   XAML keyboard accelerator never sees F11 once the page has the keyboard (`Pi/FullScreenKey.cs`).
-- The page's scrollbar runs under the caption buttons, as on macOS: CSS has no scrollbar inset (ERNDL-1186).
 - The app's scripts in the page use the page's own `dispatchEvent` and `CustomEvent`: a page that replaces them can make
   a script throw, which WebView2 reports as a script that ran (its result is `null`, as for a document on another
   origin), so the app cannot tell. Such a page misses the values or the `hello` and stays covered, as one without the
-  bridge does.
+  bridge does. The cover's scripts (`PageInert.cs`) use the page's own `MutationObserver`, `matches` and `inert`: a page
+  that replaces them can stay inert once shown, or reachable under the cover.
 - Downloads, permission prompts and script dialogs (`alert`, `beforeunload`) are WebView2's own, also while the cover
   is up: the host bridge's downloads are ERNDL-1204, the permissions ERNDL-1225.
 - A page's `requestFullscreen` is not handled: WebView2 fills the window with the element but the window stays as it
@@ -160,50 +298,57 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
 ## How it is built
 
 - `Pi.Core/`: what the app decides without Windows (no Windows dependency): the safe areas (`SafeAreas.cs`), the host
-  bridge's app side (`HostBridge.cs`; the spec is ERNDL-1474, its wire format `apps/p4/plugins/host-bridge/bridge.ts`),
+  bridge's app side (`HostBridge.cs`; the spec is ERNDL-1474, its wire format `apps/p4/plugins/host-bridge/spec/schemas.ts`),
   its calls into one web view through the web view's script runner (`WebViewBridge.cs`: the numbers, the scripts in
   order, the pointer's latest), the pointer as the page hears of it (`PagePointer.cs`), both wired as the model of the
   page needs them (`PageLink.cs`, which the app's web view and the conformance tests share), the window's titlebar as
   measured and its caption (`TitlebarLayout.cs`), what the window shows, as one state machine (`WindowState.cs`, with
-  `NavigationIds.cs`), what the page is given again after a failed script, as a second state machine (`RetryState.cs`),
-  the model of the page that drives both with the web view's events, the sign-in and the failures of calls into the
-  web view (`PageModel.cs`), the window's recoveries before a page is shown again (`RecoveryBudget.cs`), a script's
-  failure heard on a later turn (`ScriptFailure.cs`), a script's stamps when it was run and when it failed
-  (`ScriptStamp.cs`), work nobody awaits (`Unawaited.cs`), the crash log's line (the app's own reason in words, never
-  another error's message; `CrashLine.cs`), where a link goes (`PageNavigation.cs`), the channel to the Pi
+  `NavigationIds.cs`; the sign-in, the page's handshake, a failed script's fresh `hello` and the recovery all in its
+  table), the model of the page that drives it with the web view's events and runs its effects, the sign-in and the
+  failures of calls into the web view, and hands the table to the next web view when the table needs one after the
+  browser ended (`PageModel.cs`; where a model starts: `WindowStart.cs`), the sign-in's scripts in a document of the Pi
+  (`PageSignIn.cs`) and how they run through DevTools' `Runtime.evaluate` (`PageScript.cs`), the sign-in's calls into
+  the page's process, failed by its end (`RendererCalls.cs`), the document inert under the cover, its focus kept
+  (`PageInert.cs`), a press on the cover held while no web view takes it (`PressHold.cs`), a script's end heard on a
+  later turn (`ScriptEnd.cs`), work nobody awaits (`Unawaited.cs`), the crash log's line (the error's type, HRESULT and
+  place, never its message; `CrashLine.cs`), where a link goes (`PageNavigation.cs`), the channel to the Pi
   (`PiChannel.cs`), its origin (`PiOrigin.cs`), its WebView2 profile's name (`PiProfile.cs`), the page's background
   colour (`PageBackground.cs`).
 - `Pi/`: the app. `PiWindow.xaml.cs` is the window: its title bar, the measuring, the caption regions, the cover and the
   keyboard while it is up, the theme it follows from the page, full screen; `CursorWatch.cs` where the cursor is.
   `PageHost.cs` is one web view: it tells the model of the page WebView2's events and does what the model asks, and runs
-  the bridge's scripts with WebView2's `ExecuteScriptAsync`; `PiWebView.cs` the web view's options (the Pi's profile),
-  `WindowSubclass.cs` the app's hook into the window's procedure, `FirstFrame.cs` keeps the window cloaked until XAML
-  drew its first frame, `FullScreenKey.cs` is F11, `PageCoverView.cs` the cover UI Automation sees, `App.xaml.cs` ends
-  the app with one line logged (`App.End`, also for work nobody awaits: `Unawaited` in Pi.Core, and work queued on the
-  dispatcher: `Queued.cs`), `PiDataDirectory.cs` a Pi's data directory by its real path (the key of a Pi on this PC's
-  profile, the stand-in's for now), `StandInChannel.cs` the stand-in Pi (its page: the shared stand-in, linked into
-  `StandIn/` by `Pi.csproj`), `Assets/Pi.ico` the icon. A crash leaves one line in `crash.log` in the app's data folder.
-  A message of the page's that does not fit the bridge is reported to the debug output (`Trace`: a debugger or DebugView
-  reads it), a fixed line naming its kind, never the page's text.
+  the bridge's scripts with WebView2's `ExecuteScriptAsync`, and the sign-in's and the cover's (`PageInert`) with
+  `CallDevToolsProtocolMethodAsync`; `PiWebView.cs` the web view's options (the Pi's profile), `WindowSubclass.cs` the
+  app's hook into the window's procedure, `FirstFrame.cs` keeps the window cloaked until XAML drew its first frame,
+  `FullScreenKey.cs` is F11, `PageCoverView.cs` the cover UI Automation sees, `App.xaml.cs` ends the app with one line
+  logged (`App.End`, also for work nobody awaits: `Unawaited` in Pi.Core, and work queued on the dispatcher:
+  `Queued.cs`), `PiDataDirectory.cs` a Pi's data directory by its real path (the key of a Pi on this PC's profile, the
+  stand-in's for now), `StandInChannel.cs` the stand-in Pi (its pages: the shared stand-ins, the page and the page with
+  no sign-in, linked into `StandIn/` by `Pi.csproj`), `Assets/Pi.ico` the icon. A crash leaves one line in `crash.log`
+  in the app's data folder. A message of the page's that does not fit the bridge is reported to the debug output
+  (`Trace`: a debugger or DebugView reads it), a fixed line naming its kind, never the page's text.
 - The icon is p4-mac's logo:
   `magick -background none -density 300 ../p4-mac/App/AppIcon.icon/Assets/pi-logo-on-light.svg -resize 232x232
   -gravity center -extent 256x256 -define icon:auto-resize=256,64,48,40,32,24,20,16 Pi/Assets/Pi.ico`.
 - `Pi.UITests/`: the UI tests, their driver (`PiApp.cs`), their DevTools client (`DevTools.cs`) and the stand-in page
   as they read it (`StandIn.cs`).
-- `tools/`: the dev loop (`vm`), what `setup` installs in Windows (`guest/`), the UI tests' run in the desktop session,
-  which releases the VM's lock when they end (`ui-test.ps1`), Windows input by hand (`input.ps1`; the UI tests do the
-  same in C#), the DevTools client (`cdp.mjs`) and the measurements (`measure.ps1`: the time to the page shown through
-  UI Automation, the memory once settled, as the macOS app's; and `blank.html`, the blank page `measure` puts in place
-  of the stand-in's page in the published folder).
-- The app's data, WebView2's user data folder among it, is under `%LocalAppData%\Earendil.Pi.Dev\`: a development build
-  never shares an installed app's (`Earendil.Pi`). In it each Pi has a WebView2 profile of its own (owner, 2026-11-28),
+- `tools/`: the dev loop (`vm`), what `setup` installs in Windows (`guest/`), the UI tests' run in the desktop session
+  (`ui-test.ps1`) and the install of a test package (`install-package.ps1`), each holding the VM's lock while it runs
+  (`lock.ps1`), Windows input by hand (`input.ps1`; the UI tests do the same in C#), the DevTools client (`cdp.mjs`)
+  and the measurements (`measure.ps1`: the time to the page shown through UI Automation, the memory once settled, as
+  the macOS app's; and `blank.html`, the blank page `measure` puts in place of the stand-in's page in the published
+  folder).
+- `Package/`: the MSIX package (above, "The package").
+- The app's data, WebView2's user data folder among it, is under `%LocalAppData%\Earendil.PiDev\`, the development
+  name of every build today (local builds, CI nightly and stable); the later production app takes `Earendil.Pi`
+  (ERNDL-1085, ERNDL-1219). In it each Pi has a WebView2 profile of its own (owner, 2026-11-28),
   named from SHA-256 of `p4:<key>`, the key a remote Pi's id (ERNDL-1088), a Pi on this PC's data directory's real path
-  in upper case until its id is readable (the stand-in's folder for now), so no Pi receives another's cookies; as the
-  macOS app's website data store per Pi. A directory moved, or first seen through a link or a short name before it
-  existed, gets a new profile (the page's local storage starts empty, the old profile stays on disk); so does every Pi
-  once, when the key becomes its id, and the stand-in once, after a build from before the key was upper case or had
-  the prefix `p4`. Two Pis in a case-sensitive directory (as WSL marks them) whose names differ only in case share a
-  profile. A build from before this kept the stand-in's browser data in WebView2's default profile, which stays on disk
-  unused.
+  in upper case until its id is readable (the stand-in's folder for now), so no Pi receives another's cookies or reads
+  another's kept sign-in (two Pis on one `127.0.0.1` port at different times share an origin); as the macOS app's
+  website data store per Pi. A directory moved, or first seen through a link or a short name before it existed, gets a
+  new profile (the page's local storage starts empty, the old profile stays on disk); so does every Pi once, when the
+  key becomes its id, and the stand-in once, after a build from before the key was upper case or had the prefix `p4`.
+  Two Pis in a case-sensitive directory (as WSL marks them) whose names differ only in case share a profile. A build
+  from before this kept the stand-in's browser data in WebView2's default profile, which stays on disk unused.
 - Building needs two project settings found in the spike: `EnableMsixTooling` (without it a published app lacks its
   resources and crashes at start) and `WindowsSdkPackageVersion` 10.0.26100.87 (the default gives trimming warnings).

@@ -88,7 +88,7 @@ export class PageRegistry {
 		if (!page)
 			return Promise.resolve({
 				ok: false,
-				error: `Artifact "${id}" is not open on any device: artifact_open or artifact_show it first`,
+				error: `Artifact "${id}" is not open on any device: artifact__open or artifact__show it first`,
 			});
 		const request = randomUUID();
 		return new Promise<EvalResult>((resolve) => {

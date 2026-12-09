@@ -83,7 +83,7 @@ function driver() {
 const member = (value: unknown) => ({ watch: async () => ({ value, start: () => {} }) });
 
 /** A provider's `ModelProviderModels` reference. */
-const ref = (name: string) => ({ providerName: member(name), models: member([{ id: name }]) });
+const ref = (name: string) => ({ providerName: member(name), models: member([{ model: name }]) });
 
 describe("the page's follow of the model lists", () => {
 	it("keeps only the current references' rows when a component switches providers (Astra)", async () => {

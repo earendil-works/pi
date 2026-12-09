@@ -188,6 +188,8 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
 				contextWindow: registeredModel.contextWindow,
 				maxTokens: registeredModel.maxTokens,
 				baseUrl: registeredModel.baseUrl,
+				rank: registeredModel.rank,
+				label: registeredModel.label,
 			})),
 		});
 	}

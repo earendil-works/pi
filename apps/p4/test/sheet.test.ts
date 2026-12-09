@@ -42,7 +42,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { historyOf } from "../src/api/v1/page-history.ts";
 import { startHistoryOf } from "../src/api/v1/route.ts";
 import { SHEET_STATE, SheetCoordinator, sheetsOf } from "../src/api/v1/sheet.ts";
@@ -152,6 +152,19 @@ describe("a stack of sheets in one history entry", () => {
 			window.traverse(-1);
 			assert.deepEqual([window.url, window.onStack()], ["/w/a", false], "Back is the page the navigation left");
 		}
+	});
+
+	// Mario, "really hard to understand the back stack": a pick in the drawer of the place shown, or a link to the screen under the sheet, made a second entry.
+	it("a navigation from a sheet to the page under it closes the stack: no new entry, the opener told", async () => {
+		const { window, sheets } = sheetsOn(["/w/previous", "/w/a"]);
+		const ended: string[] = [];
+		sheets.open("p:drawer", () => ended.push("drawer"));
+		go(window, "/w/a");
+		await turn();
+		assert.deepEqual(
+			[window.urls(), window.index, window.onStack(), sheets.stack, ended],
+			[["/w/previous", "/w/a", "/w/a"], 1, false, [], ["drawer"]],
+		);
 	});
 
 	it("Forward or a reload onto a stack's entry with no stack open goes back to the entry under it", async () => {
@@ -596,7 +609,7 @@ describe("sheets on the page", { skip: BROWSER_SKIP }, () => {
 				{
 					plugins: ["test/plugins/base-probe"],
 					leaveOut: ["chrome"],
-					as: { kind: "person", id: "anna", name: "Anna" },
+					as: { kind: "person", person: ids.person("anna"), name: "Anna" },
 					viewport,
 				},
 				context,
@@ -693,7 +706,7 @@ describe("sheets on the page", { skip: BROWSER_SKIP }, () => {
 			{
 				plugins: ["test/plugins/base-probe"],
 				leaveOut: ["chrome"],
-				as: { kind: "person", id: "anna", name: "Anna" },
+				as: { kind: "person", person: ids.person("anna"), name: "Anna" },
 				viewport: DESKTOP,
 			},
 			context,
@@ -737,7 +750,7 @@ describe("sheets on the page, inside a close's traversal", { skip: BROWSER_SKIP 
 			{
 				plugins: ["test/plugins/base-probe"],
 				leaveOut: ["chrome"],
-				as: { kind: "person", id: "anna", name: "Anna" },
+				as: { kind: "person", person: ids.person("anna"), name: "Anna" },
 				viewport: PHONE,
 			},
 			context,
@@ -968,7 +981,7 @@ describe("sheets on the page, the person's own moves", { skip: BROWSER_SKIP }, (
 			{
 				plugins: ["test/plugins/base-probe"],
 				leaveOut: ["chrome"],
-				as: { kind: "person", id: "anna", name: "Anna" },
+				as: { kind: "person", person: ids.person("anna"), name: "Anna" },
 				viewport: PHONE,
 			},
 			context,

@@ -1,16 +1,17 @@
 // Which view opens for a target when no app draws it (target §21, "Which view opens"): the order, first match wins, as
 // a pure function of what the hooks gathered (`use-view-order.ts`), so each rule is one test. A workspace: the asked
 // view, Opens with, its kind's own views, the all-workspace views offered on its kind (`workspaceView`'s `kinds`), the
-// all-workspace views offered on every kind, Settings. Inside a host that resolves by the order (a Super Admin tab,
+// all-workspace views offered on every kind, Settings. Inside a host that resolves by the order (`HostedView`,
 // which never applies an app) the same, a view registered `nests: false` skipped at every step. A thing: the asked
 // view, Opens with, its kind's first view, its interface's first view, Settings. A person or a group: the asked view,
 // its first view (no Settings face). The asked view counts only where it is offered to this reader: an id not
 // installed, not offered here or, inside a host, one that never nests is resolved by the order. Data only.
 
+import type { KindName, OpensWith, ViewId } from "@earendil-works/p4/v1";
 import type { HostedThingProps } from "./thing-page.ts";
 import type { GroupEntry, HostedEntry, PersonEntry, RegisteredWorkspaceViews, WorkspaceEntry } from "./views.ts";
 
-/** Where a view opens: the page itself, or a host resolving by the order (a Super Admin tab). */
+/** Where a view opens: the page itself, or a host resolving by the order (`HostedView`). */
 export type Where = "page" | "tab";
 
 /** What the order picks for a workspace from. */
@@ -20,7 +21,7 @@ export type WorkspaceFacts = {
 	/** The workspace's Opens with (`setWorkspaceView`), if any. */
 	readonly opensWith: string | null;
 	/** Its workspace kind's name: which all-workspace views with `kinds` it is offered. */
-	readonly kind: string;
+	readonly kind: KindName;
 	/** The all-workspace views, by kind and for every kind. */
 	readonly wide: RegisteredWorkspaceViews;
 	/** Its workspace kind's own views, in order (names of all-workspace views resolved; none while it registers none). */
@@ -44,6 +45,14 @@ export type Ordered<E> =
 	| { readonly kind: "settings" }
 	| { readonly kind: "none" };
 
+/**
+ * The view a workspace's Opens with names for the view order: its view, or none for an app (an app draws the page,
+ * the app order's; here the order falls back as with none chosen) or nothing chosen.
+ */
+export function openedView(opensWith: OpensWith): ViewId | null {
+	return opensWith?.kind === "view" ? opensWith.view : null;
+}
+
 /** The view a workspace opens in, `where` (see the file's head). */
 export function orderWorkspace(facts: WorkspaceFacts, where: Where): Ordered<WorkspaceEntry> {
 	const offered = workspaceChoices(facts, where);
@@ -53,7 +62,7 @@ export function orderWorkspace(facts: WorkspaceFacts, where: Where): Ordered<Wor
 }
 
 /**
- * The views a workspace offers `where`, each id once, in the order's own order (the View menu's): its workspace kind's
+ * The views a workspace offers `where`, each id once, in the order's own order (Opens with's list): its workspace kind's
  * own, the all-workspace views offered on its kind, those offered on every kind.
  */
 export function workspaceChoices(facts: WorkspaceFacts, where: Where): readonly WorkspaceEntry[] {

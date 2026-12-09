@@ -12,7 +12,9 @@ import {
 	type FacetHost,
 	invalid,
 	type P4Principal,
+	type PersonId,
 	type TableItem,
+	type ThingOrWorkspaceId,
 	type Tx,
 } from "@earendil-works/p4/v1";
 import { checkValue } from "@earendil-works/p4/v1/server";
@@ -49,7 +51,7 @@ export function serveMyMarks(host: FacetHost<P4Principal>): void {
 			admit: (_params, principal) =>
 				constant(
 					principal.kind === "person"
-						? allow({ person: principal.id })
+						? allow({ person: principal.person })
 						: deny("things: marks are a person's", messages.message("notGiven")),
 				),
 		},
@@ -57,7 +59,12 @@ export function serveMyMarks(host: FacetHost<P4Principal>): void {
 }
 
 /** A mark set: whose, on which row, which mark, its value. */
-type MarkArgs = { readonly person: string; readonly row: string; readonly mark: string; readonly value: unknown };
+type MarkArgs = {
+	readonly person: PersonId;
+	readonly row: ThingOrWorkspaceId;
+	readonly mark: string;
+	readonly value: unknown;
+};
 
 /** The marks' writes inside the store's transactions (who may set one is the caller's check, `checks.ts`). */
 export class MarkWrites {

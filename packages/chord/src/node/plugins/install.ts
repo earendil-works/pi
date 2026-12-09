@@ -1,24 +1,30 @@
-// Installing (slice 7c §5, decision "Slice 7c's points" (3); slice 12 §5, decision "`chord.plugins` is a package's
-// manifest of plugins"): a plugin's npm dependencies as coding-agent installs a package's (`npm install` in the
-// plugin's real directory without dev dependencies, host peers or lifecycle scripts; the command overridable), and new
-// plugins from git (a shallow clone of a ref) or npm (a packed tarball extracted), each staged in a hidden directory of
-// the root, checked as discovery sees it, then renamed into place. Nothing a source supplies reaches git or npm as an
-// option: refs, URLs and names starting with `-` are refused, and positional arguments follow `--`.
+// Installing (slice 7c §5, decision "Slice 7c's points" (3); slice 12 §5, decision "A plugin is a folder of a
+// repository"): a plugin's npm dependencies as coding-agent installs a package's (`npm install` at its package's
+// install top, once for every plugin sharing it, without dev dependencies, host peers or lifecycle scripts; the
+// command overridable), and new repositories of plugins from git (a shallow clone of a ref) or npm (a packed tarball
+// extracted), each staged in a hidden directory of the root, checked as discovery sees it (its problems, overlaps and
+// names), then renamed into place. Nothing a source supplies reaches git or npm as an option: refs, URLs and names
+// starting with `-` are refused, and positional arguments follow `--`.
 
 import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, readdir, rename, rm, rmdir, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { Context } from "../../context/index.ts";
 import { isPluginName } from "../../host/staging.ts";
-import { discoverPackage, discoverPlugins, type Plugin, type PluginRoot } from "./discover.ts";
+import {
+	discoverPlugins,
+	discoverRepository,
+	type Plugin,
+	type PluginRoot,
+	pluginListing,
+	type RootContext,
+} from "./discover.ts";
 
 /** What installs take: the npm command (`["npm"]` by default, e.g. `["pnpm"]`); git and tar are run as `git`, `tar`. */
 export type InstallOptions = { readonly npmCommand?: readonly string[] };
 
-/** What `installPlugin` takes besides the source and the root. */
+/** What `installPlugin` takes besides the source, the root and the kinds. */
 export type InstallPluginOptions = InstallOptions & {
-	/** The app's facet kinds: a package whose top has a facet file is one plugin (`[]` by default). */
-	readonly kinds?: readonly string[];
 	/** Every root of the app: a new plugin named like one in any of them is refused (`[root]` by default). */
 	readonly roots?: readonly PluginRoot[];
 };
@@ -32,9 +38,10 @@ export type PluginSource =
 const INSTALL_ARGS = ["install", "--omit=dev", "--legacy-peer-deps", "--ignore-scripts", "--no-audit", "--no-fund"];
 
 /**
- * Installs `plugin`'s `dependencies` into its own `node_modules` (`npm install --omit=dev --legacy-peer-deps
- * --ignore-scripts --no-audit --no-fund` in its real directory; git dependencies with a ref are npm's). Rejects with
- * the command's output when it fails, and when `context` aborts (the command is killed). A single-file plugin has
+ * Installs the dependencies of `plugin`'s package (`npm install --omit=dev --legacy-peer-deps --ignore-scripts
+ * --no-audit --no-fund` at its install top: the package's directory, or the workspace top listing it; git dependencies
+ * with a ref are npm's), which every plugin sharing that top gets. Rejects with the command's output when it fails,
+ * and when `context` aborts (the command is killed). A plugin without a `package.json` (a single-file plugin too) has
  * nothing to install.
  */
 export async function installDependencies(
@@ -42,26 +49,33 @@ export async function installDependencies(
 	context: Context,
 	options: InstallOptions = {},
 ): Promise<void> {
-	if (plugin.layout === "file") throw new Error(`plugin "${plugin.name}": a single-file plugin has no package.json`);
+	if (plugin.package === undefined) throw new Error(`plugin "${plugin.name}" has no package.json`);
 	const [command, ...prefix] = npmCommandOf(options);
-	await run(command, [...prefix, ...INSTALL_ARGS], plugin.dir, context, `plugin "${plugin.name}": ${command} install`);
+	const what = `plugin "${plugin.name}": ${command} install`;
+	await run(command, [...prefix, ...INSTALL_ARGS], plugin.package.top, context, what);
 }
 
 /**
- * Installs new plugins into `root` from `source`, then their dependencies: from git, a shallow clone of the ref into
- * `<root>/<repository name>`; from npm, the packed package extracted into `<root>/<name>`. The package's plugins are
- * its `chord.plugins` folders, else by convention (discovery's rules). Returns their names. Refused: a source option
- * (`-…`), an invalid name, an existing directory (no updating in place: install another ref, or delete and install), a
- * package discovery reports a problem in or finds no plugin in, a plugin name another plugin of `options.roots` has.
- * Only what this install created is removed on failure.
+ * Installs a new repository of plugins into `root` from `source`, then its dependencies (once per install top): from
+ * git, a shallow clone of the ref into `<root>/<repository name>`; from npm, the packed package extracted into
+ * `<root>/<name>` (`<root>/@scope/name` for a scoped one). Its plugins are its `chord.plugins` folders, else itself
+ * (discovery's rules). Returns their names. Refused: a source option (`-…`), an invalid name, an existing directory (no
+ * updating in place: install another ref, or delete and install), a repository discovery reports a problem in or finds
+ * no plugin in, a plugin name another plugin of `options.roots` has. `kinds` are the app's facet kinds: the facet
+ * files discovery finds, so a repository's plugins are found as the app's discovery finds them. Only what this install
+ * created is removed on failure.
  */
 export async function installPlugin(
 	source: PluginSource,
 	root: string,
+	kinds: readonly string[],
 	context: Context,
 	options: InstallPluginOptions = {},
 ): Promise<readonly string[]> {
 	const name = targetName(source);
+	// The root a repository is discovered as part of.
+	const at: RootContext = { root, required: false, kinds };
+	await refuseRepositoryRoot(root);
 	await removeStaleStaging(root);
 	const made = await claim(root, name);
 	let staging: string | undefined;
@@ -71,13 +85,15 @@ export async function installPlugin(
 		const staged = join(staging, "package");
 		if (source.kind === "git") await clone(source.git, source.ref, staged, context);
 		else await unpack(source.npm, source.version, staged, context, options);
-		await checkPackage(staged, made.target, root, context, options);
+		await checkRepository(staged, name, made.target, at, options.roots ?? [root], context);
 		// The claimed directory is empty: renaming onto it moves the package into place in one step. Windows renames onto
 		// no existing directory: there the claim is released first (a concurrent install of the name may then win).
 		if (process.platform === "win32") await rmdir(made.target);
 		await rename(staged, made.target);
-		const { plugins } = await discoverPackage(made.target, atRoot(root, options), context);
-		for (const plugin of plugins) await installDependencies(plugin, context, options);
+		const { plugins } = await discoverRepository(made.target, name, at, context);
+		const tops = new Map<string, Plugin>();
+		for (const plugin of plugins) if (plugin.package !== undefined) tops.set(plugin.package.top, plugin);
+		for (const plugin of tops.values()) await installDependencies(plugin, context, options);
 		return plugins.map((plugin) => plugin.name);
 	} catch (error) {
 		await rm(made.target, { recursive: true, force: true });
@@ -85,6 +101,18 @@ export async function installPlugin(
 		throw error;
 	} finally {
 		if (staging !== undefined) await rm(staging, { recursive: true, force: true });
+	}
+}
+
+/**
+ * Throws when `root` is one repository (its own `package.json` lists its plugins: a folder put in it is no plugin), or
+ * when that `package.json` can't be read (discovery reports such a root, and lists nothing in it).
+ */
+async function refuseRepositoryRoot(root: string): Promise<void> {
+	const own = await pluginListing(root);
+	if (own.kind === "invalid") throw new Error(`installPlugin: ${root}: ${own.error}`);
+	if (own.kind === "listed") {
+		throw new Error(`installPlugin: ${root} is one repository (its package.json lists its plugins)`);
 	}
 }
 
@@ -104,7 +132,10 @@ async function removeStaleStaging(root: string): Promise<void> {
 	}
 }
 
-/** The directory name a source installs into: the repository's name, or the package's (validated) name. */
+/**
+ * The name a source installs as, its folder's path in the root: the repository's name, or the package's (validated)
+ * name.
+ */
 function targetName(source: PluginSource): string {
 	const option = (value: string, what: string) => {
 		if (value === "" || value.startsWith("-")) throw new Error(`installPlugin: ${what} "${value}" is refused`);
@@ -113,16 +144,20 @@ function targetName(source: PluginSource): string {
 		option(source.git, "repository");
 		option(source.ref, "ref");
 		const name = basename(source.git.replace(/\/+$/, "")).replace(/\.git$/, "");
-		if (name === "" || name.startsWith(".") || name.startsWith("-")) {
-			throw new Error(`installPlugin: "${source.git}" names no repository directory`);
+		if (name === "" || name.startsWith(".") || name.startsWith("-") || !isPluginName(name)) {
+			throw new Error(`installPlugin: "${source.git}" names no repository directory a plugin may be named by`);
 		}
 		return name;
 	}
 	option(source.npm, "package");
 	option(source.version, "version");
-	if (!isPluginName(source.npm)) throw new Error(`installPlugin: "${source.npm}" is not an npm package name`);
+	if (!NPM_NAME.test(source.npm)) throw new Error(`installPlugin: "${source.npm}" is not an npm package name`);
+	if (!isPluginName(source.npm)) throw new Error(`installPlugin: "${source.npm}" can't name a plugin's folder`);
 	return source.npm;
 }
+
+/** An npm package name, scoped or not. */
+const NPM_NAME = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/;
 
 /**
  * Creates `<root>/<name>` (and a scope directory `<root>/@scope` it needs) without `recursive`, so an existing one
@@ -152,28 +187,24 @@ async function claim(root: string, name: string): Promise<{ readonly target: str
 	return scope === undefined ? { target } : { target, scope };
 }
 
-/** The root a package is discovered as part of. */
-function atRoot(root: string, options: InstallPluginOptions) {
-	return { root, required: false, kinds: options.kinds ?? [] };
-}
-
 /**
- * Checks the package staged at `staged` (going to `target`): discovery reports no problem in it, finds a plugin, and
- * none of its plugins' names is taken in the app's roots.
+ * Checks the repository staged at `staged` (going to `target`, named `name` in the root): discovery reports no problem
+ * in it, finds a plugin, and none of its plugins' names is taken in the app's roots.
  */
-async function checkPackage(
+async function checkRepository(
 	staged: string,
+	name: string,
 	target: string,
-	root: string,
+	at: RootContext,
+	roots: readonly PluginRoot[],
 	context: Context,
-	options: InstallPluginOptions,
 ): Promise<void> {
-	const { plugins, problems } = await discoverPackage(staged, atRoot(root, options), context);
+	const { plugins, problems } = await discoverRepository(staged, name, at, context);
 	const [problem] = problems;
 	if (problem !== undefined)
 		throw new Error(`installPlugin: ${problem.path.replace(staged, target)}: ${problem.error}`);
 	if (plugins.length === 0) throw new Error(`installPlugin: ${target} holds no plugin`);
-	const installed = await discoverPlugins(options.roots ?? [root], { kinds: options.kinds ?? [] }, context);
+	const installed = await discoverPlugins(roots, { kinds: at.kinds }, context);
 	for (const plugin of plugins) {
 		const other = installed.plugins.find((each) => each.name === plugin.name);
 		if (other !== undefined) throw new Error(`installPlugin: plugin "${plugin.name}" is in ${other.dir} already`);

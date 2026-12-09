@@ -1,8 +1,8 @@
 // The session's own view and the extension points' one entry per name (ERNDL-1267 tests 12, 13 and 15): a session opens
-// in `transcript.session` (`?view=transcript.session`, with the chrome): its transcript above its composer, an answer's
-// Quote into it for a reader who may write and none for one who may not (Super Admin's tab comes with ERNDL-1274,
-// which builds Super Admin); a second plugin's card for a tool name and renderer for an entry kind are reported, the
-// first by plugin name kept.
+// in `pi.transcript.session` (`?view=pi.transcript.session`, with the chrome): its transcript above its composer, an
+// answer's Quote into it for a reader who may write and none for one who may not, nor a composer, a swapped one
+// included, also after a live revocation and a reload; a second plugin's card for a tool name and renderer for an entry kind are reported, the first by plugin name
+// kept.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -12,12 +12,16 @@ import {
 	BACKGROUND_CONTEXT as context,
 	MyMarks,
 	type P4Principal,
+	PI_WORKSPACE,
 	ReadAt,
+	type SessionId,
+	SessionWorkspace,
 	type Source,
+	sessionOf,
 	until,
 	Workspace,
 } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, openPage, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, PHONE } from "@earendil-works/p4/v1/testing";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
 import { within } from "../../../test/until.ts";
@@ -32,14 +36,37 @@ const SECOND = fileURLToPath(new URL("../../../test/plugins/transcript-probe-sec
 /** A test plugin that writes an answer, without a page root (the probe's would replace the chrome's pages). */
 const ANSWER = fileURLToPath(new URL("../../../test/plugins/transcript-answer/", import.meta.url));
 
+/** A test plugin whose swapped composer only marks that it is mounted. */
+const COMPOSER = fileURLToPath(new URL("../../../test/plugins/coding-composer/", import.meta.url));
+
 /** Who makes the sessions: the test. */
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
+
+/** Takes Send on `session`'s agent from the page's person, live: a Viewer row on the agent thing, below its Send. */
+function revokeSend(page: OpenedPage, session: SessionId): Promise<void> {
+	return page.server.host.root(async (rctx) => {
+		const store = await rctx.get(ThingsStore, {});
+		const agent = (await rctx.get(AgentStore, {})).agents;
+		const [row] = (await agent.ofSession.page({ session }, 1, rctx)).items;
+		await store.setRole(
+			{
+				workspace: session,
+				thing: row!.agentThing,
+				party: { kind: "person", person: page.as.person },
+				role: "viewer",
+				source: BY,
+				by: BY,
+			},
+			rctx,
+		);
+	}, context);
+}
 
 describe("the session's own view", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [PHONE, DESKTOP]) {
-		it(`opens for ?view=transcript.session (${viewport.phone ? "phone" : "desktop"})`, async () => {
-			let pi = "";
-			let session = "";
+		it(`opens for ?view=pi.transcript.session (${viewport.phone ? "phone" : "desktop"})`, async () => {
+			let pi = PI_WORKSPACE;
+			let session = ids.session("");
 			const page = await openPage(
 				{
 					plugins: [ANSWER],
@@ -48,20 +75,25 @@ describe("the session's own view", { skip: BROWSER_SKIP }, () => {
 					as: (server, ctx) =>
 						server.host.root(async (rctx) => {
 							const store = await rctx.get(ThingsStore, {});
-							pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
+							pi = (await store.workspaces.children.page({ parent: PI_WORKSPACE }, 1, ctx)).items[0]!.workspace;
 							const person = await store.createPerson({ name: "Anna", madeBy: BY }, ctx);
-							await store.putParty({ workspace: pi, party: { kind: "person", person }, source: BY }, ctx);
-							session = await store.makeWorkspace(
-								{ kind: "sessions.session", workspace: pi, name: "Deploy fix", input: {}, by: BY },
+							await store.setRole(
+								{ workspace: pi, party: { kind: "person", person }, role: "editor", source: BY, by: BY },
 								ctx,
 							);
-							return { kind: "person", id: person, name: "Anna" } as const;
+							session = sessionOf(
+								await store.makeWorkspace(
+									{ kind: SessionWorkspace.name, workspace: pi, name: "Deploy fix", input: {}, by: BY },
+									ctx,
+								),
+							);
+							return { kind: "person", person: person, name: "Anna" } as const;
 						}, ctx),
 				},
 				context,
 			);
 			try {
-				await page.open(pathTo([pi, session], "?view=transcript.session"));
+				await page.open(pathTo([pi, session], "?view=pi.transcript.session"));
 				await page.browser.wait(`document.querySelector("[data-transcript-session] [data-composer]") !== null`);
 				await page.browser.wait(
 					`document.querySelector("[data-transcript-session] [data-transcript-edge='start']") !== null`,
@@ -80,26 +112,7 @@ describe("the session's own view", { skip: BROWSER_SKIP }, () => {
 					`document.querySelector("[data-transcript-session] [data-message]")?.textContent.includes("> A finished answer.")`,
 				);
 				// A reader who may not write gets no composer, and no Quote.
-				await page.server.host.root(async (rctx) => {
-					const store = await rctx.get(ThingsStore, {});
-					const agent = (await rctx.get(AgentStore, {})).agents;
-					const [row] = (await agent.ofSession.page({ session }, 1, rctx)).items;
-					await store.setTicks(
-						{
-							source: BY,
-							ticks: [
-								{
-									workspace: session,
-									thing: row!.agent,
-									party: { kind: "everyone" },
-									tick: "send",
-									gives: false,
-								},
-							],
-						},
-						rctx,
-					);
-				}, context);
+				await revokeSend(page, session);
 				await page.browser.wait(`document.querySelector("[data-transcript-session] [data-composer]") === null`);
 				await page.browser.wait(
 					`document.querySelector("[data-transcript-session] [data-transcript-quote]") === null`,
@@ -111,6 +124,54 @@ describe("the session's own view", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 	}
+
+	it("mounts a swapped composer only for a reader who may write, across a live revocation and a reload", async () => {
+		let pi = PI_WORKSPACE;
+		let session = ids.session("");
+		const page = await openPage(
+			{
+				plugins: [ANSWER, COMPOSER],
+				viewport: DESKTOP,
+				as: (server, ctx) =>
+					server.host.root(async (rctx) => {
+						const store = await rctx.get(ThingsStore, {});
+						pi = (await store.workspaces.children.page({ parent: PI_WORKSPACE }, 1, ctx)).items[0]!.workspace;
+						const person = await store.createPerson({ name: "Anna", madeBy: BY }, ctx);
+						await store.setRole(
+							{ workspace: pi, party: { kind: "person", person }, role: "editor", source: BY, by: BY },
+							ctx,
+						);
+						session = sessionOf(
+							await store.makeWorkspace(
+								{ kind: SessionWorkspace.name, workspace: pi, name: "Deploy fix", input: {}, by: BY },
+								ctx,
+							),
+						);
+						return { kind: "person", person: person, name: "Anna" } as const;
+					}, ctx),
+			},
+			context,
+		);
+		try {
+			await page.open(pathTo([pi, session], "?view=pi.transcript.session"));
+			await page.browser.wait(`document.querySelector("[data-transcript-session] [data-test-composer]") !== null`);
+			await revokeSend(page, session);
+			await page.browser.wait(`document.querySelector("[data-test-composer]") === null`);
+			await page.browser.reload();
+			await page.server.host.root(
+				async (ctx) => (await ctx.get(TranscriptAnswer, { session })).answer({ text: "An answer." }, ctx),
+				context,
+			);
+			await page.browser.wait(
+				`document.querySelector("[data-transcript-session] [data-transcript-answer]") !== null`,
+			);
+			assert.equal(await page.browser.evaluate(`document.querySelector("[data-test-composer]") === null`), true);
+			assert.deepEqual(page.browser.errors, []);
+			assert.deepEqual(page.server.errors, []);
+		} finally {
+			await page.close(context);
+		}
+	});
 });
 
 // What shows a session marks it read (ERNDL-1267 test 13b, with ERNDL-1276's `ReadAt`): the view writes the reader's
@@ -122,8 +183,8 @@ describe("the session's own view", { skip: BROWSER_SKIP }, () => {
 
 /** The page as Anna, a member of Pi, with sessions of `names` in Pi (in order), and her read marks. */
 async function annaWithSessions(...names: readonly string[]) {
-	let pi = "";
-	const sessions: string[] = [];
+	let pi = PI_WORKSPACE;
+	const sessions: SessionId[] = [];
 	let anna: Extract<P4Principal, { kind: "person" }> | undefined;
 	const page = await openPage(
 		{
@@ -132,17 +193,22 @@ async function annaWithSessions(...names: readonly string[]) {
 			as: (server, ctx) =>
 				server.host.root(async (rctx) => {
 					const store = await rctx.get(ThingsStore, {});
-					pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
+					pi = (await store.workspaces.children.page({ parent: PI_WORKSPACE }, 1, ctx)).items[0]!.workspace;
 					const person = await store.createPerson({ name: "Anna", madeBy: BY }, ctx);
-					await store.putParty({ workspace: pi, party: { kind: "person", person }, source: BY }, ctx);
+					await store.setRole(
+						{ workspace: pi, party: { kind: "person", person }, role: "editor", source: BY, by: BY },
+						ctx,
+					);
 					for (const name of names)
 						sessions.push(
-							await store.makeWorkspace(
-								{ kind: "sessions.session", workspace: pi, name, input: {}, by: BY },
-								ctx,
+							sessionOf(
+								await store.makeWorkspace(
+									{ kind: SessionWorkspace.name, workspace: pi, name, input: {}, by: BY },
+									ctx,
+								),
 							),
 						);
-					anna = { kind: "person", id: person, name: "Anna" };
+					anna = { kind: "person", person: person, name: "Anna" };
 					return anna;
 				}, ctx),
 		},
@@ -155,30 +221,30 @@ async function annaWithSessions(...names: readonly string[]) {
 		sessions,
 		asAnna,
 		/** The view of `session`, by its full path. */
-		view: (session: string) => pathTo([pi, session], "?view=transcript.session"),
+		view: (session: SessionId) => pathTo([pi, session], "?view=pi.transcript.session"),
 		/** Appends a finished answer of `text` at `at` to `session`'s main conversation. */
-		answer: (session: string, text: string, at: number) =>
+		answer: (session: SessionId, text: string, at: number) =>
 			page.server.host.root(
 				async (ctx) => (await ctx.get(TranscriptAnswer, { session })).answer({ text, at }, ctx),
 				context,
 			),
 		/** Waits until Anna's read mark on `session`, as her row in Pi's children carries it, is `value`. */
-		markBecomes: (session: string, value: number) =>
+		markBecomes: (session: SessionId, value: number) =>
 			asAnna(async (ctx) => {
 				const pis = await ctx.get(Workspace, { workspace: pi }, { readyTimeout: 500 });
 				(await pis.children.watch(ctx)).start(async () => {});
 				await until(
 					pis.children,
 					(list) => {
-						const row = list?.rows.find((each) => each.id === session);
+						const row = list?.rows.find((each) => each.workspace === session);
 						return row?.presence.kind === "present" && row.presence.marks[ReadAt.name] === value;
 					},
 					within(`the read mark at ${value}`, ctx),
 				);
 			}),
 		/** Goes to `session`'s view in the same document (a history entry), the page's views kept held. */
-		go: async (session: string) => {
-			const path = pathTo([pi, session], "?view=transcript.session");
+		go: async (session: SessionId) => {
+			const path = pathTo([pi, session], "?view=pi.transcript.session");
 			await page.browser.evaluate(
 				`void history.pushState({ p4entry: crypto.randomUUID() }, "", ${JSON.stringify(path)})`,
 			);
@@ -217,7 +283,7 @@ describe("the session's own view marks it read", { skip: BROWSER_SKIP }, () => {
 		{ timeout: 60_000 },
 		async () => {
 			const w = await annaWithSessions("Deploy fix");
-			const [session] = w.sessions as [string];
+			const [session] = w.sessions as [SessionId];
 			try {
 				await w.page.open(w.view(session));
 				await w.page.browser.wait(`document.querySelector("[data-transcript-session] [data-composer]") !== null`);
@@ -248,7 +314,7 @@ describe("the session's own view marks it read", { skip: BROWSER_SKIP }, () => {
 	// Astra, recheck of dd8ebf53b: B's newer answer, reported while away, kept A's newer answer from being reported.
 	it("returning to a session the page holds marks its newest answer shown read", { timeout: 60_000 }, async () => {
 		const w = await annaWithSessions("A", "B");
-		const [a, b] = w.sessions as [string, string];
+		const [a, b] = w.sessions as [SessionId, SessionId];
 		try {
 			await w.page.open(w.view(a));
 			await w.page.browser.wait(`document.querySelector("[data-transcript-session] [data-composer]") !== null`);
@@ -268,7 +334,7 @@ describe("the session's own view marks it read", { skip: BROWSER_SKIP }, () => {
 	// Astra, recheck of dd8ebf53b: a refusal answering A's write showed on B, the session gone to meanwhile.
 	it("a refusal answering the session left shows nothing on the one gone to", { timeout: 60_000 }, async () => {
 		const w = await annaWithSessions("A", "B");
-		const [a, b] = w.sessions as [string, string];
+		const [a, b] = w.sessions as [SessionId, SessionId];
 		try {
 			await beforeLoad(w.page.browser, CALL_REFUSALS);
 			await recordFrames(w.page);
@@ -288,7 +354,7 @@ describe("the session's own view marks it read", { skip: BROWSER_SKIP }, () => {
 			);
 			// Anna loses A (private, she isn't present in it): its held write is refused once it goes.
 			await w.page.server.host.root(
-				async (ctx) => (await ctx.get(ThingsStore, {})).setDefaults({ workspace: a, showsPeople: false }, ctx),
+				async (ctx) => (await ctx.get(ThingsStore, {})).setPrivate({ workspace: a, private: true }, ctx),
 				context,
 			);
 			await releaseFrames(w.page);
@@ -308,10 +374,12 @@ describe("one card per tool name, one renderer per entry kind", { skip: BROWSER_
 	it("keeps the first by plugin name and reports the second", async () => {
 		const world = await pageWorld({ plugins: [PROBE, SECOND], viewport: DESKTOP });
 		try {
-			const session = await world.store((store, ctx) =>
-				store.makeWorkspace(
-					{ kind: "sessions.session", workspace: world.team, name: "Twice", input: {}, by: BY },
-					ctx,
+			const session = sessionOf(
+				await world.store((store, ctx) =>
+					store.makeWorkspace(
+						{ kind: SessionWorkspace.name, workspace: world.team, name: "Twice", input: {}, by: BY },
+						ctx,
+					),
 				),
 			);
 			await world.page.server.host.root(async (ctx) => {

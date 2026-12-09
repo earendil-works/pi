@@ -1,16 +1,15 @@
-// The team's own view (`team.board`): its notebooks (whole, live), a new one by sheet, Invite and the team's
-// Settings; on a desktop What is here beside it, on a phone only the Settings button (the viewport's form); the grid's
-// columns follow the pane's width (a container query).
-import { Button, Stack, Text } from "@earendil-works/elanor-react";
-import { NotesKind, type ThingListRow } from "@earendil-works/p4/v1";
+// The team's own view (`acme.team.board`): its notebooks (whole, live), a new one by sheet, Invite and the team's
+// Settings (through the view host: the face of the place, Back returns); the grid's columns follow the pane's width
+// (a container query).
+import { Button, IconButton, Stack, Text } from "@earendil-works/elanor-react";
+import { NotesKind, NotesView, type ThingId, type ThingListRow } from "@earendil-works/p4/v1";
 import {
 	compareNames,
-	SettingsButton,
+	SettingsIcon,
 	useMessages,
 	useNarrowViewport,
 	useThings,
 	useViewHost,
-	WhatIsHere,
 	type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
 import { memo, useMemo } from "react";
@@ -21,15 +20,14 @@ import styles from "./team-board.module.css";
 
 /** The board: the notebooks linked here or coming down, that the reader is let in on. */
 export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
-	const notebooks = useThings(workspace, { of: NotesKind });
+	const notebooks = useThings(workspace, { kind: NotesKind });
 	const narrow = useNarrowViewport();
 	const host = useViewHost();
 	const { t } = useMessages(messages);
 	// Sorted once per list, and one callback for every row: an unchanged row keeps its props and doesn't render.
 	const rows = useMemo(() => (notebooks.kind === "ready" ? [...notebooks.rows].sort(compareNames) : []), [notebooks]);
 	const open = useMemo(
-		() => (thing: string) =>
-			host.openTarget({ kind: "thing", workspace, thing }, { kind: "view", view: "notes.notes" }),
+		() => (thing: ThingId) => host.openTarget({ kind: "thing", workspace, thing }, { kind: "view", view: NotesView }),
 		[host, workspace],
 	);
 	return (
@@ -37,7 +35,13 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
 			<Stack direction="row" gap="small">
 				<NewNotebook workspace={workspace} />
 				<InviteButton workspace={workspace} />
-				{narrow && <SettingsButton workspace={workspace} />}
+				<IconButton
+					aria-label={t("settings")}
+					data-team-settings=""
+					onClick={() => host.openTarget({ kind: "workspace", workspace }, { kind: "settings" })}
+				>
+					<SettingsIcon />
+				</IconButton>
 			</Stack>
 			{notebooks.kind === "denied" || notebooks.kind === "failed" ? (
 				<Text>{t("denied")}</Text>
@@ -46,11 +50,10 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
 			) : (
 				<div className={styles.grid}>
 					{rows.map((row) => (
-						<Notebook key={row.id} row={row} open={open} />
+						<Notebook key={row.thing} row={row} open={open} />
 					))}
 				</div>
 			)}
-			{!narrow && <WhatIsHere workspace={workspace} />}
 		</Stack>
 	);
 }
@@ -61,10 +64,10 @@ const Notebook = memo(function Notebook({
 	open,
 }: {
 	readonly row: ThingListRow;
-	readonly open: (thing: string) => void;
+	readonly open: (thing: ThingId) => void;
 }) {
 	return (
-		<Button data-team-notebook={row.id} onClick={() => open(row.id)}>
+		<Button data-team-notebook={row.thing} onClick={() => open(row.thing)}>
 			{row.name}
 		</Button>
 	);

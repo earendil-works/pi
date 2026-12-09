@@ -1,12 +1,13 @@
-// The harness bench on a session's worker (see `contract.ts`): what the sessions plugin will give the harness (a
-// holding with one model provider and the bench's tools kind, the session's settings choosing its model), a model-provider kind
-// whose part gives a provider pointed at the stub (`P4_HBENCH_STUB`), a tools kind whose part gives `read` and `bash`
-// stand-ins answering text, and the bench's object, which submits through `SessionHarness`, prepares an image through
-// the worker's image processor and reads what V8 holds. The provider's request code is pi-ai's Anthropic provider with
-// its SDK, kept out of the plugin's script (a plugin script inlines its imports and has no dynamic import) in a file of
-// the plugin that Node loads on the first request (`lazyStream`), as the providers plugin's request code will load from
-// the base's own chunk (`loadProvider`, ERNDL-1260); with `P4_HBENCH_PROVIDER=eager` it loads with the plugin (the
-// bench's row of a provider loaded at start).
+// The harness bench on a session's worker (see `contract.ts`): what the sessions plugin gives the harness, stood in
+// for (a holding with one model provider, the bench's tools kind and the session's real objects held as the worker,
+// the session's settings choosing its model), a model-provider kind whose part gives a provider pointed at the stub
+// (`P4_HBENCH_STUB`), a tools kind whose part gives `read` and `bash` stand-ins answering text, and the bench's
+// object, which submits through `SessionHarness`, prepares an image through the worker's image processor and reads
+// what V8 holds. The provider's request code is pi-ai's Anthropic provider with its SDK, kept out of the plugin's
+// script (a plugin script inlines its imports and has no dynamic import) in a file of the plugin that Node loads on
+// the first request (`lazyStream`), as the providers plugin's request code will load from the base's own chunk
+// (`loadProvider`, ERNDL-1260); with `P4_HBENCH_PROVIDER=eager` it loads with the plugin (the bench's row of a
+// provider loaded at start).
 
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
@@ -14,11 +15,28 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { getHeapStatistics } from "node:v8";
 import { deflateSync } from "node:zlib";
 import { pluginFile } from "@earendil-works/chord/plugins";
-import { constant, contribute, defineFacet, defineThing, obj, str, until } from "@earendil-works/p4/v1";
+import {
+	AgentKind,
+	type Context,
+	constant,
+	contribute,
+	defineFacet,
+	idOf,
+	type ModelId,
+	obj,
+	type PersonId,
+	type ProviderId,
+	str,
+	type ThingId,
+	ThingsList,
+	until,
+	Workspace,
+} from "@earendil-works/p4/v1";
 import {
 	defineTool,
 	type HeldThing,
 	HeldThings,
+	type Holding,
 	lazyStream,
 	type Provider,
 	SessionHarness,
@@ -28,12 +46,13 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import type { Model } from "@earendil-works/pi-ai";
 import { HBench } from "./contract.ts";
+import { hbenchPlugin } from "./plugin.ts";
 
 /** The bench's model-provider kind: its part gives the provider of the held one. */
-const ModelProvider = defineThing("hbench.model-provider", { version: 1, ticks: {}, input: obj({}) });
+const ModelProvider = hbenchPlugin.thing("model-provider", { version: 1, ticks: {}, input: obj({}) });
 
 /** The bench's tools kind. */
-const Tools = defineThing("hbench.tools", { version: 1, ticks: {}, input: obj({}) });
+const Tools = hbenchPlugin.thing("tools", { version: 1, ticks: {}, input: obj({}) });
 
 /** About `bytes` of text. */
 function text(bytes: number): string {
@@ -41,7 +60,10 @@ function text(bytes: number): string {
 }
 
 /** The bench's one model-provider thing: its provider is registered under its id (a model choice names it). */
-const PROVIDER = "provider-1";
+// A bench plugin mints its fixture ids (it can't use `ids`): this one names the bench's model-provider thing.
+const PROVIDER = "provider-1" as ProviderId;
+/** The same thing as any thing: the bench's kind implements no model provider interface, so its held things compare so. */
+const PROVIDER_THING: ThingId = PROVIDER;
 
 /** The request code's file (`bench/harness.ts` bundles pi-ai's Anthropic provider into it). */
 const REQUEST_CODE = "request-code.cjs";
@@ -54,8 +76,8 @@ function anthropic(): Promise<Provider> {
 	return Promise.resolve(anthropicProvider());
 }
 
-/** Who the bench's turns are from: a person. */
-const BENCHER = { kind: "person", id: "bench", name: "Bench" } as const;
+/** Who the bench's turns are from: a person (a fixture's id). */
+const BENCHER = { kind: "person", person: "bench" as PersonId, name: "Bench" } as const;
 
 export default defineFacet((host, facet) => {
 	const stub = process.env.P4_HBENCH_STUB ?? "https://127.0.0.1:1";
@@ -106,7 +128,7 @@ export default defineFacet((host, facet) => {
 			),
 	};
 	thingHarness(facet, ModelProvider, (things) => ({
-		providers: things.some(({ thing }) => thing === PROVIDER) ? [provider] : [],
+		providers: things.some(({ thing }) => thing === PROVIDER_THING) ? [provider] : [],
 	}));
 	const tools = [
 		defineTool({
@@ -128,16 +150,30 @@ export default defineFacet((host, facet) => {
 	contribute(host, "hbench.session", (self) => {
 		// The parts read only a held thing's id.
 		const held = { thing: PROVIDER } as unknown as HeldThing;
-		self.contribute(HeldThings, {
-			workspace: "hbench",
-			things: new Map([
-				[ModelProvider.name, [held]],
-				[Tools.name, []],
-			]),
-		});
+		const runtime = self.registry(WorkerRuntime);
+		const holding = self.writable<Holding | undefined>(undefined);
+		// Published once the session's objects are live, as the sessions plugin's holding publishes.
+		self.open(
+			async (context) => {
+				const pair = await sessionPair(runtime.value, context);
+				holding.set({
+					...pair,
+					things: new Map([
+						[ModelProvider.name, [held]],
+						[Tools.name, []],
+					]),
+				});
+				return pair;
+			},
+			({ here, agent }) => {
+				here.release();
+				agent.release();
+			},
+		);
+		self.contribute(HeldThings, holding);
 		self.contribute(SessionSettings, {
 			ended: false,
-			model: { provider: PROVIDER, model: model.id, thinking: "off" },
+			model: { provider: PROVIDER, model: model.id as ModelId, thinking: "off" },
 			location: null,
 			conversations: new Map(),
 		});
@@ -218,4 +254,26 @@ function crc(bytes: Buffer): number {
 		for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1;
 	}
 	return ~c >>> 0;
+}
+
+/**
+ * The session's objects, held as its worker for `context`'s life once both are live (the harness gives parts nothing
+ * without them): its `Workspace` and its agent thing, the agent kind's thing living in the session (the row the
+ * sessions plugin's holding takes from `AgentThings` at depth 0, which no `/v1` entry serves a plugin). The same as
+ * `cmbench`'s: each bench plugin is copied alone into a server's user root (`support/fleet.ts`), so it can't import a
+ * file beside it.
+ */
+async function sessionPair(runtime: WorkerRuntime, context: Context): Promise<Pick<Holding, "here" | "agent">> {
+	const { host, session } = runtime;
+	const here = host.hold(Workspace, { workspace: session }, context);
+	const list = await host.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "here" }, context);
+	const watch = await list.list.watch(context);
+	const row = watch.value.rows.find((each) => each.kind === AgentKind.name);
+	await watch.stop();
+	list.release();
+	if (row === undefined) throw new Error(`bench: session ${session} has no agent thing`);
+	const agent = host.hold(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, row)! }, context);
+	await until(here.state, (state) => state.kind === "live", context);
+	await until(agent.state, (state) => state.kind === "live", context);
+	return { here, agent };
 }

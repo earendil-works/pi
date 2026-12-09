@@ -1,13 +1,13 @@
 // The one admission and what it derives from (`admitThing`, `Gives`, the store's handle in `AccessHandles`; target §4,
-// decision 172): a thing held by a person or an agent has exactly what its ticks give, Chord's closure included
-// (Moderate's `notes`); a changed grant rebuilds that caller's object once and its reference rebinds on the same hold,
+// decision 172): a thing held by a person or an agent has exactly what their role's ticks give, Chord's closure included
+// (Moderate's `notes`); a changed role rebuilds that caller's object once and its reference rebinds on the same hold,
 // nobody else's; a denial carries its message; the server is granted every tick while the thing exists, and denied once
 // it is gone; a thing of another kind is denied; `name` is on every reference, and a rename re-admits each holder once,
 // a call running on it rejected `unavailable` (pinned, ERNDL-1182); holding 40 things in one workspace attaches once
-// and runs no live query; the index's reads and computations are counted; a kind's plugin reloaded at a next version
-// reads its rows through `tickMapping` and admits the new contract; a kind's plugin removed leaves its things answered
-// by its recorded ticks at version 0; reloads of the things plugin and of a kind's plugin while things are held lose
-// nothing; the caches and handles let go of what they were keyed by. A kind implementing an interface is admitted with
+// and runs no live query; a role row asks only its party's views, recomputing nothing available; a kind's plugin
+// reloaded at a next version keeps a renamed tick's reach and admits the new contract; a kind's plugin removed leaves
+// its things answered by its recorded ticks at version 0; reloads of the things plugin and of a kind's plugin while
+// things are held lose nothing; the caches and handles let go of what they were keyed by. A kind implementing an interface is admitted with
 // the interface's members by the interface's ticks and its own by its own; one implementing kind's plugin uninstalled
 // ends its holders' objects only, a reinstall admits them again, and other kinds' holders are never rebuilt.
 
@@ -20,47 +20,55 @@ import {
 	createHost,
 	defineFacet,
 	isChordError,
-	local,
 	memoryLinkPair,
 	method,
 	type P4Principal,
+	plugin,
 	type Reference,
+	type ThingId,
 	until,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { collected, eventually, within } from "../../../test/until.ts";
 import { type AccessHandle, AccessHandles, Gives, ThingsStore } from "../contract.server.ts";
-import type { Party, Source } from "../contract.ts";
-import { defineThing } from "../kind.ts";
+import { callerKeyOf, type Party, type Source } from "../contract.ts";
+import { thingsPlugin } from "../plugin.ts";
+import type { Role } from "../rungs.ts";
+import { NO_PARENT } from "../tables.ts";
 import { thingServer } from "../thing-server.ts";
 import { DEVICE_BUILDS, DEVICES, Local, NO_REMOTE, REMOTE, Remote } from "./devices.ts";
-import { BOARD, BOARD_PLUGIN, Board, BUILDS, boardFacet, GATE } from "./kinds.ts";
+import { BOARD, BOARD_PATH, BOARD_PLUGIN, Board, BUILDS, boardFacet, GATE } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const testNames = plugin("test");
+
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
-let pi: string;
+let pi: WorkspaceId;
 
 /** A person principal. */
 async function person(name: string): Promise<Extract<P4Principal, { kind: "person" }>> {
-	return { kind: "person", id: await store.createPerson({ name, madeBy: BY }, context), name };
+	return { kind: "person", person: await store.createPerson({ name, madeBy: BY }, context), name };
 }
 
-/** Puts `party` into `workspace`. */
-const put = (workspace: string, party: Party) => store.putParty({ workspace, party, source: BY }, context);
+/** Gives `party` a Viewer row in `workspace`: Read (and a person's Look) on a board there. */
+const put = (workspace: WorkspaceId, party: Party) =>
+	store.setRole({ workspace, party, role: "viewer", source: BY, by: BY }, context);
 
-/** Gives `party` `ticks` on `thing` in `workspace`, one row each (source: the test). */
-const grant = (workspace: string, thing: string, party: Party, ticks: string[], source: Source = BY) =>
-	store.setTicks({ source, ticks: ticks.map((tick) => ({ workspace, thing, party, tick, gives: true })) }, context);
+/** Gives `party` a row of `role` on `thing` in `workspace` (source: the test). */
+const grant = (workspace: WorkspaceId, thing: ThingId, party: Party, role: Role, source: Source = BY) =>
+	store.setRole({ workspace, thing, party, role, source, by: source }, context);
 
-/** A board made in `workspace` by a plugin: the kind's default ticks only (everyone and the agents: read). */
-const board = (workspace: string, name = "b") =>
+/** A board made in `workspace` by a plugin: no maker's row (Read at Viewer, Write Participant, Draw Editor, ...). */
+const board = (workspace: WorkspaceId, name = "b") =>
 	store.make({ kind: Board.name, name, workspace, input: {}, by: BY }, context);
 
 /** A plain workspace under `parent`. */
-const plain = (parent: string, name: string) =>
-	store.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by: BY }, context);
+const plain = (parent: WorkspaceId, name: string) =>
+	store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 
 /** Runs `fn` as `principal`. */
 function as<T>(principal: P4Principal, fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
@@ -84,7 +92,7 @@ const members = (ref: Reference<typeof Board.contract>) =>
 beforeEach(async () => {
 	w = await world(context);
 	store = await w.host.get(ThingsStore, {}, context);
-	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	BUILDS.length = 0;
 	GATE.wait = undefined;
 });
@@ -94,29 +102,29 @@ afterEach(() => w.close(context));
 describe("a thing held by a person or an agent", () => {
 	it("has exactly what its ticks give; a grant changed rebuilds only that caller's object, on the same hold", async () => {
 		const [ada, kim] = [await person("Ada"), await person("Kim")];
-		await put(pi, { kind: "person", person: ada.id });
-		await put(pi, { kind: "person", person: kim.id });
-		await put(pi, { kind: "agent", session: "s1" });
+		await put(pi, { kind: "person", person: ada.person });
+		await put(pi, { kind: "person", person: kim.person });
+		await put(pi, { kind: "agent", session: ids.session("s1") });
 		const thing = await board(pi);
 		await as(ada, async (ctx) => {
 			const mine = await ctx.get(Board.contract, { workspace: pi, thing });
-			assert.deepEqual(members(mine), ["read"]);
+			assert.deepEqual(members(mine), ["read", "look"]);
 			assert.equal(await mine.doRead!(ctx), "person");
 			await as(kim, async (kctx) => {
 				const hers = await kctx.get(Board.contract, { workspace: pi, thing });
-				await as({ kind: "worker", session: "s1" }, async (actx) => {
+				await as({ kind: "worker", session: ids.session("s1") }, async (actx) => {
 					const agent = await actx.get(Board.contract, { workspace: pi, thing });
 					assert.equal(await agent.doRead!(actx), "agent");
-					assert.deepEqual(BUILDS.toSorted(), [ada.id, kim.id, "s1"].toSorted());
-					await grant(pi, thing, { kind: "person", person: ada.id }, ["draw", "moderate"]);
+					assert.deepEqual(BUILDS.toSorted(), [ada.person, kim.person, "s1"].toSorted());
+					await grant(pi, thing, { kind: "person", person: ada.person }, "admin");
 					await until(mine.state, () => mine.doDraw !== undefined, within("Ada's rebind", context));
-					// Her own grant adds to everyone's Read (item 106); Moderate gives `notes` through Chord's closure.
-					assert.deepEqual(members(mine), ["read", "draw", "moderate"]);
+					// Her Admin row on the thing: every people's tick; Moderate gives `notes` through Chord's closure.
+					assert.deepEqual(members(mine), ["read", "write", "draw", "moderate", "look"]);
 					assert.ok(mine.notes !== undefined && mine.granted.has("notes"));
-					assert.deepEqual(members(hers), ["read"]);
+					assert.deepEqual(members(hers), ["read", "look"]);
 					assert.deepEqual(members(agent), ["read"]);
 					// Ada's object was built again, once; Kim's and the agent's not.
-					assert.deepEqual(BUILDS.filter((id) => id === ada.id).length, 2);
+					assert.deepEqual(BUILDS.filter((id) => id === ada.person).length, 2);
 					assert.deepEqual(BUILDS.length, 4);
 					assert.equal(agent.doBash, undefined);
 				});
@@ -131,20 +139,24 @@ describe("a thing held by a person or an agent", () => {
 			await assert.rejects(
 				ctx.get(Board.contract, { workspace: pi, thing }, { readyTimeout: 200 }),
 				(error: Error & { details?: { message?: { namespace: string; key: string } } }) => {
-					assert.deepEqual(error.details?.message, { namespace: "things", key: "notGiven", params: [] });
+					assert.deepEqual(error.details?.message, {
+						namespace: "pi.things",
+						key: "notGiven",
+						params: [],
+					});
 					return true;
 				},
 			);
 		});
-		await put(pi, { kind: "person", person: ada.id });
+		await put(pi, { kind: "person", person: ada.person });
 		await as(ada, async (ctx) =>
-			assert.deepEqual(members(await ctx.get(Board.contract, { workspace: pi, thing })), ["read"]),
+			assert.deepEqual(members(await ctx.get(Board.contract, { workspace: pi, thing })), ["read", "look"]),
 		);
 	});
 
 	it("held over a link from a host of its own (as a worker's and a page's): its members, and a change live", async () => {
 		const ada = await person("Ada");
-		await put(pi, { kind: "person", person: ada.id });
+		await put(pi, { kind: "person", person: ada.person });
 		const thing = await board(pi);
 		const [toServer, fromClient] = memoryLinkPair();
 		const client = createHost<P4Principal>({ onError: (error) => assert.fail(`client error ${error.kind}`) });
@@ -154,10 +166,10 @@ describe("a thing held by a person or an agent", () => {
 		try {
 			const ref = client.hold(Board.contract, { workspace: pi, thing }, context);
 			await until(ref.state, (state) => state.kind === "live", within("held over the link", context));
-			assert.deepEqual(members(ref), ["read"]);
-			await grant(pi, thing, { kind: "person", person: ada.id }, ["draw"]);
+			assert.deepEqual(members(ref), ["read", "look"]);
+			await grant(pi, thing, { kind: "person", person: ada.person }, "editor");
 			await until(ref.state, () => ref.doDraw !== undefined, within("the rebind over the link", context));
-			assert.deepEqual(members(ref), ["read", "draw"]);
+			assert.deepEqual(members(ref), ["read", "write", "draw", "look"]);
 			assert.equal(await ref.doRead!(context), "person");
 			ref.release();
 		} finally {
@@ -167,11 +179,10 @@ describe("a thing held by a person or an agent", () => {
 
 	it("a thing of another kind is denied, whatever its ticks are named (an id held under the wrong contract)", async () => {
 		const label = (key: string) => ({ namespace: "test", key, params: [] });
-		const Other = defineThing("test.other", {
+		const Other = testNames.thing("other", {
 			version: 1,
 			methods: { doDraw: method() },
-			ticks: { draw: { label: label("draw"), gives: ["doDraw"] } },
-			defaultTicks: { everyone: ["draw"] },
+			ticks: { draw: { label: label("draw"), gives: ["doDraw"], atLeast: "viewer" } },
 		});
 		await w.close(context);
 		w = await world(context, [
@@ -181,11 +192,15 @@ describe("a thing held by a person or an agent", () => {
 			},
 		]);
 		store = await w.host.get(ThingsStore, {}, context);
-		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		const ada = await person("Ada");
-		await put(pi, { kind: "person", person: ada.id });
+		await put(pi, { kind: "person", person: ada.person });
 		const other = await store.make({ kind: Other.name, name: "o", workspace: pi, input: {}, by: BY }, context);
-		const gives = await w.host.get(Gives, { workspace: pi, caller: `person:${ada.id}` }, context);
+		const gives = await w.host.get(
+			Gives,
+			{ workspace: pi, callerKey: callerKeyOf({ kind: "person", person: ada.person }) },
+			context,
+		);
 		assert.deepEqual(gives.answers.value[other], {
 			kind: Other.name,
 			version: 1,
@@ -210,7 +225,7 @@ describe("a thing held by a person or an agent", () => {
 		assert.deepEqual(members(ref), ["read", "write", "draw", "moderate", "bash", "look"]);
 		assert.equal(await ref.doRead!(context), "server");
 		assert.equal(ref.name.value, "Sketch");
-		await store.unlink({ workspace: pi, thing }, context);
+		await store.remove({ workspace: pi, thing }, context);
 		await until(
 			ref.state,
 			(state) => state.kind === "failed" && state.cause.kind === "denied",
@@ -223,8 +238,8 @@ describe("a thing held by a person or an agent", () => {
 describe("a thing's name", () => {
 	it("is on every reference from the answer; a rename re-admits each holder once and nobody else", async () => {
 		const [ada, kim] = [await person("Ada"), await person("Kim")];
-		await put(pi, { kind: "person", person: ada.id });
-		await put(pi, { kind: "person", person: kim.id });
+		await put(pi, { kind: "person", person: ada.person });
+		await put(pi, { kind: "person", person: kim.person });
 		const [thing, other] = [await board(pi, "Plan"), await board(pi, "Log")];
 		await as(ada, async (ctx) => {
 			const mine = await ctx.get(Board.contract, { workspace: pi, thing });
@@ -247,9 +262,9 @@ describe("a thing's name", () => {
 		// Pinned as Chord behaves today: a new decision seals the attempt, and calls running on it are rejected
 		// `unavailable` (design §6); ERNDL-1182 (a regrant lets calls under way finish) would let it finish.
 		const ada = await person("Ada");
-		await put(pi, { kind: "person", person: ada.id });
+		await put(pi, { kind: "person", person: ada.person });
 		const thing = await board(pi, "Plan");
-		await grant(pi, thing, { kind: "person", person: ada.id }, ["write"]);
+		await grant(pi, thing, { kind: "person", person: ada.person }, "participant");
 		const held = Promise.withResolvers<void>();
 		GATE.wait = held.promise;
 		try {
@@ -271,14 +286,14 @@ describe("a thing's name", () => {
 describe("counted work", () => {
 	it("40 things held in one workspace by one caller: one attach, no live query", async () => {
 		const ada = await person("Ada");
-		await put(pi, { kind: "person", person: ada.id });
-		const things: string[] = [];
+		await put(pi, { kind: "person", person: ada.person });
+		const things: ThingId[] = [];
 		for (let i = 0; i < 40; i++) things.push(await board(pi));
-		const [attaches, runs] = [w.count("things.world.attaches"), w.count("chord.query.runs")];
+		const [attaches, runs] = [w.count(thingsPlugin.id("world-attaches")), w.count("chord.query.runs")];
 		await as(ada, async (ctx) => {
 			for (const thing of things) await ctx.get(Board.contract, { workspace: pi, thing });
 		});
-		assert.equal(w.count("things.world.attaches") - attaches, 1);
+		assert.equal(w.count(thingsPlugin.id("world-attaches")) - attaches, 1);
 		assert.equal(w.count("chord.query.runs") - runs, 0);
 	});
 
@@ -287,30 +302,38 @@ describe("counted work", () => {
 		for (let i = 0; i < 4; i++) at = await plain(at, `w${i}`);
 		const ada = await person("Ada");
 		// The store's next object starts with nothing computed.
-		await w.reload("@earendil-works/p4-things", context);
+		await w.reload("pi.things", context);
 		const runs = w.count("chord.query.runs");
-		const computes = w.count("things.world.computes");
-		const gives = await w.host.get(Gives, { workspace: at, caller: `person:${ada.id}` }, context);
+		const computes = w.count(thingsPlugin.id("world-computes"));
+		const gives = await w.host.get(
+			Gives,
+			{ workspace: at, callerKey: callerKeyOf({ kind: "person", person: ada.person }) },
+			context,
+		);
 		assert.equal(w.count("chord.query.runs") - runs, 0);
-		assert.equal(w.count("things.world.computes") - computes, 5);
-		const again = await w.host.get(Gives, { workspace: pi, caller: `person:${ada.id}` }, context);
-		assert.equal(w.count("things.world.computes") - computes, 5);
+		assert.equal(w.count(thingsPlugin.id("world-computes")) - computes, 5);
+		const again = await w.host.get(
+			Gives,
+			{ workspace: pi, callerKey: callerKeyOf({ kind: "person", person: ada.person }) },
+			context,
+		);
+		assert.equal(w.count(thingsPlugin.id("world-computes")) - computes, 5);
 		gives.release();
 		again.release();
 	});
 
-	it("a change recomputes only at and below the workspace it touched, and asks only the views there", async () => {
+	it("a role row asks only its party's views at and below its place, and recomputes nothing of what is available", async () => {
 		const team = await plain(pi, "team");
 		const other = await plain(pi, "other");
 		const ada = await person("Ada");
 		const held = [team, other, pi].map((workspace) =>
-			w.host.hold(Gives, { workspace, caller: `person:${ada.id}` }, context),
+			w.host.hold(Gives, { workspace, callerKey: callerKeyOf({ kind: "person", person: ada.person }) }, context),
 		);
 		for (const ref of held) await until(ref.state, (state) => state.kind === "live", within("live", context));
-		const [asks, computes] = [w.count("things.world.asks"), w.count("things.world.computes")];
-		await put(team, { kind: "person", person: ada.id });
-		assert.equal(w.count("things.world.asks") - asks, 1);
-		assert.equal(w.count("things.world.computes") - computes, 1);
+		const [asks, computes] = [w.count(thingsPlugin.id("world-asks")), w.count(thingsPlugin.id("world-computes"))];
+		await put(team, { kind: "person", person: ada.person });
+		assert.equal(w.count(thingsPlugin.id("world-asks")) - asks, 1);
+		assert.equal(w.count(thingsPlugin.id("world-computes")) - computes, 0);
 		for (const ref of held) ref.release();
 	});
 });
@@ -318,12 +341,16 @@ describe("counted work", () => {
 describe("the kinds registry", () => {
 	it("a kind's plugin removed: its things are answered by its recorded ticks at version 0; back again, at its own", async () => {
 		const ada = await person("Ada");
-		await put(pi, { kind: "person", person: ada.id });
+		await put(pi, { kind: "person", person: ada.person });
 		const thing = await board(pi);
-		const gives = await w.host.get(Gives, { workspace: pi, caller: `person:${ada.id}` }, context);
+		const gives = await w.host.get(
+			Gives,
+			{ workspace: pi, callerKey: callerKeyOf({ kind: "person", person: ada.person }) },
+			context,
+		);
 		const before = await until(gives.answers, (answers) => answers[thing] !== undefined, within("held", context));
 		await w.reload(
-			BOARD_PLUGIN,
+			BOARD_PATH,
 			context,
 			defineFacet(() => {}),
 		);
@@ -334,7 +361,7 @@ describe("the kinds registry", () => {
 		);
 		assert.deepEqual(gone[thing]?.ticks, before[thing]?.ticks);
 		assert.equal(gone[thing]?.implements, "");
-		await w.reload(BOARD_PLUGIN, context, BOARD.facet);
+		await w.reload(BOARD_PATH, context, BOARD.facet);
 		await until(
 			gives.answers,
 			(answers) => answers[thing]?.version === Board.contract.version,
@@ -345,28 +372,32 @@ describe("the kinds registry", () => {
 
 	it("a write's check answers a removed kind's thing by its recorded ticks too", async () => {
 		const [ada, kim] = [await person("Ada"), await person("Kim")];
-		await put(pi, { kind: "person", person: ada.id });
+		await put(pi, { kind: "person", person: ada.person });
 		const thing = await board(pi);
-		const gives = await w.host.get(Gives, { workspace: pi, caller: `person:${ada.id}` }, context);
+		const gives = await w.host.get(
+			Gives,
+			{ workspace: pi, callerKey: callerKeyOf({ kind: "person", person: ada.person }) },
+			context,
+		);
 		await w.reload(
-			BOARD_PLUGIN,
+			BOARD_PATH,
 			context,
 			defineFacet(() => {}),
 		);
 		await until(gives.answers, (answers) => answers[thing]?.version === 0, within("the removal", context));
 		gives.release();
 		const mark = (who: string) =>
-			store.setMark({ person: who, workspace: pi, row: thing, mark: "test.none", value: true }, context);
+			store.setMark({ person: ids.person(who), workspace: pi, row: thing, mark: "test.none", value: true }, context);
 		// Let in by the recorded Read, Ada gets the mark's own refusal; Kim, put in nowhere, the permission's.
-		await assert.rejects(mark(ada.id), /no mark test\.none/);
-		await assert.rejects(mark(kim.id), /is not given in/);
+		await assert.rejects(mark(ada.person), /no mark test\.none/);
+		await assert.rejects(mark(kim.person), /is not given in/);
 	});
 
-	it("a kind's plugin at its next version: its rows read through `tickMapping`, the new contract admitted", async () => {
+	it("a kind's plugin at its next version: a renamed tick keeps its reach, the new contract admitted", async () => {
 		const ada = await person("Ada");
-		await put(pi, { kind: "person", person: ada.id });
+		await put(pi, { kind: "person", person: ada.person });
 		const thing = await board(pi);
-		await grant(pi, thing, { kind: "person", person: ada.id }, ["draw"]);
+		await grant(pi, thing, { kind: "person", person: ada.person }, "editor");
 		const BoardV2 = Board.evolve((e) => e.renameTick("draw", "sketch"));
 		const v2 = defineFacet((host) =>
 			thingServer(host, BoardV2, {
@@ -382,46 +413,46 @@ describe("the kinds registry", () => {
 				}),
 			}),
 		);
-		const gives = await w.host.get(Gives, { workspace: pi, caller: `person:${ada.id}` }, context);
-		await w.reload(BOARD_PLUGIN, context, v2);
+		const gives = await w.host.get(
+			Gives,
+			{ workspace: pi, callerKey: callerKeyOf({ kind: "person", person: ada.person }) },
+			context,
+		);
+		await w.reload(BOARD_PATH, context, v2);
 		await until(gives.answers, (answers) => answers[thing]?.version === 2, within("version 2", context));
-		assert.deepEqual(gives.answers.value[thing]?.ticks, ["read", "sketch"]);
+		// Draw's reach (Editor) carried to its new name.
+		assert.deepEqual(gives.answers.value[thing]?.ticks, ["look", "read", "sketch", "write"]);
 		await as(ada, async (ctx) => {
 			const ref = await ctx.get(BoardV2.contract, { workspace: pi, thing });
 			assert.ok(ref.granted.has("sketch") && ref.doDraw !== undefined);
 		});
 		gives.release();
-		await w.reload(BOARD_PLUGIN, context, boardFacet);
+		await w.reload(BOARD_PATH, context, boardFacet);
 	});
 });
 
 describe("reloads while things are held", () => {
 	it("the things plugin and the kind's plugin reload under a held thing: no error, the same members, changes still reach it", async () => {
 		const ada = await person("Ada");
-		await put(pi, { kind: "person", person: ada.id });
+		await put(pi, { kind: "person", person: ada.person });
 		const thing = await board(pi);
 		await as(ada, async (ctx) => {
 			const ref = await ctx.get(Board.contract, { workspace: pi, thing });
 			const states: string[] = [];
 			const watching = await ref.state.watch(context);
 			watching.start(async (call) => void (call.kind === "value" && states.push(call.value.kind)));
-			await w.reload("@earendil-works/p4-things", context);
-			await w.reload(BOARD_PLUGIN, context);
+			await w.reload("pi.things", context);
+			await w.reload(BOARD_PATH, context);
 			await until(ref.state, (state) => state.kind === "live", within("live again", context));
-			assert.deepEqual(members(ref), ["read"]);
+			assert.deepEqual(members(ref), ["read", "look"]);
 			const again = await w.host.get(ThingsStore, {}, context);
-			await again.setTicks(
-				{
-					source: { kind: "plugin", plugin: BOARD_PLUGIN },
-					ticks: [
-						{ workspace: pi, thing, party: { kind: "everyone" }, tick: "read" },
-						{ workspace: pi, thing, party: { kind: "everyone" }, tick: "write", gives: true },
-					],
-				},
+			const by = { kind: "plugin", plugin: BOARD_PLUGIN } as const;
+			await again.setRole(
+				{ workspace: pi, party: { kind: "person", person: ada.person }, role: "participant", source: by, by },
 				context,
 			);
 			await until(ref.state, () => ref.doWrite !== undefined, within("the change after the reloads", context));
-			assert.deepEqual(members(ref), ["read", "write"]);
+			assert.deepEqual(members(ref), ["read", "write", "look"]);
 			assert.ok(!states.includes("failed"), `states: ${states.join(", ")}`);
 			await watching.stop();
 		});
@@ -433,15 +464,19 @@ describe("reloads while things are held", () => {
 const seen: WeakRef<AccessHandle>[] = [];
 
 /** A test object that records every handle `AccessHandles` composes to. */
-const Watcher = local("test.handles", { version: 1, params: {}, members: {} });
+const Watcher = testNames.local("handles", { version: 1, params: {}, members: {} });
 
 describe("caches and handles", () => {
 	it("a released Gives keeps no watcher: its last answers are collected", async () => {
 		const ada = await person("Ada");
-		await put(pi, { kind: "person", person: ada.id });
+		await put(pi, { kind: "person", person: ada.person });
 		await board(pi);
 		const ref = await (async () => {
-			const gives = await w.host.get(Gives, { workspace: pi, caller: `person:${ada.id}` }, context);
+			const gives = await w.host.get(
+				Gives,
+				{ workspace: pi, callerKey: callerKeyOf({ kind: "person", person: ada.person }) },
+				context,
+			);
 			const answers = new WeakRef(gives.answers.value);
 			gives.release();
 			return answers;
@@ -451,15 +486,19 @@ describe("caches and handles", () => {
 
 	it("an admission's decision goes with its answer", async () => {
 		const ada = await person("Ada");
-		await put(pi, { kind: "person", person: ada.id });
+		await put(pi, { kind: "person", person: ada.person });
 		const thing = await board(pi);
 		const gone = await as(ada, async (ctx) => {
 			const held = await ctx.get(Board.contract, { workspace: pi, thing });
-			const gives = await w.host.get(Gives, { workspace: pi, caller: `person:${ada.id}` }, context);
+			const gives = await w.host.get(
+				Gives,
+				{ workspace: pi, callerKey: callerKeyOf({ kind: "person", person: ada.person }) },
+				context,
+			);
 			const answer = new WeakRef(gives.answers.value[thing]!);
 			gives.release();
 			// A new answer replaces it: the old one, and its decision, are no one's any more.
-			await grant(pi, thing, { kind: "person", person: ada.id }, ["draw"]);
+			await grant(pi, thing, { kind: "person", person: ada.person }, "editor");
 			await until(held.state, () => held.doDraw !== undefined, within("the rebind", context));
 			return answer;
 		});
@@ -484,7 +523,7 @@ describe("caches and handles", () => {
 		const openAfter = (after: number) => () => seen.length > after && seen.at(-1)!.deref()?.open === true;
 		await eventually(openAfter(0), (open) => open);
 		const first = seen.length;
-		await w.reload("@earendil-works/p4-things", context);
+		await w.reload("pi.things", context);
 		await w.host.get(ThingsStore, {}, context);
 		await eventually(openAfter(first), (open) => open);
 		assert.ok(seen.at(-1)!.deref()?.open);
@@ -494,23 +533,23 @@ describe("caches and handles", () => {
 });
 
 describe("a kind implementing an interface", () => {
-	/** A world with the device interface's owner and both device kinds; Ada in Pi; a remote device made there. */
+	/** A world with the device interface's owner and both device kinds; Ada a Participant in Pi; a remote device there. */
 	async function devices() {
 		await w.close(context);
 		w = await world(context, [DEVICES, REMOTE]);
 		store = await w.host.get(ThingsStore, {}, context);
-		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		const ada = await person("Ada");
-		await put(pi, { kind: "person", person: ada.id });
+		const party = { kind: "person", person: ada.person } as const;
+		await store.setRole({ workspace: pi, party, role: "participant", source: BY, by: BY }, context);
 		const box = await store.make(
 			{ kind: Remote.name, name: "box", workspace: pi, input: { address: { host: "box" } }, by: BY },
 			context,
 		);
 		const here = await eventually(
-			() => w.rows("things").find((row) => row.kind === Local.name)?.thing as string | undefined,
+			() => w.rows("things").find((row) => row.kind === Local.name)?.thing as ThingId | undefined,
 			(thing) => thing !== undefined,
 		);
-		await store.link({ workspace: pi, thing: here! }, context);
 		DEVICE_BUILDS.length = 0;
 		return { ada, box, here: here! };
 	}
@@ -519,10 +558,10 @@ describe("a kind implementing an interface", () => {
 		const { ada, box } = await devices();
 		await as(ada, async (ctx) => {
 			const remote = await ctx.get(Remote.contract, { workspace: pi, thing: box });
-			// The interface's default Use (everyone): `doUse`, and the plain status; Edit is the kind's own, not given.
+			// The interface's Use (Participant): `doUse`, and the plain status; Edit (Editor) is the kind's own, not given.
 			assert.equal(await remote.doUse!(ctx), `remote box ${box}`);
 			assert.deepEqual([remote.address, remote.setAddress], [undefined, undefined]);
-			await grant(pi, box, { kind: "person", person: ada.id }, ["edit"]);
+			await grant(pi, box, { kind: "person", person: ada.person }, "editor");
 			await until(remote.state, () => remote.setAddress !== undefined, within("the rebind", ctx));
 			assert.equal(await until(remote.address!, (address) => address !== "", ctx), "box");
 		});
@@ -532,10 +571,14 @@ describe("a kind implementing an interface", () => {
 		const { ada, box, here } = await devices();
 		await as(ada, async (ctx) => {
 			const remote = await ctx.get(Remote.contract, { workspace: pi, thing: box });
-			const local = await ctx.get(Local.contract, { workspace: pi, thing: here });
+			const local = await ctx.get(Local.contract, { workspace: pi, thing: ids.thing(here) });
 			assert.equal(await local.doUse!(ctx), `local ${here}`);
 			DEVICE_BUILDS.length = 0;
-			const gives = await w.host.get(Gives, { workspace: pi, caller: `person:${ada.id}` }, context);
+			const gives = await w.host.get(
+				Gives,
+				{ workspace: pi, callerKey: callerKeyOf({ kind: "person", person: ada.person }) },
+				context,
+			);
 			await w.reload(REMOTE.name, context, NO_REMOTE);
 			// Answered by its recorded ticks at version 0: its holders' object is gone with the kind's server facet.
 			await until(gives.answers, (answers) => answers[box]?.version === 0, within("the uninstall", ctx));
@@ -543,7 +586,12 @@ describe("a kind implementing an interface", () => {
 			await w.reload(REMOTE.name, context, REMOTE.facet);
 			await until(gives.answers, (answers) => (answers[box]?.version ?? 0) > 0, within("the reinstall", ctx));
 			gives.release();
-			await until(remote.state, () => remote.doUse !== undefined, within("the rebind", ctx));
+			// Live again: a denied reference keeps its last grant, so `doUse` alone says nothing.
+			await until(
+				remote.state,
+				(state) => state.kind === "live" && remote.doUse !== undefined,
+				within("the rebind", ctx),
+			);
 			assert.equal(await remote.doUse!(ctx), `remote box ${box}`);
 			// The local device's holder was never rebuilt.
 			assert.deepEqual(

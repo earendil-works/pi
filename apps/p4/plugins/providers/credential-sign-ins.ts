@@ -1,10 +1,12 @@
-// The people's sign-ins (`CredentialSignIns`, one object per person; p3's `sign-in.ts` keyed by flow):
-// a person's page starts a sign-in of a flow (`CredentialFlows`), the flow runs here on the server, asks its questions
-// and tells its steps through the person's attempt, and a finished one's credential waits in the person's object, in
-// memory, for the make or sign-in again that adopts it (`adopt`, bound to the person who started it, usable once): one
-// running at a time per person, a finished one dropped by the next start, a cancel, its time running out, or the
-// object's end (a reload, the person's last page gone a while). Server code holds a credential the same way for a model
-// provider it makes (`hold`). `CredentialSignIn` forwards a person's page to their own object.
+// The people's sign-ins (`CredentialSignIns`, one object per person; p3's `sign-in.ts` keyed by flow): a person's page
+// starts a sign-in of a flow (`CredentialFlows`; for a thing, when the flow signs in for one: an MCP server), the flow
+// runs here on the server, asks its questions and tells its steps through the person's attempt, and a finished one's
+// credential waits in the person's object, in memory, for the make or sign-in again that adopts it (`adopt`, bound to
+// the person who started it, usable once): one running at a time per person, a finished one dropped by the next start,
+// a cancel, its time running out, or the object's end (a reload, the person's last page gone a while). Server code
+// holds a credential the same way for a model provider it makes (`hold`). `CredentialSignIn` forwards a person's page
+// to their own object, for a sign-in for no thing (one for a thing starts through it). A flow its plugin replaced or
+// removed (a reload) interrupts the attempt running it, so the old code's work (a listener) stops.
 
 import {
 	type Admission,
@@ -19,14 +21,25 @@ import {
 	type FacetHost,
 	invalid,
 	type JsonValue,
+	type MessageData,
 	type P4Principal,
 	reportError,
 	sleep,
+	type ThingId,
 	untilAborted,
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import { type CredentialFlow, CredentialFlows, CredentialSignIns } from "./contract.server.ts";
-import { type Attempt, CredentialSignIn, type FlowChoice, type Notice, type Prompt } from "./contract.ts";
+import {
+	type Attempt,
+	type AttemptId,
+	CredentialSignIn,
+	type FlowChoice,
+	type FlowName,
+	type Notice,
+	type Prompt,
+	type PromptId,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import { nameOf } from "./model-provider-store.ts";
 import { Turns } from "./turns.ts";
@@ -43,8 +56,13 @@ const KEPT_MS = 15 * 60_000;
 /** How long a new start waits for the flow it replaces to end (a provider's flow may ignore its abort). */
 const REPLACE_MS = 5_000;
 
-/** A finished sign-in's credential, waiting, and the timer that drops it. */
-type Held = { readonly flow: string; readonly credential: JsonValue; readonly timer: ReturnType<typeof setTimeout> };
+/** A finished sign-in's credential, waiting, with its flow and thing, and the timer that drops it. */
+type Held = {
+	readonly flow: FlowName;
+	readonly thing: ThingId | null;
+	readonly credential: JsonValue;
+	readonly timer: ReturnType<typeof setTimeout>;
+};
 
 /** Serves `CredentialSignIns` and `CredentialSignIn` on `host`. */
 export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
@@ -54,7 +72,7 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 		(_params, self) => {
 			const flows = self.registry(CredentialFlows);
 			const attempt = self.writable<Attempt | null>(null);
-			const held = new Map<string, Held>();
+			const held = new Map<AttemptId, Held>();
 			const turns = new Turns();
 			let current: Running | undefined;
 			/** Set as the object ends, before its flows abort: nothing is shown after its state ended. */
@@ -71,16 +89,23 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 					held.clear();
 				});
 			});
+			// A flow its plugin replaced or removed (a reload) ends the attempt running it: the old code's work stops.
+			self.on(flows, ({ value }) => {
+				const running = current;
+				if (running !== undefined && ![...value.values()].some((entry) => entry.value === running.flow)) {
+					running.interrupt();
+				}
+			});
 			const show = (next: Attempt | null) => {
 				if (!closed) attempt.set(next);
 			};
-			const drop = (id: string) => {
+			const drop = (id: AttemptId) => {
 				clearTimeout(held.get(id)?.timer);
 				held.delete(id);
 				if (attempt.value?.attempt === id) show(null);
 			};
-			const keep = (id: string, flow: string, credential: JsonValue) => {
-				held.set(id, { flow, credential, timer: setTimeout(() => drop(id), KEPT_MS) });
+			const keep = (id: AttemptId, flow: FlowName, thing: ThingId | null, credential: JsonValue) => {
+				held.set(id, { flow, thing, credential, timer: setTimeout(() => drop(id), KEPT_MS) });
 			};
 			/** Ends the current flow, and drops the credential the person's last sign-in left waiting. */
 			const replace = async () => {
@@ -92,16 +117,17 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 			};
 			return {
 				attempt: self.derive([attempt], ([value]) => value),
-				start: ({ flow: name, method }) =>
+				start: ({ flow: name, method, thing }) =>
 					turns.run("moves", async () => {
 						const flow = flows.value.get(name)?.value;
 						if (flow === undefined || !flow.methods.some((offered) => offered.method === method)) {
 							throw invalid("args", `providers: ${name} offers no sign-in by ${method}`);
 						}
 						await replace();
-						const running = new Running(crypto.randomUUID(), lifetime.signal);
+						// A new attempt's id, made here.
+						const running = new Running(crypto.randomUUID() as AttemptId, flow, lifetime.signal);
 						current = running;
-						const base = { attempt: running.attempt, flow: name, method };
+						const base = { attempt: running.attempt, flow: name, method, thing: thing ?? null };
 						let state: Attempt = { status: "working", ...base, prompt: null, notices: [] };
 						const update = (next: Attempt) => {
 							state = next;
@@ -114,21 +140,22 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 						running.done = (async () => {
 							const ctx = await live.promise;
 							try {
-								const credential = await signIn(flow, method, running, ctx, {
+								const credential = await signIn(flow, base, running, ctx, {
 									prompt: ask,
 									answered: () => ask(null),
 									notice: (notice) => update({ ...state, notices: [...state.notices, notice] }),
 								});
 								// A flow ended meanwhile keeps nothing: after the object's end nothing would ever drop it.
 								if (running.signal.aborted) return;
-								keep(running.attempt, name, credential);
+								keep(running.attempt, name, base.thing, credential);
 								update({ status: "done", ...base, notices: state.notices });
 							} catch (error) {
 								const why = running.why();
 								// Replaced or cancelled: nothing of it is shown any more (the next start or the cancel drops it).
 								if (why === "ended") return;
 								if (why === "failed") reportError(`providers: a sign-in of ${name} failed`, nameOf(error), ctx);
-								update({ status: "ended", ...base, message: messages.message(why), notices: state.notices });
+								const message = why === "failed" ? failedMessage(error) : messages.message(why);
+								update({ status: "ended", ...base, message, notices: state.notices });
 							} finally {
 								running.close();
 								if (current === running) current = undefined;
@@ -152,21 +179,25 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 						drop(id);
 						return null;
 					}),
-				adopt: ({ attempt: id }) =>
+				adopt: ({ attempt: id, flow, thing }) =>
 					turns.run("moves", async () => {
 						const found = held.get(id);
-						if (found === undefined) {
+						const other =
+							found !== undefined &&
+							((flow !== undefined && found.flow !== flow) || (thing !== undefined && found.thing !== thing));
+						if (found === undefined || other) {
 							throw invalid("args", "providers: no such sign-in of this person (used or expired)", {
 								message: messages.message("noAttempt"),
 							});
 						}
 						drop(id);
-						return { flow: found.flow, credential: found.credential };
+						return { flow: found.flow, thing: found.thing, credential: found.credential };
 					}),
 				hold: async ({ flow, credential }) => {
-					const id = crypto.randomUUID();
+					// A held credential's attempt id, made here.
+					const id = crypto.randomUUID() as AttemptId;
 					// Server code of this plugin hands a flow's credential: JSON.
-					keep(id, flow, credential as JsonValue);
+					keep(id, flow, null, credential as JsonValue);
 					return id;
 				},
 			};
@@ -177,8 +208,8 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 	host.serve(
 		CredentialSignIn,
 		(_params, principal, _admitted, self) => {
-			// Admitted only for a person (`admitPerson`).
-			const person = principal.kind === "person" ? principal.id : "";
+			// Admitted only for a person (`admitPerson`): the principal is one.
+			const { person } = principal as Extract<P4Principal, { kind: "person" }>;
 			const own = self.get(CredentialSignIns, { person });
 			const flows = self.registry(CredentialFlows);
 			return {
@@ -214,7 +245,9 @@ type Ending = "ended" | "failed" | "expired" | "stopped";
 
 /** One running sign-in: its deadline, how it ends and why, and its open question. */
 class Running {
-	readonly attempt: string;
+	readonly attempt: AttemptId;
+	/** The flow it runs: one its plugin replaced or removed interrupts it (`interrupt`). */
+	readonly flow: CredentialFlow;
 	readonly signal: AbortSignal;
 	done: Promise<void> = Promise.resolve();
 	readonly #lifetime: AbortSignal;
@@ -222,10 +255,12 @@ class Running {
 	readonly #deadline: ReturnType<typeof setTimeout>;
 	#expired = false;
 	#ended = false;
+	#interrupted = false;
 	#question: { readonly prompt: Prompt; readonly resolve: (value: string) => void } | undefined;
 
-	constructor(attempt: string, lifetime: AbortSignal) {
+	constructor(attempt: AttemptId, flow: CredentialFlow, lifetime: AbortSignal) {
 		this.attempt = attempt;
+		this.flow = flow;
 		this.#lifetime = lifetime;
 		this.signal = AbortSignal.any([lifetime, this.#controller.signal]);
 		this.#deadline = setTimeout(() => {
@@ -239,6 +274,12 @@ class Running {
 	/** Ends the flow (replaced or cancelled: nothing of it is shown any more). */
 	end(): void {
 		this.#ended = true;
+		this.#controller.abort();
+	}
+
+	/** Ends the flow as interrupted (its code went: what it opened, a listener, closes with it). */
+	interrupt(): void {
+		this.#interrupted = true;
 		this.#controller.abort();
 	}
 
@@ -269,12 +310,12 @@ class Running {
 	}
 
 	/** Answers the open question `prompt` (a select only with one of its options). */
-	answer(prompt: string, value: string): void {
+	answer(prompt: PromptId, value: string): void {
 		const question = this.#question;
-		if (question === undefined || question.prompt.id !== prompt) {
+		if (question === undefined || question.prompt.prompt !== prompt) {
 			throw invalid("args", "providers: that question is no longer asked");
 		}
-		if (question.prompt.type === "select" && !question.prompt.options.some((option) => option.id === value)) {
+		if (question.prompt.type === "select" && !question.prompt.options.some(({ option }) => option === value)) {
 			throw invalid("args", "providers: pick one of the options");
 		}
 		question.resolve(value);
@@ -284,7 +325,7 @@ class Running {
 	why(): Ending {
 		if (this.#ended) return "ended";
 		if (this.#expired) return "expired";
-		return this.#lifetime.aborted ? "stopped" : "failed";
+		return this.#lifetime.aborted || this.#interrupted ? "stopped" : "failed";
 	}
 
 	/** Withdraws what the flow left open (a manual-code question raced by a callback that won) and its deadline. */
@@ -294,10 +335,16 @@ class Running {
 	}
 }
 
-/** Runs `flow` by `method` for `running`, its questions and steps told through `reports`: its credential. */
+/** What the person reads of a flow that failed with `error`: its own words, else that the sign-in failed. */
+function failedMessage(error: unknown): MessageData {
+	const why = error instanceof Error ? error.message.trim() : "";
+	return why === "" ? messages.message("failed") : messages.message("failedWith", why);
+}
+
+/** Runs `flow` by `options` for `running`, its questions and steps told through `reports`: its credential. */
 function signIn(
 	flow: CredentialFlow,
-	method: string,
+	options: { readonly method: string; readonly thing: ThingId | null },
 	running: Running,
 	ctx: Ctx<P4Principal>,
 	reports: Reports,
@@ -309,7 +356,7 @@ function signIn(
 			if (!running.signal.aborted) reports.notice(noticeOf(event));
 		},
 	};
-	return flow.run(interaction, { method }, ctx);
+	return flow.run(interaction, { method: options.method, thing: options.thing }, ctx);
 }
 
 /** The flows people may start, with how, in flow order; those with no method left out. */
@@ -321,21 +368,22 @@ function choices(flows: readonly CredentialFlow[]): FlowChoice[] {
 
 /** pi-ai's question as the contract carries it: an id, without its signal, absent fields left out. */
 function promptOf(input: AuthPrompt): Prompt {
-	const id = crypto.randomUUID();
+	// The question's id, made here.
+	const prompt = crypto.randomUUID() as PromptId;
 	if (input.type === "select") {
 		return {
-			id,
+			prompt,
 			type: "select",
 			message: input.message,
 			options: input.options.map(({ id: option, label, description }) => ({
-				id: option,
+				option,
 				label,
 				...(description === undefined ? {} : { description }),
 			})),
 		};
 	}
 	return {
-		id,
+		prompt,
 		type: input.type,
 		message: input.message,
 		...(input.placeholder === undefined ? {} : { placeholder: input.placeholder }),

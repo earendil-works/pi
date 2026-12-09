@@ -4,9 +4,9 @@
 // watchers shows it; the same level as sessions under a stream of facts updates (one report per running session, 50
 // and 500 running), the updates a watched level absorbs per second, the time from a publication to its watcher's
 // value and the heap each update allocates; a viewer's paths to presence at the proof's team of 50 (a member of 20
-// sessions across 10 projects), built at their first inert hold and built again by a put-in; and the coding rail's
+// sessions across 10 projects), built at their first inert hold and built again by a role given; and the coding rail's
 // tree at team 50 (Coding, a project, its sessions: the levels a member expands), their first values and heap; and a
-// person renamed while 30 people lists show them (ERNDL-1273: each patched by key), the commit's time and heap. Run
+// person renamed while 30 Share lists show them (ERNDL-1273: each patched by key), the commit's time and heap. Run
 // from apps/p4 with Node 26, through heavy.sh bench:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/lists.ts
 
@@ -17,15 +17,19 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type ListOf,
 	type P4Principal,
-	PeopleList,
+	ShareList,
+	type ThingId,
 	until,
 	type Watchable,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../plugins/things/contract.server.ts";
 import type { Source } from "../plugins/things/contract.ts";
+import { NO_PARENT } from "../plugins/things/tables.ts";
 import { TestLeaf } from "../plugins/things/test/kinds.ts";
 import { world } from "../plugins/things/test/world.ts";
-import { Workspace } from "../plugins/things/workspace.ts";
+import { Plain, Workspace } from "../plugins/things/workspace.ts";
 import { benchResults } from "./support/result.ts";
 import { plantTeam } from "./support/team.ts";
 
@@ -33,7 +37,7 @@ const results = benchResults("lists");
 const LEVEL = results.runs(10_000, 300);
 const ROUNDS = results.runs(5, 2);
 const WATCHERS = 30;
-const BY: Source = { kind: "plugin", plugin: "bench" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("bench") };
 
 // The heap is read after full collections, as `bench:compare` runs the bench without flags.
 setFlagsFromString("--expose-gc");
@@ -50,22 +54,25 @@ async function heap(): Promise<number> {
 
 const w = await world(context, [], { recording: "none" });
 const store = await w.host.get(ThingsStore, {}, context);
-const pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
-const make = (parent: string, name: string, kind = "things.plain") =>
+const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+const make = (parent: WorkspaceId, name: string, kind = Plain.name) =>
 	store.makeWorkspace({ kind, workspace: parent, name, input: {}, by: BY }, context);
 
 /** A person put into each of `where`: their principal. */
-async function person(name: string, ...where: readonly string[]): Promise<P4Principal> {
+async function person(name: string, ...where: readonly WorkspaceId[]): Promise<P4Principal> {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	for (const at of where)
-		await store.putParty({ workspace: at, party: { kind: "person", person: id }, source: BY }, context);
-	return { kind: "person", id, name };
+		await store.setRole(
+			{ workspace: at, party: { kind: "person", person: id }, role: "editor", source: BY, by: BY },
+			context,
+		);
+	return { kind: "person", person: id, name };
 }
 
 /** Runs `fn` as `principal` with `at`'s children watched (the level expanded), once its first value is in. */
 function expanded<T>(
 	principal: P4Principal,
-	at: string,
+	at: WorkspaceId,
 	fn: (children: Watchable<ListOf<ChildRow>>) => Promise<T>,
 ): Promise<T> {
 	return w.host.root(
@@ -141,7 +148,7 @@ for (const running of [50, 500]) {
 		const before = process.memoryUsage().heapUsed;
 		const started = performance.now();
 		for (const [i, row] of reports.entries())
-			await store.setFacts({ row, kind: TestLeaf.name, touchedAt: 10_000 + i }, context);
+			await store.setFacts({ row, kind: TestLeaf.name, touchedAt: ids.epochMs(10_000 + i) }, context);
 		const elapsed = performance.now() - started;
 		const allocated = Math.max(0, process.memoryUsage().heapUsed - before);
 		results.opsPerSecond(`a level of sessions, ${running} running: facts updates absorbed`, [
@@ -173,7 +180,10 @@ for (let round = 0; round < ROUNDS; round++) {
 		const extra = await make(projects[(round + 1) % projects.length]!, `late ${round}`, TestLeaf.name);
 		// The put-in answers once its commit was followed: her paths built again inside it.
 		const put = performance.now();
-		await store.putParty({ workspace: extra, party: { kind: "person", person: kim.id }, source: BY }, context);
+		await store.setRole(
+			{ workspace: extra, party: { kind: "person", person: kim.person }, role: "editor", source: BY, by: BY },
+			context,
+		);
 		rebuilds.push(performance.now() - put);
 	});
 }
@@ -217,7 +227,7 @@ const watching = holders.flatMap((holder) =>
 		);
 		return w.host.root(
 			async (ctx) => {
-				const people = await ctx.get(PeopleList, { workspace });
+				const people = await ctx.get(ShareList, { workspace, thing: "" as ThingId });
 				(await people.list.watch(ctx)).start(async () => {});
 				await until(people.list, (list) => list !== undefined, ctx);
 				open();
@@ -232,7 +242,7 @@ await Promise.all(opened);
 for (let round = 0; round < ROUNDS; round++) {
 	const before = await heap();
 	const started = performance.now();
-	await store.renamePerson({ person: renamed.id, name: `renamed ${round}` }, context);
+	await store.renamePerson({ person: renamed.person, name: `renamed ${round}` }, context);
 	renames.push(performance.now() - started);
 	renameHeap.push((await heap()) - before);
 }

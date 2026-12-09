@@ -1,18 +1,27 @@
 // The things layer's page probe (`lists-page.test.ts`, `thing-part.test.ts`): the page's one slot showing what one hook
-// or part answers, chosen by the address's `?probe=` (`things`, `managed`, `linkable`, `children` (the workspace's
+// or part answers, chosen by the address's `?probe=` (`things`, `managed`, `children` (the workspace's
 // hold's `info` and `children`), `archived`, `people`, `picker`, `agents`, `locate`: of thing `t=`; `selection`: the
-// probe's Selection, `since=`; `places`: the probe's Selection by place; `part`: `ThingPart` of thing `t=` with
-// `part=`, read-only with `readOnly=`; `make`: `KindMake` of `kind=`), on the workspace `w=`, with the filters the test
-// sets in its params (`of=notes`, `from=above`, `purpose=...`, `query=...`), its answer as JSON (and a button for a
-// paged list's `more`); the screen's id (`useScreenId`); buttons that navigate away, replace the address in place, and
-// go to a new entry showing the archived fold again (page-wide with `screen=p4.page`), each keeping `w=`. Test code:
-// plain elements.
+// probe's Selection of the last hour, or of all with `all=`; `places`: the probe's Selection by place; `part`:
+// `ThingPart` of thing `t=` with `part=`, read-only with `readOnly=`; `make`: `KindMake` of `kind=`), on the workspace
+// `w=`, with the filters the test sets in its params (`of=notes`, `from=above`, `purpose=...`, `query=...`), its answer
+// as JSON (and a button for a paged list's `more`); the screen's id (`useScreenId`); buttons that navigate away,
+// replace the address in place, and go to a new entry showing the archive list again (page-wide with
+// `screen=pi.page`), each keeping `w=`. Test code: plain elements.
 
-import { defineFacet, defineThing, NotesKind, obj, str } from "@earendil-works/p4/v1";
+import {
+	defineFacet,
+	type KindName,
+	NotesKind,
+	obj,
+	str,
+	type ThingId,
+	type ViewId,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import {
 	KindMake,
 	type ListFrom,
-	type ListOf,
+	type ListKind,
 	type MakeProps,
 	navigate,
 	type PagedHold,
@@ -24,8 +33,8 @@ import {
 	useAction,
 	useAgentsPicker,
 	useArchived,
-	useLinkable,
 	useLocate,
+	useMakeState,
 	useManagedThings,
 	usePeople,
 	usePicker,
@@ -38,30 +47,37 @@ import {
 	type WholeHold,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import { ByPlace, Recent } from "./views.ts";
+import { listsProbePlugin } from "./plugin.ts";
+import { ByPlace, Here, Recent } from "./views.ts";
 
 /** A kind registered on the page only, for `KindMake`: its make step asks a title. */
-const Poster = defineThing("lists-probe.poster", {
+const Poster = listsProbePlugin.thing("poster", {
 	version: 1,
-	ticks: { read: { label: { namespace: "test", key: "read", params: [] } } },
+	ticks: { read: { label: { namespace: listsProbePlugin.name, key: "read", params: [] }, atLeast: "viewer" } },
 	input: obj({ title: str() }),
 });
 
 export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, ListsProbe);
 	thingPage(self, Poster, {
-		title: { namespace: "test", key: "poster", params: [] },
+		title: { namespace: listsProbePlugin.name, key: "poster", params: [] },
 		Icon: SettingsIcon,
 		views: [],
 		Make: PosterMake,
 	});
 });
 
-/** Poster's make step: one button that hands over its input. */
-function PosterMake({ onReady }: MakeProps<{ title: string }>) {
+/** Poster's make step: missing its title until its button gives one, then ready with it. */
+function PosterMake({ onState }: MakeProps<{ title: string }>) {
+	const [title, setTitle] = useState<string | undefined>(undefined);
+	useMakeState(
+		onState,
+		() => (title === undefined ? { kind: "missing", line: "No title" } : { kind: "ready", input: { title } }),
+		[title],
+	);
 	return (
-		<button type="button" data-poster-make onClick={() => onReady({ title: "made" })}>
-			make
+		<button type="button" data-poster-make onClick={() => setTitle("made")}>
+			Title
 		</button>
 	);
 }
@@ -70,7 +86,8 @@ function PosterMake({ onReady }: MakeProps<{ title: string }>) {
 function ListsProbe() {
 	useRoute();
 	const query = new URLSearchParams(location.search);
-	const w = query.get("w") ?? "";
+	// The address is where the probe's ids come from: made here, once.
+	const w = (query.get("w") ?? "") as WorkspaceId;
 	const go = (probe: string) => `/w/${w}?probe=${probe}&w=${w}`;
 	return (
 		<main data-lists-probe>
@@ -84,8 +101,8 @@ function ListsProbe() {
 			<button type="button" data-go-archived onClick={() => navigate(go("archived"))}>
 				archived
 			</button>
-			<button type="button" data-go-archived-page onClick={() => navigate(`${go("archived")}&screen=p4.page`)}>
-				the page's archived fold
+			<button type="button" data-go-archived-page onClick={() => navigate(`${go("archived")}&screen=pi.page`)}>
+				the page's archive list
 			</button>
 			<button
 				type="button"
@@ -104,15 +121,21 @@ function ListsProbe() {
 }
 
 /** One hook's answer, on workspace `w` (each its own component: a probe's hooks never change between renders). */
-function Probe({ probe, query, w }: { readonly probe: string; readonly query: URLSearchParams; readonly w: string }) {
-	const t = query.get("t") ?? "";
+function Probe({
+	probe,
+	query,
+	w,
+}: {
+	readonly probe: string;
+	readonly query: URLSearchParams;
+	readonly w: WorkspaceId;
+}) {
+	const t = (query.get("t") ?? "") as ThingId;
 	switch (probe) {
 		case "things":
 			return <Things query={query} w={w} />;
 		case "managed":
 			return <Managed query={query} w={w} />;
-		case "linkable":
-			return <Linkable query={query} w={w} />;
 		case "children":
 			return <Children w={w} />;
 		case "archived":
@@ -135,29 +158,29 @@ function Probe({ probe, query, w }: { readonly probe: string; readonly query: UR
 					<ThingPart
 						workspace={w}
 						thing={t}
-						part={query.get("part") ?? "Settings"}
+						part={(query.get("part") ?? "Settings") as ViewId | "Settings"}
 						readOnly={query.has("readOnly")}
 					/>
 				</div>
 			);
 		case "make":
-			return <Make kind={query.get("kind") ?? ""} w={w} />;
+			return <Make kind={(query.get("kind") ?? "") as KindName} w={w} />;
 		default:
 			return null;
 	}
 }
 
 /** The filters the address sets. */
-function filters(query: URLSearchParams): { of?: ListOf; from?: ListFrom } {
+function filters(query: URLSearchParams): { kind?: ListKind; from?: ListFrom } {
 	const from = query.get("from");
 	return {
-		of: query.get("of") === "notes" ? NotesKind : undefined,
+		kind: query.get("of") === "notes" ? NotesKind : undefined,
 		from: from === "here" || from === "above" ? from : undefined,
 	};
 }
 
 /** What a list probe gets: the address's filters, and the workspace. */
-type ProbeProps = { readonly query: URLSearchParams; readonly w: string };
+type ProbeProps = { readonly query: URLSearchParams; readonly w: WorkspaceId };
 
 function Things({ query, w }: ProbeProps) {
 	return <ShownWhole hold={useThings(w, filters(query))} />;
@@ -167,12 +190,8 @@ function Managed({ query, w }: ProbeProps) {
 	return <ShownWhole hold={useManagedThings(w, filters(query))} />;
 }
 
-function Linkable({ query, w }: ProbeProps) {
-	return <ShownWhole hold={useLinkable(w, { of: filters(query).of })} />;
-}
-
 /** The workspace's hold: its state, its `info` and its `children` (watched: the level expanded). */
-function Children({ w }: { readonly w: string }) {
+function Children({ w }: { readonly w: WorkspaceId }) {
 	const held = useWorkspace(w, { follow: ["children"] });
 	const ref = held.kind === "ready" ? held.ref : undefined;
 	const info = useWatch(ref?.info);
@@ -189,7 +208,7 @@ function Archived({ query, w }: ProbeProps) {
 	return <ShownPaged hold={useArchived(w, { screen: query.get("screen") ?? undefined })} />;
 }
 
-function People({ w }: { readonly w: string }) {
+function People({ w }: { readonly w: WorkspaceId }) {
 	return <ShownWhole hold={usePeople(w)} />;
 }
 
@@ -204,30 +223,37 @@ function Agents({ query, w }: ProbeProps) {
 }
 
 function SelectionProbe({ query, w }: ProbeProps) {
-	const since = query.get("since");
-	return <ShownPaged hold={useSelection(Recent, { under: w, since: since === null ? undefined : Number(since) })} />;
+	return <ShownPaged hold={useSelection(query.has("all") ? Here : Recent, { workspace: w })} />;
 }
 
 /**
  * The probe's Selection by place under `w`; it marks the document (`data-saw-empty` on the body) if it ever renders a
  * window told with no row while more follow: what the paged hook must never answer as ready.
  */
-function PlacesProbe({ w }: { readonly w: string }) {
-	const hold = useSelection(ByPlace, { under: w });
+function PlacesProbe({ w }: { readonly w: WorkspaceId }) {
+	const hold = useSelection(ByPlace, { workspace: w });
 	if (hold.kind === "ready" && hold.rows.length === 0 && hold.moreAfter) document.body.dataset.sawEmpty = "";
 	return <ShownPaged hold={hold} />;
 }
 
-function Located({ w, t }: { readonly w: string; readonly t: string }) {
+function Located({ w, t }: { readonly w: WorkspaceId; readonly t: ThingId }) {
 	return <p data-answer>{JSON.stringify(useLocate({ workspace: w, thing: t }))}</p>;
 }
 
 /** `KindMake` of `kind`, and what its step handed over. */
-function Make({ kind, w }: { readonly kind: string; readonly w: string }) {
+function Make({ kind, w }: { readonly kind: KindName; readonly w: WorkspaceId }) {
 	const [input, setInput] = useState<unknown>(undefined);
 	return (
 		<div data-make>
-			<KindMake kind={kind} workspace={w} onReady={setInput} />
+			<KindMake
+				blocked={false}
+				kind={kind}
+				onState={(state) => {
+					if (state.kind === "ready") setInput(state.input);
+				}}
+				suggestName={() => {}}
+				workspace={w}
+			/>
 			<p data-ready>{input === undefined ? "" : JSON.stringify(input)}</p>
 		</div>
 	);

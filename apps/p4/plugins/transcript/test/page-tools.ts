@@ -9,10 +9,13 @@
 import type { Browser } from "@earendil-works/p4/v1/testing";
 
 /**
- * Counts each row's renders per commit in `window.rowRenders` (by row key) and the frames drawn in `window.frameCount`.
+ * Counts each row's renders per commit in `window.rowRenders` (by row key), those of a row already drawn (not its
+ * mount: a row the list drew again after it left the DOM is new) in `window.rowUpdates`, and the frames drawn in
+ * `window.frameCount`.
  */
 export const COUNT_RENDERS = `(() => {
 	window.rowRenders = {};
+	window.rowUpdates = {};
 	window.frameCount = 0;
 	const frame = () => { window.frameCount++; requestAnimationFrame(frame); };
 	requestAnimationFrame(frame);
@@ -36,10 +39,15 @@ export const COUNT_RENDERS = `(() => {
 						counted.add(here);
 						window.rowRenders[here] = (window.rowRenders[here] ?? 0) + 1;
 					}
+					if (here !== undefined && rendered(node) && node.alternate !== null && !updated.has(here)) {
+						updated.add(here);
+						window.rowUpdates[here] = (window.rowUpdates[here] ?? 0) + 1;
+					}
 					if (node.child !== null) walk(node.child, here);
 				}
 			};
 			const counted = new Set();
+			const updated = new Set();
 			walk(root.current, undefined);
 			last = seen;
 		},

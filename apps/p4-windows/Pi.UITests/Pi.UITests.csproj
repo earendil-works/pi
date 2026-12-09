@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- The app as a person uses it, through UI Automation (FlaUI) and Windows' own input and hit tests, and WebView2's
-       profiles as the app uses them. Runs in the desktop session (`tools/vm ui-test`), on the app `PI_APP` names. -->
+       profiles as the app uses them. Runs in the desktop session (`tools/vm ui-test`), on the app `PI_APP` names; the
+       package's tests (category Package, `tools/vm package-test`) on the bundle `PI_BUNDLE` names. -->
   <PropertyGroup>
     <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
     <SupportedOSPlatformVersion>10.0.22000.0</SupportedOSPlatformVersion>
