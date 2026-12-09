@@ -239,10 +239,15 @@ describe("the AGENTS.md files kind's harness part", () => {
 		const env = await envIn("work");
 		const one = await n.host.get(OneThing, { kind: AgentsFilesKind.name }, context);
 		const pi = ids.thing(await until(one.thing, (id) => id !== "", within("Pi's", context)), AgentsFilesKind);
-		const own = await n.thingIn(s1, "Own", { workingFolder: false });
+		// The nearer one reads the working folder's file alone, Pi's the global one.
+		const own = await n.thingIn(s1, "Own", { serverGlobal: false, machineGlobal: false });
 		// The agents hold both, nearest last: the section is the nearer one's alone.
 		await n.giving({ session: S1, workspace: s1 }, [pi, own], async (part) =>
-			assert.equal(await rendered(part, env), expected(GLOBAL()), "the nearer one's switches alone"),
+			assert.equal(
+				await rendered(part, env),
+				expected(shown("work/AGENTS.md", "Use pnpm.")),
+				"the nearer one's switches alone",
+			),
 		);
 	});
 

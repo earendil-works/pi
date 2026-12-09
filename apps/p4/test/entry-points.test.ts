@@ -308,6 +308,7 @@ describe("the entry points", () => {
 		assert.deepEqual(missing(server, http), []);
 		assert.deepEqual(own(server, http), [
 			"Connection",
+			"CredentialFlows",
 			"CredentialSignIns",
 			"FileError",
 			"FileSyncStateStore",

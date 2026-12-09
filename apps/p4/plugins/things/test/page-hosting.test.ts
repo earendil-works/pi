@@ -5,11 +5,11 @@
 // taken out of the focus is denied, live; a target denied to the reader is denied in its Settings face as in its view
 // (both deep links); `HostedView` in the tabs host never applies an app (a tab on a place opening with an app shows its
 // view) and shows "Not available", naming nothing, for a target not let in, a view that never nests and a view not
-// registered; closing a tab replaces the history entry; on a phone a chip switch pushes and a swipe acts on the
+// registered; closing a tab goes back onto the entry under it; on a phone a chip switch pushes and a swipe acts on the
 // innermost grid only; sheets through the page host (the open sheets one entry: an inner close closes only it, Back
 // both; a pick takes their entry; a reload and Forward never reopening one); person, group and thing targets render
-// from `Locate`'s row (the World), a revoke turning them "Not available" live, a bare row giving a Manage ticks holder
-// its Settings face and others nothing. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// from `Locate`'s row (the World), a revoke while shown taking the page up to their place, a bare row giving a Manage
+// ticks holder its Settings face and others nothing. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { rm, writeFile } from "node:fs/promises";
@@ -209,7 +209,7 @@ describe("HostedView in the tabs host", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("closing a tab replaces its history entry: Back goes to the entry before it", async () => {
+	it("closing a tab goes back onto the entry under it, which shows the rest: Back goes to the one before", async () => {
 		await paging("anna", async (page, { pi, A, C, O }) => {
 			const tabsAt = [pi, A];
 			await page.open(pathTo(tabsAt, "?view=p4-test-app.tabs"));
@@ -218,17 +218,11 @@ describe("HostedView in the tabs host", { skip: BROWSER_SKIP }, () => {
 			await shows(page, `[data-wide="${C}"]`);
 			await tab(page, tabsAt, `${O}~p4-test-app.wide`);
 			await shows(page, `[data-wide="${O}"]`);
-			const before = (await page.browser.history()).urls;
+			const before = (await page.browser.history()).index;
 			await page.browser.click(`[data-pane-close="${O}"]`);
+			// The entry under O's shows C's tab alone: the close is a step back onto it, no new entry.
 			await at(page, pathTo(tabsAt, `/-/${C}~p4-test-app.wide?view=p4-test-app.tabs`));
-			const after = (await page.browser.history()).urls;
-			assert.equal(after.length, before.length);
-			assert.equal(
-				after.some((url) => url.includes(O)),
-				false,
-			);
-			await page.browser.back();
-			await at(page, pathTo(tabsAt, `/-/${C}~p4-test-app.wide?view=p4-test-app.tabs`));
+			assert.equal((await page.browser.history()).index, before - 1);
 			await page.browser.back();
 			await at(page, pathTo(tabsAt, "?view=p4-test-app.tabs"));
 		});
@@ -314,21 +308,22 @@ describe("sheets through the page host", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("person, group and thing targets", { skip: BROWSER_SKIP }, () => {
-	it("a person and a group render from Locate's row, with their view written in; their row unset, they are unavailable live", async () => {
+	it("a person and a group render from Locate's row, with their view written in; their row unset, the page goes up", async () => {
 		await paging("anna", async (page, { pi, A }, writes) => {
 			const pat = await writes.person("Pat");
 			// A's kind roots the test app: `?view=` asks for no app; one not registered is the order's.
 			await page.open(pathTo([pi, A], `/p/${pat}?view=gone.view`));
 			await at(page, pathTo([pi, A], `/p/${pat}?view=p4.things.person`));
 			await shows(page, `[data-things-person="${pat}"]`);
+			// Gone while shown: the page goes up to the place it was shown at, in the app A opens with.
 			await writes.role({ kind: "person", person: ids.person(pat) }, undefined, { workspace: ids.workspace(A) });
-			await page.browser.wait(NOT_AVAILABLE);
+			await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
 			const ops = await writes.group("Ops");
 			await page.open(pathTo([pi, A], `/g/${ops}?view=gone.view`));
 			await at(page, pathTo([pi, A], `/g/${ops}?view=p4.things.group`));
 			await shows(page, `[data-things-group="${ops}"]`);
 			await writes.role({ kind: "group", group: ids.group(ops) }, undefined, { workspace: ids.workspace(A) });
-			await page.browser.wait(NOT_AVAILABLE);
+			await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
 		});
 	});
 
@@ -341,9 +336,9 @@ describe("person, group and thing targets", { skip: BROWSER_SKIP }, () => {
 			await writes.hide({ kind: "thing", thing: ids.thing(plans) });
 			await page.open(pathTo([pi, A], `/t/${plans}?view=gone.view`));
 			await at(page, pathTo([pi, A], `/t/${plans}?view=p4.notes.notes`));
-			// A Participant: no Hide; the hidden row is gone, and with it the thing, live.
+			// A Participant: no Hide; the hidden row is gone, and with it the thing, live: the page goes up to A.
 			await writes.role(anna, "participant", { workspace: ids.workspace(A) });
-			await page.browser.wait(NOT_AVAILABLE);
+			await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
 			// A thing of A Anna isn't let in on (her own None row on it), which she may not move: denied, its Settings
 			// face as a deep link alike (Astra).
 			const ledger = await writes.thing("Ledger");

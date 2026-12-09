@@ -311,8 +311,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "with no environment the prompt says no machine is available",
 		file: `${E}/worker.ts`,
-		find: "if (env === undefined) return NO_MACHINE;",
-		replace: "if (env === undefined) return undefined;",
+		find: "\t\t\t\treturn kept ?? NO_MACHINE;\n",
+		replace: "\t\t\t\treturn kept;\n",
 		tests: WORKER,
 	},
 	{

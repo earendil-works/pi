@@ -1,32 +1,30 @@
-// Share's role menu (`share.tsx`, `role-menu.tsx`; target §18) in a browser on the real store, at both widths (a
-// popover on a desktop, a sheet on a phone; the same choices): a rung changed here; a row from above changed by
-// writing one here; Use inherited; Remove from here; the owner's row locked and Use inherited offered only with a row
-// here. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// A party's Role in its sheet (`share-rows.tsx`'s `PartySheet`, a `PickRow`; target §18, §20) in a browser on the real
+// store, at both widths (a menu on a desktop, a small sheet on a phone; the same choices): a rung changed here; a row
+// from above changed by writing one here; Use inherited; Remove from here; the owner's row locked (Owner, no Role pick,
+// no removal) and Use inherited offered only with a row here. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { partyKey } from "../contract.ts";
 import { pageWorld } from "./page-world.ts";
-import { choose, person, press, reads, rowOf, rows } from "./share-page.ts";
+import { choose, holder, openParty, person, press, reads, rowOf, rows, sheetOf } from "./share-page.ts";
 
 for (const [form, viewport] of [
 	["desktop", DESKTOP],
 	["phone", PHONE],
 ] as const) {
-	describe(`Share's role menu (${form})`, { skip: BROWSER_SKIP }, () => {
+	describe(`a party's Role in Share (${form})`, { skip: BROWSER_SKIP }, () => {
 		it("changes a rung here, changes a row from above by writing one here, uses the inherited one again, removes from here", async () => {
 			const w = await pageWorld({ as: "admin", viewport });
 			try {
 				const kim = await w.person("Kim");
 				const leo = await w.person("Leo", w.pi);
 				await w.probe("share");
-				// The list, the Share holder's controls and the links drawn (each moves the rows as it comes).
-				await w.shows("[data-things-share-ready] [data-things-add-people]");
-				await w.shows("[data-things-share-ready] [data-things-links]");
+				await holder(w);
 				const kimKey = partyKey(person(kim));
 				const leoKey = partyKey(person(leo));
-				await w.shows(`${rowOf(w.team, leoKey)}[data-things-share-above]`);
+				await reads(w, leoKey, "Editor · from Pi");
 				// A rung here.
 				await choose(w, kimKey, "viewer");
 				await reads(w, kimKey, "Viewer");
@@ -34,13 +32,10 @@ for (const [form, viewport] of [
 				// A row from above: Participant written here; the row is Team's own now.
 				await choose(w, leoKey, "participant");
 				await reads(w, leoKey, "Participant");
-				await w.page.browser.wait(
-					`document.querySelector(${JSON.stringify(`${rowOf(w.team, leoKey)}[data-things-share-above]`)}) === null`,
-				);
 				assert.equal(await rows(w, person(leo)), "pi editor, team participant");
 				// Use inherited: the row here goes, Editor from Pi again.
 				await choose(w, leoKey, "inherit");
-				await reads(w, leoKey, "Editor");
+				await reads(w, leoKey, "Editor · from Pi");
 				assert.equal(await rows(w, person(leo)), "pi editor");
 				// Remove from here: a None row; Kim leaves the list.
 				await choose(w, kimKey, "remove");
@@ -52,23 +47,28 @@ for (const [form, viewport] of [
 			}
 		});
 
-		it("locks the owner's row (Owner, no menu) and offers no Use inherited without a row here", async () => {
+		it("locks the owner's row (Owner, no Role pick or removal) and offers no Use inherited without a row here", async () => {
 			const w = await pageWorld({ as: "admin", viewport });
 			try {
 				const owner = (await w.store((store, ctx) => store.machineOwner({}, ctx))).person;
 				const leo = await w.person("Leo", w.pi);
 				await w.probe("share");
-				// The list, the Share holder's controls and the links drawn (each moves the rows as it comes).
-				await w.shows("[data-things-share-ready] [data-things-add-people]");
-				await w.shows("[data-things-share-ready] [data-things-links]");
+				await holder(w);
 				const ownerKey = partyKey(person(owner));
-				await w.shows(rowOf(w.team, ownerKey));
-				assert.ok(await w.gone(`[data-things-role-menu="${ownerKey}"]`), "the owner's row has no menu");
-				await w.shows(`${rowOf(w.team, ownerKey)} [data-things-share-owner]`);
+				await reads(w, ownerKey, "Owner · from Pi");
+				await openParty(w, ownerKey);
+				assert.ok(await w.gone(`[data-things-party-role="${ownerKey}"]`), "the owner's sheet has no Role pick");
+				assert.ok(await w.gone(`[data-things-party-remove="${ownerKey}"]`), "nor a removal");
+				await w.page.browser.escape();
+				await w.page.browser.wait(`document.querySelector(${JSON.stringify(sheetOf(ownerKey))}) === null`);
+				// Leo's row comes from Pi: Not here, but no Use inherited.
 				const leoKey = partyKey(person(leo));
-				await press(w, `[data-things-role-menu="${leoKey}"]`);
-				await w.shows(`[data-things-role-popup="${leoKey}"] [data-things-role-choice="remove"]`);
-				assert.ok(await w.gone(`[data-things-role-popup="${leoKey}"] [data-things-role-choice="inherit"]`));
+				await openParty(w, leoKey);
+				await w.shows(`[data-things-party-remove="${leoKey}"]`);
+				await press(w, `[data-things-party-role="${leoKey}"]`);
+				await w.shows(`[data-pick-option="viewer"]`);
+				assert.ok(await w.gone(`[data-pick-option="inherit"]`));
+				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();
 			}

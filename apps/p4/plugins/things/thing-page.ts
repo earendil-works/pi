@@ -259,6 +259,16 @@ export function useWorkspace(
 }
 
 /**
+ * Workspace `workspace` as `useWorkspace` holds it, or nothing (loading for good) without an id: for a place that may
+ * not exist (a row's place above, a parent), where `useWorkspace` would hold Pi.
+ */
+export function useWorkspaceIf(workspace: WorkspaceId | null | undefined): ThingHold<typeof Workspace> {
+	return thingHoldOf(
+		useThingHold(Workspace, workspace === null || workspace === undefined ? undefined : { workspace }),
+	);
+}
+
+/**
  * One hold as the things layer's hooks read it: loading; denied (no access there, or gone), with why; refused (the
  * host refused the hold itself: params its schema refuses, a contract it doesn't know; reported once, never a throw);
  * or ready with its live reference and the reference's state now (live, or loading again after it was: a hook that

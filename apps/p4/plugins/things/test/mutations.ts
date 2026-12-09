@@ -263,10 +263,9 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1550 the view host moves to the app the target's path picks (in a browser)",
 		file: `${T}/view-host.ts`,
-		find: "const to = appOfMove(drawing.choice, path, drawing.apps);",
+		find: 'const to = target.kind === "workspace" ? appOfMove(drawing.choice, path, drawing.apps) : drawing.choice;',
 		replace: "const to = drawing.choice;",
 		tests: [`${T}/test/view-host.test.ts`],
-		fails: "location.pathname + location.search ===",
 	},
 	{
 		rule: "ERNDL-1550 the view host names a view asked where the move leaves the app (in a browser)",
@@ -369,18 +368,16 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 openTarget opens a person asked in its Settings face naming no choice (in a browser)",
 		file: `${T}/view-host.ts`,
-		find: 'return target.kind === "workspace" || target.kind === "thing" ? SETTINGS : NONE;',
-		replace: "return SETTINGS;",
+		find: '\t\tif (target.kind !== "workspace" && target.kind !== "thing") return targetPath(ids, target, NONE);\n',
+		replace: "",
 		tests: [`${T}/test/view-host.test.ts`],
-		fails: "location.pathname + location.search ===",
 	},
 	{
 		rule: "ERNDL-1550 a move goes to the app its target's path picks (in a browser)",
 		file: `${T}/app-order.ts`,
 		find: 'return { kind: "app", app: pathApp(path, apps)?.app.app ?? from.app };',
 		replace: 'return { kind: "app", app: from.app };',
-		tests: [`${T}/test/view-host.test.ts`, "plugins/chrome/test/breadcrumb.test.ts"],
-		fails: "location.pathname + location.search ===",
+		tests: ["plugins/things/test/view-host.test.ts"],
 	},
 	{
 		rule: "ERNDL-1550 a move keeps the app where nothing on the path picks one (in a browser)",
@@ -388,8 +385,7 @@ const APPS: readonly Mutation[] = [
 		find: 'return { kind: "app", app: pathApp(path, apps)?.app.app ?? from.app };',
 		replace:
 			'return { kind: "app", app: pathApp(path, apps)?.app.app ?? [...apps.byId.values()].at(-1)!.value.app };',
-		tests: [`${T}/test/view-host.test.ts`, "plugins/chrome/test/breadcrumb.test.ts"],
-		fails: "location.pathname + location.search ===",
+		tests: ["plugins/things/test/view-host.test.ts"],
 	},
 	{
 		rule: "ERNDL-1409 the page host replaces a Settings face's stray choice away (in a browser)",
@@ -412,12 +408,9 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1504 the page host: a thing's Settings face is drawn, not a blank page (in a browser)",
 		file: `${T}/page-view.tsx`,
-		find: 'case "settings":\n\t\t\treturn target.kind === "workspace" || target.kind === "thing" ? <Settings target={target} /> : null;',
-		// Astra, ERNDL-1504 round 1: the thing's Settings mounted hidden passed a check of the DOM alone.
-		replace:
-			'case "settings":\n\t\t\tif (target.kind === "thing") return <div hidden><Settings target={target} /></div>;\n\t\t\treturn target.kind === "workspace" || target.kind === "thing" ? <Settings target={target} /> : null;',
+		find: 'if (target.kind === "thing") return <Settings target={target} titled="host" />;',
+		replace: 'if (target.kind === "thing") return <div hidden><Settings target={target} titled="host" /></div>;',
 		tests: [`${T}/test/page-view.test.ts`],
-		fails: "the thing's Settings shows its General",
 	},
 	{
 		rule: "ERNDL-1504 opening a thing from What is here is one history step (in a browser)",
@@ -790,20 +783,11 @@ const MOVED_IN: readonly Mutation[] = [
 
 /** The components' browser tests of their phone or desktop form: run with `P4_BROWSER_TESTS=1`. */
 const FORM = {
-	settings: `${T}/test/settings-view.test.ts`,
 	share: `${T}/test/share-back.test.ts`,
 };
 
 /** The components' phone or desktop form, taken from the viewport (ERNDL-1311's polish), each rule undone. */
 const BY_VIEWPORT: readonly Mutation[] = [
-	{
-		rule: "ERNDL-1311 polish: the Settings view opens every section on a desktop, only the first on a phone",
-		file: `${T}/settings-view.tsx`,
-		find: "const open = chosen ?? (first === true || !narrow);",
-		replace: "const open = chosen ?? (first === true || narrow);",
-		tests: [FORM.settings],
-		fails: "every section opened, however briefly",
-	},
 	{
 		rule: "ERNDL-1311 polish: a sheet is a full-screen drawer on a phone, by the viewport",
 		file: `${T}/sheet-frame.tsx`,
@@ -875,16 +859,18 @@ const PEOPLE_PAGES: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1273: no Remove for a person in only through a provider or a share (in a browser)",
 		file: `${T}/group-view.tsx`,
-		find: "change === undefined || !joined.sources.some(takenByRemoveMember)",
+		find: "change === undefined || !shown.sources.some(takenByRemoveMember)",
 		replace: "change === undefined",
-		tests: [`${T}/test/group-view.test.ts`],
+		tests: [`${T}/test/group-members.test.ts`],
+		fails: "a provider's row stays: no Remove",
 	},
 	{
 		rule: "ERNDL-1273: Add member only for the group's manager (in a browser)",
 		file: `${T}/group-view.tsx`,
-		find: "{change === undefined ? null : (\n\t\t\t\t\t<Button data-things-add-member",
-		replace: "{false ? null : (\n\t\t\t\t\t<Button data-things-add-member",
-		tests: [`${T}/test/group-view.test.ts`],
+		find: '{change === undefined ? null : (\n\t\t\t\t\t<ActionRow\n\t\t\t\t\t\tdata={{ "data-things-add-member": "" }}',
+		replace: '{false ? null : (\n\t\t\t\t\t<ActionRow\n\t\t\t\t\t\tdata={{ "data-things-add-member": "" }}',
+		tests: [`${T}/test/group-members.test.ts`],
+		fails: "Add member only for the group's manager",
 	},
 	{
 		rule: "ERNDL-1273: a page holds Person only for the person themself or an owner (in a browser)",
@@ -903,16 +889,18 @@ const PEOPLE_PAGES: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1273 r1: a group page reads the plugins' titles once, not per member (in a browser)",
 		file: `${T}/group-view.tsx`,
-		find: "\tconst host = useViewHost();\n\tconst person = joined.row.person;",
-		replace: "\tusePeopleTexts();\n\tconst host = useViewHost();\n\tconst person = joined.row.person;",
-		tests: [`${T}/test/group-view.test.ts`],
+		find: "value={texts.sources(each.sources)}",
+		replace: "value={((Sources) => <Sources />)(() => <>{usePeopleTexts().sources(each.sources)}</>)}",
+		tests: [`${T}/test/group-members.test.ts`],
+		fails: "the plugins' titles read once for the page",
 	},
 	{
 		rule: "ERNDL-1273 r1: a phone's member actions are 48 px touch targets (in a browser)",
-		file: `${T}/group-view.tsx`,
-		find: "className={narrow ? pages.touch : undefined}",
-		replace: "className={undefined}",
-		tests: [`${T}/test/group-view.test.ts`],
+		file: `${T}/rows.module.css`,
+		find: ".row[data-narrow] {\n\tmin-block-size: var(--semantic-dimension-size-x-large);",
+		replace: ".row[data-narrow] {\n\tmin-block-size: var(--semantic-dimension-size-small);",
+		tests: [`${T}/test/group-members.test.ts`],
+		fails: "Open and Remove fit the phone and take taps 48 px high",
 	},
 	{
 		rule: "ERNDL-1273 r1: Remove's rule is the store's (one predicate)",
@@ -1211,8 +1199,8 @@ const NEWCOMER: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1502: the newcomer is made with the name they gave, never the note",
 		file: `${T}/invites.ts`,
-		find: "{ name: who.name, madeBy: row.by }",
-		replace: "{ name: row.note, madeBy: row.by }",
+		find: '{ name: who.name, madeBy: { kind: "invite", invite: row.invite } }',
+		replace: '{ name: row.note, madeBy: { kind: "invite", invite: row.invite } }',
 		tests: [`${T}/test/invites.test.ts`],
 		fails: "the person bears the name they gave",
 	},
@@ -1247,10 +1235,9 @@ const OWNERS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1524: the person page's header marks an owner",
 		file: `${T}/person-view.tsx`,
-		find: '{row.owner ? <Mark marker="owner" text={t("owner")} /> : null}',
-		replace: "",
+		find: "...(row.owner\n\t\t\t? [",
+		replace: "...(false\n\t\t\t? [",
 		tests: [`${T}/test/person-view.test.ts`],
-		fails: 'data-things-person-mark=\\"owner\\"',
 	},
 ];
 
@@ -1442,15 +1429,16 @@ const MAKING_4A: readonly Mutation[] = [
 		file: `${T}/opens-with-choice.tsx`,
 		find: '.filter(({ value: app }) => app.listed || (opensWith?.kind === "app" && opensWith.app === app.app))',
 		replace: ".filter(() => true)",
-		tests: ["plugins/things/test/settings-view.test.ts"],
-		fails: "p4-test-app.unlisted",
+		tests: ["plugins/things/test/settings-opens-with.test.ts"],
+		fails: "p4-test-app.unlisted is not listed",
 	},
 	{
 		rule: "4a Opens with: read-only without Rename",
-		file: `${T}/settings-view.tsx`,
-		find: "onChoose={rename === undefined ? undefined : (next) => action.run((ctx) => opened(rename, next, ctx))}",
-		replace: "onChoose={(next) => action.run((ctx) => opened(rename!, next, ctx))}",
-		tests: [`${T}/test/settings-view.test.ts`],
+		file: `${T}/workspace-settings.tsx`,
+		find: "onChoose={\n\t\t\t\t\t\trename === undefined\n\t\t\t\t\t\t\t? undefined\n\t\t\t\t\t\t\t: (next) => action.run((ctx) => rename.setOpensWith({ opensWith: next }, ctx))\n\t\t\t\t\t}",
+		replace: "onChoose={(next) => action.run((ctx) => rename!.setOpensWith({ opensWith: next }, ctx))}",
+		tests: [`${T}/test/settings-opens-with.test.ts`],
+		fails: "Opens with is words alone without Rename",
 	},
 	{
 		rule: "ERNDL-1592 More: an interface of several offered kinds is one row, its kinds not rows of their own",
@@ -1539,15 +1527,15 @@ const MAKING_4A: readonly Mutation[] = [
 	{
 		rule: "one make at a time from a sheet",
 		file: `${T}/add-thing.tsx`,
-		find: 'const blocked = make === undefined || name.trim() === "" || action.pending || madeAlready;',
-		replace: 'const blocked = make === undefined || name.trim() === "" || madeAlready;',
+		find: "const blocked = make === undefined || action.pending || madeAlready;",
+		replace: "const blocked = make === undefined || madeAlready;",
 		tests: [`${T}/test/add-thing.test.ts`],
 	},
 	{
 		rule: "4a a make that succeeded holds the sheet's Make while what it made opens",
 		file: `${T}/add-thing.tsx`,
-		find: 'const blocked = make === undefined || name.trim() === "" || action.pending || madeAlready;',
-		replace: 'const blocked = make === undefined || name.trim() === "" || action.pending;',
+		find: "const blocked = make === undefined || action.pending || madeAlready;",
+		replace: "const blocked = make === undefined || action.pending;",
 		tests: [`${T}/test/add-thing.test.ts`],
 	},
 	{
@@ -1582,8 +1570,9 @@ const MAKING_4A: readonly Mutation[] = [
 		rule: "4a As above names the app pickApp draws with the own Opens with cleared",
 		file: `${T}/opens-with-choice.tsx`,
 		find: "[...rows.rows.slice(0, -1), { ...own, opensWith: null }]",
-		replace: "rows.rows.slice(0, -1).filter((row) => row.opensWith !== null)",
-		tests: [`${T}/test/settings-view.test.ts`],
+		replace: "rows.rows",
+		tests: [`${T}/test/settings-opens-with.test.ts`],
+		fails: "Default at A reads past its own app",
 	},
 ];
 
@@ -1655,8 +1644,8 @@ const REVIEW_1503: readonly Mutation[] = [
 	{
 		rule: "the links list leaves out a link whose thing isn't available there",
 		file: `${T}/invite-links.ts`,
-		find: "\t\tif (link.target !== NO_TARGET && !here.access.things.has(link.target)) continue;\n",
-		replace: "",
+		find: "\t\tif (link.target !== NO_TARGET && !here.access.things.has(link.target)) continue;\n\t\tconst row = linkRow(r, link, here);\n\t\trows.push(row);",
+		replace: "\t\tconst row = linkRow(r, link, here);\n\t\trows.push(row);",
 		tests: [`${T}/test/list-objects.test.ts`],
 	},
 	{
@@ -1936,7 +1925,7 @@ const REVIEW_1503: readonly Mutation[] = [
 	{
 		rule: "the links list names the parties who made its links",
 		file: `${T}/invite-links.ts`,
-		find: "\t\tfor (const maker of setterOf(link.by)) named.add(maker);\n",
+		find: "\tfor (const maker of setterOf(link.by)) named.add(maker);\n",
 		replace: "",
 		tests: [`${T}/test/list-objects.test.ts`],
 	},
@@ -2001,26 +1990,26 @@ const SHARE: readonly Mutation[] = [
 		fails: "the group's Admin row gives more than the link's Viewer",
 	},
 	{
-		rule: "ERNDL-1503 step 3: a party no page of here admits is text",
-		file: `${T}/share.tsx`,
+		rule: "ERNDL-1503 step 3: a party no page of here admits opens nothing",
+		file: `${T}/share-rows.tsx`,
 		find: "const target = row.opens ? targetOf(row.party, workspace) : undefined;",
 		replace: "const target = targetOf(row.party, workspace);",
 		tests: [`${T}/test/share-names.test.ts`],
-		fails: "a guest of one thing is text",
+		fails: "a guest of one thing opens no page",
 	},
 	{
 		rule: "ERNDL-1503 step 3: an agents' row gets the agents' plugin roles",
-		file: `${T}/share.tsx`,
-		find: 'roles={row.party.kind === "agent" ? roles.agents : roles.people}',
-		replace: "roles={roles.people}",
+		file: `${T}/share-rows.tsx`,
+		find: 'const offered = row.party.kind === "agent" ? roles.agents : roles.people;',
+		replace: "const offered = roles.people;",
 		tests: [`${T}/test/share-names.test.ts`],
 		fails: "p4-test-agent-kit.operator",
 	},
 	{
-		rule: "ERNDL-1503 step 3: a phone's Why? is a 48 px target",
-		file: `${T}/share-why.tsx`,
-		find: "className={narrow ? styles.touch : undefined}",
-		replace: "className={undefined}",
+		rule: "ERNDL-1503 step 3: a phone's row is a 48 px target",
+		file: `${T}/rows.module.css`,
+		find: ".row[data-narrow] {\n\tmin-block-size: var(--semantic-dimension-size-x-large);",
+		replace: ".row[data-narrow] {\n\tmin-block-size: var(--semantic-dimension-size-small);",
 		tests: [`${T}/test/share-touch.test.ts`],
 		fails: "every target 48 px each way",
 	},
@@ -2035,8 +2024,8 @@ const SHARE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1503 step 3: Add people says a session's agents outside it make it Private",
 		file: `${T}/add-people.tsx`,
-		find: '\t\t\t\t\t\t\t\t{privacy === "stays" ? null : (',
-		replace: "\t\t\t\t\t\t\t\t{true ? null : (",
+		find: '{privacy === "stays" || picked === undefined ? null : (',
+		replace: "{true ? null : (",
 		tests: [`${T}/test/share-adding.test.ts`],
 		fails: "data-things-add-agent-private",
 	},
@@ -2062,7 +2051,7 @@ const SHARE: readonly Mutation[] = [
 		find: 'return party.kind === "person" && memberThrough(r, here, party.person) !== undefined;',
 		replace: "return false;",
 		tests: [`${T}/test/share-names.test.ts`],
-		fails: "a person through Crew opens from both",
+		fails: "a person through Crew opens from",
 	},
 	{
 		rule: "ERNDL-1503 step 3: Locate's member row has the person's own rowHere",
@@ -2078,7 +2067,7 @@ const SHARE: readonly Mutation[] = [
 		find: "const listed = useManagedThings(workspace);",
 		replace: "const listed = useThings(workspace);",
 		tests: [`${T}/test/share-invite-target.test.ts`],
-		fails: 'includes("Kit")',
+		fails: "the Share-only thing is its own target, by name",
 	},
 	{
 		rule: "ERNDL-1503 step 3: a chosen target that leaves the list is no target, not this place",
@@ -2092,8 +2081,8 @@ const SHARE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1503 step 3: Add waits while the session's Private is unknown",
 		file: `${T}/add-people.tsx`,
-		find: 'disabled={action.pending || privacy === "unknown"}',
-		replace: "disabled={action.pending}",
+		find: 'disabled={picked === undefined || action.pending || privacy === "unknown"}',
+		replace: "disabled={picked === undefined || action.pending}",
 		tests: [`${T}/test/share-adding.test.ts`],
 		fails: "unknown Private: warned, Add waits",
 	},
@@ -2139,19 +2128,19 @@ const SHARE: readonly Mutation[] = [
 		fails: "a thing's list has no Private answer",
 	},
 	{
-		rule: "ERNDL-1503 step 3: a row from above has its name in secondary text",
-		file: `${T}/share.tsx`,
-		find: "const shown = row.from === null ? name : <span className={styles.faded}>{name}</span>;",
-		replace: "const shown = name;",
-		tests: [`${T}/test/share-world.test.ts`],
-		fails: "Leo's name, from Pi, is in secondary text",
+		rule: "ERNDL-1503 step 3: a row from above says where it is set",
+		file: `${T}/share-rows.tsx`,
+		find: "return <>{row.from === null ? role : `",
+		replace: "return <>{true ? role : `",
+		tests: [`${T}/test/share-menu.test.ts`],
+		fails: "Editor · from Pi",
 	},
 	{
 		rule: "ERNDL-1503 step 3: the invite sheet keeps the agents' machines from the first answer",
 		file: `${T}/invite-dialog.tsx`,
 		find: "agents.current ??= answer.agents;",
 		replace: "agents.current = answer.agents;",
-		tests: [`${T}/test/invite-sheet.test.ts`],
+		tests: [`${T}/test/invite-machines.test.ts`],
 		fails: "the agents' machines are kept from the first answer",
 	},
 	{
@@ -2159,20 +2148,20 @@ const SHARE: readonly Mutation[] = [
 		file: `${T}/access-rules.ts`,
 		find: "if (ticks !== undefined && ticks.length > 0) working.push(thing);",
 		replace: "working.push(thing);",
-		tests: [`${T}/test/invite-sheet.test.ts`],
+		tests: [`${T}/test/invite-machines.test.ts`],
 		fails: "This session's agent works on",
 	},
 	{
-		rule: "ERNDL-1503 step 3: an owner's row has no role menu",
-		file: `${T}/share.tsx`,
-		find: "	if (row.owner) {",
-		replace: "	if (row.owner && share === undefined) {",
+		rule: "ERNDL-1503 step 3: an owner's sheet has no Role pick",
+		file: `${T}/share-rows.tsx`,
+		find: "const editable = share !== undefined && !row.owner;",
+		replace: "const editable = share !== undefined;",
 		tests: [`${T}/test/share-menu.test.ts`],
-		fails: "the owner's row has no menu",
+		fails: "the owner's sheet has no Role pick",
 	},
 	{
 		rule: "ERNDL-1503 step 3: Remove from here writes None",
-		file: `${T}/share.tsx`,
+		file: `${T}/share.ts`,
 		find: 'return share.setRole({ party: row.party, role: "none", ...on }, ctx);',
 		replace: "return share.unsetRole({ party: row.party, ...on }, ctx);",
 		tests: [`${T}/test/share-menu.test.ts`],
@@ -2188,19 +2177,19 @@ const SHARE: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1503 step 3: a managed thing's face offers Delete only to a Move holder of a thing living here",
-		file: `${T}/settings-view.tsx`,
-		find: "{row.letIn ? <MoveButton name={name} thing={thing} workspace={workspace} /> : null}",
-		replace: "<MoveButton name={name} thing={thing} workspace={workspace} />",
+		file: `${T}/thing-settings.tsx`,
+		find: "{move === undefined || !row.letIn ? null : (",
+		replace: "{move === undefined ? null : (",
 		tests: [`${T}/test/settings-face.test.ts`],
 		fails: "[data-things-move-open]",
 	},
 	{
 		rule: "ERNDL-1503 step 3: a bare row shows Share only to a Share holder",
-		file: `${T}/settings-view.tsx`,
-		find: "{row.letIn || share !== undefined ? (",
-		replace: "{true ? (",
+		file: `${T}/thing-settings.tsx`,
+		find: "{row.letIn || share !== undefined ? <ShareRows",
+		replace: "{true ? <ShareRows",
 		tests: [`${T}/test/settings-face.test.ts`],
-		fails: '[data-things-section="share"]',
+		fails: "[data-things-share]",
 	},
 	{
 		rule: "ERNDL-1503 step 3: a thing's MoveDialog offers no destination where it lives now",
@@ -2655,6 +2644,45 @@ const PEOPLE: readonly Mutation[] = [
 		tests: [`${T}/test/pi-overviews.test.ts`],
 		fails: "an owner is not removed",
 	},
+	{
+		rule: "ERNDL-1607 an owner's roles on their sheet remove nothing (no place's Share held)",
+		file: `${T}/person-manage.tsx`,
+		find: "const held = useWorkspaceIf(removable ? role.workspace : undefined);",
+		replace: "const held = useWorkspace(removable ? role.workspace : undefined);",
+		tests: [`${T}/test/pi-overviews.test.ts`],
+		fails: "an owner's roles remove nothing",
+	},
+	{
+		rule: "ERNDL-1592 a place's hold without an id holds nothing, not Pi (the Settings face's holds)",
+		file: `${T}/thing-page.ts`,
+		find: "workspace === null || workspace === undefined ? undefined : { workspace }",
+		replace: "{ workspace: workspace ?? PI_WORKSPACE }",
+		tests: [`${T}/test/settings-manage.test.ts`],
+		fails: '{"workspace":""}',
+	},
+	{
+		rule: "ERNDL-1592 a place's Delete shows the place above it",
+		file: `${T}/workspace-settings.tsx`,
+		find: 'if (parent !== null) host.openTarget({ kind: "workspace", workspace: parent });',
+		replace: "",
+		tests: [`${T}/test/settings-manage.test.ts`],
+	},
+	{
+		rule: "ERNDL-1592 Pi's This Pi is its owners' alone",
+		file: `${T}/workspace-settings.tsx`,
+		find: "{pi && owner ? <ThisPi pi={workspace} /> : null}",
+		replace: "{pi ? <ThisPi pi={workspace} /> : null}",
+		tests: [`${T}/test/settings-manage.test.ts`],
+		fails: "This Pi is its owners'",
+	},
+	{
+		rule: "ERNDL-1592 a fixed thing's row sheet offers no Delete",
+		file: `${T}/thing-row-sheet.tsx`,
+		find: "here && !row.fixed && move !== undefined ? (",
+		replace: "here && move !== undefined ? (",
+		tests: [`${T}/test/settings-fixed.test.ts`],
+		fails: "[data-things-row-delete]",
+	},
 ];
 
 const REMOVE: readonly Mutation[] = [
@@ -2742,8 +2770,8 @@ const AGENT_TOOLS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: things' description says what the override marks, hidden and home mean",
 		file: `${T}/agent-tools.ts`,
-		find: '"with it there. For a kind where only the nearest applies (session defaults, coding tools), `inEffect` " +\n\t\t\t"says whether a row applies there and `overrides` names the one it replaces; a `hidden` row is hidden " +\n\t\t\t"there (you see it because you may show it). ',
-		replace: '"with it there. ',
+		find: 'For a kind where only the nearest applies (session defaults, coding tools), `inEffect` " +',
+		replace: 'For a kind where only the nearest applies (session defaults, coding tools), " +',
 		tests: [`${T}/test/agent-tools.test.ts`],
 	},
 	{
@@ -2763,8 +2791,8 @@ const AGENT_TOOLS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: the where section is silent until the session's path is live",
 		file: `${T}/agent-tools.ts`,
-		find: 'where.value.state.value.kind === "live" ? whereText(where.value.located.value) : undefined',
-		replace: "whereText(where.value.located.value)",
+		find: 'where.value.state.value.kind === "live"\n\t\t\t\t\t\t\t? whereText(where.value.located.value)\n\t\t\t\t\t\t\t: shownText(shown, "where"),',
+		replace: "whereText(where.value.located.value),",
 		tests: [`${T}/test/agent-tools.test.ts`],
 	},
 ];
@@ -3194,9 +3222,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target \u00a78: a workspace kind's making gets the new workspace and its parent",
 		file: `${T}/make.ts`,
-		find: "const made = { thing: workspace, workspace, parent: request.workspace, input: request.input };",
-		replace:
-			"const made = { thing: workspace, workspace: request.workspace, parent: request.workspace, input: request.input };",
+		find: "\t\t\t\t\t\t\t\t\tworkspace,\n\t\t\t\t\t\t\t\t\tparent: request.workspace,",
+		replace: "\t\t\t\t\t\t\t\t\tworkspace: request.workspace,\n\t\t\t\t\t\t\t\t\tparent: request.workspace,",
 		tests: [`${T}/test/thing-server.test.ts`],
 	},
 	{
@@ -3653,7 +3680,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a source's person stays only for what others gave them: a membership they gave themselves keeps no one",
 		file: `${T}/cleanup.ts`,
-		find: "if (!own && !gone(row)) left.add(row.person);",
+		find: "if (givenByAnother(row.person, row.sourceKey) && !gone(row)) left.add(row.person);",
 		replace: "if (!gone(row)) left.add(row.person);",
 		tests: [`${T}/test/cleanup.test.ts`],
 	},
@@ -5068,8 +5095,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1476: a person's details hold Person naming their groups (in a browser)",
 		file: `${T}/person-details.tsx`,
-		find: "const ref = usePerson(useAdmitted(person), GROUPS);",
-		replace: "const ref = usePerson(useAdmitted(person));",
+		find: 'const GROUPS = { follow: ["groups"] } as const;',
+		replace: "const GROUPS = { follow: [] } as const;",
 		tests: [`${T}/test/person-view.test.ts`],
 	},
 	{
@@ -5181,17 +5208,17 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1249: a fixed thing's Settings line is worded by its workspace kind (in a browser)",
-		file: `${T}/settings-view.tsx`,
+		file: `${T}/thing-settings.tsx`,
 		find: "const line = pages.get(info.kind)?.value.fixedLine;",
 		replace: "const line = undefined;",
-		tests: [`${T}/test/settings-view.test.ts`],
+		tests: [`${T}/test/settings-fixed.test.ts`],
 	},
 	{
 		rule: "ERNDL-1249: workspacePage keeps the kind's fixed things' line (in a browser)",
 		file: `${T}/thing-page.ts`,
 		find: "\t\t...(fixedLine === undefined ? {} : { fixedLine }),\n",
 		replace: "",
-		tests: [`${T}/test/settings-view.test.ts`],
+		tests: [`${T}/test/settings-fixed.test.ts`],
 	},
 	{
 		rule: "ERNDL-1249 r1: every fixed kind's registration is read with its input's check, before the first `making`",
@@ -5211,10 +5238,10 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1249 r1: Settings' fixed line waits for its workspace kind (in a browser)",
-		file: `${T}/settings-view.tsx`,
+		file: `${T}/thing-settings.tsx`,
 		find: "\tif (info === undefined || pages === undefined) return null;\n\tconst line = pages.get(info.kind)?.value.fixedLine;",
 		replace: "\tconst line = info === undefined ? undefined : pages?.get(info.kind)?.value.fixedLine;",
-		tests: [`${T}/test/settings-view.test.ts`],
+		tests: [`${T}/test/settings-fixed.test.ts`],
 	},
 	{
 		rule: "ERNDL-1408: a starter thing is made unfixed, an ordinary thing",
@@ -5362,6 +5389,22 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "name: request.name,\n",
 		replace: 'name: "",\n',
 		tests: [`${T}/test/thing-server.test.ts`],
+	},
+	{
+		rule: "the owners' All invite links is asked again when its earliest link expires",
+		file: `${T}/world.ts`,
+		find: 'const { expiresAt } = "link" in row ? row.link : row;',
+		replace: "const { expiresAt } = row as LinkRow;",
+		tests: [`${T}/test/pi-lists.test.ts`],
+		fails: "the brief link expired",
+	},
+	{
+		rule: "the add sheet sends a kind made elsewhere there, wherever it is opened (MakeElsewhere)",
+		file: `${T}/add-thing.tsx`,
+		find: " ?? registered?.get(offer.kind)?.open;",
+		replace: ";",
+		tests: ["plugins/coding/test/coding-app.test.ts"],
+		fails: "data-coding-start-composer",
 	},
 ];
 

@@ -24,6 +24,7 @@ import {
 import { useMemo, useState } from "react";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
+import { useWorkspaceIf } from "./thing-page.ts";
 
 /** Every person's sign-ins by person (`PeopleSignIns`, live, owners only); empty until it is there. */
 export function useSignInsByPerson(): ReadonlyMap<PersonId, PersonSignIns> {
@@ -182,7 +183,7 @@ function RoleValueRow({
 	readonly removable: boolean;
 }) {
 	const { t } = useMessages(page);
-	const held = useWorkspace(removable ? role.workspace : undefined);
+	const held = useWorkspaceIf(removable ? role.workspace : undefined);
 	const share = withTicks(held.kind === "ready" ? held.ref : undefined, "share");
 	const [asking, setAsking] = useState(false);
 	const place = role.thing === null ? role.place : t("roleOnThing", role.place, role.thing.name);

@@ -571,9 +571,10 @@ See: target [§8 "A workspace kind"](target-api.md#a-workspace-kind).
 ### I want an app
 
 An app draws the whole main area for a path and a focus, its own way. It draws wherever a place on the address's path
-opens with it (Opens with, holding below) or the address names it (`?app=`, or `?pick=` where picked from the switcher);
+opens with it (Opens with, holding below) or the address names it (`?app=`, for that page only: the switcher's pick);
 a workspace kind whose workspaces should open in it answers `opensWith` from its `making`. It gets how the address names
-it (`choice`: a link it builds to another place names `appOfMove(choice, rows, apps)`, so a pick stays), the path rows
+it (`choice`: a link it builds to another place names `appOfMove(choice, rows, apps)`, the place's own app, else this
+one), the path rows
 from Pi (inert ancestors named), the focus, and its own piece after `-`, decides what the focus shows, and says so where
 it can't show a place (`AppCannotShow`). The hub app's piece is `~settings` or nothing ([a settings screen per
 level](#i-want-a-settings-screen-per-level-in-my-app)).
@@ -743,10 +744,10 @@ See: target [§18](target-api.md#18-reusing-built-ins) ("A component's token is 
 ### I want a settings screen per level in my app
 
 An app shows one settings screen per level in its own piece of the address (Back returns, a link names it): for each
-`override` kind, the thing that applies, read-only from above, with Change here and Use the one above again, by the
-things layer's one rule set (`overrideStateOf`, `onePerPlaceStateOf`, `/v1/web`). The hub app shows the built-in
-`Settings` under `~settings`; the coding app's sheet is the one to read: `plugins/coding/settings-model.ts` (the rules,
-pure) and `plugins/coding/settings-sheet.tsx` (the route moves).
+`override` kind, the thing that applies, read-only from above, with Override here and Hide here, by the things
+layer's one rule set (`overrideStateOf`, `onePerPlaceStateOf`, `/v1/web`). Simplest is the built-in face: the hub app
+shows `Settings` under `~settings`; an app that declares that piece (`appView`'s `settings`, as the coding app does)
+gets every Settings face opened while it draws in its own main area instead of the base's full page.
 
 ```ts
 // rc-team/hub-route.ts
@@ -766,48 +767,37 @@ export const hubRoute: RouteShape<HubMode> = {
 
 - A thing the app hosts has no level screen: its gear opens its own Settings face, `openTarget(target, { kind:
   "settings" })`.
-- In the coding app you don't build a screen: you add a section to its sheet ([a section in the coding app's
-  settings](#i-want-a-section-in-the-coding-apps-settings)).
+- In the coding app you don't build a screen: a place's settings are its Settings face, where your kind shows ([my
+  plugin's settings on a place's Settings face](#i-want-my-plugins-settings-on-a-places-settings-face)).
 
-See: target [§20 "The settings sheet"](target-api.md#the-settings-sheet),
+See: target [§20 "A place's Settings"](target-api.md#a-places-settings),
 [§18](target-api.md#18-reusing-built-ins) (`ThingPart`'s `readOnly`, `overrideStateOf`).
 
-### I want a section in the coding app's settings
+### I want my plugin's settings on a place's Settings face
 
-A contribution to the coding app's registries (this recipe and the three after it) needs the coding plugin installed:
-on a Pi without it, it is reported (`registry_undeclared`) and ignored.
-
-The coding app's settings sheet draws the sections `CodingSettings` (`/v1/web`) holds, at the levels each names (`root`:
-the rail's root; `place`; `session`), by `order` (the built-ins: Model and folder 10, Tools 20, Model providers 30,
-Machines 40, Instructions 50, AGENTS.md files 55). A standard section names a thing kind or an interface: the sheet
-claims its things and draws them with the kind's own Settings part (an `override` kind: the one in effect with Change
-here and Use the one above again; a `onePerPlace` kind: the stacked ones; any other: the list with Add and Hide). A
-custom section is your component.
+A place's settings are its Settings face (the coding app's ⚙, a rail row's Settings): it lists the things living there
+and those coming down from above, each opening its own face with its kind's Settings part. There is no section
+registry: a setting is a thing. Declare a thing kind with a Settings part, and it shows there like any other: under
+Here once made at the place (+ New here, the add sheet), under From <place> where one comes down from above; an
+`override` kind shows only the one in effect, with Override here and Hide here on one from above.
 
 ```tsx
-// rc-team/coding.tsx
-export const MOTD_SECTION: CodingSettingsSection = {
-	id: teamPlugin.id("motd"),
-	title: messages.message("motdSection"),
-	description: messages.message("motdLine"),
-	order: 60,
-	levels: ["root", "place"],
-	type: "kind",
-	kind: MotdKind,
-};
 // rc-team/web.tsx
-	self.contribute(CodingSettings, [MOTD_SECTION]);
+	thingPage(self, MotdKind); // known to the page; the generic Settings shows it
 ```
 
-- A custom one: `{ id, title, order, levels, type: "custom", Section, Summary }`, each given `{ workspace }`;
-  `Summary` is the phone list's line (a standard section's is the sheet's own unless you give one).
-- What no section claims shows under Other things here and From above; a section is read only without the reader's
-  ticks, never hidden.
+- A kind that implements an interface whose owner gives a heading (`interfaceHeading`) groups with its siblings
+  ("Model provider", "Machines").
+- Each control needs its tick: without it a row is read only, never hidden.
+- An install-wide setting of Pi's own, not a thing, is a row in This Pi: `PiSettings` (`/v1/web`), owners only.
 
-See: target [§20 "The settings sheet"](target-api.md#the-settings-sheet), [apps.md "Settings
+See: target [§20 "A place's Settings"](target-api.md#a-places-settings), [apps.md "Settings
 screens"](apps.md#settings-screens).
 
 ### I want my workspace kind's rows to look different in the rail
+
+A contribution to the coding app's registries (this recipe and the two after it) needs the coding plugin installed:
+on a Pi without it, it is reported (`registry_undeclared`) and ignored.
 
 The coding rail draws a row's icon and its line (its end: a count, a status, a time) from `CodingRailRows` (`/v1/web`),
 one entry per kind, the first in plugin order winning a kind; without one, the kind's own icon and no line.
@@ -988,9 +978,9 @@ export function NewNotebook({ workspace }: { readonly workspace: WorkspaceId }) 
 - `mayMake(makes, Kind)` decides the button; the commit checks again.
 - A workspace kind is made with the parent's `Workspace.makeWorkspace({ kind, name, input, things? })` (`things`:
   starter things, made in the same commit).
-- The built-in "+ New" is `<NewButton workspace={workspace} />` (`opens`: what it made opens; `look="icon"` for a
-  row): Recommended here first (`Recommended`), then everything `makes` offers; `AddThing { workspace, kind?, start?,
-  opens?, onAdded, onClose }` is its sheet (`start: { kind, overrides? }` opens on one kind's make form).
+- The built-in "+ New" is the add sheet, `AddThing { workspace, kind?, start?, opens?, onAdded, onClose }` (`opens`:
+  what it made opens; `start: { kind, overrides? }` opens on one kind's make form): Recommended here first
+  (`Recommended`), then everything `makes` offers. A button of yours opens it; a place's Settings face has + New here.
 
 See: target [§8](target-api.md#makes-and-make), [§18](target-api.md#18-reusing-built-ins).
 
@@ -1090,8 +1080,9 @@ See: target [§11](target-api.md#11-roles-who-may).
 ### I want a view of a person or a group
 
 The things plugin's `p4.things.person` and `p4.things.group` are the default pages of
-persons and groups. A plugin adds another view of them with `personView` or `groupView`; the View menu then lists both,
-and a plugin before the things plugin by name comes first.
+persons and groups. A plugin adds another view of them with `personView` or `groupView`: the first in plugin order
+(a plugin before the things plugin by name comes first) is the one a person's or group's address opens, any other by
+`?view=<id>`.
 
 ```tsx
 // rc-team/web.tsx
@@ -2286,11 +2277,10 @@ See: target [§21 "Views and apps", "Which app or view draws"](target-api.md#vie
 
 ### I want an app for home
 
-Home is drawn by an app with no path and no focus: `?app=` or `?pick=`, the install's default (an owner's "Use as
-home for everyone" in the app switcher), the first listed app in plugin order. A Pi's default is the home plugin's
-launcher (`p4.home.app`, set at its first start), so a new app shows there as a tile and in the switcher's Apps (unless
-it registers `listed: false`), and draws home only by its tile or entry (`?pick=`), `?app=`, or
-when an owner makes it everyone's home. Every app is an `appView`; it also draws anywhere the address names it.
+Home is drawn by an app with no path and no focus: `?app=`, the install's default (an owner's Start app on Pi's
+Settings face), the first listed app in plugin order. A Pi's default is the home plugin's launcher (`p4.home.app`, set
+at its first start), so a new app shows there as a tile and in the switcher (unless it registers `listed: false`), and
+draws home only by its tile or entry (`?app=`), or when an owner makes it the start app. Every app is an `appView`; it also draws anywhere the address names it.
 
 ```tsx
 // rc-team/web.tsx

@@ -72,8 +72,8 @@ linger 0.
 - A hold whose params come from another answer is a wave later: hold side by side what needs no answer.
 - **A thing's address names its view to open in one wave.** With `?view=<id>` the page host holds that view's object,
   with its registered `follow`, beside `Locate`; a bare `/t/<thing>` waits for `Locate` to pick the view, then holds
-  it: two waves. A row that knows its view opens it with `openTarget(target, { kind: "view", view })` (What is here
-  does it through the internal `useOpenThing`, `plugins/things/use-view-order.ts:226-238`).
+  it: two waves. A row that knows its view opens it with `openTarget(target, { kind: "view", view })` (a place's
+  Settings face and a thing's row sheet do it through the internal `useOpenThing`, `plugins/things/use-view-order.ts`).
 - An app's persistent chrome (rail, header data) is held at the app's frame for its whole life, passed down by
   context; a drawer holding its own lists fetches again on an open after the linger let them go
   ([apps.md](apps.md)).
@@ -153,6 +153,11 @@ the function itself, which stays the same while the link base does, so they draw
 
 - Controls are Elanor's (`Button`, `IconButton`, `TextArea`, `Field`, `SideNavigation`, `Modal`, `Drawer`,
   `EmptyState`, `Menu`), never hand-rolled.
+- The base's kit pieces (`/v1/web`, target §18) are the one look of their part; use them, never a copy: the settings
+  rows (`RowList`, `ValueRow`, `PickRow`, `SwitchRow`, ...; a Settings part draws only these), a row's sheet
+  (`RowSheet`), the one confirm (`ConfirmSheet`), the title row of a screen (`TitleRow`, with its ⚙), a picker's frame
+  (`PickerShell`: a popover on a desktop, a sheet on a phone), the search above a list (`SearchField`), a refusal's
+  line under its control (`ErrorLine`, `[data-error-line]`) and the neutral "Not available" (`NotAvailable`).
 - A control of several parts (`ModelPicker`: the model and its thinking level) is captioned with Elanor's
   `Fieldset.Root` and `Fieldset.Legend`, never put in a `Field.Root`: a field lends its one control its id and label,
   so both parts would be one "Model" (`plugins/coding/project-make.tsx:94-97`). In a form it takes the field look, in
@@ -391,7 +396,7 @@ const mine = useLive(useHeld(MySignIns, {}, LIST)); // right
 | A sheet stacked over a form's sheet, rendered while its own `useSheet` has it open; a token drawing its own sheet and a token a form places (the folder and file pickers, Browse) | `plugins/files/picker.tsx`, `plugins/coding/project-make.tsx` |
 | Elanor's `Dropdown` and `SearchableDropdown` as they are, a check on the chosen item (`ItemIndicator`); the lists popovers at every width; a form's group against a toolbar's parts; skeletons while loading (for a ghost trigger's text, over a field trigger); the focus handed back after a list | `plugins/providers/model-picker.tsx` (`Group`, the loading triggers, `ModelTrigger`, `LevelTrigger`, `PickModel`, `ModelRow`, `PickLevel`), `plugins/providers/contract.web.ts` (`modelOffer`), `plugins/providers/return-focus.ts` |
 | A state that keeps messages from an answer, said above the composer's field: Elanor's `Notice`, a warning without a × (no model to answer) | `plugins/providers/contract.web.ts` (`useModelNotice`), `plugins/transcript/session-composer.tsx`, `plugins/transcript/composer.tsx` (`state`) |
-| Browser tests: real visibility (a hit test); a sheet's exact moves | `plugins/chrome/test/breadcrumb.test.ts:109-135`, `plugins/chrome/test/history-moves.test.ts:81-118` |
+| Browser tests: real visibility (a hit test); a sheet's exact moves | `plugins/chrome/test/page-sheets.test.ts` ("the account sheet leaves nothing shown or hit-testable"), `plugins/chrome/test/history-moves.test.ts` |
 
 ## Don't copy
 

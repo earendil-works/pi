@@ -107,7 +107,7 @@ denied.
 | Which view opens; which app draws; Home's default | `view-order.ts`, `use-view-order.ts`, `views.ts`; `app-order.ts`, `apps.ts`, `default-app.ts` |
 | Hosted views, route pieces, page-lifetime holds | `hosted-view.tsx`, `hosted-route.ts`, `page-holds.ts` |
 | Moving: `MoveDialog` (a workspace or a thing, `Moving`; a destination level by level, by the rule the drag shares, `mayGo` in `move-read.ts`), `useMoveDrop` (moves at once when the report takes nothing and no `moveOption` is on, with `MovedNotice` and Undo; else the dialog), `useWorkspaceDrag` (pointer drag props for rows) | `move-dialog.tsx`, `move-drop.ts`, `move-options.ts`, `moved-notice.tsx`, `move-drag.ts` |
-| An open page following its moved target: the paths the page showed each target at; an address naming one whose rows now differ is replaced with the new path (`?view=`, a registered app's `?app=` or `?pick=`, and the piece kept: nobody moved the page); a reload of the old path is Not available | `shown-targets.ts`, `page-view.ts:362-381` |
+| An open page following its moved target: the paths the page showed each target at; an address naming one whose rows now differ is replaced with the new path (`?view=`, a registered app's `?app=`, and the piece kept: nobody moved the page); a reload of the old path is Not available | `shown-targets.ts`, `page-view.ts:362-381` |
 
 ## Where to look
 
@@ -299,7 +299,7 @@ Not built, things-layer parts only (the other planned items are their area docs'
 - §8, §13: the `Workspace` tick `request` at Participant, with requests ([ERNDL-1280 Inbox:
   requests](https://linear.app/earendil/issue/ERNDL-1280)).
 - §18: `ThingPart` drawing a placeholder the size of a loading part, and page holds that linger, so embedded parts
-  never push the page (What is here's and Settings' parts) ([ERNDL-1562 Parts never push the page: placeholders the
+  never push the page (the Settings face's parts) ([ERNDL-1562 Parts never push the page: placeholders the
   size of a loading part, and holds that linger](https://linear.app/earendil/issue/ERNDL-1562)).
 
 ## Where to read next

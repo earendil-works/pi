@@ -387,6 +387,10 @@ describe("the rail's row menu", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(shows("[data-coding-rename] [data-things-row-rename]"));
 			await browser.wait(`document.activeElement?.hasAttribute("data-things-row-rename") === true`);
 			await browser.evaluate(`document.activeElement.select()`);
+			// The field stops at the name's wire bound (200): a paste past it never reaches the rename.
+			await browser.call("Input.insertText", { text: "n".repeat(260) });
+			assert.equal(await browser.evaluate(`document.activeElement.value.length`), 200);
+			await browser.evaluate(`document.activeElement.select()`);
 			await browser.call("Input.insertText", { text: "p3 renamed" });
 			await browser.enter();
 			await browser.wait(`document.querySelector(${JSON.stringify(line)})?.textContent.includes("p3 renamed")`);

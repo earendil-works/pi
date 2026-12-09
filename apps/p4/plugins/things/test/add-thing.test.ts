@@ -172,7 +172,7 @@ async function at(w: PageWorld): Promise<{ readonly index: number; readonly url:
 }
 
 describe("the add sheet's steps", { skip: BROWSER_SKIP }, () => {
-	it("lists Recommended, then Places and Things apart; All kinds goes back; one search over both, kept", async () => {
+	it("lists Recommended, then Places and Things apart; a kind made elsewhere goes there; All kinds goes back; one search over both, kept", async () => {
 		const w = await pageWorld();
 		try {
 			const { browser } = w.page;
@@ -189,16 +189,26 @@ describe("the add sheet's steps", { skip: BROWSER_SKIP }, () => {
 			);
 			assert.deepEqual(await listed(w, "[data-things-recommended]", "data-things-make"), [SESSION]);
 			assert.deepEqual(await listed(w, "[data-things-places]", "data-things-make"), []);
+			// A Session is made elsewhere (`MakeElsewhere`: the coding app's start screen at the place), no make step.
 			await browser.click(`[data-things-recommended] [data-things-make="${SESSION}"]`);
-			await w.shows(`[data-things-make-step="${SESSION}"]`);
+			await browser.wait(`location.pathname.includes("/~new/")`);
+			await browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
+			await w.probe("add");
+			await w.shows("[data-things-recommended]");
+			await browser.type("[data-things-add-query]", "workspace");
+			await browser.wait(
+				`${JSON.stringify(PLAIN)} === document.querySelector("[data-things-recommended] [data-things-make]")?.dataset.thingsMake`,
+			);
+			await browser.click(`[data-things-recommended] [data-things-make="${PLAIN}"]`);
+			await w.shows(`[data-things-make-step="${PLAIN}"]`);
 			assert.equal(await browser.text("[data-things-make-back]"), "All kinds");
 			await browser.click("[data-things-make-back]");
 			await w.shows("[data-things-make-choices]");
 			// The search kept across the steps.
-			assert.equal(await browser.evaluate(`document.querySelector("[data-things-add-query]").value`), "ses");
+			assert.equal(await browser.evaluate(`document.querySelector("[data-things-add-query]").value`), "workspace");
 			// Back closes the sheet whatever step it shows.
-			await browser.click(`[data-things-recommended] [data-things-make="${SESSION}"]`);
-			await w.shows(`[data-things-make-step="${SESSION}"]`);
+			await browser.click(`[data-things-recommended] [data-things-make="${PLAIN}"]`);
+			await w.shows(`[data-things-make-step="${PLAIN}"]`);
 			await browser.back();
 			await browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
 			assert.deepEqual(browser.errors, []);
@@ -231,10 +241,12 @@ describe("the add sheet's steps", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			await w.probe("add-start", { start: PLAIN });
 			await w.shows("[data-things-make-name-open]");
-			// A name made empty: Make waits with its line, the name typed again makes it.
+			// Pressed once the sheet's open has put the focus on its close button (coming after the press, it would take
+			// the focus from the field, which then closes).
+			await browser.wait(`document.activeElement?.hasAttribute("data-sheet-close") === true`);
+			// A name made empty: Make waits with its line, the name typed again makes it; the press puts the cursor in it.
 			await browser.click("[data-things-make-name-open]");
-			await browser.wait(`document.querySelector("[data-things-make-name]") !== null`);
-			await browser.evaluate(`document.querySelector("[data-things-make-name]").focus()`);
+			await browser.wait(`document.activeElement === document.querySelector("[data-things-make-name]")`);
 			await browser.evaluate(`document.querySelector("[data-things-make-name]").select()`);
 			await browser.call("Input.insertText", { text: "  " });
 			await w.shows("[data-things-make-go][disabled]");
