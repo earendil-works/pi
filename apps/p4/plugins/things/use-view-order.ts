@@ -66,7 +66,7 @@ export type ViewPick =
 /** Where a view order resolves, and the view asked for there (the address's, a tab's), if any. */
 type ViewAsked = { readonly where: Where; readonly asked?: string | undefined };
 
-/** One entry of the View menu: a view by id and title, or the Settings face. */
+/** One of a target's view choices (Opens with's list): a view by id and title, or the Settings face. */
 export type ViewChoice =
 	| { readonly kind: "view"; readonly view: ViewId; readonly title: MessageData }
 	| { readonly kind: "settings" };
@@ -102,7 +102,7 @@ export function useViewOrder(target: Target | undefined, options: ViewAsked): Vi
 }
 
 /**
- * The View menu of `target` in `where`: the views it offers, each once (a workspace: its kind's own, the all-workspace
+ * The view choices of `target` in `where` (Opens with's list): the views it offers, each once (a workspace: its kind's own, the all-workspace
  * views offered on its kind, those offered on every kind; a thing: its kind's, its interface's; a person or group:
  * theirs), then Settings for a workspace or a thing (a bare row's only choice, for one who manages it there: Move,
  * Hide or Share); `undefined` while loading or denied.
@@ -292,7 +292,7 @@ function ownViews(
 	});
 }
 
-/** A view entry as a View menu choice. */
+/** A view entry as a view choice. */
 function choice(entry: { readonly view: ViewId; readonly title: MessageData }): ViewChoice {
 	return { kind: "view", view: entry.view, title: entry.title };
 }

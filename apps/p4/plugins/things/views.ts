@@ -45,7 +45,7 @@ export type GroupViewProps<R = undefined> = {
 
 /**
  * One view as a plugin registers it, of props `P` and piece `R`: its id (`<plugin>.<short>`, dot-separated kebab-case
- * parts, at most 256 characters: `VIEW_ID_PATTERN`; unique among one target's views), its title in the View menu, its
+ * parts, at most 256 characters: `VIEW_ID_PATTERN`; unique among one target's views), its title in Opens with's list, its
  * component, the shape of its piece (none: no segments), where it sits (`main`, the default, or `page`, the whole
  * page) and whether it may run inside another view (`nests: false`: never).
  */

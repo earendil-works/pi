@@ -1,7 +1,7 @@
 // The chrome's thing fixtures on the page (test code, plain elements with `data-` hooks): the card's two views (its
 // front beside the navigation, its poster the whole page), the shape's interface view (its outline), the tag's title
 // and icon with no view (it opens in its Settings face), and a second view of a person and of a group (beside the test
-// app's one each), so their View menus have two choices.
+// app's one each), so their view choices are two.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { DescriptionIcon, groupView, interfaceViews, personView, thingPage } from "@earendil-works/p4/v1/web";

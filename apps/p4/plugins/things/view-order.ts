@@ -62,7 +62,7 @@ export function orderWorkspace(facts: WorkspaceFacts, where: Where): Ordered<Wor
 }
 
 /**
- * The views a workspace offers `where`, each id once, in the order's own order (the View menu's): its workspace kind's
+ * The views a workspace offers `where`, each id once, in the order's own order (Opens with's list): its workspace kind's
  * own, the all-workspace views offered on its kind, those offered on every kind.
  */
 export function workspaceChoices(facts: WorkspaceFacts, where: Where): readonly WorkspaceEntry[] {

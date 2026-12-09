@@ -52,7 +52,7 @@ import { Workspace } from "./workspace.ts";
  * What the page shows: `/me` and an unknown path (the chrome draws those), loading, "Not available" (a target denied
  * to this reader, or an address naming another path than its real one), home with no app registered, an app drawing
  * the main area, or a target in its face. An app and a target carry the address's target (none at home), its path
- * rows and its own name (`end`: a thing's, person's or group's), what the breadcrumb and the View menu belong to.
+ * rows and its own name (`end`: a thing's, person's or group's).
  */
 export type PageShown =
 	| { readonly kind: "me" }

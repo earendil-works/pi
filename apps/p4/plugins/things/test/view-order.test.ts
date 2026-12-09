@@ -2,8 +2,8 @@
 // the ones after it (the address's view, Opens with, its kind's own views, the all-workspace views offered on its kind,
 // those offered on every kind, Settings); an asked id counts only where it is offered (a view offered on other kinds
 // is not); inside a host a view that never nests is skipped at every step. A thing: asked, Opens with, its kind's
-// first, its interface's first, Settings. A person or group: asked, the first, else none. The View menu's list: each
-// id once, in the order's order.
+// first, its interface's first, Settings. A person or group: asked, the first, else none. The view choices (Opens
+// with's list): each id once, in the order's order.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -112,7 +112,7 @@ describe("the order inside a host", () => {
 	});
 });
 
-describe("the View menu's list", () => {
+describe("the view choices", () => {
 	it("offers its kind's own views, those offered on its kind, those on every kind, each id once", () => {
 		const offered = workspaceChoices(facts({ own: [OWN, WIDE] }), "page");
 		assert.deepEqual(

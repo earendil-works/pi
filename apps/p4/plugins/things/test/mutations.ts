@@ -413,7 +413,7 @@ const APPS: readonly Mutation[] = [
 		tests: [`${T}/test/page-view.test.ts`],
 	},
 	{
-		rule: "ERNDL-1504 opening a thing from What is here is one history step (in a browser)",
+		rule: "ERNDL-1504 opening a thing from a place's Settings is one history step (in a browser)",
 		file: `${T}/view-host.ts`,
 		find: "if (at !== -1) {\n\t\t\tnavigate(addressOf(",
 		// Astra, ERNDL-1504 round 1: an extra entry before the step passed the bare-entry and one-Back checks.

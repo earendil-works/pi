@@ -1,5 +1,5 @@
 // A second reader of the page (test code, `plugins/chrome/test/`): a page hold rendering a component that calls
-// `usePageView()`, as an app's own bar does to hand `WorkspaceSwitcher` its `page`. It marks what it reads on the
+// `usePageView()`, as an app's own bar does to hand its chrome the `page`. It marks what it reads on the
 // document (`data-page-reader`: the page's kind) and unmounts on `page-reader.hide`; the page's view host must not
 // depend on it.
 

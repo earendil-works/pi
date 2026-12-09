@@ -9,7 +9,7 @@
 //   group under it (the add sheet's rule: "Model provider", "Machines"): a group with one thing shows the thing, one
 //   with more one row named by the kind or heading, their count as its value ("Model provider", "2 ›"), whose sheet
 //   lists them by name with a search over their names (the place's managed things are read whole, `useManagedThings`,
-//   as the rail and What is here read them; the sheet filters and searches those rows on the page). A row opens the
+//   as the rail reads them; the sheet filters and searches those rows on the page). A row opens the
 //   thing (its view, else its Settings face). Hidden here (N), folded last, each with Show for a Hide holder.
 // - This Pi (at Pi, for its owners): Start app (`DefaultApp`), then the rows plugins contribute (`PiSettings`: the
 //   chrome's Plugins).

@@ -1,8 +1,7 @@
 // A target's path rows on the page (target §14, §21): every workspace from Pi down to the target's workspace, each
 // named and marked present or inert, and the target's own name where it is a thing, a person or a group. The one place
-// the page reads them (the page host checks an address's path against them, the breadcrumb draws them, an app gets
-// them): today from `Locate`'s answer, held through the page's one reference, so the page host, the breadcrumb and the
-// View menu share it. Hooks only: the base bundle carries this file through `/v1/web`.
+// the page reads them (the page host checks an address's path against them, an app gets them): today from `Locate`'s
+// answer, held through the page's one reference, so the page host and the apps share it. Hooks only: the base bundle carries this file through `/v1/web`.
 
 import type { GroupId, PathRow, PersonId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Target } from "@earendil-works/p4/v1/web";
