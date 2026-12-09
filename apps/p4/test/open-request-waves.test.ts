@@ -8,18 +8,15 @@
 // its first answer carries them; a held reference keeps following what its holders named until it is released (Back
 // sends nothing); a workspace's address holds its `Workspace` beside `Locate`; a thing's row opens the thing at the
 // address naming its view, whose hold leaves with `Locate`. The numbers, desktop and phone, as Anna (in Team and Team 2
-// with the management ticks): a workspace's link 2 (its `Locate` and `Workspace`, then its view's lists; on a phone,
-// then its parent's `Workspace` for General), a crumb to a workspace not held 2, a notebook from What is here 1, a
-// reload of its address 1, a typed link to a notebook naming no view 2 (`Locate`, then the view's hold with its list),
-// a thing's Share 1, a section a phone expands 1, Back within the linger 0 (also to a notebook after its Settings
-// face), "+ New"'s menu 1 (the place's things list, read only once it opens and only with an override kind in `makes`)
-// and its sheet then 0; Pi opens with nothing there, so its places draw their own views. Every built-in plugin is in,
-// the coding plugin too: the app switcher reads only page-wide holds (the `Apps` registry, Pi, `DefaultApp`), so it
-// adds no wave to a reload or a typed link (ERNDL-1510). The coding app's settings
-// sheet from the gear (Pi opening with the coding app, as on a fresh Pi): the level's `ManagedThingsList` and
-// `ThingKindsView` in one wave (its `Workspace` the rail's; on a desktop the place's view behind the modal holds them
-// already), then what its first section's part (desktop) or the list's summaries (phone) read: 3. A workspace opens
-// here by its link and by a crumb. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// with the management ticks): a workspace's link 2 (its `Locate` and `Workspace`, then its Settings face's lists), its
+// notebooks' list and a notebook's row sheet 0 (what the face holds already), the sheet's Open 1, a reload of the
+// notebook's address 1, a typed link to a notebook naming no view 2 (`Locate`, then the view's hold with its list), the
+// notebook's Settings face from its title row's ⚙ 1, Back within the linger 0, "+ New here" 1 (the place's things list
+// an override kind's offer reads); Pi opens with nothing there, so its places draw their own views. Every built-in
+// plugin is in, the coding plugin too: the app switcher reads only page-wide holds (the `Apps` registry, Pi,
+// `DefaultApp`), so it adds no wave to a reload or a typed link (ERNDL-1510). A place's Settings face from the coding
+// app's header gear (Pi opening with the coding app, as on a fresh Pi): 0, the app holding what it reads already.
+// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -261,66 +258,65 @@ const present = (selector: string) => `document.querySelector(${JSON.stringify(s
 const pathTo = (ids: readonly string[], rest = "") => `/w/${ids.join("/")}${rest}`;
 
 describe("request waves per open", { skip: BROWSER_SKIP }, () => {
-	it("desktop: a workspace 2, a notebook 1 (its reload too), a thing's Share 1, Back 0", async () => {
+	it("desktop: a workspace 2, a notebook from its row's sheet 1 (its reload too), its Settings face 1, Back 0", async () => {
 		const { page, tree } = await annasPage(DESKTOP);
 		try {
 			await viewOrderAtPi(page, tree);
 			const workspace = (w: string) =>
 				[
 					`location.pathname.endsWith("${w}/settings")`,
-					present("[data-things-what-is-here][data-things-held]"),
-					present(`[data-things-share="${w}"][data-things-share-ready] [data-things-share-row]`),
+					present('[data-things-settings="workspace"] [data-things-here]'),
+					present(`[data-things-share="${w}"] :is([data-things-share-row], [data-things-share-all])`),
 				].join(" && ");
 			const notebook = `document.body.textContent.includes("No notes yet")`;
-			const share = [
+			const face = [
 				present('[data-things-settings="thing"]'),
-				present("[data-things-share-ready] [data-things-share-row]"),
+				present("[data-things-share] :is([data-things-share-row], [data-things-share-all])"),
 			].join(" && ");
 			const team = pathTo([tree.pi, tree.team]);
 			await page.open("/");
 			await page.browser.wait(present("[data-frame]"));
 			const seen: Record<string, number> = {};
-			// A workspace's link: its `Locate` and its `Workspace` together, then its view's lists.
+			// A workspace's link: its `Locate` and its `Workspace` together, then its face's lists.
 			seen.link = await loaded(page, workspace(tree.team), team);
-			seen.notebook = await waves(page, click(`[data-things-open="${tree.notes[0]}"]`), notebook);
-			seen.menu = await waves(page, click("[data-view-menu]"), present('[data-view-choice="settings"]'));
-			seen.share = await waves(page, click('[data-view-choice="settings"]'), share);
+			// Its notebooks: one row with their count, its list a sheet of what the face holds already.
+			seen.list = await waves(
+				page,
+				click('[data-things-kind-group="p4.notes.notes"]'),
+				present(`[data-things-kind-item="${tree.notes[0]}"]`),
+			);
+			seen.sheet = await waves(
+				page,
+				click(`[data-things-kind-item="${tree.notes[0]}"]`),
+				present("[data-things-thing-sheet] [data-things-row-open]"),
+			);
+			seen.notebook = await waves(page, click("[data-things-thing-sheet] [data-things-row-open]"), notebook);
+			// Its title row's ⚙: the notebook's Settings face, Share's rows.
+			seen.face = await waves(page, click('[data-target-settings="off"]'), face);
 			seen.backToNotebook = await waves(page, "history.back()", notebook);
 			seen.backToTeam = await waves(page, "history.back()", workspace(tree.team));
-			seen.another = await waves(page, click(`[data-things-open="${tree.notes[1]}"]`), notebook);
 			// The notebook's address names its view: a reload holds it with the page's first holds.
+			await page.open(pathTo([tree.pi, tree.team], `/t/${tree.notes[1]}?view=p4.notes.notes`));
+			await page.browser.wait(notebook);
 			seen.reload = await loaded(page, notebook);
 			// An address naming no view (a typed link): `Locate` decides the view, whose hold names its list: 2.
 			seen.typed = await loaded(page, notebook, pathTo([tree.pi, tree.team], `/t/${tree.notes[2]}`));
-			// A crumb to a workspace not held: as its link.
-			await page.open(pathTo([tree.pi, tree.team, tree.project]));
-			await page.browser.wait(workspace(tree.project));
-			seen.crumb = await waves(page, click(`[data-crumb="${tree.team}"]`), workspace(tree.team));
-			seen.backToProject = await waves(page, "history.back()", workspace(tree.project));
-			// "+ New" opened: its menu holds the place's things list (an override kind, Defaults, is in `makes`: what
-			// "Override here" reads), the place itself held already; More… then holds nothing more.
-			seen.newMenu = await waves(
-				page,
-				click("[data-things-what-is-here] [data-things-new]"),
-				present("[data-things-new-menu] [data-things-new-pick]"),
-			);
-			seen.newSheet = await waves(page, click("[data-things-new-more]"), present("[data-things-recommended]"));
+			// "+ New here": the add sheet over what the face holds already (the place's things, its `makes`).
+			await page.open(team);
+			await page.browser.wait(workspace(tree.team));
+			seen.add = await waves(page, click("[data-things-new-here]"), present("[data-things-recommended]"));
 			assert.deepEqual(seen, {
 				link: 2,
+				list: 0,
+				sheet: 0,
 				notebook: 1,
-				menu: 0,
-				share: 1,
-				// The notebook's Settings face took it naming nothing; its entry still follows its list (the union of what
-				// its holders named).
+				face: 1,
 				backToNotebook: 0,
 				backToTeam: 0,
-				another: 1,
 				reload: 1,
 				typed: 2,
-				crumb: 2,
-				backToProject: 0,
-				newMenu: 1,
-				newSheet: 0,
+				// What makes offers here and the things list an override kind's offer reads, held once it opens.
+				add: 1,
 			});
 			assert.deepEqual(page.browser.errors, []);
 		} finally {
@@ -328,53 +324,34 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("phone: a workspace 2, a section 1, a notebook 1, Back 0", async () => {
+	it("phone: a workspace 2, a notebook from its row's sheet 1, Back 0", async () => {
 		const { page, tree } = await annasPage(PHONE);
 		try {
 			await viewOrderAtPi(page, tree);
-			const fields = `'[data-things-settings="workspace"] [data-things-section-fields="general"]'`;
-			// The name: in Rename's field (Anna, an Admin, renames the workspace itself), else as text.
-			const general = (w: string, name: string) =>
-				`location.pathname.endsWith("${w}/settings") && ` +
-				`(document.querySelector(${fields})?.textContent.includes(${JSON.stringify(name)}) || ` +
-				`document.querySelector(${fields})?.querySelector("[data-things-rename-input]")?.value === ${JSON.stringify(name)})`;
+			const workspace = (w: string) =>
+				[
+					`location.pathname.endsWith("${w}/settings")`,
+					present('[data-things-settings="workspace"] [data-things-here]'),
+					present(`[data-things-share="${w}"] :is([data-things-share-row], [data-things-share-all])`),
+				].join(" && ");
 			const notebook = `document.body.textContent.includes("No notes yet")`;
-			const toggle = (section: string) => click(`[data-things-section-toggle="${section}"]`);
 			await page.open("/");
 			await page.browser.wait(present("[data-frame]"));
 			const seen: Record<string, number> = {};
-			seen.link = await loaded(page, general(tree.team, "Team"), pathTo([tree.pi, tree.team]));
-			seen.what = await waves(
+			seen.link = await loaded(page, workspace(tree.team), pathTo([tree.pi, tree.team]));
+			seen.list = await waves(
 				page,
-				toggle("what"),
-				present("[data-things-what-is-here][data-things-held] [data-things-open]"),
+				click('[data-things-kind-group="p4.notes.notes"]'),
+				present(`[data-things-kind-item="${tree.notes[0]}"]`),
 			);
-			seen.share = await waves(page, toggle("share"), present("[data-things-share-ready] [data-things-add-people]"));
-			seen.notebook = await waves(page, click(`[data-things-open="${tree.notes[0]}"]`), notebook);
-			seen.backToTeam = await waves(page, "history.back()", general(tree.team, "Team"));
-			await page.open(pathTo([tree.pi, tree.team, tree.project]));
-			await page.browser.wait(general(tree.project, "Project"));
-			seen.places = await waves(
+			seen.sheet = await waves(
 				page,
-				click("[data-place]"),
-				present(`[data-places-sheet] [data-crumb="${tree.team}"]`),
+				click(`[data-things-kind-item="${tree.notes[0]}"]`),
+				present("[data-things-thing-sheet] [data-things-row-open]"),
 			);
-			seen.crumb = await waves(
-				page,
-				click(`[data-places-sheet] [data-crumb="${tree.team}"]`),
-				general(tree.team, "Team"),
-			);
-			assert.deepEqual(seen, {
-				// The workspace's `Locate` and `Workspace`, then its parent's `Workspace` (General's Archive needs its
-				// ticks, its id from the workspace's `info`).
-				link: 2,
-				what: 1,
-				share: 1,
-				notebook: 1,
-				backToTeam: 0,
-				places: 0,
-				crumb: 2,
-			});
+			seen.notebook = await waves(page, click("[data-things-thing-sheet] [data-things-row-open]"), notebook);
+			seen.backToTeam = await waves(page, "history.back()", workspace(tree.team));
+			assert.deepEqual(seen, { link: 2, list: 0, sheet: 0, notebook: 1, backToTeam: 0 });
 			assert.deepEqual(page.browser.errors, []);
 		} finally {
 			await page.close(context);
@@ -382,12 +359,12 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 	});
 });
 
-describe("request waves of the coding app's settings sheet", { skip: BROWSER_SKIP }, () => {
+describe("request waves of a place's Settings face in the coding app", { skip: BROWSER_SKIP }, () => {
 	for (const [form, viewport] of [
 		["desktop", DESKTOP],
 		["phone", PHONE],
 	] as const) {
-		it(`the gear's sheet holds the level's ManagedThingsList and ThingKindsView in one wave, then its parts: 3 (${form})`, async () => {
+		it(`the header's gear opens the face over what the app holds: 0 (${form})`, async () => {
 			// The coding plugin kept: its starter pass makes Pi open with the coding app, so Team draws in it.
 			const { page, tree } = await annasPage(viewport);
 			try {
@@ -399,24 +376,12 @@ describe("request waves of the coding app's settings sheet", { skip: BROWSER_SKI
 					`(() => { const at = window.__frames.length; ${click("[data-coding-settings-gear]")}; return at; })()`,
 				);
 				await b.wait(
-					`${present(`[data-coding-settings="${tree.team}"][data-coding-settings-form="${form}"]`)} && ${present("[data-coding-settings-entry]")}`,
+					`${present('[data-things-settings="workspace"] [data-things-here]')} && ${present(`[data-things-share="${tree.team}"] :is([data-things-share-row], [data-things-share-all])`)}`,
 				);
 				await b.wait(QUIET);
 				const held = heldPerWave(await b.evaluate(`window.__frames.slice(${mark})`));
-				const level = (wave: readonly string[]) =>
-					wave.filter(
-						(contract) => contract === "p4.things.managed-things-list" || contract === "p4.things.kinds",
-					);
-				if (form === "desktop") {
-					// The place's view behind the modal holds its list and the kinds view already: the sheet adds none.
-					assert.deepEqual(held.flatMap(level), []);
-				} else {
-					// The level's list and the kinds view together, in the first wave (its Workspace is the rail's).
-					assert.deepEqual([...level(held[0] ?? [])].sort(), ["p4.things.kinds", "p4.things.managed-things-list"]);
-				}
-				// Then what the shown part or the list's summaries read: the Defaults' row, the thing, its models and
-				// machines (desktop); a summary's lists, then the Defaults (phone).
-				assert.equal(held.length, 3, JSON.stringify(held));
+				// The app holds the place, its management listing and the kinds view already: the face asks nothing.
+				assert.deepEqual(held, []);
 				assert.deepEqual(page.browser.errors, []);
 			} finally {
 				await page.close(context);
