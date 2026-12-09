@@ -61,8 +61,8 @@ P2_FAKE=1 npm start          # http://127.0.0.1:8788, data in ~/.pi/p2
   another plugin's files (each plugin's script holds its own copy of a file it imports from another plugin):
   `plugin-practices.md`. The TUI launcher still polls `/__p2_tui` (p2's own TUI bundle). There is no Vite,
   source-module server or `index.html`.
-- **Radius Cloud Brain** (`scripts/cloud-bundle.ts`, `.github/workflows/p2-cloud-bundle.yml` after CI passes on main;
-  the R2 bucket `pi-ui` under the commit's full SHA, served by Radius under `/pi/ui/`): a static page built with
+- **Radius Cloud Brain** (`scripts/cloud-bundle.ts`, run by hand; uploaded to the R2 bucket `pi-ui` under the
+  commit's full SHA, served by Radius under `/pi/ui/`): a static page built with
   Chord's builders as a p2 page is (`buildBase`, the plugins' web scripts registered with `registeredSource`,
   `pageBootstrap`), written as one script (the bootstrap, the plugins, the base bundle) and one stylesheet, assets
   under `/pi/ui/<sha>/assets/`. `main.tsx` sees Radius's `data-pi-bootstrap` on `#root`: it connects to its Chord URL
