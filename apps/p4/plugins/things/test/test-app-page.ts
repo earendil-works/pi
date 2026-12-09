@@ -15,12 +15,13 @@ import {
 	type P4Principal,
 	type PersonId,
 	type Source,
+	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { DESKTOP, ids, type OpenedPage, openPage, type Viewport } from "@earendil-works/p4/v1/testing";
 import { WITHOUT_APPS } from "../../../test/support.ts";
-import { eventually } from "../../../test/until.ts";
-import { ThingsStore } from "../contract.server.ts";
+import { eventually, within } from "../../../test/until.ts";
+import { OneThing, ThingKinds, ThingsStore } from "../contract.server.ts";
 import { NO_PARENT } from "../tables.ts";
 import { type StoreWrites, storeWrites } from "./page-world.ts";
 
@@ -97,10 +98,28 @@ export async function paging(
 	try {
 		// `as` made it: openPage signs the page in as whom `as` answered.
 		const made = tree!;
+		await seeded(page);
 		await fn(page, made, storeWrites(page, { workspace: made.A }));
 		assert.deepEqual(page.browser.errors, []);
 	} finally {
 		await page.close(context);
+	}
+}
+
+/**
+ * Waits until every registered kind's seeded thing is made in Pi (a seed is made a moment after its kind registers):
+ * a row that came later would move what a case presses.
+ */
+async function seeded(page: OpenedPage): Promise<void> {
+	const kinds = (await page.server.host.registry(ThingKinds, context)).value;
+	for (const [kind, { value }] of kinds) {
+		if (value.seed === undefined) continue;
+		const ref = await page.server.host.get(OneThing, { kind }, context);
+		try {
+			await until(ref.thing, (thing) => thing !== "", within(`${kind}'s seeded thing`, context));
+		} finally {
+			ref.release();
+		}
 	}
 }
 

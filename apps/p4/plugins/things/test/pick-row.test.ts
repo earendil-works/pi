@@ -36,8 +36,10 @@ describe("a pick row", { skip: BROWSER_SKIP }, () => {
 							context,
 						);
 					const initial = await opensWith();
-					// The Share rows above it come in late: the row pressed once they are drawn and it is still.
+					// The Share rows above it come in late, and the row is words alone until the Rename tick is known: pressed
+					// once they are drawn, it is a button and it is still.
 					await browser.wait(`document.querySelector("[data-things-share-row]") !== null`);
+					await browser.wait(`document.querySelector(${JSON.stringify(ROW)})?.tagName === "BUTTON"`);
 					await browser.settled(ROW);
 					await browser.click(ROW);
 					await browser.wait(`${OPTIONS}.includes("app p4-test-app.global")`);
