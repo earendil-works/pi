@@ -4761,7 +4761,7 @@ address, desktop and phone alike:
 | close a tab or a pane (the focus goes to the next, else the host's start) | no step: replaced |
 | write what draws into an address lacking it (`?app=` or `?view=`), fall back from a malformed piece | no step: replaced |
 | pick an app from the switcher or a tile (`?app=`), or Home | a step; the next move goes where moves go |
-| navigate to the address shown (a row of the place one is on, a link to the screen under a sheet) | no step (an open stack of sheets closes, back to the entry under it) |
+| navigate to the address shown (a row of the place one is on, a link to the screen under a sheet) | no step: the entry renewed in place (a new screen, as a link to the page shown reloads it in a browser), or an open stack of sheets closes, back to the entry under it |
 | a replace that would give the entry the address of the one below it (a view closed, a page gone up) | the replace, then back to the entry below: no two entries in a row show one screen |
 | a target shown at an address turns unreadable (deleted, archived, access lost) | no step: replaced by the nearest place above it the reader sees, its `?app=` kept |
 | open tree nodes, drag, resize, collapse the tree | nothing |

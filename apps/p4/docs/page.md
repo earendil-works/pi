@@ -234,9 +234,9 @@ const sheet = useSheet();
   `download`, a fragment of this page and an address the router doesn't read (`/x/…`, `/_p4/…`) stay the browser's.
   A button that goes somewhere (not a link) calls `navigate(path)`.
 - Steps: opening or focusing a tab, switching view or app, the first sheet. Replaced: closing a tab or pane. No step:
-  a navigation to the address shown (an open sheet closes instead). A replace that would repeat the entry below goes back
-  to it, so no two entries in a row show one screen; a place gone while shown is replaced by the nearest place above.
-  Full table: target-api §21 "Back, reload, links".
+  a navigation to the address shown (the entry renewed in place, a new screen; an open sheet closes instead). A
+  replace that would repeat the entry below goes back to it, so no two entries in a row show one screen; a place gone
+  while shown is replaced by the nearest place above. Full table: target-api §21 "Back, reload, links".
 
 ## The address and openTarget
 

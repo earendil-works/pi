@@ -203,7 +203,7 @@ export class SheetCoordinator {
 	 */
 	#leave(here: boolean): NavigationStep {
 		if (this.#opening !== undefined) this.#endOpening(this.#opening);
-		if (this.#stack.length === 0) return here ? "stay" : "push";
+		if (this.#stack.length === 0) return here ? "renew" : "push";
 		if (!here) return "replace";
 		this.#close(0);
 		return "stay";

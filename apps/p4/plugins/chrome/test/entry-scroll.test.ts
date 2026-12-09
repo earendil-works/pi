@@ -53,10 +53,11 @@ describe("the main area's position per history entry", { skip: BROWSER_SKIP }, (
 					await page.open(tall([pi, A]));
 					await drawn(browser, A);
 					await scroll(browser, 500);
-					// A push to the address shown: a new entry, the page drawn as it is.
+					// A push to the same view at another piece: a new entry, the page drawn as it is. (A push to the address
+					// shown makes no entry: page-history.ts.)
 					const first = await browser.evaluate<number>("navigation.currentEntry.index");
 					await browser.wait(LISTENING);
-					await browser.evaluate(goTo(tall([pi, A])));
+					await browser.evaluate(goTo(pathTo([pi, A], "/-/x?view=p4-test-tall-view.tall")));
 					await browser.wait(`navigation.currentEntry.index === ${first + 1}`);
 					assert.equal(await position(browser), 500, "a push keeps the position");
 					await scroll(browser, 100);

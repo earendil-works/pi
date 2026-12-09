@@ -761,8 +761,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a navigation to where the page is makes no entry",
 		file: "src/api/v1/page-history.ts",
-		find: 'if (step !== "stay") this.#ask({ kind: step, url, state });',
-		replace: 'this.#ask({ kind: step === "stay" ? "push" : step, url, state });',
+		find: 'this.#ask({ kind: step === "renew" ? "replace" : step, url, state });',
+		replace: 'this.#ask({ kind: step === "renew" ? "push" : step, url, state });',
 		tests: ["test/page-history.test.ts", "test/sheet.test.ts"],
 	},
 	{

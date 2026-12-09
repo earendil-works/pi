@@ -320,7 +320,7 @@ describe("the page's view host on the chrome's own pages", { skip: BROWSER_SKIP 
 				await page.browser.wait(`document.querySelector("[data-things-not-available]") !== null`);
 				await at(page, "/me");
 				assert.deepEqual((await page.browser.history()).urls, before.urls);
-				// The next move (Me again, a new entry) shows the page.
+				// The next move (Me again: no new entry, the entry renewed, a new screen) shows the page.
 				await page.browser.click("[data-account-menu]");
 				await page.browser.click("[data-account-me]");
 				await page.browser.wait(ME);
