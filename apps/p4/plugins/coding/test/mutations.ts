@@ -440,20 +440,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/rail-view.test.ts`],
 	},
 	{
-		rule: "4b the kinds are held for a thing row's menu",
-		file: `${C}/rail-data.tsx`,
-		find: 'showThings || menuRow?.kind === "thing" ? {} : undefined',
-		replace: "showThings ? {} : undefined",
-		tests: [`${C}/test/rail-view.test.ts`],
-	},
-	{
-		rule: "4b a thing from above waits for the kinds before it offers Hide",
-		file: `${C}/rail-model.ts`,
-		find: "if (override === undefined) return LOADING;",
-		replace: "",
-		tests: MODEL,
-	},
-	{
 		rule: "4b no link while a held level on the way isn't known",
 		file: `${C}/rail-model.ts`,
 		find: "if (held.opensWith === undefined) return UNKNOWN;",
@@ -500,13 +486,6 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/settings-model.ts`,
 		find: "rename: may.rename,",
 		replace: "rename: may.rename && row.letIn,",
-		tests: SETTINGS_MODEL,
-	},
-	{
-		rule: "4b From above: no Hide on a shown override thing",
-		file: `${C}/settings-model.ts`,
-		find: "hide: may.hide && kinds[row.kind]?.override !== true",
-		replace: "hide: may.hide",
 		tests: SETTINGS_MODEL,
 	},
 	{
@@ -599,13 +578,6 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-model.ts`,
 		find: "if (!isRoot && own.may.share)",
 		replace: "if (own.may.share)",
-		tests: MODEL,
-	},
-	{
-		rule: "4b Hide never on a shown override thing",
-		file: `${C}/rail-model.ts`,
-		find: "if (!here && may.hide && (row.hidden || !override))",
-		replace: "if (!here && may.hide)",
 		tests: MODEL,
 	},
 	{
@@ -804,6 +776,13 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "execute: async ({ workspace, name, private: _, ...input }, _api, context) => {",
 		tests: [`${C}/test/worker.test.ts`],
 		fails: "the project made Private in its make's commit",
+	},
+	{
+		rule: "things-decisions 235: Hide on every thing from above, an override kind's too",
+		file: `${C}/rail-model.ts`,
+		find: "if (!here && may.hide)",
+		replace: "if (!here && may.hide && row.hidden)",
+		tests: MODEL,
 	},
 ];
 

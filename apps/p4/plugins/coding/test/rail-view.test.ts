@@ -12,7 +12,7 @@
 // whole or cut but always shown, Home's small mark after it in its link, a tap on the mark opening Home there, with the
 // coding app picked no mark and the coding app staying; a plugin's section, its rows open and
 // have their menus, the gear's settings sheet opens and Back closes it; a plugin's thing rows and sessions below a
-// folded place have their menus, no Hide on a shown override thing with things off; a plugin's thing in a folded
+// folded place have their menus, Hide on a shown override thing with things off; a plugin's thing in a folded
 // session linked as the rail knows it; a folded session renamed from its menu; a row's menu over a fixture's model runs
 // its item; a redesign replacing `RailView` with `replaces`.
 
@@ -641,8 +641,8 @@ describe("a plugin's section in the rail", { skip: BROWSER_SKIP }, () => {
 });
 
 // Opus and Astra, 4b round 1: a row the tree doesn't hold (a plugin's section's thing or session, its place folded)
-// kept a loading menu; Hide came on a shown override thing with things off; a folded session's
-// Rename was refused once its menu had closed for the dialog.
+// kept a loading menu; a folded session's Rename was refused once its menu had closed for the dialog. Hide on a shown
+// override thing from above: one hides its kind from above here (things-decisions 235).
 describe("the rail's menus on rows the tree doesn't hold", { skip: BROWSER_SKIP }, () => {
 	const DEEP = ["test/plugins/coding-deep-pins"];
 	for (const viewport of [DESKTOP, PHONE]) {
@@ -714,7 +714,7 @@ describe("the rail's menus on rows the tree doesn't hold", { skip: BROWSER_SKIP 
 		});
 	}
 
-	it("offers no Hide on a shown override thing from above, things off (desktop)", async () => {
+	it("offers Hide on a shown override thing from above, things off (desktop)", async () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", DEEP);
 		try {
 			const { browser } = w.page;
@@ -722,11 +722,7 @@ describe("the rail's menus on rows the tree doesn't hold", { skip: BROWSER_SKIP 
 			const tools = `[data-test-deep-things='place'] [data-test-pin-kind='${CodingToolsKind.name}'][data-test-pin-from='above']`;
 			await browser.wait(shows(`${tools} [data-coding-more]`));
 			await browser.click(`${tools} [data-coding-more]`);
-			await browser.wait(shows("[data-coding-menu] [data-coding-action='p4.coding.open']"));
-			const items = await browser.evaluate<string[]>(
-				`[...document.querySelectorAll("[data-coding-menu] [data-coding-action]")].map((e) => e.dataset.codingAction)`,
-			);
-			assert.ok(!items.includes("p4.coding.hide"), items.join());
+			await browser.wait(shows("[data-coding-menu] [data-coding-action='p4.coding.hide']"));
 		} finally {
 			await w.close();
 		}

@@ -42,6 +42,7 @@ export default defineFacet((_host, self) => {
 		views: [],
 		Make: DefaultsMake,
 		Settings: DefaultsSettings,
+		hiddenLine: messages.message("defaultsHidden"),
 	});
 	workspacePage(self, SessionWorkspace, {
 		title: messages.message("sessionTitle"),

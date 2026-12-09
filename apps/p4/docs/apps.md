@@ -173,7 +173,7 @@ app's settings sheet (`coding/settings-model.ts`) does.
    kind's defaults). Use the one above again (here, not fixed, Move) confirms whose apply after, then
    `removeThing({ thing })` deletes the one confirmed.
 3. **A kind in `makes` with none applying is still listed,** so Make one here stays offered; the hidden ones from above
-   get Show (never Hide on a shown override thing).
+   get Show; a shown one from above gets Hide too, which hides its kind from above at the level and below.
 4. **Things from above get Hide switches:** the listing's rows from above (bare rows too), `hideThing`.
 5. **Each control needs its tick** (`withTicks`, `mayMake`): nothing is offered and then refused; without it a section
    is read only, never hidden.

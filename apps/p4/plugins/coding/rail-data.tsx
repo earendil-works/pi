@@ -2,10 +2,9 @@
 // chrome shows"), and the rail's model over it (`useRailModel`, `railModelOf`). The frame holds: the root's `Workspace`
 // and every level row's below it, with that level's `children` watched (so followed) only while it is expanded (an
 // inert level always: its children are the way to the reader's places), a folded one's not at all; with things on, each
-// expanded present level's management listing, and an expanded session's `Workspace` and listing; `ThingKindsView`
-// while things show; while a row's menu, or a dialog it opened, is open: the `Workspace`s its items need that no level
-// holds (the row's own, its level's or its parent's: a session, a row a plugin's section draws below a folded level)
-// and `ThingKindsView` for a thing row; and each plugin section's `Hold`. The rail, on the desktop's sidebar or in the
+// expanded present level's management listing, and an expanded session's `Workspace` and listing; while a row's menu,
+// or a dialog it opened, is open: the `Workspace`s its items need that no level holds (the row's own, its level's or
+// its parent's: a session, a row a plugin's section draws below a folded level); and each plugin section's `Hold`. The rail, on the desktop's sidebar or in the
 // phone's drawer, only renders from the model (`useRail`), so closing and reopening the drawer sends nothing. Holders
 // are components that render nothing but nested holders, each publishing what it holds into the frame's maps. Expansion
 // is page state: a level on the address's path opens when the path first reaches it, then only the person's folds and
@@ -18,7 +17,6 @@ import {
 	type PathRow,
 	type Reference,
 	SessionWorkspace,
-	ThingKindsView,
 	type Workspace,
 	type WorkspaceId,
 	withTicks,
@@ -28,7 +26,6 @@ import {
 	Apps,
 	navigate,
 	type Target,
-	useHeld,
 	useKindIcon,
 	useLinkHref,
 	useManagedThings,
@@ -157,8 +154,6 @@ export function useRailModel(
 	const names = useNames();
 	const linkHref = useLinkHref();
 	const { showThings } = switches;
-	// The kinds' `override` decide a thing row's Hide: held while things show, or a thing row's menu is open.
-	const kinds = useWatch(useHeld(ThingKindsView, showThings || menuRow?.kind === "thing" ? {} : undefined)?.kinds);
 	// The references the rail's calls go through, read when a call is made (the latest, not a render's).
 	const refs = useRef({ levels, menuHeld });
 	refs.current = { levels, menuHeld };
@@ -197,10 +192,6 @@ export function useRailModel(
 				: focus.kind === "thing"
 					? focus.thing
 					: undefined;
-	const isOverride = useCallback(
-		(kind: string) => (kinds === undefined ? undefined : kinds[kind]?.override === true),
-		[kinds],
-	);
 	const model = useMemo(
 		() =>
 			railModelOf({
@@ -211,7 +202,6 @@ export function useRailModel(
 				actions,
 				iconOf,
 				apps,
-				isOverride,
 				thingName: names.thing,
 				switches,
 				levels: heldLevels,
@@ -229,7 +219,6 @@ export function useRailModel(
 			actions,
 			iconOf,
 			apps,
-			isOverride,
 			names,
 			switches,
 			heldLevels,

@@ -20,6 +20,7 @@ export default defineFacet((_host, self) => {
 		views: [],
 		Make: CodingToolsMake,
 		Settings: CodingToolsSettings,
+		hiddenLine: messages.message("hiddenLine"),
 	});
 	for (const { tool, card } of FILE_CARDS) toolCard(self, tool, card);
 	self.contribute(Translations, messages.translations);

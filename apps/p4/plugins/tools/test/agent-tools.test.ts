@@ -7,6 +7,8 @@
 // it back on; four switches of one script at once all hold (each flips one, in the store's commit); a make at a place
 // off the session's path is `elsewhere`, and starts from what is in effect there (a list left out keeps the inherited
 // one, a list given replaces it); at an ancestor below the session's own, `overridden`; in a quiet session, `not-yet`;
+// the ones from above hidden in the session (P's over Pi's), no coding tools and every row hidden, none in effect, Pi's
+// shown by its own switch applying alone, P's shown again in effect;
 // a reload of the tools plugin started with a make leaves it whole, made once. On stubbed session objects, the faults
 // mid-call: a path that can't be read, or that denies, fails the call before anything is written; after the write the
 // call answers the committed id, each answer of the harness's give (the successor's after a reload: the harness's own
@@ -28,6 +30,7 @@ import {
 	type Presence,
 	type Reference,
 	sessionOf,
+	type ThingId,
 	ThingsList,
 	type WorkspaceId,
 	withAbortSignal,
@@ -259,6 +262,64 @@ describe("the coding tools' tools", () => {
 		assert.equal(notYet.applies, "not-yet");
 	});
 
+	// Mario, 2026-12-08 (things-decisions 235): hiding one from above means none of the kind applies there, no fallback.
+	it("give no coding tools where the ones from above are hidden: no fallback to Pi's; Show brings one back", async () => {
+		await fresh("admin");
+		// Pi › P › the session: P's own coding tools over Pi's, all on.
+		const p = await placeBelow(pi, "Hidden tools");
+		const ps = await t.host.root(
+			async (ctx) =>
+				(
+					await makeThing(
+						await ctx.get(Things, {}),
+						CodingToolsKind,
+						{ workspace: p, name: "P's", input: { disabled: [] }, by },
+						ctx,
+					)
+				).thing,
+			context,
+		);
+		await store.moveWorkspace({ parent: pi, workspace: h.workspace, to: p }, context);
+		const marks = async () =>
+			(
+				(await script('return await tools.p4__things__workspace__things({ kind: "p4__tools__coding" });')) as {
+					thing: string;
+					hidden?: true;
+					inEffect?: boolean;
+				}[]
+			).map(
+				(row) =>
+					`${row.thing === ps ? "P" : "Pi"}${row.hidden ? " hidden" : ""}${row.inEffect ? " in effect" : ""}`,
+			);
+		const switched = (thing: ThingId, shown: boolean | undefined) =>
+			store.setSwitch(
+				{ workspace: h.workspace, item: { kind: "thing", thing }, ...(shown === undefined ? {} : { shown }) },
+				context,
+			);
+		const pis = await seededTools();
+		try {
+			assert.deepEqual(await marks(), ["Pi", "P in effect"]);
+			assert.deepEqual(await offered(), ["bash", "edit", "read", "write"]);
+			// P's hidden in the session: Pi's doesn't come back, both read hidden, none in effect, no coding tools.
+			await switched(ps, false);
+			await eventually(offered, (tools) => tools.length === 0);
+			assert.deepEqual(await marks(), ["Pi hidden", "P hidden"]);
+			// Pi's shown by its own switch: it applies, P's stays hidden.
+			await switched(pis, true);
+			await eventually(offered, (tools) => tools.length === 4);
+			assert.deepEqual(await marks(), ["Pi in effect", "P hidden"]);
+			// P's shown again: back as before, P's in effect.
+			await switched(ps, true);
+			await eventually(
+				async () => marks(),
+				(rows) => rows.join() === "Pi,P in effect",
+			);
+		} finally {
+			await switched(ps, undefined);
+			await switched(pis, undefined);
+		}
+	});
+
 	it("keep a make whole across a reload of the tools plugin started with it: in effect, made once", async () => {
 		await fresh("admin");
 		const made = script('return await tools.p4__tools__coding__make({ disabled: ["edit"] });');
@@ -279,6 +340,17 @@ async function fresh(role: Role) {
 	await store.setRole({ workspace: h.workspace, party: agents(), role, source: by, by }, context);
 	for (const thing of await ownCodingTools()) await store.remove({ workspace: h.workspace, thing }, context);
 }
+
+/** Pi's seeded coding tools, read as the server. */
+const seededTools = () =>
+	t.host.root(async (ctx) => {
+		const things = await ctx.get(ThingsList, { workspace: pi, kind: CodingToolsKind.name, from: "here" });
+		// The list is sent only while followed: one look, then let go.
+		const listed = await things.list.watch(ctx);
+		const [row] = listed.value.rows;
+		await listed.stop();
+		return row!.thing;
+	}, context);
 
 /** The coding tools living in the session, read as the server. */
 const ownCodingTools = () =>

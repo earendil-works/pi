@@ -11,6 +11,9 @@ export const messages = sessionsPlugin.messages({
 		plugin: "Sessions",
 		agentTitle: "Agent",
 		defaultsTitle: "Session defaults",
+		// What hiding the session defaults from above means at a place (`thingPage`'s `hiddenLine`).
+		defaultsHidden:
+			"Hidden here: new sessions here start from the built-in defaults (no model chosen, your home folder, shared).",
 		sessionTitle: "Session",
 		fixedLine: "Part of this session: it can't be removed or moved.",
 		tickRead: "Read",

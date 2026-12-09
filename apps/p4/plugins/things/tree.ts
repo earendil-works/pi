@@ -68,8 +68,6 @@ import { Pi, type WorkspaceKindInfo } from "./workspace.ts";
 export type TreeKinds = {
 	/** Kind `kind` as registered; `invalid` for one no plugin registers. */
 	kind(kind: KindName): TableItem<KindInfo>;
-	/** Kind `kind` as registered, or `undefined` (a checked write's body, which refuses nothing). */
-	find(kind: KindName): TableItem<KindInfo> | undefined;
 	/** The data of workspace kind `kind` (`undefined`: no plugin registers it now). */
 	workspaceKind(kind: KindName): WorkspaceKindInfo | undefined;
 };
@@ -695,25 +693,15 @@ export function livesHereRefusal(c: Reads, workspace: WorkspaceId, thing: ThingI
 
 /**
  * Throws why `item`'s switch may not be set in `workspace` (`TreeWrites.setSwitch`'s check, target §8): a live
- * workspace; a thing coming down to it from above (available in the workspace above, whatever its switch here: one
- * message for a thing living here, gone, or of another place, `fromAboveOnly`); hidden, not one of an `override`
- * kind (hiding it would bring back the one above: Override here instead). Showing one, or removing the switch, is
- * fine for any.
+ * workspace and a thing coming down to it from above (available in the workspace above, whatever its switch here: one
+ * message for a thing living here, gone, or of another place, `fromAboveOnly`). Any kind may be hidden or shown (one
+ * of an `override` kind hidden hides its kind from above there: `accessHere`).
  */
-export function switchRefusal(
-	asks: Asks,
-	kinds: TreeKinds,
-	{ workspace, item, shown }: { workspace: WorkspaceId; item: Item; shown?: boolean },
-): void {
+export function switchRefusal(asks: Asks, { workspace, item }: { workspace: WorkspaceId; item: Item }): void {
 	const line = mustBeLive(asks.reads, workspace);
-	const given = line.parent === NO_PARENT ? undefined : asks.available(line.parent, item.thing);
-	if (given === undefined)
+	if (line.parent === NO_PARENT || asks.available(line.parent, item.thing) === undefined)
 		throw invalid("args", `things: ${item.thing} does not come down to ${workspace} from above`, {
 			message: messages.message("fromAboveOnly"),
-		});
-	if (shown === false && kinds.find(given.kind)?.value.override === true)
-		throw invalid("args", `things: ${given.kind} overrides: it is never hidden`, {
-			message: messages.message("overrideNotHidden"),
 		});
 }
 

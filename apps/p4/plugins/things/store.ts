@@ -208,10 +208,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			lookup ??= kindsLookupOf(kindTable(), ownerTable())(recordedTicks);
 			return lookup;
 		};
-		const kindItem = (kind: KindName): TableItem<KindInfo> | undefined =>
-			kind === WORKSPACE_KIND ? WORKSPACE_ITEM : kindTable().get(kind);
 		const kindOf = (kind: KindName): TableItem<KindInfo> => {
-			const item = kindItem(kind);
+			const item = kind === WORKSPACE_KIND ? WORKSPACE_ITEM : kindTable().get(kind);
 			if (item === undefined) throw invalid("args", `things: no kind ${kind}`);
 			return item;
 		};
@@ -219,7 +217,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const cleanup = new Cleanup(t);
 		const secretRecords = new SecretRecordWrites(t, (thing) => pendingRun.makingThingKind(thing));
 		const roles = new RoleWrites(t);
-		const treeKinds: TreeKinds = { kind: kindOf, find: kindItem, workspaceKind };
+		const treeKinds: TreeKinds = { kind: kindOf, workspaceKind };
 		const tree = new TreeWrites(t, caches, treeKinds, roles, cleanup);
 		// A make still to run `made` holds its subtree's archive back (set once the make jobs are declared, below).
 		const archive = new ArchiveWrites(t, caches, (workspaces, things) => pendingRun.makingIn(workspaces, things));
@@ -624,7 +622,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					guarded(
 						caller,
 						(c) => tickCheck(args.workspace, "hide", c),
-						(asks) => switchRefusal(asks, treeKinds, args),
+						(asks) => switchRefusal(asks, args),
 					),
 				),
 			setDefaults: ({ caller, ...args }, ctx) =>

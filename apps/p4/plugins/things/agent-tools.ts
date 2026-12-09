@@ -152,8 +152,8 @@ function things(session: WorkspaceId) {
 			"coming down from above, nearest last. A row's `thing` is the id its kind's tools take; its `kind` is the " +
 			"namespace of those tools: `api(kind)` shows them. `home` is where it lives; `may` lists what you may do " +
 			"with it there. For a kind where only the nearest applies (session defaults, coding tools), `inEffect` " +
-			"says whether a row applies there and `overrides` names the one it replaces; a `hidden` row is hidden " +
-			"there (you see it because you may show it). `kind` filters by a row's `kind`, or by an interface " +
+			"says whether a row applies there and `overrides` names the one it replaces (none applies where every " +
+			"row of its kind is hidden); a `hidden` row is hidden there (you see it because you may show it). `kind` filters by a row's `kind`, or by an interface " +
 			"(`p4__environments__machine`: every machine).",
 		parameters: obj({ workspace: opt(WorkspaceId), kind: opt(str()) }),
 		structuredOutputSchema: arr(ThingRow),

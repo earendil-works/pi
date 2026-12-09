@@ -235,8 +235,7 @@ describe("the coding tools' harness part", () => {
 	it("refuses every call once the agent is no longer let in on the thing, whose last grant it keeps", async () => {
 		const tools = await seeded(n);
 		await giving([tools], async (part, ctx, [held]) => {
-			// Hidden in the session by a quiet place (an override thing is never hidden by itself): the grant the denied
-			// reference keeps (its last state) still has Use.
+			// Hidden in the session by a quiet place: the grant the denied reference keeps (its last state) still has Use.
 			await n.things.setDefaults({ workspace: s1, showsThings: false }, context);
 			await until(held!.ref.state, (state) => state.kind === "failed", within("the agent denied", ctx));
 			assert.ok(held!.ref.granted.has("use"));

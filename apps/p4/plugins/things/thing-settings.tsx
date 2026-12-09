@@ -3,8 +3,8 @@
 // - The head: its kind's icon, its name as the title (tapped, a text field in place where the workspace gives Rename:
 //   Enter or leaving it saves, Escape cancels), "<kind> · in <place>" or "<kind> · from <place>", and the kind's status
 //   line where it gives one (`thingPage`'s `Status`).
-// - From above: one line over the part, "From Pi · read only here" with Override here for a kind of one per place (an
-//   `override` kind), "From Pi · Hide here" with its switch for the rest (a Hide holder; a hidden one turns it back).
+// - From above: the lines over the part: "From Pi · read only here" with Override here for a shown one of an `override`
+//   kind, and its Hide switch for a Hide holder, any kind ("From Pi · Hide here"; a hidden one turns it back).
 // - The kind's Settings part (`ThingPart`), read only for a thing from above.
 // - Share (`ShareRows`): its parties, then Add people and Invite link for a Share holder, then its open invite links.
 // - Manage, for a thing living here: Opens with (a kind with views), Move…, Delete in the danger colour; a fixed thing
@@ -213,9 +213,10 @@ function Status({
 }
 
 /**
- * The line over a thing from above's part: an override kind's "From Pi · read only here" with Override here (where
- * the workspace makes the kind: the add sheet on its make form, starting from this one); another kind's "From Pi ·
- * Hide here" with its switch, for a Hide holder (a hidden override thing gets the switch, to show it again).
+ * The lines over a thing from above's part: an override kind's shown one "From Pi · read only here" with Override here
+ * (the add sheet on its make form, starting from this one); then, for a Hide holder, its Hide switch: "From Pi · Hide
+ * here" ("Hide here" under the override line), any kind (an override kind's hides the kind from above here, a hidden
+ * one turns it back); a reader without Hide and no override line "From Pi · read only here".
  */
 function FromLine({
 	workspace,
@@ -236,9 +237,11 @@ function FromLine({
 	const kind = kinds?.[row.kind];
 	if (kind === undefined || row.from === null) return null;
 	const place = placeName(path, row.from);
-	if (kind.override && !row.hidden)
-		return (
-			<>
+	const overrideLine = kind.override && !row.hidden;
+	if (!overrideLine && hide === undefined) return <RowNote>{t("readOnlyFrom", place)}</RowNote>;
+	return (
+		<>
+			{overrideLine ? (
 				<RowNote
 					data={{ "data-things-from-line": "override" }}
 					end={
@@ -254,42 +257,40 @@ function FromLine({
 				>
 					{t("readOnlyFrom", place)}
 				</RowNote>
-				{overriding ? (
-					<AddThing
-						onAdded={(added) => {
-							setOverriding(false);
-							if (added.kind === "thing")
-								host.openTarget({ kind: "thing", workspace, thing: added.thing }, SETTINGS);
-						}}
-						onClose={() => setOverriding(false)}
-						start={{ kind: row.kind, overrides: row.thing }}
-						workspace={workspace}
-					/>
-				) : null}
-			</>
-		);
-	if (hide === undefined) return <RowNote>{t("readOnlyFrom", place)}</RowNote>;
-	return (
-		<>
-			<RowNote
-				data={{ "data-things-from-line": "hide" }}
-				end={
-					<Switch.Root
-						aria-label={t("hideFrom", place)}
-						checked={row.hidden}
-						data-things-hide={row.thing}
-						disabled={action.pending}
-						onCheckedChange={(hidden) =>
-							action.run((ctx) => hide.hideThing({ thing: row.thing, shown: !hidden }, ctx))
-						}
-					>
-						<Switch.Thumb />
-					</Switch.Root>
-				}
-			>
-				{t("hideFrom", place)}
-			</RowNote>
+			) : null}
+			{hide === undefined ? null : (
+				<RowNote
+					data={{ "data-things-from-line": "hide" }}
+					end={
+						<Switch.Root
+							aria-label={t("hideFrom", place)}
+							checked={row.hidden}
+							data-things-hide={row.thing}
+							disabled={action.pending}
+							onCheckedChange={(hidden) =>
+								action.run((ctx) => hide.hideThing({ thing: row.thing, shown: !hidden }, ctx))
+							}
+						>
+							<Switch.Thumb />
+						</Switch.Root>
+					}
+				>
+					{overrideLine ? t("hideHere") : t("hideFrom", place)}
+				</RowNote>
+			)}
 			<ErrorLine text={action.error} />
+			{overriding ? (
+				<AddThing
+					onAdded={(added) => {
+						setOverriding(false);
+						if (added.kind === "thing")
+							host.openTarget({ kind: "thing", workspace, thing: added.thing }, SETTINGS);
+					}}
+					onClose={() => setOverriding(false)}
+					start={{ kind: row.kind, overrides: row.thing }}
+					workspace={workspace}
+				/>
+			) : null}
 		</>
 	);
 }

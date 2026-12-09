@@ -8,6 +8,8 @@ export const messages = promptPlugin.messages({
 	en: {
 		plugin: "Prompt",
 		kindTitle: "Instructions",
+		// What hiding the AGENTS.md files from above means at a place (`thingPage`'s `hiddenLine`).
+		agentsFilesHidden: "Hidden here: no AGENTS.md files are read here and below.",
 		tickRead: "Read",
 		tickEdit: "Edit",
 		text: "Instructions for the agents here",

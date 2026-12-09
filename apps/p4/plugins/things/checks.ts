@@ -117,7 +117,7 @@ export class Checks {
 			reads,
 			kinds: () => kinds,
 			catalog: () => now.catalog,
-			accessOf: stepAccess(reads),
+			accessOf: stepAccess(reads, kinds),
 			memo: stepRoles(),
 			context: this.#s.context(),
 		});

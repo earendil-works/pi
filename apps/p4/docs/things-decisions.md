@@ -2600,9 +2600,9 @@ builds it.
        counting on the L side, and a None the thing's own rows decide for the party taking them out from every side, an
        Admin row from above still passing it (Mario, 2026-12-07); rows below a thing's place let a party use and
        change it, never configure it, and without presence at X nothing comes through X. With it: one thing of an
-       `override` kind can't be hidden by itself ("different here" is Override here, a make), while a quiet place
-       hides it with everything from above and showing a chosen one brings it back, the nearest shown applying (Mario,
-       2026-12-06 late); instructions and skills add up (`override: false`), instructions at most one per place
+       `override` kind can't be hidden by itself ("different here" is Override here, a make; superseded by 235: hiding
+       one hides its kind from above there), while a quiet place hides it with everything from above and showing a
+       chosen one brings it back, the nearest shown applying (Mario, 2026-12-06 late); instructions and skills add up (`override: false`), instructions at most one per place
        (`onePerPlace`, item 229); an agent's lists mark which override applies (`inEffect`, `overrides`); an agent may
        `request` at places above its session. One function of the things layer. "Fixed below" (a place fixing a thing for everything below it) is postponed.
      - **Linking is dropped** (Mario, 2026-12-06): every thing lives in one place; it is here or from above, never both.
@@ -2674,7 +2674,8 @@ builds it.
        tick (168, standing); and 170 (a) still holds: the maker is Admin of what it made, so an agent holds what it made
        wherever the kind gives agents a tick.
      - **What may exist where** (Mario's names): `seed: { name, input }` (was `one`), `override: boolean` (was
-       `stacking: "nearest"`, 75; one of it can't be hidden by itself, a quiet place hides it with the rest);
+       `stacking: "nearest"`, 75; one of it can't be hidden by itself (superseded by 235), a quiet place hides it with
+       the rest);
        `onePerPlace: boolean` (Mario, 2026-12-07: a place holds at most one, every one on the path applying, Pi's first
        and the nearest last, hideable and hidden by a quiet place as any additive kind; `override` implies it; a second
        make or a move into a place with one is refused, "This place already has one: edit it"); `linkable` (was
@@ -2819,3 +2820,33 @@ builds it.
      each saying whether such a revoke removes them (`goes`). Rejected: "the link's people made by its maker" (removes
      someone who existed before); a new stored column (a version bump for the same result). Persons made before keep
      their maker as `madeBy`: All people removes them.
+
+## Hiding an override thing hides its kind from above (2026-12-08)
+
+235. DECIDED (Mario, 2026-12-08: "no, i should be able to hide it. no fallback to the one above, no? dunno"; target §3,
+     §6, §8, §11, §14, §18, §20; supersedes 228's and 229's "one of an `override` kind can't be hidden by itself" and the
+     `overrideNotHidden` refusal): **hiding a thing of an `override` kind from above at a place hides every one of its
+     kind from above there and below.**
+     - **Problem:** a place's row sheet offered Hide here on Pi's AGENTS.md files and the server refused ("This can't
+       be hidden: make your own here instead"), because hiding the nearest would have brought back one further up: with
+       a project's and Pi's, hiding the project's made Pi's apply.
+     - **Options:** (a) no Hide here on an override kind (Open and Override here only); (b) Hide here allowed, meaning
+       none of the kind from above applies there and below: the place is quiet for that kind, as a quiet place is for
+       everything; (c) fall back to the next one above (Mario: no).
+     - **Taken (b).** `accessHere`: a hidden switch at a place naming a thing of an `override` kind that comes down to
+       it quiets the kind there: every thing of the kind from above is hidden there, but one shown there by its own
+       switch (`shown: true`), so Show on one hidden with its kind brings that one back alone, and Show on the one
+       hidden brings the kind back as before. One living at the place still applies; places below inherit it (their
+       access builds from this one's). What applies with none: the kind's own nothing (coding tools: no tools; AGENTS.md
+       files: none read, the section saying no file applies; session defaults: the first defaults: no model, the home
+       folder, shared).
+     - **Lists:** the rows of the kind from above read `hidden` for a Hide holder (they aren't available there), so the
+       one in effect, the last row not hidden, is the one here or none: the agents' `inEffect`, `overrideStateOf`,
+       `useNearestDefaults` and the server's `nearestDefaults` need no change. A Hide holder's bare row offers Hide on a
+       shown override thing too; the row sheet, the thing's Settings face and the coding rail's menu offer Hide on every
+       thing from above. The sheet's note says what hiding means in the kind's words (`thingPage`'s `hiddenLine`; the
+       things layer's "Hidden here: none of these apply here and below." for a kind giving none).
+     - **Data:** nothing new stored; a switch row keeps its shape, only what a hidden one of an `override` kind means
+       changed, computed when the store opens (no such row could be written before: the refusal held for every
+       caller), so no version bump.
+

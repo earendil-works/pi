@@ -125,7 +125,7 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 				setName: ({ name }, ctx) => store.renameWorkspace({ workspace, name, caller }, ctx),
 				setOpensWith: ({ opensWith }, ctx) => store.setOpensWith({ workspace, opensWith, caller }, ctx),
 				// Each checked at the write's turn: the tick here for the caller, then what the write needs (the thing living
-				// here; for a switch, the thing coming down from above, an `override` one never hidden).
+				// here; for a switch, the thing coming down from above).
 				renameThing: ({ thing, name }, ctx) => store.rename({ thing, name, from: { workspace, caller } }, ctx),
 				setView: ({ thing, view }, ctx) =>
 					store.setView({ thing, view: view ?? NO_VIEW, from: { workspace, caller } }, ctx),

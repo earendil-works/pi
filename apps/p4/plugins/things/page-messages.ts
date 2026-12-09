@@ -188,6 +188,7 @@ export const page = thingsPlugin.messages(
 				"It goes with everything in it: the places and sessions below, and every thing living there, including ones you can't see. This can't be undone.",
 			deleteNote: "Delete removes it for everyone, everywhere.",
 			hideNote: (place: string) => `Hide here hides it at this place and below; it stays in ${place}.`,
+			hiddenOverride: "Hidden here: none of these apply here and below.",
 			hiddenHereLine: (place: string) => `Things from above hidden in ${place} and below`,
 			showNote: "Show brings it back here and below.",
 			// A party's sheet in Share (`share-rows.tsx`).

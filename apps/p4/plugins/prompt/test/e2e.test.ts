@@ -10,15 +10,25 @@
 // again, at the first request after the load's watcher reported it (`loads.ts`); the thing no longer held, the next
 // request patches the first section to say no file applies (the sections stay, ERNDL-1417). The held things are the
 // fixture's, their references stand-ins with a live state, Read, a name and (instructions) a text the test sets; their
-// depths count from the session, as the holding's do (Coding 2, the project 1).
+// depths count from the session, as the holding's do (Coding 2, the project 1). Through a real session (`testHarness`,
+// the sessions plugin's holding): Pi's AGENTS.md files hidden in the session, the first section says no file applies
+// (none from above applies there, things-decisions 235); shown again, the global file is back.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, MachineV1, ThisDevice } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { after, afterEach, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context, MachineV1, ThingsList, ThisDevice } from "@earendil-works/p4/v1";
+import {
+	ids,
+	TEST_MODEL_PROVIDER,
+	type TestHarness,
+	type TestServer,
+	testHarness,
+	testServer,
+} from "@earendil-works/p4/v1/testing";
 import {
 	fauxAssistantMessage,
 	type HeldThing,
@@ -38,6 +48,7 @@ import {
 	SENDER,
 	SETTINGS,
 } from "../../harness/test/world.ts";
+import { ThingsStore } from "../../things/contract.server.ts";
 import { AgentsFilesKind, InstructionsKind } from "../contract.ts";
 import promptWorker from "../worker.ts";
 
@@ -299,5 +310,69 @@ describe("AGENTS.md files in the harness", () => {
 		}
 		assert.match(String(later.at(-1)!.project_context_0), /Use npm\./, "back with its file");
 		assert.deepEqual(world.errors, []);
+	});
+});
+
+/** The prompt plugin's folder: its worker facet is the session's. */
+const PROMPT = fileURLToPath(new URL("../", import.meta.url));
+
+// Mario, 2026-12-08 (things-decisions 235): hiding the AGENTS.md files from above means none are read there.
+describe("AGENTS.md files hidden in a session", () => {
+	let t: TestServer | undefined;
+	let h: TestHarness | undefined;
+	let homeFolder: string | undefined;
+	let homeBefore: string | undefined;
+
+	before(async () => {
+		homeFolder = await realpath(await mkdtemp(join(tmpdir(), "p4-prompt-hidden-")));
+		homeBefore = process.env.HOME;
+		// The server's machine's global file, read with Node's `homedir()`, which reads `HOME`.
+		process.env.HOME = homeFolder;
+		await mkdir(join(homeFolder, ".pi/p4"), { recursive: true });
+		await writeFile(join(homeFolder, ".pi/p4/AGENTS.md"), "Answer briefly.");
+		t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+		h = await testHarness(t, { plugins: [PROMPT] }, context);
+	});
+
+	after(async () => {
+		try {
+			await h?.close(context);
+			await t?.close(context);
+		} finally {
+			if (homeBefore === undefined) delete process.env.HOME;
+			else process.env.HOME = homeBefore;
+			if (homeFolder !== undefined) await rm(homeFolder, { recursive: true, force: true });
+		}
+	});
+
+	/** The first AGENTS.md section of the next request, once `done` takes it (each try its own request). */
+	const firstSection = (done: (text: string) => boolean) => {
+		let tries = 0;
+		return eventually(async () => {
+			h!.respond([fauxAssistantMessage("ok")]);
+			assert.equal((await h!.ask(`try ${++tries}`, context)).status, "done");
+			return h!.sections().get("project_context_0") ?? "";
+		}, done);
+	};
+
+	it("says no file applies while Pi's are hidden in the session, and reads the global file once shown again", async () => {
+		const store = await t!.host.get(ThingsStore, {}, context);
+		const pis = await t!.host.root(async (ctx) => {
+			const pi = (await store.workspaces.one.page({ workspace: h!.workspace }, 1, ctx)).items[0]!.parent;
+			const things = await ctx.get(ThingsList, { workspace: pi, kind: AgentsFilesKind.name, from: "here" });
+			// The list is sent only while followed: one look, then let go.
+			const listed = await things.list.watch(ctx);
+			const [row] = listed.value.rows;
+			await listed.stop();
+			return row!.thing;
+		}, context);
+		const switched = (shown: boolean) =>
+			store.setSwitch({ workspace: h!.workspace, item: { kind: "thing", thing: pis }, shown }, context);
+		await firstSection((text) => text.includes("Answer briefly."));
+		await switched(false);
+		assert.match(await firstSection((text) => !text.includes("Answer briefly.")), /No AGENTS\.md files apply here\./);
+		await switched(true);
+		await firstSection((text) => text.includes("Answer briefly."));
+		assert.deepEqual(h!.errors, []);
 	});
 });

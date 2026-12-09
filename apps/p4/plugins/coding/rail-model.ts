@@ -20,8 +20,8 @@
 //   `CodingRailRows` actions and every `CodingRailActions` item that applies, by `order`, then Delete (target §20's
 //   table); each item with its icon, Delete the one destructive item. Ticks come from the frame's held
 //   `Workspace`s: a level row's own and its level's are held already by the tree; any other the row needs (a session's
-//   own, a level the tree doesn't hold, the kinds a thing row's Hide asks about) only while its menu or a dialog it
-//   opened is open (`openMenu`), `loading` until it is in.
+//   own, a level the tree doesn't hold) only while its menu or a dialog it opened is open (`openMenu`), `loading`
+//   until it is in.
 
 import type {
 	ChildRow,
@@ -106,8 +106,6 @@ export type RailInputs = {
 	readonly iconOf: (kind: KindName) => ComponentType;
 	/** The registered apps (`Apps`); `undefined` while the registry loads. */
 	readonly apps: RegisteredApps | undefined;
-	/** Whether a thing kind is `override` (no Hide on a shown one); `undefined` while the kinds aren't in. */
-	readonly isOverride: (kind: KindName) => boolean | undefined;
 	/** A thing's name as the reader sees it (a nameless thing: its kind's title). */
 	readonly thingName: (kind: KindName, name: string) => string;
 	readonly switches: RailSwitches;
@@ -637,10 +635,8 @@ function menuOf(
 				kind: "dialog",
 				dialog: { kind: "move-thing", from: row.workspace, thing: row.thing, name: row.name },
 			});
-		// Hide is never offered on a shown override thing (Override here instead); Show on a hidden one is.
-		const override = !here && may.hide && !row.hidden ? inputs.isOverride(row.thingKind) : false;
-		if (override === undefined) return LOADING;
-		if (!here && may.hide && (row.hidden || !override))
+		// Hide on any thing from above (one of an override kind hides its kind from above here), Show on a hidden one.
+		if (!here && may.hide)
 			base.push({
 				id: "p4.coding.hide",
 				title: m(row.hidden ? "show" : "hide"),

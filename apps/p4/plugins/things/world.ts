@@ -1767,7 +1767,7 @@ export class World {
 	#accessOf(workspace: WorkspaceId): WorkspaceAccess {
 		const memo = this.#memos.get(workspace);
 		if (memo !== undefined) return memo.access;
-		const computed = computeAccess(this.c, workspace, (parent) => this.#accessOf(parent));
+		const computed = computeAccess(this.c, workspace, (parent) => this.#accessOf(parent), this.#kinds());
 		// A workspace that does not exist, or whose line above is cut (a removal under way), gives nothing.
 		if (computed === undefined) return GONE;
 		this.#context.telemetry.metrics?.counter(WORLD_COMPUTES).add(1);

@@ -3,7 +3,8 @@
 // reader is let in on and that isn't hidden here, as `useThings` lists them: the one here, else the nearest shown from
 // above; a row the reader only manages is no one in effect), which one from above a make here starts from (the one in
 // effect from above only: a hidden one is never read for it, so a quiet place starts clean), the ones from above hidden
-// here (Show brings one back; hiding a shown one stays refused), and what the reader may do: Override here (none here
+// here (Show brings one back; Hide on a shown one hides the kind from above here, things-decisions 235: none of it from
+// above applies then, the one in effect is the one here or none), and what the reader may do: Override here (none here
 // and the kind in `makes`), Use the one above again (one here, let in or only managed, not fixed, with Move: it
 // deletes it), Show (with Hide); and what applies once the one here goes. One pure function, so the generic Settings,
 // the coding app's sheet and "+ New" never drift. Data only.
@@ -30,7 +31,7 @@ export type OverrideState = {
 	readonly mine: ThingListRow | undefined;
 	/** One here, not fixed, and Move held: Use the one above again (it deletes the one here). */
 	readonly useAbove: boolean;
-	/** Hide held: Show on a hidden one from above (never Hide on a shown one). */
+	/** Hide held: Show on a hidden one from above (Hide on a shown one is the row's own sheet's). */
 	readonly show: boolean;
 	/** What applies once the one here goes: the nearest shown from above the reader is let in on, if any. */
 	readonly after: ThingListRow | undefined;
