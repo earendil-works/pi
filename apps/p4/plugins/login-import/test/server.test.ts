@@ -115,8 +115,8 @@ describe("holding picks", () => {
 		assert.ok(first?.kind === "held", "a pick held gives an attempt");
 		const signIns = await w.host.get(CredentialSignIns, { person: owner.person }, context);
 		assert.deepEqual(
-			await signIns.adopt({ attempt: first.attempt }, context),
-			{ flow: flowOfProvider("anthropic"), credential: { type: "api_key", key: "sk-ant-env-1234" } },
+			await signIns.adopt({ attempt: first.attempt, flow: flowOfProvider("anthropic") }, context),
+			{ type: "api_key", key: "sk-ant-env-1234" },
 			"the owner's sign-in of Anthropic's flow, its credential the key found",
 		);
 	});

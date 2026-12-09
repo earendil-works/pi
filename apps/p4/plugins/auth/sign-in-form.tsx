@@ -19,8 +19,12 @@ import type { SignInFormProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./sign-in-form.module.css";
 
-/** Runs the sign-in form for the given flow. */
-export function SignInFormView({ flow, serviceName, onDone }: SignInFormProps) {
+/** A flow change opens a fresh form, cancelling the old one's running attempt. */
+export function SignInFormView(props: SignInFormProps) {
+	return <SignIn key={props.flow} {...props} />;
+}
+
+function SignIn({ flow, serviceName, onDone }: SignInFormProps) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const sign = useHeld(CredentialSignIn, {});
@@ -31,7 +35,9 @@ export function SignInFormView({ flow, serviceName, onDone }: SignInFormProps) {
 	// The person's attempt of this flow, if any (a running one is resumed, whichever method it runs).
 	const mine = attempt !== null && attempt !== undefined && attempt.flow === flow ? attempt : undefined;
 	const [method, setMethod] = useState<string | undefined>(undefined);
-	const chosen = method ?? mine?.method ?? methods?.[0]?.method;
+	const preferred = method ?? mine?.method;
+	// A reloaded flow may have changed its methods while this form was open.
+	const chosen = methods?.find(({ method }) => method === preferred)?.method ?? methods?.[0]?.method;
 	const start = (next: string) => {
 		setMethod(next);
 		if (sign !== undefined) action.run((ctx) => sign.start({ flow, method: next }, ctx));
@@ -88,11 +94,11 @@ export function SignInFormView({ flow, serviceName, onDone }: SignInFormProps) {
 					</SegmentedControl.Root>
 				</Field.Root>
 			) : null}
-			{mine === undefined || mine.method !== chosen ? null : (
+			{mine === undefined || chosen === undefined || (mine.status !== "ended" && mine.method !== chosen) ? null : (
 				<AttemptSteps
 					attempt={mine}
 					onAnswer={(prompt, value) => action.run((ctx) => sign!.answer({ prompt, value }, ctx))}
-					onRetry={() => start(mine.method)}
+					onRetry={() => start(chosen)}
 					serviceName={serviceName}
 				/>
 			)}

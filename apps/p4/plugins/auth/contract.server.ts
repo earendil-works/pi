@@ -51,9 +51,6 @@ export const CredentialFlows = authPlugin.registry<
 	ReadonlyMap<FlowName, TableItem<CredentialFlow>>
 >("credential-flows", { version: 1 });
 
-/** A finished sign-in, adopted: its flow and credential. */
-const Adopted = obj({ flow: FlowName, credential: unknown() });
-
 /**
  * Person `person`'s sign-ins (`person`: their id), in memory: the one running (`attempt`) and the credentials of
  * finished ones, each waiting for the make or sign-in again that adopts it. Trusted server code only: consumers
@@ -73,10 +70,10 @@ export const CredentialSignIns = authPlugin.local("credential-sign-ins", {
 		/** Ends sign-in `attempt` (a finished one's credential is dropped). */
 		cancel: method(obj({ attempt: AttemptId })),
 		/**
-		 * Takes this person's finished sign-in once. Refuses unfinished, used, expired or foreign attempts.
-		 * The consumer checks the returned flow before using the credential.
+		 * Takes this person's finished sign-in's credential once, for the expected `flow`. Refuses unfinished,
+		 * used, expired or foreign attempts. An attempt of another flow is consumed but no credential returned.
 		 */
-		adopt: method(obj({ attempt: AttemptId }), Adopted),
+		adopt: method(obj({ attempt: AttemptId, flow: FlowName }), unknown()),
 		/** Holds `credential` of `flow` as a finished sign-in of this person, for server code's own make; its id. */
 		hold: method(obj({ flow: FlowName, credential: unknown() }), AttemptId),
 	},

@@ -5,9 +5,10 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, flowOf, type Provider, until } from "@earendil-works/p4/v1";
-import { Secrets, withSecret } from "@earendil-works/p4/v1/server";
+import { CredentialSignIns, Secrets, withSecret } from "@earendil-works/p4/v1/server";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { within } from "../../../test/until.ts";
+import { refused } from "../../things/test/kind-server.ts";
 import { ModelProviderStore } from "../contract.server.ts";
 import { BUILT_IN_MODEL_PROVIDERS, SessionModels } from "../contract.ts";
 import { own } from "./own-ids.ts";
@@ -195,6 +196,31 @@ describe("a reload of the providers plugin while used", () => {
 			context,
 			{ principal: { kind: "worker", session } },
 		);
+	});
+
+	it("ends running and finished sign-ins of replaced provider flows", async () => {
+		s = await providersServer();
+		const ann = await s.person("Ann");
+		const flow = flowOf(Anthropic);
+		await s.signInAs(ann, async (sign, ctx) => {
+			const attempt = await sign.start({ flow, method: "api_key" }, ctx);
+			await until(
+				sign.attempt,
+				(value) => value?.attempt === attempt && value.status === "working" && value.prompt !== null,
+				within("the question", context),
+			);
+			await s!.w.reload(PLUGIN, context);
+			await until(
+				sign.attempt,
+				(value) => value?.attempt === attempt && value.status === "ended",
+				within("the replaced flow ends", context),
+			);
+		});
+		const finished = await s.signIn(ann, flow, "api_key");
+		await s.w.reload(PLUGIN, context);
+		const own = await s.host.get(CredentialSignIns, { person: ann.person }, context);
+		await refused(own.adopt({ attempt: finished, flow }, context), "invalid", "noAttempt");
+		assert.ok(await s.signIn(ann, flow, "api_key"));
 	});
 
 	it("runs a new sign-in after an Auth reload ended the one running", async () => {

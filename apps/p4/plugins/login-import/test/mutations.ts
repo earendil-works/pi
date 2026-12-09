@@ -54,7 +54,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const flow = flowOf(kindOf(providerType));",
 		replace: 'const flow = flowOf(kindOf("openai"));',
 		tests: [`${L}/test/server.test.ts`],
-		fails: "the owner's sign-in of Anthropic's flow, its credential the key found",
+		fails: "sign-in can't sign in to",
 	},
 ];
 

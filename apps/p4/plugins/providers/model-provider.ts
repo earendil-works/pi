@@ -69,13 +69,7 @@ async function adopted(flow: FlowName, by: By, attempt: AttemptId, ctx: Ctx<P4Pr
 		throw invalid("args", `providers: a person signs in to ${flow}`, { message: messages.message("noAttempt") });
 	}
 	const own = await ctx.get(CredentialSignIns, { person: by.person });
-	const found = await own.adopt({ attempt }, ctx);
-	if (found.flow !== flow) {
-		throw invalid("args", `providers: a ${found.flow} sign-in can't sign in to ${flow}`, {
-			message: messages.message("otherFlow"),
-		});
-	}
-	return found.credential;
+	return own.adopt({ attempt, flow }, ctx);
 }
 
 /**

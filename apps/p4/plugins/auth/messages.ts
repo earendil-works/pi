@@ -23,5 +23,6 @@ export const messages = authPlugin.messages({
 		expired: "The sign-in took too long.",
 		stopped: "The sign-in was interrupted. Start it again.",
 		noAttempt: "That sign-in is not yours, was used, or ran out. Sign in again.",
+		otherFlow: "That sign-in was for another service.",
 	},
 });

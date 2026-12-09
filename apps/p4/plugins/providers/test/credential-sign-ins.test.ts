@@ -146,7 +146,16 @@ describe("signing in", () => {
 	it("runs a flow of no model provider through the same attempts; a model provider refuses its attempt", async () => {
 		s = await providersServer([], [{ name: "test-other", facet: OTHER }]);
 		const ann = await s.person("Ann");
-		const attempt = await s.signIn(ann, own.flow("test.other"), "token");
+		const attempt = await s.signInAs(ann, async (sign, ctx) => {
+			const attempt = await sign.start({ flow: own.flow("test.other"), method: "token" }, ctx);
+			const asked = await until(sign.attempt, (value) => at(value, attempt, "working"), within("the question", ctx));
+			assert.ok(asked?.status === "working" && asked.prompt !== null);
+			// Reloading Providers changes the registry, but not this consumer's flow.
+			await s!.w.reload("pi.providers", context);
+			await sign.answer({ prompt: asked.prompt.prompt, value: "synthetic-other-token" }, ctx);
+			await until(sign.attempt, (value) => at(value, attempt, "done"), within("the other flow finishes", ctx));
+			return attempt;
+		});
 		await refused(
 			s.things.make(
 				{

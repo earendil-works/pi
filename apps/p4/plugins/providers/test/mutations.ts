@@ -12,7 +12,7 @@ const A = "plugins/auth";
 const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an attempt of another flow makes nothing",
-		file: `${P}/model-provider.ts`,
+		file: `${A}/credential-sign-ins.ts`,
 		find: "if (found.flow !== flow) {",
 		replace: "if (false) {",
 		tests: [`${P}/test/model-provider.test.ts`],
@@ -20,8 +20,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an attempt is adopted once",
 		file: `${A}/credential-sign-ins.ts`,
-		find: "drop(id);\n\t\t\t\t\t\treturn { flow: found.flow, credential: found.credential };",
-		replace: "return { flow: found.flow, credential: found.credential };",
+		find: "drop(id);\n\t\t\t\t\t\tif (found.flow !== flow) {",
+		replace: "if (found.flow !== flow) {",
 		tests: [`${P}/test/model-provider.test.ts`],
 	},
 	{
@@ -234,6 +234,14 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "current.end();\n\t\t\t\t\t\t\tcurrent = undefined;",
 		replace: "current.end();\n\t\t\t\t\t\t\tawait current.done;",
 		tests: [`${P}/test/credential-sign-ins.test.ts`],
+	},
+	{
+		rule: "replacing a contributed flow ends its sign-in",
+		file: `${A}/credential-sign-ins.ts`,
+		find: "self.on(flows, discardChanged);",
+		replace: "",
+		tests: [`${P}/test/reload.test.ts`],
+		fails: "the replaced flow ends",
 	},
 	{
 		rule: "the page keeps only the current references' rows",

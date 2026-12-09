@@ -1442,12 +1442,13 @@ and its things are answered for nobody. A delete meanwhile waits for the kind's 
 **External sign-ins (`pi.auth`)** ([ERNDL-1613](https://linear.app/earendil/issue/ERNDL-1613)). Auth serves the generic flow registry and one in-memory sign-in object per person.
 A consumer contributes its flow and renders `SignInForm` with the flow, service name and completion callback. The
 page gets only questions, notices and an attempt id. The consumer's authorized make or reconnect takes the credential
-with `CredentialSignIns { person }.adopt({ attempt })`. Auth checks that the attempt belongs to that person,
-is finished and has not been consumed or expired. Consumers check the returned flow, the destination Thing's
-permissions and, where required, the external account identity. Credentials remain consumer-defined JSON;
+with `CredentialSignIns { person }.adopt({ attempt, flow })`. Auth checks that the attempt belongs to that person,
+is finished, has not been consumed or expired, and matches the expected flow. Consumers still check the destination
+Thing's permissions and, where required, the external account identity. Credentials remain consumer-defined JSON;
 persistence, refresh and account metadata stay with the consumer. Login Import uses `hold` to produce the same
 kind of finished attempt. Auth has no persisted records; its reload ends the attempts, not saved provider sign-ins.
-The `pi.sign-in` plugin remains responsible for access to Pi itself.
+Replacing or removing a contributed flow ends its interactive attempt and discards its unadopted credential; credentials
+held directly through `hold` remain independent of the contribution. The `pi.sign-in` plugin remains responsible for access to Pi itself.
 
 `VaultV1` identifies the built-in key-custodian role so Things can record `pi.secrets.file`; it is not
 an extension mechanism in the MVP. Vault kind and backend registration are not public APIs. A future custodian must

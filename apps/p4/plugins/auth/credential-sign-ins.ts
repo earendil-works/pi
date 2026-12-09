@@ -74,6 +74,7 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 				return run;
 			};
 			let current: Running | undefined;
+			let shownFlow: CredentialFlow | undefined;
 			/** Set as the object ends, before its flows abort: nothing is shown after its state ended. */
 			let closed = false;
 			const lifetime = new AbortController();
@@ -94,11 +95,35 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 			const drop = (id: AttemptId) => {
 				clearTimeout(held.get(id)?.timer);
 				held.delete(id);
-				if (attempt.value?.attempt === id) show(null);
+				if (attempt.value?.attempt === id) {
+					shownFlow = undefined;
+					show(null);
+				}
 			};
 			const keep = (id: AttemptId, flow: FlowName, credential: JsonValue) => {
 				held.set(id, { flow, credential, timer: setTimeout(() => drop(id), KEPT_MS) });
 			};
+			// A contribution may be replaced or removed independently of Auth. Its old code must not complete a sign-in.
+			const discardChanged = () => {
+				const shown = attempt.value;
+				if (shown === null || shownFlow === undefined || flows.value.get(shown.flow)?.value === shownFlow) return;
+				if (shown.status === "ended") {
+					shownFlow = undefined;
+					return;
+				}
+				current?.end();
+				current = undefined;
+				drop(shown.attempt);
+				show({
+					status: "ended",
+					attempt: shown.attempt,
+					flow: shown.flow,
+					method: shown.method,
+					notices: shown.notices,
+					message: messages.message("stopped"),
+				});
+			};
+			self.on(flows, discardChanged);
 			/** Ends the current flow, and drops the credential the person's last sign-in left waiting. */
 			const replace = async () => {
 				const previous = current;
@@ -116,6 +141,8 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 							throw invalid("args", `auth: ${name} offers no sign-in by ${method}`);
 						}
 						await replace();
+						if (flows.value.get(name)?.value !== flow) throw invalid("args", `auth: ${name}'s sign-in changed`);
+						shownFlow = flow;
 						// A new attempt's id, made here.
 						const running = new Running(crypto.randomUUID() as AttemptId, lifetime.signal);
 						current = running;
@@ -132,12 +159,16 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 						running.done = (async () => {
 							const ctx = await live.promise;
 							try {
+								discardChanged();
+								if (running.signal.aborted) return;
 								const credential = await signIn(flow, method, running, ctx, {
 									prompt: ask,
 									answered: () => ask(null),
 									notice: (notice) => update({ ...state, notices: [...state.notices, notice] }),
 								});
 								// A flow ended meanwhile keeps nothing: after the object's end nothing would ever drop it.
+								if (running.signal.aborted) return;
+								discardChanged();
 								if (running.signal.aborted) return;
 								keep(running.attempt, name, credential);
 								update({ status: "done", ...base, notices: state.notices });
@@ -156,6 +187,7 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 						return running.attempt;
 					}),
 				answer: async ({ prompt, value }) => {
+					discardChanged();
 					if (current === undefined) throw invalid("args", "auth: no sign-in is running");
 					current.answer(prompt, value);
 					return null;
@@ -171,8 +203,9 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 						drop(id);
 						return null;
 					}),
-				adopt: ({ attempt: id }) =>
+				adopt: ({ attempt: id, flow }) =>
 					move(async () => {
+						discardChanged();
 						const found = held.get(id);
 						if (found === undefined) {
 							throw invalid("args", "auth: no such sign-in of this person (used or expired)", {
@@ -180,7 +213,12 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 							});
 						}
 						drop(id);
-						return { flow: found.flow, credential: found.credential };
+						if (found.flow !== flow) {
+							throw invalid("args", `auth: a ${found.flow} sign-in can't sign in to ${flow}`, {
+								message: messages.message("otherFlow"),
+							});
+						}
+						return found.credential;
 					}),
 				hold: async ({ flow, credential }) => {
 					// A held credential's attempt id, made here.
