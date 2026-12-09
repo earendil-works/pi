@@ -6,13 +6,11 @@ import type { FetchFunction } from "../src/types.ts";
 import { isRetryableAssistantError } from "../src/utils/retry.ts";
 import { normalizeContext } from "../src/utils/transcript.ts";
 
-const DAILY_LIMIT_BODY = JSON.stringify({
-	error: {
-		code: "too_many_requests",
-		message:
-			"You've reached today's AI Ultra limit for gemini-4-hydrogen in third-party apps. Your daily limit refreshes in 5 hours, 18 minutes. Until then, you can switch to other models.",
-	},
-});
+const ALLOWANCE_MESSAGE =
+	"You've reached your monthly Google AI Ultra allowance in third-party apps. Switch to a Gemini API key (https://aistudio.google.com/apikey) or wait for it to reset.";
+const ALLOWANCE_BODY = JSON.stringify({ error: { code: "too_many_requests", message: ALLOWANCE_MESSAGE } });
+const LEARN_MORE = "Learn more: https://ai.dev/connect";
+const ALLOWANCE_HINT = `Use a Gemini API key until then. ${LEARN_MORE}`;
 
 function classify(status: number, body: string, headers: Record<string, string> = {}) {
 	return classifyGoogleInteractionsError({
@@ -23,16 +21,11 @@ function classify(status: number, body: string, headers: Record<string, string> 
 	});
 }
 
-const PER_DAY_QUOTA_BODY = (quotaValue: string) =>
+const QUOTA_BODY = (quotaId: string, quotaValue: string) =>
 	JSON.stringify({
 		error: {
 			message: "Resource exhausted.",
-			details: [
-				{
-					"@type": "type.googleapis.com/google.rpc.QuotaFailure",
-					violations: [{ quotaId: "GenerateRequestsPerDayPerUserPerModel", quotaValue }],
-				},
-			],
+			details: [{ "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaId, quotaValue }] }],
 		},
 	});
 
@@ -41,28 +34,35 @@ const ZERO_LIMIT_BODY = JSON.stringify({
 });
 
 describe("classifyGoogleInteractionsError", () => {
-	it("does not retry a daily-limit 429 and keeps Google's text, which already says when it resets", () => {
-		expect(classify(429, DAILY_LIMIT_BODY, { "retry-after": "19104" })).toEqual({
-			message:
-				"429 You've reached today's AI Ultra limit for gemini-4-hydrogen in third-party apps. Your daily limit refreshes in 5 hours, 18 minutes. Until then, you can switch to other models. Daily limit reached for gemini-4-hydrogen: switch to another model, or use a Gemini API key.",
+	it("keeps Google's allowance text, adding only the reset (for a Retry-After of 5 minutes or more) and the guide", () => {
+		expect(classify(429, ALLOWANCE_BODY, { "retry-after": "1050000" })).toEqual({
+			message: `429 ${ALLOWANCE_MESSAGE} Resets in 12d 3h. ${LEARN_MORE}`,
+			final: true,
+		});
+		// Google sends a short default Retry-After when it has no reset time.
+		expect(classify(429, ALLOWANCE_BODY, { "retry-after": "30" })).toEqual({
+			message: `429 ${ALLOWANCE_MESSAGE} ${LEARN_MORE}`,
 			final: true,
 		});
 	});
 
-	it("adds the reset time from Retry-After to a per-day quota violation", () => {
-		expect(classify(429, PER_DAY_QUOTA_BODY("1000000"), { "retry-after": "19104" })).toEqual({
-			message:
-				"429 Resource exhausted. Daily limit reached for gemini-4-hydrogen (resets in 5h 19m): switch to another model, or use a Gemini API key.",
-			final: true,
-		});
-		expect(classify(429, PER_DAY_QUOTA_BODY("1000000"), { "retry-after": "7199" }).message).toContain(
-			"(resets in 2h 0m)",
+	it("explains the allowance itself when Google's text does not: a quota violation, a sanitized text or a long Retry-After", () => {
+		const reached = "Monthly Google AI Ultra allowance reached";
+		expect(classify(429, QUOTA_BODY("GenerateTokensPer30DaysPerUser", "1000000")).message).toBe(
+			`429 Resource exhausted. ${reached}. ${ALLOWANCE_HINT}`,
 		);
+		const sanitized = JSON.stringify({ error: { message: "Rate limit exceeded (usage per month)" } });
+		expect(classify(429, sanitized).message).toContain(reached);
+		const plain = JSON.stringify({ error: { message: "Too many requests." } });
+		expect(classify(429, plain, { "retry-after": "19104" })).toEqual({
+			message: `429 Too many requests. ${reached} (resets in 5h 19m). ${ALLOWANCE_HINT}`,
+			final: true,
+		});
 	});
 
-	it("reports a daily limit of zero as a model the plan does not include", () => {
+	it("reports a limit of zero as a model the plan does not include", () => {
 		const hint = "gemini-4-hydrogen is not available on the Google AI Ultra plan. Choose another model.";
-		expect(classify(429, PER_DAY_QUOTA_BODY("0"))).toEqual({
+		expect(classify(429, QUOTA_BODY("GenerateRequestsPerMinutePerUserPerModel", "0"))).toEqual({
 			message: `429 Resource exhausted. ${hint}`,
 			final: true,
 		});
@@ -70,28 +70,33 @@ describe("classifyGoogleInteractionsError", () => {
 			message: `429 Rate limit exceeded for model gemini-4-argon (limit: 0 tokens per day) ${hint}`,
 			final: true,
 		});
+		const upgrade = JSON.stringify({ error: { message: "Quota exceeded. Please upgrade your tier." } });
+		expect(classify(429, upgrade)).toEqual({
+			message: `429 Quota exceeded. Please upgrade your tier. ${hint}`,
+			final: true,
+		});
 	});
 
 	it("leaves a per-minute 429 to the shared retry rules", () => {
-		const error = classify(429, JSON.stringify({ error: { message: "Too many requests." } }));
-		expect(error).toEqual({ message: "429 Too many requests.", final: false });
+		const body = JSON.stringify({ error: { message: "Too many requests." } });
+		expect(classify(429, body)).toEqual({ message: "429 Too many requests.", final: false });
+		expect(classify(429, body, { "retry-after": "30" }).final).toBe(false);
 	});
 
 	it("reports models outside the plan", () => {
-		const body = JSON.stringify({
-			error: {
-				message: "Model gemini-4-argon is not supported for per-user quota requests.",
-				code: "invalid_request",
-			},
-		});
-		const error = classifyGoogleInteractionsError({
-			status: 400,
-			headers: new Headers(),
-			body,
-			modelId: "gemini-4-argon",
-		});
-		expect(error.message).toBe(
-			"400 Model gemini-4-argon is not supported for per-user quota requests. gemini-4-argon is not available on the Google AI Ultra plan. Choose another model.",
+		const classify400 = (message: string) =>
+			classifyGoogleInteractionsError({
+				status: 400,
+				headers: new Headers(),
+				body: JSON.stringify({ error: { message, code: "invalid_request" } }),
+				modelId: "gemini-4-argon",
+			}).message;
+		const hint = "gemini-4-argon is not available on the Google AI Ultra plan. Choose another model.";
+		expect(classify400("Model gemini-4-argon is not supported for per-user quota requests.")).toBe(
+			`400 Model gemini-4-argon is not supported for per-user quota requests. ${hint}`,
+		);
+		expect(classify400("Model gemini-4-argon isn't supported for this request.")).toBe(
+			`400 Model gemini-4-argon isn't supported for this request. ${hint}`,
 		);
 	});
 
@@ -128,7 +133,7 @@ describe("classifyGoogleInteractionsError", () => {
 			"403 Permission denied. The Google AI Ultra plan is currently unavailable in pi.",
 		);
 		expect(classify(403, JSON.stringify({ error: { message: "Permission denied." } })).message).toBe(
-			"403 Permission denied. Your Google account does not have an eligible Google AI Ultra plan. Upgrade at https://one.google.com/ai, or use a Gemini API key.",
+			"403 Permission denied. Your Google account does not have an eligible Google AI Ultra plan. Upgrade at https://ai.dev/ultra, or use a Gemini API key.",
 		);
 	});
 
@@ -157,14 +162,14 @@ describe("google-interactions stream errors", () => {
 		return { result, calls };
 	}
 
-	it("does not retry a daily limit, at request or agent level", async () => {
+	it("does not retry the monthly allowance, at request or agent level", async () => {
 		const { result, calls } = await run([
-			new Response(DAILY_LIMIT_BODY, { status: 429 }),
-			new Response(DAILY_LIMIT_BODY, { status: 429 }),
+			new Response(ALLOWANCE_BODY, { status: 429 }),
+			new Response(ALLOWANCE_BODY, { status: 429 }),
 		]);
 		expect(calls).toBe(1);
 		expect(result.stopReason).toBe("error");
-		expect(result.errorMessage).toContain("Daily limit reached for gemini-4-hydrogen");
+		expect(result.errorMessage).toContain(ALLOWANCE_MESSAGE);
 		expect(isRetryableAssistantError(result)).toBe(false);
 	});
 
