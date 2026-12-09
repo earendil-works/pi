@@ -1878,7 +1878,8 @@ its `made` yet ("still being set up"), since its hook would make things in a wor
 - **Removal:** a workspace's removal clears its archived descendants as the live ones; `removeWorkspace` removes an
   archived workspace right below as a live one (Delete on its row in an archive list: the coding rail's Archive).
 - **Only archive, restore and removal write archived rows** of the calls a person or agent makes (renaming or opening
-  an archived workspace is refused as for none): they ask the archive lists they change after their commit.
+  an archived workspace is refused as for none; an unset of a role row an archive holds out, one naming an archived
+  session's agents, leaves it as for none): they ask the archive lists they change after their commit.
 - **Server code** reads it for many workspaces at once with `Things.archivedOf({ workspaces })` (`[{ workspace,
   archived: boolean }]`): two keyed reads (the lines, then their ancestors), never the World; ids of no workspace, and
   workspaces below a removed one, are left out. A session's archived is its workspace's (section 9).
@@ -3291,17 +3292,18 @@ code asks only the few questions it has (a caller's things of a kind or interfac
   no rows of the World's: the list's source holds the visible rows, read from the store at the store's turn and judged
   by the same access rules over the live access, the row's Private flag as its restore would leave it (a row naming
   its agents that comes back live outside it makes a session Private, section 11: the rows naming the rows' agents are
-  read too, and an archive, a restore or a removal where one sits asks the list again). The archived lines are read in
-  path order from the index of archived lines by path, a few dozen a seek; in path order a line's subtree is one range
-  right after it, so once a row (or a removed line, its subtree still being cleared) is met, the next seek starts past
-  its subtree: the lines read are the rows and at most one seek's worth per archived or removed subtree, however much
-  each holds; then one statement for the caller's parties' role rows at the rows, and one for the rows naming their
-  agents. It is read when the list opens, after each archive, restore or removal of an archived workspace at or below
-  `workspace` (an archive's lines leave the World; a restore and such a removal ask the lists at and above the parent
-  they changed), for a role row of the caller's parties at, above or below `workspace` (one whose place went in the
-  commit: always), for a line moved, gone or made Private at, above or below it, and when the caller's groups change;
-  a closed list reads nothing, and an open one reads once per write that changes it. A row's facts, a rename, a
-  thing's switch, another party's role never read it again. It is paged with its own `more` and has **no count** (a
+  read too, and a workspace or a thing's place where one sits made, archived, restored, removed or moved asks the list
+  again, never its rename or facts). The archived lines are read in path order from the index of archived lines by
+  path, a few dozen a seek; in path order a line's subtree is one range right after it, so once a row (or a removed
+  line, its subtree still being cleared) is met, the next seek starts past its subtree: the lines read are the rows
+  and at most one seek's worth per archived or removed subtree, however much each holds; then one statement for the
+  caller's parties' role rows at the rows, and the rows naming their agents a page at a time (pages of at least a
+  hundred). It is read when the list opens, after each archive, restore or removal of an archived workspace at or
+  below `workspace` (an archive's lines leave the World; a restore and such a removal ask the lists at and above the
+  parent they changed), for a role row of the caller's parties at, above or below `workspace` (one whose place went in
+  the commit: always), for a line moved, gone or made Private at, above or below it, and when the caller's groups
+  change; a closed list reads nothing, and an open one reads once per write that changes it. A row's facts, a rename,
+  a thing's switch, another party's role never read it again. It is paged with its own `more` and has **no count** (a
   count would read every row, and count what the caller may not open). One inside an archived workspace is reached by
   restoring that one, or by id through the nearest live workspace above. A page showing a workspace that gets archived
   meanwhile shows it not available (section 21); nothing navigates away.

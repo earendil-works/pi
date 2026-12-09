@@ -897,7 +897,7 @@ export class World {
 		const things = new Set<ThingId>();
 		// A thing moved: the paths of the parties with a row on it lead to its new place.
 		for (const { before, after } of places) {
-			things.add((after ?? before)!.thing);
+			if (before?.workspace !== after?.workspace) things.add((after ?? before)!.thing);
 			if (before === undefined || after === undefined || before.workspace === after.workspace) continue;
 			for (const { partyKey: party } of this.c.roles.index("here").get(after.thing).values()) {
 				parties.add(party);

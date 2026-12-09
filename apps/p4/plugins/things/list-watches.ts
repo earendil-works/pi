@@ -13,7 +13,7 @@
 // tell: a restore or the removal of an archived workspace asks the archive lists at and above the workspace whose
 // archived children it changed after its commit (`archived`); and by what its last read depended on beyond that (the
 // workspaces and things where rows naming its rows' agents sit, `archived-lists.ts`): a line or a thing's place there
-// changed (archived, restored, removed, moved) asks it. An archive list asked by both reads
+// made, archived, restored, removed or moved asks it (a rename or facts don't: a restore's decision doesn't read them). An archive list asked by both reads
 // once (`World`). Each watch asked once per commit. A commit's lines are matched against the open archive lists by the
 // topmost of them only (a line whose parent the commit moved or took too is in that one's subtree, so it reaches no
 // list the topmost doesn't): O(topmost changed lines × open lists × depth), and its other changes by key.
@@ -35,7 +35,7 @@ export type PathsWatch = {
 
 /**
  * An archive list's filing: its workspace, its reader's person (as a paths watch's) and party keys, what its last read
- * depended on besides (`dependsOn`), how to ask it.
+ * depended on besides (`depends`, filed by `dependsOn`), how to ask it.
  */
 export type ArchivedWatch = PathsWatch & {
 	readonly workspace: WorkspaceId;
@@ -52,7 +52,7 @@ export type WatchedChanges = {
 	readonly persons: ReadonlySet<PersonId>;
 	/** Its changed lines. */
 	readonly lines: readonly { readonly before: WorkspaceLine | undefined; readonly after: WorkspaceLine | undefined }[];
-	/** The things whose place row it changed (moved, made, archived, restored or gone). */
+	/** The things whose place it changed: made, moved, archived, restored or gone. */
 	readonly things: ReadonlySet<ThingId>;
 };
 
@@ -192,8 +192,11 @@ export class ListWatches {
 			for (const watch of filed) if (path === undefined || related(watch.workspace, path)) asked.add(watch);
 		}
 		if (this.#archivedByDepend.size === 0) return;
-		for (const { before, after } of changes.lines)
+		// What a restore's decision reads of a line: that it is live, and where (not its name or facts).
+		for (const { before, after } of changes.lines) {
+			if (before !== undefined && after !== undefined && !moved(before, after)) continue;
 			for (const watch of this.#archivedByDepend.get((after ?? before)!.workspace) ?? []) asked.add(watch);
+		}
 		for (const thing of changes.things) for (const watch of this.#archivedByDepend.get(thing) ?? []) asked.add(watch);
 	}
 }
@@ -207,5 +210,10 @@ function refile<W extends PathsWatch>(byParty: Map<PartyKey, Set<W>>, watch: W, 
 
 /** Whether a line's place or what decides presence there changed (its parent, path, or the people from above). */
 function placed(before: WorkspaceLine, after: WorkspaceLine): boolean {
-	return before.parent !== after.parent || before.pathText !== after.pathText || before.private !== after.private;
+	return moved(before, after) || before.private !== after.private;
+}
+
+/** Whether a line moved: its parent or its path changed. */
+function moved(before: WorkspaceLine, after: WorkspaceLine): boolean {
+	return before.parent !== after.parent || before.pathText !== after.pathText;
 }

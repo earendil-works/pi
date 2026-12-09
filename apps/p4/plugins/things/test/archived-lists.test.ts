@@ -587,4 +587,101 @@ describe("the archive list, across the subtree", () => {
 		}
 		assert.equal(calls, 1, "one statement, not one per page of matching role rows");
 	});
+
+	/**
+	 * A session archived in Project, its agents given a role at Elsewhere, outside it, held out by Elsewhere's archive
+	 * and taking the session's once Elsewhere is restored: a restore of the session would make it Private.
+	 */
+	async function openOutside() {
+		const project = await workspace(pi, "Project");
+		const reader = await person("Reader", project);
+		const session = await workspace(project, "Sensitive session", "test.session");
+		const elsewhere = await workspace(pi, "Elsewhere");
+		const agents = { kind: "agent", session: ids.session(session) } as const;
+		await store.setRole({ workspace: elsewhere, party: agents, role: "editor", source: BY, by: BY }, context);
+		await store.setArchived({ parent: pi, workspace: elsewhere, archived: true }, context);
+		await store.setPrivate({ workspace: session, private: false }, context);
+		await store.setArchived({ parent: project, workspace: session, archived: true }, context);
+		await store.setArchived({ parent: pi, workspace: elsewhere, archived: false }, context);
+		return { project, reader, session, elsewhere, agents };
+	}
+
+	it("is not read again for a rename or the facts of a place its agents' row sits at", async () => {
+		const { project, reader, elsewhere } = await openOutside();
+		await holding(reader.principal, project, async (held) => {
+			assert.deepEqual(names(held.rows()), []);
+			const count = () => w.count(thingsPlugin.id("world-archived"));
+			const start = count();
+			await store.renameWorkspace({ workspace: elsewhere, name: "Renamed" }, context);
+			await store.setFacts(
+				{ row: elsewhere, kind: ids.kind("pi.things.plain"), touchedAt: ids.epochMs(100) },
+				context,
+			);
+			assert.equal(count() - start, 0);
+		});
+	});
+
+	it("leaves a row an archive holds out as it is when it is unset (only archive, restore and removal write one): open and fresh lists agree", async () => {
+		const { project, reader, session, elsewhere, agents } = await openOutside();
+		const principal: P4Principal = {
+			kind: "person",
+			person: (await store.machineOwner({}, context)).person,
+			name: "Owner",
+		};
+		await holding(reader.principal, project, async (held) => {
+			assert.deepEqual(names(held.rows()), []);
+			await w.host.root(
+				async (ctx) => {
+					const place = await ctx.get(Workspace, { workspace: elsewhere });
+					await place.unsetRole!({ party: agents }, ctx);
+				},
+				context,
+				{ principal },
+			);
+			await holding(reader.principal, pi, async (fresh) => assert.deepEqual(names(fresh.rows()), []));
+			assert.deepEqual(names(held.rows()), [], "the project's open list agrees with a new read");
+		});
+		// The row is still there: the session's restore brings it back, live outside, and makes the session Private.
+		await store.setArchived({ parent: project, workspace: session, archived: false }, context);
+		assert.equal((await store.workspaces.one.page({ workspace: session }, 1, context)).items[0]?.private, true);
+	});
+
+	it("reads the rows naming its rows' agents a page at a time: one statement per hundred rows", async () => {
+		const project = await workspace(pi, "Project");
+		const reader = await person("Reader", project);
+		const session = await workspace(project, "Session", "test.session");
+		const elsewhere = await workspace(pi, "Elsewhere");
+		const agents = { kind: "agent", session: ids.session(session) } as const;
+		for (let i = 0; i < 101; i++) {
+			const thing = await store.make(
+				{ kind: Board.name, workspace: elsewhere, name: `Plan${i}`, input: {}, by: BY },
+				context,
+			);
+			await store.setRole(
+				{ workspace: elsewhere, thing, party: agents, role: "viewer", source: BY, by: BY },
+				context,
+			);
+		}
+		await store.setArchived({ parent: pi, workspace: elsewhere, archived: true }, context);
+		await store.setPrivate({ workspace: session, private: false }, context);
+		await store.setArchived({ parent: project, workspace: session, archived: true }, context);
+		const all = StatementSync.prototype.all;
+		const sql: string[] = [];
+		const spy = mock.method(
+			StatementSync.prototype,
+			"all",
+			function (this: StatementSync, ...args: Parameters<typeof all>) {
+				if (this.sourceSQL.includes("pi.things.roles") && !this.sourceSQL.includes('t."at" IN'))
+					sql.push(this.sourceSQL);
+				return all.call(this, ...args);
+			},
+		);
+		try {
+			await holding(reader.principal, project, async (held) => assert.deepEqual(names(held.rows()), ["Session"]));
+		} finally {
+			spy.mock.restore();
+		}
+		// 101 rows, a page binding one agent's key: pages of a hundred rows (Chord's `rows`), two statements.
+		assert.equal(sql.length, 2, sql.join("\n"));
+	});
 });

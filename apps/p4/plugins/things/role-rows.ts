@@ -35,7 +35,7 @@ import {
 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { admin, editor, type Role } from "./rungs.ts";
-import { NO_PARENT, Roles, type Tables } from "./tables.ts";
+import { NO_PARENT, NOT_ARCHIVED, Roles, type Tables } from "./tables.ts";
 
 /** A role row as a write puts it: where, for whom, which role and plugin roles, what wrote it and who set it. */
 export type RoleRowArgs = {
@@ -97,9 +97,13 @@ export class RoleWrites {
 		}
 	}
 
-	/** Removes `party`'s row at `at`, if any. */
-	remove(tx: Tx, at: ThingOrWorkspaceId, party: Party): null {
-		tx.delete(this.#t.roles, { at, partyKey: partyKey(party) });
+	/**
+	 * Removes `party`'s live row at `at`, if any. One an archive holds out (naming an archived session's agents) is left
+	 * as for none: only an archive, a restore and a removal write archived rows (target §8).
+	 */
+	async remove(tx: Tx, at: ThingOrWorkspaceId, party: Party): Promise<null> {
+		const key = { at, partyKey: partyKey(party) };
+		if ((await tx.get(this.#t.roles, key))?.archivedAt === NOT_ARCHIVED) tx.delete(this.#t.roles, key);
 		return null;
 	}
 
