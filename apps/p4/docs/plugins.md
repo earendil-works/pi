@@ -264,8 +264,7 @@ a make is out, the thing it overrides for Override here) and draws only its rows
 sheet draws the name (the title, renamed in place) and the one Make. At each change the form tells the sheet how it
 stands through `onState`: ready with its input, missing something (the line shown over Make), or waiting on what it
 reads. A workspace kind whose make names it later says `namedLater` on `workspacePage`: the sheet
-asks no name and makes with the kind's title, a stand-in (the session's first message names it, target §9 "A session's
-name"). A kind without a form is made at once, named by its kind's title:
+asks no name and makes with the kind's title, a stand-in its make replaces. A kind without a form is made at once, named by its kind's title:
 
 ```tsx
 function PosterMake({ onState }: MakeProps<{ title: string }>) {

@@ -28,7 +28,7 @@ export const SessionMark = sessionsWeb.component<SessionMarkProps>("session-mark
 /**
  * The first-login ask at `workspace`: while no model provider reaches a new session's agents there, a notice with
  * Sign in (the add sheet over the kinds implementing `ModelProviderV1`); nothing otherwise. Wherever a session is
- * about to be made (the session's make form, the coding app's start, a project's view).
+ * about to be made (the coding app's start, a project's view).
  */
 export const FirstLogin = sessionsWeb.component<{ readonly workspace: WorkspaceId }>("first-login");
 

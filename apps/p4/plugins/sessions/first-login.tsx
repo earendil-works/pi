@@ -3,8 +3,8 @@
 // provider's models, which a picker's hooks follow), for one who may make a model provider there (`makes` offers a kind
 // implementing `ModelProviderV1`) a notice with Sign in, which opens the add sheet over the kinds implementing
 // `ModelProviderV1` (the sign-in is the kind's own make form); for anyone else a line that the owner signs in. It goes
-// once a provider reaches them. The one ask for every built-in drawing it (the session's make form, the coding app's
-// start, a project's view, Home).
+// once a provider reaches them. The one ask for every built-in drawing it (the coding app's start, a project's view,
+// Home).
 
 import { Button, EmptyState } from "@earendil-works/elanor-react";
 import { ModelProviderV1, NewSessionModels, ThingKindsView, type WorkspaceId } from "@earendil-works/p4/v1";

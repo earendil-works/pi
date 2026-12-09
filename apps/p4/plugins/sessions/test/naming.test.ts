@@ -5,7 +5,7 @@
 // many entries, oldest first, also when it was committed before the worker started (a crash before the naming); a
 // reload of the harness while it waits fails nothing; a session named at its make is never renamed. In a browser
 // (skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`): the coding start screen's first message names the session
-// it makes (the add sheet's session form: `session-make.test.ts`).
+// it makes.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";

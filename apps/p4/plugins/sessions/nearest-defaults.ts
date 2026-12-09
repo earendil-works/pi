@@ -1,7 +1,7 @@
 // The nearest session defaults at or above a workspace, on the page (target §14: `useThings`' rows come nearest last;
 // the nearest is the last row not hidden there, as the server's `nearestDefaults` reads it): its row and its values
-// while the reader may read them. What a make form prefills from (the defaults' own make step, the coding app's
-// new-session sheet and `ProjectMake`), and where the coding app's project screen finds its folder.
+// while the reader may read them. What a make form prefills from (the defaults' own make step, the coding app's start
+// screen and `ProjectMake`), and where the coding app's project screen finds its folder.
 
 import { SessionDefaultsKind, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import { useHeld, useLive, useThings, useWatch } from "@earendil-works/p4/v1/web";

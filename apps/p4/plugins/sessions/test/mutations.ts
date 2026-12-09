@@ -20,7 +20,6 @@ const PASS = [`${S}/test/start-pass.test.ts`];
 const SESSION = [`${S}/test/session.test.ts`];
 const THING = [`${S}/test/agent-thing.test.ts`];
 const HOLDING = [`${S}/test/holding.test.ts`];
-const MAKE_FORMS = [`${S}/test/session-make.test.ts`];
 const ACCESS = [`${S}/test/session-access.test.ts`];
 const RECENT = [`${S}/test/recent.test.ts`];
 const NAMING = [`${S}/test/naming.test.ts`];
@@ -556,29 +555,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/coding/test/coding-app.test.ts"],
 	},
 	{
-		rule: "the session's make form sends the privacy it shows, never leaves it to the server's nearest defaults",
-		file: `${S}/session-make.tsx`,
-		find: "input: { model: shownModel, shared: !shownPrivate, nameFromFirstMessage: true }",
-		replace:
-			"input: { model: shownModel, ...(priv === undefined ? {} : { shared: !priv }), nameFromFirstMessage: true }",
-		tests: MAKE_FORMS,
-	},
-	{
-		rule: "the session's make form sends the model it shows, never leaves it to the server's nearest defaults",
-		file: `${S}/session-make.tsx`,
-		find: "input: { model: shownModel, shared: !shownPrivate, nameFromFirstMessage: true }",
-		replace:
-			"input: { ...(model === undefined ? {} : { model }), shared: !shownPrivate, nameFromFirstMessage: true }",
-		tests: MAKE_FORMS,
-	},
-	{
-		rule: "the session's make form holds Make until the nearest readable defaults are known",
-		file: `${S}/session-make.tsx`,
-		find: "(): MakeState<SessionInput> =>\n\t\t\tknown\n",
-		replace: "(): MakeState<SessionInput> =>\n\t\t\ttrue\n",
-		tests: MAKE_FORMS,
-	},
-	{
 		rule: "DefaultsMake starts from the thing it overrides",
 		file: `${S}/defaults-form.tsx`,
 		find: "return overrides === undefined ? <FromNearest {...props} /> : <FromThing {...props} thing={overrides} />;",
@@ -780,22 +756,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "? NAME_MAX : NAME_MAX;",
 		tests: NAMING,
 		fails: "no half a pair left at the cut",
-	},
-	{
-		rule: "ERNDL-1593: the session's make form asks its first message to name the session",
-		file: `${S}/session-make.tsx`,
-		find: "input: { model: shownModel, shared: !shownPrivate, nameFromFirstMessage: true }",
-		replace: "input: { model: shownModel, shared: !shownPrivate, nameFromFirstMessage: false as true }",
-		tests: MAKE_FORMS,
-		fails: "the add sheet's session keeps the kind's title as its stand-in",
-	},
-	{
-		rule: "ERNDL-1593: the make step asks no name for a kind whose make names it later",
-		file: `${S}/web.tsx`,
-		find: "namedLater: true,",
-		replace: "",
-		tests: MAKE_FORMS,
-		fails: "no name asked: the first message names the session",
 	},
 	{
 		rule: "ERNDL-1593: the start screen's make names the session from its first message",
