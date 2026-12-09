@@ -62,8 +62,9 @@ Where it matters, not per change (to confirm):
   area's guide before the push. **Opus**: fit with the design, clean and simple code (the code rules, no needless
   parts). **Astra**: correctness and robustness (concurrency, failures, cost). Bugs and design misfits are fixed
   before the push; the rest in the next commits. A reviewer's reproduction becomes a test named after its rule.
-- **Plugins and UI:** no review step; the person who asked looks at it running and asks for changes. Mario's and
-  Armin's code review on main catches the rest; what they find is fixed in follow-up commits.
+- **Plugins and UI:** no review step; the person who asked looks at it running (a page change also on a phone:
+  Safari on iOS, Chrome or Firefox on Android) and asks for changes. Mario's and Armin's code review on main catches
+  the rest; what they find is fixed in follow-up commits.
 
 ## Land
 

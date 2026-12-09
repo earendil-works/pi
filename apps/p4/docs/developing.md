@@ -49,8 +49,8 @@ Commit small, by explicit paths (docs/process.md).
 
 ## The loop
 
-1. **Ask for a change.** The agent edits files in the checkout. The Plugins chip in the bar shows the plugins changed
-   since the last apply.
+1. **Ask for a change.** The agent edits files in the checkout. The owner's Plugins chip in the bar says what changed
+   since the last apply ("1 plugin changed", "Restart needed").
 2. **Apply a plugin change.** One of:
    - the agent runs `p4 apply` in its shell (the command above): it prints a line per step and host, each ending
      `reloaded`, `stopped` or `failed: <plugins>` with the failure's `file:line:column: text` under it, and
@@ -72,9 +72,9 @@ Commit small, by explicit paths (docs/process.md).
    - the owner's **Restart** on the Plugins page (shown only on a supervised server), or
    - (arriving) the agent's tool `pi__control__plugins__restart({})`, refused on a server no supervisor runs.
 
-   The server closes and its supervisor starts it again at once on the new base; pages reload; the session's worker
-   comes back and the agent's run goes on through Durable (a read cut off runs again, a write cut off answers
-   `interrupted`).
+   The server closes and its supervisor starts it again at once on the new base; open pages come back on it (a page
+   whose base changed reloads); the session's worker comes back and the agent's run goes on through Durable (a read
+   cut off runs again, a write cut off answers `interrupted`).
    Not `p4 restart` from the agent's own shell: it stops the server, and with it the worker running the command, so
    nothing may be left to start the server again. `p4 restart` is for a terminal outside the Pi.
 4. **Check and commit.** `npm run check` in `apps/p4`, the tests of what changed ([testing.md](testing.md)); then a
@@ -89,7 +89,7 @@ apply or restart opens, so it tries the migration on real rows. To start over wi
 | | The session lives in | A broken base |
 | --- | --- | --- |
 | **Inside** (above) | the dev Pi it changes | takes down the session that would fix it: the way out below |
-| **Beside** | a stable Pi, its session working in `~/pi` and driving the dev Pi with `p4dev apply --pi dev` and `p4dev restart --pi dev` | leaves the session running: it reads the log and fixes the base |
+| **Beside** | a stable Pi, its session working in `~/pi` and driving the dev Pi with the checkout's command (`apply --pi dev`, `restart --pi dev`) | leaves the session running: it reads the log and fixes the base |
 
 Inside is the quickest loop for plugin and page work. For work on the base, sit beside: a stable Pi runs from code the
 edits don't touch, a release (`npm run release:p4:local -- --out ~/p4-stable --force` at the repository root, then
@@ -109,19 +109,22 @@ The way out, from a terminal on the machine, or from a session in a stable Pi wo
 
 ```sh
 cd ~/pi
-p4dev status --pi dev
 tail -n 50 ~/.pi/p4/dev/logs/server.log      # the error, the supervisor's lines
-git status --short && git diff --stat
-git diff -- apps/p4/src > /tmp/base-edit.patch && git restore -- apps/p4/src   # set the edit aside, kept
-git revert --no-edit <commit>                # or undo a commit that broke it
+git status --short && git diff --stat        # which edit broke it
+# set the broken edit aside, kept (its files only), or undo the commit that broke it:
+git diff -- apps/p4/src/server.ts > /tmp/base-edit.patch && git restore -- apps/p4/src/server.ts
+git revert --no-edit <commit>
+p4dev status --pi dev
 p4dev stop --pi dev                          # ends a crash loop, the supervisor with it
 p4dev start --pi dev
 ```
 
-`git restore` takes back every edit of those files, also another session's: look at the diff first, and name only
-the files of the broken edit (a person alone in the checkout may `git stash` instead; agents never do, root
-`AGENTS.md` "Git"). Once the server runs, the session resumes where it was; give its agent the patch back
-(`git apply /tmp/base-edit.patch`) with the log's error, and restart again once its check and tests pass.
+`git restore` takes back every edit of the files it names, also another session's: look at the diff first, and name
+only the files of the broken edit (a person alone in the checkout may `git stash` instead; agents never do, root
+`AGENTS.md` "Git"). The command loads the base too, so a base broken at import breaks `p4dev` itself until the edit is
+set aside; another install's command reaches the same Pi meanwhile, over its sockets (`~/p4-stable/p4 status --pi
+dev`). Once the server runs, the session resumes where it was; give its agent the patch back (`git apply
+/tmp/base-edit.patch`) with the log's error, and restart again once its check and tests pass.
 
 ## What to commit when
 
