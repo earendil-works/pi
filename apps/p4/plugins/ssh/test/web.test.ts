@@ -73,6 +73,7 @@ describe("making an SSH host", { skip: BROWSER_SKIP === false ? SSHD_SKIP : BROW
 				const user = userInfo().username;
 				await w.probe("add");
 				// Under Machines with the other machine kinds: found by its name, once the sheet is still.
+				await w.shows("[data-things-make-choices]");
 				await w.page.browser.settled("[data-things-add-query]");
 				await w.page.browser.type("[data-things-add-query]", "SSH");
 				await w.page.browser.click(`[data-things-make="${SshHost.name}"]`);

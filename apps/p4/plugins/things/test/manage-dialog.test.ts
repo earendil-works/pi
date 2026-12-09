@@ -16,6 +16,8 @@ describe("ManageDialog", { skip: BROWSER_SKIP }, () => {
 			try {
 				await w.probe("manage-share");
 				await w.shows(`[data-sheet-frame="${viewport.phone ? "drawer" : "modal"}"] [data-things-manage="share"]`);
+				// Its people shown first: a centred modal grows as they come, moving its close button.
+				await w.shows("[data-sheet-frame] [data-things-share-row]");
 				await w.page.browser.settled("[data-sheet-frame]");
 				await w.page.browser.click("[data-sheet-close]");
 				await w.shows("[data-closed]");

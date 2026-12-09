@@ -19,7 +19,8 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 			const w = await pageWorld({ ...look });
 			try {
 				await w.probe("add");
-				await w.shows("[data-things-add-thing]");
+				// Its list shown first: the centred dialog grows as it comes, moving the field.
+				await w.shows("[data-things-make-choices]");
 				await w.page.browser.type("[data-things-add-query]", "anthropic");
 				await w.shows(`[data-things-make="${KIND}"]`);
 				await w.page.browser.click(`[data-things-make="${KIND}"]`);
@@ -72,7 +73,7 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 		const w = await pageWorld({ ...LOOKS[0]! });
 		try {
 			await w.probe("add");
-			await w.shows("[data-things-add-thing]");
+			await w.shows("[data-things-make-choices]");
 			await w.page.browser.type("[data-things-add-query]", "copilot");
 			await w.shows(`[data-things-make="pi.providers.github-copilot"]`);
 			await w.page.browser.click(`[data-things-make="pi.providers.github-copilot"]`);
