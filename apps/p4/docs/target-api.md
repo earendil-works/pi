@@ -1092,7 +1092,7 @@ places the expansions after the said text; pages draw chips from the data, never
   type="pi.providers.model" provider model name providerName label/>`, each name cut to 200 characters, no content; else
   unavailable. A level is always readable (the harness clamps it to the model):
   `<mention n type="pi.providers.thinking" level label/>`. A mention switches nothing: the agent's own
-  `pi__sessions__agent__set_model` does, when asked (section 9, "Models and locations: one writer").
+  `pi__sessions__session__edit` does, when asked (section 9, "Models and locations: one writer").
 - **What a send carries:** `Send.parts`, words and `MentionPart`s (`{ kind: "mention", type, subject, label }`); the
   said text is the words with each mention as `@<label>` (what Copy gives and a page without the type shows).
   `AgentConversation.submit` builds it, asks `Expansion` (only when there are mentions), then `SessionHarness.submit`.
@@ -2200,15 +2200,23 @@ What the session does with it:
   follows its owner again); without, the session's default for new top-level conversations. A new top-level
   conversation is made with the default as it is then, so a changed default reaches the conversations made after it
   (and a main conversation that has no model yet), never one that has a model; nothing is resolved at a submit.
-- **The agents switch their own model** with `pi__sessions__agent__set_model({ model?, thinking? })` (the sessions
-  plugin's tool on A, behind code mode): it writes the calling conversation's whole choice through `setModel`, the part
-  left out taken from the conversation's agent as it runs now (Durable's `agent()`, which follows A's row once the
-  worker applied it). A model choice is one value (plugins.md §2's exception): the composer's picker writes it whole
-  too, from A's row and its pick in flight; of two changes at once the last commit wins, so the tool asks for both parts
-  in one call. `model` takes a model mention's `provider` and `model`, `thinking` a level. It answers the choice as
-  written, which applies once the worker takes it, usually from the next request. A call naming neither is refused; a
-  model the providers don't offer is refused by `setModel`'s check; Configure is checked at the call. No transcript
-  entry is written: each answer records the model that gave it.
+- **The agents read and edit their own session** with `pi__sessions__session__read({})` and
+  `pi__sessions__session__edit({ name?, model?, thinking?, location?, shared?, opensWith? })` (the sessions plugin's
+  tools on the session kind, behind code mode; `edit` for the main and other top-level conversations, never a
+  subagent): the fields Session defaults have (what a session starts with is what it then has), plus its `name` and a
+  `thinking` level alone. `edit` changes only the fields given, each through the method that owns it, as the agents:
+  `model` and `location` through A's `setModel` and `moveLocation` (Configure), both the session's default for new
+  top-level conversations and the calling conversation's own, as a person's pick in the session does; `name` and
+  `opensWith` through the session's `Workspace`'s `setName` and `setOpensWith` (Rename); `shared` through `setPrivate`
+  (Share, Admin). Every tick is checked before the first write, so a field the agents may not change refuses the call
+  with nothing written; each field is its own commit, the server's checks first (a model the providers don't offer, the
+  machine rule). A model choice is one value (plugins.md §2's exception): `thinking` alone keeps the model the calling
+  conversation runs on now (Durable's `agent()`, which follows A's row once the worker applied it), as the composer's
+  picker writes the whole choice from A's row and its pick in flight; of two changes at once the last commit wins, so
+  the tool asks for model and level in one call. `model` takes a model mention's `provider` and `model` with a level,
+  `thinking` a level. It answers the settings as written, which apply once the worker takes them, usually from the next
+  request; `read` and `edit` give `model` and `location` as the calling conversation's own, else the session's. No
+  transcript entry is written for a model change: each answer records the model that gave it.
 - **Spawn with an explicit model** creates the conversation, reports its id, and commits `A.setModel` for it before its
   first message is dispatched. A refused or interrupted setup refuses the whole spawn, so a subagent never starts on
   the inherited model.

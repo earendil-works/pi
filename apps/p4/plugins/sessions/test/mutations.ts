@@ -4,7 +4,7 @@
 // the read mark and the status mark (ERNDL-1276), and `AgentConversation`'s: images as references, an image's size
 // from its header (ERNDL-1267), and who sends (ERNDL-1485); sessions and agents on roles (ERNDL-1503): the agent
 // thing's and the place's ticks from the rung, a private make's one commit, own agents and a setup agent, the machine's
-// Use under the rule for a thing from above; the agents' `set_model` (ERNDL-1612).
+// Use under the rule for a thing from above; the session's `read` and `edit` for its agents (ERNDL-1612).
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/sessions/test/mutations.ts
 
@@ -25,36 +25,44 @@ const THINGS = "plugins/things";
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
 	{
-		rule: "ERNDL-1612: set_model refuses a call naming nothing",
-		file: `${S}/tools.ts`,
-		find: "if (model === undefined && thinking === undefined)",
+		rule: "ERNDL-1612: the session's edit refuses a call naming nothing",
+		file: `${S}/session-tools.ts`,
+		find: "if ([name, model, location, shared, opensWith, thinking].every((field) => field === undefined))",
 		replace: "if (false)",
-		tests: [`${S}/test/tools.test.ts`],
+		tests: [`${S}/test/session-tools.test.ts`],
 		fails: "a call naming nothing is refused",
 	},
 	{
-		rule: "ERNDL-1612: set_model checks Configure at the call",
-		file: `${S}/tools.ts`,
-		find: 'const configure = withTicks(agent, "configure");',
-		replace: "const configure = agent;",
-		tests: [`${S}/test/tools.test.ts`],
+		rule: "ERNDL-1612: the session's edit checks Configure at the call",
+		file: `${S}/session-tools.ts`,
+		find: 'withTicks(agent, "configure") ??',
+		replace: "agent ??",
+		tests: [`${S}/test/session-tools.test.ts`],
 		fails: "refused while Configure is gone",
 	},
 	{
-		rule: "ERNDL-1612: set_model keeps the part left out as the conversation runs now",
-		file: `${S}/tools.ts`,
-		find: "thinking: thinking ?? now.thinkingLevel",
-		replace: 'thinking: thinking ?? "off"',
-		tests: [`${S}/test/tools.test.ts`],
-		fails: "the subagent's own choice, kept parts from its agent",
+		rule: "ERNDL-1612: the session's edit checks every tick before its first write",
+		file: `${S}/session-tools.ts`,
+		find: 'withTicks(here, "share") ??',
+		replace: "here ??",
+		tests: [`${S}/test/session-tools.test.ts`],
+		fails: "refused without Share",
 	},
 	{
-		rule: "ERNDL-1612: set_model writes the calling conversation's choice",
-		file: `${S}/tools.ts`,
-		find: "conversation: conversationKey(api.conversationId), ",
-		replace: "",
-		tests: [`${S}/test/tools.test.ts`],
-		fails: "the subagent's own choice, kept parts from its agent",
+		rule: "ERNDL-1612: a thinking level alone keeps the model the conversation runs on",
+		file: `${S}/session-tools.ts`,
+		find: "model: now.model.modelId as ModelId,",
+		replace: 'model: "m0" as ModelId,',
+		tests: [`${S}/test/session-tools.test.ts`],
+		fails: "the session's default and the calling conversation's own, the model it runs on kept",
+	},
+	{
+		rule: "ERNDL-1612: the session's edit writes the calling conversation's own choice",
+		file: `${S}/session-tools.ts`,
+		find: "await configure.setModel({ conversation, model }, ctx);",
+		replace: "await configure.setModel({ model }, ctx);",
+		tests: [`${S}/test/session-tools.test.ts`],
+		fails: "the session's default and the calling conversation's own, the model it runs on kept",
 	},
 	// Moved here from the providers plugin's mutations (the order is the holding's, from `AgentThings`, since the
 	// harness takes each slot's list as the holding gives it).

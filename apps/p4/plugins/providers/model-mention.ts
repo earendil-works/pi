@@ -1,6 +1,6 @@
 // The mention types of a model choice (target §6 and §18, "Mentions"): a model, by its model provider (the thing) and
 // its id there, and a thinking level. A message names them ("switch to @Claude Opus 4.5 with @thinking high") and the
-// agent reads the ids a `ModelChoice` takes (the sessions plugin's `set_model` tool takes them). Shared by the page side
+// agent reads the ids a `ModelChoice` takes (the sessions plugin's `pi__sessions__session__edit` takes them). Shared by the page side
 // (`model-mention-web.ts`: the `@` sources over the session's models and the levels) and the worker side
 // (`model-expansion.ts`: what the model reads). Data only.
 
