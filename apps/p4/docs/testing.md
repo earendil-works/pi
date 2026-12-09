@@ -272,7 +272,7 @@ afterEach(() => n.close());
   the expected `href` only: the first render draws without the base, so an earlier `href` is never final.
   A link site's click needs no case of its own: the base's one listener follows it, and its rules (the modifier keys
   among them) are pinned once, in `test/follow-links.test.ts`; a site's case clicks the link and waits for the address
-  (`at`). The real new-tab clicks are the switcher's and the places sheet's (`plugins/chrome/test/`,
+  (`at`). The real new-tab clicks are the switcher's and the apps sheet's (`plugins/chrome/test/`,
   `clickElsewhere`): the platform's new-tab modifier, Cmd on macOS (where Ctrl and a click is a context menu, no click)
   and Ctrl elsewhere.
 - **An apply while open:** a new plugin goes into `server.userRoot`; the next `apply` loads it (no dirty mark comes:
@@ -321,8 +321,8 @@ await browser.click("[data-tab-close]");
   an edit and an apply `plugins/notes/test/e2e.test.ts:30-71`.
 - A facet alone: `plugins/runner/test/worker.test.ts:51-77` (`testPlugin`, mocked timers).
 - Pages: a plugin's own view, `plugins/sessions/test/web.test.ts` (`:104-145`: the frame gate holds a save);
-  `plugins/chrome/test/history-moves.test.ts:21-118` (exact history calls), `plugins/chrome/test/breadcrumb.test.ts:109-135`
-  (visibility by hit test).
+  `plugins/chrome/test/history-moves.test.ts` (exact history calls), `plugins/chrome/test/page-sheets.test.ts` (visibility
+  by hit test).
 - A unit with a GC case: `plugins/transcript/test/conversation-model.test.ts`.
 - Helpers: `test/until.ts`, `test/mutate.ts:119-165`, `plugins/things/test/kind-server.ts:93-209`,
   `plugins/things/test/page-world.ts:82-123`, `:255-330`, `:399-470`, `plugins/things/test/plans.ts`,

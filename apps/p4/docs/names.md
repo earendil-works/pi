@@ -54,12 +54,12 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | location | where a conversation works: a machine and a full folder path on it | place |
 | view | one way to show a target (thing, workspace, person, group); a kind has 0 to n | pane, panel |
 | app | draws the whole main area (`appView`) where the address names it or a place opens with it; a listed one (the default) is offered by the switcher, the app tiles and Opens with | view |
-| pick | an app the reader picked from the switcher or a tile, named in the address by `?pick=<app>` (any other app by `?app=`); every move keeps it until another pick, Home, or the place's own app | override, choice |
+| app choice | an app named in the address by `?app=<app>` (a switcher entry, a tile, a row's "Open in <App>"): it draws that page only; the next move goes where moves go (a place in its own app) | override, pick |
 | piece | a view's or app's own part of the address, after `/-/` | route state |
 | view host | the page part that resolves and draws a target's view (`useViewHost`, `HostedView`) | router |
 | component | a React component offered to others (`<plugin>Web.component`), no `View` suffix (`PaneLayout`) | widget |
 | layout | the pane grid: splits, tabs, chips on a phone | |
-| chrome | the page's frame: top bar, breadcrumb, switcher, View menu | shell |
+| chrome | the page's frame: top bar, app switcher, account, the phone's View sheet | shell |
 
 ## Names inside a plugin
 
@@ -85,7 +85,7 @@ table gives the short names; `<name>` is the plugin name.
 Chord names a plugin otherwise, by its folder's path in its root (`notes`, `acme-suite/polls`; `PluginPath`): what the
 Plugins tab, marks and reload reports show. It is the host's alone and never stored; stored rows naming a plugin
 (`madeBy`, `managedBy`, a source) hold its plugin name (`PluginName`), taken from a kind's name. Orders across plugins
-(a registry's first contribution winning, the View menu's views, apps, home's first listed app) follow Chord's plugin
+(a registry's first contribution winning, a target's views, apps, home's first listed app) follow Chord's plugin
 order, by `PluginPath`.
 
 | What | Its name | Example |

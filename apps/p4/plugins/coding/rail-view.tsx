@@ -1,9 +1,9 @@
 // The coding app's default `RailView` (target §20, "The rail"): its top row, "+ New" at the rail's root (the add sheet
 // there at Recommended, a session first, then More: everything it offers, places too; what it made opens in the app)
-// and ⋯, a menu with the things switch ("Show things" / "Hide things"); then the
-// sections the model gives, in order, a plugin's own under its title (the coding plugin's Places has none). The same
-// on a desktop's sidebar and in a phone's drawer; on a phone every control is a 48 px target. A plugin wanting another
-// rail replaces this view (`componentOf(RailView, MyRail, { replaces: true })`).
+// and ⋯, a menu with the things switch ("Show things" / "Hide things"); then the sections the model gives, in order, a
+// plugin's own under its title (the coding plugin's Places has none). The same on a desktop's sidebar and in a phone's
+// drawer; on a phone every control is a row's height, 40 px. A plugin wanting another rail replaces this view
+// (`componentOf(RailView, MyRail, { replaces: true })`).
 
 import { Heading, IconButton, Menu } from "@earendil-works/elanor-react";
 import {

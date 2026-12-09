@@ -1,8 +1,8 @@
 // The team plugin in the coding app (its own registries, `/v1/web`): a "Teams" group in the rail listing the teams
 // right below the rail's root (held by its `Hold`, which the app's frame renders for the app's life, and drawn through
 // `RailRowView`, so each row opens and has the row menu); team rows' look (a group icon, and how many places they hold
-// as the row's line); a menu item on team rows opening the team's board; and a settings section over the message of the
-// day, a standard one (the sheet draws the one in effect with its kind's Settings part).
+// as the row's line); and a menu item on team rows opening the team's board. The message of the day needs nothing
+// here: a thing kind with a Settings part, it shows on a place's Settings face like any other.
 import type { ChildRow, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type CodingRailRow,

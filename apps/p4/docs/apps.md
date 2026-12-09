@@ -83,10 +83,9 @@ the app drawn last stays mounted, so its frame survives every move inside it.
 **Home** (`/`) is drawn by an app with no path and no focus: `?app=`, else `DefaultApp` where registered,
 else the first listed app in plugin order (`pickHomeApp`; Chord's plugin order, by `PluginPath`, the folder path). A
 fresh Pi's default is the home plugin's app `p4.home.app`: its server calls `Things.offerDefaultApp({ app })` at start,
-which sets the default only while none is set, so an owner's choice ("Use as home for everyone" in the switcher) is
-never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web`: the switcher's entries). At home the switcher
-leaves out the app home resolves to without a choice (`chrome/switcher.ts`, `entriesOf`); the tiles also leave out the
-app drawing the page.
+which sets the default only while none is set, so an owner's choice (This Pi's Start app on Pi's Settings face) is
+never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web`: the switcher's entries, `chrome/switcher.ts`,
+`entriesOf`); the tiles leave out the app drawing the page.
 
 ## Rules
 
@@ -137,10 +136,19 @@ leaves it (target §20).
 
 ### The switcher
 
-Home, then "Apps": every listed app in plugin order, named by its title (`switcher.ts`); at home not the app home
-resolves to. An entry keeps the current path with `?app=` (at home, `/?app=<app>`), whatever Opens with says there: a
-view of this place in that app, until the next move, which goes where moves go. It reads only page-wide holds, so it
-costs a page no wave.
+π (a link Home), then the app drawing the page with ▾, its menu every listed app in plugin order, named by its title,
+the drawing one ✓ (`switcher.ts`, `app-switcher.tsx`). An entry keeps the current path with `?app=` (at home,
+`/?app=<app>`), whatever Opens with says there: a view of this place in that app, until the next move, which goes
+where moves go. It reads only page-wide holds, so it costs a page no wave.
+
+### The chrome around an app
+
+By default the chrome draws its bar above an app (π and the switcher, the Plugins chip, the connection, the account).
+An app may take parts of it (`appView`'s options, target §21): `phoneBar: "own"` draws a phone's one bar itself, placing
+`AppSwitcher` (the coding app: at the top of its drawer) and `ChromeMenu` (the connection, the Plugins chip, the
+account's sheet) in it; `account: "own"` places the person itself (`Account`, the coding rail's foot), the bar leaving
+it out while the app draws; `chrome: "app"` decides at run time with `useChrome(visible)` (the game lab: none for the
+child).
 
 Its test hooks: [testing.md "UI tests"](testing.md#ui-tests); the entry `[data-switcher-app="<app>"]` in
 `[data-switcher-popup]`.
@@ -163,9 +171,10 @@ Never send the reader to the address without `?app=` yourself: the path's Opens 
 
 ### Settings screens
 
-An app's settings screen applies the generic Settings' rules (`WhatIsHere`'s Applies here, target §18) through the
-things layer's one rule set, `overrideStateOf` and `onePerPlaceStateOf` (`/v1/web`), so the two never drift: the coding
-app's settings sheet (`coding/settings-model.ts`) does.
+An app's settings are best the base's Settings face (`Settings`, target §18; §20 "A place's Settings"): an app that
+declares its Settings piece (`appView`'s `settings`) draws every Settings face opened while it shows in its own main
+area, as the coding app does. An app that draws a settings screen of its own applies the face's rules below through
+the things layer's rule set, `overrideStateOf` and `onePerPlaceStateOf` (`/v1/web`; the add sheet's offers use it):
 1. **Read the effective value:** one whole management listing of the level (nearest last); per `override` kind
    (`ThingKindsView`), the last row the reader is let in on and not hidden there applies, labelled with `FromLabel`.
 2. **Write only at the level.** A thing from above shows its Settings part read-only (`ThingPart`'s `readOnly`).
@@ -178,39 +187,28 @@ app's settings sheet (`coding/settings-model.ts`) does.
 4. **Things from above get Hide switches:** the listing's rows from above (bare rows too), `hideThing`.
 5. **Each control needs its tick** (`withTicks`, `mayMake`): nothing is offered and then refused; without it a section
    is read only, never hidden.
-6. **A place opens with an app** where its General's Opens with names one (`{ kind: "app", app }`): the app draws the
+6. **A place opens with an app** where its Manage's Opens with names one (`{ kind: "app", app }`): the app draws the
    place and everything below it ("Which app draws").
 
 **Careful in a quiet place.** Where "Show things from above" is off (`showsThings: false`), the ones from above are
 hidden, and "Make one here" starts from the kind's defaults, never from a hidden one above. For coding tools that is
-every tool on, bash included, even where Pi's have bash off. To start from the one above, Show it first (Show on its
-row under Applies here); it then applies, and Override here starts from it.
+every tool on, bash included, even where Pi's have bash off. To start from the one above, Show it first (Show under
+Hidden here); it then applies, and Override here starts from it.
 
-**The coding app's sheet is extended, not copied.** A plugin adds a section with `CodingSettings` (`/v1/web`): a
-standard one over its kind or interface (the sheet draws the rules above and each thing by the kind's own Settings
-part), or its own component for what isn't a thing:
-
-```tsx
-// acme-ports/web.tsx: a root-only section of its own; the phone list's line from Summary
-self.contribute(CodingSettings, [{ id: portsPlugin.id("ports"), title: m("ports"), order: 70, levels: ["root"],
-  type: "custom", Section: PortsSection, Summary: PortsSummary }]);
-// acme-boards/web.tsx: a standard section over its kind, at every level
-self.contribute(CodingSettings, [{ id: boardsPlugin.id("boards"), title: m("boards"), order: 60,
-  levels: ["root", "place", "session"], type: "kind", kind: BoardKind }]);
-```
+**The coding app's settings are extended through kinds, not sections.** A plugin's setting is a thing kind with a
+Settings part: it shows on a place's face like any other (recipes.md, "I want my plugin's settings on a place's
+Settings face"); an install-wide setting of Pi's own is a `PiSettings` row in This Pi.
 
 ### Built so the look can change
 
-The coding app's rail and settings sheet keep every rule in a headless model and draw it with replaceable views, so a
+The coding app's rail keeps every rule in a headless model and draws it with replaceable views, so a
 redesign (Max's and Ramiz's) changes views and CSS only, never the rules, the data or a plugin's contribution:
-- **Models:** `railModelOf(inputs)` and `settingsModelOf(inputs)` (`coding/rail-model.ts`, `coding/settings-model.ts`;
-  their types in `/v1/web`, the functions the coding plugin's), pure functions of plain inputs (the frame's holds, the
-  composed registries, the tick sets as booleans, callbacks); the gathering hooks
-  (`coding/rail-data.tsx`, `coding/settings-data.tsx`) feed them. They answer everything a view needs: sections in
+- **Model:** `railModelOf(inputs)` (`coding/rail-model.ts`; its types in `/v1/web`, the function the coding plugin's),
+  a pure function of plain inputs (the frame's holds, the composed registries, the tick sets as booleans,
+  callbacks); the gathering hook (`coding/rail-data.tsx`) feeds it. It answers everything a view needs: sections in
   order, rows with their looks, links (`hrefOf` the address, `linkOf` its `href` under the link base), menus
-  (`menu(row)`, `openMenu` holding what it needs), `newIn`, `settingsOf`, sections with their state and summary, the
-  sheet's entries, each row's offers (`OtherRow`, `AboveRow`).
-- **Views:** `RailView`, `RailRowView`, `SettingsSheet`, `SettingsSectionView`, component tokens; a plugin replaces one
+  (`menu(row)`, `openMenu` holding what it needs), `newIn`, `settingsOf`.
+- **Views:** `RailView`, `RailRowView`, component tokens; a plugin replaces one
   with `self.contribute(Components, [componentOf(RailView, MyRail, { replaces: true })])` (a declared replacement wins
   over the built-in one, the first in plugin order among replacements; without `replaces` the coding plugin's own,
   first in plugin order, stays and a second is reported: `test/plugins/coding-rail-replaced`). A view renders the
@@ -218,16 +216,15 @@ redesign (Max's and Ramiz's) changes views and CSS only, never the rules, the da
   calls `withTicks`, reads `makes` or a registry. Elanor and design tokens
   only, texts from `messages.ts`, a CSS module per view; desktop and phone are two layouts of one model by
   `useNarrowViewport()`.
-- **Fixtures:** `railFixtures` and `settingsFixtures` (`coding/fixtures/`, the coding plugin's) are named states of the
-  inputs (`empty`, `loading`, `denied`, `tree`, `manyRows`, `longNames`, `inert`, `things`, `managedRow`,
-  `pluginSection`, `treeHidden`, `treeHiddenAlone`; `root`, `place`, `session`, `quiet`, `toolsHere`, `participant`,
-  …). The models' tests read them; the fixture page (`coding/test/fixture-page.tsx`) draws one view over one state
-  (`/?view=rail&fixture=things`, `/?view=settings&fixture=place`), putting the registered sections in place of the
-  fixtures' stand-ins: `coding/test/fixture-world.ts` runs it as a page plugin beside a copy of the built-ins, so it
-  reads the models and fixtures by path as the built-ins import each other (testing.md's copies). To
-  check a redesign against every state at both widths, with no Pi running: `P4_BROWSER_TESTS=1 CHROMIUM_BIN=…
-  node --conditions=source --test --test-name-pattern="draws every state" plugins/coding/test/rail-view.test.ts`
-  (and `settings-sheet.test.ts`).
+- **Fixtures:** `railFixtures` (`coding/fixtures/rail.ts`, the coding plugin's) are named states of the inputs
+  (`freshPi`, `empty`, `loading`, `denied`, `tree`, `manyRows`, `longNames`, `inert`, `things`, `managedRow`,
+  `thingsLoading`, `pluginSection`, `noSections`). The model's tests read them; the fixture page
+  (`coding/test/fixture-page.tsx`) draws the rail over one state (`/?view=rail&fixture=things`), putting the
+  registered sections in place of the fixtures' stand-ins: `coding/test/fixture-world.ts` runs it as a page plugin
+  beside a copy of the built-ins, so it reads the model and fixtures by path as the built-ins import each other
+  (testing.md's copies). To check a redesign against every state at both widths, with no Pi running:
+  `P4_BROWSER_TESTS=1 CHROMIUM_BIN=… node --conditions=source --test --test-name-pattern="draws every state"
+  plugins/coding/test/rail-view.test.ts`.
 
 ### The rail's extension points
 
@@ -300,7 +297,7 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
 - Registration: `coding/web.tsx` (its own registries served by `compose` from
   `coding/registries.ts`, its own entries contributed like any plugin's).
 - `AppProps` dispatch: `coding/coding-app.tsx` (`CodingAppView`: the rail's root from `root`, the path or Pi's hold, its
-  links from `choice`; `Frame`: one provider keyed by root; `Main`: the focus, and the settings sheet over it;
+  links from `choice`; `Frame`: one provider keyed by root; `Main`: the focus, or its Settings face at `~settings`;
   `HostedFocus`: the order's view hosted, its Settings face where the order ends there).
 - Route shapes: `coding/app-route.ts` (a tagged piece with a section id checked at the boundary, `parse` as trust
   boundary).
@@ -308,15 +305,15 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
   each publish copying the map: fine for a rail, not for a big tree; a menu's row held while it is open).
 - Models and views: `coding/rail-model.ts` (rules as a pure function; rows kept by their held level, so memoized lines
   draw again only for their change), `coding/rail-row-view.tsx` (`RowLine`: the model's derived values as memo props),
-  `coding/settings-model.ts`, `coding/fixtures/`.
+  `coding/fixtures/`.
 - Lists: `coding/rail-sections.tsx` (Active: a paged Selection, `openTarget` where the path is unknown; Places: the
   levels).
 - `coding/session-frame.tsx` (composer only with `send`; `SessionParts` picked by `session-parts.ts`); its area
   `coding/area-grid.ts` (the stored area and the placement rule), `coding/area-moves.ts` (the address and history),
   `coding/session-area.tsx` and `coding/session-strip.tsx` (desktop grid, phone strip); `things/add-thing.tsx` (`AddThing`'s `added`: a late make opens nothing).
-- Settings screens: `things/what-is-here.tsx` (the generic Settings' parts over `overrideStateOf`),
-  `coding/settings-model.ts` (the coding sheet over the same rules), `coding/settings-sheet.tsx` (a route piece: desktop
-  replaces, phone pushes).
+- Settings screens: `things/workspace-settings.tsx` (a place's Settings face: Here, From <place>, of an `override`
+  kind the one in effect), `things/override-state.ts` (`overrideStateOf`, for an app's own screen),
+  `coding/settings-route.tsx` (the app's gear: its Settings piece `~settings`, a history entry, closed in place).
 - Once per Pi: `coding/starter.ts` (Pi's Opens with set while `null`, a record), `coding/test/starter.test.ts`.
 
 ## Don't copy
@@ -328,9 +325,9 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
 
 - [target-api](target-api.md), by need: §21 "Which app or view draws", "An app that can't show a place", "The
   address", "Home",
-  and only the switcher paragraph of "The chrome"; §20 "The settings sheet". "(planned)" marks unbuilt parts.
+  and only the switcher paragraph of "The chrome"; §20 "A place's Settings". "(planned)" marks unbuilt parts.
 - [recipes.md](recipes.md): "I want an app", "I want my app's sidebar to stay loaded", the coding app's extension
-  points ("I want a section in the coding app's settings", "I want my own group in the coding rail", …), "I want a
-  settings screen per level in my app", "I want an app for home".
+  points ("I want my plugin's settings on a place's Settings face", "I want my own group in the coding rail", …), "I
+  want a settings screen per level in my app", "I want an app for home".
 - Source: `things/page-view.ts`, `view-host.ts`, `use-view-order.ts`; tests `things/test/app-order.test.ts`,
   `coding/test/`, `chrome/test/workspace-switcher.test.ts`.
