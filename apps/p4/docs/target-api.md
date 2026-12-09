@@ -4032,9 +4032,13 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     alone at first (no bar: nothing to drag it to); the person drags tabs and panes anywhere in the area to split, move
     or tab them, and resizes by the dividers; a pane of one view has its bar, no tab strip. Closing the last view gives
     the transcript the whole area.
-  - **Phone:** no grid: one view full screen under the session's strip of chips: Chat (the transcript), each open
-    view with its × and its dot while unseen, then Things · N; no strip while there is only Chat and nothing to end
-    it with. The transcript stays mounted while a view shows. The same stored area, read flat in the area's order.
+  - **Phone:** no grid: one view full screen under the session's strip of chips: Chat (the transcript) pinned at the
+    start, Things · N pinned at the end, and between them every open view in a row that scrolls sideways (no
+    scrollbar, momentum, fading edges), each chip readable however many there are (its name cut at about twelve
+    characters, at least 5.5rem wide, its dot while unseen and its × inside); the shown chip scrolls into view when it
+    changes, and a view opened unseen scrolls its chip into view so its dot is seen. No strip while there is only Chat
+    and nothing to end it with. The transcript stays mounted while a view shows. The same stored area, read flat in the
+    area's order.
   - **The address:** the focused view and its own piece are the app's piece: none (the transcript),
     `~side/<part>/<entry piece…>`, `~thing/<thing>/<view piece…>` (section 21), so a link, a reload or Back lands on
     them; an address naming a view the area doesn't hold opens it by the rule above. Every other view keeps its last
