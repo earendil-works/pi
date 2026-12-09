@@ -420,7 +420,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1417: closing the loads stops their watchers",
 		file: "plugins/prompt/loads.ts",
-		find: "await Promise.all(loads.map((load) => load.close()));",
+		find: "...loads.map((load) => load.close()), ",
 		replace: "",
 		tests: ["plugins/prompt/test/loads.test.ts"],
 		fails: "no watcher left",

@@ -3,7 +3,8 @@
 // running run's pinned place, else the wanted one), opened as the location appears (a move warms the new folder) and
 // closed as it goes (the old folder's watchers stop), all closed at the worker's end. A load watches before it reads:
 // the candidate files through the location's environment (the global folder and every folder from `/` down to the
-// working one) and the server's global file, so a change made during a read is never missed. It reads once at its
+// working one) and the server's global file (one watcher for all the loads, each report marking every load), so a
+// change made during a read is never missed. It reads once at its
 // opening, and again at the first request after a change (a watcher's report marks it dirty), or after the switches
 // it last read with changed; between them a request reads nothing. Where an environment can't watch (or its watcher
 // failed), the load reads at every request instead (no timers). A request reads through its own environment (the
@@ -40,6 +41,10 @@ export class AgentsLoads {
 	readonly #grown = new Set<() => void>();
 	/** Settles at the first sync: the conversations' locations known once. */
 	readonly #synced = Promise.withResolvers<void>();
+	/** The server's global file watched once for every load: whether it watches, and its watcher. */
+	#serverWatch: Promise<boolean> | undefined;
+	readonly #serverWatching: Watching = { watchers: [], failed: false };
+	#closed = false;
 
 	constructor(server: ExecutionEnv) {
 		this.#server = server;
@@ -121,21 +126,44 @@ export class AgentsLoads {
 	/** Lets go of the harness and closes every load (the worker's end, the object's): their watchers stop. */
 	async close(): Promise<void> {
 		this.#harness = undefined;
+		this.#closed = true;
 		const loads = [...this.#loads.values()];
 		this.#loads.clear();
-		await Promise.all(loads.map((load) => load.close()));
+		const server = this.#serverWatching.watchers.splice(0).map((watcher) => watcher.stop(BACKGROUND_CONTEXT));
+		await Promise.all([...loads.map((load) => load.close()), ...server]);
 	}
 
 	/** Opens the load of `location` under `key`: it watches, then reads (warming the folder). */
 	#open(key: string, location: Location): Load {
 		const load = new Load(
 			this.#server,
+			(context) => this.#serverWatched(context),
 			async (context) => this.#harness?.env(location, context),
 			(files) => this.#counted(files),
 		);
 		this.#loads.set(key, load);
 		load.warm();
 		return load;
+	}
+
+	/**
+	 * Whether the server's global file is watched (`false`: every request reads it): one watcher for every load, each
+	 * report marking them all changed, started at the first load that asks.
+	 */
+	async #serverWatched(context: Context): Promise<boolean> {
+		this.#serverWatch ??= watchTargets(this.#server, false, context).then((targets) =>
+			startWatch(
+				this.#server,
+				targets,
+				this.#serverWatching,
+				() => {
+					for (const load of this.#loads.values()) load.changed();
+				},
+				() => !this.#closed,
+				context,
+			),
+		);
+		return (await this.#serverWatch) && !this.#serverWatching.failed;
 	}
 }
 
@@ -156,10 +184,9 @@ type Binding = { readonly env: ExecutionEnv; readonly into: Watching; readonly w
 /** One location's load (see the file's head). */
 class Load {
 	readonly #server: ExecutionEnv;
+	/** Whether the server's global file is watched (the loads' one watcher). */
+	readonly #serverWatched: (context: Context) => Promise<boolean>;
 	readonly #envOf: (context: Context) => Promise<ExecutionEnv | undefined>;
-	/** The server's global file watched: whether it watches, and its watchers. */
-	#serverWatch: Promise<boolean> | undefined;
-	readonly #serverWatching: Watching = { watchers: [], failed: false };
 	/** The location's environment watched, while a request or the warming had one: gone when a request has none. */
 	#binding: Binding | undefined;
 	#dirty = true;
@@ -176,12 +203,19 @@ class Load {
 
 	constructor(
 		server: ExecutionEnv,
+		serverWatched: (context: Context) => Promise<boolean>,
 		envOf: (context: Context) => Promise<ExecutionEnv | undefined>,
 		told: (files: readonly string[]) => void,
 	) {
 		this.#server = server;
+		this.#serverWatched = serverWatched;
 		this.#envOf = envOf;
 		this.#told = told;
+	}
+
+	/** Something it reads changed (a watcher's report): the next request reads again. */
+	changed(): void {
+		this.#dirty = true;
 	}
 
 	/** Settles once a warming read with the location's environment ended (warming again when the last had none). */
@@ -222,10 +256,10 @@ class Load {
 		return projectContextFiles(switches, this.#server, undefined, context);
 	}
 
-	/** Stops the watchers; no watch starts after it. */
+	/** Stops the location's watchers; no watch starts after it. */
 	async close(): Promise<void> {
 		this.#closed = true;
-		const watchers = [...this.#serverWatching.watchers.splice(0), ...(this.#binding?.into.watchers.splice(0) ?? [])];
+		const watchers = this.#binding?.into.watchers.splice(0) ?? [];
 		await Promise.all(watchers.map((watcher) => watcher.stop(BACKGROUND_CONTEXT)));
 	}
 
@@ -242,22 +276,28 @@ class Load {
 	 * it sees other files than the bound one: another namespace); whether both watch (`false`: read now).
 	 */
 	async #watched(env: ExecutionEnv, context: Context): Promise<boolean> {
-		this.#serverWatch ??= watchTargets(this.#server, false, context).then((targets) =>
-			this.#watchOn(this.#server, targets, this.#serverWatching, context),
-		);
+		const server = this.#serverWatched(context);
 		if (this.#binding !== undefined && this.#binding.env.id !== env.id) await this.#unbind();
 		if (this.#binding === undefined) {
 			const into: Watching = { watchers: [], failed: false };
 			const watching = watchTargets(env, true, context).then((targets) =>
-				this.#watchOn(env, targets, into, context),
+				startWatch(
+					env,
+					targets,
+					into,
+					() => this.changed(),
+					// One that starts once its binding was let go (or the load closed) stops at once.
+					() => !this.#closed && this.#binding?.into === into,
+					context,
+				),
 			);
 			this.#binding = { env, into, watching };
 			// What was read before had no environment: it lacks the location's files.
 			this.#dirty = true;
 		}
 		const binding = this.#binding;
-		const both = await Promise.all([this.#serverWatch, binding.watching]);
-		return !this.#serverWatching.failed && !binding.into.failed && both.every(Boolean);
+		const both = await Promise.all([server, binding.watching]);
+		return !binding.into.failed && both.every(Boolean);
 	}
 
 	/** Lets the location's environment go: its watchers stop, what was read through it is dropped. */
@@ -295,35 +335,36 @@ class Load {
 			},
 		);
 	}
+}
 
-	/**
-	 * Watches `targets` on `fs` into `into` (the server's file's, or a binding's): each report marks the load dirty;
-	 * whether it watches. A watcher that starts once its binding was let go (or the load closed) stops at once.
-	 */
-	async #watchOn(
-		fs: ExecutionEnv,
-		targets: readonly WatchTarget[],
-		into: Watching,
-		context: Context,
-	): Promise<boolean> {
-		if (this.#closed) return false;
-		const started = await fs.watch(
-			targets,
-			(change) => {
-				this.#dirty = true;
-				// A watcher that stopped for good: from now on every request reads.
-				if (change.kind === "failed") into.failed = true;
-			},
-			context,
-		);
-		if (!started.ok) return false;
-		if (this.#closed || (into !== this.#serverWatching && into !== this.#binding?.into)) {
-			await started.value.stop(BACKGROUND_CONTEXT);
-			return false;
-		}
-		into.watchers.push(started.value);
-		return true;
+/**
+ * Watches `targets` on `fs` into `into`, calling `changed` at each report (a watcher that stopped for good marks `into`
+ * failed: from then on every request reads); whether it watches. One that starts once `live` says no stops at once.
+ */
+async function startWatch(
+	fs: ExecutionEnv,
+	targets: readonly WatchTarget[],
+	into: Watching,
+	changed: () => void,
+	live: () => boolean,
+	context: Context,
+): Promise<boolean> {
+	if (!live()) return false;
+	const started = await fs.watch(
+		targets,
+		(change) => {
+			changed();
+			if (change.kind === "failed") into.failed = true;
+		},
+		context,
+	);
+	if (!started.ok) return false;
+	if (!live()) {
+		await started.value.stop(BACKGROUND_CONTEXT);
+		return false;
 	}
+	into.watchers.push(started.value);
+	return true;
 }
 
 /** Every switch on: a warming read takes every file a request could ask for. */
