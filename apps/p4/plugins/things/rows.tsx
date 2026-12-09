@@ -2,9 +2,16 @@
 // column, the label at the start, the end); the file's head there says what each row is. The things plugin's own
 // views draw these directly.
 
-import { Checkbox, Input, Menu, Switch } from "@earendil-works/elanor-react";
+import { Checkbox, IconButton, Input, Menu, Switch } from "@earendil-works/elanor-react";
 import { QUERY_MAX } from "@earendil-works/p4/v1";
-import { CheckIcon, ChevronRightIcon, useLinkHref, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
+import {
+	CheckIcon,
+	ChevronRightIcon,
+	MoreHorizIcon,
+	useLinkHref,
+	useNarrowViewport,
+	usePopup,
+} from "@earendil-works/p4/v1/web";
 import { type ComponentType, type CSSProperties, type ReactNode, useId, useState } from "react";
 import { SmallSheet } from "./row-sheet.tsx";
 import type {
@@ -12,6 +19,7 @@ import type {
 	CheckRowProps,
 	ChoiceRowProps,
 	InputRowProps,
+	More,
 	PickOption,
 	PickRowProps,
 	RowData,
@@ -62,6 +70,7 @@ function Item({
 	disabled,
 	tone,
 	data,
+	more,
 }: {
 	readonly Icon: ComponentType | undefined;
 	readonly children: ReactNode;
@@ -70,11 +79,13 @@ function Item({
 	readonly disabled?: boolean;
 	readonly tone?: "action" | "plain" | "danger";
 	readonly data?: RowData;
+	readonly more?: More;
 }) {
 	const narrow = useNarrowViewport();
 	const shared = {
 		className: styles.row,
 		"data-narrow": narrow ? "" : undefined,
+		"data-more": more === undefined ? undefined : "",
 		"data-iconless": Icon === undefined ? "" : undefined,
 		"data-tone": tone,
 		...data,
@@ -100,7 +111,24 @@ function Item({
 					{content}
 				</div>
 			)}
+			{more === undefined ? null : <MoreButton more={more} />}
 		</li>
+	);
+}
+
+/** A row's ⋯ (see `More`), over the row's end. */
+function MoreButton({ more }: { readonly more: More }) {
+	return (
+		<IconButton
+			aria-label={more.label}
+			className={styles.more}
+			density="compact"
+			hierarchy="tertiary"
+			onClick={more.onChoose}
+			{...more.data}
+		>
+			<MoreHorizIcon />
+		</IconButton>
 	);
 }
 
@@ -151,15 +179,15 @@ export function CheckRow({ label, checked, onChange, Icon, data }: CheckRowProps
  * A label and its value: with `onChoose` the whole row is its button and ends with ›; with `control`, the caller's
  * control stands at its end in the value's place.
  */
-export function ValueRow({ label, value, control, onChoose, Icon, data }: ValueRowProps) {
+export function ValueRow({ label, value, control, onChoose, more, Icon, data }: ValueRowProps) {
 	const end = (
 		<span className={styles.end}>
 			{control ?? <span className={styles.value}>{value}</span>}
-			{onChoose === undefined ? null : <ChevronRightIcon />}
+			{onChoose === undefined || more !== undefined ? null : <ChevronRightIcon />}
 		</span>
 	);
 	return (
-		<Item as={onChoose === undefined ? "div" : "button"} data={data} Icon={Icon} onClick={onChoose}>
+		<Item as={onChoose === undefined ? "div" : "button"} data={data} Icon={Icon} more={more} onClick={onChoose}>
 			<span className={styles.label}>{label}</span>
 			{end}
 		</Item>
@@ -360,12 +388,13 @@ export function ChoiceList({ children }: { readonly children: ReactNode }) {
 }
 
 /** A choice (see the file's head), on the rows' one grid; `data` its test and probe hooks. */
-export function ChoiceRow({ Icon, name, end, onChoose, href, current, depth, disabled, data }: ChoiceRowProps) {
+export function ChoiceRow({ Icon, name, end, onChoose, href, current, depth, disabled, more, data }: ChoiceRowProps) {
 	const narrow = useNarrowViewport();
 	const linkHref = useLinkHref();
 	const shared = {
 		className: styles.row,
 		"data-narrow": narrow ? "" : undefined,
+		"data-more": more === undefined ? undefined : "",
 		"data-current": current === true ? "" : undefined,
 		"data-iconless": Icon === undefined ? "" : undefined,
 		"aria-current": current === true ? ("page" as const) : undefined,
@@ -394,6 +423,7 @@ export function ChoiceRow({ Icon, name, end, onChoose, href, current, depth, dis
 					{content}
 				</a>
 			)}
+			{more === undefined ? null : <MoreButton more={more} />}
 		</li>
 	);
 }

@@ -323,6 +323,8 @@ export const page = thingsPlugin.messages(
 			moveArchivedLeftOut: "Archived sessions below aren't counted.",
 			movedTo: (name: string, to: string) => `${name} moved to ${to}`,
 			moveUndo: "Undo",
+			// A row's ⋯ where its tap opens the thing (`HereRows`' `tap: "open"`).
+			rowActions: (name: string) => `Actions for ${name}`,
 			// The agents' `open` tool's card (`open-card.tsx`).
 			cardShowed: "Showed a thing",
 			cardShowing: "Showing a thing",

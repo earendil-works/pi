@@ -2,8 +2,8 @@
 // script's `open` for the reader, written as Durable writes it step by step (`test/plugins/transcript-answer`), opens
 // the notebook in the area the moment it ends, without the focus: no history call, the address unchanged; on a phone
 // its chip with the unseen dot, Chat still shown; on a desktop its pane beside the transcript (shown at once, so no
-// dot); the card's Open then focuses it (`~thing/<thing>` in the
-// address, a step); Things · N's row (its sheet's Open, as Settings' Here) opens a thing as a view too, focused. Shots of each, looked at.
+// dot); the card's Open then focuses it (`~thing/<thing>` in the address, a step); Things · N's row tap opens a
+// thing as a view too, focused, its ⋯ the row's one sheet. Shots of each, looked at.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -93,14 +93,20 @@ for (const { name, viewport, phone } of LOOKS) {
 				);
 				await browser.settled("[data-coding-things-popup], [data-coding-things-list]");
 				await browser.screenshot(join(SHOTS, `open-things-list-${name}.png`));
+				// The row's tap opens the thing in the area.
 				await browser.click(`[data-coding-things-list] [data-things-row='${plan}']`);
-				// The row's one sheet (Settings' Here's): its Open opens the thing in the area.
-				await browser.wait(`document.querySelector("[data-things-row-open='${plan}']") !== null`);
-				await browser.click(`[data-things-row-open='${plan}']`);
 				await browser.wait(`location.pathname.includes(${JSON.stringify(`~thing/${plan}`)})`);
 				await browser.wait(`document.querySelector("[data-coding-view='${thingPane(plan)}']") !== null`);
 				await settledArea(w.page);
 				await browser.screenshot(join(SHOTS, `open-things-view-${name}.png`));
+				// The row's ⋯ opens its one sheet (Settings' Here's).
+				await browser.click("[data-coding-things]");
+				await browser.wait(`document.querySelector("[data-things-row-more='${plan}']") !== null`);
+				await browser.settled("[data-coding-things-popup], [data-coding-things-list]");
+				await browser.click(`[data-things-row-more='${plan}']`);
+				await browser.wait(`document.querySelector("[data-things-thing-sheet='${plan}']") !== null`);
+				await browser.settled(`[data-things-thing-sheet='${plan}']`);
+				await browser.screenshot(join(SHOTS, `open-things-more-${name}.png`));
 				noErrors(w);
 			} finally {
 				await w.close();

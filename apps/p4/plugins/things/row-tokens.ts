@@ -6,7 +6,8 @@
 //   `onChange`.
 // - `CheckRow`: a label after its icon and a checkbox at the end (a make step's "Start with").
 // - `ValueRow`: a label and its value at the end; with `onChoose`, the whole row its button with a › (it opens a
-//   picker, a sheet); with `control`, a control of the caller's at the end instead (a model picker's trigger).
+//   picker, a sheet); with `control`, a control of the caller's at the end instead (a model picker's trigger); with
+//   `more`, a ⋯ of its own at the end (its one sheet) beside the row's press, which then has no ›.
 // - `PickRow`: a `ValueRow` whose press opens the values (the chosen one checked): a menu on a wide viewport, a small
 //   sheet of choices on a phone (its own history entry); `onPick` applies one.
 // - `InputRow`: a label (a muted line under it with `description`) and a text field at the end, typed in place; Enter
@@ -21,7 +22,8 @@
 // - `ChoiceRow` in a `ChoiceList`: a choice among others (the add sheet's kinds, a picker's places, a sheet's entries):
 //   the whole row its control, its name at the start, a muted end (a plugin, "Override here", ✓); `href` makes it a
 //   link (the base's listener follows a plain click on the page, a modified one is the browser's), `current` marks
-//   where the person is, `depth` indents it a step per level (a path), `disabled` holds a button.
+//   where the person is, `depth` indents it a step per level (a path), `disabled` holds a button, `more` adds a ⋯ of
+//   its own at the end (its one sheet).
 // Tokens only: the base bundle carries this file (`contract.web.ts` re-exports it); the rows behind them are the things
 // plugin's web facet's (`rows.tsx`), so a live apply of the plugin changes them on every open page.
 
@@ -82,12 +84,20 @@ export type CheckRowProps = {
 /** A label after its icon and a checkbox at the end; the whole row its label. */
 export const CheckRow = thingsWeb.component<CheckRowProps>("check-row");
 
+/**
+ * A row's ⋯: its one sheet (or menu), a button of its own at the row's end beside the row's own press, named by
+ * `label` ("Actions for Plan").
+ */
+export type More = { readonly label: string; readonly onChoose: () => void; readonly data?: RowData };
+
 /** What a `ValueRow` takes. */
 export type ValueRowProps = {
 	readonly label: ReactNode;
 	readonly value?: ReactNode;
 	readonly control?: ReactNode;
 	readonly onChoose?: () => void;
+	/** A ⋯ of its own at its end (its one sheet) beside the row's press, which then has no ›. */
+	readonly more?: More;
 	readonly Icon?: ComponentType;
 	readonly data?: RowData;
 };
@@ -184,6 +194,8 @@ export type ChoiceRowProps = {
 	readonly current?: boolean;
 	readonly depth?: number;
 	readonly disabled?: boolean;
+	/** A ⋯ of its own at its end (its one sheet). */
+	readonly more?: More;
 	readonly data?: RowData;
 };
 

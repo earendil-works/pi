@@ -66,6 +66,7 @@ import { OpensWithRow } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
 import { AllGroupsRow, AllLinksRow, AllPeopleRow } from "./pi-overviews.tsx";
 import { ConfirmSheet } from "./row-sheet.tsx";
+import type { More } from "./row-tokens.ts";
 import { ShareRows } from "./share-rows.tsx";
 import { headingOf, InterfaceHeadings, WorkspacePages } from "./thing-page.ts";
 import { ThingRowSheet } from "./thing-row-sheet.tsx";
@@ -233,37 +234,44 @@ function AboveGroup({
 export function HereRowsView({
 	workspace,
 	rows,
+	tap = "sheet",
 }: {
 	readonly workspace: WorkspaceId;
 	readonly rows: readonly ManagedRow[];
+	readonly tap?: "sheet" | "open";
 }) {
 	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
 	const held = useWorkspace(workspace);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
 	if (kinds === undefined || info?.present !== true) return null;
-	return <KindGroups kinds={kinds} place={info.name} rows={rows} workspace={workspace} />;
+	return <KindGroups kinds={kinds} place={info.name} rows={rows} tap={tap} workspace={workspace} />;
 }
 
 /**
  * `rows` in groups, each a kind or, for kinds implementing an interface with a heading, that interface (the add
  * sheet's rule: Anthropic and OpenAI Codex are one "Model provider" group, This device and an SSH host one
  * "Machines"): the override and one-per-place kinds first, then by title; a group with one thing its row, one with
- * more one row with their count, opening their list.
+ * more one row with their count, opening their list. A thing's tap opens its sheet, or (`tap: "open"`) the
+ * thing itself through the view host, its ⋯ then the sheet.
  */
 function KindGroups({
 	workspace,
 	rows,
 	kinds,
 	place,
+	tap = "sheet",
 }: {
 	readonly workspace: WorkspaceId;
 	readonly rows: readonly ManagedRow[];
 	readonly kinds: Readonly<Record<string, KindView>>;
 	/** Where the rows live: this place, or the one above they come from (their sheets' line). */
 	readonly place: string;
+	readonly tap?: "sheet" | "open";
 }) {
+	const { t } = useMessages(page);
 	const names = useNames();
 	const icon = useKindIcon();
+	const host = useViewHost();
 	const sheet = useSheet();
 	const groupOf = useGroupOf(kinds);
 	// The thing whose row's sheet is open.
@@ -282,7 +290,13 @@ function KindGroups({
 	const ordered = [...groups.values()].sort(
 		(a, b) => ranked(a.group) - ranked(b.group) || a.group.title.localeCompare(b.group.title),
 	);
-	const open = (row: ManagedRow) => setChosen(row);
+	const open = (row: ManagedRow) =>
+		tap === "open" ? host.openTarget({ kind: "thing", workspace, thing: row.thing }) : setChosen(row);
+	// With `tap: "open"`, a thing's sheet is its ⋯'s.
+	const more = (row: ManagedRow, name: string): More | undefined =>
+		tap === "open"
+			? { label: t("rowActions", name), onChoose: () => setChosen(row), data: { "data-things-row-more": row.thing } }
+			: undefined;
 	const listed = listing === undefined ? undefined : groups.get(listing);
 	return (
 		<>
@@ -295,6 +309,7 @@ function KindGroups({
 							Icon={icon(only.kind)}
 							key={only.thing}
 							label={names.thing(only.kind, only.name)}
+							more={more(only, names.thing(only.kind, only.name))}
 							onChoose={() => open(only)}
 						/>
 					);
@@ -318,7 +333,7 @@ function KindGroups({
 			})}
 			{listed === undefined || !sheet.isOpen(KIND_LIST) ? null : (
 				// A pick opens the thing's row sheet over the list.
-				<KindList group={listed.group} onClose={sheet.close} onOpen={open} rows={listed.rows} />
+				<KindList group={listed.group} more={more} onClose={sheet.close} onOpen={open} rows={listed.rows} />
 			)}
 			{chosen === undefined ? null : (
 				<ThingRowSheet
@@ -384,11 +399,14 @@ function KindList({
 	group,
 	rows,
 	onOpen,
+	more,
 	onClose,
 }: {
 	readonly group: RowGroup;
 	readonly rows: readonly ManagedRow[];
 	readonly onOpen: (row: ManagedRow) => void;
+	/** A row's ⋯, if it has one. */
+	readonly more: (row: ManagedRow, name: string) => More | undefined;
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(page);
@@ -413,6 +431,7 @@ function KindList({
 							end={group.kind === "interface" ? names.kind(row.kind) : undefined}
 							Icon={icon(row.kind)}
 							key={row.thing}
+							more={more(row, names.thing(row.kind, row.name))}
 							name={names.thing(row.kind, row.name)}
 							onChoose={() => onOpen(row)}
 						/>
