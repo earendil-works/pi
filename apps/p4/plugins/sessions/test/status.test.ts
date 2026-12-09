@@ -1,5 +1,5 @@
-// A session row's status (`status.ts`, `markOf`; target §20): failed, then unread, then working, else idle, over
-// every combination of attention and read state, for a Selection's row and a level's child (its presence); a row
+// A session row's status (`status.ts`, `markOf`; target §20): failed, then working, then unread, else idle, over
+// every combination of attention and read state (a run under way is working, whatever it answered before), for a Selection's row and a level's child (its presence); a row
 // without the read mark stored is never unread, nor one whose summary has no answer yet. `SessionMark` in a browser:
 // `session-mark.test.ts`.
 
@@ -42,7 +42,7 @@ function childPresence(row: SelectionRow): Extract<ChildPresence, { kind: "prese
 }
 
 describe("a session row's status", () => {
-	it("is failed, then unread, then working, else idle, for every attention and read state, on either row", () => {
+	it("is failed, then working, then unread, else idle, for every attention and read state, on either row", () => {
 		const reads = [
 			{ read: undefined, unread: false },
 			{ read: 900, unread: true },
@@ -52,12 +52,18 @@ describe("a session row's status", () => {
 		for (const attention of ATTENTIONS) {
 			for (const { read, unread } of reads) {
 				const expected: SessionStatus =
-					attention === "failed" ? "failed" : unread ? "unread" : attention === "working" ? "working" : "idle";
+					attention === "failed" ? "failed" : attention === "working" ? "working" : unread ? "unread" : "idle";
 				const row = selectionRow(attention, 1200, read);
 				assert.equal(markOf(row), expected, `${attention}, read at ${read}`);
 				assert.equal(markOf(childPresence(row)), expected, `a child: ${attention}, read at ${read}`);
 			}
 		}
+	});
+
+	// Mario, 2026-12-09: two sessions told to sleep 60 s showed unread while they worked.
+	it("is working, not unread, while a run is under way, though its viewer read less than was answered", () => {
+		assert.equal(markOf(selectionRow("working", 1200, 900)), "working");
+		assert.equal(markOf(selectionRow("none", 1200, 900)), "unread");
 	});
 
 	it("is never unread without the read mark stored, nor before the first answer, nor from another mark", () => {

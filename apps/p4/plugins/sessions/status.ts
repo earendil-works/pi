@@ -12,18 +12,19 @@ import { ReadAt } from "./contract.ts";
 export type RowStatus = Pick<SelectionRow, "attention" | "summary" | "marks">;
 
 /** A session row's status mark, in priority order (`markOf`). */
-export type SessionStatus = "failed" | "unread" | "working" | "idle";
+export type SessionStatus = "failed" | "working" | "unread" | "idle";
 
 /**
- * Row `row`'s status, in this priority: `failed` (its attention), `unread` (the viewer's read mark is before the
- * summary's `answeredAt`), `working` (its attention), else `idle`. A row with no read mark stored is never unread: a
- * row's marks hold only stored values, and no mark at its fallback is stored.
+ * Row `row`'s status, in this priority: `failed` (its attention), `working` (its attention: a run under way shows as
+ * working whatever was answered before it), `unread` (the viewer's read mark is before the summary's `answeredAt`, the
+ * time of the newest final answer), else `idle`. A row with no read mark stored is never unread: a row's marks hold
+ * only stored values, and no mark at its fallback is stored.
  */
 export function markOf(row: RowStatus): SessionStatus {
 	if (row.attention === "failed") return "failed";
+	if (row.attention === "working") return "working";
 	// The marks and the summary are open maps: each value's type is told by `typeof`.
 	const read = row.marks[ReadAt.name];
 	const answered = row.summary?.answeredAt;
-	if (typeof read === "number" && typeof answered === "number" && read < answered) return "unread";
-	return row.attention === "working" ? "working" : "idle";
+	return typeof read === "number" && typeof answered === "number" && read < answered ? "unread" : "idle";
 }

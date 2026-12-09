@@ -2,13 +2,13 @@
 // session's agents do, from Durable's committed state, sent to the server as `OwnAgent.report`. It follows, with
 // synchronous observers that only record (`advance`), each reported conversation's `pi.live` (its run) and its
 // conversation view (its newest entry: the conversation's last activity, a top-level conversation's newest message and
-// answer, and the model its agent uses), the open harness's deadline (its earliest sleep), and the session's settings
-// (a move changes where a conversation works, read again at the next report). The main conversation is always reported,
-// and each subagent the subagents plugin names (`Subagents`); one that leaves is reported ended and its observers
-// detached. It sends on a change of what a report carries (field by field: streamed partials and tool output change
-// none of it), one report at a time, the changes since the last applied one folded into the next; a worker's first
-// report, the next after `sendWhole` and the next after a report whose answer didn't arrive (applied or not: unknown)
-// are whole. The fence's `seq` is the server's: a reporter that starts again on the same worker (a reload of this
+// final answer (`finalAnswer`: never a step of a run), and the model its agent uses), the open harness's deadline (its
+// earliest sleep), and the session's settings (a move changes where a conversation works, read again at the next
+// report). The main conversation is always reported, and each subagent the subagents plugin names (`Subagents`); one
+// that leaves is reported ended and its observers detached. It sends on a change of what a report carries (field by
+// field: streamed partials and tool output change none of it), one report at a time, the changes since the last
+// applied one folded into the next; a worker's first report, the next after `sendWhole` and the next after a report
+// whose answer didn't arrive (applied or not: unknown) are whole. The fence's `seq` is the server's: a reporter that starts again on the same worker (a reload of this
 // facet) counts from 1, is answered `behind` with the row's `seq`, and goes on after it with a whole report (the rule
 // at `fence`, `store.ts`). The next wake is reported for the server's start pass (a worker stays up while a sleep is
 // armed: the harness counts it busy); `stale` can't come from the worker the base records and is reported; `gone` (the
@@ -39,6 +39,7 @@ import {
 	type ConversationView,
 	LiveDoc,
 	type LiveState,
+	type Message,
 	type OpenHarness,
 	SessionHarness,
 	SessionSettings,
@@ -94,7 +95,7 @@ type Seen = {
 	startedAt: EpochMs;
 	/** Its newest entry's time (`NO_TIME`: none with a time yet). */
 	lastActivityAt: EpochMs;
-	/** Its newest answer's time (`pi.assistant`). */
+	/** Its newest final answer's time (`finalAnswer`). */
 	answeredAt: EpochMs;
 };
 
@@ -219,7 +220,8 @@ class Reporter {
 				const at = timeOf(entry.model);
 				if (at === undefined) continue;
 				seen.lastActivityAt = latest(seen.lastActivityAt, at);
-				if (entry.kind === "pi.assistant") seen.answeredAt = latest(seen.answeredAt, at);
+				if (entry.kind === "pi.assistant" && finalAnswer(entry.model))
+					seen.answeredAt = latest(seen.answeredAt, at);
 			}
 			this.changed();
 		};
@@ -461,6 +463,26 @@ function timeOf(messages: readonly { readonly timestamp?: number }[] | undefined
 		if (message.timestamp !== undefined) at = Math.max(at ?? 0, message.timestamp);
 	}
 	return at === undefined ? undefined : epochOf(at);
+}
+
+/**
+ * Whether an assistant entry's messages are a final answer: no tool call (its turn is over, nothing follows from it)
+ * and words or thinking to read, the transcript's answer row with its foot. A step of a run (a tool call, a note
+ * before one) is none, so a run under way never makes its session unread, and the answer that sets `answeredAt` is one
+ * the transcript shows, which marks it read.
+ */
+function finalAnswer(messages: readonly Message[] | undefined): boolean {
+	const message = messages?.[0];
+	if (message?.role !== "assistant") return false;
+	const parts = message.content;
+	return (
+		!parts.some((part) => part.type === "toolCall") &&
+		parts.some(
+			(part) =>
+				(part.type === "text" && part.text.trim() !== "") ||
+				(part.type === "thinking" && part.thinking.trim() !== ""),
+		)
+	);
 }
 
 /** The later of two times. */

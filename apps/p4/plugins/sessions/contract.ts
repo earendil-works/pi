@@ -233,8 +233,9 @@ export const AgentThingId = str<AgentThingId>();
  * What every list shows of a session (target §9, "The session's row facts"), to anyone who sees its row: nothing a tick
  * guards. `run`: the main conversation's run kind; `reason`: a failure's or a stop's reason (never its detail, which
  * may quote the transcript); `busy`: the conversations with work in the foreground; `answeredAt`: the time of the
- * newest answer (`pi.assistant` entry) over the session's top-level conversations, 0 before the first, which only
- * moves forward and moves with each new answer the worker reports: a person's read mark
+ * newest final answer (a `pi.assistant` entry with no tool call and words or thinking, the transcript's answer with
+ * its foot; a step of a run never moves it) over the session's top-level conversations, 0 before the first, which
+ * only moves forward and moves with each new final answer the worker reports: a person's read mark
  * (`p4.sessions.read-at`, the newest answer's time they saw) below it makes the session unread.
  */
 export const SessionSummary = defineSummary({

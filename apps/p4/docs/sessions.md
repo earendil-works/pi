@@ -189,7 +189,8 @@ block keeps its index), and the user row draws a chip per stored mention from it
 
 `ReadAt` (`p4.sessions.read-at`) is a mark per person and session: the newest answer's time they
 have seen, an answer's time being its assistant message's `timestamp` (`entry.model[0].timestamp`), the clock of the
-summary's `answeredAt`. It only rises. The session is unread while `answeredAt` is above the mark (`unread(ReadAt, ...)` in a Selection,
+summary's `answeredAt` (the newest final answer: no tool call, words or thinking to read; a step of a run never moves
+it). It only rises. The session is unread while `answeredAt` is above the mark (`unread(ReadAt, ...)` in a Selection,
 `markOf(row)` on the page); a row with no stored mark is never unread.
 
 **Reading it:** the reader's marks ride on the session's row in its parent's children (type-checked):

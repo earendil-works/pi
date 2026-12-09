@@ -2111,7 +2111,7 @@ implement: ({ thing, workspace, caller, self }) => {               // A's one wo
   writes a setting (nor, with ERNDL-1266, the `archived` flag); the worker follows the settings.
 - **Reports** go through `OwnAgent { session }`, an object admitted for worker S only:
   `report({ kind: "whole", ... })` or `report({ kind: "changes", ... })`, carrying run states, the conversations,
-  the newest message's and newest answer's times (`lastMessageAt`, `answeredAt`: only forward) and the next wake
+  the newest message's and newest final answer's times (`lastMessageAt`, `answeredAt`: only forward) and the next wake
   (`wakeAt`), sent on transitions only, one at a time. The fence is decided in the report's transaction: A's row keeps
   the incarnation (Chord's `ctx.incarnation` of the reporting worker, never from input) and `seq` of the last applied
   report; an incarnation other than the one the base records for S's current worker is refused (`stale`), a new
@@ -2145,7 +2145,8 @@ export const SessionSummary = defineSummary({
     run: oneOf("idle", "busy", "failed", "stopped"),              // the main conversation's RunState kind
     reason: opt(str({ max: 200 })),                              // a failure's or a stop's reason, never its detail
     busy: int({ min: 0 }),                                       // conversations with work in the foreground
-    answeredAt: int({ min: 0 }),                                 // the newest answer's time over the top-level conversations
+    answeredAt: int({ min: 0 }),                                 // the newest final answer's time over the top-level
+                                                                 // conversations (no tool call, words or thinking)
   }),
   fields: ["run", "busy", "answeredAt"],
 });
@@ -4176,7 +4177,11 @@ transcript text and no failure's detail. A session that must hide its activity i
 people from above hidden), which takes its row away from them entirely. There are no shell rows (things-decisions 194).
 
 **Unread is a mark.** A person's read-at mark on a session is the newest answer's time they have seen there; the
-session is unread when it is before the summary's `answeredAt`. A session never marked is not unread; only what shows
+session is unread when it is before the summary's `answeredAt`, the time of its newest final answer: an assistant
+message with no tool call and words or thinking to read, the answer the transcript shows with its foot. A step of a run
+(a tool call, a note before one) never moves it, so a run under way never makes a session unread, and the answer that
+does is one the transcript shows, so a session open on screen marks it read as it lands. A session never marked is
+not unread; only what shows
 a session marks it, so a session made and never shown stays not unread (a new session's first answer unread for its
 maker: ERNDL-1441, planned).
 
@@ -4217,8 +4222,9 @@ third-party sidebar declares its own. Only an app's arrangement (order, collapse
 preference.
 
 **Status marks** come from the sessions web contract (`/v1/web`): `markOf(row)` answers, in this priority, `failed` (red
-dot; the summary's reason, as given, its accessible name and its tooltip on hover), `unread` (blue dot; the row draws
-its name bold), `working` (pulsing dots), `idle` (an empty slot of the same width); `<SessionMark row />` draws it, each
+dot; the summary's reason, as given, its accessible name and its tooltip on hover), `working` (pulsing dots: while a
+run is under way, whatever it answered before), `unread` (blue dot, once the run ended; the row draws its name bold),
+`idle` (an empty slot of the same width); `<SessionMark row />` draws it, each
 mark named by its status for assistive technology. A list takes the component once, `const Mark =
 useComponent(SessionMark)` before any early return, and draws `<Mark row={row} />` per row: the token itself reads the
 components' registry where it mounts, so a list of tokens would read it once per row. Both are page functions, no data

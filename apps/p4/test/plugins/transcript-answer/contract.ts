@@ -1,7 +1,8 @@
 // A test plugin without a page of its own, for page tests of the chrome's own pages (the transcript probe's page root
-// would take the page over): a session worker's object that appends a finished answer, or a finished tool call, to the
-// main conversation, or a script's call of the agents' `open` step by step (its run, its end, the script settled), as
-// Durable writes them (its entries, and its live slots in `pi.live`).
+// would take the page over): a session worker's object that appends a finished answer, a run's step (a message with a
+// tool call, before the tool runs), or a finished tool call, to the main conversation, or a script's call of the
+// agents' `open` step by step (its run, its end, the script settled), as Durable writes them (its entries, and its live
+// slots in `pi.live`).
 
 import {
 	allow,
@@ -27,6 +28,11 @@ export const TranscriptAnswer = transcriptAnswerPlugin.remote("writer", {
 	methods: {
 		/** Appends a finished answer of `text` to the main conversation, written at `at` (now without). */
 		answer: method(obj({ text: str(), at: opt(int({ min: 0 })) })),
+		/**
+		 * Appends a run's step to the main conversation: a message saying `text` with a call of tool `tool`, in a commit
+		 * of its own, as a run commits it before the tool runs (no result follows).
+		 */
+		step: method(obj({ text: str(), tool: str() })),
 		/**
 		 * Appends a call of tool `tool` with the argument `what` (and `path`, if given), and its result `result`, to the
 		 * main conversation.
