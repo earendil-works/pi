@@ -4,8 +4,8 @@
 #
 # Why outside the tests: macOS runs XCUITest's runner in a sandbox with a read-only file system, so the tests cannot
 # start node or make a data directory. They get the p4's data directory from the scheme as `P4_DATA_DIR`, the path
-# below. Until the app carries its own Node and p4 (ERNDL-1083), this p4 comes from this checkout and the Node on the
-# PATH (Node 26.3.1 or newer; a pre-action runs without a login shell, so nvm's and Homebrew's are looked for too).
+# below. Until the app starts its own Pi (ERNDL-1220), this p4 comes from this checkout and the Node on the PATH
+# (Node 26.3.1 or newer; a pre-action runs without a login shell, so nvm's and Homebrew's are looked for too).
 #
 # A pre-action's failure does not stop the tests: they then fail saying the p4 did not start. Its log is in the data
 # directory's `logs/`.

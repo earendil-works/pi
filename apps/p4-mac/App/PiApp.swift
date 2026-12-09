@@ -10,9 +10,9 @@ import SwiftUI
 @main
 struct PiApp: App {
 	init() {
-		// No system window tabs until the app draws its own (ERNDL-1207): a tab bar grows the bar the page's titlebar
-		// area is measured from. Off before the first window: windows tabbed together as they come on screen (restored
-		// at launch, "Prefer tabs: Always") stay so (Opus, review rounds 25 and 26).
+		// No system window tabs: any tabs are the page's (ERNDL-1107), and a tab bar grows the bar the page's
+		// titlebar area is measured from. Off before the first window: windows tabbed together as they come on screen
+		// (restored at launch, "Prefer tabs: Always") stay so (Opus, review rounds 25 and 26).
 		NSWindow.allowsAutomaticWindowTabbing = false
 	}
 

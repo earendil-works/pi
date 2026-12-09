@@ -137,10 +137,10 @@ final class PiWindowModel {
 		guard self.window !== window else { return }
 		if self.window != nil { detach() }
 		self.window = window
-		// No window tabs until the app draws its own (ERNDL-1207): a tab bar grows the bar the titlebar area is
-		// measured from, and its tabs would be the page's to answer for (Opus, review round 25). The app turns
-		// automatic tabbing off before its first window (PiApp.swift: windows tabbed before their model is attached
-		// stay so, Opus, review round 26); this window never joins one either.
+		// No window tabs: any tabs are the page's (ERNDL-1107), and a tab bar would grow the bar the titlebar area is
+		// measured from (Opus, review round 25). The app turns automatic tabbing off before its first window
+		// (PiApp.swift: windows tabbed before their model is attached stay so, Opus, review round 26); this window
+		// never joins one either.
 		window.tabbingMode = .disallowed
 		window.appearance = Self.look(of: appearance)
 		// The window keeps the system's background: one of its own (the page's colour) makes AppKit paint the bar's row

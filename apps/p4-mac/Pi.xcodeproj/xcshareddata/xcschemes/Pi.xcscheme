@@ -10,9 +10,9 @@
    <!--
       The UI tests show a p4 that this Test action starts before them and stops after them (scripts/ui-test-pi.sh: its
       header says why it runs outside the tests, whose runner macOS sandboxes). The tests get the p4's data directory as
-      P4_DATA_DIR, the environment variable below; it is the path the script uses. This changes once the app carries its
-      own Node and p4 (ERNDL-1083): the tests then start the app's own Pi. Xcode may drop these comments when it saves
-      the scheme; the script's header says the same.
+      P4_DATA_DIR, the environment variable below; it is the path the script uses. This changes once the app starts its
+      own Pi (ERNDL-1220): the tests then use it. Xcode may drop these comments when it saves the scheme; the script's
+      header says the same.
    -->
    <TestAction buildConfiguration = "Debug" selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv = "NO">
       <PreActions>
