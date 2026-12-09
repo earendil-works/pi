@@ -10,7 +10,6 @@ import {
 import {
 	enableOpenAiGrammarTools,
 	enableOpenAiMidConvoSystemMessages,
-	enableOpenAiNoneEffort,
 	OPENAI_DECISIONS_COST,
 	OPENAI_LONG_CONTEXT_INPUT_THRESHOLD,
 	OPENAI_MID_CONVO_EFFORT_MODEL_IDS,
@@ -41,6 +40,21 @@ const SHORT_CONTEXT_CAPPED_MODEL_IDS = new Set([
 	"gpt-6.2-sol",
 ]);
 const LONG_CONTEXT_PRICING_MODEL_IDS = new Set([...SHORT_CONTEXT_CAPPED_MODEL_IDS, "gpt-5.4-pro", "gpt-5.5-pro"]);
+
+const NONE_REASONING_MODEL_IDS = new Set([
+	"gpt-5.1",
+	"gpt-5.2",
+	"gpt-5.3-codex",
+	"gpt-5.4",
+	"gpt-5.4-mini",
+	"gpt-5.4-nano",
+	"gpt-5.5",
+	"gpt-5.6-sol",
+	"gpt-5.6-terra",
+	"gpt-5.6-luna",
+	"gpt-6-sol",
+	"gpt-6-luna",
+]);
 
 // OpenAI Decisions API (public beta): gpt-6-luna is its only model. Only API keys work: Sign in with
 // ChatGPT tokens are rejected on /v1/decisions, and the Codex backend has no Decisions route.
@@ -93,7 +107,7 @@ export default defineProvider({
 	finalize: (model) => {
 		if (model.api !== "openai-responses") return;
 		const responsesModel = model as Model<"openai-responses">;
-		enableOpenAiNoneEffort(model);
+		if (NONE_REASONING_MODEL_IDS.has(model.id)) mergeThinking(model, { off: "none" });
 		if (model.id === "gpt-5.5") mergeThinking(model, { minimal: null });
 		mergeCompat(responsesModel, { supportsStrictMode: true });
 		enableOpenAiGrammarTools(model);

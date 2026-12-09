@@ -46,7 +46,6 @@ const baseCompat: Omit<
 	sendSessionAffinityHeaders: false,
 	sessionAffinityFormat: "openai",
 	supportsLongCacheRetention: true,
-	supportsTemperature: true,
 };
 
 function buildModel(): Model<"openai-completions"> {

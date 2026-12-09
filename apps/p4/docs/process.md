@@ -1,89 +1,94 @@
 # How we work
 
-One item = one Linear issue = one owner; the owner's agent builds it. Issues live in the project "Pi next" of team
-Earendil (keys `ERNDL-…`): an area's parent issue, its items as sub-issues, a sub-issue per part of a large item.
+Small changes, straight to main, seen running before they land. The truth about how p4 works is this folder and the
+code; a commit says what changed and why. Linear (team ERNDL; the first release's features are the project
+[Pi first release](https://linear.app/earendil/project/pi-first-release-b29eee33869c), one issue per feature) holds the
+bigger topics and the backlog, never a change's design: what a change decides goes into the docs it touches, in the
+same commit.
 
-## Plan
-
-- Read the issue, its area's parent, and your reading path (`README.md`). A subagent's first reply is a context
-  check: the task, the scope, what it read and its questions; no code before the answer.
-- Look at what exists first: p2's plugins (`apps/p2/plugins/`) show what people use and what hurts. p2 is inspiration
-  only: no p2 code, structure or file layout is carried over.
-- The plan is the issue's **description**, rewritten as things change, never comments. Three parts:
-  - **Design**: the problem with an example, what runs where (server, worker, page), one case traced, the files, the
-    contracts, the tests, the numbers, the docs it changes.
-  - **Decisions**: each with the problem, the options, the choice and why.
-  - **Sign-off**: what changed in a few lines, the commits, a review summary, what to check by hand.
-- To save it, fetch the issue fresh and edit only your part: a description saved from an older copy erases others'
-  edits.
+The everyday loop, a Pi running from your checkout that its own agent edits, is [developing.md](developing.md).
 
 ## Who decides
 
-- Inside your plugin: you. Across plugins: both owners. Names (`names.md`), the frozen layers (below) and
-  `target-api.md`: Mario.
-- The agent asks one question at a time: the problem, code that shows it, the options, a recommendation. Work that
-  depends on the answer waits; the answer goes into the description at once.
-- A decision that changes the target goes into `target-api.md` when it is taken, as a docs-only commit to
-  main, the part marked "(ERNDL-NNNN, planned)". The item's code removes the mark.
+| What | Who |
+| --- | --- |
+| your plugin | you |
+| another plugin | agree with whoever works on it |
+| the base (`src/`), the things layer (`plugins/things`), the harness | anyone; the change is reviewed (below) (to confirm) |
+| the API as [target-api.md](target-api.md) states it (`/v1*`), names and words ([names.md](names.md)) | Mario |
+| Chord (`packages/chord`) and Durable (`packages/durable`) | Mario's yes before anything is built, also for a bug fix |
 
-## Build
+A question for Mario is short and has code: the problem in a sentence or two, code that shows it, the change as code,
+whom it hits and what it costs, a recommendation. Work that depends on the answer waits. A decision that changes the
+target goes into `target-api.md` when it is taken, the part not built yet marked "(planned)" with its Linear issue;
+the code that builds it removes the mark.
 
-- Your own worktree: `git worktree add --detach ../p4-<issue> origin/main`, never the shared checkout; set it up as
-  `testing.md` "Commands" says.
-- Complete and solid, never "for later": no stubs, no TODOs, no hidden caps or O(n) walks (`plugins.md` §7). A
-  deferral needs Mario's yes and a Linear issue.
-- Chord's primitives (lists, follows, queries, registries, admission), never a hand-made one. A missing primitive is
-  written up for Mario.
-- **Frozen layers: the API, Chord, Durable, the base (`apps/p4/src/`, the test harness), the things layer
-  (`plugins/things`), host registries and runtimes.** A change there is a question for Mario first: the problem, a
-  trace, the change, who it hits, a recommendation. Nothing there is built until he says yes; the work that needs it
-  waits. Another plugin is its owner's: agree with them.
-- A reviewer's edge case is not a requirement: ask whether it is in scope before building for it.
-- UI: designed for desktop and phone first, Back right everywhere (`page.md`).
-- Stored data changes bump the version, with a migration and a test opening the old store: `data.md`.
-- Docs change with the code, in the same series. A doc found wrong or silent is fixed in the commit that shows it.
+A reviewer's edge case is not a requirement: ask whether it is in scope before building for it.
 
-## Check while building
+## Change
 
-- Root `npm run check`, `cd apps/p4 && npm run check` (it type-checks `bench/**` too), and the test files you touched.
-- The mutation check over the rules you add or change, and benches that only compile while building, reviewing or
-  gating: `testing.md`.
-- Tests wait on effects (`testing.md`). Every external step has a hard timeout (`npm`, browsers, recorders, uploads).
-- On slayer, suites, builds and benches go through `/home/badlogic/rework-notes/heavy.sh`. **Never kill by pattern**
-  (`pkill -f`, `killall`): stop only the pids you started.
+- Look at what exists first: the area's guide ([README.md](README.md) gives the reading path), the code, the tests.
+  p2 (`apps/p2/plugins/`) shows what people use and what hurts; p2 is inspiration only, no code or layout carried
+  over.
+- Complete and solid, also when small: no stubs, no TODOs, no hidden caps, no O(n) walk where an index or a keyed read
+  exists ([plugins.md](plugins.md) §7). Chord's primitives (lists, follows, queries, registries, admission), never a
+  hand-made one.
+- UI: desktop and phone, Back right everywhere ([page.md](page.md)).
+- **Stored data changes bump the version**, with a migration and a test that opens the old store
+  ([data.md](data.md)). Your own Pi's data is the old store your next start opens.
+- **Docs change with the code**, in the same commit. A doc found wrong or silent is fixed in the commit that shows it.
+  Docs cite a file and a name (a function, a type, a test's title), never line numbers: lines move with every commit.
+  Comments and docs say why, never history (issue keys, review rounds).
+
+## Check
+
+While working, only what the change touches; every command is in [testing.md](testing.md) "Commands".
+
+| When | Run |
+| --- | --- |
+| every commit | the root check (the pre-commit hook runs it), `cd apps/p4 && npm run check` (it type-checks `bench/**`), the test files of what you changed |
+| a page or a view changed | its browser tests (`P4_BROWSER_TESTS=1 CHROMIUM_BIN=…`), at phone and desktop |
+| a rule added or changed in the base, the things layer or the harness | the mutation rules over it (`testing.md` rule 12) (to confirm) |
+| before pushing a change to the base, `/v1*`, the things layer, the harness, Chord or Durable | the whole p4 suite with its browser tests, `npm test` (to confirm); for Chord or Durable also their suites (root `AGENTS.md`, "Commands") |
+| a change about cost | its bench against main, `npm run bench:compare` ([performance.md](performance.md)) |
+
+A test waits on effects, never on time; every external step (`npm`, a browser, a download) has a hard timeout. A
+test that fails only under load runs again alone once before it counts. **Never kill by pattern** (`pkill -f`,
+`killall`): stop only the pids you started.
 
 ## Review
 
-- **Opus and Astra**, each a fresh agent with full context: README, the reading path, the issue, the diff. Opus: fit
-  with the design and clean, simple code. Astra: correctness and robustness: concurrency, failures, cost. Their findings
-  go into one combined list (musts, shoulds, nits).
-- **Plugin items**: one round; musts and real bugs fixed and rechecked by whoever raised them; shoulds and nits in one
-  polish pass after landing.
-- **Work on a frozen layer** (once Mario said yes): every finding fixed, rounds until both reviewers are clean.
-- Each reproduction a reviewer writes becomes a test named after its rule.
-- Ready for sign-off: a docs pass, then one conformance check by a fresh agent against `target-api.md` and
-  the area doc; its findings fixed.
+Where it matters, not per change (to confirm):
+
+- **The base, `/v1*`, the things layer, the harness, Chord and Durable:** two fresh agents read the diff with the
+  area's guide before the push. **Opus**: fit with the design, clean and simple code (the code rules, no needless
+  parts). **Astra**: correctness and robustness (concurrency, failures, cost). Bugs and design misfits are fixed
+  before the push; the rest in the next commits. A reviewer's reproduction becomes a test named after its rule.
+- **Plugins and UI:** no review step; the person who asked looks at it running (a page change also on a phone:
+  Safari on iOS, Chrome or Firefox on Android) and asks for changes. Mario's and Armin's code review on main catches
+  the rest; what they find is fixed in follow-up commits.
 
 ## Land
 
-- Rebase onto `origin/main`, then the full gates once on that head: both checks, the p4 suite with its browser tests
-  for UI work (`testing.md`), the suites of other packages you touched. On slayer: `heavy.sh gates`, one run at a time.
-  A rebase that moves your commits means the gates run again.
-- Commit by explicit paths, naming the most specific issue at the end of the first line:
-  `git commit -m "feat(p4): the runner refuses starts once closed (ERNDL-1061)" -- <paths>`. Types: `feat(p4)`,
-  `fix(p4)`, `docs(p4)`.
-- Never `git add -A`, `git add .`, `stash`, `reset --hard`, `checkout .`, `clean -fd`, `--no-verify` or a force push.
-  Never Linear's closing words (`fixes`, `closes`, `resolves`) next to a key: an issue is Done only after the people's
-  review. A conflict in a file you did not change: stop and ask.
-- Push with `git push origin HEAD:main`.
-- After landing: Mario's and Armin's code review; device checks (Safari on iOS, Chrome and Firefox on Android).
-  Their findings are fixed in a polish pass. Done when a review comes back clean.
+- Commit small: one change a commit, by explicit paths, message `feat(p4): …`, `fix(p4): …`, `docs(p4): …`; a Linear
+  key at the end of the first line when the change belongs to a backlog issue (`… (ERNDL-1061)`), never Linear's
+  closing words (`fixes`, `closes`) next to it.
+  ```sh
+  git add apps/p4/plugins/notes/notes-view.tsx apps/p4/plugins/notes/test/notes-view.test.ts
+  git commit -m "fix(p4): a note's date shows in the reader's time zone"
+  git pull --rebase && git push origin HEAD:main
+  ```
+- Main stays green: a push breaks no check and no test it touches. Something you broke is fixed or reverted at once,
+  before anything else.
+- The root `AGENTS.md` "Git" rules hold: never `git add -A`, `git add .`, `git stash`, `reset --hard`, `checkout .`,
+  `clean -fd`, `--no-verify` or a force push; several sessions may work in one checkout. A conflict in a file you did
+  not change: stop and ask.
+- Branches only for work that can't land in steps (a change across Chord and p4 waiting for Mario's yes): its own
+  worktree (`git worktree add ../pi-<topic> origin/main`), rebased often, removed once it landed.
 
-## Writing to Mario and Linear
+## Linear and writing
 
-- Short, with code: the problem in a sentence or two, code that shows it, the fix as code, who it hits and what it
-  costs, a recommendation. No private decision numbers, no file:line in place of saying what it says.
-- Issues as links with key and title: `[ERNDL-706 Sign-in and identity](https://linear.app/earendil/issue/ERNDL-706)`.
-- Moved work is written into both issues: "Moved to" in the source naming what moved, "Moved here from" with the full
-  spec in the target, plus Linear's blocking relation.
+- Linear holds topics and the backlog: an issue says the problem and links what exists; the design lives in the docs.
+  Moved or deferred work is written into both issues, each linking the other.
+- Issues are cited with key and title: `[ERNDL-706 Sign-in and identity](https://linear.app/earendil/issue/ERNDL-706)`.
 - The repo never names competing products, in code, docs or commit messages.

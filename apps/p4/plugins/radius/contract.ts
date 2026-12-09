@@ -109,14 +109,15 @@ export type MachineListing = Static<typeof MachineListing>;
 /**
  * The Pi's Radius sign-in: one in Pi, seeded, fixed there. Manage (people, an Admin's) shows it, whether the owner's
  * machines at Radius are added to Pi by themselves (`sync`, on until an owner turns it off), and those machines with
- * where each is in Pi; only an owner signs in, cancels, signs out, turns the sync on or off and adds a machine (back)
- * to Pi, as the sign-in is the owner's (`account.ts`).
+ * where each is in Pi, and whether a Radius model provider is kept in Pi while signed in (`models`, on until an owner
+ * turns it off or deletes that provider); only an owner signs in, cancels, signs out, turns either switch on or off and
+ * adds a machine (back) to Pi, as the sign-in is the owner's (`account.ts`).
  */
 export const RadiusAccount = radiusPlugin.thing("account", {
 	version: 1,
 	seed: { name: "Radius", input: {} },
 	input: obj({}),
-	state: { account: AccountState, sync: bool(), machines: MachineListing },
+	state: { account: AccountState, sync: bool(), machines: MachineListing, models: bool() },
 	methods: {
 		/** Starts a device-code sign-in, ending one under way; the code shows in `account`. */
 		signIn: method(obj({})),
@@ -128,12 +129,25 @@ export const RadiusAccount = radiusPlugin.thing("account", {
 		setSync: method(obj({ on: bool() })),
 		/** Adds machine `server`, one Radius lists now, to Pi: one deleted by hand comes back, and syncs from then on. */
 		addMachine: method(obj({ server: RadiusServerId })),
+		/** Turns keeping a Radius model provider in Pi on or off: on, one is made while signed in; off, it is deleted. */
+		setModels: method(obj({ on: bool() })),
 	},
 	ticks: {
 		manage: {
 			label: messages.message("tickManage"),
 			for: "people",
-			gives: ["account", "sync", "machines", "signIn", "cancel", "signOut", "setSync", "addMachine"],
+			gives: [
+				"account",
+				"sync",
+				"machines",
+				"models",
+				"signIn",
+				"cancel",
+				"signOut",
+				"setSync",
+				"addMachine",
+				"setModels",
+			],
 		},
 	},
 });
@@ -223,7 +237,8 @@ export const RadiusTargets = radiusPlugin.remote("targets", {
 
 /**
  * The Radius model provider: Radius's models through the Pi's Radius sign-in, no credential of its own. Made by an
- * owner (its requests bill the owner's organization); the interface's ticks only.
+ * owner (its requests bill the owner's organization), by hand or by this plugin's provider sync (`provider-sync.ts`) in
+ * the owner's name; the interface's ticks only.
  */
 export const RadiusModelProvider = radiusPlugin.thing("model-provider", {
 	implements: ModelProviderV1,
@@ -232,6 +247,10 @@ export const RadiusModelProvider = radiusPlugin.thing("model-provider", {
 	ticks: {},
 	input: obj({}),
 });
+
+/** A Radius model provider's id. */
+export type RadiusModelProviderId = IdOf<typeof RadiusModelProvider>;
+export const RadiusModelProviderId = str<RadiusModelProviderId>();
 
 /** pi-ai's id of the Radius provider, whose models and request code the Radius model provider uses. */
 // pi-ai's provider id, written out here once: the brand is made here.

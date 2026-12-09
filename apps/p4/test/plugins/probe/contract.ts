@@ -5,6 +5,9 @@
 import { arr, bool, CallerKey, method, num, obj, queries, Session, SessionId, str } from "@earendil-works/p4/v1";
 import { probePlugin } from "./plugin.ts";
 
+/** What pi-ai's late loads answer on a host (`late-loads.ts`). */
+const LateLoads = obj({ oauth: str(), bedrock: str() });
+
 /** The probe on a session's worker, for whoever the route let reach that worker. */
 export const Probe = probePlugin.remote("probe", {
 	version: 1,
@@ -35,8 +38,16 @@ export const Probe = probePlugin.remote("probe", {
 		 * completed and its value or error, as text.
 		 */
 		script: method(obj({ code: str() }), obj({ ok: bool(), text: str() })),
+		/** pi-ai's late loads on the worker (`late-loads.ts`): Anthropic's OAuth flow's first question, Bedrock's payload. */
+		lateLoads: method(obj({}), LateLoads),
 	},
 });
+
+/** What Anthropic's OAuth sign-in of `late-loads.ts` answers once it asked its first question: its flow loaded. */
+export const ASKED = "probe: the Anthropic sign-in asked";
+
+/** The error a Bedrock request of `late-loads.ts` ends with once its payload is made: its request code loaded. */
+export const PAYLOAD_MADE = "probe: the Bedrock payload is made";
 
 /** Who the probe lets in on a session's agent thing (server code only): what `SessionAccess` answers, by caller. */
 export const ProbeAgents = probePlugin.local("agents", {

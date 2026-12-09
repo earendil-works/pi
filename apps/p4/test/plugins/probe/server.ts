@@ -5,7 +5,8 @@
 // as the server and starts its worker (held by the server until it closes), answering its session and pid (a real
 // session: the sessions plugin stops the worker of a session that is no workspace), `probe.image` has the last started
 // worker fit an image (`Probe.collectsAfterImage`), `probe.script` has it run a code-mode script (`Probe.script`),
-// `probe.commit` commits one row.
+// `probe.late-loads` checks pi-ai's late loads here and on that worker (`late-loads.ts`), `probe.commit` commits one
+// row.
 
 import {
 	and,
@@ -26,8 +27,17 @@ import {
 	str,
 	until,
 } from "@earendil-works/p4/v1";
-import { Http, makeWorkspace, ServerCommands, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
+import {
+	createModels,
+	Http,
+	loadProvider,
+	makeWorkspace,
+	ServerCommands,
+	ServerRuntime,
+	Things,
+} from "@earendil-works/p4/v1/server";
 import { Probe, ProbeAgents } from "./contract.ts";
+import { bedrockPayload, oauthAsks } from "./late-loads.ts";
 import { probePlugin } from "./plugin.ts";
 
 /** One row per caller let in on a session's agent thing, with its ticks. */
@@ -117,6 +127,19 @@ export default defineFacet((host) => {
 			// The command's own session and caller key: text the test reads back.
 			run: async (ctx) =>
 				agents.letIn({ session: "committed" as SessionId, callerKey: "server" as CallerKey, ticks: [] }, ctx),
+		});
+	});
+	contribute(host, probePlugin.id("late-loads"), (self) => {
+		self.contribute(ServerCommands, {
+			name: "probe.late-loads",
+			// pi-ai's late loads here on the server and on the last started worker (`late-loads.ts`).
+			run: async (ctx) => ({
+				server: {
+					oauth: await oauthAsks(await loadProvider("anthropic")),
+					bedrock: await bedrockPayload(await loadProvider("amazon-bedrock"), createModels()),
+				},
+				worker: await held.at(-1)!.lateLoads({}, ctx),
+			}),
 		});
 	});
 	contribute(host, probePlugin.id("routes"), (self) => {

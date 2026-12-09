@@ -2,8 +2,7 @@
 
 One Pi per person: a server on your machine with a worker per session, and the command `p4` that runs it, built on
 Chord and Durable, to the target API (`docs/target-api.md`). This is its base (the server, the session workers, the
-command, the API plugins import) and its built-in plugins (`plugins/`, below). Further kinds and apps come with their
-own items. Node 26.3.1 or newer; the page needs a browser with the Navigation API (Chrome 102,
+command, the API plugins import) and its built-in plugins (`plugins/`, below). Further kinds and apps are plugins too. Node 26.3.1 or newer; the page needs a browser with the Navigation API (Chrome 102,
 Safari 26.2, Firefox 147 or newer), and says so in one without it.
 
 ## The command
@@ -41,7 +40,8 @@ A stop that has to kill a server that does not stop kills the session workers it
 answer at all names none: its workers end once it is gone, unless they are stuck too.
 
 The background server runs under a supervisor that starts it again after a crash (a server whose store failed exits
-with an error for that); what it prints is in `<data directory>/logs/server.log`.
+with an error for that), and at once when the server asks for a restart (the owner's Restart on the Plugins page);
+what it prints is in `<data directory>/logs/server.log`.
 
 ## Session workers
 
@@ -66,7 +66,8 @@ first apply; a release records none, its code changes by an upgrade).
 
 ## In the repository
 
-- `docs/`: start at `docs/README.md`.
+- `docs/`: start at `docs/README.md`; how we work, `docs/process.md`; developing p4 from a Pi that runs from your
+  checkout and changes it, `docs/developing.md`.
 - `src/`: base code (a restart changes it), only what must exist before plugins load: the process entries (`bin.ts`,
   `server.ts`, `worker.ts`, `supervisor.ts`), the Pis and their data directories (`files.ts`), the sockets that are the
   locks and the command's channel (`local-socket.ts`), what p4 is (`app.ts`: its API, kinds and principals), and the
@@ -82,10 +83,12 @@ first apply; a release records none, its code changes by an upgrade).
   files from a session: `Files` on the server, the download and upload routes, the side pane, `FileLink`);
   `prompt` (instructions: a text people write that reaches the agents' prompt; AGENTS.md files: `AGENTS.md` files from
   the server's and the session's machine in the agents' prompt, by three switches, one seeded in Pi);
-  `environments` (the machine interface, This device, the machine rule, the keeper of machine connections); `radius`
+  `environments` (the machine interface, This device, the machine rule, the keeper of machine connections); `ssh` (the
+  SSH host machine kind: its connections, keys, the owners' ssh aliases); `radius`
   (the Pi's one Radius sign-in on the Radius thing in Pi, `RadiusAccess`; the Radius machines, synced from the owner's
-  machines at Radius; the Radius model provider); `providers`
-  (the model provider interface and its kinds); `secrets` (encrypted values, startup recovery and the fixed file key
+  machines at Radius; the Radius model provider, one kept in Pi while signed in unless switched off); `providers`
+  (the model provider interface and its kinds); `login-import` (the owner's model logins found on the server's machine,
+  taken over as sign-ins); `secrets` (encrypted values, startup recovery and the fixed file key
   custodian); `backup` (backup targets, uploads, restore);
   `layout` (the pane grid); `preferences` (versioned personal values and contributed editors); `chrome` (the page's
   frame, the app switcher and the app tiles, `/me` and personal appearance); `home` (the home app: a
@@ -104,6 +107,7 @@ first apply; a release records none, its code changes by an upgrade).
 
 From this directory, with Node 26.3.1 or newer: `npm run check`, `npm test`, `npm run bench:compare`
 (`docs/testing.md`); `node --conditions=source --disable-warning=ExperimentalWarning src/bin.ts
-server --dir <path>` runs the server from source. A local release
+start --pi <name>` runs a Pi from source under its supervisor (`server` in the foreground), the loop of
+`docs/developing.md`. A local release
 (p4 built, packed and installed outside the repository as it would ship, then tested): from the repository root,
 `npm run release:p4:local -- --out /tmp/p4-release --force [--bench]`; the command is then `/tmp/p4-release/p4`.

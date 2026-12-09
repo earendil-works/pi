@@ -2,7 +2,9 @@
 // models pi-ai ships for Radius (`models.ts`) and says "sign in again" while the Pi isn't signed in or Radius refused
 // its sign-in; `authorize` answers one request's auth with a fresh access token of the sign-in (the refresh token stays
 // in the vault), aimed at the signed-in gateway; signing in again is the Pi's sign-in's, never the provider's. An owner
-// makes one (its requests bill the owner's organization). Where its models are defined: `radiusModelDefinitions`.
+// makes one (its requests bill the owner's organization), or the plugin does in the owner's name (`provider-sync.ts`):
+// its hooks tell that sync which thing it made and when one is deleted. Where its models are defined:
+// `radiusModelDefinitions`.
 
 import { type FacetHost, invalid, type JsonValue, type P4Principal } from "@earendil-works/p4/v1";
 import { type ModelDefinitionSource, thingServer } from "@earendil-works/p4/v1/server";
@@ -12,6 +14,7 @@ import { RadiusModels } from "./models.ts";
 import { DEFAULT_GATEWAY } from "./oauth.ts";
 import { ownerOnly } from "./owner.ts";
 import { radiusError } from "./problems.ts";
+import { ProviderSync } from "./provider-sync.ts";
 import { RadiusSignIn } from "./sign-in.ts";
 
 /** Serves the Radius model provider on `host`. */
@@ -48,8 +51,12 @@ export function serveModelProvider(host: FacetHost<P4Principal>): void {
 				},
 			};
 		},
-		making: async ({ by }, ctx) => {
+		making: async ({ thing, by }, ctx) => {
 			if (by.kind === "person") await ownerOnly(by.person, messages.message("ownerOnlyProvider"), ctx);
+			await (await ctx.get(ProviderSync, {})).made({ thing }, ctx);
+		},
+		deleted: async (thing, ctx) => {
+			await (await ctx.get(ProviderSync, {})).gone({ thing }, ctx);
 		},
 	});
 }

@@ -61,7 +61,8 @@ The edits, in the order the editor's types enforce (`packages/chord/src/store/ta
 
 - One `evolveTable` per version. Keep every version in code and never change a shipped step: a store or backup of any
   older version replays them all.
-- A key column can only be renamed; a different key is a new table: plan it on the issue.
+- A key column can only be renamed; a different key is a new table whose rows code of your own moves: a design
+  question, settled before building.
 - Runnable: `packages/chord/test/examples/22-migrations.ts` (rename, add, `rows`, drop, index over two deployments).
 
 ## A `json` column or a document

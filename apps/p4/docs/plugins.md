@@ -116,7 +116,7 @@ export const NotesKind = notesPlugin.thing("notes", {
 | Field | Rule |
 | --- | --- |
 | name | `<name>.<kind>` (`<name>` the plugin name) (its short name the first argument); kinds, workspace kinds and interfaces share one name space; one plugin serves a kind |
-| `ticks` | verbs; `label` a message; `for` `"people"`, `"agents"` or `"all"` (default); `gives` members and ticks. No `gives`: a flag tick, read as `granted.has("work")` (a machine's agents' Work, `environments/contract.ts:54`); its grant is a last state too (§7, "References go away"): an action a flag tick gates runs only while the reference is `live` and grants the tick (`environments/worker.ts:66-73`) |
+| `ticks` | verbs; `label` a message; `for` `"people"`, `"agents"` or `"all"` (default); `gives` members and ticks. No `gives`: a flag tick, read as `granted.has("work")` (a machine's agents' Work, `ThisDevice`'s `work` in `environments/contract.ts`); its grant is a last state too (§7, "References go away"): an action a flag tick gates runs only while the reference is `live` and grants the tick (`machinePart` in `environments/worker.ts`) |
 | `atLeast` (per tick) | the lowest rung that has it: reading Viewer, using and changing content Participant, configuring Editor, none (Admin's) for what only an Admin should do; a plugin role in a list (`[admin, Moderator]`); `{ people: editor, agents: admin }` for a tick that changes what agents may do (their tools, Defaults, instructions), so a session's own agents (Editor of it) don't and a setup agent (Admin) does |
 | `make` | who may make one: `{ atLeast, for? }` (`atLeast` a rung or `{ people, agents }`; `for: "people"` for credentials, money, code); none: only its plugin's server code |
 | `override` | only when not `false`; `override: true`: one per place, the nearest shown applies; hiding one from above at a place hides every one of the kind from above there and below (none applies, no fallback), as a quiet place does with everything; showing one there brings it back |
@@ -174,14 +174,14 @@ export const NotesKind = notesPlugin.thing("notes", {
 
 ## 3. Serving it: the store and `thingServer`
 
-**The store** is a `local` with empty params, `<plugin>Plugin.local("store", …)` (`notes/store.ts:36-150`): it owns the
-tables, keys rows by thing id, reads through named queries, writes one transaction each, and checks no caller. An id, a
-key, a time or a kind name is its brand's schema from `/v1` (`ThingId`, `WorkspaceId`, `PartyKey`, `EpochMs`,
-`KindName`; your own `NoteId` from `str<NoteId>()`, its brand named `<name>.<noun>` so no other plugin's id passes
-for it, names.md "Ids, keys and fields"); the rest are plain `str()`, `int()`, `num()`, `bool()`, `opt(…)` or `json(…)`.
-Columns carry no bounds or patterns (argument schemas check them). Keys and conditions are checked by brand:
-`tx.get(rows, { notebook, note })` with the two swapped, or `eq(n.notebook, workspace)`, doesn't compile (a condition
-takes its column's type; name a wider one to compare as it: `inArray<ThingId>(r.machine, things)`).
+**The store** is a `local` with empty params, `<plugin>Plugin.local("store", …)` (`NotesStore`, `serveStore` in
+`notes/store.ts`): it owns the tables, keys rows by thing id, reads through named queries, writes one transaction each,
+and checks no caller. An id, a key, a time or a kind name is its brand's schema from `/v1` (`ThingId`, `WorkspaceId`,
+`PartyKey`, `EpochMs`, `KindName`; your own `NoteId` from `str<NoteId>()`, its brand named `<name>.<noun>` so no other
+plugin's id passes for it, names.md "Ids, keys and fields"); the rest are plain `str()`, `int()`, `num()`, `bool()`,
+`opt(…)` or `json(…)`. Columns carry no bounds or patterns (argument schemas check them). Keys and conditions are
+checked by brand: `tx.get(rows, { notebook, note })` with the two swapped, or `eq(n.notebook, workspace)`, doesn't
+compile (a condition takes its column's type; name a wider one to compare as it: `inArray<ThingId>(r.machine, things)`).
 
 ```ts
 export type NoteId = Brand<string, "pi.notes.note">; // the plugin's own id, named <name>.<noun>
@@ -207,7 +207,7 @@ host.serve(NotesStore, (_params, self) => {
 });
 ```
 
-**`thingServer`** registers the kind and serves one object per thing and caller (`notes/server.ts:32-64`). The things
+**`thingServer`** registers the kind and serves one object per thing and caller (`notes/server.ts`). The things
 layer admits; `implement` only reads and writes. Its `thing` and the hooks' come typed as the kind's
 (`IdOf<typeof NotesKind>`, aliased `NotebookId` beside the kind), so one kind's id can't reach another's store.
 
@@ -247,7 +247,7 @@ thingServer(host, NotesKind, {
 - **No access check** in `implement`: what is not granted does not exist on the object. Only a method naming
   *another* thing (a machine) checks the caller there: `givesTo(self, workspace, caller)` or `things.answerOf(…)`.
 - **Shared connections stay shared** (the store or a host-lifetime object); a native is owned with `self.open(open,
-  close)` (`runner/server.ts:10-22`).
+  close)` (`runner/server.ts`).
 
 ## 4. Making, workspace kinds, interfaces
 
@@ -308,13 +308,14 @@ workspaceServer(host, Project, {
 A workspace's own state lives in things it is made with (`things` in `making`'s answer, one commit; `fixed: true`:
 never removed or moved). Any non-leaf place may hold it; `Recommended` says where it is offered first.
 
-**Interfaces** are one contract many kinds implement (`environments/contract.ts:37-69`): the owner declares it
-(`<plugin>Plugin.interface`) and registers it (`thingInterface`); a kind declares `implements`; consumers hold through
-it, never naming a kind (`thingAs` on the server, `useThingAs` on the page, `thingHarness(self, Interface, part)`).
+**Interfaces** are one contract many kinds implement (`MachineV1` and `ThisDevice` in `environments/contract.ts`): the
+owner declares it (`<plugin>Plugin.interface`) and registers it (`thingInterface`); a kind declares `implements`;
+consumers hold through it, never naming a kind (`thingAs` on the server, `useThingAs` on the page, `thingHarness(self,
+Interface, part)`).
 
 Interface names are reserved in the kind; a plain interface member stays plain; a kind adds no members to an
 interface tick. Native code goes through the owner's registries keyed by kind
-(`environments/contract.server.ts:123-130`).
+(`MachineHosts` in `environments/contract.server.ts`).
 
 ## 5. Messages, refusals, routes
 
@@ -420,8 +421,8 @@ no flag parameters, tagged unions, casts with their why). Also:
 
 ## 8. Latency and cost
 
-- A change costs what it changed: keep unchanged row objects (`mapShared`, `notes/server.ts:157-164`); equal derived
-  arguments keep a query.
+- A change costs what it changed: keep unchanged row objects (`mapShared`, `namedBy` in `notes/server.ts`); equal
+  derived arguments keep a query.
 
 ## 9. Footguns
 
@@ -491,27 +492,29 @@ await ctx.get(Workspace, { workspace: ids.workspace("w1") });
 ## 10. Reference code
 
 Under `apps/p4/plugins/`.
-- **notes**: `contract.ts:68-105`, `store.ts:36-150`, `server.ts:32-64` (`thingServer`), `server.ts:88-109` (a list
-  per caller with joined names), `server.ts:115-143` (a page read now), `messages.ts:12-37`, `web.tsx:12-29`.
-- **tools**: `contract.ts:16-54` (a switch as state: `disabled`, Read for all, Use for agents, Edit per party, `seed`,
-  `override`), `server.ts:16-85` (a store keyed by the thing, `making` and `deleted`).
-- **environments**: `contract.ts:37-69` (an interface, a kind implementing it), `contract.server.ts:47-92` (a
-  cross-plugin rule), `machines.ts:27-76` (constant admissions over `givesTo`), `keeper.ts:124-282` (native connections
+- **notes**: `contract.ts` (`NotesKind`), `store.ts` (`NotesStore`, `serveStore`), `server.ts` (`thingServer`;
+  `notesList`, a list per caller with joined names; `pageOf`, a page read now), `messages.ts`, `web.tsx`.
+- **tools**: `contract.ts` (`CodingToolsKind`: a switch as state, `disabled`, Read for all, Use for agents, Edit per
+  party, `seed`, `override`), `server.ts` (`CodingToolsStore`, a store keyed by the thing, `making` and `deleted`).
+- **environments**: `contract.ts` (`MachineV1`, an interface; `ThisDevice`, a kind implementing it),
+  `contract.server.ts` (`machineAnswer`, `checkMachine`: a cross-plugin rule), `machines.ts` (`serveMachines`, constant
+  admissions over `givesTo`), `keeper.ts` (`Keeper`: native connections
   shared by every caller, kept and dropped by entry identity, callers waiting as removable waiters).
-- **secrets**: `contract.server.ts:26-63` (plaintext zeroed in `finally`), `server.ts:133-246` (pending write and
-  startup recovery), `server.ts:255-305` (persisted-value and key-custodian trust boundaries).
-- **sign-in**: `mine.ts:11-41` (a person's own list), `sign-ins.ts:161-183` (a timed job off a live query).
-- **backup**: `store.ts:291-310` (field-by-field comparison), `targets.ts:43-69`, `:81-96` (an extension registry
-  with a schema per type).
+- **secrets**: `contract.server.ts` (`withSecret`: plaintext zeroed in `finally`), `server.ts` (`put`, `recoverWrites`:
+  pending write and startup recovery; `requiredBinding`, `requiredRow`, `requiredVault`: persisted-value and
+  key-custodian trust boundaries).
+- **sign-in**: `mine.ts` (`serveMine`, a person's own list).
+- **backup**: `store.ts` (`sameState`, field-by-field comparison), `targets.ts` (`BackupTargets`, `serveTargets`: an
+  extension registry with a schema per type).
 
 ## 11. Don't copy
 
-- `environments/worker.ts:137-155`, `environments/hosts.ts:13-17`, `providers/registries.ts:11-29`,
-  `backup/targets.ts:71-79`: hand-made keyed compose (footgun above).
-- `providers/session-models.ts:303-315`: a caller built by hand (use `callerOfPrincipal`) and `now[ws] === undefined`
-  (a prototype key passes; use `Object.hasOwn`).
-- History in comments, also in the model files: `notes/messages.ts:1`, `notes/worker.ts:6`,
-  `notes/test/server.test.ts:490`, backup's headers, `runner/local-runner.ts:4`.
+- `environments/worker.ts` (`envsByKind`), `environments/hosts.ts` (`byKind`), `providers/registries.ts` (`firstByKey`),
+  `backup/targets.ts` (`BackupTargets`' compose): hand-made keyed compose (footgun above).
+- `providers/session-models.ts` (`admitPresent`): a caller built by hand (use `callerOfPrincipal`) and `now[ws] ===
+  undefined` (a prototype key passes; use `Object.hasOwn`).
+- History in comments, also in the model files: the head of `notes/messages.ts` ("decision 65"), the backup plugin's
+  file heads (issue keys).
 
 ## 12. Read next
 

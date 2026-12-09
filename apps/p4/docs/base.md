@@ -50,7 +50,8 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   travels. POSIX only.
 - **Taking a socket** renames it into place under Chord's `processLock` guard: two starters after a crash cannot
   both win.
-- **`p4 stop`** asks `stop`; past `--wait` (10 s, `src/bin.ts:69`) it kills the server, supervisor and workers still running.
+- **`p4 stop`** asks `stop`; past `--wait` (10 s, `STOP_MS` in `src/bin.ts`) it kills the server, supervisor and workers
+  still running.
 - **Failures:** one nobody awaits goes to `reportError` (stderr; `logs/server.log` for a background server).
   `storage_failed` closes the server, which exits non-zero; the supervisor starts it again.
 - **A restart server code asks for** (`ServerRuntime.restart()`): the server closes and exits `RESTART_EXIT` (75); the
@@ -86,12 +87,13 @@ contribute(host, controlPlugin.id("stop"), (self) => {
   `WorkerRunnerWraps` composed over it in plugin order. The route, the status's pids (`p4 stop`), the apply's workers
   step and `testServer.workers` all ask it (`ServerRuntime.runner`).
 - **`LocalRunner`** forks one process per session (`<data directory>/workers/<id>`), one operation at a time per
-  session, and kills a start not ready in 60 s (`START_MS`, `local-runner.ts:48`). A crash fails the session until `retry` or an apply; a stop suspends
-  it until `retry`.
+  session, and kills a start not ready in 60 s (`START_MS`, `plugins/runner/local-runner.ts`). A crash fails the session
+  until `retry` or an apply; a stop suspends it until `retry`.
 - **The worker** takes its session's `processLock` before it opens its store, so a successor waits for the previous
   worker's exit. It says `locked`, `ready`, `reloaded` (control messages beside the link's frames on IPC,
-  `src/api/v1/control.ts`). Stopping, it closes its host, then its store, and exits within 3 s (`FORCED_EXIT_MS`, `src/worker.ts:27`).
-- **Idle:** the runner's worker facet calls `close` after `idleMs` (5 min, `src/server.ts:162`; 300 ms under
+  `src/api/v1/control.ts`). Stopping, it closes its host, then its store, and exits within 3 s (`FORCED_EXIT_MS`,
+  `src/worker.ts`).
+- **Idle:** the runner's worker facet calls `close` after `idleMs` (5 min, `IDLE_MS` in `src/server.ts`; 300 ms under
   `testServer`) with no references, calls, jobs or lingering objects and a `WorkerBusy` sum of 0. `end()` runs the
   `atEnd` steps, then closes; an ending worker takes no reload.
 - **The exit counts** once its link closed and the commits its calls queued settled. Runners report each worker's
@@ -102,7 +104,7 @@ contribute(host, controlPlugin.id("stop"), (self) => {
 | Changed | What happens |
 | --- | --- |
 | a plugin's files | **Live reload:** server, running workers (the runner's `reload` step), page. Running calls finish on the old code; tables stay; a plugin whose new code fails keeps its old code. Each apply also finds plugins added to or removed from a root. |
-| the base | **Restart needed:** the apply changes nothing of it and names the files. `p4 restart`, or the Plugins page's Restart on a supervised server, applies them: workers resume through Durable, pages reload if the page base changed. |
+| the base | **Restart needed:** the apply changes nothing of it and names the files. `p4 restart`, or the Plugins page's Restart on a supervised server (the agents' `pi__control__plugins__restart`, arriving), applies them: workers resume through Durable, pages reload if the page base changed. The loop around it: [developing.md](developing.md). |
 | a base file that won't resolve | **Base not compared**, with why; compared again next apply |
 | a release | shipped plugins are installed (never watched), no base is compared: only an upgrade changes them |
 
@@ -111,7 +113,8 @@ plugin file they re-export** (each built-in kind's `contract.ts`, the things lay
 `test/bases.test.ts` lists them. Files the server reads at its start (the fonts, the tokens, `src/web/public/`) are not
 among them: an edit of one applies with a restart that no apply names.
 
-**One apply path:** `ServerRuntime.apply`, behind `p4 apply`, `ControlPlugins`' `apply()` and `testServer.apply`.
+**One apply path:** `ServerRuntime.apply`, behind `p4 apply`, `ControlPlugins`' `apply()` and `testServer.apply` (and
+the agents' `pi__control__plugins__apply`, arriving).
 One at a time; a requester's abort counts only before the rollout's first step; recorded in
 `server/last-apply.json`. Base files are recorded at the first apply or once the owner holds `ControlPlugins`.
 
@@ -174,7 +177,7 @@ Test what a plugin contributes to the base at the lowest tier that runs it: a co
   owner holds `ControlPlugins`). A server that served no page and applied nothing has paid for neither.
 - **A worker start** is a fork, a lock, a store and plugin evaluation; the compile cache is flushed, so the next
   starts warm. The runner's stand-in worker imports `src/api/v1/control.ts` alone, not `/v1/server`, whose import its
-  comment puts at 350 to 500 ms per start (`plugins/runner/test/stand-in.ts:14`).
+  comment puts at 350 to 500 ms per start (`plugins/runner/test/stand-in.ts`).
 - **The composed runner** is recomposed only when the runner or a wrap changes.
 
 ## Footguns
@@ -232,6 +235,20 @@ await t.apply(ctx);
 await until(await t.host.registry(WorkerRunners, ctx), (runner) => runner !== undefined, ctx);
 ```
 
+**A dependency that imports by a computed path** works from source and fails in a release: the bundle has only its
+chunks next to the importing module. pi-ai loads its OAuth flows (a sign-in, and every request's auth of an OAuth
+credential) and Bedrock's request code that way unless a host registers literal imports; `src/api/v1/providers.ts`
+registers both beside `loadProvider`, on every host that loads a provider. The signed nightly's sign-ins failed with
+`Cannot find module …/dist/chunks/anthropic.js`; the release test loads both on the server and a worker.
+
+```ts
+// wrong: a module p4 bundles, loading by a path built at runtime
+await import(new URL(`./${name}.js`, import.meta.url).href);
+// right: literal imports the bundler follows into chunks of their own
+registerLazyOAuthFlows();
+registerLazyBedrockProvider();
+```
+
 **Linux-only facts:** p4 failed on an Android phone whose kernel lacks `/proc/<pid>/task/<pid>/children` and which
 refused a hard link. A process says its state over IPC or a marker file; a private file is written with
 `writePrivate` (temporary, synced, renamed).
@@ -240,29 +257,29 @@ refused a hard link. A process says its state over IPC or a marker file; a priva
 
 Under `apps/p4/`:
 
-- `src/server.ts:583-608` `serverCoreFacet`: serving registries: one value, first wins with a reported conflict, a
+- `src/server.ts` `serverCoreFacet`: serving registries: one value, first wins with a reported conflict, a
   list in plugin order, keyed by name.
-- `src/server.ts:610-647` `linkOpened`, `disposerOf`, `isolated`: each plugin's hook on its own; a disposer that
+- `src/server.ts` `linkOpened`, `disposerOf`, `isolated`: each plugin's hook on its own; a disposer that
   keeps no request.
-- `src/server.ts:656-663` `admitRoute`; `src/api/v1/admit-by-session-access.ts:26-50` `admitBySessionAccess`: live
+- `src/server.ts` `admitRoute`; `src/api/v1/admit-by-session-access.ts` `admitBySessionAccess`: live
   admission over `SessionAccess`.
-- `src/server.ts:466-492` `usedRunner` (recomposed only on an identity change; `next` waits with `until`);
-  `:518-528` `closeAll` (last first, each runs, one `AggregateError`).
-- `src/worker.ts:175-186` `workerRuntime` (the process values with their ending); `:193-221` `workerEnding` (latch,
-  `allSettled`, then `close`); `:236-241` `workerCoreFacet`.
-- `src/current-workers.ts`; `src/followed-value.ts` (a `self.follow` source); `src/app.ts:13-17`, `:75-84`.
-- `src/api/v1/index.ts:232-241` `contribute`, `:249-270` `until`.
-- Contracts to cite per field: `src/api/v1/server.ts:153-223` (`ServerRuntime`), `:285-373` (runner, wraps),
-  `:427-442` (tokens); `src/api/v1/worker.ts:132-185`; `src/api/v1/session-access.ts`, `check-value.ts`,
-  `chord-scope.ts`.
-- The server's start: `src/server.ts:305-329` (the route), `:353-377` (`ServerRuntime`), `:378-389` (core facets).
-- Tests: `test/until.ts`; `src/api/v1/testing.ts:93-145` (`testPlugin`), `:258-470` (`testServer`).
+- `src/server.ts` `usedRunner` (recomposed only on an identity change; `next` waits with `until`);
+  `closeAll` (last first, each runs, one `AggregateError`).
+- `src/worker.ts` `workerRuntime` (the process values with their ending), `workerEnding` (latch, `allSettled`, then
+  `close`), `workerCoreFacet`.
+- `src/current-workers.ts`; `src/followed-value.ts` (a `self.follow` source); `src/app.ts` (`P4Principal`, `callerKey`).
+- `src/api/v1/index.ts` `contribute`, `until`.
+- Contracts to cite per field: `src/api/v1/server.ts` (`ServerRuntime`; `WorkerRunner`, `WorkerRunnerWrap`; `newToken`,
+  `hashToken`, `matchesHash`); `src/api/v1/worker.ts` (`WorkerRuntime`, `WorkerBusy`); `src/api/v1/session-access.ts`,
+  `check-value.ts`, `chord-scope.ts`.
+- The server's start: `src/server.ts` `startServer` (the route, the `ServerRuntime` value, the core facets).
+- Tests: `test/until.ts`; `src/api/v1/testing.ts` (`testPlugin`, `testServer`).
 
 ## Don't copy
 
-- `src/api/v1/testing.ts:173-207` and `test/topology.ts:168-188` build the server's runtime value `src/server.ts`
-  builds: the same lines three times. A worker's is `workerRuntime` (`src/worker.ts`).
-- `src/route-recovery.ts:28-35`: five booleans where a tagged state belongs.
+- `src/api/v1/testing.ts` (`serverStubs`) and `test/topology.ts` (`topology`) build the server's runtime value
+  `src/server.ts` builds: the same lines three times. A worker's is `workerRuntime` (`src/worker.ts`).
+- `src/route-recovery.ts` (`Unsettled`): five booleans where a tagged state belongs.
 - `src/server.ts` `startServer` (230 lines): a map of the start, not a model of function size.
 - `src/api/v1/providers.ts`: the one sanctioned dynamic import (memory, measured). `with-ticks.ts`: use it, don't copy
   its types.
@@ -287,6 +304,7 @@ Under `apps/p4/`:
 | links and sign-ins at the route | `src/links.ts`, `src/route-recovery.ts`, `plugins/sign-in/sign-ins.ts` |
 | an API name | `target-api.md` §2, `test/entry-points.test.ts`, `test/api.test.ts` |
 | release, worker flags | `src/install.ts`, `test/release/release.test.ts` |
+| what a release loads late (pi-ai's OAuth flows, Bedrock) | `src/api/v1/providers.ts`, `test/plugins/probe/late-loads.ts`, `test/release/release.test.ts` |
 | where a pi-env daemon comes from | `src/daemons.ts`, `test/daemons.test.ts`, `scripts/release-local.ts` (`missingDaemons`) |
 | the harness | `src/api/v1/testing.ts`, `test/{topology,support,until,copied,mutate,mutations}.ts` |
 | the page base | [page.md](page.md); `src/web/page.tsx`; `src/api/v1/{route,link,follow-links,page-history,sheet,popup,viewport,held}.ts` |

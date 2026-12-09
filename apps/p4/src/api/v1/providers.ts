@@ -2,8 +2,16 @@
 // process holds only the providers of the model providers it uses, never the whole catalog (all of them at once cost
 // about 12 MiB more per worker than one; slayer, Node 26, 2026-11-26).
 // The dynamic imports are the point (the one place p4 imports late): a module is loaded only when its provider is.
+// pi-ai's OAuth flows (a sign-in, and every request's auth of an OAuth credential) and Bedrock's request code load late
+// too, by literal imports registered here for every host that loads a provider: without them pi-ai loads them by a path
+// next to its own module, which a release's bundle (its chunks) does not have.
 
 import type { Provider } from "@earendil-works/pi-ai";
+import { registerLazyBedrockProvider } from "@earendil-works/pi-ai/lazy-bedrock-provider";
+import { registerLazyOAuthFlows } from "@earendil-works/pi-ai/lazy-oauth";
+
+registerLazyOAuthFlows();
+registerLazyBedrockProvider();
 
 /** Built-in provider `id`, loaded and made on first use; `undefined` for an id pi-ai has no provider of. */
 export async function loadProvider(id: string): Promise<Provider | undefined> {

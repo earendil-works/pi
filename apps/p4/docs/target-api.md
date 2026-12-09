@@ -3509,7 +3509,11 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   Radius's OAuth (`pi-gateway`, `gateway offline_access`); the credential is that thing's secret, read only to refresh
   (one refresh at a time, the rotated one saved through the server's host), removed at sign-out. Server code uses it
   through `RadiusAccess` (section 19); the commands `radius-status`, `radius-login`, `radius-logout` are
-  `ServerCommands`.
+  `ServerCommands`. While the Pi is signed in and the Radius thing's switch "Add Radius models to Pi" is on (it is until
+  an owner turns it off), the plugin keeps exactly one Radius model provider (`pi.radius.model-provider`) in Pi, made by
+  the owner and named "Radius": at a sign-in, when the switch is turned on, and at the start when it is missing. Turned
+  off, the plugin deletes the one it made; deleted by hand, the switch turns off and it isn't made again; signed out, it
+  stays. A provider an owner made by hand is left alone.
 - **Backup separation:** ordinary Chord backup carries `pi.things.secrets`, pending recovery metadata,
   authenticated ciphertext and vault key fingerprints, but never the file key. Restoring only Chord data leaves the value
   unreadable; the exact separately retained key file restores it. Secrets are never present in plaintext backup data.

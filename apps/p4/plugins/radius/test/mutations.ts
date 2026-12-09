@@ -6,7 +6,9 @@
 // sync makes a machine Radius lists, deletes one removed there, follows a rename unless renamed in Pi, changes nothing
 // with the sync off, leaves another organization's machines, remembers a hand delete until an owner adds it back (only
 // a machine Radius lists), syncs at once after an enrollment, a removal and the switch turned on, keeps what it knows
-// across a reload; the switch and adding back are an owner's; Radius's answers are wire input, a refused upgrade says
+// across a reload; the switch and adding back are an owner's; the plugin keeps one Radius model provider in Pi while
+// signed in with its switch on, deletes it when turned off, remembers a hand delete as the switch off, leaves one made
+// by hand alone, and its switch is an owner's; Radius's answers are wire input, a refused upgrade says
 // why from its own status, no Radius body reaches a problem or the relay's answer and the log holds no bearer, a
 // worker's target is the session's agent's only, the relay refuses an unknown or revoked ticket, Work is checked at
 // each open and its loss, a delete and a sign-out close open channels, and each channel's outcome is the machine's last
@@ -20,6 +22,7 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 const R = "plugins/radius";
 const SERVER = [`${R}/test/server.test.ts`];
 const SYNC = [`${R}/test/sync.test.ts`];
+const PROVIDER = [`${R}/test/provider-sync.test.ts`];
 const MACHINE = [`${R}/test/machine.test.ts`];
 const CHANNEL = [`${R}/test/channel.test.ts`];
 const E2E = [`${R}/test/e2e.test.ts`];
@@ -217,6 +220,46 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "return sync.add(args, ctx);",
 		tests: SYNC,
 		fails: "adding back is an owner's",
+	},
+	{
+		rule: "no Radius model provider is made with the switch off",
+		file: `${R}/provider-sync.ts`,
+		find: "if (!on) {",
+		replace: "if (false) {",
+		tests: PROVIDER,
+		fails: "none with the switch off",
+	},
+	{
+		rule: "turning the model switch off deletes the plugin's provider",
+		file: `${R}/provider-sync.ts`,
+		find: "await things.remove({ thing: place.thing }, ctx);",
+		replace: "",
+		tests: PROVIDER,
+		fails: "deleted when turned off",
+	},
+	{
+		rule: "a provider deleted by hand turns the model switch off",
+		file: `${R}/provider-sync.ts`,
+		find: "await write({ on: false, place: NONE }, ctx);",
+		replace: "await write({ place: NONE }, ctx);",
+		tests: PROVIDER,
+		fails: "not made again",
+	},
+	{
+		rule: "a provider made by hand is left alone",
+		file: `${R}/provider-sync.ts`,
+		find: 'if (provided.value.place.kind === "making") await write({ place: { kind: "made", thing } }, ctx);',
+		replace: 'await write({ place: { kind: "made", thing } }, ctx);',
+		tests: PROVIDER,
+		fails: "only the plugin's own one goes",
+	},
+	{
+		rule: "the model switch is an owner's",
+		file: `${R}/account.ts`,
+		find: "await owners(MODELS_OWNER_ONLY, ctx);",
+		replace: "",
+		tests: PROVIDER,
+		fails: "the model switch is an owner's",
 	},
 	{
 		rule: "Radius's answers are wire input",

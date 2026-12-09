@@ -92,7 +92,7 @@ export {
 	VisibilityIcon,
 	VisibilityOffIcon,
 	WarningIcon,
-} from "@earendil-works/elanor-icons-react";
+} from "@earendil-works/elanor-icons-boiled-react";
 // The shapes of a conversation as Durable and pi-ai give them, for views of a transcript (types only: nothing loads).
 // pi-ai's `ToolCall` is left out: target-api.md §18 gives that name to a tool card's call.
 export type { AssistantMessage, ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
