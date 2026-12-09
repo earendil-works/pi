@@ -1,8 +1,9 @@
 // The `MakeElsewhere` registry: a kind whose "new" goes elsewhere than its make step, everywhere the page offers to
 // make it (the add sheet, from "+ New" and a place's "New here"): the coding app contributes the session kind, whose
 // new one starts on its start screen at the place (`open(place)`). A plugin contributes entries; composed by kind, the
-// first in plugin order winning a kind. Page-only: the add sheet reads it as it opens, its offers loading until it is
-// known, and a pick takes its caller's `instead` for the kind first, else the entry's `open`, else the kind's make step.
+// first in plugin order winning a kind. Page-only: the add sheet's offers read it with the page registries
+// (`offers-hold.tsx`), loading until it is known, and a pick takes its caller's `instead` for the kind first, else the
+// entry's `open`, else the kind's make step.
 
 import type { KindName, WorkspaceId } from "@earendil-works/p4/v1";
 import { thingsPlugin } from "./plugin.ts";

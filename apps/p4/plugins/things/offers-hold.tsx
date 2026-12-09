@@ -10,13 +10,15 @@ import { type ReactNode, useCallback } from "react";
 import { type Above, type Offer, offersFrom } from "./add-offers.ts";
 import { NO_KIND } from "./contract.ts";
 import { ThingKindsView } from "./kinds-view.ts";
+import { MakeElsewhere, type MakeElsewhereEntry } from "./make-elsewhere.ts";
 import { ThingPages, useThingHold, WorkspacePages } from "./thing-page.ts";
 
 /**
  * Hands `children` the offers at `workspace` narrowed to `kind` (`undefined` while `makes`, the kinds view, the page
- * registries or, with an override kind in `makes`, the place's things list load: an override kind is offered only once
- * its one from above is known, and left out where the list is refused or denied; a transient failure still loads). The list is held only while `makes` offers an
- * override kind. One component whatever `makes` says: a place whose last override kind left `makes` (another page made
+ * registries, `MakeElsewhere` included, or, with an override kind in `makes`, the place's things list load: an override
+ * kind is offered only once its one from above is known, and left out where the list is refused or denied; a transient
+ * failure still loads), and `MakeElsewhere`'s kinds (a pick of one goes there). The list is held only while `makes`
+ * offers an override kind. One component whatever `makes` says: a place whose last override kind left `makes` (another page made
  * the one there) keeps the sheet below it as it was, its chosen kind, draft and refusal included.
  */
 export function OffersHold({
@@ -26,7 +28,10 @@ export function OffersHold({
 }: {
 	readonly workspace: WorkspaceId;
 	readonly kind: ListKind | undefined;
-	readonly children: (offers: readonly Offer[] | undefined) => ReactNode;
+	readonly children: (
+		offers: readonly Offer[] | undefined,
+		elsewhere: ReadonlyMap<KindName, MakeElsewhereEntry> | undefined,
+	) => ReactNode;
 }): ReactNode {
 	const held = useWorkspace(workspace);
 	const makes = useWatch(held.kind === "ready" ? held.ref.makes : undefined);
@@ -35,6 +40,9 @@ export function OffersHold({
 	const workspaceKinds = useWatch(view?.workspaceKinds);
 	const things = useRegistry(ThingPages);
 	const workspaces = useRegistry(WorkspacePages);
+	// Read with the page registries, the offers loading until it is known: a pick never reaches a make step meant to go
+	// elsewhere.
+	const elsewhere = useRegistry(MakeElsewhere);
 	const titleOf = useKindTitle();
 	const overriding = makes?.some((name) => kinds?.[name]?.override === true) === true;
 	// A transient failure (a link blip) still loads: the list stays as it was, never "unknown" for a moment.
@@ -49,9 +57,10 @@ export function OffersHold({
 				: { kind: "rows", rows: list.rows };
 	// The titles wait for the page registries: a make's default name is the kind's title, never its id.
 	if (makes === undefined || kinds === undefined || workspaceKinds === undefined || above === undefined)
-		return children(undefined);
-	if (things === undefined || workspaces === undefined) return children(undefined);
-	return children(offersFrom(makes, { kinds, workspaceKinds }, kind?.name, above, titleOf));
+		return children(undefined, elsewhere);
+	if (things === undefined || workspaces === undefined || elsewhere === undefined)
+		return children(undefined, elsewhere);
+	return children(offersFrom(makes, { kinds, workspaceKinds }, kind?.name, above, titleOf), elsewhere);
 }
 
 /** The things list, named in the hold so its first answer carries it. */

@@ -38,12 +38,13 @@ function notAvailable(page: OpenedPage): Promise<void> {
 }
 
 /**
- * Waits until the Settings face of a `of` ("thing" or "workspace") has rendered its first list of rows, then asserts
- * that it is visible: a Settings face rendered hidden (a blank page) fails here, not in a wait.
+ * Waits until the Settings face of a `of` ("thing" or "workspace") has rendered its first list of rows and is drawn (a
+ * thing's face stays hidden while its parts load: `data-drawing`), then asserts that it is visible: a Settings face
+ * drawn hidden (a blank page) fails here, not in a wait.
  */
 async function settingsOf(page: OpenedPage, of: "thing" | "workspace"): Promise<void> {
 	const rows = `document.querySelector(${JSON.stringify(`[data-things-settings="${of}"] ul`)})`;
-	await page.browser.wait(`${rows} !== null`);
+	await page.browser.wait(`${rows} !== null && ${rows}.closest("[data-drawing]") === null`);
 	assert.equal(
 		await page.browser.evaluate(`${rows}.checkVisibility({ visibilityProperty: true, opacityProperty: true })`),
 		true,

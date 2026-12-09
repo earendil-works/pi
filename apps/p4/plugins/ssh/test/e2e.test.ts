@@ -79,7 +79,7 @@ describe("an SSH host", { skip: SSHD_SKIP }, () => {
 		);
 		assert.deepEqual(
 			rows.find((row) => row.machine === box),
-			{ machine: box, name: "Build box", usable: true, agentsWork: true },
+			{ machine: box, name: "Build box", usable: true, agentsWork: true, status: "ready" },
 			"the picker lists it, usable, the agents working there",
 		);
 

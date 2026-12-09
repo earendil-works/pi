@@ -42,7 +42,7 @@ import type { Added } from "./contract.web.ts";
 import { useDialog } from "./dialog.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { ThingKindsView } from "./kinds-view.ts";
-import { MakeElsewhere, type MakeElsewhereEntry } from "./make-elsewhere.ts";
+import type { MakeElsewhereEntry } from "./make-elsewhere.ts";
 import makeStyles from "./make-step.module.css";
 import { useKindIcon } from "./names.ts";
 import { OffersHold } from "./offers-hold.tsx";
@@ -91,8 +91,6 @@ export function AddThing({
 		else onAdded(made.current);
 	});
 	const host = useViewHost();
-	// Read with the sheet, its offers loading until it is known: a pick never reaches a make step meant to go elsewhere.
-	const elsewhere = useRegistry(MakeElsewhere);
 	const held = useWorkspace(workspace);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
 	if (!open) return null;
@@ -111,7 +109,7 @@ export function AddThing({
 	return (
 		<SheetFrame onClose={sheet.close} title={t("newIn", info?.name ?? "")}>
 			<OffersHold kind={kind} workspace={workspace}>
-				{(offers) => (
+				{(offers, elsewhere) => (
 					<div
 						className={styles.fields}
 						data-things-add-thing={workspace}
@@ -123,7 +121,7 @@ export function AddThing({
 							elsewhere={elsewhere}
 							instead={instead}
 							kind={kind}
-							offers={elsewhere === undefined ? undefined : offers}
+							offers={offers}
 							onAdded={added}
 							start={start}
 							workspace={workspace}

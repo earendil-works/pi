@@ -76,7 +76,10 @@ describe("the environments plugin's page side", { skip: BROWSER_SKIP }, () => {
 			// By name (`compareNames`: folded, the id breaking ties), whatever the ids' order: four boxes around This device.
 			for (const name of ["zulu box", "Alpha box", "Ärger box", "mango box"])
 				await w.thing(name, { kind: ProbeBox.name, workspace: w.pi });
-			await w.shows(`[data-machines*="zulu box"]`);
+			// Each made in its own commit: the list once it holds all four.
+			await w.page.browser.wait(
+				`document.querySelector("[data-machines]")?.dataset.machines.split('"machine"').length === 6`,
+			);
 			const named = await w.page.browser.evaluate(`document.querySelector("[data-machines]").dataset.machines`);
 			assert.deepEqual(
 				JSON.parse(String(named)).map(({ name }: { name: string }) => name),
