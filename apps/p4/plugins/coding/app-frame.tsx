@@ -2,11 +2,13 @@
 // sidebar beside the main area; on a phone it is a left drawer behind ☰, opened through `useSheet` so Back closes it
 // first, and a pick inside it navigates while it is open, which takes the sheet's history entry; the app's start too
 // (its start composer in the main area). The app draws a phone's one bar itself (`phoneBar: "own"`), so the drawer's
-// top is the chrome's app switcher (`AppSwitcher`: π Home and "Coding ▾"), as the chrome's bar has it elsewhere. Under
-// the rail, which scrolls, its foot in both forms (`rail-foot.tsx`: the person, Pi's ⚙). A swipe toward the inline end
-// on the main area drags it open too (`rail-swipe.ts`, p2's rules), through the same sheet. Every main-area header starts with `RailButton`, the ☰
-// (nothing on a desktop). Widening the viewport with the drawer open closes it. The main area keeps its place in the
-// tree across both forms, so what it shows (a session's frame, its side pane) stays mounted when the viewport crosses.
+// top is the chrome's app switcher (`AppSwitcher`: π Home and "Coding ▾"), as the chrome's bar has it elsewhere.
+// Under the rail, which scrolls, its foot in both forms (`rail-foot.tsx`: the person, Pi's ⚙). A swipe toward the
+// inline end on the main area drags it open too (`rail-swipe.ts`, p2's rules), through the same sheet. Every
+// main-area header starts with `RailButton`, the ☰ (nothing on a desktop). Opening the drawer takes the focus from
+// the main area (a field's caret would float over it). Widening the viewport with the drawer open closes it. The
+// main area keeps its place in the tree across both forms, so what it shows (a session's frame, its side pane) stays
+// mounted when the viewport crosses.
 
 import { Drawer, IconButton } from "@earendil-works/elanor-react";
 import { AppSwitcher, MenuIcon, useMessages, useNarrowViewport, useSheet } from "@earendil-works/p4/v1/web";
@@ -38,6 +40,14 @@ export function AppFrame({
 		if (!narrow && drawerOpen) sheet.close();
 	}, [narrow, drawerOpen, sheet]);
 	const swipe = useRailSwipe({ enabled: narrow, open: drawerOpen, onOpen: () => sheet.open("rail") });
+	// Opening the drawer (☰ or a swipe) takes the focus from the main area, as p2 does: a field there keeping it (the
+	// composer) leaves a phone's text caret handle floating over the drawer. Closing it gives the focus nothing back.
+	const opening = drawerOpen || swipe.swiping;
+	useEffect(() => {
+		const focused = document.activeElement;
+		// The page's focused element: the browser's, typed only as an `Element`.
+		if (opening && focused instanceof HTMLElement && swipe.main.current?.contains(focused)) focused.blur();
+	}, [opening, swipe.main]);
 	// One tree for both forms, the main area at the same place in it: a viewport crossing the phone's width keeps what
 	// the main area shows mounted (a session's frame and its side pane's sheet, which moves to the desktop's pane).
 	return (
