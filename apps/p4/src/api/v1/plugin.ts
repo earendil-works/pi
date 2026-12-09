@@ -1,7 +1,7 @@
 // `plugin(name)`, the one way a plugin makes a name (target §2, "Names"): every name a plugin declares is its plugin
 // name, a dot and a short name (`acme.polls.poll`). The plugin's name is its author's to make unique (dots namespace it:
 // `acme.polls`); the short name holds no `.`, so a name's plugin is everything before its last dot. The built-ins are
-// `p4.<plugin>`; the base's own names are `p4.<short>`, declared with the raw definers, which `/v1` doesn't export.
+// `pi.<plugin>`; the base's own names are `pi.<short>`, declared with the raw definers, which `/v1` doesn't export.
 //
 // The things layer's modules call `plugin()` at their top level while `/v1` (which re-exports this module) is still
 // loading, so this module's top level is declarations only: no constant a call reads before the module ran.
@@ -153,7 +153,7 @@ export type Plugin<P extends string> = {
 	app<const S extends string>(short: S): Brand<`${P}.${S}`, "view">;
 	/**
 	 * A kind's name (a `KindName`) where no token names it: the name the things layer keeps the `Workspace` contract's
-	 * own rows under (`p4.things.workspace`).
+	 * own rows under (`pi.things.workspace`).
 	 */
 	kindName<const S extends string>(short: S): Brand<`${P}.${S}`, "kind">;
 	/**
@@ -168,7 +168,7 @@ export type Plugin<P extends string> = {
 };
 
 /**
- * The maker of every name plugin `name` declares (`plugin("acme.polls")`, the built-ins' `plugin("p4.notes")`). Throws
+ * The maker of every name plugin `name` declares (`plugin("acme.polls")`, the built-ins' `plugin("pi.notes")`). Throws
  * for a name that is no plugin name (dot-separated segments of lowercase letters, digits, `_` and `-`) and for `p4`,
  * the base's.
  */
@@ -252,7 +252,7 @@ function viewIdOf(name: string, id: string): string {
  * Whether `part` follows the grammar of every part of a plugin's name and of every short name it makes: kebab case,
  * lowercase letters and digits in words joined by single `-`, starting with a letter (a name starting with a digit
  * makes no JS identifier in code mode). An agent sees a kind's name as a JS identifier, `.` written `__` and `-` written `_`
- * (`p4.environments.this-device` as `p4__environments__this_device`): reversible only when no name holds `_` or `--`.
+ * (`pi.environments.this-device` as `pi__environments__this_device`): reversible only when no name holds `_` or `--`.
  */
 function kebab(part: string): boolean {
 	// A function, not a constant: the things layer calls `plugin()` while this module is still loading.
@@ -269,7 +269,7 @@ function checkName(name: string): void {
 		throw new Error(
 			`plugin ${JSON.stringify(name)}: expected dot-separated kebab-case names starting with a letter (acme.polls, my-app)`,
 		);
-	if (name === "p4") throw new Error(`plugin "${name}": p4's names are the base's`);
+	if (name === "pi") throw new Error(`plugin "${name}": pi's names are the base's`);
 }
 
 /** Throws unless `short` is a short name: kebab case starting with a letter (no `.`, `_`, `--`, `/` or `@`). */

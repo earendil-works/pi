@@ -100,7 +100,7 @@ describe("a component replaced", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(await browser.evaluate("window.reports"), [
 				{
 					kind: "registry_conflict",
-					registry: "p4.components",
+					registry: "pi.components",
 					message: `"p4-test-base-probe.placed" is contributed twice`,
 					plugins: ["z-override", "zz-override"],
 				},

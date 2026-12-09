@@ -29,7 +29,7 @@ import { mentionsPlugin } from "./plugin.ts";
  * A mention type's name: `<plugin>.<short>`, made by its owner's `<plugin>Plugin.id(short)` (a thing kind's mention
  * type is named as the kind). Made only by `defineMentionType`.
  */
-export type MentionTypeName = Brand<string, "p4.mentions.type">;
+export type MentionTypeName = Brand<string, "pi.mentions.type">;
 
 /** The longest mention type name (a plugin's id, a kind's name). */
 const TYPE_NAME_MAX = 200;

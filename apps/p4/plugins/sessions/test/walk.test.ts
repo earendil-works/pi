@@ -88,12 +88,12 @@ describe("the end-to-end walk", () => {
 			);
 			// The notes kind's tools are the same: what the agents may do is the server's answer at each call.
 			const notesTools = [
-				"p4__notes__notes__add",
-				"p4__notes__notes__edit",
-				"p4__notes__notes__make",
-				"p4__notes__notes__order",
-				"p4__notes__notes__read",
-				"p4__notes__notes__remove",
+				"pi__notes__notes__add",
+				"pi__notes__notes__edit",
+				"pi__notes__notes__make",
+				"pi__notes__notes__order",
+				"pi__notes__notes__read",
+				"pi__notes__notes__remove",
 			];
 			assert.deepEqual([before, await walk.notesTools(ctx)], [notesTools, notesTools]);
 			await gate.open(ctx);
@@ -104,7 +104,7 @@ describe("the end-to-end walk", () => {
 				tool,
 				new RegExp(`you may read ${groceries} but not write it \\(ask a person for a role there\\)`),
 			);
-			assert.match(tool, /p4__notes__notes__add \(ok\), walk__wait \(ok\), p4__notes__notes__add \(error\)/);
+			assert.match(tool, /pi__notes__notes__add \(ok\), walk__wait \(ok\), pi__notes__notes__add \(error\)/);
 			const notes = await (await ctx.get(NotesStore, {})).notes.ofNotebook.page(
 				{ notebook: groceries, order: "newest" },
 				10,

@@ -95,7 +95,7 @@ describe("the answer", () => {
 	it("is null for a plain workspace, an archived session and a private session's outsider", async () => {
 		const ann = await s.n.person("Ann");
 		const plain = await s.n.things.makeWorkspace(
-			{ kind: ids.kind("p4.things.plain"), workspace: s.n.pi, name: "Plain", input: {}, by: BY },
+			{ kind: ids.kind("pi.things.plain"), workspace: s.n.pi, name: "Plain", input: {}, by: BY },
 			context,
 		);
 		// Asked about a workspace that is no session.

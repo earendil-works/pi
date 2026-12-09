@@ -31,7 +31,7 @@ import type {
 	TypedEntry,
 } from "../types.ts";
 import { addTools, agentHooks, sectionExtension } from "./agent.ts";
-import { compactionPolicy, createCompaction, estimateContext, selectCut } from "./compaction.ts";
+import { CompactionTask, compactionPolicy, createCompaction, estimateContext, selectCut } from "./compaction.ts";
 import { applyBoundary, type Boundary, hasQueuedReset, prepareBoundary, withdrawQueuedInputs } from "./inbox.ts";
 import {
 	cutOffCount,
@@ -1074,9 +1074,12 @@ function prepareHookTasks(runtime: Runtime, requests: readonly HookTask[], prepa
 	for (const request of requests) {
 		try {
 			const name = request.task.definition.name;
-			if (name.startsWith("pi.")) throw new Error(`A hook cannot start the built-in task ${name}`);
 			const installed = runtime.registry.task(name);
 			if (installed === undefined) throw new Error(`Task ${name} is not installed`);
+			// The registry holds the built-ins (`BUILTIN_TASKS`, which imports this module) as they are defined.
+			if (installed === GenerationTask || installed === ToolTask || installed === CompactionTask) {
+				throw new Error(`A hook cannot start the built-in task ${name}`);
+			}
 			const input = copyJson(request.input, { omitUndefinedProperties: true });
 			// The registry erases definitions; an installed one is a task definition of its kind.
 			const definition = installed.definition as PreparedTask["task"]["definition"];

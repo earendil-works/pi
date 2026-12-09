@@ -213,7 +213,7 @@ describe("the private file migration", () => {
 			const target = await makeVault(server);
 			const preparing = await stores.values.advance({ kind: "prepare", vault: target }, context);
 			assert.deepEqual(preparing.activeMigration, { target: { vault: target, fingerprint: null } });
-			await assert.rejects(stores.migration.switchVault({}, context), { code: "p4.secrets.vault-failed" });
+			await assert.rejects(stores.migration.switchVault({}, context), { code: "pi.secrets.vault-failed" });
 			const fingerprint = await provisionFileVaultKey(stores.dataDir, target);
 			await server.w.crash(context);
 			server = await server.restart();
@@ -224,7 +224,7 @@ describe("the private file migration", () => {
 			const path = fileVaultKeyPath(stores.dataDir, target);
 			await rename(dirname(path), `${dirname(path)}.retained`);
 			await provisionFileVaultKey(stores.dataDir, target);
-			await assert.rejects(stores.migration.switchVault({}, context), { code: "p4.secrets.key-missing" });
+			await assert.rejects(stores.migration.switchVault({}, context), { code: "pi.secrets.key-missing" });
 			await stores.migration.cancel({}, context);
 			assert.equal((await stores.migration.status({}, context)).activeMigration, null);
 			await readSaved(stores, thing, token);
@@ -376,7 +376,7 @@ describe("the private file migration", () => {
 				return (
 					db
 						.prepare(`SELECT 1 FROM chord_revisions r JOIN chord_documents d ON r.document_id=d.id
-					WHERE d.kind='p4.secrets.vault-custody' AND json_type(r.content, '$.activeMigration.source')='object'`)
+					WHERE d.kind='pi.secrets.vault-custody' AND json_type(r.content, '$.activeMigration.source')='object'`)
 						.get() !== undefined
 				);
 			});
@@ -449,16 +449,16 @@ describe("the private file migration", () => {
 					return key;
 				},
 			);
-			const old = assert.rejects(secrets.put({ thing, value: VALUE }, context), { code: "p4.secrets.vault-failed" });
+			const old = assert.rejects(secrets.put({ thing, value: VALUE }, context), { code: "pi.secrets.vault-failed" });
 			try {
 				await Promise.race([encrypting.promise, old.then(() => assert.fail("put did not reach the source key"))]);
 				await navigator.locks.request(creationLock(stores.dataDir), async () => {
-					await assert.rejects(secrets.put({ thing, value: VALUE }, context), { code: "p4.secrets.vault-failed" });
+					await assert.rejects(secrets.put({ thing, value: VALUE }, context), { code: "pi.secrets.vault-failed" });
 					await readSaved(stores, thing, keep);
 					await secrets.replace({ thing, token: keep, value: VALUE }, context);
 					await secrets.remove({ thing, token: remove }, context);
 					await assert.rejects(secrets.get({ thing, token: remove }, context), {
-						code: "p4.secrets.access-denied",
+						code: "pi.secrets.access-denied",
 					});
 				});
 				const switched = await migration.switchVault({}, context);
@@ -679,7 +679,7 @@ describe("the private file migration", () => {
 			await migration.finish({}, context);
 			assert.equal((await migration.status({}, context)).activeMigration, null);
 			assert.equal(await values.read(binding, context), null);
-			await assert.rejects(secrets.get(binding, context), { code: "p4.secrets.access-denied" });
+			await assert.rejects(secrets.get(binding, context), { code: "pi.secrets.access-denied" });
 		} finally {
 			await server.close();
 		}
@@ -802,7 +802,7 @@ describe("the private file migration", () => {
 			assert.equal(await values.replace({ row: { ...row, vault: switched.primaryVault.vault } }, context), true);
 			await assert.rejects(
 				migration.finish({}, context),
-				{ code: "p4.secrets.access-denied" },
+				{ code: "pi.secrets.access-denied" },
 				"completion trusted a relabeled row",
 			);
 			assertMoving(await migration.status({}, context));
@@ -848,13 +848,13 @@ describe("the private file migration", () => {
 			await server.w.crash(context);
 			server = await server.restart();
 			stores = await storesOf(server);
-			await assert.rejects(stores.migration.cancel({}, context), { code: "p4.secrets.vault-failed" });
+			await assert.rejects(stores.migration.cancel({}, context), { code: "pi.secrets.vault-failed" });
 			const newWrite = await stores.secrets.put({ thing, value: VALUE }, context);
 			assert.ok((await rowOf(stores, thing, newWrite)).row.vault === targetVault);
 
 			const keyPath = fileVaultKeyPath(stores.dataDir, stores.vault);
 			await rename(keyPath, `${keyPath}.retained`);
-			await assert.rejects(stores.migration.finish({}, context), { code: "p4.secrets.key-missing" });
+			await assert.rejects(stores.migration.finish({}, context), { code: "pi.secrets.key-missing" });
 			assertMoving(await stores.migration.status({}, context));
 			await rename(`${keyPath}.retained`, keyPath);
 			await stores.migration.finish({}, context);

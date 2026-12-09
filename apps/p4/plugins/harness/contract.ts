@@ -33,7 +33,7 @@ export const ConversationKey = str<ConversationKey>({ max: 20, pattern: "^[1-9][
  * A conversation's key (see `ConversationKey`): made only by `conversationKey`. Its brand's name is the harness's own
  * (`<plugin>.<noun>`), so another plugin's conversation id never passes for it.
  */
-export type ConversationKey = Brand<string, "p4.harness.conversation">;
+export type ConversationKey = Brand<string, "pi.harness.conversation">;
 
 /** The key of Durable's conversation `id`. */
 export function conversationKey(id: ConversationId): ConversationKey {

@@ -22,11 +22,11 @@ import {
 } from "@earendil-works/p4/v1";
 import { thingHarness } from "@earendil-works/p4/v1/worker";
 
-const codingPlugin = plugin("p4.coding");
+const codingPlugin = plugin("pi.coding");
 
-const environmentsPlugin = plugin("p4.environments");
+const environmentsPlugin = plugin("pi.environments");
 
-const providersPlugin = plugin("p4.providers");
+const providersPlugin = plugin("pi.providers");
 
 const label = (key: string) => ({ namespace: "t", key, params: [] });
 const MachineV1 = environmentsPlugin.interface("machine", {
@@ -46,7 +46,7 @@ const MachineEnvs = environmentsPlugin.registry<readonly Env[], ReadonlyMap<stri
 export const worker = defineFacet((host, self) => {
 	thingHarness(self, ThisDevice);
 	self.contribute(MachineEnvs, [{ kind: ThisDevice.name, env: async () => "" }]);
-	contribute(host, "p4.environments.machine-part", (part) => {
+	contribute(host, "pi.environments.machine-part", (part) => {
 		const envs = part.registry(MachineEnvs);
 		thingHarness(part, MachineV1, (things) => ({
 			description: String(things.filter((h) => envs.value.has(h.kind)).length),
@@ -81,6 +81,6 @@ export async function start(ws: Reference<typeof Workspace>, ctx: Context) {
 it("declares the docs' kinds, interfaces and workspace kinds as written", () => {
 	assert.deepEqual(
 		[ThisDevice.name, OpenAI.name, Project.name, typeof start],
-		["p4.environments.this-device", "p4.providers.openai", "p4.coding.project", "function"],
+		["pi.environments.this-device", "pi.providers.openai", "pi.coding.project", "function"],
 	);
 });

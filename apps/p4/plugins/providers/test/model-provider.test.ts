@@ -28,8 +28,8 @@ import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer, storedProvider } from "./server-world.ts";
 
 /** The Anthropic kind (an API key or OAuth). */
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "p4.providers.anthropic")!;
-const OpenAI = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "p4.providers.openai")!;
+const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
+const OpenAI = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.openai")!;
 const RefusedProvider = providersPlugin.thing("test-refused", { version: 1, ticks: {} });
 
 let s: ProvidersServer;
@@ -230,7 +230,7 @@ describe("ticks", () => {
 		const bindings = s.w.rows("secrets").filter((secret) => secret.thing === thing);
 		assert.equal(bindings.length, 1, "sign-in retained the displaced secret");
 		const secrets = await s.host.get(Secrets, {}, context);
-		await assert.rejects(secrets.get({ thing, token: before.token }, context), { code: "p4.secrets.access-denied" });
+		await assert.rejects(secrets.get({ thing, token: before.token }, context), { code: "pi.secrets.access-denied" });
 		assert.equal(bindings[0]?.vault, secretBefore.vault);
 		assert.equal(bindings[0]?.token, after.token);
 		const auth = await holding({ kind: "worker", session: ws }, ws, thing, async (ref) =>

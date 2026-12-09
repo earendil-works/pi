@@ -1,5 +1,5 @@
 // A model provider for other plugins' tests (`testModelProvider`): a thing of the test kind
-// `p4.test-model-provider.faux` (the plugin `TEST_MODEL_PROVIDER`, `faux-model-provider/` beside this module, shipped
+// `pi.test-model-provider.faux` (the plugin `TEST_MODEL_PROVIDER`, `faux-model-provider/` beside this module, shipped
 // as source with the API like the built-in plugins; loaded into the test server with `plugins`), made as the server in
 // a workspace by a person: its two faux models offered to the agents there (Use by default), each request answered with
 // the script's next answer, no sign-in. Nothing of it is in `/v1/server`.

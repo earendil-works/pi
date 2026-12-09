@@ -41,7 +41,7 @@ beforeEach(async () => {
 
 afterEach(() => w.close(context));
 
-const workspace = (parent: WorkspaceId, name: string, kind = "p4.things.plain") =>
+const workspace = (parent: WorkspaceId, name: string, kind = "pi.things.plain") =>
 	store.makeWorkspace({ kind: ids.kind(kind), workspace: parent, name, input: {}, by: BY }, context);
 
 /** A person put into `where` (when given): their principal and party. */
@@ -187,7 +187,7 @@ describe("what the archived fold costs", () => {
 			await store.renameWorkspace({ workspace: live, name: "Lively" }, context);
 			for (let i = 0; i < 3; i++)
 				await store.setFacts(
-					{ row: live, kind: ids.kind("p4.things.plain"), touchedAt: ids.epochMs(100 + i) },
+					{ row: live, kind: ids.kind("pi.things.plain"), touchedAt: ids.epochMs(100 + i) },
 					context,
 				);
 			const plan = await store.make({ kind: Board.name, name: "Plan", workspace: team, input: {}, by: BY }, context);
@@ -232,7 +232,7 @@ describe("the archived folds, told by the writes that change them (Astra, round 
 			const reads = w.count(thingsPlugin.id("world-archived"));
 			for (let i = 0; i < 8; i++)
 				await store.setFacts(
-					{ row: live, kind: ids.kind("p4.things.plain"), touchedAt: ids.epochMs(123 + i) },
+					{ row: live, kind: ids.kind("pi.things.plain"), touchedAt: ids.epochMs(123 + i) },
 					context,
 				);
 			assert.equal(w.count(thingsPlugin.id("world-archived")), reads);
@@ -245,7 +245,7 @@ describe("the archived folds, told by the writes that change them (Astra, round 
 			const things = await other.host.get(ThingsStore, {}, context);
 			const root = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 			const team = await things.makeWorkspace(
-				{ kind: ids.kind("p4.things.plain"), workspace: root, name: "Team", input: {}, by: BY },
+				{ kind: ids.kind("pi.things.plain"), workspace: root, name: "Team", input: {}, by: BY },
 				context,
 			);
 			const ann = await things.createPerson({ name: "Ann", madeBy: BY }, context);

@@ -195,13 +195,14 @@ class SubmissionHandle implements Submission {
 	}
 }
 
-/** Reject an input entry an untyped caller got wrong: its kind must be a non-empty string outside the `pi.` prefix. */
+/**
+ * Reject an input entry an untyped caller got wrong: its kind must be a non-empty string. `pi.` kinds are pi core's by
+ * convention (spec section 12, "Reserved `pi.` names"), not checked.
+ */
 function checkInputEntry(entry: InputEntry): void {
 	const { kind } = entry;
-	if (typeof kind !== "string" || kind.length === 0 || kind.startsWith("pi.")) {
-		throw new TypeError(
-			`An input entry's kind must be a non-empty string not starting with "pi.", got ${String(kind)}`,
-		);
+	if (typeof kind !== "string" || kind.length === 0) {
+		throw new TypeError(`An input entry's kind must be a non-empty string, got ${String(kind)}`);
 	}
 }
 

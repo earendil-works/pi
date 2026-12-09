@@ -43,7 +43,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 const give = (workspace: WorkspaceId, party: Party, role: Role, thing?: ThingId) =>
 	store.setRole({ workspace, ...(thing === undefined ? {} : { thing }), party, role, source: BY, by: BY }, context);
 const agentsOf = (session: WorkspaceId): Party => ({ kind: "agent", session: sessionOf(session) });
@@ -103,7 +103,7 @@ describe("makeAsAgents", () => {
 		const of = (place: string, text: string) => text.replace(place, "<w>");
 		assert.deepEqual(
 			[of("nowhere", texts[0]!), of(other, texts[1]!), of(project, texts[2]!)],
-			Array(3).fill("<w> is no place you have a role in (p4__things__workspace__workspaces lists them)"),
+			Array(3).fill("<w> is no place you have a role in (pi__things__workspace__workspaces lists them)"),
 		);
 	});
 
@@ -120,7 +120,7 @@ describe("makeAsAgents", () => {
 		]);
 		assert.deepEqual(texts, [
 			`you may not make test__defaults in ${s1}: making it needs Admin there (agents); if one lives there ` +
-				"already, change that one (find it with p4__things__workspace__things; " +
+				"already, change that one (find it with pi__things__workspace__things; " +
 				'api("test__defaults") lists its tools)',
 			`you may not make test__login in ${s1}: people only: ask a person`,
 			`you may not make test__tools in ${s1}: only its plugin makes it`,
@@ -183,7 +183,7 @@ describe("inEffectAt", () => {
 			s1: "Pi's",
 			off: "Pi's",
 			quiet: undefined,
-			refused: "nowhere is no place you have a role in (p4__things__workspace__workspaces lists them)",
+			refused: "nowhere is no place you have a role in (pi__things__workspace__workspaces lists them)",
 		});
 		assert.ok(pis !== ps);
 	});

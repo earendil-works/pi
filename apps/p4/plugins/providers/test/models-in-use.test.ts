@@ -45,7 +45,7 @@ import { ModelsInUse } from "../models-in-use.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "p4.providers.anthropic")!;
+const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
 
 let s: ProvidersServer;
 

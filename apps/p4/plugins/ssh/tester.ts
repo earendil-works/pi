@@ -448,7 +448,7 @@ async function piOnHost(target: PiEnvTarget, tools: TestTools, signal: AbortSign
 	const { connection } = connectTo({ ...target, revision: 0 }, { sshConnection, piEnvDaemons: tools.daemons });
 	try {
 		const info = await connection.info(signal);
-		const env = new RemoteExecutionEnv({ connection, id: "p4.ssh:test", cwd: info.home });
+		const env = new RemoteExecutionEnv({ connection, id: "pi.ssh:test", cwd: info.home });
 		const started = performance.now();
 		await env.exists(info.home, BACKGROUND_CONTEXT);
 		const roundTrip = Math.max(1, Math.round(performance.now() - started));

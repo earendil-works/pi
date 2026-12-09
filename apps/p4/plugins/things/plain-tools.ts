@@ -1,4 +1,4 @@
-// The plain workspace kind's tools for a session's agents (target §6, §8): `p4__things__plain__make` makes a plain
+// The plain workspace kind's tools for a session's agents (target §6, §8): `pi__things__plain__make` makes a plain
 // workspace right below a place where the agents may make one, as the agents (their role there, the kind's `make`),
 // Private in its make's commit when asked (`private`).
 

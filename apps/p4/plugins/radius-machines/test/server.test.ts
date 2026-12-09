@@ -68,7 +68,7 @@ async function start(
 	const dataDir = join(dir, `data-${Math.random().toString(16).slice(2)}`);
 	await mkdir(dataDir, { mode: 0o700 });
 	const base: PluginFacet<P4Principal> = {
-		name: "p4.server",
+		name: "pi.server",
 		facet: defineFacet((host) => {
 			host.serve(ServerRuntime, {
 				// The things plugin reads the machine, the relay the data directory.
@@ -90,7 +90,7 @@ async function start(
 	return kindServer({ name: radiusMachinesPlugin.name, root: ROOT, server: radiusServer }, RadiusMachine, context, [
 		base,
 		provider,
-		{ name: "p4.environments", facet: environmentsServer },
+		{ name: "pi.environments", facet: environmentsServer },
 	]);
 }
 

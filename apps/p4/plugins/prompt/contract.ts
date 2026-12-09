@@ -1,10 +1,10 @@
 // The prompt plugin's kinds: what reaches the agent's prompt besides the harness's own. The instructions kind
-// (`p4.prompt.instructions`, target §18): a text written for the agents of a workspace. It adds up: every instructions
+// (`pi.prompt.instructions`, target §18): a text written for the agents of a workspace. It adds up: every instructions
 // thing from Pi down to a session reaches that session's agent, nearest last, at most one per place (`onePerPlace`).
 // Read (people and agents, Viewer) gives the text: people see it, the agents get it in their prompt; Edit changes it
 // (`set`). Edit and making one are a person's at Editor, the agents' only at Admin (it changes what agents do: a setup
 // agent writes them, a session's own agents, Editors of their session, don't). The AGENTS.md files kind
-// (`p4.prompt.agents-files`): while the agents hold one, `AGENTS.md` files reach their prompt, by its three switches;
+// (`pi.prompt.agents-files`): while the agents hold one, `AGENTS.md` files reach their prompt, by its three switches;
 // the plugin seeds one in Pi, and a nearer one replaces it for its subtree (`override`). Data only: every facet imports
 // it, and `/v1` promises `InstructionsKind`.
 

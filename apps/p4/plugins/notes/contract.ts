@@ -1,4 +1,4 @@
-// The notes kind (`p4.notes.notes`, target §3, §24): notebooks. A notebook lives in one workspace (its home; a move
+// The notes kind (`pi.notes.notes`, target §3, §24): notebooks. A notebook lives in one workspace (its home; a move
 // takes it elsewhere), its notes keyed by the thing's id. People and agents with Editor where it is made may make one
 // (its maker is Admin of it). Read (at Viewer) sees the notes and their order; Write (at Participant) includes Read and
 // adds, edits and removes notes and sets the order. A make may hand over the first note. Data only: every facet
@@ -28,7 +28,7 @@ import { messages } from "./messages.ts";
 import { notesPlugin } from "./plugin.ts";
 
 /** A note's id in its notebook: made by the store's `add`. */
-export type NoteId = Brand<string, "p4.notes.note">;
+export type NoteId = Brand<string, "pi.notes.note">;
 export const NoteId = str<NoteId>();
 
 /** A note's text: 1 to 10,000 characters. */
@@ -65,7 +65,7 @@ export const NotesPage = obj({ order: NotesOrder, rows: arr(Note), next: opt(str
 /** A page of notes read now (see `NotesPage`). */
 export type NotesPage = Static<typeof NotesPage>;
 
-/** The notes kind's one view (`p4.notes.notes`): the token other plugins name it by ("Opens with", `Recommended`). */
+/** The notes kind's one view (`pi.notes.notes`): the token other plugins name it by ("Opens with", `Recommended`). */
 export const NotesView = notesPlugin.view("notes");
 
 /**

@@ -1,4 +1,4 @@
-// The coding tools kind (`p4.tools.coding`, target §3, §6, §18): the agent's read, write, edit and bash on the machine
+// The coding tools kind (`pi.tools.coding`, target §3, §6, §18): the agent's read, write, edit and bash on the machine
 // its conversation works on. Which of them are on is the thing's state (`disabled`: the tools switched off; a tool
 // absent is on): a switch is no tick (target §3). Edit flips one in the store's commit (`switchTool`: the Settings
 // switches and the agents' tool), so flips at once by several people or calls all hold; there is no whole-list setter.

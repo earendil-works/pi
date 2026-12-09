@@ -135,7 +135,7 @@ describe("a plugin's one thing", () => {
 		const at = await machineWorld(t, calls);
 		const thing = await oneThing(at.w, Machine.name);
 		const leaf = await at.store.makeWorkspace(
-			{ kind: ids.kind("p4.things.plain"), workspace: at.pi, name: "leaf", input: {}, by: BY },
+			{ kind: ids.kind("pi.things.plain"), workspace: at.pi, name: "leaf", input: {}, by: BY },
 			context,
 		);
 		assert.equal(await refusal(at.store.remove({ workspace: at.pi, thing }, context)), "invalid fixedStays");
@@ -158,7 +158,7 @@ describe("a plugin's one thing", () => {
 		const thing = await oneThing(at.w, Machine.name);
 		const { person, name } = await at.store.machineOwner({}, context);
 		const leaf = await at.store.makeWorkspace(
-			{ kind: ids.kind("p4.things.plain"), workspace: at.pi, name: "leaf", input: {}, by: BY },
+			{ kind: ids.kind("pi.things.plain"), workspace: at.pi, name: "leaf", input: {}, by: BY },
 			context,
 		);
 		await at.w.host.root(
@@ -221,7 +221,7 @@ describe("races, failures and restarts", () => {
 			() => calls.length,
 			(count) => count >= 1,
 		);
-		assert.equal(first.runs("p4.things.retire"), 1);
+		assert.equal(first.runs("pi.things.retire"), 1);
 		// The host ends; a fresh one on the same file runs the delete again at its start.
 		await first.stop(context);
 		failing = false;
@@ -231,7 +231,7 @@ describe("races, failures and restarts", () => {
 			await first.close(context);
 		});
 		await eventually(
-			() => second.runs("p4.things.retire"),
+			() => second.runs("pi.things.retire"),
 			(count) => count === 0,
 		);
 		assert.ok(calls.length >= 2);
@@ -245,11 +245,11 @@ describe("races, failures and restarts", () => {
 			defineFacet(() => {}),
 		);
 		await store.remove({ workspace: pi, thing }, context);
-		assert.equal(w.runs("p4.things.retire"), 1);
+		assert.equal(w.runs("pi.things.retire"), 1);
 		assert.ok(!HOOKS.includes(`deleted ${thing}`));
 		await w.reload(BOARD_PATH, context, boardFacet);
 		await eventually(
-			() => w.runs("p4.things.retire"),
+			() => w.runs("pi.things.retire"),
 			(count) => count === 0,
 		);
 		assert.ok(HOOKS.includes(`deleted ${thing}`));
@@ -267,14 +267,14 @@ describe("races, failures and restarts", () => {
 		DEVICE_HOOKS.length = 0;
 		await w.reload(REMOTE.name, context, NO_REMOTE);
 		await store.remove({ workspace: pi, thing: box }, context);
-		assert.equal(w.runs("p4.things.retire"), 1);
+		assert.equal(w.runs("pi.things.retire"), 1);
 		// The interface owner's plugin reloaded (its kinds registered anew): the delete still waits for the remote kind.
 		await w.reload(DEVICES.name, context);
 		assert.deepEqual(DEVICE_HOOKS, []);
-		assert.equal(w.runs("p4.things.retire"), 1);
+		assert.equal(w.runs("pi.things.retire"), 1);
 		await w.reload(REMOTE.name, context, REMOTE.facet);
 		await eventually(
-			() => w.runs("p4.things.retire"),
+			() => w.runs("pi.things.retire"),
 			(count) => count === 0,
 		);
 		assert.deepEqual(DEVICE_HOOKS, [`remote deleted ${box}`]);

@@ -85,7 +85,7 @@ describe("a person's own sign-ins", () => {
 					const via = new Map(listed.rows.map(({ signIn, via }) => [signIn, via]));
 					assert.deepEqual(
 						[via.get(owner.signIn), via.get(gone.signIn)],
-						[{ namespace: "p4.sign-in", key: "owner", params: [] }, undefined],
+						[{ namespace: "pi.sign-in", key: "owner", params: [] }, undefined],
 					);
 				},
 				context,

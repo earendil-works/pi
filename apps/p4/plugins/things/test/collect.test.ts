@@ -46,7 +46,7 @@ describe("the collector", () => {
 		try {
 			const loaded = await host.load(
 				[
-					{ name: "p4.things", facet: thingsWorker },
+					{ name: "pi.things", facet: thingsWorker },
 					{ name: "test-parts", facet },
 				],
 				context,

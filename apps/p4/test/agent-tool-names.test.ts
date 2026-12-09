@@ -58,6 +58,8 @@ const INVENTORY = [
 	"acme__tally__tally__add",
 	"acme__tally__tally__make",
 	"acme__tally__tally__read",
+	"p4_test_harness_probe__counter__add",
+	"p4_test_harness_probe__counter__list",
 	"pi__coding__project__make",
 	"pi__notes__notes__add",
 	"pi__notes__notes__edit",
@@ -80,8 +82,6 @@ const INVENTORY = [
 	"pi__tools__coding__make",
 	"pi__tools__coding__read",
 	"pi__tools__coding__switch",
-	"p4_test_harness_probe__counter__add",
-	"p4_test_harness_probe__counter__list",
 	"walk__wait",
 ];
 

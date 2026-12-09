@@ -15,7 +15,7 @@ import { keepLink } from "./link.ts";
 import { serveSignIn } from "./sign-in.ts";
 
 export default defineFacet((host) => {
-	contribute(host, plugin("p4.relay-stand-in").id("relay"), (self) => {
+	contribute(host, plugin("pi.relay-stand-in").id("relay"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		const mark = new RelayMark();
 		self.contribute(Http, { relays: [mark.relay] });

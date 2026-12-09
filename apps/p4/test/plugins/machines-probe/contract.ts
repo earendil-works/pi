@@ -1,5 +1,5 @@
 // The machine picker's probe's own machine kind (test code): `p4-test-machines-probe.box`, implementing
-// `p4.environments.machine`, so `useMachines` has machines of several names to answer.
+// `pi.environments.machine`, so `useMachines` has machines of several names to answer.
 
 import { MachineV1, obj } from "@earendil-works/p4/v1";
 import { machinesProbePlugin } from "./plugin.ts";

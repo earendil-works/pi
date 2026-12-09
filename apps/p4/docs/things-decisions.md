@@ -2478,7 +2478,7 @@ builds it.
        became `access-denied`, `item-missing`, `key-missing`, `vault-failed`); the author makes it unique. The npm
        `name` plays no role (a scoped `@acme/…` one included), and no `package.json` field names a plugin. The built-ins
        are `plugin("pi.<plugin>")` (`pi.notes`, `pi.things`, `pi.sign-in`); the base keeps `pi.<short>`; no plugin is
-       named `p4`.
+       named `pi`.
      - **No registration check** (Mario: "entirely unnecessary"): 223's `foreignName` rule goes. Clashes surface where
        they do harm: Chord's "served twice" for a served name, a registry's duplicate report (the first by plugin
        wins) for an entry.

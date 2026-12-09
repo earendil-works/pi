@@ -1,4 +1,4 @@
-// The radius-machines plugin's store (`p4.radius-machines.store`): each Radius machine's own data, one keyed document
+// The radius-machines plugin's store (`pi.radius-machines.store`): each Radius machine's own data, one keyed document
 // per machine (the key is its id): its Radius server id and its name at Radius when it was made; and each machine's
 // last connection problem, in memory (a restart forgets it until the next connection). Read by key, never listed. It
 // checks no caller: the kind's hooks write a machine at its make and clear it at its delete, the connector reports

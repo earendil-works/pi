@@ -1,6 +1,6 @@
 // Declared names as a session's agent reads them (target §6, "Names"): a kind's, workspace kind's, interface's or
-// contract's name in agent form, `.` written `__` and `-` written `_` (`p4.environments.this-device` is
-// `p4__environments__this_device`), and a tool on it `<agent form>__<verb>`. Names are kebab case starting with a letter
+// contract's name in agent form, `.` written `__` and `-` written `_` (`pi.environments.this-device` is
+// `pi__environments__this_device`), and a tool on it `<agent form>__<verb>`. Names are kebab case starting with a letter
 // (`plugin()` refuses others at declaration), so an agent form is a JS identifier a code-mode script calls as it is, and
 // it reads back: `__` as `.`, a single `_` as `-`. Nothing p4 stores holds an agent form: the harness converts at its
 // boundary, a tool's arguments and answers. In `/v1` (not only the worker's) because a tool card on the page is keyed

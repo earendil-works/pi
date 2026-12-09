@@ -111,7 +111,7 @@ describe("a person's marks", () => {
 	it("refuses alike a row they aren't let in on and one that doesn't exist, an undeclared mark, a value its schema refuses", async () => {
 		const ada = await person("Ada", pi);
 		const team = await store.makeWorkspace(
-			{ kind: ids.kind("p4.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
+			{ kind: ids.kind("pi.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
 			context,
 		);
 		// Private: Ada's Editor row in Pi stops there.
@@ -163,7 +163,7 @@ describe("a person's marks", () => {
 		const kim = { kind: "person", person: id, name: "Kim" } as const;
 		const board = await store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context);
 		const team = await store.makeWorkspace(
-			{ kind: ids.kind("p4.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
+			{ kind: ids.kind("pi.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
 			context,
 		);
 		await set(kim, { workspace: pi, row: board, mark: Pinned.name, value: true });

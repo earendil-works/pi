@@ -2,7 +2,7 @@
 // the server's store, by id and by person, ended after 400 days unused; a request's token is checked by one keyed read
 // of its sign-in's row, in the transaction that writes what the check makes due (its last use once a minute, or its
 // end); nothing of the table is kept in memory. A request carries
-// its token as a bearer token (HTTP), as its link's second subprotocol (`p4.token.<token>`: the server answers the
+// its token as a bearer token (HTTP), as its link's second subprotocol (`pi.token.<token>`: the server answers the
 // first, so the token is never echoed), or as a single-use URL token (a navigation that carries no header). A link
 // is recorded under its sign-in by the base before any hook; this plugin's hook only checks that the
 // sign-in still exists, and a revoke deletes the row, then closes the sign-in's links (`ServerRuntime.closeLinks`).

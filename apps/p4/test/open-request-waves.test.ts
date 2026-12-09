@@ -244,7 +244,7 @@ function heldPerWave(
 		else if (frame.kind === "hold" || frame.kind === "follow" || frame.kind === "call") {
 			if (result.length === 0 || arrived) result.push([]);
 			arrived = false;
-			const contract = frame.kind === "hold" ? /p4\.[a-z-]+\.[a-z.-]+/.exec(frame.text ?? "")?.[0] : undefined;
+			const contract = frame.kind === "hold" ? /pi\.[a-z-]+\.[a-z.-]+/.exec(frame.text ?? "")?.[0] : undefined;
 			result.at(-1)!.push(contract ?? frame.kind);
 		}
 	}

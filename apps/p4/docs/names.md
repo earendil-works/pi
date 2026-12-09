@@ -69,8 +69,10 @@ Every name a plugin declares, and every name it puts in a space plugins share, i
 name (`pi.notes.notes`), made by its maker in `plugin.ts`, `notesPlugin = plugin("pi.notes")`
 ([target-api.md](target-api.md) §2, "Names"). A plugin name is plain: dot-separated parts, its author's to make
 unique (`acme.polls`; dots namespace it); a built-in's is `pi.<folder>`, the base's own names are `pi.<short>`, and no
-plugin is named `p4`. No `package.json` names a plugin, and nothing checks at registration that a plugin declares only
-its own names: a clash shows as Chord's "served twice" or a registry's duplicate report.
+plugin is named `pi`. **`pi.` is reserved for pi core** (the base, the built-in plugins and Durable, whose own are
+`pi.user`, `pi.generation`, ...): other plugins never name anything `pi.…`. This is a convention, not checked. No
+`package.json` names a plugin, and nothing checks at registration that a plugin declares only its own names: a clash
+shows as Chord's "served twice" or a registry's duplicate report.
 
 **Kebab case.** Every part of a plugin name and every short name made through `<plugin>Plugin.x(short)` (kinds,
 workspace kinds, interfaces, stores, tables, documents, registries, jobs, marks, Selections, entries, views, apps, ids,

@@ -1,4 +1,4 @@
-// The machines' declarations (`contract.ts`, target §7): the interface `p4.environments.machine` has a
+// The machines' declarations (`contract.ts`, target §7): the interface `pi.environments.machine` has a
 // plain status and two ticks giving no member, Use for people and Work for agents, with Everyone's Use and the Agents'
 // Work as default ticks and nothing for a share's guests; This device implements it with no tick and no data of its
 // own, made only by its plugin as its one thing in Pi; another plugin's machine kind adds its own tick beside the
@@ -23,7 +23,7 @@ const rungsOf = (
 
 describe("the machine interface", () => {
 	it("declares a plain status, Read and Use for people (Use gives Read) and Work for agents, none giving a member", () => {
-		assert.equal(MachineV1.name, "p4.environments.machine");
+		assert.equal(MachineV1.name, "pi.environments.machine");
 		assert.deepEqual(ticks(ThisDevice), [
 			["read", "tickRead", "people", []],
 			["use", "tickUse", "people", ["read"]],

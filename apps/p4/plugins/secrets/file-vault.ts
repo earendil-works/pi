@@ -1,4 +1,4 @@
-// The native filesystem implementation of the built-in `p4.secrets.file` kind: key generation, storage,
+// The native filesystem implementation of the built-in `pi.secrets.file` kind: key generation, storage,
 // validation and retrieval. Secret values and ciphertext never enter the file vault. This implementation relies on
 // POSIX filesystem protections; Windows needs equivalent ACL or native key protection.
 

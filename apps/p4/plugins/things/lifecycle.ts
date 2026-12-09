@@ -1,4 +1,4 @@
-// A removed thing's or workspace's retirement (target §4, §22): a persisted `p4.things.retire` job
+// A removed thing's or workspace's retirement (target §4, §22): a persisted `pi.things.retire` job
 // started in the commit that removed it (`retireIn`), one run per thing (its key). Its run waits until a plugin
 // registers the kind (`untilRegistered`), then runs its `deleted` hook and immediately clears the thing's secret rows
 // in the same retrying attempt; the kind is kept even after an uninstall. A failure retries the whole retirement with
@@ -38,7 +38,7 @@ import { thingsPlugin } from "./plugin.ts";
  */
 export const RetireArgs = obj({ thing: ThingOrWorkspaceId, kind: KindName, ...CHAINED });
 
-/** What a `p4.things.retire` run clears (see `RetireArgs`). */
+/** What a `pi.things.retire` run clears (see `RetireArgs`). */
 export type RetireArgs = Static<typeof RetireArgs>;
 
 /** A removed thing's retirement, one run per thing (see the file's head). */
@@ -81,7 +81,7 @@ export type Lifecycle = {
 	retire(row: RetireArgs, ctx: Ctx<P4Principal>): Promise<void>;
 };
 
-/** Declares the things store's `p4.things.retire` job on `self` (see the file's head). */
+/** Declares the things store's `pi.things.retire` job on `self` (see the file's head). */
 export function serveLifecycle(self: StoreSelf<P4Principal>, store: LifecycleStore): Lifecycle {
 	const { hooks } = store;
 	const job: JobHandle<RetireArgs, unknown, unknown> = self.job(Retire, {

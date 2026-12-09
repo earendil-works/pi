@@ -104,8 +104,8 @@ describe("typed ids", () => {
 			const wrong: Source = { kind: "plugin", plugin: workspace };
 			const plugin: PluginName = source.plugin;
 			// Two plugins' brands are told apart by their names (`<plugin>.<noun>`), so one's id is not the other's.
-			type BackupDevice = Brand<string, "p4.backup.device">;
-			type OauthDevice = Brand<string, "p4.providers.device">;
+			type BackupDevice = Brand<string, "pi.backup.device">;
+			type OauthDevice = Brand<string, "pi.providers.device">;
 			const device = "d" as OauthDevice;
 			// @ts-expect-error a providers device id where backup's belongs
 			const backup: BackupDevice = device;

@@ -31,7 +31,7 @@ import { LoginImport } from "../contract.ts";
 import loginImportServer from "../server.ts";
 
 /** The plugin's name, as the world loads it (and reloads it). */
-const NAME = "p4.login-import";
+const NAME = "pi.login-import";
 
 let dir: string;
 let shell: string | undefined;
@@ -55,8 +55,8 @@ beforeEach(async () => {
 	shell = process.env.SHELL;
 	process.env.SHELL = path;
 	w = await world(context, [
-		{ name: "p4.environments", facet: environmentsServer },
-		{ name: "p4.providers", facet: providersServer },
+		{ name: "pi.environments", facet: environmentsServer },
+		{ name: "pi.providers", facet: providersServer },
 		{ name: NAME, facet: loginImportServer },
 	]);
 	const { person, name } = await (await w.host.get(ThingsStore, {}, context)).machineOwner({}, context);

@@ -1,9 +1,9 @@
 // An acting kind's tools (target §6): `thingTools(self, Kind, declaration)` gives the agent tools on a kind's things,
 // `workspaceTools(self, Kind, declaration)` on a workspace kind's workspaces; neither holds anything. Both go into one
-// registry, `p4.things.kind-tools`, keyed by the kind's name (a thing kind's and a workspace kind's never collide): every
+// registry, `pi.things.kind-tools`, keyed by the kind's name (a thing kind's and a workspace kind's never collide): every
 // call of a facet's setup goes into the facet's one contribution (the collector, target §19), the first in plugin order
 // wins a kind and a second is reported. The harness installs each kind's tools under its agent form
-// (`p4__notes__notes__add`), behind code mode, with the declaration's hooks, for as long as the session's objects are
+// (`pi__notes__notes__add`), behind code mode, with the declaration's hooks, for as long as the session's objects are
 // live, whether or not a thing of the kind is in the session: the tools open what they act on for one call.
 
 import type { FacetSelf, KindName, TableItem } from "@earendil-works/p4/v1";

@@ -216,7 +216,8 @@ plugin declares is its **plugin name**, a dot and a short name, and `plugin("<na
 plugin name is plain: dot-separated kebab-case parts, each starting with a letter (`polls`, `acme.polls`, `my-tools`), its author's to make unique
 (dots namespace it, as a domain does); a `package.json` names nothing (its npm `name` plays no role, a scoped `@acme/…`
 one included). The built-ins are `pi.<plugin>` (`pi.notes`, `pi.things`, `pi.sign-in`); the base's own names are
-`pi.<short>` and no plugin is named `p4`. A plugin keeps its maker in a module of its own, `plugin.ts`, named
+`pi.<short>` and no plugin is named `pi`. `pi.` is reserved for pi core (the base, the built-ins and Durable's own
+names): other plugins never name anything `pi.…`, by convention (nothing checks it). A plugin keeps its maker in a module of its own, `plugin.ts`, named
 `<plugin>Plugin`: `contract.ts` imports `messages.ts` for its ticks' labels, and both name things with it.
 
 ```ts

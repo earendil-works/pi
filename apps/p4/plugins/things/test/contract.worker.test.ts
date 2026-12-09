@@ -15,7 +15,7 @@ const answer = async (text: string) => ({ output: [{ type: "text" as const, text
 describe("defineTool", () => {
 	it("takes `direct` and `scope`, and types `args` from `parameters`", () => {
 		const tool = defineTool({
-			name: "p4__notes__notes__read",
+			name: "pi__notes__notes__read",
 			description: "Reads.",
 			parameters: obj({ notebook: str() }),
 			structuredOutputSchema: str(),
@@ -30,7 +30,7 @@ describe("defineTool", () => {
 			execute: async ({ command }) => answer(command),
 		});
 		defineTool({
-			name: "p4__notes__notes__list",
+			name: "pi__notes__notes__list",
 			description: "Lists.",
 			parameters: obj({ notebook: str() }),
 			structuredOutputSchema: str(),
@@ -38,7 +38,7 @@ describe("defineTool", () => {
 			execute: async ({ page }) => answer(page),
 		});
 		defineTool({
-			name: "p4__notes__notes__list",
+			name: "pi__notes__notes__list",
 			description: "Lists.",
 			parameters: obj({}),
 			structuredOutputSchema: str(),
@@ -51,7 +51,7 @@ describe("defineTool", () => {
 
 	it("answers a `CodeModeTool` for a declaration without `direct`, a `DirectTool` for one with `direct: true`", () => {
 		const behind: CodeModeTool = defineTool({
-			name: "p4__notes__notes__read",
+			name: "pi__notes__notes__read",
 			description: "Reads.",
 			parameters: obj({}),
 			structuredOutputSchema: str(),
@@ -72,7 +72,7 @@ describe("defineTool", () => {
 	it("refuses a tool behind code mode without `structuredOutputSchema`, and lets a direct one leave it out", () => {
 		// @ts-expect-error behind code mode, a tool declares what scripts get back.
 		defineTool({
-			name: "p4__notes__notes__list",
+			name: "pi__notes__notes__list",
 			description: "Lists.",
 			parameters: obj({}),
 			execute: async () => answer(""),
@@ -99,7 +99,7 @@ describe("defineTool", () => {
 			execute: async () => ({ output: [] }),
 		});
 		defineTool({
-			name: "p4__notes__notes__list",
+			name: "pi__notes__notes__list",
 			description: "Lists.",
 			parameters: obj({}),
 			structuredOutputSchema: str(),
@@ -114,7 +114,7 @@ describe("defineTool", () => {
 			tools: [
 				// @ts-expect-error a part's tool behind code mode declares what scripts get back.
 				{
-					name: "p4__notes__notes__list",
+					name: "pi__notes__notes__list",
 					description: "Lists.",
 					parameters: obj({}),
 					execute: async () => answer(""),

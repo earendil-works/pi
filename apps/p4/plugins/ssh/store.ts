@@ -1,4 +1,4 @@
-// The ssh plugin's store (`p4.ssh.store`): each SSH host's own data, one keyed document per host (the key is its id):
+// The ssh plugin's store (`pi.ssh.store`): each SSH host's own data, one keyed document per host (the key is its id):
 // its address, the host keys its maker or editor trusted, its sign-in (for a password, a key or a passphrase only the
 // vault's token, and a key's public key), the revision of its trust and sign-in, and the vault tokens replaced since
 // that still wait to leave the agent and the vault. Read by key, never listed: a document, not a table. It checks no

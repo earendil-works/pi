@@ -158,9 +158,9 @@ describe("a file mention", { skip: BROWSER_SKIP }, () => {
 				const { browser } = w.page;
 				await browser.type("[data-coding-session] [data-message]", "see @app");
 				await pick(w, "src/app.ts");
-				await browser.wait(`document.querySelector('[data-message] [data-mention-type="p4.files.file"]') !== null`);
+				await browser.wait(`document.querySelector('[data-message] [data-mention-type="pi.files.file"]') !== null`);
 				await browser.click("[data-composer-send]");
-				const chip = `[data-transcript-user] [data-mention-open="p4.files.file"]`;
+				const chip = `[data-transcript-user] [data-mention-open="pi.files.file"]`;
 				await browser.wait(`document.querySelector(${JSON.stringify(chip)}) !== null`);
 				assert.equal(await browser.text(chip), "@src/app.ts");
 				await browser.click(chip);
@@ -183,13 +183,13 @@ describe("a file mention", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			await browser.type("[data-coding-session] [data-message]", "see @app");
 			await pick(w, "src/app.ts");
-			await browser.wait(`document.querySelector('[data-message] [data-mention-type="p4.files.file"]') !== null`);
+			await browser.wait(`document.querySelector('[data-message] [data-mention-type="pi.files.file"]') !== null`);
 			await browser.click("[data-composer-send]");
 			await browser.wait(
-				`document.querySelector('[data-transcript-user] [data-mention-open="p4.files.file"]') !== null`,
+				`document.querySelector('[data-transcript-user] [data-mention-open="pi.files.file"]') !== null`,
 			);
-			await w.page.open(pathTo(w.path, "?view=p4.transcript.session"));
-			const chip = `[data-transcript-user] [data-mention-type="p4.files.file"]`;
+			await w.page.open(pathTo(w.path, "?view=pi.transcript.session"));
+			const chip = `[data-transcript-user] [data-mention-type="pi.files.file"]`;
 			await browser.wait(
 				`document.querySelector(${JSON.stringify(chip)})?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) === true`,
 			);

@@ -17,7 +17,7 @@ import { BUILT_IN_MODEL_PROVIDERS, CredentialSignIn, flowOf, type ProviderId } f
 import { own } from "./own-ids.ts";
 import { storedProvider } from "./server-world.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "p4.providers.anthropic")!;
+const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
 
 // ERNDL-1282: An unreadable credential must not block key-independent retirement.
 it("opens the Provider store and retires an unreadable credential after restart", async () => {
@@ -55,14 +55,14 @@ it("opens the Provider store and retires an unreadable credential after restart"
 				},
 				context,
 			),
-			{ code: "p4.secrets.key-missing" },
+			{ code: "pi.secrets.key-missing" },
 			"signing in again did not report the missing vault key",
 		);
 		assert.equal(storedProvider({ path }, thing)?.token, before.token);
 
 		using db = new DatabaseSync(path, { readOnly: true });
 		const ciphertext = db.prepare(
-			'SELECT 1 FROM "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values" WHERE thing = ?',
+			'SELECT 1 FROM "pi.secrets.encrypted-value-store:pi.secrets.encrypted-values" WHERE thing = ?',
 		);
 		assert.ok(ciphertext.get(thing));
 		await (await server.host.get(ThingsStore, {}, context)).remove({ workspace, thing }, context);

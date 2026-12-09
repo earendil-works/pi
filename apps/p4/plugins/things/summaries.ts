@@ -1,5 +1,5 @@
 // The summary in use of each kind (target §14, "Row facts, summaries and marks"), and the summaries lists read. A
-// kind's declared summary is judged against the form recorded for the kind (`p4.things.kind-forms`: the
+// kind's declared summary is judged against the form recorded for the kind (`pi.things.kind-forms`: the
 // version and the schema's fingerprint its stored summaries were written in, a cached table), synchronously, when its
 // registry tells it (the store's handlers) or when a fact write of the kind comes first (`setFacts`): no record or the
 // same form follows; a higher version follows, and the store records it (`kind-forms.ts`: one ordinary commit, queued

@@ -56,7 +56,7 @@ describe("the grid store", () => {
 	it("names a record by the layout plugin's name, `:`, the person and the host's key", () => {
 		assert.equal(
 			gridRecord(ids.person("anna"), "w.x:y"),
-			"p4.layout.grid:anna:w.x:y",
+			"pi.layout.grid:anna:w.x:y",
 			"a record's name: the plugin's name, then `:`",
 		);
 	});
@@ -66,12 +66,12 @@ describe("the grid store", () => {
 		const store = storeOn(storage);
 		store.write(ids.person("anna"), "home", { tree: 1 });
 		store.write(ids.person("anna"), "w.coding", { tree: 2 });
-		assert.deepEqual(JSON.parse(storage.getItem("p4.layout.grid:anna:home")!), {
+		assert.deepEqual(JSON.parse(storage.getItem("pi.layout.grid:anna:home")!), {
 			lastUse: 1,
 			grid: { tree: 1 },
 		});
 		assert.deepEqual(store.read(ids.person("anna"), "w.coding"), { tree: 2 });
-		assert.equal(JSON.parse(storage.getItem("p4.layout.grid:anna:w.coding")!).lastUse, 3);
+		assert.equal(JSON.parse(storage.getItem("pi.layout.grid:anna:w.coding")!).lastUse, 3);
 	});
 
 	it("peeks a record as a render reads it, recording no use", () => {
@@ -79,7 +79,7 @@ describe("the grid store", () => {
 		const store = storeOn(storage);
 		store.write(ids.person("anna"), "home", { tree: 1 });
 		assert.deepEqual(store.peek(ids.person("anna"), "home"), { tree: 1 });
-		assert.equal(JSON.parse(storage.getItem("p4.layout.grid:anna:home")!).lastUse, 1);
+		assert.equal(JSON.parse(storage.getItem("pi.layout.grid:anna:home")!).lastUse, 1);
 		assert.equal(store.peek(ids.person("anna"), "none"), undefined);
 	});
 
@@ -92,9 +92,9 @@ describe("the grid store", () => {
 		store.read(ids.person("anna"), "a");
 		store.write(ids.person("anna"), "d", "x".repeat(30));
 		assert.deepEqual([...storage.items.keys()].sort(), [
-			"p4.layout.grid:anna:a",
-			"p4.layout.grid:anna:d",
-			"p4.layout.grid:leo:c",
+			"pi.layout.grid:anna:a",
+			"pi.layout.grid:anna:d",
+			"pi.layout.grid:leo:c",
 		]);
 	});
 
@@ -103,7 +103,7 @@ describe("the grid store", () => {
 		const store = storeOn(storage);
 		store.write(ids.person("anna"), "a", "x".repeat(20));
 		store.write(ids.person("anna"), "big", "x".repeat(500));
-		assert.deepEqual([...storage.items.keys()], ["p4.layout.grid:anna:a"]);
+		assert.deepEqual([...storage.items.keys()], ["pi.layout.grid:anna:a"]);
 		assert.deepEqual(store.read(ids.person("anna"), "big"), "x".repeat(500));
 	});
 
@@ -117,8 +117,8 @@ describe("the grid store", () => {
 
 	it("reads a mangled record as none", () => {
 		const storage = new FakeStorage(1000);
-		storage.setItem("p4.layout.grid:anna:home", "{not json");
-		storage.setItem("p4.layout.grid:anna:other", JSON.stringify({ grid: 1 }));
+		storage.setItem("pi.layout.grid:anna:home", "{not json");
+		storage.setItem("pi.layout.grid:anna:other", JSON.stringify({ grid: 1 }));
 		const store = storeOn(storage);
 		assert.equal(store.read(ids.person("anna"), "home"), undefined);
 		assert.equal(store.read(ids.person("anna"), "other"), undefined);
@@ -176,7 +176,7 @@ describe("useStoredGrid in a page", { skip: BROWSER_SKIP }, () => {
 			await page.open("/?app=grid-probe.app");
 			const shows = (selector: string) =>
 				page.browser.wait(`document.querySelector(${JSON.stringify(selector)}) !== null`);
-			const record = `p4.layout.grid:${page.as.person}:A`;
+			const record = `pi.layout.grid:${page.as.person}:A`;
 			await shows("[data-at='A']");
 			await page.browser.click("[data-write-grid]");
 			await page.browser.wait(`JSON.parse(localStorage.getItem(${JSON.stringify(record)}))?.grid === "first"`);
