@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 235, newest last, with who decided
+The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 237, newest last, with who decided
 and why. Later items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items
 marked RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. Items
 228 and 229 (roles, making) list the items they supersede in their own text; of those, only the newest two (225, 227)
@@ -2914,3 +2914,22 @@ builds it.
        apply still queued behind it is cancelled, and the call can't tell which was its own: the tool says only that,
        as no failure (`{ kind: "replaced" }`: check the Plugins page for the latest record and pending changes).
        Rejected: retrying the apply, or taking the last record as this call's (another apply's may be it).
+
+## A hung base recording holds no apply (ERNDL-1668, 2026-12-09)
+
+237. DECIDED (main session, reversible; Mario: "fix 1668"; target §2): **each base's recording has a deadline of 3
+     minutes; past it the base is not compared and the apply rolls out.**
+     - **Problem:** before its rollout an apply waits for the bases' comparison: the page's base build, then each Node
+       base's scan in Chord's base child. Neither had a deadline of its own, so one hung scan or build held every later
+       apply in "comparing the bases" until a restart.
+     - **Options:** (a) a deadline on each scan and on the page's build, a late one not compared with why and tried
+       again at the next apply; (b) the apply goes on without the comparison after a bound, saying the bases weren't
+       compared. (b) keeps a hung child alive and loses what (a) keeps: the bases that did record are still compared.
+     - **Taken (a).** A scan's deadline ends its context: Chord kills the base child, the base is kept failed ("the
+       scan took longer than 180 s") and scanned again at the next apply. The page's build is the web surface's one
+       build, which p4 does not end (no Chord change): past its deadline, counted once from the build's start, every
+       apply stops waiting for it and answers it not compared; the scans start then; its record is added if the build
+       ends, and the next apply compares it.
+     - **The number:** measured on an idle machine about 0.4 s for the page's build and each scan; under the gates'
+       load the worst seen was 50 s. Three minutes is well above that; a hang holds an apply at most two deadlines
+       (the page's, then the scans behind it).

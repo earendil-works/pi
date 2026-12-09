@@ -10,8 +10,11 @@
 // code loaded may be other bytes than the scan read; workers forked after the edit load the new code, those before it
 // the old), so a scan later than the start misses no edit. A failed scan is reported, kept in every apply's answer
 // (`not_compared`) and tried again at the next apply; a page base that did not build is recorded as never built
-// (restart needed until a restart). An installed release records nothing: its code changes only by an upgrade, which
-// restarts (the app marks its shipped root installed). The supervisor (`src/supervisor.ts`) is a process of its own, in
+// (restart needed until a restart). Each recording has a deadline (`BASE_RECORD_MS`), so a hung one never holds an apply
+// before its rollout for good: a scan past it is killed (its base child) and kept failed, tried again at the next apply;
+// the page's build is the web surface's own (its one build, its child the surface's, which p4 does not end), so past its
+// deadline every apply stops waiting for it and answers it not compared, and its record is added if the build ever
+// ends. An installed release records nothing: its code changes only by an upgrade, which restarts (the app marks its shipped root installed). The supervisor (`src/supervisor.ts`) is a process of its own, in
 // none of the three bases: `p4 restart` starts a new one.
 
 import { resolve } from "node:path";
@@ -34,7 +37,19 @@ export type BaseRecordsOptions = {
 	readonly loadedAt: EpochMs;
 	/** Reports a base that did not build or scan, once per failed attempt. */
 	readonly report: (base: ServerBase, error: unknown) => void;
+	/** How long a base's build or scan may take before it counts as not compared: `BASE_RECORD_MS` unless given. */
+	readonly recordMs?: number;
 };
+
+/**
+ * How long one base's recording may take (the page's build, a Node base's scan) before an apply answers it not
+ * compared and rolls out without it. Measured (2026-12-09): on an idle machine the page's build takes about 0.4 s and
+ * each scan about 0.4 s; under the gates' load the worst seen was 50, 44 and 23 s (four copies at once, load 118). Three
+ * minutes is well above that. A hang holds an apply before its rollout for two deadlines at most: the page's build's
+ * (counted once, from the build's start, never again per apply), then the scans' (they start at the page's deadline at
+ * the latest, and a scan tried again has its own).
+ */
+export const BASE_RECORD_MS = 180_000;
 
 /** A Node base's scan: under way, recorded (its record's first comparison under way or done), or failed. */
 type Scan =
@@ -56,8 +71,13 @@ export class BaseRecords implements Bases {
 	readonly #options: BaseRecordsOptions;
 	/** The server's own work, ended at its close (a context made with a signal): a scan's child is killed then. */
 	readonly #own: Context;
-	/** The page base's record (built, or recorded as never built, and its first comparison done), once started. */
+	/**
+	 * The wait for the page base's record (built, or recorded as never built, and its first comparison done), once
+	 * started: it settles when the record does or when its deadline passes, whichever is first.
+	 */
 	#page: Promise<void> | undefined;
+	/** Whether the page base's record settled (its build ended); false while the surface still builds. */
+	#pageDone = false;
 	readonly #scans = new Map<"server" | "worker", Scan>();
 
 	constructor(options: BaseRecordsOptions, own: Context) {
@@ -81,6 +101,8 @@ export class BaseRecords implements Bases {
 		await awaitWithContext(page, bounded);
 		for (const [base, scan] of this.#scans) if (scan.kind === "failed") this.#scan(base, page);
 		const failed: { base: ServerBase; error: string }[] = [];
+		if (!this.#pageDone)
+			failed.push({ base: "web", error: `the page's base build took longer than ${this.#limit()}` });
 		for (const [base, scan] of this.#scans) {
 			if (scan.kind === "scanning") await awaitWithContext(scan.done, bounded);
 			const now = this.#scans.get(base);
@@ -95,12 +117,33 @@ export class BaseRecords implements Bases {
 		if (this.#page === undefined) this.#start();
 	}
 
-	/** Starts the recording: the page's record, then each Node base's scan behind it. */
+	/**
+	 * Starts the recording: the page's record, then each Node base's scan behind it (after it, so their reads don't
+	 * contend; at its deadline at the latest, so a hung build holds no scan).
+	 */
 	#start(): Promise<void> {
-		const page = this.#recordPage();
+		const recorded = this.#recordPage().finally(() => {
+			this.#pageDone = true;
+		});
+		const deadline = AbortSignal.timeout(this.#recordMs());
+		const page = awaitWithContext(recorded, withAbortSignal(deadline, this.#own)).catch((error: unknown) => {
+			// The deadline ends the wait, not the build. The server's close ends it too: each apply's own wait rejects then,
+			// and a recording `record()` started has nobody to take a rejection. Only the record's own failure stays one.
+			if (!deadline.aborted && this.#own.abortSignal?.aborted !== true) throw error;
+		});
 		this.#page = page;
 		for (const base of ["server", "worker"] as const) this.#scan(base, page);
 		return page;
+	}
+
+	/** The deadline of one recording, in milliseconds. */
+	#recordMs(): number {
+		return this.#options.recordMs ?? BASE_RECORD_MS;
+	}
+
+	/** The deadline of one recording, in words: "180 s". */
+	#limit(): string {
+		return `${this.#recordMs() / 1000} s`;
 	}
 
 	/** Builds the page's base (or takes the build a page request made) and adds its record; a failed one never built. */
@@ -121,15 +164,18 @@ export class BaseRecords implements Bases {
 		const conditions = processConditions(execArgv, process.env.NODE_OPTIONS);
 		const done = (async () => {
 			await page;
+			// The scan's own deadline from its start: past it Chord kills its base child.
+			const deadline = AbortSignal.timeout(this.#recordMs());
 			try {
-				const inputs = await nodeBaseInputs(entry, conditions, this.#own);
+				const inputs = await nodeBaseInputs(entry, conditions, withAbortSignal(deadline, this.#own));
 				this.#scans.set(base, { kind: "recorded" });
 				await plugins.watchBase(editedSince(inputs, loadedAt));
 			} catch (error) {
 				// The server's close ended the scan: nothing to report or keep.
 				if (this.#own.abortSignal?.aborted === true) return;
-				this.#scans.set(base, { kind: "failed", error: String(error) });
-				report(base, error);
+				const late = deadline.aborted ? `the scan took longer than ${this.#limit()}` : undefined;
+				this.#scans.set(base, { kind: "failed", error: late ?? String(error) });
+				report(base, late === undefined ? error : new Error(late));
 			}
 		})();
 		this.#scans.set(base, { kind: "scanning", done });

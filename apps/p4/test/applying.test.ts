@@ -4,20 +4,23 @@
 // never edited here; the same lists again publish nothing); a requester aborted before the rollout's first step builds
 // nothing and records nothing; one aborted during the rollout gets its abort while the rollout runs to its end under
 // the server's own context and is recorded; the server's close ends it; an apply in flight says what it waits on (a
-// rollout step), told every minute, and nothing once it ended.
+// rollout step), told every minute, and nothing once it ended; an apply whose base scan hangs rolls out at the scan's
+// deadline with that base not compared, and the next apply compares it.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { promisify } from "node:util";
 import { type Context, BACKGROUND_CONTEXT as context, withCancel } from "@earendil-works/chord/context";
 import type { AppliedChanges, Built, RolloutHost, RolloutStep } from "@earendil-works/chord/plugins";
-import type { HostFailures } from "@earendil-works/p4/v1";
+import { epochNow, type HostFailures } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ApplyRecords } from "../src/apply-records.ts";
 import { Applying } from "../src/applying.ts";
-import { INSTALLED_BASES } from "../src/base-code.ts";
+import { BaseRecords, type Bases, INSTALLED_BASES } from "../src/base-code.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
 import { recording } from "./observer.ts";
 import { eventually } from "./until.ts";
@@ -78,12 +81,16 @@ afterEach(async () => {
 	await rm(dataDir, { recursive: true, force: true });
 });
 
-/** The path over `chord`, its workers step waiting for `workers` when given. */
-function applying(chord: ReturnType<typeof chordApply>, workers?: Promise<void>): Applying {
+/** The path over `chord` and `bases`, its workers step waiting for `workers` when given. */
+function applying(
+	chord: ReturnType<typeof chordApply>,
+	workers?: Promise<void>,
+	bases: Bases = INSTALLED_BASES,
+): Applying {
 	return new Applying(
 		{
 			plugins: chord,
-			bases: INSTALLED_BASES,
+			bases,
 			steps: () => ({
 				server: step("server", "server", report(["a"])),
 				workers: step("workers", "s1", report([]), workers),
@@ -287,6 +294,43 @@ describe("the one apply path", () => {
 		);
 		assert.deepEqual(chord.ran, ["server", "workers", "web"]);
 		assert.equal(recorded?.steps.length, 3);
+	});
+
+	it("rolls out an apply whose base scan hangs, at the scan's deadline, the base not compared; the next compares it", async () => {
+		// The server's entry is a pipe nobody writes to: its scan in the base child blocks for good.
+		const dir = join(dataDir, "bases");
+		const server = join(dir, "server.ts");
+		const worker = join(dir, "worker.ts");
+		await mkdir(dir);
+		await promisify(execFile)("mkfifo", [server]);
+		await writeFile(worker, "export const value = 1;\n");
+		const recordMs = 5_000;
+		const bases = new BaseRecords(
+			{
+				plugins: { watchBase: async () => {} },
+				page: {
+					entry: join(dir, "page.ts"),
+					build: async () => ({ kind: "built", base: "hash", inputs: new Map() }),
+				},
+				bootstrap: server,
+				worker: { entry: worker, execArgv: [] },
+				loadedAt: epochNow(),
+				report: () => {},
+				recordMs,
+			},
+			own.context,
+		);
+		const chord = chordApply(Promise.resolve());
+		const path = applying(chord, undefined, bases);
+		const first = await path.apply(context);
+		assert.deepEqual(chord.ran, ["server", "workers", "web"]);
+		assert.deepEqual(first.record.comparison, {
+			kind: "not_compared",
+			failed: [{ base: "server", error: `the scan took longer than ${recordMs / 1000} s` }],
+		});
+		await rm(server);
+		await writeFile(server, "export const value = 1;\n");
+		assert.deepEqual((await path.apply(context)).record.comparison, { kind: "compared" });
 	});
 
 	it("ends at the server's close, recording nothing", async () => {

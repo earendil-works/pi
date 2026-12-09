@@ -106,6 +106,7 @@ contribute(host, controlPlugin.id("stop"), (self) => {
 | a plugin's files | **Live reload:** server, running workers (the runner's `reload` step), page. Running calls finish on the old code; tables stay; a plugin whose new code fails keeps its old code. Each apply also finds plugins added to or removed from a root. |
 | the base | **Restart needed:** the apply changes nothing of it and names the files. `p4 restart`, or the Plugins page's Restart on a supervised server (the agents' `pi__control__plugins__restart`), applies them: workers resume through Durable, pages reload if the page base changed. The loop around it: [developing.md](developing.md). |
 | a base file that won't resolve | **Base not compared**, with why; compared again next apply |
+| a base's recording that hangs | **Base not compared** past its deadline (3 minutes); the rollout goes on |
 | a release | shipped plugins are installed (never watched), no base is compared: only an upgrade changes them |
 
 **What is base:** what the server's, the workers' and the page's bases read: `src/`, the `/v1*` modules, **every
@@ -117,6 +118,13 @@ among them: an edit of one applies with a restart that no apply names.
 the agents' `pi__control__plugins__apply`).
 One at a time; a requester's abort counts only before the rollout's first step; recorded in
 `server/last-apply.json`. Base files are recorded at the first apply or once the owner holds `ControlPlugins`.
+
+**A hung recording never holds an apply for good** (`BASE_RECORD_MS` in `src/base-code.ts`, 3 minutes; on an idle
+machine each recording takes about 0.4 s, the gates' worst was 50 s): a Node base's scan past it has its base child
+killed and is answered "base not compared: server: the scan took longer than 180 s", tried again at the next apply. The
+page's build is the web surface's own, its one build: p4 never ends it. Past its deadline every apply stops waiting for
+it (counted once, from the build's start) and answers "base not compared: web: ..."; the scans start then; its record
+is added if the build ends later, and the next apply compares it.
 
 ## The API surface
 

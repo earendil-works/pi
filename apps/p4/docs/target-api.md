@@ -414,9 +414,11 @@ section 13).
   answers "restart needed" with the changed files, and the server's restart applies it (session workers resume through
   Durable, open pages reload on the new base). An apply that could not compare a base (its files would not resolve, as
   with a syntax error in a server file) never answers success silently: it says "base not compared" with why, and
-  compares again at the next apply. A release compares no base: its base, as its shipped plugins, changes only with an
-  upgrade. A third-party kind is part of its importer's build, as the version it pinned: it changes for that importer
-  when the importer's dependency is bumped and installed.
+  compares again at the next apply. A base's recording that hangs counts as not compared past a deadline (3 minutes,
+  decision 237), so the rollout goes on: a scan is ended, its process killed, and tried again at the next apply; the
+  page's build is the web surface's and runs on, and its record is added when it ends. A release compares no base: its
+  base, as its shipped plugins, changes only with an upgrade. A third-party kind is part of its importer's build, as the
+  version it pinned: it changes for that importer when the importer's dependency is bumped and installed.
 - **UI texts are messages,** never literals: `messages.message("tickWrite")`, shown in the reader's language with
   `useMessages(messages).t`. Agent-facing text (tool descriptions, prompt sections) is plain English.
 

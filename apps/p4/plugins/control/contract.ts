@@ -51,8 +51,9 @@ export const ServerBase = oneOf("web", "server", "worker");
 export type ServerBase = Static<typeof ServerBase>;
 
 /**
- * Whether an apply compared every base: one whose scan failed is not compared (its edits go unseen until a scan
- * succeeds: the next apply tries again), named with why.
+ * Whether an apply compared every base: one whose scan failed or passed its deadline is not compared (its edits go
+ * unseen until a scan succeeds: the next apply tries again), as is the page's while its build runs past its deadline;
+ * each named with why.
  */
 export const BaseComparison = union([
 	obj({ kind: lit("compared") }),
