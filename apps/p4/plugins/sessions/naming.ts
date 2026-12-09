@@ -61,14 +61,16 @@ export function serveNaming(host: FacetHost<P4Principal>): void {
 }
 
 /** How many characters a name from a first message keeps (p2's). */
-export const NAME_MAX = 100;
+export const FIRST_MESSAGE_NAME_MAX = 100;
 
 /** The name `said` gives (see the file's head); `""` when it says nothing. */
 export function nameFrom(said: string): string {
 	const words = said.replace(/[\s\p{Cc}]+/gu, " ").trim();
-	if (words.length <= NAME_MAX) return words;
+	if (words.length <= FIRST_MESSAGE_NAME_MAX) return words;
 	// A high surrogate at the cut would leave half a character.
-	const end = /[\uD800-\uDBFF]/.test(words[NAME_MAX - 1]!) ? NAME_MAX - 1 : NAME_MAX;
+	const end = /[\uD800-\uDBFF]/.test(words[FIRST_MESSAGE_NAME_MAX - 1]!)
+		? FIRST_MESSAGE_NAME_MAX - 1
+		: FIRST_MESSAGE_NAME_MAX;
 	return words.slice(0, end).trimEnd();
 }
 

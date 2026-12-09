@@ -752,8 +752,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1593: a name from a first message never ends in half a surrogate pair",
 		file: `${S}/naming.ts`,
-		find: "? NAME_MAX - 1 : NAME_MAX;",
-		replace: "? NAME_MAX : NAME_MAX;",
+		find: "? FIRST_MESSAGE_NAME_MAX - 1\n\t\t: FIRST_MESSAGE_NAME_MAX;",
+		replace: "? FIRST_MESSAGE_NAME_MAX\n\t\t: FIRST_MESSAGE_NAME_MAX;",
 		tests: NAMING,
 		fails: "no half a pair left at the cut",
 	},

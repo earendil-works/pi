@@ -34,7 +34,7 @@ import {
 	SETTINGS,
 } from "../../harness/test/world.ts";
 import { serveAgentConversation } from "../agent-conversation.ts";
-import { NAME_MAX, nameFrom, serveNaming } from "../naming.ts";
+import { FIRST_MESSAGE_NAME_MAX, nameFrom, serveNaming } from "../naming.ts";
 import { type SessionsServer, sessionsServer } from "./sessions.ts";
 
 /** The sessions plugin's worker facet as far as this file tests it: the naming, and the follow it shares. */
@@ -205,11 +205,14 @@ describe("the name a said text gives", () => {
 	});
 
 	it("keeps its first 100 characters, never half a surrogate pair", () => {
-		assert.equal(nameFrom("x".repeat(150)), "x".repeat(NAME_MAX), "its first 100 characters");
+		assert.equal(nameFrom("x".repeat(150)), "x".repeat(FIRST_MESSAGE_NAME_MAX), "its first 100 characters");
 		// A pair across the cut: the whole pair goes.
-		const cut = nameFrom(`${"x".repeat(NAME_MAX - 1)}😀 more`);
-		assert.equal(cut, "x".repeat(NAME_MAX - 1), "no half a pair left at the cut");
-		assert.equal(nameFrom(`${"x".repeat(NAME_MAX - 2)}😀 more`), `${"x".repeat(NAME_MAX - 2)}😀`);
+		const cut = nameFrom(`${"x".repeat(FIRST_MESSAGE_NAME_MAX - 1)}😀 more`);
+		assert.equal(cut, "x".repeat(FIRST_MESSAGE_NAME_MAX - 1), "no half a pair left at the cut");
+		assert.equal(
+			nameFrom(`${"x".repeat(FIRST_MESSAGE_NAME_MAX - 2)}😀 more`),
+			`${"x".repeat(FIRST_MESSAGE_NAME_MAX - 2)}😀`,
+		);
 	});
 });
 

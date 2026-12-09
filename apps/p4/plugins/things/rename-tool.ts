@@ -24,10 +24,10 @@ import { unlessNotGiven } from "./get-thing.ts";
 import { Locate, NOT_ASKED } from "./locate.ts";
 import { messages } from "./messages.ts";
 import { RENAME_TOOL } from "./rename-card.ts";
-import { Workspace } from "./workspace.ts";
+import { NAME_MAX, Workspace } from "./workspace.ts";
 
 /** A name as `Workspace.setName` and `renameThing` take it. */
-const Name = str({ min: 1, max: 200 });
+const Name = str({ min: 1, max: NAME_MAX });
 
 /** `rename`: renames the session (`session`), a place, or a thing living at a place (see the file's head). */
 export function renameTool(session: WorkspaceId) {
