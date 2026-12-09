@@ -30,7 +30,7 @@ const lazyEnv = new RemoteExecutionEnv({ connection: lazy.connection, id: "pi-en
 
 The package ships the daemon for every supported remote system in `bin/`. `ssh` runs with `BatchMode`, strict host-key
 checking against the application's own known-hosts file under a fixed alias, no forwarding of any kind, no shared
-connections or configured commands, and without forwarding the local locale. On Windows, detection and deployment go
+connections (but an application's own master, `controlPath`) or configured commands, and without forwarding the local locale. On Windows, detection and deployment go
 through PowerShell, and the daemon starts through the server's default shell (cmd.exe or PowerShell).
 
 `env.listFiles(path, options, context)` lists the tree below a directory in the daemon, as `fd --hidden --exclude .git`

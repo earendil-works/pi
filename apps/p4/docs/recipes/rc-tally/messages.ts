@@ -21,5 +21,6 @@ export const messages = tallyPlugin.messages({
 		readOnly: "You may see this tally, not count.",
 		cardCounted: "Counted",
 		cardCountedTimes: (count: number) => (count === 1 ? "Counted once" : `Counted ${count} times`),
+		countIt: "Count it",
 	},
 });

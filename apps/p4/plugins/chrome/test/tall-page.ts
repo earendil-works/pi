@@ -160,11 +160,3 @@ export async function backTo<T = unknown>(
 		${then}
 	})()`);
 }
-
-/**
- * Gives the page's document the focus, as a focused window does (some shells have no focused window; others give every
- * page the focus anyway).
- */
-export function focusWindow(browser: Browser): Promise<unknown> {
-	return browser.call("Emulation.setFocusEmulationEnabled", { enabled: true });
-}

@@ -24,7 +24,11 @@ import { world } from "./world.ts";
 
 const testNames = plugin("test");
 
-const Project = testNames.workspace("project", { leaf: false, makers: "people", input: obj({}) });
+const Project = testNames.workspace("project", {
+	leaf: false,
+	make: { atLeast: "editor", for: "people" },
+	input: obj({}),
+});
 
 describe("the collector", () => {
 	it("makes one contribution of every call's entries, and keeps nothing of a setup once its host closed", async () => {
@@ -42,7 +46,7 @@ describe("the collector", () => {
 		try {
 			const loaded = await host.load(
 				[
-					{ name: "p4.things", facet: thingsWorker },
+					{ name: "pi.things", facet: thingsWorker },
 					{ name: "test-parts", facet },
 				],
 				context,

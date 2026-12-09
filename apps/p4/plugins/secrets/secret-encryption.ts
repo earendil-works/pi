@@ -1,19 +1,88 @@
-// Authenticated Secrets rows: ciphertext is bound to its token hash, row, thing, vault, key version and revision.
+// Authenticated Secrets rows: ciphertext is bound to its token, thing and vault.
 
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import type { ThingId } from "@earendil-works/p4/v1";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import type { Context, ThingId } from "@earendil-works/p4/v1";
 import { MAX_SECRET_VALUE_BYTES } from "./contract.server.ts";
-import { secretError } from "./vault-backends.ts";
+import { secretsPlugin } from "./plugin.ts";
+import {
+	SECRET_KEY_BYTES,
+	sanitizeVaultError,
+	secretError,
+	type VaultBackend,
+	type VaultBackendLookup,
+} from "./vault-backends.ts";
+import type { RegisteredVault } from "./vault-selection.ts";
 
-/** The row identity and key version authenticated with every value. */
+/** The row identity and vault authenticated with every value. */
 export type ValueBinding = {
-	readonly tokenHash: string;
-	readonly reference: string;
+	readonly token: string;
 	readonly thing: ThingId;
 	readonly vault: ThingId;
-	readonly keyReference: string;
-	readonly revision: string;
 };
+
+type BoundValue = Pick<ValueBinding, "token" | "thing">;
+
+/** Encrypts without passing value bytes to the key custodian. */
+export function encryptForVault(
+	backends: VaultBackendLookup,
+	binding: BoundValue,
+	vault: RegisteredVault,
+	value: Uint8Array,
+	context: Context,
+) {
+	const row = { ...binding, vault: vault.vault };
+	return withVaultKey(backends.forKey(vault.vault, context), vault, context, (key) => ({
+		...row,
+		...encrypt(row, value, key),
+	}));
+}
+
+/** Provisions an unregistered vault and verifies its independently loaded key before publishing the fingerprint. */
+export async function provisionVault(
+	backend: VaultBackend,
+	vault: ThingId,
+	context: Context,
+): Promise<RegisteredVault> {
+	try {
+		const fingerprint = await backend.provisionKey(vault, context);
+		const registered = { vault, fingerprint };
+		await withVaultKey(backend, registered, context, () => {});
+		return registered;
+	} catch (error) {
+		throw keyFailure(error);
+	}
+}
+
+/** Uses the vault's registered key for both reads and writes, then clears the owned copy. */
+export async function withVaultKey<T>(
+	backend: VaultBackend | Promise<VaultBackend>,
+	vault: RegisteredVault,
+	context: Context,
+	use: (key: Uint8Array) => T,
+): Promise<T> {
+	let key: Uint8Array | undefined;
+	try {
+		try {
+			key = await (await backend).loadKey(vault.vault, vault.fingerprint, context);
+		} catch (error) {
+			throw keyFailure(error);
+		}
+		if (key.byteLength !== SECRET_KEY_BYTES) throw secretError("vault-failed");
+		if (createHash("sha256").update(key).digest("hex") !== vault.fingerprint) throw secretError("key-missing");
+		context.abortSignal?.throwIfAborted();
+		return use(key);
+	} catch (error) {
+		throw sanitizeVaultError(error);
+	} finally {
+		if (key !== undefined) Uint8Array.prototype.fill.call(key, 0);
+	}
+}
+
+// A backend can fail to read its key, not the encrypted value. Only decryption can declare that value unreadable.
+function keyFailure(error: unknown) {
+	const safe = sanitizeVaultError(error);
+	return safe.code === secretsPlugin.id("item-unreadable") ? secretError("vault-failed") : safe;
+}
 
 const NONCE_BYTES = 12;
 const TAG_BYTES = 16;
@@ -45,7 +114,7 @@ export function decrypt(row: ValueBinding & ReturnType<typeof encrypt>, key: Uin
 		!BASE64.test(row.tag) ||
 		!BASE64.test(row.ciphertext)
 	) {
-		throw secretError("access-denied");
+		throw secretError("item-unreadable");
 	}
 	const nonce = Buffer.from(row.nonce, "base64");
 	const tag = Buffer.from(row.tag, "base64");
@@ -55,7 +124,7 @@ export function decrypt(row: ValueBinding & ReturnType<typeof encrypt>, key: Uin
 		tag.byteLength !== TAG_BYTES ||
 		ciphertext.byteLength > MAX_SECRET_VALUE_BYTES
 	) {
-		throw secretError("access-denied");
+		throw secretError("item-unreadable");
 	}
 	let plaintext: Buffer | undefined;
 	let tail: Buffer | undefined;
@@ -67,7 +136,7 @@ export function decrypt(row: ValueBinding & ReturnType<typeof encrypt>, key: Uin
 		tail = decipher.final();
 		return Buffer.concat([plaintext, tail]);
 	} catch {
-		throw secretError("access-denied");
+		throw secretError("item-unreadable");
 	} finally {
 		plaintext?.fill(0);
 		tail?.fill(0);
@@ -75,9 +144,6 @@ export function decrypt(row: ValueBinding & ReturnType<typeof encrypt>, key: Uin
 }
 
 /** The order and UTF-8 JSON encoding of this tuple are part of the at-rest format. */
-function associatedData({ tokenHash, reference, thing, vault, keyReference, revision }: ValueBinding): Buffer {
-	return Buffer.from(
-		JSON.stringify(["p4.secrets.v2", tokenHash, reference, thing, vault, keyReference, revision]),
-		"utf8",
-	);
+function associatedData({ token, thing, vault }: ValueBinding): Buffer {
+	return Buffer.from(JSON.stringify(["pi.secrets.v1", token, thing, vault]), "utf8");
 }

@@ -12,12 +12,9 @@ import { decrypt, encrypt, type ValueBinding } from "../secret-encryption.ts";
 import { SECRET_KEY_BYTES } from "../vault-backends.ts";
 
 const BINDING: ValueBinding = {
-	tokenHash: "token-hash",
-	reference: "value-reference",
+	token: "token",
 	thing: ids.thing("thing"),
 	vault: ids.thing("vault"),
-	keyReference: "key-reference",
-	revision: "revision",
 };
 
 function testKey(): Uint8Array {
@@ -31,9 +28,9 @@ function encrypted(binding: ValueBinding, value: Uint8Array, key: Uint8Array) {
 function refused(read: () => unknown): void {
 	assert.throws(read, (error: unknown) => {
 		assert.ok(error instanceof PluginError);
-		assert.equal(error.code, secretsPlugin.id("access-denied"));
-		assert.equal(error.message, "Secret access denied");
-		assert.deepEqual(error.details, { message: messages.message("accessDenied") });
+		assert.equal(error.code, secretsPlugin.id("item-unreadable"));
+		assert.equal(error.message, "Secret value is unreadable");
+		assert.deepEqual(error.details, { message: messages.message("itemUnreadable") });
 		return true;
 	});
 }
@@ -82,21 +79,16 @@ describe("authenticated secret values", () => {
 		try {
 			const first = encrypted(BINDING, firstValue, key);
 			for (const changed of [
-				{ ...first, tokenHash: "another-token-hash" },
-				{ ...first, reference: "another-value-reference" },
+				{ ...first, token: "another-token" },
 				{ ...first, thing: ids.thing("another-thing") },
 				{ ...first, vault: ids.thing("another-vault") },
-				{ ...first, keyReference: "another-key-reference" },
-				{ ...first, revision: "another-revision" },
 			]) {
 				refused(() => decrypt(changed, key));
 			}
 
 			const secondBinding = {
 				...BINDING,
-				tokenHash: "second-token-hash",
-				reference: "second-value-reference",
-				revision: "second-revision",
+				token: "second-token",
 			};
 			const second = encrypted(secondBinding, secondValue, key);
 			refused(() => decrypt({ ...first, nonce: second.nonce, ciphertext: second.ciphertext, tag: second.tag }, key));

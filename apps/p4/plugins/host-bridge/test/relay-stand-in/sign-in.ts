@@ -11,7 +11,7 @@ import { type P4Principal, plugin, type StoreSelf } from "@earendil-works/p4/v1"
 import { type HttpRequest, ServerCommands, SignInProviders } from "@earendil-works/p4/v1/server";
 import { RELAY } from "./admission.ts";
 
-const relayStandInPlugin = plugin("p4.relay-stand-in");
+const relayStandInPlugin = plugin("pi.relay-stand-in");
 
 /**
  * The provider's name, and so its route's prefix: `/_p4/sign-in/radius/`, the well-known sign-in URL the Radius shell

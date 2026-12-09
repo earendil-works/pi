@@ -1,5 +1,5 @@
 // The control plugin's answer to `apply` (`ApplyAnswer`, `/v1/server`): the apply's record as the base keeps it (the
-// record `p4.control.plugins` shows as `lastApply`), and the lines `p4 apply` prints from it: one per
+// record `pi.control.plugins` shows as `lastApply`), and the lines `p4 apply` prints from it: one per
 // host (`<step> <host> <outcome>`) with each failure's lines indented below it, the step that stopped the apply, the
 // base files that need a restart (`restart needed: <files> (p4 restart applies it)`) and each base not compared (`base
 // not compared: <base>: <why>`).

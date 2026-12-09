@@ -1,10 +1,12 @@
-// The access rules: the questions the things layer's rules answer about one state of the tables (`rules.ts` over
-// `entries.ts`): what a caller gets for a thing in a workspace, whether a thing is available there at all, whom the
-// picker offers, where a caller and a party meet, and whether a caller passes a group's manager check. One rule set,
-// two readers: the World asks it over the caches as adopted, with its memos (`world.ts`); a write's step check asks it
-// over the caches through its step (`tx.check`'s `read`: the group's earlier steps laid over them), with a memo that
-// lives for that one check (`stepAccess`), never the World's (they follow adopted commits only). A check computes the
-// target's path (each ancestor's links, members, switches and tick rows) and the caller's parties, never what is below.
+// The access rules: the questions the things layer's rules answer about one state of the tables (`rules.ts`,
+// `role-at.ts`, `thing-rung.ts` over the caches): a caller's role at a workspace and on a thing there, their answer for
+// a thing (its ticks by the kind's rung table), whether a thing is available there at all, whom the picker offers,
+// where a caller and a party meet, and whether a caller passes a group's manager check. One rule set, two readers: the
+// World asks it over the caches as adopted, with its memos (`world.ts`: what a workspace has available, and each
+// caller's role per workspace); a write's step check asks it over the caches through its step (`tx.check`'s `read`: the
+// group's earlier steps laid over them), with memos that live for that one check (`stepAccess`), never the World's
+// (they follow adopted commits only). A role is a walk of keyed reads from the workspace up to Pi (3 to 5 in practice,
+// target §11), never a read of what is below.
 
 import type {
 	Context,
@@ -17,122 +19,112 @@ import type {
 	WorkspacePath,
 } from "@earendil-works/p4/v1";
 import type { Reads, WorkspaceLine } from "./caches.ts";
-import type { Asker } from "./callers.ts";
-import { AGENTS, asThing, type Caller, type ManagedBy, partyItemKey, partyKey } from "./contract.ts";
-import { entriesOf, entriesOfRow, personOf } from "./entries.ts";
+import {
+	asThing,
+	type Caller,
+	callerKeyOf,
+	type ManagedBy,
+	NO_KIND,
+	NO_PERSON,
+	partyKey,
+	partyOf,
+	sessionOf,
+} from "./contract.ts";
+import { entriesOf, groupsOf, type PersonEntries, personOf } from "./entries.ts";
 import type { Kinds } from "./lookup.ts";
-import { type MakeCatalog, type MakeRows, type Makes, makesOf, NO_GUESTS, ownerMakesOf } from "./makes.ts";
+import { type MakeCatalog, type MakeRefusal, type Makes, makeRefusalOf, makesOf, sameCatalog } from "./makes.ts";
 import { thingsPlugin } from "./plugin.ts";
+import { type CallerParties, NO_ROLE, type RoleAnswer, type RoleRowView, roleAt, type WalkStep } from "./role-at.ts";
 import {
 	ABOVE_THE_ROOT,
 	type Answer,
 	accessHere,
-	agentCounts,
-	answerOf,
-	type Counted,
-	countsAt,
 	GONE,
-	type KindsLookup,
-	NO_GUEST_GROUPS,
-	NOBODY,
-	type OwnHere,
-	ownAnswerOf,
-	ownerAnswer,
-	ownerOwnAnswer,
-	ownHere,
-	type PersonEntries,
-	personCounts,
-	seesPeople,
 	type ThingHere,
-	type TickEntry,
+	thingAnswerOf,
+	ticksOfRole,
 	type WorkspaceAccess,
-	type WorkspaceEntries,
 } from "./rules.ts";
+import { type Audience, ticksAt } from "./rung-table.ts";
+import { admin, participant, type Role, type Rung } from "./rungs.ts";
 import { NO_PARENT } from "./tables.ts";
+import { homeWalkOf, type ThingSide, thingRole, thingSideOf } from "./thing-rung.ts";
+import { isInternalTick, WORKSPACE_ITEM } from "./workspace.ts";
 
 /** The telemetry names this module counts under, the things plugin's (target §2, "Names"). */
 const WORLD_MAKES = thingsPlugin.id("world-makes");
+
+/** Each walk computing a caller's role at a workspace (a memo's miss): what the roles cost test counts. */
+export const WORLD_ROLE_WALKS = thingsPlugin.id("world-role-walks");
 
 /** What a caller may do with a group (`AccessRules.groupAccess`): change its members, see them, or nothing. */
 export type GroupAccess = "change" | "see" | "none";
 
 /**
  * Where `AccessRules.groupAccess` finds a caller meeting the group: at `meetings` (`Group`'s view, noting in `looked`
- * where its answer can change), or `met` (the caller has found the group present where they see people: `Locate`'s
- * route, its `Here`), with whom the caller counts as at each workspace counted so far in that `Locate` (`counts`, its
- * own workspace's from `Here`).
+ * where its answer can change), or `met` (the caller has found the group present where they are present: `Locate`'s
+ * route).
  */
 export type GroupMeeting =
 	| { readonly kind: "meetings"; readonly meetings: ReadonlySet<WorkspaceId>; readonly looked: Set<WorkspaceId> }
-	| { readonly kind: "met"; readonly counts: Map<WorkspaceId, Counted> };
+	| { readonly kind: "met" };
 
 /**
- * What a check inside a write's commit asks (`tx.check`, through the access rules over the step's reads): the answer
- * a caller gets for a thing now, whether a thing is available in a workspace at all (not hidden on its way there), what
- * the picker offers, the group manager check; and the reads themselves.
- */
-export type Asks = {
-	readonly reads: Reads;
-	/** Who `asker` is for one question (see `Who`). */
-	who(asker: Asker): Who;
-	/** The answer `asker` (a caller, or the Agents party) gets for `thing` in `workspace` now (`undefined`: nothing). */
-	answer(workspace: WorkspaceId, thing: ThingOrWorkspaceId, asker: Asker): Answer | undefined;
-	available(workspace: WorkspaceId, thing: ThingOrWorkspaceId): boolean;
-	offering(who: Who): Offering;
-	offers(offering: Offering, key: PartyKey): boolean;
-	meetings(keys: readonly PartyKey[], partyKey: PartyKey): ReadonlySet<WorkspaceId>;
-	/**
-	 * Whether `caller` passes group `group`'s manager check now (target §10; the group view's `change`, not live): the
-	 * server always; Manage people at the managing workspace itself for a workspace-managed group; an owner for one
-	 * `people` manage; nobody here for a share's, a provider's or a plugin's. False for a group that doesn't exist.
-	 */
-	mayChange(group: GroupId, caller: Caller): boolean;
-};
-
-/**
- * Where the picker offers a caller parties from (`AccessRules.offering`): who they are, their places where they see
- * people (counts there as more than a guest: `seesPeople`) in path order, and the topmost of those.
- */
-export type Offering = {
-	readonly who: Who;
-	readonly places: readonly WorkspaceLine[];
-	readonly roots: readonly WorkspaceLine[];
-};
-
-/**
- * Who asks, as the rules read them once per question: the asker, a person's entries (two keyed reads per group, made
- * once per question), whether they get everything (an owner, the server), and a person's party key (whose withheld
- * rows take an owner's route too).
+ * Who asks, as the rules read them once per question: their key (a caller's `callerKey`, or a list viewer's own, what
+ * their memoized roles are kept under), a person's entries (two keyed reads per group, made once per question), whether
+ * it is the server (every tick everywhere), the parties they count as (none for the server) and whose rung table they
+ * read (`people` or `agents`).
  */
 export type Who = {
-	readonly asker: Asker;
+	readonly key: string;
 	readonly entries: PersonEntries | undefined;
-	readonly everything: boolean;
-	readonly personKey: PartyKey | undefined;
+	readonly server: boolean;
+	readonly parties: CallerParties | undefined;
+	readonly audience: Audience;
+};
+
+/** The keys of the parties `who` counts as: a person's own and their groups', an agent's; none for the server. */
+export function partyKeysOf(who: Who): readonly PartyKey[] {
+	return who.parties === undefined ? [] : [who.parties.own as PartyKey, ...(who.parties.groups as PartyKey[])];
+}
+
+/** What a Share list's role is asked on: a thing, available in the list's workspace as `given` (or the workspace). */
+export type ShareTarget = { readonly thing: ThingId; readonly given: ThingHere };
+
+/** An invite as its preview reads it: its target (`undefined`: the workspace), its rung, the group it joins. */
+export type InviteLink = {
+	readonly target: ThingId | undefined;
+	readonly role: Rung;
+	readonly group: GroupId | undefined;
+	/** The interface whose things a session's own agents work on the preview adds (`undefined`: none). */
+	readonly agentsOn: KindName | undefined;
+};
+
+/** A thing an invite's preview names, with the ticks the newcomer would have on it. */
+export type PreviewedThing = { readonly thing: ThingId; readonly ticks: string[] };
+
+/**
+ * An invite's preview: the newcomer's ticks per thing, and the things implementing `agentsOn` the place's own agents
+ * work on now (a session's; none elsewhere).
+ */
+export type InvitePreview = { readonly things: PreviewedThing[]; readonly agents: ThingId[] };
+
+/** The party key the invite preview reads the newcomer's row under: no stored row has it. */
+const NEWCOMER = partyKey({ kind: "person", person: NO_PERSON });
+
+/** Where the callers' roles per workspace are kept between questions (the World's), or none for a one-shot check. */
+export type RoleMemo = {
+	get(key: string, workspace: WorkspaceId): RoleAnswer | undefined;
+	set(who: Who, line: WorkspaceLine, role: RoleAnswer): void;
 };
 
 /**
- * The keys of the parties `who` counts as where they are put in: a person's own and their groups', an agent's named
- * party; none for the Agents party and the server (no member row names them).
- */
-export function partyKeysOf(who: Who): readonly PartyKey[] {
-	switch (who.asker.kind) {
-		case "person":
-			return [who.personKey!, ...who.entries!.groups.map(({ partyKey }) => partyKey)];
-		case "agent":
-			return [partyKey(who.asker)];
-		default:
-			return [];
-	}
-}
-
-/**
- * What an asker's `makes` in a workspace were computed from: its own Make rows, the asker's counted parties there and
- * the catalog. While all three stand (by identity, the parties name by name) the `makes` are reused (a `Gives` view's).
+ * What an asker's `makes` in a workspace were computed from: its role there, the kinds one per place living there and the
+ * catalog. While all three stand the `makes` are reused (a `Gives` view's).
  */
 export type MakesBasis = {
-	readonly make: MakeRows;
-	readonly counted: Counted;
+	readonly role: Role;
+	readonly oneHere: ReadonlySet<KindName>;
 	readonly catalog: MakeCatalog;
 	readonly makes: Makes;
 };
@@ -140,31 +132,62 @@ export type MakesBasis = {
 /** Where a caller's `makes` are kept between questions (a `Gives` view's), or none for a one-shot question. */
 export type MakesMemo = { makes: MakesBasis | undefined };
 
-/** What the access rules read: the tables, the kinds and the Make catalog now, and what a workspace ends up with. */
+/**
+ * What a check inside a write's commit asks (`tx.check`, through the access rules over the step's reads): who a caller
+ * is, their role at a workspace and on a thing there, the answer they get for a thing now, whether a thing is
+ * available in a workspace at all (not hidden on its way there), what the picker offers, the group manager check; and
+ * the reads themselves.
+ */
+export type Asks = {
+	readonly reads: Reads;
+	who(caller: Caller): Who;
+	roleAt(who: Who, workspace: WorkspaceId): RoleAnswer;
+	roleOn(who: Who, workspace: WorkspaceId, thing: ThingId, given: ThingHere): RoleAnswer;
+	answer(workspace: WorkspaceId, thing: ThingOrWorkspaceId, caller: Caller): Answer | undefined;
+	available(workspace: WorkspaceId, thing: ThingOrWorkspaceId): ThingHere | undefined;
+	newAgentsTicks(workspace: WorkspaceId, thing: ThingId): readonly string[];
+	offering(who: Who, read?: () => void): Offering;
+	offers(offering: Offering, key: PartyKey): boolean;
+	meetings(keys: readonly PartyKey[], partyKey: PartyKey): ReadonlySet<WorkspaceId>;
+	/**
+	 * Whether `caller` passes group `group`'s manager check now (target §10; the group view's `change`, not live): the
+	 * server always; Share (Admin) at the managing workspace for a workspace-managed group; an owner for one `people`
+	 * manage; nobody here for a provider's or a plugin's. False for a group that doesn't exist.
+	 */
+	mayChange(group: GroupId, caller: Caller): boolean;
+};
+
+/**
+ * Where the picker offers a caller parties from (`AccessRules.offering`): who they are, the places where they are
+ * present by a row of theirs, in path order, and the topmost of those.
+ */
+export type Offering = {
+	readonly who: Who;
+	readonly places: readonly WorkspaceLine[];
+	readonly roots: readonly WorkspaceLine[];
+};
+
+/** What the access rules read: the tables, the kinds and the Make catalog now, what a workspace has available. */
 export type AccessRulesSources = {
 	readonly reads: Reads;
 	readonly kinds: () => Kinds;
 	readonly catalog: () => MakeCatalog;
 	readonly accessOf: (workspace: WorkspaceId) => WorkspaceAccess;
-	/** The grants a kind cannot read, reported once each (`entries.ts`). */
-	readonly reported: Set<string>;
-	/** What its own work (reports, counters) runs under. */
+	/** The callers' roles per workspace kept between questions (the World's), or none. */
+	readonly memo: RoleMemo | undefined;
+	/** What its own work (counters) runs under. */
 	readonly context: Context;
 };
 
-/** The Agents party as the rules count it everywhere (target §11): itself, no named party, under the Agents veto. */
-const THE_AGENTS: Counted = {
-	parties: [AGENTS],
-	plain: [AGENTS],
-	named: undefined,
-	guests: NO_GUEST_GROUPS,
-	agent: true,
-};
+/** The server's role: Admin everywhere (trusted server code). */
+const SERVER_ROLE: RoleAnswer = { role: admin, extras: [], decided: null };
 
 /** The access rules over one read of the tables (see the file's head). */
 export class AccessRules implements Asks {
 	readonly reads: Reads;
 	readonly #s: AccessRulesSources;
+	/** The one key a line is read by (reads are synchronous): no key made per read, a comparison's walk included. */
+	readonly #lineKey: { workspace: WorkspaceId } = { workspace: NO_PARENT };
 
 	constructor(sources: AccessRulesSources) {
 		this.reads = sources.reads;
@@ -176,77 +199,214 @@ export class AccessRules implements Asks {
 		return this.#s.catalog();
 	}
 
-	/** What workspace `workspace` ends up with (rules 1 to 3). */
+	/** What workspace `workspace` has available. */
 	accessOf(workspace: WorkspaceId): WorkspaceAccess {
 		return this.#s.accessOf(workspace);
 	}
 
-	/** The answer `asker` gets for `thing` in `workspace` now (`undefined`: nothing). */
-	answer(workspace: WorkspaceId, thing: ThingOrWorkspaceId, asker: Asker): Answer | undefined {
-		const access = this.accessOf(workspace);
-		const who = this.who(asker);
-		const counted = who.everything ? NOBODY : this.counted(access, who);
-		if (access.own?.workspace === thing) return this.ownAnswer(workspace, access, who, counted);
-		// Not the workspace's own: a thing's id.
-		const given = access.things.get(thing as ThingId);
-		if (given === undefined) return undefined;
-		return this.thingAnswer(thing, given, this.depths(workspace), who, counted, this.#s.kinds());
-	}
-
-	/** Whether `thing` is available in `workspace` at all (linked here or coming down, not hidden on its way). */
-	available(workspace: WorkspaceId, thing: ThingOrWorkspaceId): boolean {
-		// A workspace's own id is no thing available in it.
-		return this.accessOf(workspace).things.has(thing as ThingId);
-	}
-
-	/**
-	 * Whether `who` sees people in `workspace` (`seesPeople` of whom they count as there: more than a guest, through
-	 * their person or a group that isn't outside, or as an agent), read by key as `presentAt` is: where the picker
-	 * offers what is present.
-	 */
-	seesPeopleAt(workspace: WorkspaceId, who: Who): boolean {
-		const { asker, entries } = who;
-		switch (asker.kind) {
-			case "person":
-				return this.#countsAt(workspace, true, [
-					who.personKey!,
-					...entries!.groups.filter(({ outside }) => !outside).map(({ partyKey }) => partyKey),
-				]);
+	/** Who `caller` is for one question: a person's entries read once. */
+	who(caller: Caller): Who {
+		const key = callerKeyOf(caller);
+		switch (caller.kind) {
+			case "person": {
+				const entries = personOf(this.reads, caller.person);
+				const parties = { own: partyKey(caller), groups: entries.groups };
+				return { key, entries, server: false, parties, audience: "people" };
+			}
 			case "agent":
-				return this.#countsAt(workspace, false, [partyKey(asker)]);
-			default:
-				return false;
+				return {
+					key,
+					entries: undefined,
+					server: false,
+					parties: { own: partyKey(caller), groups: [] },
+					audience: "agents",
+				};
+			case "server":
+				return { key, entries: undefined, server: true, parties: undefined, audience: "people" };
 		}
 	}
 
+	/** Workspace `workspace`'s line now (`undefined`: none), read by the reused key. */
+	#line(workspace: WorkspaceId): WorkspaceLine | undefined {
+		this.#lineKey.workspace = workspace;
+		return this.reads.workspaces.get(this.#lineKey);
+	}
+
 	/**
-	 * Whether `who` is present in `workspace` (let in on its own thing: counted there; an owner and the server wherever
-	 * it exists), read by key (`#countsAt`). What names a session's agent (the hidden-names rule).
+	 * `who`'s role at `workspace` (target §11, `roleAt`): the server's Admin; none where it doesn't exist or a line above
+	 * is cut; the parent's where the workspace isn't Private and holds no row of their parties (the walk from it would
+	 * read nothing more: a session under a project costs its own keyed reads); else the walk up to Pi (counted:
+	 * `WORLD_ROLE_WALKS`). Memoized where the memo keeps it.
 	 */
+	roleAt(who: Who, workspace: WorkspaceId): RoleAnswer {
+		const parties = who.parties;
+		if (parties === undefined) return SERVER_ROLE;
+		const memo = this.#s.memo;
+		const kept = memo?.get(who.key, workspace);
+		if (kept !== undefined) return kept;
+		const line = this.#line(workspace);
+		let role: RoleAnswer;
+		if (line === undefined) role = NO_ROLE;
+		else if (!line.private && line.parent !== NO_PARENT && !this.#rowsAt(workspace, parties))
+			role = this.roleAt(who, line.parent);
+		else {
+			const walk = this.walkOf(workspace);
+			role = walk === undefined ? NO_ROLE : this.#walk(parties, walk);
+		}
+		if (line !== undefined) memo?.set(who, line, role);
+		return role;
+	}
+
+	/** Whether a role row at `at` names one of `parties`. */
+	#rowsAt(at: ThingOrWorkspaceId, parties: CallerParties): boolean {
+		return this.#partyRowsAt(at, parties).size > 0;
+	}
+
+	/**
+	 * `parties`' rows at `at`, by party key: the place's rows scanned when they are fewer than the parties, else a keyed
+	 * read per party, so a step costs the smaller of the two (a person in many groups at a place of few rows, or one
+	 * party at a place of many).
+	 */
+	#partyRowsAt(at: ThingOrWorkspaceId, parties: CallerParties): ReadonlyMap<string, RoleRowView> {
+		const roles = this.reads.roles;
+		const found = new Map<string, RoleRowView>();
+		const here = roles.index("here").get(at);
+		if (here.size <= parties.groups.length + 1) {
+			for (const row of here.values()) {
+				if (row.partyKey === parties.own || parties.groups.includes(row.partyKey)) found.set(row.partyKey, row);
+			}
+			return found;
+		}
+		for (const key of [parties.own, ...parties.groups]) {
+			const row = roles.get({ at, partyKey: key as PartyKey });
+			if (row !== undefined) found.set(key, row);
+		}
+		return found;
+	}
+
+	/**
+	 * `who`'s role on thing `thing`, available in `workspace` as `given` (rule (c), `thing-rung.ts`): its own side (its
+	 * place's role, with a row on the thing as the first step when one names their parties) and, opened from below its
+	 * place, `workspace`'s.
+	 */
+	roleOn(who: Who, workspace: WorkspaceId, thing: ThingId, given: ThingHere): RoleAnswer {
+		if (who.parties === undefined) return SERVER_ROLE;
+		const side = this.#thingSide(who, who.parties, thing, given.at);
+		if (given.at === workspace) return thingRole(side, { kind: "home" });
+		return thingRole(side, { kind: "below", through: this.roleAt(who, workspace) });
+	}
+
+	/** Whether `who` is present at `workspace`: a role there other than none (target §11: presence is a role). */
 	presentAt(workspace: WorkspaceId, who: Who): boolean {
-		return this.#countsAt(workspace, who.asker.kind === "person", who.everything ? undefined : partyKeysOf(who));
+		return this.roleAt(who, workspace).role !== "none";
+	}
+
+	/** The answer `caller` gets for `thing` in `workspace` now (`undefined`: nothing). */
+	answer(workspace: WorkspaceId, thing: ThingOrWorkspaceId, caller: Caller): Answer | undefined {
+		const who = this.who(caller);
+		const access = this.accessOf(workspace);
+		if (access.own === thing) return this.ownAnswer(workspace, who);
+		// Not the workspace's own: a thing's id.
+		const id = asThing(thing);
+		const given = access.things.get(id);
+		if (given === undefined) return undefined;
+		return this.thingAnswer(workspace, id, given, this.depths(workspace), who);
+	}
+
+	/** Thing `thing` as available in `workspace` (living there or coming down, not hidden on its way); else none. */
+	available(workspace: WorkspaceId, thing: ThingOrWorkspaceId): ThingHere | undefined {
+		// A workspace's own id is no thing available in it.
+		return this.accessOf(workspace).things.get(asThing(thing));
 	}
 
 	/**
-	 * Whether `who`, whose party `partyKey` has a member row at `workspace` (the caller knows it: it read that row), is
-	 * present there: rule 4 (`#countsAt`) over that party alone and, for a person, their own key first. O(1) keyed
-	 * reads, never a search of the other parties: what the paths to presence read per member row.
+	 * The ticks a new session's own agents, made right below `workspace`, get on `thing` there (a session's `requires`,
+	 * checked before its own row exists): Editor of their session, so Participant on what comes down (rule (c)), their
+	 * rung table's for agents; none for a thing not available there.
 	 */
-	presentThroughMember(workspace: WorkspaceId, who: Who, partyKey: PartyKey): boolean {
-		if (who.everything) return true;
-		const person = who.asker.kind === "person";
-		return this.#countsAt(workspace, person, person ? [who.personKey!, partyKey] : [partyKey]);
+	newAgentsTicks(workspace: WorkspaceId, thing: ThingId): readonly string[] {
+		const given = this.available(workspace, thing);
+		if (given === undefined) return [];
+		return [...ticksAt(this.#s.kinds().tableOf(given.kind), participant, "agents")];
 	}
 
 	/**
-	 * Where the picker offers `who` parties from (target §10): their parties' places (member rows) where they see
-	 * people, in path order, and the topmost of them. Keyed reads of their member rows and lines.
+	 * The answer for `thing`, available in `workspace` as `given` (its ancestors at `depths`): the ticks `who`'s role on
+	 * it gives (the server's: Admin's for people), its name from the cache.
 	 */
-	offering(who: Who): Offering {
+	thingAnswer(
+		workspace: WorkspaceId,
+		thing: ThingId,
+		given: ThingHere,
+		depths: ReadonlyMap<WorkspaceId, number>,
+		who: Who,
+	): Answer | undefined {
+		const row = this.reads.things.get({ thing });
+		// A link's thing is there in the same commit (the store writes both); a thing gone is answered for by nobody.
+		if (row === undefined) return undefined;
+		const kinds = this.#s.kinds();
+		const ticks = ticksOfRole(kinds.tableOf(given.kind), this.roleOn(who, workspace, thing, given), who.audience);
+		return thingAnswerOf(given.kind, ticks, depths.get(given.at) ?? 0, row.name, kinds);
+	}
+
+	/** How far above `workspace` each of its ancestors is: itself 0, its parent 1, ... */
+	depths(workspace: WorkspaceId): ReadonlyMap<WorkspaceId, number> {
+		const depths = new Map<WorkspaceId, number>();
+		for (let at = workspace, depth = 0; at !== NO_PARENT; at = this.#line(at)?.parent ?? NO_PARENT, depth++) {
+			depths.set(at, depth);
+		}
+		return depths;
+	}
+
+	/**
+	 * The answer `who` gets on workspace `workspace` itself (target §8): `undefined` without a role there (not present);
+	 * else the `Workspace` ticks their rung has (the internal ones apart: `present` for everyone present, `make` while
+	 * `makes` offers anything), the workspaces above it they are present in (item 96), and what they may make there
+	 * (reused from `memo` while its basis stands).
+	 */
+	ownAnswer(workspace: WorkspaceId, who: Who, memo?: MakesMemo): Answer | undefined {
+		const role = this.roleAt(who, workspace);
+		if (role.role === "none") return undefined;
+		const line = this.#line(workspace)!;
+		const makes = this.#makes(workspace, line.kind, role.role, who.audience, memo);
+		const ticks = ticksOfRole(WORKSPACE_ITEM.value.table, role, who.audience).filter((tick) => !isInternalTick(tick));
+		ticks.push("present");
+		if (makes.length > 0) ticks.push("make");
+		ticks.sort();
+		const above: WorkspaceId[] = [];
+		for (let at = line.parent; at !== NO_PARENT; ) {
+			if (this.presentAt(at, who)) above.push(at);
+			at = this.#line(at)!.parent;
+		}
+		const { name: kind, contract } = WORKSPACE_ITEM.value;
+		return { kind, version: contract.version, ticks, depth: 0, name: line.name, implements: NO_KIND, above, makes };
+	}
+
+	/**
+	 * The walk from `workspace` up to Pi (each line's Private flag); `undefined` where `workspace` doesn't exist or a line
+	 * above is gone (a removal under way: nothing counts below a cut line).
+	 */
+	walkOf(workspace: WorkspaceId): WalkStep[] | undefined {
+		const walk: WalkStep[] = [];
+		for (let at = workspace; at !== NO_PARENT; ) {
+			const line = this.#line(at);
+			if (line === undefined) return undefined;
+			walk.push({ at, private: line.private });
+			at = line.parent;
+		}
+		return walk;
+	}
+
+	/**
+	 * Where the picker offers `who` parties from (target §10, §14): the places where a row of their parties makes them
+	 * present, in path order, and the topmost of them. Keyed reads of their role rows and lines; `read` is called for
+	 * each role row read (a caller counting its work: `RolePlaces`' grants).
+	 */
+	offering(who: Who, read?: () => void): Offering {
 		const places: WorkspaceLine[] = [];
 		const seen = new Set<string>();
-		for (const line of this.#linesOf(partyKeysOf(who))) {
-			if (seen.has(line.workspace) || !this.seesPeopleAt(line.workspace, who)) continue;
+		for (const line of this.#linesOf(partyKeysOf(who), read)) {
+			if (seen.has(line.workspace) || !this.presentAt(line.workspace, who)) continue;
 			seen.add(line.workspace);
 			places.push(line);
 		}
@@ -261,44 +421,22 @@ export class AccessRules implements Asks {
 	}
 
 	/**
-	 * Whether the picker offers party `key` from `offering` (target §10): present (not hidden) somewhere the caller sees
-	 * people, read by key, never by walking the region: at one of the topmost places (where it comes from above), at a
-	 * workspace it is put in where the caller sees people, or at one of the caller's places below such a workspace
-	 * (where it comes down to): a party present where the caller sees people is present at one of these.
+	 * Whether the picker offers party `key` from `offering` (target §10): present by a row of its own somewhere the
+	 * caller is present, read by key, never by walking the region: at one of the topmost places (where it comes from
+	 * above), at a workspace where it has a row and the caller is present, or at one of the caller's places below such a
+	 * workspace (where it comes down to): a party present where the caller is present is present at one of these.
 	 */
 	offers({ who, places, roots }: Offering, key: PartyKey): boolean {
-		for (const root of roots) if (this.#countsAt(root.workspace, false, [key])) return true;
+		for (const root of roots) if (this.#partyPresentAt(root.workspace, key)) return true;
 		for (const line of this.#linesOf([key])) {
-			if (this.seesPeopleAt(line.workspace, who)) return true;
+			if (this.presentAt(line.workspace, who) && this.#partyPresentAt(line.workspace, key)) return true;
 			for (let i = firstUnder(places, line.pathText); i < places.length; i++) {
 				const place = places[i]!;
 				if (!place.pathText.startsWith(line.pathText)) break;
-				if (this.#countsAt(place.workspace, false, [key])) return true;
+				if (this.#partyPresentAt(place.workspace, key)) return true;
 			}
 		}
 		return false;
-	}
-
-	/**
-	 * Rule 4 at one workspace, read by key: whether one of `parties` (a person's own first, `person`) counts in
-	 * `workspace`, from the parent's result and the workspace's own member and switch rows of those parties, never its
-	 * entries (`countsAt`); `undefined`: anyone (an owner, the server) while the workspace exists.
-	 */
-	#countsAt(workspace: WorkspaceId, person: boolean, parties: readonly PartyKey[] | undefined): boolean {
-		const line = this.reads.workspaces.get({ workspace });
-		if (line === undefined) return false;
-		const above = line.parent === NO_PARENT ? ABOVE_THE_ROOT : this.accessOf(line.parent);
-		if (above === GONE) return false;
-		if (parties === undefined) return true;
-		const { members, switches } = this.reads;
-		return countsAt(
-			above,
-			line.showsPeople,
-			parties,
-			person,
-			(party) => members.get({ workspace, partyKey: party }) !== undefined,
-			(party) => switches.get({ workspace, itemKey: partyItemKey(party) })?.shown,
-		);
 	}
 
 	mayChange(group: GroupId, caller: Caller): boolean {
@@ -309,9 +447,9 @@ export class AccessRules implements Asks {
 
 	/**
 	 * Where the party with key `partyKey` can be present for a caller whose parties have keys `keys`: for each workspace a
-	 * party of the caller's is put in and each the party is put in, on one line, the deeper of the two. A party is
-	 * present below where it is put in only where it is present all the way down, and so is the caller; so if they meet
-	 * anywhere below that workspace, they meet there too. Keyed reads of their member rows and lines.
+	 * row of the caller's parties sits at and each the party's sits at, on one line, the deeper of the two. A party is
+	 * present below its row only where nothing stops it on the way down, and so is the caller; so if they meet anywhere
+	 * below that workspace, they meet there too. Keyed reads of their role rows and lines.
 	 */
 	meetings(keys: readonly PartyKey[], partyKey: PartyKey): ReadonlySet<WorkspaceId> {
 		const roots = [...this.#linesOf(keys)];
@@ -327,25 +465,14 @@ export class AccessRules implements Asks {
 	}
 
 	/**
-	 * The manager check (target §10): for a workspace-managed group, Manage people at the managing workspace itself;
-	 * for one `people` manage, an owner; for a share's, a provider's or a plugin's, nobody here. Notes where it looked;
-	 * with `counts`, reads whom `who` counts as at a workspace from it, adding what it counts (a caller judging several
-	 * groups counts each workspace once).
+	 * The manager check (target §10): for a workspace-managed group, Share (Admin) at the managing workspace; for one
+	 * `people` manage, an owner; for a provider's or a plugin's, nobody here. Notes where it looked.
 	 */
-	manages(managedBy: ManagedBy, who: Who, looked: Set<WorkspaceId>, counts?: Map<WorkspaceId, Counted>): boolean {
+	manages(managedBy: ManagedBy, who: Who, looked: Set<WorkspaceId>): boolean {
 		switch (managedBy.kind) {
-			case "workspace": {
-				const { workspace } = managedBy;
-				looked.add(workspace);
-				const access = this.accessOf(workspace);
-				if (access.own === undefined) return false;
-				const line = this.reads.workspaces.get({ workspace })!;
-				const counted = who.everything ? NOBODY : (counts?.get(workspace) ?? this.counted(access, who));
-				counts?.set(workspace, counted);
-				// The ticks alone, keyed: a check at each workspace of a path stays O(depth) (no walk above it).
-				const guests = this.#s.catalog().workspaceKind(line.kind)?.guests ?? NO_GUESTS;
-				return this.#ownTicks(access.own, line, who, counted, guests)?.ticks.includes("managePeople") === true;
-			}
+			case "workspace":
+				looked.add(managedBy.workspace);
+				return this.roleAt(who, managedBy.workspace).role === admin;
 			case "people":
 				return who.entries?.owner === true;
 			default:
@@ -356,31 +483,24 @@ export class AccessRules implements Asks {
 	/**
 	 * What `who` may do with group `group` (target §10), the one judgement `Group`'s admission and `Locate`'s route
 	 * through a group share, for every principal: the server and its manager `change`; an agent that doesn't manage it
-	 * (it has no person's entries) `none`; a person who is an owner, a member, or one it is present for where they meet
-	 * and who sees people there `see` (a guest sees no group's members), else `none`. Where they meet is `meeting`'s:
-	 * `Group`'s view looks at its meetings (where their lines and the group's meet) and notes in `looked` where its
-	 * answer can change (the meeting that gave `see`, else every one); `Locate` has met them already (`met`: the group
-	 * present where the caller sees people): a person then sees the members with no scan of their groups, and the
-	 * manager check reads the counts `met` carries (each workspace counted once per `Locate`). `none` for a group that
-	 * doesn't exist.
+	 * (it has no person's entries) `none`; a person who is an owner, a member, or present where the group is present
+	 * where they meet `see`, else `none`. Where they meet is `meeting`'s: `Group`'s view looks at its meetings and notes
+	 * in `looked` where its answer can change (the meeting that gave `see`, else every one); `Locate` has met them
+	 * already (`met`). `none` for a group that doesn't exist.
 	 */
 	groupAccess(group: GroupId, who: Who, meeting: GroupMeeting): GroupAccess {
 		const managedBy = this.reads.groups.get({ group })?.managedBy;
 		if (managedBy === undefined) return "none";
-		if (who.asker.kind === "server") return "change";
-		// `met` keeps no notes (the manager check's go to a set of its own: a shared one would grow), and counts each
-		// workspace once per `Locate` through the counts it carries.
-		const [looked, counts] =
-			meeting.kind === "met" ? [new Set<WorkspaceId>(), meeting.counts] : [meeting.looked, undefined];
-		if (this.manages(managedBy, who, looked, counts)) return "change";
+		if (who.server) return "change";
+		const looked = meeting.kind === "met" ? new Set<WorkspaceId>() : meeting.looked;
+		if (this.manages(managedBy, who, looked)) return "change";
 		const entries = who.entries;
 		if (entries === undefined) return "none";
 		if (meeting.kind === "met") return "see";
 		const target = partyKey({ kind: "group", group });
-		if (entries.owner || entries.groups.some(({ partyKey }) => partyKey === target)) return "see";
+		if (entries.owner || entries.groups.includes(target)) return "see";
 		for (const at of meeting.meetings) {
-			const access = this.accessOf(at);
-			if (access.present.has(target) && seesPeople(this.counted(access, who))) {
+			if (this.#partyPresentAt(at, target) && this.presentAt(at, who)) {
 				meeting.looked.add(at);
 				return "see";
 			}
@@ -389,169 +509,220 @@ export class AccessRules implements Asks {
 		return "none";
 	}
 
-	/** Who `asker` is for one question: a person's entries read once; an owner and the server get everything. */
-	who(asker: Asker): Who {
-		if (asker.kind !== "person") {
-			return { asker, entries: undefined, everything: asker.kind === "server", personKey: undefined };
-		}
-		const entries = personOf(this.reads, asker.person);
-		return { asker, entries, everything: entries.owner, personKey: partyKey(asker) };
+	/**
+	 * The role of `parties` (`partiesOfKey`'s: a person with their groups, a group or a session's agents alone) at
+	 * `workspace`, or on `on.thing` available there as `on.given` (rule (c)). Not memoized: Share's few rows.
+	 */
+	shareRole(parties: CallerParties, workspace: WorkspaceId, on: ShareTarget | undefined): RoleAnswer {
+		const roles = this.reads.roles;
+		return this.#shareRole(parties, workspace, on, (at, party) => roles.get({ at, partyKey: party }));
 	}
 
-	/** Rule 4: whom `who` counts as in a workspace with `access` (the Agents party everywhere: itself). */
-	counted(access: WorkspaceAccess, who: Who): Counted {
-		const { asker } = who;
-		switch (asker.kind) {
-			case "person":
-				return personCounts(access, who.personKey!, who.entries!);
-			case "agent":
-				return agentCounts(access, partyKey(asker));
-			case "agents":
-				return THE_AGENTS;
-			case "server":
-				return NOBODY;
-		}
+	/** `shareRole` as if the party's own row on its target (the thing, else the workspace) were gone: Share's "inherited". */
+	inheritedRole(parties: CallerParties, workspace: WorkspaceId, on: ShareTarget | undefined): RoleAnswer {
+		const roles = this.reads.roles;
+		const target: ThingOrWorkspaceId = on?.thing ?? workspace;
+		return this.#shareRole(parties, workspace, on, (at, party) =>
+			at === target && party === parties.own ? undefined : roles.get({ at, partyKey: party }),
+		);
 	}
 
 	/**
-	 * The answer for `thing`, available as `given` in a workspace whose ancestors are at `depths`: an owner's (and the
-	 * server's) every tick for people, less what is withheld from the owner's person, anyone else's what `counted`
-	 * gives; its name from the cache.
+	 * What a newcomer whose only rows are invite `link`'s would get on the things here the inviter `who` is let in on
+	 * (Share's invite preview): the link's row (at `workspace`, or on `link.target`) and the rows of the group it joins,
+	 * by the same who-wins walk and rule (c) as their answers once they come in. A link to one thing is read where that
+	 * thing lives (it opens there); without a group nothing else is theirs, so only that thing is read (by key), and
+	 * with one every thing here is (read through `workspace`, where the group's rows reach them). Each thing with the
+	 * people ticks it gives, things given nothing left out. It names only what the inviter is let in on (no thing they
+	 * can't open is named to them), so a thing an Admin here has their own None row on is missing from it, though the
+	 * newcomer would see it. Beside it, for a session (its own agents have their row there), the things implementing
+	 * `agentsOn` those agents work on now (a session's agent's machines); nothing elsewhere.
 	 */
-	thingAnswer(
-		thing: ThingOrWorkspaceId,
-		given: ThingHere,
-		depths: ReadonlyMap<WorkspaceId, number>,
-		who: Who,
-		counted: Counted,
-		kinds: KindsLookup,
-	): Answer | undefined {
-		const depth = depths.get(given.at) ?? 0;
-		const row = this.reads.things.get({ thing: asThing(thing) });
-		// A link's thing is there in the same commit (the store writes both); a thing gone is answered for by nobody.
-		if (row === undefined) return undefined;
-		if (!who.everything) {
-			return answerOf(given, counted, kinds, depth, row);
-		}
-		const taken = who.personKey === undefined ? undefined : given.takenFromNamed.get(who.personKey);
-		return ownerAnswer(given.kind, kinds, depth, row, taken);
-	}
-
-	/** How far above `workspace` each of its ancestors is: itself 0, its parent 1, ... */
-	depths(workspace: WorkspaceId): ReadonlyMap<WorkspaceId, number> {
-		const depths = new Map<WorkspaceId, number>();
-		for (
-			let at = workspace, depth = 0;
-			at !== NO_PARENT;
-			at = this.reads.workspaces.get({ workspace: at })?.parent ?? NO_PARENT, depth++
-		) {
-			depths.set(at, depth);
-		}
-		return depths;
-	}
-
-	/**
-	 * The answer `who` gets on workspace `workspace`'s own thing (its `access`'s), `counted` there: an owner's and the
-	 * server's every workspace tick (less the owner's withheld ones but Manage ticks), anyone else's as their parties
-	 * give it, present or not let in; with the workspaces above it they are present in (item 96), what they may make
-	 * there (reused from `memo` while its basis stands).
-	 */
-	ownAnswer(
-		workspace: WorkspaceId,
-		access: WorkspaceAccess,
-		who: Who,
-		counted: Counted,
-		memo?: MakesMemo,
-	): Answer | undefined {
-		const own = access.own!;
-		const line = this.reads.workspaces.get({ workspace })!;
-		const catalog = this.#s.catalog();
-		const guests = catalog.workspaceKind(line.kind)?.guests ?? NO_GUESTS;
-		const answer = this.#ownTicks(own, line, who, counted, guests);
-		if (answer === undefined) return undefined;
-		const makes = who.everything
-			? ownerMakesOf(
-					catalog,
-					line.kind,
-					who.personKey === undefined ? undefined : own.make.withheld.get(who.personKey),
-				)
-			: this.#makes(own, who, counted, line.kind, catalog, guests, memo);
-		const above: WorkspaceId[] = [];
-		for (let at = line.parent; at !== NO_PARENT; ) {
-			if (who.everything || this.counted(this.accessOf(at), who).parties.length > 0) above.push(at);
-			at = this.reads.workspaces.get({ workspace: at })!.parent;
-		}
-		return { ...answer, above, makes };
-	}
-
-	/**
-	 * The ticks `who` (counted as `counted`) holds on a workspace's own thing `own` (its line `line`), with nothing
-	 * around them (no workspaces above, no makes): an owner's and the server's every workspace tick but
-	 * their withheld ones (Manage ticks always), anyone else's as their parties give them (`guests` the workspace
-	 * kind's guests defaults), the Agents party's with what they give.
-	 */
-	#ownTicks(
-		own: OwnHere,
-		line: WorkspaceLine,
-		who: Who,
-		counted: Counted,
-		guests: readonly string[],
-	): Answer | undefined {
+	invitePreview(workspace: WorkspaceId, link: InviteLink, who: Who): InvitePreview {
 		const kinds = this.#s.kinds();
-		if (who.everything) {
-			const taken = who.personKey === undefined ? undefined : own.takenFromNamed.get(who.personKey);
-			return ownerOwnAnswer(own.kind, kinds, line, taken);
+		const roles = this.reads.roles;
+		const linkAt: ThingOrWorkspaceId = link.target ?? workspace;
+		const parties: CallerParties = {
+			own: NEWCOMER,
+			groups: link.group === undefined ? [] : [partyKey({ kind: "group", group: link.group })],
+		};
+		const rows = (at: ThingOrWorkspaceId, party: PartyKey): RoleRowView | undefined => {
+			if (party !== NEWCOMER) return roles.get({ at, partyKey: party });
+			return at === linkAt ? { role: link.role, extras: [] } : undefined;
+		};
+		const access = this.accessOf(workspace);
+		const depths = this.depths(workspace);
+		const previewed: PreviewedThing[] = [];
+		const candidates = link.target !== undefined && link.group === undefined ? [link.target] : access.things.keys();
+		for (const thing of candidates) {
+			const given = access.things.get(thing);
+			if (given === undefined || this.thingAnswer(workspace, thing, given, depths, who) === undefined) continue;
+			// A link to one thing opens it where it lives; everything else is reached through here.
+			const from = thing === link.target ? given.at : workspace;
+			const at = from === workspace ? given : this.accessOf(from).things.get(thing);
+			if (at === undefined) continue;
+			const role = this.#shareRole(parties, from, { thing, given: at }, rows);
+			if (role.role === "none") continue;
+			const ticks = [...ticksAt(kinds.tableOf(given.kind), role.role, "people", role.extras)];
+			if (ticks.length > 0) previewed.push({ thing, ticks });
 		}
-		return ownAnswerOf(own, counted, kinds, guests, line);
+		return {
+			things: previewed,
+			agents: link.agentsOn === undefined ? [] : this.#agentsHere(workspace, link.agentsOn, who),
+		};
 	}
 
 	/**
-	 * What `who`, counted as `counted` in a workspace of workspace kind `here` with own thing `own`, may make there:
-	 * `memo`'s while its basis (its own Make rows, those parties, that catalog) stands, else computed and kept there.
+	 * The things at `workspace` implementing `implementing` that `who` is let in on and its own agents have a tick on
+	 * now; none outside a session (no own agents' row there: no walk).
 	 */
-	#makes(
-		own: OwnHere,
-		who: Who,
-		counted: Counted,
-		here: KindName,
-		catalog: MakeCatalog,
-		guests: readonly string[],
-		memo: MakesMemo | undefined,
-	): Makes {
+	#agentsHere(workspace: WorkspaceId, implementing: KindName, who: Who): ThingId[] {
+		const session = sessionOf(workspace);
+		const key = partyKey({ kind: "agent", session });
+		if (this.reads.roles.get({ at: workspace, partyKey: key }) === undefined) return [];
+		const kinds = this.#s.kinds();
+		const agents = this.who({ kind: "agent", session });
+		const depths = this.depths(workspace);
+		const working: ThingId[] = [];
+		for (const [thing, given] of this.accessOf(workspace).things) {
+			if (kinds.interfaceOf(given.kind) !== implementing) continue;
+			if (this.thingAnswer(workspace, thing, given, depths, who) === undefined) continue;
+			const ticks = this.thingAnswer(workspace, thing, given, depths, agents)?.ticks;
+			if (ticks !== undefined && ticks.length > 0) working.push(thing);
+		}
+		return working;
+	}
+
+	/**
+	 * `shareRole` as if `workspace` were Private: what the party keeps once rows from above stop there (Share's Private
+	 * switch names those it takes out before it is turned on).
+	 */
+	whenPrivateRole(parties: CallerParties, workspace: WorkspaceId, on: ShareTarget | undefined): RoleAnswer {
+		const roles = this.reads.roles;
+		return this.#shareRole(
+			parties,
+			workspace,
+			on,
+			(at, party) => roles.get({ at, partyKey: party }),
+			([here, ...above]) => (here === undefined ? [] : [{ at: here.at, private: true }, ...above]),
+		);
+	}
+
+	/** `shareRole` over the role rows `rowOf` reads, its walk from `workspace` taken as `walked` gives it. */
+	#shareRole(
+		parties: CallerParties,
+		workspace: WorkspaceId,
+		on: ShareTarget | undefined,
+		rows: (at: ThingOrWorkspaceId, party: PartyKey) => RoleRowView | undefined,
+		walked: (walk: readonly WalkStep[]) => readonly WalkStep[] = (walk) => walk,
+	): RoleAnswer {
+		// The walks name the places and parties they read by the keys rows are stored under.
+		const rowOf = (at: string, party: string) => rows(at as ThingOrWorkspaceId, party as PartyKey);
+		const found = this.walkOf(workspace);
+		const walk = found === undefined ? undefined : walked(found);
+		if (walk === undefined) return NO_ROLE;
+		this.#s.context.telemetry.metrics?.counter(WORLD_ROLE_WALKS).add(1);
+		const through = roleAt(parties, walk, rowOf);
+		if (on === undefined) return through;
+		const place = on.given.at === workspace ? walk : this.walkOf(on.given.at);
+		if (place === undefined) return NO_ROLE;
+		const home = roleAt(parties, homeWalkOf(on.thing, place), rowOf);
+		const own = [parties.own, ...parties.groups].flatMap((party) => rowOf(on.thing, party) ?? []);
+		const opened = on.given.at === workspace ? ({ kind: "home" } as const) : ({ kind: "below", through } as const);
+		return thingRole(thingSideOf(home, own), opened);
+	}
+
+	/** Whom party `key` counts as: a person with their groups, a group or a session's agents alone. */
+	partiesOfKey(key: PartyKey): CallerParties {
+		const party = partyOf(key);
+		if (party.kind !== "person") return { own: key, groups: [] };
+		return { own: key, groups: groupsOf(this.reads, party.person) };
+	}
+
+	/** Whether party `key` alone (its own rows, a group's not its members') has a role at `workspace`. */
+	#partyPresentAt(workspace: WorkspaceId, key: PartyKey): boolean {
+		const walk = this.walkOf(workspace);
+		return walk !== undefined && this.#walk({ own: key, groups: [] }, walk).role !== "none";
+	}
+
+	/** `parties`' role over `walk` (counted: `WORLD_ROLE_WALKS`), each step's rows of theirs read once. */
+	#walk(parties: CallerParties, walk: readonly WalkStep[]): RoleAnswer {
+		this.#s.context.telemetry.metrics?.counter(WORLD_ROLE_WALKS).add(1);
+		const steps = new Map<string, ReadonlyMap<string, RoleRowView>>();
+		return roleAt(parties, walk, (at, key) => {
+			let rows = steps.get(at);
+			if (rows === undefined) {
+				rows = this.#partyRowsAt(at as ThingOrWorkspaceId, parties);
+				steps.set(at, rows);
+			}
+			return rows.get(key);
+		});
+	}
+
+	/**
+	 * `who`'s side of thing `thing` (living at `place`, `thingSideOf`): their role at its place, or, when a row on the
+	 * thing names one of their parties, the walk with the thing as its first step (`homeWalkOf`).
+	 */
+	#thingSide(who: Who, parties: CallerParties, thing: ThingId, place: WorkspaceId): ThingSide {
+		const rows = this.#partyRowsAt(thing, parties);
+		if (rows.size === 0) return thingSideOf(this.roleAt(who, place), rows.values());
+		const walk = this.walkOf(place);
+		return thingSideOf(walk === undefined ? NO_ROLE : this.#walk(parties, homeWalkOf(thing, walk)), rows.values());
+	}
+
+	/**
+	 * Why `who` may not make kind `kind` in workspace `workspace` now (`makeRefusalOf`: what a refused make names),
+	 * `undefined` when they may; a workspace that doesn't exist refuses as `mayNotMake`.
+	 */
+	makeRefusal(workspace: WorkspaceId, who: Who, kind: KindName): MakeRefusal | undefined {
+		const line = this.#line(workspace);
+		if (line === undefined) return { key: "mayNotMake" };
+		const catalog = this.#s.catalog();
+		return makeRefusalOf(
+			catalog.kind(kind),
+			this.roleAt(who, workspace).role,
+			who.audience,
+			catalog.workspaceKind(line.kind)?.leaf === false,
+			this.reads.places.index("ofKind").get(workspace, kind).size > 0,
+		);
+	}
+
+	/**
+	 * What a caller of `audience` with role `role` may make in workspace `workspace` of workspace kind `here`: `memo`'s
+	 * while its basis (that role, the kinds one per place living there, that catalog) stands, else computed and kept there.
+	 */
+	#makes(workspace: WorkspaceId, here: KindName, role: Role, audience: Audience, memo: MakesMemo | undefined): Makes {
+		const catalog = this.#s.catalog();
+		const oneHere = new Set<KindName>();
+		for (const { kind } of this.reads.places.index("here").get(workspace).values()) {
+			if (catalog.kind(kind)?.onePerPlace === true) oneHere.add(kind);
+		}
 		const basis = memo?.makes;
 		if (
 			basis !== undefined &&
-			basis.make === own.make &&
-			basis.catalog === catalog &&
-			sameCounted(basis.counted, counted)
+			basis.role === role &&
+			sameCatalog(basis.catalog, catalog) &&
+			sameSet(basis.oneHere, oneHere)
 		) {
 			return basis.makes;
 		}
-		const maker = who.asker.kind === "agent" || who.asker.kind === "agents" ? "agent" : "person";
-		const makes = makesOf(own.make, counted, maker, here, catalog, guests);
-		if (memo !== undefined) memo.makes = { make: own.make, counted, catalog, makes };
+		const makes = makesOf(catalog, here, role, audience, (kind) => oneHere.has(kind));
+		if (memo !== undefined) memo.makes = { role, oneHere, catalog, makes };
 		this.#s.context.telemetry.metrics?.counter(WORLD_MAKES).add(1);
 		return makes;
 	}
 
-	/** The tick rows written in `workspace` on `thing`, each tick read at its kind's current version (`entries.ts`). */
-	ticksAt(workspace: WorkspaceId, thing: ThingOrWorkspaceId): TickEntry[] {
-		const kinds = this.#s.kinds();
-		const entries: TickEntry[] = [];
-		for (const row of this.reads.ticks.index("at").get(workspace, thing).values()) {
-			entries.push(...entriesOfRow(row, kinds, this.#s.reported, this.#s.context));
-		}
-		return entries;
-	}
-
 	/**
-	 * The lines of the workspaces the parties with keys `keys` are put in (gone ones left out), read one at a time: a
-	 * caller that stops at the first that decides (`offers`) reads no other (a person put into thousands of sessions).
+	 * The lines of the workspaces the parties with keys `keys` have role rows at (rows on things and gone workspaces
+	 * left out), read one at a time: a caller that stops at the first that decides (`offers`) reads no other. `read`
+	 * is called for every role row read, also one left out.
 	 */
-	*#linesOf(keys: readonly PartyKey[]): Generator<WorkspaceLine> {
+	*#linesOf(keys: readonly PartyKey[], read?: () => void): Generator<WorkspaceLine> {
 		for (const key of keys) {
-			for (const { workspace } of this.reads.members.index("byParty").get(key).values()) {
-				const line = this.reads.workspaces.get({ workspace });
+			for (const { at, role } of this.reads.roles.index("byParty").get(key).values()) {
+				read?.();
+				if (role === "none") continue;
+				const line = this.#line(at as WorkspaceId);
 				if (line !== undefined) yield line;
 			}
 		}
@@ -559,48 +730,30 @@ export class AccessRules implements Asks {
 }
 
 /**
- * What workspace `id` ends up with, computed from its entries and its parent's result (`accessOf`), its own thing made
- * by `ownOf`; `undefined` when it does not exist. The one computation the World memoizes and a check runs anew.
+ * What workspace `id` has available, computed from its entries and its parent's result (`accessOf`); `undefined` when
+ * it does not exist. The one computation the World memoizes and a check runs anew.
  */
 export function computeAccess(
 	reads: Reads,
 	id: WorkspaceId,
-	kinds: Kinds,
 	accessOf: (workspace: WorkspaceId) => WorkspaceAccess,
-	ownOf: (entries: WorkspaceEntries) => OwnHere,
-	reported: Set<string>,
-	context: Context,
 ): { readonly access: WorkspaceAccess; readonly parent: WorkspaceId } | undefined {
-	const entries = entriesOf(reads, id, kinds, reported, context);
+	const entries = entriesOf(reads, id);
 	if (entries === undefined) return undefined;
 	const above = entries.parent === NO_PARENT ? ABOVE_THE_ROOT : accessOf(entries.parent);
-	return { access: accessHere(above, entries, kinds, ownOf(entries)), parent: entries.parent };
+	return { access: accessHere(above, entries), parent: entries.parent };
 }
 
 /**
  * A step check's `accessOf` over `reads`: each workspace on the paths it asks about computed once, kept for that one
- * check (a workspace that does not exist, or whose line above is cut, gives nothing).
+ * check (a workspace that does not exist, or whose line above is cut, has nothing).
  */
-export function stepAccess(
-	reads: Reads,
-	kinds: Kinds,
-	reported: Set<string>,
-	context: Context,
-): (workspace: WorkspaceId) => WorkspaceAccess {
+export function stepAccess(reads: Reads): (workspace: WorkspaceId) => WorkspaceAccess {
 	const known = new Map<WorkspaceId, WorkspaceAccess>();
 	const accessOf = (id: WorkspaceId): WorkspaceAccess => {
 		const kept = known.get(id);
 		if (kept !== undefined) return kept;
-		const computed = computeAccess(
-			reads,
-			id,
-			kinds,
-			accessOf,
-			(entries) => ownHere(entries, kinds),
-			reported,
-			context,
-		);
-		const access = computed?.access ?? GONE;
+		const access = computeAccess(reads, id, accessOf)?.access ?? GONE;
 		known.set(id, access);
 		return access;
 	};
@@ -608,16 +761,29 @@ export function stepAccess(
 }
 
 /**
- * Whether two countings name the same parties (in order: `counted` lists them so) and the same named party. Their
- * `guests` and `agent` follow from the parties and the asker (a group's Guests flag never changes), so they need no
- * comparing.
+ * A step check's role memo: each caller's role per workspace computed once, kept for that one check (its reads are
+ * the step's, never the World's adopted ones).
  */
-function sameCounted(a: Counted, b: Counted): boolean {
-	return (
-		a.named === b.named &&
-		a.parties.length === b.parties.length &&
-		a.parties.every((party, i) => party === b.parties[i])
-	);
+export function stepRoles(): RoleMemo {
+	const known = new Map<string, Map<WorkspaceId, RoleAnswer>>();
+	return {
+		get: (key, workspace) => known.get(key)?.get(workspace),
+		set: (who, { workspace }, role) => {
+			let mine = known.get(who.key);
+			if (mine === undefined) {
+				mine = new Map();
+				known.set(who.key, mine);
+			}
+			mine.set(workspace, role);
+		},
+	};
+}
+
+/** Whether two sets hold the same names. */
+function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+	if (a.size !== b.size) return false;
+	for (const name of a) if (!b.has(name)) return false;
+	return true;
 }
 
 /** The index of the first of `places` (in path order) at or below the path `pathText`. */

@@ -1,0 +1,122 @@
+/*
+ * The files plugin's page parts: the Files pane (its path bar, a folder's entries, a file's text) and the link a tool
+ * card shows. Elanor's tokens only; the pane follows its own width (the side pane's body is a query container).
+ */
+
+.pane {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+/* The path: its folders as steps, wrapping on a narrow pane. */
+.bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.here {
+	font-weight: var(--semantic-font-weight-strong);
+	overflow-wrap: anywhere;
+}
+
+.rows {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* An entry: its icon and name across the pane, at least a phone's touch target high. */
+.row {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-x-large);
+	padding-inline: var(--semantic-dimension-space-padding-x-small);
+	border: none;
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.row:hover,
+.row:focus-visible {
+	background: var(--semantic-color-background-secondary);
+}
+
+.name {
+	flex: 1;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.more {
+	align-self: flex-start;
+}
+
+.fileBar {
+	display: flex;
+	justify-content: flex-end;
+}
+
+/* A file's text as it is: its lines kept, scrolling across when long. */
+.text {
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-small);
+	overflow: auto;
+	border-radius: var(--semantic-dimension-border-radius-small);
+	background: var(--semantic-color-background-secondary);
+	font-family: var(--semantic-font-family-code);
+	font-size: var(--semantic-font-size-small);
+	white-space: pre;
+}
+
+.faded {
+	color: var(--semantic-color-text-secondary);
+}
+
+.error {
+	color: var(--semantic-color-text-danger);
+}
+
+/* A tool card's path. */
+.link {
+	align-self: flex-start;
+	overflow-wrap: anywhere;
+}
+
+.linkText {
+	overflow-wrap: anywhere;
+}
+
+/* A folder takes drops anywhere on it. */
+.drop {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+/* The device's file picker: opened by the Upload button, never shown itself. */
+.picker {
+	display: none;
+}
+
+/* An upload: its name and progress, its question or failure, and its buttons, wrapping on a narrow pane. */
+.upload {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: var(--semantic-dimension-size-x-large);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}

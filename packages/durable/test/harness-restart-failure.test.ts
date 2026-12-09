@@ -163,7 +163,11 @@ describe("a generation interrupted while the model answers (#11139)", () => {
 		const retry = values.find((value) => value.generation?.retry !== undefined)?.generation;
 		expect(retry).toEqual({
 			attempt: 1,
-			retry: { at: expect.any(Number), error: "The host stopped while the model was answering, on attempt 1" },
+			retry: {
+				from: expect.any(Number),
+				at: expect.any(Number),
+				error: "The host stopped while the model was answering, on attempt 1",
+			},
 		});
 		expect(values.some((value) => value.generation?.attempt === 2)).toBe(true);
 		const entries = await allEntries(opened.root);
@@ -195,7 +199,7 @@ describe("a generation interrupted while the model answers (#11139)", () => {
 		expect(record?.restarts).toBeUndefined();
 		expect((await live(opened.harness)).generation).toEqual({
 			attempt: 1,
-			retry: { at: now + 60_000, error: "The host stopped while the model was answering, on attempt 1" },
+			retry: { from: now, at: now + 60_000, error: "The host stopped while the model was answering, on attempt 1" },
 		});
 		expect(opened.harness.wake()).toEqual({ active: false, at: now + 60_000 });
 		await opened.harness.close(context);
@@ -535,6 +539,7 @@ describe("crash edges (#11139)", () => {
 		expect(values.find((value) => value.generation?.retry !== undefined)?.generation).toEqual({
 			attempt: 1,
 			retry: {
+				from: expect.any(Number),
 				at: expect.any(Number),
 				error: "The host stopped while the deferred answer was fetched, on attempt 1",
 			},

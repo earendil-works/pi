@@ -57,10 +57,7 @@ describe("the things plugin on the server", () => {
 				],
 			);
 			assert.deepEqual(board.ticks[0]?.label, { namespace: "test", key: "bash", params: [] });
-			assert.deepEqual(
-				[board.version, board.defaultTicks, board.plugin],
-				[1, Board.info.defaultTicks, BOARD_PLUGIN],
-			);
+			assert.deepEqual([board.version, board.make, board.plugin], [1, Board.info.make, BOARD_PLUGIN]);
 		}
 	});
 
@@ -68,11 +65,11 @@ describe("the things plugin on the server", () => {
 		const view = await w.host.get(ThingKindsView, {}, context);
 		const table = await until(
 			view.workspaceKinds,
-			(kinds) => kinds["p4.things.pi"] !== undefined && kinds["p4.things.plain"] !== undefined,
+			(kinds) => kinds["pi.things.pi"] !== undefined && kinds["pi.things.plain"] !== undefined,
 			within("the workspace kinds", context),
 		);
 		assert.deepEqual(
-			[table["p4.things.pi"]?.plugin, table["p4.things.plain"]?.plugin, table["p4.things.plain"]?.leaf],
+			[table["pi.things.pi"]?.plugin, table["pi.things.plain"]?.plugin, table["pi.things.plain"]?.leaf],
 			[THINGS_PLUGIN, THINGS_PLUGIN, false],
 		);
 		view.release();
@@ -85,12 +82,12 @@ describe("the things plugin on the server", () => {
 		await until(view.kinds, (table) => table[Remote.name] !== undefined, within("the device kinds", context));
 		const [local, remote] = [view.kinds.value[Local.name], view.kinds.value[Remote.name]];
 		assert.deepEqual(
-			[local?.ticks.map(({ name }) => name), local?.implements, local?.plugin, local?.makers],
-			[["use", "work"], Device.name, "test", "plugin"],
+			[local?.ticks.map(({ name }) => name), local?.implements, local?.plugin, local?.make],
+			[["use", "work"], Device.name, "test", null],
 		);
 		assert.deepEqual(
-			[remote?.ticks.map(({ name }) => name), remote?.implements, remote?.plugin, remote?.makers],
-			[["edit", "use", "work"], Device.name, "test-remote", "people"],
+			[remote?.ticks.map(({ name }) => name), remote?.implements, remote?.plugin, remote?.make],
+			[["edit", "use", "work"], Device.name, "test-remote", Remote.info.make],
 		);
 		await w.reload(REMOTE.name, context, NO_REMOTE);
 		await until(view.kinds, (table) => table[Remote.name] === undefined, within("the uninstall", context));

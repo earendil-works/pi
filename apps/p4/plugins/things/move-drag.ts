@@ -3,7 +3,7 @@
 // alike, beside the layout plugin's `startPaneDrag`. One hook per tree (`useWorkspaceDrag`): its rows spread
 // `source(item)` and `target(target)` on their elements; a drag starts once the pointer moved a few pixels with its
 // button down (pointer events: mouse and pen; the phone moves through Move to), a target under the pointer is
-// highlighted when the move is allowed there (Link there, it holds workspaces, the dragged kind's `madeIn` names it,
+// highlighted when the move is allowed there (Move there, it holds workspaces,
 // neither the dragged workspace nor below it), a target hovered for a while asks to open (`onHover`: a tree expands
 // it), Escape cancels, and a release over an allowed target calls `onDrop` (the app calls `useMoveDrop`'s `drop`). Its
 // state is the hook's: no module state.
@@ -22,13 +22,13 @@ export type DraggedWorkspace = {
 	readonly name: string;
 };
 
-/** A drop target: a workspace, its kind and name, its path of ids from the root (itself last), and Link there. */
+/** A drop target: a workspace, its kind and name, its path of ids from the root (itself last), and Move there. */
 export type WorkspaceDropTarget = {
 	readonly workspace: WorkspaceId;
 	readonly kind: KindName;
 	readonly name: string;
 	readonly path: readonly string[];
-	readonly link: boolean;
+	readonly move: boolean;
 	/** Hovered while dragging for `HOVER_MS`: a tree opens it. */
 	readonly onHover?: () => void;
 };

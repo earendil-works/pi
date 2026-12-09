@@ -4,18 +4,18 @@
 // part never names a kind; a kind with no entry on this worker gives no environment. The first by plugin name keeps a
 // kind contributed twice; the second is reported.
 
-import type { Context, KindName } from "@earendil-works/p4/v1";
+import type { Context, KindName, WorkspaceId } from "@earendil-works/p4/v1";
 import type { ExecutionEnv, HarnessLocation } from "@earendil-works/p4/v1/worker";
 import type { MachineId } from "./contract.ts";
 import { environmentsPlugin } from "./plugin.ts";
 
 /**
  * A machine kind's native side on a session's worker: the execution environment at `location` on its machine `machine`
- * (held by the session's agent with Work).
+ * (held by the session's agent with Work in `workspace`, where a kind's own server objects admit the agent).
  */
 export type MachineEnvironment = {
 	readonly kind: KindName;
-	env(machine: MachineId, location: HarnessLocation, context: Context): Promise<ExecutionEnv>;
+	env(machine: MachineId, workspace: WorkspaceId, location: HarnessLocation, context: Context): Promise<ExecutionEnv>;
 };
 
 /** The machine kinds' environments on this worker, by kind name. */

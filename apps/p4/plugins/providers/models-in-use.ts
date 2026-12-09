@@ -3,7 +3,8 @@
 // (`SessionModels.definition`) and kept for the worker's life (a conversation may still run on an earlier model until
 // its new one is configured; bounded by the distinct models chosen while the worker lives). It holds `SessionModels` as
 // the session's worker in the part's effect context (a plain reference: the part's `ready` is called only when a submit
-// or resume waits, while a changed model's definition must be fetched before any wait, so the next request uses it).
+// or resume waits, while a changed model's definition must be fetched before any wait, so the next request uses it),
+// with `hold` (released when that context ends).
 //
 // One reconciliation, from what is known now, never from what an earlier event said: for each listed provider with a
 // named model it follows that provider's `ModelProviderModels` rows (for as long as the provider is listed and named,
@@ -26,10 +27,11 @@ import {
 	type Provider,
 	type Reference,
 	reportError,
+	sessionOf,
 	type Watchable,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import type { HarnessSession, InterfaceHeld, SessionSettings } from "@earendil-works/p4/v1/worker";
+import { hold, type InterfaceHeld, type SessionObjects, type SessionSettings } from "@earendil-works/p4/v1/worker";
 import {
 	type ModelId,
 	type ModelInfo,
@@ -50,22 +52,21 @@ type Held = InterfaceHeld<typeof ModelProviderV1>;
 const NONE: readonly Model<Api>[] = Object.freeze([]);
 
 /**
- * `SessionModels` as the part's effect holds it: the reference, its context, the session it holds for, and its
+ * `SessionModels` as the part's effect holds it: the reference, its context, and its
  * providers and completeness as last seen (`undefined` and `false` until its first frames).
  */
 type Attached = {
 	readonly ref: Reference<typeof SessionModels>;
 	readonly context: Context;
-	readonly session: HarnessSession;
 	providers: readonly ProviderId[] | undefined;
 	complete: boolean;
 };
 
 /**
  * One listed provider with a named model: its rows as last seen (the model ids it offers, `undefined` until the first
- * frame of the current follow; the rows themselves; their number, counting each change), how to stop following them, each named model's definition
- * with the rows it was fetched against, the fetches under way and those refused (each with its rows' number), and its
- * models as one array (made once per change).
+ * frame of the current follow; the rows themselves; their number, counting each change), how to stop following them,
+ * each named model's definition with the rows it was fetched against, the fetches under way and those refused (each
+ * with its rows' number), and its models as one array (made once per change).
  */
 type ProviderState = {
 	offered: ReadonlySet<ModelId> | undefined;
@@ -106,13 +107,14 @@ export class ModelsInUse {
 	}
 
 	/**
-	 * Holds `SessionModels` for `session` as its worker until `context` ends (the part's effect context), following its
-	 * providers and completeness. A hold that ends stops following every provider's rows; the definitions stay until the
-	 * next hold's reconciliation decides on them.
+	 * Holds `SessionModels` for the session of `objects` as its worker until `context` ends (the part's effect context),
+	 * following its providers and completeness. A hold that ends stops following every provider's rows; the definitions
+	 * stay until the next hold's reconciliation decides on them.
 	 */
-	attach(session: HarnessSession, context: Context): void {
-		const ref = session.hold(SessionModels, { session: session.session }, context);
-		const held: Attached = { ref, context, session, providers: undefined, complete: false };
+	attach(objects: SessionObjects, context: Context): void {
+		const session = sessionOf(objects.here.info.value.workspace);
+		const ref = hold(SessionModels, { session }, context);
+		const held: Attached = { ref, context, providers: undefined, complete: false };
 		this.#held = held;
 		for (const state of this.#states.values()) this.#unfollow(state);
 		context.abortSignal?.addEventListener(
@@ -299,7 +301,7 @@ export class ModelsInUse {
 		const { context, cancel } = withCancel(held.context);
 		state.stop = cancel;
 		state.offered = undefined;
-		const rows = held.session.hold(ModelProviderModels, { provider: provider }, context).models;
+		const rows = hold(ModelProviderModels, { provider: provider }, context).models;
 		this.#watch(rows, context, (value: readonly ModelInfo[]) => {
 			// The same rows as before (a new hold's first frame, say) keep the definitions fetched against them.
 			if (state.seen === undefined || !sameRows(state.seen, value)) {

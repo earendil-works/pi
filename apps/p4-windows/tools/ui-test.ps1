@@ -1,16 +1,23 @@
-# Runs the UI tests in the desktop session for `tools/vm ui-test` (through desktop-run.ps1, with PI_APP set) and then
-# releases the VM's lock, which that command handed to them before it queued them, also when it was cut off since: the
-# tests go on driving the Debug build's Pi and the desktop settings until they end.
-#   ui-test.ps1 -DotNet <dotnet.exe> -Arguments '<dotnet test arguments>' -Lock <lock file> -LockId <id>
+# Runs UI tests in the desktop session for `tools/vm ui-test` and `package-test` (through desktop-run.ps1, which sets
+# PI_APP, or PI_BUNDLE and PI_FEED, for them), holding the VM's lock while they run (lock.ps1): they go on driving the
+# Debug build's Pi, an installed package and the desktop settings until they end. The tests' filter comes in
+# PI_TEST_FILTER_BASE64 (UTF-8, Base64): as data, never as PowerShell source, and as one argument to dotnet whatever
+# it holds.
+#   ui-test.ps1 -DotNet <dotnet.exe> -Platform <ARM64|x64> -Lock <lock file> -RunId <the tools/vm run's lock id>
 param(
-  [Parameter(Mandatory)] [string]$DotNet, [Parameter(Mandatory)] [string]$Arguments,
-  [Parameter(Mandatory)] [string]$Lock, [Parameter(Mandatory)] [string]$LockId
+  [Parameter(Mandatory)] [string]$DotNet, [Parameter(Mandatory)] [string]$Platform,
+  [Parameter(Mandatory)] [string]$Lock, [Parameter(Mandatory)] [string]$RunId
 )
+$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\lock.ps1"
+TakeLock $Lock $RunId
 $code = 1
 try {
-  $tests = Start-Process -FilePath $DotNet -ArgumentList $Arguments -NoNewWindow -Wait -PassThru
-  $code = $tests.ExitCode
+  $filter = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:PI_TEST_FILTER_BASE64))
+  & $DotNet test Pi.UITests\Pi.UITests.csproj --no-build "-p:Platform=$Platform" -v:minimal -nologo `
+    --logger 'console;verbosity=normal' --filter $filter
+  $code = $LASTEXITCODE
 } finally {
-  if ((Get-Content $Lock -ErrorAction SilentlyContinue) -eq $LockId) { Remove-Item -Force $Lock }
+  ReleaseLock $Lock "$RunId-started"
 }
 exit $code

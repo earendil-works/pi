@@ -1,0 +1,17 @@
+// A stand-in for the Radius plugin's access (test code, ERNDL-721 not built yet): contributes `RadiusAccess` from the
+// variable `P4_TEST_RADIUS_ACCESS` (`{ gateway, organization, token }` as JSON, set by the test before the server
+// starts, in its own process); without it, this Pi counts as not signed in to Radius.
+
+import { contribute, defineFacet } from "@earendil-works/p4/v1";
+import { RadiusAccess } from "@earendil-works/p4/v1/server";
+import { radiusAccessPlugin } from "./plugin.ts";
+
+export default defineFacet((host) => {
+	contribute(host, radiusAccessPlugin.id("access"), (self) => {
+		const text = process.env.P4_TEST_RADIUS_ACCESS;
+		if (text === undefined) return;
+		// The test set it.
+		const { gateway, organization, token } = JSON.parse(text) as Record<string, string>;
+		self.contribute(RadiusAccess, { gateway: gateway!, organization: organization!, token: async () => token! });
+	});
+});

@@ -9,14 +9,21 @@
 
 import {
 	BACKGROUND_CONTEXT,
+	type Context,
 	contribute,
 	defineFacet,
+	type Host,
+	type P4Principal,
 	type Reference,
 	type SessionId,
+	SessionWorkspace,
+	type Source,
+	sessionOf,
 	until,
 } from "@earendil-works/p4/v1";
-import { ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { makeWorkspace, ServerCommands, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
 import { CmBench } from "./contract.ts";
+import { cmbenchPlugin } from "./plugin.ts";
 
 /** The short script `cmbench.script` runs: a little computation, no call; and its whole output, what it returns. */
 const SHORT = { code: "return [1, 2, 3].map((n) => n * 2).join(',');", value: "2,4,6" };
@@ -35,7 +42,9 @@ export default defineFacet((host) => {
 		self.contribute(ServerCommands, {
 			name: "cmbench.start",
 			run: async (ctx) => {
-				const session = `cmbench-${held.length + 1}` as SessionId;
+				// A real session (its workspace, its agent thing and its own agents' row): its worker's harness gives parts
+				// only the session's objects, live.
+				const session = await benchSession(runtime.value.host, `cmbench ${held.length + 1}`, ctx);
 				// Held past the command's answer, until this object ends.
 				const bench = runtime.value.host.hold(CmBench, { session }, BACKGROUND_CONTEXT);
 				held.push(bench);
@@ -90,3 +99,16 @@ export default defineFacet((host) => {
 		});
 	});
 });
+
+/** Who makes the bench's sessions. */
+const BY: Source = { kind: "plugin", plugin: cmbenchPlugin.name };
+
+/** Makes session `name` right below Pi on the server's `host` as the bench plugin; its id. */
+function benchSession(host: Host<P4Principal>, name: string, context: Context): Promise<SessionId> {
+	return host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		const pi = await things.pi({}, ctx);
+		const made = await makeWorkspace(things, SessionWorkspace, { workspace: pi, name, input: {}, by: BY }, ctx);
+		return sessionOf(made.workspace);
+	}, context);
+}

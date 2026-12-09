@@ -1,13 +1,13 @@
-// The host bridge plugin's server facet: the signed-out page's script (`signed-out.ts`, built into
-// `signed-out-script.ts`), contributed to every page's HTML, where the base runs it while the page holds no sign-in
-// and no plugin runs, so the page's host learns it is signed out (ERNDL-1474, section 6).
+// The host bridge's server facet: contributes the signed-out page's script (`signed-out.ts`, built into
+// `signed-out.generated.ts`) to every page's HTML (`spec/README.md`, "Signed out").
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import { SignedOutPageScripts } from "@earendil-works/p4/v1/server";
-import { SIGNED_OUT_SCRIPT } from "./signed-out-script.ts";
+import { hostBridgePlugin } from "./plugin.ts";
+import { SIGNED_OUT_SCRIPT } from "./signed-out.generated.ts";
 
 export default defineFacet((host) => {
-	contribute(host, "host-bridge.signed-out", (self) => {
+	contribute(host, hostBridgePlugin.id("signed-out"), (self) => {
 		self.contribute(SignedOutPageScripts, { source: SIGNED_OUT_SCRIPT });
 	});
 });

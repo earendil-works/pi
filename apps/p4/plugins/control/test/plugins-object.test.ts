@@ -1,4 +1,4 @@
-// `p4.control.plugins` (`plugins-object.ts`, target §21) on a server host with the things plugin (its
+// `pi.control.plugins` (`plugins-object.ts`, target §21) on a server host with the things plugin (its
 // owner check) and a base view the test drives: the owner holds it and every other caller is refused; each member
 // follows the base's value live; a held object attaches to each value once and its release detaches every observer, so
 // nothing runs while nobody holds it; its activation starts the bases' recording; `apply()` is the base's apply path
@@ -63,7 +63,7 @@ function base() {
 		},
 	};
 	const facet = defineFacet((host) =>
-		// The parts of the base's runtime the things plugin and `p4.control.plugins` read.
+		// The parts of the base's runtime the things plugin and `pi.control.plugins` read.
 		host.serve(ServerRuntime, { compose: () => runtime as unknown as ServerRuntime }),
 	);
 	return { values, asked, facet };
@@ -76,8 +76,8 @@ let owner: P4Principal;
 beforeEach(async () => {
 	b = base();
 	w = await world(context, [
-		{ name: "p4.server", facet: b.facet },
-		{ name: "p4.control", facet: controlServer },
+		{ name: "pi.server", facet: b.facet },
+		{ name: "pi.control", facet: controlServer },
 	]);
 	owner = await machineOwner(w, context);
 });
@@ -89,7 +89,7 @@ function observers(): Record<string, number> {
 	return Object.fromEntries(Object.entries(b.values).map(([name, value]) => [name, value.observers]));
 }
 
-describe("p4.control.plugins", () => {
+describe("pi.control.plugins", () => {
 	it("is the owner's: every other person, an agent and the server are refused", async () => {
 		const leo = await person(w, { name: "Leo" }, context);
 		const refused = async (principal: P4Principal) => {

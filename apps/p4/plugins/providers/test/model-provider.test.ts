@@ -2,8 +2,8 @@
 // finished sign-in of the kind's flow, adopted once (another flow's refused, another person's finds nothing); its
 // `info` for everyone let in (provider, its name, how it signed in, status, the account's models), never the
 // credential; `authorize` only for agents with Use (a person and an agent without Use lack it); `signInAgain` only with
-// Manage (maker and owner by default). Providers persists the Secrets token and revision instead of the credential;
-// the last unlink clears provider metadata before Things runs generic Secrets cleanup.
+// Manage (at Admin: its maker and the owner). Providers persists the Secrets token instead of the credential;
+// deleting the thing clears provider metadata before Things runs generic Secrets cleanup.
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -17,7 +17,7 @@ import {
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { hashToken, Secrets, thingServer, withSecret } from "@earendil-works/p4/v1/server";
+import { Secrets, thingServer, withSecret } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { refused } from "../../things/test/kind-server.ts";
@@ -28,16 +28,11 @@ import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer, storedProvider } from "./server-world.ts";
 
 /** The Anthropic kind (an API key or OAuth). */
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "p4.providers.anthropic")!;
-const OpenAI = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "p4.providers.openai")!;
-const RefusedProvider = providersPlugin.thing("test-refused", { version: 1, makers: "plugin", ticks: {} });
+const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
+const OpenAI = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.openai")!;
+const RefusedProvider = providersPlugin.thing("test-refused", { version: 1, ticks: {} });
 
 let s: ProvidersServer;
-
-async function secretRevision(thing: ThingId, token: string): Promise<string> {
-	const secrets = await s.host.get(Secrets, {}, context);
-	return withSecret(secrets, { thing, token }, (_value, revision) => revision, context);
-}
 
 beforeEach(async () => {
 	s = await providersServer();
@@ -58,8 +53,11 @@ const holding = <T>(
 		{ principal },
 	);
 
+/** Who writes the cases' rows. */
+const BY_MAKER = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
+
 describe("making a model provider", () => {
-	it("adopts the maker's sign-in and persists a Secrets token and revision instead of the credential", async () => {
+	it("adopts the maker's sign-in and persists a Secrets token instead of the credential", async () => {
 		const ann = await s.person("Ann");
 		const marker = "sk-faux-provider-plaintext-not-in-sqlite";
 		const attempt = await s.signIn(ann, flowOf(Anthropic), "api_key", marker);
@@ -78,8 +76,17 @@ describe("making a model provider", () => {
 		assert.ok(stored !== undefined && !Object.hasOwn(stored, "credential"));
 		const token = stored.token;
 		assert.ok(typeof token === "string" && token.length > 0 && token !== marker);
-		assert.equal(stored.revision, await secretRevision(thing, token));
-		assert.ok(s.w.rows("secrets").some((secret) => secret.thing === thing && secret.tokenHash === hashToken(token)));
+		assert.equal(Object.hasOwn(stored, "revision"), false);
+		assert.equal(
+			await withSecret(
+				await s.host.get(Secrets, {}, context),
+				{ thing, token },
+				(value) => new TextDecoder().decode(value).includes(marker),
+				context,
+			),
+			true,
+		);
+		assert.ok(s.w.rows("secrets").some((secret) => secret.thing === thing && secret.token === token));
 
 		const info = await holding(ann, s.pi, thing, async (ref) => ref.info.value);
 		assert.equal(info.providerType, "anthropic");
@@ -184,10 +191,15 @@ describe("ticks", () => {
 		const auth = await holding(agent, ws, thing, async (ref) => ref.authorize!({}, context));
 		assert.equal(auth.auth.apiKey, "sk-test");
 		await holding(ann, ws, thing, async (ref) => assert.equal(ref.authorize, undefined));
-		await s.things.setTicks(
+		// The agents' None row on it, where it lives: no Use.
+		await s.things.setRole(
 			{
-				source: { kind: "plugin", plugin: ids.plugin("test.maker") },
-				ticks: [{ workspace: ws, thing, party: { kind: "agent", session: ws }, tick: "use", gives: false }],
+				workspace: ws,
+				thing: thing,
+				party: { kind: "agent", session: ws },
+				role: "none",
+				source: BY_MAKER,
+				by: BY_MAKER,
 			},
 			context,
 		);
@@ -197,29 +209,30 @@ describe("ticks", () => {
 		);
 	});
 
-	it("gives signInAgain to the maker and replaces within the existing secret", async () => {
+	it("gives signInAgain to the maker and selects a new secret", async () => {
 		const ann = await s.person("Ann");
 		const bob = await s.person("Bob");
 		const ws = await s.workspace("s1");
 		const thing = await s.make(ann, ws, Anthropic);
-		// Bob gets nothing on it: no tick of his (the default ticks give the agents Use, the maker every tick).
-		await refused(
-			holding(bob, ws, thing, async (ref) => ref.info.value),
-			"forbidden",
-			"notGiven",
-		);
+		// Bob, present but not its Admin, reads it (Read, Viewer) and may not sign it in again (Manage: its maker's).
+		await holding(bob, ws, thing, async (ref) => {
+			assert.ok(ref.info.value !== undefined);
+			assert.equal(ref.signInAgain, undefined);
+		});
 		const before = storedProvider(s.w, thing);
 		const secretBefore = s.w.rows("secrets").find((secret) => secret.thing === thing);
 		assert.ok(before !== undefined && secretBefore !== undefined);
 		const again = await s.signIn(ann, flowOf(Anthropic), "api_key", "sk-second");
 		await holding(ann, ws, thing, async (ref) => ref.signInAgain!({ attempt: again }, context));
 		const after = storedProvider(s.w, thing);
-		assert.ok(after?.token === before.token, "sign-in again changed the opaque Secrets token");
-		assert.ok(typeof after.token === "string");
-		assert.ok(after.revision !== before.revision, "sign-in again reused the Secrets revision");
-		assert.equal(after.revision, await secretRevision(thing, after.token));
-		const secretAfter = s.w.rows("secrets").find((secret) => secret.thing === thing);
-		assert.ok(secretAfter?.vault === secretBefore.vault && secretAfter.reference === secretBefore.reference);
+		assert.ok(typeof after?.token === "string" && typeof before.token === "string");
+		assert.notEqual(after.token, before.token, "sign-in again reused the old secret");
+		const bindings = s.w.rows("secrets").filter((secret) => secret.thing === thing);
+		assert.equal(bindings.length, 1, "sign-in retained the displaced secret");
+		const secrets = await s.host.get(Secrets, {}, context);
+		await assert.rejects(secrets.get({ thing, token: before.token }, context), { code: "pi.secrets.access-denied" });
+		assert.equal(bindings[0]?.vault, secretBefore.vault);
+		assert.equal(bindings[0]?.token, after.token);
 		const auth = await holding({ kind: "worker", session: ws }, ws, thing, async (ref) =>
 			ref.authorize!({}, context),
 		);
@@ -228,13 +241,13 @@ describe("ticks", () => {
 });
 
 describe("deletion", () => {
-	it("removes provider metadata and its secret after the last unlink", async () => {
+	it("removes provider metadata and its secret once the thing is deleted", async () => {
 		const ann = await s.person("Ann");
 		const thing = await s.make(ann, s.pi, Anthropic);
 		const store = await s.host.get(ModelProviderStore, {}, context);
 		assert.equal((await store.rows.one.page({ provider: thing }, 1, context)).items.length, 1);
 		assert.ok(s.w.rows("secrets").some((secret) => secret.thing === thing));
-		await s.things.unlink({ workspace: s.pi, thing }, context);
+		await s.things.remove({ workspace: s.pi, thing }, context);
 		await eventually(
 			async () => ({
 				metadata: (await store.rows.one.page({ provider: thing }, 1, context)).items.length,

@@ -1,7 +1,7 @@
 // `plugin(name)` (`src/api/v1/plugin.ts`, target §2 "Names"): every method declares `<plugin>.<short>` (a catalog
 // the plugin's name, or `<plugin>.<short>` for a second one; a route under `/x/<plugin>/`), the names keep their
 // literal types, and it refuses a plugin name that is no dot-separated kebab-case name, the base's `p4`, and a short
-// name that is no kebab case (`.`, `/`, `@`, `_`, `--`, a leading or trailing `-`).
+// name that is no kebab case (`.`, `/`, `@`, `_`, `--`, a leading or trailing `-`, a leading digit).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -16,7 +16,7 @@ describe("plugin's names", () => {
 		const Face = polls.interface("ballot", { version: 1, ticks: {} });
 		const names = [
 			polls.thing("poll", { version: 1, ticks: { vote: { label } } }).name,
-			polls.workspace("room", { leaf: false, makers: "people", input: obj({}) }).name,
+			polls.workspace("room", { leaf: false, make: { atLeast: "editor", for: "people" }, input: obj({}) }).name,
 			Face.name,
 			polls.local("store", { version: 1, params: {}, members: { count: int() } }).name,
 			polls.remote("tally", { version: 1, params: {}, hostAddress: () => Server(), state: { count: int() } }).name,
@@ -28,6 +28,7 @@ describe("plugin's names", () => {
 			polls.columns("refs", { columns: { poll: str() }, key: ["poll"] }).name,
 			polls.hostKind("booth").kind,
 			polls.mark("voted", bool(), false).name,
+			polls.preference("show-results", { version: 1, schema: bool(), default: true }).name,
 			polls.selection("open", { kinds: "all", depth: "here", sort: [] }).name,
 			polls.view("results"),
 			polls.app("app"),
@@ -48,6 +49,7 @@ describe("plugin's names", () => {
 			"acme.polls.refs",
 			"acme.polls.booth",
 			"acme.polls.voted",
+			"acme.polls.show-results",
 			"acme.polls.open",
 			"acme.polls.results",
 			"acme.polls.app",
@@ -57,6 +59,11 @@ describe("plugin's names", () => {
 		]);
 		assert.equal(polls.name, "acme.polls");
 		assert.equal(webPlugin("acme.polls").component<{ readonly id: string }>("chip").name, "acme.polls.chip");
+	});
+
+	it("mints the declared preference name even when reusing another preference's options", () => {
+		const initial = polls.preference("show-results", { version: 1, schema: bool(), default: true });
+		assert.equal(polls.preference("show-summary", initial).name, "acme.polls.show-summary");
 	});
 
 	it("names its catalog by the plugin, a second one by <plugin>.<short>", () => {
@@ -87,7 +94,7 @@ describe("plugin's names", () => {
 });
 
 describe("what plugin refuses", () => {
-	it("refuses a plugin name that is no dot-separated kebab case: `_`, `--`, a leading or trailing `-`", () => {
+	it("refuses a plugin name that is no dot-separated kebab case: `_`, `--`, a leading or trailing `-`, a leading digit", () => {
 		const refused = [
 			"",
 			"Polls",
@@ -100,33 +107,51 @@ describe("what plugin refuses", () => {
 			"a..b",
 			"_polls",
 		];
-		for (const name of [...refused, "-polls", "acme.-polls", "polls-", "acme.polls_x", "acme.my--polls", "a b"])
+		for (const name of [
+			...refused,
+			"-polls",
+			"acme.-polls",
+			"polls-",
+			"acme.polls_x",
+			"acme.my--polls",
+			"a b",
+			"2d.polls",
+			"acme.2d",
+		])
 			assert.throws(() => plugin(name), /expected dot-separated kebab-case names/, name);
 		assert.equal(plugin("polls").id("x"), "polls.x");
 		assert.equal(plugin("acme.polls-2x").id("x"), "acme.polls-2x.x");
-		assert.equal(plugin("p4.notes").id("x"), "p4.notes.x");
+		assert.equal(plugin("pi.notes").id("x"), "pi.notes.x");
 	});
 
 	it("refuses the base's p4", () => {
-		assert.throws(() => plugin("p4"), /p4's names are the base's/, "no plugin is named p4");
+		assert.throws(() => plugin("pi"), /pi's names are the base's/, "no plugin is named pi");
 	});
 
-	it("refuses a short name that is no kebab case: `.`, `/`, `@`, `_`, `--`, a leading or trailing `-`", () => {
-		for (const short of ["a_b", "a--b", "a-", "-a"])
+	it("refuses a short name that is no kebab case: `.`, `/`, `@`, `_`, `--`, a leading or trailing `-`, a leading digit", () => {
+		for (const short of ["a_b", "a--b", "a-", "-a", "2x", "9"])
 			assert.throws(() => polls.id(short), /is no short name/, `${short} is refused (kebab)`);
 		for (const short of ["", "a.b", "a/b", "@a", "A", "a b", "a~b"])
 			assert.throws(() => polls.id(short), /is no short name/, short);
 		assert.throws(() => polls.thing("a_b", { version: 1, ticks: {} }), /is no short name/, "a kind's short name");
 		assert.throws(() => polls.view("my_view"), /is no short name/, "a view's short name");
+		assert.throws(
+			() => polls.preference("my_pref", { version: 1, schema: bool(), default: true }),
+			/is no short name/,
+		);
 		assert.equal(polls.id("ab-9"), "acme.polls.ab-9");
+		assert.equal(polls.id("x2"), "acme.polls.x2");
 	});
 
-	// Astra should 2, round 1: a name past its wire bound is refused at declaration, never minted unusable.
-	it("refuses a view, app or mark name past its wire bound (256), and takes one at it", () => {
+	// A name past its wire bound must be refused at declaration, never minted unusable.
+	it("refuses a view, app, mark or preference name past its wire bound (256), and takes one at it", () => {
 		const long = plugin(`acme.${"a".repeat(209)}`);
 		assert.throws(() => long.view(`v${"x".repeat(46)}`), /longer than a view id may be/, "a long view id is refused");
 		assert.throws(() => long.app(`v${"x".repeat(46)}`), /longer than a view id may be/);
 		assert.equal(long.view(`v${"x".repeat(40)}`).length, 256);
+		const preference = { version: 1, schema: bool(), default: true };
+		assert.throws(() => long.preference(`p${"x".repeat(46)}`, preference), /longer than a preference name may be/);
+		assert.equal(long.preference(`p${"x".repeat(40)}`, preference).name.length, 256);
 		assert.throws(
 			() => long.mark(`m${"x".repeat(46)}`, bool(), false),
 			/longer than a mark's name may be/,

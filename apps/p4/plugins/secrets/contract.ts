@@ -3,18 +3,17 @@
 import { obj } from "@earendil-works/p4/v1";
 import { secretsPlugin } from "./plugin.ts";
 
-/** Identifies Pi's built-in key-custodian role; Secrets stores values separately and exposes no MVP extension point. */
+/** Implemented by each vault kind; Secrets stores its encrypted values separately. */
 export const VaultV1 = secretsPlugin.interface("vault", {
 	version: 1,
 	ticks: {},
 });
 
-/** Pi's file-backed key custodian, maintained as the secrets plugin's one thing. */
+/** File-backed custodians; Pi seeds its built-in key vault. */
 export const FileVaultKind = secretsPlugin.thing("file", {
 	implements: VaultV1,
 	version: 1,
-	makers: "plugin",
-	one: { name: "Local key vault", input: {} },
+	seed: { name: "Built-in key vault", input: {} },
 	input: obj({}),
 	ticks: {},
 });

@@ -1,5 +1,5 @@
-// The machines (target §7, §14): the interface `p4.environments.machine` (`MachineV1`), which every
-// machine kind implements, and this plugin's own kind, This device (`p4.environments.this-device`), the
+// The machines (target §7, §14): the interface `pi.environments.machine` (`MachineV1`), which every
+// machine kind implements, and this plugin's own kind, This device (`pi.environments.this-device`), the
 // machine p4 runs on. A machine has a plain `status`; people use it with Use (start sessions there, later reach its
 // files and terminals), the agents run commands there with Work, neither giving a member. A new link starts with Use
 // for everyone there and Work for the agents; a share's guests get nothing (things-decisions 126). This device has no
@@ -7,36 +7,42 @@
 // picker's projection: the machines a caller is let in on there, whole, each with whether the machine rule lets them
 // use it and whether the agents may work there. Data only: every facet imports it, and `/v1` promises it.
 
-import { arr, bool, type IdOf, obj, oneOf, Server, str, WorkspaceId } from "@earendil-works/p4/v1";
+import { arr, bool, type IdOf, obj, oneOf, participant, Server, str, viewer, WorkspaceId } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 import { environmentsPlugin } from "./plugin.ts";
 
 /** Whether a machine can be used now. */
 export const MachineStatus = oneOf("ready", "unavailable");
 
-/** What every machine is: its status, and the people's and the agents' ticks on it. */
+/**
+ * What every machine is: its status (plain: everyone let in sees it), and the people's and the agents' ticks on it.
+ * People's Read (Viewer) gives no member: it lets people in, so a settings section shows a machine that applies to them
+ * without their using it.
+ */
 export const MachineV1 = environmentsPlugin.interface("machine", {
 	version: 1,
 	// Plain: everyone let in sees it.
 	state: { status: MachineStatus },
 	ticks: {
-		// May start sessions and work here (gives no member).
-		use: { label: messages.message("tickUse"), for: "people" },
+		// People see the machine (its plain status): Viewer.
+		read: { label: messages.message("tickRead"), for: "people", atLeast: viewer },
+		// May start sessions and work here; gives Read.
+		// Participant: a thing from above is at most Participant through a place below it, so a project's Editor
+		// without a role at Pi still starts sessions on Pi's This device.
+		use: { label: messages.message("tickUse"), for: "people", gives: ["read"], atLeast: participant },
 		// The agents run commands here (gives no member).
-		work: { label: messages.message("tickWork"), for: "agents" },
+		work: { label: messages.message("tickWork"), for: "agents", atLeast: viewer },
 	},
-	defaultTicks: { everyone: ["use"], agents: ["work"] },
 });
 
-/** A machine's id: a thing of any kind implementing `p4.environments.machine`. */
+/** A machine's id: a thing of any kind implementing `pi.environments.machine`. */
 export type MachineId = IdOf<typeof MachineV1>;
 
 /** This device: the machine p4 runs on, one per Pi, made by this plugin in Pi (made again if deleted). */
 export const ThisDevice = environmentsPlugin.thing("this-device", {
 	implements: MachineV1,
 	version: 1,
-	makers: "plugin",
-	one: { name: "This device", input: {} },
+	seed: { name: "This device", input: {} },
 	input: obj({}),
 	// None of its own: the interface's Use and Work.
 	ticks: {},
@@ -44,8 +50,8 @@ export const ThisDevice = environmentsPlugin.thing("this-device", {
 
 /**
  * A machine as the picker shows it: its id (`machine`) and name, whether the machine rule lets the caller use it there
- * (`usable`), and whether the agents may work there (`agentsWork`: the Agents party's answer, as Who may's Agents line
- * shows it).
+ * (`usable`), and whether the agents may work there (`agentsWork`: a new session's own agents' answer there, their
+ * rung giving Work).
  */
 export const MachineRow = obj({
 	machine: str<MachineId>(),
@@ -56,7 +62,7 @@ export const MachineRow = obj({
 
 /**
  * The machines a caller is let in on in `workspace`, of every kind implementing
- * `p4.environments.machine`, whole and live, in id order (`useMachines` sorts them by name). For a
+ * `pi.environments.machine`, whole and live, in id order (`useMachines` sorts them by name). For a
  * person or an agent present in `workspace`.
  */
 export const Machines = environmentsPlugin.remote("machines", {

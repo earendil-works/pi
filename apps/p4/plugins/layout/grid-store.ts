@@ -1,5 +1,5 @@
 // Each pane grid's arrangement, per person, device and host (target §21, "The pane grid"): one browser-storage record
-// per grid, `p4.layout.grid:<person>:<key>` (`gridRecord`) = `{ lastUse, grid }` (`grid`: the host's
+// per grid, `pi.layout.grid:<person>:<key>` (`gridRecord`) = `{ lastUse, grid }` (`grid`: the host's
 // JSON, read back through the host's own `parse`, a trust boundary), with no shared index, so two browser tabs writing
 // different grids never clobber each other (on one grid the last write wins). Bounded without a cap: on a quota failure
 // this person's records are evicted least recently used first, one at a time, the write retried; if it never fits, the

@@ -1,7 +1,7 @@
-// The gears inside the coding app (ERNDL-1279; target §20, "Flat settings screens"): a workspace's opens the app's
-// settings screen of the level the main area shows, in the app's piece (`-/~settings`, a history entry: Back returns),
-// never the base's Settings face (the screen's "All settings" leads there); the app provides how to open it
-// (`SettingsOpener`), so every screen of the main area draws the same gear. A thing the app hosts has no level screen:
+// The gears inside the coding app (target §20, "The settings sheet"): a workspace's opens the app's settings sheet of
+// the level the main area shows, in the app's piece (`-/~settings`, a history entry: Back returns), never the base's
+// Settings face (the sheet's "All settings" leads there); the app provides how to open it
+// (`SettingsOpener`), so every screen of the main area draws the same gear. A thing the app hosts has no level sheet:
 // its gear opens the thing's own Settings face (`openTarget(target, { kind: "settings" })`).
 
 import { IconButton } from "@earendil-works/elanor-react";
@@ -9,7 +9,7 @@ import { SettingsIcon, type Target, useMessages, useViewHost } from "@earendil-w
 import { createContext, useContext } from "react";
 import { messages } from "./messages.ts";
 
-/** Opens the settings screen of the main area's level (the app's route). */
+/** Opens the settings sheet of the main area's level (the app's route). */
 export const SettingsOpener = createContext<() => void>(() => {});
 
 /** The gear of the main area's level, named for `name` (the level's name, once known). */

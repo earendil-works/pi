@@ -1,4 +1,4 @@
-// A kind's one thing (its `one`, target §3, §8): `OneSeeding`, the store's making of it (in Pi, through the make path,
+// A kind's seeded thing (its `seed`, target §3, §8): `OneSeeding`, the store's making of it (in Pi, through the make path,
 // fixed there: no caller removes, moves or links it elsewhere), at the store's start and when the kinds change, for a
 // kind registered while none of its plugin's exists; and `OneThing` for server code of any plugin, live: the thing its
 // plugin made of the kind, as the store's named query by maker finds it; that object only follows what is on disk.
@@ -28,14 +28,14 @@ export type SeedingStore = {
 };
 
 /**
- * The store's making of the kinds' one things: one at a time per kind; an attempt keyed by its kind's registration, a
+ * The store's making of the kinds' seeded things: one at a time per kind; an attempt keyed by its kind's registration, a
  * failure reported once per registration.
  */
 export class OneSeeding {
 	readonly #store: SeedingStore;
-	/** The one things being made, by kind: a second ask waits for the first. */
+	/** The seeded things being made, by kind: a second ask waits for the first. */
 	readonly #seeding = new Map<string, Promise<string>>();
-	/** The kinds' registrations (`#registration`) whose one thing failed and was reported. */
+	/** The kinds' registrations (`#registration`) whose seeded thing failed and was reported. */
 	readonly #failed = new WeakSet<object>();
 
 	constructor(store: SeedingStore) {
@@ -43,7 +43,7 @@ export class OneSeeding {
 	}
 
 	/**
-	 * Kind `kind`'s one thing: the one its plugin made, else one made in Pi through the make path, with the input of
+	 * Kind `kind`'s seeded thing: the one its plugin made, else one made in Pi through the make path, with the input of
 	 * the generation registered now; `invalid` for a kind that asks for none.
 	 */
 	thing(kind: KindName, ctx: Ctx<P4Principal>): Promise<string> {
@@ -59,12 +59,12 @@ export class OneSeeding {
 	}
 
 	/**
-	 * Every kind that asks for a one thing has it, once its kind is registered: at the start, and when the registries
+	 * Every kind that asks for a seeded thing has it, once its kind is registered: at the start, and when the registries
 	 * change. A failure is reported once per registration; the next start, or a change, tries again.
 	 */
 	async all(ctx: Ctx<P4Principal>): Promise<void> {
 		for (const [kind, { value }] of this.#store.kinds()) {
-			if (value.one === undefined) continue;
+			if (value.seed === undefined) continue;
 			await this.thing(kind, ctx).catch(() => {});
 		}
 	}
@@ -77,10 +77,10 @@ export class OneSeeding {
 		const { kinds, read, make: store } = this.#store;
 		for (;;) {
 			const entry = kinds().get(kind);
-			const one = entry?.value.one;
+			const seed = entry?.value.seed;
 			const registered = this.#registration(kind);
-			if (entry === undefined || one === undefined || registered === undefined) {
-				throw invalid("args", `things: ${kind} has no one thing`);
+			if (entry === undefined || seed === undefined || registered === undefined) {
+				throw invalid("args", `things: ${kind} has no seeded thing`);
 			}
 			const unchanged = () => this.#registration(kind) === registered;
 			try {
@@ -91,7 +91,7 @@ export class OneSeeding {
 				// A plugin reloaded during the reads: asked again of the new registrations, so the maker, the input and
 				// the schema `make` reads (at once, before its first wait) are one generation's.
 				if (!unchanged()) continue;
-				return await make(store, { makes: "thing", kind, workspace, name: one.name, input: one.input, by }, ctx, {
+				return await make(store, { makes: "thing", kind, workspace, name: seed.name, input: seed.input, by }, ctx, {
 					// A thing kind's make made a thing's id.
 					commit: (tx, made) => store.tree.makeOne(tx, made as Made<ThingId>),
 					structure: undefined,
@@ -102,7 +102,7 @@ export class OneSeeding {
 				// server code's ask) gets the rejection.
 				if (!this.#failed.has(registered)) {
 					this.#failed.add(registered);
-					reportError(`things: the one thing of ${kind}`, error, ctx);
+					reportError(`things: the seeded thing of ${kind}`, error, ctx);
 				}
 				throw error;
 			}
@@ -137,7 +137,7 @@ export function serveOne(host: FacetHost<P4Principal>): void {
 		// Only a kind that asks for a seeded thing has one: another thing its plugin made is no `OneThing`.
 		return {
 			thing: self.derive([kinds, made], ([table, page]) =>
-				table.get(kind)?.value.one === undefined ? NO_THING : (page.rows[0]?.thing ?? NO_THING),
+				table.get(kind)?.value.seed === undefined ? NO_THING : (page.rows[0]?.thing ?? NO_THING),
 			),
 		};
 	});

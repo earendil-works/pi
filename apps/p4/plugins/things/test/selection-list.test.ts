@@ -36,7 +36,7 @@ import { serveMarks, serveSelections } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
-import type { Party, Source } from "../contract.ts";
+import { asWorkspace, type Party, type Source } from "../contract.ts";
 import { foldName } from "../fold.ts";
 import { NO_PARENT } from "../tables.ts";
 import type { World as Engine } from "../world.ts";
@@ -130,7 +130,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 
 /** A session named `name` in `parent`, touched at `at`. */
 async function session(parent: WorkspaceId, name: string, at: number) {
@@ -146,7 +146,8 @@ async function session(parent: WorkspaceId, name: string, at: number) {
 async function person(name: string, ...workspaces: WorkspaceId[]) {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	const party: Party = { kind: "person", person: id };
-	for (const workspace of workspaces) await store.putParty({ workspace, party, source: BY }, context);
+	for (const workspace of workspaces)
+		await store.setRole({ workspace, party, role: "editor", source: BY, by: BY }, context);
 	const principal: P4Principal = { kind: "person", person: id, name };
 	return { id, party, principal };
 }
@@ -382,10 +383,10 @@ describe("the order a row carries", () => {
 				},
 				context,
 			);
-			await store.rename({ thing: idList[3]!, name: "Zz" }, context);
+			await store.renameWorkspace({ workspace: asWorkspace(idList[3]!), name: "Zz" }, context);
 			await until(held.ref.list, (list) => list.rows[0]?.row === idList[70], within("the pin", ctx));
 			// The things plugin reloaded: the list's objects restart and open through the end they kept.
-			await w.reload("p4.things", ctx);
+			await w.reload("pi.things", ctx);
 			await until(held.ref.state, (state) => state.kind === "live", within("live again", ctx));
 			const all = await held.all();
 			// The pinned one first, then by name: the renamed one last.
@@ -413,7 +414,7 @@ describe("a screen across its objects' restart", () => {
 			// The 60 inside the window, by activity, every page loaded.
 			assert.equal((await held.all()).length, 60);
 			// The things plugin reloaded: its objects start again with their params.
-			await w.reload("p4.things", ctx);
+			await w.reload("pi.things", ctx);
 			await until(held.ref.state, (state) => state.kind === "live", within("live again", ctx));
 			await until(held.ref.list, (list) => list.rows.length === 60, within("the rows inside the window", ctx));
 			assert.equal(held.ref.list.value.moreAfter, false);

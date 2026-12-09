@@ -1,7 +1,7 @@
 // Marks (target §14, "Row facts, summaries and marks"): a person's own facts about a row (pinned, read up to), an open
 // set each plugin declares (`plugin(...).mark("pinned", bool(), false)`: named by the plugin's name, typed by its
 // schema, with the value a row has when nothing is stored). The things store keeps every set mark in one table
-// (`p4.things.marks`): no row is a mark at its fallback. Marks are private: only their person sets them
+// (`pi.things.marks`): no row is a mark at its fallback. Marks are private: only their person sets them
 // (`MyMarks`) and only that person's lists read them. A plugin's marks stay stored when it is uninstalled; no list can
 // name a mark nobody declares now. A mark has no versions: a new shape is a new name. A number mark may be declared
 // rising (`rises`: a read-at), so a set below the stored value is refused and a stale device can't move it back.

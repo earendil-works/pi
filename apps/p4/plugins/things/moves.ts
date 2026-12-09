@@ -6,10 +6,10 @@
 // and said so).
 
 import { arr, bool, int, KindName, MessageSchema, obj, type Static, str, ThingId } from "@earendil-works/p4/v1";
-import { partyRowFields } from "./lists.ts";
+import { shareRowFields } from "./lists.ts";
 
-/** How many uses of groups managed by a workspace it leaves a move removed: put-ins, tick rows, invites. */
-export const MovedUses = obj({ members: int(), ticks: int(), invites: int() });
+/** How many uses of groups managed by a workspace it leaves a move removed: role rows, invites. */
+export const MovedUses = obj({ roles: int(), invites: int() });
 
 /** The uses a move removed (see `MovedUses`). */
 export type MovedUses = Static<typeof MovedUses>;
@@ -27,11 +27,10 @@ export const ChoiceCount = obj({ thing: ThingId, what: MessageSchema, count: int
 export type ChoiceCount = Static<typeof ChoiceCount>;
 
 /**
- * A party a move takes the workspace from, as the caller's people list at the parent shows it, but without `owner`: an
- * owner never loses a workspace (present wherever one exists), and the report keeps the row it had before owners were
- * listed (its wire is `Workspace`'s and the store's).
+ * A party a move takes the workspace from, as the caller's share list at the parent shows it, but without `owner`: an
+ * owner never loses a workspace (their Admin row at Pi holds everywhere).
  */
-export const LostParty = obj(partyRowFields());
+export const LostParty = obj(shareRowFields());
 
 /** A party a move takes away (see `LostParty`). */
 export type LostParty = Static<typeof LostParty>;

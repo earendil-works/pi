@@ -4,7 +4,7 @@
 // through DevTools (DevTools.cs) with a recorder put in place in the current document and at the start of every later
 // one: the app's messages as the page got them (`pi-host`), the kinds of the messages the page posted to the app, and
 // the clicks and presses on the control. The sign-in the page holds is the one the web view keeps in the origin's
-// storage (`p4.sign-in`, StandInChannel.cs), and each sign-in of the window loaded the sign-in's document
+// storage (`pi.sign-in`, StandInChannel.cs), and each sign-in of the window loaded the sign-in's document
 // (`/_p4/signed-in`) before the page, which stays in its history.
 using System.Globalization;
 using System.Text.Json.Nodes;
@@ -128,7 +128,7 @@ sealed class StandIn
 	public void ClicksUntil(long count) => PiApp.Until(() => $"{count} clicks (last: {Clicks})", () => Clicks == count);
 
 	/// <summary>The sign-in the web view keeps for the Pi, as JSON (<c>null</c>: none).</summary>
-	public string SignIn => devTools.Evaluate("localStorage.getItem('p4.sign-in')");
+	public string SignIn => devTools.Evaluate("localStorage.getItem('pi.sign-in')");
 
 	/// <summary>How many times the window's sign-ins loaded the sign-in's document in this web view's history.</summary>
 	public int SignIns => int.Parse(devTools.Evaluate(SignInsLoaded), CultureInfo.InvariantCulture);

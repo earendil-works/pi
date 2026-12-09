@@ -1,5 +1,5 @@
 /*
- * The stand-ins' looks (Marker, Notice, Ticker: Max's specs, until Elanor has the parts). Elanor's tokens only.
+ * The stand-ins' looks (Marker, Ticker: Max's specs, until Elanor has the parts). Elanor's tokens only.
  */
 
 .marker {
@@ -60,71 +60,6 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-}
-
-.notice {
-	--notice-fill: var(--semantic-color-background-fill-secondary-negative);
-	--notice-text: var(--semantic-color-text-on-secondary-fill-negative);
-
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-	padding-block: var(--semantic-dimension-space-padding-xx-small);
-	padding-inline: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-xx-small);
-	border-radius: var(--semantic-dimension-radius-large);
-	background: var(--notice-fill);
-	color: var(--notice-text);
-	font: var(--semantic-typography-ui-secondary);
-}
-
-/* A notice without a × is as tall as one with it. */
-.notice:not(:has(.noticeClose)) {
-	min-block-size: calc(var(--semantic-dimension-size-small) + 2 * var(--semantic-dimension-space-padding-xx-small));
-}
-
-/* Forced colours drop the fill: a border keeps the notice apart from the field, and the height counts it. */
-@media (forced-colors: active) {
-	.notice {
-		border: var(--semantic-dimension-border-width-small) solid transparent;
-	}
-
-	.notice:not(:has(.noticeClose)) {
-		min-block-size: calc(
-			var(--semantic-dimension-size-small) +
-			2 *
-			var(--semantic-dimension-space-padding-xx-small) +
-			2 *
-			var(--semantic-dimension-border-width-small)
-		);
-	}
-}
-
-.notice[data-notice="warning"] {
-	--notice-fill: var(--semantic-color-background-fill-secondary-warning);
-	--notice-text: var(--semantic-color-text-on-secondary-fill-warning);
-}
-
-.noticeIcon {
-	flex: none;
-	inline-size: var(--semantic-dimension-size-icon);
-	block-size: var(--semantic-dimension-size-icon);
-}
-
-.noticeText {
-	min-inline-size: 0;
-	flex: 1 1 auto;
-	overflow-wrap: anywhere;
-}
-
-.noticeClose {
-	flex: none;
-	color: inherit;
-}
-
-.noticeDetail {
-	display: block;
-	color: var(--semantic-color-text-secondary);
-	overflow-wrap: anywhere;
 }
 
 .ticker {

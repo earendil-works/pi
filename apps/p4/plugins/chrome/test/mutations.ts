@@ -106,7 +106,7 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/top-bar-slot.test.ts`],
 	},
 	{
-		rule: "a person who isn't an owner never holds p4.control.plugins",
+		rule: "a person who isn't an owner never holds pi.control.plugins",
 		file: `${C}/plugins-chip.tsx`,
 		find: "useHeld(ControlPlugins, owner ? {} : undefined)",
 		replace: "useHeld(ControlPlugins, me === undefined ? undefined : {})",
@@ -1788,6 +1788,22 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "{false ? (",
 		tests: [`${C}/test/me-page.test.ts`],
 		fails: "[data-me-owner]",
+	},
+	{
+		rule: "the Plugins chip's href is under the host's link base",
+		file: `${C}/plugins-chip.tsx`,
+		find: "href={href(PLUGINS_TAB)}",
+		replace: "href={PLUGINS_TAB}",
+		tests: [`${C}/test/plugins-chip.test.ts`],
+		fails: "the chip's href under the link base",
+	},
+	{
+		rule: "an app tile's href is under the host's link base",
+		file: `${C}/app-tiles.tsx`,
+		find: "render={<a href={href} ",
+		replace: "render={<a href={entry.path} ",
+		tests: [`${C}/test/app-tiles.test.ts`],
+		fails: "a tile's href under the link base",
 	},
 ];
 

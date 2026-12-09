@@ -6,8 +6,8 @@
 // it. The World sees the kinds as the snapshot the store installs at each registry change; a check reads the registries
 // now. Each kind's summary in use is judged synchronously (`summaries.ts`). Effects come after the commit: the
 // `deleted` hooks and secret retirement for what it removed (`lifecycle.ts`), the sign-ins of the persons it removed
-// (`sign-outs.ts`), a kind's one thing made again (`one.ts`). Pi and the machine owner's person are made at the first
-// start. The writes themselves are the tree's (`tree.ts`), the tick rows' (`ticks.ts`), the people's (`people.ts`),
+// (`sign-outs.ts`), a kind's seeded thing made again (`one.ts`). Pi and the machine owner's person are made at the first
+// start. The writes themselves are the tree's (`tree.ts`), the role rows' (`role-rows.ts`), the people's (`people.ts`),
 // the cleanup's (`cleanup.ts`), secret records' (`secret-records.ts`) and the make path's (`make.ts`); the tables are
 // `tables.ts`'s.
 
@@ -27,34 +27,37 @@ import {
 	type PersonId,
 	query,
 	type SourceKey,
+	type Static,
 	type StoreSelf,
 	type TableItem,
 	type ThingId,
+	type ThingOrWorkspaceId,
 	type Tx,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { checkValue, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { checkValue, Secrets as SecretsService, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ArchiveWrites } from "./archive.ts";
 import { archivedRows } from "./archived-lists.ts";
 import { openCaches } from "./caches.ts";
 import { callerOfKey } from "./callers.ts";
 import {
+	allOf,
 	type Checked,
 	Checks,
 	guarded,
-	hereCheck,
 	letInCheck,
-	linkCheck,
-	linkHereCheck,
 	moveCheck,
 	moveWorkspaceCheck,
 	offerCheck,
 	permitted,
+	shareCheck,
+	tickCheck,
 } from "./checks.ts";
 import { Cleanup } from "./cleanup.ts";
 import {
 	AccessHandles,
 	type ArchivedOf,
+	type CheckedFrom,
 	type KindHook,
 	KindHooks,
 	Selections,
@@ -62,7 +65,6 @@ import {
 	ThingInterfaces,
 	ThingKinds,
 	ThingMarks,
-	ThingSecrets,
 	ThingsStore,
 	WorkspaceKinds,
 	type WorldFacts,
@@ -70,7 +72,7 @@ import {
 import { type Attention, asThing, asWorkspace, managedByOf, WORKSPACE_KIND } from "./contract.ts";
 import { SYSTEM_CLOCK } from "./expiries.ts";
 import type { OwnerHistories } from "./interface.ts";
-import { InviteWrites, inviteRefusal, makeCheck, redeemerOf, refusedRedemption } from "./invites.ts";
+import { InviteWrites, inviteRefusal, makeCheck, redeemerOf, refusedRedemption, revokeRefusal } from "./invites.ts";
 import { incarnationOf, untilRegistrationChange } from "./jobs.ts";
 import type { KindInfo } from "./kind.ts";
 import { FormRecorder } from "./kind-forms.ts";
@@ -96,6 +98,7 @@ import {
 } from "./people.ts";
 import { readAll } from "./read-all.ts";
 import { serveRemoval } from "./removal.ts";
+import { openRefusal, RoleWrites, type RowAt, roleRowRefusal } from "./role-rows.ts";
 import { RowFacts } from "./row-facts.ts";
 import { refusedSecretWrite, SecretRecordWrites } from "./secret-records.ts";
 import { serveSignOuts } from "./sign-outs.ts";
@@ -106,31 +109,29 @@ import {
 	type Changes,
 	HomeMark,
 	KindForms,
-	Links,
 	Marks,
 	NOT_ARCHIVED,
-	PendingSecrets,
+	opensWithOf,
+	Places,
 	pathOf,
 	type Retired,
 	type Retiring,
+	Roles,
 	Secrets,
-	SecretWriter,
 	Switches,
 	type Tables,
 	ThingColumns,
 	Things,
-	TickRows,
-	WorkspaceMembers,
 	Workspaces,
 } from "./tables.ts";
 import { subtreeOf, ThingReferencesRegistry } from "./thing-references.ts";
-import { type MakeTarget, TickWrites } from "./ticks.ts";
 import {
-	linkRefusal,
-	liveBelowRefusal,
+	liveRefusal,
+	livesHereRefusal,
 	moveRefusal,
 	moveWorkspaceRefusal,
-	putPartyRefusal,
+	removeRefusal,
+	switchRefusal,
 	type TreeKinds,
 	TreeWrites,
 	usesCount,
@@ -138,7 +139,7 @@ import {
 import { WORKSPACE_ITEM, type WorkspaceKindInfo } from "./workspace.ts";
 import { World } from "./world.ts";
 
-/** The key of the install's default app's one row (`p4.things.home`). */
+/** The key of the install's default app's one row (`pi.things.home`). */
 const HOME = "home";
 
 /** Server code asking, as the rules name it (a report asked with no caller). */
@@ -150,7 +151,7 @@ const EMPTY_REPORT: MoveReport = {
 	unseenThings: 0,
 	parties: [],
 	unseenParties: 0,
-	groupUses: { members: 0, ticks: 0, invites: 0 },
+	groupUses: { roles: 0, invites: 0 },
 	choices: [],
 	archivedLeftOut: false,
 };
@@ -161,13 +162,10 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const t = {
 			things: self.table(Things),
 			workspaces: self.table(Workspaces),
-			links: self.table(Links),
+			places: self.table(Places),
 			secrets: self.table(Secrets),
-			pendingSecrets: self.table(PendingSecrets),
-			secretWriter: self.table(SecretWriter),
-			workspaceMembers: self.table(WorkspaceMembers),
+			roles: self.table(Roles),
 			switches: self.table(Switches),
-			ticks: self.table(TickRows),
 			marks: self.table(Marks),
 			kindForms: self.table(KindForms),
 			archiveClock: self.table(ArchiveClock),
@@ -200,7 +198,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		};
 		// An uninstalled kind's ticks as the store recorded them (`kind-forms.ts`), as adopted.
 		const recordedTicks = (kind: KindName) => caches.forms.get({ kind })?.ticks;
-		// The World reads a workspace's own tick rows as the `Workspace` contract's: its entry beside the kinds.
+		// The World reads a workspace's ticks as the `Workspace` contract's: its entry beside the kinds.
 		const kindsNow = () => {
 			lookup ??= kindsLookupOf(kindTable(), ownerTable())(recordedTicks);
 			return lookup;
@@ -215,14 +213,12 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const workspaceKind = (kind: KindName) => workspaceKinds.value.get(kind)?.value;
 		const cleanup = new Cleanup(t);
 		const secretRecords = new SecretRecordWrites(t, (thing) => pendingRun.makingThingKind(thing));
-		const grants = new TickWrites(t, caches, kindItem, (name) =>
-			makeTargetOf(kindTable(), workspaceKinds.value, interfaces.value, name),
-		);
+		const roles = new RoleWrites(t);
 		const treeKinds: TreeKinds = { kind: kindOf, find: kindItem, workspaceKind };
-		const tree = new TreeWrites(t, caches, treeKinds, grants, cleanup);
+		const tree = new TreeWrites(t, caches, treeKinds, roles, cleanup);
 		// A make still to run `made` holds its subtree's archive back (set once the make jobs are declared, below).
 		const archive = new ArchiveWrites(t, caches, (workspaces, things) => pendingRun.makingIn(workspaces, things));
-		const invites = new InviteWrites(t, caches, tree, people);
+		const invites = new InviteWrites(t, caches, tree, people, roles);
 		const marksRegistry = self.registry(ThingMarks);
 		const selectionsRegistry = self.registry(Selections);
 		const referencesRegistry = self.registry(ThingReferencesRegistry);
@@ -284,7 +280,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// Closed with the attempt: its watchers attach to the next attempt's World.
 		self.open(
 			async (ctx) => {
-				const catalog = () => catalogOf(kindTable(), workspaceKinds.value, ownerTable());
+				const catalog = () => catalogOf(kindTable(), workspaceKinds.value);
 				world = new World(
 					caches,
 					{
@@ -304,8 +300,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					ctx,
 				);
 				await self.tx(async (tx) => {
-					await people.ensureOwner(tx, runtime.value.machine.user);
-					return tree.ensurePi(tx);
+					const pi = await tree.ensurePi(tx);
+					const owner = await people.ensureOwner(tx, runtime.value.machine.user);
+					// The owner made at the first start holds Pi as Admin (target §11): the row the owner flag writes.
+					if (owner === undefined) return null;
+					return roles.systemRow(tx, { kind: "owner", pi, person: { kind: "person", person: owner } });
 				}, ctx);
 				return world;
 			},
@@ -326,13 +325,14 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			view: async (source, observer) => world?.attachView(source, observer),
 			children: async (source, observer) => world?.attachChildren(source, observer),
 			descendants: async (source, observer) => world?.attachDescendants(source, observer),
+			rolePlaces: async (source, observer) => world?.attachRolePlaces(source, observer),
 			onPath: async (workspace, asker, observer) => world?.attachOnPath(workspace, asker, observer),
 			line: async (workspace, observer) => world?.attachLine(workspace, observer),
 			// Asked only once the handle is open: the World exists then.
 			pi: () => world!.pi,
 			archived: async (source, observer) => world?.attachArchived(source, observer),
 		});
-		// The store's own context while it is live: what effects after a commit and a kind's one thing run under.
+		// The store's own context while it is live: what effects after a commit and a kind's seeded thing run under.
 		let live: Ctx<P4Principal> | undefined;
 		/**
 		 * One write: its transaction under `ctx`, its check (when given) decided in its commit step, the World
@@ -418,8 +418,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			retireThingSecrets: async (thing, ctx) => {
 				const found = await q.secrets.ofThing.page({ thing }, 1, ctx);
 				if (found.items.length === 0) return;
-				const records = await ctx.get(ThingSecrets, {});
-				await records.retire({ thing }, ctx);
+				const secrets = await ctx.get(SecretsService, {});
+				await secrets.retire({ thing }, ctx);
 			},
 			incarnation,
 		});
@@ -443,7 +443,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			workspaceKinds: () => workspaceKinds.value,
 			hooks: () => hooks.value,
 			write: (fn, ctx, checked) => write(fn, ctx, checked),
-			makes: async (workspace, caller) => world!.answerNow(workspace, workspace, caller)?.makes ?? [],
+			makeRefusal: async (workspace, caller, kind) => world!.makeRefusalNow(workspace, caller, kind),
+			catalog: () => catalogOf(kindTable(), workspaceKinds.value),
 			offered: modelOffered(() => runtime.value.host),
 			tree,
 			pending: pendingRun,
@@ -473,7 +474,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			return true;
 		};
 		// A plugin loaded, reloaded or removed: the summaries judged, the new kinds installed (ticks read anew, every
-		// view asked again, the World's views resolved again); a kind's one thing made (a delete waiting for the kind
+		// view asked again, the World's views resolved again); a kind's seeded thing made (a delete waiting for the kind
 		// wakes on the registries itself, in its job).
 		self.on(kinds, async (_kinds, ctx) => {
 			const summariesChanged = notifySummaries(ctx);
@@ -498,17 +499,16 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			...q,
 			make: (args, ctx) => make(makeStore, { ...args, makes: "thing" }, ctx),
 			makeWorkspace: (args, ctx) => make(makeStore, { ...args, makes: "workspace" }, ctx),
-			link: ({ caller, ...args }, ctx) =>
+			remove: ({ caller, ...args }, ctx) =>
 				write(
-					(tx) => tree.link(tx, args),
+					(tx, changes) => tree.remove(tx, changes, args),
 					ctx,
 					guarded(
 						caller,
-						(c) => linkCheck(args, c),
-						(asks) => linkRefusal(asks.reads, treeKinds, args),
+						(c) => tickCheck(args.workspace, "move", c),
+						(asks) => removeRefusal(asks.reads, args),
 					),
 				),
-			unlink: (args, ctx) => write((tx, changes) => tree.unlink(tx, changes, args), ctx),
 			move: ({ caller, ...args }, ctx) =>
 				write(
 					(tx) => tree.move(tx, args),
@@ -520,7 +520,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					),
 				),
 			setArchived: ({ caller, archived, ...args }, ctx) => {
-				const permission = permitted(caller, (c) => linkHereCheck(args.parent, c));
+				const permission = permitted(caller, (c) => tickCheck(args.parent, "move", c));
 				const check = (tx: Tx) => (checked: Checked) => checks.put(tx, checked);
 				return write(
 					(tx, changes) =>
@@ -532,7 +532,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			},
 			moveWorkspace: ({ caller, ...args }, ctx) =>
 				write(async (tx) => {
-					// Read at its turn, decided by its check at the commit step (Link at both ends, then the structure over
+					// Read at its turn, decided by its check at the commit step (Move at both ends, then the structure over
 					// the caches through the step and what the reads found), as an archive is.
 					const found = await tree.moving(tx, args);
 					checks.put(
@@ -573,22 +573,77 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			archivedOf: ({ workspaces }, ctx) => archivedOf(q, workspaces, ctx),
 			hasWorkspaceOfKind: ({ kind }, ctx) => hasWorkspaceOfKind(q, kind, ctx),
 			madePending: pendingRun.madePending(self),
-			rename: ({ thing, name }, ctx) => write((tx) => tree.rename(tx, thing, name), ctx),
-			setView: ({ thing, view }, ctx) => write((tx) => tree.setView(tx, thing, view), ctx),
-			renameWorkspace: ({ parent, workspace, name }, ctx) =>
-				write((tx) => tree.renameWorkspace(tx, workspace, name), ctx, {
-					structure: (asks) => liveBelowRefusal(asks.reads, parent, workspace),
-				}),
-			setWorkspaceView: ({ parent, workspace, view }, ctx) =>
-				write((tx) => tree.setWorkspaceView(tx, workspace, view), ctx, {
-					structure: (asks) => liveBelowRefusal(asks.reads, parent, workspace),
-				}),
-			removeWorkspace: async ({ workspace, parent }, ctx) => {
-				await write((tx, changes) => tree.cut(tx, changes, workspace, parent), ctx);
+			rename: ({ thing, name, from }, ctx) =>
+				write((tx) => tree.rename(tx, thing, name), ctx, renameChecked(thing, from)),
+			setView: ({ thing, view, from }, ctx) =>
+				write((tx) => tree.setView(tx, thing, view), ctx, renameChecked(thing, from)),
+			renameWorkspace: ({ workspace, name, caller }, ctx) =>
+				write(
+					(tx) => tree.renameWorkspace(tx, workspace, name),
+					ctx,
+					guarded(
+						caller,
+						(c) => tickCheck(workspace, "rename", c),
+						(asks) => liveRefusal(asks.reads, workspace),
+					),
+				),
+			setOpensWith: ({ workspace, opensWith, caller }, ctx) =>
+				write(
+					(tx) => tree.setOpensWith(tx, workspace, opensWith),
+					ctx,
+					guarded(
+						caller,
+						(c) => tickCheck(workspace, "rename", c),
+						(asks) => liveRefusal(asks.reads, workspace),
+					),
+				),
+			removeWorkspace: async ({ workspace, parent, caller }, ctx) => {
+				await write(async (tx, changes) => {
+					// What the cut read on disk decides its refusal, after the caller's Move there.
+					const refusal = await tree.cut(tx, changes, workspace, parent);
+					checks.put(tx, {
+						permission: parent === undefined ? undefined : permitted(caller, (c) => tickCheck(parent, "move", c)),
+						structure: () => {
+							if (refusal !== null) throw refusal;
+						},
+					});
+					return null;
+				}, ctx);
 				return null;
 			},
-			setSwitch: (args, ctx) => write((tx) => tree.setSwitch(tx, args), ctx),
-			setDefaults: (args, ctx) => write((tx) => tree.setDefaults(tx, args), ctx),
+			setSwitch: ({ caller, ...args }, ctx) =>
+				write(
+					(tx) => tree.setSwitch(tx, args),
+					ctx,
+					guarded(
+						caller,
+						(c) => tickCheck(args.workspace, "hide", c),
+						(asks) => switchRefusal(asks, treeKinds, args),
+					),
+				),
+			setDefaults: ({ caller, ...args }, ctx) =>
+				write(
+					(tx) => tree.setDefaults(tx, args),
+					ctx,
+					guarded(
+						caller,
+						(c) => tickCheck(args.workspace, "hide", c),
+						(asks) => liveRefusal(asks.reads, args.workspace),
+					),
+				),
+			setPrivate: ({ caller, ...args }, ctx) =>
+				write(
+					(tx) => tree.setPrivate(tx, args),
+					ctx,
+					guarded(
+						caller,
+						(c) => shareCheck({ workspace: args.workspace }, c),
+						(asks) => {
+							liveRefusal(asks.reads, args.workspace);
+							if (!args.private) openRefusal(asks.reads, args.workspace);
+						},
+					),
+				),
 			setDefaultApp: ({ app }, ctx) =>
 				write(async (tx) => {
 					tx.put(t.home, { mark: HOME, app });
@@ -599,46 +654,43 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					if ((await tx.get(t.home, { mark: HOME })) === undefined) tx.put(t.home, { mark: HOME, app });
 					return null;
 				}, ctx),
-			setTicks: ({ source, ticks: rows }, ctx) => write((tx) => grants.setTicks(tx, source, rows), ctx),
-			setTick: ({ caller, ...args }, ctx) =>
+			setRole: ({ caller, workspace, thing, party, role, extras = [], source, by }, ctx) =>
 				write(
-					(tx) => grants.setTick(tx, args, grants.cellOf(caches, args)),
-					ctx,
-					// A workspace's own cell is given by Manage ticks there (the method's tick): nothing to see first.
-					guarded(
-						args.thing === args.workspace ? undefined : caller,
-						() => hereCheck(args),
-						(asks) => {
-							const cell = grants.cellOf(asks.reads, args);
-							if (cell.kind === "refused") throw cell.error;
-						},
-					),
-				),
-			putParty: ({ caller, ...args }, ctx) =>
-				write(
-					async (tx) => tree.putIn(tx, args),
+					(tx) => roles.put(tx, { at: thing ?? workspace, party, role, extras, source, by }),
 					ctx,
 					guarded(
 						caller,
-						(c) => offerCheck({ workspace: args.workspace, caller: c, party: args.party }),
-						(asks) => putPartyRefusal(asks.reads, args),
+						(c) => allOf(shareCheck({ workspace, thing }, c), offerCheck({ workspace, caller: c, party })),
+						(asks) => {
+							// A live workspace only (an archived one is no workspace until restored), server code's too.
+							liveRefusal(asks.reads, workspace);
+							roleRowRefusal(asks.reads, rowAt(workspace, thing), party);
+						},
 					),
 				),
-			removeParty: (args, ctx) => write(async (tx) => tree.removeParty(tx, args), ctx),
+			unsetRole: ({ caller, workspace, thing, party }, ctx) =>
+				write(
+					async (tx) => roles.remove(tx, thing ?? workspace, party),
+					ctx,
+					guarded(
+						caller,
+						(c) => shareCheck({ workspace, thing }, c),
+						(asks) => roleRowRefusal(asks.reads, rowAt(workspace, thing), party),
+					),
+				),
 			createPerson: (args, ctx) => write((tx) => people.createPerson(tx, args), ctx),
 			renamePerson: (args, ctx) => write((tx) => people.renamePerson(tx, args), ctx),
 			makeGroup: (args, ctx) => write((tx) => people.makeGroup(tx, args), ctx),
-			makeWorkspaceGroup: ({ workspace, name, source }, ctx) =>
-				write(async (tx) => {
-					tree.mustBeWorkspace(workspace);
-					const group = await people.makeGroup(tx, {
-						name,
-						managedBy: { kind: "workspace", workspace },
-						outside: false,
-					});
-					tree.putParty(tx, { workspace, party: { kind: "group", group }, source });
-					return group;
-				}, ctx),
+			makeWorkspaceGroup: ({ workspace, name, caller }, ctx) =>
+				write(
+					async (tx) => people.makeGroup(tx, { name, managedBy: { kind: "workspace", workspace } }),
+					ctx,
+					guarded(
+						caller,
+						(c) => shareCheck({ workspace }, c),
+						(asks) => liveRefusal(asks.reads, workspace),
+					),
+				),
 			addToGroup: ({ caller, ...args }, ctx) =>
 				write(
 					async (tx) => people.addToGroup(tx, args),
@@ -649,18 +701,38 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						(asks) => addToGroupRefusal(asks.reads, args),
 					),
 				),
+			invitePreview: async ({ caller, workspace, target, role, group, agentsOn }) => {
+				// Read now, as the invite's check reads at its turn: the permission first, then the structure.
+				const reads = world!.listReads();
+				const permission = permitted(caller, (c) =>
+					allOf(shareCheck({ workspace, thing: target }, c), makeCheck(group, c)),
+				);
+				if (permission !== undefined && !permission.allowed(reads.rules)) throw permission.refusal();
+				inviteRefusal(caches, { workspace, target, group });
+				const asker = caller ?? SERVER_CALLER;
+				return reads.rules.invitePreview(workspace, { target, role, group, agentsOn }, reads.rules.who(asker));
+			},
 			createInvite: ({ caller, ...args }, ctx) =>
 				write(
 					(tx) => invites.create(tx, args),
 					ctx,
 					guarded(
 						caller,
-						(c) => makeCheck(args.group, c),
+						(c) =>
+							allOf(shareCheck({ workspace: args.workspace, thing: args.target }, c), makeCheck(args.group, c)),
 						(asks) => inviteRefusal(asks.reads, args),
 					),
 				),
-			putGuestsBack: ({ workspace, source }, ctx) =>
-				write(async (tx) => invites.putGuestsBack(tx, workspace, source), ctx),
+			revokeInvite: ({ caller, ...args }, ctx) =>
+				write(
+					(tx) => invites.revoke(tx, args),
+					ctx,
+					guarded(
+						caller,
+						(c) => shareCheck({ workspace: args.workspace }, c),
+						(asks) => revokeRefusal(asks.reads, args),
+					),
+				),
 			redeemInvite: ({ link, person, name }, ctx) =>
 				write(
 					(tx) => invites.redeem(tx, link, redeemerOf(person, name), (checked) => checks.put(tx, checked)),
@@ -719,15 +791,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					structure: (asks) => marks.refusal(asks.reads, { person, ...args }, declared),
 				});
 			},
-			beginSecretWrites: ({ writer }, ctx) => self.tx((tx) => secretRecords.beginWrites(tx, writer), ctx),
 			checkSecretOwner: ({ thing }, ctx) => self.tx((tx) => secretRecords.checkOwner(tx, thing), ctx),
 			reserveSecret: (args, ctx) => self.tx((tx) => secretRecords.reserve(tx, args), ctx).catch(refusedSecretWrite),
 			commitSecret: (args, ctx) => self.tx((tx) => secretRecords.commit(tx, args), ctx).catch(refusedSecretWrite),
-			claimPendingSecret: ({ writer }, ctx) => self.tx((tx) => secretRecords.claimPending(tx, writer), ctx),
-			settlePendingSecret: (args, ctx) => self.tx((tx) => secretRecords.settlePending(tx, args), ctx),
+			pendingSecret: (_args, ctx) => self.tx((tx) => secretRecords.pending(tx), ctx),
 			cancelPendingSecret: (args, ctx) => self.tx((tx) => secretRecords.cancelPending(tx, args), ctx),
 			secretIsBound: (args, ctx) => self.tx((tx) => secretRecords.isBound(tx, args), ctx),
-			removeSecret: ({ tokenHash, thing }, ctx) => self.tx((tx) => secretRecords.remove(tx, tokenHash, thing), ctx),
+			removeSecret: ({ token, thing }, ctx) => self.tx((tx) => secretRecords.remove(tx, token, thing), ctx),
 		};
 	});
 }
@@ -795,6 +865,24 @@ async function hasWorkspaceOfKind(q: ReturnType<typeof namedQueries>, kind: Kind
  * it: an upgrade that changed it), so a pending make waits for code that can instead of handing it a value its types
  * don't describe. A workspace's make stores no input: its kind registered is all it waits for.
  */
+/**
+ * A rename's or an Opens with's check through a workspace's object (`from`, `Workspace.renameThing`, `setView`): Rename
+ * there for its caller, then the thing living there; none for server code's by id.
+ */
+function renameChecked(thing: ThingId, from: Static<typeof CheckedFrom> | undefined): Checked | undefined {
+	if (from === undefined) return undefined;
+	return guarded(
+		from.caller,
+		(c) => tickCheck(from.workspace, "rename", c),
+		(asks) => livesHereRefusal(asks.reads, from.workspace, thing),
+	);
+}
+
+/** Where a role row is written: on `thing` when one is given, else at `workspace`. */
+function rowAt(workspace: WorkspaceId, thing: ThingId | undefined): RowAt {
+	return thing === undefined ? { kind: "workspace", workspace } : { kind: "thing", thing };
+}
+
 function madeOf(
 	kinds: ReadonlyMap<KindName, TableItem<KindInfo>>,
 	workspaceKinds: ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>>,
@@ -833,42 +921,19 @@ function deleteOf(hooks: ReadonlyMap<KindName, TableItem<KindHook>>, { kind }: R
 const NONE: DeleteOf = { kind: "none" };
 const WAIT: DeleteOf = { kind: "wait" };
 
-/**
- * Whom Make tick `@make:<name>` names (a thing kind, a workspace kind, or an interface: one name space), as the tick
- * writes check it: a kind's `makers`, or an interface (every kind of it, each capped by its own); `undefined` for a
- * name nobody registers now.
- */
-function makeTargetOf(
-	kinds: ReadonlyMap<KindName, TableItem<KindInfo>>,
-	workspaceKinds: ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>>,
-	interfaces: ReadonlyMap<KindName, unknown>,
-	name: KindName,
-): MakeTarget | undefined {
-	const kind = kinds.get(name)?.value ?? workspaceKinds.get(name)?.value;
-	if (kind !== undefined) return { kind: "makers", makers: kind.makers };
-	// An interface its owner registers, or one a registered kind implements (its owner not installed: a tick write,
-	// rare).
-	const implemented = interfaces.has(name) || [...kinds.values()].some(({ value }) => value.interface?.name === name);
-	return implemented ? INTERFACE_TARGET : undefined;
-}
-
-/** An interface's Make tick's target (see `makeTargetOf`). */
-const INTERFACE_TARGET: MakeTarget = { kind: "interface" };
-
 /** Every named query of the store, each with the index its condition and order search. */
 function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 	return {
 		things: self.queries(
 			t.things,
 			{
-				map: ({ thing, kind, name, view, madeBy, madeAt, linkCount }) => ({
+				map: ({ thing, kind, name, view, madeBy, madeAt }) => ({
 					thing,
 					kind,
 					name,
 					view,
 					madeBy,
 					madeAt,
-					linkCount,
 				}),
 			},
 			{
@@ -876,7 +941,7 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 				one: ({ thing }: { thing: ThingId }) => query(Things).where((r) => eq(r.thing, thing)),
 				// The key, IN: the things of a list (their kinds and names).
 				ofIds: ({ things }: { things: ThingId[] }) => query(Things).where((r) => inArray(r.thing, things)),
-				// Index `by_maker`: what a source made of a kind (a one thing: `OneThing`).
+				// Index `by_maker`: what a source made of a kind (a seeded thing: `OneThing`).
 				ofMaker: ({ sourceKey, kind }: { sourceKey: SourceKey; kind: KindName }) =>
 					query(Things).where((r) => and(eq(r.madeByKey, sourceKey), eq(r.kind, kind))),
 			},
@@ -885,14 +950,25 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 			t.workspaces,
 			{
 				// A workspace's own line: its kind and name are its own (a workspace is no thing).
-				map: ({ workspace, kind, name, view, parent, showsThings, showsPeople, pathText, archivedAt }) => ({
+				map: ({
 					workspace,
 					kind,
 					name,
 					view,
+					opensApp,
 					parent,
+					private: closed,
 					showsThings,
-					showsPeople,
+					pathText,
+					archivedAt,
+				}) => ({
+					workspace,
+					kind,
+					name,
+					opensWith: opensWithOf({ view, opensApp }),
+					parent,
+					private: closed,
+					showsThings,
 					path: pathOf(pathText),
 					pathText,
 					archivedAt,
@@ -917,61 +993,49 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 						.orderBy((w) => w.sort, "asc"),
 			},
 		),
-		links: self.queries(
-			t.links,
+		places: self.queries(
+			t.places,
 			{
-				// The joined set is `ThingColumns` (the thing's facts that decide no access, decision 176): a link's
+				// The joined set is `ThingColumns` (the thing's facts that decide no access, decision 176): a place's
 				// thing exists.
-				map: ({ workspace, thing, kind }, partner) => ({
-					workspace,
-					thing,
-					kind,
-					name: partner.name as string,
-					linkCount: partner.linkCount as number,
-				}),
+				map: ({ workspace, thing, kind }, partner) => ({ workspace, thing, kind, name: partner.name as string }),
 			},
 			{
-				// The key: whether a thing is linked in a workspace.
-				one: ({ workspace, thing }: { workspace: WorkspaceId; thing: ThingId }) =>
-					query(Links)
-						.where((l) => and(eq(l.workspace, workspace), eq(l.thing, thing)))
-						.join(ThingColumns, (l) => ({ thing: l.thing })),
-				// The key's prefix; each joined with its thing by key.
+				// The key: where a thing lives.
+				one: ({ thing }: { thing: ThingId }) =>
+					query(Places)
+						.where((p) => eq(p.thing, thing))
+						.join(ThingColumns, (p) => ({ thing: p.thing })),
+				// Index `by_workspace`: the things living in a workspace; each joined with its thing by key.
 				here: ({ workspace }: { workspace: WorkspaceId }) =>
-					query(Links)
-						.where((l) => eq(l.workspace, workspace))
-						.join(ThingColumns, (l) => ({ thing: l.thing })),
-				// Index `by_thing`: where a thing is linked.
-				where: ({ thing }: { thing: ThingId }) =>
-					query(Links)
-						.where((l) => eq(l.thing, thing))
-						.join(ThingColumns, (l) => ({ thing: l.thing })),
+					query(Places)
+						.where((p) => eq(p.workspace, workspace))
+						.join(ThingColumns, (p) => ({ thing: p.thing })),
 			},
 		),
 		secrets: self.queries(
 			t.secrets,
-			{ map: ({ tokenHash, thing, vault, reference }) => ({ tokenHash, thing, vault, reference }) },
+			{ map: ({ token, thing }) => ({ token, thing }), reads: ["token", "thing"] },
 			{
-				one: ({ tokenHash, thing }: { tokenHash: string; thing: ThingId }) =>
-					query(Secrets).where((row) => and(eq(row.tokenHash, tokenHash), eq(row.thing, thing))),
+				one: ({ token, thing }: { token: string; thing: ThingId }) =>
+					query(Secrets).where((row) => and(eq(row.token, token), eq(row.thing, thing), eq(row.committed, true))),
 				ofThing: ({ thing }: { thing: ThingId }) =>
 					query(Secrets)
-						.where((row) => eq(row.thing, thing))
-						.orderBy((row) => row.tokenHash, "asc"),
+						.where((row) => and(eq(row.committed, true), eq(row.thing, thing)))
+						.orderBy((row) => row.token, "asc"),
 			},
 		),
-		workspaceMembers: self.queries(
-			t.workspaceMembers,
-			{ map: ({ workspace, party, source }) => ({ workspace, party, source }) },
+		roles: self.queries(
+			t.roles,
+			{ map: ({ at, party, role, extras, source, by }) => ({ at, party, role, extras, source, by }) },
 			{
-				// The key's prefix.
-				here: ({ workspace }: { workspace: WorkspaceId }) =>
-					query(WorkspaceMembers).where((m) => eq(m.workspace, workspace)),
-				// Index `archived_party`, in its order: where a party is put in, the live rows first.
-				where: ({ partyKey }: { partyKey: PartyKey }) =>
-					query(WorkspaceMembers)
-						.where((m) => eq(m.partyKey, partyKey))
-						.orderBy((m) => m.archivedAt, "asc"),
+				// Index `by_at`: the rows at a place or on a thing.
+				at: ({ at }: { at: ThingOrWorkspaceId }) => query(Roles).where((r) => eq(r.at, at)),
+				// Index `archived_party`, in its order: a party's rows, the live ones first.
+				ofParty: ({ partyKey }: { partyKey: PartyKey }) =>
+					query(Roles)
+						.where((r) => eq(r.partyKey, partyKey))
+						.orderBy((r) => r.archivedAt, "asc"),
 			},
 		),
 		switches: self.queries(
@@ -981,26 +1045,6 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 				// The key's prefix.
 				here: ({ workspace }: { workspace: WorkspaceId }) =>
 					query(Switches).where((w) => eq(w.workspace, workspace)),
-			},
-		),
-		ticks: self.queries(
-			t.ticks,
-			{
-				map: ({ workspace, thing, kind, party, source, tick, gives, version }) => ({
-					workspace,
-					thing,
-					kind,
-					version,
-					party,
-					source,
-					tick,
-					gives,
-				}),
-			},
-			{
-				// The key's prefix: the rows written here, on things and on the workspace itself (item 88).
-				here: ({ workspace }: { workspace: WorkspaceId }) =>
-					query(TickRows).where((g) => eq(g.workspace, workspace)),
 			},
 		),
 		persons: self.queries(
@@ -1025,7 +1069,7 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 		),
 		groups: self.queries(
 			t.groups,
-			{ map: ({ group, name, managedBy, outside }) => ({ group, name, managedBy, outside }) },
+			{ map: ({ group, name, managedBy }) => ({ group, name, managedBy }) },
 			{
 				// The key.
 				one: ({ group }: { group: GroupId }) => query(Groups).where((g) => eq(g.group, group)),
@@ -1071,8 +1115,7 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 		groupMembers: self.queries(
 			t.groupMembers,
 			{
-				// The joined set is `GroupColumns`: its `outside` is a boolean.
-				map: ({ group, person, source }, partner) => ({ group, person, source, outside: partner.outside === true }),
+				map: ({ group, person, source }) => ({ group, person, source }),
 			},
 			{
 				// Index `by_person`, then the key; each joined with its group by key (a member of no group: none).

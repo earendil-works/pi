@@ -88,7 +88,7 @@ describe("a sign-in's token", () => {
 		const file = new DatabaseSync(w.path);
 		t.after(() => file.close());
 		file.exec(
-			`CREATE TABLE touches (n INTEGER); CREATE TRIGGER touched AFTER UPDATE OF lastUsedAt ON "p4.sign-in.sign-ins:p4.sign-in.sign-ins" BEGIN INSERT INTO touches VALUES (1); END`,
+			`CREATE TABLE touches (n INTEGER); CREATE TRIGGER touched AFTER UPDATE OF lastUsedAt ON "pi.sign-in.sign-ins:pi.sign-in.sign-ins" BEGIN INSERT INTO touches VALUES (1); END`,
 		);
 		const touches = () => (file.prepare("SELECT COUNT(*) AS n FROM touches").get() as { n: number }).n;
 		const later = Date.now() + 60_001;
@@ -122,7 +122,7 @@ describe("a sign-in's token", () => {
 		t.mock.method(Date, "now", () => past);
 		const { person, signIn } = await signedIn();
 		t.mock.restoreAll();
-		await w.reload("p4.sign-in", context);
+		await w.reload("pi.sign-in", context);
 		const reloaded = await w.host.get(SignIns, {}, context);
 		// The token itself is never presented: the idle routine ends it, and a reload keeps the base and its links,
 		// which close as on any end.
@@ -139,7 +139,7 @@ describe("a sign-in's token", () => {
 		t.mock.method(Date, "now", () => past);
 		const unused = await signedIn();
 		t.mock.restoreAll();
-		await w.reload("p4.sign-in", context);
+		await w.reload("pi.sign-in", context);
 		const reloaded = await w.host.get(SignIns, {}, context);
 		const fresh = await signedIn("Ben");
 		const ids = async () => (await reloaded.rows.all.page({}, 10, context)).items.map((row) => row.signIn);
@@ -229,7 +229,7 @@ describe("a sign-in's token", () => {
 		for (const { authenticate } of (await w.host.registry(Authenticators, context)).value) {
 			await authenticate(asHttp, context);
 		}
-		await w.reload("p4.sign-in", context);
+		await w.reload("pi.sign-in", context);
 		await (await w.host.get(SignIns, {}, context)).revoke({ person: ada.person, signIn: ada.signIn }, context);
 		assert.deepEqual(w.closed, [ada.signIn], "the revoke asked the base to close: nothing was recorded yet");
 		// The link opens: the base records it, then the new attempt's check closes it.

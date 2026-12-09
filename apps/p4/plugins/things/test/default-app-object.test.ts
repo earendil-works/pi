@@ -80,7 +80,7 @@ describe("the install's default app", () => {
 	});
 
 	it("takes an app id's characters only", async () => {
-		const taken = ["p4.admin.app", "a", "x".repeat(256), "p4-test-home.launcher", "ab-c.d"];
+		const taken = ["pi.admin.app", "a", "x".repeat(256), "p4-test-home.launcher", "ab-c.d"];
 		const refused = [
 			"Not a view",
 			"",
@@ -111,8 +111,8 @@ describe("the install's default app", () => {
 		await setAsOwner("test.launcher");
 		await holding(leo, async (ref, ctx) => {
 			await w.reload(THINGS.name, context);
-			await setAsOwner("p4.admin.app");
-			assert.equal(await until(ref.app, (view) => view === "p4.admin.app", ctx), "p4.admin.app");
+			await setAsOwner("pi.admin.app");
+			assert.equal(await until(ref.app, (view) => view === "pi.admin.app", ctx), "pi.admin.app");
 		});
 		assert.deepEqual(w.errors, []);
 	});

@@ -1,14 +1,15 @@
 // The archive (target §8, "Archived workspaces"): archiving a workspace is one commit that sets one `archivedAt`, a
-// value no other archive has (`ArchiveClock`), on every live row of its subtree: the lines, what is linked, put in,
-// switched and given there; the rows naming its sessions' agents elsewhere; the things left with no live link; the marks
-// on all of these. The store's caches keep only live rows (`caches.ts`), so the commit takes them out of the World:
+// value no other archive has (`ArchiveClock`), on every live row of its subtree: the lines, the things living there and
+// their places, the role rows at its workspaces and on its things, the switches there; the role rows naming its
+// sessions' agents elsewhere; the marks on all of these. The store's caches keep only live rows (`caches.ts`), so the commit takes them out of the World:
 // the subtree is no workspace of anyone's until it is restored (nothing holds it, nothing lists it but its parent's
 // archive, read on disk). A restore is one commit too, through the nearest live workspace above: exactly what that
 // archive took (a row archived before by another archive keeps its own value), and each archived workspace between
-// with every row at it (its line, links, members, switches, ticks, marks; not its other children), since a live row's
-// ancestors are live; the things whose links come back come back whatever took them. A row's stamp is the archive that
-// holds it out, the value of a workspace it names that is archived (a row about a session's agent sits in a workspace
-// too: an archive of either takes it while it is live, and an archived one keeps the stamp it has), and a restore is one
+// with every row at it (its line, things, role rows, switches, marks; not its other children), since a live row's
+// ancestors are live. A role row sits at a workspace or on a thing (which lives in one workspace, archived with it). A
+// row's stamp is the archive that holds it out, the value of a place it names that is archived (a row about a session's
+// agent sits at a place too: an archive of either takes it while it is live, and an archived one keeps the stamp it
+// has), and a restore is one
 // computation over that rule: a row of an archive it involves comes back iff every workspace it names is live after it,
 // else it takes the stamp of one it names that stays archived. Each tells the archived folds it changes after its commit
 // (`Changes.archivedUnder`): the caches tell nothing of archived rows.
@@ -16,7 +17,7 @@
 // Every read is in the write's own transaction, before its writes: the transaction holds the store's line from its
 // start through its commit, so the caches (what an archive takes is live: their rows) and its SQL (what a restore
 // brings back is archived: on disk) are as of its turn, and what it finds is what its commit changes. The decision is
-// its check's, at the commit step (`tx.check`: Link at the parent, then the structure over the caches through the step
+// its check's, at the commit step (`tx.check`: Move at the parent, then the structure over the caches through the step
 // and what the reads found).
 
 import {
@@ -28,34 +29,25 @@ import {
 	epochPlus,
 	eq,
 	gt,
-	type ItemKey,
 	inArray,
 	invalid,
 	not,
 	type PartyKey,
 	prefix,
 	query,
+	type Role,
 	type SessionId,
 	type ThingId,
+	type ThingOrWorkspaceId,
 	type Tx,
 	type WorkspaceId,
 	type WorkspacePath,
 } from "@earendil-works/p4/v1";
 import type { Caches, Reads } from "./caches.ts";
 import { type CheckIn, notWorkspaceBelow, type Permission } from "./checks.ts";
-import { partyKey, sessionOf } from "./contract.ts";
+import { AGENT_KEY_PREFIX, asThing, asWorkspace, partyKey, sessionOf } from "./contract.ts";
 import { messages } from "./messages.ts";
-import {
-	type Changes,
-	Links,
-	NOT_ARCHIVED,
-	pathOf,
-	Switches,
-	type Tables,
-	TickRows,
-	WorkspaceMembers,
-	Workspaces,
-} from "./tables.ts";
+import { type Changes, NOT_ARCHIVED, Places, pathOf, Roles, type Tables, Workspaces } from "./tables.ts";
 
 /** What an archive or a restore names: the workspace it acts on, and the live workspace it is asked through. */
 export type ArchiveArgs = { readonly parent: WorkspaceId; readonly workspace: WorkspaceId };
@@ -94,28 +86,30 @@ type Restore = {
 
 /**
  * What a restore changes, read whole before it writes (`ArchiveWrites.#restorePlan`): the archives it involves, the
- * workspaces coming back, the things whose links come back, the agents held out that rows in those workspaces name (of
+ * workspaces coming back, the things whose places come back, the agents held out that rows in those workspaces name (of
  * sessions staying archived), and per table naming parties the rows taking another stamp than their workspace's
  * (back elsewhere, or held out), grouped by that stamp.
  */
 type RestorePlan = {
 	readonly values: readonly EpochMs[];
 	readonly coming: readonly WorkspaceId[];
+	/** The places whose rows come back: the workspaces coming back and the things living there. */
+	readonly places: readonly ThingOrWorkspaceId[];
 	readonly things: readonly ThingId[];
-	readonly held: readonly (PartyKey | ItemKey)[];
-	readonly moves: ReadonlyMap<PartyRowsName, ReadonlyMap<EpochMs, Group>>;
+	readonly held: readonly PartyKey[];
+	readonly moves: ReadonlyMap<EpochMs, Group>;
+	/**
+	 * The sessions a row coming back live gives their agents a role outside of (at another place, or on a thing living
+	 * elsewhere): each goes Private in the restore's commit, as a put of that row makes it (target §11).
+	 */
+	readonly closing: readonly WorkspaceId[];
 };
 
-/** Rows taking one stamp: the workspaces they sit in and the party keys they name, as the reads matched them. */
-type Group = { readonly workspaces: Set<WorkspaceId>; readonly keys: Set<PartyKey | ItemKey> };
+/** Rows taking one stamp: the places they sit at and the party keys they name, as the reads matched them. */
+type Group = { readonly places: Set<ThingOrWorkspaceId>; readonly keys: Set<PartyKey> };
 
-/** A row a restore found naming a party, and the workspace whose stamp it takes (`""`: none, it comes back). */
-type Stay = {
-	readonly rows: PartyRowsName;
-	readonly workspace: WorkspaceId;
-	readonly key: PartyKey | ItemKey;
-	readonly holder: WorkspaceId;
-};
+/** A role row a restore found naming an agent, and the workspace whose stamp it takes (`""`: none, it comes back). */
+type Stay = { readonly at: ThingOrWorkspaceId; readonly key: PartyKey; readonly holder: WorkspaceId };
 
 /** The archive's writes inside the store's transactions (see the file's head). */
 export class ArchiveWrites {
@@ -157,7 +151,7 @@ export class ArchiveWrites {
 		const t = this.#t;
 		const set = { archivedAt: value };
 		const { workspaces, things } = found;
-		this.#take(tx, workspaces, value);
+		this.#take(tx, workspaces, things, value);
 		tx.updateWhere(t.things, (r) => and(inArray(r.thing, things), eq(r.archivedAt, NOT_ARCHIVED)), set);
 		const rows = [...workspaces, ...things];
 		tx.updateWhere(t.marks, (m) => and(inArray(m.row, rows), eq(m.archivedAt, NOT_ARCHIVED)), set);
@@ -188,36 +182,30 @@ export class ArchiveWrites {
 	}
 
 	/**
-	 * Takes the rows of `workspaces` whose `archivedAt` is 0 into archive `value`: their lines, what is linked, given,
-	 * switched and put in there, and what other workspaces wrote about their sessions' agents (present, given or hidden
-	 * there). A row an archive took before keeps its stamp: a workspace it names is archived with it, and a restore gives
-	 * it the stamp of one staying archived until every one it names is live.
+	 * Takes the rows of `workspaces` and of `things` (living there) whose `archivedAt` is 0 into archive `value`: their
+	 * lines, the things' places, the role rows at them and the switches there, and the role rows elsewhere naming their
+	 * sessions' agents. A row an archive took before keeps its stamp: a place it names is archived with it, and a restore
+	 * gives it the stamp of one staying archived until every one it names is live.
 	 */
-	#take(tx: Tx, workspaces: readonly WorkspaceId[], value: EpochMs): void {
+	#take(tx: Tx, workspaces: readonly WorkspaceId[], things: readonly ThingId[], value: EpochMs): void {
 		const t = this.#t;
 		const set = { archivedAt: value };
 		const agents = agentKeysOf(workspaces);
+		const places: ThingOrWorkspaceId[] = [...workspaces, ...things];
 		tx.updateWhere(t.workspaces, (w) => and(inArray(w.workspace, workspaces), eq(w.archivedAt, NOT_ARCHIVED)), {
 			...set,
 			archived: true,
 		});
-		tx.updateWhere(t.links, (l) => and(inArray(l.workspace, workspaces), eq(l.archivedAt, NOT_ARCHIVED)), set);
-		tx.updateWhere(t.ticks, (g) => and(inArray(g.workspace, workspaces), eq(g.archivedAt, NOT_ARCHIVED)), set);
+		tx.updateWhere(t.places, (p) => and(inArray(p.workspace, workspaces), eq(p.archivedAt, NOT_ARCHIVED)), set);
 		tx.updateWhere(t.switches, (s) => and(inArray(s.workspace, workspaces), eq(s.archivedAt, NOT_ARCHIVED)), set);
-		tx.updateWhere(
-			t.workspaceMembers,
-			(m) => and(inArray(m.workspace, workspaces), eq(m.archivedAt, NOT_ARCHIVED)),
-			set,
-		);
-		tx.updateWhere(t.workspaceMembers, (m) => and(inArray(m.partyKey, agents), eq(m.archivedAt, NOT_ARCHIVED)), set);
-		tx.updateWhere(t.ticks, (g) => and(inArray(g.partyKey, agents), eq(g.archivedAt, NOT_ARCHIVED)), set);
-		tx.updateWhere(t.switches, (s) => and(inArray(s.itemKey, agents), eq(s.archivedAt, NOT_ARCHIVED)), set);
+		tx.updateWhere(t.roles, (r) => and(inArray(r.at, places), eq(r.archivedAt, NOT_ARCHIVED)), set);
+		tx.updateWhere(t.roles, (r) => and(inArray(r.partyKey, agents), eq(r.archivedAt, NOT_ARCHIVED)), set);
 	}
 
 	/**
 	 * What restoring `found` changes, every read before any write (a read after a bulk write on its table is refused):
 	 * the archives it involves (its target's and each workspace between's values), the workspaces coming back (the
-	 * subtree its target's archive took, index `archived_under`, and those between), the things whose links come back;
+	 * subtree its target's archive took, index `archived_under`, and those between), the things whose places come back;
 	 * and the rows naming parties that do not simply come back with their workspace, each with the workspace whose stamp
 	 * it takes (none: back). A row of an involved archive comes back iff every workspace it names is live after the
 	 * restore: the one it sits in, and for a row naming a session's agent that session. One that stays out takes the
@@ -241,49 +229,59 @@ export class ArchiveWrites {
 		const liveAfter = (workspace: WorkspaceId) =>
 			back.has(workspace) || this.#c.workspaces.get({ workspace }) !== undefined;
 		const things = new Set<ThingId>();
-		const links = query(Links)
-			.where((l) => and(inArray(l.archivedAt, values), inArray(l.workspace, coming)))
-			.orderBy((l) => l.archivedAt, "asc");
-		for await (const link of tx.rows(t.links, links)) things.add(link.thing);
+		// Index `archived`: the workspaces coming back, each searched for the archives involved.
+		const placed = query(Places)
+			.where((p) => and(inArray(p.workspace, coming), inArray(p.archivedAt, values)))
+			.orderBy((p) => p.workspace, "asc");
+		for await (const { thing } of tx.rows(t.places, placed)) things.add(thing);
 
+		// The places whose rows come back: the workspaces and the things living there (a thing's rows sit at it).
+		const places: ThingOrWorkspaceId[] = [...coming, ...things];
+		for (const thing of things) back.add(thing as string as WorkspaceId);
 		const stays: Stay[] = [];
+		// The sessions made Private: an agents' row coming back live (not held out) at a place outside its session.
+		const closing = new Set<WorkspaceId>();
+		const returns = ({ key, role }: PlacedRow, place: WorkspaceId) => {
+			const session: WorkspaceId = sessionOfAgent(key);
+			if (role !== "none" && place !== session) closing.add(session);
+		};
 		const agents = agentKeysOf(coming);
-		for (const rows of partyRows(t)) {
-			for await (const { workspace, key } of rows.agentsIn(tx, values, coming)) {
-				const session = sessionOfAgent(key);
-				if (!liveAfter(session)) stays.push({ rows: rows.name, workspace, key, holder: session });
-			}
-			for await (const { workspace, key } of rows.naming(tx, values, agents)) {
-				if (back.has(workspace)) continue;
-				stays.push({ rows: rows.name, workspace, key, holder: liveAfter(workspace) ? NO_HOLDER : workspace });
-			}
+		for await (const row of agentRowsIn(tx, t, values, places)) {
+			const session = sessionOfAgent(row.key);
+			if (!liveAfter(session)) stays.push({ at: row.at, key: row.key, holder: session });
+			else returns(row, await this.#placeOf(tx, row.at));
+		}
+		for await (const row of rowsNaming(tx, t, values, agents)) {
+			if (back.has(row.at as WorkspaceId)) continue;
+			const holder = await this.#placeOf(tx, row.at);
+			const live = liveAfter(holder);
+			stays.push({ at: row.at, key: row.key, holder: live ? NO_HOLDER : holder });
+			if (live) returns(row, holder);
 		}
 		const stamps = new Map<WorkspaceId, EpochMs | undefined>([[NO_HOLDER, NOT_ARCHIVED]]);
 		for (const { holder } of stays) {
 			if (!stamps.has(holder)) stamps.set(holder, (await tx.get(t.workspaces, { workspace: holder }))?.archivedAt);
 		}
-		const held = new Set<PartyKey | ItemKey>();
-		const moves = new Map<PartyRowsName, Map<EpochMs, Group>>();
-		for (const { rows, workspace, key, holder } of stays) {
+		const held = new Set<PartyKey>();
+		const moves = new Map<EpochMs, Group>();
+		for (const { at, key, holder } of stays) {
 			const stamp = stamps.get(holder);
 			// A holder gone (its rows went with it) moves nothing.
 			if (stamp === undefined) continue;
-			if (back.has(workspace)) held.add(key);
-			const groups = moves.get(rows) ?? new Map<EpochMs, Group>();
-			moves.set(rows, groups);
-			const group = groups.get(stamp) ?? { workspaces: new Set<WorkspaceId>(), keys: new Set<PartyKey | ItemKey>() };
-			groups.set(stamp, group);
-			group.workspaces.add(workspace);
+			if (back.has(at as WorkspaceId)) held.add(key);
+			const group = moves.get(stamp) ?? { places: new Set<ThingOrWorkspaceId>(), keys: new Set<PartyKey>() };
+			moves.set(stamp, group);
+			group.places.add(at);
 			group.keys.add(key);
 		}
-		return { values, coming, things: [...things], held: [...held], moves };
+		return { values, coming, places, things: [...things], held: [...held], moves, closing: [...closing] };
 	}
 
 	/**
 	 * Writes a restore's plan: the rows of the involved archives in the workspaces coming back but those naming an agent
 	 * held out, back; each group of rows naming parties to its stamp, named by the workspaces and keys its rows were
 	 * matched by (any row of an involved archive in one of them naming one of the keys is one of the group's: it is
-	 * matched by the same reads and takes the same stamp); the things whose links come back and the marks on all of
+	 * matched by the same reads and takes the same stamp); the things whose places come back and the marks on all of
 	 * these, back. The move back to live runs first, and that order matters in one case: a group may name a workspace
 	 * coming back together with a key held out only elsewhere (not in `held`), and a row of that workspace naming that
 	 * key belongs back live; the move to live takes it first, so the group's move after it (of the archives' values) no
@@ -291,28 +289,29 @@ export class ArchiveWrites {
 	 */
 	#writeRestore(tx: Tx, plan: RestorePlan): void {
 		const t = this.#t;
-		const { values, coming, held } = plan;
+		const { values, coming, places, held } = plan;
 		const live = { archivedAt: NOT_ARCHIVED };
 		tx.updateWhere(t.workspaces, (w) => and(inArray(w.workspace, coming), inArray(w.archivedAt, values)), {
 			...live,
 			archived: false,
 		});
-		tx.updateWhere(t.links, (l) => and(inArray(l.workspace, coming), inArray(l.archivedAt, values)), live);
-		for (const rows of partyRows(t)) {
-			rows.move(tx, { workspaces: coming, values, without: held }, NOT_ARCHIVED);
-			for (const [stamp, group] of plan.moves.get(rows.name) ?? []) {
-				rows.move(tx, { workspaces: [...group.workspaces], values, keys: [...group.keys] }, stamp);
-			}
+		tx.updateWhere(t.places, (p) => and(inArray(p.workspace, coming), inArray(p.archivedAt, values)), live);
+		tx.updateWhere(t.switches, (s) => and(inArray(s.workspace, coming), inArray(s.archivedAt, values)), live);
+		moveRoles(tx, t, { places, values, without: held }, NOT_ARCHIVED);
+		for (const [stamp, group] of plan.moves) {
+			moveRoles(tx, t, { places: [...group.places], values, keys: [...group.keys] }, stamp);
 		}
 		tx.updateWhere(t.things, (r) => and(inArray(r.thing, plan.things), gt(r.archivedAt, NOT_ARCHIVED)), live);
 		const rows = [...coming, ...plan.things];
 		tx.updateWhere(t.marks, (m) => and(inArray(m.row, rows), gt(m.archivedAt, NOT_ARCHIVED)), live);
+		if (plan.closing.length > 0)
+			tx.updateWhere(t.workspaces, (w) => inArray(w.workspace, plan.closing), { private: true });
 	}
 
 	/**
 	 * What archiving `workspace` takes, read at the write's turn: its line on disk (archived already, or none), and from
-	 * the caches its live subtree (index `under`), the things linked there that no live link elsewhere keeps (index
-	 * `byThing`), whether a make among them is still to run `made`; or none to take.
+	 * the caches its live subtree (index `under`), the things living there (each lives in one place), whether a make
+	 * among them is still to run `made`; or none to take.
 	 */
 	async #archiving(tx: Tx, workspace: WorkspaceId): Promise<Archiving> {
 		const line = await tx.get(this.#t.workspaces, { workspace });
@@ -323,16 +322,8 @@ export class ArchiveWrites {
 		const workspaces: WorkspaceId[] = [];
 		for (const row of c.workspaces.index("under").get(line.pathText).values()) workspaces.push(row.workspace);
 		const inside = new Set(workspaces);
-		const seen = new Set<ThingId>();
 		const things: ThingId[] = [];
-		for (const at of workspaces) {
-			for (const { thing } of c.links.index("here").get(at).values()) {
-				if (seen.has(thing)) continue;
-				seen.add(thing);
-				// A thing goes with its last live link: one linked live outside the subtree stays.
-				if (!linkedOutside(c, thing, inside)) things.push(thing);
-			}
-		}
+		for (const at of workspaces) for (const { thing } of c.places.index("here").get(at).values()) things.push(thing);
 		return { kind: "archive", workspaces, things, making: this.#making(inside, new Set(things)) };
 	}
 
@@ -355,6 +346,11 @@ export class ArchiveWrites {
 			between.push({ workspace, value: above.archivedAt });
 		}
 		return { kind: "restore", pathText: line.pathText, value: line.archivedAt, between };
+	}
+
+	/** Where a role row at `at` sits for a restore: the workspace itself, or a thing's place (on disk: archived too). */
+	async #placeOf(tx: Tx, at: ThingOrWorkspaceId): Promise<WorkspaceId> {
+		return (await tx.get(this.#t.places, { thing: asThing(at) }))?.workspace ?? asWorkspace(at);
 	}
 
 	/**
@@ -412,163 +408,68 @@ export function restoreRefusal(c: Reads, { parent, workspace }: ArchiveArgs, fou
 	}
 }
 
-/** An agent's key, valid as a party key and as an item key. */
-type AgentKey = PartyKey & ItemKey;
-
-/**
- * The keys of the agents of sessions `workspaces` (what rows naming them carry: members' and ticks' party keys,
- * switches' item keys), built once per archive or restore and read by every table.
- */
-function agentKeysOf(workspaces: readonly WorkspaceId[]): readonly AgentKey[] {
-	// A party's item key is its party key (`partyItemKey`): one text, valid in either column.
-	return workspaces.map((workspace) => partyKey({ kind: "agent", session: sessionOf(workspace) }) as AgentKey);
+/** The keys of the agents of sessions `workspaces` (what role rows naming them carry), built once per archive or restore. */
+function agentKeysOf(workspaces: readonly WorkspaceId[]): readonly PartyKey[] {
+	return workspaces.map((workspace) => partyKey({ kind: "agent", session: sessionOf(workspace) }));
 }
 
-/** Whether `thing` has a live link outside the workspaces `inside` (the links cache's index by thing). */
-function linkedOutside(c: Caches, thing: ThingId, inside: ReadonlySet<WorkspaceId>): boolean {
-	for (const { workspace } of c.links.index("byThing").get(thing).values()) if (!inside.has(workspace)) return true;
-	return false;
-}
+/** A role row as a restore reads it: where it sits (a workspace or a thing) and its party's key. */
+type PlacedRow = { readonly at: ThingOrWorkspaceId; readonly key: PartyKey; readonly role: Role };
 
-/** The tables whose rows name a party: who is put in, tick rows, switches. */
-type PartyRowsName = "members" | "ticks" | "switches";
-
-/**
- * A row naming a party, as a restore reads it: where it sits and the party's key (a switch's item key, the same text):
- * a text, as it is compared across the three tables.
- */
-type PartyRow = { readonly workspace: WorkspaceId; readonly key: PartyKey | ItemKey };
-
-/** Which rows a restore's write moves: in `workspaces`, of the involved archives `values`, naming `keys` or none of `without`. */
-type PartyMove = {
-	readonly workspaces: readonly WorkspaceId[];
+/** Which role rows a restore's write moves: at `places`, of the involved archives `values`, naming `keys` or none of `without`. */
+type RoleMove = {
+	readonly places: readonly ThingOrWorkspaceId[];
 	readonly values: readonly EpochMs[];
-	readonly keys?: readonly (PartyKey | ItemKey)[];
-	readonly without?: readonly (PartyKey | ItemKey)[];
+	readonly keys?: readonly PartyKey[];
+	readonly without?: readonly PartyKey[];
 };
 
-/** A table naming parties, read and written by a restore. */
-type PartyRows = {
-	readonly name: PartyRowsName;
-	/** Its rows in `workspaces` of the archives `values` naming an agent (index `live`). */
-	agentsIn(tx: Tx, values: readonly EpochMs[], workspaces: readonly WorkspaceId[]): AsyncIterable<PartyRow>;
-	/** Its rows of the archives `values` naming one of `agents` (index `archived_party`, a switch's `archived_item`). */
-	naming(tx: Tx, values: readonly EpochMs[], agents: readonly AgentKey[]): AsyncIterable<PartyRow>;
-	/** Moves the rows `which` picks to stamp `to`. */
-	move(tx: Tx, which: PartyMove, to: EpochMs): void;
-};
-
-/** The three tables naming parties, over the store's tables `t`. */
-function partyRows(t: Tables): readonly PartyRows[] {
-	return [
-		{
-			name: "members",
-			agentsIn: (tx, values, workspaces) =>
-				keyed(
-					tx.rows(
-						t.workspaceMembers,
-						query(WorkspaceMembers).where((m) =>
-							and(inArray(m.archivedAt, values), inArray(m.workspace, workspaces), prefix(m.partyKey, AGENT)),
-						),
-					),
-					(row) => row.partyKey,
-				),
-			naming: (tx, values, agents) =>
-				keyed(
-					tx.rows(
-						t.workspaceMembers,
-						query(WorkspaceMembers)
-							.where((m) => and(inArray(m.partyKey, agents), inArray(m.archivedAt, values)))
-							.orderBy((m) => m.partyKey, "asc")
-							.orderBy((m) => m.archivedAt, "asc"),
-					),
-					(row) => row.partyKey,
-				),
-			move: (tx, which, to) =>
-				tx.updateWhere(t.workspaceMembers, (m) => moving(which, m.workspace, m.archivedAt, m.partyKey), {
-					archivedAt: to,
-				}),
-		},
-		{
-			name: "ticks",
-			agentsIn: (tx, values, workspaces) =>
-				keyed(
-					tx.rows(
-						t.ticks,
-						query(TickRows).where((g) =>
-							and(inArray(g.archivedAt, values), inArray(g.workspace, workspaces), prefix(g.partyKey, AGENT)),
-						),
-					),
-					(row) => row.partyKey,
-				),
-			naming: (tx, values, agents) =>
-				keyed(
-					tx.rows(
-						t.ticks,
-						query(TickRows)
-							.where((g) => and(inArray(g.partyKey, agents), inArray(g.archivedAt, values)))
-							.orderBy((g) => g.partyKey, "asc")
-							.orderBy((g) => g.archivedAt, "asc"),
-					),
-					(row) => row.partyKey,
-				),
-			move: (tx, which, to) =>
-				tx.updateWhere(t.ticks, (g) => moving(which, g.workspace, g.archivedAt, g.partyKey), { archivedAt: to }),
-		},
-		{
-			name: "switches",
-			agentsIn: (tx, values, workspaces) =>
-				keyed(
-					tx.rows(
-						t.switches,
-						query(Switches).where((s) =>
-							and(inArray(s.archivedAt, values), inArray(s.workspace, workspaces), prefix(s.itemKey, AGENT)),
-						),
-					),
-					(row) => row.itemKey,
-				),
-			naming: (tx, values, agents) =>
-				keyed(
-					tx.rows(
-						t.switches,
-						query(Switches)
-							.where((s) => and(inArray(s.itemKey, agents), inArray(s.archivedAt, values)))
-							.orderBy((s) => s.itemKey, "asc")
-							.orderBy((s) => s.archivedAt, "asc"),
-					),
-					(row) => row.itemKey,
-				),
-			move: (tx, which, to) =>
-				tx.updateWhere(t.switches, (s) => moving(which, s.workspace, s.archivedAt, s.itemKey), { archivedAt: to }),
-		},
-	];
+/** The role rows at `places` of the archives `values` naming an agent (index `live`). */
+async function* agentRowsIn(
+	tx: Tx,
+	t: Tables,
+	values: readonly EpochMs[],
+	places: readonly ThingOrWorkspaceId[],
+): AsyncGenerator<PlacedRow> {
+	const rows = query(Roles).where((r) =>
+		and(inArray(r.archivedAt, values), inArray(r.at, places), prefix(r.partyKey, AGENT_KEY_PREFIX)),
+	);
+	for await (const row of tx.rows(t.roles, rows)) yield { at: row.at, key: row.partyKey, role: row.role };
 }
 
-/** The beginning of an agent's party key (`partyKey`: `agent/<session>`), an item's too. */
-const AGENT = "agent/";
+/** The role rows of the archives `values` naming one of `agents` (index `archived_party`). */
+async function* rowsNaming(
+	tx: Tx,
+	t: Tables,
+	values: readonly EpochMs[],
+	agents: readonly PartyKey[],
+): AsyncGenerator<PlacedRow> {
+	const rows = query(Roles)
+		.where((r) => and(inArray(r.partyKey, agents), inArray(r.archivedAt, values)))
+		.orderBy((r) => r.partyKey, "asc")
+		.orderBy((r) => r.archivedAt, "asc");
+	for await (const row of tx.rows(t.roles, rows)) yield { at: row.at, key: row.partyKey, role: row.role };
+}
+
+/** Moves the role rows `which` picks to stamp `to`. */
+function moveRoles(tx: Tx, t: Tables, which: RoleMove, to: EpochMs): void {
+	tx.updateWhere(t.roles, (r) => moving(which, r.at, r.archivedAt, r.partyKey), { archivedAt: to });
+}
 
 /** The session an agent's party key names. */
-function sessionOfAgent(key: PartyKey | ItemKey): SessionId {
+function sessionOfAgent(key: PartyKey): SessionId {
 	// The id `partyKey` wrote after `agent/`.
-	return key.slice(AGENT.length) as SessionId;
+	return key.slice(AGENT_KEY_PREFIX.length) as SessionId;
 }
 
-/** Each of `rows` as where it sits and the key `keyOf` reads. */
-async function* keyed<R extends { readonly workspace: WorkspaceId }>(
-	rows: AsyncIterable<R>,
-	keyOf: (row: R) => PartyKey | ItemKey,
-): AsyncGenerator<PartyRow> {
-	for await (const row of rows) yield { workspace: row.workspace, key: keyOf(row) };
-}
-
-/** The condition of a restore's move `which` over a table's workspace, stamp and party key columns. */
+/** The condition of a restore's move `which` over the roles table's place, stamp and party key columns. */
 function moving(
-	which: PartyMove,
-	workspace: ColumnRef<WorkspaceId, "str">,
+	which: RoleMove,
+	at: ColumnRef<ThingOrWorkspaceId, "str">,
 	archivedAt: ColumnRef<EpochMs, "int">,
-	key: ColumnRef<PartyKey | ItemKey, "str">,
+	key: ColumnRef<PartyKey, "str">,
 ): Condition {
-	const conditions = [inArray(workspace, which.workspaces), inArray(archivedAt, which.values)];
+	const conditions = [inArray(at, which.places), inArray(archivedAt, which.values)];
 	if (which.keys !== undefined) conditions.push(inArray(key, which.keys));
 	if (which.without !== undefined && which.without.length > 0) conditions.push(not(inArray(key, which.without)));
 	return and(...conditions);

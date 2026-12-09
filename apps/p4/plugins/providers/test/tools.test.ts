@@ -1,17 +1,18 @@
-// The models tool (`tools.ts`): `models__list` answers `SessionModels.list` for the session's worker, as structured
-// output (the rows) and as text, filtered by its query; replay-safe; refused while the session's models aren't held.
+// The models tool (`tools.ts`): `pi__providers__model_provider__models` answers `SessionModels.list` for the session's
+// worker, as structured output (the rows) and as text, filtered by its query; replay-safe; refused while the session's
+// models aren't held.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, withCancel } from "@earendil-works/p4/v1";
-import type { HarnessSession } from "@earendil-works/p4/v1/worker";
+import { type SessionObjects, withChordHost } from "@earendil-works/p4/v1/worker";
 import { within } from "../../../test/until.ts";
 import { BUILT_IN_MODEL_PROVIDERS } from "../contract.ts";
 import { ModelsInUse } from "../models-in-use.ts";
-import { modelsList } from "../tools.ts";
+import { modelsTool } from "../tools.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "p4.providers.anthropic")!;
+const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
 
 let s: ProvidersServer;
 
@@ -21,11 +22,11 @@ beforeEach(async () => {
 
 afterEach(() => s.close());
 
-/** Runs `models__list` with `args` (the tool's own `execute`, as Durable calls it). */
-const run = (tool: ReturnType<typeof modelsList>, args: { query?: string }) =>
+/** Runs the models tool with `args` (the tool's own `execute`, as Durable calls it). */
+const run = (tool: ReturnType<typeof modelsTool>, args: { query?: string }) =>
 	tool.execute(args, undefined as never, context) as Promise<{ structuredOutput?: unknown; output: unknown[] }>;
 
-describe("models__list", () => {
+describe("the models tool", () => {
 	it("answers the session's model providers' rows, filtered by its query, replay-safe", async () => {
 		const ann = await s.person("Ann");
 		const session = await s.workspace("s1");
@@ -34,18 +35,14 @@ describe("models__list", () => {
 			() => null,
 			() => undefined,
 		);
-		const tool = modelsList(inUse);
+		const tool = modelsTool(inUse);
+		assert.equal(tool.name, "pi__providers__model_provider__models");
 		assert.equal(tool.replay, "safe");
 		await assert.rejects(run(tool, {}), /still loading/);
-		const harness: HarnessSession = {
-			session,
-			workspace: session,
-			things: () => [],
-			hold: (Type, params, holdContext) => s.host.hold(Type, params, holdContext),
-			location: async () => undefined,
-		};
+		// Only `here.info`'s workspace is read (the session's); `hold` holds on the test host, as the server.
+		const objects = { here: { info: { value: { workspace: session } } } } as unknown as SessionObjects;
 		const { context: give, cancel } = withCancel(context);
-		inUse.attach(harness, give);
+		inUse.attach(objects, withChordHost(s.host, give));
 		try {
 			await inUse.ready([], within("the session's models", context));
 			const all = (await run(tool, {})).structuredOutput as { provider: string; models: { model: string }[] }[];

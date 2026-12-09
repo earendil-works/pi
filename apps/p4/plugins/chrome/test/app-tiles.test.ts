@@ -2,11 +2,14 @@
 // drawing the page and, at home, the one home resolves to: at home the global apps, then the anchored apps' roots the
 // reader reaches; on a path the apps at their roots there first; each tile names the app and, for an anchored app, the
 // workspace it opens, and is a link to where the switcher's entry goes (a plain click navigates on the page); a guest
-// gets her own reach. Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// gets her own reach; under a framing host's link base each tile's `href` is under it. Desktop and phone. Skipped
+// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
+import { hrefIs } from "../../../test/plugins/framing-host/href-is.ts";
+import { LINK_BASE } from "../../../test/plugins/framing-host/link-base.ts";
 import { at, chromePage, pathTo } from "./chrome-page.ts";
 
 /** The tiles, `<app>@<root>` (a global app with no root). */
@@ -83,6 +86,27 @@ describe("the app tiles", { skip: BROWSER_SKIP }, () => {
 				await tiles(page, `p4-test-home.launcher@ p4-test-app.app@${A}`);
 			},
 			{ plugins: PLUGINS },
+		);
+	});
+
+	it("link under a framing host's link base, a plain click still on the page (desktop)", async () => {
+		await chromePage(
+			"anna",
+			async (page, { pi, A }) => {
+				await page.open("/?app=p4-test-tiles.app");
+				const path = pathTo([pi, A], "?app=p4-test-app.app");
+				await hrefIs(
+					() =>
+						page.browser.evaluate<string | null>(
+							`document.querySelector('[data-app-tile-root="${A}"]')?.getAttribute("href") ?? null`,
+						),
+					`${LINK_BASE}${path}`,
+					"a tile's href under the link base",
+				);
+				await page.browser.click(`[data-app-tile-root="${A}"]`);
+				await at(page, path);
+			},
+			{ plugins: [...PLUGINS, "test/plugins/framing-host"] },
 		);
 	});
 });

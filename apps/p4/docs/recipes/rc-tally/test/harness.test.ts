@@ -1,10 +1,9 @@
-// The tally part with an agent on a faux model (`testHarness`, as a third party tests it: only `/v1*` imports): a
-// script counts a tally the agent holds, and the prompt section shows the new count.
+// The tally kind's tools with an agent on a faux model (`testHarness`, as a third party tests it: only `/v1*` imports):
+// a script makes a tally, counts it and reads it; a count is refused once the agents may only read it.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { makeThing, Things } from "@earendil-works/p4/v1/server";
+import { BACKGROUND_CONTEXT as context, sessionOf, Workspace } from "@earendil-works/p4/v1";
 import {
 	owner,
 	TEST_MODEL_PROVIDER,
@@ -14,7 +13,6 @@ import {
 	testServer,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
-import { TallyKind } from "../contract.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -34,26 +32,48 @@ afterEach(async () => {
 	}
 });
 
-it("counts a tally from a script, and the prompt shows the new count", async () => {
-	// A tally where the agent works: its agents get Count by default, so the worker holds it, a moment after the make.
-	const { person } = await owner(t, context);
-	const tally = await t.host.root(async (ctx) => {
-		const by = { kind: "person", person } as const;
-		const things = await ctx.get(Things, {});
-		return (await makeThing(things, TallyKind, { workspace: h.workspace, name: "Laps", input: {}, by }, ctx)).thing;
-	}, context);
-	await h.held(tally, (held) => held.granted.has("write"), context);
-	// The model's answers: a script calling the tally's tools, then a plain answer.
-	const code =
-		"const [laps] = await tools.tally__list({}); return await tools.tally__add({ tally: laps.tally, by: 2 });";
+it("makes, counts and reads a tally from a script, and refuses a count once Count is taken back", async () => {
 	h.respond([
-		fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
+		fauxAssistantMessage(
+			[
+				fauxToolCall("codemode", {
+					code:
+						'const { tally } = await tools.acme__tally__tally__make({ name: "Laps" }); ' +
+						"await tools.acme__tally__tally__add({ tally, by: 2 }); " +
+						"return { tally, ...(await tools.acme__tally__tally__read({ tally })) };",
+				}),
+			],
+			{ stopReason: "toolUse" },
+		),
 		fauxAssistantMessage([fauxText("Counted.")]),
 	]);
 	assert.equal((await h.ask("Count two laps.", context)).status, "done");
-	assert.match(h.results()[0]!.text, /"count":2/);
-	// The section renders before each request: the next one shows the count.
-	h.respond([fauxAssistantMessage([fauxText("Two.")])]);
-	await h.ask("How many?", context);
-	assert.equal(h.sections().get("tallies"), `<tallies>\nLaps: 2\n</tallies>`);
+	const made = JSON.parse(h.results()[0]!.text.slice(h.results()[0]!.text.indexOf("{")));
+	assert.deepEqual([made.count, made.goal], [2, 0]);
+	// The agents only Viewers of it now: a count is refused with what they may do and the fix. As the machine's owner
+	// (Admin of Pi: Share everywhere): the agents' maker row on it taken, their session's Viewers.
+	const principal = await owner(t, context);
+	const party = { kind: "agent", session: sessionOf(h.workspace) } as const;
+	await t.host.root(
+		async (ctx) => {
+			const here = await ctx.get(Workspace, { workspace: h.workspace });
+			await here.unsetRole!({ party, thing: made.tally }, ctx);
+			await here.setRole!({ party, role: "viewer" }, ctx);
+		},
+		context,
+		{ principal },
+	);
+	h.respond([
+		fauxAssistantMessage(
+			[
+				fauxToolCall("codemode", {
+					code: `return await tools.acme__tally__tally__add({ tally: "${made.tally}", by: 1 });`,
+				}),
+			],
+			{ stopReason: "toolUse" },
+		),
+		fauxAssistantMessage([fauxText("No.")]),
+	]);
+	await h.ask("One more.", context);
+	assert.match(h.results().at(-1)!.text, new RegExp(`you may read ${made.tally} but not write it`));
 });

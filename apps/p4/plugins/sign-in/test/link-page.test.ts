@@ -1,13 +1,19 @@
 // The sign-in links' page (`link-page.ts`) in a browser, on a phone and a desktop: an invite link opened by a browser
 // signed in as no one asks "Your name", offering the inviter's note, in the brand's look (its stylesheets load, the
 // field and the button at least 48 px high); the name typed joins as a new person of that name, signed in, at the
-// workspace; the link used up, the page says so; each refusal worded by its reason (Guests taken out, no such link).
+// workspace; the link used up, the page says so; each refusal worded by its reason (no such link, a place gone).
+// A refused link (an owner link or an invite) in a browser still signed in says so too, naming the person (as text)
+// and Pi's own address for next time, with a Continue to Pi link (a phone's touch target) that opens Pi on that
+// sign-in; a browser signed in as no one, or whose sign-in ended, sees only the refusal.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE, type WorkspaceId } from "@earendil-works/p4/v1";
+import { ServerCommands } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, Browser, DESKTOP, ids, PHONE, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { INVITE_PATH, ThingsStore } from "../../things/contract.server.ts";
+import { SignIns } from "../contract.server.ts";
+import { signInOf } from "../contract.ts";
 
 let server: TestServer;
 let browser: Browser;
@@ -33,10 +39,10 @@ async function invited(): Promise<{ readonly pi: WorkspaceId; readonly family: W
 		const owner = (await store.machineOwner({}, ctx)).person;
 		const by = { kind: "person", person: owner } as const;
 		const family = await store.makeWorkspace(
-			{ kind: ids.kind("p4.things.plain"), workspace: pi, name: "Family", input: {}, by },
+			{ kind: ids.kind("pi.things.plain"), workspace: pi, name: "Family", input: {}, by },
 			ctx,
 		);
-		const link = await store.createInvite({ workspace: family, note: "for Leo", role: "member", by }, ctx);
+		const { link } = await store.createInvite({ workspace: family, note: "for Leo", role: "editor", by }, ctx);
 		return { pi, family, link };
 	}, context);
 }
@@ -45,6 +51,109 @@ async function invited(): Promise<{ readonly pi: WorkspaceId; readonly family: W
 const drawn = (selector: string) =>
 	`document.querySelector(${JSON.stringify(selector)})` +
 	"?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) === true";
+
+/** A fresh owner link, as `p4 owner-link` makes it. */
+const ownerLink = async () =>
+	(await (await server.host.registry(ServerCommands, context)).value.get("owner-link")!.run(context)) as string;
+
+/** The sign-in token the browser keeps, or `null`. */
+const kept = () => browser.evaluate<string | null>(`localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)})`);
+
+/** Opens owner link `link` and waits until it signed in: the sign-in the browser keeps then. */
+async function signInWith(link: string): Promise<string> {
+	await browser.open(link);
+	await browser.wait(`location.pathname === "/" && localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)}) !== null`);
+	return (await kept())!;
+}
+
+/** Opens `link` again in a new document (the same path and fragment would not load the page again). */
+async function reopen(link: string): Promise<void> {
+	await browser.open(`http://127.0.0.1:${server.port}/_p4/signed-in`);
+	await browser.open(link);
+}
+
+/** Whether the page shows `refusal`, then that the browser is signed in as `name`, Pi's address, and Continue to Pi. */
+const stillSignedIn = (refusal: string, name: string) =>
+	`document.getElementById("status")?.textContent === ${JSON.stringify(refusal)} && ${drawn("#still")} && ` +
+	`document.getElementById("still").textContent.includes(${JSON.stringify(`You're already signed in as ${name}.`)}) && ` +
+	`document.getElementById("still").textContent.includes(${JSON.stringify(`Next time, open Pi at 127.0.0.1:${server.port}: this browser stays signed in.`)}) && ` +
+	`document.getElementById("address").getAttribute("href") === "/" && ` +
+	`document.getElementById("who").textContent === ${JSON.stringify(name)} && ${drawn("#open")}`;
+
+const USED_UP = "This link is used up or expired.";
+const INVALID = "This link is used up or isn't a valid invite link.";
+
+/** Whether the page shows `refusal` and nothing of a sign-in. */
+const refusedOnly = (refusal: string) =>
+	`document.getElementById("status")?.textContent === ${JSON.stringify(refusal)} && ` +
+	`document.getElementById("still").hidden`;
+
+describe("a refused owner link's page", { skip: BROWSER_SKIP }, () => {
+	for (const [form, viewport] of [
+		["phone", PHONE],
+		["desktop", DESKTOP],
+	] as const) {
+		it(`says the browser is signed in and where Pi is, and Continue to Pi opens Pi on that sign-in (${form})`, async () => {
+			await browser.size(viewport);
+			const link = await ownerLink();
+			const signedIn = await signInWith(link);
+			const name = await server.host.root(
+				async (ctx) => (await (await ctx.get(ThingsStore, {})).machineOwner({}, ctx)).name,
+				context,
+			);
+			await reopen(link);
+			await browser.wait(stillSignedIn(USED_UP, name));
+			const height = await browser.evaluate<number>(
+				`document.getElementById("open").getBoundingClientRect().height`,
+			);
+			assert.ok(height >= 48, `Continue to Pi: ${height}`);
+			await browser.click("#open");
+			await browser.wait(`location.pathname === "/" && document.getElementById("still") === null`);
+			assert.equal(await kept(), signedIn, "the same sign-in, kept");
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(server.errors, []);
+		});
+
+		it(`shows the name as text, never as markup (${form})`, async () => {
+			await browser.size(viewport);
+			await signInWith(await ownerLink());
+			const markup = "<img src=x onerror=alert(1)>";
+			await server.host.root(async (ctx) => {
+				const store = await ctx.get(ThingsStore, {});
+				await store.renamePerson({ person: (await store.machineOwner({}, ctx)).person, name: markup }, ctx);
+			}, context);
+			await reopen(`http://127.0.0.1:${server.port}/_p4/sign-in/owner/#wrong`);
+			await browser.wait(stillSignedIn(USED_UP, markup));
+			assert.equal(
+				await browser.evaluate(`document.querySelector("#who img") === null`),
+				true,
+				"the name is text, not markup",
+			);
+			assert.deepEqual(browser.errors, []);
+		});
+
+		it(`shows only the refusal once the sign-in kept ended, or with none kept (${form})`, async () => {
+			await browser.size(viewport);
+			const link = await ownerLink();
+			const signedIn = await signInWith(link);
+			await server.host.root(async (ctx) => {
+				const owner = (await (await ctx.get(ThingsStore, {})).machineOwner({}, ctx)).person;
+				await (await ctx.get(SignIns, {})).revoke({ person: owner, signIn: signInOf(signedIn)! }, ctx);
+			}, context);
+			// Kept again: the page at `/` forgets a sign-in the server refuses.
+			await browser.open(`http://127.0.0.1:${server.port}/_p4/signed-in`);
+			await browser.evaluate(
+				`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(signedIn)})`,
+			);
+			await browser.open(link);
+			await browser.wait(refusedOnly(USED_UP));
+			await browser.evaluate("localStorage.clear()");
+			await reopen(link);
+			await browser.wait(refusedOnly(USED_UP));
+			assert.deepEqual(browser.errors, []);
+		});
+	}
+});
 
 describe("an invite link's page", { skip: BROWSER_SKIP }, () => {
 	for (const [form, viewport] of [
@@ -89,44 +198,23 @@ describe("an invite link's page", { skip: BROWSER_SKIP }, () => {
 				people.items.some((row) => row.name === "Leonardo"),
 				"named as they typed",
 			);
-			// The link was for one use: opened again, the page says it is used up.
+			// The link was for one use: opened again, the page says it is used up, and that Leonardo is still signed in.
 			await browser.open(url);
-			await browser.wait(
-				`document.getElementById("status")?.textContent === "This link is used up or isn't a valid invite link."`,
-			);
+			await browser.wait(stillSignedIn(INVALID, "Leonardo"));
 			assert.equal(await browser.evaluate(`document.getElementById("join").hidden`), true);
+			await browser.click("#open");
+			await browser.wait(`location.pathname === "/" && document.getElementById("still") === null`);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(server.errors, []);
 		});
 
-		it(`words a refusal by its reason: Guests taken out, a link that isn't one, a place gone (${form})`, async () => {
-			const { family } = await invited();
-			// A first guest makes the Guests group; a second link made before it is taken out.
-			const second = await server.host.root(async (ctx) => {
-				const store = await ctx.get(ThingsStore, {});
-				const by = { kind: "person", person: (await store.machineOwner({}, ctx)).person } as const;
-				const links = [
-					await store.createInvite({ workspace: family, role: "guest", by }, ctx),
-					await store.createInvite({ workspace: family, role: "guest", by }, ctx),
-				];
-				await store.redeemInvite({ link: links[0]!, name: "Kim" }, ctx);
-				const guests = (await store.groups.all.page({}, 100, ctx)).items.find((group) => group.outside)!;
-				await store.removeParty({ workspace: family, party: { kind: "group", group: guests.group } }, ctx);
-				return links[1]!;
-			}, context);
+		it(`words a refusal by its reason: a link that isn't one, a place gone (${form})`, async () => {
+			await invited();
 			await browser.size(viewport);
-			await browser.open(`http://127.0.0.1:${server.port}${INVITE_PATH}#${second}`);
-			await browser.wait(
-				`document.getElementById("status")?.textContent.startsWith("Guests have been taken out of this place")`,
-			);
+			await browser.open(`http://127.0.0.1:${server.port}${INVITE_PATH}#nope.nope`);
+			await browser.wait(refusedOnly(INVALID));
 			assert.equal(await browser.evaluate(drawn("#status")), true, "the refusal is shown");
 			assert.equal(await browser.evaluate(`document.getElementById("join").hidden`), true);
-			// Another document first: the same path with a new fragment would not load the page again.
-			await browser.open(`http://127.0.0.1:${server.port}/_p4/signed-in`);
-			await browser.open(`http://127.0.0.1:${server.port}${INVITE_PATH}#nope.nope`);
-			await browser.wait(
-				`document.getElementById("status")?.textContent === "This link is used up or isn't a valid invite link."`,
-			);
 			// A link into a workspace out of the tree (archived).
 			const gone = await server.host.root(async (ctx) => {
 				const store = await ctx.get(ThingsStore, {});
@@ -134,10 +222,10 @@ describe("an invite link's page", { skip: BROWSER_SKIP }, () => {
 				const pi = (await store.workspaces.children.page({ parent: ids.workspace("") }, 1, ctx)).items[0]!
 					.workspace;
 				const club = await store.makeWorkspace(
-					{ kind: ids.kind("p4.things.plain"), workspace: pi, name: "Club", input: {}, by },
+					{ kind: ids.kind("pi.things.plain"), workspace: pi, name: "Club", input: {}, by },
 					ctx,
 				);
-				const link = await store.createInvite({ workspace: club, role: "member", by }, ctx);
+				const { link } = await store.createInvite({ workspace: club, role: "editor", by }, ctx);
 				await store.setArchived({ parent: pi, workspace: club, archived: true }, ctx);
 				return link;
 			}, context);

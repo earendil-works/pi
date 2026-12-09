@@ -13,7 +13,7 @@ import { paneOf, type TabKey } from "../admin-route.ts";
 describe("withFocused", () => {
 	const recipes: TabKey = { kind: "thing", workspace: ids.workspace("pi"), thing: ids.thing("r") };
 	const pane = paneOf(recipes);
-	const notes = ids.view("p4.notes.notes");
+	const notes = ids.view("pi.notes.notes");
 
 	it("adds the focused tab active with the address's face and piece, and is the same grid when nothing changes", () => {
 		const grid = withFocused(EMPTY, {
@@ -23,7 +23,7 @@ describe("withFocused", () => {
 			piece: ["x"],
 		});
 		assert.deepEqual(grid.tabs, {
-			"t.pi.r": { settings: false, view: "p4.notes.notes", piece: ["x"] },
+			"t.pi.r": { settings: false, view: "pi.notes.notes", piece: ["x"] },
 		});
 		assert.equal(grid.tree.kind === "group" ? grid.tree.active : undefined, "t.pi.r");
 		const same = withFocused(grid, {
@@ -43,7 +43,7 @@ describe("withFocused", () => {
 			piece: ["x"],
 		});
 		const settings = withFocused(grid, { pane, tab: recipes, face: { kind: "settings" }, piece: [] });
-		assert.deepEqual(settings.tabs[pane], { settings: true, view: "p4.notes.notes", piece: ["x"] });
+		assert.deepEqual(settings.tabs[pane], { settings: true, view: "pi.notes.notes", piece: ["x"] });
 		assert.equal(withFocused(grid, { pane, tab: recipes, face: undefined, piece: [] }), grid);
 	});
 });
@@ -55,7 +55,7 @@ describe("parseGrid", () => {
 			tree,
 			tabs: {
 				"w.a": { settings: true, view: undefined, piece: [] },
-				"t.a.b": { settings: false, view: "p4.notes.notes", piece: ["x"] },
+				"t.a.b": { settings: false, view: "pi.notes.notes", piece: ["x"] },
 				"bad key": { settings: false, view: undefined, piece: [] },
 				"w.c": { settings: false, view: undefined, piece: [] },
 			},
@@ -74,16 +74,16 @@ describe("parseGrid", () => {
 
 describe("adminGridKey", () => {
 	// Astra, ERNDL-1539 round 1, should 5 (probe 8): `<admin>.grid.home` was also the dotted plugin
-	// `p4.admin.grid`'s id `home`, so that app's grid replaced Super Admin's.
+	// `pi.admin.grid`'s id `home`, so that app's grid replaced Super Admin's.
 	it("is no other plugin's name, so no other host's grid shares Super Admin's record", () => {
 		const anna = ids.person("anna");
-		const dotted = plugin("p4.admin.grid");
+		const dotted = plugin("pi.admin.grid");
 		assert.notEqual(
 			gridRecord(anna, adminGridKey(undefined)),
 			gridRecord(anna, dotted.id("home")),
 			"no other plugin's name makes Super Admin's grid record",
 		);
-		assert.equal(adminGridKey(undefined), "p4.admin.grid:home");
-		assert.equal(adminGridKey(ids.workspace("w1")), "p4.admin.grid:w1");
+		assert.equal(adminGridKey(undefined), "pi.admin.grid:home");
+		assert.equal(adminGridKey(ids.workspace("w1")), "pi.admin.grid:w1");
 	});
 });

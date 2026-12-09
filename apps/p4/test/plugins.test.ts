@@ -1,5 +1,5 @@
 // The built-in plugins (`plugins/`): one repository (its `package.json` lists every folder), each folder a plugin that
-// Chord names by its folder, and whose maker names it `p4.<folder>` (`names.md`, "Names inside a plugin"), so a plugin
+// Chord names by its folder, and whose maker names it `pi.<folder>` (`names.md`, "Names inside a plugin"), so a plugin
 // is found by its name and the reverse.
 
 import assert from "node:assert/strict";
@@ -26,7 +26,7 @@ describe("the built-in plugins", () => {
 		}
 	});
 
-	it("each name themselves `p4.<folder>` in their plugin.ts", async () => {
+	it("each name themselves `pi.<folder>` in their plugin.ts", async () => {
 		const { plugins } = await discoverPlugins(
 			[{ path: PLUGINS, required: true }],
 			{ kinds: Object.keys(KINDS) },
@@ -34,7 +34,7 @@ describe("the built-in plugins", () => {
 		);
 		for (const { name, dir } of plugins) {
 			const maker = await readFile(join(dir, "plugin.ts"), "utf8");
-			assert.match(maker, new RegExp(`= plugin\\("p4\\.${name}"\\);`), name);
+			assert.match(maker, new RegExp(`= plugin\\("pi\\.${name}"\\);`), name);
 		}
 	});
 });

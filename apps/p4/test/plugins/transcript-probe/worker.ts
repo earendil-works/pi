@@ -215,7 +215,7 @@ export default defineFacet((host, self) => {
 				},
 				queue: async ({ text, from }, ctx) => {
 					const root = await (await open(ctx)).durable.root(ctx);
-					await root.submit({ ...inputDraft(from, text), whenBusy: "followUp" }, ctx);
+					await root.submit({ ...inputDraft(from, text, []), whenBusy: "followUp" }, ctx);
 					return null;
 				},
 				failed: async ({ error }, ctx) => {

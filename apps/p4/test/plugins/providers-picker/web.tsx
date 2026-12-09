@@ -1,11 +1,11 @@
 // The model picker's page for its browser tests (test code): a global app with pickers in each state, on fixed rows:
 // one to choose with, captioned as a form captions it (its choice and how many changes it reported shown beside it),
-// one read-only, one read-only with no choice, one loading, one with no models, one whose value is not offered, one
-// with a value and no models at all, one whose only provider offers no model, one in the ghost look whose lists give
-// the focus back to a text field (`returnFocus`), and a sheet with a make form holding a picker (a submit is an error).
-// It is the only global app the tests load (they leave Super Admin out), so home draws it. With `localStorage`'s
-// `providers-picker.hooks` set (`{ workspace, session }`) it shows instead what the hooks answer: `useNewSessionModels`
-// of the workspace from two components, and `useSessionModels` of the session.
+// one read-only, one read-only with no choice, one loading in each look, one with no models, one whose value is not
+// offered, one with a value and no models at all, one whose only provider offers no model, one in the ghost look whose
+// lists give the focus back to a text field (`returnFocus`), and a sheet with a make form holding a picker (a submit is
+// an error). It is the only global app the tests load (they leave Super Admin out), so home draws it. With
+// `localStorage`'s `providers-picker.hooks` set (`{ workspace, session }`) it shows instead what the hooks answer:
+// `useNewSessionModels` of the workspace from two components, and `useSessionModels` of the session.
 
 import { Button, Fieldset } from "@earendil-works/elanor-react";
 import {
@@ -159,6 +159,9 @@ function Choosing() {
 			</div>
 			<div data-picker="loading">
 				<ModelPicker models={undefined} onChange={setValue} value={null} />
+			</div>
+			<div data-picker="loading-ghost">
+				<ModelPicker models={undefined} onChange={setValue} value={null} variant="ghost" />
 			</div>
 			<div data-picker="none">
 				<ModelPicker models={[]} onChange={setValue} value={null} />

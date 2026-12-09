@@ -123,13 +123,13 @@ describe("a session row's status mark", { skip: BROWSER_SKIP }, () => {
 	it("reads the components' registry once for a list, not once per row (Astra, round 1)", async () => {
 		const w = await pageWorld({ plugins: PLUGINS });
 		try {
-			const first = await w.workspace("First", w.team, ids.kind("p4.sessions.session"));
+			const first = await w.workspace("First", w.team, ids.kind("pi.sessions.session"));
 			await w.probe("selection");
 			await w.shows(`[data-row="${first}"] [data-session-mark]`);
 			const reads = () => w.page.browser.evaluate("Number(document.body.dataset.componentReads)");
 			const before = await reads();
 			for (const name of ["Second", "Third", "Fourth"]) {
-				const id = await w.workspace(name, w.team, ids.kind("p4.sessions.session"));
+				const id = await w.workspace(name, w.team, ids.kind("pi.sessions.session"));
 				await w.shows(`[data-row="${id}"] [data-session-mark]`);
 			}
 			assert.equal(await reads(), before);

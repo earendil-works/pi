@@ -12,7 +12,7 @@ describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 		const w = await codingWorld(PHONE);
 		try {
 			const { browser } = w.page;
-			await w.page.open(w.at([w.pi, w.coding, w.p3]));
+			await w.page.open(w.at([w.pi, w.p3]));
 			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
 			await browser.click("[data-coding-rail-open]");
 			await browser.wait(`document.querySelector("[data-coding-drawer]") !== null`);
@@ -30,7 +30,7 @@ describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 		const w = await codingWorld(PHONE);
 		try {
 			const { browser } = w.page;
-			await w.page.open(w.at([w.pi, w.coding, w.p3]));
+			await w.page.open(w.at([w.pi, w.p3]));
 			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
 			const base = (await browser.history()).index;
 			await browser.click("[data-coding-rail-open]");

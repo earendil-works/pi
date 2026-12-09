@@ -9,7 +9,7 @@
 // others' from the stored grid), `p4-test-app.solo` (never nests), `p4-test-app.sheets` (two nested sheets and a pick
 // that finishes them, `useSheet`), `p4-test-app.whole` (the whole page), `p4-test-app.throws` (it throws while it
 // renders), and `p4-test-app.kids`, offered on `p4-test-app.child` workspaces only (`kinds`). Persons and groups open
-// in the things plugin's own views (`p4.things.person`, `p4.things.group`). The global
+// in the things plugin's own views (`pi.things.person`, `pi.things.group`). The global
 // app and the tabs host put a marker into the top bar's slot (`TopBarSlot`).
 
 import { defineFacet, type PersonId, Translations, type ViewId, type WorkspaceId } from "@earendil-works/p4/v1";

@@ -56,7 +56,7 @@ async function page(
 		},
 		"@earendil-works/p4/v1": { defineFacet: () => ({}) },
 		"@earendil-works/p4/v1/web": { HostProvider: "HostProvider", startPageHistory: () => {} },
-		"@base-ui/react/csp-provider": { CSPProvider: "CSPProvider" },
+		"@earendil-works/elanor-react": { CSPProvider: "CSPProvider" },
 		"./signed-out.tsx": { SignedOut: "SignedOut" },
 		"./too-old.tsx": { TooOld: "TooOld" },
 		"react/jsx-runtime": { jsx: element, jsxs: element },

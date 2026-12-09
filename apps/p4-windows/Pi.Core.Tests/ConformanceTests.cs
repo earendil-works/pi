@@ -1,5 +1,5 @@
 // The bridge's shared conformance cases (`conformance.json`, ERNDL-1474, section 8; the page side's fixture in
-// `apps/p4/plugins/host-bridge/test/fixture/`, which the project copies beside the tests) against the app: the app
+// `apps/p4/plugins/host-bridge/spec/fixture/`, which the project copies beside the tests) against the app: the app
 // reads each of the page's messages as the case expects (taken, ignored quietly, reported, or a `hello` in another
 // version), and the window's model with its state machine and the bridge's numbering and sends (WebViewBridge, its
 // scripts run by the test and read back) follows every trace for any host and for the apps: whether the page is covered

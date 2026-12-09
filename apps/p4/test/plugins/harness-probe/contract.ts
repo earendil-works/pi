@@ -10,18 +10,17 @@ export const messages = harnessProbePlugin.messages({ en: { tickRead: "Read", ti
 
 /** A counter: its value and its last counter, and a method to count up. */
 export const CounterKind = harnessProbePlugin.thing("counter", {
+	make: { atLeast: "editor" },
 	version: 1,
-	makers: "anyone",
 	state: { value: int(), lastBy: union([Caller, nul()]) },
 	methods: {
 		/** Adds `by` to the value; answers the new value. */
 		add: method(obj({ by: int({ min: 1, max: 1_000 }) }), int()),
 	},
 	ticks: {
-		read: { label: messages.message("tickRead"), gives: ["value", "lastBy"] },
-		count: { label: messages.message("tickCount"), gives: ["read", "add"] },
+		read: { label: messages.message("tickRead"), gives: ["value", "lastBy"], atLeast: "viewer" },
+		count: { label: messages.message("tickCount"), gives: ["read", "add"], atLeast: "participant" },
 	},
-	defaultTicks: { everyone: ["count"], agents: ["count"], guests: ["read"] },
 	input: obj({}),
 });
 

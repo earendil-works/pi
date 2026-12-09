@@ -1,8 +1,8 @@
-// The person page (target §10, §21): the things plugin's view of persons, `p4.things.person`, on a
-// person's address (`/w/<path>/p/<person>`) and in a host's tab. Its header is the person's row as Who is here shows it
+// The person page (target §10, §21): the things plugin's view of persons, `pi.things.person`, on a
+// person's address (`/w/<path>/p/<person>`) and in a host's tab. Its header is the person's row as Share shows it
 // from the workspace (`Locate`'s `people` row, the hold the page host reads too): their name, where they come from, the
 // group they are here through (a member of a group present here, for a reader who may see its members), "Owner" for an
-// owner (everyone who sees the row sees it), "Hidden here" for a Manage people holder, "You" on their own page. Then,
+// owner (everyone who sees the row sees it), "You" on their own page. Then,
 // for themself and the owners, `PersonDetails`; on their own page a way to their sign-ins (`/me`). A person `Locate`
 // denies never reaches this view: its host shows "Not available".
 
@@ -10,7 +10,6 @@ import { ButtonLink, Chip, Heading, PageHeader } from "@earendil-works/elanor-re
 import type { GroupId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	FromLabel,
-	followLink,
 	PersonDetails,
 	type PersonViewProps,
 	useLinkHref,
@@ -22,7 +21,7 @@ import { page } from "./page-messages.ts";
 import styles from "./people-pages.module.css";
 
 /** Person `person` as seen from `workspace`. */
-export function PersonView({ workspace, person }: PersonViewProps) {
+export function PersonScreen({ workspace, person }: PersonViewProps) {
 	const { t } = useMessages(page);
 	const located = useLocate({ workspace, person });
 	const me = useMe();
@@ -38,7 +37,6 @@ export function PersonView({ workspace, person }: PersonViewProps) {
 						{row.name}
 						{own ? <Mark marker="you" text={t("you")} /> : null}
 						{row.owner ? <Mark marker="owner" text={t("owner")} /> : null}
-						{row.hidden ? <Mark marker="hidden" text={t("hiddenHere")} /> : null}
 					</span>
 				</Heading>
 				{row.from === null && through === null ? null : (
@@ -53,13 +51,7 @@ export function PersonView({ workspace, person }: PersonViewProps) {
 			<PersonDetails person={person} />
 			{own ? (
 				<div>
-					<ButtonLink
-						data-things-person-account=""
-						hierarchy="secondary"
-						href={href("/me")}
-						// A plain pick through the page's history; Ctrl, Cmd, Shift, Alt or the middle button the browser's.
-						onClick={(event) => followLink(event, "/me")}
-					>
+					<ButtonLink data-things-person-account="" hierarchy="secondary" href={href("/me")}>
 						{t("account")}
 					</ButtonLink>
 				</div>

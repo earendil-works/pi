@@ -33,7 +33,6 @@ import {
 	uncrossed,
 	uncrossedReport,
 } from "./control.ts";
-import { clearStaleLock } from "./lock.ts";
 import { type Exit, WorkerProcess } from "./process.ts";
 import { runsAll, type StartSet, sameStart, startSetOf } from "./runs.ts";
 
@@ -263,8 +262,6 @@ type Child = {
 	ended: Ended | undefined;
 	/** The grace timer of a stop or of a lost link. */
 	grace: ReturnType<typeof setTimeout> | undefined;
-	/** The lock its start message named; cleared after its exit when it was killed holding it. */
-	lock: string | undefined;
 };
 
 /**
@@ -486,7 +483,7 @@ class WorkersComponent implements Workers<HostKind> {
 		if (!this.#closing.signal.aborted) this.#closing.abort(closed());
 		clearInterval(this.#idleTimer);
 		this.#idleTimer = undefined;
-		// Each stop, then what its exit queued (the clear of a killed child's lock file).
+		// Each stop, then what its address queued behind it.
 		const stops = [...this.#addresses.values()].map((routed) =>
 			this.#enqueue(routed, () => this.#stop(routed)).then(() => routed.queue),
 		);
@@ -577,7 +574,7 @@ class WorkersComponent implements Workers<HostKind> {
 		if (this.#closing.signal.aborted) throw closed();
 		if (base.kind === "failed") throw this.#fail(routed, { error: base.error, public: START_FAILED }, undefined);
 		// The start's own work from here, under one signal: the close or the start timer ends whichever wait it is in (the
-		// app's start hook, the set's read, the lock's clear, `started`), and the start fails with the timer's error.
+		// app's start hook, the set's read, `started`), and the start fails with the timer's error.
 		const expired = new AbortController();
 		const timer = setTimeout(
 			() => expired.abort(new Error(`worker ${address.key}: did not start within ${START_TIMEOUT / 1000} s`)),
@@ -616,8 +613,8 @@ class WorkersComponent implements Workers<HostKind> {
 	}
 
 	/**
-	 * The forked `child`'s start: its set (the recovering rollout's, else the newest), the lock's clear, the start
-	 * message, then `started`. Every app hook in here throws privately (`worker_failed`); holders and `state` get the
+	 * The forked `child`'s start: its set (the recovering rollout's, else the newest), the start message, then
+	 * `started`. Every app hook in here throws privately (`worker_failed`); holders and `state` get the
 	 * fixed public message (Astra's recheck R3: `principal` threw through to a guest).
 	 */
 	async #connect(
@@ -634,12 +631,6 @@ class WorkersComponent implements Workers<HostKind> {
 			const scripts = starting.scripts ?? (await this.#options.plugins.scripts(this.#options.kind, context));
 			child.runs = { kind: "starting", start: startSetOf(scripts) };
 			const lock = this.#options.lock(address);
-			// A worker killed without its exit hooks (SIGKILL), maybe by an earlier server, left its socket file, which fails
-			// its successors closed. The component is the one clearer of its addresses' locks, in the address's queue: one
-			// clear at a time (decision "Stale lock files are cleared by the starter"). A live holder (an old worker still
-			// exiting) is kept and waited for.
-			await clearStaleLock(lock, context);
-			child.lock = lock;
 			child.process.send({ kind: "start", address, start: data, scripts, lock });
 			await awaitWithContext(child.started.promise, withAbortSignal(signal, BACKGROUND_CONTEXT));
 			return {
@@ -702,7 +693,6 @@ class WorkersComponent implements Workers<HostKind> {
 			reloaded: undefined,
 			ended: undefined,
 			grace: undefined,
-			lock: undefined,
 		};
 		// Nobody may wait for them.
 		child.started.promise.catch(() => {});
@@ -793,12 +783,6 @@ class WorkersComponent implements Workers<HostKind> {
 		child.started.reject(uncrossed(shown));
 		child.ready.reject(uncrossed(shown));
 		this.#ended(child);
-		const lock = child.lock;
-		// A child a signal ended (SIGKILL) ran no exit hooks: its socket file would stay until the address's next start.
-		// Cleared in the queue, like a start's clear; a failure here is the next start's to report (it clears again).
-		if (lock !== undefined && exit.signal !== null) {
-			void this.#enqueue(routed, () => clearStaleLock(lock, BACKGROUND_CONTEXT)).catch(() => {});
-		}
 		// `settled` never rejects.
 		void (this.#store?.settled() ?? Promise.resolve()).then(() => {
 			this.#left(routed, child, exit, failure);

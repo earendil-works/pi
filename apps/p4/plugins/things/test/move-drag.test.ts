@@ -27,7 +27,7 @@ async function centre(w: PageWorld, selector: string): Promise<{ x: number; y: n
 
 describe("useWorkspaceDrag", { skip: BROWSER_SKIP }, () => {
 	it("drags a row onto another, marking the target, and drops there", async () => {
-		const w = await pageWorld({ role: "owner", plugins: PLUGINS });
+		const w = await pageWorld({ as: "owner", plugins: PLUGINS });
 		try {
 			const a = await w.workspace("A", w.team);
 			const b = await w.workspace("B", w.team);
@@ -52,7 +52,7 @@ describe("useWorkspaceDrag", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("cancels with Escape before the release: nothing moves", async () => {
-		const w = await pageWorld({ role: "owner", plugins: PLUGINS });
+		const w = await pageWorld({ as: "owner", plugins: PLUGINS });
 		try {
 			const a = await w.workspace("A", w.team);
 			await w.workspace("B", w.team);
@@ -70,7 +70,7 @@ describe("useWorkspaceDrag", { skip: BROWSER_SKIP }, () => {
 
 	// Opus, ERNDL-1343 round 1 recheck: the drag shares the dialog's destination rule.
 	it("marks where the workspace is now refused, and a release there moves nothing", async () => {
-		const w = await pageWorld({ role: "owner", plugins: PLUGINS });
+		const w = await pageWorld({ as: "owner", plugins: PLUGINS });
 		try {
 			const a = await w.workspace("A", w.team);
 			await w.workspace("B", w.team);
@@ -95,7 +95,7 @@ describe("useWorkspaceDrag", { skip: BROWSER_SKIP }, () => {
 
 	// Astra, ERNDL-1343 round 1: where the release lands decides, not where the last move was.
 	it("drops where it is released, though the last move was elsewhere", async () => {
-		const w = await pageWorld({ role: "owner", plugins: PLUGINS });
+		const w = await pageWorld({ as: "owner", plugins: PLUGINS });
 		try {
 			const a = await w.workspace("A", w.team);
 			const b = await w.workspace("B", w.team);
@@ -129,7 +129,7 @@ describe("useWorkspaceDrag", { skip: BROWSER_SKIP }, () => {
 
 	// Astra, ERNDL-1343 round 1: one coalesced pointer move, then the release.
 	it("drops where it is released after one large pointer move", async () => {
-		const w = await pageWorld({ role: "owner", plugins: PLUGINS });
+		const w = await pageWorld({ as: "owner", plugins: PLUGINS });
 		try {
 			const a = await w.workspace("A", w.team),
 				b = await w.workspace("B", w.team);

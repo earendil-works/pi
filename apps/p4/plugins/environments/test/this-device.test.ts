@@ -1,0 +1,186 @@
+// This device on the server (`this-device.ts`, `local-mode.ts`, target §7), reached through the keeper as server code
+// reaches it: without `P4_LOCAL_PI_ENV`, Node with `listFiles` through this machine's daemon (`LocalExecutionEnv`);
+// with `P4_LOCAL_PI_ENV=1`, wholly through the daemon (`RemoteExecutionEnv`: its commands run in the daemon); a daemon
+// that exits before its `hello` makes This device `unavailable` for a person holding it, and a working one at the next
+// reach makes it `ready` again; with no daemon (`P4_PI_ENV_DAEMONS` on an empty directory: the only place then), Node
+// without `listFiles`, and under the flag the server doesn't start (the environments plugin's setup throws). The daemon
+// is this checkout's (`npm run build:daemon` in packages/env) or `P4_PI_ENV_DAEMONS`'s.
+
+import assert from "node:assert/strict";
+import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context, type MachineId, MachineV1, ThisDevice, until } from "@earendil-works/p4/v1";
+import {
+	type ExecutionEnv,
+	LocalExecutionEnv,
+	MachineConnections,
+	type MachineHost,
+	NodeExecutionEnv,
+	OneThing,
+	piEnvDaemons,
+	RemoteExecutionEnv,
+	reachMachine,
+	Things,
+} from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
+import { within } from "../../../test/until.ts";
+import { type KindServer, kindServer } from "../../things/test/kind-server.ts";
+import environmentsServer from "../server.ts";
+
+/** The environments plugin's root. */
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+
+/** The variables a case sets, put back after it. */
+const VARIABLES = ["P4_LOCAL_PI_ENV", "P4_PI_ENV_DAEMONS"] as const;
+const before = Object.fromEntries(VARIABLES.map((name) => [name, process.env[name]]));
+
+let n: KindServer<typeof ThisDevice> | undefined;
+let dir: string;
+
+beforeEach(async () => {
+	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-this-device-")));
+});
+
+afterEach(async () => {
+	await n?.close();
+	n = undefined;
+	for (const name of VARIABLES) {
+		if (before[name] === undefined) delete process.env[name];
+		else process.env[name] = before[name];
+	}
+	await rm(dir, { recursive: true, force: true });
+});
+
+/** This machine's daemon, as the base finds it: the test needs one. */
+function daemon(): string {
+	const found = piEnvDaemons().local;
+	assert.ok(
+		found !== undefined,
+		"no pi-env daemon: set P4_PI_ENV_DAEMONS, or run `npm run build:daemon` in packages/env",
+	);
+	return found;
+}
+
+/** The environments plugin's server beside the things plugin's, started with the variables as they are now. */
+async function start(): Promise<KindServer<typeof ThisDevice>> {
+	n = await kindServer({ name: "pi.environments", root: ROOT, server: environmentsServer }, ThisDevice, context);
+	return n;
+}
+
+/** This device's thing on `n`. */
+async function thisDevice(server: KindServer<typeof ThisDevice>): Promise<MachineId> {
+	const one = await server.host.get(OneThing, { kind: ThisDevice.name }, context);
+	const found = await until(one.thing, (thing) => thing !== "", within("This device", context));
+	one.release();
+	return ids.thing(found, MachineV1);
+}
+
+/** This device's host, reached through the keeper as server code reaches it in Pi. */
+async function reach(server: KindServer<typeof ThisDevice>): Promise<MachineHost> {
+	const things = await server.host.get(Things, {}, context);
+	const keep = (await server.host.registry(MachineConnections, context)).value;
+	const host = await reachMachine(things, keep, server.pi, await thisDevice(server), context);
+	assert.ok(host !== undefined, "This device reached");
+	return host;
+}
+
+/** A few files under `dir` to list. */
+async function tree(): Promise<string> {
+	const root = join(dir, "tree");
+	await mkdir(join(root, "src"), { recursive: true });
+	await writeFile(join(root, "src", "a.ts"), "a");
+	await writeFile(join(root, "README.md"), "r");
+	return root;
+}
+
+/** The parent process of a shell `env` runs a command in: the server itself, or the daemon. */
+async function parentOf(env: ExecutionEnv): Promise<number> {
+	const output: string[] = [];
+	const ran = await env.exec("echo $PPID", { onOutput: (text) => output.push(text) }, context);
+	assert.ok(ran.ok && ran.value.exitCode === 0);
+	return Number(output.join("").trim());
+}
+
+describe("This device's host", () => {
+	it("is Node without a daemon (P4_PI_ENV_DAEMONS on a directory without one): no listFiles", async () => {
+		process.env.P4_PI_ENV_DAEMONS = dir;
+		delete process.env.P4_LOCAL_PI_ENV;
+		const { env } = await reach(await start());
+		assert.equal(env.listFiles, undefined, "no listFiles without a daemon");
+		assert.ok(env instanceof NodeExecutionEnv && !(env instanceof LocalExecutionEnv), "Node, no daemon");
+		assert.equal(await parentOf(env), process.pid);
+	});
+
+	it("is Node with the daemon's listFiles without the flag: commands run in the server's own process tree", async () => {
+		daemon();
+		delete process.env.P4_LOCAL_PI_ENV;
+		const { env } = await reach(await start());
+		assert.ok(env instanceof LocalExecutionEnv, "Node with the daemon's listing on the server");
+		assert.equal(await parentOf(env), process.pid, "a command runs under the server");
+		const listed = await env.listFiles!(await tree(), {}, context);
+		assert.ok(listed.ok);
+		assert.deepEqual(
+			listed.value.entries.map(({ path }) => path),
+			["README.md", "src", "src/a.ts"],
+		);
+	});
+
+	it("is wholly the daemon under P4_LOCAL_PI_ENV=1: files and commands go through it", async () => {
+		daemon();
+		process.env.P4_LOCAL_PI_ENV = "1";
+		const { env } = await reach(await start());
+		assert.ok(env instanceof RemoteExecutionEnv, "the remote path");
+		assert.notEqual(await parentOf(env), process.pid, "a command runs under the daemon");
+		const root = await tree();
+		const read = await env.readTextFile(join(root, "src", "a.ts"), context);
+		assert.ok(read.ok && read.value === "a");
+		assert.ok((await env.listFiles!(root, {}, context)).ok);
+	});
+});
+
+describe("This device's status", () => {
+	it("is unavailable after its daemon failed to start, and ready once it started at the next reach", async () => {
+		const real = daemon();
+		const { platform, arch } = process;
+		const named = join(dir, "daemons");
+		const script = join(named, `pi-env-${platform === "win32" ? "windows" : platform}-${arch}`, "pi-env");
+		await mkdir(join(script, ".."), { recursive: true });
+		await writeFile(script, "#!/bin/sh\nexit 3\n");
+		await chmod(script, 0o755);
+		process.env.P4_PI_ENV_DAEMONS = named;
+		process.env.P4_LOCAL_PI_ENV = "1";
+		const server = await start();
+		const leo = await server.person("Leo");
+		const device = await thisDevice(server);
+		await server.holding(leo, server.pi, device, async (held, ctx) => {
+			assert.equal(held.status.value, "ready", "before any connect");
+			await assert.rejects(reach(server), /exited with code 3 before it was ready/);
+			await until(held.status, (status) => status === "unavailable", within("unavailable", ctx));
+			await writeFile(script, `#!/bin/sh\nexec '${real}' "$@"\n`);
+			await reach(server);
+			await until(held.status, (status) => status === "ready", within("ready again", ctx));
+		});
+	});
+});
+
+describe("the flag without a daemon", () => {
+	it("refuses the server's start: P4_PI_ENV_DAEMONS on a directory without one, P4_LOCAL_PI_ENV=1", async () => {
+		process.env.P4_PI_ENV_DAEMONS = dir;
+		process.env.P4_LOCAL_PI_ENV = "1";
+		const refused = await start().then(
+			() => undefined,
+			(error: unknown) => error,
+		);
+		assert.match(messagesOf(refused), /P4_LOCAL_PI_ENV=1 needs a pi-env daemon/, "the server doesn't start");
+	});
+});
+
+/** The messages of `error` and its causes, one per line: a load's failure wraps the setup's. */
+function messagesOf(error: unknown): string {
+	const lines: string[] = [];
+	for (let at = error; at instanceof Error; at = at.cause) lines.push(at.message);
+	return lines.join("\n");
+}

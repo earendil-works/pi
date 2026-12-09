@@ -85,7 +85,7 @@ async function shows(page: OpenedPage, done: string): Promise<void> {
 }
 
 /** A notes row of the things lists, as a reader let in on it sees it, from a workspace at `level` (Pi 0). */
-const noteRow = (thing: string, name: string, level: number, from: string | null = null) => ({
+const noteRow = (thing: string, name: string, level: number, from: string | null = null, shares = false) => ({
 	thing,
 	kind: NotesKind.name,
 	implements: "",
@@ -97,6 +97,7 @@ const noteRow = (thing: string, name: string, level: number, from: string | null
 	available: true,
 	letIn: true,
 	fixed: false,
+	shares,
 });
 
 /** A party's row in the people list and the picker. */
@@ -112,7 +113,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			await w.thing("Here", { workspace: ids.workspace(other) });
 			await w.probe("things", { w: other, of: "notes", from: "above" });
 			await shows(w.page, `a.kind === "denied"`);
-			await w.putIn(w.party, ids.workspace(other));
+			await w.role(w.party, "editor", { workspace: ids.workspace(other) });
 			// Whole: every row, no window.
 			await shows(w.page, `a.kind === "ready" && a.rows.length === 60 && a.moreAfter === undefined`);
 			const names = (await answer(w.page)).rows!.map(({ name }) => name).sort();
@@ -122,7 +123,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			);
 			await w.thing("Apple", { workspace: w.pi });
 			await shows(w.page, `a.kind === "ready" && a.rows.some((row) => row.name === "Apple")`);
-			await w.takeOut(w.party, ids.workspace(other));
+			await w.role(w.party, undefined, { workspace: ids.workspace(other) });
 			await shows(w.page, `a.kind === "denied"`);
 		});
 	});
@@ -131,18 +132,16 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 		await probing(async (w) => {
 			await w.thing("A note");
 			const made = async () =>
-				(await sentHolds(w.page)).filter(({ contract }) => contract === "p4.things.things-list").length;
+				(await sentHolds(w.page)).filter(({ contract }) => contract === "pi.things.things-list").length;
 			await recordFrames(w.page);
 			await w.probe("things");
-			// The note, and This device and Pi's session defaults coming down from Pi (the environments' and the sessions
-			// plugins' one things).
-			await shows(w.page, `a.kind === "ready" && a.rows.length === 3`);
+			await shows(w.page, `a.kind === "ready" && a.rows.some((row) => row.name === "A note")`);
 			assert.equal(await made(), 1);
 			// A new entry (another screen) asking the same list: the page's one reference, no screen id in its params.
 			await w.page.browser.click("[data-navigate]");
 			await w.page.browser.wait(`document.querySelector("[data-answer]") === null`);
 			await w.page.browser.back();
-			await shows(w.page, `a.kind === "ready" && a.rows.length === 3`);
+			await shows(w.page, `a.kind === "ready" && a.rows.some((row) => row.name === "A note")`);
 			assert.equal(await made(), 1);
 		});
 	});
@@ -150,16 +149,15 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 	it("each list's hold names its list: the rows come with its first answer, no follow of its own", async () => {
 		await probing(async (w) => {
 			await w.thing("A note");
-			// The picker's people answer a Manage people holder.
-			await w.tick(w.team, "managePeople");
+			// The picker's people answer a Share holder (Admin).
+			await w.role(w.party, "admin", { workspace: w.team });
 			await recordFrames(w.page);
 			const cases = [
-				["things", "p4.things.things-list"],
-				["managed", "p4.things.managed-things-list"],
-				["linkable", "p4.things.linkable-list"],
-				["people", "p4.things.people-list"],
-				["picker", "p4.things.picker-list"],
-				["archived", "p4.things.archived-list"],
+				["things", "pi.things.things-list"],
+				["managed", "pi.things.managed-things-list"],
+				["people", "pi.things.share-list"],
+				["picker", "pi.things.picker-list"],
+				["archived", "pi.things.archived-list"],
 			] as const;
 			for (const [probe, contract] of cases) {
 				await w.probe("other", { next: probe, purpose: "people" });
@@ -186,19 +184,13 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 		await probing(async (w) => {
 			const { team } = w;
 			const sub = await w.workspace("Sub", team);
-			await w.tick(team, "link");
-			await w.tick(ids.thing(sub), "link", { workspace: ids.workspace(sub) });
-			await w.tick(team, "managePeople");
+			await w.role(w.party, "admin", { workspace: team });
 			const m = await w.thing("M");
-			// Linkable into Sub from Team: the wish list (whole: the page filters it).
-			const wish = await w.thing("Wish list");
 			const leo = await w.person("Leo");
-			const lemurs = await w.store((s, ctx) =>
-				s.makeWorkspaceGroup({ workspace: team, name: "Lemurs", source: BY }, ctx),
-			);
+			const lemurs = await w.store((s, ctx) => s.makeWorkspaceGroup({ workspace: team, name: "Lemurs" }, ctx));
 			const archived = await w.store(async (s, ctx) => {
 				const gone = await s.makeWorkspace(
-					{ kind: ids.kind("p4.things.plain"), workspace: team, name: "C", input: {}, by: BY },
+					{ kind: ids.kind("pi.things.plain"), workspace: team, name: "C", input: {}, by: BY },
 					ctx,
 				);
 				await s.setArchived({ parent: team, workspace: gone, archived: true }, ctx);
@@ -212,19 +204,36 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				alone: boolean;
 				row: Shown & Readonly<Record<string, unknown>>;
 			}[] = [
-				{ probe: "managed", params: {}, alone: false, row: { ...noteRow(m, "M", 1), onlyHere: true } },
-				{ probe: "linkable", params: { w: sub }, alone: false, row: noteRow(wish, "Wish list", 1, team) },
+				// Admin in Team: M is hers to share there, with her ticks on it (ERNDL-1547's row ticks).
+				{
+					probe: "managed",
+					params: {},
+					alone: false,
+					row: { ...noteRow(m, "M", 1, null, true), ticks: ["read", "write"] },
+				},
 				{
 					probe: "archived",
 					params: {},
 					alone: true,
-					row: { workspace: archived, kind: ids.kind("p4.things.plain"), name: "C", sort: "c" },
+					row: { workspace: archived, kind: ids.kind("pi.things.plain"), name: "C", sort: "c" },
 				},
 				{
 					probe: "people",
 					params: {},
 					alone: false,
-					row: { ...partyRow(leoParty, "Leo"), from: null, hidden: false, owner: false, guests: false },
+					row: {
+						...partyRow(leoParty, "Leo"),
+						role: "editor",
+						extras: [],
+						from: null,
+						by: { kind: "plugin", plugin: "test.maker" },
+						set: "editor",
+						rowHere: true,
+						inherited: null,
+						whenPrivate: "editor",
+						opens: true,
+						owner: false,
+					},
 				},
 				{
 					probe: "picker",
@@ -262,7 +271,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 	it("useAgentsPicker: a page read now, the newest first, the next at `more`, by name from the query", async () => {
 		await probing(async (w) => {
 			const { team } = w;
-			await w.tick(team, "managePeople");
+			await w.role(w.party, "admin", { workspace: team });
 			for (let i = 0; i < 60; i += 1) {
 				const name = `S${String(i).padStart(2, "0")}`;
 				const session = await w.store((s, ctx) =>
@@ -290,10 +299,12 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 
 	it("useLocate: denied while the thing is none of the reader's, then its place, live", async () => {
 		await probing(async (w) => {
-			const ledger = await w.thing("Ledger", { without: { everyone: "all" } });
+			// Living in a sibling of Team: nowhere on Anna's path.
+			const other = ids.workspace(await w.workspace("Other", w.pi));
+			const ledger = await w.thing("Ledger", { workspace: other });
 			await w.probe("locate", { t: ledger });
 			await shows(w.page, `a.kind === "denied"`);
-			await w.tick(ids.thing(ledger), "write");
+			await w.store((s, ctx) => s.move({ workspace: w.team, from: other, thing: ledger }, ctx));
 			await shows(w.page, `a.kind === "ready" && a.placement === "here"`);
 			const located = await answer(w.page);
 			assert.deepEqual(
@@ -312,7 +323,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				// The first 30 touched two hours ago, the last 30 within the hour.
 				const at = i < 30 ? now - 2 * 60 * 60 * 1000 : now - 60 * 1000;
 				await w.store((s, ctx) =>
-					s.setFacts({ row: ids.thing(id), kind: ids.kind("p4.things.plain"), touchedAt: ids.epochMs(at) }, ctx),
+					s.setFacts({ row: ids.thing(id), kind: ids.kind("pi.things.plain"), touchedAt: ids.epochMs(at) }, ctx),
 				);
 			}
 			// Within the last hour: the 30 touched since, in the first answer.
@@ -324,7 +335,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				Array.from({ length: 30 }, (_, i) => `W${String(30 + i).padStart(2, "0")}`),
 			);
 			const frames = await sentFrames(w.page);
-			const hold = frames.find((frame) => frame.kind === "hold" && frame.contract === "p4.things.selection-list");
+			const hold = frames.find((frame) => frame.kind === "hold" && frame.contract === "pi.things.selection-list");
 			assert.ok(hold?.kind === "hold");
 			const params = JSON.parse(hold.params);
 			assert.deepEqual(Object.keys(params).sort(), ["screen", "selection", "workspace"]);
@@ -386,9 +397,9 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			// The archived fold's list objects the page held (a hold frame each).
 			const made = async () =>
-				(await sentHolds(w.page)).filter(({ contract }) => contract === "p4.things.archived-list").length;
+				(await sentHolds(w.page)).filter(({ contract }) => contract === "pi.things.archived-list").length;
 			await recordFrames(w.page);
-			await w.probe("archived", { screen: "p4.page" });
+			await w.probe("archived", { screen: "pi.page" });
 			await shows(w.page, `a.kind === "ready"`);
 			assert.equal(await made(), 1);
 			await browser.click("[data-navigate]");
@@ -444,7 +455,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 
 	it("an agents' query the host refuses (past the wire bound) is reported once; the page goes on", async () => {
 		await probing(async (w) => {
-			await w.tick(w.team, "managePeople");
+			await w.role(w.party, "admin", { workspace: w.team });
 			await w.probe("agents", { query: "x".repeat(QUERY_MAX + 1) });
 			const reported = await eventually(
 				() => w.page.browser.errors.slice(),
@@ -502,7 +513,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				);
 				// A list object each: one hold of the things list from each page, with params (screens) apart.
 				const lists = async (paged: { readonly browser: Browser }) =>
-					(await sentHolds(paged)).filter(({ contract }) => contract === "p4.things.archived-list");
+					(await sentHolds(paged)).filter(({ contract }) => contract === "pi.things.archived-list");
 				const mine = await lists(page);
 				const theirs = await lists({ browser: other });
 				assert.deepEqual([mine.length, theirs.length], [1, 1], "a list each");

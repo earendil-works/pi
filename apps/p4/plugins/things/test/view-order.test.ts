@@ -11,7 +11,14 @@ import type { KindName } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import "@earendil-works/p4/v1";
 import type { HostedThingProps } from "../thing-page.ts";
-import { orderParty, orderThing, orderWorkspace, type WorkspaceFacts, workspaceChoices } from "../view-order.ts";
+import {
+	openedView,
+	orderParty,
+	orderThing,
+	orderWorkspace,
+	type WorkspaceFacts,
+	workspaceChoices,
+} from "../view-order.ts";
 import {
 	type HostedEntry,
 	type PersonEntry,
@@ -85,6 +92,18 @@ describe("the order of a workspace at the page level", () => {
 	});
 });
 
+describe("a workspace opening with an app", () => {
+	it("chooses no view of its own: the order falls back as with none chosen", () => {
+		const app = openedView({ kind: "app", app: ids.view("test.app") });
+		assert.equal(app, null);
+		assert.equal(openedView({ kind: "view", view: ids.view("test.solo") }), "test.solo");
+		assert.deepEqual(
+			picked(orderWorkspace(facts({ opensWith: app }), "page")),
+			picked(orderWorkspace(facts(), "page")),
+		);
+	});
+});
+
 describe("the order inside a host", () => {
 	it("skips a view that never nests at every step", () => {
 		const admin = facts({ asked: "test.solo", opensWith: "test.solo", own: [ADMIN, OWN] });
@@ -108,7 +127,7 @@ describe("the View menu's list", () => {
 });
 
 describe("the order of a thing", () => {
-	const own = entry<HostedThingProps>("p4.notes.notes");
+	const own = entry<HostedThingProps>("pi.notes.notes");
 	const other = entry<HostedThingProps>("notes.full");
 	const shared = entry<HostedThingProps>("machines.status");
 
@@ -116,7 +135,7 @@ describe("the order of a thing", () => {
 		const thing = { asked: "machines.status", opensWith: "notes.full", own: [own, other], shared: [shared] };
 		assert.equal(picked(orderThing(thing)), "machines.status");
 		assert.equal(picked(orderThing({ ...thing, asked: undefined })), "notes.full");
-		assert.equal(picked(orderThing({ ...thing, asked: undefined, opensWith: null })), "p4.notes.notes");
+		assert.equal(picked(orderThing({ ...thing, asked: undefined, opensWith: null })), "pi.notes.notes");
 		assert.equal(
 			picked(orderThing({ asked: undefined, opensWith: null, own: [], shared: [shared] })),
 			"machines.status",

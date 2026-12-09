@@ -3,8 +3,17 @@
 // user row; Ramiz's p3 c6fedb0e8, max-roam's `quote-text.ts`, without its selection's Markdown). p4 (Astra): a fence
 // right after a quote opens the message's own code, and a code span keeps its words verbatim.
 
-/** A message's text in its parts, in order: its own words, and what it quotes (Markdown, without `>`). */
-export type MessagePart = { readonly kind: "text" | "quote"; readonly text: string };
+/**
+ * A message's text in its parts, in order: its own words (with where they start in the text: they are a run of it),
+ * and what it quotes (Markdown, without `>`), with its lines as runs of the text (each without its `>`, and where it
+ * starts): a mention placed in a quote is found there.
+ */
+export type MessagePart =
+	| { readonly kind: "text"; readonly text: string; readonly at: number }
+	| { readonly kind: "quote"; readonly text: string; readonly lines: readonly QuotedLine[] };
+
+/** A quoted line's words (without its `>`) and where they start in the message's text. */
+export type QuotedLine = { readonly text: string; readonly at: number };
 
 /** A code fence's line: up to three spaces, then a run of three or more backticks or tildes. */
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
@@ -17,14 +26,22 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})/;
  */
 export function messageParts(text: string): MessagePart[] {
 	const parts: MessagePart[] = [];
-	let lines: string[] = [];
+	let lines: QuotedLine[] = [];
+	/** Where the lines gathered start in `text`, and where the next line starts. */
+	let start = 0;
+	let next = 0;
 	let quoting: boolean | undefined;
 	/** The open fence of the message's own code (its marker run), if any. */
 	let fence: string | undefined;
 	const close = () => {
-		const joined = lines.join("\n").trim();
-		if (quoting !== undefined && joined) parts.push({ kind: quoting ? "quote" : "text", text: joined });
+		const whole = lines.map((line) => line.text).join("\n");
+		const joined = whole.trim();
+		if (quoting === true && joined) parts.push({ kind: "quote", text: joined, lines });
+		// The message's own lines are kept as written: the trimmed run starts after its leading whitespace.
+		else if (quoting === false && joined)
+			parts.push({ kind: "text", text: joined, at: start + whole.length - whole.trimStart().length });
 		lines = [];
+		start = next;
 	};
 	for (const line of text.split("\n")) {
 		const marker = FENCE.exec(line)?.[1];
@@ -36,7 +53,9 @@ export function messageParts(text: string): MessagePart[] {
 			close();
 			quoting = quoted;
 		}
-		lines.push(quoted ? line.replace(/^ {0,3}> ?/, "") : line);
+		const words = quoted ? line.replace(/^ {0,3}> ?/, "") : line;
+		lines.push({ text: words, at: next + line.length - words.length });
+		next += line.length + 1;
 	}
 	close();
 	return parts;

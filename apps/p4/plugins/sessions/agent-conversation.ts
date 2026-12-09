@@ -13,7 +13,10 @@ import {
 	forbidden,
 	type InputAuthor,
 	invalid,
+	MENTIONS_MAX,
+	type MentionPart,
 	type P4Principal,
+	type PlacedMention,
 	unknown,
 	until,
 } from "@earendil-works/p4/v1";
@@ -21,11 +24,13 @@ import {
 	admitBySessionAccess,
 	type Conversation,
 	type ConversationView,
+	Expansion,
 	type OpenHarness,
 	SessionHarness,
 } from "@earendil-works/p4/v1/worker";
-import { AgentConversation, type EntriesQuery, type ImageRef } from "./contract.ts";
+import { AgentConversation, type EntriesQuery, type ImageRef, SAID_MAX, type SendPart } from "./contract.ts";
 import { entryContent, imageBytes, shownEntry, viewMapper } from "./image-references.ts";
+import { messages } from "./messages.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
 /**
@@ -87,11 +92,25 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 					return imageBytes(queuedContent(raw, ref.item), ref.part);
 				},
 				// A request id is its sender's own: two people who pick the same id both send, one person's retry once.
-				submit: async ({ text, requestId }, ctx) => {
+				submit: async ({ parts, requestId }, ctx) => {
 					const author = authorOf(ctx.principal);
-					await (await open(ctx)).harness.submit(
+					const { text, mentions } = said(parts);
+					const { harness } = await open(ctx);
+					const expansion = mentions.length === 0 ? undefined : await ctx.get(Expansion, {});
+					await harness.submit(
 						conversation,
-						{ text, requestId: `sessions:${author.person}:${requestId}`, author },
+						{
+							text,
+							requestId: `sessions:${author.person}:${requestId}`,
+							author,
+							// Expanded inside the submit, once ready: one readiness and one deadline for the send.
+							...(expansion === undefined
+								? {}
+								: {
+										mentions: (deadline, context) =>
+											expansion.expand({ conversation, mentions, deadline }, context),
+									}),
+						},
 						ctx,
 					);
 					return null;
@@ -117,6 +136,35 @@ function authorOf(principal: P4Principal | undefined): Extract<InputAuthor, { ki
 	// `undefined`: no principal, which Chord never runs a remote call with; refused all the same, as no person.
 	if (principal?.kind !== "person") throw forbidden(`sessions: a ${principal?.kind} sends through SessionHarness`);
 	return { kind: "person", person: principal.person, name: principal.name };
+}
+
+/**
+ * The said text `parts` make (each mention as `@<label>`) and its mentions with where their words are, refused when the
+ * text is blank or longer than `SAID_MAX`, or has more than `MENTIONS_MAX` mentions (wire input: `Send` bounds each
+ * part and their count, not their sum or kinds).
+ */
+function said(parts: readonly SendPart[]): { text: string; mentions: PlacedMention[] } {
+	let text = "";
+	const mentions: PlacedMention[] = [];
+	for (const part of parts) {
+		if (typeof part === "string") text += part;
+		else text = mentioned(text, part, mentions);
+		if (text.length > SAID_MAX) throw invalid("args", `sessions: a message is at most ${SAID_MAX} characters`);
+		if (mentions.length > MENTIONS_MAX)
+			throw invalid("args", `sessions: a message mentions at most ${MENTIONS_MAX} things`, {
+				message: messages.message("tooManyMentions", MENTIONS_MAX),
+			});
+	}
+	if (text.trim() === "") throw invalid("args", "sessions: a message says something");
+	return { text, mentions };
+}
+
+/** `text` with `mention`'s words after it, the mention added to `mentions` with their place. */
+function mentioned(text: string, mention: MentionPart, mentions: PlacedMention[]): string {
+	const { type, subject, label } = mention;
+	const words = `@${label}`;
+	mentions.push({ type, subject, label, at: text.length, end: text.length + words.length });
+	return text + words;
 }
 
 /** A page of `conversation`'s entries, newest last: the ones right before `maxEntry` unless `ascending`. */

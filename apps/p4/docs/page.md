@@ -8,9 +8,9 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
 | File | What |
 | --- | --- |
 | your `web.tsx` | `defineFacet((host, self) => …)`: `thingPage`, `workspacePage`, `workspaceView`, `appView`, `toolCard`, `pageHold`, `Components`, `Translations` |
-| `src/web/page.tsx` (base) | starts the history owner, renders `PageRoot` (the chrome's `frame.tsx`: every `pageHold`, the bars, `PageView`) |
+| `src/web/page.tsx` (base) | starts the history owner, follows the links to the page's own addresses (`followLinks`), renders `PageRoot` (the chrome's `frame.tsx`: every `pageHold`, the bars, `PageView`) |
 | `plugins/things/page-view.ts`, `view-host.ts` | the page host: which app or view draws the address; `openTarget` |
-| `src/api/v1/{held,route,sheet,page-history,popup,viewport}.ts` (base) | holds, the address, sheets, history, menus, the phone form |
+| `src/api/v1/{held,route,link,follow-links,sheet,page-history,popup,viewport}.ts` (base) | holds, the address, the link base, the links' listener, sheets, history, menus, the phone form |
 
 - Imports and host packages: [plugins.md](plugins.md) §1. Icons come from `/v1/web`. A context or token several
   plugins share comes through `/v1/web`; one imported by path is another copy that nothing provides.
@@ -24,7 +24,7 @@ thingPage(self, NotesKind, {
 	title: messages.message("kindTitle"),
 	Icon: DescriptionIcon,
 	views: [
-		{ view: notesPlugin.view("notes"), title: messages.message("view"), area: "main", View: NotesView, follow: ["list"] },
+		{ view: NotesView, title: messages.message("view"), area: "main", View: NotesScreen, follow: ["list"] },
 	],
 	Settings: NotesSettings,
 });
@@ -41,7 +41,7 @@ Call `action.run((ctx) => write.add({ text }, ctx))` from a handler, never durin
 refusal's text.
 
 `views` must be exactly the view ids the kind declares, in order. A kind with no view of its own still gives `title`
-and `Icon` (`views: []`, `plugins/tools/web.tsx:11`), so Settings and the add dialog name it; `thingPage(self, Kind)` registers it without them
+and `Icon` (`views: []`, `plugins/tools/web.tsx:15`), so Settings and the add dialog name it; `thingPage(self, Kind)` registers it without them
 (`plugins/things/thing-page.ts:147-183`). Where the order ends at Settings: [apps.md](apps.md).
 
 ## Holds and follow sets
@@ -144,7 +144,8 @@ The rules (whole or paged, no caps, `more`): [plugins.md](plugins.md) §7. On th
 
 A token (`<SessionMark row={…} />`, `<Settings target={…} />`) reads the `Components` registry at each mount. In a
 list, call `useComponent(Token)` once, before any early return, and pass the implementation to the memoized rows
-(footgun below). The same for `useLinkHref()`: once per list, each entry's `href` built from it.
+(footgun below). The same for `useLinkHref()`: once per list, each entry's `href` built from it; memoized rows take
+the function itself, which stays the same while the link base does, so they draw again only when the base changed.
 
 ## The look: Elanor, tokens, Max's specs
 
@@ -160,6 +161,7 @@ list, call `useComponent(Token)` once, before any early return, and pass the imp
 - Design desktop and phone before building; Max's specs are the target:
   [Message](https://radius.earendil.com/artifact/01m8eyjht2e1d8anth59tfaf6c),
   [Chip](https://radius.earendil.com/artifact/01m8965m20evav64f0kaxyznek),
+  [Composer](https://radius.earendil.com/artifact/01m873n1tje7cv76hke361t6z4),
   [Answer](https://radius.earendil.com/artifact/01m8ppc9jteg6s6m0mr56e3f0k),
   [Markdown](https://radius.earendil.com/artifact/01m8rjnxd8eges63p8jq86xx4v),
   [ImageGrid](https://radius.earendil.com/artifact/01m8eyjrjre2fv43hv68emv65z),
@@ -195,7 +197,8 @@ list, call `useComponent(Token)` once, before any early return, and pass the imp
 - Sheets draw in `SheetFrame { title: string, onClose, children }` (modal from 48rem, drawer below); every
   dismissal calls `onClose`, which is your `sheet.close()`, and its close button is `[data-sheet-close]`
   (`plugins/things/sheet-frame.tsx`). Phone touch targets: at least
-  `var(--semantic-dimension-size-x-large)` (3rem, 48 px).
+  `var(--semantic-dimension-size-x-large)` (3rem, 48 px); Elanor's `Dropdown` and `SearchableDropdown` keep their own
+  trigger and row sizes (32 px field triggers and rows).
 - The top view's controls go into `TopBarSlot` (the phone's View sheet, "This tab"); inside a hosted view it renders
   nothing.
 - A sheet shown at one width only (a phone drawer) is closed with `sheet.close()` when the viewport crosses, so no
@@ -221,8 +224,11 @@ const sheet = useSheet();
 
 - From a sheet, navigate while it is open: the page takes the sheet's entry. From `ended` it goes back, then pushes.
 - A menu's root takes `usePopup()`, so it closes on Back and Forward.
-- A link: `href={href(path)}` (`useLinkHref()`) and `onClick={(e) => followLink(e, path)}`: a plain click
-  navigates, a modified or middle click is the browser's.
+- A link to an address of the page's own is `<a href={href(path)}>` (`useLinkHref()`), or that `href` on Elanor's link
+  parts, and nothing else: no `onClick`. The base's one listener follows a plain click on it in place (`navigate`), a
+  link under the host's link base too; a click with a modifier key or another button, a link with a `target` or
+  `download`, a fragment of this page and an address the router doesn't read (`/x/…`, `/_p4/…`) stay the browser's.
+  A button that goes somewhere (not a link) calls `navigate(path)`.
 - Steps: opening or focusing a tab, switching view or app, the first sheet. Replaced: closing a tab or pane. Full
   table: target-api §21 "Back, reload, links".
 
@@ -238,8 +244,8 @@ const sheet = useSheet();
 - Code holding the full path links to `targetPath(path, target, face?, piece?)` or `homePath(piece, app?)`: one push,
   no lookup; its `href` from `useLinkHref()` (see "Back and history").
 - **Ids in the address** ([target-api.md](target-api.md) §2, "Names"): view and app ids are full names
-  (`p4.transcript.session`), as they are, in a query value (`?view=`, `?app=`) and inside a path segment (a piece, a
-  tab key: `~v.p4.transcript.session`): no name holds `/` or `~`. A segment read back is checked against its brand's
+  (`pi.transcript.session`), as they are, in a query value (`?view=`, `?app=`) and inside a path segment (a piece, a
+  tab key: `~v.pi.transcript.session`): no name holds `/` or `~`. A segment read back is checked against its brand's
   schema (`checkValue(ViewId, segment)`) before it is taken as one.
 - **A view never writes the address.** Its host hands it its piece (after `-`) as `route: ViewRoute<R>`, parsed by
   the `RouteShape<R>` it registers; `go` pushes, `replace` replaces. A view hosting others passes `route.inner` on.
@@ -290,7 +296,7 @@ navigate(`/w/${session}`); // wrong: "Not available"
 useViewHost().openTarget({ kind: "workspace", workspace: session }); // right
 ```
 
-**An id packed into a piece:** a view id or a plugin's name holds `.` (`p4.notes.notes`, `acme.polls.results`), so a
+**An id packed into a piece:** a view id or a plugin's name holds `.` (`pi.notes.notes`, `acme.polls.results`), so a
 `.` never separates ids. An id goes in its own segment as it is, read back against its brand's schema; when it must
 share a segment, the separator is `~`, which no name or id holds (as Super Admin's tab keys).
 
@@ -314,6 +320,15 @@ format: ({ thing, view }) => [`${thing}~v.${view}`],
 ```tsx
 const wide = useResizeObserver(ref).width > 600; // wrong: guesses until measured
 const narrow = useNarrowViewport(); // right; the look follows the pane with @container
+```
+
+**A link that follows itself:** the base's listener follows every link to an address of the page's own. A handler
+of the link's own that prevents the click takes Ctrl and Cmd clicks from the browser; one that doesn't moves the
+page twice.
+
+```tsx
+<a href={href(path)} onClick={(event) => { event.preventDefault(); navigate(path); }}> // wrong
+<a href={href(path)}> // right
 ```
 
 **A menu that survives Back.**
@@ -353,25 +368,26 @@ const mine = useLive(useHeld(MySignIns, {}, LIST)); // right
 | A one-shot hold with `until` | `plugins/things/view-host.ts:258-277` |
 | A sheet: `open`, render while `isOpen`, `SheetFrame` | `plugins/chrome/corner-button.tsx:35-64`, `plugins/things/sheet-frame.tsx:16-59` |
 | `usePopup` on a menu | `plugins/chrome/account-menu.tsx:25-58`, `plugins/chrome/view-menu.tsx:79-101` |
-| A link: one `useLinkHref()` per list, `followLink` | `plugins/chrome/page-sheets.tsx:254-271`, `plugins/chrome/workspace-switcher.tsx:130-146` |
+| A link: one `useLinkHref()` per list, each entry a plain `href` | `plugins/chrome/page-sheets.tsx:222-263`, `plugins/chrome/workspace-switcher.tsx:119-134` |
 | A view's piece: `useHostedRoute`; a host mapping pieces to history | `plugins/things/hosted-route.ts:12-65`, `plugins/things/page-view.tsx:98-139` |
 | `plugin(...).component`, `componentOf`, `useComponent` | `src/api/v1/web.ts` (`plugin`, `defineComponent`), `plugins/chrome/contract.web.ts` |
 | Ticks decide what is offered | `plugins/things/what-is-here.tsx:37-128` |
 | An action's failure in the plugin's words | `plugins/chrome/sign-out.ts:12-19`, `plugins/chrome/account-menu.tsx:65-84` |
 | The viewport's form; a persisted layout with quota handling | `plugins/layout/pane-layout.tsx:15-24`, `plugins/layout/tree.ts`, `plugins/layout/grid-store.ts` |
-| An app's frame holding its chrome; a sheet closed on widening | `plugins/coding/app-frame.tsx:21-94`, `plugins/coding/rail-tree.tsx:48-139` |
-| A list sorted once per change, the mark taken once per list | `plugins/coding/rail-level.tsx:26-85` |
-| A mark written once the marks are held | `plugins/transcript/session-view.tsx:61-87` |
-| A dropdown on Elanor's parts with a check on the chosen item (not its radio `ItemIndicator`); one list as a popover on a desktop and an inline list in a sheet on a phone; the focus handed back after it. The parts are the providers plugin's own: use the `ModelPicker` token, don't copy them (a second user moves them to one exported place) | `plugins/providers/dropdown.tsx`, `plugins/providers/searchable-dropdown.tsx`, `plugins/providers/model-picker.tsx:163-316`, `plugins/providers/return-focus.ts` |
+| An app's frame holding its chrome; a sheet closed on widening | `plugins/coding/app-frame.tsx`, `plugins/coding/rail-data.tsx` (`RailProvider`, `LevelHolder`) |
+| A list sorted once per change, the mark taken once per list | `plugins/coding/rail-model.ts` (`levelModel`, cached by its held level), `plugins/coding/session-rows.tsx` (`SessionMarks`) |
+| A headless model and dumb views: the rules a pure function of plain inputs, a gathering hook, the look as component tokens over the model, named states as fixtures | `plugins/coding/rail-model.ts`, `rail-data.tsx`, `rail-view.tsx`; `plugins/coding/fixtures/`; apps.md "Built so the look can change" |
+| A mark written once the marks are held | `plugins/transcript/session-view.tsx:66-92` |
+| A sheet stacked over a form's sheet, rendered while its own `useSheet` has it open; a token drawing its own sheet and a token a form places (the folder and file pickers, Browse) | `plugins/files/picker.tsx`, `plugins/coding/project-make.tsx` |
+| Elanor's `Dropdown` and `SearchableDropdown` as they are, a check on the chosen item (`ItemIndicator`); the lists popovers at every width; a form's group against a toolbar's parts; skeletons while loading (for a ghost trigger's text, over a field trigger); the focus handed back after a list | `plugins/providers/model-picker.tsx` (`Group`, the loading triggers, `ModelTrigger`, `LevelTrigger`, `PickModel`, `ModelRow`, `PickLevel`), `plugins/providers/contract.web.ts` (`modelOffer`), `plugins/providers/return-focus.ts` |
+| A state that keeps messages from an answer, said above the composer's field: Elanor's `Notice`, a warning without a × (no model to answer) | `plugins/providers/contract.web.ts` (`useModelNotice`), `plugins/transcript/session-composer.tsx`, `plugins/transcript/composer.tsx` (`state`) |
 | Browser tests: real visibility (a hit test); a sheet's exact moves | `plugins/chrome/test/breadcrumb.test.ts:74-101`, `plugins/chrome/test/history-moves.test.ts:81-118` |
 
 ## Don't copy
 
 | What | Where | Why |
 | --- | --- | --- |
-| Another plugin's internals imported by path | `plugins/coding/new-project.tsx:11` (`../things/dialog.ts`), `plugins/coding/mark-read.ts:10` | Facets reach other plugins only through `/v1*` |
-| A second copy of `useDialog` in the repo | `plugins/admin/admin-actions.tsx:492-503` | A helper two built-ins need belongs in one exported place |
-| A raw `href` on a Pi-route link | `plugins/chrome/plugins-chip.tsx:69`, `plugins/coding/rail-row.tsx:25-31` | Skips `useLinkHref()`: under a framing host, Copy Link goes to the bare path. Copy `plugins/chrome/workspace-switcher.tsx:130-146` |
+| Another plugin's internals imported by path | `plugins/coding/project.ts:29` (`../sessions/defaults.ts`), `plugins/coding/mark-read.ts:10` | Facets reach other plugins only through `/v1*` |
 | A placeholder contract to keep the hook order | `plugins/things/page-view.ts:159-167` | Split the component, or pass `undefined` params with the real contract |
 
 ## Where to read next
@@ -380,8 +396,9 @@ const mine = useLive(useHeld(MySignIns, {}, LIST)); // right
   marks), [things.md](things.md) (the page host from the inside), [testing.md](testing.md), [recipes.md](recipes.md).
 - Planned (target-api): [ERNDL-1404 Kinds declare no view ids; the page's registration is the one
   list](https://linear.app/earendil/issue/ERNDL-1404) (§5), [ERNDL-1429 The session
-  grid](https://linear.app/earendil/issue/ERNDL-1429) (§21), [ERNDL-1430 The composer's contributions
-  (ComposerParts)](https://linear.app/earendil/issue/ERNDL-1430) (§18).
-- Source: `src/api/v1/` (`held.ts`, `route.ts`, `sheet.ts`, `page-history.ts`), `plugins/things/view-host.ts`,
-  `page-view.ts`, `plugins/chrome/`, `plugins/layout/`. Chord's holds and follow sets:
+  grid](https://linear.app/earendil/issue/ERNDL-1429) (§21).
+- The composer's parts (`composerPart`, buttons and completions) and mention types on the page (`mentionType`,
+  `thingMention`): target-api §18; recipes "I want my kind to be mentionable", "I want a composer button".
+- Source: `src/api/v1/` (`held.ts`, `route.ts`, `link.ts`, `follow-links.ts`, `sheet.ts`, `page-history.ts`),
+  `plugins/things/view-host.ts`, `page-view.ts`, `plugins/chrome/`, `plugins/layout/`. Chord's holds and follow sets:
   `packages/chord/docs/shared-holds/design.md`, `packages/chord/src/react/`.

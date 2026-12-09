@@ -3,10 +3,12 @@
 // agent works for a holder with Stop; in its footer, `ModelPicker` over the session's agent thing (the conversation's
 // choice, set with `setModel` by a holder of Configure, plain text for anyone else; a pick shows at once, a refused one
 // comes back with a notice above the field; a pick or a close puts the focus back in the text, not on a touch screen).
+// No model to answer (none offered here, or the choice no longer offered) is said above the field, a state notice.
 // A pick and a send go out at once, unordered against each other: the session's settings reach the worker eventually,
 // so a send right after a pick may still go to the previous model. Nothing for a reader without Send (no disabled
 // composer). It holds the same feed as the transcript (`useHeld`) and keeps the conversation's model following while
-// it shows.
+// it shows. It gives the field `check` over the conversation's `Mentions` on the same worker, held only while the feed
+// is held with Send (so asking never starts a worker the feed hadn't).
 
 import { Composer as ElanorComposer } from "@earendil-works/elanor-react";
 import {
@@ -15,14 +17,25 @@ import {
 	type Context,
 	type ConversationKey,
 	MAIN_CONVERSATION,
+	Mentions,
+	type MentionWhere,
 	type ModelChoice,
 	type ProviderRows,
+	type SendPart,
 	type WithTicks,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { ModelPicker, useHeld, useLive, useSessionModels, useThings, useWatch } from "@earendil-works/p4/v1/web";
-import { useCallback, useMemo, useSyncExternalStore } from "react";
-import { Composer, type SessionComposerProps } from "./contract.web.ts";
+import {
+	ModelPicker,
+	useHeld,
+	useLive,
+	useModelNotice,
+	useSessionModels,
+	useThings,
+	useWatch,
+} from "@earendil-works/p4/v1/web";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { Composer, type ComposerProps, type SessionComposerProps } from "./contract.web.ts";
 import type { ConversationModel, ConversationModels, FeedRef } from "./conversation-model.ts";
 import { type ModelSetter, useModelChoice } from "./model-choice.ts";
 import { useTouch } from "./touch.ts";
@@ -47,7 +60,7 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 		(listener) => model.live.subscribe("busy", listener),
 		() => model.live.get("busy"),
 	);
-	// The session's own agent thing: its kind's last row, linked right here (rows come nearest last). `useHeld`, not
+	// The session's own agent thing: its kind's last row, living right here (rows come nearest last). `useHeld`, not
 	// `useThing`: the thing's id is known only once the row is there (until ERNDL-1484 makes it the session's id:
 	// `useThing(AgentKind, session, session)`).
 	const listed = useThings(session, { kind: AgentKind });
@@ -75,31 +88,49 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 	);
 	const models = useSessionModels(session);
 	const choice = useModelChoice(saved, setter, models);
+	// The choice loads with the agent thing: until then, as the models loading.
+	const shownModels = saved === undefined ? undefined : models;
+	const noModel = useModelNotice(shownModels, choice.chosen);
+	// Announced only when it starts while the person watches: one there as the models and the choice arrive is no news.
+	const [answering, setAnswering] = useState(false);
+	if (!answering && models !== undefined && choice.chosen !== undefined && noModel === undefined) setAnswering(true);
+	const state = useMemo(
+		() => (noModel === undefined ? undefined : { text: noModel, live: answering }),
+		[noModel, answering],
+	);
 	const footer = useMemo(
 		() => (
 			<FooterPicker
-				// The choice loads with the agent thing: until then, as the models loading.
-				models={saved === undefined ? undefined : models}
+				models={shownModels}
 				onChange={setter === undefined ? undefined : choice.choose}
 				value={choice.chosen ?? null}
 			/>
 		),
-		[saved, models, setter, choice.chosen, choice.choose],
+		[shownModels, setter, choice.chosen, choice.choose],
 	);
 	const send = useCallback(
-		(text: string, ctx: Context) => feed.submit({ text, requestId: crypto.randomUUID() }, ctx),
+		(parts: readonly SendPart[], ctx: Context) =>
+			feed.submit({ parts: [...parts], requestId: crypto.randomUUID() }, ctx),
 		[feed],
 	);
+	const mentions = withTicks(useLive(useHeld(Mentions, { session, conversation })), "send");
+	const check = useMemo<ComposerProps["check"]>(
+		() => mentions && ((asked, ctx) => mentions.check({ mentions: [...asked] }, ctx)),
+		[mentions],
+	);
+	const where = useMemo<MentionWhere>(() => ({ workspace: session, session, conversation }), [session, conversation]);
 	const stopper = withTicks(feed, "stop");
 	const stop = useMemo(() => stopper && ((ctx: Context) => stopper.abort(ctx)), [stopper]);
 	return (
 		<Composer
 			draft={`${session}/${conversation}`}
-			workspace={session}
+			where={where}
 			send={send}
+			check={check}
 			stop={busy ? stop : undefined}
 			footer={footer}
 			notice={choice.notice}
+			state={state}
 			ref={props.ref}
 		/>
 	);

@@ -1,12 +1,9 @@
 import type { ExtensionAPI, ExtensionCommandContext } from "../../core/extensions/types.ts";
 import { formatBytes, LlamaClient, type LlamaModelInfo, normalizeLlamaServerUrl } from "./client.ts";
 import { findHuggingFaceToken, HuggingFaceClient } from "./huggingface.ts";
+import { llamaModelIsLoaded } from "./model-kind.ts";
 import { createLlamaProvider, LLAMA_PROVIDER_ID } from "./provider.ts";
 import { type LlamaUi, runWithProgress, showLlamaUi } from "./ui.ts";
-
-function modelIsLoaded(model: LlamaModelInfo): boolean {
-	return model.status.value === "loaded" || model.status.value === "sleeping";
-}
 
 function isConnectionError(error: unknown): boolean {
 	if (!(error instanceof Error)) return false;
@@ -70,7 +67,7 @@ export default function llamaExtension(pi: ExtensionAPI): void {
 		catalog: LlamaModelInfo[],
 		target: LlamaModelInfo,
 	): Promise<void> => {
-		const loaded = catalog.filter((model) => model.id !== target.id && modelIsLoaded(model));
+		const loaded = catalog.filter((model) => model.id !== target.id && llamaModelIsLoaded(model));
 		let replace = false;
 		if (loaded.length > 0) {
 			const choice = await ui.select(`${loaded.length} model${loaded.length === 1 ? " is" : "s are"} loaded`, [
@@ -210,7 +207,7 @@ export default function llamaExtension(pi: ExtensionAPI): void {
 					let actionError: unknown;
 					try {
 						if (action.type === "download") await downloadModel(ctx, ui, client);
-						else if (modelIsLoaded(action.model)) await unloadModel(ctx, ui, client, action.model);
+						else if (llamaModelIsLoaded(action.model)) await unloadModel(ctx, ui, client, action.model);
 						else if (action.model.status.value === "unloaded")
 							await loadModel(ctx, ui, client, catalog, action.model);
 						else ctx.ui.notify(`${action.model.id} is ${action.model.status.value}`, "warning");

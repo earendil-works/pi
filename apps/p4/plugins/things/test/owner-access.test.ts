@@ -27,7 +27,7 @@ const testNames = plugin("test");
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
-/** An owner-only object, as `p4.control.plugins` is one. */
+/** An owner-only object, as `pi.control.plugins` is one. */
 const OwnersOnly = testNames.remote("owners-only", {
 	version: 1,
 	params: {},

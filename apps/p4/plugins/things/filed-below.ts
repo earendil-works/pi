@@ -29,6 +29,12 @@ export class FiledBelow {
 		return this.#below.get(workspace) ?? NO_WORKSPACES;
 	}
 
+	/** Whether `id`, filed, is `workspace` or filed below it (one without a line is below nothing). */
+	within(id: WorkspaceId, workspace: WorkspaceId): boolean {
+		const ancestors = this.#ancestors.get(id);
+		return ancestors !== undefined && (id === workspace || ancestors.includes(workspace));
+	}
+
 	/** Files `id` under its line's ancestors in `c` (again, if filed before). */
 	file(id: WorkspaceId, c: Caches): void {
 		this.unfile(id);

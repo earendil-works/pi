@@ -2105,6 +2105,7 @@ validation and copies the v2 kernel added around Delta.
   is trusted (a plugin's own file). (2) The worker lock on macOS and the BSDs fails closed on a stale lock file, with an
   error naming it (no takeover; Linux and Android use abstract sockets and are unaffected). (3) A route's overhead:
   Opus's two trims, measured again after the `fetch` rework, and the numbers brought to the owner.
+  Point (2) is superseded by "Process locks are kernel locks on macOS and the BSDs" (2026-11-26).
 - **Stale lock files are cleared by the starter (owner, 2026-11-03: "do both"; refines point (2) of "Slice 10 fix
   round, three small points"):** on macOS and the BSDs a worker killed by a signal (the grace's SIGKILL, the start
   timer, a dev supervisor) runs no exit hooks and leaves its lock's socket file; every later start of that address then
@@ -2114,6 +2115,7 @@ validation and copies the v2 kernel added around Delta.
   address's queue, so never two clears of one name at once. A live holder (an older worker still exiting) accepts and
   is kept. One connect per start on macOS and the BSDs, nothing on Linux, Android and Windows. A taker also treats
   `ENOTSOCK` (a non-socket file at the path on macOS) as stale; before it retried until its context ended.
+  Superseded by "Process locks are kernel locks on macOS and the BSDs" (2026-11-26).
 - **A pause of the process is no silence (owner, 2026-11-03; refines "Slice 4a spec decisions"):** after a laptop
   slept, the host's heartbeat timer fires before any I/O is read and found every link silent past `close`: the server
   closed its worker links (and the worker its parent link) though both peers were fine, and p2's session workers
@@ -4451,6 +4453,17 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   member the current grant withholds (a leak, or a protocol error at the snapshot); a conservative back-mapping instead
   withholds whole ticks. `PROTOCOL_VERSION` 4 (D181: what an index means changed; 1242's 3 was deployed).
 
+- **Process locks are kernel locks on macOS and the BSDs (Mario, 2026-11-26; replaces "Stale lock files are cleared
+  by the starter" and point (2) of "Slice 10 fix round, three small points"):** a lock was a socket file in `TMPDIR`:
+  a holder killed by a signal left it and every later take failed; clearing it by "nobody accepts" also removed live
+  holders' files (binding, paused or busy), and another `TMPDIR` was another lock. Now the holder takes an exclusive
+  flock (`O_EXLOCK`) on a directory per name, which the kernel frees with the process: on macOS in `chord-lock/` of
+  `getconf DARWIN_USER_TEMP_DIR`, on the BSDs in `/tmp/chord-lock-<uid>/`; the socket inside only wakes waiters. A
+  release removes the directory, so every take checks that the path still names the directory it locked (device and
+  inode). Nothing is cleared (`clearStaleLock` is gone); `processLockState` reads a lock without taking it. Keys stay
+  32 hex digits, and the lock on Linux, Android and Windows is unchanged; AIX and SunOS have no process locks. For
+  one release a taker also waits for a holder of the previous release on its old socket file.
+
 ## Still valid from `target-design.md`
 
 Documents and the store (async `tx.draft`, keys, tags, eviction, Durable's transaction rule), job sandwich, routines
@@ -4992,3 +5005,66 @@ saying it runs that digest got nothing shipped.
 - **Stack labels are left as they are:** the stack registry keys a script by `/chord-plugins/<name>/<file>?<digest>`,
   keeping the first directory registered while any facet of that key lives, so a facet evaluated again for the new
   directory maps its frames with the old one's folder name, the same name unless a link renamed it.
+
+## Every file a build reads is an input (ERNDL-1586, 2026-12-07; the owner: "fix the build.ts bug seems small")
+
+A facet's source file of an extension `LOADERS` doesn't name (`.txt`, which esbuild loads as text by default) was
+handed to esbuild unread: `server.ts` imports `./message.txt`, the build records only `server.ts`, and an edit of the
+text whose event is lost (the sweep compares only recorded files) leaves the old script running. The build reads every
+own or copied file it lets esbuild load, records its hash, and hands it over with esbuild's own loader for its
+extension (`loader: "default"`, as base bundles' `recordedSources` does). Packages stay unread (an install rebuilds
+them).
+
+## A build memo for test harnesses (ERNDL-1586, 2026-12-07; the owner: "yes on test build cache go")
+
+A test process starts hundreds of servers. Each forks a base child and builds the page's base bundle from cold (a
+~400 ms esbuild of the whole page), all with the same inputs. A `BuildMemo` (`surfaces/build-memo.ts`) is the owner's
+requested harness option, not a test mode of the build: the build is the same, and a harness hands the surfaces of one
+process the base the first of them built.
+
+- **Only a caller that passes one** (`webSurface({ memo })`); without it, nothing changes. Production passes none: a
+  server builds its base once per start.
+- **Kept for the life of the process, by its request:** the entry, platform, prefix, conditions (resolved once by the
+  surface, for the key and the build alike: `NODE_OPTIONS` may change) and tsconfig. A request whose entry lies outside
+  the memo's directories (`under`) is built every time. Nothing is checked before a reuse.
+- **A contract, not a validation** (the owner approved this form on 2026-12-08, after the validation rounds below): the
+  memo's directories (a checkout) do not change while the process runs. Tests edit copies, never the checkout. A harness
+  can detect the contract's likely breach cheaply: `changedInputs()` hashes the kept bases' recorded inputs again
+  (synchronously, for an `exit` listener; `node_modules` skipped: packages change by an install) and names those whose
+  bytes differ or that are gone. p4's harness fails the test process with them (497 files, ~10 ms per process). So a
+  developer's edit made during a run reaches the test processes started after it, and fails the test processes then
+  running whose kept base read the file (at their exit, though their tests passed: their results may come from the old
+  base); the person reruns them. It is a tripwire, not a validation: it detects changed recorded inputs only, not an
+  edit restored before the check, a new file resolution would now prefer, a `package.json`, tsconfig or link change, or
+  an install. Where freshness matters, the checkout's dependencies and resolution metadata stay unchanged during the run
+  as well, under the same contract.
+- **Why no validation (the first build and three review rounds, each with stale bases a fresh build did not give):**
+  - the first build, the build's record of its inputs: a tsconfig's `paths` edited, a link in a directory holding no
+    input retargeted, a workspace relinked with no recorded `node_modules` input, a directory beside an input turned
+    into a file;
+  - round 1, the record and an inferred region around it: a link the build recorded outside the region, a `browser`
+    map in a `package.json` above the directories;
+  - round 2, a closed world walked before the build (every directory under `under`, the resolution paths above it,
+    `package.json` files, install layers and lockfiles): a preferred candidate arriving above the directories, an
+    optional `require` that found nothing, a symlinked `node_modules`, a generated directory linked from elsewhere;
+  - round 3, two rules (no link and no recorded lookup leaving the directories): a `package.json` `main` pointing
+    outside, a template dynamic import of an outside directory, a linked ancestor `package.json` read through its
+    link, a lookup in an unwalked `.git`.
+
+  Each round modelled more of esbuild's resolution, which reports neither the directories it searches nor the
+  manifests it reads, and each left a way through. The contract is correct by construction, far less code, and saves
+  the same (the base check cost ~70 ms per server besides).
+- **The page base only, not the facets** (measured): on `settings-view.test.ts` (33 servers), no memo 36.5 CPU-s;
+  facets only 33.3; the base only 23.8; both 22.0. The base is ~90 % of what a memo saves; facets keep building per
+  server.
+- **Builds under way:** one build per request at a time. A lookup finding one waits, bounded by its own context (a
+  closing surface stops waiting; the build goes on), then looks again: a kept base is taken, a failed build (never
+  kept) is built again by the first lookup, the others joining it.
+- **Rejected:**
+  - validating a kept base (the three rounds above);
+  - a memo inside Chord for every app (no production gain);
+  - memoizing facets (the measurement above);
+  - one process-wide production watcher as the validity (production's base tracking is restart-needed detection,
+    which does not follow a base's resolution metadata, and it is the largest change to the most reviewed code);
+  - esbuild's incremental contexts (they re-resolve, but a rebuild costs 61-94 % of a cold build);
+  - timestamps (the watcher trusts none).

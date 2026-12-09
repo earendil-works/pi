@@ -50,7 +50,7 @@ export type GroupViewProps<R = undefined> = {
  * page) and whether it may run inside another view (`nests: false`: never, as Super Admin).
  */
 export type ViewOf<P, R> = {
-	readonly view: string;
+	readonly view: ViewId;
 	readonly title: MessageData;
 	readonly View: ComponentType<P>;
 	readonly route?: RouteShape<R>;
@@ -142,8 +142,7 @@ export function hostedEntry<P extends { readonly route: ViewRoute<R> }, R>(
 	view: ViewOf<P, R>,
 ): HostedEntry<WithRoute<P>> {
 	return {
-		// A view's id is made here, as it registers.
-		view: view.view as ViewId,
+		view: view.view,
 		title: view.title,
 		// The host parses the piece with this entry's own shape, so the view only ever gets values of `R`.
 		View: view.View as unknown as ComponentType<WithRoute<P>>,

@@ -35,7 +35,10 @@ export async function plantTeam(
 	for (let i = 0; i < 50; i++) {
 		const person = await store.createPerson({ name: `Teammate ${i}`, madeBy: by }, context);
 		for (const project of projects.slice(0, 3))
-			await store.putParty({ workspace: project, party: { kind: "person", person }, source: by }, context);
+			await store.setRole(
+				{ workspace: project, party: { kind: "person", person }, role: "editor", source: by, by: by },
+				context,
+			);
 	}
 	return { coding, projects, sessions };
 }

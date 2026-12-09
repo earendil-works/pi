@@ -10,15 +10,14 @@ describe("withSecret", () => {
 	it("clears the provided plaintext after the callback succeeds", async () => {
 		const value = Uint8Array.from([1, 2, 3]);
 		const secrets = {
-			get: async () => ({ value, revision: "revision" }),
+			get: async () => value,
 		} as unknown as Reference<typeof Secrets>;
 
 		const result = await withSecret(
 			secrets,
 			{ thing: ids.thing("thing"), token: "token" },
-			(given, revision) => {
+			(given) => {
 				assert.equal(given, value);
-				assert.equal(revision, "revision");
 				return "used";
 			},
 			context,
@@ -31,7 +30,7 @@ describe("withSecret", () => {
 	it("clears the provided plaintext after the callback throws", async () => {
 		const value = Uint8Array.from([1, 2, 3]);
 		const secrets = {
-			get: async () => ({ value, revision: "revision" }),
+			get: async () => value,
 		} as unknown as Reference<typeof Secrets>;
 
 		await assert.rejects(

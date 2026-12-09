@@ -1,5 +1,5 @@
 // The page's host packages beyond React and Elanor (`KINDS.web` in `src/app.ts`, handed out by `src/web/page.tsx`):
-// React DOM, Marked and the eight Base UI parts Elanor is built on. Base UI resolves from p4 to Elanor's own copy, so
+// React DOM, Marked and the six Base UI parts Elanor is built on. Base UI resolves from p4 to Elanor's own copy, so
 // the page hands out one instance, the one Elanor's components hold their React contexts in. The packages probe
 // (`test/plugins/packages-probe/`, a web facet with no packages of its own), built as p4 builds a web facet, leaves
 // every package it imports to the page. In a browser it loads only while the page hands each out: it renders each, its
@@ -30,10 +30,8 @@ const IMPORTED = [
 	"@base-ui/react/button",
 	"@base-ui/react/collapsible",
 	"@base-ui/react/context-menu",
-	"@base-ui/react/merge-props",
 	"@base-ui/react/popover",
 	"@base-ui/react/tooltip",
-	"@base-ui/react/use-render",
 	"@earendil-works/elanor-react",
 	"@earendil-works/p4/v1",
 	"@earendil-works/p4/v1/web",
@@ -111,7 +109,7 @@ describe("the page's host packages", () => {
 				assert.equal(
 					await browser.evaluate(`document.querySelector("em[data-rendered]")?.title`),
 					"merged",
-					"useRender renders the element given, with the props mergeProps merged",
+					"Elanor's useRender renders the element given, with the props its mergeProps merged",
 				);
 				assert.equal(await browser.evaluate(`document.querySelectorAll("[data-icons] svg[data-icon]").length`), 19);
 				assert.deepEqual(browser.errors, []);

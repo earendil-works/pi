@@ -4305,9 +4305,9 @@ never the load after `started` (Q4, amended by decision "One start timer covers 
 `stop`, `retry`, `step(name)`, `close`; `workerMain(fn, { hostPackages, redact, onError })` is the child's side
 (`fn({ address, start, parent, plugins, onClose }, ctx)`, `plugins` a `WorkerPlugins` evaluating the shipped scripts,
 closers in reverse order). One live worker per address (`processLock`: an abstract socket on Linux, a named pipe on
-Windows, a socket file elsewhere that fails closed when stale, the stale file cleared by the component before a start
-and after a child's exit by a signal, decision "Stale lock files are cleared by the starter"; a start waits for a
-draining old holder without polling).
+Windows, an exclusive flock on a directory per name on macOS and the BSDs, each freed by the kernel when its holder
+exits, decision "Process locks are kernel locks on macOS and the BSDs"; a start waits for a draining old holder
+without polling).
 
 - **The worker base** (decision "Workers start from the base code the server booted with"): `entry` and the base code it
   imports are bundled once by esbuild at `workers.build()` (the kit: right after the server listens, as it builds the
@@ -4332,11 +4332,12 @@ draining old holder without polling).
   that wants them mapped passes the flag in `execArgv`, at that cost. `execArgv` and `env` apply to every fork as before (modules an `--import` names load from disk at each fork).
   The files live in one private temporary directory (0700, written again into a new one when a cleaner removed one of
   them), removed at `close`. The worker's side alone is `@earendil-works/chord/workers/child` (`workerMain`,
-  `processLock`, and what an app's own runner uses to work as the component does: the crossing of errors and reports
-  over the control channel, `crossed`, `uncrossed`, `crossedReport`, `uncrossedReport`, and the rollout's comparison
-  of what a worker runs with a set, `startSetOf`, `sameStart` (a starting worker by its start set, D144) and `runsAll`
-  (a ready one by what it says); such a runner's process link is the root's `TellingLink`, which tells who closed it,
-  ERNDL-1309): a worker entry importing it loads no esbuild. Plugins are unaffected: workers evaluate the server's
+  `processLock`, `processLockState`, and what an app's own runner uses to work as the component does: the crossing of
+  errors and reports over the control channel, `crossed`, `uncrossed`, `crossedReport`, `uncrossedReport`, and the
+  rollout's comparison of what a worker runs with a set, `startSetOf`, `sameStart` (a starting worker by its start set,
+  D144) and `runsAll` (a ready one by what it says); such a runner's process link is the root's `TellingLink`, which
+  tells who closed it, ERNDL-1309): a worker entry importing it loads no esbuild. Plugins are unaffected: workers
+  evaluate the server's
   built scripts. Cost: a build at start (the kit's test worker 55-100 ms, p2's session worker 215-250 ms, 4.2 MB of
   code); a fork then loads the entry and its static chunks (the kit's test worker 60 ms instead of 360 ms from source,
   p2's 350 ms instead of 760 ms; on a phone, splitting and the child entry took p2's fork from 690 to 301 loaded
@@ -4520,7 +4521,9 @@ Decision "Slice 11's points", "Slice 11, P3" to "P9", and "Tutorial gaps" (1) (p
   client kind built on the server from the app's entry (content-hashed; packages resolved with the server process's
   conditions unless the app gives its own, so a page runs the Chord source the server runs; the fonts, images and
   WebAssembly its stylesheets name are files under `assets/`, named by their content; built in the base child, which a
-  surface's `close()` or its context's abort kills); at page load the kind's
+  surface's `close()` or its context's abort kills, or taken from a harness's build memo: decision "A build memo for
+  test harnesses", a base kept for a test process's life by its request, under the harness's contract that the
+  checkout does not change meanwhile); at page load the kind's
   current plugin set as one combined file named by its hash, later changed plugins one script each, each a script that
   registers itself (no eval); new scripts apply in place (`host.reload` in the page), their stylesheets (named by their
   content) loaded before and each plugin left with the stylesheet of the code it runs; pages learn of them through an

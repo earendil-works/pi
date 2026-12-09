@@ -49,6 +49,13 @@
 	gap: var(--semantic-dimension-space-gap-xx-small);
 }
 
+/* A phone's tree level fills the app and scrolls inside it, so a long level never scrolls the page's main area. */
+.app[data-admin-app="phone"] > .level {
+	flex: 1;
+	min-block-size: 0;
+	overflow: auto;
+}
+
 .row {
 	display: flex;
 	align-items: center;

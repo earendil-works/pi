@@ -34,11 +34,11 @@ import {
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { collected } from "../../../test/until.ts";
-import { managedByKey, partyItemKey, partyKey, sourceKey } from "../contract.ts";
+import { managedByKey, partyKey, sourceKey } from "../contract.ts";
 import { foldName } from "../fold.ts";
 import { type Condition, type SelectionRow, SelectionRowOrder, type ViewSpec } from "../selection-spec.ts";
 import { Plain, WorkspaceContractKind } from "../workspace.ts";
-import { isLink, type Ref, type View, type ViewOp } from "../world-view.ts";
+import { isThing, type Ref, type View, type ViewOp } from "../world-view.ts";
 import { Board } from "./kinds.ts";
 import { kindTicksOf, ownFrom, readEverything } from "./reference.ts";
 import { seeded } from "./seeded.ts";
@@ -48,7 +48,7 @@ const testNames = plugin("test");
 
 const Session = testNames.workspace("view-session", {
 	leaf: true,
-	makers: "anyone",
+	make: { atLeast: "editor" },
 	input: obj({}),
 	summary: defineSummary({ version: 1, schema: obj({ answeredAt: opt(int()) }), fields: ["answeredAt"] }),
 });
@@ -153,7 +153,7 @@ function specs(): Map<string, ViewSpec> {
 }
 
 /** The key of a row a view holds. */
-const keyOfRef = (ref: Ref) => (isLink(ref) ? `${ref.thing}@${ref.workspace}` : ref.workspace);
+const keyOfRef = (ref: Ref) => (isThing(ref) ? `${ref.thing}@${ref.workspace}` : ref.workspace);
 
 /** A world: Pi › Coding › four projects, four persons (one the owner), the team group (Ada, Bo) put into Coding. */
 async function setUp(t: TestContext, kinds = KINDS) {
@@ -172,12 +172,13 @@ async function setUp(t: TestContext, kinds = KINDS) {
 				madeByKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test.maker") }),
 			});
 		}
+		// The owner's Admin row at Pi, as the store writes it with the owner flag.
+		put.role(tx, ids.workspace("pi"), { kind: "person", person: ids.person("owner") }, "admin");
 		tx.put(tables.groups, {
 			group: ids.group("team"),
 			name: "Team",
 			managedBy: { kind: "people" },
 			managedByKey: managedByKey({ kind: "people" }),
-			outside: false,
 		});
 		for (const person of ["ada", "bo"])
 			tx.put(tables.groupMembers, {
@@ -185,9 +186,10 @@ async function setUp(t: TestContext, kinds = KINDS) {
 				person: ids.person(person),
 				source: { kind: "manual" },
 				sourceKey: sourceKey({ kind: "manual" }),
+				byKey: sourceKey({ kind: "manual" }),
 			});
-		put.member(tx, ids.workspace("coding"), { kind: "group", group: ids.group("team") });
-		put.member(tx, ids.workspace("pi"), { kind: "person", person: ids.person("cy") });
+		put.role(tx, ids.workspace("coding"), { kind: "group", group: ids.group("team") }, "editor");
+		put.role(tx, ids.workspace("pi"), { kind: "person", person: ids.person("cy") }, "editor");
 	});
 	return p;
 }
@@ -198,8 +200,8 @@ describe("the views against a fresh build and the reference", () => {
 			const { world, write, put, tables, fresh, archive, file, owner, caches, clock } = await setUp(t);
 			// A view holds the cached records themselves, current: never one a commit replaced.
 			const current = (ref: Ref) =>
-				isLink(ref)
-					? caches.links.get({ workspace: ref.workspace, thing: ref.thing }) === ref
+				isThing(ref)
+					? caches.places.get({ thing: ref.thing }) === ref
 					: caches.workspaces.get({ workspace: ref.workspace }) === ref;
 			const random = seeded(seed);
 			const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!;
@@ -249,8 +251,8 @@ describe("the views against a fresh build and the reference", () => {
 					const container = pick(containers);
 					parents.set(session, container);
 					return write((tx) => {
-						put.line(tx, session, container, { kind: Session.name, showsPeople: chance(0.5) });
-						put.member(tx, session, { kind: "person", person: maker });
+						put.line(tx, session, container, { kind: Session.name, private: chance(0.5) });
+						put.role(tx, session, { kind: "person", person: maker }, "editor");
 						now = ids.epochMs(Math.max(now, clock.now()) + 10);
 						tx.update(
 							tables.workspaces,
@@ -307,34 +309,27 @@ describe("the views against a fresh build and the reference", () => {
 							},
 						),
 					),
-				// Someone put in or taken out at a session or a container.
+				// Someone given a role or their row removed, at a session or a container.
 				() => {
 					const at = chance(0.6) && sessions.length > 0 ? pick(sessions) : pick(containers);
 					const who = party();
 					return write((tx: Tx) => {
 						if (chance(0.4))
-							tx.delete(tables.workspaceMembers, {
-								workspace: at,
+							tx.delete(tables.roles, {
+								at,
 								partyKey:
 									who.kind === "group" ? partyKey({ kind: "group", group: ids.group("team") }) : partyKey(who),
 							});
-						else put.member(tx, at, who);
+						else put.role(tx, at, who, pick(["viewer", "participant", "editor", "admin"] as const));
 					});
 				},
-				// A person hidden, shown, or the switch cleared, at a container.
+				// A person's None row at a container (they are out there and below), or that row removed.
 				() => {
 					const at = pick(containers);
-					const person = pick(PERSONS);
-					const itemKey = partyItemKey(partyKey({ kind: "person", person }));
+					const person = { kind: "person", person: pick(PERSONS) } as const;
 					return write((tx) => {
-						if (chance(0.3)) tx.delete(tables.switches, { workspace: at, itemKey });
-						else
-							tx.put(tables.switches, {
-								workspace: at,
-								itemKey,
-								item: { kind: "party", party: { kind: "person", person } },
-								shown: chance(0.5),
-							});
+						if (chance(0.3)) tx.delete(tables.roles, { at, partyKey: partyKey(person) });
+						else put.role(tx, at, person, "none");
 					});
 				},
 				// A workspace made private or shared again.
@@ -343,7 +338,7 @@ describe("the views against a fresh build and the reference", () => {
 						tx.update(
 							tables.workspaces,
 							{ workspace: chance(0.5) && sessions.length > 0 ? pick(sessions) : pick(containers) },
-							{ showsPeople: chance(0.5) },
+							{ private: chance(0.5) },
 						),
 					),
 				// A mark set or cleared.
@@ -378,6 +373,7 @@ describe("the views against a fresh build and the reference", () => {
 								person,
 								source: { kind: "manual" },
 								sourceKey: sourceKey({ kind: "manual" }),
+								byKey: sourceKey({ kind: "manual" }),
 							});
 					});
 				},
@@ -397,31 +393,17 @@ describe("the views against a fresh build and the reference", () => {
 					removed.add(session);
 					return write((tx) => {
 						tx.delete(tables.workspaces, { workspace: session });
-						tx.deleteWhere(tables.workspaceMembers, (m) => eq(m.workspace, session));
+						tx.deleteWhere(tables.roles, (m) => eq(m.at, session));
 					});
 				},
-				// A board linked; an owner's tick withheld or given back at a link.
+				// A board made; a person's row on one set or removed.
 				() => {
 					if (boards.length > 0 && chance(0.5)) {
-						const { thing, at } = pick(boards);
-						const key = {
-							workspace: at,
-							thing,
-							partyKey: partyKey({ kind: "person", person: ids.person("owner") }),
-							tick: pick(["read", "write", "draw", "moderate", "look"]),
-							sourceKey: sourceKey({ kind: "manual" }),
-						};
+						const { thing } = pick(boards);
+						const person = { kind: "person", person: pick(PERSONS) } as const;
 						return write((tx) => {
-							if (chance(0.4)) tx.delete(tables.ticks, key);
-							else
-								tx.put(tables.ticks, {
-									...key,
-									kind: Board.name,
-									party: { kind: "person", person: ids.person("owner") },
-									gives: false,
-									version: Board.contract.version,
-									source: { kind: "manual" },
-								});
+							if (chance(0.4)) tx.delete(tables.roles, { at: thing, partyKey: partyKey(person) });
+							else put.role(tx, thing, person, pick(["none", "viewer", "editor"] as const));
 						});
 					}
 					const board = { thing: ids.thing(`b${boards.length}`), at: pick(containers) };
@@ -553,7 +535,7 @@ const ALONE = "~alone";
 function aloneIn(all: ReturnType<typeof readEverything>, group: string): ReturnType<typeof readEverything> {
 	return {
 		...all,
-		persons: [...all.persons, { id: ALONE, owner: false }],
+		persons: [...all.persons, { id: ALONE, owner: false, name: "" }],
 		memberships: [...all.memberships, { group, person: ALONE }],
 	};
 }
@@ -575,7 +557,7 @@ describe("what a view's upkeep costs", () => {
 		const { world, write, put, tables } = await setUp(t);
 		await write((tx) => {
 			put.line(tx, ids.workspace("s0"), ids.workspace("p1"), { kind: Session.name });
-			put.member(tx, ids.workspace("s0"), { kind: "person", person: ids.person("ada") });
+			put.role(tx, ids.workspace("s0"), { kind: "person", person: ids.person("ada") }, "editor");
 		});
 		const views = [...specs()].map(([id, spec]) => world.views.open(id, spec));
 		const told = new Map<View, number>();
@@ -600,15 +582,15 @@ describe("what a view's upkeep costs", () => {
 		const view = world.views.open("sidebar-ada", relevant(ids.person("ada"), ids.workspace("coding")));
 		await write((tx) => {
 			put.line(tx, ids.workspace("s0"), ids.workspace("coding"), { kind: Session.name });
-			put.member(tx, ids.workspace("s0"), { kind: "person", person: ids.person("ada") });
+			put.role(tx, ids.workspace("s0"), { kind: "person", person: ids.person("ada") }, "editor");
 			tx.update(tables.workspaces, { workspace: ids.workspace("s0") }, { touchedAt: ids.epochMs(10) });
 		});
 		assert.deepEqual(view.rows.map(keyOfRef), ["s0"]);
 		// The team taken out of Coding and put back makes Coding's views stale; commits chained on microtasks follow.
 		for (let i = 0; i < 20; i++) {
 			await write((tx) =>
-				tx.delete(tables.workspaceMembers, {
-					workspace: ids.workspace("coding"),
+				tx.delete(tables.roles, {
+					at: ids.workspace("coding"),
 					partyKey: partyKey({ kind: "group", group: ids.group("team") }),
 				}),
 			);
@@ -618,7 +600,9 @@ describe("what a view's upkeep costs", () => {
 			const other = fresh();
 			assert.deepEqual(view.rows, other.views.open("sidebar-ada", view.spec).rows, `round ${i}`);
 			other.close();
-			await write((tx) => put.member(tx, ids.workspace("coding"), { kind: "group", group: ids.group("team") }));
+			await write((tx) =>
+				put.role(tx, ids.workspace("coding"), { kind: "group", group: ids.group("team") }, "editor"),
+			);
 		}
 		assert.deepEqual(view.rows.map(keyOfRef), ["s0"]);
 	});
@@ -629,7 +613,7 @@ describe("what a view's upkeep costs", () => {
 		await write((tx) => {
 			for (let i = 0; i < n; i++) {
 				put.line(tx, ids.workspace(`s${i}`), ids.workspace("p1"), { kind: Session.name });
-				put.member(tx, ids.workspace(`s${i}`), { kind: "person", person: ids.person("ada") });
+				put.role(tx, ids.workspace(`s${i}`), { kind: "person", person: ids.person("ada") }, "editor");
 				tx.update(tables.workspaces, { workspace: ids.workspace(`s${i}`) }, { touchedAt: ids.epochMs(100 + i) });
 				if (i % 3 === 0)
 					tx.put(tables.marks, {
@@ -666,7 +650,7 @@ describe("what a view's upkeep costs", () => {
 		await write((tx) => {
 			for (let i = 0; i < n; i++) {
 				put.line(tx, ids.workspace(`s${i}`), ids.workspace("p1"), { kind: Session.name });
-				put.member(tx, ids.workspace(`s${i}`), { kind: "person", person: ids.person("ada") });
+				put.role(tx, ids.workspace(`s${i}`), { kind: "person", person: ids.person("ada") }, "editor");
 				tx.update(tables.workspaces, { workspace: ids.workspace(`s${i}`) }, { touchedAt: ids.epochMs(100 + i) });
 			}
 		});
@@ -705,7 +689,7 @@ describe("what a view's upkeep costs", () => {
 				["new", 10],
 			] as const) {
 				put.line(tx, ids.workspace(id), ids.workspace("p1"), { kind: Session.name });
-				put.member(tx, ids.workspace(id), { kind: "person", person: ids.person("ada") });
+				put.role(tx, ids.workspace(id), { kind: "person", person: ids.person("ada") }, "editor");
 				tx.update(
 					tables.workspaces,
 					{ workspace: ids.workspace(id) },
@@ -783,7 +767,7 @@ describe("what a view's upkeep costs", () => {
 		const { world, write, put, tables } = await setUp(t);
 		await write((tx) => {
 			put.line(tx, ids.workspace("s0"), ids.workspace("p1"), { kind: Session.name });
-			put.member(tx, ids.workspace("s0"), { kind: "person", person: ids.person("ada") });
+			put.role(tx, ids.workspace("s0"), { kind: "person", person: ids.person("ada") }, "editor");
 			tx.put(tables.marks, { person: ids.person("ada"), row: ids.thing("s0"), mark: Pinned.name, value: true });
 		});
 		const refs: WeakRef<object>[] = [];
@@ -797,36 +781,6 @@ describe("what a view's upkeep costs", () => {
 		for (let n = 0; n < 3; n++) round(n);
 		assert.ok(await collected(refs), "a closed view is still held");
 	});
-
-	it("an owner's Everything leaves out a thing whose every people tick is withheld from them at its link", async (t) => {
-		const { world, write, put, tables } = await setUp(t);
-		await write((tx) => put.board(tx, ids.thing("b"), ids.workspace("coding")));
-		const view = world.views.open("everything", specs().get("everything")!);
-		const holds = () => view.rows.some((ref) => isLink(ref) && ref.thing === "b");
-		assert.ok(holds());
-		const withheld = (tick: string) => ({
-			workspace: ids.workspace("coding"),
-			thing: ids.thing("b"),
-			partyKey: partyKey({ kind: "person", person: ids.person("owner") }),
-			tick,
-			sourceKey: sourceKey({ kind: "manual" }),
-		});
-		const people = ["read", "write", "draw", "moderate", "look"];
-		await write((tx) => {
-			for (const tick of people)
-				tx.put(tables.ticks, {
-					...withheld(tick),
-					kind: Board.name,
-					party: { kind: "person", person: ids.person("owner") },
-					gives: false,
-					version: Board.contract.version,
-					source: { kind: "manual" },
-				});
-		});
-		assert.equal(holds(), false);
-		await write((tx) => tx.delete(tables.ticks, withheld("look")));
-		assert.ok(holds());
-	});
 });
 
 /** Sessions `idList` right in `under`, each with Ada put in, touched at `at(i)`. */
@@ -838,7 +792,7 @@ function sessionsIn(
 ) {
 	for (const id of idList) {
 		put.line(tx, ids.workspace(id), under, { kind: Session.name });
-		put.member(tx, ids.workspace(id), { kind: "person", person: ids.person("ada") });
+		put.role(tx, ids.workspace(id), { kind: "person", person: ids.person("ada") }, "editor");
 	}
 }
 
@@ -847,7 +801,7 @@ describe("views, fixed cases", () => {
 	it("sorts by a summary's text field ascending, folded as names are, a missing one last; the folded text held per summary", async (t) => {
 		const Titled = testNames.workspace("titled", {
 			leaf: true,
-			makers: "anyone",
+			make: { atLeast: "editor" },
 			input: obj({}),
 			summary: defineSummary({ version: 1, schema: obj({ title: opt(str()) }), fields: ["title"] }),
 		});
@@ -901,7 +855,7 @@ describe("views, fixed cases", () => {
 	it("sorts by a summary field declared as a `oneOf` of texts by its text", async (t) => {
 		const Titled = testNames.workspace("titled", {
 			leaf: true,
-			makers: "anyone",
+			make: { atLeast: "editor" },
 			input: obj({}),
 			summary: defineSummary({ version: 1, schema: obj({ title: oneOf("Zebra", "Apple") }), fields: ["title"] }),
 		});
@@ -928,13 +882,13 @@ describe("views, fixed cases", () => {
 	it("refuses a descending sort by a summary's text field, and a field that is a text in one kind and a number in another", async (t) => {
 		const Titled = testNames.workspace("titled", {
 			leaf: true,
-			makers: "anyone",
+			make: { atLeast: "editor" },
 			input: obj({}),
 			summary: defineSummary({ version: 1, schema: obj({ title: str() }), fields: ["title"] }),
 		});
 		const Numbered = testNames.workspace("numbered", {
 			leaf: true,
-			makers: "anyone",
+			make: { atLeast: "editor" },
 			input: obj({}),
 			summary: defineSummary({ version: 1, schema: obj({ title: int() }), fields: ["title"] }),
 		});
@@ -970,10 +924,10 @@ describe("views, fixed cases", () => {
 	it("a group viewer sees what a person in that group alone would: a private session it is put in, not another", async (t) => {
 		const { world, write, put } = await setUp(t);
 		await write((tx) => {
-			put.line(tx, ids.workspace("shared"), ids.workspace("p1"), { kind: Session.name, showsPeople: false });
-			put.member(tx, ids.workspace("shared"), { kind: "group", group: ids.group("team") });
-			put.line(tx, ids.workspace("private"), ids.workspace("p1"), { kind: Session.name, showsPeople: false });
-			put.member(tx, ids.workspace("private"), { kind: "person", person: ids.person("cy") });
+			put.line(tx, ids.workspace("shared"), ids.workspace("p1"), { kind: Session.name, private: true });
+			put.role(tx, ids.workspace("shared"), { kind: "group", group: ids.group("team") }, "editor");
+			put.line(tx, ids.workspace("private"), ids.workspace("p1"), { kind: Session.name, private: true });
+			put.role(tx, ids.workspace("private"), { kind: "person", person: ids.person("cy") }, "editor");
 		});
 		const view = world.views.open("team", specs().get("team-projects")!);
 		assert.deepEqual(view.rows.map(keyOfRef), ["shared"]);
@@ -1061,7 +1015,7 @@ describe("views, fixed cases", () => {
 		const paths = world.views.held().paths;
 		await write((tx) => {
 			tx.delete(tables.workspaces, { workspace: ids.workspace("child") });
-			tx.delete(tables.links, { workspace: ids.workspace("child"), thing: ids.thing("in-child") });
+			tx.delete(tables.places, { thing: ids.thing("in-child") });
 		});
 		await write((tx) => tx.update(tables.workspaces, { workspace: ids.workspace("a") }, { name: "z", sort: "z" }));
 		assert.deepEqual(view.rows.map(keyOfRef), ["in-m@m", "in-a@a"]);
@@ -1076,7 +1030,7 @@ describe("views, fixed cases", () => {
 		const apply = t.mock.method(world, "apply");
 		await write((tx) => {
 			put.line(tx, ids.workspace("s-new"), ids.workspace("p1"), { kind: Session.name });
-			put.member(tx, ids.workspace("s-new"), { kind: "person", person: ids.person("ada") });
+			put.role(tx, ids.workspace("s-new"), { kind: "person", person: ids.person("ada") }, "editor");
 			tx.update(tables.workspaces, { workspace: ids.workspace("s-new") }, { touchedAt: ids.epochMs(10) });
 		});
 		assert.equal(apply.mock.callCount(), 1);
@@ -1204,7 +1158,7 @@ describe("views, counted", () => {
 
 	it("a summary changed asks each view's spec whether it selects the kind: no walk of the kinds per view", async (t) => {
 		const extras = Array.from({ length: 64 }, (_, i) =>
-			testNames.workspace(`extra-${i}`, { leaf: true, makers: "anyone", input: obj({}) }),
+			testNames.workspace(`extra-${i}`, { leaf: true, make: { atLeast: "editor" }, input: obj({}) }),
 		);
 		const kinds = probeKinds([Session, ...extras], [Pinned, ReadAt]);
 		let visited = 0;
@@ -1241,10 +1195,10 @@ describe("views, counted", () => {
 	});
 
 	// The kept-end order (a row carries its order as fields): a key compares as its projected id does, `<thing>@<workspace>` for a link.
-	it("orders rows of equal fields by their projected idList: a link's `<thing>@<workspace>`, code unit by code unit", async (t) => {
+	it("orders rows of equal fields by their ids, code unit by code unit", async (t) => {
 		const { world, write, put, tables } = await setUp(t);
 		await write((tx) => {
-			for (const thing of ["t1", "t10", "t1-"]) {
+			for (const thing of ["t1-", "t10", "t1"]) {
 				put.board(tx, ids.thing(thing), ids.workspace("p1"));
 				tx.update(tables.things, { thing: ids.thing(thing) }, { name: "same" });
 			}
@@ -1255,12 +1209,12 @@ describe("views, counted", () => {
 			group: undefined,
 			rows: { kind: "kinds", kinds: [Board.name] },
 		});
-		// "t1-@p1" < "t10@p1" < "t1@p1": '-' and '0' before '@'.
+		// A prefix first, then '-' before '0'.
 		assert.deepEqual(
 			view.rows.map((ref) => view.project(ref).row),
-			["t1-@p1", "t10@p1", "t1@p1"],
+			["t1", "t1-", "t10"],
 		);
-		// One more placed by a settle's search (no build): "t1@p0" after "t10@p1", "t1-@p0" first.
+		// More placed by a settle's search (no build): "t1-a" after "t1-", "t1@" last ('@' after '0').
 		await write((tx) => {
 			for (const thing of ["t1@", "t1-a"]) {
 				put.board(tx, ids.thing(thing), ids.workspace("p1"));
@@ -1269,7 +1223,7 @@ describe("views, counted", () => {
 		});
 		assert.deepEqual(
 			view.rows.map((ref) => view.project(ref).row),
-			["t1-@p1", "t1-a@p1", "t10@p1", "t1@@p1", "t1@p1"],
+			["t1", "t1-", "t1-a", "t10", "t1@"],
 		);
 	});
 
@@ -1328,7 +1282,7 @@ describe("views, counted", () => {
 		assert.ok(view.counts.compared - compared >= 6, `${view.counts.compared - compared} comparisons`);
 		assert.equal(pathNames.mock.callCount(), 0);
 		// Last in its place's group (p1), by its new name.
-		const p1 = view.rows.filter((ref) => !isLink(ref) && ref.parent === "p1");
+		const p1 = view.rows.filter((ref) => !isThing(ref) && ref.parent === "p1");
 		assert.equal(keyOfRef(p1.at(-1)!), "s9");
 	});
 
@@ -1336,7 +1290,7 @@ describe("views, counted", () => {
 		const { world, write, put, tables } = await setUp(t);
 		await write((tx) => {
 			put.line(tx, ids.workspace("s0"), ids.workspace("p1"), { kind: Session.name });
-			put.member(tx, ids.workspace("s0"), { kind: "person", person: ids.person("cy") });
+			put.role(tx, ids.workspace("s0"), { kind: "person", person: ids.person("cy") }, "editor");
 			tx.update(
 				tables.workspaces,
 				{ workspace: ids.workspace("p1") },
@@ -1346,15 +1300,8 @@ describe("views, counted", () => {
 		const view = world.views.open("places-cy", specs().get("places-cy")!);
 		const key = () => view.project(view.rows.find((ref) => keyOfRef(ref) === "s0")!).g;
 		assert.equal(key(), ["coding", "project one"].join("\u0001"));
-		// Cy hidden at p1 (she comes from Pi): present in s0 alone (put in there), p1 is named by its id now.
-		await write((tx) =>
-			tx.put(tables.switches, {
-				workspace: ids.workspace("p1"),
-				itemKey: partyItemKey(partyKey({ kind: "person", person: ids.person("cy") })),
-				item: { kind: "party", party: { kind: "person", person: ids.person("cy") } },
-				shown: false,
-			}),
-		);
+		// Cy's None row at p1 (she comes from Pi): present in s0 alone (her own row there), p1 is named by its id now.
+		await write((tx) => put.role(tx, ids.workspace("p1"), { kind: "person", person: ids.person("cy") }, "none"));
 		assert.equal(key(), ["coding", "p1"].join("\u0001"));
 		assert.ok(world.views.held().paths > 0);
 	});
@@ -1382,9 +1329,10 @@ describe("views, counted", () => {
 		const { compared } = view.counts;
 		await write((tx) => tx.update(tables.things, { thing: ids.thing("b7") }, { name: "b7-renamed" }));
 		const comparisons = view.counts.compared - compared;
-		// The flush's and the evaluation's own reads of the changed row's place (a few, once each), and the comparisons'
-		// one reused key: no key made per comparison.
-		assert.ok(comparisons >= 7 && keys.size <= 4, `${keys.size} keys for ${comparisons} comparisons`);
+		// The flush's and the evaluation's own reads of the changed row's place (a few, once each), the comparisons'
+		// one reused key, and the role walk's (who is present where: `AccessRules`' reused key): no key made per
+		// comparison.
+		assert.ok(comparisons >= 7 && keys.size <= 5, `${keys.size} keys for ${comparisons} comparisons`);
 	});
 
 	it("an empty view filled by many rows at once is one sorted batch, and every comparison is counted", async (t) => {
@@ -1455,7 +1403,7 @@ describe("views, counted", () => {
 		const { world, write, put } = await setUp(t);
 		const view = world.views.open("projects-ada", specs().get("projects-ada")!);
 		const { evaluated } = view.counts;
-		await write((tx) => put.member(tx, ids.workspace("p2"), { kind: "person", person: ids.person("ada") }));
+		await write((tx) => put.role(tx, ids.workspace("p2"), { kind: "person", person: ids.person("ada") }, "editor"));
 		assert.equal(view.counts.evaluated - evaluated, 1);
 	});
 
@@ -1464,7 +1412,7 @@ describe("views, counted", () => {
 		await write((tx) => {
 			put.line(tx, ids.workspace("s1"), ids.workspace("p0"), { kind: Session.name });
 			put.line(tx, ids.workspace("s2"), ids.workspace("p3"), { kind: Session.name });
-			put.member(tx, ids.workspace("coding"), { kind: "person", person: ids.person("ada") });
+			put.role(tx, ids.workspace("coding"), { kind: "person", person: ids.person("ada") }, "editor");
 		});
 		const views = new Map<string, View>();
 		const told = new Map<string, number>();
@@ -1699,7 +1647,14 @@ describe("views and what a commit removes or redeclares", () => {
 			migrate: () => ({ answeredAt: ids.epochMs(0) }),
 		});
 		kinds.catalog = probeKinds(
-			[testNames.workspace("view-session", { leaf: true, makers: "anyone", input: obj({}), summary: next })],
+			[
+				testNames.workspace("view-session", {
+					leaf: true,
+					make: { atLeast: "editor" },
+					input: obj({}),
+					summary: next,
+				}),
+			],
 			[Pinned, ReadAt],
 		).catalog;
 		// What the store's workspace kinds' handler does: the summaries judged, the catalog built again.
@@ -1760,6 +1715,8 @@ describe("a children list's level and its rows (Astra, round 1)", () => {
 		await write((tx) => {
 			put.line(tx, ids.workspace("pi"));
 			tx.put(tables.persons, ann);
+			// The owner's Admin row at Pi, as the store writes it with the owner flag.
+			put.role(tx, ids.workspace("pi"), asker, "admin");
 		});
 		for (let batch = 0; batch < 10; batch++) {
 			await write((tx) => {
@@ -1774,7 +1731,7 @@ describe("a children list's level and its rows (Astra, round 1)", () => {
 		assert.equal(held.value.length, 10_000);
 		let entries = 0;
 		for (const ref of held.value) {
-			assert.ok(!isLink(ref));
+			assert.ok(!isThing(ref));
 			const { presence } = held.projectChild(ref);
 			if (presence.kind === "present") entries += Object.keys(presence.marks).length;
 		}
@@ -1789,6 +1746,8 @@ describe("a children list's level and its rows (Astra, round 1)", () => {
 		await write((tx) => {
 			put.line(tx, ids.workspace("pi"));
 			tx.put(tables.persons, ann);
+			// The owner's Admin row at Pi, as the store writes it with the owner flag.
+			put.role(tx, ids.workspace("pi"), asker, "admin");
 			for (let i = 0; i < 12; i++) {
 				put.line(tx, ids.workspace(`p${i}`), ids.workspace("pi"));
 				put.line(tx, ids.workspace(`s${i}`), ids.workspace(`p${i}`));
@@ -1811,87 +1770,14 @@ describe("a children list's level and its rows (Astra, round 1)", () => {
 		for (const hold of holds) hold.detach();
 	});
 
-	// Astra 2, round 2: a mark on a thing linked in twelve workspaces read each link's place in every view and
-	// evaluated it in views selecting no things (144 place reads, 12 evaluations).
-	it("routes a mark on a thing once per link, to the views selecting its kind only", async (t) => {
-		const pin = testNames.mark("pinned", bool(), false);
-		const { world, put, write, tables, caches } = await probe(t, probeKinds([], [pin]));
-		const size = 12;
-		await write((tx) => {
-			put.line(tx, ids.workspace("pi"));
-			tx.put(tables.persons, ann);
-			for (let i = 0; i < size; i++) {
-				put.line(tx, ids.workspace(`p${i}`), ids.workspace("pi"));
-				put.line(tx, ids.workspace(`s${i}`), ids.workspace(`p${i}`));
-			}
-			put.board(tx, ids.thing("board"), ids.workspace("p0"));
-			for (let i = 1; i < size; i++)
-				tx.put(tables.links, { workspace: ids.workspace(`p${i}`), thing: ids.thing("board"), kind: Board.name });
-			tx.update(tables.things, { thing: ids.thing("board") }, { linkCount: size });
-		});
-		const holds = await Promise.all(
-			Array.from(
-				{ length: size },
-				async (_, i) => (await world.attachChildren({ viewer: asker, workspace: ids.workspace(`p${i}`) }, quiet))!,
-			),
-		);
-		const keyed = t.mock.method(caches.workspaces, "get");
-		const before = holds.map((hold) => hold.view.counts.evaluated);
-		await write((tx) =>
-			tx.put(tables.marks, { person: ids.person("ann"), row: ids.thing("board"), mark: pin.name, value: true }),
-		);
-		const evaluated = holds.reduce((n, hold, i) => n + hold.view.counts.evaluated - before[i]!, 0);
-		const places = keyed.mock.calls.filter(({ arguments: [key] }) => /^p\d+$/.test(key.workspace)).length;
-		for (const hold of holds) hold.detach();
-		assert.equal(evaluated, 0);
-		assert.ok(places <= size, `${places} reads of the links' places`);
-	});
-
-	// Astra, round 3: a mark on a thing linked in twelve workspaces read the scope of each of twelve board Selections
-	// elsewhere once per link (144 reads, 576 at 24).
-	it("routes a mark on a thing by its links' places: no Selection elsewhere is read per link", async (t) => {
-		const pin = testNames.mark("pinned", bool(), false);
-		const { world, put, write, tables, caches } = await probe(t, probeKinds([], [pin]));
-		const size = 12;
-		await write((tx) => {
-			put.line(tx, ids.workspace("pi"));
-			tx.put(tables.persons, ann);
-			for (let i = 0; i < size; i++) {
-				put.line(tx, ids.workspace(`link${i}`), ids.workspace("pi"));
-				put.line(tx, ids.workspace(`else${i}`), ids.workspace("pi"));
-			}
-			put.board(tx, ids.thing("board"), ids.workspace("link0"));
-			for (let i = 1; i < size; i++)
-				tx.put(tables.links, { workspace: ids.workspace(`link${i}`), thing: ids.thing("board"), kind: Board.name });
-			tx.update(tables.things, { thing: ids.thing("board") }, { linkCount: size });
-		});
-		const views = Array.from({ length: size }, (_, i) =>
-			world.views.open(`view${i}`, {
-				viewer: asker,
-				rows: { kind: "kinds", kinds: [Board.name] },
-				depth: "everything",
-				under: ids.workspace(`else${i}`),
-				sort: [],
-			}),
-		);
-		const keyed = t.mock.method(caches.workspaces, "get");
-		const before = views.map((view) => view.counts.evaluated);
-		await write((tx) =>
-			tx.put(tables.marks, { person: ids.person("ann"), row: ids.thing("board"), mark: pin.name, value: true }),
-		);
-		const elsewhere = keyed.mock.calls.filter(({ arguments: [key] }) => key.workspace.startsWith("else")).length;
-		const evaluated = views.map((view, i) => view.counts.evaluated - before[i]!);
-		for (const view of views) world.views.close(view);
-		assert.deepEqual(evaluated, Array(size).fill(0));
-		assert.equal(elsewhere, 0);
-	});
-
 	it("is built again when a registered workspace kind's summary in use changes (its rows' summaries read anew)", async (t) => {
 		const { world, put, write, tables } = await probe(t);
 		await write((tx) => {
 			put.line(tx, ids.workspace("pi"));
 			put.line(tx, ids.workspace("a"), ids.workspace("pi"));
 			tx.put(tables.persons, ann);
+			// The owner's Admin row at Pi, as the store writes it with the owner flag.
+			put.role(tx, ids.workspace("pi"), asker, "admin");
 		});
 		let told = 0;
 		const held = (await world.attachChildren(
@@ -1916,6 +1802,8 @@ describe("a children list's level and its rows (Astra, round 1)", () => {
 			put.line(tx, ids.workspace("project"), ids.workspace("pi"), { kind: ids.kind("absent.project") });
 			put.line(tx, ids.workspace("notes"), ids.workspace("project"));
 			tx.put(tables.persons, ann);
+			// The owner's Admin row at Pi, as the store writes it with the owner flag.
+			put.role(tx, ids.workspace("pi"), asker, "admin");
 		});
 		const level = async (workspace: WorkspaceId) => {
 			const held = (await world.attachChildren({ viewer: asker, workspace }, quiet))!;
@@ -1940,7 +1828,7 @@ describe("a move's reach (Astra, ERNDL-1343 round 1)", () => {
 		await write((tx) => put.move(tx, ids.workspace("s"), ids.workspace("p1")));
 		assert.ok(v.rows.some((ref) => keyOfRef(ref) === "s"));
 		assert.equal(
-			selects.mock.calls.filter(({ arguments: args }) => args[0] === "link").length,
+			selects.mock.calls.filter(({ arguments: args }) => args[0] === "thing").length,
 			0,
 			"a sessions-only view reads no boards",
 		);
@@ -2126,20 +2014,6 @@ describe("the server's views, and a viewer who sees every line", () => {
 				mark: Pinned.name,
 				value: true,
 			});
-			// The owner's every people tick withheld at the link: the owner's Everything leaves it out, the server's not.
-			for (const tick of ["read", "write", "draw", "moderate", "look"])
-				tx.put(p.tables.ticks, {
-					workspace: ids.workspace("p2"),
-					thing: ids.thing("board"),
-					kind: Board.name,
-					partyKey: partyKey({ kind: "person", person: ids.person("owner") }),
-					party: { kind: "person", person: ids.person("owner") },
-					tick,
-					gives: false,
-					version: Board.contract.version,
-					source: { kind: "manual" },
-					sourceKey: sourceKey({ kind: "manual" }),
-				});
 		});
 		const everything = p.world.views.open("server-everything", {
 			viewer: { kind: "server" },
@@ -2184,7 +2058,9 @@ describe("the server's views, and a viewer who sees every line", () => {
 		const owner = p.world.views.open("owner", spec({ kind: "person", person: ids.person("owner") }));
 		const cy = p.world.views.open("cy", spec({ kind: "person", person: ids.person("cy") }));
 		const before = [server, owner, cy].map((view) => view.counts.evaluated);
-		await p.write((tx) => p.put.member(tx, ids.workspace("coding"), { kind: "everyone" }));
+		await p.write((tx) =>
+			p.put.role(tx, ids.workspace("coding"), { kind: "person", person: ids.person("cy") }, "viewer"),
+		);
 		const after = [server, owner, cy].map((view, i) => view.counts.evaluated - before[i]!);
 		assert.deepEqual(after.slice(0, 2), [0, 0], "the server's and the owner's views are not built again");
 		assert.ok(after[2]! > 0, "a person's view is built again");

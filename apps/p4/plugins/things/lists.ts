@@ -1,14 +1,14 @@
 // The things layer's lists (target §14), shared through `/v1`: each list's rows in the one row shape (every row has its
-// `id` and `name`; where it comes from or sits is an id), and its list object. A whole list (things, the management
-// listing, people, the people and groups picker, the linkable list) is one object per question and caller, shared by
+// `id` and `name`; where it comes from or sits is an id), and its list object. A whole list (things, Share's list (the
+// people list) and its invite links, the people and groups picker) is one object per question and caller, shared by
 // every component and screen asking it (no screen id): its rows come whole and then as row diffs, in its order (the
-// things lists nearest last by each row's `level`, the rest by key; a page sorts by name with `compareNames` of
+// things list nearest last by each row's `level`, the rest by key; a page sorts by name with `compareNames` of
 // `/v1/web`). A paged list (a Selection, the archived fold) keeps its order fields and one object per screen (`screen`:
 // the screen's id, `useScreenId`), its rows a window a screen loads more of. The agents picker reads pages now
 // (`agents`): no window, no screen id, one object per workspace and caller. A workspace's children are its `Workspace`
 // hold's (`children`, `workspace.ts`). Filters are flat params: a kind's or interface's name (`kind`, `""`: any), where
-// things come from (`from`). Admitted for the caller present in its workspace (`PickerList` and `AgentsPicker`: Manage
-// people or Manage ticks there; the archived fold: present or inert there). The server side (who sees what) is the
+// things come from (`from`). Admitted for the caller present in its workspace, a person or a session's agents alike
+// (`PickerList`, `AgentsPicker` and `InviteLinks`: Share there, Admin; the archived fold: present or inert there). The server side (who sees what) is the
 // things layer's World; the page side is `lists-page.ts`.
 //
 // Import order: `/v1` is the entry (see `contract.ts`).
@@ -17,6 +17,7 @@ import {
 	arr,
 	bool,
 	EpochMs,
+	GroupId,
 	int,
 	KindName,
 	listOf,
@@ -29,7 +30,10 @@ import {
 	opt,
 	ordered,
 	PartyKey,
+	PersonId,
+	PluginName,
 	Server,
+	SessionId,
 	type Static,
 	str,
 	ThingId,
@@ -38,7 +42,9 @@ import {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ATTENTION, Party, RowMarks, RowSummary } from "./contract.ts";
+import type { InviteId } from "./people.ts";
 import { thingsPlugin } from "./plugin.ts";
+import { Role, Rung } from "./rungs.ts";
 import { SelectionRow } from "./selection-spec.ts";
 
 /**
@@ -51,44 +57,44 @@ const Query = str({ max: QUERY_MAX });
 
 /**
  * A thing as a list shows it to the caller: its id, kind and the interface the kind implements (`""`: none), its name,
- * the view it opens with (`null`: none), the workspace it comes from (`null`: linked here; else the workspace above, on
+ * the view it opens with (`null`: none), the workspace it comes from (`null`: living here; else the workspace above, on
  * the caller's own path, whose name their crumbs show) and that workspace's `level` (its depth on the path: Pi 0, the
  * list's own workspace the deepest; what the things lists are ordered by, nearest last), whether it is hidden here
  * (only a Hide holder sees such a row), whether its kind's plugin is installed (`available`), whether the caller is let
- * in on it (`letIn`: `false` only in the management listing, a bare row) and whether it is a fixed thing of its
- * workspace (`fixed`: no Remove, Delete or Move; target §8).
+ * in on it (`letIn`: `false` only in the management listing, a row a manager opens in its Settings face, never marked),
+ * whether it is a fixed thing of its workspace (`fixed`: no Remove, Delete or Move; target §8), whether the caller may
+ * share it there (`shares`: Share here and Admin on it as seen from here, the rule `Workspace.setRole` and `invite`
+ * check), so a page offers Share, Add people and invite targets exactly where the write accepts them, and the caller's
+ * ticks on it as seen from the list's workspace (`ticks`: sorted, each with every tick it gives, as its answer carries
+ * them; for a hidden row those it would have shown; none on a row they aren't let in on).
  */
-export const ThingListRow = obj(thingRow());
-
-/** A thing row's fields (see `ThingListRow`), which the management listing's row extends. */
-function thingRow() {
-	return {
-		thing: ThingId,
-		kind: KindName,
-		implements: KindName,
-		name: str(),
-		view: union([str<ViewId>(), nul()]),
-		from: union([WorkspaceId, nul()]),
-		level: int(),
-		hidden: bool(),
-		available: bool(),
-		letIn: bool(),
-		fixed: bool(),
-	};
-}
-
-/** A thing as a list shows it (see `ThingListRow`). */
-export type ThingListRow = Static<typeof ThingListRow>;
+export const ThingListRow = obj({
+	thing: ThingId,
+	kind: KindName,
+	implements: KindName,
+	name: str(),
+	view: union([str<ViewId>(), nul()]),
+	from: union([WorkspaceId, nul()]),
+	level: int(),
+	hidden: bool(),
+	available: bool(),
+	letIn: bool(),
+	fixed: bool(),
+	shares: bool(),
+	ticks: arr(str()),
+});
 
 /**
- * A row of the management listing: a thing row, bare (`letIn: false`) where the caller isn't let in on it, and
- * `onlyHere`: for a Link holder here, whether this is the thing's only link (Delete, not Remove from here), `false`
- * for everyone else; it never says where else it is linked.
+ * A row of the management listing (target §14): a things list's row, or one the caller isn't let in on but has an
+ * action on there (`letIn: false`: Move, Hide or Share on it), which opens its Settings face.
  */
-export const ManagedRow = obj({ ...thingRow(), onlyHere: bool() });
+export const ManagedRow = ThingListRow;
 
 /** A row of the management listing (see `ManagedRow`). */
 export type ManagedRow = Static<typeof ManagedRow>;
+
+/** A thing as a list shows it (see `ThingListRow`). */
+export type ThingListRow = Static<typeof ThingListRow>;
 
 /**
  * How the caller stands at a workspace a list shows: present (its facts and every mark the caller has on it) or inert
@@ -127,30 +133,119 @@ export const DescendantRow = obj({ workspace: WorkspaceId, kind: KindName, name:
 export type DescendantRow = Static<typeof DescendantRow>;
 
 /**
- * A party present in a workspace, as Who is here shows it: its key (`partyKey`), the party, its name under
- * the hidden-names rule (`""` for an agent the caller may not name: `unnamed`, the page says "an agent"), where it was
- * put in (`null`: here; else the workspace above, nearest at or above, on the caller's own path), whether it is
- * hidden here (only a Manage people holder sees such a row), whether it is an owner (`owner`: a person with the
- * owner flag, present everywhere by the owner route, so their row comes from Pi and is never hidden), and whether it
- * is the workspace's own Guests group (`guests`: everyone who joined by its guest links; Who is here asks before taking
- * it out).
+ * A workspace where the caller has a role (present), as `RolePlaces` shows it: its id, workspace kind and name, the
+ * caller's rung there (`roleAt`), and its path from Pi down to it, each workspace on it with its name (the reader's own
+ * path: its names theirs to see, target §8).
  */
-export const PartyRow = obj({ ...partyRowFields(), owner: bool(), guests: bool() });
+export const RolePlaceRow = obj({
+	workspace: WorkspaceId,
+	kind: KindName,
+	name: str(),
+	role: Rung,
+	path: arr(obj({ workspace: WorkspaceId, name: str() })),
+});
 
-/** A party row's fields but `owner` and `guests` (see `PartyRow`), which a move's lost party has too (`moves.ts`). */
-export function partyRowFields() {
+/** A workspace where the caller has a role (see `RolePlaceRow`). */
+export type RolePlaceRow = Static<typeof RolePlaceRow>;
+
+/**
+ * Who did something Share names (set a role row, made a link), under the hidden-names rule: a person (their name now),
+ * a session's agents (`""` and `unnamed` for an agent the reader may not name), the system (`as`: the owner flag's row,
+ * a maker's, a session's own agents'), an automated source (a plugin), or someone since removed ("someone removed").
+ */
+export const ShareSetter = union(setterSchemas());
+
+/** Who did something Share names (see `ShareSetter`). */
+export type ShareSetter = Static<typeof ShareSetter>;
+
+/**
+ * Who set a role row, as Share's "Why?" names them (target §11, §14): its setter (`ShareSetter`), or, for a row an
+ * invite link wrote, the link and who made it (`link`: "through an invite link from Badlogic"). Display only: no cleanup
+ * reads it.
+ */
+export const ShareBy = union([...setterSchemas(), obj({ kind: lit("link"), maker: ShareSetter })]);
+
+/** `ShareSetter`'s cases, which `ShareBy` has too (one list, two unions). */
+function setterSchemas() {
+	return [
+		obj({ kind: lit("person"), person: PersonId, name: str() }),
+		obj({ kind: lit("agent"), session: SessionId, name: str(), unnamed: bool() }),
+		obj({ kind: lit("system"), as: oneOf("owner", "maker", "own-agents") }),
+		obj({ kind: lit("plugin"), plugin: PluginName }),
+		obj({ kind: lit("removed") }),
+	] as const;
+}
+
+/** Who set a role row (see `ShareBy`). */
+export type ShareBy = Static<typeof ShareBy>;
+
+/**
+ * A party with a role at a workspace (or on a thing there), as Share and the people list show it (target §11, §14):
+ * its key (`partyKey`), the party, its name under the hidden-names rule (`""` and `unnamed` for an agent the reader
+ * may not name: the page says "an agent"), its rung there (`role`, `roleAt`) with the plugin roles its row adds
+ * (`extras`), where the row that decides sits (`from`: `null` on the list's own target, the thing when one is asked,
+ * else the workspace; otherwise the workspace above it was set at, on the reader's own path), who set that row
+ * (`by`) and the rung that row was set to (`set`: above `role` where a thing from above caps it, "Editor at Team, limited
+ * to Participant here"), whether the party has its own row on the list's target (`rowHere`: what Use inherited removes),
+ * what it would have without that row (`inherited`: its rung from above and where that row sits, `null`: nothing from
+ * above; Share's "Use inherited (Editor from P)"), what it would keep were the workspace Private (`whenPrivate`, the
+ * World's walk with rows from above stopping there: `none` for those Private's switch says stop coming in; `null` on a
+ * thing's list, where Private isn't offered), whether
+ * its page opens for the reader here (`opens`: as `Locate` admits it, by its own row on the path or, for a person,
+ * through a group whose members the reader may see; never a session's agents), and whether it is an owner (`owner`: the locked Admin row at Pi, listed for every reader).
+ */
+export const ShareRow = obj({ ...shareRowFields(), owner: bool() });
+
+/** A share row's fields but `owner` (see `ShareRow`), which a move's lost party has too (`moves.ts`: no owner is lost). */
+export function shareRowFields() {
 	return {
 		partyKey: PartyKey,
 		party: Party,
 		name: str(),
 		unnamed: bool(),
+		role: Rung,
+		extras: arr(str()),
 		from: union([WorkspaceId, nul()]),
-		hidden: bool(),
+		by: ShareBy,
+		set: Rung,
+		rowHere: bool(),
+		inherited: union([obj({ role: Rung, from: WorkspaceId }), nul()]),
+		whenPrivate: union([Role, nul()]),
+		opens: bool(),
 	};
 }
 
-/** A party present in a workspace (see `PartyRow`). */
-export type PartyRow = Static<typeof PartyRow>;
+/** A party with a role (see `ShareRow`). */
+export type ShareRow = Static<typeof ShareRow>;
+
+/** How often an invite link may be used: a count, or `unlimited` (target §10). */
+export const InviteUses = union([int({ min: 1 }), lit("unlimited")]);
+
+/** How often an invite link may be used (see `InviteUses`). */
+export type InviteUses = Static<typeof InviteUses>;
+
+/**
+ * An open invite link of a workspace, as Share lists it for its Admins (target §10, §18): its id (`revokeInvite`'s),
+ * the inviter's note, the rung it gives and its target (`null`: the workspace; else one thing there, named), how often
+ * it may be used and has been, the group it joins (`null`: none), when it expires, who made it (`ShareSetter`), and the
+ * people who came through it (each with a role row or a group membership whose source is the link: what
+ * `removePeople` takes).
+ */
+export const LinkRow = obj({
+	invite: str<InviteId>(),
+	note: str(),
+	role: Rung,
+	target: union([obj({ thing: ThingId, name: str() }), nul()]),
+	uses: InviteUses,
+	used: int({ min: 0 }),
+	group: union([obj({ group: GroupId, name: str() }), nul()]),
+	expiresAt: EpochMs,
+	by: ShareSetter,
+	people: arr(obj({ person: PersonId, name: str(), opens: bool() })),
+});
+
+/** An open invite link (see `LinkRow`). */
+export type LinkRow = Static<typeof LinkRow>;
 
 /**
  * A party the picker offers: its key (`partyKey`), the party, its name (`""` and `unnamed` for an agent the
@@ -172,18 +267,20 @@ export const ArchivedRow = obj({ workspace: WorkspaceId, kind: KindName, name: s
 export type ArchivedRow = Static<typeof ArchivedRow>;
 
 /**
- * The things lists' orders (things, the management listing, the linkable list), as their sources keep their rows (the
+ * The things lists' orders (things, the management listing), as their sources keep their rows (the
  * World's): nearest last, the direction of the harness's held things (the farthest workspace above first, down the
- * path, the things linked here last), the key breaking ties.
+ * path, the things living here last), the key breaking ties.
  */
 export const ThingRowOrder = ordered(ThingListRow, { key: ["thing"], order: ["level", "thing"] });
 export const ManagedRowOrder = ordered(ManagedRow, { key: ["thing"], order: ["level", "thing"] });
 
 /** The other whole lists' orders, as their sources keep their rows (the World's): by key alone (pages sort by name). */
 export const ChildRowOrder = ordered(ChildRow, { key: ["workspace"] });
-export const PartyRowOrder = ordered(PartyRow, { key: ["partyKey"] });
+export const ShareRowOrder = ordered(ShareRow, { key: ["partyKey"] });
+export const LinkRowOrder = ordered(LinkRow, { key: ["invite"] });
 export const PickerRowOrder = ordered(PickerRow, { key: ["partyKey"] });
 export const DescendantRowOrder = ordered(DescendantRow, { key: ["workspace"] });
+export const RolePlaceRowOrder = ordered(RolePlaceRow, { key: ["workspace"] });
 
 /** The archived fold's order, paged: by the folded name, the id breaking ties. */
 export const ArchivedRowOrder = ordered(ArchivedRow, { key: ["workspace"], order: ["sort", "workspace"] });
@@ -192,13 +289,13 @@ export const ArchivedRowOrder = ordered(ArchivedRow, { key: ["workspace"], order
 const From = oneOf("", "here", "above");
 
 /**
- * Things linked in `workspace` or coming down to it, that the caller is let in on (target §14, `useThings`), nearest
+ * Things living in `workspace` or coming down to it, that the caller is let in on (target §14, `useThings`), nearest
  * last as the World keeps them (the direction of the harness's held things): those coming down from the farthest
- * workspace above first, then down the path, those linked here last, ties by key (the page sorts them by name to show
+ * workspace above first, then down the path, those living here last, ties by key (the page sorts them by name to show
  * them).
  */
 export const ThingsList = thingsPlugin.remote("things-list", {
-	version: 1,
+	version: 2,
 	params: { workspace: WorkspaceId, kind: KindName, from: From },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -206,27 +303,16 @@ export const ThingsList = thingsPlugin.remote("things-list", {
 });
 
 /**
- * Everything linked in `workspace` or coming down to it, bare rows too, for a Hide, Link or Manage ticks holder there;
- * for anyone else present `ThingsList`'s rows (target §14, the management listing, `useManagedThings`).
+ * Everything living in `workspace` or coming down to it that the caller may open: the things list's rows, and a bare row
+ * (`letIn: false`) for each thing they aren't let in on but may move, hide or share there (target §14, the management
+ * listing, `useManagedThings`).
  */
 export const ManagedThingsList = thingsPlugin.remote("managed-things-list", {
-	version: 1,
+	version: 2,
 	params: { workspace: WorkspaceId, kind: KindName, from: From },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(ManagedRow) },
-});
-
-/**
- * Things the caller may link into `workspace`: let in where they are linked now, with Link there and here, not hidden
- * on the way (`useLinkable`; the page filters them by words).
- */
-export const LinkableList = thingsPlugin.remote("linkable-list", {
-	version: 1,
-	params: { workspace: WorkspaceId, kind: KindName },
-	hostAddress: () => Server(),
-	admission: obj({}),
-	state: { list: listOf(ThingListRow) },
 });
 
 /**
@@ -242,19 +328,50 @@ export const DescendantsList = thingsPlugin.remote("descendants-list", {
 	state: { list: listOf(DescendantRow) },
 });
 
-/** The parties present in `workspace` (persons, groups, named agents), under the people rules (`usePeople`). */
-export const PeopleList = thingsPlugin.remote("people-list", {
-	// Version 2: rows carry `owner`; 3: and `guests`.
-	version: 3,
-	params: { workspace: WorkspaceId },
+/**
+ * Every live workspace at or below `under` (`PI_WORKSPACE`: Pi) where the caller is present (a rung other than none),
+ * of `kinds` (`,`-joined names: no kind's name holds a `,`; `""`: every kind), whole and live, by key (a reader orders
+ * them by their paths); for a caller present or inert at `under` (target §14). Found from the caller's own role rows
+ * (the places they give a role at, the topmost of those below `under`), never by a walk from Pi or from above
+ * `under`: what a session's agents and a person may reach, each with their role and path.
+ */
+export const RolePlaces = thingsPlugin.remote("role-places", {
+	version: 1,
+	params: { under: WorkspaceId, kinds: str() },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { list: listOf(PartyRow) },
+	state: { list: listOf(RolePlaceRow) },
 });
 
 /**
- * The picker of persons and groups (`usePicker`), for a Manage people or Manage ticks holder in `workspace`: the
- * persons and groups they may put in or give ticks (`purpose: "people"`) or the groups an invite from here may join
+ * The parties with a role at `workspace`, and on `thing` there when one is asked (`""`: none), for anyone present
+ * there (target §11, §14, `usePeople`; Share's list): whole, one row per party with a row on the path from Pi (or on
+ * the thing) that is present there, the owners always among them; kept live as rows, groups, names and Private change.
+ */
+export const ShareList = thingsPlugin.remote("share-list", {
+	version: 1,
+	params: { workspace: WorkspaceId, thing: ThingId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { list: listOf(ShareRow) },
+});
+
+/**
+ * The open invite links of `workspace`, for its Share holders (Admin) there (target §10, §18; Share's links list):
+ * whole and live (a place's links are few), each with the people it brought; a link leaves it when it is revoked,
+ * used up or expired.
+ */
+export const InviteLinks = thingsPlugin.remote("invite-links", {
+	version: 1,
+	params: { workspace: WorkspaceId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { list: listOf(LinkRow) },
+});
+
+/**
+ * The picker of persons and groups (`usePicker`), for a Share holder (Admin) in `workspace`: the persons and groups
+ * they may give a role here (`purpose: "people"`) or the groups an invite from here may join
  * (`"inviteGroup"`), whole and live (the page filters them by words); a pick no longer offered is refused by the
  * write.
  */
@@ -279,8 +396,8 @@ export const AgentsPage = obj({ rows: arr(PickerRow), next: union([AgentsAfter, 
 export type AgentsPage = Static<typeof AgentsPage>;
 
 /**
- * The agents picker (`useAgentsPicker`), one per workspace and caller, for a Manage people or Manage ticks holder in
- * `workspace` (it keeps nothing between calls: no screen id):
+ * The agents picker (`useAgentsPicker`), one per workspace and caller, for a Share holder (Admin) in `workspace` (it
+ * keeps nothing between calls: no screen id):
  * the sessions' agents are never a whole list (tens of thousands in a team), so `agents` reads one page now, the
  * newest first or by name from the query (whose name's words start with it), from `after`; nothing is held between
  * pages.

@@ -1,0 +1,174 @@
+// The mentions plugin's contract for web facets (target §18, §19; `/v1/web` re-exports it): how the page finds, shows
+// and opens a mention type. A type's page side (`mentionType`) gives its group's heading and icon, a `Source` (a
+// component the composer's `@` and cmd+K render while a query is typed, which reports what it found per query, never
+// returns it), the chip a sent or composed mention of it shows, and where a click on that chip goes. `MentionTypes`
+// holds them by type name, each with its group: people and agents, things here (every kind opted in with
+// `thingMention`, one group), or a group of its own. A mention as the composer holds it (`MentionChip`, in drafts).
+// Types, schemas and registrations only: the base bundle carries this file. `collect` is the things layer's
+// setup-scoped collector, imported from its file as `/v1` doesn't export it (the same rule for every collected
+// registry; exporting it is Mario's to decide).
+
+import {
+	type FacetSelf,
+	type JsonValue,
+	lit,
+	MentionTypeName,
+	type MessageData,
+	obj,
+	type SentMention,
+	type Static,
+	str,
+	type TableItem,
+	unknown,
+} from "@earendil-works/p4/v1";
+import type { Face, Target } from "@earendil-works/p4/v1/web";
+import type { ComponentType, ReactElement, ReactNode } from "react";
+import { collect } from "../things/collect.ts";
+import { LABEL_MAX, type MentionType, type MentionWhere } from "./contract.ts";
+import { mentionsPlugin } from "./plugin.ts";
+
+/** A type's page side: how `@` and cmd+K find it, how a mention of it looks, where a click on one goes. */
+export type MentionTypePage<R extends JsonValue> = {
+	/** Its group's heading in the suggestions ("Files"). */
+	readonly title: MessageData;
+	readonly Icon: ComponentType;
+	/** What matches a query, rendered while one is typed; none: never suggested (a type only code inserts). */
+	readonly Source?: ComponentType<SourceProps<R>>;
+	/** How a mention of it shows; none: the generic chip (its icon and label, its title as the tooltip). */
+	readonly Chip?: ComponentType<ChipProps<R>>;
+	/** Where a click on a sent mention goes; none, or `undefined` for a subject: the chip opens nothing. */
+	readonly open?: (subject: R, where: MentionWhere) => OpenAt | undefined;
+	/** What a screen reader says a chip of `subject` is ("person"); none: the title. */
+	readonly describe?: (subject: R) => MessageData;
+};
+
+/** What a source is rendered with: the query, where it looks, for whom, and where it reports. */
+export type SourceProps<R extends JsonValue> = {
+	readonly query: string;
+	readonly where: MentionWhere;
+	/** The composer inserts what is picked (`insert`); cmd+K opens it (`open`), and a source may look wider for it. */
+	readonly purpose: "insert" | "open";
+	/** Called per query; a later report for the same query replaces the earlier. Keeps its identity per source. */
+	readonly report: (found: Found<R>) => void;
+};
+
+/**
+ * What a source found for `query`: its items (20 at most), whether more may still come (`done: false`), whether they
+ * are one step of a path (`step`: a folder's entries, as a shell lists them; its group shows more of them), and, when
+ * the search failed, what the list says instead of "Nothing found" (`error`).
+ */
+export type Found<R extends JsonValue> = {
+	readonly query: string;
+	readonly items: readonly SourceItem<R>[];
+	readonly done: boolean;
+	readonly step?: boolean;
+	readonly error?: string;
+};
+
+/** One thing a source found. */
+export type SourceItem<R extends JsonValue> = {
+	/** Unique within the source. */
+	readonly key: string;
+	readonly subject: R;
+	/** The chip's words, sent as `@<label>`. */
+	readonly label: string;
+	/** Beside it in the list: a path, a machine, a kind. */
+	readonly hint?: string;
+	/** Its icon in the list, else its type's. */
+	readonly Icon?: ComponentType;
+	/** `rankLabel`'s, or a server's on the same scale: the list orders a group by it, then by label. */
+	readonly score: number;
+	/**
+	 * What a pick does instead of inserting a chip: the typed query becomes this text (after the trigger) and the list
+	 * stays open on it, as a shell completes a folder's path and goes on inside it (a folder descended into).
+	 */
+	readonly continueWith?: string;
+};
+
+/**
+ * What a chip is drawn with: the mention's subject and label, where it shows, its outcome (a sent one's, or
+ * `unavailable` while composing one the agent can't read), and `WithTooltip`, the list's one tooltip: a chip with a
+ * tooltip renders its root through it (`<WithTooltip render={<Mention />} tooltip="Leo · person">@Leo</WithTooltip>`),
+ * so a long transcript mounts no tooltip per chip.
+ */
+export type ChipProps<R extends JsonValue> = {
+	readonly subject: R;
+	readonly label: string;
+	readonly where: MentionWhere;
+	readonly place: "composer" | "transcript";
+	readonly outcome?: MentionOutcome | undefined;
+	readonly WithTooltip: ComponentType<ChipTooltipProps>;
+};
+
+/** What `ChipProps.WithTooltip` takes: the element it renders as the tooltip's trigger, the tooltip's text, children. */
+export type ChipTooltipProps = {
+	readonly render: ReactElement;
+	readonly tooltip: string;
+	readonly children?: ReactNode;
+};
+
+/** How a mention's expansion went (`SentMention.outcome`). */
+export type MentionOutcome = SentMention["outcome"];
+
+/**
+ * A mention as the composer holds it (an Elanor chip: `id` is the editor's, one per chip), every type alike: people,
+ * things, files. Stored in drafts.
+ */
+export const MentionChip = obj({
+	kind: lit("mention"),
+	id: str(),
+	label: str({ min: 1, max: LABEL_MAX }),
+	type: MentionTypeName,
+	subject: unknown(),
+});
+
+/** A mention as the composer holds it (see `MentionChip`). */
+export type MentionChip = Static<typeof MentionChip>;
+
+/**
+ * Where a click on a mention goes: a target, opened through `useViewHost().openTarget`; or an entry of the session
+ * view's side pane (`SessionParts`) at its piece of the address, opened through `useSessionSide()` (where a session
+ * shows without a side pane, the chip opens nothing).
+ */
+export type OpenAt =
+	| { readonly kind: "target"; readonly target: Target; readonly face?: Face }
+	| { readonly kind: "side"; readonly part: string; readonly piece: readonly string[] };
+
+/**
+ * A type's group in the suggestions: people and agents first, then things here (every kind opted in with
+ * `thingMention`, one group), then the others, each its own, in plugin order.
+ */
+export type MentionGroup = "people" | "things" | "own";
+
+/** One type's page side, as `MentionTypes` keeps it (its subject's type erased). */
+export type MentionTypeEntry = {
+	readonly type: MentionType<JsonValue>;
+	readonly page: MentionTypePage<JsonValue>;
+	readonly group: MentionGroup;
+};
+
+/** Every type's page side, by type name (the first by plugin name wins a name; a second is reported). */
+export const MentionTypes = mentionsPlugin.registry<
+	readonly MentionTypeEntry[],
+	ReadonlyMap<string, TableItem<MentionTypeEntry>>
+>("types", { version: 1 });
+
+/** Gives mention type `type` its page side: a group of its own in the suggestions. */
+export function mentionType<R extends JsonValue>(
+	self: FacetSelf,
+	type: MentionType<R>,
+	page: MentionTypePage<R>,
+): void {
+	registerMentionType(self, type, page, "own");
+}
+
+/** Registers `type`'s page side in `group` (the plugin's own types and thing kinds take the first two groups). */
+export function registerMentionType<R extends JsonValue>(
+	self: FacetSelf,
+	type: MentionType<R>,
+	page: MentionTypePage<R>,
+	group: MentionGroup,
+): void {
+	// The registry keeps every type erased: a subject reaches `page`'s parts only after `type.subject` checked it.
+	collect(self, MentionTypes, [{ type, page, group } as unknown as MentionTypeEntry]);
+}

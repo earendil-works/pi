@@ -59,7 +59,7 @@ describe("a dialog opened over What is here", { skip: BROWSER_SKIP }, () => {
 		`Number(document.querySelector('[data-dialog-effects-of="${name}"]').dataset.dialogEffects ?? 0)`;
 
 	it("opens again after Back dropped its opening while it waited behind a close", async () => {
-		const w = await pageWorld({ ticks: ["link"], viewport: PHONE });
+		const w = await pageWorld({ viewport: PHONE });
 		try {
 			const { browser } = w.page;
 			await w.probe("manage-what");
@@ -93,7 +93,7 @@ describe("a dialog opened over What is here", { skip: BROWSER_SKIP }, () => {
 	});
 	// Astra, ERNDL-1271 polish round 3: Add tapped while Share was opening was ignored and stayed dead.
 	it("a dialog tapped while another waits to open is told it ended, and opens on the next tap", async () => {
-		const w = await pageWorld({ ticks: ["link"], viewport: PHONE });
+		const w = await pageWorld({ viewport: PHONE });
 		try {
 			const { browser } = w.page;
 			await w.probe("two-dialogs");

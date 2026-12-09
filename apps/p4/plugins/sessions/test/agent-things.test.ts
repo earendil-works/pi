@@ -1,6 +1,6 @@
 // `AgentThings` (target §9; ERNDL-1250 test 15's server side): what a session's agent party is given there, for that
-// session's worker only: each thing once with its kind, the interface it implements and how far above it is linked,
-// nearest last (by depth, then id), the session's own row left out; a withholding takes a thing away live.
+// session's worker only: each thing once with its kind, the interface it implements and how far above it lives,
+// nearest last (by depth, then id), the session's own row left out; a thing hidden there is taken away live.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -32,23 +32,27 @@ describe("AgentThings", () => {
 					within("the device", ctx),
 				);
 				const device = local.find(({ kind }) => kind === Local.name)!;
-				const defaults = local.find(({ kind }) => kind === "p4.sessions.defaults")!;
+				const defaults = local.find(({ kind }) => kind === "pi.sessions.defaults")!;
 				// Pi's (depth 1, by id), then the session's own agent thing (depth 0).
 				assert.deepEqual(
 					local.map(({ thing, kind, implements: face, depth }) => [thing, kind, face, depth]),
 					[
 						...[
 							[device.thing, Local.name, Device.name, 1],
-							[defaults.thing, "p4.sessions.defaults", "", 1],
+							[defaults.thing, "pi.sessions.defaults", "", 1],
 						].sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
-						[agent, "p4.sessions.agent", "", 0],
+						[agent, "pi.sessions.agent", "", 0],
 					],
 				);
-				await s.n.tick(s.n.pi, device.thing, { kind: "agent", session }, "work", false);
+				// Hidden in the session: the device is no longer there for its agents.
+				await s.n.things.setSwitch(
+					{ workspace: session, item: { kind: "thing", thing: device.thing }, shown: false },
+					context,
+				);
 				await until(
 					given.things,
 					(things) => !things.some(({ kind }) => kind === Local.name),
-					within("the withholding", ctx),
+					within("the hiding", ctx),
 				);
 			},
 			context,

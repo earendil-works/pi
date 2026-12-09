@@ -4,10 +4,14 @@
 // missing or fails fails the start, a relative one is the working directory's); clients and tokens are signed in as
 // the principal the test names (`client`, `token`), anything else is anonymous; `stop` keeps the data directory, runs
 // once and closes the server also when a client's close failed; `restart` starts on it again and hands it over;
-// `close` removes it. `workerScripts`: a root's worker facets built as a Pi builds them, a failed build among them; a
-// root discovery refuses rejects.
+// `close` removes it; the roots of links it loads the tested plugins and the kept built-ins through are its own,
+// removed at its stop, and a start that failed leaves none (a child process with a `TMPDIR` of its own: other test
+// files make such roots too); a `builtIn` copy is discovered again by each server; a test process whose kept page base
+// saw an input change fails at its exit (a child). `workerScripts`: a root's worker facets built as a Pi builds them, a
+// failed build among them; a root discovery refuses rejects.
 
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { access, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
@@ -58,6 +62,22 @@ function exists(path: string): Promise<boolean> {
 		() => true,
 		() => false,
 	);
+}
+
+/**
+ * Runs `script` (a file of `test/`) in a child process with `env` added to this one's: its exit code (none when a
+ * signal ended it) and output.
+ */
+function child(script: string, env: Readonly<Record<string, string>> = {}) {
+	return new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
+		const started = execFile(
+			process.execPath,
+			["--conditions=source", "--disable-warning=ExperimentalWarning", script],
+			// A server's start and close and three refusals take seconds; the bound ends a child that hangs.
+			{ env: { ...process.env, NODE_TEST_CONTEXT: undefined, ...env }, timeout: 90_000, killSignal: "SIGKILL" },
+			(_error, stdout, stderr) => resolve({ code: started.exitCode, stdout, stderr }),
+		);
+	});
 }
 
 describe("testPlugin's directories", () => {
@@ -139,6 +159,36 @@ describe("testServer", () => {
 				testServer({ builtIn: copy, leaveOut: ["build-notes"] }, context),
 				/leaveOut names no built-in plugin: build-notes/,
 			);
+		} finally {
+			await rm(copy, { recursive: true, force: true });
+		}
+	});
+
+	it("leaves no root of links behind a closed server or a refused leaveOut", async () => {
+		const temp = await mkdtemp(join(tmpdir(), "p4-link-roots-"));
+		try {
+			const ended = await child("test/link-roots.ts", { TMPDIR: temp });
+			assert.equal(ended.code, 0, ended.stderr);
+			assert.deepEqual(JSON.parse(ended.stdout.trim().split("\n").at(-1)!), { left: [] });
+		} finally {
+			await rm(temp, { recursive: true, force: true });
+		}
+	});
+
+	it("fails a test process at its exit when a kept page base's input changed, naming the file", async () => {
+		const ended = await child("test/memo-guard.ts");
+		assert.equal(ended.code, 1);
+		assert.match(ended.stderr, /the checkout changed during this process.*\/checkout\/apps\/p4\/src\/page\.tsx/);
+	});
+
+	it("discovers a builtIn copy again for each server: a plugin left out and removed since is refused", async () => {
+		const copy = await mkdtemp(join(tmpdir(), "p4-builtin-copy-"));
+		try {
+			await cp("plugins", copy, { recursive: true, filter: (path) => !path.endsWith(`${sep}test`) });
+			const options = { builtIn: copy, leaveOut: ["chrome"] };
+			await (await testServer(options, context)).close(context);
+			await rm(join(copy, "chrome"), { recursive: true });
+			await assert.rejects(testServer(options, context), /leaveOut names no built-in plugin: chrome/);
 		} finally {
 			await rm(copy, { recursive: true, force: true });
 		}

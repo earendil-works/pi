@@ -13,15 +13,14 @@ export const label = (key: string) => ({ namespace: chromeKindsPlugin.name, key,
 export const ShapeV1 = chromeKindsPlugin.interface("shape", {
 	version: 1,
 	state: { size: str() },
-	ticks: { use: { label: label("use"), for: "people" } },
-	defaultTicks: { everyone: ["use"] },
+	ticks: { use: { label: label("use"), for: "people", atLeast: "viewer" } },
 });
 
 /** A card: a shape with two views of its own. */
 export const CardKind = chromeKindsPlugin.thing("card", {
+	make: { atLeast: "editor" },
 	implements: ShapeV1,
 	version: 1,
-	makers: "anyone",
 	views: [chromeKindsPlugin.view("front"), chromeKindsPlugin.view("poster")],
 	ticks: {},
 });
@@ -31,8 +30,7 @@ export const CardKind = chromeKindsPlugin.thing("card", {
  * person is let in and What is here opens it (a bare row would offer only Share).
  */
 export const TagKind = chromeKindsPlugin.thing("tag", {
+	make: { atLeast: "editor" },
 	version: 1,
-	makers: "anyone",
-	ticks: { use: { label: label("use"), for: "people" } },
-	defaultTicks: { everyone: ["use"] },
+	ticks: { use: { label: label("use"), for: "people", atLeast: "viewer" } },
 });

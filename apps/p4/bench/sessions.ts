@@ -213,7 +213,7 @@ for (let round = 0; round < ROUNDS; round++) {
 		(count) => count >= working.length,
 	);
 	passes.push(performance.now() - started);
-	await s.n.world.reload("p4.things", context);
+	await s.n.world.reload("pi.things", context);
 	let checked = performance.now();
 	await things.archivedOf({ workspaces: working }, context);
 	archivedCold.push(performance.now() - checked);

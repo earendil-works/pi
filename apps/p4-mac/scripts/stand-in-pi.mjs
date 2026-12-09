@@ -4,7 +4,7 @@
 // `owner-link`: a link with a fresh token, which makes the one before used up), takes the owner link's post as p4 does
 // (a sign-in token for the current link's token only, 403 otherwise), answers `/_p4/signed-in` as p4 does (200 for a
 // sign-in it issued, as `Bearer`; 401 without one: the app checks and keeps its sign-in in that document), and serves
-// the host bridge's shared stand-in page at its root (`apps/p4/plugins/host-bridge/test/fixture/stand-in.html` and its
+// the host bridge's shared stand-in page at its root (`apps/p4/plugins/host-bridge/spec/fixture/stand-in.html` and its
 // script: p4's real page bridge in a small page), to anyone, as p4 serves its page. The data directory must not exist
 // yet. Runs until stopped.
 //
@@ -38,7 +38,7 @@ const signIns = new Set();
  * The bridge's shared stand-in page (ERNDL-1474, section 8): p4's real page bridge in a small page, read once. The
  * page is served at the root, its script beside it.
  */
-const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), "../../p4/plugins/host-bridge/test/fixture");
+const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), "../../p4/plugins/host-bridge/spec/fixture");
 const FILES = {
 	"/": { body: readFileSync(join(FIXTURE, "stand-in.html")), type: "text/html; charset=utf-8" },
 	"/stand-in.js": { body: readFileSync(join(FIXTURE, "stand-in.js")), type: "text/javascript; charset=utf-8" },

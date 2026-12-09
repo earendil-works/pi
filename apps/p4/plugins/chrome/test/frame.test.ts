@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { WITHOUT_APPS } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
 import {
 	gatedFrames,
@@ -53,7 +54,7 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 			await recordFrames(page);
 			await page.open(`/w/${pi}/${A}?view=p4-test-app.wide`);
 			await page.browser.wait(`document.querySelector("[data-wide]") !== null`);
-			const holds = (await sentHolds(page)).filter(({ contract }) => contract === "p4.things.default-app");
+			const holds = (await sentHolds(page)).filter(({ contract }) => contract === "pi.things.default-app");
 			assert.equal(holds.length, 1);
 		});
 	});
@@ -62,8 +63,8 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 		const page = await openPage(
 			{
 				plugins: [],
-				// No app registered: the built-in global apps, Super Admin and Home, left out.
-				leaveOut: ["admin", "home"],
+				// No app registered: the built-in apps left out.
+				leaveOut: WITHOUT_APPS,
 				as: { kind: "person", person: ids.person("anna"), name: "anna" },
 				viewport: DESKTOP,
 			},
@@ -218,7 +219,7 @@ describe("the page's view host on the chrome's own pages", { skip: BROWSER_SKIP 
 				await page.browser.click("[data-account-menu]");
 				await page.browser.click("[data-account-me]");
 				await page.browser.wait(ME);
-				await gateFrames(page, "p4.things.locate");
+				await gateFrames(page, "pi.things.locate");
 				await open(page, N);
 				await gatedFrames(page);
 				const [pending] = await heldFrames(page);

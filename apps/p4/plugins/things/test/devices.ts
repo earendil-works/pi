@@ -8,6 +8,7 @@ import {
 	BACKGROUND_CONTEXT,
 	constant,
 	defineFacet,
+	editor,
 	eq,
 	type Facet,
 	method,
@@ -15,13 +16,16 @@ import {
 	oneOf,
 	type P4Principal,
 	type PluginFacet,
+	participant,
 	plugin,
 	queries,
 	query,
 	str,
 	ThingId,
 	until,
+	viewer,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { KindHooks } from "../contract.server.ts";
 import { thingInterface } from "../thing-interface.ts";
 import { thingServer } from "../thing-server.ts";
@@ -34,16 +38,15 @@ const remoteNames = plugin("test-remote");
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
-/** The device interface: a plain status, Use giving `doUse`, Work for agents. */
+/** The device interface: a plain status, Use giving `doUse` (people, Participant), Work for agents (Viewer). */
 export const Device = testNames.interface("device", {
 	version: 1,
 	state: { status: oneOf("ready", "unavailable") },
 	methods: { doUse: method(undefined, str()) },
 	ticks: {
-		use: { label: label("use"), for: "people", gives: ["doUse"] },
-		work: { label: label("work"), for: "agents" },
+		use: { label: label("use"), for: "people", gives: ["doUse"], atLeast: participant },
+		work: { label: label("work"), for: "agents", atLeast: viewer },
 	},
-	defaultTicks: { everyone: ["use"], agents: ["work"] },
 });
 
 /** The local device: made only by its plugin (its one thing). */
@@ -51,21 +54,21 @@ export const Local = testNames.thing("local", {
 	implements: Device,
 	version: 1,
 	ticks: {},
-	one: { name: "Local", input: {} },
+	seed: { name: "Local", input: {} },
 });
 
 /** A remote device's address: its own data, in its plugin's store. */
 export const Address = obj({ host: str({ min: 1 }) });
 
-/** A remote device: its address under its own Edit tick, made by people with an address. */
+/** A remote device: its address under its own Edit tick (Editor), made by people (Editors) with an address. */
 export const Remote = remoteNames.thing("remote", {
 	implements: Device,
 	version: 1,
-	views: ["test.remote"],
-	makers: "people",
+	views: [ids.view("test.remote")],
+	make: { atLeast: editor, for: "people" },
 	state: { address: str() },
 	methods: { setAddress: method(Address) },
-	ticks: { edit: { label: label("edit"), for: "people", gives: ["address", "setAddress"] } },
+	ticks: { edit: { label: label("edit"), for: "people", gives: ["address", "setAddress"], atLeast: editor } },
 	input: obj({ address: Address }),
 });
 

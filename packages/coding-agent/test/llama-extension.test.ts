@@ -2,13 +2,14 @@ import { once } from "node:events";
 import { createServer, type RequestListener, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { AuthContext, AuthPrompt, ModelsPublication, ModelsStoreEntry } from "@earendil-works/pi-ai";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEventBus } from "../src/core/event-bus.ts";
 import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
 import { LlamaClient, type LlamaProgress, normalizeLlamaServerUrl } from "../src/extensions/llama/client.ts";
 import { findHuggingFaceToken, HuggingFaceClient } from "../src/extensions/llama/huggingface.ts";
 import llamaExtension from "../src/extensions/llama/index.ts";
 import { createLlamaProvider, LLAMA_PROVIDER_ID } from "../src/extensions/llama/provider.ts";
+import { routerCatalog } from "./fixtures/llama-router-catalog.ts";
 
 const servers: Server[] = [];
 
@@ -27,6 +28,7 @@ function json(response: ServerResponse, value: unknown): void {
 }
 
 afterEach(async () => {
+	vi.unstubAllEnvs();
 	await Promise.all(
 		servers.splice(0).map(
 			(server) =>
@@ -104,6 +106,42 @@ describe("llama.cpp extension", () => {
 		]);
 	});
 
+	it("lists loaded models first, then by rank and ID, with each model's rank and label", () => {
+		const controller = createLlamaProvider();
+		controller.setCatalog(routerCatalog, "http://localhost:9931", { routerAutoload: true });
+
+		const listed = controller.provider.getModels().map((model) => [model.id, model.rank, model.label]);
+		expect(listed).toEqual([
+			["gemma-3-12b", 0, "preset"],
+			["bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M", 1, "hf cache"],
+			["my-finetune", 0, "models-dir"],
+			["qwen3.8-27b", 0, "preset"],
+			["ggml-org/gemma-3-12b-it-GGUF:Q4_K_M", 2, "hf cache · same repo as gemma-3-12b"],
+			["ggml-org/gemma-3-12b-it-GGUF:Q8_0", 2, "hf cache · same repo as gemma-3-12b"],
+			["unsloth/Qwen3.8-27B-GGUF:Q4_K_M", 2, "hf cache · same repo as qwen3.8-27b"],
+			["z-lab/Qwen3.8-27B-DFlash2-GGUF:Q4_K_M", 3, "hf cache · draft for qwen3.8-27b"],
+		]);
+		const classifiers = controller.provider.getAllModels?.().filter((model) => model.type === "classifier");
+		expect(classifiers?.map((model) => [model.id, model.rank, model.label])).toEqual(listed);
+	});
+
+	it("keeps labelling the repos of a preset that is not selectable", () => {
+		const controller = createLlamaProvider();
+		// Without router autoload, the unloaded preset is not listed, but its loaded draft is still its draft.
+		controller.setCatalog(
+			routerCatalog.map((model) =>
+				model.id === "z-lab/Qwen3.8-27B-DFlash2-GGUF:Q4_K_M" ? { ...model, status: { value: "loaded" } } : model,
+			),
+			"http://localhost:9931",
+		);
+
+		expect(controller.provider.getModels().map((model) => [model.id, model.label])).toEqual([
+			["gemma-3-12b", "preset"],
+			["bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M", "hf cache"],
+			["z-lab/Qwen3.8-27B-DFlash2-GGUF:Q4_K_M", "hf cache · draft for qwen3.8-27b"],
+		]);
+	});
+
 	it("uses the trained context length the router reports for unloaded models", () => {
 		const controller = createLlamaProvider();
 		// Matches llama.cpp's GET /models: unloaded models carry `context_length`, not `meta`.
@@ -123,8 +161,8 @@ describe("llama.cpp extension", () => {
 		);
 
 		expect(controller.provider.getModels().map((model) => [model.id, model.contextWindow])).toEqual([
-			["trained", 32768],
 			["configured", 16384],
+			["trained", 32768],
 			["unknown", 128000],
 		]);
 	});
@@ -359,14 +397,14 @@ describe("llama.cpp extension", () => {
 		});
 
 		expect(propsRequests).toBe(1);
-		expect(controller.provider.getModels().map((model) => model.id)).toEqual(["preset", "cache", "models-dir"]);
+		expect(controller.provider.getModels().map((model) => model.id)).toEqual(["models-dir", "preset", "cache"]);
 		expect(cachedEntry?.models.map((model) => [model.id, model.api])).toEqual([
+			["models-dir", "openai-completions"],
 			["preset", "openai-completions"],
 			["cache", "openai-completions"],
-			["models-dir", "openai-completions"],
+			["models-dir", "llama-cpp-classify"],
 			["preset", "llama-cpp-classify"],
 			["cache", "llama-cpp-classify"],
-			["models-dir", "llama-cpp-classify"],
 		]);
 	});
 
@@ -502,14 +540,14 @@ describe("llama.cpp extension", () => {
 		// The catalog identifies decision models, so a refresh neither probes them nor reads their chat template.
 		expect(systemOneRequests).toEqual([]);
 		expect(propsModels.sort()).toEqual(["legacy", "qwen"]);
-		expect(controller.provider.getModels().map((model) => model.id)).toEqual(["qwen", "legacy"]);
+		expect(controller.provider.getModels().map((model) => model.id)).toEqual(["legacy", "qwen"]);
 		expect(cachedEntry?.models.map((model) => [model.id, model.api, model.baseUrl])).toEqual([
-			["qwen", "openai-completions", `${url}/v1`],
 			["legacy", "openai-completions", `${url}/v1`],
-			["qwen", "llama-cpp-classify", url],
+			["qwen", "openai-completions", `${url}/v1`],
 			["kev", "typesafe-system-one", `${url}/v1`],
 			["laya", "typesafe-system-one", `${url}/v1`],
 			["legacy", "llama-cpp-classify", url],
+			["qwen", "llama-cpp-classify", url],
 		]);
 
 		const kev = controller.provider.getAllModels?.().find((model) => model.id === "kev");
@@ -555,17 +593,17 @@ describe("llama.cpp extension", () => {
 			allowNetwork: false,
 			signal: new AbortController().signal,
 		});
-		expect(restored.provider.getModels().map((model) => model.id)).toEqual(["qwen", "legacy"]);
+		expect(restored.provider.getModels().map((model) => model.id)).toEqual(["legacy", "qwen"]);
 		expect(
 			restored.provider
 				.getAllModels?.()
 				.filter((model) => model.type === "classifier")
 				.map((model) => [model.id, model.api]),
 		).toEqual([
-			["qwen", "llama-cpp-classify"],
 			["kev", "typesafe-system-one"],
 			["laya", "typesafe-system-one"],
 			["legacy", "llama-cpp-classify"],
+			["qwen", "llama-cpp-classify"],
 		]);
 	});
 
@@ -683,6 +721,43 @@ describe("llama.cpp extension", () => {
 		});
 
 		expect(controller.provider.getModels()).toEqual([]);
+	});
+
+	// #12096: with only LLAMA_BASE_URL set, the catalog stayed empty until /llama ran
+	it("refreshes the catalog from LLAMA_BASE_URL and LLAMA_API_KEY without a stored credential", async () => {
+		const { url } = await listen((request, response) => {
+			expect(request.headers.authorization).toBe("Bearer env-secret");
+			if (request.url === "/models") {
+				json(response, { data: [{ id: "loaded", status: { value: "loaded" }, meta: { n_ctx: 32768 } }] });
+				return;
+			}
+			if (request.url === "/props?model=loaded&autoload=false") {
+				json(response, {});
+				return;
+			}
+			response.writeHead(404).end();
+		});
+		vi.stubEnv("LLAMA_BASE_URL", `${url}/v1`);
+		vi.stubEnv("LLAMA_API_KEY", "env-secret");
+
+		let persisted: ModelsStoreEntry | null | undefined;
+		const controller = createLlamaProvider();
+		await controller.provider.refreshModels?.({
+			credential: undefined,
+			stored: undefined,
+			publish: async (publication) => {
+				persisted = publication.persist;
+				publication.update?.();
+				return true;
+			},
+			allowNetwork: true,
+			signal: new AbortController().signal,
+		});
+
+		expect(controller.provider.getModels()).toEqual([
+			expect.objectContaining({ id: "loaded", baseUrl: `${url}/v1`, contextWindow: 32768 }),
+		]);
+		expect(persisted?.models.map((model) => model.id)).toEqual(["loaded", "loaded"]);
 	});
 
 	it("stays dormant until configured and stores URL plus optional key", async () => {

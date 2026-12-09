@@ -1,11 +1,11 @@
-// Coding in a fresh Pi (target §8, the built-in workspace kinds): a Pi comes with one Coding, made once by the coding
-// plugin. At its server facet's start (and again after a failed pass, with backoff) one pass reads its own record;
-// with none, it asks whether a Coding exists anywhere below Pi, live or archived, not removed
-// (`Things.hasWorkspaceOfKind`), and makes one in Pi, as the plugin, when none does; then it writes the record, in
-// every case. So a Pi that has a Coding gets nothing, one without gets exactly one, and a Coding removed or archived
-// once the record is written never comes back (the record stays). A crash or a failed write between the make and the
-// record makes no second while that Coding stands: the next pass finds it, also once archived, and only writes the
-// record. One removed before that pass leaves a Pi with no Coding and no record, like a fresh one: it gets a new one.
+// Pi opens with the coding app (target §20, §21): once per Pi, at the coding plugin's first start there (a fresh Pi, or
+// a Pi in use the plugin is installed into: the same rule), Pi's Opens with is set to the coding app if it is still
+// `null`, so Pi and everything below draw in the coding app unless a place says otherwise; any other view or app, the
+// owner's choice, is kept. At its server facet's start (and again after a failed pass, with backoff) one pass reads its
+// own record; with none, it reads Pi's Opens with through Pi's `Workspace` (held as the server for the pass), sets it
+// where it is `null`, then writes the record in every case, so a later change in Pi's Settings is never undone. The
+// read and the set are two steps: an owner changing Pi's Opens with at the very instant of the plugin's first start
+// could be overwritten, which is out of scope (no conditional write for it).
 
 import {
 	type Ctx,
@@ -17,21 +17,14 @@ import {
 	type P4Principal,
 	queries,
 	query,
-	type Source,
+	Workspace,
 	WorkspaceId,
+	withTicks,
 } from "@earendil-works/p4/v1";
-import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
-import { Coding } from "./contract.ts";
-import { codingPlugin } from "./plugin.ts";
+import { Things } from "@earendil-works/p4/v1/server";
+import { CodingApp, codingPlugin } from "./plugin.ts";
 
-/** The coding plugin, as the maker of a fresh Pi's Coding. */
-// Its declared plugin name: what a source stores.
-const PLUGIN: Source = { kind: "plugin", plugin: codingPlugin.name };
-
-/** The starter Coding's name: stored data, so one language (people rename it). */
-const NAME = "Coding";
-
-/** The record that Pi's starter Coding was decided (made, or not needed): one row per Pi. */
+/** The record that Pi's Opens with was decided (set to the coding app, or kept): one row per Pi. */
 const Rows = codingPlugin.table("starter", {
 	version: 1,
 	columns: { pi: WorkspaceId },
@@ -45,7 +38,7 @@ export const StarterStore = codingPlugin.local("starter-store", {
 	members: {
 		/** Pi `pi`'s record (none: not decided yet). */
 		decided: queries(obj({ pi: WorkspaceId }), { one: obj({ pi: WorkspaceId }) }),
-		/** Records that Pi `pi`'s starter Coding was decided. */
+		/** Records that Pi `pi`'s Opens with was decided. */
 		decide: method(obj({ pi: WorkspaceId })),
 	},
 });
@@ -74,13 +67,20 @@ export function serveStarter(host: FacetHost<P4Principal>): void {
 	});
 }
 
-/** The pass (see the file's head). */
-async function starterPass(ctx: Ctx<P4Principal>): Promise<void> {
+/** The pass (see the file's head); the tests run it to its end. */
+export async function starterPass(ctx: Ctx<P4Principal>): Promise<void> {
 	const things = await ctx.get(Things, {});
 	const store = await ctx.get(StarterStore, {});
 	const pi = await things.pi({}, ctx);
 	if ((await store.decided.one.page({ pi }, 1, ctx)).items.length > 0) return;
-	if (!(await things.hasWorkspaceOfKind({ kind: Coding.name }, ctx)))
-		await makeWorkspace(things, Coding, { workspace: pi, name: NAME, input: {}, by: PLUGIN }, ctx);
+	const ref = await ctx.get(Workspace, { workspace: pi });
+	try {
+		const info = ref.info.value;
+		// The server is let in on Pi with every tick (its Rename gives `setOpensWith`).
+		if (info.opensWith === null)
+			await withTicks(ref, "rename")!.setOpensWith({ opensWith: { kind: "app", app: CodingApp } }, ctx);
+	} finally {
+		ref.release();
+	}
 	await store.decide({ pi }, ctx);
 }

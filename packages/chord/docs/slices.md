@@ -371,6 +371,21 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   `runsAll` in `node/workers/control.ts` and `runs.ts`), so the same script shipped from another root is evaluated
   again and shipped to workers. Tests in `test/node/plugins/runtime.test.ts`, `plugins.test.ts` (the describe "plugins
   whose files move, and removed plugins") and `test/node/workers/runs.test.ts`.
+- **A build memo for test harnesses** (built 2026-12-08, no slice of its own; ERNDL-1586): `BuildMemo`
+  (`node/surfaces/build-memo.ts`, exported from `@earendil-works/chord/surfaces` with `BuildMemoOptions`) keeps a base
+  bundle for the life of the process by its request (entry, platform, prefix, conditions, tsconfig), for entries under
+  its `under`, checking nothing before a reuse: the harness's contract is that those directories do not change
+  meanwhile. One build per request at a time; a failed build is never kept; a joiner's wait is bounded by its own
+  context. `changedInputs()` (synchronous, `node_modules` skipped, a gone input counted) names the kept inputs whose
+  bytes changed, for the harness's exit check (p4 fails a test process with them). `webSurface({ memo })` passes it
+  to `SurfaceBuild`, which resolves its conditions once for the key and the build alike; production passes none.
+  Tests in `test/node/surfaces/build-memo.test.ts` (with a GC case) and `surface-build.test.ts` (the describe "a build
+  memo"); decisions "A build memo for test harnesses".
+- **Every file a build reads is an input** (built 2026-12-08, no slice of its own; ERNDL-1586): a facet's own or
+  copied file of an extension `LOADERS` doesn't name (`.txt`) is read, hashed and loaded with esbuild's `"default"`
+  loader (`node/plugins/build.ts`), so an apply's sweep sees its edit; packages stay unread. Tests in
+  `test/node/plugins/build.test.ts` and `plugins.test.ts` (the describe "an apply's sweep and its base answer");
+  decisions "Every file a build reads is an input".
 
 ## The slices
 
@@ -529,6 +544,8 @@ pattern, no code. Decided cuts are noted where they apply.
 | 21, 23 | a base change answers restart needed: `Plugins.changedBase` naming the files, an apply's sweep reading every tracked file so every save before it counts (D136, D172, D179; per reader, reads bounded, `compare_failed`: D154), the kit's `applyChanges` answering `restartNeeded`, a base that did not build recorded as never built, the start's inventory owning new base files, a base file a plugin uses marking both, roots marked `installed` and their links unwatched (D210), base builds and scans in the base child killed at close, the surfaces' context ended by the kit before the HTTP drain, `WebScripts`/`TuiScripts` v2 with a tagged building state followed by `self.follow`, a plugin's published files encoded once (no live rebuild: decision "A base change answers restart needed") | base changes (ERNDL-1294, 2026-11-29) |
 | 21, 23 | the marks' `base` names the changed base files (in order, empty when none), kept from the comparisons events and sweeps start, never a sweep of its own; the same array `changedBase` answers | the changed base files in the marks (ERNDL-1315, 2026-11-30) |
 | 21 | a plugin is a folder of a repository: roots of repositories, `chord.plugins` folders or one plugin (top or `src/`), names by folder path, dependencies from the nearest `package.json` installed per install top (npm's workspace rule), install marks from what is installed, builds copying root files with per-file dependency checks, `tops` and `links` (decision "A plugin is a folder of a repository") | ERNDL-1542 |
+| 23 | a build memo for test harnesses: `BuildMemo` keeping a base bundle per request for the process's life under the harness's contract (no validation), single flight, `changedInputs()` for an exit check, `webSurface({ memo })` with the conditions resolved once (decision "A build memo for test harnesses") | ERNDL-1586 |
+| 21 | every file a build reads is an input: a facet's own or copied file of an extension without a loader of Chord's (`.txt`) read, recorded and loaded with esbuild's default (decision "Every file a build reads is an input") | ERNDL-1586 |
 | 24 | Durable integration: `chord(fn, context)` (Q6), a `RegistryReader` over composed registries; the harness object and its model and env registries are p3's (base code, owner, 2026-10-27) | 8 (Chord parts), p3 |
 | 24 | `StoreStorage` | 6b |
 | 27 | versions table: contracts (L1 done), registries 8, documents 6, jobs 5, link protocol 3a | as listed |
@@ -676,6 +693,14 @@ deleted (the slice's spec and code are the record). Moved here from `carry-over.
   until it is ported: it passes `store` to `createWorkers` now, so they are redundant, not wrong.
 - **`useLive`'s snapshot** (the reference's `granted`, so two `live` states with different grants differ to React) is
   tested through the page (a grant change while mounted), not with a forced coalesced render.
+
+### Process locks
+
+- **Remove the legacy check** in the release after the one that ships kernel locks (decision "Process locks are
+  kernel locks on macOS and the BSDs"): in `src/node/workers/lock.ts` the `legacy` field of the flock address,
+  `legacySocket`, `LEGACY_NOBODY`, `legacyGone`, `releasing` and their call in `processLock`; in
+  `test/node/workers/lock.test.ts` the describe "the previous release's holders"; the fixture
+  `test/node/fixtures/workers/legacy-holder.ts`; the CHANGELOG's line on it stays.
 
 ### Later: reload (when a case needs it)
 

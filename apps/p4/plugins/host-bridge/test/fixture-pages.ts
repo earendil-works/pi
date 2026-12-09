@@ -1,6 +1,5 @@
-// The shared fixture's pages in Chromium (`fixture/`): a server of the fixture's files on the Pi's origin, as hosts
-// serve them, and a browser whose pages have an app as the spec has it (WebKit's handler, `APP`), for the stand-in's
-// and the signed-out page's tests (`fixture.test.ts`, `signed-out.test.ts`).
+// The shared fixture's pages in Chromium (`spec/fixture/`): a server of its files on an origin of their own, as hosts
+// serve them, and a browser whose pages have an app as the spec has it (WebKit's handler, `APP`).
 
 import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
@@ -10,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { Browser } from "@earendil-works/p4/v1/testing";
 
 /** The fixture's folder. */
-export const FIXTURE = fileURLToPath(new URL("./fixture/", import.meta.url));
+export const FIXTURE = fileURLToPath(new URL("../spec/fixture/", import.meta.url));
 
 /** A server on an origin of its own, and how to close it. */
 export type Served = { readonly origin: string; close(): Promise<void> };
@@ -60,7 +59,12 @@ const TYPES: Record<string, string> = {
 /** A browser whose every page has the app (`APP`) before its scripts run. */
 export async function appBrowser(): Promise<Browser> {
 	const browser = await Browser.start();
-	await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: APP });
+	try {
+		await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: APP });
+	} catch (error) {
+		await browser.close();
+		throw error;
+	}
 	return browser;
 }
 
@@ -95,3 +99,13 @@ const APP = `(() => {
 export function hostSays(message: object): string {
 	return `dispatchEvent(new CustomEvent("pi-host", { detail: ${JSON.stringify(message)} }))`;
 }
+
+/** Paint timing hidden, as WebKit as Playwright ships it has none: not among the supported types, nothing observed. */
+export const NO_PAINTS = `(() => {
+	const types = PerformanceObserver.supportedEntryTypes.filter((type) => type !== "paint");
+	Object.defineProperty(PerformanceObserver, "supportedEntryTypes", { get: () => types, configurable: true });
+	const observe = PerformanceObserver.prototype.observe;
+	PerformanceObserver.prototype.observe = function (options) {
+		if (options?.type !== "paint" && !(options?.entryTypes ?? []).includes("paint")) observe.call(this, options);
+	};
+})()`;

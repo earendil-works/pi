@@ -1,11 +1,17 @@
 // The transcript plugin's contract for web facets (target §18, §19; `/v1/web` re-exports it): the page components'
 // tokens (`Transcript`, the rows only; `SessionComposer`, the composer wired to send and stop; `Composer`, the field),
-// so an app swaps each alone; and the transcript's two extension points: entry renderers (`entryRenderer`, another
-// plugin's entry kind drawn by its own component, its data typed by Durable's `defineEntry`, never checked) and tool
-// cards (`toolCard`, a tool's card, with the call's types the card reads). One entry per entry kind and per tool name:
-// the first by plugin name wins, a second is reported. Tokens, types and registrations only: the base bundle carries
-// this file; the components behind the tokens are the transcript plugin's web facet's (`web.tsx`).
+// so an app swaps each alone; the transcript's extension points: entry renderers (`entryRenderer`, another plugin's
+// entry kind drawn by its own component, its data typed by Durable's `defineEntry`, never checked), tool cards
+// (`toolCard`, a tool's card, with the call's types the card reads) and the composer's parts (`composerPart`: buttons
+// beside Send and in the row below, and completions at a typed trigger: mentions, or plain text), one entry per entry
+// kind, tool name and part: the first by plugin name wins, a second is reported; and what any plugin adds to a session
+// view (`SessionParts`: header items and side entries, each side entry with its own piece of the address, made by
+// `sidePart`), with the side pane's opener a session frame provides to what it shows (`useSessionSide`, a tool card's
+// "open beside"). Tokens, types and registrations only (and the few lines by which `sidePart` hosts an entry over its
+// piece): the base bundle carries this file; the components behind the tokens are the transcript plugin's web facet's
+// (`web.tsx`).
 
+import type { ComposerSuggestionTrigger } from "@earendil-works/elanor-react";
 import type {
 	Context,
 	ConversationKey,
@@ -15,18 +21,29 @@ import type {
 	ImageReference,
 	JsonObject,
 	JsonValue,
+	MentionAvailability,
+	MentionTypeName,
+	MentionWhere,
 	MessageData,
+	SendPart,
 	SessionId,
 	TableItem,
-	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { type EntryRecord, plugin } from "@earendil-works/p4/v1/web";
-import type { ComponentType, ReactNode, Ref } from "react";
+import {
+	type EntryRecord,
+	type MentionChip,
+	type OnPiece,
+	plugin,
+	type RouteShape,
+	useHostedRoute,
+	type ViewRoute,
+} from "@earendil-works/p4/v1/web";
+import { type ComponentType, createContext, createElement, type ReactNode, type Ref, useContext } from "react";
 import { collect } from "../things/collect.ts";
 import { transcriptPlugin } from "./plugin.ts";
 
 /** The plugin's names on the page: its component tokens. */
-const transcriptWeb = plugin("p4.transcript");
+const transcriptWeb = plugin("pi.transcript");
 
 /**
  * What a transcript shows and reports: a session's conversation, and `onShown`, called with the newest answer's time
@@ -74,30 +91,58 @@ export type ComposerProps = {
 	 * (a new-session screen's). The draft is per person and device, and a page load keeps it.
 	 */
 	readonly draft: string;
-	/** The workspace whose people (and, in a session, its agent) `@` suggests. */
-	readonly workspace: WorkspaceId;
 	/**
-	 * Sends the message's text. The field empties at once; a rejected send comes back before what was written since
-	 * (several in the order they were sent), with the reason above the field. Until it settles the message lives only
-	 * in the page (a page load before then loses it). Read at send time: a new function each render is fine.
+	 * Where the composer writes: its workspace (a session's own inside one), and in a session its id and conversation.
+	 * The completions look there (`@`: its people, its agent, its things).
 	 */
-	readonly send: (text: string, context: Context) => Promise<unknown>;
+	readonly where: MentionWhere;
+	/**
+	 * The slots of `ComposerParts` it takes: by default all in a session (`where.session`), and `footer` and
+	 * `suggestions` without one (a new-session screen: nothing beside Send works before the session is there); an
+	 * app's own composer picks.
+	 */
+	readonly slots?: readonly ComposerPart["slot"][] | undefined;
+	/**
+	 * Sends the message: its words and mentions in order (a long paste and a quoted answer as their text). The field
+	 * empties at once; a rejected send comes back before what was written since (several in the order they were sent),
+	 * with the reason above the field. Until it settles the message lives only in the page (a page load before then
+	 * loses it). Read at send time: a new function each render is fine.
+	 */
+	readonly send: (parts: readonly SendPart[], context: Context) => Promise<unknown>;
 	/**
 	 * Given while the agent works and the person may stop it: Stop replaces Send while the field is empty, and Escape
 	 * stops then (not while something is written). Read when pressed, as `send`.
 	 */
 	readonly stop?: ((context: Context) => Promise<unknown>) | undefined;
 	/**
-	 * A send of this draft started elsewhere (a new session's first message, written on a new-session screen). If it is
-	 * refused, its text comes back into the field (chips were sent as text) with the reason. Taken once per `sent`.
+	 * Whether the session's agent may read each mention now (`Mentions.check`): given where a session's worker is held
+	 * already (the session's composer), so asking never starts one. The composer asks 300 ms after its set of mentions
+	 * changes (about the subjects in the draft it has no answer for yet), on focus and when `check` arrives or changes (about every
+	 * one), and marks a chip the agent can't read. Read when asked, as `send`.
 	 */
-	readonly sending?: { readonly text: string; readonly sent: Promise<unknown> } | undefined;
+	readonly check?:
+		| ((
+				mentions: readonly { readonly type: MentionTypeName; readonly subject: unknown }[],
+				context: Context,
+		  ) => Promise<readonly MentionAvailability[]>)
+		| undefined;
+	/**
+	 * A send of this draft started elsewhere (a new session's first message, written on a new-session screen). If it is
+	 * refused, its parts come back into the field (mentions as chips) with the reason. Taken once per `sent`.
+	 */
+	readonly sending?: { readonly parts: readonly SendPart[]; readonly sent: Promise<unknown> } | undefined;
 	/**
 	 * An event notice from the placing view (a refused model pick), shown above the field before the draft's notices;
 	 * its × and the next send call `onClose`. Keep the same object while it shows: a new one renders the composer's
 	 * root again.
 	 */
 	readonly notice?: { readonly text: string; readonly onClose: () => void } | undefined;
+	/**
+	 * A state from the placing view (no model to answer here), shown above the field first, a warning without a ×, while
+	 * it is given; `live` when it started while the person watched (it is announced then), not when it was there as the
+	 * placing view's data arrived. Keep the same object while it shows: a new one renders the composer's root again.
+	 */
+	readonly state?: { readonly text: string; readonly live: boolean } | undefined;
 	/**
 	 * Items for the row below the field that are not sent (model pickers, figures). Memoize it: a new element renders
 	 * the composer's root again.
@@ -128,8 +173,8 @@ export type Quote =
 	| { readonly kind: "answer"; readonly key: string; readonly markdown: string };
 
 /**
- * The composer (see `ComposerProps`), on Elanor's `Composer`: words and chips (mentions, long pastes, quoted answers)
- * in one field.
+ * The composer (see `ComposerProps`), on Elanor's `Composer`: words and chips (mentions of every mention type, long
+ * pastes, quoted answers) in one field, with the parts of `ComposerParts`.
  */
 export const Composer = transcriptWeb.component<ComposerProps>("composer");
 
@@ -280,4 +325,142 @@ export const ToolCards = transcriptPlugin.registry<
 /** Gives tool `tool`'s calls the card `card` in every transcript. */
 export function toolCard(self: FacetSelf, tool: string, card: ToolCard): void {
 	collect(self, ToolCards, [{ tool, card }]);
+}
+
+/** What a header item of `SessionParts` gets: the session it shows in. */
+export type SessionPartProps = { readonly session: SessionId };
+
+/** What a side entry's component gets: the session, and its own piece of the address (after `~side/<part>`). */
+export type SidePartProps<R> = { readonly session: SessionId; readonly route: ViewRoute<R> };
+
+/** What a host renders a side entry with: the session, the entry's piece as segments, and where its moves go. */
+type SideHostProps = { readonly session: SessionId; readonly piece: readonly string[]; readonly onPiece: OnPiece };
+
+/**
+ * One part a plugin adds to a session view, by its preferred placement: an item in its header, or an entry of its side
+ * pane (`title` and `Icon` name it on its toggle and tab). `part` is a name the plugin makes
+ * (`<plugin>Plugin.id(short)`), unique across plugins: the address carries a side entry's. A side entry is made by
+ * `sidePart`: its `component` parses the piece with the entry's own shape and hands the entry the route, so a host
+ * passes segments and never a value.
+ */
+export type SessionPart =
+	| { readonly slot: "header"; readonly part: string; readonly component: ComponentType<SessionPartProps> }
+	| {
+			readonly slot: "side";
+			readonly part: string;
+			readonly title: MessageData;
+			readonly Icon: ComponentType;
+			readonly component: ComponentType<SideHostProps>;
+	  };
+
+/** A side entry as a plugin gives it, its component of route type `R`. */
+type SideEntry<R> = {
+	readonly part: string;
+	readonly title: MessageData;
+	readonly Icon: ComponentType;
+	readonly component: ComponentType<SidePartProps<R>>;
+};
+
+/**
+ * A side entry of `SessionParts`: a component with the shape of its piece, of one route type `R`; with no shape (no
+ * segments of its own), a component whose route's value is `undefined`.
+ */
+export function sidePart<R>(entry: SideEntry<R> & { readonly route: RouteShape<R> }): SessionPart;
+export function sidePart(entry: SideEntry<undefined> & { readonly route?: undefined }): SessionPart;
+export function sidePart<R>(entry: SideEntry<R> & { readonly route?: RouteShape<R> }): SessionPart {
+	const { component: Entry, route: shape } = entry;
+	// The entry's route is parsed here, with its own shape, so its one `R` never leaves this function.
+	const Hosted = ({ session, piece, onPiece }: SideHostProps) =>
+		createElement(Entry, { session, route: useHostedRoute(shape, piece, onPiece) });
+	return { slot: "side", part: entry.part, title: entry.title, Icon: entry.Icon, component: Hosted };
+}
+
+/**
+ * Every plugin's session parts, in plugin order (by plugin name); a `part` contributed twice keeps the first, the
+ * second reported. Each app that shows a session picks from it as it decides: the coding app's session frame shows
+ * every header item after its gear and every side entry in its side pane (one a pane, several tabs).
+ */
+export const SessionParts = transcriptPlugin.registry<readonly SessionPart[], readonly SessionPart[]>("session-parts", {
+	version: 1,
+});
+
+/** What a session frame with a side pane offers what it shows: open side entry `part` at `piece` (its start: none). */
+export type SessionSide = { readonly open: (part: string, piece?: readonly string[]) => void };
+
+/** The side pane's opener of the session frame around a component; none outside one. */
+const SessionSideContext = createContext<SessionSide | undefined>(undefined);
+
+/** Provides a session frame's side pane to what it shows (the frame that draws the pane). */
+export const SessionSideProvider = SessionSideContext.Provider;
+
+/**
+ * The side pane of the session frame around the caller (a tool card's "open beside"): `undefined` outside one, where a
+ * session shows without a side pane (its own view, a Super Admin tab), so the caller offers no opening.
+ */
+export function useSessionSide(): SessionSide | undefined {
+	return useContext(SessionSideContext);
+}
+
+/** What a composer part may insert at the caret: words, and mentions as chips. */
+export type ComposerSegment = string | MentionChip;
+
+/** What a composer button is drawn with: where the composer writes, and what it can do there. */
+export type ComposerButtonProps = {
+	readonly where: MentionWhere;
+	/** Inserts `value` at the caret, as a person's insert. */
+	readonly insert: (value: string | readonly ComposerSegment[]) => void;
+	/** Puts the focus back in the text, at the caret. */
+	readonly focus: () => void;
+};
+
+/** What a plain completion's source is rendered with: the query typed after its trigger, where, and its report. */
+export type TextSourceProps = {
+	readonly query: string;
+	readonly where: MentionWhere;
+	/** Called per query; a later report for the same query replaces the earlier. Keeps its identity. */
+	readonly report: (found: {
+		readonly query: string;
+		readonly items: readonly TextItem[];
+		readonly done: boolean;
+	}) => void;
+};
+
+/** A plain completion: what the list shows of it, its rank (`rankLabel`'s scale), and the text a pick inserts. */
+export type TextItem = {
+	readonly key: string;
+	readonly label: string;
+	readonly hint?: string;
+	readonly score: number;
+	readonly insert: string;
+};
+
+/**
+ * One contribution to the composer, by the slot it prefers: a button beside Send (`controls`: voice), one in the row
+ * below the field (`footer`: attach), or completions at a typed trigger (`suggestions`): mention chips of every
+ * mention type or of the named ones, or plain text from a source of its own. Every entry of a slot is used, in plugin
+ * order; a composer takes the slots it has room for. The entries of one trigger character merge into one list (its
+ * groups in plugin order); one whose character an earlier entry took with another `position` or `spaces` is
+ * reported and left out.
+ */
+export type ComposerPart =
+	| { readonly slot: "controls"; readonly part: string; readonly Button: ComponentType<ComposerButtonProps> }
+	| { readonly slot: "footer"; readonly part: string; readonly Button: ComponentType<ComposerButtonProps> }
+	| {
+			readonly slot: "suggestions";
+			readonly part: string;
+			readonly trigger: ComposerSuggestionTrigger;
+			readonly completes:
+				| { readonly kind: "mentions"; readonly types: "all" | readonly MentionTypeName[] }
+				| { readonly kind: "text"; readonly title: MessageData; readonly Source: ComponentType<TextSourceProps> };
+	  };
+
+/** Every plugin's composer parts, by part name in plugin order (the first wins a name; a second is reported). */
+export const ComposerParts = transcriptPlugin.registry<
+	readonly ComposerPart[],
+	ReadonlyMap<string, TableItem<ComposerPart>>
+>("composer-parts", { version: 1 });
+
+/** Contributes `part` to every composer that takes its slot. */
+export function composerPart(self: FacetSelf, part: ComposerPart): void {
+	collect(self, ComposerParts, [part]);
 }

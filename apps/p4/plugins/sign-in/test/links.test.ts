@@ -46,8 +46,8 @@ describe("a sign-in's links", () => {
 			}, context);
 			const refused = await linkAt(server.port, ["p4"]);
 			assert.notEqual(refused.readyState, WebSocket.OPEN, "no token: refused");
-			const first = await linkAt(server.port, ["p4", `p4.token.${laptop.token}`]);
-			const second = await linkAt(server.port, ["p4", `p4.token.${phone.token}`]);
+			const first = await linkAt(server.port, ["p4", `pi.token.${laptop.token}`]);
+			const second = await linkAt(server.port, ["p4", `pi.token.${phone.token}`]);
 			assert.equal(first.readyState, WebSocket.OPEN);
 			assert.equal(first.protocol, "p4", "the token is never echoed");
 			await server.host.root(
@@ -83,7 +83,7 @@ describe("a sign-in's links", () => {
 						),
 					context,
 				);
-				const link = await linkAt(e.t.port, ["p4", `p4.token.${issued.token}`]);
+				const link = await linkAt(e.t.port, ["p4", `pi.token.${issued.token}`]);
 				assert.equal(link.readyState, WebSocket.OPEN);
 				// A client on the link answers the heartbeat, as a page's does: a silent link closes after 30 s, and the
 				// reload below takes longer than that on a loaded machine.
@@ -96,7 +96,7 @@ describe("a sign-in's links", () => {
 				assert.ok(
 					server?.kind === "reloaded" &&
 						server.report.objects.some(
-							({ object, kind }) => object === "p4.sign-in.sign-ins" && kind === "restarted",
+							({ object, kind }) => object === "pi.sign-in.sign-ins" && kind === "restarted",
 						),
 					JSON.stringify(server),
 				);

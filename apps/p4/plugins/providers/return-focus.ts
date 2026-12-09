@@ -1,15 +1,14 @@
 // Where the model picker's focus goes when one of its lists closes (`ModelPickerProps.returnFocus`; Ramiz's focus
 // back to the composer's text in p3's max-roam): with `returnFocus` given, a pick, Escape or a press on the trigger
 // sends the focus there instead of the trigger, and a pick is announced at the trigger, which a screen reader no longer
-// reads; a phone's sheet gives it there once it is gone. Without it Base UI's default stays: the focus back on the
-// trigger.
+// reads. Without it Base UI's default stays: the focus back on the trigger.
 
 import {
 	announce,
 	type DropdownRootChangeEventReason,
 	type SearchableDropdownRootChangeEventReason,
 } from "@earendil-works/elanor-react";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 
 /** Why a list closed, as its root tells it. */
 type CloseReason = SearchableDropdownRootChangeEventReason | DropdownRootChangeEventReason;
@@ -43,20 +42,4 @@ export function useReturnFocus(returnFocus: (() => void) | undefined) {
 		if (returnFocus !== undefined && trigger.current !== null) announce(text, trigger.current);
 	};
 	return { trigger, popup, closed, picked, finalFocus: returnFocus === undefined ? undefined : finalFocus };
-}
-
-/**
- * Gives the focus to `returnFocus` once a sheet that was `open` is gone, however it closed. The sheet's frame gives the
- * focus back to what opened it as it unmounts, in a microtask its cleanup queues before this effect runs: `returnFocus`
- * runs in one queued after that.
- */
-export function useReturnFocusAfter(open: boolean, returnFocus: (() => void) | undefined): void {
-	const shown = useRef(false);
-	useEffect(() => {
-		if (open) shown.current = true;
-		else if (shown.current) {
-			shown.current = false;
-			if (returnFocus !== undefined) queueMicrotask(returnFocus);
-		}
-	}, [open, returnFocus]);
 }

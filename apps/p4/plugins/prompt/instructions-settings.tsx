@@ -1,6 +1,6 @@
 // The instructions kind's Settings part: the text, shown to a reader (Read), changed and saved with Save by a caller
-// with Edit unless the host shows the part read-only (no host does for instructions today: they stack `all`, and only
-// a nearest-stacking kind's part shows read-only above its level). The form shows the live text until the person edits
+// with Edit unless the host shows the part read-only (the one-per-place section of the generic Settings shows the
+// ones from above read-only; elsewhere Edit decides). The form shows the live text until the person edits
 // it, and follows it again once their edit is saved. One column, desktop and phone alike.
 
 import { Button, Field, Stack, Text, TextArea } from "@earendil-works/elanor-react";

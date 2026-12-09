@@ -4,9 +4,9 @@
 // watchers shows it; the same level as sessions under a stream of facts updates (one report per running session, 50
 // and 500 running), the updates a watched level absorbs per second, the time from a publication to its watcher's
 // value and the heap each update allocates; a viewer's paths to presence at the proof's team of 50 (a member of 20
-// sessions across 10 projects), built at their first inert hold and built again by a put-in; and the coding rail's
+// sessions across 10 projects), built at their first inert hold and built again by a role given; and the coding rail's
 // tree at team 50 (Coding, a project, its sessions: the levels a member expands), their first values and heap; and a
-// person renamed while 30 people lists show them (ERNDL-1273: each patched by key), the commit's time and heap. Run
+// person renamed while 30 Share lists show them (ERNDL-1273: each patched by key), the commit's time and heap. Run
 // from apps/p4 with Node 26, through heavy.sh bench:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/lists.ts
 
@@ -17,7 +17,8 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type ListOf,
 	type P4Principal,
-	PeopleList,
+	ShareList,
+	type ThingId,
 	until,
 	type Watchable,
 	type WorkspaceId,
@@ -61,7 +62,10 @@ const make = (parent: WorkspaceId, name: string, kind = Plain.name) =>
 async function person(name: string, ...where: readonly WorkspaceId[]): Promise<P4Principal> {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	for (const at of where)
-		await store.putParty({ workspace: at, party: { kind: "person", person: id }, source: BY }, context);
+		await store.setRole(
+			{ workspace: at, party: { kind: "person", person: id }, role: "editor", source: BY, by: BY },
+			context,
+		);
 	return { kind: "person", person: id, name };
 }
 
@@ -176,7 +180,10 @@ for (let round = 0; round < ROUNDS; round++) {
 		const extra = await make(projects[(round + 1) % projects.length]!, `late ${round}`, TestLeaf.name);
 		// The put-in answers once its commit was followed: her paths built again inside it.
 		const put = performance.now();
-		await store.putParty({ workspace: extra, party: { kind: "person", person: kim.person }, source: BY }, context);
+		await store.setRole(
+			{ workspace: extra, party: { kind: "person", person: kim.person }, role: "editor", source: BY, by: BY },
+			context,
+		);
 		rebuilds.push(performance.now() - put);
 	});
 }
@@ -220,7 +227,7 @@ const watching = holders.flatMap((holder) =>
 		);
 		return w.host.root(
 			async (ctx) => {
-				const people = await ctx.get(PeopleList, { workspace });
+				const people = await ctx.get(ShareList, { workspace, thing: "" as ThingId });
 				(await people.list.watch(ctx)).start(async () => {});
 				await until(people.list, (list) => list !== undefined, ctx);
 				open();

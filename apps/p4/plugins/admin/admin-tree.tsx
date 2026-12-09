@@ -3,9 +3,9 @@
 // hooks are the tree's whole data. An open node watches its `children` (expansion is page state; a closed node holds
 // nothing) and lists, each whole and live and sorted by name on the page, no counts anywhere: the workspaces right
 // below, the Archived fold (`useArchived`, paged, read only while open; Restore and Delete only), the things here (for
-// a Hide, Link or Manage ticks holder the management listing, bare rows marked) with those from above folded under From
-// above, and the People fold (target §14's order: named parties, then unnamed agents, hidden ones last; hidden and
-// owners marked).
+// a Move, Hide or Share holder the management listing: also the rows they manage without being let in, opening their
+// Settings) with those from above folded under From above, and the People fold (Share's rows: named parties, then
+// unnamed agents, each by name; owners marked).
 // Inert nodes are named, open toward presence, and offer no actions and no tab. Fixed things carry a lock. The nodes
 // the address opens (its path, the focused tab's path) are opened, the focused tab's row highlighted, and the fold
 // holding it opened. A node reads the focus through `useAdminMark`, so a tab switch renders again only the rows whose
@@ -14,20 +14,19 @@
 // level per address (`TreeLevel`, a screen of its own), a workspace's first row opening its tab, its groups folded
 // within the level. On a desktop a workspace node is dragged onto another to move it (`useWorkspaceDrag` and
 // `useMoveDrop` once at the tree's root, their notice or dialog and refusal at the top of the tree; a node is a source
-// where its parent grants Link, a target where it is present, marked refused without Link there, opened when hovered);
+// where its parent grants Move, a target where it is present, marked refused without Move there, opened when hovered);
 // a phone drags nothing, its sheet has Move to. The rows are a stand-in built from Elanor's buttons: Elanor's file tree
 // takes the whole tree as data, which per-node holds can't give.
 
-import { Button, Chip, IconButton, Stack, Text, Tooltip } from "@earendil-works/elanor-react";
+import { Button, Chip, IconButton, Stack, Text } from "@earendil-works/elanor-react";
 import {
 	type ArchivedRow,
 	type ChildRow,
 	type KindName,
 	type Party,
-	type PartyRow,
 	type Reference,
 	SessionWorkspace,
-	ThingKindsView,
+	type ShareRow,
 	type ThingListRow,
 	type Workspace,
 	type WorkspaceId,
@@ -42,12 +41,12 @@ import {
 	LockIcon,
 	SessionMark,
 	type SessionMarkProps,
+	shareOrder,
 	type Target,
 	type ThingHold,
 	useAction,
 	useArchived,
 	useComponent,
-	useHeld,
 	useManagedThings,
 	useMessages,
 	useMoveDrop,
@@ -61,13 +60,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import styles from "./admin.module.css";
-import {
-	type KindTicks,
-	useArchivedActions,
-	useThingActions,
-	useWorkspaceActions,
-	WithActions,
-} from "./admin-actions.tsx";
+import { useArchivedActions, useThingActions, useWorkspaceActions, WithActions } from "./admin-actions.tsx";
 import { AdminDrag, useAdmin, useAdminDrag, useAdminMark } from "./admin-context.ts";
 import { type AdminPiece, paneOf } from "./admin-route.ts";
 import { messages } from "./messages.ts";
@@ -257,12 +250,12 @@ function Node({
 	if (held.kind === "denied") return null;
 	const toggle = () => setOpen(!open);
 	const parentId = path.at(-2);
-	// A source where the parent grants Link (Move to's rule); a target wherever present, refused without Link there.
+	// A source where the parent grants Move (Move to's rule); a target wherever present, refused without Move there.
 	const rowProps =
 		drag === undefined || ref === undefined || !present
 			? undefined
 			: {
-					...(parentId !== undefined && parent !== undefined && withTicks(parent, "link") !== undefined
+					...(parentId !== undefined && parent !== undefined && withTicks(parent, "move") !== undefined
 						? drag.source({ parent: parentId, workspace, kind, name: shownName })
 						: {}),
 					...drag.target({
@@ -270,7 +263,7 @@ function Node({
 						kind,
 						name: shownName,
 						path,
-						link: withTicks(ref, "link") !== undefined,
+						move: withTicks(ref, "move") !== undefined,
 						onHover: () => setOpen(true),
 					}),
 				};
@@ -586,18 +579,15 @@ function ArchivedNode({
 	);
 }
 
-/** A thing row as the tree shows it, with whether it is the thing's only link (Delete, not Remove from here). */
-type ShownThing = { readonly row: ThingListRow; readonly onlyHere: boolean };
-
 /**
- * The things of `workspace`: the management listing for a Hide, Link or Manage ticks holder there (bare rows too), else the
- * things the reader is let in on.
+ * The things of `workspace`: the management listing for a Move, Hide or Share holder there (with the rows they manage
+ * without being let in), else the things the reader is let in on.
  */
 function ThingsGroup({ workspace, ws }: { readonly workspace: WorkspaceId; readonly ws: Reference<typeof Workspace> }) {
 	const manages =
 		withTicks(ws, "hide") !== undefined ||
-		withTicks(ws, "link") !== undefined ||
-		withTicks(ws, "manageTicks") !== undefined;
+		withTicks(ws, "move") !== undefined ||
+		withTicks(ws, "share") !== undefined;
 	return manages ? <ManagedThings workspace={workspace} ws={ws} /> : <LetInThings workspace={workspace} ws={ws} />;
 }
 
@@ -610,22 +600,16 @@ function ManagedThings({
 	readonly ws: Reference<typeof Workspace>;
 }) {
 	const hold = useManagedThings(workspace);
-	// The list's rows keep their identity until they change (a whole list's array is new per change), the hook's answer
-	// around them doesn't: derived from the rows, so a render that changed nothing sorts nothing.
-	const rows = hold.kind === "ready" ? hold.rows : undefined;
-	const shown = useMemo(() => rows?.map((row) => ({ row, onlyHere: row.onlyHere })), [rows]);
-	return <ThingRows workspace={workspace} ws={ws} rows={shown} />;
+	return <ThingRows workspace={workspace} ws={ws} rows={hold.kind === "ready" ? hold.rows : undefined} />;
 }
 
 /** The things of `workspace` the reader is let in on. */
 function LetInThings({ workspace, ws }: { readonly workspace: WorkspaceId; readonly ws: Reference<typeof Workspace> }) {
 	const hold = useThings(workspace);
-	const rows = hold.kind === "ready" ? hold.rows : undefined;
-	const shown = useMemo(() => rows?.map((row) => ({ row, onlyHere: false })), [rows]);
-	return <ThingRows workspace={workspace} ws={ws} rows={shown} />;
+	return <ThingRows workspace={workspace} ws={ws} rows={hold.kind === "ready" ? hold.rows : undefined} />;
 }
 
-/** The things linked here by name, then those from above folded under From above (opened when it holds the focus). */
+/** The things living here by name, then those from above folded under From above (opened when it holds the focus). */
 function ThingRows({
 	workspace,
 	ws,
@@ -633,35 +617,27 @@ function ThingRows({
 }: {
 	readonly workspace: WorkspaceId;
 	readonly ws: Reference<typeof Workspace>;
-	readonly rows: readonly ShownThing[] | undefined;
+	readonly rows: readonly ThingListRow[] | undefined;
 }) {
 	const split = useMemo(() => {
 		if (rows === undefined) return undefined;
-		const sorted = [...rows].sort((a, b) => compareNames(a.row, b.row));
-		return {
-			here: sorted.filter(({ row }) => row.from === null),
-			above: sorted.filter(({ row }) => row.from !== null),
-		};
+		// The list's rows keep their identity until they change: a render that changed nothing sorts nothing.
+		const sorted = [...rows].sort(compareNames);
+		return { here: sorted.filter((row) => row.from === null), above: sorted.filter((row) => row.from !== null) };
 	}, [rows]);
 	const focusedAbove = useAdminMark(
-		(marks) => split?.above.some(({ row }) => marks.focused === `t.${workspace}.${row.thing}`) === true,
+		(marks) => split?.above.some((row) => marks.focused === `t.${workspace}.${row.thing}`) === true,
 	);
-	// The installed kinds (one object for the page): a kind with no ticks is held by Pi itself, nobody opens it.
-	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
 	if (split === undefined) return null;
-	const ticksOf = ({ row }: ShownThing): KindTicks => {
-		const kind = kinds?.[row.kind];
-		return kind === undefined ? "unknown" : kind.ticks.length === 0 ? "none" : "some";
-	};
 	return (
 		<Stack align="stretch" data-admin-things={workspace}>
-			{split.here.map((shown) => (
-				<ThingNode key={shown.row.thing} workspace={workspace} ws={ws} shown={shown} ticks={ticksOf(shown)} />
+			{split.here.map((row) => (
+				<ThingNode key={row.thing} workspace={workspace} ws={ws} row={row} />
 			))}
 			{split.above.length === 0 ? null : (
 				<Fold label="fromAbove" marker={`above.${workspace}`} reveal={focusedAbove}>
-					{split.above.map((shown) => (
-						<ThingNode key={shown.row.thing} workspace={workspace} ws={ws} shown={shown} ticks={ticksOf(shown)} />
+					{split.above.map((row) => (
+						<ThingNode key={row.thing} workspace={workspace} ws={ws} row={row} />
 					))}
 				</Fold>
 			)}
@@ -670,52 +646,37 @@ function ThingRows({
 }
 
 /**
- * A thing row: its lock when fixed, its name (opening its tab when the reader is let in, or a bare row's Who may for a
- * Manage ticks holder; only a known kind with ticks opens), its marks (no access; held by Pi for a kind with no ticks;
- * hidden), where it comes from, and its actions.
+ * A thing row: its lock when fixed, its name (opening its tab, or its Settings for a row the reader isn't let in on: one
+ * they manage here), its hidden mark, where it comes from, and its actions.
  */
 function ThingNode({
 	workspace,
 	ws,
-	shown,
-	ticks,
+	row,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly ws: Reference<typeof Workspace>;
-	readonly shown: ShownThing;
-	readonly ticks: KindTicks;
+	readonly row: ThingListRow;
 }) {
 	const { t } = useMessages(messages);
 	const admin = useAdmin();
-	const { row } = shown;
-	const actions = useThingActions({ workspace, ws, row, onlyHere: shown.onlyHere, ticks });
+	const actions = useThingActions({ workspace, ws, row });
 	const focused = useAdminMark((marks) => marks.focused === `t.${workspace}.${row.thing}`);
 	return (
 		<>
 			<WithActions name={row.name} items={actions.items} narrow={admin.narrow}>
 				{row.fixed ? <LockIcon aria-label={t("fixed")} data-admin-lock="" role="img" /> : null}
-				{actions.opens ? (
-					<Button
-						{...rowButton(admin.narrow)}
-						data-admin-focused={focused ? "" : undefined}
-						data-admin-thing={row.thing}
-						hierarchy="tertiary"
-						onClick={() =>
-							admin.open({ kind: "thing", workspace, thing: row.thing }, row.letIn ? undefined : "settings")
-						}
-					>
-						{row.name}
-					</Button>
-				) : (
-					<Text
-						className={styles.name}
-						data-admin-sealed={ticks === "none" ? "" : undefined}
-						data-admin-thing={row.thing}
-					>
-						{row.name}
-					</Text>
-				)}
-				{ticks === "none" ? <SealedMark /> : row.letIn ? null : <Mark data="bare" text={t("bareRow")} />}
+				<Button
+					{...rowButton(admin.narrow)}
+					data-admin-focused={focused ? "" : undefined}
+					data-admin-thing={row.thing}
+					hierarchy="tertiary"
+					onClick={() =>
+						admin.open({ kind: "thing", workspace, thing: row.thing }, row.letIn ? undefined : "settings")
+					}
+				>
+					{row.name}
+				</Button>
 				{row.hidden ? <Mark data="hidden" text={t("hiddenMark")} /> : null}
 				{row.from === null ? null : <FromLabel from={row.from} />}
 			</WithActions>
@@ -724,32 +685,8 @@ function ThingNode({
 	);
 }
 
-/**
- * A kind with no ticks' mark: "held by Pi", visible on every screen, its reason ("nobody opens it") its description
- * and its tooltip.
- */
-function SealedMark() {
-	const { t } = useMessages(messages);
-	return (
-		<Tooltip.Root>
-			<Tooltip.Trigger
-				render={
-					<Chip.Root aria-description={t("sealed")} data-admin-sealed-mark="" density="compact" variant="soft" />
-				}
-			>
-				<Chip.Label>{t("sealedMark")}</Chip.Label>
-			</Tooltip.Trigger>
-			<Tooltip.Portal>
-				<Tooltip.Positioner>
-					<Tooltip.Popup>{t("sealed")}</Tooltip.Popup>
-				</Tooltip.Positioner>
-			</Tooltip.Portal>
-		</Tooltip.Root>
-	);
-}
-
-/** A row's mark (no access, hidden, owner): a soft compact chip, its `data-admin-<data>` hook. */
-function Mark({ data, text }: { readonly data: "bare" | "hidden" | "owner"; readonly text: string }) {
+/** A row's mark (hidden, owner): a soft compact chip, its `data-admin-<data>` hook. */
+function Mark({ data, text }: { readonly data: "hidden" | "owner"; readonly text: string }) {
 	return (
 		<Chip.Root {...{ [`data-admin-${data}`]: "" }} density="compact" variant="soft">
 			<Chip.Label>{text}</Chip.Label>
@@ -757,14 +694,11 @@ function Mark({ data, text }: { readonly data: "bare" | "hidden" | "owner"; read
 	);
 }
 
-/**
- * The parties present in `workspace` in target §14's order: shown ones before hidden ones, named parties before unnamed
- * agents, each part by name (a guest sees only herself and the owners).
- */
+/** The parties with a role in `workspace` (Share's rows), in Share's order. */
 function PeopleRows({ workspace }: { readonly workspace: WorkspaceId }) {
 	const people = usePeople(workspace);
 	const rows = people.kind === "ready" ? people.rows : undefined;
-	const sorted = useMemo(() => (rows === undefined ? undefined : [...rows].sort(partyOrder)), [rows]);
+	const sorted = useMemo(() => (rows === undefined ? undefined : [...rows].sort(shareOrder)), [rows]);
 	if (sorted === undefined) return null;
 	return (
 		<Stack align="stretch" data-admin-people={workspace}>
@@ -775,18 +709,11 @@ function PeopleRows({ workspace }: { readonly workspace: WorkspaceId }) {
 	);
 }
 
-/** Who is here's order (target §14): hidden rows last, unnamed agents after named parties, each part by name. */
-function partyOrder(a: PartyRow, b: PartyRow): number {
-	if (a.hidden !== b.hidden) return a.hidden ? 1 : -1;
-	if (a.unnamed !== b.unnamed) return a.unnamed ? 1 : -1;
-	return compareNames(a, b);
-}
-
 /**
  * A party row: a person or a group opens their tab, a session's named agent its session's (an unnamed agent, one the
- * reader may not name, opens nothing); its owner and hidden marks and where it comes from.
+ * reader may not name, opens nothing); its owner mark and where its row comes from.
  */
-function PartyNode({ workspace, row }: { readonly workspace: WorkspaceId; readonly row: PartyRow }) {
+function PartyNode({ workspace, row }: { readonly workspace: WorkspaceId; readonly row: ShareRow }) {
 	const { t } = useMessages(messages);
 	const admin = useAdmin();
 	const target = row.unnamed ? undefined : targetOf(row.party, workspace);
@@ -809,7 +736,6 @@ function PartyNode({ workspace, row }: { readonly workspace: WorkspaceId; readon
 				</Button>
 			)}
 			{row.owner ? <Mark data="owner" text={t("owner")} /> : null}
-			{row.hidden ? <Mark data="hidden" text={t("hiddenMark")} /> : null}
 			{row.from === null ? null : <FromLabel from={row.from} />}
 		</div>
 	);
@@ -824,9 +750,6 @@ function targetOf(party: Party, workspace: WorkspaceId): Target | undefined {
 			return { kind: "group", workspace, group: party.group };
 		case "agent":
 			return { kind: "workspace", workspace: party.session };
-		case "everyone":
-		case "agents":
-			return undefined;
 	}
 }
 

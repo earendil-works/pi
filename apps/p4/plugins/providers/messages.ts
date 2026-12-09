@@ -1,6 +1,6 @@
-// The providers plugin's texts people see (decision 65): the interface's ticks' labels, as Who may shows them, the add
-// dialog's heading, the sign-in form's, the Settings part's and the model picker's texts, and the refusals a person can
-// cause. Imported by the contract, the server's objects and every facet that renders.
+// The providers plugin's texts people see (decision 65): the interface's ticks' labels, the add dialog's heading, the
+// sign-in form's, the Settings part's and the model picker's texts, the model mentions' groups and descriptions, and
+// the refusals a person can cause. Imported by the contract, the server's objects and every facet that renders.
 
 import { providersPlugin } from "./plugin.ts";
 
@@ -8,6 +8,7 @@ import { providersPlugin } from "./plugin.ts";
 export const messages = providersPlugin.messages({
 	en: {
 		modelProviders: "Model providers",
+		tickRead: "See",
 		tickUse: "Use",
 		tickManage: "Manage",
 		/** A text the provider gives as it is (a sign-in method's name: "Anthropic API key"). */
@@ -39,16 +40,26 @@ export const messages = providersPlugin.messages({
 		noModels: "No models for this account.",
 		// The model picker.
 		model: "Model",
-		loadingModels: "Loading models",
+		/** A model's name as its skeleton's size while the models load; never shown. */
+		modelSkeleton: "Model name",
 		chooseModel: "Choose a model",
 		noModel: "No model chosen",
 		search: "Search models",
-		noneFound: "No model matches.",
+		noneFound: "No models found.",
 		notAvailable: "Not available here",
 		noProviders: "No models here: a model provider in this workspace or above gives them",
+		/** `noProviders` above a composer's field, and why sending doesn't help. */
+		noModelsNotice: (noProviders: string) => `${noProviders}. Messages get no answer until one does.`,
+		modelGone: (model: string) =>
+			`${model} isn't offered here any more: messages get no answer until another model is chosen.`,
 		thinkingLevel: "Thinking level",
 		pickedModel: (name: string, provider: string) => `Model: ${name} (${provider})`,
 		pickedLevel: (level: string) => `Thinking level: ${level}`,
+		// The model choice's mention types: their groups in the `@` suggestions, and what a chip is to a screen reader.
+		modelsTitle: "Models",
+		modelMention: "model",
+		thinkingTitle: "Thinking levels",
+		thinkingMention: "thinking level",
 		// Refusals a person can cause.
 		noAttempt: "That sign-in is not yours, was used, or ran out. Sign in again.",
 		otherFlow: "That sign-in was for another provider.",
@@ -56,6 +67,6 @@ export const messages = providersPlugin.messages({
 		notPresent: "You are not in this workspace.",
 		notOffered: "This model is not offered here.",
 		signInFirst: "Sign in to this provider again.",
-		credentialBusy: "Another credential change is unresolved. Try again. If this persists, restart Pi.",
+		providersLine: "The sign-ins the sessions here use for models.",
 	},
 });

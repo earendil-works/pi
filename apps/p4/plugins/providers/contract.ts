@@ -1,6 +1,6 @@
 // The providers plugin's contract (target §7, §14; promised through `/v1`): the model provider interface
-// (`p4.providers.model-provider`, `ModelProviderV1`) with one kind per pi-ai built-in provider
-// (`p4.providers.<id>`), a model's summary as pickers show it, the model lists (`ModelProviderModels`,
+// (`pi.providers.model-provider`, `ModelProviderV1`) with one kind per pi-ai built-in provider
+// (`pi.providers.<id>`), a model's summary as pickers show it, the model lists (`ModelProviderModels`,
 // one model provider's, shared by every holder; `SessionModels`, which model providers a session's agent may Use;
 // `NewSessionModels`, which a new session's agents in a workspace would get), and the sign-in a person runs on their
 // own page before a model provider exists (`CredentialSignIn`). A finished sign-in's credential stays on the server;
@@ -10,6 +10,7 @@ import {
 	arr,
 	type Brand,
 	bool,
+	editor,
 	type IdOf,
 	type KindName,
 	lit,
@@ -27,6 +28,7 @@ import {
 	str,
 	union,
 	unknown,
+	viewer,
 	WorkspaceId,
 	whileFollowed,
 } from "@earendil-works/p4/v1";
@@ -35,19 +37,19 @@ import { messages } from "./messages.ts";
 import { providersPlugin } from "./plugin.ts";
 
 /** A model's id within its model provider (pi-ai's `Model.id`): made where pi-ai's models become a provider's. */
-export type ModelId = Brand<string, "p4.providers.model">;
+export type ModelId = Brand<string, "pi.providers.model">;
 export const ModelId = str<ModelId>();
 
 /** A pi-ai provider's id (`anthropic`): what a built-in kind signs in, refreshes and lists models with. */
-export type ProviderTypeId = Brand<string, "p4.providers.providerType">;
+export type ProviderTypeId = Brand<string, "pi.providers.providerType">;
 export const ProviderTypeId = str<ProviderTypeId>();
 
 /** A sign-in attempt's id: made when the attempt starts (or is held for server code's make). */
-export type AttemptId = Brand<string, "p4.providers.attempt">;
+export type AttemptId = Brand<string, "pi.providers.attempt">;
 export const AttemptId = str<AttemptId>();
 
 /** A sign-in flow's name (a model provider kind's flow is named as the kind): made where the flow is contributed. */
-export type FlowName = Brand<string, "p4.providers.flow">;
+export type FlowName = Brand<string, "pi.providers.flow">;
 export const FlowName = str<FlowName>();
 
 /** The sign-in flow of model provider kind `Kind`: named as the kind (the flow's name is made here). */
@@ -56,7 +58,7 @@ export function flowOf(Kind: { readonly name: KindName }): FlowName {
 }
 
 /** A sign-in's question's id: made when the sign-in asks it. */
-export type PromptId = Brand<string, "p4.providers.prompt">;
+export type PromptId = Brand<string, "pi.providers.prompt">;
 export const PromptId = str<PromptId>();
 
 /** How a model provider signs in: an API key (perhaps with provider settings) or OAuth. */
@@ -84,8 +86,7 @@ export type ModelInfo = Static<typeof ModelInfo>;
 
 /**
  * What everyone let in on a model provider sees: its pi-ai provider (`providerType` its id, `providerName` its name,
- * "Anthropic"), how it signed in, whether its last refresh worked (`signInAgain`: it failed, a sign-in again fixes
- * it), and its account's models.
+ * "Anthropic"), how it signed in, whether its credential needs sign-in again (`signInAgain`), and its account's models.
  */
 export const ModelProviderInfo = obj({
 	providerType: ProviderTypeId,
@@ -109,10 +110,10 @@ export const RequestAuth = obj({
 export type RequestAuth = Static<typeof RequestAuth>;
 
 /**
- * A model provider (`p4.providers.model-provider`): `info` for everyone let in on it; Use, for agents,
- * gives `authorize` (one request's auth, refreshed on the server when it expired); Manage, for people, gives
- * `signInAgain` (the caller's finished sign-in replaces the credential). A new link gives the agents Use; its maker and
- * the owner hold every tick, nobody else anything.
+ * A model provider (`pi.providers.model-provider`): `info` for everyone let in on it; Read, for people (Viewer), lets
+ * them in (no member: a settings section shows the login that applies to them); Use, for agents (Viewer), gives
+ * `authorize` (one request's auth, refreshed on the server when it expired); Manage, for people (Admin's: its maker),
+ * gives Read and `signInAgain` (the caller's finished sign-in replaces the credential).
  */
 export const ModelProviderV1 = providersPlugin.interface("model-provider", {
 	version: 1,
@@ -125,13 +126,15 @@ export const ModelProviderV1 = providersPlugin.interface("model-provider", {
 		signInAgain: method(obj({ attempt: AttemptId })),
 	},
 	ticks: {
-		use: { label: messages.message("tickUse"), for: "agents", gives: ["authorize"] },
-		manage: { label: messages.message("tickManage"), for: "people", gives: ["signInAgain"] },
+		// People see a login that applies to them (its plain `info`: the account line, the models): Viewer.
+		read: { label: messages.message("tickRead"), for: "people", atLeast: viewer },
+		// Agents use a login that comes down at any rung; signing in again is its Admin's (its maker is).
+		use: { label: messages.message("tickUse"), for: "agents", gives: ["authorize"], atLeast: viewer },
+		manage: { label: messages.message("tickManage"), for: "people", gives: ["read", "signInAgain"] },
 	},
-	defaultTicks: { agents: ["use"] },
 });
 
-/** A model provider's id: a thing of any kind implementing `p4.providers.model-provider`. */
+/** A model provider's id: a thing of any kind implementing `pi.providers.model-provider`. */
 export type ProviderId = IdOf<typeof ModelProviderV1>;
 export const ProviderId = str<ProviderId>();
 
@@ -145,7 +148,8 @@ function builtInModelProvider(providerType: string) {
 	return providersPlugin.thing(providerType, {
 		implements: ModelProviderV1,
 		version: 1,
-		makers: "people",
+		// A person signs in; an agent asks.
+		make: { atLeast: editor, for: "people" },
 		// The interface's ticks only (target §7: a built-in kind adds none now).
 		ticks: {},
 		input: ModelProviderInput,

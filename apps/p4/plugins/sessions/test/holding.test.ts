@@ -15,19 +15,22 @@ import {
 	contribute,
 	defineFacet,
 	evolveInterface,
+	type Host,
 	method,
 	oneOf,
+	type P4Principal,
 	plugin,
 	type SessionId,
 	str,
 	until,
 } from "@earendil-works/p4/v1";
 import { thingInterface, thingServer } from "@earendil-works/p4/v1/server";
-import { HeldThings, type Holding, interfaceSlot, thingHarness } from "@earendil-works/p4/v1/worker";
+import { HeldThings, type Holding, interfaceSlot, thingHarness, thingTools } from "@earendil-works/p4/v1/worker";
 import { collected, within } from "../../../test/until.ts";
 import { type HarnessWorld, harnessWorld } from "../../harness/test/world.ts";
 import { DEVICES, Local } from "../../things/test/devices.ts";
 import { BY } from "../../things/test/kind-server.ts";
+import { AgentThings } from "../contract.ts";
 import sessionsWorker from "../worker.ts";
 import { SESSIONS, type SessionsServer, sessionsServer } from "./sessions.ts";
 
@@ -35,13 +38,12 @@ const testNames = plugin("test");
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
-/** The interface: a status, `ping` (Work, for agents). */
+/** The interface: a status, `ping` (Work, for agents from Viewer). */
 const Probe1 = testNames.interface("probe", {
 	version: 1,
 	state: { status: oneOf("ready", "unavailable") },
 	methods: { ping: method(undefined, str()) },
-	ticks: { work: { label: label("work"), for: "agents", gives: ["ping"] } },
-	defaultTicks: { agents: ["work"] },
+	ticks: { work: { label: label("work"), for: "agents", gives: ["ping"], atLeast: "viewer" } },
 });
 
 /** Its next version: the status another word; version 1 reads through the mapping. */
@@ -55,7 +57,7 @@ const Probe3 = evolveInterface(Probe2, (e) => e.state("status", oneOf("up", "off
 });
 
 /** A box: on version 2 of the interface since its own version 2. */
-const BoxV1 = testNames.thing("box", { implements: Probe1, version: 1, makers: "anyone", ticks: {} });
+const BoxV1 = testNames.thing("box", { implements: Probe1, version: 1, make: { atLeast: "editor" }, ticks: {} });
 const BoxV2 = BoxV1.evolve((e) => e, { implements: Probe2 });
 
 /** The probe's owner, the box's server side (status `ok`), and the devices (a local one in Pi, its own slot). */
@@ -211,12 +213,88 @@ describe("the holding", () => {
 			const [device] = held.value!.things.get(Local.name)!;
 			return { thing: device!.thing, ref: new WeakRef(device!.ref) };
 		})();
-		await s.n.tick(s.n.pi, thing, { kind: "agent", session }, "work", false);
+		// Hidden in the session: the device is no longer there for its agents.
+		await s.n.things.setSwitch({ workspace: session, item: { kind: "thing", thing }, shown: false }, context);
 		await until(
 			held,
 			(value) => value?.things.get(Local.name) === undefined,
 			within("the device taken away", context),
 		);
 		assert.ok(await collected([ref]), "the taken-away thing's reference is collected");
+	});
+});
+
+describe("the session's objects", () => {
+	it("holds the session's workspace and its agent thing as the worker, published with every list once both are live", async () => {
+		const session = await s.session("Robot");
+		const worker = await workerOf(session);
+		const held = await worker.host.registry(HeldThings, context);
+		const holding = (await until(
+			held,
+			(value) => value !== undefined && value !== null,
+			within("the holding", context),
+		))!;
+		assert.deepEqual([holding.here.state.value.kind, holding.agent.state.value.kind], ["live", "live"]);
+		assert.equal((holding.here.info.value as { workspace: string }).workspace, session);
+		// The agent thing's own state, as its agents read it (no model chosen for the session).
+		assert.equal(holding.agent.model.value, null);
+		await box();
+		const next = (await until(
+			held,
+			(value) => (value?.things.get(BoxV2.name)?.length ?? 0) > 0,
+			within("the box", context),
+		))!;
+		assert.deepEqual([next.here, next.agent], [holding.here, holding.agent], "the same pair");
+	});
+
+	it("holds nothing of a kind with tools only: its things are given to the agents, no hold of them made (counted)", async (t) => {
+		const Card = testNames.thing("card", {
+			version: 1,
+			make: { atLeast: "editor" },
+			ticks: { read: { label: label("read"), for: "all", atLeast: "viewer" } },
+		});
+		const cards = defineFacet((host) => thingServer(host, Card, { implement: () => ({}) }));
+		await s.close();
+		s = await sessionsServer(context, [...SERVERS, { name: "test-cards", facet: cards }]);
+		const session = await s.session("Robot");
+		await s.n.things.make({ kind: Card.name, workspace: session, name: "Card", input: {}, by: BY }, context);
+		// Every host's holds (the worker's among them) counted by contract: none of the card's kind.
+		const prototype = Object.getPrototypeOf(s.n.host) as Host<P4Principal>;
+		const holdOf = prototype.hold;
+		const holds = new Map<string, number>();
+		t.mock.method(prototype, "hold", function (this: Host<P4Principal>, ...args: Parameters<typeof holdOf>) {
+			holds.set(args[0].name, (holds.get(args[0].name) ?? 0) + 1);
+			return holdOf.apply(this, args);
+		});
+		w = await harnessWorld(context, {
+			standIn: false,
+			session,
+			server: s.n.host,
+			facets: [
+				{ name: SESSIONS, facet: sessionsWorker },
+				...PARTS,
+				{
+					name: "test.card-tools",
+					facet: defineFacet((_host, self) => thingTools(self, Card, { description: "Cards.", tools: () => [] })),
+				},
+			],
+		});
+		const held = await w.host.registry(HeldThings, context);
+		const given = await w.host.get(AgentThings, { session }, context);
+		const watch = await given.things.watch(context);
+		assert.ok(
+			watch.value.some((row) => row.kind === Card.name),
+			"the card is given to the session's agents",
+		);
+		await watch.stop();
+		await box();
+		const holding = (await until(
+			held,
+			(value) => (value?.things.get(BoxV2.name)?.length ?? 0) > 0,
+			within("the box", context),
+		))!;
+		assert.equal(holding.things.get(Card.name), undefined, "no card held");
+		assert.ok((holds.get(BoxV2.contract.name) ?? 0) > 0, "the box held: the count sees the holding's holds");
+		assert.equal(holds.get(Card.contract.name), undefined, "no hold of the card's kind made");
 	});
 });

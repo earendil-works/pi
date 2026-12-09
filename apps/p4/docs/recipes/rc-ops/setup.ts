@@ -15,21 +15,19 @@ import {
 } from "@earendil-works/p4/v1";
 import { makeThing, makeWorkspace, type Things } from "@earendil-works/p4/v1/server";
 
-/** Makes "Home" below Pi for person `owner`, with the notebook "Groceries" the agents may only read; their ids. */
+/** Makes "Home" below Pi for person `owner`, with the notebook "Groceries"; their ids. */
 export async function setUpHome(
 	things: Reference<typeof Things>,
 	owner: PersonId,
 	ctx: Context,
 ): Promise<{ readonly home: WorkspaceId; readonly notebook: NotebookId }> {
 	const pi = await things.pi({}, ctx);
-	const by = { kind: "person", person: owner } as const; // made for them: put in, with every workspace tick
+	const by = { kind: "person", person: owner } as const; // made for them: their maker's row makes them its Admin
 	const { workspace: home } = await makeWorkspace(things, Plain, { workspace: pi, name: "Home", input: {}, by }, ctx);
-	// The agents read it until someone gives them Write: their default Write left out of this link.
-	const without = { agents: ["write"] };
 	const { thing: notebook } = await makeThing(
 		things,
 		NotesKind,
-		{ workspace: home, name: "Groceries", input: {}, by, without },
+		{ workspace: home, name: "Groceries", input: {}, by },
 		ctx,
 	);
 	return { home, notebook };

@@ -9,9 +9,12 @@
 
 ### Changed
 
+- `pi.` names are reserved for pi core (the Harness's built-ins and the pi app built on Durable) by convention only: an input entry's kind may start with `pi.`, and a hook is refused only the built-in tasks (`pi.generation`, `pi.tool`, `pi.compaction`) instead of every `pi.` task name
+- `docs["pi.live"].generation.retry` and a compaction status's `retry` carry `from`, when the backoff was scheduled, beside `at`, when it is due, so a client that joins during a backoff can show how much of it has passed ([ERNDL-1581](https://linear.app/earendil/issue/ERNDL-1581)). `pi.live` is version 4: a backoff stored by an earlier version gets `from` set to its `at`
 - The `codemode` section starts with what the tools the model is offered resolve to in scripts when that is not their text (`` `tools.bash()` to `{ output, exitCode, ... }` ``), which their declarations do not say; without it, models guessed the shape and spent a script finding out
 - Code mode scripts that write a tool's name in another case or punctuation (`tools.Bash`) call the one tool it names
 - The `codemode` section lists each namespace in one line and names the other tools scripts can call, leaving out the tools the model is offered; `inlineBudget` defaults to 0, so tool declarations come from `api()` instead of the prompt. The `codemode` tool's description is about a third as long and tells the model to look up APIs with `api()` before first use. Description and section are pi-codemode's, shared with the coding agent
+- Only the prompt sections and tools that changed are sent, in one `pi.system` entry, as the coding agent does (tools through pi-ai's `getToolStateChanges()`): a changed section keeps its place, while new sections, sections back after a removal and new or changed tools come after the others. Before, when the result would differ from the extensions' order (a section new before a shown one, a tool installed live and then a restart), preparation removed every section or tool and sent the whole prompt or tool set again (thousands of tokens kept in context, and a full prompt cache miss on providers without mid-conversation system messages). The same sections and tools in another order now send nothing. Between compactions the model may see them in the order they appeared; a compaction's baseline lists them in the extensions' order again ([ERNDL-1609](https://linear.app/earendil/issue/ERNDL-1609))
 
 ### Fixed
 

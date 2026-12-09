@@ -1,6 +1,6 @@
 // The safe areas the app gives the page, the bridge's values (ERNDL-1474, section 3): where the window's caption
 // buttons cover it, and how the window's title bar becomes them. The shape is the bridge's `Values`
-// (`apps/p4/plugins/host-bridge/bridge.ts`): the insets, the Window Controls Overlay's titlebar area and each control's
+// (`apps/p4/plugins/host-bridge/spec/schemas.ts`): the insets, the Window Controls Overlay's titlebar area and each control's
 // rectangle by id, unique (`window-controls` for the caption buttons, `window-controls-trailing` for the trailing ones
 // when there are buttons at both ends); no link base. Rectangles are rounded to quarter pixels, insets to whole ones.
 // Every length is in the page's CSS pixels (the web view fills the window; a CSS pixel is a DIP times the text scale:

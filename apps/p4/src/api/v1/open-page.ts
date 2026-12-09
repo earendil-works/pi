@@ -1,7 +1,8 @@
 // A page test's start (`/v1/testing`): a test server with the plugins under test, a browser signed in there as one
-// person, sized to a viewport. Each page test stands alone: its own server, its own browser, closed together however
-// the test ends. The page signs in as p4's page does, by a sign-in token in its `localStorage` (no cookie), so the
-// token is a real sign-in of the sign-in plugin: the page's own check (`/_p4/signed-in`) and its link accept it.
+// person, sized to a viewport. Each page test stands alone: its own server, its own browser context (in the test
+// process's Chromium), closed together however the test ends. The page signs in as p4's page does, by a sign-in token
+// in its `localStorage` (no cookie), so the token is a real sign-in of the sign-in plugin: the page's own check
+// (`/_p4/signed-in`) and its link accept it.
 
 import type { Context } from "@earendil-works/chord/context";
 import { type P4Principal, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
@@ -18,6 +19,8 @@ export type OpenPageOptions = {
 	readonly plugins: readonly string[];
 	/** Built-in plugins left out, as `testServer` takes them: the chrome, for a test plugin with its own page root. */
 	readonly leaveOut?: readonly string[];
+	/** A copy of the built-in plugins to run on, as `testServer` takes it (a page plugin beside them); p4's own by default. */
+	readonly builtIn?: string;
 	/**
 	 * Whom the page is signed in as: a person, or what makes one on the started server before the page signs in
 	 * (`owner`, or a function calling `person` to put them in where the test needs them).
@@ -44,7 +47,10 @@ export type OpenedPage = {
 
 /** A test server with `plugins`, a browser signed in as `as`, one page at `viewport`. */
 export async function openPage(options: OpenPageOptions, context: Context): Promise<OpenedPage> {
-	const server = await testServer({ plugins: options.plugins, leaveOut: options.leaveOut }, context);
+	const server = await testServer(
+		{ plugins: options.plugins, leaveOut: options.leaveOut, builtIn: options.builtIn },
+		context,
+	);
 	let browser: Browser | undefined;
 	try {
 		const { person, name } = typeof options.as === "function" ? await options.as(server, context) : options.as;

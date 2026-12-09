@@ -2,7 +2,7 @@
 // address's `?probe=`: `dialog` (`MoveDialog` of workspace `ws=` of kind `kind=`, right below `w=`, opened on `to=`
 // when given; what it moved to shown), `tree` (the workspaces right below `w=` as rows a workspace can be dragged from
 // and dropped on, through `useWorkspaceDrag` and `useMoveDrop`, `w=` itself a drop target above them, with buttons
-// dropping one row on another without a pointer). A move option for `p4.things.plain` workspaces when
+// dropping one row on another without a pointer). A move option for `pi.things.plain` workspaces when
 // `option=on` (`MoveOptions`): its line (`probeStep`), on at first, and its step's runs shown; its texts (its server's
 // stored choices in a report). Test code: plain elements.
 
@@ -71,7 +71,8 @@ function Dialog({ query, w }: { readonly query: URLSearchParams; readonly w: Wor
 			<p data-closed>{open ? "" : "closed"}</p>
 			{open ? (
 				<MoveDialog
-					kind={(query.get("kind") ?? "p4.things.plain") as KindName}
+					moving="workspace"
+					kind={(query.get("kind") ?? "pi.things.plain") as KindName}
 					onClose={() => setOpen(false)}
 					onMoved={setMoved}
 					parent={w}
@@ -107,7 +108,7 @@ function Tree({ w }: { readonly w: WorkspaceId }) {
 						kind: info.kind,
 						name: info.name,
 						path: [w],
-						link: true,
+						move: true,
 					})}
 				>
 					{info.name}
@@ -129,7 +130,7 @@ function Tree({ w }: { readonly w: WorkspaceId }) {
 								kind: row.kind,
 								name: row.name,
 								path: [w, row.workspace],
-								link: true,
+								move: true,
 							})}
 						>
 							{row.name}

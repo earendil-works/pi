@@ -9,8 +9,8 @@ const cratePlugin = plugin("thing-as-crate");
 
 /** A crate: a gauge at version 1. */
 export const Crate = cratePlugin.thing("crate", {
+	make: { atLeast: "editor" },
 	implements: GaugeV1,
 	version: 1,
-	makers: "anyone",
 	ticks: {},
 });

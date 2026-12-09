@@ -38,10 +38,10 @@ import sessionsFacet from "../server.ts";
 import { AgentStore } from "../store.ts";
 import { SESSIONS } from "./sessions.ts";
 
-const A = "p4.sessions.store:p4.sessions.agents";
-const C = "p4.sessions.store:p4.sessions.conversations";
-const S = "p4.sessions.store:p4.sessions.settings";
-const D = "p4.sessions.defaults-store:p4.sessions.defaults";
+const A = "pi.sessions.store:pi.sessions.agents";
+const C = "pi.sessions.store:pi.sessions.conversations";
+const S = "pi.sessions.store:pi.sessions.settings";
+const D = "pi.sessions.defaults-store:pi.sessions.defaults";
 
 /** The seeded agent things, their sessions, their conversations and the session defaults. */
 const A1 = ids.thing("a1", AgentKind);
@@ -59,7 +59,7 @@ const MODEL = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m"
 describe("the plans of the agent thing's store's reads", () => {
 	it("search their index or the key, and never sort", async () => {
 		const workRoot = await mkdtemp(join(tmpdir(), "p4-sessions-plans-"));
-		const recording = recorded(/p4\.sessions\.(store|defaults-store):/);
+		const recording = recorded(/pi\.sessions\.(store|defaults-store):/);
 		const { plansOf, reads } = recording;
 		const store = await openStore(sqliteBackend(new NodeSqliteDatabase(recording.database)), context);
 		const host = createHost<P4Principal>({
@@ -84,7 +84,7 @@ describe("the plans of the agent thing's store's reads", () => {
 		});
 		try {
 			await host.load(
-				[THINGS, { name: "p4.server", facet: base }, { name: SESSIONS, facet: sessionsFacet }],
+				[THINGS, { name: "pi.server", facet: base }, { name: SESSIONS, facet: sessionsFacet }],
 				context,
 			);
 			const agents = await host.get(AgentStore, {}, context);
@@ -203,7 +203,7 @@ describe("the plans of the agent thing's store's reads", () => {
 
 	it("choose the cheaper read for a move's report without visiting every remote use", async () => {
 		const workRoot = await mkdtemp(join(tmpdir(), "p4-sessions-plans-"));
-		const recording = recorded(/p4\.sessions\.store:/);
+		const recording = recorded(/pi\.sessions\.store:/);
 		const store = await openStore(sqliteBackend(new NodeSqliteDatabase(recording.database)), context);
 		const host = createHost<P4Principal>({
 			address: Server(),
@@ -225,7 +225,7 @@ describe("the plans of the agent thing's store's reads", () => {
 		});
 		try {
 			await host.load(
-				[THINGS, { name: "p4.server", facet: base }, { name: SESSIONS, facet: sessionsFacet }],
+				[THINGS, { name: "pi.server", facet: base }, { name: SESSIONS, facet: sessionsFacet }],
 				context,
 			);
 			const agents = await host.get(AgentStore, {}, context);
@@ -235,7 +235,7 @@ describe("the plans of the agent thing's store's reads", () => {
 			const statements = new Set<StatementSync>();
 			recording.database.prepare = (sql) => {
 				const statement = prepare(sql);
-				if (/^(SELECT|WITH)/.test(sql) && sql.includes("p4.sessions.store:")) statements.add(statement);
+				if (/^(SELECT|WITH)/.test(sql) && sql.includes("pi.sessions.store:")) statements.add(statement);
 				return statement;
 			};
 			// `StatementSync.stat` is Node 26's; the types this repository pins don't declare it yet.

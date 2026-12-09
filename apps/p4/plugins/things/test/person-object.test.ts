@@ -142,12 +142,12 @@ describe("a person's groups", () => {
 		const groups: GroupId[] = [];
 		// More groups than a list page (50): whole from the first value.
 		for (let i = 0; i < 60; i++) {
-			const group = await store.makeGroup({ name: `g${i}`, managedBy: { kind: "people" }, outside: false }, context);
+			const group = await store.makeGroup({ name: `g${i}`, managedBy: { kind: "people" } }, context);
 			await store.addToGroup({ group, person: leo.person, source: BY }, context);
 			groups.push(group);
 		}
 		const guests = await store.makeGroup(
-			{ name: "Guests", managedBy: { kind: "workspace", workspace: ids.workspace("w1") }, outside: true },
+			{ name: "Guests", managedBy: { kind: "workspace", workspace: ids.workspace("w1") } },
 			context,
 		);
 		await store.addToGroup({ group: guests, person: leo.person, source: BY }, context);
@@ -180,12 +180,11 @@ describe("a person's groups", () => {
 		const managers = [
 			{ kind: "people" },
 			{ kind: "workspace", workspace: ids.workspace("w1") },
-			{ kind: "thing", thing: ids.thing("t1") },
 			{ kind: "provider", name: "radius" },
 			{ kind: "plugin", plugin: ids.plugin("acme.polls") },
 		] as const;
 		for (const managedBy of managers) {
-			const group = await store.makeGroup({ name: managedBy.kind, managedBy, outside: false }, context);
+			const group = await store.makeGroup({ name: managedBy.kind, managedBy }, context);
 			await store.addToGroup({ group, person: leo.person, source: BY }, context);
 		}
 		await holding(leo, leo.person, async (ref, ctx) => {

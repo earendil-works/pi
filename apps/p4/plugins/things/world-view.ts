@@ -1,12 +1,12 @@
 // One open view of the World (target §14, "Views"; as the World page proved it): its rows are the cached records
-// themselves, held by reference in one sorted array (8 bytes a slot): a workspace's line, or a link (a thing at one of
-// its links). Its order is computed from the record (a link's: from its thing's), its summary (read in its kind's
-// summary in use) and its viewer's marks, never stored; what a page shows is made only for the rows a window holds
-// (`project`).
+// themselves, held by reference in one sorted array (8 bytes a slot): a workspace's line, or a thing's place (the thing
+// at the workspace it lives in). Its order is computed from the record (a place's: from its thing's), its summary (read
+// in its kind's summary in use) and its viewer's marks, never stored; what a page shows is made only for the rows a
+// window holds (`project`).
 //
 // Built on open: its candidates (a plan over the cache's indexes when `where` gives one, else every candidate under its
 // scope), admitted for its viewer by the World's rules (a line: the owner, or counted there, or, in a children list, on
-// its viewer's paths to presence, inert; a link: an owner viewer whose route there keeps a tick), kept by `where`,
+// its viewer's paths to presence, inert; a thing: an owner viewer whose route there keeps a tick), kept by `where`,
 // sorted once. After a commit the World touches the candidates a change can concern, or marks the view stale (built
 // again at the end of that commit's `apply`).
 //
@@ -34,7 +34,6 @@
 import {
 	type EpochMs,
 	type KindName,
-	type LinkKey,
 	NO_TIME,
 	type OrderedValueOp,
 	type PartyKey,
@@ -44,7 +43,7 @@ import {
 	type ThingOrWorkspaceId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import type { Caches, LinkLine, ThingLine, WorkspaceLine } from "./caches.ts";
+import type { Caches, PlaceLine, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Attention, RowSummary } from "./contract.ts";
 import { foldName } from "./fold.ts";
 import type { ChildRow } from "./lists.ts";
@@ -56,13 +55,13 @@ import type { Summary } from "./summaries.ts";
 import type { SummaryDeclaration } from "./summary.ts";
 import { NO_PARENT } from "./tables.ts";
 
-/** A row a view holds: a workspace's line, or a link (its thing at that workspace). */
-export type Ref = WorkspaceLine | LinkLine;
+/** A row a view holds: a workspace's line, or a thing's place (the thing at the workspace it lives in). */
+export type Ref = WorkspaceLine | PlaceLine;
 
-/** A candidate row: a workspace's line, or a thing at one of its links. */
+/** A candidate row: a workspace's line, or a thing (at its place). */
 export type Candidate =
 	| { readonly table: "line"; readonly workspace: WorkspaceId }
-	| { readonly table: "link"; readonly thing: ThingId; readonly at: WorkspaceId };
+	| { readonly table: "thing"; readonly thing: ThingId };
 
 /**
  * A viewer as the views keep it while one of its views is open: its key (its party key: `person/<id>`, `group/<id>`,
@@ -87,8 +86,8 @@ export type WorldReads = {
 	readonly c: Caches;
 	/** Whether `state` sees line `line` (the owner, or counted there). */
 	seesLine(state: ViewerState, line: WorkspaceLine): boolean;
-	/** Whether owner `state` sees thing `row` at its link in `workspace` (a route there keeps a tick). */
-	ownerSeesLink(state: ViewerState, row: ThingLine, workspace: WorkspaceId): boolean;
+	/** Whether owner `state` sees thing `row` living in `workspace` (a route there keeps a tick). */
+	ownerSeesThing(state: ViewerState, row: ThingLine, workspace: WorkspaceId): boolean;
 	/**
 	 * The place key of `workspace` for viewer `state`: from below the root down to it, each workspace's folded name
 	 * (`sort`) where the viewer is present, else its id (no hidden name leaves the server in a row's order), joined by
@@ -137,8 +136,8 @@ export type Resolved = {
  */
 export type Befores = {
 	readonly lines: ReadonlyMap<WorkspaceId, WorkspaceLine | undefined>;
-	/** By thing, then workspace. */
-	readonly links: ReadonlyMap<ThingId, ReadonlyMap<WorkspaceId, LinkLine | undefined>>;
+	/** By thing: its place before (`undefined`: it had none). */
+	readonly places: ReadonlyMap<ThingId, PlaceLine | undefined>;
 	readonly things: ReadonlyMap<ThingId, ThingLine | undefined>;
 	/** By person, then mark, then row. */
 	readonly marks: ReadonlyMap<PersonId, ReadonlyMap<string, ReadonlyMap<ThingOrWorkspaceId, MarkValue | undefined>>>;
@@ -150,16 +149,11 @@ const NOTHING: Resolved = { lineKinds: new Set(), thingKinds: new Set(), marks: 
 /** What joins the names of a place's path: below every character a name holds. */
 export const PATH_SEPARATOR = "\u0001";
 
-/** A link's key as a page shows it (`<thing>@<workspace>`): the only writer of a `LinkKey`. */
-export function linkKey(thing: ThingId, workspace: WorkspaceId): LinkKey {
-	return `${thing}@${workspace}` as LinkKey;
-}
-
 /**
- * Whether `ref` is a link: a view holds two cached tables' records, told apart by the column only links have (the
- * tables' stored row shapes: a version of either that changed it would change this).
+ * Whether `ref` is a thing's place: a view holds two cached tables' records, told apart by the column only places
+ * have (the tables' stored row shapes: a version of either that changed it would change this).
  */
-export function isLink(ref: Ref): ref is LinkLine {
+export function isThing(ref: Ref): ref is PlaceLine {
 	return "thing" in ref;
 }
 
@@ -191,9 +185,8 @@ type Decorated = {
 	readonly n2: number;
 	readonly s2: string;
 	readonly t: string;
-	/** The key: a line's id or a link's thing, then its workspace (`""` for a line). */
-	readonly id: string;
-	readonly second: string;
+	/** The key: a line's id or a thing's (the ids share one space). */
+	readonly id: ThingOrWorkspaceId;
 };
 
 /**
@@ -247,10 +240,8 @@ export class View {
 	rows: Ref[] = [];
 	/** Told each change as it is made (see the file's head). */
 	readonly observers = new Set<ViewObserver>();
-	/** The touched lines by id, the touched links by thing and workspace. */
-	readonly #lines = new Map<string, Touch>();
-	readonly #links = new Map<string, Map<string, Touch>>();
-	#touched = 0;
+	/** The touched lines and things, by id. */
+	readonly #touches = new Map<ThingOrWorkspaceId, Touch>();
 	/** While a settle looks rows up where they were: the commit's rows, and its viewer's marks before. */
 	#old: Befores | undefined;
 	#oldMarks: ReadonlyMap<string, ReadonlyMap<string, MarkValue | undefined>> | undefined;
@@ -311,9 +302,9 @@ export class View {
 		this.redeclare(resolved);
 	}
 
-	/** Whether it selects rows of workspace kind (`line`) or thing kind (`link`) `kind`. */
+	/** Whether it selects rows of workspace kind (`line`) or thing kind (`thing`) `kind`. */
 	selects(table: Candidate["table"], kind: KindName): boolean {
-		if (table === "link") return this.resolved.thingKinds.has(kind);
+		if (table === "thing") return this.resolved.thingKinds.has(kind);
 		const { lineKinds } = this.resolved;
 		return lineKinds === "every" || lineKinds.has(kind);
 	}
@@ -337,7 +328,7 @@ export class View {
 	 * The times its rows set before are dropped, and each row kept through a window sets its own anew.
 	 */
 	build(): void {
-		this.#clearTouches();
+		this.#touches.clear();
 		this.#w.dropExpiries(this);
 		this.#readNow();
 		const decorated: Decorated[] = [];
@@ -466,9 +457,8 @@ export class View {
 		const places = here ? [scope] : c.workspaces.index("under").get(line.pathText).values();
 		for (const place of places) {
 			if (this.spec.depth === "below" && this.#w.isLeaf(place.kind)) continue;
-			for (const link of c.links.index("here").get(place.workspace).values()) {
-				if (this.resolved.thingKinds.has(link.kind))
-					yield { table: "link", thing: link.thing, at: place.workspace };
+			for (const { thing, kind } of c.places.index("here").get(place.workspace).values()) {
+				if (this.resolved.thingKinds.has(kind)) yield { table: "thing", thing };
 			}
 		}
 	}
@@ -489,23 +479,10 @@ export class View {
 	 * only takes the old one's slot; a touch to evaluate wins over a swap.
 	 */
 	touch(candidate: Candidate, swap: boolean): void {
-		const touch: Touch = { candidate, swap };
-		if (candidate.table === "line") {
-			const known = this.#lines.get(candidate.workspace);
-			if (known === undefined) this.#touched++;
-			else if (swap || !known.swap) return;
-			this.#lines.set(candidate.workspace, touch);
-			return;
-		}
-		let at = this.#links.get(candidate.thing);
-		if (at === undefined) {
-			at = new Map();
-			this.#links.set(candidate.thing, at);
-		}
-		const known = at.get(candidate.at);
-		if (known === undefined) this.#touched++;
-		else if (swap || !known.swap) return;
-		at.set(candidate.at, touch);
+		const id = candidateKey(candidate);
+		const known = this.#touches.get(id);
+		if (known !== undefined && (swap || !known.swap)) return;
+		this.#touches.set(id, { candidate, swap });
 	}
 
 	/**
@@ -513,7 +490,7 @@ export class View {
 	 * `befores`: the commit's rows and marks before it.
 	 */
 	settle(befores: Befores): void {
-		const k = this.#touched;
+		const k = this.#touches.size;
 		if (k === 0) return;
 		this.#readNow();
 		// The view's size after the settle at most: an empty view filled by many rows is one sorted batch too.
@@ -577,14 +554,13 @@ export class View {
 	 */
 	#pass(): void {
 		this.counts.passes++;
-		const lines = this.#lines;
-		const links = this.#links;
+		const touches = this.#touches;
 		const kept: Ref[] = [];
-		// A touched row held: what it shows may have changed though its record is the same (a link whose thing changed,
-		// a mark behind it).
+		// A touched row held: what it shows may have changed though its record is the same (a place whose thing
+		// changed, a mark behind it).
 		let touchedHeld = false;
 		for (const ref of this.rows) {
-			const touch = isLink(ref) ? links.get(ref.thing)?.get(ref.workspace) : lines.get(ref.workspace);
+			const touch = touches.get(isThing(ref) ? ref.thing : ref.workspace);
 			if (touch === undefined) kept.push(ref);
 			else {
 				if (!touch.swap) touchedHeld = true;
@@ -612,27 +588,19 @@ export class View {
 
 	/** The touches, taken (each once), cleared. */
 	#takeTouches(): Touch[] {
-		const touches = [...this.#lines.values()];
-		for (const at of this.#links.values()) touches.push(...at.values());
-		this.#clearTouches();
+		const touches = [...this.#touches.values()];
+		this.#touches.clear();
 		return touches;
 	}
 
-	#clearTouches(): void {
-		this.#lines.clear();
-		this.#links.clear();
-		this.#touched = 0;
-	}
-
-	/** The record a candidate was before the commit: its line or link before (`befores`), else now. */
+	/** The record a candidate was before the commit: its line or place before (`befores`), else now. */
 	#oldRef(candidate: Candidate, befores: Befores): Ref | undefined {
 		if (candidate.table === "line") {
 			return befores.lines.has(candidate.workspace)
 				? befores.lines.get(candidate.workspace)
 				: this.#refOf(candidate);
 		}
-		const before = befores.links.get(candidate.thing);
-		return before?.has(candidate.at) === true ? before.get(candidate.at) : this.#refOf(candidate);
+		return befores.places.has(candidate.thing) ? befores.places.get(candidate.thing) : this.#refOf(candidate);
 	}
 
 	/** The record of `candidate` now. */
@@ -640,7 +608,7 @@ export class View {
 		const { c } = this.#w;
 		return candidate.table === "line"
 			? c.workspaces.get({ workspace: candidate.workspace })
-			: c.links.get({ workspace: candidate.at, thing: candidate.thing });
+			: c.places.get({ thing: candidate.thing });
 	}
 
 	/** The place of `ref` among `rows` by its order (before, inside a lookup): -1 when it is not there. */
@@ -668,11 +636,11 @@ export class View {
 	 */
 	#compare(ref: Ref, d: Decorated): number {
 		this.counts.compared++;
-		const link = isLink(ref);
-		const id = link ? ref.thing : ref.workspace;
+		const thing = isThing(ref);
+		const id = thing ? ref.thing : ref.workspace;
 		const row = this.#rowOf(ref);
-		if (row === undefined) return compareKey(id, link ? ref.workspace : "", d);
-		const at = link ? ref.workspace : ref.parent;
+		if (row === undefined) return compareIds(id, d.id);
+		const at = thing ? ref.workspace : ref.parent;
 		if (this.spec.group !== undefined) {
 			const order = this.spec.group === "kind" ? compareText(row.kind, d.g) : this.#comparePlace(at, "", d.g);
 			if (order !== 0) return order;
@@ -689,7 +657,7 @@ export class View {
 			const order = this.#compareText(this.#text, ref, at, row, d.t);
 			if (order !== 0) return order;
 		}
-		return compareKey(id, link ? ref.workspace : "", d);
+		return compareIds(id, d.id);
 	}
 
 	/** Text sort `sort` of row `ref` (at `at`, its fields `row`) against `other`, building no text. */
@@ -701,7 +669,7 @@ export class View {
 				return compareText(row.kind, other);
 			case "where":
 				// The names down to the row, the row's own last (a line's from its own record).
-				if (isLink(ref)) return this.#comparePlace(at, row.sort, other);
+				if (isThing(ref)) return this.#comparePlace(at, row.sort, other);
 				return ref.parent === NO_PARENT ? compareText("", other) : this.#comparePlace(ref.parent, ref.sort, other);
 		}
 	}
@@ -764,12 +732,11 @@ export class View {
 
 	/** `ref` with its order computed (see `#decorate`; a projection's, not counted). */
 	#orderOf(ref: Ref): Decorated {
-		const link = isLink(ref);
-		const id = link ? ref.thing : ref.workspace;
-		const second = link ? ref.workspace : "";
+		const thing = isThing(ref);
+		const id = thing ? ref.thing : ref.workspace;
 		const row = this.#rowOf(ref);
-		if (row === undefined) return { ref, g: "", n1: 0, s1: "", n2: 0, s2: "", t: "", id, second };
-		const at = link ? ref.workspace : ref.parent;
+		if (row === undefined) return { ref, g: "", n1: 0, s1: "", n2: 0, s2: "", t: "", id };
+		const at = thing ? ref.workspace : ref.parent;
 		const n1 = this.#numbers[0];
 		const n2 = this.#numbers[1];
 		return {
@@ -781,7 +748,6 @@ export class View {
 			s2: n2 === undefined ? "" : this.#textKey(n2, row),
 			t: this.#text === undefined ? "" : this.#textOf(this.#text, ref, at, row),
 			id,
-			second,
 		};
 	}
 
@@ -802,9 +768,9 @@ export class View {
 		return n === MISSING ? MISSING : key.desc ? 0 - n : n;
 	}
 
-	/** The record whose fields `ref` shows: the line itself, a link's thing (before, inside a lookup). */
+	/** The record whose fields `ref` shows: the line itself, a place's thing (before, inside a lookup). */
 	#rowOf(ref: Ref): WorkspaceLine | ThingLine | undefined {
-		if (!isLink(ref)) return ref;
+		if (!isThing(ref)) return ref;
 		if (this.#old?.things.has(ref.thing)) return this.#old.things.get(ref.thing);
 		this.#thingKey.thing = ref.thing;
 		return this.#w.c.things.get(this.#thingKey);
@@ -818,7 +784,7 @@ export class View {
 	#evaluate(candidate: Candidate): Ref | undefined {
 		const ref = this.#keptRef(candidate);
 		if (this.#windows.length > 0) {
-			// A kept row has its record (a link's thing, read once more from the cache: a keyed read).
+			// A kept row has its record (a place's thing, read once more from the cache: a keyed read).
 			this.#w.expire(this, candidate, ref === undefined ? undefined : this.#windowEnd(this.#rowOf(ref)!));
 		}
 		return ref;
@@ -849,11 +815,11 @@ export class View {
 		}
 		const row = c.things.get({ thing: candidate.thing });
 		if (row === undefined || !this.resolved.thingKinds.has(row.kind)) return undefined;
-		const link = c.links.get({ workspace: candidate.at, thing: candidate.thing });
-		const place = c.workspaces.get({ workspace: candidate.at });
-		if (link === undefined || place === undefined || !this.#inScopeLink(place)) return undefined;
-		if (!this.#w.ownerSeesLink(this.state, row, candidate.at)) return undefined;
-		return this.#kept(candidate.thing, row) ? link : undefined;
+		const placed = c.places.get({ thing: candidate.thing });
+		const place = placed === undefined ? undefined : c.workspaces.get({ workspace: placed.workspace });
+		if (placed === undefined || place === undefined || !this.#inScopePlace(place)) return undefined;
+		if (!this.#w.ownerSeesThing(this.state, row, placed.workspace)) return undefined;
+		return this.#kept(candidate.thing, row) ? placed : undefined;
 	}
 
 	#inScopeLine(line: WorkspaceLine): boolean {
@@ -863,14 +829,14 @@ export class View {
 		return scope !== undefined && line.pathText.startsWith(scope.pathText);
 	}
 
-	#inScopeLink(place: WorkspaceLine): boolean {
+	#inScopePlace(place: WorkspaceLine): boolean {
 		if (this.spec.depth === "here") return place.workspace === this.spec.under;
 		if (this.spec.depth === "below" && this.#w.isLeaf(place.kind)) return false;
 		const scope = this.#w.c.workspaces.get({ workspace: this.spec.under });
 		return scope !== undefined && place.pathText.startsWith(scope.pathText);
 	}
 
-	/** Whether `where` keeps the row `id` (a line's id, a link's thing), record `row`. */
+	/** Whether `where` keeps the row `id` (a line's id, a thing's), record `row`. */
 	#kept(id: ThingOrWorkspaceId, row: WorkspaceLine | ThingLine): boolean {
 		const where = this.spec.where;
 		if (where === undefined) return true;
@@ -958,7 +924,7 @@ export class View {
 				return row.kind;
 			case "where":
 				// The names down to the row, the row's own last (a line's from its own record).
-				if (isLink(ref)) return join(this.#placeNames(at), row.sort);
+				if (isThing(ref)) return join(this.#placeNames(at), row.sort);
 				return ref.parent === NO_PARENT ? "" : join(this.#placeNames(ref.parent), ref.sort);
 		}
 	}
@@ -968,13 +934,13 @@ export class View {
 	 * read them), place, kind, name, facts, summary, marks it reads.
 	 */
 	project(ref: Ref): SelectionRow {
-		const link = isLink(ref);
+		const thing = isThing(ref);
 		const row = this.#rowOf(ref)!;
-		const id = link ? ref.thing : ref.workspace;
+		const id = thing ? ref.thing : ref.workspace;
 		const marks = this.#marksOn(id);
 		const { g, n1, s1, n2, s2, t } = this.#orderOf(ref);
 		return {
-			row: link ? linkKey(ref.thing, ref.workspace) : ref.workspace,
+			row: id,
 			g,
 			m1: n1 === MISSING,
 			n1: n1 === MISSING ? 0 : n1,
@@ -983,7 +949,7 @@ export class View {
 			n2: n2 === MISSING ? 0 : n2,
 			s2,
 			t,
-			parent: link ? ref.workspace : ref.parent,
+			parent: thing ? ref.workspace : ref.parent,
 			kind: row.kind,
 			name: row.name,
 			touchedAt: row.touchedAt,
@@ -1092,32 +1058,9 @@ function foldedField(summary: Summary, field: string): string {
 	return folded;
 }
 
-/** The key's order against `d`'s (see `compareIds`). */
-function compareKey(id: string, second: string, d: Decorated): number {
-	return compareIds(id, second, d.id, d.second);
-}
-
-/**
- * Key `a` (`second` its link's workspace, `""` for a line) against key `b` as their projected ids compare (`linkKey`'s
- * `<thing>@<workspace>`, a line's id alone: what a kept end compares), code unit by code unit, building neither.
- */
-function compareIds(a: string, aSecond: string, b: string, bSecond: string): number {
-	const aLength = aSecond === "" ? a.length : a.length + 1 + aSecond.length;
-	const bLength = bSecond === "" ? b.length : b.length + 1 + bSecond.length;
-	const shorter = Math.min(aLength, bLength);
-	for (let i = 0; i < shorter; i++) {
-		const order = idCodeAt(a, aSecond, i) - idCodeAt(b, bSecond, i);
-		if (order !== 0) return order;
-	}
-	return aLength - bLength;
-}
-
-const AT_CODE = "@".charCodeAt(0);
-
-/** The code unit at `i` of a key's projected id (`id`, then `@` and `second` when there is one). */
-function idCodeAt(id: string, second: string, i: number): number {
-	if (i < id.length) return id.charCodeAt(i);
-	return i === id.length ? AT_CODE : second.charCodeAt(i - id.length - 1);
+/** Key `a` against key `b` (ids, code unit by code unit: what a kept end compares). */
+function compareIds(a: ThingOrWorkspaceId, b: ThingOrWorkspaceId): number {
+	return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /** Ascending by group, the numbers, the text, then the key. */
@@ -1128,7 +1071,7 @@ function compareDecorated(a: Decorated, b: Decorated): number {
 	if (a.n2 !== b.n2) return a.n2 < b.n2 ? -1 : 1;
 	if (a.s2 !== b.s2) return a.s2 < b.s2 ? -1 : 1;
 	if (a.t !== b.t) return a.t < b.t ? -1 : 1;
-	return compareIds(a.id, a.second, b.id, b.second);
+	return compareIds(a.id, b.id);
 }
 
 /** Whether `before` and `after` hold the same records, in order. */
@@ -1136,10 +1079,10 @@ function sameRefs(before: readonly Ref[], after: readonly Ref[]): boolean {
 	return before.length === after.length && before.every((ref, at) => ref === after[at]);
 }
 
-/** Whether two records are one row of a view (a line by its id, a link by its thing and workspace). */
+/** Whether two records are one row of a view (a line by its id, a place by its thing). */
 function sameRow(a: Ref, b: Ref): boolean {
-	if (isLink(a)) return isLink(b) && a.thing === b.thing && a.workspace === b.workspace;
-	return !isLink(b) && a.workspace === b.workspace;
+	if (isThing(a)) return isThing(b) && a.thing === b.thing;
+	return !isThing(b) && a.workspace === b.workspace;
 }
 
 function isText(sort: Sort): sort is TextSort {
@@ -1155,9 +1098,9 @@ function inWindow(value: number, window: Window, now: EpochMs): boolean {
 	return value + window.ms > now;
 }
 
-/** A candidate's key among a view's times (`WorldReads.expire`): a line's id, a link's `LinkKey`, as its row's. */
+/** A candidate's key (its touch's, among a view's times, `WorldReads.expire`): a line's id or a thing's, its row's. */
 export function candidateKey(candidate: Candidate): SelectionRowKey {
-	return candidate.table === "line" ? candidate.workspace : linkKey(candidate.thing, candidate.at);
+	return candidate.table === "line" ? candidate.workspace : candidate.thing;
 }
 
 /** The conditions of `where`. */

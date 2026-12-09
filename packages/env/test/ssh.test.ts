@@ -30,6 +30,7 @@ import {
 	runDaemon,
 	type SshTarget,
 	scanHostKey,
+	sshArguments,
 	sshConnection,
 } from "../src/ssh.ts";
 import { daemon } from "./daemon.ts";
@@ -308,4 +309,158 @@ describe.skipIf(sshd === undefined)("SSH bootstrap", () => {
 			HostKeyChangedError,
 		);
 	}, 60_000);
+
+	it("deploys the daemon a function picks for the detected system", async () => {
+		const picked: { platform: string; arch: string }[] = [];
+		const { connection, remote } = sshConnection({
+			...target,
+			binary: (system) => {
+				picked.push({ platform: system.platform, arch: system.arch });
+				return daemon;
+			},
+		});
+		try {
+			const env = new RemoteExecutionEnv({ connection, id: "pi-env:test", cwd: home });
+			const ran = await env.exec(["sh", "-c", "exit 0"], undefined, context);
+			expect(ran.ok ? ran.value.exitCode : ran.error.message).toBe(0);
+			const detected = remote();
+			expect(picked).toEqual([{ platform: detected?.platform, arch: detected?.arch }]);
+		} finally {
+			connection.close();
+		}
+	}, 60_000);
+
+	it("runs over the application's master connection (controlPath), needing no credentials of its own", async () => {
+		const controlPath = join(root, "m.sock");
+		const master = spawn("ssh", ["-M", "-N", ...sshArguments({ ...target, controlPath })], { stdio: "ignore" });
+		try {
+			for (let attempt = 0; attempt < 200 && !existsSync(controlPath); attempt++) {
+				await new Promise((resolve) => setTimeout(resolve, 20));
+			}
+			// No key of its own: only the master's session can sign this connection in.
+			const muxed = { ...target, identityFile: join(root, "no-such-key"), controlPath };
+			const { connection } = await connectSsh({ ...muxed, binary: daemon });
+			connection.close();
+			master.kill();
+			await new Promise((resolve) => master.once("exit", resolve));
+			await expect(connectSsh({ ...muxed, binary: daemon })).rejects.toThrow();
+		} finally {
+			master.kill();
+		}
+	}, 60_000);
+
+	it("authenticates with the agent key the public identity file names (IdentityAgent)", async () => {
+		const socket = join(root, "agent.sock");
+		const agent = spawn("ssh-agent", ["-D", "-a", socket], { stdio: "ignore" });
+		try {
+			for (let attempt = 0; attempt < 100 && !existsSync(socket); attempt++) {
+				await new Promise((resolve) => setTimeout(resolve, 20));
+			}
+			// The private key reaches the agent on stdin only.
+			execFileSync("ssh-add", ["-q", "-"], {
+				input: readFileSync(join(root, "client_key")),
+				env: { ...process.env, SSH_AUTH_SOCK: socket },
+			});
+			const agentTarget = { ...target, identityFile: join(root, "client_key.pub"), identityAgent: socket };
+			const { connection } = await connectSsh({ ...agentTarget, binary: daemon });
+			connection.close();
+			// Without the agent the public file alone authenticates nothing.
+			const noAgent = { ...agentTarget, identityAgent: join(root, "no-agent.sock") };
+			await expect(connectSsh({ ...noAgent, binary: daemon })).rejects.toThrow();
+		} finally {
+			agent.kill();
+		}
+	}, 60_000);
+});
+
+describe("sshArguments", () => {
+	it.skipIf(which("ssh") === undefined)(
+		"win over a configuration that weakens trust or authentication (ssh -G)",
+		() => {
+			const dir = mkdtempSync(join(tmpdir(), "pi-env-ssh-g-"));
+			try {
+				const config = join(dir, "config");
+				writeFileSync(
+					config,
+					[
+						"Host box",
+						"  KnownHostsCommand /bin/echo pin",
+						"  VerifyHostKeyDNS yes",
+						"  UpdateHostKeys yes",
+						"  GlobalKnownHostsFile /etc/ssh/other",
+						"  UserKnownHostsFile /tmp/other",
+						"  StrictHostKeyChecking no",
+						"  IdentityAgent /tmp/user-agent.sock",
+						"  PreferredAuthentications password",
+						"  GSSAPIAuthentication yes",
+						"  HostbasedAuthentication yes",
+						"  PKCS11Provider /lib/p11.so",
+						"  AddKeysToAgent yes",
+						"",
+					].join("\n"),
+				);
+				const target = {
+					host: "box",
+					configFile: config,
+					knownHostsFile: join(dir, "known_hosts"),
+					hostKeyAlias: "pi-env-box",
+					identityFile: join(dir, "key.pub"),
+					identityAgent: join(dir, "agent.sock"),
+				};
+				const args = sshArguments(target);
+				// `-G` prints the options ssh would use and connects nowhere.
+				const printed = execFileSync("ssh", ["-G", ...args], { encoding: "utf8" });
+				const effective = new Map<string, string[]>();
+				for (const line of printed.split("\n")) {
+					const [key, ...value] = line.split(" ");
+					if (key !== undefined && key !== "")
+						effective.set(key, [...(effective.get(key) ?? []), value.join(" ")]);
+				}
+				expect({
+					stricthostkeychecking: effective.get("stricthostkeychecking"),
+					userknownhostsfile: effective.get("userknownhostsfile"),
+					globalknownhostsfile: effective.get("globalknownhostsfile"),
+					knownhostscommand: effective.get("knownhostscommand"),
+					verifyhostkeydns: effective.get("verifyhostkeydns"),
+					updatehostkeys: effective.get("updatehostkeys"),
+					identityagent: effective.get("identityagent"),
+					preferredauthentications: effective.get("preferredauthentications"),
+					gssapiauthentication: effective.get("gssapiauthentication"),
+					hostbasedauthentication: effective.get("hostbasedauthentication"),
+					pkcs11provider: effective.get("pkcs11provider"),
+					addkeystoagent: effective.get("addkeystoagent"),
+				}).toEqual({
+					stricthostkeychecking: ["true"],
+					userknownhostsfile: [target.knownHostsFile],
+					globalknownhostsfile: ["none"],
+					knownhostscommand: undefined,
+					verifyhostkeydns: ["false"],
+					updatehostkeys: ["false"],
+					identityagent: [target.identityAgent],
+					preferredauthentications: ["publickey"],
+					gssapiauthentication: ["no"],
+					hostbasedauthentication: ["no"],
+					pkcs11provider: undefined,
+					addkeystoagent: ["false"],
+				});
+			} finally {
+				rmSync(dir, { recursive: true, force: true });
+			}
+		},
+	);
+
+	it("passes the identity agent quoted, after the identity file", () => {
+		const args = sshArguments({
+			host: "box",
+			knownHostsFile: "/k",
+			hostKeyAlias: "pi-env-box",
+			identityFile: "/keys/box.pub",
+			identityAgent: "/run/agent 100%.sock",
+		});
+		expect(args).toContain('IdentityAgent="/run/agent 100%%.sock"');
+		expect(args.indexOf('IdentityAgent="/run/agent 100%%.sock"')).toBeGreaterThan(args.indexOf("IdentitiesOnly=yes"));
+		expect(() =>
+			sshArguments({ host: "box", knownHostsFile: "/k", hostKeyAlias: "a", identityAgent: '/a"b' }),
+		).toThrow();
+	});
 });

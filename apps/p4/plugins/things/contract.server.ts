@@ -1,13 +1,13 @@
 // The things plugin's contracts for server facets: the store (`ThingsStore`: every table's rows as named queries, and
 // every write; trusted server code private to the things plugin, it checks no caller), the promised server objects
 // (`Things`: making and answers for server code of any plugin; `People`: persons' names, a facade over the store,
-// ERNDL-1290; `OneThing`: a kind's one thing), `Gives` (what a workspace gives one caller, what every thing's admission
+// ERNDL-1290; `OneThing`: a kind's seeded thing), `Gives` (what a workspace gives one caller, what every thing's admission
 // derives from), the registry the store hands its World to admissions through (`AccessHandles`, decision 84),
 // the kinds' and workspace kinds' data and their hooks (`ThingKinds`, `WorkspaceKinds`, `KindHooks`), the interfaces'
-// owner registrations (`ThingInterfaces`), Things-owned secret records and their Secrets integration (`SecretRecords`,
-// `ThingSecrets`), the sign-ins of removed persons (`SignOuts`), whether a
-// caller is an owner (`OwnerAccess`, behind `admitOwner`), and for kinds whose calls or streams name another thing
-// what a workspace gives a caller (`givesTo`) and a stream's hold on it (`abortWhen`, `abortWhenLost`).
+// owner registrations (`ThingInterfaces`), Things-owned secret records (`SecretRecords`), the sign-ins of removed
+// persons (`SignOuts`), whether a caller is an owner (`OwnerAccess`, behind `admitOwner`), and for kinds whose calls
+// or streams name another thing what a workspace gives a caller (`givesTo`) and a stream's hold on it (`abortWhen`,
+// `abortWhenLost`).
 
 import {
 	type AdmitSelf,
@@ -56,13 +56,14 @@ import {
 import type { ArchivedSource } from "./archived-lists.ts";
 import type { Asker } from "./callers.ts";
 import {
-	type AGENTS_CALLER,
 	ATTENTION,
 	Caller,
 	CleanupSource,
 	callerKeyOf,
 	Item,
 	ManagedBy,
+	type NEW_AGENTS,
+	OpensWith,
 	Party,
 	Source,
 } from "./contract.ts";
@@ -71,7 +72,8 @@ import type { InterfaceIdentity } from "./interface.ts";
 import type { KindInfo } from "./kind.ts";
 import type { LineInfo } from "./line-infos.ts";
 import type { ComputedSource, KeyedSource } from "./list-rows.ts";
-import type { ArchivedRow } from "./lists.ts";
+import type { ArchivedRow, RolePlaceRow } from "./lists.ts";
+import { InviteUses } from "./lists.ts";
 import { Makes } from "./makes.ts";
 import type { Mark } from "./marks.ts";
 import { MovedUses, MoveReport } from "./moves.ts";
@@ -79,19 +81,20 @@ import { PersonGroup } from "./person.ts";
 import type { AgentsSource, PickCursor, Picked } from "./picker.ts";
 import { thingsPlugin } from "./plugin.ts";
 import type { PathAsker } from "./presence-paths.ts";
+import type { RolePlacesSource } from "./role-places.ts";
+import { Role, Rung } from "./rungs.ts";
 import type { Selection } from "./selection-spec.ts";
-import { Without, type WorkspaceKindInfo } from "./workspace.ts";
+import { StarterThing, type WorkspaceKindInfo } from "./workspace.ts";
 import type { Attachment, ChildrenSource, DescendantsSource, GroupAttachment, ViewSource } from "./world.ts";
 import type { Ref } from "./world-view.ts";
 import type { ViewHold } from "./world-views.ts";
 
 /**
- * Why a redemption was refused, as the link's page words it: no such link, a wrong secret, or one used up (`invalid`: a
- * spent link leaves no row); `expired`; its workspace removed or archived (`gone`); its maker may no longer bring
- * people in there or into its group (`inviter`); the workspace's Guests group taken out (`guestsOut`); its group gone
- * (`groupGone`).
+ * Why a redemption was refused, as the link's page words it: no such link, a wrong secret, used up or revoked
+ * (`invalid`: a spent link leaves no row); `expired`; its workspace or thing removed or archived (`gone`); its maker no
+ * longer holds Share there, or may no longer bring people into its group (`inviter`); its group gone (`groupGone`).
  */
-export const RefusalReason = oneOf("invalid", "expired", "gone", "inviter", "guestsOut", "groupGone");
+export const RefusalReason = oneOf("invalid", "expired", "gone", "inviter", "groupGone");
 
 /** Why a redemption was refused (see `RefusalReason`). */
 export type RefusalReason = Static<typeof RefusalReason>;
@@ -99,24 +102,28 @@ export type RefusalReason = Static<typeof RefusalReason>;
 /**
  * What redeeming an invite link did (`InviteWrites.redeem`): refused, with its reason (nothing written); a newcomer
  * asked for their name first (`asks`: the link checked as a redemption would be, nothing written; `note` the
- * inviter's, `""` for none); a
- * person signed in already put in (`joined`); a new person made with the name they gave and put in, or the one a
- * one-use link made before whose sign-in is not issued yet (`made`; `several`: the link is for several uses, so there
- * is nothing to spend).
+ * inviter's, `""` for none); a person signed in already given the link's role (`joined`); a new person made with the
+ * name they gave and given its role, or the one a one-use link made before whose sign-in is not issued yet (`made`;
+ * `several`: the link is for more than one use, so there is nothing to spend). Both say where it opens: the link's
+ * workspace (`thing` `""`), or its thing at the workspace it lives in, with the ids from Pi down to it (`path`).
  */
 export const Redeemed = union([
 	obj({ kind: lit("refused"), reason: RefusalReason }),
 	obj({ kind: lit("asks"), note: str() }),
-	obj({ kind: lit("joined"), workspace: WorkspaceId, path: arr(WorkspaceId) }),
+	obj({ kind: lit("joined"), workspace: WorkspaceId, thing: ThingId, path: arr(WorkspaceId) }),
 	obj({
 		kind: lit("made"),
 		person: PersonId,
 		name: str(),
 		workspace: WorkspaceId,
+		thing: ThingId,
 		path: arr(WorkspaceId),
 		several: bool(),
 	}),
 ]);
+
+/** A write made through a workspace's object, checked there at its turn: the workspace and its caller. */
+export const CheckedFrom = obj({ workspace: WorkspaceId, caller: Caller });
 
 /** What redeeming an invite link did (see `Redeemed`). */
 export type Redeemed = Static<typeof Redeemed>;
@@ -133,7 +140,7 @@ export type Spent = Static<typeof Spent>;
  */
 export const INVITE_PATH = "/_p4/sign-in/invite/";
 
-/** A thing: its id, kind, name, own default view (`""`: none), maker, link count. */
+/** A thing: its id, kind, name, own default view (`""`: none), maker. */
 export const ThingRow = obj({
 	thing: ThingId,
 	kind: KindName,
@@ -141,22 +148,21 @@ export const ThingRow = obj({
 	view: str<ViewId>(),
 	madeBy: Source,
 	madeAt: num<EpochMs>(),
-	linkCount: int(),
 });
 
 /**
- * A workspace: its id, its workspace kind, name and own default view (its line's own; `""`: none), the workspace above
- * (`""`: none), its two defaults, and its path from the root (itself last), also as text (`pathText`: each id followed
- * by `/`), for prefix reads of a subtree.
+ * A workspace: its id, its workspace kind, name and what it opens with (a view, an app or `null`), the workspace
+ * above (`""`: none), whether it is Private, whether things from above show by default, and its path from the root
+ * (itself last), also as text (`pathText`: each id followed by `/`), for prefix reads of a subtree.
  */
 export const WorkspaceRow = obj({
 	workspace: WorkspaceId,
 	kind: KindName,
 	name: str(),
-	view: str<ViewId>(),
+	opensWith: OpensWith,
 	parent: WorkspaceId,
+	private: bool(),
 	showsThings: bool(),
-	showsPeople: bool(),
 	path: arr(WorkspaceId),
 	pathText: WorkspacePath,
 	/** 0 while live, else the value of the archive that took it (target §8, `archive.ts`). */
@@ -166,53 +172,27 @@ export const WorkspaceRow = obj({
 /** A workspace (see `WorkspaceRow`). */
 export type WorkspaceRow = Static<typeof WorkspaceRow>;
 
-/**
- * A thing linked into a workspace, with its kind (the link's own), and its facts that decide no access: its name and
- * link count.
- */
-export const LinkRow = obj({
-	workspace: WorkspaceId,
-	thing: ThingId,
-	kind: KindName,
-	name: str(),
-	linkCount: int(),
-});
-
-/** A party put into a workspace, and who put it there. */
-export const WorkspaceMemberRow = obj({ workspace: WorkspaceId, party: Party, source: Source });
-
-/** A thing or party from above, shown or hidden in a workspace by hand. */
-export const SwitchRow = obj({ workspace: WorkspaceId, item: Item, shown: bool() });
+/** A thing's place: the workspace it lives in, with its kind, and its name (a fact that decides no access). */
+export const PlaceRow = obj({ workspace: WorkspaceId, thing: ThingId, kind: KindName, name: str() });
 
 /**
- * A tick row (item 112): one source's tick on a thing for a party, written in a workspace, given or withheld,
- * with the thing's kind and the version of the kind's contract it was written at.
+ * A role row (target §11): `party`'s role at `at` (a workspace, or a thing), its plugin roles, what wrote it and who
+ * set it.
  */
-export const TickRow = obj({
-	workspace: WorkspaceId,
-	thing: ThingOrWorkspaceId,
-	kind: KindName,
-	version: int(),
+export const RoleRow = obj({
+	at: ThingOrWorkspaceId,
 	party: Party,
+	role: Role,
+	extras: arr(str()),
 	source: Source,
-	tick: str(),
-	gives: bool(),
+	by: Source,
 });
 
-/**
- * A tick row as a source writes it: `gives` the tick (where the thing is linked), withholds it (`false`: there
- * and below, by every route for a person), or, left out, removes the source's row.
- */
-export const TickInput = obj({
-	workspace: WorkspaceId,
-	thing: ThingOrWorkspaceId,
-	party: Party,
-	tick: str(),
-	gives: opt(bool()),
-});
+/** A role row (see `RoleRow`). */
+export type RoleRow = Static<typeof RoleRow>;
 
-/** A tick row as a source writes it (see `TickInput`). */
-export type TickInput = Static<typeof TickInput>;
+/** A thing from above, shown or hidden in a workspace by hand. */
+export const SwitchRow = obj({ workspace: WorkspaceId, item: Item, shown: bool() });
 
 /** A person: their id, name, whether they have the owner flag, and who made them. */
 export const PersonRow = obj({ person: PersonId, name: str(), owner: bool(), madeBy: Source });
@@ -223,19 +203,19 @@ export const PersonName = obj({ person: PersonId, name: str() });
 /** A person's id and name (see `PersonName`). */
 export type PersonName = Static<typeof PersonName>;
 
-/** A group: its id, name, who changes its members, and whether it is outside. */
-export const GroupRow = obj({ group: GroupId, name: str(), managedBy: ManagedBy, outside: bool() });
+/** A group: its id, name, and who changes its members. */
+export const GroupRow = obj({ group: GroupId, name: str(), managedBy: ManagedBy });
 
 /** A member of a group with their name, as one source put them there (`Group.members`' row). */
 const GroupMemberNamed = obj({ person: PersonId, name: str(), source: Source });
 
-/** A person in a group, as one source put them there, with whether the group is outside. */
-export const GroupMemberRow = obj({ group: GroupId, person: PersonId, source: Source, outside: bool() });
+/** A person in a group, as one source put them there. */
+export const GroupMemberRow = obj({ group: GroupId, person: PersonId, source: Source });
 
 /**
  * What a caller gets for one thing they are let in on: its kind, its ticks (sorted), the version of the kind's contract
  * they were read at, how far above it is linked, its name, the interface its kind implements (`""`: none; a workspace's
- * own: none, its kind is `p4.things.workspace`'s contract, target §7, §8); on a workspace's own thing
+ * own: none, its kind is `pi.things.workspace`'s contract, target §7, §8); on a workspace's own thing
  * also the workspaces above it the caller is present in (item 96) and what they may make there (`makes`, target §8). An
  * archived workspace gives nobody anything: it is no workspace of the World's until restored.
  */
@@ -257,7 +237,6 @@ const MAKE_FIELDS = {
 	name: str({ min: 1, max: 200 }),
 	input: unknown(),
 	by: Source,
-	without: opt(Without),
 };
 
 /** What a make hands over (target §8, server code): see `ThingsStore.make`. */
@@ -269,52 +248,26 @@ export const MadePending = obj({ thing: ThingOrWorkspaceId, attempts: int(), err
 /** The install's default app, its one row (`DefaultApp`). */
 export const HomeRow = obj({ app: str<ViewId>() });
 
-/** A secret associated with the ordinary Thing controlling its lifecycle, Pi's fixed vault and one encrypted row. */
-export const ThingSecretRow = obj({ tokenHash: str(), thing: ThingId, vault: ThingId, reference: str() });
+/** A secret associated with the ordinary Thing controlling its lifecycle. */
+export const ThingSecretRow = obj({ token: str(), thing: ThingId });
 
 const SECRET_OWNER_ARGS = obj({ thing: ThingId });
-const SECRET_WRITER_ARGS = obj({ writer: str() });
-const SECRET_WRITE_FIELDS = {
-	writer: str(),
-	thing: ThingId,
-	tokenHash: str(),
-	reference: str(),
-	vault: ThingId,
-	revision: str(),
-};
 
-/** A secret write reserved before ciphertext is persisted. */
-export const PendingSecretRow = obj(SECRET_WRITE_FIELDS);
-
-/** A candidate secret write, fenced to one Secrets object. */
-export const SecretWriteArgs = obj(SECRET_WRITE_FIELDS);
-
-/** Secret write reserved, the token hash already exists, or its writer or owning Thing changed. */
+/** Secret write reserved, the token already exists, or its owning Thing changed. */
 export const SecretReserveResult = union([
 	obj({ kind: lit("reserved") }),
 	obj({ kind: lit("collision") }),
 	obj({ kind: lit("changed") }),
 ]);
 
-/** Secret committed, the token hash already exists, or its reservation or owning Thing changed. */
-export const SecretCommitResult = union([
-	obj({ kind: lit("committed") }),
-	obj({ kind: lit("collision") }),
-	obj({ kind: lit("changed") }),
-]);
+/** Secret committed, or its reservation or owning Thing changed. */
+export const SecretCommitResult = union([obj({ kind: lit("committed") }), obj({ kind: lit("changed") })]);
 
 /** Named reads exposed through the private store and the Secrets integration facade. */
 const SECRET_QUERIES = {
-	one: obj({ tokenHash: str(), thing: ThingId }),
+	one: obj({ token: str(), thing: ThingId }),
 	ofThing: obj({ thing: ThingId }),
 };
-
-const SECRET_IDENTITY_ARGS = obj({
-	thing: ThingId,
-	tokenHash: str(),
-	reference: str(),
-	vault: ThingId,
-});
 
 /** Whether one workspace is archived now (`Things.archivedOf`'s answer, per workspace). */
 export const ArchivedOf = obj({ workspace: WorkspaceId, archived: bool() });
@@ -347,7 +300,6 @@ export type WorldFacts = Static<typeof WorldFacts>;
 
 /** The things plugin's store: every table's rows as named queries (each a key or index search), and every write. */
 export const ThingsStore = thingsPlugin.local("store", {
-	// Version 5: `putGuestsBack`, and a refused redemption names its reason.
 	version: 5,
 	params: {},
 	members: {
@@ -362,18 +314,10 @@ export const ThingsStore = thingsPlugin.local("store", {
 			children: obj({ parent: WorkspaceId }),
 			ofKind: obj({ kind: KindName }),
 		}),
-		links: queries(LinkRow, {
-			one: obj({ workspace: WorkspaceId, thing: ThingId }),
-			here: obj({ workspace: WorkspaceId }),
-			where: obj({ thing: ThingId }),
-		}),
+		places: queries(PlaceRow, { one: obj({ thing: ThingId }), here: obj({ workspace: WorkspaceId }) }),
 		secrets: queries(ThingSecretRow, SECRET_QUERIES),
-		workspaceMembers: queries(WorkspaceMemberRow, {
-			here: obj({ workspace: WorkspaceId }),
-			where: obj({ partyKey: PartyKey }),
-		}),
+		roles: queries(RoleRow, { at: obj({ at: ThingOrWorkspaceId }), ofParty: obj({ partyKey: PartyKey }) }),
 		switches: queries(SwitchRow, { here: obj({ workspace: WorkspaceId }) }),
-		ticks: queries(TickRow, { here: obj({ workspace: WorkspaceId }) }),
 		// `all`: every person in key order (the owner's picker).
 		persons: queries(PersonRow, { one: obj({ person: PersonId }), owners: obj({}), all: obj({}) }),
 		/** Persons' names: what `People` re-exposes (a facade lists the same item schema, ERNDL-1290). */
@@ -391,54 +335,42 @@ export const ThingsStore = thingsPlugin.local("store", {
 			one: obj({ group: GroupId, person: PersonId }),
 		}),
 		/**
-		 * Makes a thing of thing kind `kind` in `workspace`, as `makeThing` asks (target §4, §8): `input` checked against
-		 * the registered kind's input, a new id, the pending make, its `making` (a throw makes nothing), then one commit:
-		 * the thing (with its interface) and its link, the default ticks but those `without` names, and the maker's rows
-		 * (decision 90); then `made`, retried until it succeeds. A commit refused after `making` runs its `deleted`. With
-		 * `caller` (`Workspace.makeThing`'s, not the server), only a kind the caller's `makes` offers in `workspace` at
-		 * the commit (`mayNotMake`). Answers its id.
+		 * Makes a thing of thing kind `kind` living in `workspace`, as `makeThing` asks (target §4, §8): `input` checked
+		 * against the registered kind's input, a new id, the pending make, its `making` (a throw makes nothing), then one
+		 * commit: the thing (with its interface), its place, and its maker's row (`(T, maker, Admin)`); then `made`,
+		 * retried until it succeeds. A commit refused after `making` runs its `deleted`. With `caller`
+		 * (`Workspace.makeThing`'s, not the server), only a kind the caller's `makes` offers in `workspace` at the commit
+		 * (`mayNotMake`), the caller's own rung read there. Answers its id.
 		 */
 		make: method(obj({ ...MAKE_FIELDS, caller: opt(Caller) }), ThingId),
 		/**
 		 * Makes a workspace of workspace kind `kind` right below `workspace` (see `make`): its `making`, then one commit:
-		 * its line, its maker put in, its kind's default ticks at itself but those `without` (and `making`'s) name, and
-		 * the things its `making` names (target §8), checked against its requirements; then its `made`, retried until it
+		 * its line, its maker's row (`(W, maker, Admin)`), its own agents' row for a kind with a session's agents, Private
+		 * when `making` says so, the things its `making` names and the starter `things` the request names (each one the
+		 * caller may make there as its maker), checked against its requirements; then its `made`, retried until it
 		 * succeeds. With `caller` (`Workspace.makeWorkspace`'s), only a kind its `makes` offers there. Answers its id.
 		 */
-		makeWorkspace: method(obj({ ...MAKE_FIELDS, caller: opt(Caller) }), WorkspaceId),
+		makeWorkspace: method(obj({ ...MAKE_FIELDS, things: opt(arr(StarterThing)), caller: opt(Caller) }), WorkspaceId),
 		/**
-		 * Links thing `thing` into workspace `workspace`, with its kind's default ticks there but those `without` names
-		 * (a workspace is placed by its parent, never linked). With `caller` (`Workspace.linkThing`'s, not the server),
-		 * checked in the same operation as the write (target §8, "Link checks both ends"): the thing linked in a
-		 * workspace above where the caller has Link and is let in on it, and available here (not hidden on its way
-		 * down); refused with `mayNotLink`.
+		 * Removes thing `thing`, living in `workspace`: removing is deleting (target §8; its kind's `deleted` runs after the
+		 * commit); a fixed one is refused (`fixedStays`). With `caller` (`Workspace.removeThing`'s, not the server), Move
+		 * in `workspace` checked in the same operation as the write.
 		 */
-		link: method(obj({ workspace: WorkspaceId, thing: ThingId, without: opt(Without), caller: opt(Caller) })),
+		remove: method(obj({ workspace: WorkspaceId, thing: ThingId, caller: opt(Caller) })),
 		/**
-		 * Unlinks a thing and what the workspace wrote for it (R15); with its last link the thing goes. `expect` is what
-		 * a person confirmed, compared in the commit (target §8: `remove` on its last link refused, `lastLink`). Answers
-		 * which happened.
+		 * Moves thing `thing` from workspace `from`, where it lives, into `workspace` in one commit (target §8): its place
+		 * and nothing else changes (its rows and switches stay with it). With `caller` (`Workspace.moveThing`'s, not the
+		 * server), checked in the same operation as the write: Move at both ends, the caller let in on the thing at
+		 * `from`, and, when `from` is above `workspace`, the thing not hidden on its way down; not fixed; one of an
+		 * `override` kind per workspace (`mayNotMove`, `fixedStays`, `oneHere`).
 		 */
-		unlink: method(
-			obj({ workspace: WorkspaceId, thing: ThingId, expect: opt(oneOf("remove", "delete")) }),
-			obj({ kind: oneOf("removed", "deleted") }),
-		),
-		/**
-		 * Moves thing `thing` from workspace `from` into `workspace` in one commit (target §8): its link and tick rows at
-		 * `from` go, it is linked here with its kind's default ticks but those `without` names. With `caller`
-		 * (`Workspace.moveThing`'s, not the server), checked in the same operation as the write: Link at both ends, the
-		 * caller let in on the thing at `from`, and, when `from` is above `workspace`, the thing not hidden on its way
-		 * down (`mayNotMove`).
-		 */
-		move: method(
-			obj({ workspace: WorkspaceId, from: WorkspaceId, thing: ThingId, without: opt(Without), caller: opt(Caller) }),
-		),
+		move: method(obj({ workspace: WorkspaceId, from: WorkspaceId, thing: ThingId, caller: opt(Caller) })),
 		/**
 		 * Archives workspace `workspace`, a live one right below `parent`, with everything live below it (`archived`), or
 		 * restores `workspace`, archived below `parent`, the nearest live workspace above it: what its archive took, and
 		 * each archived workspace between with what is at it (target §8, `archive.ts`). One commit either way; an
 		 * archived one archived again, or a live one restored, changes nothing. With `caller`
-		 * (`Workspace.archiveWorkspace`'s, not the server), Link in `parent` checked in the same operation as the write.
+		 * (`Workspace.archiveWorkspace`'s, not the server), Move in `parent` checked in the same operation as the write.
 		 * Answers whether it is archived after.
 		 */
 		setArchived: method(
@@ -449,10 +381,9 @@ export const ThingsStore = thingsPlugin.local("store", {
 		 * Moves workspace `workspace`, a live one right below `parent`, with everything below it (archived lines
 		 * included) to right below `to`, in one commit (target §8, `TreeWrites.moveWorkspace`): its line's parent and
 		 * every path text at and below it rewritten; the uses of groups managed by a workspace it leaves (above it and
-		 * not above `to`) at and below it removed (put-ins, tick rows, invites). Checked at the commit: `to` live,
-		 * holding workspaces, one its kind's `madeIn` names, not it nor below it; with `caller`
-		 * (`Workspace.moveWorkspace`'s, not the server) Link in `parent` and in `to`. Answers how many group uses it
-		 * removed.
+		 * not above `to`) at and below it removed (role rows, memberships, invites). Checked at the commit: `to` live,
+		 * holding workspaces, not it nor below it; with `caller` (`Workspace.moveWorkspace`'s, not the server) Move in
+		 * `parent` and in `to`. Answers how many group uses it removed.
 		 */
 		moveWorkspace: method(
 			obj({ parent: WorkspaceId, workspace: WorkspaceId, to: WorkspaceId, caller: opt(Caller) }),
@@ -476,74 +407,76 @@ export const ThingsStore = thingsPlugin.local("store", {
 		 * the last error.
 		 */
 		madePending: arr(MadePending),
-		/** Renames a thing (server code: a workspace too). */
-		rename: method(obj({ thing: ThingOrWorkspaceId, name: str({ min: 1, max: 200 }) })),
-		/** Sets the view a thing (server code: a workspace too) opens with (`""`: its kind's first). */
-		setView: method(obj({ thing: ThingOrWorkspaceId, view: str<ViewId>({ max: 200 }) })),
 		/**
-		 * Renames `workspace`, a live workspace right below `parent` (`Workspace.renameWorkspace`), checked at the
-		 * write's turn over the live lines: an archived one is refused as for none (archived is unreadable until
-		 * restored).
+		 * Renames a thing. With `from` (`Workspace.renameThing`'s), checked at the write's turn: Rename there for its
+		 * caller, then the thing living there.
 		 */
-		renameWorkspace: method(obj({ parent: WorkspaceId, workspace: WorkspaceId, name: str({ min: 1, max: 200 }) })),
+		rename: method(obj({ thing: ThingId, name: str({ min: 1, max: 200 }), from: opt(CheckedFrom) })),
+		/** Sets the view a thing opens with (`""`: its kind's first); with `from`, checked as `rename` is. */
+		setView: method(obj({ thing: ThingId, view: str<ViewId>({ max: 200 }), from: opt(CheckedFrom) })),
 		/**
-		 * Sets the view `workspace`, a live workspace right below `parent`, opens with (`Workspace.setWorkspaceView`).
+		 * Renames live workspace `workspace` (`Workspace.rename`: Rename there, with `caller`), checked at the write's
+		 * turn over the live lines: an archived one is refused as for none (archived is unreadable until restored).
 		 */
-		setWorkspaceView: method(obj({ parent: WorkspaceId, workspace: WorkspaceId, view: str<ViewId>({ max: 200 }) })),
+		renameWorkspace: method(obj({ workspace: WorkspaceId, name: str({ min: 1, max: 200 }), caller: opt(Caller) })),
+		/** Sets what live workspace `workspace` opens with, a view or an app (`null`: none; `Workspace.setOpensWith`). */
+		setOpensWith: method(obj({ workspace: WorkspaceId, opensWith: OpensWith, caller: opt(Caller) })),
 		/**
 		 * Removes workspace `workspace` and everything below it: its line goes in one commit (the subtree gives nothing
 		 * from then on), the rest in background commits, one workspace each; each workspace's kinds are told
 		 * (`workspaceGone`). Pi stays. With `parent` (`Workspace.removeWorkspace`'s), refused unless its line, live or
-		 * archived, still names `parent` at the write's turn (a move between the caller's look and the write); without,
-		 * server code removes it by id.
+		 * archived, still names `parent` at the write's turn (a move between the caller's look and the write), and with
+		 * `caller` unless Move there is theirs (checked first); without, server code removes it by id.
 		 */
-		removeWorkspace: method(obj({ workspace: WorkspaceId, parent: opt(WorkspaceId) })),
-		/** Shows or hides a thing or party from above; `shown` left out removes the switch (the default decides). */
-		setSwitch: method(obj({ workspace: WorkspaceId, item: Item, shown: opt(bool()) })),
-		setDefaults: method(obj({ workspace: WorkspaceId, showsThings: opt(bool()), showsPeople: opt(bool()) })),
+		removeWorkspace: method(obj({ workspace: WorkspaceId, parent: opt(WorkspaceId), caller: opt(Caller) })),
+		/**
+		 * Shows or hides a thing from above in live workspace `workspace` (target §8); `shown` left out removes the switch
+		 * (the default decides). Checked at the write's turn: Hide there for `caller`, then the thing coming down from
+		 * above (`fromAboveOnly`, for any other), never hiding one of an `override` kind (`overrideNotHidden`).
+		 */
+		setSwitch: method(obj({ workspace: WorkspaceId, item: Item, shown: opt(bool()), caller: opt(Caller) })),
+		/** Sets whether things from above show in live `workspace` by default; Hide there for `caller`. */
+		setDefaults: method(obj({ workspace: WorkspaceId, showsThings: bool(), caller: opt(Caller) })),
+		/** Makes `workspace` Private or not: rows from above stop there, but Admin's (target §11). */
+		setPrivate: method(obj({ workspace: WorkspaceId, private: bool(), caller: opt(Caller) })),
 		/** Sets the install's default app (`DefaultApp.setApp`: an owner's, the id's characters checked there). */
 		setDefaultApp: method(obj({ app: str<ViewId>() })),
 		/** Sets the install's default app to `app` only while none is set (see `Things.offerDefaultApp`). */
 		offerDefaultApp: method(obj({ app: str<ViewId>() })),
 		/**
-		 * Writes `source`'s tick rows (a source rewrites only its own), all or none: a giving one only where the thing
-		 * is linked, a tick only to whom it is for; each at the kind's current version.
+		 * Sets `party`'s role row at `workspace`, or on `thing` (living or coming down there): `role` a rung or `none`,
+		 * `extras` plugin roles; written by `source` (`manual` by hand, the system, an invite) and set by `by` (Share's
+		 * "Why?"). One row per party and place or thing, replaced. A row for a session's agents outside their session makes
+		 * that session Private in the same commit (target §11, "A setup agent"). With `caller` (`Workspace.setRole`),
+		 * checked at the write's turn: Share there (Admin, and Admin on the thing for a thing's row), a party the pickers
+		 * offer, a workspace-managed group only in its subtree, never the owner's row at Pi.
 		 */
-		setTicks: method(obj({ source: Source, ticks: arr(TickInput) })),
-		/**
-		 * One cell (item 112, target §11): the manual row of `party`'s `tick` on `thing` written in `workspace`, given or
-		 * withheld (`gives`), or gone (`gives` left out); every other source's rows of the cell stay. With `caller` (a
-		 * person's or an agent's `Workspace.setTick`), checked at the write's turn: `thing` is the workspace or
-		 * available there.
-		 */
-		setTick: method(
+		setRole: method(
 			obj({
 				workspace: WorkspaceId,
-				thing: ThingOrWorkspaceId,
+				thing: opt(ThingId),
 				party: Party,
-				tick: str(),
-				gives: opt(bool()),
+				role: Role,
+				extras: opt(arr(str({ max: 200 }))),
+				source: Source,
+				by: Source,
 				caller: opt(Caller),
 			}),
 		),
-		/**
-		 * Puts a person, a group or one session's agent into a workspace. With `caller` (a person's or an agent's
-		 * `Workspace.putIn`), checked at the write's turn: the picker offers them the party there.
-		 */
-		putParty: method(obj({ workspace: WorkspaceId, party: Party, source: Source, caller: opt(Caller) })),
-		/** Takes a party put into a workspace out of it. */
-		removeParty: method(obj({ workspace: WorkspaceId, party: Party })),
+		/** Removes `party`'s role row at `workspace`, or on `thing` there (`Workspace.unsetRole`, checked as `setRole`). */
+		unsetRole: method(obj({ workspace: WorkspaceId, thing: opt(ThingId), party: Party, caller: opt(Caller) })),
 		/** Makes a person (no owner flag), made by `madeBy` (the cleanup of that source takes them). */
 		createPerson: method(obj({ name: str({ min: 1, max: 200 }), madeBy: Source }), PersonId),
 		/** Renames a person (`Person.renamePerson`, their own; target §10); refused for none. */
 		renamePerson: method(obj({ person: PersonId, name: str({ min: 1, max: 200 }) })),
-		/** Makes a global group managed by `managedBy` (outside: a share's guest group, never Everyone here). */
-		makeGroup: method(obj({ name: str({ min: 1, max: 200 }), managedBy: ManagedBy, outside: bool() }), GroupId),
+		/** Makes a global group managed by `managedBy`. */
+		makeGroup: method(obj({ name: str({ min: 1, max: 200 }), managedBy: ManagedBy }), GroupId),
 		/**
-		 * Makes a group workspace `workspace` manages and puts it in there, as `source`, in one commit; answers its id.
+		 * Makes a group workspace `workspace` manages (no role row: Share gives it one); answers its id. With `caller`
+		 * (`Workspace.makeGroup`), Share there checked at the write's turn.
 		 */
 		makeWorkspaceGroup: method(
-			obj({ workspace: WorkspaceId, name: str({ min: 1, max: 200 }), source: Source }),
+			obj({ workspace: WorkspaceId, name: str({ min: 1, max: 200 }), caller: opt(Caller) }),
 			GroupId,
 		),
 		/** Puts a person into a group as `source` did (a second source: a second row). */
@@ -556,37 +489,60 @@ export const ThingsStore = thingsPlugin.local("store", {
 		/** Takes `source`'s row of `person` in `group` away (another source's row keeps them in). */
 		removeFromGroup: method(obj({ group: GroupId, person: PersonId, source: Source })),
 		/**
-		 * Takes `person` out of `group`: every row of theirs there but a provider's and a share's (theirs to rewrite).
+		 * Takes `person` out of `group`: every row of theirs there but a provider's and a thing's (theirs to rewrite).
 		 */
 		removeMember: method(obj({ group: GroupId, person: PersonId })),
 		/**
-		 * Writes an invite link into `workspace` (target §10; see `Workspace.invite`) made by `by` (a person or an agent,
-		 * kept to check again at redemption; or an automated source), with the inviter's `note`; answers
-		 * `<invite>.<secret>`. With `caller` (a person's or an agent's `Workspace.invite`), the group's manager check is
-		 * asked at the write's turn.
+		 * What a newcomer coming in by an invite like this would get on each thing at `workspace` the caller is let in on
+		 * (Share's invite preview; see `Workspace.invitePreview`): the link's rung at `workspace` or on `target`, with the
+		 * rows of `group`; and, apart, the things implementing `agentsOn` the place's own agents (a session's) work on now. Checked as `createInvite`
+		 * is (Share there, Admin on the thing, the group's manager); nothing written.
+		 */
+		invitePreview: method(
+			obj({
+				workspace: WorkspaceId,
+				target: opt(ThingId),
+				role: Rung,
+				group: opt(GroupId),
+				agentsOn: opt(KindName),
+				caller: opt(Caller),
+			}),
+			obj({
+				things: arr(obj({ thing: ThingId, ticks: arr(str()) })),
+				agents: arr(ThingId),
+			}),
+		),
+		/**
+		 * Writes an invite link to `workspace`, or to `target`'s thing there (target §10; see `Workspace.invite`): giving
+		 * `role`, for `uses` (1 when left out), valid `expires` ms (7 days when left out), joining `group`, made by `by` (a
+		 * person or an agent, kept to check again at redemption; or an automated source), with the inviter's `note`;
+		 * answers `<invite>.<secret>` and the link's id. With `caller` (`Workspace.invite`), Share there (and Admin on the
+		 * thing) and the group's manager check asked at the write's turn.
 		 */
 		createInvite: method(
 			obj({
 				workspace: WorkspaceId,
-				note: opt(str({ min: 1, max: 200 })),
-				role: oneOf("member", "guest"),
-				uses: opt(oneOf("one", "several")),
+				target: opt(ThingId),
+				role: Rung,
+				uses: opt(InviteUses),
 				expires: opt(int({ min: 0 })),
+				note: opt(str({ min: 1, max: 200 })),
 				group: opt(GroupId),
 				by: Source,
 				caller: opt(Caller),
 			}),
-			str(),
+			obj({ link: str(), invite: str() }),
 		),
 		/**
-		 * Puts `workspace`'s own Guests group back in there as `source` (see `Workspace.putGuestsBack`): nothing while it
-		 * is in, or before its first guest made it.
+		 * Ends invite link `invite`, made at `workspace`, at once (a newcomer mid-sign-in included: their sign-in is
+		 * refused); `removePeople` also removes the role rows it wrote. With `caller` (`Workspace.revokeInvite`), Share
+		 * there checked at the write's turn.
 		 */
-		putGuestsBack: method(obj({ workspace: WorkspaceId, source: Source })),
+		revokeInvite: method(obj({ workspace: WorkspaceId, invite: str(), removePeople: bool(), caller: opt(Caller) })),
 		/**
 		 * Redeems invite link `link` (`<invite>.<secret>`) for signed-in person `person`, or for a new person named
-		 * `name` (what they typed, trimmed): rechecked at the write's turn (its maker's Manage people there, its group's
-		 * manager check), then put in as it says. Answers `refused` with its reason, `asks` (no person and no name:
+		 * `name` (what they typed, trimmed): rechecked at the write's turn (its maker's Share there, its group's manager
+		 * check), then given its role at its target (a higher row of theirs there kept) and its group joined. Answers `refused` with its reason, `asks` (no person and no name:
 		 * nothing written), `joined` (the signed-in person), or `made` (the new person; for a one-use link the same one
 		 * again until `spendInvite`, whatever name comes).
 		 */
@@ -602,8 +558,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 		/** The machine's owner, the person made at the store's first start: whom the owner link signs in as. */
 		machineOwner: method(obj({}), PersonName),
 		/**
-		 * The cleanup when an automated source goes, one commit: what `source` wrote (grants, group members, workspace
-		 * members), the groups it manages with all naming them, and the persons it made of whom nothing else is left. A
+		 * The cleanup when an automated source goes, one commit: what `source` wrote (role rows, group members, invite
+		 * links), the groups it manages with all naming them, and the persons it made of whom nothing else is left. A
 		 * person's or an agent's acts by hand are no source's (`manual`): never taken back.
 		 */
 		deleteEverythingFrom: method(obj({ source: CleanupSource })),
@@ -628,64 +584,43 @@ export const ThingsStore = thingsPlugin.local("store", {
 		setMark: method(
 			obj({ person: PersonId, workspace: WorkspaceId, row: ThingOrWorkspaceId, mark: str(), value: unknown() }),
 		),
-		/** Makes `writer` the only Secrets object allowed to reserve and commit writes. */
-		beginSecretWrites: method(SECRET_WRITER_ARGS),
 		/** Refuses unless `thing` is a live ordinary Thing or its ordinary make is still pending. */
 		checkSecretOwner: method(SECRET_OWNER_ARGS),
-		/** Persists pending metadata before encryption, only for the current writer and an eligible owner. */
-		reserveSecret: method(SecretWriteArgs, SecretReserveResult),
+		/** Persists pending metadata before encryption, only for an eligible owner. */
+		reserveSecret: method(ThingSecretRow, SecretReserveResult),
 		/** Atomically promotes an exact reservation to its final secret record while the owner remains eligible. */
-		commitSecret: method(SecretWriteArgs, SecretCommitResult),
-		/** Claims one older writer's pending secret for startup recovery. */
-		claimPendingSecret: method(SECRET_WRITER_ARGS, union([PendingSecretRow, nul()])),
-		/** Releases one exact pending secret after its encrypted value is absent. */
-		settlePendingSecret: method(SecretWriteArgs),
-		/** Cancels one exact reservation still belonging to its writer. */
-		cancelPendingSecret: method(SecretWriteArgs),
+		commitSecret: method(ThingSecretRow, SecretCommitResult),
+		/** Reads one pending secret for startup recovery. */
+		pendingSecret: method(obj({}), union([ThingSecretRow, nul()])),
+		/** Releases one exact reservation. */
+		cancelPendingSecret: method(ThingSecretRow),
 		/** Reads whether the exact secret is bound on the Things transaction line, behind any write already in flight. */
-		secretIsBound: method(SECRET_IDENTITY_ARGS, bool()),
+		secretIsBound: method(ThingSecretRow, bool()),
 		/** Removes one Thing's secret after its encrypted value is gone. Safe to repeat and Thing-scoped. */
-		removeSecret: method(obj({ tokenHash: str(), thing: ThingId })),
+		removeSecret: method(obj({ token: str(), thing: ThingId })),
 	},
 });
 
-const SECRET_RECORD_MEMBERS = {
-	secrets: queries(ThingSecretRow, SECRET_QUERIES),
-	/** Makes `writer` current, fencing every older Secrets object. */
-	beginWrites: method(SECRET_WRITER_ARGS),
-	/** Refuses unless `thing` can own a new secret. */
-	checkOwner: method(SECRET_OWNER_ARGS),
-	/** Persists pending metadata before encryption. */
-	reserve: method(SecretWriteArgs, SecretReserveResult),
-	/** Promotes an exact pending write to its final record. */
-	commit: method(SecretWriteArgs, SecretCommitResult),
-	/** Claims one pending write from an older Secrets object for recovery. */
-	claimPending: method(SECRET_WRITER_ARGS, union([PendingSecretRow, nul()])),
-	/** Releases one claimed pending write after its encrypted value is absent. */
-	settlePending: method(SecretWriteArgs),
-	/** Cancels one exact pending write still owned by its writer. */
-	cancelPending: method(SecretWriteArgs),
-	/** Checks whether this exact secret is bound after an ambiguous commit delivery. */
-	isBound: method(SECRET_IDENTITY_ARGS, bool()),
-	/** Removes one Thing's secret after its encrypted value is gone. */
-	remove: method(obj({ tokenHash: str(), thing: ThingId })),
-};
-
-/** The lifecycle and routing records Things owns. Secret values never pass through this server-only facade. */
+/** The lifecycle records Things owns. Secret values never pass through this server-only facade. */
 export const SecretRecords = thingsPlugin.local("secret-records", {
-	version: 4,
-	params: {},
-	members: SECRET_RECORD_MEMBERS,
-});
-
-/** Secrets' integration over Things-owned records, including retirement after a Thing's `deleted` hook. */
-export const ThingSecrets = thingsPlugin.local("secrets", {
-	version: 4,
+	version: 1,
 	params: {},
 	members: {
-		...SECRET_RECORD_MEMBERS,
-		/** Retires every secret controlled by a Thing after its kind's `deleted` hook. */
-		retire: method(obj({ thing: ThingId })),
+		secrets: queries(ThingSecretRow, SECRET_QUERIES),
+		/** Refuses unless `thing` can own a new secret. */
+		checkOwner: method(SECRET_OWNER_ARGS),
+		/** Persists pending metadata before encryption. */
+		reserve: method(ThingSecretRow, SecretReserveResult),
+		/** Promotes an exact pending write to its final record. */
+		commit: method(ThingSecretRow, SecretCommitResult),
+		/** Reads one pending write for startup recovery. */
+		pending: method(obj({}), union([ThingSecretRow, nul()])),
+		/** Releases one exact reservation. */
+		cancelPending: method(ThingSecretRow),
+		/** Checks whether this exact secret is bound after an ambiguous commit delivery. */
+		isBound: method(ThingSecretRow, bool()),
+		/** Removes one Thing's secret after its encrypted value is gone. */
+		remove: method(obj({ token: str(), thing: ThingId })),
 	},
 });
 
@@ -699,8 +634,8 @@ export const Things = thingsPlugin.local("things", {
 	members: {
 		/** Makes a thing (see `ThingsStore.make`); answers its id. */
 		make: method(MakeArgs, obj({ thing: ThingId })),
-		/** Makes a workspace (see `ThingsStore.makeWorkspace`); answers its id. */
-		makeWorkspace: method(MakeArgs, obj({ workspace: WorkspaceId })),
+		/** Makes a workspace, with starter `things` (see `ThingsStore.makeWorkspace`); answers its id. */
+		makeWorkspace: method(obj({ ...MAKE_FIELDS, things: opt(arr(StarterThing)) }), obj({ workspace: WorkspaceId })),
 		/**
 		 * The answer caller `caller` (`callerKey` of its principal) gets for `thing` in `workspace` now; `null`: none.
 		 */
@@ -725,7 +660,7 @@ export const Things = thingsPlugin.local("things", {
 		hasWorkspaceOfKind: method(obj({ kind: KindName }), bool()),
 		/**
 		 * Makes `app` the install's default app (target §21, "Home") only while none is set, in one write: a plugin's
-		 * first start offering its app as home (the home plugin's `p4.home.app`). An owner's choice is
+		 * first start offering its app as home (the home plugin's `pi.home.app`). An owner's choice is
 		 * never replaced: a default once set never goes back to none. Server code only.
 		 */
 		offerDefaultApp: method(obj({ app: ViewId })),
@@ -793,16 +728,16 @@ export function heldIdOf(workspace: WorkspaceId, self: Pick<AdmitSelf, "get">): 
 
 /**
  * What `workspace` gives `caller`, live, for a kind's object whose calls name another thing (Files and Terminals: a
- * machine); or, for `AGENTS_CALLER`, what the Agents party gets there (every session's agents before any session's own
- * row: a new session's models and machines, target §11). The server (trusted code) is no party anywhere: nothing. Takes
- * an object's or an admission's `self` (only its `get`), so an admission decides from it too (the machine picker's).
+ * machine); or, for `NEW_AGENTS`, what a new session's own agents get there (its models and machines, target §11). The
+ * server (trusted code) is no party anywhere: nothing. Takes an object's or an admission's `self` (only
+ * its `get`), so an admission decides from it too (the machine picker's).
  */
 export function givesTo(
 	self: Pick<Self, "get">,
 	workspace: WorkspaceId,
-	caller: Caller | typeof AGENTS_CALLER,
+	caller: Caller | typeof NEW_AGENTS,
 ): Watchable<Readonly<Record<string, Static<typeof Answer>>>> {
-	// The Agents' caller key is the one text among the callers (a branded key does not narrow by `===`).
+	// The new agents' caller key is the one text among the callers (a branded key does not narrow by `===`).
 	if (typeof caller === "string") return self.get(Gives, { workspace, callerKey: caller }).answers;
 	if (caller.kind === "server") return constant({});
 	return self.get(Gives, { workspace, callerKey: callerKeyOf(caller) }).answers;
@@ -880,7 +815,7 @@ export type AccessHandle = {
 		context: Context,
 	): Promise<Picked | undefined>;
 	/**
-	 * Attaches to a keyed value for a caller (`source`: where one target sits, `Locate`; a Who may table's head), live;
+	 * Attaches to a keyed value for a caller (`source`: where one target sits, `Locate`; a Share list's head), live;
 	 * `undefined` once ended.
 	 */
 	value(
@@ -913,6 +848,15 @@ export type AccessHandle = {
 		observer: OrderedValueObserver<Ref>,
 		context: Context,
 	): Promise<ViewHold | undefined>;
+	/**
+	 * Attaches to the workspaces at or below `source`'s `under` where its asker has a role (`RolePlaces`, the World's
+	 * view of them, `role-places.ts`), their rows by key; `undefined` once ended.
+	 */
+	rolePlaces(
+		source: RolePlacesSource,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<FollowAttachment<readonly RolePlaceRow[]> | undefined>;
 	/**
 	 * Attaches to whether `workspace` is on a path to where `asker` is present (`Workspace`'s inert admission);
 	 * `undefined` once ended.
@@ -1041,7 +985,7 @@ export const Selections = thingsPlugin.registry<Selection, ReadonlyMap<string, T
 
 /**
  * Ends every sign-in of the persons a commit removed (the cleanup of a source): the sign-in plugin contributes it; the
- * commit starts the store's `p4.things.sign-out` job, whose run calls it (and tries again until it
+ * commit starts the store's `pi.things.sign-out` job, whose run calls it (and tries again until it
  * succeeds).
  */
 export type SignOut = (persons: readonly PersonId[], context: Context) => Promise<void>;
@@ -1071,7 +1015,7 @@ export const GroupAccess = thingsPlugin.local("group-access", {
 });
 
 /**
- * The one thing of a kind (target §3's `one`) for server code of any plugin: `thing` its id, live (`""` while it is
+ * The seeded thing of a kind (target §3's `seed`) for server code of any plugin: `thing` its id, live (`""` while it is
  * made). Deleted (its last link gone), it is made again in Pi at once and `thing` names the new one.
  */
 export const OneThing = thingsPlugin.local("one", {

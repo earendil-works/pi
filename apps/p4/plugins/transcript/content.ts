@@ -1,27 +1,36 @@
 // A message's content as rows draw it: its text (a string, or its text parts joined), its images (references), an
-// input's author and what its sender said (without the sender block), an answer's text and thinking, and what the
-// list's estimate reads of a row (its text's length, its images' sizes).
+// input's author, its mentions and what its sender said (without the sender block and the mentions' expansions), an
+// answer's text and thinking, and what the list's estimate reads of a row (its text's length, its images' sizes).
 
-import type { ImageReference } from "@earendil-works/p4/v1";
-import { type InputAuthor, inputAuthor, saidParts } from "@earendil-works/p4/v1";
+import type { ImageReference, SentMention } from "@earendil-works/p4/v1";
+import { type InputAuthor, inputAuthor, inputMentions, saidParts } from "@earendil-works/p4/v1";
 import type { AssistantMessage, EntryRecord } from "@earendil-works/p4/v1/web";
 
 /** A user message's or a result's content: a text, or parts. */
 export type Content = string | readonly ({ readonly type: "text"; readonly text: string } | ImageReference)[];
 
-/** An input as a row draws it: who sent it (`undefined` for Durable's own `pi.user`) and what they said. */
-export type Said = { readonly author: InputAuthor | undefined; readonly content: Content | undefined };
+/**
+ * An input as a row draws it: who sent it (`undefined` for Durable's own `pi.user`), what they said, and its mentions
+ * (their places in the said text, the content's first part).
+ */
+export type Said = {
+	readonly author: InputAuthor | undefined;
+	readonly content: Content | undefined;
+	readonly mentions: readonly SentMention[];
+};
 
 /**
  * The input `entry` records (a committed entry, or a queued input's `entry`) with `content`, its user message's: the
- * author from the entry's data, the content without the sender block an input entry's message starts with.
+ * author and the mentions from the entry's data, the content without the sender block an input entry's message starts
+ * with and the mentions' expansions it ends with.
  */
 export function saidOf(entry: { readonly kind: string; readonly data?: unknown } | undefined, content: unknown): Said {
 	const author = inputAuthor(entry);
+	const mentions = inputMentions(entry);
 	// Casts: a user message's content as the feed sends it (images as references); an input entry's is always parts,
-	// the sender block first (`inputDraft`), dropped by position.
-	if (author === undefined) return { author, content: content as Content | undefined };
-	return { author, content: saidParts(content as Exclude<Content, string>) };
+	// the sender block first and the expansions last (`inputDraft`), dropped by position.
+	if (author === undefined) return { author, content: content as Content | undefined, mentions };
+	return { author, content: saidParts(content as Exclude<Content, string>, entry), mentions };
 }
 
 /** The text of `content`: the string, or its text parts joined by blank lines. */

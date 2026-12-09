@@ -38,8 +38,6 @@ export function usePeopleTexts(): PeopleTexts {
 					return t("managedByOwners");
 				case "workspace":
 					return workspaceName === undefined ? t("managedElsewhere") : t("managedByNamed", workspaceName);
-				case "thing":
-					return t("managedByShare");
 				case "provider":
 					return t("managedByProvider", managedBy.name);
 				case "plugin":

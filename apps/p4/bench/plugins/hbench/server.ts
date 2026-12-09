@@ -11,12 +11,18 @@ import {
 	type Context,
 	contribute,
 	defineFacet,
+	type Host,
+	type P4Principal,
 	type Reference,
 	type SessionId,
+	SessionWorkspace,
+	type Source,
+	sessionOf,
 	until,
 } from "@earendil-works/p4/v1";
-import { ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { makeWorkspace, ServerCommands, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
 import { HBench } from "./contract.ts";
+import { hbenchPlugin } from "./plugin.ts";
 
 /** The images' commands, each with its PNG's size and the size it fits into 2000x2000 at. */
 const IMAGES = [
@@ -41,7 +47,9 @@ export default defineFacet((host) => {
 		self.contribute(ServerCommands, {
 			name: "hbench.start",
 			run: async (ctx) => {
-				const session = `hbench-${held.length + 1}` as SessionId;
+				// A real session (its workspace, its agent thing and its own agents' row): its worker's harness gives parts
+				// only the session's objects, live.
+				const session = await benchSession(runtime.value.host, `hbench ${held.length + 1}`, ctx);
 				// Held past the command's answer, until this object ends.
 				const bench = runtime.value.host.hold(HBench, { session }, BACKGROUND_CONTEXT);
 				held.push(bench);
@@ -115,4 +123,17 @@ async function everyWorker(held: readonly Reference<typeof HBench>[], turns: rea
 	const failed = statuses.flat().filter((status) => status !== "done");
 	if (failed.length > 0) throw new Error(`hbench: turns ended ${failed.join(", ")}`);
 	return { workers: held.length, turns: turns.length };
+}
+
+/** Who makes the bench's sessions. */
+const BY: Source = { kind: "plugin", plugin: hbenchPlugin.name };
+
+/** Makes session `name` right below Pi on the server's `host` as the bench plugin; its id. */
+function benchSession(host: Host<P4Principal>, name: string, context: Context): Promise<SessionId> {
+	return host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		const pi = await things.pi({}, ctx);
+		const made = await makeWorkspace(things, SessionWorkspace, { workspace: pi, name, input: {}, by: BY }, ctx);
+		return sessionOf(made.workspace);
+	}, context);
 }

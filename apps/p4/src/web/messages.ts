@@ -5,7 +5,7 @@
 import { defineMessages } from "@earendil-works/chord";
 
 /** The page's messages, by key. */
-export const messages = defineMessages("p4.page", {
+export const messages = defineMessages("pi.page", {
 	en: {
 		signedOut: "Signed out",
 		signInHere: "Open a sign-in link to use Pi here.",

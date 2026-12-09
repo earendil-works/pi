@@ -95,7 +95,8 @@ export function thingServer<C extends Contract, I, F = undefined>(
 	contribute(host, `${Kind.name}.kind`, (self) => {
 		self.contribute(ThingKinds, registered);
 		// The store hands `making` an input checked against `Kind.info.input`: the registry's hooks take any.
-		self.contribute(KindHooks, { kind: Kind.name, ...(hooks as RegisteredHooks) });
+		const { making, ...rest } = hooks as ServerHooks<unknown>;
+		self.contribute(KindHooks, { kind: Kind.name, ...(rest as RegisteredHooks), makingThing: making });
 	});
 	// The admission lets a caller in only on a thing of this kind: its id is one of the kind's things'.
 	const factory = (
@@ -123,7 +124,8 @@ export function workspaceServer<I>(
 	contribute(host, `${Kind.name}.kind`, (self) => {
 		self.contribute(WorkspaceKinds, Kind.info);
 		// The store hands `making` an input checked against the kind's `input`: the registry's hooks take any.
-		self.contribute(KindHooks, { kind: Kind.name, ...(hooks as RegisteredHooks) });
+		const { making, ...rest } = hooks as WorkspaceHooks<unknown>;
+		self.contribute(KindHooks, { kind: Kind.name, ...(rest as RegisteredHooks), makingWorkspace: making });
 	});
 }
 

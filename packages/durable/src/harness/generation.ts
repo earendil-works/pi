@@ -31,7 +31,7 @@ import type {
 	TypedEntry,
 } from "../types.ts";
 import { addTools, agentHooks, sectionExtension } from "./agent.ts";
-import { compactionPolicy, createCompaction, estimateContext, selectCut } from "./compaction.ts";
+import { CompactionTask, compactionPolicy, createCompaction, estimateContext, selectCut } from "./compaction.ts";
 import { applyBoundary, type Boundary, hasQueuedReset, prepareBoundary, withdrawQueuedInputs } from "./inbox.ts";
 import {
 	cutOffCount,
@@ -45,7 +45,7 @@ import {
 	type ToolSlot,
 } from "./live.ts";
 import { PartialChanges, type PartialMessage } from "./partial-changes.ts";
-import { planSystemEntries, renderSections, replaySections } from "./prompt.ts";
+import { planSystemEntry, renderSections, replaySections } from "./prompt.ts";
 import { ensureProviderSessionId } from "./provider.ts";
 import { endedByCrashes } from "./scheduler.ts";
 import { appendToolResult, harnessError, ToolTask, type ToolTaskResult } from "./tool.ts";
@@ -194,7 +194,7 @@ export const GenerationTask = defineTask<GenerationInput, GenerationCheckpoint, 
 	}),
 	phases: {
 		/**
-		 * Render the system prompt and tool loadout and append the positional `pi.system` entries they need, then move to
+		 * Render the system prompt and tool loadout and append the positional `pi.system` entry they need, then move to
 		 * `request`. The agent and settings resolved here are fixed for this request. Only the Harness writes model
 		 * context to a busy conversation, so the context read here is still current at the commit; display-only entries
 		 * may land meanwhile.
@@ -248,12 +248,12 @@ export const GenerationTask = defineTask<GenerationInput, GenerationCheckpoint, 
 					}),
 				context,
 			);
-			const entries = planSystemEntries(view, desired, agent.tools, runtime.now());
+			const entry = planSystemEntry(view, desired, agent.tools, runtime.now());
 			const threshold =
 				compacted === undefined
 					? thresholdCompaction(
 							view,
-							entries,
+							entry,
 							resolved.contextWindow,
 							compactionPolicy(settings, model, agent.compaction),
 						)
@@ -270,7 +270,7 @@ export const GenerationTask = defineTask<GenerationInput, GenerationCheckpoint, 
 			await runtime.commit(async (tx) => {
 				// The context ends in a message the model answers, so the conversation has an entry.
 				let cutoff = (await tx.latestEntryId(conversationId))!;
-				for (const entry of entries) cutoff = (await tx.appendEntry(SystemEntry, conversationId, entry)).id;
+				if (entry !== undefined) cutoff = (await tx.appendEntry(SystemEntry, conversationId, entry)).id;
 				// Checked in this commit, so a compaction admitted during preparation counts.
 				if (threshold === "background" && (await tx.doc(LiveDoc, conversationId)).compactions === undefined) {
 					await createCompaction(tx, conversationId, { reason: "threshold" });
@@ -517,19 +517,17 @@ function createToolTask(
 /**
  * Which threshold compaction preparation starts before its request (spec §8.3): `blocking` above
  * `contextWindow - reserveTokens`, `background` above the background threshold, and only when range selection finds a
- * cut. The caller starts a background one only while no compaction is listed.
+ * cut, counting the `pi.system` entry preparation is about to append (`planned`). The caller starts a background one
+ * only while no compaction is listed.
  */
 function thresholdCompaction(
 	view: ContextView,
-	planned: readonly { readonly model?: readonly Message[] }[],
+	planned: { readonly model?: readonly Message[] } | undefined,
 	contextWindow: number,
 	policy: CompactionPolicy,
 ): "blocking" | "background" | undefined {
 	if (!policy.enabled || contextWindow <= 0) return undefined;
-	const tokens = estimateContext(
-		view,
-		planned.flatMap((entry) => entry.model ?? []),
-	);
+	const tokens = estimateContext(view, planned?.model ?? []);
 	const blocking = contextWindow - policy.reserveTokens;
 	const background = blocking - policy.backgroundTokens;
 	const over =
@@ -577,7 +575,8 @@ async function interrupted(
 	const { attempt, compacted } = checkpoint;
 	const policy = runtime.settings.retry;
 	const retry = policy.enabled && attempt <= policy.maxRetries;
-	const until = retry ? runtime.now() + retryDelayMs(policy, attempt) : 0;
+	const from = runtime.now();
+	const until = retry ? from + retryDelayMs(policy, attempt) : 0;
 	const polled = checkpoint.phase === "poll" ? checkpoint : undefined;
 	const text =
 		polled === undefined
@@ -591,7 +590,7 @@ async function interrupted(
 		const live = await tx.doc(LiveDoc, runtime.conversationId);
 		await convertPartial(tx, live, runtime.conversationId);
 		if (failure === undefined) {
-			live.generation = { attempt, retry: { at: until, error: text } };
+			live.generation = { attempt, retry: { from, at: until, error: text } };
 			const poll =
 				polled === undefined
 					? {}
@@ -898,14 +897,15 @@ async function classify(
 		isRetryableAssistantError(message) &&
 		policy.enabled &&
 		attempt <= policy.maxRetries;
-	const until = retry ? runtime.now() + retryDelayMs(policy, attempt) : 0;
+	const from = runtime.now();
+	const until = retry ? from + retryDelayMs(policy, attempt) : 0;
 	await runtime.commit(async (tx): Promise<Next> => {
 		// Read before the first table write; only a failure uses it.
 		const failure = retry ? undefined : await prepareFailure(tx, runtime);
 		const live = await tx.doc(LiveDoc, conversationId);
 		await appendAssistant(tx, conversationId, message);
 		if (failure === undefined) {
-			live.generation = { attempt, retry: { at: until, error: message.errorMessage ?? "" } };
+			live.generation = { attempt, retry: { from, at: until, error: message.errorMessage ?? "" } };
 			const checkpoint = {
 				phase: "retry",
 				attempt,
@@ -1072,9 +1072,12 @@ function prepareHookTasks(runtime: Runtime, requests: readonly HookTask[], prepa
 	for (const request of requests) {
 		try {
 			const name = request.task.definition.name;
-			if (name.startsWith("pi.")) throw new Error(`A hook cannot start the built-in task ${name}`);
 			const installed = runtime.registry.task(name);
 			if (installed === undefined) throw new Error(`Task ${name} is not installed`);
+			// The registry holds the built-ins (`BUILTIN_TASKS`, which imports this module) as they are defined.
+			if (installed === GenerationTask || installed === ToolTask || installed === CompactionTask) {
+				throw new Error(`A hook cannot start the built-in task ${name}`);
+			}
 			const input = copyJson(request.input, { omitUndefinedProperties: true });
 			// The registry erases definitions; an installed one is a task definition of its kind.
 			const definition = installed.definition as PreparedTask["task"]["definition"];

@@ -1,0 +1,139 @@
+// The AGENTS.md files kind's prompt section, `project_context`: `AGENTS.md` files read at each request, so an edited
+// file reaches the next request. The nearest AGENTS.md files thing the agent holds decides which, by its switches, in
+// this order: the server's global file (`serverGlobal`: `~/.pi/p4/AGENTS.override.md` else `~/.pi/p4/AGENTS.md` on the
+// machine the server and this worker run on, read here directly); the hands' global file (`machineGlobal`: the same
+// path through the request's environment, `~` that machine's home, resolved by the environment), only when the hands
+// are another machine (their files another namespace than the server's): on This device it is the server's file, which
+// `serverGlobal` alone decides; then from `/` down to the working folder (`workingFolder`), in each folder
+// `AGENTS.override.md` else `AGENTS.md`, through the request's environment. A name that can't be read as a text file
+// (missing, a folder, unreadable) gives way to the next; a file whose text is empty gives its folder nothing; a
+// byte-order mark is dropped; a folder reached twice on one machine (the same real path: the working folder at or below
+// `~/.pi/p4`, or linked to it) is read once, where it came first. The text is pi's own `project_context`: a heading
+// line, then each file tagged with its path, globals first, nearest last, no size limit. No environment, only the
+// server's file; no file, no section. A thing that goes away keeps its last switches here until the harness gives the
+// part again without it (a reference keeps its last state, plugins.md §7).
+
+import { type Context, withTicks } from "@earendil-works/p4/v1";
+import type { ExecutionEnv, HeldThing, PromptSection } from "@earendil-works/p4/v1/worker";
+import type { AgentsFilesKind, AgentsFilesSwitches } from "./contract.ts";
+
+/** An AGENTS.md files thing the agent holds. */
+type Held = HeldThing<typeof AgentsFilesKind>;
+
+/** One file the section shows: its full path as the folder it was found in names it, and its text. */
+type AgentsFile = { readonly path: string; readonly text: string };
+
+/** A folder to look in (its full path), and the environment that reads it. */
+type Folder = { readonly fs: ExecutionEnv; readonly path: string };
+
+/**
+ * The section of `nearest`, the nearest AGENTS.md files thing the agent holds; `server` reads the server's machine (the
+ * machine this worker runs on).
+ */
+export function projectContextSection(nearest: Held, server: ExecutionEnv): PromptSection {
+	return {
+		key: "project_context",
+		render: async ({ env }, context) => {
+			const read = withTicks(nearest.ref, "read");
+			if (read === undefined) return undefined;
+			const switches: AgentsFilesSwitches = {
+				serverGlobal: read.serverGlobal.value,
+				machineGlobal: read.machineGlobal.value,
+				workingFolder: read.workingFolder.value,
+			};
+			const files = await agentsFiles(switches, server, env, context);
+			return files.length === 0 ? undefined : [HEADING, ...files.map(tagged)].join("\n\n");
+		},
+	};
+}
+
+/** The global file's folder on the machine, before `~` is resolved. */
+const GLOBAL_FOLDER = "~/.pi/p4";
+
+/** The files `switches` ask for, read on the server's machine and through `env`, in order (see the file's head). */
+async function agentsFiles(
+	switches: AgentsFilesSwitches,
+	server: ExecutionEnv,
+	env: ExecutionEnv | undefined,
+	context: Context,
+): Promise<readonly AgentsFile[]> {
+	const sources = await Promise.all([
+		switches.serverGlobal ? resolved(server, GLOBAL_FOLDER, context) : [],
+		// On This device the hands' global file is the server's: its own switch decides it alone.
+		switches.machineGlobal && env !== undefined && env.id !== server.id ? resolved(env, GLOBAL_FOLDER, context) : [],
+		switches.workingFolder && env !== undefined ? walk(env, context) : [],
+	]);
+	const folders = await distinct(sources.flat(), context);
+	const found = await Promise.all(folders.map((folder) => fileIn(folder, context)));
+	// A read that failed for the abort counted as no file: the section is not rendered from what was left.
+	context.abortSignal?.throwIfAborted();
+	return found.filter((file): file is AgentsFile => file !== undefined && file.text !== "");
+}
+
+/** `path` as a full path on `fs`'s machine (`~` its home), as a list: none when it doesn't resolve. */
+async function resolved(fs: ExecutionEnv, path: string, context: Context): Promise<readonly Folder[]> {
+	const absolute = await fs.absolutePath(path, context);
+	return absolute.ok ? [{ fs, path: absolute.value }] : [];
+}
+
+/** The working folder of `env` and every folder above it, from the root down. */
+async function walk(env: ExecutionEnv, context: Context): Promise<readonly Folder[]> {
+	// `"."`, not `env.cwd`: a relative working folder resolved against itself would name another folder.
+	const [cwd] = await resolved(env, ".", context);
+	return cwd === undefined ? [] : (await fromRoot(env, cwd.path, context)).map((path) => ({ fs: env, path }));
+}
+
+/** `folder` and every folder above it, from the root down to `folder`, each a full path as the machine writes it. */
+async function fromRoot(env: ExecutionEnv, folder: string, context: Context): Promise<readonly string[]> {
+	const folders = [folder];
+	for (;;) {
+		const parent = await env.joinPath([folders[0]!, ".."], context);
+		if (!parent.ok || parent.value === folders[0]) return folders;
+		folders.unshift(parent.value);
+	}
+}
+
+/**
+ * `folders` that exist, each once: the first of those that are one folder on one machine (the same file namespace and
+ * real path: the global folder reached again by the walk, or through a link), keeping its path as shown. A file linked
+ * from another folder is not followed: its folders differ, so it can come twice.
+ */
+async function distinct(folders: readonly Folder[], context: Context): Promise<readonly Folder[]> {
+	const real = await Promise.all(folders.map(({ fs, path }) => fs.canonicalPath(path, context)));
+	const seen = new Map<string, Set<string>>();
+	return folders.filter(({ fs }, i) => {
+		const path = real[i]!;
+		// A folder that doesn't resolve doesn't exist (or can't be reached): it holds no file to read.
+		if (!path.ok) return false;
+		const paths = seen.get(fs.id) ?? new Set<string>();
+		if (paths.has(path.value)) return false;
+		seen.set(fs.id, paths.add(path.value));
+		return true;
+	});
+}
+
+/** The names a folder's file may have, the first readable one taken. */
+const NAMES = ["AGENTS.override.md", "AGENTS.md"];
+
+/** `folder`'s file: the first of `NAMES` that reads as a text file, its byte-order mark dropped; none: `undefined`. */
+async function fileIn({ fs, path: folder }: Folder, context: Context): Promise<AgentsFile | undefined> {
+	for (const name of NAMES) {
+		const path = await fs.joinPath([folder, name], context);
+		if (!path.ok) continue;
+		const read = await fs.readTextFile(path.value, context);
+		if (!read.ok) continue;
+		return { path: path.value, text: read.value.startsWith(BOM) ? read.value.slice(1) : read.value };
+	}
+	return undefined;
+}
+
+/** A byte-order mark: Node's UTF-8 decoding of a whole file keeps it. */
+const BOM = "\uFEFF";
+
+/** What the agent reads before the files. */
+const HEADING = "Project-specific instructions and guidelines:";
+
+/** `file` as the section shows it: tagged with its path, as pi does. */
+function tagged({ path, text }: AgentsFile): string {
+	return `<project_instructions path="${path}">\n${text}\n</project_instructions>`;
+}

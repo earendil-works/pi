@@ -19,26 +19,26 @@ import {
 	type Static,
 	str,
 	union,
-	type ViewId,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { Caches, WorkspaceLine } from "./caches.ts";
-import { RowSummary } from "./contract.ts";
+import { OpensWith, RowSummary } from "./contract.ts";
 import { addTo, removeFrom } from "./keyed-sets.ts";
 import type { SummaryReads } from "./summaries.ts";
-import { NO_PARENT } from "./tables.ts";
+import { NO_PARENT, opensWithOf } from "./tables.ts";
 
 /**
- * A workspace's line as `Workspace.info` shows it: its name, workspace kind and parent (`null`: Pi), the view it opens
- * with (`null`: none), whether things and people from above show there by default, and its row's facts.
+ * A workspace's line as `Workspace.info` shows it: its name, workspace kind and parent (`null`: Pi), what it opens
+ * with (a view or an app, `null`: none), whether things from above show there by default, whether it is Private, and
+ * its row's facts.
  */
 export const LineInfo = obj({
 	name: str(),
 	kind: KindName,
 	parent: union([WorkspaceId, nul()]),
-	view: union([str<ViewId>(), nul()]),
+	opensWith: OpensWith,
 	showsThings: bool(),
-	showsPeople: bool(),
+	private: bool(),
 	touchedAt: EpochMs,
 	attention: oneOf(...ATTENTION),
 	summary: RowSummary,
@@ -114,10 +114,9 @@ export class LineInfos {
 			name: line.name,
 			kind: line.kind,
 			parent: line.parent === NO_PARENT ? null : line.parent,
-			// The line keeps "" for none (`setView` with "" clears it).
-			view: line.view === "" ? null : line.view,
+			opensWith: opensWithOf(line),
 			showsThings: line.showsThings,
-			showsPeople: line.showsPeople,
+			private: line.private,
 			touchedAt: line.touchedAt,
 			attention: line.attention as LineInfo["attention"],
 			// A summary in its shape is the stored JSON (or its kind's migration of it), checked at its write.
@@ -133,8 +132,9 @@ function sameInfo(before: WorkspaceLine, after: WorkspaceLine): boolean {
 		before.kind === after.kind &&
 		before.parent === after.parent &&
 		before.view === after.view &&
+		before.opensApp === after.opensApp &&
 		before.showsThings === after.showsThings &&
-		before.showsPeople === after.showsPeople &&
+		before.private === after.private &&
 		before.touchedAt === after.touchedAt &&
 		before.attention === after.attention &&
 		before.summary === after.summary &&

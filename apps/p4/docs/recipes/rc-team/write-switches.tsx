@@ -1,9 +1,10 @@
-// "May write": one switch per person for a notebook's Write, on Who may's headless form (`useWhoMay`).
+// "May write": one switch per person with a role here, on Share's list for one notebook (`usePeople`): on gives them
+// Participant on the notebook alone (a role on one thing, enough for its Write), off takes that row away again.
 import { SelectionControlAndLabel, Switch } from "@earendil-works/elanor-react";
-import { type NotebookId, partyKey, type WorkspaceId } from "@earendil-works/p4/v1";
-import { useAction, useMessageText, useWhoMay } from "@earendil-works/p4/v1/web";
+import { type NotebookId, participant, reaches, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import { useAction, usePeople, useWorkspace } from "@earendil-works/p4/v1/web";
 
-/** The switches: on where the person has Write by any route; off withholds it, on gives it back. */
+/** The switches: on where the person's role on the notebook reaches Participant; drawn for Share holders only. */
 export function WriteSwitches({
 	workspace,
 	notebook,
@@ -11,30 +12,33 @@ export function WriteSwitches({
 	readonly workspace: WorkspaceId;
 	readonly notebook: NotebookId;
 }) {
-	const form = useWhoMay(workspace, notebook, { ticks: ["write"], parties: ["person"] });
+	const people = usePeople(workspace, { thing: notebook });
+	const held = useWorkspace(workspace);
+	const share = held.kind === "ready" ? withTicks(held.ref, "share") : undefined;
 	const action = useAction();
-	const text = useMessageText();
-	if (form.kind !== "ready") return null;
-	return form.lines.map((line) => {
-		const cell = line.cells.write;
-		if (cell === undefined) return null;
-		return (
+	if (people.kind !== "ready" || share === undefined) return null;
+	return people.rows
+		.filter((row) => row.party.kind === "person")
+		.map((row) => (
 			<SelectionControlAndLabel
-				key={partyKey(line.party)}
+				key={row.partyKey}
 				control={
 					<Switch.Root
-						data-team-may-write={line.partyKey}
-						checked={cell.effective}
-						disabled={cell.effective ? !cell.canTurn.off : !cell.canTurn.on}
-						title={cell.reason === undefined ? undefined : text(cell.reason)}
-						onCheckedChange={(on) => action.run((ctx) => form.toggle(line.party, "write", on, ctx))}
+						data-team-may-write={row.partyKey}
+						checked={reaches(row.role, participant)}
+						onCheckedChange={(on) =>
+							action.run((ctx) =>
+								on
+									? share.setRole({ party: row.party, role: participant, thing: notebook }, ctx)
+									: share.unsetRole({ party: row.party, thing: notebook }, ctx),
+							)
+						}
 					>
 						<Switch.Thumb />
 					</Switch.Root>
 				}
 			>
-				{line.label}
+				{row.name}
 			</SelectionControlAndLabel>
-		);
-	});
+		));
 }

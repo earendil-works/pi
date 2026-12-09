@@ -1,5 +1,5 @@
 // pi-ai's built-in providers, by id and name, as the providers plugin declares a kind for each
-// (`p4.providers.<id>`), with the labels of the ways each signs in: a constant list, so the page, a
+// (`pi.providers.<id>`), with the labels of the ways each signs in: a constant list, so the page, a
 // session's worker and the server declare the kinds and list their sign-in flows without loading pi-ai's providers and
 // their model data (a provider is loaded at its first sign-in, request or account read). A test pins it to pi-ai's
 // `builtinProviders()` both ways.

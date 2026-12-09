@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A channel's App Installer file (ERNDL-1387): names the channel's current bundle. pack.ps1 sets the file's own Uri
+     and Version and the bundle's Name, Publisher, Version and Uri; Windows refuses a bundle whose identity is not the
+     one named here. No UpdateSettings: the app drives its updates (ERNDL-1219, decided 2026-12-02). -->
+<AppInstaller xmlns="http://schemas.microsoft.com/appx/appinstaller/2021"
+  Version="0.0.0.0" Uri="https://set-by-pack.invalid/">
+  <MainBundle Name="set by pack.ps1" Publisher="CN=set by pack.ps1" Version="0.0.0.0"
+    Uri="https://set-by-pack.invalid/" />
+</AppInstaller>

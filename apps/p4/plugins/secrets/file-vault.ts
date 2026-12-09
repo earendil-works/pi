@@ -1,4 +1,4 @@
-// The native filesystem implementation of the built-in `p4.secrets.file` kind: key generation, storage,
+// The native filesystem implementation of the built-in `pi.secrets.file` kind: key generation, storage,
 // validation and retrieval. Secret values and ciphertext never enter the file vault. This implementation relies on
 // POSIX filesystem protections; Windows needs equivalent ACL or native key protection.
 
@@ -10,42 +10,35 @@ import type { Context, ThingId } from "@earendil-works/p4/v1";
 import { SECRET_KEY_BYTES, sanitizeVaultError, secretError } from "./vault-backends.ts";
 
 /** The built-in file key custodian, which returns fresh key buffers and keeps no in-memory cache. */
-export class FileVaultCustodian {
+export class FileVaults {
 	readonly #dataDir: () => string;
 
 	constructor(dataDir: () => string) {
 		this.#dataDir = dataDir;
 	}
 
-	/** Supplies the fixed vault's active key and immutable reference for a new encrypted value. */
-	async activeKey(vault: ThingId, _context: Context): Promise<{ keyReference: string; value: Uint8Array }> {
-		return this.#loadKey(vault);
-	}
-
-	/** Supplies the retained key only when its immutable reference matches the fixed vault's key. */
-	async keyByReference(vault: ThingId, keyReference: string, _context: Context): Promise<Uint8Array> {
-		const key = await this.#loadKey(vault);
-		if (key.keyReference === keyReference) return key.value;
-		key.value.fill(0);
-		throw secretError("key-missing");
-	}
-
-	async #loadKey(vault: ThingId) {
+	/** Supplies the vault's one key only if it matches the persisted fingerprint. */
+	async loadKey(vault: ThingId, fingerprint: string, _context: Context): Promise<Uint8Array> {
 		try {
-			return await readKey(fileVaultKeyPath(this.#dataDir(), vault));
+			const key = await readKey(fileVaultKeyPath(this.#dataDir(), vault));
+			if (key.fingerprint === fingerprint) return key.value;
+			key.value.fill(0);
+			throw secretError("key-missing");
 		} catch (error) {
 			throw sanitizeVaultError(error);
 		}
 	}
 }
 
-/** Ensures a new file vault's key is durably stored before the vault thing is committed, to avoid races */
-export async function provisionFileVaultKey(dataDir: string, vault: ThingId): Promise<void> {
+/** Durably provisions a vault's key if absent and returns its fingerprint. */
+export async function provisionFileVaultKey(dataDir: string, vault: ThingId): Promise<string> {
 	try {
 		const path = fileVaultKeyPath(dataDir, vault);
 		await createKey(path);
-		(await readKey(path)).value.fill(0);
+		const { fingerprint, value } = await readKey(path);
+		value.fill(0);
 		await syncDirectory(dirname(dataDir));
+		return fingerprint;
 	} catch (error) {
 		throw sanitizeVaultError(error);
 	}
@@ -78,7 +71,7 @@ async function readKey(path: string) {
 		}
 		const keyBytes = keyFile.subarray(KEY_FILE_HEADER.length, KEY_FILE_BYTES);
 		return {
-			keyReference: createHash("sha256").update(keyBytes).digest("hex"),
+			fingerprint: createHash("sha256").update(keyBytes).digest("hex"),
 			value: Uint8Array.from(keyBytes),
 		};
 	} finally {

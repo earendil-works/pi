@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { setImmediate as turn } from "node:timers/promises";
 import {
 	type Api,
+	type Context,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type Model,
@@ -26,9 +27,10 @@ import {
 	createModels,
 	fauxAssistantMessage,
 	fauxProvider,
-	type HarnessSession,
 	type InterfaceHeld,
+	type SessionObjects,
 	type SessionSettings,
+	withChordHost,
 } from "@earendil-works/p4/v1/worker";
 import { within } from "../../../test/until.ts";
 import {
@@ -43,7 +45,7 @@ import { ModelsInUse } from "../models-in-use.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "p4.providers.anthropic")!;
+const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
 
 let s: ProvidersServer;
 
@@ -89,14 +91,15 @@ async function withSession<T>(fn: (c: Case) => Promise<T>): Promise<T> {
 	);
 }
 
-/** A harness session for `session` whose holds are the test host's (as the server: the worker's tick is its too). */
-const harnessSession = (session: SessionId): HarnessSession => ({
-	session,
-	workspace: session,
-	things: () => [],
-	hold: (Type, params, holdContext) => s.host.hold(Type, params, holdContext),
-	location: async () => undefined,
-});
+/**
+ * The session's objects as the models in use read them: only `here.info`'s workspace, the session's (the part gives the
+ * real ones: `worker.test.ts`, `end-to-end.test.ts`).
+ */
+const objectsOf = (session: SessionId) =>
+	({ here: { info: { value: { workspace: session } } } }) as unknown as SessionObjects;
+
+/** `give` carrying the test host as the worker's (`hold` holds there, as the server: the worker's tick is its too). */
+const onTestHost = (give: Context) => withChordHost(s.host, give);
 
 /** Settings choosing `model` of `provider` for the session. */
 const choosing = (provider: ProviderId, model: ModelId): SessionSettings => ({
@@ -132,6 +135,9 @@ function recordingCode() {
 	};
 }
 
+/** Who writes the cases' rows. */
+const BY_MAKER = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
+
 describe("the models in use", () => {
 	it("fetches the settings' model once, adds it under the model provider's id, and is ready then", async () => {
 		await withSession(async ({ session, held, models }) => {
@@ -144,7 +150,7 @@ describe("the models in use", () => {
 			let refreshes = 0;
 			inUse.listen(() => refreshes++);
 			const { context: give, cancel } = withCancel(context);
-			inUse.attach(harnessSession(session), give);
+			inUse.attach(objectsOf(session), onTestHost(give));
 			await inUse.ready([held], within("the models", context));
 			const [model] = inUse.models(held.thing);
 			assert.deepEqual([model?.id, model?.provider], [models[0], held.thing]);
@@ -165,7 +171,7 @@ describe("the models in use", () => {
 				() => code.entry,
 			);
 			const { context: give, cancel } = withCancel(context);
-			inUse.attach(harnessSession(session), give);
+			inUse.attach(objectsOf(session), onTestHost(give));
 			await inUse.ready([held], within("the models", context));
 			const registry = createModels();
 			registry.setProvider(inUse.provider(held));
@@ -193,7 +199,7 @@ describe("the models in use", () => {
 				() => code.entry,
 			);
 			const { context: give, cancel } = withCancel(context);
-			inUse.attach(harnessSession(session), give);
+			inUse.attach(objectsOf(session), onTestHost(give));
 			await inUse.ready([held], within("the models", context));
 			const registry = createModels();
 			registry.setProvider(inUse.provider(held));
@@ -201,18 +207,15 @@ describe("the models in use", () => {
 			const ask = () =>
 				registry.completeSimple(model, { messages: [{ role: "user", content: "hello", timestamp: 0 }] });
 			assert.equal((await ask()).stopReason, "stop");
-			await s.things.setTicks(
+			// The agents' None row on it, where it lives: no Use.
+			await s.things.setRole(
 				{
-					source: { kind: "plugin", plugin: ids.plugin("test.maker") },
-					ticks: [
-						{
-							workspace: session,
-							thing: held.thing,
-							party: { kind: "agent", session },
-							tick: "use",
-							gives: false,
-						},
-					],
+					workspace: session,
+					thing: held.thing,
+					party: { kind: "agent", session },
+					role: "none",
+					source: BY_MAKER,
+					by: BY_MAKER,
 				},
 				context,
 			);
@@ -232,7 +235,7 @@ describe("the models in use", () => {
 				() => recordingCode().entry,
 			);
 			const { context: give, cancel } = withCancel(context);
-			inUse.attach(harnessSession(session), give);
+			inUse.attach(objectsOf(session), onTestHost(give));
 			await inUse.ready([held], within("the first model", context));
 			const refreshed = new Promise<void>((resolve) => inUse.listen(resolve));
 			settings = choosing(held.thing, models[1]!);
@@ -263,7 +266,7 @@ describe("the models in use", () => {
 				});
 			listen();
 			const { context: give, cancel } = withCancel(context);
-			inUse.attach(harnessSession(session), give);
+			inUse.attach(objectsOf(session), onTestHost(give));
 			await inUse.ready([held], within("the models", context));
 			assert.equal(refreshes, 1);
 			cancel();
@@ -277,7 +280,7 @@ describe("the models in use", () => {
 				() => recordingCode().entry,
 			);
 			const { context: give, cancel } = withCancel(context);
-			inUse.attach(harnessSession(session), give);
+			inUse.attach(objectsOf(session), onTestHost(give));
 			await inUse.ready([held], within("the refusal", context));
 			assert.deepEqual(inUse.models(held.thing), []);
 			cancel();
@@ -321,6 +324,9 @@ function settable<T>(initial: T) {
 	};
 }
 
+/** The stand-in session. */
+const STAND_IN = ids.session("s");
+
 /** The stand-in session's model provider. */
 const P = ids.thing("P", ModelProviderV1);
 
@@ -340,11 +346,15 @@ function transitions(define: (model: string) => Promise<unknown>, rows: readonly
 	const complete = settable(true);
 	const offered = settable(rows.map((id) => info(id)));
 	const definition = async ({ model }: { model: string }) => define(model);
-	const session = {
-		session: "s",
+	// A stand-in worker host whose holds answer the settables (`hold` takes the host from the context).
+	const host = {
 		hold: (Type: { name: string }) =>
-			Type.name === SessionModels.name ? { providers, complete, definition } : { models: offered },
-	} as unknown as HarnessSession;
+			Type.name === SessionModels.name
+				? { providers, complete, definition, release: () => {} }
+				: { models: offered, release: () => {} },
+	} as unknown as Parameters<typeof withChordHost>[0];
+	const objects = objectsOf(STAND_IN);
+	const holding = (give: Context) => withChordHost(host, give);
 	const inUse = new ModelsInUse(
 		() => ({
 			model: { provider: P, model: own.model("m"), thinking: "off" },
@@ -355,12 +365,12 @@ function transitions(define: (model: string) => Promise<unknown>, rows: readonly
 		() => undefined,
 	);
 	const effect = withCancel(context);
-	inUse.attach(session, effect.context);
+	inUse.attach(objects, holding(effect.context));
 	const ids = () => inUse.models(P).map(({ id }) => id);
 	/** New rows offering `next`, each named `<id> <edition>` (another edition: rows that changed though the ids didn't). */
 	const offer = (next: readonly string[], edition = "") =>
 		offered.set(next.map((id) => info(id, `${id} ${edition}`.trim())));
-	return { inUse, providers, offer, session, effect, ids };
+	return { inUse, providers, offer, objects, holding, effect, ids };
 }
 
 /** A model's definition as the server answers it. */
@@ -519,7 +529,7 @@ describe("the models in use across changes (Astra's transitions, Opus's probe)",
 			assert.deepEqual(t.ids(), ["m"]);
 			t.effect.cancel();
 			const replacement = withCancel(context);
-			t.inUse.attach(t.session, replacement.context);
+			t.inUse.attach(t.objects, t.holding(replacement.context));
 			await turn();
 			await t.offer([]);
 			await turn();

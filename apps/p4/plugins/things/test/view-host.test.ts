@@ -67,7 +67,7 @@ describe("the page's view host", { skip: BROWSER_SKIP }, () => {
 			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
 			await page.browser.wait(HAS_APP);
 			// N's path and then O's wait for their `Locate`: both off the shown path.
-			await gateFrames(page, "p4.things.locate");
+			await gateFrames(page, "pi.things.locate");
 			await opening(page, "open-target", N);
 			await gatedFrames(page);
 			await opening(page, "open-target", O);
@@ -155,7 +155,7 @@ describe("the page's view host across history moves", { skip: BROWSER_SKIP }, ()
 			await page.open(start);
 			await page.browser.click(`[data-tab-go="t2"]`);
 			await at(page, pathTo([pi, A, C], "/-/t2?app=p4-test-app.app"));
-			await gateFrames(page, "p4.things.locate");
+			await gateFrames(page, "pi.things.locate");
 			await opening(page, "open-target", N);
 			await gatedFrames(page);
 			const [pending] = await heldFrames(page);
@@ -189,7 +189,7 @@ describe("the page's view host and a sheet over the screen", { skip: BROWSER_SKI
 			await page.browser.wait(HAS_APP);
 			await page.browser.click("[data-probe-sheet-open]");
 			await page.browser.wait(`document.querySelector("[data-probe-sheet]") !== null`);
-			await gateFrames(page, "p4.things.locate");
+			await gateFrames(page, "pi.things.locate");
 			await page.browser.type("[data-probe-sheet] [data-open-id]", N);
 			await page.browser.click("[data-probe-sheet] [data-open-target]");
 			await gatedFrames(page);
@@ -218,7 +218,7 @@ describe("the page's view host and a sheet over the screen", { skip: BROWSER_SKI
 			const start = pathTo([pi, A, C], "?app=p4-test-app.app");
 			await page.open(start);
 			await page.browser.wait(HAS_APP);
-			await gateFrames(page, "p4.things.locate");
+			await gateFrames(page, "pi.things.locate");
 			await page.browser.type("[data-open-id]", N);
 			await page.browser.click("[data-open-target]");
 			await gatedFrames(page);

@@ -1,4 +1,4 @@
-// The session workspace kind on the server (`p4.sessions.session`, target §9): its `making` resolves
+// The session workspace kind on the server (`pi.sessions.session`, target §9): its `making` resolves
 // what the form left out from the nearest session defaults (read as the server; an explicit `null` stays), where the
 // session starts (R41, `start-location.ts`), what must still hold at its commit (the maker's tick on the start machine,
 // a model the new session's agents are offered there), whether it is private, and names the session's agent thing as
@@ -24,18 +24,10 @@ export function serveSessionWorkspace(host: FacetHost<P4Principal>): void {
 				// A model must be one a new session's agents there are offered, checked just before the commit.
 				requires:
 					model === null ? start.requires : [...start.requires, { kind: "model", workspace: parent, model }],
-				...(shared ? {} : { showsPeople: false }),
-				...(opensWith === null ? {} : { view: opensWith }),
-				things: [
-					{
-						kind: AgentKind,
-						name: "Agent",
-						input: { model, location: start.location },
-						fixed: true,
-						// A private session's agent thing: nobody from above reads or writes to it by default.
-						...(shared ? {} : { without: { everyone: ["read", "send"] } }),
-					},
-				],
+				// Unshared: Private from its first commit (rows from above stop there, but Admin's).
+				private: !shared,
+				...(opensWith === null ? {} : { opensWith: { kind: "view", view: opensWith } }),
+				things: [{ kind: AgentKind, name: "Agent", input: { model, location: start.location }, fixed: true }],
 			};
 		},
 	});

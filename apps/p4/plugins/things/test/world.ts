@@ -33,15 +33,15 @@ import { World as TheWorld } from "../world.ts";
 import { BOARD, SPACES } from "./kinds.ts";
 
 /** The things plugin as a host loads it. */
-export const THINGS: PluginFacet<P4Principal> = { name: "p4.things", facet: thingsServer };
+export const THINGS: PluginFacet<P4Principal> = { name: "pi.things", facet: thingsServer };
 
 /**
  * The base's `ServerRuntime` as far as the things plugin reads it (the machine's user, "ann": it names the owner's
- * person at the first start), which a test host serves in the base's place (as `p4.server`, the base's name: `world`
- * loads it unless `more` brings a `p4.server` of its own); loaded beside `THINGS`.
+ * person at the first start), which a test host serves in the base's place (as `pi.server`, the base's name: `world`
+ * loads it unless `more` brings a `pi.server` of its own); loaded beside `THINGS`.
  */
 export const RUNTIME: PluginFacet<P4Principal> = {
-	name: "p4.server",
+	name: "pi.server",
 	facet: defineFacet((host) =>
 		host.serve(ServerRuntime, {
 			// The things plugin reads its machine only.
@@ -67,8 +67,8 @@ export type World = {
 	/** Every row of the things store's table `table` (`ticks`, `pending`, ...) as the file has it now. */
 	rows(table: string): Record<string, SQLOutputValue>[];
 	/**
-	 * How many runs of the things store's persisted job `job` (`p4.things.retire`,
-	 * `p4.things.remove`, ...) are unsettled, as the file has them: Chord's run records (`chord.jobs`
+	 * How many runs of the things store's persisted job `job` (`pi.things.retire`,
+	 * `pi.things.remove`, ...) are unsettled, as the file has them: Chord's run records (`chord.jobs`
 	 * documents) not retired yet.
 	 */
 	runs(job: string): number;
@@ -193,7 +193,7 @@ export async function world(
 export function storedRows(path: string, table: string): Record<string, SQLOutputValue>[] {
 	const database = new DatabaseSync(path, { readOnly: true });
 	try {
-		return database.prepare(`SELECT * FROM "p4.things.store:p4.things.${table}"`).all();
+		return database.prepare(`SELECT * FROM "pi.things.store:pi.things.${table}"`).all();
 	} finally {
 		database.close();
 	}
@@ -205,7 +205,7 @@ export function storedRuns(path: string, job: string): number {
 	try {
 		const row = database
 			.prepare(
-				`SELECT COUNT(*) AS n FROM chord_documents WHERE owner = 'p4.things.store' AND namespace = 'chord.jobs' AND kind = ? AND retired_at IS NULL`,
+				`SELECT COUNT(*) AS n FROM chord_documents WHERE owner = 'pi.things.store' AND namespace = 'chord.jobs' AND kind = ? AND retired_at IS NULL`,
 			)
 			.get(job) as { n: number };
 		return row.n;

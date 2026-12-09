@@ -127,7 +127,7 @@ one action, through `count(name)` of `kindServer`, `world` (`plugins/things/test
 | `chord.link.bytes` (`direction`), `chord.link.state_messages` | bytes on a host's links; `state` messages sent |
 | `chord.cache.loaded`, `.read_back`, `.splices` | cached tables' loads and keyed read-backs |
 | `chord.backpressure.wait` (histogram) | how long an origin's state waited for a slot of its window |
-| `p4.things.world-attaches`, `-asks`, `-computes`, `-lists`, `-patches`, `-paths` (`thingsPlugin.id("world-attaches")`) | the World's views attached and asked, answers and lists computed, facts patched by key, paths to presence |
+| `pi.things.world-attaches`, `-asks`, `-computes`, `-lists`, `-patches`, `-paths` (`thingsPlugin.id("world-attaches")`) | the World's views attached and asked, answers and lists computed, facts patched by key, paths to presence |
 | `…world-archived`, `…picker-reads` | archived folds read; the picker's reads |
 
 ```ts
@@ -166,7 +166,7 @@ fixture: pin it at two sizes when the rule is "constant".
   renders per row against the frames drawn:
 
 ```ts
-// plugins/transcript/test/transcript-view.test.ts:748-750
+// plugins/transcript/test/transcript-view.test.ts:756-758
 				const others = Object.entries(renders).filter(([key]) => key !== streamed && before.has(key));
 				assert.deepEqual(others, [], `no committed row rendered: ${JSON.stringify(renders)}`);
 				assert.ok(renders[streamed]! <= drawn + 2, `${renders[streamed]} renders in ${drawn} frames`);
@@ -246,7 +246,7 @@ after a start, whichever comes first: time them in the order a Pi meets them.
   `bench/support/memory.ts`, `bench/compare/`; a bench's quick test `bench/test/skeleton.test.ts`.
 - Counted work: `plugins/things/test/admission.test.ts:279-332`, `plugins/notes/test/server.test.ts:499-530`.
 - Plans: `plugins/sessions/test/plans.test.ts`, `plugins/things/test/plans.ts`.
-- The page: `test/open-request-waves.test.ts`; `plugins/transcript/test/transcript-view.test.ts:729-751` with
+- The page: `test/open-request-waves.test.ts`; `plugins/transcript/test/transcript-view.test.ts:737-759` with
   `page-tools.ts:14-48`.
 
 ## Don't copy

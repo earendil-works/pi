@@ -76,7 +76,11 @@ describe("an interface's owner", () => {
 	});
 
 	it("shares no name with a workspace kind either", async () => {
-		const Same = testNames.workspace("device", { leaf: true, makers: "people", input: obj({}) });
+		const Same = testNames.workspace("device", {
+			leaf: true,
+			make: { atLeast: "editor", for: "people" },
+			input: obj({}),
+		});
 		await assert.rejects(
 			world(context, [
 				{ name: "test-machines", facet: owner },

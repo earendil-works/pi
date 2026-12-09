@@ -1,5 +1,5 @@
 // The app's side of the host bridge (ERNDL-1474, the one spec every host implements; the page's side and the wire
-// format: `apps/p4/plugins/host-bridge/bridge.ts`):
+// format: `apps/p4/plugins/host-bridge/spec/schemas.ts`):
 //
 // - The page says `hello` as its bridge starts, with its light or dark preference; the app answers with its own `hello`
 //   (`hello()`): its values, numbered, and the capabilities it speaks (`pointer`, `signIn`). It sends one after each
@@ -138,7 +138,7 @@ extension PageMessage {
 	}
 }
 
-/// The bridge's values on the wire, as the page side's schemas have them (`bridge.ts`).
+/// The bridge's values on the wire, as the page side's schemas have them (`spec/schemas.ts`).
 private enum Wire {
 	/// The largest number the bridge takes: 2^53 - 1.
 	static let maxSequence = (1 << 53) - 1
@@ -237,7 +237,7 @@ enum ScriptOutcome: Equatable {
 final class HostBridge {
 	/// The handler's name in the page: `window.webkit.messageHandlers.piHost`.
 	static let handler = "piHost"
-	/// The bridge's version the app speaks: in every message it sends, and the one it takes (`VERSION` in bridge.ts).
+	/// The bridge's version the app speaks: in every message it sends, and the one it takes (`VERSION` in spec/wire.ts).
 	nonisolated static let version = 1
 
 	private static let log = Logger(subsystem: "com.earendil.pi", category: "bridge")

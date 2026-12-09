@@ -1,0 +1,182 @@
+/* The coding app's settings sheet (settings-sheet.tsx, settings-section-view.tsx, settings-parts.tsx): a modal with the
+ * entries beside the shown section on a desktop, a full-screen drawer with the list, then a section, on a phone. In an
+ * app's window the drawer keeps out of the top inset and the titlebar area, as the sheet frame's does. Elanor's tokens
+ * only. */
+
+.modal {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	inline-size: min(60rem, 100%);
+	block-size: min(44rem, 85dvh);
+}
+
+.drawer {
+	--drawer-top: max(
+		var(--safe-area-inset-top, 0px),
+		calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px))
+	);
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	inline-size: 100%;
+	block-size: calc(100dvh - var(--drawer-top));
+	border: none;
+	border-radius: 0;
+}
+
+.title {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.columns {
+	display: flex;
+	flex: 1;
+	min-block-size: 0;
+	gap: var(--semantic-dimension-space-gap-large);
+}
+
+.nav {
+	flex: none;
+	inline-size: 14rem;
+	overflow: auto;
+}
+
+.navItem {
+	inline-size: 100%;
+	justify-content: flex-start;
+}
+
+.shown {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: auto;
+}
+
+.body {
+	flex: 1;
+	min-block-size: 0;
+	overflow: auto;
+}
+
+.group {
+	color: var(--semantic-color-text-secondary);
+}
+
+.listRow {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-x-large);
+	justify-content: flex-start;
+}
+
+.listTitle {
+	flex: 1;
+	min-inline-size: 0;
+	text-align: start;
+}
+
+.summary {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+}
+
+.section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.head {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.rows {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.thing {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.thingLine {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.thingName {
+	justify-content: flex-start;
+	min-inline-size: 0;
+}
+
+.mark {
+	display: inline-flex;
+	color: var(--semantic-color-text-secondary);
+}
+
+.from {
+	color: var(--semantic-color-text-secondary);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
+}
+
+.part,
+.disclosed {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-inline-start: var(--semantic-dimension-space-padding-medium);
+}
+
+.quiet {
+	color: var(--semantic-color-text-secondary);
+}
+
+.foot {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* A phone's buttons: full width and 48 px. */
+.wide {
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+.touch {
+	min-block-size: var(--semantic-dimension-size-x-large);
+	min-inline-size: var(--semantic-dimension-size-x-large);
+}
+
+/* A switch's 48 px hit area on a phone, around the switch itself. */
+.touchSwitch {
+	position: relative;
+}
+
+.touchSwitch::after {
+	content: "";
+	position: absolute;
+	inset: 50% auto auto 50%;
+	inline-size: var(--semantic-dimension-size-x-large);
+	block-size: var(--semantic-dimension-size-x-large);
+	transform: translate(-50%, -50%);
+}

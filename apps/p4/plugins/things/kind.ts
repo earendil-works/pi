@@ -1,15 +1,16 @@
 // Kinds of things (target §3): `defineThing` declares a kind once, as data. Its members and ticks are one Chord
 // contract (`Kind.contract`, decision 172), made here with the things layer's params `{ workspace, thing }`, its host
 // address and its admission, plus the `name` every reference has; the things layer keeps its own data beside it
-// (`info`: whom each tick is for, the default ticks, who makes things of the kind, where they may be linked, how
-// several combine, the make input, the plugin's one thing, the interface it implements and its chain of versions). A
+// (`info`: whom each tick is for and the lowest rung that has it, the kind's rung table, who may make things of the
+// kind (`make`), whether a nearer one overrides, the make input, the plugin's seeded thing, the interface it implements
+// and its chain of versions). A
 // kind implementing an interface (target §7) has the interface's members and ticks merged into its declaration before
 // its contract is made, under two tick rules (a plain interface member stays plain; a kind adds nothing to an interface
 // tick) and with every inherited name reserved. A kind's next version is `Kind.evolve(editor, data?)`: Chord's `evolve`
 // on the contract (its edits recorded, a kind's own refused where they touch its interface's part), with
 // `data.implements` its interface's later steps replayed first, the things data carried and overridden. Declaration
-// policy Chord can't know (audience over the closure, default ticks against `for`, labels required, reserved names:
-// `declaration.ts`, shared with interfaces and workspace kinds; the interface rules: here) is checked in the types and
+// policy Chord can't know (audience and rung over the closure, labels required: `declaration.ts`, shared with
+// interfaces; the interface rules: here) is checked in the types and
 // at declaration. Data only: kinds' contract files import it, on every host.
 
 import {
@@ -30,17 +31,17 @@ import {
 	type ThingId,
 	type ThingRemoteContract,
 	type ThingRemoteInput,
+	type TickInfo,
 	type TickName,
 	tickMapping,
 	ticksOf,
+	type ViewId,
 } from "@earendil-works/p4/v1";
 import { THING_PARAMS, ThingAdmission, type TickFor } from "./contract.ts";
 import {
 	type ChordTicks,
-	checkDefaults,
 	checkTicks,
 	chordTicks,
-	type DefaultTicks,
 	type EditorOf,
 	type Edits,
 	type Events,
@@ -54,6 +55,7 @@ import {
 	type VersionOfContract,
 } from "./declaration.ts";
 import {
+	atLeastOf,
 	changesOf,
 	type EditOp,
 	forwarding,
@@ -62,33 +64,49 @@ import {
 	type InterfaceIdentity,
 	interfaceNames,
 	plainMembers,
+	reachesOf,
 	replay,
 	type StepChanges,
 	type ThingInterface,
 } from "./interface.ts";
+import { type RungTable, rungTableOf, type TableTick } from "./rung-table.ts";
+import {
+	ADMIN_REACH,
+	type AtLeast,
+	mergedRoles,
+	type PartyRungs,
+	partyRungsOf,
+	type Reach,
+	type RoleValue,
+	type RungAtLeast,
+	rolesOf,
+} from "./rungs.ts";
 import { checkNextSummary, type SummaryDeclaration } from "./summary.ts";
 
 /**
  * A tick as a kind declares it: its label (required here, optional in Chord), whom it is for (`all` when left out),
- * and the members and ticks it gives (none: a tick that gives no member, granted by its own name).
+ * the lowest rung that has it (Admin's when left out) and the members and ticks it gives (none: a tick that gives no
+ * member, granted by its own name).
  */
 export type TickDeclaration = {
 	readonly label: MessageData;
 	readonly for?: TickFor;
+	readonly atLeast?: AtLeast;
 	readonly gives?: readonly string[];
 };
 
-/** Who makes things of a kind (decision 10): people and agents, people only, or only server code. */
-export type Makers = "anyone" | "people" | "plugin";
+/**
+ * Who may make one of a kind or workspace kind (target §3): the lowest rung at the place, for people and agents alike
+ * or one each (`{ people, agents }`), and whom it may go to (`people`: a person makes it, an agent asks; `all` when
+ * left out).
+ */
+export type MakeDeclaration = { readonly atLeast: RungAtLeast; readonly for?: TickFor };
 
-/** In how many workspaces a thing of a kind may be linked. */
-export type Workspaces = "one" | "many";
+/** Who may make one, as the things layer reads it (see `MakeDeclaration`): a rung per party kind, `for` filled in. */
+export type Make = { readonly atLeast: PartyRungs; readonly for: TickFor };
 
-/** How several things of a kind reaching one workspace combine (decision 75): all apply, or only the nearest. */
-export type Stacking = "all" | "nearest";
-
-/** A kind's one thing (target §3): made in Pi when the kind registers, made again if deleted. */
-export type OneThingDeclaration<I = unknown> = {
+/** A kind's seeded thing (target §3): made in Pi when the kind registers and none exists, fixed there. */
+export type SeedDeclaration<I = unknown> = {
 	readonly name: string;
 	readonly input: I;
 };
@@ -102,13 +120,24 @@ export type KindInfo = {
 	readonly contract: Contract;
 	/** Whom each tick of the contract's current version is for. */
 	readonly for: Readonly<Record<string, TickFor>>;
-	readonly defaultTicks: DefaultTicks;
-	readonly makers: Makers;
-	readonly workspaces: Workspaces;
-	readonly stacking: Stacking;
+	/** The reach of each tick of the contract's current version: the lowest rung that has it, the plugin roles too. */
+	readonly atLeast: Readonly<Record<string, Reach>>;
+	/** The plugin roles its ticks name (its own and its interface's), with their labels (`KindView.roles`). */
+	readonly roles: readonly RoleValue[];
+	/** Its rung table (`rung-table.ts`), computed once with the kind. */
+	readonly table: RungTable;
+	/** Who may make one (`undefined`: only its plugin's server code). */
+	readonly make: Make | undefined;
+	/** Whether a nearer one overrides those above, one per place. */
+	readonly override: boolean;
+	/**
+	 * Whether a place holds at most one of it, all of them on the path applying (an additive kind otherwise: hideable,
+	 * hidden by a quiet place); `override` implies one per place (`onePerPlace`).
+	 */
+	readonly onePerPlace: boolean;
 	/** The schema of what the make step hands over (an object; `obj({})` when nothing is asked). */
 	readonly input: Schema;
-	readonly one: OneThingDeclaration | undefined;
+	readonly seed: SeedDeclaration | undefined;
 	/**
 	 * The ids of its views, in order (the first is its default): what its `thingPage` registers, exactly (target §5).
 	 * Page data, not versioned: every version keeps them.
@@ -125,6 +154,11 @@ export type KindInfo = {
 	readonly versions: readonly KindVersion[];
 };
 
+/** Whether a place holds at most one thing of `kind`: one declared so, or an `override` kind. */
+export function onePerPlace(kind: Pick<KindInfo, "override" | "onePerPlace">): boolean {
+	return kind.override || kind.onePerPlace;
+}
+
 /**
  * One version of a kind: its contract handle, the interface version it implemented, and what it changed from the
  * version before (Chord's changes, `<member>:<side>`, its interface step's and its own edits'; none for its first).
@@ -136,18 +170,18 @@ export type KindVersion = {
 };
 
 /**
- * The things layer's data a kind's next version may change (`Kind.evolve`'s `data`): `for` and the default ticks
- * typed by the next version's own tick names `T` (an interface's come with the interface, refused at declaration too),
- * a new make input `I` (its type the next kind's).
+ * The things layer's data a kind's next version may change (`Kind.evolve`'s `data`): `for` and `atLeast` typed by the
+ * next version's own tick names `T` (an interface's come with the interface, refused at declaration too), who may make
+ * one, a new make input `I` (its type the next kind's).
  */
 export type KindData<T extends string = string, I extends Schema = Schema> = {
 	readonly for?: { readonly [K in T]?: TickFor };
-	readonly defaultTicks?: DefaultTicks<T>;
-	readonly makers?: Makers;
-	readonly workspaces?: Workspaces;
-	readonly stacking?: Stacking;
+	readonly atLeast?: { readonly [K in T]?: AtLeast };
+	readonly make?: MakeDeclaration;
+	readonly override?: boolean;
+	readonly onePerPlace?: boolean;
 	readonly input?: I;
-	readonly one?: OneThingDeclaration;
+	readonly seed?: SeedDeclaration;
 	/** A new summary: a higher version with `migrate` (`summary.ts`), or the one before. */
 	readonly summary?: SummaryDeclaration;
 };
@@ -345,7 +379,7 @@ export type ThingKind<C extends Contract = Contract, I = unknown, F = unknown, W
 	/**
 	 * The kind's next version implementing `implements`, a later version of its interface: the interface's steps
 	 * applied to its contract first (Chord's own edits, as the interface recorded them), then the kind's own `edit`, in
-	 * one version; the interface's ticks with their audiences and default ticks come with it.
+	 * one version; the interface's ticks with their audiences and rungs come with it.
 	 */
 	evolve<IC extends Contract, E extends Edits, const In extends Schema = never>(
 		edit: (
@@ -363,7 +397,7 @@ export type ThingKind<C extends Contract = Contract, I = unknown, F = unknown, W
 };
 
 /** A kind's view ids, in order. */
-export type ViewIds = readonly string[];
+export type ViewIds = readonly ViewId[];
 
 /**
  * The id of a thing of kind or interface `K` (`IdOf<typeof NotesKind>`): a `ThingId` that also carries `K`'s name, and
@@ -374,6 +408,9 @@ export type ViewIds = readonly string[];
 export type IdOf<K extends { readonly contract: Contract; readonly "~interface"?: unknown }> = ThingId &
 	Brand<string, K["contract"]["name"]> &
 	InterfaceBrandOf<NonNullable<K["~interface"]>>;
+
+/** The make input's type of kind or workspace kind `K`. */
+export type InputOf<K> = K extends { readonly "~input"?: infer I } ? I : never;
 
 /**
  * The id of a thing of one of the kinds or interfaces `K` (a union): each arm's `IdOf`, never an id of all of them.
@@ -454,9 +491,8 @@ type DeclaredInput<
 > = ThingRemoteInput<N, V, S, M, E, T>;
 
 /**
- * A kind's declaration, with its ticks `T` (the default ticks name them) and the interface `F` it implements: its own
- * members and ticks never reuse an inherited name, and its ticks may give the interface's ticks and given members,
- * never a plain one.
+ * A kind's declaration, with its ticks `T` and the interface `F` it implements: its own members and ticks never reuse
+ * an inherited name, and its ticks may give the interface's ticks and given members, never a plain one.
  */
 export type Declaration<
 	N extends string,
@@ -484,14 +520,20 @@ export type Declaration<
 			T
 		>["ticks"]
 	> & {
-		readonly [K in keyof T]: { readonly label: MessageData; readonly for?: TickFor };
+		readonly [K in keyof T]: { readonly label: MessageData; readonly for?: TickFor; readonly atLeast?: AtLeast };
 	} & PlainStaysPlain<T, PlainOf<F>>;
-	readonly defaultTicks?: DefaultTicks<keyof T & string>;
-	readonly makers?: Makers;
-	readonly workspaces?: Workspaces;
-	readonly stacking?: Stacking;
+	/** Who may make one (left out: only its plugin's server code). */
+	readonly make?: MakeDeclaration;
+	/** Whether a nearer one overrides those above, one per place (`false` when left out). */
+	readonly override?: boolean;
+	/**
+	 * Whether a place holds at most one of it (`false` when left out): every one on the path applies, Pi's first, the
+	 * nearest last (instructions: Pi's, a project's, a session's); a second make or a move into a place with one is
+	 * refused. An `override` kind is one per place whatever this says.
+	 */
+	readonly onePerPlace?: boolean;
 	readonly input?: I;
-	readonly one?: OneThingDeclaration<Static<I>>;
+	readonly seed?: SeedDeclaration<Static<I>>;
 	/** Its rows' summary (`defineSummary`, target §14), shown to anyone who sees a row of it. */
 	readonly summary?: SummaryDeclaration;
 	/** Its view ids, in order (the first is its default): its `thingPage` registers exactly these. None by default. */
@@ -520,10 +562,9 @@ export type MergedContract<
  * Declares kind `name` (`<plugin>.<kind>`, made by `plugin(...).thing` with Chord's `remote`, which `/v1` doesn't
  * export): the interface it implements (none by default: then never), its members (`state`, `methods`, `events`; `name`
  * is on every reference and may not be declared), its `ticks` (each a label, whom it is for, and what it gives: members
- * and other ticks, the interface's too), its default ticks (of its own ticks: the interface's come with it), who makes
- * its things (`plugin` by default), in how many workspaces one may be linked (`many`), how several combine (`all`), the
- * make step's input (`obj({})`) and the plugin's one thing. An interface's members and ticks are merged into the kind's
- * contract.
+ * and other ticks, the interface's too, and the lowest rung that has it), who may make its things (`make`: none by
+ * default, only its plugin), whether a nearer one overrides (`override`, `false`), the make step's input (`obj({})`)
+ * and the plugin's seeded thing. An interface's members and ticks are merged into the kind's contract.
  */
 export function defineThing<
 	const N extends string,
@@ -570,12 +611,18 @@ export function defineThing<
 		name: name as string as KindName,
 		contract,
 		for: forOf(ticks, {}),
-		defaultTicks: mergedDefaults(face?.data, declaration.defaultTicks ?? {}),
-		makers: declaration.makers ?? "plugin",
-		workspaces: declaration.workspaces ?? "many",
-		stacking: declaration.stacking ?? "all",
+		atLeast: {
+			...reachesOf(name, atLeastOf(own)),
+			...(face === undefined
+				? {}
+				: Object.fromEntries(Object.entries(face.data.ticks).map(([t, d]) => [t, d.atLeast]))),
+		},
+		roles: mergedRoles(face?.data.roles ?? [], rolesOf(Object.values(atLeastOf(own)))),
+		make: makeOf(declaration.make, name),
+		override: declaration.override ?? false,
+		onePerPlace: declaration.onePerPlace ?? false,
 		input: declaration.input ?? obj({}),
-		one: declaration.one,
+		seed: declaration.seed,
 		views: declaration.views ?? NO_VIEWS,
 		interface: face,
 		summary: declaration.summary,
@@ -595,8 +642,8 @@ const NO_NAMES: ReadonlySet<string> = new Set();
 /**
  * The merge rules a kind implementing an interface of `data` keeps (beyond what the types say, for JavaScript callers
  * and for what they can't): no own member or tick reuses an inherited name, no own tick gives a plain interface member
- * (it would make the member given, absent from every consumer without that tick), and the kind's default ticks name
- * only its own ticks (the interface's default ticks are the kind's for the interface's ticks).
+ * (it would make the member given, absent from every consumer without that tick), and no own `for` or `atLeast` names
+ * an interface's tick.
  */
 function checkImplements(
 	name: string,
@@ -605,7 +652,6 @@ function checkImplements(
 		readonly state?: object;
 		readonly methods?: object;
 		readonly events?: object;
-		readonly defaultTicks?: DefaultTicks;
 	},
 	ticks: Readonly<Record<string, TickDeclaration>>,
 ): void {
@@ -620,26 +666,25 @@ function checkImplements(
 		throw new Error(`${name}: "${reused}" is its interface's, not declared again`);
 	}
 	checkPlain(name, data, Object.entries(ticks));
-	checkOwnTickData(name, data, declaration);
 }
 
 /**
- * Refuses default ticks or a `for` naming a tick of interface `data`: its default ticks and audiences come with it, on
- * every version (`defineThing`, `Kind.evolve`).
+ * Refuses a `for` or an `atLeast` naming a tick of interface `data`: its audiences and rungs come with it, on every
+ * version (`defineThing`, `Kind.evolve`).
  */
 function checkOwnTickData(
 	name: string,
 	data: InterfaceData,
-	{ defaultTicks, for: forOf }: { readonly defaultTicks?: DefaultTicks; readonly for?: object },
+	{ for: forOf, atLeast }: { readonly for?: object; readonly atLeast?: object },
 ): void {
-	for (const tick of Object.values(defaultTicks ?? {}).flat()) {
-		if (Object.hasOwn(data.ticks, tick)) {
-			throw new Error(`${name}.defaultTicks: "${tick}" is its interface's tick: its default ticks come with it`);
-		}
-	}
 	for (const tick of Object.keys(forOf ?? {})) {
 		if (Object.hasOwn(data.ticks, tick)) {
 			throw new Error(`${name}.for: "${tick}" is its interface's tick: whom it is for comes with it`);
+		}
+	}
+	for (const tick of Object.keys(atLeast ?? {})) {
+		if (Object.hasOwn(data.ticks, tick)) {
+			throw new Error(`${name}.atLeast: "${tick}" is its interface's tick: its rung comes with it`);
 		}
 	}
 }
@@ -662,37 +707,15 @@ function checkPlain(
 }
 
 /**
- * A kind's default ticks: its interface's (of `data`, none without one) for the interface's ticks, then its own
- * `own` for its own ticks, per party.
+ * The kind of `contract` with `data` and its rung table, checked against the declaration policy; how its next version
+ * is made.
  */
-function mergedDefaults(data: InterfaceData | undefined, own: DefaultTicks): DefaultTicks {
-	if (data === undefined) return own;
-	const merged = (from: readonly string[] | undefined, mine: readonly string[] | undefined) =>
-		from === undefined && mine === undefined ? undefined : [...(from ?? []), ...(mine ?? [])];
-	const inherited = data.defaultTicks;
-	const result: { -readonly [P in keyof DefaultTicks]: DefaultTicks[P] } = {};
-	const everyone = merged(inherited.everyone, own.everyone);
-	const agents = merged(inherited.agents, own.agents);
-	const guests = merged(inherited.guests, own.guests);
-	if (everyone !== undefined) result.everyone = everyone;
-	if (agents !== undefined) result.agents = agents;
-	if (guests !== undefined) result.guests = guests;
-	return result;
-}
-
-/** The kind's own default ticks of `merged` (its interface of `data` contributed the rest). */
-function ownDefaults(merged: DefaultTicks, data: InterfaceData | undefined): DefaultTicks {
-	if (data === undefined) return merged;
-	const own = (ticks: readonly string[] | undefined) => ticks?.filter((tick) => !Object.hasOwn(data.ticks, tick));
-	return { everyone: own(merged.everyone), agents: own(merged.agents), guests: own(merged.guests) };
-}
-
-/** The kind of `contract` with `info`, checked against the declaration policy; how its next version is made. */
 export function kindOf<C extends Contract, I, F = undefined, W extends ViewIds = ViewIds>(
 	contract: C,
-	info: KindInfo,
+	data: Omit<KindInfo, "table">,
 ): ThingKind<C, I, F, W> {
-	checkKind(info);
+	checkKind(data);
+	const info: KindInfo = { ...data, table: rungTableOf(tableTicksOf(data), data.name) };
 	return {
 		kind: "thing",
 		name: info.name,
@@ -707,15 +730,15 @@ export function kindOf<C extends Contract, I, F = undefined, W extends ViewIds =
 /**
  * The next version of a kind of `contract` and `info`: its interface's steps up to `data.implements` replayed onto its
  * contract (Chord's edits as the interface recorded them), then `edit` (the kind's own, refused where it touches the
- * interface's part), in one Chord version; its data carried over and overridden by `data`, `for` and the default ticks
- * of the interface's ticks the interface's.
+ * interface's part), in one Chord version; its data carried over and overridden by `data`, `for` and `atLeast` of the
+ * interface's ticks the interface's.
  */
 function nextVersion(
 	contract: Contract,
 	info: KindInfo,
 	edit: (editor: object) => object,
 	data: KindData & { readonly implements?: ThingInterface },
-): [Contract, KindInfo] {
+): [Contract, Omit<KindInfo, "table">] {
 	const { implements: target, ...rest } = data;
 	const from = info.interface;
 	const steps = target === undefined ? [] : stepsTo(info, target);
@@ -754,8 +777,9 @@ function nextVersion(
 			ticksOf(next).map(({ name, gives }) => [name, { gives }]),
 		);
 	}
-	const own = ownDefaults(info.defaultTicks, from?.data);
-	const carriedFor = carried(info.for, tickMapping(next, contract.version));
+	const images = tickMapping(next, contract.version);
+	const carriedFor = carried(info.for, images);
+	const carriedReach = carried(info.atLeast, images);
 	return [
 		next,
 		{
@@ -769,7 +793,18 @@ function nextVersion(
 					? {}
 					: Object.fromEntries(Object.entries(face.data.ticks).map(([t, d]) => [t, d.for]))),
 			}),
-			defaultTicks: mergedDefaults(face?.data, rest.defaultTicks ?? own),
+			atLeast: reachOfTicks(ticksOf(next), {
+				...carriedReach,
+				...reachesOf(info.name, rest.atLeast ?? {}),
+				...(face === undefined
+					? {}
+					: Object.fromEntries(Object.entries(face.data.ticks).map(([t, d]) => [t, d.atLeast]))),
+			}),
+			roles: mergedRoles(
+				mergedRoles(info.roles, face?.data.roles ?? []),
+				rolesOf(Object.values(rest.atLeast ?? {})),
+			),
+			make: rest.make === undefined ? info.make : makeOf(rest.make, info.name),
 			interface: face,
 			versions: [...info.versions, { contract: next, implements: face?.identity, changes: changesOf(ops) }],
 		},
@@ -836,14 +871,14 @@ function checkLineage(info: KindInfo, target: ThingInterface): void {
 }
 
 /**
- * The `for` of each tick of the previous version, under its names in the next (`images`: `tickMapping` of the next
- * contract at the previous version): kept, renamed, or given to each target of a split; a removed one is dropped.
+ * The `for` or reach of each tick of the previous version, under its names in the next (`images`: `tickMapping` of the
+ * next contract at the previous version): kept, renamed, or given to each target of a split; a removed one is dropped.
  */
-function carried(
-	previous: Readonly<Record<string, TickFor>>,
+function carried<T>(
+	previous: Readonly<Record<string, T>>,
 	images: ReadonlyMap<string, readonly string[]> | undefined,
-): Record<string, TickFor> {
-	const next: Record<string, TickFor> = {};
+): Record<string, T> {
+	const next: Record<string, T> = {};
 	for (const [tick, of] of Object.entries(previous)) for (const image of images?.get(tick) ?? [tick]) next[image] = of;
 	return next;
 }
@@ -856,20 +891,52 @@ function forOf(
 	return Object.fromEntries(Object.entries(ticks).map(([tick, { for: of }]) => [tick, of ?? known[tick] ?? "all"]));
 }
 
+/** Each tick of `ticks` with its reach in `known`, else Admin's (a tick a next version adds without `atLeast`). */
+function reachOfTicks(
+	ticks: readonly TickInfo[],
+	known: { readonly [tick: string]: Reach | undefined },
+): Readonly<Record<string, Reach>> {
+	return Object.fromEntries(ticks.map(({ name }) => [name, known[name] ?? ADMIN_REACH]));
+}
+
+/**
+ * `make` as the things layer reads it (a rung per party kind, `for` filled in). Throws for an `atLeast` that is no rung,
+ * and for one per party kind that differs on a `make` for one party kind only (its other half would never be read):
+ * declaration policy JavaScript callers reach (`name`'s).
+ */
+export function makeOf(make: MakeDeclaration | undefined, name: string): Make | undefined {
+	if (make === undefined) return undefined;
+	const atLeast = partyRungsOf(make.atLeast, `${name}.make`);
+	const audience = make.for ?? "all";
+	if (audience !== "all" && atLeast.people !== atLeast.agents) {
+		throw new Error(`${name}.make: for ${audience} only, so its atLeast is one for both`);
+	}
+	return { atLeast, for: audience };
+}
+
 /**
  * Declaration policy the types state but JavaScript callers can skip, and what Chord can't know (target §3): the
- * ticks' labels, names and audiences (`checkTicks`), and a party's default ticks are ticks for that party
- * (`everyone` and `guests`: people; `agents`: agents).
+ * ticks' labels, names and audiences (`checkTicks`). Rungs: the rung table's (`kindOf`).
  */
-export function checkKind(info: KindInfo): void {
+export function checkKind(info: Omit<KindInfo, "table">): void {
 	checkTicks(info.name, ticksOf(info.contract), (tick) => tickFor(info, tick));
-	checkDefaults(info.name, info.defaultTicks, (tick) => tickFor(info, tick));
+}
+
+/** Kind `info`'s ticks as its rung table is built from: each with its `for`, reach and the ticks it gives. */
+export function tableTicksOf(info: Omit<KindInfo, "table">): TableTick[] {
+	// Each of the contract's ticks has its `for` and reach (`forOf`, `atLeast` in `defineThing` and `Kind.evolve`).
+	return ticksOf(info.contract).map(({ name, gives }) => ({
+		name,
+		for: info.for[name]!,
+		atLeast: info.atLeast[name]!,
+		gives,
+	}));
 }
 
 /**
  * Whom `tick` of kind `info` is for; `undefined`: the kind's current version has no such tick (`for` names each of its
  * ticks and nothing else: `forOf` in `defineThing` and `Kind.evolve`).
  */
-export function tickFor(info: KindInfo, tick: string): TickFor | undefined {
+export function tickFor(info: Pick<KindInfo, "for">, tick: string): TickFor | undefined {
 	return Object.hasOwn(info.for, tick) ? info.for[tick] : undefined;
 }

@@ -88,7 +88,7 @@ async function adopted(flow: FlowName, by: By, attempt: AttemptId, ctx: Ctx<P4Pr
 }
 
 /**
- * Model provider `provider`'s `info`: its row (how it signed in, whether its last refresh worked) and its account's
+ * Model provider `provider`'s `info`: its row (how it signed in, whether it needs sign-in again) and its account's
  * models (`ModelProviderAccount`, shared by every holder).
  */
 function infoOf(

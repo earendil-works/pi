@@ -7,7 +7,6 @@
 
 import { ProjectSwitcher } from "@earendil-works/elanor-react";
 import {
-	followLink,
 	homePath,
 	type PageShown,
 	useAction,
@@ -16,7 +15,7 @@ import {
 	useMessageText,
 	usePopup,
 } from "@earendil-works/p4/v1/web";
-import { type FocusEvent, Fragment, type MouseEvent, type ReactNode, useLayoutEffect, useRef } from "react";
+import { type FocusEvent, Fragment, type ReactNode, useLayoutEffect, useRef } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { messages } from "./messages.ts";
 import { type SwitcherEntry, type SwitcherGroup, useSwitcher } from "./switcher.ts";
@@ -45,7 +44,6 @@ export function WorkspaceSwitcherPart({ page }: { readonly page: PageShown }) {
 						}}
 						href={href(entry.path)}
 						key={entry.key}
-						path={entry.path}
 					>
 						{texts.entry(group, entry)}
 					</SwitcherLink>
@@ -59,11 +57,7 @@ export function WorkspaceSwitcherPart({ page }: { readonly page: PageShown }) {
 			<>
 				<ProjectSwitcher.Separator />
 				{switcher.piSettings === undefined ? null : (
-					<SwitcherLink
-						data={{ "data-switcher-pi": "" }}
-						href={href(switcher.piSettings)}
-						path={switcher.piSettings}
-					>
+					<SwitcherLink data={{ "data-switcher-pi": "" }} href={href(switcher.piSettings)}>
 						{t("piSettings")}
 					</SwitcherLink>
 				)}
@@ -87,7 +81,7 @@ export function WorkspaceSwitcherPart({ page }: { readonly page: PageShown }) {
 			<ProjectSwitcher.Portal>
 				<ProjectSwitcher.Positioner align="start" sideOffset={4}>
 					<ProjectSwitcher.Popup data-switcher-popup="" onFocus={focus.onFocus} ref={focus.popup}>
-						<SwitcherLink data={{ "data-switcher-home": "" }} href={href(homePath([]))} path={homePath([])}>
+						<SwitcherLink data={{ "data-switcher-home": "" }} href={href(homePath([]))}>
 							{t("home")}
 						</SwitcherLink>
 						{groups}
@@ -123,23 +117,17 @@ function useFocusKept(groups: readonly SwitcherGroup[]) {
 }
 
 /**
- * A menu entry that is a link to `path`: a plain pick navigates on the page, any other click is the browser's, at
- * `href` (the owner's `useLinkHref()` of `path`: under the host's link base in a frame that gives one, so what Copy
- * Link copies is what a Ctrl click opens).
+ * A menu entry that is a link at `href` (the owner's `useLinkHref()` of its path: under the host's link base in a frame
+ * that gives one, so what Copy Link copies is what a Ctrl click opens): the base's listener follows a plain pick on the
+ * page, any other click is the browser's.
  */
 function SwitcherLink(props: {
-	readonly path: string;
 	readonly href: string;
 	readonly data: Readonly<Record<string, string>>;
 	readonly children: ReactNode;
 }) {
 	return (
-		<ProjectSwitcher.LinkItem
-			{...props.data}
-			closeOnClick
-			href={props.href}
-			onClick={(event: MouseEvent) => followLink(event, props.path)}
-		>
+		<ProjectSwitcher.LinkItem {...props.data} closeOnClick href={props.href}>
 			{props.children}
 		</ProjectSwitcher.LinkItem>
 	);

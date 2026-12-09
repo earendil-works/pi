@@ -1,6 +1,6 @@
 // The sessions plugin's stored choices in a move's report (`references.ts`; target §8, "Moving a workspace"; ERNDL-1343
 // test 12): through the things store's `moveReport`, the live sessions' locations (their defaults and their
-// conversations' own) and the session defaults linked in the moved subtree, each naming a machine that stops coming,
+// conversations' own) and the session defaults living in the moved subtree, each naming a machine that stops coming,
 // counted there only (a session or a defaults outside it naming the same machine left out), an archived session's left
 // out; and the two reads, by the thing and by what the subtree holds, answering alike whichever is taken.
 
@@ -46,7 +46,7 @@ const on = (machine: string): SessionDefaults => ({
 
 /** A plain workspace `name` below `parent`. */
 const plain = (name: string, parent: WorkspaceId) =>
-	s.n.things.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	s.n.things.makeWorkspace({ kind: ids.kind("pi.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 
 /** Session `name` below `parent`, its defaults' location moved to `machine` (written as the store, unchecked). */
 async function workingOn(
@@ -91,7 +91,7 @@ describe("a move's report", () => {
 		const report = () => s.n.things.moveReport({ parent: a, workspace: moved, to: b }, context);
 		const before = await report();
 		assert.deepEqual(lines(before.choices), [`choiceDefaults ${box} 1`, `choiceLocation ${box} 3`]);
-		assert.deepEqual(before.choices[0]?.what.namespace, "p4.sessions");
+		assert.deepEqual(before.choices[0]?.what.namespace, "pi.sessions");
 		assert.equal(before.archivedLeftOut, false);
 		await s.n.things.setArchived({ parent: moved, workspace: second.session, archived: true }, context);
 		const after = await report();

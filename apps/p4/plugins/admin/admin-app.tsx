@@ -1,4 +1,4 @@
-// Super Admin, the global app `p4.admin.app` (target §21, "Super Admin"): the whole tree on the left,
+// Super Admin, the global app `pi.admin.app` (target §21, "Super Admin"): the whole tree on the left,
 // what is opened on the right in a pane grid, for any reader, at home or on any path. It gets `AppProps` (`root: null`;
 // the path rows from Pi to the focus, inert ancestors included; the focus; its piece, `adminRoute`). Opened on a path,
 // the tree opens the path's nodes and the focus's tab opens, its face written into the address in place. On a phone
@@ -11,7 +11,7 @@ import {
 	AccountTreeIcon,
 	type AppProps,
 	MoveDialog,
-	type MoveDialogProps,
+	type Moving,
 	type PaneId,
 	useErrorText,
 	useMe,
@@ -40,7 +40,7 @@ export function SuperAdmin({ path, focus, route }: AppProps<AdminPiece>) {
 	const [marks] = useState(() => new AdminMarks());
 	const [pinned, setPinned] = useState<WorkspaceId | undefined>(undefined);
 	// The workspace Move to was opened for: its dialog is the app's, outliving the node that leaves its level.
-	const [moving, setMoving] = useState<Pick<MoveDialogProps, "parent" | "workspace" | "kind"> | undefined>(undefined);
+	const [moving, setMoving] = useState<Moving | undefined>(undefined);
 	const value = route.value;
 	const focusedTarget =
 		tabs.focused === undefined || tabs.focused.tab.kind === "plugins" ? undefined : tabs.focused.tab;

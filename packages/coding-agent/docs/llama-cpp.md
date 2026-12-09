@@ -99,7 +99,11 @@ Hugging Face search uses `HF_TOKEN` when set, then checks `$HF_TOKEN_PATH`, `$HF
 
 If other models are loaded, Pi asks whether to unload them first or keep them loaded. Pi does not silently unload models and never deletes model files. The router may be shared with other clients, so `/llama` always displays the router's current state.
 
-Loaded and sleeping models appear in `/model`. Sleeping models wake automatically when selected. With router autoload enabled, unloaded preset models also appear and load on demand.
+Loaded and sleeping models appear in `/model`. Sleeping models wake automatically when selected. With router autoload enabled, unloaded models also appear and load on demand.
+
+`/model` and `/llama` label each model with where it comes from: `preset`, `models-dir`, or `hf cache` for downloads in the Hugging Face cache. A preset that loads its files with `hf-repo` or `hf-repo-draft` makes the router list those downloads a second time. Pi labels them `same repo as <preset>` and `draft for <preset>` and lists them last, because selecting them skips the preset's settings, and a draft model only speeds up its main model. Both lists show loaded models first, then presets and `--models-dir` models, other downloads, the preset's second entries, and drafts, each group by ID. Search keeps that order among similar matches.
+
+To hide those second entries, set `dedup-cache-models = true` in the preset file, in the `[*]` section for every preset. The router then leaves out each cache entry whose file a preset loads.
 
 If the router disconnects, `/llama` shows **Retry** and **Close**. Retry reconnects and refreshes model state without replaying the interrupted operation.
 

@@ -6,16 +6,7 @@
 // view its opener names (`useOpenThing`), and the page host holds the view an address names while `Locate` decides
 // (`useAskedThingHold`). Hooks only: the base bundle carries this file through `/v1/web`.
 
-import {
-	type Contract,
-	type KindName,
-	type MessageData,
-	type TableItem,
-	type ThingId,
-	type ViewId,
-	type WorkspaceId,
-	withTicks,
-} from "@earendil-works/p4/v1";
+import type { Contract, KindName, MessageData, TableItem, ThingId, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
 import { type Follow, type Target, useRegistry, useViewHost, useWatch } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 import { useLocate } from "./lists-page.ts";
@@ -33,6 +24,7 @@ import {
 	WorkspacePages,
 } from "./thing-page.ts";
 import {
+	openedView,
 	orderParty,
 	orderThing,
 	orderWorkspace,
@@ -112,8 +104,8 @@ export function useViewOrder(target: Target | undefined, options: ViewAsked): Vi
 /**
  * The View menu of `target` in `where`: the views it offers, each once (a workspace: its kind's own, the all-workspace
  * views offered on its kind, those offered on every kind; a thing: its kind's, its interface's; a person or group:
- * theirs), then Settings for a workspace or a thing (a bare row's only choice, for a Manage ticks holder); `undefined`
- * while loading or denied.
+ * theirs), then Settings for a workspace or a thing (a bare row's only choice, for one who manages it there: Move,
+ * Hide or Share); `undefined` while loading or denied.
  */
 export function useViewChoices(target: Target | undefined, where: Where): readonly ViewChoice[] | undefined {
 	const facts = useFacts(target, undefined);
@@ -137,7 +129,7 @@ export function useViewChoices(target: Target | undefined, where: Where): readon
 type Facts =
 	| { readonly kind: "loading" }
 	| { readonly kind: "denied" }
-	/** A thing's bare row (not let in): its Settings face (Who may only) for a Manage ticks holder there, else denied. */
+	/** A thing's bare row (not let in): its Settings face for one who manages it there (Move, Hide, Share), else denied. */
 	| { readonly kind: "bare"; readonly manages: boolean }
 	| { readonly kind: "workspace"; readonly facts: WorkspaceFacts }
 	| { readonly kind: "thing"; readonly facts: ThingFacts }
@@ -163,7 +155,7 @@ const SETTINGS = { kind: "settings" } as const;
 function useFacts(owner: Target | undefined, asked: string | undefined): Facts {
 	const located = useLocate(owner === undefined || owner.kind === "workspace" ? undefined : locateOf(owner));
 	const bare = owner?.kind === "thing" && locatedThing(located)?.letIn === false;
-	// A workspace owner's own workspace; a bare row's, whose Manage ticks decide its Settings face.
+	// A workspace owner's own workspace; a bare row's, whose workspace ticks there decide its Settings face.
 	const workspace = owner?.kind === "workspace" || bare ? owner.workspace : undefined;
 	const hold = thingHoldOf(useThingHold(Workspace, workspace === undefined ? undefined : { workspace }));
 	const info = useWatch(hold.kind === "ready" && owner?.kind === "workspace" ? hold.ref.info : undefined);
@@ -184,7 +176,8 @@ function useFacts(owner: Target | undefined, asked: string | undefined): Facts {
 				kind: "workspace",
 				facts: {
 					asked,
-					opensWith: info.view,
+					// An app Opens with draws the page (the app order's), not one of the workspace's views.
+					opensWith: openedView(info.opensWith),
 					kind: info.kind,
 					wide,
 					own,
@@ -197,7 +190,8 @@ function useFacts(owner: Target | undefined, asked: string | undefined): Facts {
 			if (row === undefined) return DENIED;
 			if (!row.letIn) {
 				if (hold.kind === "loading") return LOADING;
-				return { kind: "bare", manages: hold.kind === "ready" && withTicks(hold.ref, "manageTicks") !== undefined };
+				// A bare row is only a manager's (Move, Hide or Share on it there: the management listing).
+				return { kind: "bare", manages: hold.kind === "ready" };
 			}
 			if (thingPages === undefined || shared === undefined) return LOADING;
 			return { kind: "thing", facts: thingFactsOf(row, asked, thingPages, shared) };
@@ -214,7 +208,13 @@ function useFacts(owner: Target | undefined, asked: string | undefined): Facts {
 }
 
 /** What a thing's row tells the order: its kind, the interface it implements (`""`: none) and its Opens with. */
-export type ThingRowFacts = { readonly kind: KindName; readonly implements: string; readonly view: ViewId | null };
+export type ThingRowFacts = {
+	readonly kind: KindName;
+	readonly implements: string;
+	readonly view: ViewId | null;
+	/** `false`: a management row (the reader isn't let in on it): it opens its Settings face. */
+	readonly letIn?: boolean;
+};
 
 /** The order's facts for a thing of `row`'s facts, `asked` the address's view: its kind's views and its interface's. */
 function thingFactsOf(
@@ -231,8 +231,9 @@ function thingFactsOf(
 /**
  * Opens a thing through the nearest view host from its row (`workspace` the row's list's): in the view the order picks
  * from the row's facts, so the address names it (`?view=`) and the page host shows it at once, its hold leaving with
- * `Locate`, which still decides; the Settings face where the order picks it. While the registries load, the plain
- * target (the host resolves it).
+ * `Locate`, which still decides; the Settings face where the order picks it, and for a management row (not let in:
+ * every row a reader sees opens for them, its Settings with the actions they have). While the registries load, the
+ * plain target (the host resolves it).
  */
 export function useOpenThing(): (workspace: WorkspaceId, thing: ThingId, row: ThingRowFacts) => void {
 	const host = useViewHost();
@@ -240,6 +241,10 @@ export function useOpenThing(): (workspace: WorkspaceId, thing: ThingId, row: Th
 	const shared = useRegistry(InterfaceViews);
 	return (workspace, thing, row) => {
 		const target: Target = { kind: "thing", workspace, thing };
+		if (row.letIn === false) {
+			host.openTarget(target, SETTINGS);
+			return;
+		}
 		if (thingPages === undefined || shared === undefined) {
 			host.openTarget(target);
 			return;

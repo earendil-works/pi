@@ -1,6 +1,6 @@
 // The sessions plugin's stored choices counted for a move's report (target §8, "Moving a workspace"; §19,
 // `ThingReferences`): in the moved subtree, the live sessions' locations and models (each session's defaults and its
-// conversations' own choices) and the session defaults linked there, each naming a thing that stops coming. Each is
+// conversations' own choices) and the session defaults living there, each naming a thing that stops coming. Each is
 // read the cheaper of two ways, decided by reading: the rows naming those things, in their indexes' order, while they
 // are no more than the subtree's workspaces together (then kept where `under` holds them, and they are the answer); once
 // more are there, what `under` holds, by key. Neither read visits more than that many index entries (and one) to decide.
@@ -90,7 +90,7 @@ export async function sessionChoices(
 	return tally.all();
 }
 
-/** How many of the session defaults linked in `under` name each of `things` (see the file's head). */
+/** How many of the session defaults living in `under` name each of `things` (see the file's head). */
 export async function defaultsChoices(
 	things: readonly ThingId[],
 	under: SubtreeSessions,
@@ -111,7 +111,7 @@ export async function defaultsChoices(
 		for (const { thing, row } of naming) if (under.things.has(row.sessionDefaults)) tally.add(DEFAULTS, thing);
 		return tally.all();
 	}
-	// More name them than the subtree holds: the defaults linked in it, by key instead.
+	// More name them than the subtree holds: the defaults living in it, by key instead.
 	const named = new Set<ThingId>(things);
 	// The subtree's things of the defaults kind, by kind: each is a defaults thing.
 	const sessionDefaults = (under.thingsOfKind.get(SessionDefaultsKind.name) ?? []) as SessionDefaultsId[];

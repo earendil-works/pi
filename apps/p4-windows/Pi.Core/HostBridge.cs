@@ -1,5 +1,5 @@
 // The app's side of the host bridge (ERNDL-1474, the one spec every host implements; the page's side and the wire
-// format: `apps/p4/plugins/host-bridge/bridge.ts`): what the app reads of the page's messages and the scripts that
+// format: `apps/p4/plugins/host-bridge/spec/schemas.ts`): what the app reads of the page's messages and the scripts that
 // give the page the app's, without WebView2 (WebViewBridge.cs runs them and numbers the values).
 //
 // - The page says `hello` as its bridge starts, with its light or dark preference; the app answers with its own

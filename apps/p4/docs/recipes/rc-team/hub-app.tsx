@@ -22,7 +22,7 @@ import type { HubMode } from "./hub-route.ts";
 import { messages } from "./messages.ts";
 
 /** The hub app: nothing to show where no hub is on the path, else its rail and main area. */
-export function HubApp({ root, path, focus, route }: AppProps<HubMode>) {
+export function HubAppView({ root, path, focus, route }: AppProps<HubMode>) {
 	const { t } = useMessages(messages);
 	if (root === null) return <Text>{t("noHub")}</Text>;
 	return (

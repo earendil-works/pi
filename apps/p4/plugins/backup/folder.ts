@@ -1,10 +1,10 @@
 // The folder target type: a folder on one of the Pi's machines (This device, or another machine kind's), written
 // through that machine's host by Chord's `FileSystemSyncRemote`, the same code for every machine. The machine is one
-// linked in Pi (the owner picks it there), reached as the server through the environments plugin's `MachineHosts`
-// (`reachMachine`: by its kind). Its path is absolute, resolved through symbolic links, never in a folder the machine
-// hides (Pi's own data folder), and never made. It is this Pi's alone: two Pis never share a backup folder (a folder is
-// on a machine's own disk; a Pi restored on a new machine backs up to its own). A session's backup is deleted as its
-// folder, its copies kept.
+// living in Pi (the owner picks it there), reached as the server through the environments plugin's keeper
+// (`MachineConnections`, `reachMachine`: by its kind, on the connection it keeps). Its path is absolute, resolved
+// through symbolic links, never in a folder the machine hides (Pi's own data folder), and never made. It is this Pi's
+// alone: two Pis never share a backup folder (a folder is on a machine's own disk; a Pi restored on a new machine backs
+// up to its own). A session's backup is deleted as its folder, its copies kept.
 
 import { join } from "node:path";
 import {
@@ -21,8 +21,8 @@ import {
 import {
 	type FileError,
 	FileSystemSyncRemote,
+	MachineConnections,
 	type MachineHost,
-	MachineHosts,
 	reachMachine,
 	Things,
 } from "@earendil-works/p4/v1/server";
@@ -35,13 +35,13 @@ import { BackupTargets, type BackupTargetType, type Opened } from "./targets.ts"
 /** Contributes the folder target type on `host`, its slots named with this Pi server's device. */
 export function serveFolderTarget(host: FacetHost<P4Principal>): void {
 	contribute(host, backupPlugin.id("folder-target"), (self) => {
-		const hosts = self.registry(MachineHosts);
+		const keep = self.registry(MachineConnections);
 		const things = self.get(Things, {});
 		const device = self.get(BackupDevice, {});
 		self.contribute(
 			BackupTargets,
 			folderTarget(
-				async (machine, ctx) => reachMachine(things, hosts.value, await things.pi({}, ctx), machine, ctx),
+				async (machine, ctx) => reachMachine(things, keep.value, await things.pi({}, ctx), machine, ctx),
 				async () => device.device.value,
 			),
 		);
@@ -59,7 +59,7 @@ function placeOf(path: string): string {
 	return path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
 }
 
-/** A folder's settings: the machine (a machine's thing id, linked in Pi) and the folder's full path on it. */
+/** A folder's settings: the machine (a machine's thing id, living in Pi) and the folder's full path on it. */
 const FolderSettings = obj({ machine: str<MachineId>({ min: 1, max: 200 }), path: str({ min: 1, max: 4096 }) });
 
 /** The folder target type, opening machines through `hosts` and naming slots with this Pi's device (`device`). */

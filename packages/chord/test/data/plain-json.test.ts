@@ -1,6 +1,6 @@
 // Tests of plain JSON compared without text (`plain-json.ts`): equal exactly when canonical JSON's texts are (random
-// plain values and their remixes: other objects, keys in another order, -0 for 0), with a skipped key; a comparison of
-// equal values allocates no text (cost guard).
+// plain values and their remixes: other objects, keys in another order, -0 for 0), with a skipped key, nested any depth; a
+// comparison of equal values allocates no text (cost guard).
 
 import { GCProfiler, getHeapStatistics } from "node:v8";
 import { describe, expect, it } from "vitest";
@@ -72,6 +72,21 @@ describe("sameJson", () => {
 			sameJson([[1, { b: -0 }]], [[1, { b: 0 }]]),
 			sameJson({ a: 1, b: 2 }, { b: 2, a: 1 }),
 		]).toEqual([false, true, false, true, true]);
+	});
+
+	it("compares values nested 100,000 deep, in objects and lists, without overflowing the stack", () => {
+		const deep = (depth: number, bottom: unknown) => {
+			let value = bottom;
+			for (let level = 0; level < depth; level++) value = level % 2 === 0 ? { value, other: [level] } : [1, value];
+			return { granted: ["a"], value };
+		};
+		expect([
+			sameJson(deep(100_000, 0), deep(100_000, -0)),
+			sameJson(deep(100_000, 0), deep(100_000, 1)),
+			sameJson(deep(100_000, { a: 1 }), deep(100_000, {})),
+			sameJson(deep(100_000, 0), deep(99_999, 0)),
+			sameJson({ ...deep(100_000, 0), granted: ["b"] }, deep(100_000, 0), "granted"),
+		]).toEqual([true, false, false, false, true]);
 	});
 
 	it("makes no text for equal values of other objects (cost guard)", () => {

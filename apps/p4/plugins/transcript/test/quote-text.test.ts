@@ -1,28 +1,60 @@
-// A message's quotes read from its text (`quote-text.ts`; Ramiz's c6fedb0e8): the parts in order, a `>` inside the
-// message's own fenced code kept as code, and quoted Markdown as one line of plain text.
+// A message's quotes read from its text (`quote-text.ts`; Ramiz's c6fedb0e8): the parts in order, each run of the
+// message's own words with where it starts in the text, each quote's lines as runs of the text without their `>`, a
+// `>` inside the message's own fenced code kept as code, and quoted Markdown as one line of plain text.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { messageParts, plainText } from "../quote-text.ts";
+import { type MessagePart, messageParts, plainText } from "../quote-text.ts";
+
+/** `parts` without the quotes' lines (pinned on their own). */
+const shapes = (parts: readonly MessagePart[]) =>
+	parts.map((part) => (part.kind === "quote" ? { kind: part.kind, text: part.text } : part));
 
 describe("a message's parts", () => {
 	it("are its quotes and its own words, in order; a blank line ends a quote", () => {
-		assert.deepEqual(messageParts("> first quote\n> its second line\n\nmy words\n\n> second quote\n\nmore words"), [
-			{ kind: "quote", text: "first quote\nits second line" },
-			{ kind: "text", text: "my words" },
-			{ kind: "quote", text: "second quote" },
-			{ kind: "text", text: "more words" },
+		assert.deepEqual(
+			shapes(messageParts("> first quote\n> its second line\n\nmy words\n\n> second quote\n\nmore words")),
+			[
+				{ kind: "quote", text: "first quote\nits second line" },
+				{ kind: "text", text: "my words", at: 33 },
+				{ kind: "quote", text: "second quote" },
+				{ kind: "text", text: "more words", at: 59 },
+			],
+		);
+	});
+
+	it("start each run of the message's own words where it is in the text, past blank lines and indents", () => {
+		const text = "> quoted\n\n   @Leo look\nhere\n> again\n\nlast";
+		for (const part of messageParts(text))
+			if (part.kind === "text") assert.equal(text.slice(part.at, part.at + part.text.length), part.text);
+		assert.deepEqual(
+			messageParts(text).flatMap((part) => (part.kind === "text" ? [part.at] : [])),
+			[13, 37],
+			"each run's start",
+		);
+	});
+
+	// Astra, ERNDL-1496 review round 1 (must 11): a mention placed in a quote is found in the quote's lines by place.
+	it("give each quote's lines as runs of the text without their `>`", () => {
+		const text = "> @Plan first\n>   second\n\nmine";
+		const quote = messageParts(text)[0]!;
+		assert.equal(quote.kind, "quote");
+		if (quote.kind !== "quote") return;
+		assert.deepEqual(quote.lines, [
+			{ text: "@Plan first", at: 2 },
+			{ text: "  second", at: 16 },
 		]);
+		for (const line of quote.lines) assert.equal(text.slice(line.at, line.at + line.text.length), line.text);
 	});
 
 	it("keep a `>` inside the message's own fenced code as code", () => {
 		const text = "look:\n```\n> not a quote\n```";
-		assert.deepEqual(messageParts(text), [{ kind: "text", text }]);
+		assert.deepEqual(shapes(messageParts(text)), [{ kind: "text", text, at: 0 }]);
 	});
 
 	it("are the whole text when nothing is quoted", () => {
-		assert.deepEqual(messageParts("just words\n\nin two paragraphs"), [
-			{ kind: "text", text: "just words\n\nin two paragraphs" },
+		assert.deepEqual(shapes(messageParts("just words\n\nin two paragraphs")), [
+			{ kind: "text", text: "just words\n\nin two paragraphs", at: 0 },
 		]);
 	});
 });
@@ -45,21 +77,21 @@ describe("quoted Markdown as plain text", () => {
 describe("a message's own code and quoted code", () => {
 	it("a fence right after a quote opens the message's own code, `>` lines included", () => {
 		const code = "```text\n> this is code, not a quotation\n```";
-		assert.deepEqual(messageParts(`> earlier\n${code}`), [
+		assert.deepEqual(shapes(messageParts(`> earlier\n${code}`)), [
 			{ kind: "quote", text: "earlier" },
-			{ kind: "text", text: code },
+			{ kind: "text", text: code, at: 10 },
 		]);
 	});
 
 	it("a fence left open in the message's own words runs to the end", () => {
 		const text = "example\n```text\n> still code";
-		assert.deepEqual(messageParts(text), [{ kind: "text", text }]);
+		assert.deepEqual(shapes(messageParts(text)), [{ kind: "text", text, at: 0 }]);
 	});
 
 	it("a fence closes only on its own character, at least as long", () => {
 		const text = "````\n```\n> code\n````";
-		assert.deepEqual(messageParts(`${text}\n> quoted`), [
-			{ kind: "text", text },
+		assert.deepEqual(shapes(messageParts(`${text}\n> quoted`)), [
+			{ kind: "text", text, at: 0 },
 			{ kind: "quote", text: "quoted" },
 		]);
 	});
@@ -70,8 +102,8 @@ describe("a message's own code and quoted code", () => {
 
 	it("nested quotes lose every marker; the last line may be an empty quote line", () => {
 		const parts = messageParts("reply 🚀\n\n> outer 👩🏽‍💻\n> > inner 🧪\n>");
-		assert.deepEqual(parts, [
-			{ kind: "text", text: "reply 🚀" },
+		assert.deepEqual(shapes(parts), [
+			{ kind: "text", text: "reply 🚀", at: 0 },
 			{ kind: "quote", text: "outer 👩🏽‍💻\n> inner 🧪" },
 		]);
 		assert.equal(plainText(parts[1]!.text), "outer 👩🏽‍💻 inner 🧪");

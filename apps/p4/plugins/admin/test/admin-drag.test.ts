@@ -1,6 +1,6 @@
 // Super Admin's tree on a desktop, a workspace node dragged onto another (admin-tree.tsx over `useWorkspaceDrag` and
 // `useMoveDrop`; target §21): the target marked (allowed, or refused where it may not go: below itself, without the
-// reader's Link there), a node dragged only where its parent grants Link, a hovered node opened, a move that takes
+// reader's Move there), a node dragged only where its parent gives Move, a hovered node opened, a move that takes
 // nothing made at once with the notice at the top of the tree and its Undo moving it back, one that takes something
 // opening the move's dialog there. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -24,7 +24,7 @@ describe("Super Admin's tree: moving a workspace by drag and drop", { skip: BROW
 				writes.store(
 					async (store, ctx) => (await store.workspaces.one.page({ workspace }, 1, ctx)).items[0]?.parent,
 				);
-			await page.open("/?app=p4.admin.app");
+			await page.open("/?app=pi.admin.app");
 			await shows(page, `[data-admin-node='${world.coding}']`);
 			const to = await centre(page, `[data-admin-node='${world.coding}']`);
 			await page.browser.drag(`[data-admin-node='${world.family}']`, to.x, to.y, async () => {
@@ -50,7 +50,7 @@ describe("Super Admin's tree: moving a workspace by drag and drop", { skip: BROW
 
 	it("marks where a workspace may not go, and a drop there moves nothing (desktop)", async () => {
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world, writes) => {
-			await page.open("/?app=p4.admin.app");
+			await page.open("/?app=pi.admin.app");
 			await press(page, `[data-admin-toggle='${world.coding}']`);
 			await shows(page, `[data-admin-node='${world.p3}']`);
 			const to = await centre(page, `[data-admin-node='${world.p3}']`);
@@ -69,15 +69,16 @@ describe("Super Admin's tree: moving a workspace by drag and drop", { skip: BROW
 		});
 	});
 
-	it("drags only what the parent's Link lets move, onto where the reader has Link (desktop)", async () => {
+	it("drags only what the parent's Move lets move, onto where the reader has Move (desktop)", async () => {
 		await adminPage("leo", { viewport: DESKTOP }, async (page, world, writes) => {
+			// An Editor of Coding (Move there), a Viewer of Family (no Move there).
 			const leo = { kind: "person", person: world.person.leo } as const;
-			await writes.tick(world.coding, "link", { party: leo, workspace: world.coding });
-			await page.open("/?app=p4.admin.app");
+			await writes.role(leo, "viewer", { workspace: world.family });
+			await page.open("/?app=pi.admin.app");
 			await press(page, `[data-admin-toggle='${world.coding}']`);
 			await shows(page, `[data-admin-node='${world.p3}']`);
 			const family = await centre(page, `[data-admin-node='${world.family}']`);
-			// p3 moves by Link in Coding; Family, without Link there, is no place for it.
+			// p3 moves by Move in Coding; Family, without Move there, is no place for it.
 			await page.browser.drag(`[data-admin-node='${world.p3}']`, family.x, family.y, async () => {
 				await shows(page, `[data-things-drop-target='${world.family}'][data-things-drop]`);
 				assert.equal(
@@ -85,13 +86,13 @@ describe("Super Admin's tree: moving a workspace by drag and drop", { skip: BROW
 						`document.querySelector("[data-things-drop-target='${world.family}']").dataset.thingsDrop`,
 					),
 					"refused",
-					"Family, without Leo's Link there, is no place for p3",
+					"Family, without Leo's Move there, is no place for p3",
 				);
 			});
-			// Coding, without Link in Pi, doesn't drag at all.
+			// Coding, without Move in Pi, doesn't drag at all.
 			await page.browser.drag(`[data-admin-node='${world.coding}']`, family.x, family.y, async () => {
 				await page.browser.evaluate(PAINTED);
-				assert.ok(await gone(page, "[data-things-drop]"), "Coding doesn't drag without Link in Pi");
+				assert.ok(await gone(page, "[data-things-drop]"), "Coding doesn't drag without Move in Pi");
 			});
 			await page.browser.evaluate(PAINTED);
 			assert.ok(await gone(page, "[data-things-moved]"));
@@ -100,7 +101,7 @@ describe("Super Admin's tree: moving a workspace by drag and drop", { skip: BROW
 
 	it("opens the move's dialog at the top of the tree for a drop that takes something (desktop)", async () => {
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
-			await page.open(`/?app=p4.admin.app`);
+			await page.open(`/?app=pi.admin.app`);
 			await press(page, `[data-admin-toggle='${world.coding}']`);
 			await press(page, `[data-admin-toggle='${world.p3}']`);
 			await shows(page, `[data-admin-node='${world.deploy}']`);

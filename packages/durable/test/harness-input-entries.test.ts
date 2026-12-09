@@ -120,11 +120,11 @@ describe("input entries", () => {
 		await harness.close(context);
 	});
 
-	it("rejects an input entry whose kind is not a non-empty string or starts with pi., writing nothing", async () => {
+	it("rejects an input entry whose kind is not a non-empty string, writing nothing", async () => {
 		const setup = chatSetup();
 		const { harness, root } = await openChat(new MemoryStorage(), setup);
 		const before = (await allEntries(root)).length;
-		for (const kind of [123, "", "pi.user", "pi.compaction"]) {
+		for (const kind of [123, ""]) {
 			const draft = { type: "input", content: "x", entry: { kind } } as unknown as SubmissionDraft;
 			await expect(root.submit(draft, context)).rejects.toThrow("An input entry's kind must be");
 		}
@@ -133,6 +133,18 @@ describe("input entries", () => {
 		// Writes keep their kinds: reset() writes pi.reset.
 		await root.reset(undefined, context);
 		expect((await allEntries(root)).at(-1)?.kind).toBe("pi.reset");
+		await harness.close(context);
+	});
+
+	it("places an input as a `pi.` entry kind: the prefix is pi core's by convention, not checked", async () => {
+		const setup = chatSetup();
+		setup.faux.setResponses([answer("hi")]);
+		const { harness, root } = await openChat(new MemoryStorage(), setup);
+		const entry = { kind: "pi.harness.input", data: { author: "ann" } };
+		const settled = await (await root.submit({ type: "input", content: "hi", entry }, context)).wait(context);
+		const placed = (await allEntries(root)).find((record) => record.kind === "pi.harness.input")!;
+		expect(placed.data).toEqual({ author: "ann" });
+		expect(settled).toMatchObject({ status: "done", entry: placed.id });
 		await harness.close(context);
 	});
 

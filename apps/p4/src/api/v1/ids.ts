@@ -50,12 +50,8 @@ export const ItemKey = str<ItemKey>();
 export type ManagedByKey = Brand<string, "managedByKey">;
 export const ManagedByKey = str<ManagedByKey>();
 
-/** A link's key (`<thing>@<workspace>`, a Selection's row of a thing): made only by `linkKey`. */
-export type LinkKey = Brand<string, "linkKey">;
-export const LinkKey = str<LinkKey>();
-
-/** A Selection's row: a workspace's line (its id) or a thing's link (its `LinkKey`). */
-export type SelectionRowKey = WorkspaceId | LinkKey;
+/** A Selection's row: a workspace's line (its id) or a thing (its id; the ids share one space). */
+export type SelectionRowKey = WorkspaceId | ThingId;
 export const SelectionRowKey = str<SelectionRowKey>();
 
 /**
@@ -66,7 +62,7 @@ export type KindName = Brand<string, "kind">;
 export const KindName = str<KindName>();
 
 /**
- * A plugin's name as it declares it (`plugin("p4.notes")`), the part of every name it declares before the short name:
+ * A plugin's name as it declares it (`plugin("pi.notes")`), the part of every name it declares before the short name:
  * what stored rows name a plugin by (a source, a manager) and what kinds, offers and plugin titles are grouped by. Made
  * by `plugin(...)` and, from a declared name, by the things layer's `pluginOfName`.
  */
@@ -120,11 +116,11 @@ export const WorkspacePath = str<WorkspacePath>();
 
 /**
  * A view's or an app's id, as a pattern: a plugin name and a short name (`<plugin>.<short>`, made by `plugin(...).view`
- * and `.app`), dot-separated kebab-case parts, at most 256 characters. They appear in addresses as they are: in
+ * and `.app`), dot-separated kebab-case parts each starting with a letter, at most 256 characters. They appear in addresses as they are: in
  * `?view=` and `?app=`, and inside a path segment (they hold no `/` or `~`). The one rule the page's `VIEW_ID` and
  * `DefaultApp.setApp` check.
  */
-export const VIEW_ID_PATTERN = "^(?=.{1,256}$)[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)*$";
+export const VIEW_ID_PATTERN = "^(?=.{1,256}$)[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)*$";
 
 /** A view's or an app's id. Made where views and apps register and by the page's address parser. */
 export type ViewId = Brand<string, "view">;

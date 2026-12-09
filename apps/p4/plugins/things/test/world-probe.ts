@@ -21,12 +21,14 @@ import {
 	type Party,
 	plugin,
 	prefix,
+	type Role,
 	replacePrefix,
 	Server,
 	type StoreSelf,
 	sqliteBackend,
 	type TableItem,
 	type ThingId,
+	type ThingOrWorkspaceId,
 	type Tx,
 	type WorkspaceId,
 	type WorkspacePath,
@@ -36,7 +38,7 @@ import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { ArchiveWrites } from "../archive.ts";
 import { archivedRows } from "../archived-lists.ts";
 import { type Caches, openCaches } from "../caches.ts";
-import { EVERYONE, partyKey, sourceKey, THINGS_PLUGIN, WORKSPACE_KIND } from "../contract.ts";
+import { partyKey, sourceKey, THINGS_PLUGIN, WORKSPACE_KIND } from "../contract.ts";
 import { foldName } from "../fold.ts";
 import { FormRecorder } from "../kind-forms.ts";
 import { type KindsOver, lookupOf } from "../lookup.ts";
@@ -50,18 +52,15 @@ import {
 	ArchiveClock,
 	HomeMark,
 	KindForms,
-	Links,
 	Marks,
 	NO_PARENT,
-	PendingSecrets,
+	Places,
 	pathOf,
+	Roles,
 	Secrets,
-	SecretWriter,
 	Switches,
 	type Tables,
 	Things,
-	TickRows,
-	WorkspaceMembers,
 	Workspaces,
 } from "../tables.ts";
 import { Plain, WORKSPACE_ITEM, type WorkspaceKind } from "../workspace.ts";
@@ -131,7 +130,6 @@ export function probeKinds(more: readonly WorkspaceKind[] = [], marks: readonly 
 		catalog: catalogOf(
 			new Map([[Board.name, board]]),
 			new Map([Plain, ...more].map((kind) => [kind.name, { plugin: THINGS_PLUGIN, value: kind.info }] as const)),
-			new Map(),
 		),
 		marks: new Map(marks.map((mark) => [mark.name, { plugin: "test", value: mark }] as const)),
 		declared: new Map([
@@ -170,13 +168,10 @@ const probeFacet = defineFacet((host) => {
 		const t: Tables = {
 			things: self.table(Things),
 			workspaces: self.table(Workspaces),
-			links: self.table(Links),
+			places: self.table(Places),
 			secrets: self.table(Secrets),
-			pendingSecrets: self.table(PendingSecrets),
-			secretWriter: self.table(SecretWriter),
-			workspaceMembers: self.table(WorkspaceMembers),
+			roles: self.table(Roles),
 			switches: self.table(Switches),
-			ticks: self.table(TickRows),
 			marks: self.table(Marks),
 			kindForms: self.table(KindForms),
 			archiveClock: self.table(ArchiveClock),
@@ -262,7 +257,7 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds(), no
 			tx: Tx,
 			workspace: WorkspaceId,
 			parent: WorkspaceId = NO_PARENT,
-			more: { kind?: KindName; showsPeople?: boolean } = {},
+			more: { kind?: KindName; private?: boolean } = {},
 		) => {
 			// Its parent's path as stored (a move rewrites it), else as put in this same write.
 			const stored = caches.workspaces.get({ workspace: parent })?.pathText;
@@ -275,52 +270,47 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds(), no
 				name: workspace,
 				sort: foldName(workspace),
 				view: ids.view(""),
+				opensApp: false,
 				madeBy: by,
 				madeByKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test.maker") }),
 				madeAt: ids.epochMs(0),
 				parent,
 				showsThings: true,
-				showsPeople: more.showsPeople ?? true,
+				private: more.private ?? false,
 				archivedAt: ids.epochMs(0),
 				// The path text as the tree writes it (its ids, each with a `/`).
 				pathText: path.map((id) => `${id}/`).join("") as WorkspacePath,
 				...NO_FACTS,
 			});
 		},
-		member: (tx: Tx, workspace: WorkspaceId, party: Party) =>
-			tx.put(tables.workspaceMembers, {
-				workspace,
+		/** `party`'s row at `at` (a workspace, or a thing), written by the test maker. */
+		role: (tx: Tx, at: ThingOrWorkspaceId, party: Party, role: Role, extras: readonly string[] = []) =>
+			tx.put(tables.roles, {
+				at,
 				partyKey: partyKey(party),
 				party,
+				role,
+				extras: [...extras],
 				source: by,
-				sourceKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test.maker") }),
+				sourceKey: sourceKey(by),
+				by,
+				byKey: sourceKey(by),
 			}),
-		board: (tx: Tx, thing: ThingId, workspace: WorkspaceId) => {
+		board: (tx: Tx, thing: ThingId, workspace: WorkspaceId) => put.thing(tx, thing, workspace, Board.name),
+		/** A thing of `kind` living at `workspace`, named by its id, made by the test maker. */
+		thing: (tx: Tx, thing: ThingId, workspace: WorkspaceId, kind: KindName) => {
 			tx.put(tables.things, {
 				thing,
-				kind: Board.name,
+				kind,
 				name: thing,
 				view: ids.view(""),
 				madeBy: by,
 				madeByKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test.maker") }),
 				madeAt: ids.epochMs(0),
-				linkCount: 1,
 				fixed: false,
 				...NO_FACTS,
 			});
-			tx.put(tables.links, { workspace, thing, kind: Board.name });
-			tx.put(tables.ticks, {
-				workspace,
-				thing,
-				kind: Board.name,
-				partyKey: EVERYONE,
-				party: { kind: "everyone" },
-				tick: "read",
-				gives: true,
-				version: Board.contract.version,
-				source: by,
-				sourceKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test.maker") }),
-			});
+			tx.put(tables.places, { workspace, thing, kind });
 		},
 		/** Moves `workspace` to right below `to` as the store's move writes it: its parent, and every path text below. */
 		move: (tx: Tx, workspace: WorkspaceId, to: WorkspaceId) => {

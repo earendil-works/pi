@@ -1,0 +1,174 @@
+// A mention's chip, wherever one shows (target §18): the composer's prompt and a sent message's words. Its type's own
+// `Chip`, else the generic one (the type's icon and the label, the type's title in the tooltip). A mention whose type
+// this page doesn't have, or whose subject its type's schema refuses (a type changed since it was sent), shows as its
+// words, `@<label>`, and opens nothing. In a sent message a chip with somewhere to go (a target, or an entry of the
+// session view's side pane where the session shows with one) is a button that opens it, named by the said words, what
+// it is and the warning. A mention the agent couldn't read (or, composing, can't) shows the
+// warning look and says so. The chips of one list (a transcript, a composer) share one registry read and one tooltip
+// (`ChipsProvider`): a long transcript mounts no tooltip per chip. A chip's text, as copied and read aloud, is the
+// said text's `@<label>`.
+
+import { Chip, Tooltip, type TooltipHandle } from "@earendil-works/elanor-react";
+import {
+	checkValue,
+	type JsonValue,
+	type MentionTypeName,
+	type MentionWhere,
+	type TableItem,
+} from "@earendil-works/p4/v1";
+import {
+	type ChipProps,
+	type MentionOutcome,
+	type MentionTypeEntry,
+	MentionTypes,
+	useMessages,
+	useMessageText,
+	useRegistry,
+	useSessionSide,
+	useViewHost,
+} from "@earendil-works/p4/v1/web";
+import { cloneElement, createContext, type ReactElement, type ReactNode, use, useMemo, useState } from "react";
+import styles from "./mention-chip.module.css";
+import { messages } from "./messages.ts";
+
+/** What `MentionChipView` draws: a mention (its type, subject and label), where, and how its expansion went. */
+export type MentionChipViewProps = {
+	readonly type: MentionTypeName;
+	readonly subject: unknown;
+	readonly label: string;
+	readonly where: MentionWhere;
+	readonly place: "composer" | "transcript";
+	readonly outcome?: MentionOutcome | undefined;
+};
+
+/** What the chips of one list share: the mention types, read once, and the one tooltip every chip opens. */
+type ChipsShared = {
+	readonly types: ReadonlyMap<string, TableItem<MentionTypeEntry>> | undefined;
+	readonly tooltip: TooltipHandle<string>;
+};
+
+const ChipsContext = createContext<ChipsShared | undefined>(undefined);
+
+/** Gives the chips below one read of the mention types and one tooltip (around a transcript, a composer). */
+export function ChipsProvider({ children }: { readonly children: ReactNode }) {
+	const types = useRegistry(MentionTypes);
+	const [tooltip] = useState(() => Tooltip.createHandle<string>());
+	const shared = useMemo(() => ({ types, tooltip }), [types, tooltip]);
+	return (
+		<ChipsContext value={shared}>
+			{children}
+			<Tooltip.Root handle={tooltip}>
+				{({ payload }) => (
+					<Tooltip.Portal>
+						<Tooltip.Positioner>
+							<Tooltip.Popup className={styles.tooltip}>{payload}</Tooltip.Popup>
+						</Tooltip.Positioner>
+					</Tooltip.Portal>
+				)}
+			</Tooltip.Root>
+		</ChipsContext>
+	);
+}
+
+/** A mention's chip (see the file's head); inside a `ChipsProvider`, else its words. */
+export function MentionChipView(props: MentionChipViewProps) {
+	const entry = use(ChipsContext)?.types?.get(props.type)?.value;
+	// A trust boundary: a stored mention, or a draft's, from before its type changed.
+	if (entry === undefined || checkValue(entry.type.subject, props.subject) !== undefined)
+		return <span data-mention-words="">{`@${props.label}`}</span>;
+	return <Known {...props} entry={entry} subject={props.subject as JsonValue} />;
+}
+
+/** A mention of a type this page has, its subject checked. */
+function Known(
+	props: Omit<MentionChipViewProps, "subject"> & { readonly entry: MentionTypeEntry; readonly subject: JsonValue },
+) {
+	const host = useViewHost();
+	const side = useSessionSide();
+	const { t } = useMessages(messages);
+	const text = useMessageText();
+	const { entry, subject, label, where, place, outcome } = props;
+	const Own = entry.page.Chip;
+	const chip: ChipProps<JsonValue> = { subject, label, where, place, outcome, WithTooltip };
+	const drawn = Own === undefined ? <GenericChip {...chip} entry={entry} /> : <Own {...chip} />;
+	const at = place === "transcript" ? entry.page.open?.(subject, where) : undefined;
+	// A side entry opens only where the session shows with a side pane.
+	if (at === undefined || (at.kind === "side" && side === undefined)) return drawn;
+	const what = text(entry.page.describe?.(subject) ?? entry.page.title);
+	const warning = notRead(outcome, place);
+	return (
+		<button
+			aria-label={
+				warning === undefined ? t("mentionOpens", label, what) : t("mentionOpensWarned", label, what, t(warning))
+			}
+			className={styles.open}
+			data-mention-open={entry.type.name}
+			onClick={() => (at.kind === "target" ? host.openTarget(at.target, at.face) : side?.open(at.part, at.piece))}
+			type="button"
+		>
+			{drawn}
+		</button>
+	);
+}
+
+/**
+ * The generic chip: the type's icon and the label (its `@` there for copying and reading aloud, not to see), what it is
+ * (`describe`, else the type's title) or why the agent can't read it as its tooltip.
+ */
+function GenericChip(props: ChipProps<JsonValue> & { readonly entry: MentionTypeEntry }) {
+	const { t } = useMessages(messages);
+	const text = useMessageText();
+	const { Icon, title, describe } = props.entry.page;
+	const warning = notRead(props.outcome, props.place);
+	const what = describe?.(props.subject) ?? title;
+	return (
+		<WithTooltip
+			render={
+				<Chip.Root
+					data-chip-kind="mention"
+					data-mention-type={props.entry.type.name}
+					data-mention-unavailable={warning === undefined ? undefined : ""}
+					density="compact"
+					semantic={warning === undefined ? undefined : "warning"}
+					variant="soft"
+				/>
+			}
+			tooltip={warning === undefined ? t("mentioned", props.label, text(what)) : t(warning)}
+		>
+			<Chip.Icon>
+				<Icon />
+			</Chip.Icon>
+			<Chip.Label>
+				<span className={styles.at}>@</span>
+				{props.label}
+			</Chip.Label>
+		</WithTooltip>
+	);
+}
+
+/** Which mark a mention with `outcome` carries in `place`: none, or why the agent can't (or couldn't) read it. */
+export function notRead(
+	outcome: MentionOutcome | undefined,
+	place: "composer" | "transcript",
+): "unavailable" | "notRead" | undefined {
+	if (outcome === "unavailable") return place === "composer" ? "unavailable" : "notRead";
+	return outcome === "failed" ? "notRead" : undefined;
+}
+
+/**
+ * `render` with `tooltip`, the list's one tooltip (`ChipsProvider`); outside one, without. A touch opens no tooltip;
+ * the composer describes the chip to a screen reader.
+ */
+export function WithTooltip(props: {
+	readonly render: ReactElement;
+	readonly tooltip: string;
+	readonly children?: ReactNode;
+}) {
+	const shared = use(ChipsContext);
+	if (shared === undefined) return cloneElement(props.render, undefined, props.children);
+	return (
+		<Tooltip.Trigger handle={shared.tooltip} payload={props.tooltip} render={props.render}>
+			{props.children}
+		</Tooltip.Trigger>
+	);
+}

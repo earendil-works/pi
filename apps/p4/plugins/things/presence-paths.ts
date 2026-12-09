@@ -1,11 +1,11 @@
 // Each asker's paths to presence (target §8, "Inert ancestors"): the workspaces on a path from the root to a workspace
-// where the asker is present (a person, a session's agent). A workspace on such a path where they aren't present
-// themselves is held inert: `Workspace` admits them with fewer members, and a children list shows it toward their
-// presence. Built from the asker's member rows (`members.byParty` over their party keys) where they are present, and
-// those workspaces' lines up to the root: O(memberships x depth), counted (`WORLD_PATHS`). Kept while held (an
-// admission's source, a children view of the asker) and built again whenever a commit can change it
-// (`list-watches.ts`: a member or switch row of their parties, their groups, a line moved, gone or made private),
-// inside the commit, before the views settle: what a view and an admission read of it is the commit's.
+// where the asker is present (a person, a session's agent), or to a thing they have a role on (its place an inert
+// crumb). A workspace on such a path where they aren't present themselves is held inert: `Workspace` admits them with
+// fewer members, and a children list shows it toward their presence. Built from the asker's role rows (`roles.byParty`
+// over their party keys) that give them a role, and those workspaces' lines up to the root: O(rows x depth), counted
+// (`WORLD_PATHS`). Kept while held (an admission's source, a children view of the asker) and built again whenever a
+// commit can change it (`list-watches.ts`: a role row of their parties, their groups, a line moved, gone or made
+// private), inside the commit, before the views settle: what a view and an admission read of it is the commit's.
 
 import type {
 	Context,
@@ -15,9 +15,9 @@ import type {
 	SessionId,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { type AccessRules, partyKeysOf } from "./access-rules.ts";
+import { type AccessRules, partyKeysOf, type Who } from "./access-rules.ts";
 import type { Caches } from "./caches.ts";
-import { partyKey } from "./contract.ts";
+import { asThing, partyKey } from "./contract.ts";
 import type { ListWatches } from "./list-watches.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { NO_PARENT } from "./tables.ts";
@@ -147,30 +147,49 @@ export class PresencePaths {
 	}
 
 	/**
-	 * `asker`'s paths now: every workspace at or above one where a member row of their parties puts them and they are
-	 * present (presence comes down from there, so these are every path's lowest starts). An owner is present wherever a
-	 * workspace exists: no path is inert for them, nothing is built.
+	 * `asker`'s paths now: every workspace at or above one where a role row of their parties gives them a role (presence
+	 * comes down from there, so these are every path's lowest starts), and at or above the place of a thing a row gives
+	 * them a role on.
 	 */
 	#build(asker: PathAsker): ReadonlySet<WorkspaceId> {
 		this.#context.telemetry.metrics?.counter(WORLD_PATHS).add(1);
-		const who = this.#rules.who(asker);
-		if (who.everything) return NONE;
+		const rules = this.#rules;
+		const who = rules.who(asker);
 		const set = new Set<WorkspaceId>();
 		const c = this.#c;
 		for (const party of partyKeysOf(who)) {
-			for (const { workspace } of c.members.index("byParty").get(party).values()) {
-				// The member row just read is the seed: present there unless cut off or hidden (no search of the parties).
-				if (set.has(workspace) || !this.#rules.presentThroughMember(workspace, who, party)) continue;
+			for (const { at, role } of c.roles.index("byParty").get(party).values()) {
+				if (role === "none") continue;
+				const start = this.#startOf(at as WorkspaceId, who);
+				if (start === undefined || set.has(start)) continue;
 				// Up to the root, or to a workspace another path put in already (everything above it is in too).
 				for (
-					let at = workspace;
-					at !== NO_PARENT && !set.has(at);
-					at = c.workspaces.get({ workspace: at })?.parent ?? NO_PARENT
+					let line = start;
+					line !== NO_PARENT && !set.has(line);
+					line = c.workspaces.get({ workspace: line })?.parent ?? NO_PARENT
 				)
-					set.add(at);
+					set.add(line);
 			}
 		}
 		return set;
+	}
+
+	/**
+	 * Where a row at `at` starts a path of `who`'s: the workspace itself where they have a role there, a thing's place
+	 * where they have a role on it (seen at its place); none where the row decides nothing for them (a None nearer, a
+	 * Private place between).
+	 */
+	#startOf(at: WorkspaceId, who: Who): WorkspaceId | undefined {
+		const rules = this.#rules;
+		if (this.#c.workspaces.get({ workspace: at }) !== undefined) {
+			return rules.presentAt(at, who) ? at : undefined;
+		}
+		const thing = asThing(at);
+		const place = this.#c.places.get({ thing })?.workspace;
+		if (place === undefined) return undefined;
+		const given = rules.available(place, thing);
+		if (given === undefined) return undefined;
+		return rules.roleOn(who, place, thing, given).role === "none" ? undefined : place;
 	}
 }
 

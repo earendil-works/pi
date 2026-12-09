@@ -1,6 +1,6 @@
-// The notes plugin's texts people see (decision 65): its ticks' labels, as Who may shows them, the add dialog's
-// heading, the notebook view's and Settings part's texts, and the refusals a person can cause. Imported by the kind,
-// the store and every facet that renders.
+// The notes plugin's texts people see (decision 65): its ticks' labels, the add dialog's heading, the notebook view's
+// and Settings part's texts, and the refusals a person can cause. Imported by the kind, the store and every facet that
+// renders.
 
 import { formatTime } from "@earendil-works/p4/v1";
 import { notesPlugin } from "./plugin.ts";

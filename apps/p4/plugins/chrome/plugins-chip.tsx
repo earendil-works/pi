@@ -1,16 +1,16 @@
 // The owner's Plugins chip (target §21 "Super Admin", Plugins): a status in the top bar (its text is its accessible
-// name), from the owner's `p4.control.plugins`, in the state `chipState` says, inside a link to Super
-// Admin's Plugins tab (`/-/plugins?app=p4.admin.app`, the home form: whatever app home would draw for
+// name), from the owner's `pi.control.plugins`, in the state `chipState` says, inside a link to Super
+// Admin's Plugins tab (`/-/plugins?app=pi.admin.app`, the home form: whatever app home would draw for
 // the reader). The chrome can't import another plugin's files, so it builds the address from the app's id as data. A
 // person who isn't an owner never holds the object (the frame's page hold asks only for an owner).
 
 import { Chip, Link } from "@earendil-works/elanor-react";
-import { ControlPlugins, type Reference, type ViewId } from "@earendil-works/p4/v1";
+import { AdminApp, ControlPlugins, type Reference } from "@earendil-works/p4/v1";
 import {
 	ErrorIcon,
-	followLink,
 	homePath,
 	useHeld,
+	useLinkHref,
 	useLive,
 	useMe,
 	useMessages,
@@ -21,7 +21,7 @@ import { type ChipState, chipState } from "./chip-state.ts";
 import { messages } from "./messages.ts";
 
 /**
- * The owner's `p4.control.plugins`, the page's one reference; `undefined` for anyone else and while it
+ * The owner's `pi.control.plugins`, the page's one reference; `undefined` for anyone else and while it
  * loads.
  */
 export function useOwnerPlugins(): Reference<typeof ControlPlugins> | undefined {
@@ -41,11 +41,8 @@ export function usePluginsChip(): ChipState {
 	return chipState(marks, failures);
 }
 
-/** Super Admin's app id: its registration's (the chrome names it here, the admin plugin being no import of its). */
-const ADMIN_APP = "p4.admin.app" as ViewId;
-
 /** Super Admin's Plugins tab, in the home form (the app's id and the tab's key are Super Admin's, ERNDL-1274). */
-const PLUGINS_TAB = homePath(["plugins"], ADMIN_APP);
+const PLUGINS_TAB = homePath(["plugins"], AdminApp);
 
 /**
  * The chip, for a state that shows one: its icon and words, on a phone its icon alone; its words its accessible name
@@ -58,6 +55,7 @@ export function PluginsChip(props: {
 }) {
 	const { state, narrow } = props;
 	const { t } = useMessages(messages);
+	const href = useLinkHref();
 	const text =
 		state.kind === "failed"
 			? t("applyFailed")
@@ -66,7 +64,7 @@ export function PluginsChip(props: {
 				: t("pluginsChanged", state.count);
 	const Icon = state.kind === "failed" ? ErrorIcon : WarningIcon;
 	return (
-		<Link data-plugins-link="" href={PLUGINS_TAB} onClick={(event) => followLink(event, PLUGINS_TAB)}>
+		<Link data-plugins-link="" href={href(PLUGINS_TAB)}>
 			<Chip.Root
 				aria-label={text}
 				data-plugins-chip={state.kind}
@@ -85,7 +83,7 @@ export function PluginsChip(props: {
 }
 
 /**
- * The owner's page hold (`pageHold`): `p4.control.plugins` held for the page's life, so the chip shows
+ * The owner's page hold (`pageHold`): `pi.control.plugins` held for the page's life, so the chip shows
  * at once.
  */
 export function OwnerPluginsHold() {

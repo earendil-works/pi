@@ -1,10 +1,10 @@
 // What asks again the World's parts that follow no workspace's access alone (target §8, §14): an asker's paths to
 // presence (`presence-paths.ts`: the workspaces on a path from the root to where they are present) and a workspace's
 // archived children. A paths watch is filed by its asker's party keys (a person's own and their groups', an agent's
-// own) and its person: a commit asks it when it changed a member or switch row of one of those parties, the person
+// own) and its person: a commit asks it when it changed a role row of one of those parties, the person
 // (their groups, their owner mark), or any line's place or what decides presence there (a workspace moved, gone or made
 // private: rare, so every paths watch is asked). An archived children list is filed by its workspace and person: a
-// commit asks it only when it changed who is present at or above that workspace (a member or switch row, a line's
+// commit asks it only when it changed who is present at or above that workspace (a role row, a line's
 // place or its people from above) or the person (their groups). What is archived below a workspace changes only by an
 // archive, a restore or the removal of an archived workspace, which the caches can't tell: those writes ask the
 // archived children lists of the workspaces they changed after their commit (`archived`); an archived list asked by
@@ -25,17 +25,22 @@ export type PathsWatch = {
 };
 
 /** An archived children list's filing: its workspace, its person and how to ask it. */
-export type ChildrenWatch = { readonly workspace: WorkspaceId; readonly person: PersonId; ask(): void };
+export type ChildrenWatch = {
+	readonly workspace: WorkspaceId;
+	/** Its caller's person (`undefined`: a session's agents, who have no groups). */
+	readonly person: PersonId | undefined;
+	ask(): void;
+};
 
 /** What one commit changed that these watches read (`World.apply`'s part of it). */
 export type WatchedChanges = {
-	/** The party keys of the member and switch rows it changed. */
+	/** The party keys of the role rows it changed. */
 	readonly parties: ReadonlySet<PartyKey>;
 	/** The persons whose row or groups it changed. */
 	readonly persons: ReadonlySet<PersonId>;
 	/** Its changed lines. */
 	readonly lines: readonly { readonly before: WorkspaceLine | undefined; readonly after: WorkspaceLine | undefined }[];
-	/** The workspaces where who is present changed: a member or switch row's, a line placed otherwise. */
+	/** The workspaces where who is present changed: a role row's place, a line placed otherwise. */
 	readonly presence: ReadonlySet<WorkspaceId>;
 };
 
@@ -66,11 +71,12 @@ export class ListWatches {
 
 	/** Files `watch` under its workspace and person; answers its removal. */
 	children(watch: ChildrenWatch): () => void {
+		const { person } = watch;
 		addTo(this.#children, watch.workspace, watch);
-		addTo(this.#childrenOf, watch.person, watch);
+		if (person !== undefined) addTo(this.#childrenOf, person, watch);
 		return () => {
 			removeFrom(this.#children, watch.workspace, watch);
-			removeFrom(this.#childrenOf, watch.person, watch);
+			if (person !== undefined) removeFrom(this.#childrenOf, person, watch);
 		};
 	}
 
@@ -124,7 +130,5 @@ function reaches(changed: ReadonlySet<WorkspaceId>, path: Iterable<WorkspaceId>)
 
 /** Whether a line's place or what decides presence there changed (its parent, path, or the people from above). */
 export function placed(before: WorkspaceLine, after: WorkspaceLine): boolean {
-	return (
-		before.parent !== after.parent || before.pathText !== after.pathText || before.showsPeople !== after.showsPeople
-	);
+	return before.parent !== after.parent || before.pathText !== after.pathText || before.private !== after.private;
 }

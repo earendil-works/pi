@@ -1,7 +1,7 @@
 // `AgentThings` served (target §9, "Agents, ids and data"): what a session's agent party is given in its session, for
 // that session's worker only, what its holding holds. Each thing once, with its kind and the interface its kind
 // implements, nearest last (by depth, then id): the order every kind's list of the holding keeps. Followed live from
-// the World (`Gives` for the session's agent), so a grant, a withholding or a new link reaches the worker at once.
+// the World (`Gives` for the session's agent), so a role row's change, a hiding or a new thing reaches the worker at once.
 
 import { allow, constant, deny, type FacetHost, type P4Principal, type ThingId } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";

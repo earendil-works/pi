@@ -24,9 +24,22 @@ PiDataDirectory <path>`. It never starts or stops a Pi: while none answers, it w
 ## Test
 
 ```sh
-xcodebuild test -scheme Pi -derivedDataPath build/dd     # UI tests and the package's tests (or ⌘U in Xcode)
+scripts/ui-tests                                         # UI tests and the package's tests (or ⌘U in Xcode)
+scripts/ui-tests -only-testing:PiUITests/PiUITests/<test>
 (cd PiKit && swift test)                                 # the package's tests alone, no Xcode project (windows open briefly, no pointer)
 ```
+
+`scripts/ui-tests` runs `xcodebuild test -scheme Pi -derivedDataPath build/dd` with the arguments given, so that a run
+never outlives its caller: XCUITest's runner and the app are launched by launchd, not by xcodebuild, so a caller that
+went away (an agent's aborted command, a closed terminal) left them, xcodebuild and the UI tests' p4 running and the
+Mac's automation mode held. A supervisor in a session of its own ends the run when its caller goes away, when it is
+interrupted, or after 30 minutes (exit 124): xcodebuild gets SIGINT (it then cancels the test session), SIGKILL a
+minute later. After every run, the runner, the app under test and the package tests' xctest still running from
+`build/dd` are stopped, and the p4 when the scheme's post-action did not run. One run at a time, across checkouts: the
+supervisor holds `/tmp/p4-mac-ui.lock` (flock, which ends with it); a run whose supervisor was killed is stopped by
+the next. A run that failed on a testmanagerd that no longer answers kills it when no other test process runs
+(launchd starts a fresh one), else says what to do. Xcode's ⌘U and a bare `xcodebuild test` take no lock and have no
+supervisor. `scripts/test-ui-tests-interrupts.sh` checks it with stand-ins (the package's tests run it).
 
 Per change, the package's tests and the UI tests the change concerns (`-only-testing:PiUITests/PiUITests/<test>`); the
 whole UI suite in a complete review (owner, 2026-12-04). The scheme's Test action starts a p4 from this checkout for the
@@ -71,32 +84,70 @@ frames back; `scripts/test-measure-interrupts.sh` checks that without the screen
 ## Package
 
 ```sh
-scripts/package-app.sh       # build/Pi.app as it ships: payload, unsigned build, signature (ad hoc), smoke test
-scripts/dmg.sh build/Pi.app  # build/dist/Pi.dmg, at most 100 MB
+scripts/package-app.sh       # build/Pi.app as it ships: payload, unsigned build, signature, smoke test
+scripts/dmg.sh build/Pi.app  # build/dist/Pi.dmg from the signed app, at most 100 MB
 ```
 
-It needs the checkout installed (at the root: `npm ci --ignore-scripts`, then `npm run hydrate:model-data`), Xcode and
-the network for Node's archive (kept in `build/cache/`).
+It needs the checkout installed (at the root: `npm ci --ignore-scripts`, then `npm run hydrate:model-data`), Xcode,
+perl, the npm registry and nodejs.org (Node's archive, kept in `build/cache/`), and in `packages/env/bin/` the daemons
+of the pi-env release `scripts/pi-env-daemons.txt` pins (the version p4 depends on, every file by sha256), which
+`release:p4:local` requires and ships: `npm pack @earendil-works/pi-env@<version>`, then the tarball's `package/bin/`
+into `packages/env/bin/`, each file mode 0755. `payload.sh` and `sign-app.sh` refuse any other daemon.
+
+Signed ad hoc by default. A release signature (ERNDL-1326) comes from two settings with Xcode's names, the Team ID and
+the kind of certificate, which CI's signing environment sets (ERNDL-1089) and a developer puts into `apps/p4-mac/.env`
+(git ignores it; the environment wins over it, and both set empty sign ad hoc), exactly so:
+
+```sh
+DEVELOPMENT_TEAM=ZRL6J4P42H
+CODE_SIGN_IDENTITY="Developer ID Application"
+```
+
+The scripts sign with the one valid identity of that kind whose certificate is that team's (`scripts/release-env.sh`),
+with the hardened runtime and a secure timestamp. With `DEVELOPMENT_TEAM` set, the smoke test requires the team's
+Developer ID Application certificate and a clean checkout of the app's commit: another kind (an "Apple Development"
+identity, for a local trial of the hardened runtime) signs, but fails the smoke test. Only these scripts sign a
+release; Xcode's own builds stay ad hoc without the hardened runtime (ERNDL-1326, decision 1). The app's entitlements
+(`App/Pi.entitlements`) are the camera and the microphone, which the hardened runtime refuses without them; Node's
+(`scripts/node.entitlements`) are V8's JIT. Notarizing and stapling are CI's (ERNDL-1089).
 
 The app carries its own Node and this commit's p4 (ERNDL-1375) in `Contents/Resources/runtime/`. `package-app.sh` runs
 four scripts, one per step of CI's jobs (ERNDL-1089):
 
 - `scripts/payload.sh` builds the payload: Node v26.13.1, the official build checked against its pinned sha256
-  (`scripts/node.env`); the `node_modules` of `npm run release:p4:local`'s isolated install, built by that Node; and
-  `build.json`, which build this is.
+  (`scripts/node.env`); the `node_modules` of `npm run release:p4:local`'s isolated install, built by that Node (p4, its
+  dependencies, esbuild, pi-env with every system's daemon); and `build.json`, which build this is.
 - `scripts/build-app.sh` makes the Release app without signing it and puts the payload in.
-- `scripts/sign-app.sh <app> [identity]` first checks the artifact against the checkout (no links, the bundle id of
-  `Config/App.xcconfig`, the pinned Node), then signs the payload's code by name (Node with `node.entitlements`, esbuild:
-  `scripts/payload-code.txt`) and refuses any other Mach-O file (`scripts/payload-code.sh`). It then writes the
-  payload's `MANIFEST` (each file's sha256 and size) and signs the app. `-`, the default, signs ad hoc; a Developer ID
-  adds the hardened runtime.
-- `scripts/smoke-app.sh <app> [team]` checks each signature (with a team, CI's, that the app is that team's with the
-  hardened runtime), copies the payload with the app's own code (`scripts/copy-runtime.swift`), checks every hash,
-  starts that p4 in a bare environment and signs in with its owner link, has a session's worker fit an image and run a
-  code-mode script, and runs p4's release test against it with that Node.
+- `scripts/sign-app.sh <app>` first checks the artifact against the checkout (no links, the bundle id of
+  `Config/App.xcconfig`, the pinned Node and pi-env daemons), then signs the payload's code by name
+  (`scripts/payload-code.txt`: Node with `node.entitlements`, esbuild and pi-env's two darwin daemons without) and
+  refuses any other Mach-O file (`scripts/payload-code.sh`). It then writes the payload's `MANIFEST` (each file's sha256
+  and size) and signs the app with `App/Pi.entitlements`.
+- `scripts/smoke-app.sh <app>` checks each signature and its entitlements (with `DEVELOPMENT_TEAM`, CI's, that the app
+  and its code are that team's Developer ID with the hardened runtime and a secure timestamp), copies the payload with
+  the app's own code (`scripts/copy-runtime.swift`), checks every hash, starts that p4 in a bare environment and signs
+  in with its owner link, has a session's worker fit an image and run a code-mode script, and runs p4's release test
+  against it with that Node. It runs the checkout's probe and release test, so the checkout must be the app's commit
+  (checked).
 
 The Pi never runs from the bundle: `copyRuntime` (`Runtime.swift`) clones the payload into a folder named by its
-manifest's sha256 and checks it there. A Debug build carries no payload and shows the checkout's p4, as before.
+manifest's sha256 and checks it there. So the payload's Mach-O files stay in `Contents/Resources/runtime/`, against
+Apple's placement rules (code in `Contents/MacOS` or `Contents/Helpers`), each signed one by one and never by `--deep`
+(owner, ERNDL-1326 decision 5): CI's first notarization is the test, moving them to `Contents/Helpers/` the fallback.
+A Debug build carries no payload and shows the checkout's p4, as before.
+
+## CI
+
+`.github/workflows/p4-mac.yml` (ERNDL-1089) runs these scripts in jobs of their own. Pull requests and pushes to main
+that touch the app, p4 or the packages get PiKit's tests, the unsigned build (`payload.sh` with the pinned pi-env
+release's daemons, `build-app.sh`) and that app signed ad hoc, smoke-tested and packed (`dmg.sh`), without any key.
+Every night, and when started by hand on main, the newest commit on main whose CI passed (or the one the dispatch's
+`sha` names, if its CI passed) is built the same way, then its release job, the only one with keys (the certificate and
+the notary key), signs it (`sign-app.sh`), notarizes and staples it (`notarize.sh`), and packs it into a DMG that is
+signed (`dmg.sh`), notarized and stapled in turn. It runs nothing of the app. A last job without keys checks both as
+Gatekeeper sees them (`verify-release.sh`) and runs the smoke test with the expected team. The app moves between the
+jobs as `scripts/app-zip.sh`'s zip, checked by its sha256 and entry by entry before it is unpacked; the signing keychain
+is `scripts/keychain.sh`'s. The signed run's `Pi.dmg` and `Pi.zip` (the stapled app) are the run's artifacts.
 
 ## Known limits
 
@@ -129,8 +180,8 @@ manifest's sha256 and checks it there. A Debug build carries no payload and show
   `/_p4/signed-in` (`PageSignIn.swift`), each Pi's own website data store (`PiDataStore.swift`), the safe areas and how
   the window's frames become them (`SafeAreas.swift`, `ChromeTracker.swift`; the window buttons as drawn in
   `WindowButtons.swift`), the host bridge's app side (`HostBridge.swift`; the spec is ERNDL-1474, the wire format
-  `apps/p4/plugins/host-bridge/bridge.ts`, and the unit tests load its shared stand-in page and conformance cases from
-  `apps/p4/plugins/host-bridge/test/fixture/`; origins compared as a browser serializes them in `Origin.swift`), window
+  `apps/p4/plugins/host-bridge/spec/schemas.ts`, and the unit tests load its shared stand-in page and conformance cases from
+  `apps/p4/plugins/host-bridge/spec/fixture/`; origins compared as a browser serializes them in `Origin.swift`), window
   dragging (`TitlebarDrag.swift`, on `EventMonitor.swift`; the pointer as the page hears of it in `PagePointer.swift`),
   the full-screen bar's two modes and the Debug menu (`FullScreenBar.swift`, `FullScreenClickForwarder.swift`), links
   (`PageNavigation.swift`), dialogs (`PageDialogs.swift`), the keyboard held from a covered page (`PageKeyboard.swift`)

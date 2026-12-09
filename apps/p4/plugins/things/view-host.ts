@@ -23,6 +23,7 @@ import {
 	type PathRow,
 	reportError,
 	until,
+	type ViewId,
 	type WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
@@ -76,6 +77,16 @@ export function usePageRefused(): boolean {
 	const host = pageHostOf(useHost());
 	const screen = useScreenId();
 	return useSyncExternalStore(host.subscribe, host.refusedOn) === screen;
+}
+
+/**
+ * The app drawing the page (`?app=`, an Opens with naming it, or the path's nearest anchored app, as the page host
+ * picked it), `undefined` where none draws: what `Recommended` entries naming an app are read against. A reading of
+ * the page host's bound `PageShown`, following it.
+ */
+export function useDrawingApp(): ViewId | undefined {
+	const host = pageHostOf(useHost());
+	return useSyncExternalStore(host.subscribe, host.drawingApp);
 }
 
 /**
@@ -140,14 +151,22 @@ class PageHost implements ViewHost {
 		this.#open({ kind: "workspace", workspace }, LEAVE);
 	};
 
-	/** Navigates from `shown` from now on; a move to another screen drops a pending open and ends a refusal. */
+	/**
+	 * Navigates from `shown` from now on; a move to another screen drops a pending open and ends a refusal; a change of
+	 * the app drawing tells the readers.
+	 */
 	show(shown: ShownPage): void {
 		if (shown.screen !== this.#shown.screen) this.#cancel();
+		const drew = this.#shown.app;
 		this.#shown = shown;
 		if (this.#refused !== undefined && this.#refused !== shown.screen) this.#refuse(undefined);
+		else if (drew?.app !== shown.app?.app) this.#tell();
 	}
 
-	/** Subscribes `changed` to the refusal's changes (`useSyncExternalStore`). */
+	/** The app drawing the page, if any. */
+	readonly drawingApp = (): ViewId | undefined => this.#shown.app?.app;
+
+	/** Subscribes `changed` to the refusal's and the drawing app's changes (`useSyncExternalStore`). */
 	readonly subscribe = (changed: () => void): (() => void) => {
 		this.#listeners.add(changed);
 		return () => this.#listeners.delete(changed);
@@ -196,6 +215,11 @@ class PageHost implements ViewHost {
 	/** Shows a refusal on `screen` (none: ends it) and tells the readers. */
 	#refuse(screen: string | undefined): void {
 		this.#refused = screen;
+		this.#tell();
+	}
+
+	/** Tells the readers something they read changed. */
+	#tell(): void {
 		for (const changed of this.#listeners) changed();
 	}
 

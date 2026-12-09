@@ -20,6 +20,7 @@ import {
 	type SessionId,
 	type ThingId,
 	Translations,
+	type ViewId,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
@@ -108,7 +109,7 @@ function Probe({ query }: { readonly query: URLSearchParams }) {
 	const t = (query.get("t") ?? "") as ThingId;
 	switch (query.get("probe")) {
 		case "view":
-			return <ThingPart workspace={w} thing={t} part={query.get("part") ?? ""} />;
+			return <ThingPart workspace={w} thing={t} part={(query.get("part") ?? "") as ViewId} />;
 		case "thing":
 			return <ThingState workspace={w} thing={t} />;
 		case "workspace":

@@ -1,0 +1,47 @@
+// The files plugin's web contract (`/v1/web`, target §18): what it offers other plugins' pages, as tokens the base
+// bundle carries; their implementations come with its web facet (`Components`). `FileLink`: a path a tool card (or any
+// part of a session view) names, opening it in the Files pane beside the conversation.
+
+import type { MachineId, SessionId, WorkspaceId } from "@earendil-works/p4/v1";
+import { plugin } from "@earendil-works/p4/v1/web";
+
+/** The plugin's names on the page: its side entry's part and its component tokens. */
+const filesWeb = plugin("pi.files");
+
+/** The Files pane's part in `SessionParts`: the address names it (`~side/pi.files.pane/…`). */
+export const FILES_PANE = filesWeb.id("pane");
+
+/**
+ * Path `path` of session `session` (full, or relative to the session's location), as a link that opens it in the Files
+ * pane; the path as plain text where there is no pane to open (a session's own view) or it can't be placed.
+ */
+export const FileLink = filesWeb.component<{ readonly session: SessionId; readonly path: string }>("file-link");
+
+/**
+ * What a picker takes: the machine browsed and the workspace its machine rule is judged in, the folder it opens at
+ * (resolved first; else the machine's home), what a pick hands back (a full path, resolved) and how it closes. It
+ * draws its own sheet: the caller renders it while its `useSheet` has the picker open, and closes that sheet in
+ * `onClose` and after `onPick`.
+ */
+export type PickerProps = {
+	readonly workspace: WorkspaceId;
+	readonly machine: MachineId;
+	readonly start?: string;
+	readonly onPick: (path: string) => void;
+	readonly onClose: () => void;
+};
+
+/** The folder picker (`picker.tsx`, ERNDL-1438): a machine's folders, one at a time; "Use this folder" picks the one shown. */
+export const FolderPicker = filesWeb.component<PickerProps>("folder-picker");
+
+/** The file picker (`picker.tsx`, ERNDL-1438): a machine's folders and files; a tap on a file picks it. */
+export const FilePicker = filesWeb.component<PickerProps>("file-picker");
+
+/** What Browse takes: as the folder picker, less its close (Browse owns its sheet). */
+export type BrowseProps = Omit<PickerProps, "onClose">;
+
+/**
+ * Browse (`picker.tsx`, ERNDL-1438): a button beside a form's folder field that opens the folder picker over the form's
+ * sheet, the pick handed to `onPick`; nothing while the files plugin isn't installed (the token has no implementation).
+ */
+export const FolderBrowse = filesWeb.component<BrowseProps>("folder-browse");

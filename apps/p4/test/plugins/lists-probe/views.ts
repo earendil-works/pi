@@ -7,14 +7,22 @@ import { obj, Plain, touchedWithin } from "@earendil-works/p4/v1";
 import { listsProbePlugin } from "./plugin.ts";
 
 /** Two workspace kinds for children of more than one kind (served by the probe's server facet). */
-export const Beta = listsProbePlugin.workspace("beta", { leaf: false, makers: "people", input: obj({}) });
-export const Alpha = listsProbePlugin.workspace("alpha", { leaf: false, makers: "people", input: obj({}) });
+export const Beta = listsProbePlugin.workspace("beta", {
+	make: { atLeast: "editor", for: "people" },
+	leaf: false,
+	input: obj({}),
+});
+export const Alpha = listsProbePlugin.workspace("alpha", {
+	make: { atLeast: "editor", for: "people" },
+	leaf: false,
+	input: obj({}),
+});
 
 /** A session's shape for the agents picker (`useAgentsPicker`): a leaf whose named agent is put in at its make. */
 export const ProbeSession = listsProbePlugin.workspace("session", {
+	make: { atLeast: "editor" },
 	leaf: true,
 	agent: true,
-	makers: "anyone",
 	input: obj({}),
 });
 
