@@ -177,14 +177,69 @@
 
 .strip {
 	display: flex;
-	padding-inline: var(--semantic-dimension-space-padding-small);
 	flex: none;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
-	overflow-x: auto;
+	padding-inline: var(--semantic-dimension-space-padding-small);
 	padding-block: var(--semantic-dimension-space-padding-xx-small);
 	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+/* Chat and the views: the strip's tabs; Chat keeps its place, the views take the room left. */
+.stripTabs {
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.stripTabs > :first-child {
+	flex: none;
+}
+
+/* The views between Chat and Things · N: one row scrolling sideways with the platform's momentum, no scrollbar, never
+   handing its overscroll to the page; an edge with chips out of sight beyond it fades (`data-fade-start`,
+   `data-fade-end`, set by the strip), and a chip scrolled into view stops past the fade. */
+.stripViews {
+	/* The fade's width. */
+	--fade: calc(2 * var(--semantic-dimension-space-padding-large));
+	--fade-start: #000;
+	--fade-end: #000;
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
 	scrollbar-width: none;
+	scroll-padding-inline: var(--fade);
+	mask-image: linear-gradient(
+		to right,
+		var(--fade-start),
+		#000 var(--fade),
+		#000 calc(100% - var(--fade)),
+		var(--fade-end)
+	);
+}
+
+.stripViews[data-fade-start] {
+	--fade-start: transparent;
+}
+
+.stripViews[data-fade-end] {
+	--fade-end: transparent;
+}
+
+.stripViews::-webkit-scrollbar {
+	display: none;
+}
+
+/* A view's chip keeps a readable width however many there are (its name's cut: `.viewChip .chipTab`). */
+.viewChip {
+	flex: none;
+	min-inline-size: 5.5rem;
 }
 
 /* The shown view: it scrolls inside the strip's form; its look follows its own width. */
@@ -210,6 +265,14 @@
 	font: inherit;
 	color: inherit;
 	cursor: pointer;
+}
+
+/* A view's chip's name, cut at about twelve characters (the chip's min width keeps it readable). */
+.viewChip .chipTab {
+	max-inline-size: 12ch;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 /* A view new to the person: its chip's dot. */
