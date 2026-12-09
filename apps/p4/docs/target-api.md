@@ -4428,10 +4428,16 @@ out. `area` is `"main"` (the default, under the top bar) or `"page"` (the whole 
 64).
 
 An **app** draws the whole main area for a path and a focus, its own way: `appView(self, { app, title, Icon, View,
-route?, listed? })` (an id made by `<plugin>Plugin.app(name)`; one per id, the first in plugin order keeping it, a
+route?, listed?, chrome? })` (an id made by `<plugin>Plugin.app(name)`; one per id, the first in plugin order keeping it, a
 second reported). **`listed: false`** (default true): the switcher, the app tiles and Opens with leave it out, and it is
 never home's first app; it still draws wherever the address names it or an Opens with already set does (Opens with keeps
-showing such a choice). Every app is **global**: it
+showing such a choice). **`chrome: "app"`**: the app decides whether the
+chrome shows around it (the bar with its switcher and account, the phone's bar, the corner button): it calls
+`useChrome(visible)` (`/v1/web`) while it renders, and the frame follows each call at once; until the first call the
+chrome stays hidden, so a reader the app keeps in never sees it flash (a game lab shows its child the robot alone,
+`useChrome(editor && !viewAsChild)`, and its parent the chrome and the switcher out); an app without the option keeps
+the chrome. While the page's first address loads (nothing decided yet), the frame draws no chrome for anyone, so it
+can't show before such an app; a later address keeps the page drawn before it, chrome and all, until it is decided. Every app is **global**: it
 draws where the address names it (`?app=`, or `?pick=` for an app picked from the switcher), where a place on the path
 opens with it (Opens with, `{ kind: "app", app }`, holding below: the one way a place picks its app; a workspace kind
 that wants its workspaces in an app answers it from its `making`, section 8), and at home; the coding app and the home

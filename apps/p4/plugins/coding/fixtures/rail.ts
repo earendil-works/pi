@@ -69,6 +69,7 @@ const registeredApp = (app: ViewId): RegisteredApp => ({
 	listed: true,
 	phoneBar: undefined,
 	account: undefined,
+	chrome: undefined,
 });
 
 const CODING_APP = registeredApp(APPS.coding);

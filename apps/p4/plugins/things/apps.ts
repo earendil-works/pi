@@ -17,7 +17,7 @@ import type {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { AppChoice, RouteShape, Target, ViewRoute } from "@earendil-works/p4/v1/web";
-import type { ComponentType } from "react";
+import { type ComponentType, createContext, useContext, useLayoutEffect } from "react";
 import { collect, collectedByKey } from "./collect.ts";
 import { thingsPlugin } from "./plugin.ts";
 
@@ -60,6 +60,12 @@ export type AppView<R = undefined> = {
 	 * page neither the chrome's bar nor `ChromeMenu` draws the account.
 	 */
 	readonly account?: "own";
+	/**
+	 * `"app"`: the app decides whether the chrome (the bar with its switcher and account, the phone's bar, the corner
+	 * button) shows, with `useChrome(visible)` while it renders; until its first call the chrome stays hidden, so a
+	 * reader the app keeps in (a child in a game lab) never sees it flash. Without it the chrome shows as always.
+	 */
+	readonly chrome?: "app";
 };
 
 /** An app as the page keeps it: its piece's type erased. */
@@ -72,6 +78,7 @@ export type RegisteredApp = {
 	readonly listed: boolean;
 	readonly phoneBar: "own" | undefined;
 	readonly account: "own" | undefined;
+	readonly chrome: "app" | undefined;
 };
 
 /**
@@ -100,8 +107,28 @@ export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
 			listed: app.listed ?? true,
 			phoneBar: app.phoneBar,
 			account: app.account,
+			chrome: app.chrome,
 		},
 	]);
+}
+
+/**
+ * The frame's setter of what an app with `chrome: "app"` said (`useChrome`): shown, hidden, or `undefined` once the app
+ * that said it went; none outside the chrome's frame. Base-internal: the chrome's frame provides it.
+ */
+export const ChromeChoice = createContext<((visible: boolean | undefined) => void) | undefined>(undefined);
+
+/**
+ * Says whether the chrome shows around the app drawing the page, while the calling component is mounted (an app
+ * registered with `chrome: "app"`; anywhere else it changes nothing). Called again with another value, the chrome
+ * follows at once; unmounted, the frame forgets it (hidden again until the next app with the option says otherwise).
+ */
+export function useChrome(visible: boolean): void {
+	const choose = useContext(ChromeChoice);
+	useLayoutEffect(() => {
+		choose?.(visible);
+	}, [choose, visible]);
+	useLayoutEffect(() => () => choose?.(undefined), [choose]);
 }
 
 /** Serves `Apps` on the page (the things plugin's web facet). */

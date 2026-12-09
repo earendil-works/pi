@@ -26,6 +26,7 @@ function app(id: string): RegisteredApp {
 		route: undefined,
 		phoneBar: undefined,
 		account: undefined,
+		chrome: undefined,
 		listed: true,
 	};
 }
