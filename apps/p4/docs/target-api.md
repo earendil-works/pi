@@ -3687,7 +3687,8 @@ seen in one place, so an edit re-sends one file's section), its files kept per l
 `loads.ts`: one load per place a conversation works at now, `OpenHarness.locations`, opened as a place appears (a move
 warms it) and closed as it goes; each watches the candidate files before it reads, reads once, and again at the first
 request after its watcher reported a change or the switches changed; where the environment can't watch, at every
-request), in this order, by its switches: `serverGlobal`, the
+request; a request with no environment at its place (Work withdrawn, the machine gone) gets only the server's file, the
+load letting the place's watchers and read go until a request has one again), in this order, by its switches: `serverGlobal`, the
 server's machine's `~/.pi/p4/AGENTS.override.md`, else `~/.pi/p4/AGENTS.md` (the worker reads it directly);
 `machineGlobal`, the same path on the hands' machine through the request's environment, only when the hands are
 another machine (on This device it is the server's file, which `serverGlobal` alone decides); `workingFolder`, from
