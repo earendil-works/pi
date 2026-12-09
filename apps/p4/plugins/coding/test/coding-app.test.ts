@@ -1,11 +1,11 @@
 // The coding app: chosen by the address (Pi opens with it: written in place as `?app=p4.coding.app` at an address with
 // no choice, for a guest below Pi too; a place opening with a view is drawn by that view in the app's main area), the
 // main area by focus (the start at the rail's root, a project's screen, a session's frame, a thing's own view hosted, a
-// thing with no view its own Settings face, `~settings` on a thing replaced by its main area, an archived session Not
-// available in place and back live after Restore), named by `?app=` at home its rail rooted at Pi, the first-login ask
-// gone live once a model reaches Pi, and a project made with the rail's + New (its folder picked in the folder picker)
-// opened in the app. The app fills the page's main area below the bar, in a browser and in an app's titlebar area
-// (ERNDL-1186).
+// thing with no view its own Settings face, drawn by `~settings` too with its gear pressed, a session archived while
+// shown going up to its place, its row back after Restore), named by `?app=` at home its rail rooted at Pi, the
+// first-login ask gone live once a model reaches Pi, and a project made with the rail's + New (its folder picked in the
+// folder picker) opened in the app. The app fills the page's main area below the bar, in a browser and in an app's
+// titlebar area (ERNDL-1186).
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -126,23 +126,22 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("shows an archived session as Not available in place, and again after Restore (desktop)", async () => {
+	it("goes up to its place from a session archived while shown; Restore brings its row back (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
-			const address = w.at([w.pi, w.p3, w.deployFix]);
-			await w.page.open(address);
+			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
 			await browser.wait(`document.querySelector("[data-coding-session-header]") !== null`);
 			const archived = (value: boolean) =>
 				w.store((store, ctx) => store.setArchived({ parent: w.p3, workspace: w.deployFix, archived: value }, ctx));
 			await archived(true);
-			// The app's own Not available, in place: the rail beside it, the address kept.
-			await browser.wait(`document.querySelector("[data-things-not-available]") !== null`);
+			// The page goes up to the project, in place: its start there, the rail beside it.
+			await browser.wait(`location.pathname + location.search === ${JSON.stringify(w.at([w.pi, w.p3]))}`);
+			await browser.wait(`document.querySelector("[data-coding-project]") !== null`);
 			assert.equal(await browser.evaluate(`document.querySelector("[data-coding-rail]") !== null`), true);
-			assert.equal(await browser.evaluate("location.pathname + location.search"), address);
-			// Restored: the frame comes back live, with no reload.
+			// Restored: its row is back in the rail, live.
 			await archived(false);
-			await browser.wait(`document.querySelector("[data-coding-session-header]") !== null`);
+			await browser.wait(`document.querySelector("[data-coding-row='${w.deployFix}']") !== null`);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
 			await w.close();
