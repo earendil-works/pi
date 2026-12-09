@@ -77,17 +77,16 @@ const Servers = mcpPlugin.document("servers", {
 
 /** The MCP servers' data and its writes. */
 export const McpStore = mcpPlugin.local("store", {
-	// 2: `token`, `retired`, `setToken`, `dropToken`, `forget`, `ids`; 3: a server's `source`, set at its make.
+	// 2: `token`, `retired`, `setToken`, `dropToken`, `forget`, `ids`; 3: a server's `source`, set by `make`.
 	version: 3,
 	params: {},
 	members: {
 		/** MCP server `key`'s data: `get` answers `undefined` until it is made, `at` no transport. */
 		servers: keyed(Stored),
-		/**
-		 * Writes MCP server `server`'s transport (a new server's, with its sign-in `source` if it has one; or a change:
-		 * another address drops its sign-in).
-		 */
-		setTransport: method(obj({ server: McpServerId, transport: McpTransport, source: opt(str()) })),
+		/** Writes a new MCP server `server`'s transport and the sign-in source it reaches it with. */
+		make: method(obj({ server: McpServerId, transport: McpTransport, source: str() })),
+		/** Writes MCP server `server`'s transport (a new server's, or a change: another address drops its sign-in). */
+		setTransport: method(obj({ server: McpServerId, transport: McpTransport })),
 		/**
 		 * Selects MCP server `server`'s sign-in, its Secrets token `token`, replacing the last; refused unless the server
 		 * is reached at `url` (the address it signed in at).
@@ -114,11 +113,19 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		};
 		return {
 			servers,
-			setTransport: ({ server, transport, source }, ctx) =>
+			make: ({ server, transport, source }, ctx) =>
 				write(
 					server,
 					(draft) => {
-						if (source !== undefined) draft.source = source;
+						draft.transport = transport;
+						draft.source = source;
+					},
+					ctx,
+				),
+			setTransport: ({ server, transport }, ctx) =>
+				write(
+					server,
+					(draft) => {
 						// A sign-in is its address's: another address, or a program, has none.
 						if (draft.token !== "" && !sameAddress(draft.transport, transport)) retire(draft);
 						draft.transport = transport;

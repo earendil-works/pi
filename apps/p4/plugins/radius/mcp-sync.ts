@@ -4,17 +4,15 @@
 // requests carry the sign-in's fresh token and whose address is the gateway's `/mcp`, so the token goes nowhere else.
 // Its deletion reaches the plugin through the source (`gone`).
 
+import { bool, contribute, type FacetHost, method, obj, type P4Principal } from "@earendil-works/p4/v1";
 import {
-	bool,
-	contribute,
-	type FacetHost,
 	McpServerId,
 	McpServerKind,
-	method,
-	obj,
-	type P4Principal,
-} from "@earendil-works/p4/v1";
-import { McpSignInSources, makeThing, RadiusAccess, Things } from "@earendil-works/p4/v1/server";
+	McpSignInSources,
+	makeThing,
+	RadiusAccess,
+	Things,
+} from "@earendil-works/p4/v1/server";
 import { FIRST_KEPT, Kept, keepOne } from "./kept-thing.ts";
 import { messages } from "./messages.ts";
 import { radiusPlugin } from "./plugin.ts";

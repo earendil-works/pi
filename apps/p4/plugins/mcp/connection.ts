@@ -34,7 +34,6 @@ import {
 	type Static,
 	sleep,
 	str,
-	type TableItem,
 	unknown,
 	until,
 	untilAborted,
@@ -62,6 +61,7 @@ import { PI_CLIENT, SecretOAuthStore } from "./credential.ts";
 import { messages } from "./messages.ts";
 import { mcpPlugin } from "./plugin.ts";
 import { closedProblem, problemOf } from "./problems.ts";
+import { McpSignIns } from "./sign-ins.ts";
 import { McpStore, type StoredServer } from "./store.ts";
 
 /** A server's challenge: where its resource metadata is, the scope it asks for, and its error (each: none). */
@@ -102,7 +102,9 @@ export function serveConnection(host: FacetHost<P4Principal>): void {
 		const instructions = self.writable("");
 		const secrets = self.get(Secrets, {});
 		const sources = self.registry(McpSignInSources);
-		const parts = { server, secrets, sources, status, tools, instructions, home: () => runtime.value.home };
+		const signIns = self.get(McpSignIns, {});
+		const follow = (context: Context) => signIns.followSource({ server }, context);
+		const parts = { server, secrets, sources, follow, status, tools, instructions, home: () => runtime.value.home };
 		const attempts = new Attempts(parts);
 		self.on(store.servers.at(server), ({ value }) => attempts.follow(value));
 		// A source contributed or taken away (its plugin applied): a server using it starts over.
@@ -192,7 +194,9 @@ type Parts = {
 	readonly instructions: Writable<string>;
 	readonly home: () => string;
 	/** The sign-in sources, by name: a server's source gives its requests their token. */
-	readonly sources: { readonly value: ReadonlyMap<string, TableItem<McpSignInSource>> };
+	readonly sources: { readonly value: ReadonlyMap<string, McpSignInSource> };
+	/** Moves a server using a sign-in source to the source's address now (its maker's sign-in moved: another gateway). */
+	readonly follow: (context: Context) => Promise<unknown>;
 };
 
 /** A connection calls may use: its client, and the check a failed call asks for. */
@@ -311,6 +315,14 @@ class Attempts {
 			await untilAborted(context);
 			return FIRST_PAUSE_MS;
 		}
+		if (await this.#moved(transport, context)) return FIRST_PAUSE_MS;
+		// The source's sign-in changing (out, in, another one) ends the attempt whenever it comes: the next asks it again.
+		const source = this.#sourceEntry();
+		if (source !== undefined) {
+			void changed(source.changes, context).then(() => {
+				if (context.abortSignal?.aborted !== true) this.restart();
+			});
+		}
 		const { status } = this.#parts;
 		status.set({ kind: "connecting", problem: statusProblem(status.value) });
 		let opened: Opened | undefined;
@@ -346,13 +358,14 @@ class Attempts {
 			this.#challenge = parseWwwAuthenticate(outcome.error.wwwAuthenticate);
 		}
 		if (outcome.kind === "failed" && asksSignIn(outcome.error)) {
-			const source = this.#sourceEntry();
+			if (await this.#moved(transport, context)) return FIRST_PAUSE_MS;
 			const message =
 				this.#source !== ""
-					? (source?.signedOut ?? messages.message("sourceGone"))
+					? (source?.signedOut ?? messages.message("sourceGoneProblem"))
 					: messages.message(this.#token === "" ? "signInNeeded" : "signInAgainNeeded");
 			status.set({ kind: "signIn", problem: { message, details: wordsOf(outcome.error) } });
-			await (source === undefined ? untilAborted(context) : changed(source.changes, context));
+			// A source's sign-in changing ends the wait (its watch above); a sign-in of the server's own, a restart.
+			await untilAborted(context);
 			return FIRST_PAUSE_MS;
 		}
 		const stderr = opened?.stderr() ?? "";
@@ -369,9 +382,22 @@ class Attempts {
 		return Math.min(wait * 2, LAST_PAUSE_MS);
 	}
 
+	/**
+	 * Whether the sign-in source followed signs in at another address than `transport`'s now (a sign-in at another
+	 * gateway): then the server moves there, and this waits until the store's change ends the attempt (its token is
+	 * never sent to the old address).
+	 */
+	async #moved(transport: NonNullable<Stored>, context: Context): Promise<boolean> {
+		const url = this.#sourceEntry()?.url();
+		if (transport.kind !== "http" || url === undefined || url === transport.url) return false;
+		await this.#parts.follow(context);
+		await untilAborted(context);
+		return true;
+	}
+
 	/** The sign-in source followed, while it is there. */
 	#sourceEntry(): McpSignInSource | undefined {
-		return this.#source === "" ? undefined : this.#parts.sources.value.get(this.#source)?.value;
+		return this.#source === "" ? undefined : this.#parts.sources.value.get(this.#source);
 	}
 
 	/**
@@ -384,8 +410,13 @@ class Attempts {
 			case "http": {
 				const { url } = transport;
 				if (this.#source !== "") {
-					// The source's token, fresh at each request; none (signed out, the source gone) is a 401's sign-in.
-					const authProvider = { token: async () => this.#sourceEntry()?.token(context) };
+					// The source's token, fresh at each request, only while the source signs in at this very address; none
+					// (signed out, moved, the source gone) is a 401's sign-in.
+					const token = async () => {
+						const source = this.#sourceEntry();
+						return source?.url() === url ? source.token(context) : undefined;
+					};
+					const authProvider = { token };
 					return {
 						transport: new StreamableHttpTransport({ url, authProvider }),
 						stderr: NO_OUTPUT,

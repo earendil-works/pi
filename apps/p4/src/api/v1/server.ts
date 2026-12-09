@@ -169,6 +169,9 @@ export {
 // The mcp plugin's sign-in sources: a sign-in Pi already has, which an MCP server of its plugin's reaches its fixed
 // address with (the Radius plugin's, for Radius's MCP server).
 export { type McpSignInSource, McpSignInSources } from "../../../plugins/mcp/contract.server.ts";
+// The mcp plugin's MCP server kind with its things' ids, for server code making one (the Radius plugin, Radius's MCP
+// server): here, not in `/v1`, whose providers' names its contract reads as it loads.
+export { McpServerId, McpServerKind } from "../../../plugins/mcp/contract.ts";
 export { Preferences } from "../../../plugins/preferences/contract.server.ts";
 // The providers plugin's model definitions by kind: where a model provider kind defines its models (target §7); the
 // sign-in flows, which a plugin adds a flow of its own to (`CredentialFlows`).

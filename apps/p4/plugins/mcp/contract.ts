@@ -10,7 +10,7 @@
 // two transports are the same, `sameTransport`): every facet imports it.
 
 import {
-	type AttemptId,
+	AttemptId,
 	arr,
 	bool,
 	editor,
@@ -114,13 +114,6 @@ export function sameTransport(a: McpTransport, b: McpTransport): boolean {
  */
 export const McpServerInput = obj({ transport: McpTransport, source: opt(str({ min: 1, max: 200 })) });
 
-/**
- * A sign-in attempt's id (the providers plugin's `AttemptId`), as a schema of its own: `/v1` re-exports this contract
- * (the Radius plugin makes Radius's server of it) before the providers plugin's, whose schema isn't there yet when this
- * module runs.
- */
-const Attempt = str<AttemptId>();
-
 /** Version 1's make input: how the server is reached. */
 const McpServerInputV1 = obj({ transport: McpTransport });
 
@@ -164,8 +157,8 @@ const McpServerV2 = McpServerV1.evolve(
 			.state("tools", arr(McpTool))
 			.addState("inputSchemas", map(unknown()))
 			.addState("signedIn", bool())
-			.addMethod("startSignIn", obj({ method: str({ min: 1, max: 100 }) }), Attempt)
-			.addMethod("signIn", obj({ attempt: Attempt }), nul())
+			.addMethod("startSignIn", obj({ method: str({ min: 1, max: 100 }) }), AttemptId)
+			.addMethod("signIn", obj({ attempt: AttemptId }), nul())
 			.addMethod("signOut", obj({}), nul())
 			.changeTick("use", { gives: ["read", "inputSchemas", "call"] })
 			.changeTick("edit", {

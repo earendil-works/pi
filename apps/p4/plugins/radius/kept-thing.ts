@@ -2,9 +2,10 @@
 // (`provider-sync.ts`) and Radius's MCP server (`mcp-sync.ts`) are each kept so. While signed in and its switch is on
 // (it is until an owner turns it off), exactly one such thing made by the plugin lives in Pi: made at a sign-in, when
 // the switch is turned on, and at the start when it is missing. Turned off, the plugin deletes the one it made; on
-// again, it makes one again. Deleted by hand, it is remembered by turning the switch off, so it isn't made again.
-// Signed out, it stays. Only the plugin's own one is tracked: one an owner made by hand is left alone. Passes run one
-// after another. Server code of this plugin only.
+// again, it makes one again. Deleted by hand, it is remembered by turning the switch off, so it isn't made again;
+// each pass checks the thing it names is still there (a deletion it didn't hear of counts the same). Moved by an owner
+// (into a project, to narrow who gets it), it stays the plugin's. Signed out, it stays. Only the plugin's own one is
+// tracked: one an owner made by hand is left alone. Passes run one after another. Server code of this plugin only.
 
 import {
 	bool,
@@ -99,8 +100,21 @@ export function keepOne(
 		}
 	};
 
+	/**
+	 * The thing the document names, checked against the world: one gone while the document didn't hear (deleted while
+	 * being made, or its deletion's word lost) is deleted by hand (the switch off) when it was made, and none when it was
+	 * going.
+	 */
+	const reconcile = async (ctx: Ctx<P4Principal>) => {
+		const { place } = kept.value;
+		if (place.kind !== "made" && place.kind !== "going") return;
+		if ((await things.nameOf({ thing: place.thing }, ctx)) !== null) return;
+		await write(place.kind === "made" ? { on: false, place: NONE } : { place: NONE }, ctx);
+	};
+
 	/** Makes Pi follow the switch: on and signed in, one thing; off, none of the plugin's. */
 	const follow = async (ctx: Ctx<P4Principal>) => {
+		await reconcile(ctx);
 		const { on, place } = kept.value;
 		if (!on) {
 			if (place.kind !== "made") return;

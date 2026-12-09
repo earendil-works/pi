@@ -15,6 +15,7 @@ import {
 	method,
 	obj,
 	type P4Principal,
+	PluginName,
 	reportError,
 	str,
 	unknown,
@@ -39,7 +40,11 @@ export const McpSignIns = mcpPlugin.local("sign-ins", {
 		 * Makes MCP server `server` reach `transport` through sign-in source `source`: refused unless the source is there,
 		 * plugin `by` (the make's) is its maker, and `transport` is the source's address.
 		 */
-		makeWithSource: method(obj({ server: McpServerId, transport: McpTransport, source: str(), by: str() })),
+		makeWithSource: method(
+			obj({ server: McpServerId, transport: McpTransport, source: str({ min: 1, max: 200 }), by: PluginName }),
+		),
+		/** Moves MCP server `server`, signed in through a source, to the source's address now (if it has one). */
+		followSource: method(obj({ server: McpServerId })),
 		/** Drops deleted MCP server `server`'s data, telling its source (if it has one) it is gone. Safe to repeat. */
 		deleted: method(obj({ server: McpServerId })),
 		/**
@@ -116,22 +121,29 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 			},
 			makeWithSource: async ({ server, transport, source, by }, ctx) => {
 				const entry = sources.value.get(source);
-				const url = entry?.value.url();
-				if (entry === undefined || entry.value.maker !== by || transport.kind !== "http" || url !== transport.url) {
-					throw forbidden(
-						`mcp: only ${entry?.value.maker ?? "no plugin"} makes a server signed in through ${source}`,
-						{
-							message: messages.message("sourceFixed"),
-						},
-					);
+				const url = entry?.url();
+				if (entry === undefined || entry.maker !== by || transport.kind !== "http" || url !== transport.url) {
+					throw forbidden(`mcp: only ${entry?.maker ?? "no plugin"} makes a server signed in through ${source}`, {
+						message: messages.message("sourceFixed"),
+					});
 				}
-				await store.setTransport({ server, transport, source }, ctx);
+				await store.make({ server, transport, source }, ctx);
+				return null;
+			},
+			followSource: async ({ server }, ctx) => {
+				const stored = await store.servers.get(server, ctx);
+				const url =
+					stored === undefined || stored.source === "" ? undefined : sources.value.get(stored.source)?.url();
+				if (url === undefined || (stored?.transport?.kind === "http" && stored.transport.url === url)) return null;
+				await store.setTransport({ server, transport: { kind: "http", url } }, ctx);
 				return null;
 			},
 			deleted: async ({ server }, ctx) => {
 				const source = (await store.servers.get(server, ctx))?.source ?? "";
+				// Told before the data goes: a failure retries the deletion, which finds the source again. A source no
+				// plugin contributes now has nobody to tell.
+				if (source !== "") await sources.value.get(source)?.gone(server, ctx);
 				await store.clear({ server }, ctx);
-				if (source !== "") await sources.value.get(source)?.value.gone(server, ctx);
 				return null;
 			},
 			drop: async ({ server }, ctx) => {

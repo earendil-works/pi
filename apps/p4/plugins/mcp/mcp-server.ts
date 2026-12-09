@@ -57,7 +57,7 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 				transport: () => self.derive([stored], ([value]) => value.transport),
 				source: () =>
 					self.derive([stored, sources], ([{ source }, byName]) =>
-						source === "" ? null : { label: byName.get(source)?.value.label ?? messages.message("sourceGone") },
+						source === "" ? null : { label: byName.get(source)?.label ?? messages.message("sourceGoneLabel") },
 					),
 				signedIn: () => self.derive([stored], ([value]) => value.token !== ""),
 				status: () => connection.status,
@@ -84,6 +84,7 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 					return null;
 				},
 				signOut: async (_args, ctx) => {
+					await unsourced(ctx);
 					await signIns.drop({ server: thing }, ctx);
 					return null;
 				},
@@ -95,8 +96,12 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 			const { transport, source } = input;
 			if (source !== undefined) {
 				// Only the source's plugin makes one (its server code: `by` names it), at the source's address.
-				const plugin = by.kind === "plugin" ? by.plugin : "";
-				await signIns.makeWithSource({ server: thing, transport, source, by: plugin }, ctx);
+				if (by.kind !== "plugin") {
+					throw forbidden(`mcp: only a plugin's server code makes a server signed in through ${source}`, {
+						message: messages.message("sourceFixed"),
+					});
+				}
+				await signIns.makeWithSource({ server: thing, transport, source, by: by.plugin }, ctx);
 				return;
 			}
 			await checkTransport(transport, workspace, callerOf(by), ctx);

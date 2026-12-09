@@ -4,25 +4,22 @@
 // else; only its plugin's server code makes a server using it, whose address and sign-in nobody changes. Server code
 // only.
 
-import type {
-	Context,
-	Ctx,
-	MessageData,
-	NativeWatchable,
-	P4Principal,
-	PluginName,
-	TableItem,
-} from "@earendil-works/p4/v1";
+import type { Context, Ctx, MessageData, NativeWatchable, P4Principal, PluginName } from "@earendil-works/p4/v1";
 import type { McpServerId } from "./contract.ts";
 import { mcpPlugin } from "./plugin.ts";
 
 /**
- * A sign-in source: its name (`source`, a make's input names it), the plugin whose server code alone makes a server
- * using it (`maker`, its declared name: a make's `by`), what Settings says it is signed in through (`label`)
- * and what the server's status says while it gives no token (`signedOut`), the one address it signs in at (`url`;
- * `undefined` while it has none, signed out), a request's bearer token (`token`; `undefined` while signed out), a
- * watchable that changes when its sign-in does (`changes`: a server using it starts over), and what it hears of a
- * server using it that was deleted (`gone`).
+ * A sign-in source:
+ * - `source`: its name, which a make's input names (as `CredentialFlow`'s `flow` names a flow);
+ * - `maker`: the plugin whose server code makes a server using it, its declared name as the make's `by` gives it (a
+ *   convention among trusted server code: what keeps the token safe is the address);
+ * - `label`: what Settings says the server is signed in through; `signedOut`: what its status says while the source
+ *   gives no token;
+ * - `url`: the one address it signs in at now (`undefined` while it has none, signed out): a server using it moves to
+ *   a new one, and never sends its token to another;
+ * - `token`: a request's bearer token (`undefined` while signed out);
+ * - `changes`: changes when its sign-in does (out, in, another one): a server using it connects again then;
+ * - `gone`: hears of a server using it that was deleted (a failure retries the deletion).
  */
 export type McpSignInSource = {
 	readonly source: string;
@@ -36,7 +33,7 @@ export type McpSignInSource = {
 };
 
 /** The sign-in sources, by name: the first by plugin name keeps a name, a second is reported. */
-export const McpSignInSources = mcpPlugin.registry<
-	readonly McpSignInSource[],
-	ReadonlyMap<string, TableItem<McpSignInSource>>
->("sign-in-sources", { version: 1 });
+export const McpSignInSources = mcpPlugin.registry<readonly McpSignInSource[], ReadonlyMap<string, McpSignInSource>>(
+	"sign-in-sources",
+	{ version: 1 },
+);

@@ -42,6 +42,8 @@ const MAKER = ids.plugin("test.source");
 let k: KindServer<typeof McpServerKind>;
 let dir: string;
 let http: HttpMcp;
+/** Where the source signs in now. */
+let at: string;
 /** The source's token now (`undefined`: signed out), and the servers it heard were deleted. */
 let token: { set(value: string | undefined): void } | undefined;
 const gone: string[] = [];
@@ -50,6 +52,7 @@ beforeEach(async () => {
 	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-source-")));
 	http = await httpMcp();
 	http.requireBearer("secret-1");
+	at = http.url;
 	gone.length = 0;
 	const runtime: PluginFacet<P4Principal> = {
 		name: "pi.server",
@@ -72,7 +75,7 @@ beforeEach(async () => {
 						maker: MAKER,
 						label: { namespace: "test", key: "label", params: [] },
 						signedOut: { namespace: "test", key: "signedOut", params: [] },
-						url: () => http.url,
+						url: () => at,
 						token: async () => now.value,
 						changes: now,
 						gone: async (server) => {
@@ -156,8 +159,8 @@ describe("a server signed in through a source", () => {
 			const read = withTicks(ref, "read")!;
 			await until(read.status, is("connected"), within("connected with the token", ctx));
 			assert.deepEqual(read.source.value, { label: { namespace: "test", key: "label", params: [] } });
+			// Signed out at the source: the live connection starts over and waits, without a Reconnect.
 			token!.set(undefined);
-			await withTicks(ref, "edit")!.reconnect(ctx);
 			const waiting = await until(read.status, is("signIn"), within("signed out", ctx));
 			assert.equal(waiting.kind === "signIn" ? waiting.problem.message.key : "", "signedOut");
 			token!.set("secret-1");
@@ -186,5 +189,31 @@ describe("a server signed in through a source", () => {
 			(count) => count === 1,
 		);
 		assert.deepEqual(gone, [server]);
+	});
+
+	it("moves with its source to a new address, its token never sent to the old one", async () => {
+		const ann = await k.person("Ann");
+		const server = await makeBy({ kind: "plugin", plugin: MAKER });
+		const next = await httpMcp();
+		next.requireBearer("secret-2");
+		try {
+			await k.holding(ann, k.pi, server, async (ref, ctx) => {
+				const edit = withTicks(ref, "edit")!;
+				await until(edit.status, is("connected"), within("connected", ctx));
+				// Signed in at another address: the old one answers 401 to any token now.
+				http.requireBearer("nobody");
+				at = next.url;
+				token!.set("secret-2");
+				await until(
+					edit.transport,
+					(transport) => transport?.kind === "http" && transport.url === next.url,
+					within("moved", ctx),
+				);
+				await until(edit.status, is("connected"), within("connected at the new address", ctx));
+			});
+			assert.ok(!http.authorizations().includes("Bearer secret-2"), "the new token never went to the old address");
+		} finally {
+			await next.close();
+		}
 	});
 });

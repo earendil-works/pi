@@ -9,13 +9,12 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	isChordError,
-	McpServerKind,
 	sourceKey,
 	type ThingId,
 	until,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { RadiusAccess } from "@earendil-works/p4/v1/server";
+import { McpServerKind, RadiusAccess } from "@earendil-works/p4/v1/server";
 import { person } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import { McpStore } from "../../mcp/store.ts";

@@ -17,6 +17,8 @@ export type HttpMcp = {
 	stallListing(): () => void;
 	/** Answers only requests carrying `Authorization: Bearer <token>` from now (`undefined`: any). */
 	requireBearer(token: string | undefined): void;
+	/** The `Authorization` headers requests carried, in order. */
+	authorizations(): readonly string[];
 	close(): Promise<void>;
 };
 
@@ -31,8 +33,10 @@ export async function httpMcp(
 	let refusing = 0;
 	let stalled: Promise<void> | undefined;
 	let bearer: string | undefined;
+	const authorizations: string[] = [];
 	let connects = 0;
 	const server = createServer((request, response) => {
+		if (request.headers.authorization !== undefined) authorizations.push(request.headers.authorization);
 		if (bearer !== undefined && request.headers.authorization !== `Bearer ${bearer}`) {
 			response.writeHead(401, { "www-authenticate": 'Bearer realm="fake"' }).end("refused");
 			return;
@@ -65,6 +69,7 @@ export async function httpMcp(
 		refuse: (status) => {
 			refusing = status;
 		},
+		authorizations: () => authorizations,
 		requireBearer: (token) => {
 			bearer = token;
 		},
