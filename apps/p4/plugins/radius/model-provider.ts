@@ -26,8 +26,7 @@ export function serveModelProvider(host: FacetHost<P4Principal>): void {
 			return {
 				info: object.derive([signIn.access, models.infos], ([access, infos]) => ({
 					providerType: RADIUS_PROVIDER,
-					// Beside the built-in Radius provider (its own sign-in) in a picker: told apart by name.
-					providerName: "Radius (this Pi)",
+					providerName: "Radius",
 					method: "oauth" as const,
 					status: access === null ? ("signInAgain" as const) : ("signedIn" as const),
 					models: infos,
