@@ -9,8 +9,8 @@
 // the session's path has come.
 // Through a real session's worker (with the notes, providers and tools plugins, as in production) on a faux model:
 // `things` lists what is in the session and comes down to it with what the agents may do, where each lives, named, and
-// the namespace of its kind's or interface's callable tools (a model provider's the interface's; none for This device,
-// AGENTS.md files and the agent thing), kept when a selection leaves only `make`; `kind` takes a row's kind or an
+// the namespace of its kind's or interface's callable tools (a model provider's the interface's, the agent thing's its
+// `move`; none for This device and AGENTS.md files), kept when a selection leaves only `make`; `kind` takes a row's kind or an
 // interface's and refuses a name of none with its fix; a place without a role is refused alike whether it exists or
 // not, and so is one whose path denies after the list; a move between the list and the path fails the call with "try
 // again"; each call takes each list once and follows nothing after it. Every field of both answers and parameters
@@ -768,7 +768,7 @@ describe("the extension in a session", () => {
 				["pi__providers__model_provider"],
 				[null],
 				[null],
-				[null],
+				["pi__sessions__agent"],
 				true,
 			],
 		);

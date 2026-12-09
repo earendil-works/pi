@@ -45,8 +45,8 @@ import { pathLabel } from "../file-open.ts";
 
 /**
  * A page on a session working in `base/work` (holding `src/app.ts` and `My Notes/`), beside `base/other` (holding
- * `notes.md`) and `base/many` (15 files), with a home folder of the case's own (`home`, holding `docs/a.txt`): the
- * server's This device reads its home from `HOME`, set for the case.
+ * `notes.md`) and `base/many` (15 files), with This device's home (`home`, the test server's own: the server option
+ * `home`) holding `docs/a.txt`.
  */
 type PathWorld = {
 	readonly page: OpenedPage;
@@ -67,19 +67,18 @@ async function pathWorld(viewport: Viewport): Promise<PathWorld> {
 	await writeFile(join(base, "other", "notes.md"), "notes");
 	await mkdir(join(base, "many"));
 	await Promise.all(Array.from({ length: 15 }, (_, n) => writeFile(join(base, "many", `entry-${n}.txt`), "")));
-	const home = await realpath(await mkdtemp(join(tmpdir(), "p4-path-completion-home-")));
-	await mkdir(join(home, "docs"));
-	await writeFile(join(home, "docs", "a.txt"), "a");
-	// The case's own home for This device: the real one is never written or listed.
-	const realHome = process.env.HOME;
-	process.env.HOME = home;
 	let path: WorkspaceId[] = [];
+	// This device's home: the test server's own (the real one is never written or listed).
+	let home = "";
 	const page = await openPage(
 		{
 			plugins: [TEST_MODEL_PROVIDER],
 			viewport,
 			as: (server, ctx) =>
 				server.host.root(async (rctx) => {
+					home = server.home;
+					await mkdir(join(home, "docs"));
+					await writeFile(join(home, "docs", "a.txt"), "a");
 					const store = await rctx.get(ThingsStore, {});
 					const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
 					const one = await rctx.get(OneThing, { kind: ThisDevice.name });
@@ -110,10 +109,7 @@ async function pathWorld(viewport: Viewport): Promise<PathWorld> {
 		home,
 		close: async () => {
 			await page.close(context);
-			if (realHome === undefined) delete process.env.HOME;
-			else process.env.HOME = realHome;
 			await rm(base, { recursive: true, force: true });
-			await rm(home, { recursive: true, force: true });
 		},
 	};
 }

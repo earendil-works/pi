@@ -64,18 +64,21 @@ describe("making a Radius machine", { skip: BROWSER_SKIP }, () => {
 			const w = await pageWorld({ viewport, as: "owner", plugins: PLUGINS });
 			try {
 				await w.probe("add");
+				// Under Machines with the other machine kinds: found by its name, once the sheet is still.
+				await w.page.browser.settled("[data-things-add-query]");
+				await w.page.browser.type("[data-things-add-query]", "Radius");
 				await w.page.browser.click(`[data-things-make="${RadiusMachine.name}"]`);
 				await w.shows(`[data-radius-machine="${server}"]`);
 				assert.ok(await visible(w, `[data-radius-status="offline"]`), "an offline machine shows as offline");
 				await w.page.browser.click(`[data-radius-machine="${server}"] [data-radius-pick]`);
 				await w.page.browser.wait(
-					`document.querySelector("[data-things-make-name]")?.value === ${JSON.stringify(`Build box ${look}`)}`,
+					`document.querySelector("[data-things-make-name-open]")?.textContent === ${JSON.stringify(`Build box ${look}`)}`,
 				);
 				await w.page.browser.click("[data-radius-enroll]");
 				await w.shows(`[data-radius-install="sh"]`);
 				assert.ok(await visible(w, `[data-radius-install="ps1"]`), "the PowerShell command too");
 				await w.page.browser.screenshot(join(SHOTS, `radius-machine-make-${look}.png`));
-				await w.page.browser.click("[data-radius-make-go]");
+				await w.page.browser.click("[data-things-make-go]");
 				const owner = (await w.store((store, ctx) => store.machineOwner({}, ctx))).person;
 				const made = await eventually(
 					() =>
@@ -103,9 +106,13 @@ describe("making a Radius machine", { skip: BROWSER_SKIP }, () => {
 		const w = await pageWorld({ ...LOOKS[0]!, plugins: PLUGINS });
 		try {
 			await w.probe("add");
+			// Under Machines with the other machine kinds: found by its name, once the sheet is still.
+			await w.page.browser.settled("[data-things-add-query]");
+			await w.page.browser.type("[data-things-add-query]", "Radius");
 			await w.page.browser.click(`[data-things-make="${RadiusMachine.name}"]`);
 			await w.shows("[data-radius-owner-only]");
-			assert.ok(await w.gone("[data-radius-make-go]"));
+			// Make held, saying why.
+			await w.shows("[data-things-make-go][disabled]");
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();

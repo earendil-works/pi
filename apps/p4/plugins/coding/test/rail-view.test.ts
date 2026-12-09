@@ -233,7 +233,7 @@ describe("the rail's one header row", { skip: BROWSER_SKIP }, () => {
 				const header = await browser.evaluate<string[]>(
 					`[...document.querySelector(${JSON.stringify(rail)}).children].map((e) => e.tagName + (e.dataset.codingSection ?? ""))`,
 				);
-				assert.deepEqual(header, ["DIV", "SECTIONp4.coding.places"]);
+				assert.deepEqual(header, ["DIV", "SECTIONpi.coding.places"]);
 				await browser.wait(shows(`${rail} > div [data-coding-new]`));
 				await browser.wait(shows(`${rail} > div [data-coding-rail-menu]`));
 				assert.equal(await browser.evaluate(none(`${rail} h3`)), true);

@@ -16,7 +16,7 @@ import {
 	useMessages,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { type AddressDraft, AddressFields, addressOf, NO_ADDRESS } from "./address-fields.tsx";
 import { type SignInChoice, SshDraft, type SshHostInput, type TestArgs, type TestRun } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -40,7 +40,8 @@ export function SshHostMake({ workspace, onState, suggestName }: MakeProps<SshHo
 	// The sign-in staged by Save anyway, while nothing changed since.
 	const [anyway, setAnyway] = useState<SignInChoice | undefined>(undefined);
 	const shown = run !== null && run !== undefined && run.run === current?.run ? run : undefined;
-	const checked = addressOf(address);
+	// One object per address: the frame is told again only when it changes.
+	const checked = useMemo(() => addressOf(address), [address]);
 	useEffect(() => {
 		const host = address.host.trim();
 		const user = address.user.trim();
