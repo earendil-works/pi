@@ -301,7 +301,6 @@ describe("the rail model's links under Opens with", () => {
 
 describe("the rail model's menus", () => {
 	const all = [
-		"p4.coding.open",
 		"p4.coding.new",
 		"p4.coding.settings",
 		"p4.coding.rename",
@@ -328,7 +327,6 @@ describe("the rail model's menus", () => {
 		levels.set(RAIL.pi, { ...levels.get(RAIL.pi)!, may: { rename: true, move: false, hide: true, share: true } });
 		const model = railModelOf({ ...fixture.inputs, levels });
 		assert.deepEqual(menuOf(model, rowAt(model, RAIL.pi, RAIL.project)), [
-			"p4.coding.open",
 			"p4.coding.settings",
 			"p4.coding.copy-link",
 		]);
@@ -343,9 +341,8 @@ describe("the rail model's menus", () => {
 		assert.deepEqual(fixture.calls, [{ act: "openMenu", arg: row }]);
 		const held = level(RAIL.fixDeploy, [RAIL.pi, RAIL.project, RAIL.fixDeploy], { kind: KINDS.session, makes: [] });
 		const open = railModelOf({ ...fixture.inputs, menuLevels: new Map([[RAIL.fixDeploy, held]]) });
+		// A session's own settings are its header's ⚙ once open.
 		assert.deepEqual(menuOf(open, row), [
-			"p4.coding.open",
-			"p4.coding.settings",
 			"p4.coding.rename",
 			"p4.coding.copy-link",
 			"p4.coding.share",
@@ -355,7 +352,7 @@ describe("the rail model's menus", () => {
 		]);
 	});
 
-	it("the root: Open, New, Settings, Rename, Copy link only", () => {
+	it("the root: New, Settings, Rename, Copy link only", () => {
 		const model = modelOf("tree");
 		const root: RailRow = {
 			kind: "workspace",
@@ -366,7 +363,6 @@ describe("the rail model's menus", () => {
 			presence: { kind: "present", touchedAt: 0 as never, attention: "none", summary: null, marks: {} },
 		};
 		assert.deepEqual(menuOf(model, root), [
-			"p4.coding.open",
 			"p4.coding.new",
 			"p4.coding.settings",
 			"p4.coding.rename",
@@ -388,7 +384,7 @@ describe("the rail model's menus", () => {
 		assert.ok(menuOf(held, row).includes("p4.coding.rename"));
 	});
 
-	it("things: Rename, Share, Move, Remove living here; Hide from above, an override kind's too; Show on a hidden one", () => {
+	it("things: Open settings, Rename, Move, Remove living here; Hide from above, an override kind's too; Show on a hidden one", () => {
 		const model = modelOf("things");
 		const things = model.level(RAIL.project)!.things;
 		if (things?.kind !== "ready") assert.fail("things not ready");
@@ -396,35 +392,16 @@ describe("the rail model's menus", () => {
 		const [anthropic, tools] = things.above;
 		const [hidden] = things.hidden;
 		assert.deepEqual(menuOf(model, plan!), [
-			"p4.coding.open",
 			"p4.coding.settings",
 			"p4.coding.rename",
-			"p4.coding.copy-link",
-			"p4.coding.share",
 			"p4.coding.move",
 			"p4.coding.remove",
 		]);
 		// A fixed one: no Move, no Remove.
-		assert.deepEqual(menuOf(model, defaults!), [
-			"p4.coding.open",
-			"p4.coding.settings",
-			"p4.coding.rename",
-			"p4.coding.copy-link",
-			"p4.coding.share",
-		]);
-		assert.deepEqual(menuOf(model, anthropic!), [
-			"p4.coding.open",
-			"p4.coding.settings",
-			"p4.coding.copy-link",
-			"p4.coding.hide",
-		]);
+		assert.deepEqual(menuOf(model, defaults!), ["p4.coding.settings", "p4.coding.rename"]);
+		assert.deepEqual(menuOf(model, anthropic!), ["p4.coding.settings", "p4.coding.hide"]);
 		// An override kind's (coding tools): Hide too, which hides its kind from above here.
-		assert.deepEqual(menuOf(model, tools!), [
-			"p4.coding.open",
-			"p4.coding.settings",
-			"p4.coding.copy-link",
-			"p4.coding.hide",
-		]);
+		assert.deepEqual(menuOf(model, tools!), ["p4.coding.settings", "p4.coding.hide"]);
 		const show = model.menu(hidden!);
 		assert.equal(show.kind === "ready" && show.items.find((item) => item.id === "p4.coding.hide")?.title.key, "show");
 	});
@@ -446,7 +423,8 @@ describe("the rail model's menus", () => {
 		const open = railModelOf({ ...fixture.inputs, levels, menuLevels: new Map([[RAIL.fixDeploy, held]]) });
 		const items = menuOf(open, row);
 		assert.ok(Array.isArray(items));
-		assert.deepEqual(items.slice(3, 5), ["p4.coding.copy-link", SEND_TO_BOARD.id]);
+		// The plugins' items after the base's, Delete last.
+		assert.equal(items.indexOf(SEND_TO_BOARD.id), items.indexOf("p4.coding.remove") - 1);
 		assert.ok(!menuOf(open, rowAt(open, RAIL.pi, RAIL.project)).includes(SEND_TO_BOARD.id));
 	});
 
