@@ -72,6 +72,27 @@ describe("Google AI Ultra plan sign-in with a pasted URL", () => {
 	});
 });
 
+describe("Google AI Ultra plan sign-in notice", () => {
+	it("shows the Unpaid Services terms right after the sign-in link", async () => {
+		const events: string[] = [];
+		let links: readonly { url: string }[] | undefined;
+		await expect(
+			googleAiUltraOAuth.login({
+				signal,
+				notify: (event) => {
+					events.push(event.type);
+					if (event.type === "info") links = event.links;
+				},
+				prompt: async () => "http://127.0.0.1/oauth2callback?state=other",
+			}),
+		).rejects.toThrow("Sign-in state mismatch");
+		expect(events.slice(0, 2)).toEqual(["auth_url", "info"]);
+		expect(links).toEqual([
+			{ label: "Unpaid Services terms", url: "https://ai.google.dev/gemini-api/terms#unpaid-services" },
+		]);
+	});
+});
+
 describe("Google AI Ultra plan token refresh", () => {
 	afterEach(() => {
 		vi.unstubAllGlobals();

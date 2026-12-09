@@ -29,6 +29,7 @@ const CALLBACK_PATH = "/oauth2callback";
 // Long enough to finish a plan upgrade checkout in the browser.
 const CALLBACK_TIMEOUT_MS = 10 * 60 * 1000;
 const SIGN_IN_AGAIN = "Your Google AI Ultra plan sign-in is no longer valid. Run /login to sign in again.";
+const UNPAID_SERVICES_TERMS_URL = "https://ai.google.dev/gemini-api/terms#unpaid-services";
 
 /**
  * P-256 private key as stored in the credential. The DPoP header gets only the public fields `kty`, `crv`, `x`, `y`;
@@ -180,6 +181,14 @@ async function login(client: GoogleAiUltraClient, interaction: ProviderAuthInter
 			nonce,
 		});
 		interaction.notify({ type: "auth_url", url: `${AUTHORIZE_URL}?${params.toString()}` });
+		// Google's branding rules ask for this notice at sign-in. It comes after the link because clients may clear
+		// earlier output when they show the link.
+		interaction.notify({
+			type: "info",
+			message:
+				"Requests on the Google AI Ultra plan follow Google's Unpaid Services terms: Google may log and review prompts and responses.",
+			links: [{ label: "Unpaid Services terms", url: UNPAID_SERVICES_TERMS_URL }],
+		});
 
 		const result = await waitForCallbackOrManualInput(interaction, callback, {
 			message:
