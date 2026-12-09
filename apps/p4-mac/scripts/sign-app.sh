@@ -3,14 +3,15 @@
 # signs the app, which seals it. The artifact is checked first, against this checkout alone (CI's sign job trusts its
 # checkout, never the build job's artifact, ERNDL-1089), before anything in it changes: no link and nothing but files
 # and folders in the bundle, so no write lands outside it; the app's bundle id is Config/App.xcconfig's; Node is the
-# pinned official binary (scripts/node.env), since it is the file that gets the JIT entitlements. Then:
+# pinned official binary (scripts/node.env), since it is the file that gets the JIT entitlements; pi-env's daemons are
+# those of the pinned pi-env release (scripts/pi-env-daemons.txt). Then:
 #
 #   1. the payload's code, by name, and nothing else: the files of scripts/payload-code.txt, each with its identifier,
 #      Node alone with entitlements (node.entitlements: V8's JIT under the hardened runtime). scripts/payload-code.sh
 #      checks first that each listed file is a Mach-O file of its architecture and that no other Mach-O file is in the
 #      payload, found by content whatever its mode or name: this is the allowlist of CI's sign job (ERNDL-1089), so a
 #      build job that added a binary gets nothing signed, and native code nobody listed is never shipped unsigned. A
-#      listed file's bytes are checked only for Node (pinned); the others are signed as the build made them;
+#      listed file's bytes are pinned for Node and pi-env's daemons (above); esbuild is signed as npm installed it;
 #   2. runtime/MANIFEST: every payload file's sha256 and size, after its signature. Its own sha256 names the copy the
 #      app makes out of its bundle (Runtime.swift), which checks every file's size against it; the smoke test checks
 #      the hashes too;
@@ -43,6 +44,7 @@ found_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Content
 [ "$found_id" = "$bundle_id" ] || fail "the app's bundle id is $found_id, not $bundle_id"
 echo "$NODE_BINARY_SHA256  $runtime/node/bin/node" | shasum -a 256 -c - >/dev/null 2>&1 ||
 	fail "node/bin/node is not the pinned Node $NODE_VERSION"
+./scripts/pi-env-daemons.sh "$runtime/p4/node_modules/@earendil-works/pi-env"
 if [ "$identity" != "-" ] && [ ! -f App/Pi.entitlements ]; then
 	fail "App/Pi.entitlements is missing: a release needs the camera and microphone (ERNDL-1326)"
 fi

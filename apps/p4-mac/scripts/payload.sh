@@ -32,6 +32,8 @@ cd "$(dirname "$0")/.."
 scripts="$PWD/scripts"
 root="$(cd ../.. && pwd)"
 source scripts/node.env
+# The daemons release:p4:local will ship, checked before anything is built (sign-app.sh checks the payload's again).
+./scripts/pi-env-daemons.sh "$root/packages/env"
 
 runtime="$PWD/build/runtime"
 cache="$PWD/build/cache"

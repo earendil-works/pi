@@ -76,10 +76,10 @@ scripts/dmg.sh build/Pi.app [identity]      # build/dist/Pi.dmg from the signed 
 ```
 
 It needs the checkout installed (at the root: `npm ci --ignore-scripts`, then `npm run hydrate:model-data`), Xcode,
-perl, the npm registry and nodejs.org (Node's archive, kept in `build/cache/`), and every system's prebuilt pi-env
-daemon in `packages/env/bin/`, which `release:p4:local` requires and ships: CI's `env-daemons.yml` artifacts of the
-commit, or locally a released pi-env's `bin/` of the same version (`npm pack @earendil-works/pi-env@<version>`), each a
-regular file with mode 0755.
+perl, the npm registry and nodejs.org (Node's archive, kept in `build/cache/`), and in `packages/env/bin/` the daemons
+of the pi-env release `scripts/pi-env-daemons.txt` pins (the version p4 depends on, every file by sha256), which
+`release:p4:local` requires and ships: `npm pack @earendil-works/pi-env@<version>`, then the tarball's `package/bin/`
+into `packages/env/bin/`, each file mode 0755. `payload.sh` and `sign-app.sh` refuse any other daemon.
 
 The app carries its own Node and this commit's p4 (ERNDL-1375) in `Contents/Resources/runtime/`. `package-app.sh` runs
 four scripts, one per step of CI's jobs (ERNDL-1089):
@@ -89,11 +89,11 @@ four scripts, one per step of CI's jobs (ERNDL-1089):
   dependencies, esbuild, pi-env with every system's daemon); and `build.json`, which build this is.
 - `scripts/build-app.sh` makes the Release app without signing it and puts the payload in.
 - `scripts/sign-app.sh <app> [identity]` first checks the artifact against the checkout (no links, the bundle id of
-  `Config/App.xcconfig`, the pinned Node, with an identity `App/Pi.entitlements`, which ERNDL-1326 adds), then signs
-  the payload's code by name (`scripts/payload-code.txt`: Node with `node.entitlements`, esbuild, pi-env's two darwin
-  daemons) and refuses any other Mach-O file (`scripts/payload-code.sh`). It then writes the payload's `MANIFEST` (each
-  file's sha256 and size) and signs the app. `-`, the default, signs ad hoc; a Developer ID adds the hardened runtime
-  and a secure timestamp (Apple's service).
+  `Config/App.xcconfig`, the pinned Node and pi-env daemons, with an identity `App/Pi.entitlements`, which ERNDL-1326
+  adds), then signs the payload's code by name (`scripts/payload-code.txt`: Node with `node.entitlements`, esbuild,
+  pi-env's two darwin daemons) and refuses any other Mach-O file (`scripts/payload-code.sh`). It then writes the
+  payload's `MANIFEST` (each file's sha256 and size) and signs the app. `-`, the default, signs ad hoc; a Developer ID
+  adds the hardened runtime and a secure timestamp (Apple's service).
 - `scripts/smoke-app.sh <app> [team]` checks each signature (with a team, CI's, that the app and the payload's code are
   that team's, with the hardened runtime and its Developer ID Application certificate), copies the payload with the
   app's own code (`scripts/copy-runtime.swift`), checks every hash, starts that p4 in a bare environment and signs in
