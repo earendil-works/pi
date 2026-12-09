@@ -270,27 +270,13 @@ function KindGroups({
 	readonly tap?: "sheet" | "open";
 }) {
 	const { t } = useMessages(page);
-	const names = useNames();
-	const icon = useKindIcon();
 	const openThing = useOpenThing();
 	const sheet = useSheet();
-	const groupOf = useGroupOf(kinds);
+	const { groups, ordered } = useRowGroups(rows, kinds);
 	// The thing whose row's sheet is open.
 	const [chosen, setChosen] = useState<ManagedRow | undefined>(undefined);
 	// The group whose things the sheet lists, by its key.
 	const [listing, setListing] = useState<string | undefined>(undefined);
-	const groups = new Map<string, { group: RowGroup; rows: ManagedRow[] }>();
-	for (const row of rows) {
-		const group = groupOf(row.kind);
-		const at = groups.get(group.key);
-		if (at === undefined) groups.set(group.key, { group, rows: [row] });
-		else at.rows.push(row);
-	}
-	const rank = (kind: KindName) => (kinds[kind]?.override === true ? 0 : kinds[kind]?.onePerPlace === true ? 1 : 2);
-	const ranked = (group: RowGroup) => Math.min(...group.kinds.map(rank));
-	const ordered = [...groups.values()].sort(
-		(a, b) => ranked(a.group) - ranked(b.group) || a.group.title.localeCompare(b.group.title),
-	);
 	const open = (row: ManagedRow) => (tap === "open" ? openThing(workspace, row.thing, row) : setChosen(row));
 	// With `tap: "open"`, a thing's sheet is its ⋯'s.
 	const more = (row: ManagedRow, name: string): More | undefined =>
@@ -300,37 +286,19 @@ function KindGroups({
 	const listed = listing === undefined ? undefined : groups.get(listing);
 	return (
 		<>
-			{ordered.map(({ group, rows: things }) => {
-				const [only] = things;
-				if (things.length === 1 && only !== undefined)
-					return (
-						<ValueRow
-							data={{ "data-things-row": only.thing }}
-							Icon={icon(only.kind)}
-							key={only.thing}
-							label={names.thing(only.kind, only.name)}
-							more={more(only, names.thing(only.kind, only.name))}
-							onChoose={() => open(only)}
-						/>
-					);
-				return (
-					<ValueRow
-						data={
-							group.kind === "interface"
-								? { "data-things-interface-group": group.key }
-								: { "data-things-kind-group": group.key }
-						}
-						Icon={group.Icon}
-						key={group.key}
-						label={group.title}
-						onChoose={() => {
-							setListing(group.key);
-							sheet.open(KIND_LIST);
-						}}
-						value={String(things.length)}
-					/>
-				);
-			})}
+			{ordered.map(({ group, rows: things }) => (
+				<GroupRow
+					group={group}
+					key={group.key}
+					more={more}
+					onList={() => {
+						setListing(group.key);
+						sheet.open(KIND_LIST);
+					}}
+					onOpen={open}
+					rows={things}
+				/>
+			))}
 			{listed === undefined || !sheet.isOpen(KIND_LIST) ? null : (
 				// A pick opens the thing's row sheet over the list.
 				<KindList group={listed.group} more={more} onClose={sheet.close} onOpen={open} rows={listed.rows} />
@@ -345,6 +313,75 @@ function KindGroups({
 			)}
 		</>
 	);
+}
+
+/** A group's one row: its one thing itself, else the group with its count, opening the list of them. */
+function GroupRow({
+	group,
+	rows,
+	more,
+	onOpen,
+	onList,
+}: {
+	readonly group: RowGroup;
+	readonly rows: readonly ManagedRow[];
+	readonly more: (row: ManagedRow, name: string) => More | undefined;
+	readonly onOpen: (row: ManagedRow) => void;
+	readonly onList: () => void;
+}) {
+	const names = useNames();
+	const icon = useKindIcon();
+	const [only] = rows;
+	if (rows.length === 1 && only !== undefined)
+		return (
+			<ValueRow
+				data={{ "data-things-row": only.thing }}
+				Icon={icon(only.kind)}
+				label={names.thing(only.kind, only.name)}
+				more={more(only, names.thing(only.kind, only.name))}
+				onChoose={() => onOpen(only)}
+			/>
+		);
+	return (
+		<ValueRow
+			data={
+				group.kind === "interface"
+					? { "data-things-interface-group": group.key }
+					: { "data-things-kind-group": group.key }
+			}
+			Icon={group.Icon}
+			label={group.title}
+			onChoose={onList}
+			value={String(rows.length)}
+		/>
+	);
+}
+
+/** A group with its rows. */
+type Grouped = { readonly group: RowGroup; readonly rows: ManagedRow[] };
+
+/**
+ * `rows` by their group (`useGroupOf`), by key, and the groups in their order: override kinds first, then one-per-place
+ * kinds, then the rest, each by title.
+ */
+function useRowGroups(
+	rows: readonly ManagedRow[],
+	kinds: Readonly<Record<string, KindView>>,
+): { readonly groups: ReadonlyMap<string, Grouped>; readonly ordered: readonly Grouped[] } {
+	const groupOf = useGroupOf(kinds);
+	const groups = new Map<string, Grouped>();
+	for (const row of rows) {
+		const group = groupOf(row.kind);
+		const at = groups.get(group.key);
+		if (at === undefined) groups.set(group.key, { group, rows: [row] });
+		else at.rows.push(row);
+	}
+	const rank = (kind: KindName) => (kinds[kind]?.override === true ? 0 : kinds[kind]?.onePerPlace === true ? 1 : 2);
+	const ranked = (group: RowGroup) => Math.min(...group.kinds.map(rank));
+	const ordered = [...groups.values()].sort(
+		(a, b) => ranked(a.group) - ranked(b.group) || a.group.title.localeCompare(b.group.title),
+	);
+	return { groups, ordered };
 }
 
 /**
