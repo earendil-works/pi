@@ -41,6 +41,7 @@ import {
 import { LocationPicker } from "./contract.web.ts";
 import { HOME, shortened, useHome } from "./location-words.tsx";
 import { messages } from "./messages.ts";
+import { moveWork } from "./move-work.ts";
 import styles from "./session-location.module.css";
 
 /** Where `session` runs (see the file's head). */
@@ -57,8 +58,7 @@ export function SessionLocationView({ session }: { readonly session: SessionId }
 		const move = (location: Location) =>
 			action.run(async (ctx) => {
 				// As the move dialog's folder option: the session's default (new conversations) and its main conversation.
-				await configure.moveLocation({ location }, ctx);
-				await configure.moveLocation({ conversation: MAIN_CONVERSATION, location }, ctx);
+				await moveWork(configure, MAIN_CONVERSATION, location, ctx);
 			});
 		// A run under way keeps where it started: the chosen place applies from the next.
 		const later = running !== undefined && !sameLocation(running, chosen);

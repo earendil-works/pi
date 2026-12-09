@@ -767,8 +767,8 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1417: the main agent's move moves the session's default too",
-		file: `${S}/session-tools.ts`,
-		find: "if (session) await configure.moveLocation({ location: to.location }, ctx);",
+		file: `${S}/move-work.ts`,
+		find: "if (conversation === MAIN_CONVERSATION) await configure.moveLocation({ location }, context);",
 		replace: "",
 		tests: [`${S}/test/session-tools.test.ts`],
 		fails: "the default and the main conversation",

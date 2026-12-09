@@ -27,6 +27,7 @@ import {
 import type { MoveOfferArgs, MoveOption } from "@earendil-works/p4/v1/web";
 import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { moveWork } from "./move-work.ts";
 
 /** The folder option for moves of sessions (see the file's head). */
 export const followFolder: MoveOption = {
@@ -85,8 +86,7 @@ export const followFolder: MoveOption = {
 								message: messages.message("mayNotConfigure"),
 							});
 						}
-						await configured.moveLocation({ location }, ctx);
-						await configured.moveLocation({ conversation: MAIN_CONVERSATION, location }, ctx);
+						await moveWork(configured, MAIN_CONVERSATION, location, ctx);
 					},
 					ctx,
 				),

@@ -65,6 +65,7 @@ import {
 	SessionWorkspace,
 	ViewOrNull,
 } from "./contract.ts";
+import { moveWork } from "./move-work.ts";
 
 /** The session kind's tools: `make`, `read`, `edit`. */
 export const SESSION_TOOLS: KindToolsDeclaration = {
@@ -267,10 +268,7 @@ async function applyEdit(
 		if (session) await configure.setModel({ model }, ctx);
 		await configure.setModel({ conversation, model }, ctx);
 	}
-	if (configure !== undefined && to !== undefined) {
-		if (session) await configure.moveLocation({ location: to.location }, ctx);
-		await configure.moveLocation({ conversation, location: to.location }, ctx);
-	}
+	if (configure !== undefined && to !== undefined) await moveWork(configure, conversation, to.location, ctx);
 	if (rename !== undefined && name !== undefined) await rename.setName({ name }, ctx);
 	if (rename !== undefined && opensWith !== undefined)
 		await rename.setOpensWith({ opensWith: opensWith === null ? null : { kind: "view", view: opensWith } }, ctx);
