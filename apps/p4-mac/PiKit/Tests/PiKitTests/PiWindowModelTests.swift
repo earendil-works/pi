@@ -40,8 +40,9 @@
 // document of the signed-in Pi is current (signing in, its Pi gone, its root loading), one of the current document does
 // also before its `ready`; a dialog of a frame from another site says whose it is; a window has no tabs; two windows on
 // one Pi are both shown, sharing its one sign-in, also when they open at once with nothing kept (one link redeemed,
-// also when one closes while it waits for its turn); a link to another site opens outside, a script going there opens
-// nothing, and the window stays; the pointer goes to the page, the latest once the one before came, is taken back while
+// also when one closes while it waits for its turn); a link a person follows to another site, in the window or a new
+// one, and one for a new window to the Pi's own pages or a mail opens outside, a script going elsewhere or a link to
+// another app's scheme opens nothing, and the window stays; the pointer goes to the page, the latest once the one before came, is taken back while
 // a new document loads covered (the window drags as any then), goes to it once it is shown, and again with a new
 // number, also when away (`nil`), to a document restored from the back-forward cache and to a new bridge in it; a
 // bridge that stops (`bye`) has it given again, its free answer counting no more. The tests name p4's path and key as
@@ -2333,8 +2334,28 @@ import WebKit
 		}
 	}
 
-	@Test func aLinkToAnotherSiteOpensOutsideAScriptGoingThereOpensNothingAndTheWindowStays() async throws {
-		// A script's navigation: ERNDL-1085's review (opus), as the Windows app.
+	/// A link a person follows in the Pi's page: in the window (no `target`) or for a new one (`_blank`, which reaches the
+	/// navigation decider with no target frame), and where it goes.
+	enum FollowedLink: String, CaseIterable, Sendable {
+		case toAnotherSite, toAnotherSiteInANewWindow, toThePisOwnPageInANewWindow, toAMailInANewWindow
+
+		/// The link's `target`, `nil` for none.
+		var target: String? { self == .toAnotherSite ? nil : "_blank" }
+
+		/// Where the link goes, for the Pi at `pi` and another site at `other`.
+		func href(pi: URL, other: URL) -> String {
+			switch self {
+			case .toAnotherSite, .toAnotherSiteInANewWindow: "\(other.absoluteString)/w/x"
+			case .toThePisOwnPageInANewWindow: "\(pi.absoluteString)/w/x"
+			case .toAMailInANewWindow: "mailto:ann@example.com"
+			}
+		}
+	}
+
+	@Test(arguments: FollowedLink.allCases)
+	func aFollowedLinkOpensOutsideAScriptGoingElsewhereOrALinkToAnotherAppOpensNothingAndTheWindowStays(_ link: FollowedLink) async throws {
+		// A script's navigation: ERNDL-1085's review (opus), as the Windows app. A `_blank` link to the Pi's own pages
+		// opens outside too, until the app opens those in a window of its own (ERNDL-1207).
 		let pi = try TestPi()
 		defer { pi.close() }
 		let other = try TestPi()
@@ -2343,15 +2364,18 @@ import WebKit
 		try await running(pi, open: { opened.append($0) }) { model, _ in
 			try await loaded(model, pi)
 			try await ready(model)
-			let target = "\(other.origin.absoluteString)/w/x"
-			_ = try await model.page.callJavaScript("location.href = '\(target)/script'")
+			let href = link.href(pi: pi.origin, other: other.origin)
+			let target = link.target.map { "'\($0)'" } ?? "''"
+			_ = try await model.page.callJavaScript("location.href = '\(other.origin.absoluteString)/script'")
 			_ = try await model.page.callJavaScript("""
-				const link = Object.assign(document.createElement('a'), { href: '\(target)' });
-				document.body.append(link);
-				link.click();
+				for (const href of ['x-another-app://open', '\(href)']) {
+					const link = Object.assign(document.createElement('a'), { href, target: \(target) });
+					document.body.append(link);
+					link.click();
+				}
 				""")
 			try await until("the link opened outside") { !opened.isEmpty }
-			#expect(opened.map(\.absoluteString) == [target], "the link's, not the script's")
+			#expect(opened.map(\.absoluteString) == [href], "the link's, not the script's or another app's")
 			#expect(other.pages.isEmpty, "the other site got no request")
 			#expect(asked(model) != nil && model.state == .shown(.init(origin: pi.origin, asked: asked(model))), "the window stays")
 			#expect(model.page.url?.port == pi.port)
