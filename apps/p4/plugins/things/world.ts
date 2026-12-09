@@ -72,7 +72,7 @@ import { addTo, removeFrom } from "./keyed-sets.ts";
 import { type LineInfo, LineInfos } from "./line-infos.ts";
 import { type ComputedSource, type KeyedSource, type ListReads, rowsSpecOf } from "./list-rows.ts";
 import { ListWatches, placed } from "./list-watches.ts";
-import { type ArchivedRow, ArchivedRowOrder, type LinkRow, type RolePlaceRow } from "./lists.ts";
+import { type ArchivedRow, ArchivedRowOrder, type LinkRow, type PiLinkRow, type RolePlaceRow } from "./lists.ts";
 import { locatedOf, type PlaceSource, placedOf } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
 import { type MakeCatalog, type MakeRefusal, sameCatalog } from "./makes.ts";
@@ -1025,9 +1025,11 @@ export class World {
 	#expiresNext(list: AskedSource): void {
 		if (!(list instanceof RowsSource) || !this.#links.has(list)) return;
 		let next: number | undefined;
-		// A links list's rows are link rows (`InviteLinks`).
-		for (const row of list.rows as readonly LinkRow[])
-			if (next === undefined || row.expiresAt < next) next = row.expiresAt;
+		// A links list's rows are link rows (`InviteLinks`), the Pi's each with its link (`AllInviteLinks`).
+		for (const row of list.rows as readonly (LinkRow | PiLinkRow)[]) {
+			const { expiresAt } = "link" in row ? row.link : row;
+			if (next === undefined || expiresAt < next) next = expiresAt;
+		}
 		this.#linkExpiries.set(list, "next", null, next === undefined ? undefined : (next as EpochMs));
 	}
 
