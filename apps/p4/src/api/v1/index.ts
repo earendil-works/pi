@@ -550,6 +550,7 @@ export {
 	partyKey,
 	Source,
 	sessionOf,
+	sessionWorkspace,
 	sourceKey,
 } from "../../../plugins/things/contract.ts";
 export { DefaultApp } from "../../../plugins/things/default-app.ts";

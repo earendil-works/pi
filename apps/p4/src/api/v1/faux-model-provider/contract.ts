@@ -1,11 +1,13 @@
 // A test model provider kind (`/v1/testing`'s `testModelProvider`): a kind implementing the model provider
 // interface whose models are two faux ones and whose requests answer what the test scripted, so other plugins' tests
 // get a session with models without a sign-in. Its make input is the script (each request's answer, in turn; the last
-// one repeats); its data is its own store's (`server.ts`).
+// one repeats; an answer made by `fauxCall` is a tool call instead of a text); its data is its own store's
+// (`server.ts`).
 
 import {
 	arr,
 	editor,
+	type JsonObject,
 	type ModelId,
 	ModelProviderV1,
 	obj,
@@ -47,3 +49,11 @@ export const FAUX_MODELS = ["faux-1", "faux-thinking"].map((id) => ({
 
 /** The environment value a request's auth carries the script in (JSON: the answers, in turn). */
 export const SCRIPT_ENV = "FAUX_SCRIPT";
+
+/** What starts a script's answer that is a tool call: `call <tool> <arguments as JSON>` (`fauxCall`). */
+export const CALL_PREFIX = "call ";
+
+/** A script's answer that calls tool `tool` with `args` (a test's script, for a session's turn that uses a tool). */
+export function fauxCall(tool: string, args: JsonObject): string {
+	return `${CALL_PREFIX}${tool} ${JSON.stringify(args)}`;
+}

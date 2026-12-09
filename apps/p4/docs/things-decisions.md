@@ -2886,3 +2886,23 @@ builds it.
        changed, computed when the store opens (no such row could be written before: the refusal held for every
        caller), so no version bump.
 
+
+## The agents apply and restart (2026-12-09)
+
+236. DECIDED (Mario, 2026-12-09: "we need an agent tool to apply changes/restart server, no? so I can have a session
+     in p4, tell the agent to change shit, and apply it when done"; target §6, "The control plugin's tools"; §21):
+     **a session's agents apply plugin edits and restart the server through tools.**
+     - **The tools:** `pi__control__plugins__apply({})` (the base's one apply path, as `p4 apply`: the plugins it
+       changed and the apply's record) and `pi__control__plugins__restart({})` (supervised servers only), behind code
+       mode, always installed.
+     - **Who may:** the session's agents while they hold Work on This device, the server's machine, asked at each
+       call: the power of a shell there, where `p4 apply` and `p4 restart` run. No person's approval per call (an
+       owner's turn was p3's rule): an agent with Work on that machine has a shell there already. Rejected: admitting
+       the session's worker on the owner's `pi.control.plugins` (it streams the whole plugin view, admitted per
+       principal, not per call); a separate object, `pi.control.agent-plugins { session }`, plugin-internal, answers
+       the tools.
+     - **The restart's run goes on after it:** the restart's call answers only after the restart. It waits for its
+       worker's end (the server's close stops it) and, replay safe, runs again on the next worker, where a server
+       started later than the one it memoized before asking means the restart happened: it answers without asking
+       again. Rejected: answering at once (the run went on into the closing server: its next model request failed on
+       the closed link, the run ended there).

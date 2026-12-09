@@ -2771,7 +2771,7 @@ afterEach(() => t?.close(context));
 ```
 
 - Load `TEST_MODEL_PROVIDER` among `plugins` for `testModelProvider`; each request takes the script's next answer (the
-  last repeats).
+  last repeats), a text or, made by `fauxCall(tool, args)`, a tool call (`fauxCall("codemode", { code })`: a script).
 - A server per case, in `beforeEach` ([`testing.md`](testing.md) "The rules").
 - `person(t, { name, in: [workspace], role? }, context)` gives the person `role` (Editor by default) in each workspace
   of `in`, as the owner would by hand; without `in` they have no role anywhere until someone gives them one

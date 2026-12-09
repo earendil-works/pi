@@ -1,5 +1,6 @@
-// The mutation check (testing.md rule 12; `test/mutate.ts`) for the control plugin's rules on `pi.control.plugins`.
-// Run by hand (through `heavy.sh test`), not by `npm test`:
+// The mutation check (testing.md rule 12; `test/mutate.ts`) for the control plugin's rules on `pi.control.plugins` and
+// the agents' apply and restart. Run by hand (through `heavy.sh test`, the browser cases with `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/control/test/mutations.ts [--rule=<rule>...]
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -36,6 +37,36 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "supervised: constant(runtime.value.supervised),",
 		replace: "supervised: constant(true),",
 		tests: [`${C}/test/plugins-object.test.ts`],
+	},
+	{
+		rule: "the agents apply and restart only while they hold Work on This device",
+		file: `${C}/agent-plugins.ts`,
+		find: "if (answer === undefined || !machineAvailable(agents, answer))",
+		replace: "if (false)",
+		tests: [`${C}/test/agent-tools.test.ts`],
+		fails: "no Work on This device: refused, saying so",
+	},
+	{
+		rule: "the agents' restart is refused where no supervisor would start the server again",
+		file: `${C}/agent-plugins.ts`,
+		find: "if (!runtime.value.supervised)",
+		replace: "if (false)",
+		tests: [`${C}/test/agent-tools.test.ts`],
+		fails: "an unsupervised restart refused, saying why",
+	},
+	{
+		rule: "the agents' restart answers only after the restart, on the next worker (in a browser)",
+		file: `${C}/worker.ts`,
+		find: "await awaitWithContext(waited.promise, context);",
+		replace: "",
+		tests: [`${C}/test/agent-e2e.test.ts`],
+	},
+	{
+		rule: "a rerun of the agents' restart after the restart asks no second one (in a browser)",
+		file: `${C}/worker.ts`,
+		find: "if ((await api.memo(RESTART_FROM, now, context)) !== now) return true;",
+		replace: "",
+		tests: [`${C}/test/agent-e2e.test.ts`],
 	},
 ];
 
