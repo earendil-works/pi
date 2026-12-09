@@ -8,7 +8,8 @@
 // among them: one of theirs drops the moves waiting. A traversal goes to an entry by its key (`navigation.traverseTo`).
 // A navigation first lets the sheets leave their entry (`onNavigate`): with a stack open it replaces the stack's entry.
 // No two entries in a row show one address, so every Back moves the page: a navigation to where the page is makes no
-// entry (a stack open there closes), and a replace that gives the entry the address of the one below it is followed by
+// entry but renews the current one in place (a new key: a new screen, as a link to the page shown reloads it in a
+// browser; a stack open there closes instead), and a replace that gives the entry the address of the one below it is followed by
 // a traversal back to that entry (a view closed, a page gone up from a place deleted under it).
 // A stack's push tells its asker how it went, in the operation that made it, never inferred from a later event: made,
 // or not made (dropped by the person's traversal while it waited, or refused). Only the owner touches navigation: page
@@ -66,10 +67,11 @@ export type ReplaceState = (current: unknown) => object | undefined;
 export type Told = { readonly made: () => void; readonly notMade: () => void };
 
 /**
- * How a navigation makes its entry: a new one, in place of the entry of the stack of sheets it leaves, or none (`stay`:
- * it goes where the page is, so it makes no entry; a stack open there closes, back to the entry under it).
+ * How a navigation makes its entry: a new one (`push`), in place of the entry of the stack of sheets it leaves
+ * (`replace`), in place of the current entry where it goes where the page is (`renew`: its state, a new key, no new
+ * entry), or none (`stay`: it goes where the page is with a stack open there, which closes, back to the entry under it).
  */
-export type NavigationStep = "push" | "replace" | "stay";
+export type NavigationStep = "push" | "replace" | "renew" | "stay";
 
 /** A move of the history; a stack's push carries what its asker is told. */
 type Move =
@@ -130,14 +132,15 @@ export class PageHistory {
 	 * A navigation to `url`: the sheets leave their entry first (`onNavigate`), answering whether the new entry replaces
 	 * the stack's entry or is pushed (after a stack's close on its way). A navigation to where the page is (the same path
 	 * and query: a link to the screen shown, a row of the place one is on) makes no entry, so no Back step repeats the
-	 * screen; a stack of sheets open there closes. While one of the owner's traversals is on its way the page is not yet
+	 * screen: it renews the current entry in place (a new screen), or closes a stack of sheets open there. While one of the owner's traversals is on its way the page is not yet
 	 * where it goes: the navigation is a step as asked.
 	 */
 	push(url: string, state: EntryState): void {
 		this.operation(() => {
 			const here = !this.#traversing && this.#isHere(url);
-			const step = this.#leave?.(here) ?? (here ? "stay" : "push");
-			if (step !== "stay") this.#ask({ kind: step, url, state });
+			const step = this.#leave?.(here) ?? (here ? "renew" : "push");
+			if (step === "stay") return;
+			this.#ask({ kind: step === "renew" ? "replace" : step, url, state });
 		});
 	}
 
@@ -177,8 +180,8 @@ export class PageHistory {
 
 	/**
 	 * Registers how a navigation leaves the sheets (the coordinator, which lives as long as the window), told whether it
-	 * goes where the page is (`here`): it answers whether the navigation replaces the stack's entry, is pushed, or makes
-	 * none.
+	 * goes where the page is (`here`): it answers whether the navigation replaces the stack's entry, is pushed, renews
+	 * the current entry, or makes none.
 	 */
 	onNavigate(leave: (here: boolean) => NavigationStep): void {
 		this.#leave = leave;

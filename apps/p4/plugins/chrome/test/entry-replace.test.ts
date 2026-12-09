@@ -110,10 +110,12 @@ describe("the main area's position over a replace", { skip: BROWSER_SKIP }, () =
 	it("starts at the top after a whole-page view also when a replace puts the main view in its place", async () => {
 		await chromePage(
 			"anna",
-			async (page, { pi, A }) => {
+			async (page, { pi, A, C }) => {
 				const { browser } = page;
-				await page.open(tall([pi, A]));
-				await drawn(browser, A);
+				// The entry below is another page (C's): a replace giving the entry the address of the one below goes back
+				// to that entry instead, which puts its own position back (page-history.ts).
+				await page.open(tall([pi, A, C]));
+				await drawn(browser, C);
 				await scroll(browser, 900);
 				await go(page, pathTo([pi, A], "?view=p4-test-tall-view.whole"));
 				await browser.wait(`document.querySelector('[data-area="page"] [data-tall-row="99"]') !== null`);

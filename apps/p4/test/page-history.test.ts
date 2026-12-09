@@ -161,11 +161,12 @@ describe("the page's history moves", () => {
 });
 
 describe("no two entries in a row show one address", () => {
-	it("a navigation to where the page is makes no entry", () => {
+	it("a navigation to where the page is makes no entry: it renews the current one in place", () => {
 		const window = new RecordedWindow([{ url: "/a" }, { url: "/w/s?app=x" }]);
 		const history = new PageHistory(window);
-		history.push("/w/s?app=x", plain);
-		assert.deepEqual([window.urls(), window.calls], [["/a", "/w/s?app=x"], []]);
+		history.push("/w/s?app=x", () => ({ key: "new" }));
+		assert.deepEqual([window.urls(), window.calls], [["/a", "/w/s?app=x"], ["replaceState"]]);
+		assert.deepEqual(window.entries[1]!.state, { key: "new" }, "the navigation's state: a new screen");
 		history.push("/w/s?app=y", plain);
 		assert.deepEqual(window.urls(), ["/a", "/w/s?app=x", "/w/s?app=y"], "another query is another address");
 	});
