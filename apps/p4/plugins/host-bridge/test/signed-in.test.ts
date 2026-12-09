@@ -206,11 +206,8 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 		it("takes the shell's link base for the page's links, never one of another origin", async () => {
 			const base = `${shell.origin}/pi/acme/p1`;
 			const home = () =>
-				shell.inFrame<string | null>(
-					`document.querySelector("[data-switcher-home]")?.getAttribute("href") ?? null`,
-				);
-			await shell.frameWait(`document.querySelector("[data-switcher]") !== null`);
-			await shell.inFrame(`document.querySelector("[data-switcher]").click()`);
+				shell.inFrame<string | null>(`document.querySelector("[data-switcher-pi]")?.getAttribute("href") ?? null`);
+			await shell.frameWait(`document.querySelector("[data-switcher-pi]") !== null`);
 			await browser.evaluate(`__hello(${JSON.stringify(base)})`);
 			await shell.posted(`m.kind === "ready"`);
 			await eventually(home, (href) => href === base);
@@ -221,16 +218,14 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 			assert.equal(href, "/", "a link base of another origin is none");
 		});
 
-		it("gives the switcher's links their href under the link base: Copy Link copies what Ctrl opens", async () => {
+		it("gives the switcher's π its href under the link base: Copy Link copies what Ctrl opens", async () => {
 			// What a person copies must be what a Ctrl click opens.
 			const base = `${shell.origin}/pi/acme/p1`;
 			await browser.evaluate(`__hello(${JSON.stringify(base)})`);
 			await shell.posted(`m.kind === "ready"`);
-			await shell.frameWait(`document.querySelector("[data-switcher]") !== null`);
-			await shell.inFrame(`document.querySelector("[data-switcher]").click()`);
-			await shell.frameWait(`document.querySelector("[data-switcher-home]") !== null`);
+			await shell.frameWait(`document.querySelector("[data-switcher-pi]") !== null`);
 			const ctrl = await shell.inFrame<{ href: string; prevented: boolean }>(`(() => {
-				const a = document.querySelector("[data-switcher-home]");
+				const a = document.querySelector("[data-switcher-pi]");
 				// Last on the way up, after the page's handlers (React's root): whether they left the click to the browser;
 				// then the test keeps the browser from opening the tab.
 				let prevented = true;
@@ -241,20 +236,16 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 			})()`);
 			// The href is the shell's page of home, and the page leaves the Ctrl click to the browser.
 			assert.deepEqual(ctrl, { href: base, prevented: false });
-			// A plain pick moves the page in place, to its own route (the frame's origin); the Ctrl click closed the menu.
+			// A plain click moves the page in place, to its own route (the frame's origin).
 			await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "/me", entry: "push" })`);
 			await shell.posted(`m.kind === "route" && m.key === "/me"`);
-			await shell.frameWait(`document.querySelector("[data-switcher-home]") === null`);
-			await shell.inFrame(`document.querySelector("[data-switcher]").click()`);
-			await shell.frameWait(`document.querySelector("[data-switcher-home]") !== null`);
-			await shell.inFrame(`document.querySelector("[data-switcher-home]").click()`);
+			await shell.frameWait(`location.pathname === "/me"`);
+			await shell.inFrame(`document.querySelector("[data-switcher-pi]").click()`);
 			await shell.frameWait(`location.pathname === "/" && location.origin === ${JSON.stringify(pi.origin)}`);
 			// Without a link base the href is the route itself.
 			await browser.evaluate("__hello()");
 			await shell.posted(`m.kind === "ready" && m.sequence === 2`);
-			await shell.frameWait(`document.querySelector("[data-switcher-home]") === null`);
-			await shell.inFrame(`document.querySelector("[data-switcher]").click()`);
-			await shell.frameWait(`document.querySelector("[data-switcher-home]")?.getAttribute("href") === "/"`);
+			await shell.frameWait(`document.querySelector("[data-switcher-pi]")?.getAttribute("href") === "/"`);
 		});
 	});
 });

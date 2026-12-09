@@ -2,7 +2,7 @@
 // with to the coding app while it is `null`, keeps any other view or app (the owner's choice), and writes its record
 // either way, so a later start changes nothing: Pi's Opens with changed afterwards (in Pi's Settings) is kept across a
 // restart. A Pi in use the plugin is installed into gets the same rule. No workspace is made. On a fresh Pi's page the
-// owner's switcher lists Coding under Apps, opening the app rooted at Pi.
+// owner's switcher lists Coding, opening the app rooted at Pi.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -110,7 +110,7 @@ describe("Pi opening with the coding app", () => {
 describe("a fresh Pi's coding app on the page", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
-		it(`is under Apps in the owner's switcher at home and opens rooted at Pi (${form})`, async () => {
+		it(`is in the owner's switcher at home and opens rooted at Pi (${form})`, async () => {
 			let pi = "";
 			const page = await openPage(
 				{
@@ -133,12 +133,13 @@ describe("a fresh Pi's coding app on the page", { skip: BROWSER_SKIP }, () => {
 			try {
 				const { browser } = page;
 				await page.open("/");
-				const opener = viewport.phone ? "[data-place]" : "[data-switcher]";
+				const opener = "[data-switcher]";
 				await browser.wait(`document.querySelector(${JSON.stringify(opener)}) !== null`);
 				await browser.click(opener);
-				const entry = `[data-switcher-group="group:apps"] [data-switcher-app="p4.coding.app"]`;
+				const entry = `[data-switcher-popup] [data-switcher-app="p4.coding.app"]`;
 				await browser.wait(`document.querySelector(${JSON.stringify(entry)}) !== null`);
 				await browser.click(entry);
+				if (viewport.phone) await browser.click("[data-coding-rail-open]");
 				await browser.wait(`document.querySelector("[data-coding-rail='${pi}']") !== null`);
 				assert.equal(await browser.evaluate("location.pathname + location.search"), "/?pick=p4.coding.app");
 				assert.deepEqual(browser.errors, []);

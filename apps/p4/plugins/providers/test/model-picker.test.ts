@@ -109,7 +109,6 @@ describe("the model picker", { skip: BROWSER_SKIP }, () => {
 			const page = await pickerPage(look);
 			const { browser } = page;
 			try {
-				const none = "No models here: a model provider in this workspace or above gives them";
 				assert.equal(
 					await browser.evaluate(`document.querySelector('[data-picker="read"] button') === null`),
 					true,
@@ -136,19 +135,22 @@ describe("the model picker", { skip: BROWSER_SKIP }, () => {
 						],
 						`the loading picker (${picker})`,
 					);
-				assert.equal(await browser.text(`[data-picker="none"]`), none);
-				// A provider offering no model is no model to pick: the no-models line.
-				assert.equal(await browser.text(`[data-picker="empty-account"]`), none);
+				// No models, a choice to make: it asks all the same (its list says there are none, with the way to add a
+				// model provider); a provider offering no model is no model to pick, the same.
+				assert.equal(await browser.text(`[data-picker="none"]`), "Choose a model");
+				assert.equal(await browser.text(`[data-picker="empty-account"]`), "Choose a model");
 				// A choice not offered: marked, its level shown (nothing says the model has none).
 				const gone = await browser.text(`[data-picker="gone"]`);
 				assert.ok(gone.includes("gone") && gone.includes("Not available here") && gone.includes("off"), gone);
-				// A choice with no models at all still shows, marked, as plain text (nothing to open).
+				// A choice with no models at all still shows, marked; it opens all the same, its list saying there are none.
 				const goneNone = await browser.text(`[data-picker="gone-none"]`);
 				assert.ok(goneNone.includes("gone") && goneNone.includes("Not available here"), goneNone);
-				assert.equal(
-					await browser.evaluate(`document.querySelector('[data-picker="gone-none"] button') === null`),
-					true,
+				await browser.click(`[data-picker="gone-none"] [data-providers-model-trigger]`);
+				await browser.wait(
+					`document.querySelector("[data-providers-models]")?.textContent.includes("No models here") === true`,
 				);
+				await browser.escape();
+				await browser.wait(`document.querySelector("[data-providers-models]") === null`);
 				// Nothing chosen, read-only: says so; one to choose with asks, and there is no level to set.
 				assert.equal(await browser.text(`[data-picker="read-none"]`), "No model chosen");
 				assert.equal(await browser.text(MODEL), "Choose a model");

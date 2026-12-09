@@ -468,14 +468,16 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await choose(null);
 				await w.show();
 				// No provider offers a model and nothing is chosen: a warning without a × above the field, and the
-				// footer's picker draws nothing.
+				// footer's picker asks to choose one (its list the way to add a model provider).
 				await w.world.shows(state);
 				assert.match(await b.text(state), /^No models here: .*Messages get no answer until one does\.$/);
 				assert.equal(await b.evaluate(`document.querySelector("${state} button") === null`), true, "no ×");
 				assert.equal(
-					await b.evaluate(`document.querySelector("[data-composer-footer] [data-providers-picker]") === null`),
-					true,
-					"the footer's picker draws nothing",
+					await b.evaluate(
+						`document.querySelector("[data-composer-footer] [data-providers-model-trigger]")?.textContent`,
+					),
+					"Choose a model",
+					"the footer's picker asks",
 				);
 				const provider = await testModelProvider(
 					w.world.page.server,
