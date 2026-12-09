@@ -88,6 +88,7 @@ export function Invite({
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(page);
+	const names = useNames();
 	const { sheet, open } = useDialog(onClose);
 	const held = useWorkspace(workspace);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
@@ -107,7 +108,10 @@ export function Invite({
 	if (!open) return null;
 	const count = usesOf(uses);
 	return (
-		<SheetFrame onClose={sheet.close} title={t("inviteTitle", info?.name ?? "")}>
+		<SheetFrame
+			onClose={sheet.close}
+			title={t("inviteTitle", info === undefined ? "" : names.place(info.kind, info.name))}
+		>
 			<div className={styles.sheet} data-things-invite={workspace}>
 				{made === undefined ? (
 					<>

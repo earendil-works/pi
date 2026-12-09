@@ -74,7 +74,7 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 			await w.probe("settings-thing", { t: up });
 			await w.shows(`[data-things-hide="${up}"]`);
 			await w.shows("[data-things-from-line]");
-			assert.match(await w.page.browser.text("[data-things-from-line]"), /From Pi/);
+			assert.match(await w.page.browser.text("[data-things-from-line]"), /From Global/);
 			assert.ok(await w.gone("[data-things-rename-open]"));
 			assert.ok(await w.gone("[data-things-delete]"));
 			assert.ok(await w.gone("[data-things-opens-with]"));

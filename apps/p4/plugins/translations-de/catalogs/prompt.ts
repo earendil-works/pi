@@ -9,7 +9,7 @@ export const catalog = {
 	messages: {
 		plugin: "Prompt",
 		kindTitle: "Anweisungen",
-		agentsFilesHidden: "Hier ausgeblendet: Hier und darunter werden keine AGENTS.md-Dateien gelesen.",
+		agentsFilesHidden: "Hier deaktiviert: Hier und darunter werden keine AGENTS.md-Dateien gelesen.",
 		tickRead: "Lesen",
 		tickEdit: "Bearbeiten",
 		text: "Anweisungen für die Agenten hier",
@@ -22,7 +22,7 @@ export const catalog = {
 		machineGlobal: "Der Rechner der Sitzung (global)",
 		workingFolder: "Vom Arbeitsordner aufwärts",
 		instructionsSection: "Anweisungen",
-		instructionsLine: "Was den Agenten hier mitgeteilt wird, die Anweisungen von oben zuerst.",
+		instructionsLine: "Was den Agenten hier mitgeteilt wird, die geerbten Anweisungen zuerst.",
 		agentsFilesSection: "AGENTS.md-Dateien",
 		agentsFilesLine: "Welche AGENTS.md-Dateien die Agenten hier lesen.",
 	} satisfies Partial<MessagesOf<typeof messages>>,

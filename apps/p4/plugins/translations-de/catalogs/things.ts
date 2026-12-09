@@ -17,7 +17,7 @@ export const catalog = {
 		tickPresent: "Anwesend",
 		tickMake: "Erstellen",
 		tickMove: "Verschieben",
-		tickHide: "Ausblenden",
+		tickHide: "Deaktivieren",
 		tickRename: "Umbenennen",
 		tickShare: "Teilen",
 		tickSetHome: "Startseite für alle festlegen",
@@ -28,7 +28,7 @@ export const catalog = {
 		groupNotManaged: "Die Mitglieder dieser Gruppe werden von ihrer Verwaltung geändert, nicht hier.",
 		ownersOnly: "Nur Eigentümer können das tun.",
 		ownerNotRemoved: "Eigentümer können hier nicht entfernt oder abgemeldet werden.",
-		fromAboveOnly: "Nur Dinge von oben können hier ausgeblendet oder angezeigt werden.",
+		fromAboveOnly: "Nur geerbte Dinge können hier deaktiviert oder aktiviert werden.",
 		staysPrivate: "Dies bleibt privat, solange seine Agenten außerhalb davon eine Rolle haben.",
 		ownerRow:
 			"Die Rolle des Eigentümers in Pi ergibt sich aus seinem Eigentümerstatus: Sie kann hier nicht geändert werden.",
@@ -59,7 +59,7 @@ export const catalog = {
 			"Dies konnte nicht erstellt werden: Das Modell wird hier nicht mehr angeboten. Wähle ein anderes.",
 		aThing: "Ein Ding",
 		workspaces: "Arbeitsbereiche",
-		pi: "Pi",
+		root: "Global",
 		plainWorkspace: "Arbeitsbereich",
 		anAgent: "ein Agent",
 		groupOutsideSubtree:

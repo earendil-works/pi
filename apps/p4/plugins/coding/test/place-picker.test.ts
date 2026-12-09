@@ -23,7 +23,7 @@ describe("the start screen's Where", { skip: BROWSER_SKIP }, () => {
 			try {
 				const { browser } = w.page;
 				await w.page.open(w.at([w.pi]));
-				await browser.wait(`document.querySelector('[data-coding-where="${w.pi}"]')?.textContent === "Pi"`);
+				await browser.wait(`document.querySelector('[data-coding-where="${w.pi}"]')?.textContent === "Global"`);
 				const before = await browser.history();
 				await browser.click("[data-coding-where]");
 				await browser.wait(

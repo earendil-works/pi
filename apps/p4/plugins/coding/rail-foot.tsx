@@ -12,6 +12,7 @@ import {
 	SettingsIcon,
 	targetPath,
 	useMessages,
+	useNames,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
@@ -28,6 +29,7 @@ export function RailFoot({
 	readonly settingsOf: WorkspaceId | undefined;
 }) {
 	const { t } = useMessages(messages);
+	const names = useNames();
 	// Pi: the page's one hold (the chrome holds it for the page's life).
 	const pi = useWorkspace(PI_WORKSPACE);
 	const info = useWatch(pi.kind === "ready" ? pi.ref.info : undefined);
@@ -37,7 +39,7 @@ export function RailFoot({
 			<Account />
 			{info?.present === true ? (
 				<IconButton
-					aria-label={t("settingsOf", info.name)}
+					aria-label={t("settingsOf", names.place(info.kind, info.name))}
 					aria-pressed={piSettings}
 					className={styles.gear}
 					data-coding-pi-settings={piSettings ? "on" : "off"}

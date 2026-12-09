@@ -60,7 +60,7 @@ for (const [form, viewport] of [
 				await choose(w, kimKey, "participant");
 				await reads(w, kimKey, "Participant");
 				assert.equal(await why(w, kimKey), "Participant, set here by Anna");
-				assert.equal(await why(w, partyKey(person(owner))), "Admin, set at Pi by the system, as the owner");
+				assert.equal(await why(w, partyKey(person(owner))), "Admin, set at Global by the system, as the owner");
 				assert.equal(await why(w, partyKey(person(ben))), "Viewer, set here through an invite link from Anna");
 				await w.probe("share", { w: lab });
 				await holder(w);
@@ -185,8 +185,8 @@ describe("Share for a reader without Share", { skip: BROWSER_SKIP }, () => {
 			await w.store((store, ctx) => store.createInvite({ workspace: w.team, role: "viewer", by: BY }, ctx));
 			await w.probe("share");
 			const key = partyKey(person(leo));
-			await reads(w, key, "Editor · from Pi");
-			assert.equal(await why(w, key), "Editor, set at Pi by the plugin test.maker");
+			await reads(w, key, "Editor · from Global");
+			assert.equal(await why(w, key), "Editor, set at Global by the plugin test.maker");
 			await openParty(w, key);
 			// The role as words, no pick.
 			assert.match(await w.page.browser.text(sheetOf(key)), /Editor/);

@@ -112,7 +112,7 @@ export async function choose(w: PageWorld, key: string, choice: string): Promise
 	await closeParty(w, key);
 }
 
-/** Waits until party `key`'s row ends with `text`: its role and where it is set ("Editor · from Pi"). */
+/** Waits until party `key`'s row ends with `text`: its role and where it is set ("Editor · from Global"). */
 export async function reads(w: PageWorld, key: string, text: string): Promise<void> {
 	await w.page.browser.wait(
 		`document.querySelector(${JSON.stringify(`[data-things-share-row="${key}"]`)})?.lastElementChild.textContent === ${JSON.stringify(text)}`,

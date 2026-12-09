@@ -29,6 +29,7 @@ import {
 	useAction,
 	useLocate,
 	useMessages,
+	useNames,
 	useViewHost,
 	useWatch,
 	useWorkspace,
@@ -239,7 +240,9 @@ function UsedIn({ group, workspace }: { readonly group: GroupId; readonly worksp
 	const located = useLocate({ workspace, group });
 	const held = useWorkspace(workspace);
 	const ref = held.kind === "ready" ? held.ref : undefined;
-	const place = useWatch(ref?.info)?.name ?? "";
+	const info = useWatch(ref?.info);
+	const names = useNames();
+	const place = info === undefined ? "" : names.place(info.kind, info.name);
 	const share = withTicks(ref, "share");
 	const action = useAction();
 	const row = located.kind === "ready" && located.placement === "people" ? located.row : undefined;

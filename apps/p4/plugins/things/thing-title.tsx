@@ -26,7 +26,7 @@ export function WorkspaceTitle({ workspace }: { readonly workspace: WorkspaceId 
 	return <PlaceName inline workspace={workspace} />;
 }
 
-/** The place's name as the title; with its Rename, renamed in place. */
+/** The place's name as the title (the root's word for the root); with its Rename, renamed in place, never the root. */
 export function PlaceName({
 	workspace,
 	inline = false,
@@ -38,12 +38,14 @@ export function PlaceName({
 	const held = useWorkspace(workspace);
 	const ref = held.kind === "ready" ? held.ref : undefined;
 	const info = useWatch(ref?.info);
-	const rename = withTicks(ref, "rename");
+	const names = useNames();
+	// The root's stored name is no one's to read, so no one renames it here.
+	const rename = info?.parent === null ? undefined : withTicks(ref, "rename");
 	if (info === undefined) return null;
 	return (
 		<TitleInPlace
 			inline={inline}
-			name={info.name}
+			name={names.place(info.kind, info.name)}
 			onRename={rename === undefined ? undefined : (name, ctx) => rename.setName({ name }, ctx)}
 		/>
 	);

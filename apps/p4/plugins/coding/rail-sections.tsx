@@ -24,6 +24,7 @@ import {
 	useArchived,
 	useErrorText,
 	useMessages,
+	useNames,
 	useNarrowViewport,
 	useWatch,
 	useWorkspace,
@@ -103,6 +104,7 @@ function ArchivedRows({ root }: { readonly root: WorkspaceId }) {
  */
 function ArchivedItem({ row, root }: { readonly row: ArchivedRow; readonly root: WorkspaceId }) {
 	const { t } = useMessages(messages);
+	const names = useNames();
 	const narrow = useNarrowViewport();
 	const action = useAction();
 	const place = useWorkspace(row.parent);
@@ -119,7 +121,7 @@ function ArchivedItem({ row, root }: { readonly row: ArchivedRow; readonly root:
 					</span>
 					{row.parent === root || info === undefined ? null : (
 						<span className={styles.archivedPlace} data-coding-archived-in={row.parent}>
-							{t("archivedIn", info.name)}
+							{t("archivedIn", names.place(info.kind, info.name))}
 						</span>
 					)}
 				</span>

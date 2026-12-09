@@ -744,7 +744,7 @@ See: target [§18](target-api.md#18-reusing-built-ins) ("A component's token is 
 ### I want a settings screen per level in my app
 
 An app shows one settings screen per level in its own piece of the address (Back returns, a link names it): for each
-`override` kind, the thing that applies, read-only from above, with Override here and Hide here, by the things
+`override` kind, the thing that applies, read-only from above, with Override here and Disable here, by the things
 layer's one rule set (`overrideStateOf`, `onePerPlaceStateOf`, `/v1/web`). Simplest is the built-in face: the hub app
 shows `Settings` under `~settings`; an app that declares that piece (`appView`'s `settings`, as the coding app does)
 gets every Settings face opened while it draws in its own main area instead of the base's full page.
@@ -779,7 +779,7 @@ A place's settings are its Settings face (the coding app's ⚙, a rail row's Set
 and those coming down from above, each opening its own face with its kind's Settings part. There is no section
 registry: a setting is a thing. Declare a thing kind with a Settings part, and it shows there like any other: under
 Here once made at the place (+ New here, the add sheet), under From <place> where one comes down from above; an
-`override` kind shows only the one in effect, with Override here and Hide here on one from above.
+`override` kind shows only the one in effect, with Override here and Disable here on one from above.
 
 ```tsx
 // rc-team/web.tsx

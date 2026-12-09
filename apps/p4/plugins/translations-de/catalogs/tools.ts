@@ -9,7 +9,7 @@ export const catalog = {
 	messages: {
 		plugin: "Programmierwerkzeuge",
 		kindTitle: "Programmierwerkzeuge",
-		hiddenLine: "Hier ausgeblendet: Agenten hier und darunter erhalten keine Programmierwerkzeuge.",
+		hiddenLine: "Hier deaktiviert: Agenten hier und darunter erhalten keine Programmierwerkzeuge.",
 		tickRead: "Ansehen, welche Werkzeuge aktiv sind",
 		tickUse: "Aktive Werkzeuge verwenden",
 		tickEdit: "Werkzeuge ein- und ausschalten",

@@ -339,7 +339,7 @@ describe("the where line", () => {
 	});
 	const session = step("s1", "pi.sessions.session", "Fix deploy");
 	const pi = step("pi", "pi.things.pi", "Pi");
-	it("names the session and its parent by their kinds' words, a plain one a workspace, or right below Pi; then what may be made", () => {
+	it("names the session and its parent by their kinds' words, a plain one a workspace, or in no workspace; then what may be made", () => {
 		const where = (path: PathRow[], makeable: readonly string[] = []) =>
 			whereText({ kind: "ready", placement: "workspace", path, row: path.at(-1)! }, makeable);
 		assert.deepEqual(
@@ -353,8 +353,8 @@ describe("the where line", () => {
 			[
 				'You are in session "Fix deploy" (s1), in project "webshop" (w1).',
 				'You are in session "Fix deploy" (s1), in workspace "Family" (f1).',
-				'You are in session "Fix deploy" (s1), right below Pi.',
-				'You are in session "Fix deploy" (s1), right below Pi. You may make things here with ' +
+				'You are in session "Fix deploy" (s1), in no workspace: right below the root, which people see as Global.',
+				'You are in session "Fix deploy" (s1), in no workspace: right below the root, which people see as Global. You may make things here with ' +
 					"pi__notes__notes__make, pi__tools__coding__make.",
 				undefined,
 			],
@@ -377,7 +377,8 @@ describe("the where section on a cold worker", () => {
 		assert.deepEqual(loaded.failed, []);
 		const extension = (await host.registry(HarnessPlugins, context)).value.get(thingsPlugin.id("agent"))!.value;
 		const where = extension.sections!.find(({ key }) => key === "where")!;
-		const line = 'You are in session "Fix deploy" (s1), right below Pi.';
+		const line =
+			'You are in session "Fix deploy" (s1), in no workspace: right below the root, which people see as Global.';
 		// Only the shown sections of Durable's prompt input are read while the path hasn't come.
 		const render = (shown: Record<string, string>) => where.render({ shown } as never, context);
 		assert.deepEqual(
@@ -821,7 +822,7 @@ describe("the extension in a session", () => {
 		}[];
 		assert.deepEqual(
 			places.filter((row) => row.inert === true),
-			[{ workspace: pi, name: "Pi", inert: true, path: [{ workspace: pi, name: "Pi" }] }],
+			[{ workspace: pi, name: "Root", inert: true, path: [{ workspace: pi, name: "Root" }] }],
 		);
 		const sessions = parsed(
 			await script('return await tools.pi__things__workspace__workspaces({ kind: "pi__sessions__session" });'),
@@ -957,7 +958,7 @@ describe("the extension in a session", () => {
 		await script("return 1;");
 		assert.equal(
 			h.sections().get("where"),
-			`<where>\nYou are in session "Agent" (${h.workspace}), right below Pi. You may make things here with ` +
+			`<where>\nYou are in session "Agent" (${h.workspace}), in no workspace: right below the root, which people see as Global. You may make things here with ` +
 				"pi__notes__notes__make.\n</where>",
 		);
 		const { parent } = (await store.workspaces.one.page({ workspace: h.workspace }, 1, context)).items[0]!;

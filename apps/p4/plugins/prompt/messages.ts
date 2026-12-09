@@ -9,7 +9,7 @@ export const messages = promptPlugin.messages({
 		plugin: "Prompt",
 		kindTitle: "Instructions",
 		// What hiding the AGENTS.md files from above means at a place (`thingPage`'s `hiddenLine`).
-		agentsFilesHidden: "Hidden here: no AGENTS.md files are read here and below.",
+		agentsFilesHidden: "Disabled here: no AGENTS.md files are read here and below.",
 		tickRead: "Read",
 		tickEdit: "Edit",
 		text: "Instructions for the agents here",
@@ -22,7 +22,7 @@ export const messages = promptPlugin.messages({
 		machineGlobal: "The session's machine (global)",
 		workingFolder: "From the working folder up",
 		instructionsSection: "Instructions",
-		instructionsLine: "What the agents here are told, the ones from above first.",
+		instructionsLine: "What the agents here are told, inherited ones first.",
 		agentsFilesSection: "AGENTS.md files",
 		agentsFilesLine: "Which AGENTS.md files the agents here read.",
 	},

@@ -406,8 +406,11 @@ const LevelHolder = memo(function LevelHolder({
 		() => (ref === undefined ? undefined : { rename, move, hide, share }),
 		[ref, rename, move, hide, share],
 	);
-	// Only what the rail reads of `info`: a report of the level's own activity publishes nothing.
-	const [kind, name, opensWith, present] = [info?.kind, info?.name, info?.opensWith, info?.present === true];
+	const names = useNames();
+	// Only what the rail reads of `info`: a report of the level's own activity publishes nothing. The root is named by
+	// its word, never its stored name.
+	const [kind, opensWith, present] = [info?.kind, info?.opensWith, info?.present === true];
+	const name = info === undefined ? undefined : names.place(info.kind, info.name);
 	const held = useMemo<Held>(
 		() => ({
 			level: { path, kind, name, opensWith, present, makes, may, children, things: undefined },

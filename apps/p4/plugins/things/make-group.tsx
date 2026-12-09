@@ -13,6 +13,7 @@ import {
 	SheetFrame,
 	useAction,
 	useMessages,
+	useNames,
 	useNarrowViewport,
 	useViewHost,
 	useWatch,
@@ -34,7 +35,9 @@ export function MakeGroup({ workspace, onClose }: { readonly workspace: Workspac
 	const { sheet, open } = useDialog(onClose);
 	const held = useWorkspace(workspace);
 	const share = withTicks(held.kind === "ready" ? held.ref : undefined, "share");
-	const place = useWatch(held.kind === "ready" ? held.ref.info : undefined)?.name ?? "";
+	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const names = useNames();
+	const place = info === undefined ? "" : names.place(info.kind, info.name);
 	const [name, setName] = useState(t("groupName"));
 	const [role, setRole] = useState<Rung>("participant");
 	const action = useAction();

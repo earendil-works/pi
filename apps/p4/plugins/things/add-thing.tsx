@@ -30,6 +30,7 @@ import {
 	useHeld,
 	useMessages,
 	useMessageText,
+	useNames,
 	useNarrowViewport,
 	useRegistry,
 	useViewHost,
@@ -81,6 +82,7 @@ export function AddThing({
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(page);
+	const names = useNames();
 	// What was made, once the sheet ended: the sheet ends with `onAdded` then, else (Back, its close) `onClose`.
 	const made = useRef<Added | undefined>(undefined);
 	// Whether the sheet is still open: a make answered after Back opens nothing.
@@ -107,7 +109,7 @@ export function AddThing({
 		);
 	};
 	return (
-		<SheetFrame onClose={sheet.close} title={t("newIn", info?.name ?? "")}>
+		<SheetFrame onClose={sheet.close} title={t("newIn", info === undefined ? "" : names.place(info.kind, info.name))}>
 			<OffersHold kind={kind} workspace={workspace}>
 				{(offers, elsewhere) => (
 					<div
@@ -451,6 +453,7 @@ function MakeStep({
 	readonly onAdded: (added: Added) => void;
 }) {
 	const { t } = useMessages(page);
+	const names = useNames();
 	const narrow = useNarrowViewport();
 	const Icon = useKindIcon()(offer.kind);
 	const held = useWorkspace(workspace);
@@ -502,7 +505,7 @@ function MakeStep({
 		if (state.kind === "ready") run(state.input, state.things);
 		else run({}, undefined);
 	};
-	const place = info?.name ?? "";
+	const place = info === undefined ? "" : names.place(info.kind, info.name);
 	return (
 		<div className={makeStyles.step} data-things-make-step={offer.kind}>
 			<div>

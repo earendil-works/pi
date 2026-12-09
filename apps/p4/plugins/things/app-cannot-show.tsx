@@ -16,6 +16,7 @@ import {
 	targetPath,
 	useMessages,
 	useMessageText,
+	useNames,
 	useNarrowViewport,
 	usePageView,
 	usePathRows,
@@ -30,6 +31,7 @@ import type { ViewPick } from "./use-view-order.ts";
 export function AppCannotShowView({ target, app }: { readonly target: Target; readonly app: ViewId }) {
 	const { t } = useMessages(page);
 	const text = useMessageText();
+	const names = useNames();
 	const touch = useNarrowViewport() ? styles.touch : undefined;
 	const rows = usePathRows(target);
 	const title = useRegistry(Apps)?.byId.get(app)?.value.title;
@@ -37,7 +39,8 @@ export function AppCannotShowView({ target, app }: { readonly target: Target; re
 	const shown = usePageView();
 	if (rows.kind !== "ready") return null;
 	// A ready path holds Pi's row at least.
-	const place = rows.end ?? rows.rows.at(-1)!.name;
+	const last = rows.rows.at(-1)!;
+	const place = rows.end ?? names.place(last.kind, last.name);
 	const fallback = defaultPath(rows.rows, target, pick);
 	return (
 		<EmptyState.Root data-things-app-cannot-show={app}>

@@ -36,7 +36,7 @@ import type {
 	ViewId,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { SessionWorkspace } from "@earendil-works/p4/v1";
+import { Pi, SessionWorkspace } from "@earendil-works/p4/v1";
 import {
 	type AppChoice,
 	appOfMove,
@@ -579,7 +579,8 @@ function menuOf(
 				run: async () => act.navigate(settingsPath(row, inputs.choice)),
 			});
 		}
-		if (own.may.rename) base.push(renameItem());
+		// The root's stored name is no one's to read (names.md "The root"): no Rename for it.
+		if (own.may.rename && row.workspaceKind !== Pi.name) base.push(renameItem());
 		base.push({
 			id: "pi.coding.copy-link",
 			title: m("copyLink"),

@@ -16,6 +16,7 @@ import {
 	useKindIcon,
 	useLocate,
 	useMessages,
+	useNames,
 	useViewChoices,
 } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
@@ -26,7 +27,9 @@ export function TargetTitle({ page }: { readonly page: Extract<PageShown, { read
 	const { t } = useMessages(messages);
 	const choices = useViewChoices(page.target, "page");
 	const Icon = useThingIcon(page);
-	const name = page.end ?? page.path.at(-1)?.name ?? "";
+	const names = useNames();
+	const last = page.path.at(-1);
+	const name = page.end ?? (last === undefined ? "" : names.place(last.kind, last.name));
 	const settings = page.face.kind === "settings";
 	const offered = choices?.some((choice) => choice.kind === "settings") === true;
 	// Settings alone: the face shows already, and there is nothing to go back to.

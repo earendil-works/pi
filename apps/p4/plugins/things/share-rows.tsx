@@ -27,6 +27,7 @@ import {
 	useLocate,
 	useMessages,
 	useMessageText,
+	useNames,
 	usePeople,
 	useViewHost,
 	useWatch,
@@ -304,11 +305,14 @@ function PartySheet({
 	const host = useViewHost();
 	const action = useAction();
 	const from = useFromText(row.from);
-	// The place above a role comes from, by name ("keeps Pi").
+	const names = useNames();
+	// The place above a role comes from, by name ("keeps Global").
 	const above = useWorkspaceIf(row.from);
-	const aboveName = useWatch(above.kind === "ready" ? above.ref.info : undefined)?.name ?? "";
+	const aboveInfo = useWatch(above.kind === "ready" ? above.ref.info : undefined);
+	const aboveName = aboveInfo === undefined ? "" : names.place(aboveInfo.kind, aboveInfo.name);
 	const held = useWorkspace(workspace);
-	const placeName = useWatch(held.kind === "ready" ? held.ref.info : undefined)?.name ?? "";
+	const placeInfo = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const placeName = placeInfo === undefined ? "" : names.place(placeInfo.kind, placeInfo.name);
 	const name = label(row.party, row.name);
 	const offered = row.party.kind === "agent" ? roles.agents : roles.people;
 	const inherit = inheritedChoice(row);

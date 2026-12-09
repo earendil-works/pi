@@ -24,7 +24,7 @@ export const messages = thingsPlugin.messages({
 		tickPresent: "Present",
 		tickMake: "Make",
 		tickMove: "Move",
-		tickHide: "Hide",
+		tickHide: "Disable",
 		tickRename: "Rename",
 		tickShare: "Share",
 		tickSetHome: "Set the home for everyone",
@@ -34,7 +34,7 @@ export const messages = thingsPlugin.messages({
 		groupNotManaged: "This group's members are changed by its manager, not here.",
 		ownersOnly: "Only an owner can do this.",
 		ownerNotRemoved: "Owners can't be removed or signed out here.",
-		fromAboveOnly: "Only what comes down from above can be hidden or shown here.",
+		fromAboveOnly: "Only inherited things can be disabled or enabled here.",
 		// Target §11: a session whose agents hold a role outside it stays Private until those rows are gone.
 		staysPrivate: "This stays Private while its agents have a role outside it.",
 		ownerRow: "The owner's role in Pi comes with being an owner: it can't be changed here.",
@@ -61,7 +61,8 @@ export const messages = thingsPlugin.messages({
 		modelNotOffered: "This could not be made: its model is not offered here any more. Choose another.",
 		aThing: "A thing",
 		workspaces: "Workspaces",
-		pi: "Pi",
+		// The root workspace as people read it (its stored name is no one's to read, `names.ts` `place`).
+		root: "Global",
 		plainWorkspace: "Workspace",
 		anAgent: "an agent",
 		groupOutsideSubtree: "This group belongs to another workspace: it can be used only there and below it.",

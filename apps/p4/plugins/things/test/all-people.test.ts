@@ -136,7 +136,7 @@ describe("every person in the Pi", () => {
 				[
 					[family, "Family", null, "editor"],
 					[family, "Family", "Plan", "viewer"],
-					[pi, "Pi", null, "none"],
+					[pi, "Root", null, "none"],
 				].sort((a, b) => String(a).localeCompare(String(b))),
 				"an archived place's rows are left out, a thing's there too",
 			);

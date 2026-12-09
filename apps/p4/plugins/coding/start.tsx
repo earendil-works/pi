@@ -9,6 +9,7 @@ import {
 	PluginsPage,
 	Settings,
 	useMessages,
+	useNames,
 	useNarrowViewport,
 	useWatch,
 	useWorkspace,
@@ -81,12 +82,13 @@ export function PlaceHeader({ workspace }: { readonly workspace: WorkspaceId }) 
 	const held = useWorkspace(workspace);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
 	const settings = useContext(SettingsRoute).shown;
+	const names = useNames();
 	return (
 		<MainHeader
 			data={{ "data-coding-place-header": workspace }}
 			gear="toggle"
 			mark={null}
-			name={info?.name}
+			name={info === undefined ? undefined : names.place(info.kind, info.name)}
 			title={settings ? <WorkspaceTitle workspace={workspace} /> : undefined}
 		/>
 	);

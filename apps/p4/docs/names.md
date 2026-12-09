@@ -14,7 +14,8 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | group | persons put together (a family, a team) | role, team |
 | sign-in | one browser or device signed in as someone | session |
 | invite | a link that lets a person join | |
-| workspace | a place holding things, people and (unless a leaf) workspaces; Pi is the root. Not a thing | folder, space |
+| workspace | a place holding things, people and (unless a leaf) workspaces; the root is the top one. Not a thing | folder, space |
+| root | the one workspace with no parent (workspace kind `pi.things.pi`, `PI_WORKSPACE` in params): what applies everywhere lives there. Stored as "Root", the name agents and logs read; people read "Global" (below, "The root on the page") | Pi (as a place), home, top |
 | workspace kind | what a workspace is (`<plugin>Plugin.workspace`: `pi.sessions.session`); every workspace's contract is `Workspace` | workspace type |
 | session | a session workspace: a leaf with one agent thing and its own worker | chat, thread |
 | thing | one record of a plugin's kind (a notebook, a login, a session's agent), with an id and a name, linked in one or more workspaces | resource, feature |
@@ -60,6 +61,34 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | component | a React component offered to others (`<plugin>Web.component`), no `View` suffix (`PaneLayout`) | widget |
 | layout | the pane grid: splits, tabs, chips on a phone | |
 | chrome | the page's frame: top bar, app switcher, account, the phone's View sheet | shell |
+
+## The root on the page
+
+People read the root as no workspace at all: the level above every workspace, where what applies everywhere lives. So
+the page never shows its stored name and never offers to rename it:
+
+- **One word, "Global".** It is the root kind's title (the things plugin's message `root`), so every place name on the
+  page goes through `useNames().place(kind, name)`, which answers the title for the root and the name for every other
+  workspace (`plugins/things/names.ts`). A row that carries a place's id and name without its kind (the owners'
+  overviews) goes through `usePlaceAt()`, which compares the id with Pi's. Sentences take the word as a place name:
+  "from Global", "New in Global", "Move to Global", "Editor in Global".
+- **Paths leave it out where every path starts there**: the start screen's Where shows "webshop › api", not "Global ›
+  webshop › api"; Global itself is the list's first entry.
+- **No Rename**: the title is plain text at the root (`PlaceName`), and the coding rail's menu has no Rename for it. The
+  server still takes a `setName` there (Rename gives Opens with too); only agents would read the result.
+- **Agents** read the stored name, "Root", and the `where` section says a session right below it is "in no workspace".
+
+The installation keeps its word: "this Pi" is the server, its owner, its sign-ins and its data ("Back up this Pi").
+
+## Words people read
+
+What the page says for a mechanism whose code name differs (the code keeps its name):
+
+| Mechanism (code) | People read | Not |
+| --- | --- | --- |
+| the root workspace | Global | Pi, Root |
+| a thing or role that comes down from a workspace above (`from` not null) | inherited | from above |
+| a link hidden at a place (`hidden`, `hideThing`, the Hide tick): it stops applying there and below | disabled, Disable here, Enable here | hidden, Hide here |
 
 ## Names inside a plugin
 

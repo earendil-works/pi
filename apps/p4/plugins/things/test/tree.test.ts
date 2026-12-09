@@ -103,7 +103,7 @@ describe("the tree", () => {
 		const roots = (await store.workspaces.children.page({ parent: NO_PARENT }, 10, context)).items;
 		assert.deepEqual(
 			roots.map(({ workspace, kind, name }) => [workspace, kind, name]),
-			[[pi, "pi.things.pi", "Pi"]],
+			[[pi, "pi.things.pi", "Root"]],
 		);
 		const team = await plain(pi, "Team");
 		const [row] = (await store.workspaces.one.page({ workspace: team }, 1, context)).items;

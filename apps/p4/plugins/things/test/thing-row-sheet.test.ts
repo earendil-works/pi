@@ -1,7 +1,7 @@
 // A thing row's sheet on a place's Settings face (`thing-row-sheet.tsx`, target §18, §20) for an `override` kind's
-// thing from above, in a browser on the real store, at 400 and 1300 px: its note says in the kind's words what Hide
-// here means (AGENTS.md files: none read here and below; things-decisions 235); Hide here moves it to Hidden here (1),
-// its switch stored; Show brings it back; its own Settings face has Override here and the Hide switch. Skipped without
+// thing from above, in a browser on the real store, at 400 and 1300 px: its note says in the kind's words what Disable
+// here means (AGENTS.md files: none read here and below; things-decisions 235); Disable here moves it to Disabled here (1),
+// its switch stored; Enable brings it back; its own Settings face has Override here and the Hide switch. Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`; its shots go to `SHOTS`.
 
 import assert from "node:assert/strict";
@@ -32,7 +32,7 @@ describe("an override thing's row sheet from above", { skip: BROWSER_SKIP }, () 
 				await w.shows(`[data-things-thing-sheet="${files}"] [data-things-row-hide]`);
 				await w.page.browser.wait(
 					`document.querySelector("[data-things-thing-sheet]")?.innerText.includes(${JSON.stringify(
-						"Hidden here: no AGENTS.md files are read here and below.",
+						"Disabled here: no AGENTS.md files are read here and below.",
 					)})`,
 				);
 				await w.page.browser.screenshot(join(SHOTS, `override-row-sheet-${viewport.width}.png`));

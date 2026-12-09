@@ -1,6 +1,6 @@
 // Opens with on a workspace's Settings face (`opens-with-choice.tsx`, a pick; target §18, §21) in a browser, on the
 // real store: it lists the kind's views, those offered on its kind, the all-workspace views and the listed apps, a
-// choice set on the workspace itself; its Default reads the app the page host would pick ("As above: Nested" under a
+// choice set on the workspace itself; its Default reads the app the page host would pick ("Inherited: Nested" under a
 // nearer place opening with it); read only without Rename. An app an inert row's Opens with names, drawing for a guest
 // below it: `settings-opens-inert.test.ts` (a file of its own, within the mutation check's limit per file). Skipped
 // without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -57,7 +57,7 @@ describe("Opens with on a workspace's Settings", { skip: BROWSER_SKIP }, () => {
 					context,
 				);
 			await eventually(opensWith, (value) => value?.kind === "app" && value.app === "p4-test-app.global");
-			// At A, its own app is no "As above": Default is what A would open with without it.
+			// At A, its own app is no "Inherited": Default is what A would open with without it.
 			await page.browser.wait(`document.querySelector("[data-things-opens-with]")?.textContent.endsWith("Global")`);
 			await press({ page }, "[data-things-opens-with]");
 			await page.browser.wait(`document.querySelector('[data-pick-option=""]') !== null`);
@@ -70,7 +70,7 @@ describe("Opens with on a workspace's Settings", { skip: BROWSER_SKIP }, () => {
 			// Below A, C's Default is A's app.
 			await page.open(`/w/${pi}/${A}/${C}/settings`);
 			await page.browser.wait(
-				`document.querySelector("[data-things-opens-with]")?.textContent.includes("As above: Global") === true`,
+				`document.querySelector("[data-things-opens-with]")?.textContent.includes("Inherited: Global") === true`,
 			);
 		});
 	});
@@ -82,7 +82,7 @@ describe("Opens with on a workspace's Settings", { skip: BROWSER_SKIP }, () => {
 			);
 			await page.open(`/w/${pi}/${A}/${N}/${M}/settings`);
 			await page.browser.wait(
-				`document.querySelector("[data-things-opens-with]")?.textContent.includes("As above: Nested") === true`,
+				`document.querySelector("[data-things-opens-with]")?.textContent.includes("Inherited: Nested") === true`,
 			);
 		});
 	});

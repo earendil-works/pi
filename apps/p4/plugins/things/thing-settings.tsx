@@ -30,6 +30,7 @@ import {
 	ConfirmSheet,
 	LockIcon,
 	MoveDialog,
+	type Names,
 	RowHeading,
 	RowList,
 	RowNote,
@@ -146,9 +147,13 @@ function useDrawn(root: RefObject<HTMLDivElement | null>, waiting: boolean): boo
 	return drawn;
 }
 
-/** The name of the workspace `at` on `path` (the thing's place or the one it comes from), once known. */
-function placeName(path: readonly PathRow[], at: WorkspaceId): string {
-	return path.find((step) => step.workspace === at)?.name ?? "";
+/**
+ * The name of the workspace `at` on `path` (the thing's place or the one it comes from) as `names` names a place, once
+ * known.
+ */
+function placeName(path: readonly PathRow[], at: WorkspaceId, names: Names): string {
+	const step = path.find((each) => each.workspace === at);
+	return step === undefined ? "" : names.place(step.kind, step.name);
 }
 
 /**
@@ -170,7 +175,7 @@ function Head({
 	const names = useNames();
 	const Icon = useKindIcon()(row.kind);
 	const kind = names.kind(row.kind);
-	const place = placeName(path, row.from ?? workspace);
+	const place = placeName(path, row.from ?? workspace, names);
 	// A name that is its kind's title says the kind already: the line says only where.
 	const named = names.thing(row.kind, row.name) !== kind;
 	const line =
@@ -228,6 +233,7 @@ function FromLine({
 	readonly path: readonly PathRow[];
 }) {
 	const { t } = useMessages(page);
+	const names = useNames();
 	const held = useWorkspace(workspace);
 	const hide = withTicks(held.kind === "ready" ? held.ref : undefined, "hide");
 	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
@@ -236,7 +242,7 @@ function FromLine({
 	const [overriding, setOverriding] = useState(false);
 	const kind = kinds?.[row.kind];
 	if (kind === undefined || row.from === null) return null;
-	const place = placeName(path, row.from);
+	const place = placeName(path, row.from, names);
 	const overrideLine = kind.override && !row.hidden;
 	if (!overrideLine && hide === undefined) return <RowNote>{t("readOnlyFrom", place)}</RowNote>;
 	return (

@@ -24,7 +24,7 @@ for (const [form, viewport] of [
 				await holder(w);
 				const kimKey = partyKey(person(kim));
 				const leoKey = partyKey(person(leo));
-				await reads(w, leoKey, "Editor · from Pi");
+				await reads(w, leoKey, "Editor · from Global");
 				// A rung here.
 				await choose(w, kimKey, "viewer");
 				await reads(w, kimKey, "Viewer");
@@ -35,7 +35,7 @@ for (const [form, viewport] of [
 				assert.equal(await rows(w, person(leo)), "pi editor, team participant");
 				// Use inherited: the row here goes, Editor from Pi again.
 				await choose(w, leoKey, "inherit");
-				await reads(w, leoKey, "Editor · from Pi");
+				await reads(w, leoKey, "Editor · from Global");
 				assert.equal(await rows(w, person(leo)), "pi editor");
 				// Remove from here: a None row; Kim leaves the list.
 				await choose(w, kimKey, "remove");
@@ -55,7 +55,7 @@ for (const [form, viewport] of [
 				await w.probe("share");
 				await holder(w);
 				const ownerKey = partyKey(person(owner));
-				await reads(w, ownerKey, "Owner · from Pi");
+				await reads(w, ownerKey, "Owner · from Global");
 				await openParty(w, ownerKey);
 				assert.ok(await w.gone(`[data-things-party-role="${ownerKey}"]`), "the owner's sheet has no Role pick");
 				assert.ok(await w.gone(`[data-things-party-remove="${ownerKey}"]`), "nor a removal");

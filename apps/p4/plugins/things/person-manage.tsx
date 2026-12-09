@@ -22,6 +22,7 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";
+import { usePlaceAt } from "./names.ts";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
 import { useWorkspaceIf } from "./thing-page.ts";
@@ -57,9 +58,10 @@ type PersonPartProps = { readonly row: PiPersonRow; readonly signIns: PersonSign
  */
 export function PersonRoles({ row }: { readonly row: PiPersonRow }) {
 	const { t } = useMessages(page);
-	const roles = [...row.roles].sort(
-		(a, b) => a.place.localeCompare(b.place) || (a.thing?.name ?? "").localeCompare(b.thing?.name ?? ""),
-	);
+	const placeAt = usePlaceAt();
+	const roles = row.roles
+		.map((role) => ({ ...role, place: placeAt(role.workspace, role.place) }))
+		.sort((a, b) => a.place.localeCompare(b.place) || (a.thing?.name ?? "").localeCompare(b.thing?.name ?? ""));
 	if (roles.length === 0) return <RowNote>{t("noRoles")}</RowNote>;
 	return (
 		<RowList data={{ "data-things-person-roles": String(roles.length) }}>

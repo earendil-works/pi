@@ -11,7 +11,7 @@ export const catalog = {
 		agentTitle: "Agent",
 		defaultsTitle: "Sitzungsvorgaben",
 		defaultsHidden:
-			"Hier ausgeblendet: Neue Sitzungen beginnen hier mit den eingebauten Vorgaben (kein Modell ausgewählt, dein Benutzerordner, geteilt).",
+			"Hier deaktiviert: Neue Sitzungen beginnen hier mit den eingebauten Vorgaben (kein Modell ausgewählt, dein Benutzerordner, geteilt).",
 		sessionTitle: "Sitzung",
 		fixedLine: "Teil dieser Sitzung: Kann nicht entfernt oder verschoben werden.",
 		tickRead: "Lesen",

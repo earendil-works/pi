@@ -115,6 +115,9 @@ type LineFound =
 const MISSING: LineFound = { kind: "missing" };
 const CUT: LineFound = { kind: "cut" };
 
+/** The root's stored name: what agents and logs read; the page names the root by its kind's title instead. */
+const ROOT_NAME = "Root";
+
 /** The tree's writes of one store object. */
 export class TreeWrites {
 	readonly #t: Tables;
@@ -136,8 +139,9 @@ export class TreeWrites {
 	}
 
 	/**
-	 * Pi, the root workspace, unless it exists: its line (workspace kind `pi.things.pi`), by the plugin. Answers Pi's id
-	 * (a query in the same write would not see the new line).
+	 * Pi, the root workspace, unless it exists: its line (workspace kind `pi.things.pi`, named "Root": agents and logs read
+	 * that name, people read "Global", names.md "The root on the page"), by the plugin. Answers Pi's id (a query in the
+	 * same write would not see the new line).
 	 */
 	async ensurePi(tx: Tx): Promise<WorkspaceId> {
 		const root = await this.root(tx);
@@ -146,7 +150,7 @@ export class TreeWrites {
 		// Pi's id is made here, once per store.
 		const workspace = crypto.randomUUID() as WorkspaceId;
 		const shows = { showsThings: true, private: false };
-		this.#putWorkspace(tx, { workspace, kind: Pi.name, name: "Pi", by, view: NO_VIEW }, undefined, shows);
+		this.#putWorkspace(tx, { workspace, kind: Pi.name, name: ROOT_NAME, by, view: NO_VIEW }, undefined, shows);
 		return workspace;
 	}
 

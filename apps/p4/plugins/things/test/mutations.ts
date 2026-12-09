@@ -2128,7 +2128,7 @@ const SHARE: readonly Mutation[] = [
 		find: "return <>{row.from === null ? role : `",
 		replace: "return <>{true ? role : `",
 		tests: [`${T}/test/share-menu.test.ts`],
-		fails: "Editor · from Pi",
+		fails: "Editor · from Global",
 	},
 	{
 		rule: "ERNDL-1503 step 3: the invite sheet keeps the agents' machines from the first answer",

@@ -483,7 +483,7 @@ export function makeableHere(here: Reference<typeof Workspace> | undefined, agen
 
 /**
  * The `where` section: the session and the workspace right above it (its kind's last name part, `workspace` for a
- * plain one), or "right below Pi"; then the make tools the model may use there (`makeable`), when there are some. None
+ * plain one), or "in no workspace" right below the root; then the make tools the model may use there (`makeable`), when there are some. None
  * while its `Locate` denies.
  */
 export function whereText(located: LocateAnswer, makeable: readonly string[]): string | undefined {
@@ -494,7 +494,7 @@ export function whereText(located: LocateAnswer, makeable: readonly string[]): s
 	const here = `You are in ${kindWord(session.kind)} "${session.name}" (${session.workspace})`;
 	const at =
 		parent === undefined || path.length === 2
-			? `${here}, right below Pi.`
+			? `${here}, in no workspace: right below the root, which people see as Global.`
 			: `${here}, in ${kindWord(parent.kind)} "${parent.name}" (${parent.workspace}).`;
 	return makeable.length === 0 ? at : `${at} You may make things here with ${makeable.join(", ")}.`;
 }

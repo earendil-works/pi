@@ -68,7 +68,7 @@ export function servePageRegistries(
 		{ place: Plain, kinds: [Plain] },
 	]);
 	pluginTitle(self, { plugin: thingsPlugin.name, title: messages.message("workspaces"), Icon: FolderIcon });
-	workspacePage(self, Pi, { title: messages.message("pi"), Icon: FolderIcon });
+	workspacePage(self, Pi, { title: messages.message("root"), Icon: FolderIcon });
 	workspacePage(self, Plain, { title: messages.message("plainWorkspace"), Icon: FolderIcon, Make: PlainMake });
 	self.contribute(Translations, [...messages.translations, ...page.translations]);
 }

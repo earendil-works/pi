@@ -89,6 +89,7 @@ export function WorkspaceSettings({
 /** The face (see the file's head). */
 function Face({ workspace, titled }: { readonly workspace: WorkspaceId; readonly titled: "host" | undefined }) {
 	const { t } = useMessages(page);
+	const names = useNames();
 	const held = useWorkspace(workspace);
 	const ref = held.kind === "ready" ? held.ref : undefined;
 	const info = useWatch(ref?.info);
@@ -112,7 +113,7 @@ function Face({ workspace, titled }: { readonly workspace: WorkspaceId; readonly
 					<RowList data={{ "data-things-here": "" }}>
 						<KindGroups
 							kinds={kinds}
-							place={info.name}
+							place={names.place(info.kind, info.name)}
 							rows={shown.filter((row) => row.from === null)}
 							workspace={workspace}
 						/>
@@ -185,7 +186,8 @@ function Head({ workspace }: { readonly workspace: WorkspaceId }) {
 	const held = useWorkspace(workspace);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
 	const parent = useWorkspaceIf(info?.parent);
-	const parentName = useWatch(parent.kind === "ready" ? parent.ref.info : undefined)?.name;
+	const parentInfo = useWatch(parent.kind === "ready" ? parent.ref.info : undefined);
+	const names = useNames();
 	const Icon = useKindIcon()(info?.kind ?? ("" as KindName));
 	const pages = useRegistry(WorkspacePages);
 	const title = info === undefined ? undefined : pages?.get(info.kind)?.value.title;
@@ -199,7 +201,9 @@ function Head({ workspace }: { readonly workspace: WorkspaceId }) {
 			<div className={styles.headText}>
 				<PlaceName workspace={workspace} />
 				<Text className={styles.line}>
-					{info.parent === null || parentName === undefined ? kind : t("kindIn", kind, parentName)}
+					{info.parent === null || parentInfo === undefined
+						? kind
+						: t("kindIn", kind, names.place(parentInfo.kind, parentInfo.name))}
 				</Text>
 			</div>
 		</div>
@@ -219,8 +223,10 @@ function AboveGroup({
 	readonly kinds: Readonly<Record<string, KindView>>;
 }) {
 	const { t } = useMessages(page);
+	const names = useNames();
 	const held = useWorkspace(from);
-	const name = useWatch(held.kind === "ready" ? held.ref.info : undefined)?.name;
+	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const name = info === undefined ? undefined : names.place(info.kind, info.name);
 	return (
 		<>
 			<RowHeading>{name === undefined ? t("fromAboveTitle") : t("fromHeading", name)}</RowHeading>
@@ -244,8 +250,11 @@ export function HereRowsView({
 	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
 	const held = useWorkspace(workspace);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const names = useNames();
 	if (kinds === undefined || info?.present !== true) return null;
-	return <KindGroups kinds={kinds} place={info.name} rows={rows} tap={tap} workspace={workspace} />;
+	return (
+		<KindGroups kinds={kinds} place={names.place(info.kind, info.name)} rows={rows} tap={tap} workspace={workspace} />
+	);
 }
 
 /**
@@ -494,7 +503,8 @@ function HiddenHere({ workspace, rows }: { readonly workspace: WorkspaceId; read
 	const icon = useKindIcon();
 	const held = useWorkspace(workspace);
 	const ref = held.kind === "ready" ? held.ref : undefined;
-	const place = useWatch(ref?.info)?.name ?? "";
+	const info = useWatch(ref?.info);
+	const place = info === undefined ? "" : names.place(info.kind, info.name);
 	const hide = withTicks(ref, "hide");
 	const action = useAction();
 	const [open, setOpen] = useState(false);
@@ -642,7 +652,8 @@ function Manage({ workspace }: { readonly workspace: WorkspaceId }) {
 	const info = useWatch(ref?.info);
 	const parentHeld = useWorkspaceIf(info?.parent);
 	const parentRef = parentHeld.kind === "ready" ? parentHeld.ref : undefined;
-	const parentName = useWatch(parentRef?.info)?.name;
+	const parentInfo = useWatch(parentRef?.info);
+	const names = useNames();
 	const rename = withTicks(ref, "rename");
 	const hide = withTicks(ref, "hide");
 	const move = withTicks(parentRef, "move");
@@ -667,7 +678,10 @@ function Manage({ workspace }: { readonly workspace: WorkspaceId }) {
 					<SwitchRow
 						checked={info.showsThings}
 						data={{ "data-things-shows-things": "" }}
-						description={t("showsThingsLine", parentName ?? "")}
+						description={t(
+							"showsThingsLine",
+							parentInfo === undefined ? "" : names.place(parentInfo.kind, parentInfo.name),
+						)}
 						disabled={action.pending}
 						label={t("showsThings")}
 						onChange={(shown) => action.run((ctx) => hide.setShowsThings({ shown }, ctx))}

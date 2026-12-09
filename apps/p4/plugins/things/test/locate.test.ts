@@ -198,7 +198,7 @@ describe("Locate, served by the World", () => {
 		const fromOrg = await located(ann.principal, { workspace: deploy, thing: above });
 		assert.equal(fromOrg.kind === "ready" && fromOrg.placement, "above");
 		// Ann is present from Team down: Pi and Org are inert rows of her path, named.
-		assert.deepEqual(pathOf(fromOrg), [`(${pi}:Pi)`, `(${org}:Org)`, `${team}:Team`, `${deploy}:Deploy`]);
+		assert.deepEqual(pathOf(fromOrg), [`(${pi}:Root)`, `(${org}:Org)`, `${team}:Team`, `${deploy}:Deploy`]);
 		const linked = await located(ann.principal, { workspace: deploy, thing: here });
 		assert.deepEqual(linked.kind === "ready" && [linked.placement, linked.row], [
 			"here",
@@ -206,7 +206,7 @@ describe("Locate, served by the World", () => {
 		]);
 		// `under` only checks: a present row of the path; the rows still start at Pi.
 		assert.deepEqual(pathOf(await located(ann.principal, { workspace: deploy, thing: here, under: team })), [
-			`(${pi}:Pi)`,
+			`(${pi}:Root)`,
 			`(${org}:Org)`,
 			`${team}:Team`,
 			`${deploy}:Deploy`,
@@ -224,7 +224,7 @@ describe("Locate, served by the World", () => {
 		// Her own None row at Deploy: out there; her own row at Fix, nearer, puts her back in below.
 		await give(deploy, ann.party, "none");
 		assert.deepEqual(pathOf(await located(ann.principal, { workspace: fix })), [
-			`(${pi}:Pi)`,
+			`(${pi}:Root)`,
 			`${team}:Team`,
 			`(${deploy}:Deploy)`,
 			`${fix}:Fix`,
@@ -431,7 +431,7 @@ describe("Locate, served by the World", () => {
 		const team = await plain(org, "Team");
 		const ann = await person("Ann", team);
 		await locating(ann.principal, { workspace: team }, async (ref, ctx) => {
-			assert.deepEqual(pathOf(ref.located.value), [`(${pi}:Pi)`, `(${org}:Org)`, `${team}:Team`]);
+			assert.deepEqual(pathOf(ref.located.value), [`(${pi}:Root)`, `(${org}:Org)`, `${team}:Team`]);
 			await store.renameWorkspace({ workspace: org, name: "Acme" }, context);
 			await until(ref.located, (answer) => pathOf(answer)[1] === `(${org}:Acme)`, within("the rename", ctx));
 			await store.setRole({ workspace: org, party: ann.party, role: "editor", source: BY, by: BY }, context);
@@ -775,7 +775,7 @@ describe("Locate, served by the World", () => {
 		const thing = await board(sessions[7]!, "deep");
 		const before = w.count(thingsPlugin.id("world-computes"));
 		const answer = await located(ann.principal, { workspace: sessions[7]!, thing });
-		assert.deepEqual(pathOf(answer), [`(${pi}:Pi)`, `${team}:Team`, `${sessions[7]}:s7`]);
+		assert.deepEqual(pathOf(answer), [`(${pi}:Root)`, `${team}:Team`, `${sessions[7]}:s7`]);
 		// Pi's, Team's and the session's own results, each once (then kept while followed): none of its siblings'.
 		assert.equal(w.count(thingsPlugin.id("world-computes")) - before, 3);
 	});

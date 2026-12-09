@@ -7,7 +7,7 @@
 // kind's icon and the thing's name, the kind's title in the tooltip; a click opens the thing.
 
 import type { FacetSelf, MessageData, ThingKind, ThingListRow, WorkspaceId } from "@earendil-works/p4/v1";
-import { type Target, useMessages, useMessageText, usePathRows, useThings } from "@earendil-works/p4/v1/web";
+import { type Target, useMessages, useMessageText, useNames, usePathRows, useThings } from "@earendil-works/p4/v1/web";
 import { type ComponentType, useEffect, useMemo } from "react";
 import { defineMentionType } from "./contract.ts";
 import { registerMentionType, type SourceItem, type SourceProps } from "./contract.web.ts";
@@ -96,11 +96,12 @@ const NO_ROWS: readonly ThingListRow[] = [];
 
 /**
  * The names of the workspaces on the path down to `workspace`, by id: where a thing coming down comes from (the
- * reader is present or inert on each, so its name is theirs to see). Empty while the path loads.
+ * reader is present or inert on each, so its name is theirs to see; the root by its word). Empty while the path loads.
  */
 function usePlaceNames(workspace: WorkspaceId): ReadonlyMap<string, string> {
 	const target = useMemo<Target>(() => ({ kind: "workspace", workspace }), [workspace]);
 	const path = usePathRows(target);
 	const rows = path.kind === "ready" ? path.rows : undefined;
-	return useMemo(() => new Map(rows?.map((row) => [row.workspace, row.name])), [rows]);
+	const names = useNames();
+	return useMemo(() => new Map(rows?.map((row) => [row.workspace, names.place(row.kind, row.name)])), [rows, names]);
 }

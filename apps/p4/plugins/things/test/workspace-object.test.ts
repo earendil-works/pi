@@ -1166,7 +1166,7 @@ describe("inert ancestors", () => {
 			assert.deepEqual(held.info(), {
 				present: false,
 				workspace: pi,
-				name: "Pi",
+				name: "Root",
 				kind: ids.kind("pi.things.pi"),
 				parent: null,
 				opensWith: null,
