@@ -117,7 +117,7 @@ function Choose({
 	// Browse… is the files plugin's folder picker: none without it.
 	const browsable = useComponent(FolderPicker) !== undefined;
 	return (
-		<Stack data-sessions-location-choose="" gap="xxSmall">
+		<Stack className={styles.choices} data-sessions-location-choose="" gap="xxSmall">
 			<RowHeading>{t("machineHeading")}</RowHeading>
 			<ChoiceList>
 				{rows.map((row) => {
@@ -194,7 +194,7 @@ function Browse({
 	const name = machines?.find((row) => row.machine === machine)?.name ?? t("thisDevice");
 	if (Picker === undefined) return null;
 	return (
-		<Stack align="stretch" data-sessions-location-browsing="" gap="xxSmall">
+		<Stack align="stretch" className={styles.choices} data-sessions-location-browsing="" gap="xxSmall">
 			<div className={styles.bar}>
 				<Button
 					data-sessions-location-back=""

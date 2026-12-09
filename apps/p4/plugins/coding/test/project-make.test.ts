@@ -7,6 +7,7 @@
 // listed but not read yet.
 
 import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { type ModelChoice, SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1";
@@ -90,6 +91,68 @@ describe("a project's machine", { skip: BROWSER_SKIP }, () => {
 			await w.close();
 		}
 	});
+});
+
+describe("a project's folder", { skip: BROWSER_SKIP }, () => {
+	for (const viewport of [DESKTOP, PHONE]) {
+		const form = viewport.phone ? "phone" : "desktop";
+		it(`is made with a folder browsed to and with Home, each pressed with the mouse (${form})`, async () => {
+			const w = await codingWorld(viewport);
+			try {
+				const { browser } = w.page;
+				// Folders enough in home and in the one browsed to that each listing fills the popover: it grows as one is
+				// drawn after a short filtered list or its loading line.
+				const home = w.page.server.home;
+				for (let at = 0; at < 30; at++) {
+					await mkdir(join(home, `folder-${String(at).padStart(2, "0")}`), { recursive: true });
+					await mkdir(join(home, "work", `part-${String(at).padStart(2, "0")}`), { recursive: true });
+				}
+				/** Makes a project from the rail's + New, its folder picked by `pick`, the Folder row then reading `shown`. */
+				const project = async (pick: () => Promise<void>, shown: string) => {
+					await w.page.open(w.at([w.pi]));
+					if (viewport.phone) {
+						await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
+						await browser.click("[data-coding-rail-open]");
+					}
+					await browser.wait(`document.querySelector("[data-coding-new]") !== null`);
+					await browser.click("[data-coding-new]");
+					await browser.click('[data-things-make="pi.coding.project"]');
+					await browser.wait(`document.querySelector(${JSON.stringify(FOLDER)})?.textContent === "Choose"`);
+					await pick();
+					await browser.wait(
+						`document.querySelector(${JSON.stringify(FOLDER)})?.textContent === ${JSON.stringify(shown)}`,
+					);
+					await browser.wait(`document.querySelector("${MAKE}:not([disabled])") !== null`);
+					await browser.click(MAKE);
+					await browser.wait(`document.querySelector("[data-coding-project]") !== null`);
+				};
+				// Browse…, a folder found by the filter and gone into, then its Use: a press as a person's, at its box.
+				await project(async () => {
+					await browser.click(FOLDER);
+					await browser.wait(`document.querySelector("[data-sessions-location-browse]") !== null`);
+					await browser.click("[data-sessions-location-browse]");
+					await browser.wait(`document.querySelector("[data-files-filter]") !== null`);
+					await browser.type("[data-files-filter]", "work");
+					await browser.wait(`document.querySelector('[data-files-entry="work"]') !== null`);
+					await browser.click('[data-files-entry="work"]');
+					await browser.wait(
+						`document.querySelector('[data-files-picker-at$="/work"] [data-files-use]') !== null`,
+					);
+					await browser.click("[data-files-use]");
+				}, "~/work · This device");
+				await project(() => pickHome(w.page), "~ · This device");
+				const made = await w.store(async (store, ctx) =>
+					(await store.workspaces.children.page({ parent: w.pi }, 20, ctx)).items.filter(
+						(row) => row.kind === "pi.coding.project" && row.name === "Project",
+					),
+				);
+				assert.equal(made.length, 2, "both made");
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
 });
 
 describe("a project's model", { skip: BROWSER_SKIP }, () => {
