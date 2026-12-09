@@ -3,7 +3,7 @@
 // place's name (a workspace's, a thing's), Open with its default replacing the address with the target's own view (the
 // one the page host resolves with no app named: `["replaceState"]`, so Back skips the screen that couldn't show it),
 // then the other apps as tiles, the drawing app's left out, a tile a push keeping the path with its app picked
-// (`?pick=`), Back returning; 48 px targets on a phone; also at the app's start, a place opening with it. Desktop and
+// (`?app=`), Back returning; 48 px targets on a phone; also at the app's start, a place opening with it. Desktop and
 // phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -74,8 +74,8 @@ describe("an app that can't show a place", { skip: BROWSER_SKIP }, () => {
 					await page.browser.wait(`${tiles} === "p4-test-app.global p4-test-app.nested p4-test-home.launcher"`);
 					const moves = (await historyMoves(page)).length;
 					await page.browser.click(`${CANNOT} [data-app-tile="p4-test-home.launcher"]`);
-					// A tile is the switcher's pick: `?pick=`.
-					await at(page, pathTo([pi, plain], `/t/${plans}?pick=p4-test-home.launcher`));
+					// A tile is the switcher's entry: `?app=`.
+					await at(page, pathTo([pi, plain], `/t/${plans}?app=p4-test-home.launcher`));
 					assert.deepEqual((await historyMoves(page)).slice(moves), ["pushState"]);
 					await page.browser.back();
 					await at(page, start);

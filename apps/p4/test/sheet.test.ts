@@ -154,6 +154,19 @@ describe("a stack of sheets in one history entry", () => {
 		}
 	});
 
+	// Mario, "really hard to understand the back stack": a pick in the drawer of the place shown, or a link to the screen under the sheet, made a second entry.
+	it("a navigation from a sheet to the page under it closes the stack: no new entry, the opener told", async () => {
+		const { window, sheets } = sheetsOn(["/w/previous", "/w/a"]);
+		const ended: string[] = [];
+		sheets.open("p:drawer", () => ended.push("drawer"));
+		go(window, "/w/a");
+		await turn();
+		assert.deepEqual(
+			[window.urls(), window.index, window.onStack(), sheets.stack, ended],
+			[["/w/previous", "/w/a", "/w/a"], 1, false, [], ["drawer"]],
+		);
+	});
+
 	it("Forward or a reload onto a stack's entry with no stack open goes back to the entry under it", async () => {
 		const { window, sheets } = sheetsOn(["/w/a"]);
 		opened(sheets, "p:places");

@@ -1,10 +1,9 @@
 // The app switcher's entries (target §21 "The chrome"): every listed app (`appView`'s `listed`), in plugin order, named
 // by its title, the home launcher among them (Pi's settings are reached as any place's: its ⚙; the start app is Pi's
 // settings' own; Home itself is the switcher's π). Each entry carries its address, so a link holds its real
-// destination: the current path with `?pick=` (with no path, as on a denied or loading page or at home, home with
-// `?pick=`), whatever Opens with says on the path: a pick is the explicit choice of an app, which every move keeps
-// until another is picked. The entry of the app the path itself opens with writes `?app=` instead: picking the place's
-// own app ends a pick (as Home does), and its moves hand over again. The trigger names only an app: the one drawing the
+// destination: the current path with `?app=` (with no path, as on a denied or loading page or at home, home with
+// `?app=`), whatever Opens with says on the path: a view of this place in that app, until the next navigation (a move
+// from it goes where moves go, `appOfMove`: a place opens in its own app). The trigger names only an app: the one drawing the
 // page by its title, Home at home with no app, else "Apps" (a page no app draws). `useSwitcherEntries` is the entries
 // alone (the app tiles' too). What it reads are page-wide holds (the `Apps` registry): opening it fetches nothing.
 
@@ -13,7 +12,6 @@ import {
 	Apps,
 	homePath,
 	type PageShown,
-	pickApp,
 	type RegisteredApp,
 	type RegisteredApps,
 	type Target,
@@ -63,21 +61,15 @@ const NO_ENTRIES: readonly never[] = [];
 /** The entries for `apps` (in plugin order) at `path` showing `target` (none: no path). */
 function entriesOf(apps: RegisteredApps, path: readonly PathRow[], target: Target | undefined): SwitcherEntry[] {
 	const ids = path.map(({ workspace }) => workspace);
-	// The app the path opens with: its entry names it with `?app=`, ending a pick.
-	const own = pickApp(NO_FACE, path, apps);
 	const entries: SwitcherEntry[] = [];
 	for (const { value: app } of apps.byId.values()) {
 		// An app not listed is reached another way.
 		if (!app.listed) continue;
-		const kind = own.kind === "app" && own.app === app ? "app" : "pick";
-		const to =
-			target === undefined ? homePath([], { kind, app: app.app }) : targetPath(ids, target, { kind, app: app.app });
-		entries.push({ app, path: to });
+		const choice = { kind: "app", app: app.app } as const;
+		entries.push({ app, path: target === undefined ? homePath([], choice) : targetPath(ids, target, choice) });
 	}
 	return entries;
 }
-
-const NO_FACE = { kind: "none" } as const;
 
 /** The trigger's text for `page` (see the file's head). */
 function currentOf(page: PageShown, home: string, apps: string, text: ReturnType<typeof useMessageText>): string {

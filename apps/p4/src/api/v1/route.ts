@@ -1,7 +1,7 @@
 // The page's address (target §21, "The address"): the base owns the front, `/`, `/me`,
 // `/w/<id>/<id>/…[/t/<thing> | /p/<person> | /g/<group>][/settings]` (the full path of workspace ids from Pi down to
-// the target's workspace; a Settings face only for a workspace or a thing), `?app=`, `?pick=` and `?view=` (which app
-// or view draws the main area; `?pick=` an app the reader picked from the switcher, which moves keep); everything after
+// the target's workspace; a Settings face only for a workspace or a thing), `?app=` and `?view=` (which app or view
+// draws the main area); everything after
 // a `-` segment is the piece of what draws it (at home too: `/-/<piece>`). A view or an app never writes the address:
 // its host hands it a `ViewRoute` over its piece and receives each change (`OnPiece`), and it declares its piece's
 // shape (`RouteShape`). Here: the address as a `Route`, the one formatter (`targetPath`, `homePath`), the history steps
@@ -27,27 +27,25 @@ export type Target =
 	| { readonly kind: "group"; readonly workspace: WorkspaceId; readonly group: GroupId };
 
 /**
- * How a target shows: its Settings face (`/settings`: the base's, no app draws it), or what the address names to draw
- * the main area: an app (`?app=`: the one the path's Opens with gives, or a move from an app), an app the reader picked
- * from the switcher (`?pick=`: every move keeps it until another is picked), a view (`?view=`: no app), or nothing yet
- * (the page host resolves it, in place).
+ * How a target shows: its Settings face (`/settings`: the base's, where no app draws it), or what the address names to
+ * draw the main area: an app (`?app=`: the one the path's Opens with gives, a move from an app, or the switcher's view
+ * of this place in another app), a view (`?view=`: no app), or nothing yet (the page host resolves it, in place).
  */
 export type Face =
 	| { readonly kind: "settings" }
 	| { readonly kind: "app"; readonly app: ViewId }
-	| { readonly kind: "pick"; readonly app: ViewId }
 	| { readonly kind: "view"; readonly view: ViewId }
 	| { readonly kind: "none" };
 
-/** How the address names an app: `?app=` or `?pick=` (see `Face`). */
-export type AppChoice = Extract<Face, { readonly app: ViewId }>;
+/** How the address names an app: `?app=` (see `Face`). */
+export type AppChoice = Extract<Face, { readonly kind: "app" }>;
 
 /**
- * Where the page is: home (`/`, the app `?app=` or `?pick=` names, `undefined` while it names none, and the app's
- * piece), the person's own page (`/me`), a target at its path (every workspace id from Pi down to `target.workspace`,
- * the last) in a face with its piece, or an address that is none of these (two of `?app=`, `?pick=` and `?view=`
- * anywhere among them, and a Settings face of a person or a group, which have none). `stray`: the Settings face carries
- * a choice anyway (`?app=`, `?pick=` or `?view=`), which the page host replaces away.
+ * Where the page is: home (`/`, the app `?app=` names, `undefined` while it names none, and the app's piece), the
+ * person's own page (`/me`), a target at its path (every workspace id from Pi down to `target.workspace`, the last) in
+ * a face with its piece, or an address that is none of these (both `?app=` and `?view=` anywhere among them, and a
+ * Settings face of a person or a group, which have none). `stray`: the Settings face carries a choice anyway (`?app=`
+ * or `?view=`), which the page host replaces away.
  */
 export type Route =
 	| { readonly kind: "home"; readonly app: AppChoice | undefined; readonly piece: readonly string[] }
@@ -86,10 +84,7 @@ export type RouteShape<R> = {
 /** How a hosted part records a change of its piece: a history entry (`push`), or in place (`replace`). */
 export type OnPiece = (piece: readonly string[], how: "push" | "replace") => void;
 
-/**
- * A view's or an app's id's characters (in `?view=`, `?app=`, `?pick=`, a tab's `~v.<view>`): `/v1`'s
- * `VIEW_ID_PATTERN`.
- */
+/** A view's or an app's id's characters (in `?view=`, `?app=`, a tab's `~v.<view>`): `/v1`'s `VIEW_ID_PATTERN`. */
 export const VIEW_ID = new RegExp(VIEW_ID_PATTERN);
 
 /** The segment after which the piece of what draws the main area starts. */
@@ -110,13 +105,10 @@ export function routeOf(at: string): Route {
 	const segments = segmentsOf(url.pathname);
 	if (segments === undefined) return UNKNOWN;
 	// Whether the address names a choice is read off the query as it is; only the id is minted from a valid value.
-	const asked = {
-		app: url.searchParams.get("app"),
-		pick: url.searchParams.get("pick"),
-		view: url.searchParams.get("view"),
-	};
-	if ([asked.app, asked.pick, asked.view].filter((value) => value !== null).length > 1) return UNKNOWN;
-	const app = appChoiceOf("app", asked.app) ?? appChoiceOf("pick", asked.pick);
+	const asked = { app: url.searchParams.get("app"), view: url.searchParams.get("view") };
+	if (asked.app !== null && asked.view !== null) return UNKNOWN;
+	const appId = choiceOf(asked.app);
+	const app: AppChoice | undefined = appId === undefined ? undefined : { kind: "app", app: appId };
 	const view = choiceOf(asked.view);
 	const [first, ...after] = segments;
 	if (first === "me") return segments.length === 1 ? ME : UNKNOWN;
@@ -140,7 +132,7 @@ export function routeOf(at: string): Route {
 	if (settings && (target.kind === "person" || target.kind === "group")) return UNKNOWN;
 	if (settings) rest = rest.slice(1);
 	if (rest.length > 0 && rest[0] !== PIECE) return UNKNOWN;
-	const named = asked.app !== null || asked.pick !== null || asked.view !== null;
+	const named = asked.app !== null || asked.view !== null;
 	const face: Face = settings
 		? SETTINGS
 		: app !== undefined
@@ -244,14 +236,8 @@ function segmentsOf(pathname: string): string[] | undefined {
 	}
 }
 
-/** A query's `?app=` or `?pick=` value as the app it names (see `choiceOf`), `kind` saying which. */
-function appChoiceOf(kind: AppChoice["kind"], value: string | null): AppChoice | undefined {
-	const app = choiceOf(value);
-	return app === undefined ? undefined : { kind, app };
-}
-
 /**
- * A query's `?app=`, `?pick=` or `?view=` value as an id, made here: `undefined` when absent or no id's characters
+ * A query's `?app=` or `?view=` value as an id, made here: `undefined` when absent or no id's characters
  * (`VIEW_ID`), so a malformed one names nothing, as a missing app or view does, and the formatter, which writes ids as
  * they are, writes the address back unchanged.
  */
@@ -286,14 +272,12 @@ function targetSegments(target: Target): string[] {
 	}
 }
 
-/** `path` with the query `face` names: `?app=`, `?pick=`, `?view=`, or none (nothing named, or the Settings face). */
+/** `path` with the query `face` names: `?app=`, `?view=`, or none (nothing named, or the Settings face). */
 function withChoice(path: string, face: Face): string {
 	switch (face.kind) {
 		// A view's or an app's id holds only characters a query value carries as they are (`VIEW_ID_PATTERN`).
 		case "app":
 			return `${path}?app=${face.app}`;
-		case "pick":
-			return `${path}?pick=${face.app}`;
 		case "view":
 			return `${path}?view=${face.view}`;
 		case "settings":

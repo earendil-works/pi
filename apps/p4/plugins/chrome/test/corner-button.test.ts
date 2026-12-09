@@ -48,7 +48,7 @@ describe("the corner button", { skip: BROWSER_SKIP }, () => {
 					`document.querySelector('[data-corner-popup] [data-switcher-app="p4-test-app.global"]') !== null`,
 				);
 				await page.browser.click(`[data-corner-popup] [data-switcher-app="p4-test-app.global"]`);
-				await at(page, `/w/${pi}/${A}/t/${card}?pick=p4-test-app.global`);
+				await at(page, `/w/${pi}/${A}/t/${card}?app=p4-test-app.global`);
 				await page.browser.wait(`document.querySelector("[data-top-bar]") !== null`);
 			},
 			{ plugins: ["test/plugins/chrome-kinds"] },

@@ -4,18 +4,18 @@
 // row (+ New and the rail's ⋯), no headings, each session once, sessions then places then things; + New opens the add
 // sheet at once (Recommended first), Back closes it; levels' places by name and sessions by newest activity, a level
 // made appearing live; a click pushes the row's full path with the app kept and Back steps back; a place's Settings
-// from its ⋯ in one push; a project's + with Session opening the start screen there, Back returning; on a phone ☰
-// opens the drawer as one entry, Back closes it, a pick navigates leaving no drawer entry; a guest of one session sees
-// the levels above it as text and no + New; the row menu on right click and ⋯ (desktop) and from its ⋯ as the row's
-// sheet (phone; Back closes it first), its Rename in place (no Save) and Archive; a place opening with another app: its
-// icon labelled, a click on it or on a session below it leaves the coding app for that app in one push, Back returns,
-// and no link while that place's Opens with is on its way; a place opening with Home: its name whole or cut but always
-// shown, Home's small mark after it in its link, a tap on the mark opening Home there, with the coding app picked no
-// mark and the coding app staying; a plugin's section, its rows open and have their menus, the main area's gear opens
-// the Settings face and Back returns; a plugin's thing rows and sessions below a folded place have their menus, Hide on
-// a shown override thing with things off; a plugin's thing in a folded session linked as the rail knows it; a folded
-// session renamed from its menu; a row's menu over a fixture's model runs its item; a redesign replacing `RailView`
-// with `replaces`.
+// from its ⋯ in one push; a project's + with Session opening the start screen there, Back returning; on a phone ☰ opens
+// the drawer as one entry, Back closes it, a pick navigates leaving no drawer entry; a guest of one session sees the
+// levels above it as text and no + New; the row menu on right click and ⋯ (desktop) and from its ⋯ as the row's sheet
+// (phone; Back closes it first), its Rename in place (no Save) and Archive; a place opening with another app: its icon
+// labelled, a click on it leaves the coding app for that app in one push, Back returns, a session below it stays in the
+// coding app with its ⋯ offering "Open in" that app, and no link while that place's Opens with is on its way; a place
+// opening with Home: its name whole or cut but always shown, Home's small mark after it in its link, a tap on the mark
+// opening Home there, its ⋯ "Open in Coding" showing it in the coding app once; a plugin's section, its rows open and
+// have their menus, the main area's gear opens the Settings face and Back returns; a plugin's thing rows and sessions
+// below a folded place have their menus, Hide on a shown override thing with things off; a plugin's thing in a folded
+// session linked as the rail knows it; a folded session renamed from its menu; a row's menu over a fixture's model runs
+// its item; a redesign replacing `RailView` with `replaces`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -435,7 +435,7 @@ describe("the rail's row menu", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("a place opening with another app in the rail", { skip: BROWSER_SKIP }, () => {
-	it("draws its icon, and its row and a session below it leave the coding app in one push; Back returns (desktop)", async () => {
+	it("draws its icon, its row leaves the coding app in one push, a session below it stays; Back returns (desktop)", async () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", ["test/plugins/test-app"]);
 		try {
 			const { browser } = w.page;
@@ -465,16 +465,22 @@ describe("a place opening with another app in the rail", { skip: BROWSER_SKIP },
 			assert.deepEqual(await browser.evaluate("window.navs"), ["push"]);
 			await browser.back();
 			await browser.wait(`${HERE} === ${JSON.stringify(start)}`);
-			// A session below it opens in that app too, its link showing that app's icon as well.
+			// A session below it stays in the coding app (only the place's own Opens with leaves), without the icon; its ⋯
+			// opens it in that app once.
 			await browser.click(`[data-coding-fold='${w.p3}']`);
 			await browser.wait(shows(`[data-coding-row='${below}']`));
 			assert.equal(
 				await browser.evaluate(
-					`document.querySelector("[data-coding-row='${below}'] [data-coding-opens-in]") !== null`,
+					`document.querySelector("[data-coding-row='${below}'] [data-coding-opens-in]") === null`,
 				),
 				true,
 			);
 			await browser.click(`[data-coding-row='${below}']`);
+			await browser.wait(`${HERE} === ${JSON.stringify(w.at([w.pi, w.p3, below]))}`);
+			await browser.back();
+			await browser.wait(`${HERE} === ${JSON.stringify(start)}`);
+			await browser.click(`[data-coding-row='${below}'] ~ [data-coding-more]`);
+			await browser.click("[data-coding-action='p4.coding.open-in']");
 			await browser.wait(`${HERE} === ${JSON.stringify(pathTo([w.pi, w.p3, below], `?app=${board}`))}`);
 			await browser.back();
 			await browser.wait(`${HERE} === ${JSON.stringify(start)}`);
@@ -492,7 +498,7 @@ describe("a place opening with Home in the rail", { skip: BROWSER_SKIP }, () => 
 	const home = ids.view("p4.home.app");
 	for (const viewport of [DESKTOP, PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
-		it(`shows its name with Home's mark after it, a tap on either opening Home there; a pick stays (${form})`, async () => {
+		it(`shows its name with Home's mark after it, a tap on either opening Home there; ⋯ opens it in Coding (${form})`, async () => {
 			const w = await codingWorld(viewport);
 			try {
 				const { browser } = w.page;
@@ -557,18 +563,16 @@ describe("a place opening with Home in the rail", { skip: BROWSER_SKIP }, () => 
 				assert.equal((await browser.history()).index, before + 1);
 				await browser.back();
 				await browser.wait(`${HERE} === ${JSON.stringify(start)}`);
-				// With the coding app picked, the pick stays: no mark, and the row opens the place in the coding app.
-				const picked = start.replace("?app=", "?pick=");
-				await w.page.open(picked);
+				// Its ⋯ "Open in Coding" shows it in the coding app once, one entry; Back returns.
 				await openRail();
-				await browser.wait(
-					`document.querySelector("[data-coding-row='${today}']")?.getAttribute("href")?.endsWith("?pick=${CodingApp}") === true`,
-				);
-				assert.equal(await browser.evaluate(none(mark(today))), true);
-				await browser.click(`[data-coding-row='${today}'] [data-coding-row-name]`);
-				await browser.wait(`${HERE} === ${JSON.stringify(pathTo([w.pi, today], `?pick=${CodingApp}`))}`);
+				await browser.click(`[data-coding-row='${today}'] ~ [data-coding-more]`);
+				await browser.click("[data-coding-action='p4.coding.open-in']");
+				await browser.wait(`${HERE} === ${JSON.stringify(pathTo([w.pi, today], `?app=${CodingApp}`))}`);
 				await browser.wait(shows("[data-coding-app]"));
 				assert.equal(await browser.evaluate(none("[data-home-app]")), true);
+				assert.equal((await browser.history()).index, before + 1);
+				await browser.back();
+				await browser.wait(`${HERE} === ${JSON.stringify(start)}`);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {

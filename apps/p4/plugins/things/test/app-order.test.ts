@@ -3,9 +3,9 @@
 // deepest row whose Opens with names a registered app, holding below (an inert row counting), an Opens with naming an
 // unregistered app passed over and a view Opens with never drawing, rooted at the top of the run naming it (a view or
 // an unregistered app passes, another registered app ends it). `?app=`'s root: that run's top where the path picks the
-// same app, else none; `?pick=` the same. Where a move from an app goes (`appOfMove`): an app picked from the switcher
-// (`?pick=`) stays, the pick kept; an app named by `?app=` hands over to the app the target's path picks, else stays.
-// Home: `?app=` or `?pick=` where registered, the install's default where registered, the first app, else none;
+// same app, else none. Where a move to a place from an app goes (`appOfMove`): the app the target's path picks, from
+// any app (the switcher's view of a place in another app ends at the next move), else the app it moves from.
+// Home: `?app=` where registered, the install's default where registered, the first app, else none;
 // loading while the apps, or (with no registered choice) the install's default, are.
 
 import assert from "node:assert/strict";
@@ -24,6 +24,7 @@ function app(id: string): RegisteredApp {
 		Icon: () => null,
 		View: () => null,
 		route: undefined,
+		settings: undefined,
 		phoneBar: undefined,
 		account: undefined,
 		chrome: undefined,
@@ -140,13 +141,6 @@ describe("which app draws a target", () => {
 		assert.equal(named(pickApp(asked("p4.coding.app"), gone, APPS)), named(pickApp(NO_FACE, gone, APPS)));
 	});
 
-	it("draws `?pick=` as `?app=`: the same app, the same root", () => {
-		const pick = (id: string) => ({ kind: "pick", app: ids.view(id) }) as const;
-		assert.equal(named(pickApp(pick("p4.coding.app"), PATH, APPS)), "p4.coding.app@pi");
-		assert.equal(named(pickApp(pick("p4.coding.app"), BLOG, APPS)), "p4.coding.app@-");
-		assert.equal(named(pickApp(pick("gone.app"), PATH, APPS)), "p4.coding.app@pi");
-	});
-
 	it("waits for the apps", () => {
 		assert.equal(named(pickApp(NO_FACE, PATH, undefined)), "loading");
 	});
@@ -156,46 +150,25 @@ describe("where a move from an app goes", () => {
 	const S2 = row("s2", SESSION);
 	const BLOG_BOARD = opening(row("blog", PLAIN), "acme.board.app");
 	const PI_CODING = opening(row("pi", PI), "p4.coding.app");
-	const PI_GLOBAL = opening(row("pi", PI), "test.global");
-	/** `?pick=<app>`: picked from the switcher. */
-	const picked = (app: RegisteredApp) => ({ kind: "pick", app: app.app }) as const;
-	/** `?app=<app>`: a place's Opens with, or a move. */
+	/** `?app=<app>`: a place's Opens with, the switcher's view, or a move. */
 	const opened = (app: RegisteredApp) => ({ kind: "app", app: app.app }) as const;
 
-	// Mario's rule (ERNDL-1550): an app picked from the switcher stays until another is picked, `?pick=` kept by every
-	// move; an app a place opens with hands over to the app the next place opens with.
-	it("Board picked at Family, crumb Pi (Pi opens with the coding app): Board stays, picked", () => {
-		assert.deepEqual(appOfMove(picked(BOARD), [PI_CODING], APPS), picked(BOARD));
-	});
-
-	it("Coding picked while Pi opens with another global app, a rail click: Coding stays, picked", () => {
-		assert.deepEqual(appOfMove(picked(CODING), [PI_GLOBAL, row("p3", PROJECT)], APPS), picked(CODING));
-	});
-
+	// A place opens in its own app (no sticky pick: Mario, "that pick logic is hard to figure out"); the switcher's view of a place in another app lasts until the
+	// next move.
 	it("Coding through Pi's Opens with, a click on blog (it opens with Board): Board", () => {
 		assert.deepEqual(appOfMove(opened(CODING), [PI_CODING, BLOG_BOARD], APPS), opened(BOARD));
 	});
 
-	it("Board through blog's Opens with, crumb Pi (it opens with the coding app): Coding, no \"can't show\"", () => {
+	it("Board through blog's Opens with, to Pi (it opens with the coding app): Coding, no \"can't show\"", () => {
 		assert.deepEqual(appOfMove(opened(BOARD), [PI_CODING], APPS), opened(CODING));
 	});
 
-	it("Coding picked at blog/S, its sibling S2: Coding stays, picked", () => {
-		assert.deepEqual(appOfMove(picked(CODING), [row("pi", PI), BLOG_BOARD, S2], APPS), picked(CODING));
+	it("Board from the switcher at Family, a move to Pi: Coding (the view in Board ends at the next move)", () => {
+		assert.deepEqual(appOfMove(opened(BOARD), [PI_CODING], APPS), opened(CODING));
 	});
 
-	it("a pick survives a place that opens with the picked app, and the next move from there", () => {
-		// Nested picked at C (C opens with App); a move to N, which opens with Nested; then crumb A (it opens with App).
-		const NESTED = app("test.nested");
-		const TEST = app("test.app");
-		const apps = registered(TEST, NESTED);
-		const A = opening(row("a", PLAIN), "test.app");
-		const N = opening(row("n", PLAIN), "test.nested");
-		const atN = appOfMove(picked(NESTED), [row("pi", PI), A, N], apps);
-		assert.deepEqual(atN, picked(NESTED));
-		assert.deepEqual(appOfMove(atN, [row("pi", PI), A], apps), picked(NESTED));
-		// Without the pick, N's app hands over at the crumb.
-		assert.deepEqual(appOfMove(opened(NESTED), [row("pi", PI), A], apps), opened(TEST));
+	it("Coding from the switcher at blog/S, its sibling S2 under blog: Board, blog's own app", () => {
+		assert.deepEqual(appOfMove(opened(CODING), [row("pi", PI), BLOG_BOARD, S2], APPS), opened(BOARD));
 	});
 
 	it("an app named by `?app=` stays where nothing on the path picks one (a view and an unregistered app pass)", () => {

@@ -126,7 +126,8 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 			seen = await moved(page, seen, ["pushState"], "a tap shows it");
 			await page.browser.click(`[data-coding-chip-close='${thingPane(plan)}']`);
 			await at(page, address(deployFix));
-			await moved(page, seen, ["replaceState"], "× closes it in place");
+			// In place, and back onto the entry below it, which shows Chat already: no Back lands on Chat twice.
+			await moved(page, seen, ["replaceState", "traverseTo"], "× closes it in place");
 			await gone(page, `[data-coding-chip='${thingPane(plan)}']`);
 			// The strip stays for Things · N, its last chip, while the session has a thing.
 			assert.deepEqual(await page.browser.evaluate(CHIPS), [CHAT]);

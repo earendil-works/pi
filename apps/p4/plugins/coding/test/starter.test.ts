@@ -141,7 +141,7 @@ describe("a fresh Pi's coding app on the page", { skip: BROWSER_SKIP }, () => {
 				await browser.click(entry);
 				if (viewport.phone) await browser.click("[data-coding-rail-open]");
 				await browser.wait(`document.querySelector("[data-coding-rail='${pi}']") !== null`);
-				assert.equal(await browser.evaluate("location.pathname + location.search"), "/?pick=p4.coding.app");
+				assert.equal(await browser.evaluate("location.pathname + location.search"), "/?app=p4.coding.app");
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {

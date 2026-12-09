@@ -1,6 +1,6 @@
 // The page host following a target that moved (`page-view.ts`, `shown-targets.ts`; target §21, ERNDL-1343), in a
 // browser on the test app: an open page whose target moves is replaced in place with its new path (no Back step),
-// `?app=` or `?pick=` and the piece kept, also below a place opening with another app (nobody moved the page), and
+// `?app=` and the piece kept, also below a place opening with another app (nobody moved the page), and
 // where the app can't show the target it says so; a Back to an entry from before the move follows too; a reload knows
 // nothing of it: the old path is Not available. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -40,20 +40,6 @@ describe("the page host following a move", { skip: BROWSER_SKIP }, () => {
 			// N, inert on Kim's new path, opens with the nested app: the test app stays.
 			await at(page, pathTo([pi, A, N, C], "/-/t2?app=p4-test-app.app"));
 			await page.browser.wait(`document.querySelector('[data-app="p4-test-app.app"]')?.dataset.tab === "t2"`);
-		});
-	});
-
-	it("keeps ?pick= and its piece: a pick stays a pick", async () => {
-		await paging("anna", async (page, { pi, A, C, O }, writes) => {
-			await page.open(pathTo([pi, A, C], "/-/t2?pick=p4-test-app.global"));
-			await page.browser.wait(`document.querySelector("[data-app]")?.dataset.tab === "t2"`);
-			await writes.store((store, ctx) =>
-				store.moveWorkspace({ parent: ids.workspace(A), workspace: ids.workspace(C), to: ids.workspace(O) }, ctx),
-			);
-			await at(page, pathTo([pi, A, O, C], "/-/t2?pick=p4-test-app.global"));
-			await page.browser.wait(
-				`document.querySelector('[data-app="p4-test-app.global"]')?.dataset.choice === "pick"`,
-			);
 		});
 	});
 

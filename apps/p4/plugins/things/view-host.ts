@@ -8,11 +8,13 @@
 // it, at once; otherwise the path `Locate` answers for it (one hold for the call, released at once). One open is
 // pending at a time: a newer one, any move to another screen (Back, Forward, a navigation), and the first departure
 // from the history entry it was asked from (Back from a sheet over the same screen: a drawer's pick; a return to that
-// entry doesn't revive it) drop it, so a late answer never moves the page. Inside an app it names the app the move goes
-// to (`appOfMove`: an app picked from the switcher stays, `?pick=` kept; an app named by `?app=` hands over to the app
-// the target's path picks, else stays); a view asked names that view unless the move stays in the app; an app asked
-// names itself; elsewhere it names the face asked, or no choice, which the page host resolves in place. The Settings
-// face never keeps an app, and a person or group, which has none, opens naming no choice. Leaving for a workspace's own
+// entry doesn't revive it) drop it, so a late answer never moves the page. Inside an app a place names the app the move
+// goes to (`appOfMove`: the app its path picks through Opens with, else the drawing app); a thing (or a person or a
+// group) stays in the drawing app; a view asked
+// names that view unless the move stays in the app; an app asked names itself; a Settings face stays in the app where
+// it declares its Settings piece (`AppView.settings`), else it is the base's face, with no app; elsewhere it names the
+// face asked, or no choice, which the page host resolves in place. A person or group, which has no Settings face, opens
+// naming no choice. Leaving for a workspace's own
 // address (`useOpenWorkspace`) is the same resolution naming no choice. A target `Locate` denies moves nothing: the
 // page shows "Not available" in place until the next move. Named apart from Chord React's `useHost`/`HostProvider`,
 // which `/v1/web` re-exports and which mean a Chord host (where code runs). Browser only: the base bundle carries this
@@ -80,7 +82,7 @@ export function usePageRefused(): boolean {
 }
 
 /**
- * The app drawing the page (`?app=` or `?pick=`, or an Opens with on the path naming it, as the page host picked it),
+ * The app drawing the page (`?app=`, or an Opens with on the path naming it, as the page host picked it),
  * `undefined` where none draws: what `Recommended` entries naming an app are read against. A reading of the page host's
  * bound `PageShown`, following it.
  */
@@ -239,27 +241,35 @@ function currentEntry(): string | undefined {
 
 /** `target`'s address at `path` (its rows from Pi) as `opening` names it, from a page `app` draws (if any). */
 function addressOf(target: Target, path: readonly PathRow[], opening: Opening, app: AppPage | undefined): string {
-	return targetPath(
-		path.map(({ workspace }) => workspace),
-		target,
-		faceOf(target, path, opening, app),
-	);
+	const ids = path.map(({ workspace }) => workspace);
+	if (opening.kind === "face" && opening.face.kind === "settings") {
+		if (target.kind !== "workspace" && target.kind !== "thing") return targetPath(ids, target, NONE);
+		// The drawing app shows the Settings face in its own piece where it has one; else the base's face, no app.
+		if (app?.app.settings === undefined) return targetPath(ids, target, SETTINGS);
+		return targetPath(ids, target, app.choice, app.app.settings);
+	}
+	return targetPath(ids, target, faceOf(target, path, opening, app));
 }
 
-/** What `addressOf` names (see the file's head). */
-function faceOf(target: Target, path: readonly PathRow[], opening: Opening, drawing: AppPage | undefined): Face {
+/** What `addressOf` names for anything but a Settings face (see the file's head). */
+function faceOf(
+	target: Target,
+	path: readonly PathRow[],
+	opening: Opening,
+	drawing: AppPage | undefined,
+): Exclude<Face, { readonly kind: "settings" }> {
 	if (opening.kind === "leave") return NONE;
 	const { face } = opening;
 	switch (face.kind) {
 		case "settings":
-			return target.kind === "workspace" || target.kind === "thing" ? SETTINGS : NONE;
+			return NONE;
 		case "app":
-		case "pick":
 			return face;
 		case "view":
 		case "none": {
 			if (drawing === undefined) return face;
-			const to = appOfMove(drawing.choice, path, drawing.apps);
+			// A place opens in its own app; anything else stays in the app it is opened from.
+			const to = target.kind === "workspace" ? appOfMove(drawing.choice, path, drawing.apps) : drawing.choice;
 			// A view asked names itself unless the move stays in the app it leaves.
 			return face.kind === "view" && to.app !== drawing.app.app ? face : to;
 		}

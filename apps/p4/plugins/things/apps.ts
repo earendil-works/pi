@@ -1,7 +1,7 @@
 // Apps (target §20, §21): an app draws the whole main area under the chrome for a path and a focus, its own way.
-// `appView(self, { app, title, Icon, View, route?, listed? })` registers one; every app is global: it draws wherever
-// the address names it (`?app=`, or `?pick=` for one picked from the switcher) or a place on the path opens with it
-// (its Opens with, holding below), and at home as the install's default or the first app (`app-order.ts`); the page
+// `appView(self, { app, title, Icon, View, route?, settings?, listed? })` registers one; every app is global: it draws
+// wherever the address names it (`?app=`) or a place on the path opens with it (its Opens with, holding below), and at
+// home as the install's default or the first app (`app-order.ts`); the page
 // host hands it `AppProps` (`page-view.tsx`). An app shows what it handles and says so for anything else
 // (`AppCannotShow`). Page data only: the server never reads the apps (a page reads `Apps` with `useRegistry`). Tokens
 // and data: the base bundle carries this file through `/v1/web`.
@@ -22,8 +22,8 @@ import { collect, collectedByKey } from "./collect.ts";
 import { thingsPlugin } from "./plugin.ts";
 
 /**
- * What an app gets: how the address names it (`choice`: `?app=`, or `?pick=` for an app picked from the switcher; an
- * app's own links to other places name the app `appOfMove` answers from it, so a pick stays), its root on the path (the
+ * What an app gets: how the address names it (`choice`: `?app=`; an app's own links to other places name the app
+ * `appOfMove` answers from it), its root on the path (the
  * highest workspace of the run of path rows naming it in Opens with that reaches down to the address's workspace;
  * `null` with none, as at home or where only the address names it), the path rows from Pi down to the address's
  * workspace, the focus (`null` at home and at the app's start: the path ending at its root with no thing, person or
@@ -49,6 +49,13 @@ export type AppView<R = undefined> = {
 	readonly Icon: ComponentType;
 	readonly View: ComponentType<AppProps<R>>;
 	readonly route?: RouteShape<R>;
+	/**
+	 * The value of its piece that shows the focus's Settings face (a place's or a thing's) in the app. With it, a Settings
+	 * face opened while the app draws the page (`openTarget(target, { kind: "settings" })`) shows there, and a
+	 * `/settings` address of a target whose path picks the app is replaced by it in place; without it, the base's
+	 * Settings face shows with no app.
+	 */
+	readonly settings?: R;
 	readonly listed?: boolean;
 	/**
 	 * `"own"`: on a phone the app draws the one bar itself, with the chrome's `ChromeMenu` in it, and the chrome draws
@@ -75,6 +82,8 @@ export type RegisteredApp = {
 	readonly Icon: ComponentType;
 	readonly View: ComponentType<AppProps<unknown>>;
 	readonly route: RouteShape<unknown> | undefined;
+	/** Its piece showing the focus's Settings face (`AppView.settings` formatted), if it has one. */
+	readonly settings: readonly string[] | undefined;
 	readonly listed: boolean;
 	readonly phoneBar: "own" | undefined;
 	readonly account: "own" | undefined;
@@ -104,6 +113,7 @@ export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
 			// The host parses the piece with this entry's own shape, so the app only ever gets values of `R`.
 			View: app.View as unknown as ComponentType<AppProps<unknown>>,
 			route: app.route as RouteShape<unknown> | undefined,
+			settings: app.settings === undefined ? undefined : app.route?.format(app.settings),
 			listed: app.listed ?? true,
 			phoneBar: app.phoneBar,
 			account: app.account,

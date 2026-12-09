@@ -2,7 +2,7 @@
 // with every built-in plugin and the test model provider's kind: `/` draws it (the install's default, written in place
 // as `?app=p4.home.app`) with the Coding tile (a global app's, opening it at home with its rail at Pi) and, for the
 // owner, the first-login card, gone live once a model provider reaches Pi and back once the last goes, reading Pi's
-// providers list and never a provider's models; the Coding tile opens the coding app picked (`?pick=`) and Back returns
+// providers list and never a provider's models; the Coding tile opens the coding app picked (`?app=`) and Back returns
 // home; Sign in opens the add dialog over the model provider kinds at Pi; at home the switcher marks home's app as the
 // one drawing; a member present in Pi who may make no model provider there (a Viewer) gets the tiles and a line that
 // the owner signs in, and no owner's action (Sign in). Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and
@@ -89,12 +89,12 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				// The tile opens the coding app at home, its rail rooted at Pi.
 				assert.equal(
 					await browser.evaluate(`document.querySelector('${CODING_TILE}')?.getAttribute("href")`),
-					"/?pick=p4.coding.app",
+					"/?app=p4.coding.app",
 				);
 				await browser.click(CODING_TILE);
 				// Its rail rooted at Pi (on a phone behind ☰: the app's start screen there).
 				await browser.wait(present(viewport.phone ? "[data-coding-start]" : `[data-coding-rail='${pi}']`));
-				assert.equal(await browser.evaluate("location.search"), "?pick=p4.coding.app");
+				assert.equal(await browser.evaluate("location.search"), "?app=p4.coding.app");
 				// The tile was a push: Back is home again.
 				await browser.back();
 				await browser.wait(`${present(CODING_TILE)} && location.search === "?app=p4.home.app"`);
