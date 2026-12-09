@@ -25,8 +25,6 @@ const AREA_GRID = [`${C}/test/area-grid.test.ts`];
 const AREA = [`${C}/test/session-area.test.ts`];
 const STRIP = [`${C}/test/session-strip.test.ts`];
 const MODEL = [`${C}/test/rail-model.test.ts`];
-const SETTINGS_MODEL = [`${C}/test/settings-model.test.ts`];
-const SECTION_VIEW = [`${C}/test/settings-section-view.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -170,8 +168,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "no composer of any kind for a reader who may not write",
 		file: `${C}/session-frame.tsx`,
-		find: "{writes ? (",
-		replace: "{true ? (",
+		find: "{writes ? <SessionComposer",
+		replace: "{true ? <SessionComposer",
 		tests: FRAME,
 	},
 	{
@@ -205,15 +203,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a focused thing with no view shows its Settings face in the app",
 		file: `${C}/coding-app.tsx`,
-		find: "<Settings target={target} />",
+		find: '<Settings target={target} titled={target.kind === "thing" ? "host" : undefined} />',
 		replace: "null",
-		tests: APP,
-	},
-	{
-		rule: "a hosted thing's gear opens its own Settings face",
-		file: `${C}/settings-gear.tsx`,
-		find: 'host.openTarget(target, { kind: "settings" })',
-		replace: 'host.openTarget({ kind: "workspace", workspace: target.workspace }, { kind: "settings" })',
 		tests: APP,
 	},
 	{
@@ -224,32 +215,18 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: APP,
 	},
 	{
-		rule: "a form turned read-only drops the unsaved edits",
-		file: "plugins/sessions/defaults-form.tsx",
-		find: 'key={edit === undefined ? "read" : "edit"}',
-		replace: 'key="form"',
-		tests: SECTION_VIEW,
-	},
-	{
 		rule: "a provider offering no model counts as no models",
 		file: "plugins/providers/contract.web.ts",
-		find: 'return models.some((row) => row.models.length !== 0) ? "offered" : "none";',
-		replace: 'return models.length !== 0 ? "offered" : "none";',
-		tests: SECTION_VIEW,
+		find: 'if (choice === null) return models.some((row) => row.models.length !== 0) ? "offered" : "none";',
+		replace: 'if (choice === null) return models.length !== 0 ? "offered" : "none";',
+		tests: ["plugins/providers/test/model-picker.test.ts", "plugins/transcript/test/composer.test.ts"],
 	},
 	{
 		rule: "a choice with no models left still shows",
 		file: "plugins/providers/model-picker.tsx",
-		find: 'if (modelOffer(models, value) === "none") {',
-		replace: 'if (modelOffer(models, null) === "none") {',
-		tests: SECTION_VIEW,
-	},
-	{
-		rule: "the picker's list goes with the chip once nothing is left to pick",
-		file: "plugins/providers/model-picker.tsx",
-		find: 'if (onChange === undefined || modelOffer(models, null) === "none") {',
-		replace: "if (onChange === undefined) {",
-		tests: SECTION_VIEW,
+		find: 'if (modelOffer(models, value) === "none" && onChange === undefined) {',
+		replace: 'if (modelOffer(models, null) === "none" && onChange === undefined) {',
+		tests: ["plugins/providers/test/model-picker.test.ts"],
 	},
 	{
 		rule: "the phone's start screen keeps the ☰ opening the rail (its only control above the composer)",
@@ -276,8 +253,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the project's make form holds Make until the nearest readable defaults are known",
 		file: `${C}/project-make.tsx`,
-		find: 'const ready = folder.startsWith("/") && known && !blocked;',
-		replace: 'const ready = folder.startsWith("/") && !blocked;',
+		find: '\t\t\t!known\n\t\t\t\t? { kind: "waiting" }',
+		replace: '\t\t\tfalse\n\t\t\t\t? { kind: "waiting" }',
 		tests: [`${C}/test/project-make.test.ts`],
 	},
 	{
@@ -377,14 +354,6 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "its bar",
 	},
 	{
-		rule: "header items after the gear",
-		file: `${C}/session-header.tsx`,
-		find: "\t\t\t<SettingsGear name={info?.name} />\n\t\t\t{items.map(({ part, component: Item }) => (\n\t\t\t\t<span data-coding-header-item={part} key={part}>\n\t\t\t\t\t<Item session={session} />\n\t\t\t\t</span>\n\t\t\t))}",
-		replace:
-			"\t\t\t{items.map(({ part, component: Item }) => (\n\t\t\t\t<span data-coding-header-item={part} key={part}>\n\t\t\t\t\t<Item session={session} />\n\t\t\t\t</span>\n\t\t\t))}\n\t\t\t<SettingsGear name={info?.name} />",
-		tests: FRAME,
-	},
-	{
 		rule: "4b sessions aren't level places",
 		file: `${C}/rail-model.ts`,
 		find: ".filter((child) => child.kind !== SessionWorkspace.name)",
@@ -436,16 +405,16 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1592 a level lists its sessions, newest first, before its places",
 		file: `${C}/rail-model.ts`,
-		find: "rows: [...sessions, ...places].map(",
-		replace: "rows: [...places, ...sessions].map(",
+		find: ".sort((a, b) => touchedAt(b) - touchedAt(a));",
+		replace: ".sort((a, b) => touchedAt(a) - touchedAt(b));",
 		tests: MODEL,
 	},
 	{
 		rule: "ERNDL-1592 a level's things come after its sessions and places",
 		file: `${C}/rail-sections.tsx`,
-		find: "\t\t\t\t{level.rows.map((row) => (\n\t\t\t\t\t<WorkspaceItem key={rowKey(row)} model={model} row={row} />\n\t\t\t\t))}\n\t\t\t\t{level.things === undefined ? null : <ThingRows model={model} things={level.things} />}\n",
+		find: "\t\t\t\t{level.places.map((row) => (\n\t\t\t\t\t<WorkspaceItem key={rowKey(row)} model={model} row={row} />\n\t\t\t\t))}\n\t\t\t\t{level.things === undefined ? null : <ThingRows model={model} things={level.things} />}\n",
 		replace:
-			"\t\t\t\t{level.things === undefined ? null : <ThingRows model={model} things={level.things} />}\n\t\t\t\t{level.rows.map((row) => (\n\t\t\t\t\t<WorkspaceItem key={rowKey(row)} model={model} row={row} />\n\t\t\t\t))}\n",
+			"\t\t\t\t{level.things === undefined ? null : <ThingRows model={model} things={level.things} />}\n\t\t\t\t{level.places.map((row) => (\n\t\t\t\t\t<WorkspaceItem key={rowKey(row)} model={model} row={row} />\n\t\t\t\t))}\n",
 		tests: [`${C}/test/rail-view.test.ts`],
 	},
 	{
@@ -458,7 +427,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b no link while a held level on the way isn't known",
 		file: `${C}/rail-model.ts`,
-		find: "if (held.opensWith === undefined) return UNKNOWN;",
+		find: "\t// Held, its `info` not in yet: its Opens with may name another app.\n\tif (held.opensWith === undefined) return UNKNOWN;",
 		replace: "",
 		tests: MODEL,
 	},
@@ -482,27 +451,6 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const level = kept?.listed === listed ? kept.level : { ...held.level, things: listed };",
 		replace: "const level = { ...held.level, things: listed };",
 		tests: [`${C}/test/rail-data.test.ts`],
-	},
-	{
-		rule: "4b the settings sheet owns the address while it is open",
-		file: `${C}/coding-app.tsx`,
-		find: 'if (route.value.kind !== "main") return;',
-		replace: "",
-		tests: [`${C}/test/settings-sheet.test.ts`],
-	},
-	{
-		rule: "4b Other things here: a bare row can be removed",
-		file: `${C}/settings-model.ts`,
-		find: "remove: may.move && !row.fixed,",
-		replace: "remove: may.move && row.letIn && !row.fixed,",
-		tests: SETTINGS_MODEL,
-	},
-	{
-		rule: "4b Other things here: a bare row can be renamed",
-		file: `${C}/settings-model.ts`,
-		find: "rename: may.rename,",
-		replace: "rename: may.rename && row.letIn,",
-		tests: SETTINGS_MODEL,
 	},
 	{
 		rule: "ERNDL-1550 a row's link names the app a move from the coding app goes to (appOfMove over its levels)",
@@ -605,8 +553,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b plugin items only where they apply",
 		file: `${C}/rail-model.ts`,
-		find: "(action) => action.appliesTo === undefined || action.appliesTo(row),",
-		replace: "() => true,",
+		find: ".filter((action) => action.appliesTo === undefined || action.appliesTo(row))",
+		replace: ".filter(() => true)",
 		tests: MODEL,
 	},
 	{
@@ -645,48 +593,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/registries.test.ts`],
 	},
 	{
-		rule: "4b a section shows only at the levels it names",
-		file: `${C}/settings-model.ts`,
-		find: "const registry = inputs.sections.filter((section) => section.levels.includes(at));",
-		replace: "const registry = inputs.sections;",
-		tests: SETTINGS_MODEL,
-	},
-	{
-		rule: "4b an interface's section claims every kind implementing it",
-		file: `${C}/settings-model.ts`,
-		find: "const claims = (kind: KindName) => kind === name || kinds[kind]?.implements === name;",
-		replace: "const claims = (kind: KindName) => kind === name;",
-		tests: SETTINGS_MODEL,
-	},
-	{
-		rule: "4b Other things here gets only what no section claims",
-		file: `${C}/settings-model.ts`,
-		find: ".filter((row) => row.from === null && !claimed(row))",
-		replace: ".filter((row) => row.from === null)",
-		tests: SETTINGS_MODEL,
-	},
-	{
-		rule: "4b an override kind's section is the one in effect",
-		file: `${C}/settings-model.ts`,
-		find: "if (view?.override === true) {",
-		replace: "if (false) {",
-		tests: SETTINGS_MODEL,
-	},
-	{
-		rule: "4b an unknown section reads as the list",
-		file: `${C}/settings-model.ts`,
-		find: "shown: inputs.shown !== undefined && known(inputs.shown) ? inputs.shown : undefined,",
-		replace: "shown: inputs.shown,",
-		tests: SETTINGS_MODEL,
-	},
-	{
-		rule: "4b Add only where makes offers a claimed kind",
-		file: `${C}/settings-model.ts`,
-		find: "can: { add: makes.some(claims), hide: may.hide },",
-		replace: "can: { add: true, hide: may.hide },",
-		tests: SETTINGS_MODEL,
-	},
-	{
 		rule: "4b a one-per-place kind's one here is removed only with Move and not fixed",
 		file: "plugins/things/one-per-place-state.ts",
 		find: "remove: here !== undefined && !here.fixed && may.move,",
@@ -699,13 +605,6 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "above: above.filter((row) => !row.hidden),",
 		replace: "above,",
 		tests: ["plugins/things/test/one-per-place-state.test.ts"],
-	},
-	{
-		rule: "4b a section id is checked at the address",
-		file: `${C}/app-route.ts`,
-		find: "checkValue(ViewId, section) !== undefined",
-		replace: "false",
-		tests: [`${C}/test/app-route.test.ts`],
 	},
 	{
 		rule: "4b Pi opens with the coding app once its Opens with is null",
@@ -727,41 +626,6 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const railRoot = root ?? path[0]?.workspace ?? piId;",
 		replace: "const railRoot = root ?? path[0]?.workspace;",
 		tests: APP,
-	},
-	{
-		rule: "4b an unknown section in the address is replaced by the list",
-		file: `${C}/coding-app.tsx`,
-		find: "if (unknown) route.replace(SETTINGS_LIST);",
-		replace: "",
-		tests: [`${C}/test/settings-sheet.test.ts`],
-	},
-	{
-		rule: "4b ~settings on a thing falls back to the main area",
-		file: `${C}/coding-app.tsx`,
-		find: "if (misplaced) route.replace(MAIN);",
-		replace: "",
-		tests: APP,
-	},
-	{
-		rule: "4b the gear opens the level's settings sheet in the app's piece",
-		file: `${C}/coding-app.tsx`,
-		find: "<SettingsOpener.Provider value={() => route.go(SETTINGS_LIST)}>",
-		replace: "<SettingsOpener.Provider value={() => route.replace(SETTINGS_LIST)}>",
-		tests: [`${C}/test/settings-sheet.test.ts`],
-	},
-	{
-		rule: "4b a desktop's section pick replaces the address",
-		file: `${C}/settings-sheet.tsx`,
-		find: 'onClick={() => model.open(entry.id, "replace")}',
-		replace: 'onClick={() => model.open(entry.id, "push")}',
-		tests: [`${C}/test/settings-sheet.test.ts`],
-	},
-	{
-		rule: "4b a phone's section pick pushes",
-		file: `${C}/settings-sheet.tsx`,
-		find: 'onClick={() => model.open(one.id, "push")}',
-		replace: 'onClick={() => model.open(one.id, "replace")}',
-		tests: [`${C}/test/settings-sheet.test.ts`],
 	},
 	{
 		rule: "4b a level's things are held only while it is expanded",
