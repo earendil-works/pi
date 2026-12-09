@@ -47,7 +47,11 @@ describe("the fields' text", () => {
 
 describe("a new server's name", () => {
 	it("is the address's host, or the package or script a command starts, else the program", () => {
-		assert.equal(nameOf({ kind: "http", url: "https://mcp.acme.dev/mcp" }), "mcp.acme.dev");
+		assert.equal(nameOf({ kind: "http", url: "https://mcp.acme.dev/mcp" }), "acme");
+		assert.equal(nameOf({ kind: "http", url: "https://radius.pi.dev/mcp" }), "radius");
+		assert.equal(nameOf({ kind: "http", url: "https://acme.dev/mcp" }), "acme");
+		assert.equal(nameOf({ kind: "http", url: "http://localhost:8080/mcp" }), "localhost");
+		assert.equal(nameOf({ kind: "http", url: "http://127.0.0.1:8080/mcp" }), "127.0.0.1");
 		assert.equal(nameOf({ kind: "stdio", command: "npx", args: ["-y", "@acme/files", "/tmp"] }), "files");
 		assert.equal(nameOf({ kind: "stdio", command: "uvx", args: ["mcp-server-fetch"] }), "mcp-server-fetch");
 		assert.equal(nameOf({ kind: "stdio", command: "/usr/local/bin/acme-mcp", args: ["--stdio"] }), "acme-mcp");

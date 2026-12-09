@@ -142,9 +142,9 @@ const McpServerV1 = mcpPlugin.thing("server", {
 });
 
 /**
- * An MCP server (see the file's head). Version 2: Read's tools without their input schemas (`inputSchemas`, Use's),
- * and the sign-in (`signedIn`, `startSignIn`, `signIn`, `signOut`, Edit's); version 1's holders are refused (a page
- * from before reloads).
+ * An MCP server (see the file's head). Version 2: Read's tools without their input schemas (`inputSchemas`, Use's,
+ * with the server's `instructions`), and the sign-in (`signedIn`, `startSignIn`, `signIn`, `signOut`, Edit's); version
+ * 1's holders are refused (a page from before reloads).
  */
 export const McpServerKind = McpServerV1.evolve(
 	(e) =>
@@ -153,6 +153,8 @@ export const McpServerKind = McpServerV1.evolve(
 			.state("tools", arr(McpTool))
 			/** The listed tools' input JSON Schemas by tool name, as the server gave them: what a caller needs. */
 			.addState("inputSchemas", map(unknown()))
+			/** What the server says of itself and how to use its tools (`initialize`'s `instructions`; `""`: none). */
+			.addState("instructions", str())
 			/** Whether a sign-in is kept for the server (its credential in Secrets). */
 			.addState("signedIn", bool())
 			/**
@@ -167,7 +169,7 @@ export const McpServerKind = McpServerV1.evolve(
 			.addMethod("signIn", obj({ attempt: AttemptId }), nul())
 			/** Drops the server's sign-in (its credential leaves Secrets); the connection starts over without it. */
 			.addMethod("signOut", obj({}), nul())
-			.changeTick("use", { gives: ["read", "inputSchemas", "call"] })
+			.changeTick("use", { gives: ["read", "inputSchemas", "instructions", "call"] })
 			.changeTick("edit", {
 				gives: ["read", "transport", "signedIn", "setTransport", "reconnect", "startSignIn", "signIn", "signOut"],
 			}),

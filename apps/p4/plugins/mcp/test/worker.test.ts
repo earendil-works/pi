@@ -1,7 +1,8 @@
 // The MCP servers' tools in code mode (`worker.ts`), run by a real session's agents on a faux model (`testHarness`),
 // against the fake MCP server over HTTP: a server the agents hold with Use gives a tool per tool it lists, named after
-// the server and the tool, which a script calls with the tool's arguments and gets the server's result; a tool the
-// server lists later (a program telling its tools changed) comes once it is listed.
+// the server and the tool as pi names MCP tools (`mcp__<server>__<tool>`), in a namespace per server, which a script
+// calls with the tool's arguments and gets the server's result; a tool the server lists later (a program telling its
+// tools changed) comes once it is listed; a second server of the same name gets a short hash; a rename renames.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -81,7 +82,7 @@ describe("an MCP server's tools in code mode", () => {
 		const answer = await eventually(
 			() =>
 				script(`
-					const result = await tools.pi__mcp__server__fake_echo({ text: "hi" });
+					const result = await tools.mcp__Fake__echo({ text: "hi" });
 					return { result };
 				`),
 			(value) => !(typeof value === "object" && value !== null && "error" in value),
@@ -91,7 +92,7 @@ describe("an MCP server's tools in code mode", () => {
 
 	it("give a tool the server lists later once it is listed", async () => {
 		await eventually(
-			() => script(`return { echoed: await tools.pi__mcp__server__local_echo({ text: "here" }) };`),
+			() => script(`return { echoed: await tools.mcp__Local__echo({ text: "here" }) };`),
 			(value) => !(typeof value === "object" && value !== null && "error" in value),
 		);
 		// The server lists a tool more (`grow` isn't one it lists: called on its connection, as the server would change).
@@ -102,9 +103,47 @@ describe("an MCP server's tools in code mode", () => {
 			connection.release();
 		}
 		const answer = await eventually(
-			() => script(`return { result: await tools.pi__mcp__server__local_grown({}) };`),
+			() => script(`return { result: await tools.mcp__Local__grown({}) };`),
 			(value) => !(typeof value === "object" && value !== null && "error" in value),
 		);
 		assert.deepEqual(answer, { result: { content: [{ type: "text", text: "no such tool" }], isError: true } });
+	});
+
+	it("gives a second server of the same name a short hash, and follows a rename", async () => {
+		const second = await t.host.root(async (ctx) => {
+			const by = { kind: "person", person: (await machineOwner(t, context)).person } as const;
+			const input = { transport: { kind: "http" as const, url: http.url } };
+			const things = await ctx.get(Things, {});
+			return (await makeThing(things, McpServerKind, { workspace: h.workspace, name: "Fake", input, by }, ctx))
+				.thing;
+		}, context);
+		const listed = () =>
+			script(
+				`return { names: Object.keys(tools).filter((name) => name.startsWith("mcp__") && name.endsWith("__echo")).sort() };`,
+			);
+		const both = (await eventually(listed, (value) => (value as { names?: string[] }).names?.length === 3)) as {
+			names: string[];
+		};
+		assert.equal(both.names.filter((name) => name === "mcp__Fake__echo").length, 1, "one keeps the plain name");
+		assert.ok(
+			both.names.some((name) => /^mcp__Fake_[0-9a-f]{6}__echo$/.test(name)),
+			"the other has a hash",
+		);
+		await t.host.root(
+			async (ctx) => (await ctx.get(Things, {})).rename({ thing: second, name: "Other" }, ctx),
+			context,
+		);
+		const renamed = (await eventually(listed, (value) =>
+			((value as { names?: string[] }).names ?? []).includes("mcp__Other__echo"),
+		)) as { names: string[] };
+		assert.deepEqual(renamed.names, ["mcp__Fake__echo", "mcp__Local__echo", "mcp__Other__echo"]);
+	});
+
+	it("puts each server's tools in a namespace of its own", async () => {
+		const answer = (await eventually(
+			() => script(`return { api: await api("mcp__Local") };`),
+			(value) => String((value as { api?: string }).api).includes("tools.mcp__Local__echo"),
+		)) as { api: string };
+		assert.match(answer.api, /\/\/ mcp__Local\n/, "its namespace");
 	});
 });

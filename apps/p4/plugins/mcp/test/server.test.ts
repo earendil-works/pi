@@ -438,6 +438,7 @@ describe("who may", () => {
 		assert.deepEqual(await k.granted({ kind: "worker", session }, here, server), [
 			"call",
 			"inputSchemas",
+			"instructions",
 			"read",
 			"status",
 			"tools",

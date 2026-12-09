@@ -73,6 +73,8 @@ export const McpConnection = mcpPlugin.local("connection", {
 		status: McpStatus,
 		tools: arr(McpTool),
 		inputSchemas: map(unknown()),
+		/** What the server says of itself and how to use its tools (`initialize`'s `instructions`; `""`: none). */
+		instructions: str(),
 		/** Starts the connection over now. */
 		reconnect: method(undefined, nul()),
 		/** Calls a tool while connected (refused otherwise): the server's `CallToolResult`. */
@@ -89,8 +91,9 @@ export function serveConnection(host: FacetHost<P4Principal>): void {
 		const runtime = self.registry(ServerRuntime);
 		const status = self.writable<McpStatus>(FIRST_CONNECT);
 		const tools = self.writable<readonly ListedTool[]>(NO_TOOLS);
+		const instructions = self.writable("");
 		const secrets = self.get(Secrets, {});
-		const attempts = new Attempts({ server, secrets, status, tools, home: () => runtime.value.home });
+		const attempts = new Attempts({ server, secrets, status, tools, instructions, home: () => runtime.value.home });
 		self.on(store.servers.at(server), ({ value }) => attempts.follow(value));
 		self.onLive((ctx) => attempts.run(ctx));
 		return {
@@ -99,6 +102,7 @@ export function serveConnection(host: FacetHost<P4Principal>): void {
 			tools: self.derive([tools], ([value]) =>
 				value.map(({ name, title, description }) => ({ name, title, description })),
 			),
+			instructions: self.derive([instructions], ([value]) => value),
 			inputSchemas: self.derive([tools], ([value]) =>
 				Object.fromEntries(value.map(({ name, inputSchema }) => [name, inputSchema])),
 			),
@@ -168,6 +172,7 @@ type Parts = {
 	readonly secrets: Reference<typeof Secrets>;
 	readonly status: Writable<McpStatus>;
 	readonly tools: Writable<readonly ListedTool[]>;
+	readonly instructions: Writable<string>;
 	readonly home: () => string;
 };
 
@@ -212,7 +217,10 @@ class Attempts {
 		if (token !== this.#token) this.#credential = undefined;
 		this.#token = token;
 		// Another server's tools never show for this one, nor its challenge.
-		if (moved && !first) this.#parts.tools.set(NO_TOOLS);
+		if (moved && !first) {
+			this.#parts.tools.set(NO_TOOLS);
+			this.#parts.instructions.set("");
+		}
 		if (moved) this.#challenge = {};
 		this.restart();
 	}
@@ -420,6 +428,7 @@ class Attempts {
 						? []
 						: await awaitWithContext(owned(client.listTools(signal === undefined ? {} : { signal })), context);
 				this.#parts.tools.set(listed.map(toolOf));
+				this.#parts.instructions.set(client.instructions?.trim() ?? "");
 				this.#live = { client, check };
 				this.#parts.status.set(CONNECTED);
 				while (!changed && end === undefined) {

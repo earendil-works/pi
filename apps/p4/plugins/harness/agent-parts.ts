@@ -583,7 +583,8 @@ export class AgentParts {
 		const tools = kindTools.length === 0 ? partTools : [...partTools, ...kindTools];
 		const partHooks = things.length > 0 ? result.hooks : undefined;
 		const hooks = entry?.hooks === undefined ? partHooks : [...(partHooks ?? []), ...entry.hooks];
-		const codeMode = tools.some((tool) => tool.direct !== true);
+		// A tool in a namespace of its own (an MCP server's) needs none of its slot's.
+		const codeMode = tools.some((tool) => tool.direct !== true && tool.namespace === undefined);
 		return { namespace, tools, hooks, tasks: given.tasks, result, codeMode };
 	}
 
@@ -621,7 +622,7 @@ export class AgentParts {
 	): readonly T[] {
 		let kept: T[] | undefined;
 		tools.forEach((tool, i) => {
-			const refusal = toolNameRefusal(tool.name, tool.direct === true ? { kind: "free" } : naming);
+			const refusal = toolNameRefusal(tool, tool.direct === true ? { kind: "free" } : naming);
 			if (refusal === undefined) {
 				kept?.push(tool);
 				return;

@@ -50,6 +50,7 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 				status: () => connection.status,
 				tools: () => connection.tools,
 				inputSchemas: () => connection.inputSchemas,
+				instructions: () => connection.instructions,
 				setTransport: async ({ transport }, ctx) => {
 					await checkTransport(transport, workspace, caller, ctx);
 					await signIns.setTransport({ server: thing, transport }, ctx);

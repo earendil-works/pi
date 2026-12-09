@@ -55,13 +55,20 @@ export function checkedTransport(draft: TransportDraft): Checked {
 }
 
 /**
- * The name `transport` suggests: the address's host; the last part of the command's first argument that is no option
- * (the package or script a runner starts), else the program's own name.
+ * The name `transport` suggests (what tool names start with: `mcp__<name>__<tool>`): the address's host's first word
+ * (`mcp.`, `www.` and `api.` left out: `radius` for `radius.pi.dev`, `acme` for `mcp.acme.dev`; an IP address or a
+ * one-word host whole); the last part of the command's first argument that is no option (the package or script a
+ * runner starts), else the program's own name.
  */
 export function nameOf(transport: McpTransport): string {
 	switch (transport.kind) {
-		case "http":
-			return new URL(transport.url).hostname;
+		case "http": {
+			const host = new URL(transport.url).hostname;
+			if (/^[0-9.]+$/.test(host) || host.startsWith("[")) return host;
+			const words = host.split(".");
+			const first = words.length > 2 && GENERIC.has(words[0]!) ? words[1] : words[0];
+			return first ?? host;
+		}
 		case "stdio": {
 			const named = transport.args.find((arg) => !arg.startsWith("-")) ?? transport.command;
 			return (
@@ -73,3 +80,6 @@ export function nameOf(transport: McpTransport): string {
 		}
 	}
 }
+
+/** A host's first words that say nothing of the server. */
+const GENERIC = new Set(["mcp", "www", "api"]);
