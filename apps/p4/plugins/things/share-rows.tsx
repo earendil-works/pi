@@ -13,7 +13,6 @@ import {
 	ActionRow,
 	AddIcon,
 	CheckRow,
-	ChevronRightIcon,
 	GroupIcon,
 	Invite,
 	LinkIcon,
@@ -342,12 +341,10 @@ function PartySheet({
 				<>
 					<RowList>
 						{target === undefined ? null : (
-							<ActionRow
+							<ValueRow
 								data={{ "data-things-party-open": row.partyKey }}
-								Icon={ChevronRightIcon}
 								label={t("openPage", name)}
 								onChoose={() => host.openTarget(target)}
-								plain
 							/>
 						)}
 						{editable ? (

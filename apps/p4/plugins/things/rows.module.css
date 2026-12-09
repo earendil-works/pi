@@ -13,6 +13,11 @@
 	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
+/* Lists one under the other: the upper list's last separator is the line between them, never a second one. */
+.list + .list {
+	border-block-start: 0;
+}
+
 /* A row's item is the containing block of a control stretched over the row (the model picker's rows). */
 .item {
 	position: relative;
