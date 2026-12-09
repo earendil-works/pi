@@ -3,8 +3,8 @@
 // once something changed (a new host or port first passes the host-key check, whose Trust saves the keys with it).
 // Sign-in: how the host is signed in to (Pi's key with its public key, a pasted key's type and fingerprint, "Password
 // saved", this machine's setup), and Replace: a new sign-in, staged, saved through `setSignIn`. Host key: the trusted
-// keys' fingerprints, and Check again. A person below Editor (Use only) sees nothing here: all of it is Edit's.
-// One column, desktop and phone alike.
+// keys' fingerprints, and Check again. Of tests that overlap, only the one started last shows. A person below Editor
+// (Use only) sees nothing here: all of it is Edit's. One column, desktop and phone alike.
 
 import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
 import { type WithTicks, withTicks } from "@earendil-works/p4/v1";
@@ -17,7 +17,7 @@ import {
 	useMessageText,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { type AddressDraft, AddressFields, addressOf } from "./address-fields.tsx";
 import { type SignInView, type SshAddress, SshDraft, type SshHost, type TestArgs } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -80,6 +80,10 @@ function HostSettings({
 	const [trusted, setTrusted] = useState<readonly string[]>([]);
 	const [replacing, setReplacing] = useState<ReturnType<typeof freshSignIn> | undefined>(undefined);
 	const [current, setCurrent] = useState<string | undefined>(undefined);
+	// Taken by each test the part starts: only the newest may become current. Tests overlap (the fields' own check,
+	// Test, Trust on an earlier run's panel) and their answers may come in any order: an older one landing last would
+	// leave the panel on a run the server already replaced.
+	const newest = useRef(0);
 	const shown = run !== null && run !== undefined && run.run === current ? run : undefined;
 	const checked = addressOf(typed);
 	const moved = checked !== undefined && (checked.host !== address.host || checked.port !== address.port);
@@ -90,8 +94,11 @@ function HostSettings({
 	const test = (keys: readonly string[]) =>
 		action.run(async (ctx) => {
 			if (draft === undefined || checked === undefined) return;
+			const ticket = ++newest.current;
 			const prepared =
 				replacing !== undefined && signInComplete(replacing) ? await readySignIn(replacing, draft, ctx) : undefined;
+			// Overtaken while its sign-in was staged: never sent, so the server's last test stays the newest one's.
+			if (ticket !== newest.current) return;
 			if (prepared !== undefined) setReplacing(prepared.draft);
 			// The saved sign-in only at its own destination; else the host key only, until a new sign-in is entered.
 			const saved = (moved || keys.length > 0) && (signIn.kind === "password" || signIn.kind === "pasted");
@@ -103,7 +110,8 @@ function HostSettings({
 				...(choice === undefined ? {} : { signIn: choice }),
 				...(prepared?.install === undefined ? {} : { install: prepared.install }),
 			};
-			setCurrent(await draft.test(args, ctx));
+			const started = await draft.test(args, ctx);
+			if (ticket === newest.current) setCurrent(started);
 		});
 	const saveAddress = () =>
 		action.run(async (ctx) => {

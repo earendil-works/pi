@@ -1,9 +1,10 @@
 // The SSH host's make form, as rows under the make step's frame (`MakeProps`): the address (Host, Port, User), the
 // sign-in, then Test connection, its steps shown live; the frame's name follows `user@host` until the person edits it
 // (`suggestName`). Leaving Host or Port starts the host-key check by itself; a new key waits for the person's Trust,
-// which tests again with it. The frame's Make is held until a test passed, or, when the test failed (a host offline
-// now), until the person chose Save anyway. Secrets reach the server only as `SshDraft` stages them (at a test, or at
-// Save anyway): the make's input carries their handles. One column, desktop and phone alike.
+// which tests again with it. Of tests that overlap, only the one started last shows, and none once a field changed. The
+// frame's Make is held until a test passed, or, when the test failed (a host offline now), until the person chose Save
+// anyway. Secrets reach the server only as `SshDraft` stages them (at a test, or at Save anyway): the make's input
+// carries their handles. One column, desktop and phone alike.
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import {
@@ -16,7 +17,7 @@ import {
 	useMessages,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { type AddressDraft, AddressFields, addressOf, NO_ADDRESS } from "./address-fields.tsx";
 import { type SignInChoice, SshDraft, type SshHostInput, type TestArgs, type TestRun } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -39,6 +40,10 @@ export function SshHostMake({ workspace, onState, suggestName }: MakeProps<SshHo
 	);
 	// The sign-in staged by Save anyway, while nothing changed since.
 	const [anyway, setAnyway] = useState<SignInChoice | undefined>(undefined);
+	// Taken by each test the form starts and by each change: only the newest test, with nothing changed since, may
+	// become current. Tests overlap (the fields' own check, Test, Trust on an earlier run's panel) and their answers
+	// may come in any order: an older one landing last would leave the panel on a run the server already replaced.
+	const newest = useRef(0);
 	const shown = run !== null && run !== undefined && run.run === current?.run ? run : undefined;
 	// One object per address: the frame is told again only when it changes.
 	const checked = useMemo(() => addressOf(address), [address]);
@@ -62,7 +67,11 @@ export function SshHostMake({ workspace, onState, suggestName }: MakeProps<SshHo
 	const test = (keys: readonly string[], withSignIn: boolean) =>
 		action.run(async (ctx) => {
 			if (draft === undefined || checked === undefined) return;
+			const ticket = ++newest.current;
 			const prepared = withSignIn && signInComplete(signIn) ? await readySignIn(signIn, draft, ctx) : undefined;
+			// Overtaken (a newer test, a change) while its sign-in was staged: never sent, so the server's last test stays
+			// the newest one's.
+			if (ticket !== newest.current) return;
 			if (prepared !== undefined) setSignIn(prepared.draft);
 			const args: TestArgs = {
 				address: checked,
@@ -71,9 +80,11 @@ export function SshHostMake({ workspace, onState, suggestName }: MakeProps<SshHo
 				...(prepared?.install === undefined ? {} : { install: prepared.install }),
 			};
 			const started = await draft.test(args, ctx);
+			if (ticket !== newest.current) return;
 			setCurrent(prepared === undefined ? { run: started } : { run: started, signIn: prepared.choice });
 		});
 	const changed = () => {
+		newest.current++;
 		setCurrent(undefined);
 		setAnyway(undefined);
 	};

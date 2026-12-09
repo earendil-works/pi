@@ -1,11 +1,11 @@
 // `SshDraft { workspace }` on the server: a person's page's way to stage secrets for an SSH host and to run Test
 // connection. Admitted, live, for a person who may make SSH hosts in the workspace or holds Edit on one there (never a
 // guest let in to look); each call goes to the hosts' writer (`SshAccess`) as the person's own: what they stage is
-// theirs alone (a few at a time), and `run` is their last test. A test is a network probe from the server's machine,
-// so it is checked here first: in a make, the person may make SSH hosts in the workspace; in Settings, they hold Edit on
-// the host. The writer checks the rest (this machine's own setup only for owners, a saved sign-in only at its own
+// theirs alone (a few at a time), and `run` is their last test. The tests asked through one draft start in the order
+// they came, so the last one asked is the one that runs. A test is a network probe from the server's machine, so it is
+// checked here first: in a make, the person may make SSH hosts in the workspace; in Settings, they hold Edit on the
+// host. The writer checks the rest (this machine's own setup only for owners, a saved sign-in only at its own
 // destination).
-
 import {
 	type Admission,
 	type AdmitSelf,
@@ -33,14 +33,22 @@ export function serveDraft(host: FacetHost<P4Principal>): void {
 			const { person } = principal as Extract<P4Principal, { kind: "person" }>;
 			const access = self.get(SshAccess, {});
 			const run = access.runs.at(person);
+			// The tests asked here start in the order they came, each once the one before it started: the checks before a
+			// start take a varying time, and a later test that overtook an earlier one would be ended by it, leaving the
+			// person's last run one their page no longer shows.
+			let starting: Promise<unknown> = Promise.resolve();
 			return {
 				run: self.derive([run], ([value]) => value.run),
 				stagePassword: ({ password }, ctx) => access.stagePassword({ person, password }, ctx),
 				stageKey: (pasted, ctx) => access.stageKey({ person, ...pasted }, ctx),
 				stageManagedKey: (ctx) => access.stageManagedKey({ person }, ctx),
-				test: async (args, ctx) => {
-					await checkTest(workspace, args, principal, ctx);
-					return access.test({ person, args }, ctx);
+				test: (args, ctx) => {
+					const started = starting.then(async () => {
+						await checkTest(workspace, args, principal, ctx);
+						return access.test({ person, args }, ctx);
+					});
+					starting = started.catch(() => {});
+					return started;
 				},
 			};
 		},

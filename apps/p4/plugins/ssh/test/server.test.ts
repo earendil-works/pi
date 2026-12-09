@@ -5,7 +5,8 @@
 // the sign-in; Edit gives the address, the sign-in as shown (no secret), the trusted fingerprints and the setters (a
 // person with Use only gets none of it); a new host needs newly trusted keys; a replaced sign-in leaves the vault and
 // the agent. This machine's own SSH setup is an owner's. Every write is one at a time per host. `SshDraft`'s Test
-// connection is refused to a person who may not make (or edit) the host, and this machine's setup to all but owners.
+// connection is refused to a person who may not make (or edit) the host, and this machine's setup to all but owners;
+// tests asked at once start in the order they came.
 // `SshTargets` admits only a session's agent with Work there; without `ssh-agent` a key can't be prepared, and the
 // error says why. Deleting the host forgets its pins, its key in the agent and its data.
 
@@ -432,6 +433,28 @@ describe("Test connection's rights", () => {
 		assert.equal(await refusal(test(ann, theirs, undefined)), "noEdit", "a host she doesn't edit");
 		assert.equal(await refusal(test(ann, undefined, { kind: "system" })), "systemOwnerOnly");
 		assert.notEqual(await refusal(test(ann, undefined, undefined)), "noMake", "an Editor tests");
+	});
+
+	it("tests asked at once start in the order they came: the last one asked is the person's run", async () => {
+		const ann = await k.person("Ann");
+		const handle = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "pw" }, ctx));
+		const box = await makeAs(ann, { kind: "password", handle });
+		// The first has more to check before it starts (the saved sign-in, the host's own pins) than the second.
+		const slow = { machine: box, address: ADDRESS, hostKeys: [], signIn: { kind: "saved" as const } };
+		const fast = { address: { host: "127.0.0.1", port: 1 }, hostKeys: [HOST_KEY] };
+		const last = await drafting(ann, async (draft, ctx) => {
+			const [, second] = await Promise.all([draft.test(slow, ctx), draft.test(fast, ctx)]);
+			// The run that wasn't ended by a newer one, once it ended.
+			return until(
+				draft.run,
+				(run) =>
+					run !== null &&
+					run.status !== "running" &&
+					!run.steps.some(({ message }) => message?.key === "testTimedOut"),
+				within("the last run's end", ctx),
+			).then((run) => ({ second, run: run?.run }));
+		});
+		assert.equal(last.run, last.second, "the test asked last is the one that ran");
 	});
 
 	it("staged secrets are capped per person", async () => {
