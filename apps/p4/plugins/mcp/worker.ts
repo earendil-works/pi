@@ -1,13 +1,14 @@
 // The mcp plugin on a session's worker: the MCP servers' tools in code mode, named as pi names MCP tools (the one
 // exception to the harness's naming rule, names.md). Every MCP server the agents hold with Use gives one tool per tool
 // it lists, `mcp__<server>__<tool>` (pi-mcp's `createMcpToolName`: everything but letters, digits and `_` as `_`, a
-// hash after a name too long or taken), in a namespace of its own, `mcp__<server>`, with the server's one-line summary
-// and its instructions. `<server>` is the server's name; of servers whose names give the same, the nearest keeps it
-// and each other one gets a short hash of its id after it, stable whatever else is held. A tool's parameters are its
-// input schema (one model APIs refuse is left out), its answer the server's `CallToolResult`. A rename, a new listing
-// or new instructions give the part again. A call goes through the server's thing (`call`, Use), checked again: it
-// waits out `loading`, then runs only while the reference is live and grants Use.
-
+// hash after a name too long), in a namespace of its own, `mcp__<server>`, with the server's one-line summary and its
+// instructions, naming the server's thing (its row's `toolsIn`). `<server>` is the server's name; of servers whose
+// names give the same, the nearest keeps it and each other one gets a short hash of its id after it, stable whatever
+// else is held; two tools whose names would meet both get pi-mcp's hash, whatever the listing's order. A tool's
+// parameters are its input schema (behind code mode only: no model API reads it), its answer the server's
+// `CallToolResult`. A rename, a new listing or new instructions give the part again. A call goes through the server's
+// thing (`call`, Use), checked again: it waits out `loading`, then runs only while the reference is live, grants Use,
+// and the server still lists the tool.
 import { createHash } from "node:crypto";
 import {
 	type Context,
@@ -25,7 +26,6 @@ import {
 	createMcpToolName,
 	type HarnessTool,
 	type HeldThing,
-	isMcpInputSchemaDeclarable,
 	mcpServerSummary,
 	normalizeMcpInputSchema,
 	type ToolNamespace,
@@ -48,17 +48,22 @@ export default defineFacet((_host, self) => {
 	thingHarness(self, McpServerKind, (things) => {
 		const servers = serversOf(things);
 		if (servers.length === 0) return {};
-		const taken = new Set<string>();
-		const tools = servers.flatMap((server) => {
-			const namespace = namespaceOf(server);
+		const listed = servers.flatMap((server) => {
 			const schemas = server.use.inputSchemas.value;
 			return server.use.tools.value.flatMap((tool) => {
 				const schema = schemas[tool.name];
-				if (!isObject(schema) || !isMcpInputSchemaDeclarable(schema)) return [];
-				const name = createMcpToolName(server.part, tool.name, (candidate) => taken.has(candidate));
-				taken.add(name);
-				return [mcpTool(server, tool, name, namespace, schema)];
+				return isObject(schema) ? [{ server, tool, schema, plain: createMcpToolName(server.part, tool.name) }] : [];
 			});
+		});
+		// A name two tools would share (`a-b` and `a_b`) gets pi-mcp's hash for both, whatever the listing's order: a
+		// relisting never hands a script's name to another tool.
+		const shared = new Set<string>();
+		const seen = new Set<string>();
+		for (const { plain } of listed) (seen.has(plain) ? shared : seen).add(plain);
+		const namespaces = new Map(servers.map((server) => [server, namespaceOf(server)] as const));
+		const tools = listed.map(({ server, tool, schema, plain }) => {
+			const name = shared.has(plain) ? createMcpToolName(server.part, tool.name, () => true) : plain;
+			return mcpTool(server, tool, name, namespaces.get(server)!, schema);
 		});
 		const followed: NativeWatchable<unknown>[] = servers.flatMap(({ held, use }) => [
 			held.ref.name,
@@ -78,7 +83,8 @@ function withUse(held: Held) {
 
 /**
  * The held servers with Use, each with its part of the tool names: its name as a name part; of servers whose names give
- * the same part, the nearest (held last) keeps it, each other one gets a short hash of its id after it.
+ * the same part, the nearest (held last) keeps it, each other one gets a short hash of its id after it, longer while
+ * that would be another server's part (one named `Fake_066d1e`), so no two servers share a namespace.
  */
 function serversOf(things: readonly Held[]): Server[] {
 	const using = things.flatMap((held) => {
@@ -87,11 +93,16 @@ function serversOf(things: readonly Held[]): Server[] {
 		return use === undefined ? [] : [{ held, use, plain: namePart(held.ref.name.value) }];
 	});
 	const nearest = new Map(using.map(({ held, plain }) => [plain, held.thing] as const));
-	return using.map(({ held, use, plain }) => ({
-		held,
-		use,
-		part: nearest.get(plain) === held.thing ? plain : `${plain}_${shortHash(held.thing)}`,
-	}));
+	const taken = new Set(nearest.keys());
+	return using.map(({ held, use, plain }) => {
+		if (nearest.get(plain) === held.thing) return { held, use, part: plain };
+		const hash = createHash("sha256").update(held.thing).digest("hex");
+		let length = 6;
+		while (taken.has(`${plain}_${hash.slice(0, length)}`)) length += 2;
+		const part = `${plain}_${hash.slice(0, length)}`;
+		taken.add(part);
+		return { held, use, part };
+	});
 }
 
 /**
@@ -110,11 +121,6 @@ function namePart(name: string): string {
 
 /** The longest server part of a tool's name. */
 const MAX_PART = 30;
-
-/** A short hash of `text`: six hex digits. */
-function shortHash(text: string): string {
-	return createHash("sha256").update(text).digest("hex").slice(0, 6);
-}
 
 /** The longest summary a server's namespace shows, as in pi. */
 const MAX_SUMMARY_CHARS = 250;
@@ -170,6 +176,10 @@ function mcpTool(
 			if (held.ref.state.value.kind === "loading") await settled(held.ref.state, context);
 			const use = held.ref.state.value.kind === "live" ? withUse(held) : undefined;
 			if (use === undefined) throw forbidden(`mcp: the tools of MCP server "${server}" are no longer given here`);
+			// A call the model emitted before the server listed other tools: refused once the tool is gone.
+			if (use.inputSchemas.value[tool.name] === undefined) {
+				throw forbidden(`mcp: MCP server "${server}" no longer lists the tool ${tool.name}`);
+			}
 			// Durable checked `args` against `parameters`, an object schema; its type can't follow a runtime schema.
 			const called = await use.call({ tool: tool.name, arguments: args as Record<string, unknown> }, context);
 			// The server's answer to `tools/call`, as pi-mcp's client gave it (its result schema checked it).

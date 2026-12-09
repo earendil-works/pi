@@ -494,7 +494,6 @@ describe("the entry points", () => {
 			"imageLimits",
 			"inEffectAt",
 			"interfaceSlot",
-			"isMcpInputSchemaDeclarable",
 			"lazyStream",
 			"loadProvider",
 			"makeAsAgents",

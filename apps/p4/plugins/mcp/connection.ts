@@ -67,7 +67,8 @@ export type Challenge = Static<typeof Challenge>;
 
 /** One MCP server's connection: see the file's head. Server code of this plugin only. */
 export const McpConnection = mcpPlugin.local("connection", {
-	version: 1,
+	// 2: `inputSchemas`, `outputSchemas`, `instructions`, `challenge`.
+	version: 2,
 	params: { server: McpServerId },
 	members: {
 		status: McpStatus,

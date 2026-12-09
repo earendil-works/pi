@@ -6,7 +6,7 @@
 // program (`stdio-server.ts`) carry the answers.
 
 /** A tool the fake server lists. */
-type FakeTool = { readonly name: string; readonly description: string; readonly inputSchema: object };
+export type FakeTool = { readonly name: string; readonly description: string; readonly inputSchema: object };
 
 /** The fake server's tools, changed by `grow`, and whether it offers none at all. */
 export type FakeState = { tools: readonly FakeTool[]; readonly withoutTools?: true };

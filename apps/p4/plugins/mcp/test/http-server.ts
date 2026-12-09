@@ -2,11 +2,11 @@
 // message answered as JSON, a notification with 202; no GET stream (405). `refuse(status)` makes it answer every
 // request with that status instead (401 with a `WWW-Authenticate`, as a server asking for a sign-in), `refuse(0)`
 // answers again. `stallListing` holds every `tools/list` answer until its release. `connects` counts the connects it
-// answered (`initialize`). Without tools (`withoutTools`) it offers prompts only.
+// answered (`initialize`). Without tools (`withoutTools`) it offers prompts only; `more` lists more tools.
 
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { type FakeState, FIRST_TOOLS, respond } from "./fake-tools.ts";
+import { type FakeState, type FakeTool, FIRST_TOOLS, respond } from "./fake-tools.ts";
 
 /** A running fake server: its address, how it answers, its end. */
 export type HttpMcp = {
@@ -18,8 +18,13 @@ export type HttpMcp = {
 };
 
 /** Starts a fake MCP server over HTTP. */
-export async function httpMcp(options: { readonly withoutTools?: true } = {}): Promise<HttpMcp> {
-	const state: FakeState = { tools: FIRST_TOOLS, ...options };
+export async function httpMcp(
+	options: { readonly withoutTools?: true; readonly more?: readonly FakeTool[] } = {},
+): Promise<HttpMcp> {
+	const state: FakeState = {
+		tools: [...FIRST_TOOLS, ...(options.more ?? [])],
+		...(options.withoutTools === undefined ? {} : { withoutTools: options.withoutTools }),
+	};
 	let refusing = 0;
 	let stalled: Promise<void> | undefined;
 	let connects = 0;

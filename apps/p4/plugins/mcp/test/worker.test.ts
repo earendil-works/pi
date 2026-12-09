@@ -160,4 +160,39 @@ describe("an MCP server's tools in code mode", () => {
 			[["Local", "mcp__Local"]],
 		);
 	});
+
+	it("gives two tools whose names would meet a hash each, whatever the listing's order", async () => {
+		const shapes = { description: "Meets the other.", inputSchema: { type: "object" } };
+		const meeting = await httpMcp({
+			more: [
+				{ name: "a-b", ...shapes },
+				{ name: "a_b", ...shapes },
+			],
+		});
+		try {
+			await t.host.root(async (ctx) => {
+				const by = { kind: "person", person: (await machineOwner(t, context)).person } as const;
+				const input = { transport: { kind: "http" as const, url: meeting.url } };
+				await makeThing(
+					await ctx.get(Things, {}),
+					McpServerKind,
+					{ workspace: h.workspace, name: "Meet", input, by },
+					ctx,
+				);
+			}, context);
+			const answer = (await eventually(
+				() =>
+					script(`return { names: Object.keys(tools).filter((name) => name.startsWith("mcp__Meet__")).sort() };`),
+				(value) => ((value as { names?: string[] }).names ?? []).length === 3,
+			)) as { names: string[] };
+			assert.ok(answer.names.includes("mcp__Meet__echo"));
+			const meetings = answer.names.filter((name) => name !== "mcp__Meet__echo");
+			assert.ok(
+				meetings.every((name) => /^mcp__Meet__a_b_[0-9a-f]{8}$/.test(name)),
+				String(answer.names),
+			);
+		} finally {
+			await meeting.close();
+		}
+	});
 });

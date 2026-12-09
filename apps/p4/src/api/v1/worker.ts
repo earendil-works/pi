@@ -114,13 +114,12 @@ export {
 	type TransportEvents,
 } from "@earendil-works/pi-env";
 // pi-mcp's tool helpers, for the MCP servers' tools in code mode (the mcp plugin's part): a tool's name as pi names it,
-// a server's one-line summary, a tool's input schema as a tool declares it (and whether model APIs take it), its
-// result's schema, and its result as model content.
+// a server's one-line summary, a tool's input schema as a tool declares it, its result's schema, and its result as
+// model content.
 export {
 	type CallToolResult,
 	createMcpResultSchema,
 	createMcpToolName,
-	isMcpInputSchemaDeclarable,
 	mcpServerSummary,
 	normalizeMcpInputSchema,
 	toMcpModelContent,
