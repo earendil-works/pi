@@ -141,7 +141,6 @@ describe("scoped models selector", () => {
 		expect(stripAnsi(selector.render(120).join("\n"))).toContain("all enabled");
 	});
 
-	// Regression test for #12245: the /login fix applied to /scoped-models.
 	it("shows model labels and orders search matches by rank", async () => {
 		const selector = await createSelector([
 			{ id: "z-lab/Qwen3.8-27B-DFlash2-GGUF:Q4_K_M", name: "", enabled: true, rank: 3, label: "draft" },
@@ -162,6 +161,7 @@ describe("scoped models selector", () => {
 		]);
 	});
 
+	// Regression test for #12245: the /login fix applied to /scoped-models.
 	it("selects the best match after typing a query, even after scrolling", async () => {
 		const models = [
 			{ id: "gpt-4o", name: "GPT-4o", enabled: true },
