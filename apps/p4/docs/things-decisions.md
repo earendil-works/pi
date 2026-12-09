@@ -2926,10 +2926,17 @@ builds it.
        again at the next apply; (b) the apply goes on without the comparison after a bound, saying the bases weren't
        compared. (b) keeps a hung child alive and loses what (a) keeps: the bases that did record are still compared.
      - **Taken (a).** A scan's deadline ends its context: Chord kills the base child, the base is kept failed ("the
-       scan took longer than 180 s") and scanned again at the next apply. The page's build is the web surface's one
-       build, which p4 does not end (no Chord change): past its deadline, counted once from the build's start, every
-       apply stops waiting for it and answers it not compared; the scans start then; its record is added if the build
-       ends, and the next apply compares it.
+       scan took longer than 180 s", told only by the deadline's own rejection: a recording that failed after its scan
+       answered keeps its error) and scanned again at the next apply. The page's build is the web surface's one build,
+       which p4 does not end (no Chord change): past its deadline, counted once, every apply stops waiting for it,
+       answers it not compared (reported once) and the scans start; the apply's page step fails its host without
+       waiting for that build (Chord's step would wait for it, holding every apply queued behind), so its plugins stay
+       dirty and an apply after the build publishes them; the build's record is added when it ends, and the next apply
+       compares it.
+     - **From the recording's start:** the page's deadline counts from when the recording starts (the first apply, or
+       the owner holding the plugins view), not from the build's start: a page request may begin the build earlier
+       inside Chord's web surface, which tells no one when. Knowing it would take a Chord change; the cost is that the
+       first apply after such a request waits a full deadline, though the build began earlier.
      - **The number:** measured on an idle machine about 0.4 s for the page's build and each scan; under the gates'
        load the worst seen was 50 s. Three minutes is well above that; a hang holds an apply at most two deadlines
        (the page's, then the scans behind it).

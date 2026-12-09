@@ -123,8 +123,11 @@ One at a time; a requester's abort counts only before the rollout's first step; 
 machine each recording takes about 0.4 s, the gates' worst was 50 s): a Node base's scan past it has its base child
 killed and is answered "base not compared: server: the scan took longer than 180 s", tried again at the next apply. The
 page's build is the web surface's own, its one build: p4 never ends it. Past its deadline every apply stops waiting for
-it (counted once, from the build's start) and answers "base not compared: web: ..."; the scans start then; its record
-is added if the build ends later, and the next apply compares it.
+it (the deadline counts once) and answers "base not compared: web: ..."; the scans start then, and the page's step
+fails its host without waiting for that build, so its plugins stay dirty until an apply after the build publishes them.
+The build's record is added once it ends, and the next apply compares it. The deadline counts from the recording's start
+(the first apply, or the owner opening the Plugins page): a page request may have begun the build earlier inside Chord's
+web surface, which tells no one when, so that first apply waits a full deadline though the build began earlier.
 
 ## The API surface
 

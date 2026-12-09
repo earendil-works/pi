@@ -2,7 +2,8 @@
 // (`until` of `/v1`: after a call on the same reference the value is there already, design §3). `eventually(probe,
 // done)` polls what no watchable shows (a process's exit, a file). No wait has a deadline of its own: a deadline races the
 // machine's speed (ERNDL-1412); the case's timeout is the hang guard, and a case that times out prints the waits it began, the
-// last one where it stopped. `collected(refs)` collects garbage until weakly held values are gone (a cache's GC test). It
+// last one where it stopped. `collected(refs)` collects garbage until weakly held values are gone (a cache's GC test).
+// `deadlines(t)` hands a case the deadlines code arms (`AbortSignal.timeout`), each passed when the case says. It
 // imports nothing of p4, so a built-in plugin's own tests use it too.
 
 import { afterEach, type TestContext } from "node:test";
@@ -66,4 +67,22 @@ export async function collected(refs: readonly WeakRef<object>[]): Promise<boole
 		gc();
 	}
 	return refs.every((ref) => ref.deref() === undefined);
+}
+
+/** A deadline code armed (`AbortSignal.timeout(ms)`), passed by the case (`pass`): its signal aborts as a timeout's. */
+export type Deadline = { readonly ms: number; readonly signal: AbortSignal; pass(): void };
+
+/**
+ * The deadlines code arms during case `t` (`AbortSignal.timeout`, mocked for the case), in order: none passes by
+ * itself, so a case decides when one does and no deadline races the machine's speed.
+ */
+export function deadlines(t: TestContext): readonly Deadline[] {
+	const armed: Deadline[] = [];
+	t.mock.method(AbortSignal, "timeout", (ms: number) => {
+		const controller = new AbortController();
+		const pass = () => controller.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+		armed.push({ ms, signal: controller.signal, pass });
+		return controller.signal;
+	});
+	return armed;
 }

@@ -5,7 +5,9 @@
 // nothing and records nothing; one aborted during the rollout gets its abort while the rollout runs to its end under
 // the server's own context and is recorded; the server's close ends it; an apply in flight says what it waits on (a
 // rollout step), told every minute, and nothing once it ended; an apply whose base scan hangs rolls out at the scan's
-// deadline with that base not compared, and the next apply compares it.
+// deadline with that base not compared, and the next apply compares it; on Chord's real apply and web surface, applies
+// roll out while the page's build runs past its deadline, the page's host failed without waiting for that build and
+// its plugins dirty, and the first apply after the build ended publishes them. The deadlines pass when a case says.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -15,15 +17,22 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { promisify } from "node:util";
 import { type Context, BACKGROUND_CONTEXT as context, withCancel } from "@earendil-works/chord/context";
-import type { AppliedChanges, Built, RolloutHost, RolloutStep } from "@earendil-works/chord/plugins";
-import { epochNow, type HostFailures } from "@earendil-works/p4/v1";
+import {
+	type AppliedChanges,
+	type Built,
+	createPlugins,
+	type RolloutHost,
+	type RolloutStep,
+} from "@earendil-works/chord/plugins";
+import { type SurfaceBuilt, webSurface } from "@earendil-works/chord/surfaces";
+import { epochNow, type HostFailures, until } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ApplyRecords } from "../src/apply-records.ts";
 import { Applying } from "../src/applying.ts";
-import { BaseRecords, type Bases, INSTALLED_BASES } from "../src/base-code.ts";
+import { BASE_RECORD_MS, BaseRecords, type BaseRecordsOptions, type Bases, INSTALLED_BASES } from "../src/base-code.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
 import { recording } from "./observer.ts";
-import { eventually } from "./until.ts";
+import { deadlines, eventually, within } from "./until.ts";
 
 /** A reload report with `changed` reloaded and `failed` failing. */
 const report = (changed: readonly string[], failed: readonly string[] = []) => ({
@@ -102,6 +111,40 @@ function applying(
 		},
 		own.context,
 	);
+}
+
+/** A directory under the case's data directory with the bases' entries: `server.ts`, `worker.ts`, `main.ts` (the page's). */
+async function baseFiles(): Promise<string> {
+	const dir = join(dataDir, "bases");
+	await mkdir(dir);
+	for (const name of ["server.ts", "worker.ts", "main.ts"])
+		await writeFile(join(dir, name), "export const value = 1;\n");
+	return dir;
+}
+
+/**
+ * The bases' records over `dir`'s entries and `page`, adding nothing to a plugins component (its watcher would read a
+ * pipe a case left): `recorded` names each Node base recorded.
+ */
+function baseRecords(dir: string, page: BaseRecordsOptions["page"]) {
+	const recorded = new Set<"server" | "worker">();
+	const bases = new BaseRecords(
+		{
+			plugins: {
+				watchBase: async (inputs) => {
+					for (const base of ["server", "worker"] as const)
+						if (inputs.has(join(dir, `${base}.ts`))) recorded.add(base);
+				},
+			},
+			page,
+			bootstrap: join(dir, "server.ts"),
+			worker: { entry: join(dir, "worker.ts"), execArgv: [] },
+			loadedAt: epochNow(),
+			report: () => {},
+		},
+		own.context,
+	);
+	return { bases, recorded };
 }
 
 /** What the path told it waits on, each minute an apply went on. */
@@ -296,41 +339,97 @@ describe("the one apply path", () => {
 		assert.equal(recorded?.steps.length, 3);
 	});
 
-	it("rolls out an apply whose base scan hangs, at the scan's deadline, the base not compared; the next compares it", async () => {
+	it("rolls out an apply whose base scan hangs, at the scan's deadline, the base not compared; the next compares it", async (t) => {
+		const armed = deadlines(t);
 		// The server's entry is a pipe nobody writes to: its scan in the base child blocks for good.
-		const dir = join(dataDir, "bases");
+		const dir = await baseFiles();
 		const server = join(dir, "server.ts");
-		const worker = join(dir, "worker.ts");
-		await mkdir(dir);
+		await rm(server);
 		await promisify(execFile)("mkfifo", [server]);
-		await writeFile(worker, "export const value = 1;\n");
-		const recordMs = 5_000;
-		const bases = new BaseRecords(
-			{
-				plugins: { watchBase: async () => {} },
-				page: {
-					entry: join(dir, "page.ts"),
-					build: async () => ({ kind: "built", base: "hash", inputs: new Map() }),
-				},
-				bootstrap: server,
-				worker: { entry: worker, execArgv: [] },
-				loadedAt: epochNow(),
-				report: () => {},
-				recordMs,
-			},
-			own.context,
-		);
+		const built = async (): Promise<SurfaceBuilt> => ({ kind: "built", base: "hash", inputs: new Map() });
+		const { bases, recorded } = baseRecords(dir, { entry: join(dir, "main.ts"), build: built });
 		const chord = chordApply(Promise.resolve());
 		const path = applying(chord, undefined, bases);
-		const first = await path.apply(context);
+		const applied = path.apply(context);
+		await eventually(
+			() => recorded,
+			(bases) => bases.has("worker"),
+		);
+		for (const deadline of armed) deadline.pass();
+		const first = await applied;
 		assert.deepEqual(chord.ran, ["server", "workers", "web"]);
 		assert.deepEqual(first.record.comparison, {
 			kind: "not_compared",
-			failed: [{ base: "server", error: `the scan took longer than ${recordMs / 1000} s` }],
+			failed: [{ base: "server", error: `the scan took longer than ${BASE_RECORD_MS / 1000} s` }],
 		});
 		await rm(server);
 		await writeFile(server, "export const value = 1;\n");
 		assert.deepEqual((await path.apply(context)).record.comparison, { kind: "compared" });
+	});
+
+	// Astra, review round 1: the page's step waited for the same overdue build, holding every apply queued behind it.
+	it("rolls out applies while the page's build runs past its deadline: its host failed, its plugins dirty until a later apply publishes them", async (t) => {
+		const armed = deadlines(t);
+		// The page's entry reads a pipe: the surface's build waits in its base child until the case writes it.
+		const dir = await baseFiles();
+		await writeFile(join(dir, "main.ts"), 'import "./held.ts";\n');
+		await promisify(execFile)("mkfifo", [join(dir, "held.ts")]);
+		await mkdir(join(dir, "plugins", "p"), { recursive: true });
+		await writeFile(join(dir, "plugins", "p", "package.json"), JSON.stringify({ type: "module" }));
+		await writeFile(join(dir, "plugins", "p", "web.ts"), "export default { v: 1 };\n");
+		const plugins = createPlugins(
+			{
+				roots: [{ path: join(dir, "plugins"), required: false }],
+				kinds: { web: { platform: "browser", hostPackages: [] } },
+				onError: () => {},
+			},
+			own.context,
+		);
+		const web = webSurface({ plugins, entry: join(dir, "main.ts"), routes: false }, own.context);
+		try {
+			const { bases } = baseRecords(dir, { entry: join(dir, "main.ts"), build: () => web.build() });
+			const idle = (name: string): RolloutStep => ({ name, kinds: [], reload: async () => ({ hosts: [] }) });
+			const path = new Applying(
+				{
+					plugins,
+					bases,
+					steps: () => ({ server: idle("server"), workers: idle("workers"), web: web.step("web") }),
+					records,
+					failures,
+					onWaiting: () => {},
+				},
+				own.context,
+			);
+			// The build under way takes the kind's first set; an edit of its plugin since makes it dirty.
+			bases.record();
+			await plugins.scripts("web", context);
+			await writeFile(join(dir, "plugins", "p", "web.ts"), "export default { v: 2 };\n");
+			await until(plugins.state, ({ dirty }) => dirty.includes("p"), within("p dirty", context));
+			const both = Promise.all([path.apply(context), path.apply(context)]);
+			armed[0]!.pass();
+			const late = `the page's base build took longer than ${BASE_RECORD_MS / 1000} s`;
+			for (const { comparison, record } of await both) {
+				assert.deepEqual(comparison, { kind: "not_compared", failed: [{ base: "web", error: late }] });
+				assert.deepEqual(record.steps.at(-1), {
+					name: "web",
+					hosts: [{ kind: "failed", host: "web", lines: [late] }],
+				});
+			}
+			assert.deepEqual(plugins.state.value.dirty, ["p"]);
+			await writeFile(join(dir, "held.ts"), "export {};\n");
+			assert.equal((await web.build()).kind, "built");
+			await eventually(
+				() => bases.pageLate(),
+				(why) => why === undefined,
+			);
+			const published = await path.apply(context);
+			assert.deepEqual(published.comparison, { kind: "compared" });
+			assert.equal(published.record.steps.at(-1)?.hosts[0]?.kind, "reloaded");
+			assert.deepEqual(plugins.state.value.dirty, []);
+		} finally {
+			web.close();
+			plugins.close();
+		}
 	});
 
 	it("ends at the server's close, recording nothing", async () => {
