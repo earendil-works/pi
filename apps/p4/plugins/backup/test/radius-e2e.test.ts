@@ -45,8 +45,14 @@ const GATEWAY = process.env.P4_RADIUS_E2E_GATEWAY ?? "https://radius.pi.dev";
 /** The probe plugin: a session worker's writer. */
 const PROBE = fileURLToPath(new URL("../../../test/plugins/backup-probe/", import.meta.url));
 
-/** The radius-access test plugin: this Pi's Radius access from `P4_TEST_RADIUS_ACCESS`. */
+/**
+ * The radius-access test plugin: this Pi's Radius access from `P4_TEST_RADIUS_ACCESS` (a real Radius's bearer, which
+ * the radius plugin's device-code sign-in can't take in a test); the radius plugin is left out, so it is the one.
+ */
 const RADIUS_ACCESS = fileURLToPath(new URL("../../../test/plugins/radius-access/", import.meta.url));
+
+/** The built-in left out: the radius plugin, whose own Radius access would come first. */
+const LEAVE_OUT = ["radius"];
 
 /** Who makes the test's sessions. */
 const BY = { kind: "plugin", plugin: ids.plugin("p4-test-backup-probe") } as const;
@@ -101,7 +107,7 @@ describe("the Radius target", { skip: KEY_FILE === undefined || ORGANIZATION ===
 		process.env.P4_TEST_RADIUS_ACCESS = JSON.stringify({ gateway: GATEWAY, organization: ORGANIZATION, token });
 		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-radius-e2e-")));
 		// Workers stay up past their first flush (the test server's 300 ms would stop them first).
-		const first = await testServer({ plugins: [PROBE, RADIUS_ACCESS], idleMs: 30_000 }, context);
+		const first = await testServer({ plugins: [PROBE, RADIUS_ACCESS], leaveOut: LEAVE_OUT, idleMs: 30_000 }, context);
 		let second: TestServer | undefined;
 		try {
 			const device = await deviceOf(first);
@@ -142,7 +148,10 @@ describe("the Radius target", { skip: KEY_FILE === undefined || ORGANIZATION ===
 			const restored = join(dir, "restored");
 			const done = await restorePi(restored, radius, new NodeExecutionEnv({ cwd: dir }), context, device);
 			assert.deepEqual([...done.sessions].sort(), [one, two].sort(), "the two sessions, the deleted one not");
-			second = await testServer({ plugins: [PROBE, RADIUS_ACCESS], dataDir: restored, idleMs: 30_000 }, context);
+			second = await testServer(
+				{ plugins: [PROBE, RADIUS_ACCESS], leaveOut: LEAVE_OUT, dataDir: restored, idleMs: 30_000 },
+				context,
+			);
 			const things = await second.host.get(Things, {}, context);
 			const found = await things.archivedOf({ workspaces: [one, two, gone] }, context);
 			assert.deepEqual(

@@ -82,7 +82,9 @@ first apply; a release records none, its code changes by an upgrade).
   files from a session: `Files` on the server, the download and upload routes, the side pane, `FileLink`);
   `prompt` (instructions: a text people write that reaches the agents' prompt; AGENTS.md files: `AGENTS.md` files from
   the server's and the session's machine in the agents' prompt, by three switches, one seeded in Pi);
-  `environments` (the machine interface, This device, the machine rule, the keeper of machine connections); `providers`
+  `environments` (the machine interface, This device, the machine rule, the keeper of machine connections); `radius`
+  (the Pi's one Radius sign-in on the Radius thing in Pi, `RadiusAccess`; the Radius machines, synced from the owner's
+  machines at Radius; the Radius model provider); `providers`
   (the model provider interface and its kinds); `secrets` (encrypted values, startup recovery and the fixed file key
   custodian); `backup` (backup targets, uploads, restore);
   `layout` (the pane grid); `preferences` (versioned personal values and contributed editors); `chrome` (the page's
