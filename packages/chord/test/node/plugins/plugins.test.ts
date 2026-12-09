@@ -1916,6 +1916,7 @@ describe("installs through the component", () => {
 			"a/package.json": JSON.stringify({ dependencies: { "format-probe": "1" } }),
 			"a/web.ts": 'export { format } from "format-probe";',
 		});
+		await settleFileEvents();
 		const plugins = createPlugins(
 			{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
 			context,

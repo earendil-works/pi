@@ -331,12 +331,16 @@ describe.skipIf(sshd === undefined)("SSH bootstrap", () => {
 	}, 60_000);
 
 	it("runs over the application's master connection (controlPath), needing no credentials of its own", async () => {
-		const controlPath = join(root, "m.sock");
+		// ssh binds `<path>.<16 random characters>` first; under a deep TMPDIR (test.sh's on macOS) that passes the
+		// 104-byte socket path limit and the master never listens, so the socket gets a short directory of its own.
+		const socketDir = mkdtempSync("/tmp/pi-env-");
+		const controlPath = join(socketDir, "m.sock");
 		const master = spawn("ssh", ["-M", "-N", ...sshArguments({ ...target, controlPath })], { stdio: "ignore" });
 		try {
 			for (let attempt = 0; attempt < 200 && !existsSync(controlPath); attempt++) {
 				await new Promise((resolve) => setTimeout(resolve, 20));
 			}
+			expect(existsSync(controlPath), "the master connection's socket").toBe(true);
 			// No key of its own: only the master's session can sign this connection in.
 			const muxed = { ...target, identityFile: join(root, "no-such-key"), controlPath };
 			const { connection } = await connectSsh({ ...muxed, binary: daemon });
@@ -346,6 +350,7 @@ describe.skipIf(sshd === undefined)("SSH bootstrap", () => {
 			await expect(connectSsh({ ...muxed, binary: daemon })).rejects.toThrow();
 		} finally {
 			master.kill();
+			rmSync(socketDir, { recursive: true, force: true });
 		}
 	}, 60_000);
 
