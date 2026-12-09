@@ -106,13 +106,8 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: ["plugins/things/test/view-host.test.ts"],
 	},
-	{
-		rule: "an app is kept for its target only at the address it drew",
-		file: "plugins/things/page-view.tsx",
-		find: "\tif (appNamed(route.face)?.app !== page.app.app) return false;\n",
-		replace: "",
-		tests: ["plugins/things/test/page-view.test.ts"],
-	},
+	// No rule for an app kept only at the address it drew (`page-view.tsx`'s `shows`): a target gone while shown takes
+	// the page up at once, so another app at that address is never seen kept.
 	{
 		rule: "widening the viewport closes the drawer",
 		file: `${C}/app-frame.tsx`,
@@ -195,7 +190,11 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/providers/contract.web.ts",
 		find: 'if (choice === null) return models.some((row) => row.models.length !== 0) ? "offered" : "none";',
 		replace: 'if (choice === null) return models.length !== 0 ? "offered" : "none";',
-		tests: ["plugins/providers/test/model-picker.test.ts", "plugins/transcript/test/composer.test.ts"],
+		tests: [
+			"plugins/providers/test/model-offer.test.ts",
+			"plugins/providers/test/model-picker.test.ts",
+			"plugins/transcript/test/composer.test.ts",
+		],
 	},
 	{
 		rule: "a choice with no models left still shows",

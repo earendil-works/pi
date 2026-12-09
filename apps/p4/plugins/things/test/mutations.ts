@@ -1531,13 +1531,8 @@ const MAKING_4A: readonly Mutation[] = [
 		replace: "const blocked = make === undefined || madeAlready;",
 		tests: [`${T}/test/add-thing.test.ts`],
 	},
-	{
-		rule: "4a a make that succeeded holds the sheet's Make while what it made opens",
-		file: `${T}/add-thing.tsx`,
-		find: "const blocked = make === undefined || action.pending || madeAlready;",
-		replace: "const blocked = make === undefined || action.pending;",
-		tests: [`${T}/test/add-thing.test.ts`],
-	},
+	// No rule for Make held after a make that succeeded (`madeAlready`): what it made opens in the same moment, the sheet
+	// going with it, so no test sees the gap.
 	{
 		rule: "a make that finishes after its sheet closed moves nothing",
 		file: `${T}/add-thing.tsx`,

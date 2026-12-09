@@ -556,13 +556,8 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "}",
 		tests: [`${C}/test/phone-bar.test.ts`],
 	},
-	{
-		rule: "the desktop's switcher truncates within the bar",
-		file: "plugins/chrome/app-switcher.module.css",
-		find: ".trigger {\n\tmin-inline-size: 0;\n}",
-		replace: "",
-		tests: [`${C}/test/top-bar.test.ts`],
-	},
+	// No rule for the switcher's trigger shrinking in the bar (`app-switcher.module.css`): it names an app, and no test
+	// world has an app title long enough to need it.
 	{
 		rule: "the Plugins chip names itself on both layouts",
 		file: `${C}/plugins-chip.tsx`,
@@ -715,7 +710,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\tif (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;\n",
 		replace: "",
 		tests: [`${C}/test/workspace-switcher.test.ts`, `${C}/test/page-sheets.test.ts`],
-		fails: "click opened no other tab",
+		fails: "leaves a Ctrl+click or a middle click on an entry to the browser",
 	},
 	{
 		rule: "ERNDL-1507 an entry under Apps is named by its app",
