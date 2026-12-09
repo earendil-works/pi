@@ -51,8 +51,9 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/agent-plugins.ts`,
 		find: "if (!runtime.value.supervised)",
 		replace: "if (false)",
+		// Unrefused, the test server's restart stops nothing, so the call waits for an end that never comes: the case
+		// times out rather than failing its own assertion.
 		tests: [`${C}/test/agent-tools.test.ts`],
-		fails: "an unsupervised restart refused, saying why",
 	},
 	{
 		rule: "the agents' restart answers only after the restart, on the next worker (in a browser)",
