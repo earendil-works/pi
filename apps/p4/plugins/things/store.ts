@@ -458,10 +458,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		});
 		const signOuts = serveSignOuts(self, { signOuts: signOutsRegistry, incarnation });
 		self.onLive(async (ctx) => {
-			// A version 1 store's uncommitted secret writes, into `secrets` as uncommitted ones (tables.ts).
-			await self.tx((tx) => movePendingSecrets(t.secrets, pendingSecretsV1, tx), ctx);
+			// Live first: what arrives while the store goes live (a reload, a job's wake) finds it live, never a gap.
 			live = ctx;
 			world?.views.redeclaredFor(notifySummaries(ctx));
+			// A version 1 store's uncommitted secret writes, into `secrets` as uncommitted ones (tables.ts).
+			await self.tx((tx) => movePendingSecrets(t.secrets, pendingSecretsV1, tx), ctx);
 			await seeding.all(ctx);
 		});
 		// The kinds and the interfaces' owners now, installed as the World's snapshot; answers whether they changed
