@@ -29,7 +29,7 @@ describe("the connection's chip", { skip: BROWSER_SKIP }, () => {
 			async (page) => {
 				await page.open("/");
 				// Connecting first (the chip with its word), then connected: nothing.
-				await page.browser.wait(`document.querySelector("[data-place]") !== null`);
+				await page.browser.wait(`document.querySelector("[data-switcher]") !== null`);
 				await page.browser.wait(`document.querySelector("[data-connection]") === null`);
 				await page.server.stop(context);
 				await page.browser.wait(

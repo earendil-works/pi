@@ -102,7 +102,7 @@ export const SIGN_OUT_FAILED = "Signing out didn't work. Check the connection an
 export const SIGN_OUT_REFUSED = "This sign-in can't be ended here: another sign-in provider made it.";
 
 /** The chrome's failure line's text, `null` while there is none. */
-export const ERROR_TEXT = `(document.querySelector("[data-chrome-error]")?.textContent ?? null)`;
+export const ERROR_TEXT = `(document.querySelector("[data-error-line]")?.textContent ?? null)`;
 
 /**
  * Stands in for the page's sign-out request (its own `fetch` for that one path): the server answering `status`, or
