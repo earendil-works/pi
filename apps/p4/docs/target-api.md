@@ -1081,8 +1081,8 @@ places the expansions after the said text; pages draw chips from the data, never
   message names a model choice ("switch to @Claude Opus 4.5 with @thinking high") and the agent reads the ids a
   `ModelChoice` takes. The models' source lists those the session's agents may use (`SessionModels`' rows, on a
   new-session screen `NewSessionModels`', held once per page with the composer's model picker, and only while a query
-  can list), matched by the model's name, its id, or its provider's name with its name, labelled by the model's name
-  with its provider's name as the hint; the levels' source lists Durable's levels, labelled `thinking <level>` (the
+  can list), matched by the model's name, its id, or its provider's name with its name, the newest first among equal
+  matches (a group shows only its first few), labelled by the model's name with its provider's name as the hint; the levels' source lists Durable's levels, labelled `thinking <level>` (the
   same in every language: the label is what the message says). Both list only what a typed query matches by a word, a
   prefix or a substring (`rankLabel` 50 or more), never for a bare `@` nor for letters merely in order, so they never
   bury people, things and files; cmd+K opens neither, and their chips are the generic ones. On the worker a model is

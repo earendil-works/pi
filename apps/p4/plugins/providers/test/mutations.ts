@@ -10,6 +10,14 @@ const P = "plugins/providers";
 
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "ERNDL-1612: models list the newest first among equal matches",
+		file: `${P}/model-mention-web.ts`,
+		find: "NEWEST_FIRST.compare(b.label, a.label)",
+		replace: "a.label.localeCompare(b.label)",
+		tests: [`${P}/test/model-mention-web.test.ts`],
+		fails: "the newest models first",
+	},
+	{
 		rule: "ERNDL-1612: models are listed only for a match of 50 or more",
 		file: `${P}/model-mention-web.ts`,
 		find: "if (score < MATCH_MIN) continue;",
