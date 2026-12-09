@@ -109,14 +109,15 @@ describe("the installed release", () => {
 
 	it("finds this machine's pi-env daemon in the installed pi-env's bin/, which answers, and starts wholly through it on request", async () => {
 		const env = { ...process.env, NODE_TEST_CONTEXT: undefined, P4_PI_ENV_DAEMONS: undefined };
-		// The installed daemon runs: it answers `hello` (`Connection.info`) with the installed pi-env's version.
+		// The installed daemon runs: it answers `hello` (`Connection.info`) with the pi-env release it was built for. Not
+		// necessarily the installed pi-env's: the macOS app ships a pinned release's daemons with the checkout's pi-env,
+		// whose version every release bumps first (apps/p4-mac/scripts/pi-env-daemons.txt).
 		const found = await run(process.execPath, ["--input-type=module", "-e", DAEMON_PROBE], { cwd: P4_RELEASE, env });
 		const [daemon, version] = found.stdout.trim().split("\n");
 		const system = `${process.platform === "win32" ? "windows" : process.platform}-${process.arch}`;
 		const installed = join(await realpath(MODULES), "@earendil-works", "pi-env");
 		assert.equal(daemon, join(installed, "bin", `pi-env-${system}`, "pi-env"));
-		const manifest = JSON.parse(await readFile(join(installed, "package.json"), "utf8")) as { version: string };
-		assert.equal(version, manifest.version, "the installed daemon answered");
+		assert.match(version, /^\d+\.\d+\.\d+/, "the installed daemon answered");
 		// The bundled server's environments plugin decides This device's mode in its setup: without a daemon the start
 		// would fail.
 		const home = join(root, "home-pi-env");

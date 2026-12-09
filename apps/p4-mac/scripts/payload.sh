@@ -33,7 +33,8 @@ scripts="$PWD/scripts"
 root="$(cd ../.. && pwd)"
 source scripts/node.env
 # The daemons release:p4:local will ship, checked before anything is built (sign-app.sh checks the payload's again).
-[ "$(./scripts/pi-env-daemons.sh "$root/packages/env")" = "$(grep -v '^#' scripts/pi-env-daemons.txt)" ] ||
+[ "$(./scripts/pi-env-daemons.sh "$root/packages/env")" = \
+	"$(grep -v -e '^#' -e '^version ' scripts/pi-env-daemons.txt)" ] ||
 	{ echo "payload: packages/env/bin is not the daemons scripts/pi-env-daemons.txt pins (README: Package)" >&2; exit 1; }
 
 runtime="$PWD/build/runtime"

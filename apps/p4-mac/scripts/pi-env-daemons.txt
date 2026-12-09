@@ -1,24 +1,26 @@
-# pi-env's daemons the payload ships (ERNDL-1376): the output of scripts/pi-env-daemons.sh for the released pi-env p4
-# depends on (apps/p4/package.json), every file of its bin/ with its sha256 and mode 755. release:p4:local ships
-# whatever packages/env/bin/ holds, and the sign job (ERNDL-1089) trusts its checkout, never the build job: payload.sh
-# and sign-app.sh refuse anything else, so a daemon of another build or system, or one that cannot run, is never signed
-# or shipped. How to get the daemons: the README's "Package". A new pi-env version changes this list:
+# pi-env's daemons the payload ships (ERNDL-1376): `version <version>`, the pi-env release they come from (CI fetches
+# it), then the output of scripts/pi-env-daemons.sh for that release, every file of its bin/ with its sha256 and mode
+# 755. release:p4:local ships whatever packages/env/bin/ holds, and the sign job (ERNDL-1089) trusts its checkout, never
+# the build job: payload.sh and sign-app.sh compare the daemons with this list, so a daemon of another build or system,
+# or one that cannot run, is never signed or shipped. The checkout's pi-env version is not compared: every release bumps
+# it before its daemons are on npm, and the daemons speak a versioned protocol (pi-env's docs/protocol.md). The pins
+# move by hand, when the app should get newer daemons:
 #   npm pack @earendil-works/pi-env@<version>, unpack it, then ./scripts/pi-env-daemons.sh <unpacked>/package
-version 1.8.0
+version 1.9.0
 folder 755 bin/
 folder 755 bin/pi-env-android-arm64/
-54524677709a163fff623d7ff2c0d285f437179296343cba1e71a64539de7fca 755 bin/pi-env-android-arm64/pi-env
+7a0bf45cac426e8c0d56287c71493cdea6fe48f15772dd33cb4b80e69fea77b0 755 bin/pi-env-android-arm64/pi-env
 folder 755 bin/pi-env-android-x64/
-c0b1502e58a5b6ccf5052d683e9985ec55f1a3de17bcc9e558eb0767f19385f7 755 bin/pi-env-android-x64/pi-env
+9a5018236b1c20c121bf6ae0ff47dc5b5156dfa954c1051d5728165c75176a4a 755 bin/pi-env-android-x64/pi-env
 folder 755 bin/pi-env-darwin-arm64/
-4ed276835cffbc5b5458f4fe897fa5462e3125c5fed6115b7abd78af30c003d3 755 bin/pi-env-darwin-arm64/pi-env
+9ad55491faf4740e574a87df8016b1dfa4905d9f5700da0bea6fff1a93aa06cf 755 bin/pi-env-darwin-arm64/pi-env
 folder 755 bin/pi-env-darwin-x64/
-200307db1dd90260684b07daa128b358fd4782cfee8799103f23635b62e66020 755 bin/pi-env-darwin-x64/pi-env
+7a2aff77b5d127c8abd5c82820faf05aa343d7376bb86d961aa47656d89a4bad 755 bin/pi-env-darwin-x64/pi-env
 folder 755 bin/pi-env-linux-arm64/
-10f0f5ebdc278447b70c64061cd30de8d0fd555b6402805ad2d05ff75c861d46 755 bin/pi-env-linux-arm64/pi-env
+1a280697ae3cbf0ac7ecd7578b5af77d55fa614c716d3b9b1489fea78336d8f6 755 bin/pi-env-linux-arm64/pi-env
 folder 755 bin/pi-env-linux-x64/
-8d085377f551c153802db2965c1d7e2ada71aaf6cc0e7a1095a6629b115befe4 755 bin/pi-env-linux-x64/pi-env
+6a868a266c046cdffa0ec90c7174df9761ab9a27f56261cb7d0ce68952c56e27 755 bin/pi-env-linux-x64/pi-env
 folder 755 bin/pi-env-windows-arm64/
-d861d175b40e6c968b600c6bc3659ce38ab6b16bacfadee951edc3b49091d931 755 bin/pi-env-windows-arm64/pi-env.exe
+49eff234a910f7b4e7306beba046115edce0a04f781b8ebd13b22362da2cff0b 755 bin/pi-env-windows-arm64/pi-env.exe
 folder 755 bin/pi-env-windows-x64/
-fa4d77c0fc269abf8268f19514e9262ffcb441d5309a112f55c82225257c8d68 755 bin/pi-env-windows-x64/pi-env.exe
+693fb44b87ce50b74bfef80f9b159809b32ca25f453c01e456d60f841fd86fe8 755 bin/pi-env-windows-x64/pi-env.exe

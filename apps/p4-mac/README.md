@@ -92,9 +92,11 @@ scripts/dmg.sh build/Pi.app  # build/dist/Pi.dmg from the signed app, at most 10
 
 It needs the checkout installed (at the root: `npm ci --ignore-scripts`, then `npm run hydrate:model-data`), Xcode,
 perl, the npm registry and nodejs.org (Node's archive, kept in `build/cache/`), and in `packages/env/bin/` the daemons
-of the pi-env release `scripts/pi-env-daemons.txt` pins (the version p4 depends on, every file by sha256), which
-`release:p4:local` requires and ships: `npm pack @earendil-works/pi-env@<version>`, then the tarball's `package/bin/`
-into `packages/env/bin/`, each file mode 0755. `payload.sh` and `sign-app.sh` refuse any other daemon.
+of the pi-env release `scripts/pi-env-daemons.txt` pins (every file by sha256), which `release:p4:local` requires and
+ships: `npm pack @earendil-works/pi-env@<version>`, then the tarball's `package/bin/` into `packages/env/bin/`, each
+file mode 0755. `payload.sh` and `sign-app.sh` refuse any other daemon. The pinned release need not be the checkout's
+pi-env version: every release bumps that before its daemons are on npm, and the daemons speak a versioned protocol. The
+pins move by hand, when the app should get newer daemons (the list's header says how).
 
 Signed ad hoc by default. A release signature (ERNDL-1326) comes from two settings with Xcode's names, the Team ID and
 the kind of certificate, which CI's signing environment sets (ERNDL-1089) and a developer puts into `apps/p4-mac/.env`
