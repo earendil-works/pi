@@ -92,6 +92,7 @@ import { BaseRecords, type Bases, INSTALLED_BASES } from "./base-code.ts";
 import { CurrentWorkers } from "./current-workers.ts";
 import { openDataDir, openPrivateStore, privateDirectory, takeStaged } from "./files.ts";
 import { WEB_ENTRY } from "./install.ts";
+import { A_DAY, INSTALLABLE_CSP, INSTALLABLE_HEAD, installableFiles } from "./installable.ts";
 import { SignInLinks } from "./links.ts";
 import { type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
 import { ObservedPlugins } from "./observed-plugins.ts";
@@ -713,9 +714,9 @@ export function admitRoute(principal: P4Principal, address: Address<typeof Sessi
 
 /**
  * The page: the head's read of its sign-in, which runs the plugins' scripts for a page with no sign-in (`signedOut`,
- * the body `SignedOutPageScripts` composed, inline with the response's nonce), its fonts and the brand's tokens as
- * stable files (`pageAssets`), then the surface's bootstrap, stylesheets and scripts, and the root the page's entry
- * renders into.
+ * the body `SignedOutPageScripts` composed, inline with the response's nonce; first, before any link), the installable
+ * app's tags (its manifest, icons and colours: `installable.ts`), its fonts and the brand's tokens as stable files
+ * (`pageAssets`), then the surface's bootstrap, stylesheets and scripts, and the root the page's entry renders into.
  */
 function pageHtml(nonce: string, assets: PageAssets, signedOut: string): string {
 	return [
@@ -726,6 +727,7 @@ function pageHtml(nonce: string, assets: PageAssets, signedOut: string): string 
 		'<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">',
 		"<title>Pi</title>",
 		`<script nonce="${nonce}">${signedOut}</script>`,
+		...INSTALLABLE_HEAD,
 		...PAGE_STYLESHEETS.map((href) => `<link rel="stylesheet" href="${href}">`),
 		pageScripts(assets, nonce),
 		"</head>",
@@ -777,17 +779,34 @@ const MIME_TYPES: Readonly<Record<string, string>> = {
 };
 
 /**
- * The page's fonts and tokens, read from the installed packages once at the start: Elanor's fonts at `/fonts/elanor/`
- * (their stylesheets, files and licenses), Inter at `/fonts/inter/` (Fontsource's stylesheet of its variable weights,
- * upright, every subset by `unicode-range` so a page loads only those its text uses, the files it names, its license),
- * each unchanged so their relative URLs hold, and the `pi` brand's tokens at `/tokens.css`: stable URLs every page
- * links, the owner link's too, public (fonts and colors are no secret).
+ * A stable file the base serves to every page: its type, its bytes, how long a browser keeps it, and how it is served
+ * (Chord's `inline`: shown with a `sandbox` CSP, or an attachment, which a browser loading it as a resource ignores).
  */
-export async function pageAssets(): Promise<ReadonlyMap<string, { readonly mime: string; readonly bytes: Buffer }>> {
+export type PageAsset = {
+	readonly mime: string;
+	readonly bytes: Buffer;
+	readonly cacheControl: string;
+	readonly disposition: "inline" | "attachment";
+};
+
+/**
+ * The page's stable files, read once at the start: Elanor's fonts at `/fonts/elanor/` (their stylesheets, files and
+ * licenses), Inter at `/fonts/inter/` (Fontsource's stylesheet of its variable weights, upright, every subset by
+ * `unicode-range` so a page loads only those its text uses, the files it names, its license), each unchanged so their
+ * relative URLs hold, and the `pi` brand's tokens at `/tokens.css`, from the installed packages: stable URLs every page
+ * links, the owner link's too, kept a day (they change only with an update of p4); then the installable app's files
+ * (`installable.ts`). All public: fonts, colors, icons and the page's code are no secret.
+ */
+export async function pageAssets(): Promise<ReadonlyMap<string, PageAsset>> {
 	const require = createRequire(import.meta.url);
-	const assets = new Map<string, { readonly mime: string; readonly bytes: Buffer }>();
+	const assets = new Map<string, PageAsset>(await installableFiles());
 	const serve = async (path: string, file: string, mime = MIME_TYPES[extname(file)] ?? "application/octet-stream") =>
-		assets.set(path, { mime, bytes: await readFile(file) });
+		assets.set(path, {
+			mime,
+			bytes: await readFile(file),
+			cacheControl: A_DAY,
+			disposition: "inline",
+		});
 	const elanor = dirname(require.resolve("@earendil-works/elanor-fonts/mallos-serif.css"));
 	const files = ["mallos-serif.css", "commit-mono.css"];
 	for (const directory of ["files", "licenses"]) {
@@ -805,24 +824,29 @@ export async function pageAssets(): Promise<ReadonlyMap<string, { readonly mime:
 	return assets;
 }
 
-/** The base's page facet: the page's fonts and tokens (`pageAssets`) as public routes. */
-function pageFacet(assets: Awaited<ReturnType<typeof pageAssets>>): Facet<P4Principal> {
-	return defineFacet<P4Principal>((_host, self) => self.contribute(Http, { routes: assetRoutes(assets) }));
+/**
+ * The base's page facet: the page's stable files (`pageAssets`) as public routes, and the CSP sources the installable
+ * app needs on the page (`INSTALLABLE_CSP`).
+ */
+function pageFacet(assets: ReadonlyMap<string, PageAsset>): Facet<P4Principal> {
+	return defineFacet<P4Principal>((_host, self) =>
+		self.contribute(Http, { routes: assetRoutes(assets), csp: INSTALLABLE_CSP }),
+	);
 }
 
-/** `assets` as public `GET` routes, cached for a day (they change only with an update of p4). */
-function assetRoutes(assets: ReadonlyMap<string, { readonly mime: string; readonly bytes: Buffer }>) {
+/** `assets` as public `GET` routes, each with its own `Cache-Control`. */
+function assetRoutes(assets: ReadonlyMap<string, PageAsset>) {
 	const routes: Record<string, { readonly public: true; readonly handler: () => Promise<HttpResponse> }> = {};
-	for (const [path, { mime, bytes }] of assets) {
+	for (const [path, { mime, bytes, cacheControl, disposition }] of assets) {
 		routes[`GET ${path}`] = {
 			public: true,
 			handler: async () => ({
 				kind: "bytes",
 				mime,
 				size: bytes.length,
-				inline: true,
+				...(disposition === "inline" ? { inline: true as const } : {}),
 				read: async (offset, length) => bytes.subarray(offset, offset + length),
-				headers: { "Cache-Control": "public, max-age=86400" },
+				headers: { "Cache-Control": cacheControl },
 			}),
 		};
 	}

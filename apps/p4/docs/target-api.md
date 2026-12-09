@@ -5068,6 +5068,17 @@ chrome knows nothing of apps beyond the routes and views above.
   base at `/fonts/inter/` (a pinned package), a deliberate override of the pi brand's serif UI token until Elanor brings
   a sans; prose keeps the serif (`--semantic-font-family-prose`). A plugin's text set in the UI token, Elanor's
   components among it, is in Inter.
+- **Installable, and starting offline:** the base makes the page an app a phone or a desktop adds to its home screen: a
+  web manifest (`/manifest.webmanifest`: "Pi", standalone, the Pi mark at 192 and 512 px, one maskable), the icons
+  and iOS's touch icon, served to anyone (a home screen fetches them without the page's sign-in), named in the page's
+  head with the bar's colours (the brand's canvas, light and dark). The page registers a service worker (`/sw.js`,
+  p2's ported) that keeps the app itself, never data: the page at an app address (`/`, `/me`, `/-/…`, `/w/<id>/…`, a
+  top-level navigation) from the network, the kept one when the network fails or has not answered within 3 s; the web
+  surface's files (named by their content) from the cache, those of the newest two base versions kept; the page's own
+  stylesheets and fonts from the network, the last copy when it fails (the install keeps the stylesheets, so one visit
+  starts offline with its colours). Sign-in links, plugin routes and the base hash are the network's. Offline, the page
+  starts from the worker and the chrome says it is offline; back online, a page whose base is outdated reloads, as
+  always.
 - **Phone** (below 48rem of the viewport): one row, as the desktop's: the app switcher (π and "<App> ▾"), the View
   button only while the page's top view put controls into `TopBarSlot` (the View sheet, "This tab": only the top view
   fills it, never a view hosted inside it), the Plugins chip compact, the connection only while not connected, the

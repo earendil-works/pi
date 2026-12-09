@@ -12,7 +12,8 @@
 // put into the page's HTML by the server, run by the head's own read of the token, which the entry follows). Once the
 // server refuses its token (asked before each reconnect), it forgets the token only while it is still the one kept
 // (another tab may have kept a new one) and loads again, as Sign out does: every signed-out page is one started without
-// a token.
+// a token. It registers the service worker (`public/sw.js`), which keeps the page and its code so the app starts without
+// the network.
 
 import "./page.css";
 import * as BaseUiAccordion from "@base-ui/react/accordion";
@@ -145,6 +146,9 @@ if (!("navigation" in window)) {
 	// The page's history before anything reads it: one owner and its sheets, the entry keyed (each document its own
 	// screens), through `/v1/web`, the plugins' copy of the base's modules.
 	startPageHistory();
+	// The app starts without the network once opened (`public/sw.js`: the page and its code, no data). A browser or host
+	// without service workers (an insecure origin, an app's web view) runs the page as before: a feature check.
+	if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js").catch(() => {});
 	// This document's sign-in for its life (an earlier document of the tab may have left another).
 	if (signedOut) {
 		sessionStorage.removeItem(PAGE_SIGN_IN_STORAGE);

@@ -214,6 +214,35 @@ the function itself, which stays the same while the link base does, so they draw
   invisible sheet keeps a history entry (`plugins/coding/app-frame.tsx`).
 - Panes: `PaneLayout` (splits and tabs on a desktop, chips on a phone), a host's grid in `useStoredGrid`.
 
+## Installable and offline
+
+The page is an app a phone or a desktop installs, and it starts without the network (target-api §21, "The chrome").
+The base does all of it; a plugin does nothing for it.
+
+| What | Where |
+| --- | --- |
+| the manifest, the Pi mark's icons, the service worker | `src/web/public/`, served to anyone by `src/installable.ts` (a home screen fetches them without the page's sign-in) |
+| the head's manifest, icons and bar colours | `INSTALLABLE_HEAD`, in `pageHtml` (`src/server.ts`) |
+| the CSP letting the page load the manifest and register the worker | `INSTALLABLE_CSP` (`manifest-src`, `worker-src`), the base's page facet |
+| the registration | `src/web/page.tsx` |
+
+The worker (`src/web/public/sw.js`) is p2's (`apps/p2/public/sw.js`), ported line by line: only p4's addresses, its
+version marker (the base bundle's file) and its cache names differ, plus one rule of p4's own for the stylesheets and
+fonts its page links outside the bundle. What it keeps, by request:
+
+| Request | Rule |
+| --- | --- |
+| a top-level navigation to an app address: `/`, `/me` (or `/me/`), `/-/…`, `/w/<id>/…`, as `routeOf` reads them | the network; the kept page when it fails or has not answered in 3 s. Only an ok, basic HTML page naming its base bundle is kept, with the web surface's files it names: one page, the same at every address. A framed page (in the Radius shell's frame) is the network's |
+| `/_chord/web/…` but the base hash | the cache, then the network (kept in the kept page's version's cache): named by content, never stale. The newest two base versions are kept |
+| `/tokens.css`, `/fonts/…` (p4 only) | the network, the last copy kept in the shell cache (a failed write changes no answer); that copy when the network fails. The install keeps the stylesheets the page links (each settled on its own: a failed one, or a failed page file, ends no wait for the others), so one visit starts offline with its colours and layout; a font file is kept once a page loaded it through the worker, from the second load on |
+| everything else: `/_p4/…`, a plugin's `/x/…`, `/_chord/web/base`, non-GET, other origins | the network, untouched |
+
+No data is kept: offline, the page starts from the worker, its holds wait, and the chrome's connection says offline.
+A plugin's web script and assets are kept as the page loads them (content-named). A changed worker reaches the
+browser with the next page (`/sw.js` is `no-cache`); a new base reaches it as always (the page's check of the base
+hash reloads it). Behind a proxy that asks for credentials, let the installable files through: Chrome fetches the
+manifest without them, and iOS fetches the touch icon on its own.
+
 ## Back and history
 
 - **Only the history owner moves the history** (`page-history.ts`). Page code uses `navigate(path)` (a step),

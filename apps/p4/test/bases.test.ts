@@ -289,6 +289,7 @@ describe("the bases", () => {
 				"src/current-workers.ts",
 				"src/daemons.ts",
 				"src/install.ts",
+				"src/installable.ts",
 				"src/links.ts",
 				"src/local-socket.ts",
 				"src/failure-lines.ts",
