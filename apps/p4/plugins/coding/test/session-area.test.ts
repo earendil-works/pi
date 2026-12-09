@@ -242,7 +242,7 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			await w.store((store, ctx) =>
 				store.setArchived({ parent: w.p3, workspace: w.deployFix, archived: true }, ctx),
 			);
-			await page.browser.wait(`document.querySelector("[data-coding-empty='not-available']") !== null`);
+			await page.browser.wait(`document.querySelector("[data-things-not-available]") !== null`);
 			await page.browser.wait(`!${storedArea(w.deployFix)}`);
 			// Restored, the session starts afresh: the transcript alone.
 			await w.store((store, ctx) =>
