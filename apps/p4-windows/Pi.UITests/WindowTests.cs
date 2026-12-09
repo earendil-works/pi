@@ -21,12 +21,13 @@
 // Recovery (ERNDL-1185): after the page's process ended the window reloads the document there (no sign-in, the route
 // kept) and shows it, its numbers going on (the web view stays); after WebView2's browser process ended it makes a new
 // web view, which loads the route and shows it, no sign-in; a page whose process ends again before it was shown is the
-// fallback, whose Reload signs in and loads the route, and a page that does not say ready for 8 s offers Show anyway,
-// which shows it with the bridge silent until the page's next hello. A launch keeps the sign-in it redeemed, and Back
-// from the root to the sign-in's document is cancelled, the page still shown. A sign-in the Pi refuses is forgotten at
-// the next sign-in and a fresh one redeemed. A page with no sign-in (signed out: the stand-in's page with no sign-in)
-// is covered, signed out, before it renders and after its ready, with Sign in, which redeems a new one and shows the
-// page again.
+// fallback, whose Reload signs in and loads the route, also when the page held the app's hello as it ended (the
+// script under way ends after the process's end, as one that ran), and a page that does not say ready for 8 s offers
+// Show anyway, which shows it with the bridge silent until the page's next hello. A launch keeps the sign-in it
+// redeemed, and Back from the root to the sign-in's document is cancelled, the page still shown. A sign-in the Pi
+// refuses is forgotten at the next sign-in and a fresh one redeemed. A page with no sign-in (signed out: the stand-in's
+// page with no sign-in) is covered, signed out, before it renders and after its ready, with Sign in, which redeems a
+// new one and shows the page again.
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using FlaUI.Core.WindowsAPI;
@@ -604,6 +605,43 @@ public sealed class WindowTests
 		page.Post(Ready(asked));
 		App.WaitForPage();
 		AssertControlIsClient();
+	}
+
+	[TestMethod]
+	public void APagesScriptsUnderWayAsItsProcessEndsAreItsEndAReloadInPlaceThenTheFallbackCrashed()
+	{
+		// The macOS app's CI run 48207555135: WebKit fails the scripts under way before it says the page's process ended,
+		// and two failures first gave a covered page the fallback "notReady". WebView2 says ProcessFailed first, and ends
+		// such a script as one that ran (null) after it (measured: README, Known limits). Here scripts are under way at
+		// each end: the page holds the app's; its readies held back, so the reloaded document stays covered.
+		OnTheStandInsRoute();
+		Page.DevTools.OnEveryDocument(HoldBackReady);
+		HoldTheAppsHello(Page);
+		Kill("renderer");
+		PiApp.Until(() => $"a new document (the cover says {App.CoverSays})", () => Now(NewDocument) == "true");
+		PiApp.Until(() => "its ready held back", () => Now("(window.piTest?.held?.length ?? 0) > 0") == "true");
+		Assert.AreEqual(true, App.CoverUp);
+		using (var reloaded = App.DevTools()) HoldTheAppsHello(StandIn.Watch(reloaded));
+		Kill("renderer");
+		PiApp.Until(() => $"the fallback (the cover says {App.CoverSays})", () => App.CoverSays == "fallback: crashed");
+		Assert.AreEqual("The page stopped working.", App.TroubleSays);
+	}
+
+	/// <summary>
+	/// Has <paramref name="page"/> hold the app's next script (the pointer's as the cover rises, or the hello) and say
+	/// hello, and waits until the app answered with its hello: under way from then on, held or behind the held one.
+	/// </summary>
+	void HoldTheAppsHello(StandIn page)
+	{
+		long before = page.Asked;
+		// The listener and the hello in one script: one of the app's still on its way would hold the page before a
+		// second ran.
+		page.Post($"(addEventListener('pi-host', () => {{ for (;;); }}), {{ kind: 'hello', version: {HostBridge.Version}, " +
+			"appearance: 'system' })");
+		PiApp.Until(() => $"the app's hello held (the cover says {App.CoverSays})",
+			() => App.CoverSays is { } says && says.Contains(", asked ", StringComparison.Ordinal) &&
+				long.Parse(says[(says.LastIndexOf(", asked ", StringComparison.Ordinal) + 7)..].Split(',')[0],
+					CultureInfo.InvariantCulture) > before);
 	}
 
 	[TestMethod]

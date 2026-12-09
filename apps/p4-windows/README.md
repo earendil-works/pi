@@ -270,11 +270,14 @@ by Earendil Inc. Development builds stay unpackaged, with the same data folder.
   may be lost with it (measured: 1 run of 2 right after launch). A Pi's page that checks its own sign-in then holds none
   and says so (`signedOut`), and the person's Sign in redeems a new owner link (the stand-in, which serves its page by
   the sign-ins it gave, shows its page all the same).
-- Not measured: whether WebView2 can fail the page's scripts, or end a navigation under way, before it says the page's
-  process ended. If it can, a covered page whose fresh `hello` had failed shows "The page isn't responding." with
-  Reload instead of reloading in place, and a page whose `ready` was kept during a navigation is shown at that
-  navigation's end (the recovery given back), so the process's end reloads it again instead of the fallback: neither
-  a script's failure nor a navigation's end tells a page's process gone.
+- A script under way as the page's process ends ends after WebView2 said so (`ProcessFailed`), as one that ran
+  (`null`), never as a failure (measured, 2026-12-09, ARM64 VM: 16 ends with the app's `hello` held in the page, the
+  script's end 9 to 75 ms after `ProcessFailed`; `WindowTests`, the page holding the app's hello). So the end is the
+  crash it is: the page reloads in place, and the fallback for a crash at a second end. The macOS app's WebKit fails
+  such scripts before it says the process ended; its model takes them as the crash (`PiWindowModel.swift`). Not
+  measured: whether WebView2 can end a navigation under way before it says the page's process ended. If it can, a page
+  whose `ready` was kept during a navigation is shown at that navigation's end (the recovery given back), so the
+  process's end reloads it again instead of the fallback: a navigation's end does not tell a page's process gone.
 - Shown anyway the bridge is silent, so the page answers nothing about the pointer: the window cannot be dragged from
   the page's top bar until the page's next `hello` (the caption buttons work). Nor is the page laid out as one without
   safe areas (ERNDL-1474, section 5): it keeps the values of its last `hello`, and a resize meanwhile reaches it at its
