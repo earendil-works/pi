@@ -2821,7 +2821,11 @@ builds it.
      left (the automated sources' rule), their sign-ins ended; a link's people (`LinkRow.people`) list those it made too,
      each saying whether such a revoke removes them (`goes`). Rejected: "the link's people made by its maker" (removes
      someone who existed before); a new stored column (a version bump for the same result). Persons made before keep
-     their maker as `madeBy`: All people removes them.
+     their maker as `madeBy`: All people removes them. **Only a live place keeps a person** (Mario, 2026-12-09, after a
+     review found the preview and the removal disagreeing): the cleanup counts a role only at a live place, as the
+     links' `goes` reads the World's live rows; a role at an archived place goes with the person, and restoring the place
+     brings it back without them. Rejected: the preview reading archived roles from the store (a second, asynchronous
+     read of what the World doesn't keep), and caching the roles table twice (Chord allows one cache per table).
 
 ## What the agents see where they are (ERNDL-1596, 2026-12-08)
 

@@ -33,7 +33,7 @@ import {
 	sourceKey,
 } from "./contract.ts";
 import { GroupMembers, Groups, Persons } from "./people.ts";
-import { type Changes, type Retiring, Roles, type Tables } from "./tables.ts";
+import { type Changes, NOT_ARCHIVED, type Retiring, Roles, type Tables } from "./tables.ts";
 
 /** The cleanup's writes inside a store transaction; none checks a caller. */
 export class Cleanup {
@@ -150,8 +150,8 @@ export class Cleanup {
 	}
 
 	/**
-	 * Of `persons`, those someone else gave something that is left once the write commits: a role row or a membership
-	 * naming them, written by another than themselves, but the rows the write deletes (`retiring`: the rows of the
+	 * Of `persons`, those someone else gave something that is left once the write commits: a role row at a live place or
+	 * a membership naming them, written by another than themselves (`givenByAnother`), but the rows the write deletes (`retiring`: the rows of the
 	 * sources it retired, of the groups it removes, on the things it removes, at the workspaces it clears). A row by hand
 	 * (`manual`) always counts: who did it is not recorded, and a person a source made can give themselves something only
 	 * with Share, which someone else gave them, so they would stay anyway. The rows about themselves (sourced as them,
@@ -181,7 +181,12 @@ export class Cleanup {
 		for await (const row of rowsNaming(tx, t.groupMembers, GroupMembers, (r) => r.person, persons)) {
 			if (givenByAnother(row.person, row.sourceKey) && !gone(row)) left.add(row.person);
 		}
-		for await (const row of rowsNaming(tx, t.roles, Roles, (r) => r.partyKey, parties)) {
+		// A role at an archived place keeps no one: only the live ones are read (index `archived_party`).
+		const live = query(Roles).where((r) => and(inArray(r.partyKey, parties), eq(r.archivedAt, NOT_ARCHIVED)));
+		for await (const row of tx.rows(
+			t.roles,
+			live.orderBy((r) => r.partyKey, "asc"),
+		)) {
 			const person = personOf.get(row.partyKey)!;
 			if (!givenByAnother(person, row.sourceKey)) continue;
 			const at = { thing: row.at as ThingId, workspace: row.at as WorkspaceId };
@@ -219,8 +224,10 @@ export class Cleanup {
 
 /**
  * Whether a row naming `person` with source key `key` was given by someone else, so it keeps them when what made them
- * goes: not their own (sourced as them), not the system's (their maker's Admin of what they made, the owner's). The
- * cleanup's rule and the invite links' (`invite-links.ts`: who a revoke removes) alike.
+ * goes: not their own (sourced as them), not the system's (their maker's Admin of what they made, the owner's). Only a
+ * live place's role counts: one at an archived place keeps no one and goes with them (restoring the place brings it
+ * back without them). The cleanup's rule and the invite links' (`invite-links.ts`: who a revoke removes, read from the
+ * World's live rows) alike.
  */
 export function givenByAnother(person: PersonId, key: SourceKey): boolean {
 	return key !== sourceKey({ kind: "person", person }) && !key.startsWith(SYSTEM_KEY_PREFIX);

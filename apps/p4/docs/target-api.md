@@ -2668,8 +2668,9 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   `AllPeople.removePerson`, below) removes the rows naming them, never the rows they set for others (the kids they
   gave roles in Family keep them), and deleting a session never unsets the roles its setup agent set. An automated source (a sign-in provider, a plugin) is cleaned up when it goes, in its own commit
   (`deleteEverythingFrom`, typed to automated sources only): the rows it wrote, the groups it manages with all naming
-  them, and the persons it made whom nothing else names (a role row, a membership in another group); what such a person
-  made keeps no one. A revoked link with `removePeople` takes the people it brought out of what it gave them: the role
+  them, and the persons it made whom nothing else names (a role row at a live place, a membership in another group: a
+  role at an archived place keeps no one and goes with them, so restoring the place brings it back without them);
+  what such a person made keeps no one. A revoked link with `removePeople` takes the people it brought out of what it gave them: the role
   rows it wrote and the group memberships it added (each has the link as its source); and, in the same commit, the
   persons the link itself made (a newcomer's person is made by the link: its `madeBy`) of whom nothing else is left by
   the same rule, their sign-ins ended. A person who came through it but existed before, or whom someone else gave a role
@@ -2706,7 +2707,8 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   else the thing with its name; `people` the persons whose role rows or group memberships the link wrote, and the
   persons it made (one whose row the link wrote was removed since too), what `removePeople` takes: one who kept a
   higher row of their own and only joined its group is among them; each `{ person, name, opens, goes }`, `goes` when
-  such a revoke removes them from the Pi, asked again by a role row of theirs anywhere); a link to a thing not available there
+  such a revoke removes them from the Pi by the cleanup's rule (only a live place's role keeps them), asked again by a
+  role row of theirs anywhere, also when its place is archived); a link to a thing not available there
   (moved away, archived, hidden) is left out until it is back. A source's cleanup takes the links it made and the rows
   they wrote (found by who set them, so a link spent or expired too), a removed person's go with them, and a removed
   workspace's or thing's go with it.

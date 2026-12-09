@@ -5,7 +5,8 @@
 // expiry, who made it, and the people it brought: the persons a revoke with `removePeople` takes something from (whose
 // role rows or group memberships it wrote: the roles' and group members' caches' indexes by source) and the persons it
 // made (the persons' cache's index by maker), each saying whether such a revoke removes them from the Pi (`goes`: made
-// by the link, and nothing else names them: the cleanup's rule, `givenByAnother`). Whole and live: the World asks it
+// by the link, and nothing at a live place names them: the cleanup's rule, `givenByAnother`, over the World's live
+// rows; a role at an archived place goes with them). Whole and live: the World asks it
 // again when a link or one of its rows changes there, when what is available there changes (a place reached), when a
 // name it shows changes (a membership's change relabels its person), when a role row of a person it shows changes
 // anywhere (whether they go), and when its earliest link expires (`world.ts`). A place's links are few.
@@ -90,8 +91,8 @@ function linkRow(r: ListReads, link: InviteLine, here: Here): LinkRow {
 
 /**
  * Whether a revoke of the link with key `link` taking its people out removes `person` from the Pi: the link made them,
- * they are no owner, and no row naming them that someone else gave them is left once the link's own rows go (the
- * cleanup's rule, `Cleanup.settle`).
+ * they are no owner, and no row naming them that someone else gave them is left at a live place once the link's own
+ * rows go (the cleanup's rule, `Cleanup.settle`; the World's roles are the live ones).
  */
 function goesWith(r: ListReads, person: PersonLine, link: SourceKey): boolean {
 	if (person.madeByKey !== link || person.owner === 1) return false;

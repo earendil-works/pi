@@ -2544,6 +2544,14 @@ const RENAME: readonly Mutation[] = [
 /** Owners see and remove every person (ERNDL-1607): All people, its acts, Revoke's removal of a link's people. */
 const PEOPLE: readonly Mutation[] = [
 	{
+		rule: "a revoke's cleanup counts only a live place's role, as the links' preview does",
+		file: `${T}/cleanup.ts`,
+		find: "and(inArray(r.partyKey, parties), eq(r.archivedAt, NOT_ARCHIVED))",
+		replace: "inArray(r.partyKey, parties)",
+		tests: [`${T}/test/pi-lists.test.ts`],
+		fails: "the revoke does what it said",
+	},
+	{
 		rule: "ERNDL-1607 All people leaves out a role on a place no longer live",
 		file: `${T}/all-people.ts`,
 		find: ": r.c.workspaces.get({ workspace: placed.workspace });",

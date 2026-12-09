@@ -1,7 +1,9 @@
 // The owners' All groups and All invite links (`all-groups.ts` with `AllGroups`, `invite-links.ts`' `allInviteLinks`
 // with `AllInviteLinks`; target §10, §14, §20 "This Pi"): every group in the Pi with who manages it (a workspace by
 // name) and its members counted once each, and every open link in the Pi with where it was made; each whole and live (a
-// group made, a member added or taken, a place renamed; a link made, revoked or expired); owners only.
+// group made, a member added or taken, a place renamed; a link made, revoked or expired), each link's people saying who
+// a revoke removes as the revoke does (only a live place keeps a person, a role at an archived place going with them);
+// owners only.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -11,6 +13,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type P4Principal,
+	type PersonId,
 	type Reference,
 	until,
 	type WorkspaceId,
@@ -18,7 +21,7 @@ import {
 import { ids } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
-import type { Source } from "../contract.ts";
+import { partyKey, type Source } from "../contract.ts";
 import { NO_PARENT } from "../tables.ts";
 import { refused } from "./kind-server.ts";
 import { type World, world } from "./world.ts";
@@ -149,6 +152,48 @@ describe("All invite links", () => {
 			await until(ref.list, () => rowOf(brief.invite) === undefined, within("the brief link expired", ctx));
 			assert.ok(rowOf(second.invite) !== undefined, "the open link stays");
 		});
+	});
+
+	it("says who a revoke removes as the revoke does: only a live place keeps a person, live", async () => {
+		const family = await plain("Family");
+		const club = await plain("Club");
+		const project = await plain("Project");
+		const asOwner: Source = { kind: "person", person: owner.person };
+		const { link, invite } = await store.createInvite(
+			{ workspace: family, role: "viewer", uses: "unlimited", by: asOwner },
+			context,
+		);
+		const redeem = async (name: string) => {
+			const added = await store.redeemInvite({ link, name }, context);
+			return added.kind === "made" ? added.person : assert.fail(`${name} made`);
+		};
+		const [leo, kim, mia] = [await redeem("Leo"), await redeem("Kim"), await redeem("Mia")];
+		const role = (person: PersonId, workspace: WorkspaceId) =>
+			store.setRole(
+				{ workspace, party: { kind: "person", person }, role: "participant", source: BY, by: BY },
+				context,
+			);
+		await holdingLinks(owner, async (ref, ctx) => {
+			const goes = (person: PersonId) =>
+				ref.list.value.rows.find((row) => row.invite === invite)?.link.people.find((each) => each.person === person)
+					?.goes;
+			await until(ref.list, () => [leo, kim, mia].every((each) => goes(each) === true), within("all three go", ctx));
+			// Someone else gives Kim a role at a live place, Leo one at a place that is then archived: Kim stays, Leo
+			// goes again once his place is archived (a role there keeps no one).
+			await role(kim, club);
+			await role(leo, project);
+			await until(ref.list, () => goes(kim) === false && goes(leo) === false, within("both stay", ctx));
+			await store.setArchived({ parent: pi, workspace: project, archived: true }, context);
+			await until(ref.list, () => goes(leo) === true, within("Leo goes again", ctx));
+			const promised = { leo: goes(leo), kim: goes(kim), mia: goes(mia) };
+			await store.revokeInvite({ workspace: family, invite, removePeople: true }, ctx);
+			const gone = (person: PersonId) => !w.rows("persons").some((row) => row.person === person);
+			assert.deepEqual({ leo: gone(leo), kim: gone(kim), mia: gone(mia) }, promised, "the revoke does what it said");
+		});
+		// Leo's role went with him: the place restored has none for him.
+		await store.setArchived({ parent: pi, workspace: project, archived: false }, context);
+		const leoKey = partyKey({ kind: "person", person: leo });
+		assert.ok(!w.rows("roles").some((row) => row.partyKey === leoKey), "no role of Leo's left");
 	});
 
 	it("admits owners only", async () => {
