@@ -5,6 +5,12 @@
 ### Added
 
 - Added optional `rank` and `label` model fields: a provider ranks secondary entries below similar ones and labels where a model comes from; the faux provider accepts both ([#12926](https://github.com/earendil-works/pi/pull/12926))
+- Added the Google AI Ultra plan provider (`googleAiUltraProvider({ clientId, clientSecret })` from `@earendil-works/pi-ai/providers/google-ai-ultra`) on the new `google-interactions` API. It is not in `builtinProviders()`: Google approves each app's OAuth client separately, so apps must register their own; see [OAuth Providers](README.md#oauth-providers) ([#12614](https://github.com/earendil-works/pi/pull/12614))
+- Added `signedInLabel` to OAuth auth: the text shown after a successful sign-in, default `Logged in to <provider>` ([#12614](https://github.com/earendil-works/pi/pull/12614))
+
+### Fixed
+
+- Fixed the Bedrock adapter ignoring a custom `fetch` stream option; it now ends the stream with an error, since the AWS SDK sends through its own request handler ([#12746](https://github.com/earendil-works/pi/issues/12746))
 
 ## [1.8.0] - 2026-12-03
 
