@@ -264,7 +264,7 @@ describe("the page's view host and a sheet over the screen", { skip: BROWSER_SKI
 describe("openTarget in a Settings face", { skip: BROWSER_SKIP }, () => {
 	// Mario's screenshot: the game lab's ⚙ opened its Settings as a page no app drew ("Apps ▾").
 	it("stays in an app that shows Settings faces itself; its place's /settings address is replaced by it", async () => {
-		await paging("anna", async (page, { pi, A, N, M }) => {
+		await paging("anna", async (page, { pi, A, C, N, M }) => {
 			await page.open(pathTo([pi, A, N, M], "?app=p4-test-app.nested"));
 			await page.browser.wait(HAS_APP);
 			const before = (await page.browser.history()).index;
@@ -281,6 +281,13 @@ describe("openTarget in a Settings face", { skip: BROWSER_SKIP }, () => {
 			const loaded = (await page.browser.history()).index;
 			await at(page, pathTo([pi, A, N, M], "/-/settings?app=p4-test-app.nested"));
 			assert.equal((await page.browser.history()).index, loaded, "replaced in place");
+			// Drawing a place its path gives another app (the switcher's view of C, under A's test app): the Settings face
+			// opened there stays in the app drawing the page.
+			await page.open(pathTo([pi, A, C], "?app=p4-test-app.nested"));
+			await page.browser.wait(HAS_APP);
+			await page.browser.type("[data-open-id]", C);
+			await page.browser.click("[data-open-settings]");
+			await at(page, pathTo([pi, A, C], "/-/settings?app=p4-test-app.nested"));
 		});
 	});
 
