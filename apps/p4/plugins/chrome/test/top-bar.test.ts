@@ -1,25 +1,54 @@
-// The desktop's bar (`top-bar.tsx`) in a browser: the wordmark, the app switcher (at home naming home's app), at home
-// no breadcrumb and no View menu; the connection and the account's name; one row whatever the names' length (a long one
-// truncates, the page never scrolls sideways); a long account name beside long or short crumbs leaves the navigation
-// its share: every crumb, the switcher and the View menu visible and clickable, at 768 and 1280 px; the actions (the
-// connection, the account) end at the bar's own end, on `/me` and on a workspace. Skipped without `P4_BROWSER_TESTS=1`
-// and `CHROMIUM_BIN`.
+// The desktop's bar (`top-bar.tsx`) in a browser: the app switcher first (π Home, then at home home's app), the
+// connection and the account's name, nothing naming where the page is (that is the main area's); one row whatever the
+// names' length (a long workspace name only in the page's title row, truncated; the page never scrolls sideways); a
+// long account name, capped by the sidebar's width, leaves π and the switcher their share, each visible and clickable,
+// at 768 and 1280 px; the actions (the connection, the account) end at the bar's own end, on `/me` and on a workspace.
+// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
 import { chromePage } from "./chrome-page.ts";
 
+/** Each part's visible, clickable width in the bar (0: hidden or covered), and how far the page overflows sideways. */
+const SHOWN = `(() => {
+	const shown = (element) => {
+		if (element === null) return 0;
+		const box = element.getBoundingClientRect();
+		const left = Math.max(box.left, 0);
+		const right = Math.min(box.right, innerWidth);
+		const hit = element.contains(document.elementFromPoint((left + right) / 2, box.top + box.height / 2));
+		return right - left > 0 && hit ? right - left : 0;
+	};
+	return {
+		pi: shown(document.querySelector("[data-top-bar] [data-switcher-pi]")),
+		switcher: shown(document.querySelector("[data-top-bar] [data-switcher]")),
+		account: shown(document.querySelector("[data-top-bar] [data-account-menu]")),
+		overflow: document.documentElement.scrollWidth - innerWidth,
+		cap: (() => {
+			const probe = document.createElement("div");
+			probe.style.inlineSize = "var(--semantic-dimension-size-sidebar)";
+			document.body.append(probe);
+			const width = probe.getBoundingClientRect().width;
+			probe.remove();
+			return width;
+		})(),
+	};
+})()`;
+
 describe("the desktop's bar", { skip: BROWSER_SKIP }, () => {
-	it("at home: the wordmark, the switcher on home's app, no breadcrumb, no View menu, the account's name", async () => {
+	it("at home: π, the switcher on home's app, nothing naming where the page is, the account's name", async () => {
 		await chromePage("anna", async (page) => {
 			await page.open("/");
 			await page.browser.wait(`document.querySelector("[data-switcher]")?.textContent === "Global"`);
-			assert.ok((await page.browser.text("[data-top-bar]")).startsWith("Pi"));
 			assert.equal(
-				await page.browser.evaluate(`document.querySelector("[data-crumbs], [data-view-menu]") === null`),
+				await page.browser.evaluate(
+					`document.querySelector("[data-top-bar] a, [data-top-bar] button")?.hasAttribute("data-switcher-pi")`,
+				),
 				true,
+				"π comes first",
 			);
+			assert.equal(await page.browser.evaluate(`document.querySelector("[data-target-title]") === null`), true);
 			await page.browser.wait(`document.querySelector("[data-account-menu]")?.textContent === "anna"`);
 			await page.browser.wait(`document.querySelector("[data-connection]")?.textContent === "Connected"`);
 		});
@@ -31,88 +60,59 @@ describe("the desktop's bar", { skip: BROWSER_SKIP }, () => {
 			const name = "Work".repeat(46);
 			await writes.rename(A, name);
 			await page.open(`/w/${pi}/${A}?view=p4-test-app.wide`);
-			await page.browser.wait(`document.querySelector("[data-switcher]")?.textContent === ${JSON.stringify(name)}`);
+			await page.browser.wait(
+				`document.querySelector("[data-target-title]")?.textContent.includes(${JSON.stringify(name)})`,
+			);
 			const sizes = await page.browser.evaluate<{
-				switcherEnd: number;
-				crumbsStart: number;
-				accountEnd: number;
+				bar: number;
+				row: number;
+				titleEnd: number;
 				width: number;
 				scrollWidth: number;
 			}>(`(() => {
 				const box = (selector) => document.querySelector(selector).getBoundingClientRect();
 				const page = document.documentElement;
 				return {
-					switcherEnd: box("[data-switcher]").right,
-					crumbsStart: box("[data-crumbs]").left,
-					accountEnd: box("[data-account-menu]").right,
+					bar: box("[data-top-bar]").height,
+					row: box("[data-top-bar] [data-account-menu]").height,
+					titleEnd: box("[data-target-title]").right,
 					width: page.clientWidth,
 					scrollWidth: page.scrollWidth,
 				};
 			})()`);
-			assert.ok(sizes.switcherEnd <= sizes.crumbsStart, JSON.stringify(sizes));
-			assert.ok(sizes.accountEnd <= sizes.width, JSON.stringify(sizes));
+			assert.equal(await page.browser.text("[data-switcher]"), "Apps", "the bar names no workspace");
+			assert.ok(sizes.row <= sizes.bar, JSON.stringify(sizes));
+			assert.ok(sizes.titleEnd <= sizes.width, JSON.stringify(sizes));
 			assert.equal(sizes.scrollWidth, sizes.width, JSON.stringify(sizes));
 		});
 	});
 
-	// Astra, ERNDL-1271 round 3, must: a long account name took 1188 of 1280 px, every crumb at 0 px.
+	// Astra, ERNDL-1271 round 3, must: a long account name took 1188 of 1280 px, the navigation at 0 px.
 	for (const width of [768, 1280]) {
-		for (const crumbs of ["long", "short"] as const) {
-			it(`leaves the navigation its share beside a long account name (${crumbs} crumbs, ${width} px)`, async () => {
-				await chromePage(
-					"anna",
-					async (page, { pi, A, N, M }, writes) => {
-						const name = (word: string) =>
-							crumbs === "long" ? word.repeat(Math.ceil(151 / word.length)).slice(0, 151) : word;
-						await writes.rename(A, name("App"));
-						await writes.rename(N, name("Nested"));
-						await writes.rename(M, name("Inner"));
-						await page.open(`/w/${pi}/${A}/${N}/${M}?view=p4-test-app.wide`);
-						await page.browser.wait(`document.querySelectorAll("[data-crumbs] [data-crumb]").length === 3`);
-						await page.browser.wait(`document.querySelector("[data-view-menu]") !== null`);
-						const parts = await page.browser.evaluate<Record<string, number>>(`(() => {
-							const nav = document.querySelector("[data-crumbs]").getBoundingClientRect();
-							const shown = (element, within) => {
-								const box = element.getBoundingClientRect();
-								const left = Math.max(box.left, within?.left ?? 0);
-								const right = Math.min(box.right, within?.right ?? innerWidth);
-								const hit = element.contains(document.elementFromPoint((left + right) / 2, box.top + box.height / 2));
-								return right - left > 0 && hit ? right - left : 0;
-							};
-							const crumbs = [...document.querySelectorAll("[data-crumbs] [data-crumb]")].map((crumb) => shown(crumb, nav));
-							return {
-								crumb0: crumbs[0], crumb1: crumbs[1], crumb2: crumbs[2],
-								switcher: shown(document.querySelector("[data-switcher]")),
-								view: shown(document.querySelector("[data-view-menu]")),
-								account: shown(document.querySelector("[data-account-menu]")),
-								overflow: document.documentElement.scrollWidth - innerWidth,
-								cap: (() => {
-									const probe = document.createElement("div");
-									probe.style.inlineSize = "var(--semantic-dimension-size-sidebar)";
-									document.body.append(probe);
-									const width = probe.getBoundingClientRect().width;
-									probe.remove();
-									return width;
-								})(),
-							};
-						})()`);
-						for (const part of ["crumb0", "crumb1", "crumb2", "switcher", "view", "account"]) {
-							assert.ok(parts[part]! > 0, `${part}: ${JSON.stringify(parts)}`);
-						}
-						assert.equal(parts.overflow, 0, JSON.stringify(parts));
-						// The account's name is capped by the sidebar's width (the token), whatever room is left.
-						assert.ok(parts.account! <= parts.cap!, JSON.stringify(parts));
-						assert.equal(
-							await page.browser.evaluate(`document.querySelector("[data-account-menu]").textContent.length`),
-							115,
-						);
-						await page.browser.click(`[data-crumbs] [data-crumb="${N}"]`);
-						await page.browser.wait(`location.pathname === "/w/${pi}/${A}/${N}"`);
-					},
-					{ viewport: { ...DESKTOP, width }, name: "W".repeat(115) },
-				);
-			});
-		}
+		it(`leaves π and the switcher their share beside a long account name (${width} px)`, async () => {
+			await chromePage(
+				"anna",
+				async (page, { pi, A }) => {
+					await page.open(`/w/${pi}/${A}?app=p4-test-app.app`);
+					await page.browser.wait(`document.querySelector("[data-top-bar] [data-account-menu]") !== null`);
+					await page.browser.wait(`document.querySelector("[data-switcher]")?.textContent !== "Apps"`);
+					const parts = await page.browser.evaluate<Record<string, number>>(SHOWN);
+					for (const part of ["pi", "switcher", "account"]) {
+						assert.ok(parts[part]! > 0, `${part}: ${JSON.stringify(parts)}`);
+					}
+					assert.equal(parts.overflow, 0, JSON.stringify(parts));
+					// The account's name is capped by the sidebar's width (the token), whatever room is left.
+					assert.ok(parts.account! <= parts.cap!, JSON.stringify(parts));
+					assert.equal(
+						await page.browser.evaluate(`document.querySelector("[data-account-menu]").textContent.length`),
+						115,
+					);
+					await page.browser.click("[data-switcher]");
+					await page.browser.wait(`document.querySelector("[data-switcher-popup]") !== null`);
+				},
+				{ viewport: { ...DESKTOP, width }, name: "W".repeat(115) },
+			);
+		});
 	}
 
 	// Main session, ERNDL-1271 polish: the actions' cap bounds their width; it never moves them off the bar's end.

@@ -53,16 +53,16 @@ describe("a plain workspace's make form", { skip: BROWSER_SKIP }, () => {
 				);
 				await browser.click(`[data-things-starter="${NOTES}"]`);
 				await browser.click("[data-things-private-choice]");
-				await w.shows("[data-things-plain-make-go]:not([disabled])");
-				await browser.click("[data-things-plain-make-go]");
+				await w.shows("[data-things-make-go]:not([disabled])");
+				await browser.click("[data-things-make-go]");
 				await browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
 				const [made] = await below(w);
 				assert.equal(made?.private, true);
 				assert.deepEqual(await living(w, ids.workspace(made!.workspace)), [`${NOTES} Notebook`]);
 				// Left out: shared, nothing to start with.
 				await browser.click("[data-open-dialog]");
-				await w.shows("[data-things-plain-make-go]:not([disabled])");
-				await browser.click("[data-things-plain-make-go]");
+				await w.shows("[data-things-make-go]:not([disabled])");
+				await browser.click("[data-things-make-go]");
 				await browser.wait(
 					`document.querySelector("[data-added]").textContent !== ${JSON.stringify(made!.workspace)}`,
 				);

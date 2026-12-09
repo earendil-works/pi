@@ -51,8 +51,8 @@ export const WITHOUT_SESSIONS = ["sessions", "coding"] as const;
 /**
  * What a page with no built-in app leaves out: Home and the coding app (global apps: home draws the first in plugin
  * order where no default is set); with the coding app the plugins contributing to its registries (a contribution to a
- * registry no plugin serves is reported on the page), and the backup, which reads the environments plugin's machine
- * connections on the server.
+ * registry no plugin serves is reported on the page), the backup, which reads the environments plugin's machine
+ * connections on the server, and the SSH hosts, which contribute to its machine registries.
  */
 export const WITHOUT_APPS = [
 	"home",
@@ -61,6 +61,7 @@ export const WITHOUT_APPS = [
 	"tools",
 	"providers",
 	"environments",
+	"ssh",
 	"prompt",
 	"backup",
 ] as const;

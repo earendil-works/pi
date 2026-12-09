@@ -1,11 +1,11 @@
-// The phone's bar (`phone-bar.tsx`) in a browser: the owner's name as its place (Home at home) with a chevron, the View
-// button only when the View sheet has something (a slot mounted or a View menu), the account as an icon opening the
-// account sheet (its own page, Sign out), no connection chip while connected; every button a touch target of at least
-// 44 px, and the sheets' entries too; a long name truncates within the bar, whole as the place's text, and the page
-// never scrolls sideways. An open View sheet closes through the history owner when the page's view changes in place
-// (the global app home showed uninstalled; whether the one left fills This tab or not), no sheet entry stranded,
-// Forward reopening nothing and Back going where it went before, light and dark. Skipped without `P4_BROWSER_TESTS=1`
-// and `CHROMIUM_BIN`.
+// The phone's bar (`phone-bar.tsx`) in a browser: the app switcher (π and the drawing app's title), the View button
+// only when the View sheet has something (a slot mounted), the account as an icon opening the account sheet (its own
+// page, Sign out), no connection chip while connected; every button a touch target of at least 44 px (π and the
+// switcher's trigger 40 px, a row's height), and the sheets' entries too; a long workspace name is the page's title
+// row's, truncated within it, the bar naming only the app, and the page never scrolls sideways. An open View sheet
+// closes through the history owner when the page's view changes in place (the global app home showed uninstalled;
+// whether the one left fills This tab or not), no sheet entry stranded, Forward reopening nothing and Back going where
+// it went before, light and dark. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, rm, writeFile } from "node:fs/promises";
@@ -68,28 +68,37 @@ async function otherHomeAsDefault(page: OpenedPage): Promise<() => Promise<void>
 	};
 }
 
-/** The elements `selector` names whose box is under 44 px either way: a touch target too small. */
-const SMALL_TARGETS = (selector: string) => `[...document.querySelectorAll(${JSON.stringify(selector)})]
+/**
+ * The elements `selector` names whose box is under `least` px either way (44: a touch target; 40: a row's height, the
+ * switcher's π and trigger as the rail's rows): too small.
+ */
+const SMALL_TARGETS = (selector: string, least = 44) => `[...document.querySelectorAll(${JSON.stringify(selector)})]
 	.map((element) => [element.textContent || element.getAttribute("aria-label"), element.getBoundingClientRect()])
-	.filter(([, box]) => box.width < 44 || box.height < 44)
+	.filter(([, box]) => box.width < ${least} || box.height < ${least})
 	.map(([name, box]) => name + ": " + Math.round(box.width) + "x" + Math.round(box.height))`;
 
 describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
-	it("names the owner, shows the View button only with something to show, icons for the rest", async () => {
+	it("names the app, shows the View button only with something to show, icons for the rest", async () => {
 		await chromePage(
 			"anna",
 			async (page, { pi, A, C }, writes) => {
-				await page.open(`/w/${pi}/${A}/${C}?app=p4-test-app.app`);
-				await page.browser.wait(`document.querySelector("[data-place]")?.textContent === "Child"`);
+				await page.open(`/w/${pi}/${A}/${C}?app=p4-test-app.global`);
+				await page.browser.wait(`document.querySelector("[data-switcher]")?.textContent === "Global"`);
 				await page.browser.wait(`document.querySelector("[data-view-button]") !== null`);
 				await page.browser.wait(`document.querySelector("[data-connection]") === null`);
 				assert.equal(
 					await page.browser.evaluate(`document.querySelector("[data-account-menu]").getAttribute("aria-label")`),
 					"Account",
 				);
-				// Mario on his phone, ERNDL-1271: 24 px icons, a place read as a link, the account a desktop popup.
-				assert.equal(await page.browser.evaluate(`document.querySelector("[data-place] svg") !== null`), true);
-				assert.deepEqual(await page.browser.evaluate(SMALL_TARGETS("[data-top-bar] button")), []);
+				// Mario on his phone, ERNDL-1271: 24 px icons, the account a desktop popup.
+				assert.deepEqual(
+					await page.browser.evaluate(SMALL_TARGETS("[data-top-bar] button:not([data-switcher])")),
+					[],
+				);
+				assert.deepEqual(
+					await page.browser.evaluate(SMALL_TARGETS("[data-top-bar] [data-switcher], [data-switcher-pi]", 40)),
+					[],
+				);
 				await page.browser.click("[data-account-menu]");
 				await page.browser.wait(`document.querySelector("[data-sheet-frame] [data-account-me]") !== null`);
 				assert.deepEqual(
@@ -112,26 +121,27 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 	});
 
 	// Astra, ERNDL-1271 round 1, must 5: a 184-character name widened the page to 1934 px.
-	it("truncates a long name within the bar, keeping it whole as the place's name", async () => {
+	it("keeps a long name to the page's title row, truncated within it, the bar naming only the app", async () => {
 		await chromePage(
 			"anna",
 			async (page, { pi, A }, writes) => {
 				const name = "Work".repeat(46);
 				await writes.rename(A, name);
 				await page.open(`/w/${pi}/${A}?view=p4-test-app.wide`);
-				await page.browser.wait(`document.querySelector("[data-place]")?.textContent === ${JSON.stringify(name)}`);
+				await page.browser.wait(
+					`document.querySelector("[data-target-title]")?.textContent.includes(${JSON.stringify(name)})`,
+				);
+				assert.equal(await page.browser.text("[data-switcher]"), "Apps");
 				const sizes = await page.browser.evaluate<{
-					placeEnd: number;
-					viewStart: number;
+					titleEnd: number;
 					width: number;
 					scrollWidth: number;
 				}>(`(() => {
-					const place = document.querySelector("[data-place]").getBoundingClientRect();
-					const view = document.querySelector("[data-view-button]").getBoundingClientRect();
+					const title = document.querySelector("[data-target-title]").getBoundingClientRect();
 					const page = document.documentElement;
-					return { placeEnd: place.right, viewStart: view.left, width: page.clientWidth, scrollWidth: page.scrollWidth };
+					return { titleEnd: title.right, width: page.clientWidth, scrollWidth: page.scrollWidth };
 				})()`);
-				assert.ok(sizes.placeEnd <= sizes.viewStart, JSON.stringify(sizes));
+				assert.ok(sizes.titleEnd <= sizes.width, JSON.stringify(sizes));
 				assert.equal(sizes.scrollWidth, sizes.width, JSON.stringify(sizes));
 			},
 			{ viewport: PHONE },
@@ -155,7 +165,7 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 					);
 					const start = (await page.browser.history()).index;
 					await press(page, "[data-view-button]");
-					await page.browser.wait(`document.querySelector("[data-view-sheet-tab] [data-other-slot]") !== null`);
+					await page.browser.wait(`document.querySelector("[data-view-sheet] [data-other-slot]") !== null`);
 					await uninstall();
 					await at(page, shows);
 					await page.browser.wait(
@@ -195,27 +205,24 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 						`document.querySelector("[data-other]") !== null && document.querySelector("[data-connection]") === null`,
 					);
 					const start = (await browser.history()).index;
-					// An open waits to push only behind a close on its way: the places sheet's close, held.
-					await press(page, "[data-place]");
-					await browser.wait(`document.querySelector("[data-places-sheet]") !== null`);
+					// An open waits to push only behind a close on its way: the account sheet's close, held.
+					await press(page, "[data-account-menu]");
+					await browser.wait(`document.querySelector("[data-account-sheet]") !== null`);
 					await browser.settled("[data-sheet-frame]");
 					await browser.evaluate(HOLD_TRAVERSALS);
 					await press(page, "[data-sheet-close]");
-					await browser.wait(`document.querySelector("[data-places-sheet]") === null`);
+					await browser.wait(`document.querySelector("[data-account-sheet]") === null`);
 					await press(page, "[data-view-button]");
-					await uninstall();
-					await browser.wait(
-						survivor === "no slot"
-							? `document.querySelector("[data-other]") === null && document.querySelector("[data-view-button]") === null`
-							: `document.querySelector("[data-other]") === null`,
-					);
-					// Whether the sheet ever shows from here on: it must not, not even before it closes.
+					// Whether the sheet ever shows on the new view: it must not, not even before it closes. The old view
+					// stays drawn until the new address is in, which waits behind the held traversal.
 					await browser.evaluate(`(() => {
 						window.sheetShown = false;
 						new MutationObserver(() => {
-							if (document.querySelector("[data-view-sheet]") !== null) window.sheetShown = true;
+							if (document.querySelector("[data-other]") === null && document.querySelector("[data-view-sheet]") !== null)
+								window.sheetShown = true;
 						}).observe(document.body, { childList: true, subtree: true });
 					})()`);
+					await uninstall();
 					await browser.evaluate(TRACK_TRAVERSALS);
 					await browser.evaluate("window.releaseTraversals()");
 					await at(page, shows);
@@ -237,7 +244,7 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 	}
 
 	// Astra, rw-1254h round 2: the View sheet's request ends with it, so a later change leaves the other sheets alone.
-	it("leaves the places sheet open when the view changes after the View sheet ended", async () => {
+	it("leaves the account sheet open when the view changes after the View sheet ended", async () => {
 		await ownerPage(["test/plugins/test-home"], { viewport: PHONE }, async (page) => {
 			const { browser } = page;
 			const uninstall = await otherHomeAsDefault(page);
@@ -253,8 +260,8 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(
 				`document.querySelector("[data-view-sheet]") === null && history.state?.p4sheet === undefined`,
 			);
-			await press(page, "[data-place]");
-			await browser.wait(`document.querySelector("[data-places-sheet]") !== null`);
+			await press(page, "[data-account-menu]");
+			await browser.wait(`document.querySelector("[data-account-sheet]") !== null`);
 			await uninstall();
 			await at(page, "/?app=p4-test-home.launcher");
 			await browser.wait(`document.querySelector("[data-launcher]") !== null`);
@@ -262,7 +269,7 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 			await browser.evaluate(TRAVERSALS_SETTLED);
 			assert.deepEqual(
 				await browser.evaluate(
-					`[document.querySelector("[data-places-sheet]") !== null, history.state?.p4sheet !== undefined]`,
+					`[document.querySelector("[data-account-sheet]") !== null, history.state?.p4sheet !== undefined]`,
 				),
 				[true, true],
 			);
