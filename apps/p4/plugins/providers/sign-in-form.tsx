@@ -66,9 +66,11 @@ export function signInMake(
 		const [done, setDone] = useState<AttemptId | undefined>(undefined);
 		useMakeState(
 			onState,
-			done === undefined
-				? { kind: "missing", line: t("finishSignIn") }
-				: { kind: "ready", input: { attempt: done } },
+			() =>
+				done === undefined
+					? { kind: "missing", line: t("finishSignIn") }
+					: { kind: "ready", input: { attempt: done } },
+			[done, t],
 		);
 		return (
 			<SignInForm flow={flow} onDone={setDone} onUndone={() => setDone(undefined)} providerName={providerName} />

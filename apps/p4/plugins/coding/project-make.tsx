@@ -35,19 +35,21 @@ export function ProjectMake({ workspace, onState }: MakeProps<ProjectInput>) {
 	const [priv, setPrivate] = useState(false);
 	useMakeState(
 		onState,
-		!known
-			? { kind: "waiting" }
-			: location === null
-				? { kind: "missing", line: t("chooseFolder") }
-				: {
-						kind: "ready",
-						input: {
-							folder: location.folder,
-							machine: location.machine,
-							model: shownModel,
-							...(priv ? { private: true } : {}),
+		() =>
+			!known
+				? { kind: "waiting" }
+				: location === null
+					? { kind: "missing", line: t("chooseFolder") }
+					: {
+							kind: "ready",
+							input: {
+								folder: location.folder,
+								machine: location.machine,
+								model: shownModel,
+								...(priv ? { private: true } : {}),
+							},
 						},
-					},
+		[known, location, shownModel, priv, t],
 	);
 	return (
 		<div data-coding-project-make="">

@@ -95,7 +95,7 @@ function MakeForm({
 	readonly source?: Source;
 }) {
 	const [defaults, setDefaults] = useState(value);
-	useMakeState(onState, { kind: "ready", input: { defaults } });
+	useMakeState(onState, () => ({ kind: "ready", input: { defaults } }), [defaults]);
 	return (
 		<div data-sessions-defaults-source={source}>
 			<DefaultsRows

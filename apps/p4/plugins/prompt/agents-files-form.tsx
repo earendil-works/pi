@@ -59,7 +59,7 @@ function MakeForm({ onState, start }: Props & { readonly start: AgentsFilesSwitc
 	const { t } = useMessages(messages);
 	// The person's turns, starting from `start`.
 	const [shown, setShown] = useState(start);
-	useMakeState(onState, { kind: "ready", input: shown });
+	useMakeState(onState, () => ({ kind: "ready", input: shown }), [shown]);
 	return (
 		<div data-agents-files-make="">
 			<RowNote>{t("agentsFilesNote")}</RowNote>

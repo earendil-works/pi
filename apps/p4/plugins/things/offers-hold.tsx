@@ -6,7 +6,7 @@
 
 import { type KindName, ThingsList, type WorkspaceId } from "@earendil-works/p4/v1";
 import { type ListKind, useHeld, useMessageText, useRegistry, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
-import type { ReactNode } from "react";
+import { type ReactNode, useCallback } from "react";
 import { type Above, type Offer, offersFrom } from "./add-offers.ts";
 import { NO_KIND } from "./contract.ts";
 import { ThingKindsView } from "./kinds-view.ts";
@@ -66,13 +66,19 @@ export function offerLabel(offer: Offer, t: (key: "overrideOffer", title: string
 	return offer.overriding ? t("overrideOffer", offer.title) : offer.title;
 }
 
-/** A kind's title (a thing kind's or a workspace kind's) in the reader's language; its name while none is registered. */
+/**
+ * A kind's title (a thing kind's or a workspace kind's) in the reader's language; its name while none is registered.
+ * The same function until the pages or the language change (a make form's state reads it).
+ */
 export function useKindTitle(): (kind: KindName) => string {
 	const things = useRegistry(ThingPages);
 	const workspaces = useRegistry(WorkspacePages);
 	const text = useMessageText();
-	return (kind) => {
-		const title = things?.get(kind)?.value.title ?? workspaces?.get(kind)?.value.title;
-		return title === undefined ? kind : text(title);
-	};
+	return useCallback(
+		(kind: KindName) => {
+			const title = things?.get(kind)?.value.title ?? workspaces?.get(kind)?.value.title;
+			return title === undefined ? kind : text(title);
+		},
+		[things, workspaces, text],
+	);
 }

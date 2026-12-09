@@ -73,7 +73,7 @@ function MakeForm({
 }: Props & { readonly start: readonly CodingTool[]; readonly source?: OverriddenStart<unknown>["source"] }) {
 	const { t } = useMessages(messages);
 	const [off, setOff] = useState(start);
-	useMakeState(onState, { kind: "ready", input: { disabled: [...off] } });
+	useMakeState(onState, () => ({ kind: "ready", input: { disabled: [...off] } }), [off]);
 	return (
 		<div data-tools-override-source={source}>
 			<RowNote>{t("toolsNote")}</RowNote>

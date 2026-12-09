@@ -14,13 +14,14 @@ import type { ModelChoice, ProviderRows } from "@earendil-works/p4/v1";
 import {
 	FirstLogin,
 	type MakeProps,
+	type MakeState,
 	ModelPicker,
 	PrivateChoice,
 	RowList,
 	useMakeState,
 	useNewSessionModels,
 } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useNearestDefaults } from "./nearest-defaults.ts";
 
 /** What the form hands on: the model and the privacy it shows; the name from the session's first message. */
@@ -38,13 +39,16 @@ export function SessionMake({ workspace, onState }: MakeProps<SessionInput>) {
 	const [model, setModel] = useState<ModelChoice | null | undefined>(undefined);
 	const [priv, setPrivate] = useState<boolean | undefined>(undefined);
 	// Where the Defaults name no model, the first one the nearest provider offers: a session made never lacks one.
-	const shownModel = model === undefined ? (defaults?.model ?? firstOffered(models)) : model;
+	const first = useMemo(() => firstOffered(models), [models]);
+	const shownModel = model === undefined ? (defaults?.model ?? first) : model;
 	const shownPrivate = priv ?? defaults?.shared === false;
 	useMakeState(
 		onState,
-		known
-			? { kind: "ready", input: { model: shownModel, shared: !shownPrivate, nameFromFirstMessage: true } }
-			: { kind: "waiting" },
+		(): MakeState<SessionInput> =>
+			known
+				? { kind: "ready", input: { model: shownModel, shared: !shownPrivate, nameFromFirstMessage: true } }
+				: { kind: "waiting" },
+		[known, shownModel, shownPrivate],
 	);
 	return (
 		<div data-sessions-make="">

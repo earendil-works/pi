@@ -15,7 +15,7 @@ import {
 	useRegistry,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ThingKindsView } from "./kinds-view.ts";
 import { useKindIcon } from "./names.ts";
 import { useKindTitle } from "./offers-hold.tsx";
@@ -36,15 +36,25 @@ export function PlainMake({ onState }: MakeProps<{ readonly private?: boolean }>
 	const icon = useKindIcon();
 	const [priv, setPrivate] = useState(false);
 	const [ticked, setTicked] = useState<readonly KindName[]>([]);
-	const offered =
-		places === undefined || kinds === undefined
-			? []
-			: starterKinds(places, Plain.name, app, kinds, (kind) => pages?.get(kind)?.value.Make !== undefined);
-	// In the offered order, whatever order they were ticked in.
-	const things: StarterThing[] = offered
-		.filter((kind) => ticked.includes(kind))
-		.map((kind) => ({ kind, name: titleOf(kind), input: {} }));
-	useMakeState(onState, { kind: "ready", input: priv ? { private: true } : {}, things });
+	const offered = useMemo(
+		() =>
+			places === undefined || kinds === undefined
+				? []
+				: starterKinds(places, Plain.name, app, kinds, (kind) => pages?.get(kind)?.value.Make !== undefined),
+		[places, kinds, app, pages],
+	);
+	useMakeState(
+		onState,
+		() => ({
+			kind: "ready",
+			input: priv ? { private: true } : {},
+			// In the offered order, whatever order they were ticked in, each named by its kind's title.
+			things: offered
+				.filter((kind) => ticked.includes(kind))
+				.map((kind): StarterThing => ({ kind, name: titleOf(kind), input: {} })),
+		}),
+		[priv, ticked, offered, titleOf],
+	);
 	return (
 		<div data-things-plain-make="">
 			<RowList>
