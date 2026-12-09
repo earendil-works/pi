@@ -1,7 +1,7 @@
 // The local runner: each session's worker as a process on this machine (`worker-process.ts`), one operation at a time
 // per session (a start waits for the previous worker's exit). A crash fails the session until `retry` or a rollout; a
 // stop suspends it until `retry` (a rollout, a stop and the runner's close recover the route, never lift a stop; the
-// base holds every restart against the session's start the route has not settled, D196, D219). A rollout reaches every
+// base holds every restart against the session's start the route has not settled). A rollout reaches every
 // running or starting worker, a start that has not forked yet included. `close` refuses new starts, forks nothing for a
 // start under way, stops every worker at once, not after what its session queued (a start queued behind a worker that
 // no longer answers would wait for its exit forever), and recovers every session it retires for the next runner.

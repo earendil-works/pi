@@ -144,7 +144,7 @@ describe("a data directory", () => {
 		if (process.getuid?.() !== 0) await assert.rejects(openDataDir("/usr"), /belongs to another user/);
 	});
 
-	// Sol, Astra, Opus and Fable, review round 2 (D12).
+	// Sol, Astra, Opus and Fable, review round 2.
 	it("refuses a path too long for its sockets, naming the limit", async () => {
 		// `/supervisor.sock`, the longest socket, is 16 bytes: this directory's is one byte too long.
 		const deep = join(home, "d".repeat(MAX_SOCKET_PATH_BYTES - home.length - 16));

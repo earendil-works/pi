@@ -1,6 +1,6 @@
 // Every restart the runner asks for a session (`retry`, `recover`) while the route has not settled that session's
-// start, held against that start and run once if it settles without a live link (D196, D198, D219), as Chord's workers
-// component holds a rollout's recovery behind a failing start (D164). Without it the intent lands while the route still
+// start, held against that start and run once if it settles without a live link, as Chord's workers
+// component holds a rollout's recovery behind a failing start. Without it the intent lands while the route still
 // resolves the start or holds a link not past its handshake (a wrap returning its start late, or closing the route's
 // end late): the route does nothing then, takes or fails that start afterwards, and the holders stay failed with
 // nothing to resolve them.

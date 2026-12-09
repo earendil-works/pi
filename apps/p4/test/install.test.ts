@@ -19,7 +19,7 @@ function node(args: readonly string[]): Promise<{ code: number; stdout: string; 
 describe("p4's files", () => {
 	const root = join("/", "x", "p4");
 	const dist = join(root, "dist");
-	// D210: only a release is installed (its plugins root marked so, no base recorded); a checkout passes nothing.
+	// Only a release is installed (its plugins root marked so, no base recorded); a checkout passes nothing.
 	it("are found from a checkout's `src/`, the command's bundle and the API compiled into `dist/src/`; only a release is installed", () => {
 		const source = filesOf(join(root, "src", "install.ts"));
 		assert.deepEqual(

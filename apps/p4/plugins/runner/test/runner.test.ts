@@ -415,7 +415,7 @@ describe("the local runner's rollouts", () => {
 		assert.deepEqual(await worker.next(), { event: "reload", scripts: "1,1" });
 	});
 
-	// D144 for p4's runner (Chord's workers decide the same): a rollout decides a starting worker from the set it was
+	// As Chord's workers decide it: a rollout decides a starting worker from the set it was
 	// started with, so an apply waits for no `ready`; a plugin that then fails at the start is shipped by the next apply.
 	it("an apply of the start's set while the worker starts ships nothing at once; a plugin failing at the start ships next", async () => {
 		t.scripts = async () => scriptsWith({ p: "1", q: "1" });

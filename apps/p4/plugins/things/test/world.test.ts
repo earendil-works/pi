@@ -915,7 +915,7 @@ const ADA = { kind: "person", person: ids.person("ada") } as const;
 const VIEWER_REACH: Reach = { people: { rung: "viewer", roles: [] }, agents: { rung: "viewer", roles: [] } };
 
 describe("the World's own mechanics, on its caches", () => {
-	// D680: a kind's record landing after its plugin went (the registration's commit behind others) answers its things.
+	// A kind's record landing after its plugin went (the registration's commit behind others) answers its things.
 	it("answers a kind no plugin registers once its recorded ticks land, at version 0", async (t) => {
 		const { world: w, write, put, tables } = await probe(t);
 		const GONE = ids.kind("test.gone");

@@ -160,7 +160,7 @@ describe("session workers", () => {
 	});
 
 	// Sol, review round 2 (S6): the case applied again and again until the code changed; now one apply per change,
-	// once the watcher marked it, through the command `p4 apply` sends (D11).
+	// once the watcher marked it, through the command `p4 apply` sends.
 	it("an apply ships a changed worker plugin to a running worker", async () => {
 		const { t, id } = await withSession();
 		const file = join(t.userRoot, "versioned.worker.ts");

@@ -562,7 +562,7 @@ describe("the p4 command", { concurrency: true }, () => {
 		}
 	});
 
-	// Sol, review round 2 (S2; D10): a failed store left the server answering "running" on a closed host.
+	// Sol, review round 2 (S2): a failed store left the server answering "running" on a closed host.
 	it("ends a server whose store failed, and its supervisor starts it again", async (t) => {
 		const { p4, pids, withProbe, dataDir } = await homeOf(t);
 		await withProbe();
@@ -600,7 +600,7 @@ describe("the p4 command", { concurrency: true }, () => {
 		await chmod(dataDir, 0o700);
 	});
 
-	// D11: an apply is the control plugin's command over the socket.
+	// An apply is the control plugin's command over the socket.
 	it("applies the changed plugins with `p4 apply`, and fails on a Pi that does not run", async (t) => {
 		const { p4 } = await homeOf(t);
 		assert.equal((await p4("apply")).code, 1);

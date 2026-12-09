@@ -200,7 +200,7 @@ describe("the installed release", () => {
 	it("builds the page's base bundle from the installed src/web and the compiled web API", async (t) => {
 		const dataDir = join(root, "page");
 		const server = await launch(P4, dataDir, await homeEnv(t));
-		// A shipped base file edited after the start, to one that does not parse: a release compares no base (D210; Opus,
+		// A shipped base file edited after the start, to one that does not parse: a release compares no base (Opus,
 		// review round 6), where a scan would answer it not compared. A comment would not tell the two apart: Chord drops
 		// recorded files under `node_modules`, the install's layout (Astra, review round 7). No case forks a worker
 		// before the file is restored.

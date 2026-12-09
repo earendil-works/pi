@@ -1,4 +1,4 @@
-// An apply after an edit of p4's own code (D129): on a copy of p4 (`copied.ts`) launched as `p4 server`, with the
+// An apply after an edit of p4's own code: on a copy of p4 (`copied.ts`) launched as `p4 server`, with the
 // probe in its user root holding a session's worker (`probe.start`), each case edits the copy's base files as an owner
 // editing p4 does and asks the server to apply over its data directory's socket. A base file's edit answers "restart
 // needed" with the file (the workers' base, the page's, the server's own code with its start script; a file `/v1`

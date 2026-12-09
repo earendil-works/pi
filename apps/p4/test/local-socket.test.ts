@@ -238,7 +238,7 @@ describe("asking a holder", () => {
 });
 
 describe("a data directory's socket paths", () => {
-	// Sol, Astra, Opus and Fable, review round 2 (D12): a long data directory failed with `listen EINVAL`, or started a
+	// Sol, Astra, Opus and Fable, review round 2: a long data directory failed with `listen EINVAL`, or started a
 	// server whose every worker failed.
 	it("are refused, naming the limit, when the supervisor's socket would not fit; a directory one byte shorter fits", () => {
 		// `<dataDir>/supervisor.sock`: 16 bytes after the directory, the longest of a Pi's socket paths.

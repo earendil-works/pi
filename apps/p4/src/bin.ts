@@ -165,7 +165,7 @@ async function serve(path: string, port: number | undefined): Promise<void> {
 		{
 			dataDir,
 			roots: [
-				// A release's own plugins change only by an upgrade, which restarts (D210): installed; a checkout passes nothing.
+				// A release's own plugins change only by an upgrade, which restarts: installed; a checkout passes nothing.
 				INSTALLED ? { path: PLUGINS, required: true, installed: true } : { path: PLUGINS, required: true },
 				{ path: join(dataDir, "plugins"), required: false },
 			],

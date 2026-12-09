@@ -396,7 +396,7 @@ async function startTestServer(
 				dataDir,
 				home,
 				roots: [
-					// A release's own plugins are installed (D210); a copy a test edits, or a checkout's, is source.
+					// A release's own plugins are installed; a copy a test edits, or a checkout's, is source.
 					options.builtIn === undefined && INSTALLED
 						? { path: kept ?? PLUGINS, required: true, installed: true }
 						: { path: kept ?? builtIn, required: true },
