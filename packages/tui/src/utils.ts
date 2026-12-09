@@ -367,9 +367,10 @@ export function visibleWidth(str: string): number {
 		clean = stripped + clean.slice(copyFrom);
 	}
 
-	// Calculate width
+	// Standalone units (Latin, arrows, box drawing, CJK, ...) skip Intl.Segmenter, so lines past the
+	// cache size stay cheap; only stretches around marks, joiners and emoji are segmented.
 	let width = 0;
-	for (const { segment } of graphemeSegmenter.segment(clean)) {
+	for (const segment of graphemesOf(clean)) {
 		width += graphemeWidth(segment);
 	}
 
