@@ -920,7 +920,7 @@ describe("a new credential", () => {
 				},
 				context,
 			),
-			{ code: "invalid", message: "providers: the credential is too large" },
+			{ code: "invalid", message: "auth: the credential is too large" },
 		);
 		assert.equal(tokenOf(thing), original);
 		assert.deepEqual((await rowOf(thing))?.models, ["small"]);

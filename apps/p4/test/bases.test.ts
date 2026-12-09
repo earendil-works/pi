@@ -262,6 +262,7 @@ describe("the bases", () => {
 			[
 				...SHARED,
 				"plugins/auth/contract.server.ts",
+				"plugins/auth/credential-lifecycle.ts",
 				"plugins/environments/contract.server.ts",
 				"plugins/providers/contract.server.ts",
 				"plugins/providers/list-offers.ts",

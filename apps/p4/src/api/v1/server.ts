@@ -112,6 +112,14 @@ export {
 	type CredentialMethod,
 	CredentialSignIns,
 } from "../../../plugins/auth/contract.server.ts";
+export {
+	type CredentialChange,
+	type CredentialRows,
+	type CredentialSelected,
+	type CredentialSelection,
+	credentialCooling,
+	credentialLifecycle,
+} from "../../../plugins/auth/credential-lifecycle.ts";
 // The machine rule, the machine kinds' connectors, and the keeper of their connections, for server code that works with
 // a machine's files (the backup's folder target, Files) and for machine kinds (`machineGone`, `reconnectMachine`,
 // `machineStatus`).

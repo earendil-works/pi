@@ -344,6 +344,8 @@ describe("the entry points", () => {
 			"checkValue",
 			"completeStaged",
 			"createModels",
+			"credentialCooling",
+			"credentialLifecycle",
 			"crossed",
 			"crossedReport",
 			"findEnvKeys",
