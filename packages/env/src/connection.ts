@@ -90,8 +90,11 @@ export interface TransportEvents {
 export interface Transport {
 	/** Bytes to the daemon: frames, as on its stdin. */
 	write(data: Uint8Array): void;
-	/** Ends the stream; the daemon then kills everything it started for it, as on stdin EOF. */
-	close(): void;
+	/**
+	 * Ends the stream; the daemon then kills everything it started for it, as on stdin EOF. A promise resolves once the
+	 * stream is gone (a daemon's process exited, say): `Connection.close` waits for it.
+	 */
+	close(): void | Promise<void>;
 }
 
 export type ConnectionOptions = (
@@ -99,17 +102,19 @@ export type ConnectionOptions = (
 			/**
 			 * Command that starts the daemon, before its `serve --token <hex>` arguments, e.g. `["ssh", "-T", "--", "host",
 			 * "~/.pi/mobile/tools/pi-env"]`. A function computes it at each start (detecting and deploying first, for
-			 * example); its failure fails that start, and the next request tries again.
+			 * example); its failure fails that start, and the next request tries again. Its `signal` aborts when the
+			 * connection closes: what it runs then stops, and it settles once that is gone.
 			 */
-			command: readonly string[] | (() => Promise<readonly string[]>);
+			command: readonly string[] | ((signal: AbortSignal) => Promise<readonly string[]>);
 			transport?: undefined;
 	  }
 	| {
 			/**
 			 * Opens the byte stream to a daemon serving `token` (a relayed channel, say) instead of starting a command; its
-			 * events may begin once it resolved. A rejection fails that start, and the next request tries again.
+			 * events may begin once it resolved. A rejection fails that start, and the next request tries again. Its
+			 * `signal` aborts when the connection closes, as for `command`.
 			 */
-			transport: (token: string, events: TransportEvents) => Promise<Transport>;
+			transport: (token: string, events: TransportEvents, signal: AbortSignal) => Promise<Transport>;
 			command?: undefined;
 	  }
 ) & {
@@ -266,6 +271,10 @@ export class Connection {
 	#sessions = 0;
 	#nextId = 1;
 	#closed = false;
+	/** Aborted by `close`: a start in flight stops. */
+	readonly #life = new AbortController();
+	/** The transports closed and not gone yet, as far as they tell (`Transport.close`). */
+	readonly #closing = new Set<Promise<void>>();
 
 	constructor(options: ConnectionOptions) {
 		this.#options = options;
@@ -296,10 +305,16 @@ export class Connection {
 		return this.#send(session, op, json, options);
 	}
 
-	/** Stop the daemon; it kills everything it started. */
-	close(): void {
+	/**
+	 * Stop the daemon; it kills everything it started. Resolves once a start in flight stopped (`command`'s and
+	 * `transport`'s signal) and every transport the connection opened is gone, as far as it tells (`Transport.close`).
+	 */
+	async close(): Promise<void> {
 		this.#closed = true;
+		this.#life.abort();
 		if (this.#session) this.#teardown(this.#session, closed());
+		await this.#ready?.catch(() => {});
+		await Promise.all(this.#closing);
 	}
 
 	/** Kill one `exec` without aborting it. */
@@ -385,9 +400,11 @@ export class Connection {
 		};
 		const option = this.#options;
 		try {
-			if (option.transport !== undefined) session.transport = await option.transport(token, events);
+			if (option.transport !== undefined)
+				session.transport = await option.transport(token, events, this.#life.signal);
 			else {
-				const command = typeof option.command === "function" ? await option.command() : option.command;
+				const command =
+					typeof option.command === "function" ? await option.command(this.#life.signal) : option.command;
 				if (this.#closed) throw closed();
 				session.transport = spawnTransport(command, token, events, () => ready);
 			}
@@ -400,7 +417,7 @@ export class Connection {
 			throw new RemoteError({ code: "spawn_error", message, lost: true });
 		}
 		if (this.#closed) {
-			session.transport.close();
+			this.#closeTransport(session.transport);
 			throw closed();
 		}
 		this.#session = session;
@@ -444,10 +461,17 @@ export class Connection {
 			this.#session = undefined;
 			this.#ready = undefined;
 		}
-		session.transport?.close();
+		if (session.transport !== undefined) this.#closeTransport(session.transport);
 		const pending = [...session.pending.values()];
 		session.pending.clear();
 		for (const request of pending) request.reject(error);
+	}
+
+	/** Closes `transport`, keeping its end for `close` until it is gone. */
+	#closeTransport(transport: Transport): void {
+		const gone = Promise.resolve(transport.close()).catch(() => {});
+		this.#closing.add(gone);
+		void gone.then(() => this.#closing.delete(gone));
 	}
 
 	#onData(session: Session, chunk: Buffer): void {
@@ -544,11 +568,19 @@ function spawnTransport(
 		events.end(ready() ? "pi-env connection lost" : `pi-env exited with code ${code} before it was ready`),
 	);
 	child.stdin.on("error", () => {});
+	// Gone once the process exited; one that never started is gone already.
+	const exited = new Promise<void>((resolve) => {
+		child.once("exit", () => resolve());
+		child.once("error", () => {
+			if (child.pid === undefined) resolve();
+		});
+	});
 	return {
 		write: (data) => child.stdin.write(data),
 		close: () => {
 			child.stdin.end();
 			child.kill();
+			return exited;
 		},
 	};
 }

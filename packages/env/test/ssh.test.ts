@@ -373,6 +373,36 @@ describe.skipIf(sshd === undefined)("SSH bootstrap", () => {
 	}, 60_000);
 });
 
+describe("closing an SSH connection while it starts", () => {
+	it.skipIf(process.platform === "win32")("stops the detection's ssh and resolves once it exited", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "pi-env-ssh-stop-"));
+		const ready = join(dir, "ready");
+		const exited = join(dir, "exited");
+		// An ssh that never answers and takes a moment to exit when stopped.
+		const ssh = join(dir, "ssh");
+		writeFileSync(
+			ssh,
+			`#!/bin/sh\ntrap 'sleep 0.3; touch ${exited}; kill $!; exit 143' TERM\nsleep 30 &\ntouch ${ready}\nwait\n`,
+			{ mode: 0o755 },
+		);
+		try {
+			const { connection } = sshConnection({
+				host: "example.invalid",
+				knownHostsFile: join(dir, "known_hosts"),
+				hostKeyAlias: "pi-env-stop",
+				ssh,
+			});
+			const starting = connection.info().catch((error: unknown) => error);
+			while (!existsSync(ready)) await new Promise((resolve) => setTimeout(resolve, 10));
+			await connection.close();
+			expect(existsSync(exited)).toBe(true);
+			expect((await starting) as Error).toMatchObject({ message: "Connection closed" });
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
 describe("sshArguments", () => {
 	it.skipIf(which("ssh") === undefined)(
 		"win over a configuration that weakens trust or authentication (ssh -G)",

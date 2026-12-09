@@ -12,7 +12,12 @@ export function relayed(target: RadiusTarget, token: string, events: TransportEv
 		const socket = connect(target.socket);
 		let answer = Buffer.alloc(0);
 		let open = false;
-		const transport: Transport = { write: (data) => socket.write(data), close: () => socket.end() };
+		const transport: Transport = {
+			write: (data) => socket.write(data),
+			close: () => {
+				socket.end();
+			},
+		};
 		socket.on("connect", () => socket.write(`${target.ticket} ${token}\n`));
 		socket.on("data", (chunk: Buffer) => {
 			if (open) return events.data(chunk);

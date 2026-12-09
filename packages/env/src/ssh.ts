@@ -160,40 +160,59 @@ export function sshArguments(
 const SSH_TIMEOUT_MS = 60_000;
 const UPLOAD_TIMEOUT_MS = 300_000;
 
-/** Run one remote command over `ssh`, optionally feeding stdin; resolves with stdout, rejects on failure. */
+/**
+ * Run one remote command over `ssh`, optionally feeding stdin; resolves with stdout, rejects on failure. Its timeout
+ * and `signal` stop ssh; it settles only once ssh exited.
+ */
 function runSsh(
 	target: SshTarget,
 	command: string,
-	options: { stdin?: Uint8Array; args?: string[]; timeoutMs?: number } = {},
+	options: { stdin?: Uint8Array; args?: string[]; timeoutMs?: number; signal?: AbortSignal } = {},
 ): Promise<string> {
 	return new Promise((resolve, reject) => {
+		const { signal } = options;
+		if (signal?.aborted) return reject(stopped(target, ""));
 		const args = options.args ?? sshArguments(target);
 		const child = spawn(target.ssh ?? "ssh", [...args, command], { stdio: ["pipe", "pipe", "pipe"] });
 		const timeoutMs = options.timeoutMs ?? SSH_TIMEOUT_MS;
-		const timer = setTimeout(() => {
+		// Why ssh was stopped, told once it exited.
+		let failure: ((diagnostics: string) => Error) | undefined;
+		const stop = (why: (diagnostics: string) => Error) => {
+			failure ??= why;
 			child.kill();
-			const diagnostics = Buffer.concat(stderr).toString("utf8");
-			reject(
-				new SshError(
-					`ssh ${target.host} did not finish within ${timeoutMs / 1000} s: ${diagnostics.trim()}`,
-					null,
-					diagnostics,
+		};
+		const timer = setTimeout(
+			() =>
+				stop(
+					(diagnostics) =>
+						new SshError(
+							`ssh ${target.host} did not finish within ${timeoutMs / 1000} s: ${diagnostics.trim()}`,
+							null,
+							diagnostics,
+						),
 				),
-			);
-		}, timeoutMs);
+			timeoutMs,
+		);
+		const onAbort = () => stop((diagnostics) => stopped(target, diagnostics));
+		signal?.addEventListener("abort", onAbort, { once: true });
 		const stdout: Buffer[] = [];
 		const stderr: Buffer[] = [];
 		child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
 		child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
 		child.stdin.on("error", () => {});
 		child.on("error", (error) => {
+			// A program that never started tells no `close`; a started one's `close` comes after.
+			if (child.pid !== undefined) return;
 			clearTimeout(timer);
+			signal?.removeEventListener("abort", onAbort);
 			reject(new SshError(error.message, null, ""));
 		});
 		child.on("close", (code) => {
 			clearTimeout(timer);
+			signal?.removeEventListener("abort", onAbort);
 			const output = Buffer.concat(stdout).toString("utf8");
 			const diagnostics = Buffer.concat(stderr).toString("utf8");
+			if (failure !== undefined) return reject(failure(diagnostics));
 			if (code === 0) return resolve(output);
 			if (/REMOTE HOST IDENTIFICATION HAS CHANGED/.test(diagnostics)) {
 				return reject(
@@ -209,6 +228,11 @@ function runSsh(
 		});
 		child.stdin.end(options.stdin ?? new Uint8Array(0));
 	});
+}
+
+/** An `ssh` to `target` its caller stopped, with what it had said. */
+function stopped(target: SshTarget, diagnostics: string): SshError {
+	return new SshError(`ssh ${target.host} was stopped`, null, diagnostics);
 }
 
 /**
@@ -362,23 +386,27 @@ function termuxWarnings(probe: Probe): string[] {
 	return warnings;
 }
 
-/** Which system the target runs: `uname` through the login shell, or PowerShell on Windows. */
-export async function detectPlatform(target: SshTarget): Promise<RemotePlatform> {
+/**
+ * Which system the target runs: `uname` through the login shell, or PowerShell on Windows. `signal` stops it, its ssh
+ * exited when it rejects.
+ */
+export async function detectPlatform(target: SshTarget, signal?: AbortSignal): Promise<RemotePlatform> {
 	let probe: Probe;
 	try {
-		probe = parseProbe(target, await runSsh(target, POSIX_PROBE));
+		probe = parseProbe(target, await runSsh(target, POSIX_PROBE, { signal }));
 	} catch (error) {
 		// cmd.exe or PowerShell as the remote shell: no `sh`, or one that gets the probe's quotes wrong.
 		if (error instanceof HostKeyUnknownError || error instanceof HostKeyChangedError) throw error;
-		probe = parseProbe(target, await runSsh(target, WINDOWS_PROBE));
+		probe = parseProbe(target, await runSsh(target, WINDOWS_PROBE, { signal }));
 	}
 	// Git Bash as Windows' default SSH shell: ask PowerShell for Windows' own architecture and home spelling.
-	if (/^(MINGW|MSYS|CYGWIN)/.test(probe.system)) probe = parseProbe(target, await runSsh(target, WINDOWS_PROBE));
+	if (/^(MINGW|MSYS|CYGWIN)/.test(probe.system))
+		probe = parseProbe(target, await runSsh(target, WINDOWS_PROBE, { signal }));
 	const arch = normalizeArch(probe.machine);
 	const { system, os, home } = probe;
 	if (system === "Windows") {
 		// cmd.exe expands %OS%; PowerShell prints it as is.
-		const shell = (await runSsh(target, "echo %OS%")).includes("Windows_NT") ? "cmd" : "powershell";
+		const shell = (await runSsh(target, "echo %OS%", { signal })).includes("Windows_NT") ? "cmd" : "powershell";
 		return { platform: "windows", arch, home, shell, warnings: [] };
 	}
 	if (system === "Darwin") return { platform: "darwin", arch, home, warnings: [] };
@@ -423,32 +451,39 @@ function daemonPath(remote: RemotePlatform, sha256: string): string {
 const POSIX_HASH = `hash() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; elif command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1" | cut -d' ' -f1; elif command -v openssl >/dev/null 2>&1; then openssl dgst -sha256 "$1" | sed 's/.*= //'; else echo none; fi; }`;
 
 /** Whether the remote file has this content: `present`, `missing`, or (POSIX without a hash tool) `nohash`. */
-async function checkDaemon(target: SshTarget, remote: RemotePlatform, file: string, sha256: string): Promise<string> {
+async function checkDaemon(
+	target: SshTarget,
+	remote: RemotePlatform,
+	file: string,
+	sha256: string,
+	signal: AbortSignal | undefined,
+): Promise<string> {
 	if (remote.platform === "windows") {
 		const check = powershell(
 			`$f = ${quotePowerShell(file)}; if ((Test-Path -LiteralPath $f) -and ((Get-FileHash -Algorithm SHA256 -LiteralPath $f).Hash.ToLower() -eq '${sha256}')) { 'present' } else { 'missing' }`,
 		);
-		return (await runSsh(target, check)).trim().endsWith("present") ? "present" : "missing";
+		return (await runSsh(target, check, { signal })).trim().endsWith("present") ? "present" : "missing";
 	}
 	const check = `${POSIX_HASH}; f=${quotePosix(file)}; if [ -f "$f" ] && [ "$(hash "$f")" = ${sha256} ]; then echo present; elif [ "$(hash /dev/null)" = none ]; then echo nohash; else echo missing; fi`;
-	return (await runSsh(target, `sh -c ${quotePosix(check)}`)).trim().split("\n").at(-1) ?? "missing";
+	return (await runSsh(target, `sh -c ${quotePosix(check)}`, { signal })).trim().split("\n").at(-1) ?? "missing";
 }
 
 /**
  * Make sure the daemon is on the remote machine, verified by its SHA-256 before it ever runs, and remove daemons of
  * other contents. The upload goes to a new temporary file and is renamed into place only once its hash matches.
- * Returns the remote path of the binary.
+ * Returns the remote path of the binary. `signal` stops it, its ssh exited when it rejects.
  */
 export async function deployDaemon(
 	target: SshTarget,
 	remote: RemotePlatform,
 	binary = packagedDaemon(remote),
+	signal?: AbortSignal,
 ): Promise<string> {
 	if (!existsSync(binary)) throw new Error(`No pi-env daemon for ${remote.platform}-${remote.arch} at ${binary}`);
 	const bytes = await readFile(binary);
 	const sha256 = createHash("sha256").update(bytes).digest("hex");
 	const file = daemonPath(remote, sha256);
-	const state = await checkDaemon(target, remote, file, sha256);
+	const state = await checkDaemon(target, remote, file, sha256, signal);
 	if (state === "present") return file;
 	if (state === "nohash") throw new Error(`${target.host} has no sha256sum, shasum or openssl to verify pi-env`);
 	if (remote.platform === "windows") {
@@ -474,7 +509,11 @@ export async function deployDaemon(
 			].join("; "),
 		);
 		const lines = bytes.toString("base64").replace(/.{1,76}/g, "$&\n");
-		await runSsh(target, upload, { stdin: Buffer.from(`${lines}PI-ENV-END\n`), timeoutMs: UPLOAD_TIMEOUT_MS });
+		await runSsh(target, upload, {
+			stdin: Buffer.from(`${lines}PI-ENV-END\n`),
+			timeoutMs: UPLOAD_TIMEOUT_MS,
+			signal,
+		});
 		return file;
 	}
 	const upload = [
@@ -493,7 +532,7 @@ export async function deployDaemon(
 		'for old in "$d"/pi-env-*; do [ "$old" = "$f" ] || rm -f "$old"; done',
 		"echo deployed",
 	].join("\n");
-	await runSsh(target, `sh -c ${quotePosix(upload)}`, { stdin: bytes, timeoutMs: UPLOAD_TIMEOUT_MS });
+	await runSsh(target, `sh -c ${quotePosix(upload)}`, { stdin: bytes, timeoutMs: UPLOAD_TIMEOUT_MS, signal });
 	return file;
 }
 
@@ -562,14 +601,16 @@ type SshState = { remote?: RemotePlatform; verified?: string };
 /** A `Connection` whose every start detects the remote system (once), verifies or deploys the daemon, then starts it. */
 function sshConnectionFor(options: SshConnectOptions, state: SshState): Connection {
 	return new Connection({
-		command: async () => {
+		// The connection's signal stops a detection or deployment under way when it closes.
+		command: async (signal) => {
 			if (state.remote === undefined) {
-				const remote = await detectPlatform(options);
+				const remote = await detectPlatform(options, signal);
 				for (const warning of remote.warnings) options.onLog?.(`${warning}\n`);
 				state.remote = remote;
 			}
 			// A deployment that just verified the binary counts for the first start.
-			const file = state.verified ?? (await deployDaemon(options, state.remote, binaryFor(options, state.remote)));
+			const file =
+				state.verified ?? (await deployDaemon(options, state.remote, binaryFor(options, state.remote), signal));
 			state.verified = undefined;
 			return [
 				options.ssh ?? "ssh",

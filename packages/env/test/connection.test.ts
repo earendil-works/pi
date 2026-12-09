@@ -224,6 +224,50 @@ describe("Connection of a ready daemon", () => {
 	});
 });
 
+describe("Connection close", () => {
+	it("resolves once the daemon's process exited", async () => {
+		const directory = mkdtempSync(join(tmpdir(), "pi-env-close-"));
+		const started = join(directory, "started");
+		const exited = join(directory, "exited");
+		try {
+			// A daemon that never says hello and takes a moment to exit when stopped.
+			const connection = connect(`
+const { writeFileSync } = require("node:fs");
+process.on("SIGTERM", () => setTimeout(() => { writeFileSync(${JSON.stringify(exited)}, ""); process.exit(0); }, 300));
+writeFileSync(${JSON.stringify(started)}, "");
+setInterval(() => {}, 1000);
+`);
+			const starting = connection.info().catch((error: unknown) => error);
+			while (!existsSync(started)) await new Promise((resolve) => setTimeout(resolve, 10));
+			await connection.close();
+			expect(existsSync(exited)).toBe(true);
+			expect((await starting) instanceof RemoteError).toBe(true);
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	});
+
+	it("stops a start in flight through its signal and waits for it", async () => {
+		let stopped = false;
+		const connection = new Connection({
+			command: (signal) =>
+				new Promise((_resolve, reject) =>
+					signal.addEventListener("abort", () =>
+						setTimeout(() => {
+							stopped = true;
+							reject(new Error("stopped"));
+						}, 50),
+					),
+				),
+		});
+		connections.push(connection);
+		const starting = connection.info().catch((error: unknown) => error);
+		await connection.close();
+		expect(stopped).toBe(true);
+		expect((await starting) as Error).toMatchObject({ message: "Connection closed" });
+	});
+});
+
 describe("Connection over a transport", () => {
 	/**
 	 * A transport to the real daemon over its pipes, as a relay would carry them: noise before the sync line, every
