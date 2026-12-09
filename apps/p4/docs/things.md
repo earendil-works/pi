@@ -81,7 +81,7 @@ choices naming a lost thing, and flags archived lines below with one index seek 
 | Open views | `world-views.ts`, `world-view.ts`, `selection-spec.ts`, `expiries.ts` | Selections (a person's or the server's), `Workspace.children`, descendants: one sorted array of cached records per spec and frame, shared, settled per commit; rows held through a time window re-checked as it ends (one timer queue, the World's clock) |
 | Presence paths | `presence-paths.ts`, `list-watches.ts` | Each reader's workspaces on a path to presence: inert ancestors and children read it |
 | Lines | `line-infos.ts` | `Workspace.info` per held workspace |
-| Archive lists | `archived-lists.ts`, `list-watches.ts` | Read from the store, only while open: the archived lines by path, each seek starting past the subtree of the last row a restore brings back; one statement for the reader's role rows at the rows |
+| Archive lists | `archived-lists.ts`, `list-watches.ts` | Read from the store, only while open: the archived lines by path, each seek starting past the subtree of the last row a restore brings back; one statement for the reader's role rows at the rows and one for the rows naming their agents (a restore can make a session Private) |
 | Locate | `located.ts`, `locate.ts` | Path rows plus the target's row, O(depth); one identical `denied` for every case no list shows |
 | Facts, marks | `row-facts.ts`, `summaries.ts`, `marks.ts`, `my-marks.ts`, `kind-forms.ts` | `touchedAt`, `attention`, summaries (cached columns) and marks (one table) |
 

@@ -9,12 +9,16 @@
 // (where they stand at a row's parent, where a restore would give them a role), their groups and those paths' lines;
 // and by what is archived below W. So it is filed by its reader's party keys and person, and asked for a role row of
 // theirs whose place is at, above or below W (one whose place went in the commit: always), for the person, and for a
-// line moved, gone (an archive's lines too) or made private at, above or below W; and by W, for what the caches can't
+// line moved, gone (an archive's lines too) or made private at, above or below W; by W, for what the caches can't
 // tell: a restore or the removal of an archived workspace asks the archive lists at and above the workspace whose
-// archived children it changed after its commit (`archived`). An archive list asked by both reads
-// once (`World`). Each watch asked once per commit.
+// archived children it changed after its commit (`archived`); and by what its last read depended on beyond that (the
+// workspaces and things where rows naming its rows' agents sit, `archived-lists.ts`): a line or a thing's place there
+// changed (archived, restored, removed, moved) asks it. An archive list asked by both reads
+// once (`World`). Each watch asked once per commit. A commit's lines are matched against the open archive lists by the
+// topmost of them only (a line whose parent the commit moved or took too is in that one's subtree, so it reaches no
+// list the topmost doesn't): O(topmost changed lines × open lists × depth), and its other changes by key.
 
-import type { PartyKey, PersonId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { PartyKey, PersonId, ThingId, ThingOrWorkspaceId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { WorkspaceLine } from "./caches.ts";
 import { addTo, removeFrom } from "./keyed-sets.ts";
 import { pathOf } from "./tables.ts";
@@ -29,8 +33,14 @@ export type PathsWatch = {
 	ask(): void;
 };
 
-/** An archive list's filing: its workspace, its reader's person (as a paths watch's) and party keys, how to ask it. */
-export type ArchivedWatch = PathsWatch & { readonly workspace: WorkspaceId };
+/**
+ * An archive list's filing: its workspace, its reader's person (as a paths watch's) and party keys, what its last read
+ * depended on besides (`dependsOn`), how to ask it.
+ */
+export type ArchivedWatch = PathsWatch & {
+	readonly workspace: WorkspaceId;
+	depends: ReadonlySet<ThingOrWorkspaceId>;
+};
 
 /** What one commit changed that these watches read (`World.apply`'s part of it). */
 export type WatchedChanges = {
@@ -42,6 +52,8 @@ export type WatchedChanges = {
 	readonly persons: ReadonlySet<PersonId>;
 	/** Its changed lines. */
 	readonly lines: readonly { readonly before: WorkspaceLine | undefined; readonly after: WorkspaceLine | undefined }[];
+	/** The things whose place row it changed (moved, made, archived, restored or gone). */
+	readonly things: ReadonlySet<ThingId>;
 };
 
 /** The filings (see the file's head). */
@@ -52,6 +64,7 @@ export class ListWatches {
 	readonly #archived = new Map<WorkspaceId, Set<ArchivedWatch>>();
 	readonly #archivedByParty = new Map<PartyKey, Set<ArchivedWatch>>();
 	readonly #archivedByPerson = new Map<PersonId, Set<ArchivedWatch>>();
+	readonly #archivedByDepend = new Map<ThingOrWorkspaceId, Set<ArchivedWatch>>();
 
 	/** Whether nothing is filed (a commit then reads nothing here). */
 	get empty(): boolean {
@@ -75,11 +88,20 @@ export class ListWatches {
 		addTo(this.#archived, watch.workspace, watch);
 		if (watch.person !== undefined) addTo(this.#archivedByPerson, watch.person, watch);
 		for (const party of watch.parties) addTo(this.#archivedByParty, party, watch);
+		for (const depend of watch.depends) addTo(this.#archivedByDepend, depend, watch);
 		return () => {
 			removeFrom(this.#archived, watch.workspace, watch);
 			if (watch.person !== undefined) removeFrom(this.#archivedByPerson, watch.person, watch);
 			for (const party of watch.parties) removeFrom(this.#archivedByParty, party, watch);
+			for (const depend of watch.depends) removeFrom(this.#archivedByDepend, depend, watch);
 		};
+	}
+
+	/** Files archive list `watch` under `depends`, what its read depended on, instead of what it was filed by. */
+	dependsOn(watch: ArchivedWatch, depends: ReadonlySet<ThingOrWorkspaceId>): void {
+		for (const depend of watch.depends) removeFrom(this.#archivedByDepend, depend, watch);
+		watch.depends = depends;
+		for (const depend of watch.depends) addTo(this.#archivedByDepend, depend, watch);
 	}
 
 	/**
@@ -116,19 +138,28 @@ export class ListWatches {
 		}
 		for (const party of changes.parties) for (const watch of this.#byParty.get(party) ?? []) asked.add(watch);
 		// A line moved, gone or made private: every paths watch (a made one is on nobody's path: its member rows put it
-		// there); the archive lists at, above or below it, by the paths it had and has.
+		// there); the archive lists at, above or below the topmost of them, by the paths it had and has.
 		const lines = changes.lines.filter(
 			({ before, after }) => before !== undefined && (after === undefined || placed(before, after)),
 		);
 		if (lines.length > 0) for (const watch of this.#paths) asked.add(watch);
-		if (this.#archived.size > 0) this.#askArchived(changes, lines, above, asked);
+		if (this.#archived.size > 0) {
+			const changed = new Set(lines.map(({ before }) => before!.workspace));
+			this.#askArchived(
+				changes,
+				lines.filter(({ before }) => !changed.has(before!.parent)),
+				above,
+				asked,
+			);
+		}
 		for (const watch of asked) watch.ask();
 	}
 
 	/**
-	 * Adds to `asked` the archive lists a commit's `changes` reach: those at, above or below a line in `lines` (moved,
-	 * gone or made private) by the path it had or has, and those of a changed role row's party at, above or below its
-	 * place (every one of the party's for a row whose place is gone).
+	 * Adds to `asked` the archive lists a commit's `changes` reach: those at, above or below a line in `lines` (the
+	 * topmost moved, gone or made private) by the path it had or has; those of a changed role row's party at, above or
+	 * below its place (every one of the party's for a row whose place is gone); and those that depended on a changed
+	 * line or thing's place.
 	 */
 	#askArchived(
 		changes: WatchedChanges,
@@ -160,6 +191,10 @@ export class ListWatches {
 			const path = place === undefined ? undefined : [...above(place)].reverse();
 			for (const watch of filed) if (path === undefined || related(watch.workspace, path)) asked.add(watch);
 		}
+		if (this.#archivedByDepend.size === 0) return;
+		for (const { before, after } of changes.lines)
+			for (const watch of this.#archivedByDepend.get((after ?? before)!.workspace) ?? []) asked.add(watch);
+		for (const thing of changes.things) for (const watch of this.#archivedByDepend.get(thing) ?? []) asked.add(watch);
 	}
 }
 
@@ -171,6 +206,6 @@ function refile<W extends PathsWatch>(byParty: Map<PartyKey, Set<W>>, watch: W, 
 }
 
 /** Whether a line's place or what decides presence there changed (its parent, path, or the people from above). */
-export function placed(before: WorkspaceLine, after: WorkspaceLine): boolean {
+function placed(before: WorkspaceLine, after: WorkspaceLine): boolean {
 	return before.parent !== after.parent || before.pathText !== after.pathText || before.private !== after.private;
 }

@@ -124,8 +124,8 @@
 	white-space: nowrap;
 }
 
-/* An archived place or session: greyed, its name and, quieter, where it is ("Fix · in Mono"); each ends in an
- * ellipsis when longer than its room, the place giving way first. */
+/* An archived place or session: greyed, its name and where it is ("Fix · in Mono"); each ends in an ellipsis when
+ * longer than its room, the place giving way first. */
 .archived {
 	display: flex;
 	flex: 1;
@@ -148,8 +148,9 @@
 	flex: 0 1 auto;
 }
 
+/* The place takes the room the name leaves: none of its own to give up first. */
 .archivedPlace {
-	flex: 0 100 auto;
+	flex: 1 1 0;
 }
 
 .archivedPlace::before {

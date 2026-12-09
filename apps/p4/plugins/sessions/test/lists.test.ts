@@ -336,7 +336,7 @@ describe("archived sessions", () => {
 			const active = await selection(ctx, ActiveSessions, team);
 			const here = await selection(ctx, ProjectSessions, project);
 			await rowsOf(active, (rows) => rows.length === 1, ctx, "unread");
-			// The session archived: out of both lists, in its project's archived fold.
+			// The session archived: out of both lists, in the archive list of its project.
 			await s.n.things.setArchived({ parent: project, workspace: notes, archived: true }, context);
 			await rowsOf(active, (rows) => rows.length === 0, ctx, "archived: active");
 			await rowsOf(here, (rows) => rows.length === 0, ctx, "archived: here");

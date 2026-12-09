@@ -1,6 +1,6 @@
 // The lists' rows and orders (`lists.ts`): the things lists order nearest last (by `level`, then the key), every other
-// whole list by its key alone (`id`: the page sorts by name); the archived fold by its folded name, the id breaking
-// ties; the management row is a thing row with `onlyHere`, and a thing row refuses it (rows are closed objects); a
+// whole list by its key alone (`id`: the page sorts by name); the archive list newest archived first, the id breaking
+// ties (both descending); the management row is a thing row with `onlyHere`, and a thing row refuses it (rows are closed objects); a
 // child row's presence is tagged, an inert one with no facts; the people rows' contracts change their declaration only
 // with their version.
 

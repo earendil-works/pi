@@ -1128,7 +1128,7 @@ describe("a workspace's children", () => {
 		const { detach: children } = (await engine.attachChildren({ workspace: team, viewer }, observer))!;
 		const { detach: onPath } = (await engine.attachOnPath(team, viewer, observer))!;
 		const { detach: line } = (await engine.attachLine(team, observer))!;
-		// The whole lists' sources (things, the share list, the picker), the archived fold's, a Selection's view.
+		// The whole lists' sources (things, the share list, the picker), the archive list's, a Selection's view.
 		const asker = viewer;
 		const lists = await Promise.all([
 			engine.attachList({ list: "things", workspace: team, asker, kind: NO_KIND, from: "" }, observer),

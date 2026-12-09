@@ -71,7 +71,7 @@ import { FiledBelow } from "./filed-below.ts";
 import { addTo, removeFrom } from "./keyed-sets.ts";
 import { type LineInfo, LineInfos } from "./line-infos.ts";
 import { type ComputedSource, type KeyedSource, type ListReads, rowsSpecOf } from "./list-rows.ts";
-import { ListWatches } from "./list-watches.ts";
+import { type ArchivedWatch, ListWatches } from "./list-watches.ts";
 import { type ArchivedRow, ArchivedRowOrder, type LinkRow, type PiLinkRow, type RolePlaceRow } from "./lists.ts";
 import { locatedOf, type PlaceSource, placedOf } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
@@ -232,8 +232,11 @@ export type WorldSources = {
 	readonly marks: () => ReadonlyMap<string, TableItem<Mark>>;
 	readonly summaries: SummaryReads;
 	readonly selections: () => ReadonlyMap<string, TableItem<Selection>>;
-	/** Reads an archive list in a transaction of the store's, calling `started` as its turn on the line comes. */
-	readonly archived: (source: ArchivedRead, started: () => void) => Promise<ArchivedRow[]>;
+	/**
+	 * Reads an archive list in a transaction of the store's, calling `started` as its turn on the line comes and
+	 * `depends` with what the read depended on besides, before the transaction ends (`archived-lists.ts`).
+	 */
+	readonly archived: (source: ArchivedRead, read: ArchivedReading) => Promise<ArchivedRow[]>;
 	/** What the views' time windows are measured against, and their timer (`expiries.ts`). */
 	readonly clock: WorldClock;
 };
@@ -247,9 +250,17 @@ export type ChildrenSource = { readonly workspace: WorkspaceId; readonly viewer:
 /** Whose eyes a children list sees with (see `ChildrenSource`). */
 export type ChildrenViewer = PathAsker | { readonly kind: "server" };
 
+/** What an archive list's read tells as it goes (see `WorldSources.archived`). */
+export type ArchivedReading = {
+	started(): void;
+	depends(depends: ReadonlySet<ThingOrWorkspaceId>): void;
+};
+
 /** An attached archive list: what it reads, whom it tells, whether it is still held. */
 type ArchivedList = {
 	readonly source: ArchivedRead;
+	/** Its filing (`list-watches.ts`). */
+	readonly watch: ArchivedWatch;
 	readonly observer: FollowObserver<unknown>;
 	attached: boolean;
 	/** Whether a read is asked whose turn on the store's line hasn't come yet. */
@@ -321,7 +332,7 @@ export class World {
 	/** The attached archive lists (read from the store). */
 	readonly #archived = new Set<ArchivedList>();
 	/** Reads an archive list's rows at the store's turn (`archived-lists.ts`). */
-	readonly #readArchived: (source: ArchivedRead, started: () => void) => Promise<ArchivedRow[]>;
+	readonly #readArchived: (source: ArchivedRead, read: ArchivedReading) => Promise<ArchivedRow[]>;
 	readonly #listsAt = new Map<WorkspaceId, Set<AskedSource>>();
 	/** The whole pickers' sources among them (`PickerList`) by purpose: asked again by every presence change. */
 	readonly #pickers = new Map<AskedSource, PickerSource["purpose"]>();
@@ -565,18 +576,21 @@ export class World {
 		const { caller } = source;
 		const workspace = this.#resolved(source.workspace);
 		const paths = this.#paths.hold(caller);
+		const watch: ArchivedWatch = {
+			workspace,
+			person: caller.kind === "person" ? caller.person : undefined,
+			parties: partyKeysOf(this.rules.who(caller)),
+			depends: new Set(),
+			ask: () => this.#askArchived(list),
+		};
 		const list: ArchivedList = {
 			source: { workspace, caller, onPath: paths.has },
+			watch,
 			observer,
 			attached: true,
 			queued: false,
 		};
-		const unwatch = this.#watches.archivedList({
-			workspace,
-			person: caller.kind === "person" ? caller.person : undefined,
-			parties: partyKeysOf(this.rules.who(caller)),
-			ask: () => this.#askArchived(list),
-		});
+		const unwatch = this.#watches.archivedList(watch);
 		this.#archived.add(list);
 		const detach = () => {
 			list.attached = false;
@@ -586,7 +600,7 @@ export class World {
 		};
 		try {
 			return {
-				value: sorted(await this.#readArchived(list.source, () => this.#started(list)), ArchivedRowOrder),
+				value: sorted(await this.#readArchived(list.source, this.#reading(list)), ArchivedRowOrder),
 				detach,
 			};
 		} catch (error) {
@@ -607,9 +621,19 @@ export class World {
 		queueMicrotask(() => void this.#reread(list));
 	}
 
-	/** A read of archived list `list` got its turn on the store's line: what is asked from now on needs another. */
-	#started(list: ArchivedList): void {
-		list.queued = false;
+	/**
+	 * What a read of archive list `list` tells as it goes: its turn on the store's line came (what is asked from now on
+	 * needs another read), and what it depended on (filed before the next commit can change it).
+	 */
+	#reading(list: ArchivedList): ArchivedReading {
+		return {
+			started: () => {
+				list.queued = false;
+			},
+			depends: (depends) => {
+				if (list.attached) this.#watches.dependsOn(list.watch, depends);
+			},
+		};
 	}
 
 	/** Reads archived list `list` again and tells its rows whole, unless it was let go of meanwhile. */
@@ -617,7 +641,7 @@ export class World {
 		if (!list.attached) return;
 		this.#context.telemetry.metrics?.counter(WORLD_ARCHIVED).add(1);
 		try {
-			const rows = sorted(await this.#readArchived(list.source, () => this.#started(list)), ArchivedRowOrder);
+			const rows = sorted(await this.#readArchived(list.source, this.#reading(list)), ArchivedRowOrder);
 			// A call of an attachment Chord let go of meanwhile counts nothing (Chord §11).
 			list.observer.advance({ kind: "value", value: rows, ops: [["r", rows]], retired: false }, this.#context);
 		} catch (error) {
@@ -870,8 +894,10 @@ export class World {
 			)
 				rows.push({ party, place: undefined });
 		}
+		const things = new Set<ThingId>();
 		// A thing moved: the paths of the parties with a row on it lead to its new place.
 		for (const { before, after } of places) {
+			things.add((after ?? before)!.thing);
 			if (before === undefined || after === undefined || before.workspace === after.workspace) continue;
 			for (const { partyKey: party } of this.c.roles.index("here").get(after.thing).values()) {
 				parties.add(party);
@@ -879,7 +905,7 @@ export class World {
 			}
 		}
 		this.#watches.apply(
-			{ parties, rows, persons: pending.persons, lines },
+			{ parties, rows, persons: pending.persons, lines, things },
 			(person) => this.#partiesOf(person),
 			(workspace) => this.#pathOf(workspace),
 		);

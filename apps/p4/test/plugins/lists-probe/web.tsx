@@ -5,7 +5,7 @@
 // `ThingPart` of thing `t=` with `part=`, read-only with `readOnly=`; `make`: `KindMake` of `kind=`), on the workspace
 // `w=`, with the filters the test sets in its params (`of=notes`, `from=above`, `purpose=...`, `query=...`), its answer
 // as JSON (and a button for a paged list's `more`); the screen's id (`useScreenId`); buttons that navigate away,
-// replace the address in place, and go to a new entry showing the archived fold again (page-wide with
+// replace the address in place, and go to a new entry showing the archive list again (page-wide with
 // `screen=pi.page`), each keeping `w=`. Test code: plain elements.
 
 import {
@@ -102,7 +102,7 @@ function ListsProbe() {
 				archived
 			</button>
 			<button type="button" data-go-archived-page onClick={() => navigate(`${go("archived")}&screen=pi.page`)}>
-				the page's archived fold
+				the page's archive list
 			</button>
 			<button
 				type="button"

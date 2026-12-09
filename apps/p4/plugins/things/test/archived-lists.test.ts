@@ -8,7 +8,8 @@
 // holds it, and a caller off every path to their presence is denied.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { StatementSync } from "node:sqlite";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import {
 	ArchivedList,
 	type Ctx,
@@ -55,6 +56,9 @@ async function person(name: string, where?: string) {
 	const principal: P4Principal = { kind: "person", person: id, name };
 	return { principal, party };
 }
+
+/** A statement with the counters Node 26's SQLite reports (`stat`; not in Node's types yet). */
+type Counted = StatementSync & { stat(counter: "vmStep"): number };
 
 /** An archived row as the list shows it. */
 type Row = { readonly workspace: WorkspaceId; readonly name: string; readonly parent: WorkspaceId };
@@ -435,5 +439,152 @@ describe("the archive list, across the subtree", () => {
 		// Big's 200 archived lines are four seeks' worth: the first seek meets Big (Small before or after it), the second
 		// starts past Big's subtree.
 		assert.ok(seeks() - start <= 2, `${seeks() - start} seeks`);
+	});
+
+	it("leaves out a session its restore makes Private to a reader with a role from above (its agents' row outside coming back)", async () => {
+		const project = await workspace(pi, "Project");
+		const reader = await person("Reader", project);
+		const session = await workspace(project, "Sensitive session", "test.session");
+		const elsewhere = await workspace(pi, "Elsewhere");
+		await store.setRole(
+			{
+				workspace: elsewhere,
+				party: { kind: "agent", session: ids.session(session) },
+				role: "editor",
+				source: BY,
+				by: BY,
+			},
+			context,
+		);
+		await store.setArchived({ parent: pi, workspace: elsewhere, archived: true }, context);
+		await store.setPrivate({ workspace: session, private: false }, context);
+		await store.setArchived({ parent: project, workspace: session, archived: true }, context);
+		await store.setArchived({ parent: pi, workspace: elsewhere, archived: false }, context);
+		let listed: readonly string[] = [];
+		await holding(reader.principal, pi, async (held) => {
+			listed = names(held.rows());
+		});
+		await store.setArchived({ parent: project, workspace: session, archived: false }, context);
+		assert.equal(
+			(await store.workspaces.one.page({ workspace: session }, 1, context)).items[0]?.private,
+			true,
+			"the restored session became Private",
+		);
+		await refused(
+			w.host.root(
+				async (ctx) => {
+					await ctx.get(Workspace, { workspace: session });
+				},
+				context,
+				{ principal: reader.principal },
+			),
+			"forbidden",
+		);
+		assert.deepEqual(listed, [], "no row to someone denied at the restored session");
+	});
+
+	it("follows what a restore would give as the place of its agents' row outside is restored, archived and removed", async () => {
+		const project = await workspace(pi, "Project");
+		const reader = await person("Reader", project);
+		const session = await workspace(project, "Sensitive session", "test.session");
+		const elsewhere = await workspace(pi, "Elsewhere");
+		const agents = { kind: "agent", session: ids.session(session) } as const;
+		await store.setRole({ workspace: elsewhere, party: agents, role: "editor", source: BY, by: BY }, context);
+		// Elsewhere archived first: the agents' row there is its archive's, so restoring the session leaves it out.
+		await store.setArchived({ parent: pi, workspace: elsewhere, archived: true }, context);
+		await store.setPrivate({ workspace: session, private: false }, context);
+		await store.setArchived({ parent: project, workspace: session, archived: true }, context);
+		// The project's list: Elsewhere is outside it, so only what the list depended on asks it.
+		await holding(reader.principal, project, async (held, ctx) => {
+			assert.deepEqual(names(held.rows()), ["Sensitive session"]);
+			// Elsewhere restored: the row takes the session's archive, and would come back with it, live outside.
+			await store.setArchived({ parent: pi, workspace: elsewhere, archived: false }, context);
+			await shows(held, [], ctx);
+			// Archived again: the row stays the session's, at a place that stays out.
+			await store.setArchived({ parent: pi, workspace: elsewhere, archived: true }, context);
+			await shows(held, ["Sensitive session"], ctx);
+			await store.setArchived({ parent: pi, workspace: elsewhere, archived: false }, context);
+			await shows(held, [], ctx);
+			// Removed: nowhere for the row to come back to.
+			await store.removeWorkspace({ workspace: elsewhere }, context);
+			await shows(held, ["Sensitive session"], ctx);
+		});
+	});
+
+	it("seeks past a subtree without visiting its lines in SQLite: one range from where the last seek ended", async () => {
+		const skipped = async (count: number) => {
+			const team = await workspace(pi, `P${count}`);
+			const ann = await person(`Ann${count}`, team);
+			const big = await workspace(team, "Big");
+			for (let i = 0; i < count; i++) await workspace(big, `S${i}`, TestLeaf.name);
+			await store.setArchived({ parent: team, workspace: big, archived: true }, context);
+			const steps: number[] = [];
+			const all = StatementSync.prototype.all;
+			const spy = mock.method(
+				StatementSync.prototype,
+				"all",
+				function (this: Counted, ...args: Parameters<typeof all>) {
+					const before = this.stat("vmStep");
+					const result = all.call(this, ...args);
+					if (
+						this.sourceSQL.includes("pi.things.workspaces") &&
+						this.sourceSQL.includes('"pathText" >= ?') &&
+						this.sourceSQL.includes("ORDER BY")
+					)
+						steps.push(this.stat("vmStep") - before);
+					return result;
+				},
+			);
+			try {
+				await holding(ann.principal, team, async (held) => assert.deepEqual(names(held.rows()), ["Big"]));
+			} finally {
+				spy.mock.restore();
+			}
+			assert.equal(steps.length, 2);
+			// The second seek, empty, starts right past Big's subtree: its cost doesn't grow with what it holds.
+			return steps[1]!;
+		};
+		const small = await skipped(64);
+		const large = await skipped(256);
+		assert.ok(
+			large <= small + 10,
+			`empty second seek cost ${small} VM instructions after 64 descendants, ${large} after 256`,
+		);
+	});
+
+	it("reads the reader's role rows at the rows found with one statement, also for a group member", async () => {
+		const project = await workspace(pi, "Project");
+		const reader = await person("Reader", project);
+		assert.equal(reader.party.kind, "person");
+		const crew = {
+			kind: "group",
+			group: await store.makeGroup({ name: "Crew", managedBy: { kind: "people" } }, context),
+		} as const;
+		await store.addToGroup({ group: crew.group, person: reader.party.person, source: BY }, context);
+		// Each Private: the reader stands there only by the rows read at it, every one of them needed.
+		for (let i = 0; i < 51; i++) {
+			const kid = await workspace(project, `S${i}`);
+			await store.setPrivate({ workspace: kid, private: true }, context);
+			for (const party of [reader.party, crew])
+				await store.setRole({ workspace: kid, party, role: "viewer", source: BY, by: BY }, context);
+			await store.setArchived({ parent: project, workspace: kid, archived: true }, context);
+		}
+		const all = StatementSync.prototype.all;
+		let calls = 0;
+		const spy = mock.method(
+			StatementSync.prototype,
+			"all",
+			function (this: StatementSync, ...args: Parameters<typeof all>) {
+				// The read of the reader's rows at the rows found (by place and party).
+				if (this.sourceSQL.includes("pi.things.roles") && this.sourceSQL.includes('t."at" IN')) calls++;
+				return all.call(this, ...args);
+			},
+		);
+		try {
+			await holding(reader.principal, pi, async (held) => assert.equal(held.rows().length, 50));
+		} finally {
+			spy.mock.restore();
+		}
+		assert.equal(calls, 1, "one statement, not one per page of matching role rows");
 	});
 });

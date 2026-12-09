@@ -293,10 +293,12 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						summaries,
 						selections: () => selectionsRegistry.value,
 						// At the store's turn: the caches and the World's memos are those of every earlier commit.
-						archived: (source, started) =>
+						archived: (source, read) =>
 							self.tx(async (tx) => {
-								started();
-								return archivedRows(tx, t, world!.listReads(), source);
+								read.started();
+								const found = await archivedRows(tx, t, world!.listReads(), source);
+								read.depends(found.depends);
+								return found.rows;
 							}, ctx),
 						clock: SYSTEM_CLOCK,
 					},

@@ -1,12 +1,13 @@
-// The archive's numbers (ERNDL-1379; target §8 "Archived workspaces", §14 "Archived workspaces fold"): the proof's
-// largest project, 10,188 sessions (300 in a quick run), each made by a person (given a role, the maker's row), its
-// agent given a role and a board made there: about a dozen rows a session across the World's tables. Measured: the project
+// The archive's numbers (ERNDL-1379; target §8 "Archived workspaces", §14 "Archive list"): the proof's largest
+// project, 10,188 sessions (300 in a quick run), each made by a person (given a role, the maker's row), its agent given
+// a role and a board made there: about a dozen rows a session across the World's tables. Measured: the project
 // archived and restored end to end (the write's answer: its commit, the World following it inside), the World's own
 // part of that commit (`World.apply`, timed around it), and a session's report queued behind it (a fact write issued as
-// the archive starts: until it answers); then, each session archived one by one, the archived fold of the project as a
-// member sees it: its opening (to the first page: three statements read and judged) and a change reaching it (one more
-// session archived: until the fold shows it first), and the heap the open fold holds (after full collections, its
-// source's rows: every visible archived child). Run from apps/p4 with Node 26, through heavy.sh bench:
+// the archive starts: until it answers); then, each session archived one by one, the archive list of the project as a
+// member sees it: its opening (to the first page: its seeks read and judged) and a change reaching it (one more session
+// archived: until the list shows it first), and the heap the open list holds (after full collections, its source's
+// rows: every visible archived session); and Pi's archive list, the coding rail's, as the same member sees it: its
+// opening and the same change reaching it. Run from apps/p4 with Node 26, through heavy.sh bench:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/archive.ts
 
 import { mock } from "node:test";
@@ -122,12 +123,16 @@ results.time("the largest project archived or restored: to the write's answer", 
 results.time("the largest project archived or restored: the World's part of its commit", worlds);
 results.time("the largest project archived or restored: a report queued behind it", reports);
 
-// Every session archived one by one: the project's archived fold, as a member present there sees it.
+// Every session archived one by one: the project's archive list, as a member present there sees it (its results keep
+// their names from when it was the project's archived fold, so they stay comparable).
 for (const id of sessions) await store.setArchived({ parent: project, workspace: id, archived: true }, context);
 const principal: P4Principal = { kind: "person", person: member, name: "Member" };
 const opens: number[] = [];
 const changes: number[] = [];
 const held: number[] = [];
+// The coding rail's: Pi's archive list, every archived session the member may restore in the Pi.
+const rootOpens: number[] = [];
+const rootChanges: number[] = [];
 let shown = 0;
 for (let round = 0; round < ROUNDS; round++) {
 	await w.host.root(
@@ -139,6 +144,11 @@ for (let round = 0; round < ROUNDS; round++) {
 			await until(fold.list, (list) => list !== undefined && list.rows.length > 0, ctx);
 			opens.push(performance.now() - started);
 			held.push((await heap()) - before);
+			const rootStarted = performance.now();
+			const root = await ctx.get(ArchivedList, { screen: `root-${round}`, workspace: pi });
+			(await root.list.watch(ctx)).start(async () => {});
+			await until(root.list, (list) => list !== undefined && list.rows.length > 0, ctx);
+			rootOpens.push(performance.now() - rootStarted);
 			// One more session archived, the newest: until the list shows it first (its name kept from when the list was
 			// ordered by name, so the results stay comparable).
 			const next = await session(project, `!${String(ROUNDS - round).padStart(3, "0")}`);
@@ -146,8 +156,11 @@ for (let round = 0; round < ROUNDS; round++) {
 			await store.setArchived({ parent: project, workspace: next, archived: true }, context);
 			await until(fold.list, (list) => list.rows[0]?.workspace === next, ctx);
 			changes.push(performance.now() - archivedAt);
+			await until(root.list, (list) => list.rows[0]?.workspace === next, ctx);
+			rootChanges.push(performance.now() - archivedAt);
 			shown = fold.list.value.rows.length;
 			fold.release();
+			root.release();
 		},
 		context,
 		{ principal },
@@ -157,5 +170,7 @@ results.time("the archived fold of the largest project: its opening", opens);
 results.time("the archived fold of the largest project: a session archived, until shown", changes);
 results.memory("the archived fold of the largest project: the heap it holds while open", held);
 results.count("the archived fold of the largest project: its first page's rows", [shown]);
+results.time("Pi's archive list (the coding rail's): its opening", rootOpens);
+results.time("Pi's archive list (the coding rail's): a session archived, until shown", rootChanges);
 await w.close(context);
 await results.write();

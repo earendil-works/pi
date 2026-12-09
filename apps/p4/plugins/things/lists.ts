@@ -334,7 +334,7 @@ export const PiPersonRowOrder = ordered(PiPersonRow, { key: ["person"] });
 export const PickerRowOrder = ordered(PickerRow, { key: ["partyKey"] });
 export const RolePlaceRowOrder = ordered(RolePlaceRow, { key: ["workspace"] });
 
-/** The archive list's order, paged: the newest archived first, the id breaking ties. */
+/** The archive list's order, paged: the newest archived first, the id breaking ties (both descending). */
 export const ArchivedRowOrder = ordered(ArchivedRow, {
 	key: ["workspace"],
 	order: ["archivedAt", "workspace"],

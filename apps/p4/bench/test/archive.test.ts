@@ -1,7 +1,7 @@
 // The archive bench (`bench/archive.ts`) in the result format: run quick (300 sessions, 2 rounds), it records the
 // largest project archived and restored (the write's answer, the World's part, a report queued behind it) and the
-// archived fold's opening and change, times with the default +10 %, the heap the open fold holds with the default
-// +0.5 MiB, the fold's first page as a count.
+// archived fold's opening and change, and Pi's archive list's (the coding rail's), times with the default +10 %, the
+// heap the open fold holds with the default +0.5 MiB, the fold's first page as a count.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -24,6 +24,8 @@ describe("the archive bench", () => {
 			["the archived fold of the largest project: a session archived, until shown", "ms", TIME, undefined, false, 2],
 			["the archived fold of the largest project: the heap it holds while open", "MiB", MEMORY, undefined, false, 2],
 			["the archived fold of the largest project: its first page's rows", "count", COUNT, undefined, false, 1],
+			["Pi's archive list (the coding rail's): its opening", "ms", TIME, undefined, false, 2],
+			["Pi's archive list (the coding rail's): a session archived, until shown", "ms", TIME, undefined, false, 2],
 		]);
 	});
 });

@@ -1876,7 +1876,7 @@ its `made` yet ("still being set up"), since its hook would make things in a wor
   at a time brings a row naming two children back with the second. It reads everything it changes first, then writes,
   its work growing with the rows it brings back and those they name.
 - **Removal:** a workspace's removal clears its archived descendants as the live ones; `removeWorkspace` removes an
-  archived workspace right below as a live one.
+  archived workspace right below as a live one (Delete on its row in an archive list: the coding rail's Archive).
 - **Only archive, restore and removal write archived rows** of the calls a person or agent makes (renaming or opening
   an archived workspace is refused as for none): they ask the archive lists they change after their commit.
 - **Server code** reads it for many workspaces at once with `Things.archivedOf({ workspaces })` (`[{ workspace,
@@ -3280,28 +3280,31 @@ code asks only the few questions it has (a caller's things of a kind or interfac
   Pi's children: `useWorkspace(PI_WORKSPACE)` holds Pi (`Workspace { workspace: "" }`, whatever its id), and a page
   lists its present children and, in place of each inert one, the places below it.
 - **Archive list:** `useArchived(workspace)` (`ArchivedList { workspace, screen }`, rows `ArchivedRow { workspace,
-  kind, name, parent, archivedAt }`, the newest archived first: by `archivedAt` descending, then the id) lists every
-  archived workspace anywhere below `workspace` that a restore brings back (its parent live: one inside an archived
-  workspace comes back with it), for a caller present or inert at `workspace`. A row is listed where the caller would
-  be present in it once restored and is present or inert at its parent now: the union of what each live workspace at or
-  below `workspace` would show of its archived children, so the parent is on the caller's path and a page names it
-  through its own hold ("Fix deploy · in pi-mono"; `useWorkspace(row.parent)`), where Restore is asked for a Move
-  holder (section 8). `archivedAt` is the value of the archive holding the row out (when it was archived; rows a
-  restore leaves archived below a workspace it brings back keep their archive's). Archived rows are no rows of the
-  World's: the list's source holds the visible rows, read from the store at the store's turn and judged by the same
-  access rules over the live access. The archived lines are read in path order from the index of archived lines by
-  path, a few dozen a seek; in path order a line's subtree is one range right after it, so once a row (or a removed
-  line, its subtree still being cleared) is met, the next seek starts past its subtree: the lines read are the rows and
-  at most one seek's worth per archived or removed subtree, however much each holds; then one statement for the
-  caller's parties' role rows at the rows. It is read when the list opens, after each archive, restore or removal of an
-  archived workspace at or below `workspace` (an archive's lines leave the World; a restore and such a removal ask the
-  lists at and above the parent they changed), for a role row of the caller's parties at, above or below `workspace`
-  (one whose place went in the commit: always), for a line moved, gone or made Private at, above or below it, and when
-  the caller's groups change; a closed list reads nothing, and an open one reads once per write that changes it. A
-  row's facts, a rename, a thing's switch, another party's role never read it again. It is paged with its
-  own `more` and has **no count** (a count would read every row, and count what the caller may not open). One inside an
-  archived workspace is reached by restoring that one, or by id through the nearest live workspace above. A page
-  showing a workspace that gets archived meanwhile shows it not available (section 21); nothing navigates away.
+  kind, name, parent, archivedAt }`, the newest archived first: by `archivedAt`, then the id, both descending) lists
+  every archived workspace anywhere below `workspace` that a restore brings back (its parent live: one inside an
+  archived workspace comes back with it), for a caller present or inert at `workspace`. A row is listed where the
+  caller would be present in it once restored and is present or inert at its parent now: the union of what each live
+  workspace at or below `workspace` would show of its archived children, so the parent is on the caller's path and a
+  page names it through its own hold ("Fix deploy · in pi-mono"; `useWorkspace(row.parent)`), where Restore and Delete
+  are asked for a Move holder (section 8). `archivedAt` is the value of the archive holding the row out (when it was
+  archived; rows a restore leaves archived below a workspace it brings back keep their archive's). Archived rows are
+  no rows of the World's: the list's source holds the visible rows, read from the store at the store's turn and judged
+  by the same access rules over the live access, the row's Private flag as its restore would leave it (a row naming
+  its agents that comes back live outside it makes a session Private, section 11: the rows naming the rows' agents are
+  read too, and an archive, a restore or a removal where one sits asks the list again). The archived lines are read in
+  path order from the index of archived lines by path, a few dozen a seek; in path order a line's subtree is one range
+  right after it, so once a row (or a removed line, its subtree still being cleared) is met, the next seek starts past
+  its subtree: the lines read are the rows and at most one seek's worth per archived or removed subtree, however much
+  each holds; then one statement for the caller's parties' role rows at the rows, and one for the rows naming their
+  agents. It is read when the list opens, after each archive, restore or removal of an archived workspace at or below
+  `workspace` (an archive's lines leave the World; a restore and such a removal ask the lists at and above the parent
+  they changed), for a role row of the caller's parties at, above or below `workspace` (one whose place went in the
+  commit: always), for a line moved, gone or made Private at, above or below it, and when the caller's groups change;
+  a closed list reads nothing, and an open one reads once per write that changes it. A row's facts, a rename, a
+  thing's switch, another party's role never read it again. It is paged with its own `more` and has **no count** (a
+  count would read every row, and count what the caller may not open). One inside an archived workspace is reached by
+  restoring that one, or by id through the nearest live workspace above. A page showing a workspace that gets archived
+  meanwhile shows it not available (section 21); nothing navigates away.
 - **People here**: `usePeople(workspace, { thing? })` holds `ShareList { workspace, thing? }`, the people list and
   Share's (section 11): the whole list of `ShareRow { partyKey, party, name, unnamed, role, extras, from, by, set,
   rowHere, inherited, whenPrivate, opens, owner }`, one per party with a row on the path from Pi to `workspace` (and on
@@ -4244,9 +4247,9 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   fixed one with the lock; a session folds and lists its things); at the end the root's Archive, a fold opening in
   place every archived place and session below the root that a restore brings back (`useArchived(root)`, section 14),
   the newest archived first, a page at a time with More: each its name and, where it isn't right below the root, its
-  place ("Deploy fix · in p3", the place's own hold, one per place: at most a page's), with Restore for a Move holder
-  at that place. An inert level is text, expanded by itself. Every
-  row opens something: a workspace's link is its full path naming the app (`targetPath`; the base follows it: one push,
+  place ("Deploy fix · in p3", the place's own hold, one per distinct place among the loaded rows), with Restore and
+  Delete (its one question, `ConfirmSheet`) for a Move holder at that place. An inert level is text, expanded by
+  itself. Every row opens something: a workspace's link is its full path naming the app (`targetPath`; the base follows it: one push,
   no `Locate`), a thing let in its view in the app, a thing only managed its Settings face in the app (`~settings`). A
   row's menu (right click or ⋯ on a desktop; on a phone ⋯ only, no long press, as the row's `RowSheet`): "Open in
   <App>" where it applies (below); for a place New in W…, Settings, Rename (in place: the sheet's head on a phone, a
@@ -5495,7 +5498,7 @@ named):
 | `pi.things.roles` (replaces `pi.things.ticks` and `pi.things.workspace-members`) | `at`, `partyKey` | a role row (section 11): `at` (a workspace or a thing), `party`, `role` (a rung or `none`), `extras` (plugin role names), `source` and `sourceKey` (`manual`, the system as maker, owner or own agents, or the invite link it came through: what a cleanup takes), `by` and `byKey` (who set it: Share's "Why?", and an automated source's cleanup, which takes the rows its links wrote, the links spent or gone too); by party, by source (a cleanup, a link's people), by who set it and source, by `at`; `archivedAt` |
 | `pi.things.things` (changed) | `thing` | a thing's own row: `kind` (the kind; what it implements is the kind's current declaration, not stored), `name`, `view` (its Opens with, `""`: none), `fixed` (a fixed thing, section 8), who made it and when (`madeBy`, `madeByKey`, `madeAt`, index `by_maker`), its row facts (`touchedAt`, `attention`, `summary` with its `summaryVersion`: section 14). Workspaces are not in it (section 8) |
 | `pi.things.workspaces` (changed) | `workspace` | adds the workspace's own line (it is no thing, section 8): `kind` (its workspace kind), `name`, `view` and `opensApp` (its Opens with: a view's id, or an app's with `opensApp` set; `""`: none), `private` (rows from above stop here), `madeBy`, `madeByKey`, `madeAt`, its row facts (section 14); no `path` column: the path is read from `pathText`, the one stored copy a move rewrites |
-| `archivedAt` on `pi.things.things`, `pi.things.workspaces`, `pi.things.places`, `pi.things.roles`, `pi.things.switches`, `pi.things.marks` | (a column) | 0 while the row is live, else the value of the archive that holds it out (section 8); every cache keeps the live rows only. Indexes for an archive's reads: `archived_under` (lines by path), `archived_children` (lines by parent), `archived_party`, `archived_item`, `archived_row` (rows by the party, item or row they name). `archived` on `pi.things.workspaces`: whether `archivedAt` is set (a copy of `archivedAt !== 0`, kept only so the index `archived_paths` (`archived`, `pathText`, `workspace`) seeks a subtree's archived lines: a move's report asks whether any is below, the archive list seeks each one a restore brings back), written with `archivedAt` by the archive and the restore |
+| `archivedAt` on `pi.things.things`, `pi.things.workspaces`, `pi.things.places`, `pi.things.roles`, `pi.things.switches`, `pi.things.marks` | (a column) | 0 while the row is live, else the value of the archive that holds it out (section 8); every cache keeps the live rows only. Indexes for an archive's reads: `archived_under` (lines by path), `archived_children` (lines by parent: read by nothing since the archive list reads by path; kept until the version reset before the release, [ERNDL-1192](https://linear.app/earendil/issue/ERNDL-1192)), `archived_party`, `archived_item`, `archived_row` (rows by the party, item or row they name). `archived` on `pi.things.workspaces`: whether `archivedAt` is set (a copy of `archivedAt !== 0`, kept only so the index `archived_paths` (`archived`, `pathText`, `workspace`) seeks a subtree's archived lines: a move's report asks whether any is below, the archive list seeks each one a restore brings back), written with `archivedAt` by the archive and the restore |
 | `pi.things.marks` | `person`, `row`, `mark` | a person's mark on a row (section 14, "Row facts, summaries and marks"): its value as the mark's schema says; none stored for a mark at its fallback; by row (a removed row's marks go with it) and by person and mark (a list over one person's marks) |
 | `pi.things.kind-forms` | `kind` | each kind as the store last registered it: its summary's form in use (version and fingerprint, version 0 for none) and a thing kind's table (whom each tick is for, its `atLeast`, the ticks each gives, whether it overrides), recorded at every registration, so an uninstalled kind's things are answered by its last record (section 7, things-decisions 184) |
 | `pi.things.archive-clock` | `clock` | the last archive's value: the next is the time, or one past the last when the clock went back (section 8) |

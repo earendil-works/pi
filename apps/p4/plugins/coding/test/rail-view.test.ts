@@ -16,7 +16,7 @@
 // below a folded place have their menus, Hide on a shown override thing with things off; a plugin's thing in a folded
 // session linked as the rail knows it; a folded session renamed from its menu; a row's menu over a fixture's model runs
 // its item; a redesign replacing `RailView` with `replaces`; the root's Archive listing a session archived inside a
-// project "in" it, Restore bringing it back.
+// project "in" it (a long place name cut first), Restore bringing it back, Delete removing it after its one question.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -374,13 +374,15 @@ describe("the rail over its fixtures", { skip: BROWSER_SKIP }, () => {
 describe("the rail's Archive", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
-		it(`lists a session archived inside a project, in it; Restore brings it back (${form})`, async () => {
+		it(`lists a session archived inside a project, in it; Restore brings it back, Delete removes it (${form})`, async () => {
 			const w = await codingWorld(viewport);
 			try {
 				const { browser } = w.page;
-				await w.store((store, ctx) =>
-					store.setArchived({ parent: w.p3, workspace: w.deployFix, archived: true }, ctx),
-				);
+				const archive = () =>
+					w.store((store, ctx) =>
+						store.setArchived({ parent: w.p3, workspace: w.deployFix, archived: true }, ctx),
+					);
+				await archive();
 				await w.page.open(w.at([w.pi]));
 				if (viewport.phone) {
 					await browser.wait(shows("[data-coding-rail-open]"));
@@ -392,20 +394,40 @@ describe("the rail's Archive", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(shows(`${row} [data-coding-archived-in='${w.p3}']`));
 				assert.equal(await browser.text(`${row} [data-coding-archived-in]`), "in p3");
 				await browser.screenshot(join(SHOTS, `rail-archive-${form}.png`));
-				// The place's room gives way before the name's, and Restore stays a full touch target on a phone.
-				const [name, restore] = await browser.evaluate<[number, number]>(`(() => {
+				// Restore and Delete stay full touch targets on a phone.
+				const heights = await browser.evaluate<number[]>(
+					`[...document.querySelectorAll(${JSON.stringify(`${row} button`)})].map((b) => b.getBoundingClientRect().height)`,
+				);
+				assert.equal(heights.length, 2);
+				if (viewport.phone) for (const height of heights) assert.ok(height >= 40, `a button is ${height}px high`);
+				// A long place name gives way first: it ends in an ellipsis, the name stays whole.
+				await w.store((store, ctx) => store.renameWorkspace({ workspace: w.p3, name: "p3 ".repeat(40) }, ctx));
+				await browser.wait(
+					`document.querySelector(${JSON.stringify(`${row} [data-coding-archived-in]`)})?.textContent.length > 100`,
+				);
+				const [name, place] = await browser.evaluate<[boolean, boolean]>(`(() => {
+					const cut = (node) => node.scrollWidth > node.clientWidth;
 					const row = document.querySelector(${JSON.stringify(row)});
-					return [row.querySelector("span span").getBoundingClientRect().width,
-						row.querySelector("[data-coding-restore]").getBoundingClientRect().height];
+					return [cut(row.querySelector("[data-coding-archived-name]")), cut(row.querySelector("[data-coding-archived-in]"))];
 				})()`);
-				assert.ok(name > 0);
-				if (viewport.phone) assert.ok(restore >= 40, `Restore is ${restore}px high`);
+				assert.deepEqual({ name, place }, { name: false, place: true });
 				await browser.click(`[data-coding-restore='${w.deployFix}']`);
 				await browser.wait(none(row));
 				await w.store(async (store, ctx) => {
 					const [line] = await store.archivedOf({ workspaces: [w.deployFix] }, ctx);
 					assert.equal(line?.archived, false);
 				});
+				// Archived again, then deleted: the one question, then gone for good.
+				await archive();
+				await browser.wait(shows(row));
+				await browser.click(`[data-coding-delete-archived='${w.deployFix}']`);
+				await browser.wait(shows("[data-coding-confirm] [data-things-confirm-go]"));
+				await browser.click("[data-coding-confirm] [data-things-confirm-go]");
+				await browser.wait(none(row));
+				await browser.wait(none("[data-coding-confirm]"));
+				await w.store(async (store, ctx) =>
+					assert.deepEqual(await store.archivedOf({ workspaces: [w.deployFix] }, ctx), []),
+				);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {

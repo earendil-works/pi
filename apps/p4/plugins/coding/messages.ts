@@ -44,6 +44,7 @@ export const messages = codingPlugin.messages({
 		moreArchived: "More",
 		restore: (name: string) => `Restore ${name}`,
 		archivedIn: (place: string) => `in ${place}`,
+		deleteArchived: (name: string) => `Delete ${name}`,
 		hiddenCount: (count: number) => `${count} hidden`,
 		fromAboveCount: (count: number) => `${count} from above`,
 		loadingThings: "Loading…",

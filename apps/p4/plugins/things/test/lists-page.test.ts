@@ -394,7 +394,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 	it("a page-wide paged list (`screen`) survives a navigation with no new hold; an entry's list is held anew", async () => {
 		await probing(async (w) => {
 			const { browser } = w.page;
-			// The archived fold's list objects the page held (a hold frame each).
+			// The archive list's objects the page held (a hold frame each).
 			const made = async () =>
 				(await sentHolds(w.page)).filter(({ contract }) => contract === "pi.things.archived-list").length;
 			await recordFrames(w.page);
