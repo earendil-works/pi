@@ -404,24 +404,24 @@ const mine = useLive(useHeld(MySignIns, {}, LIST)); // right
 
 | What | Where |
 | --- | --- |
-| A kind's page entry and view: `follow`, `withTicks`, memoized rows | `plugins/notes/web.tsx:12-29`, `plugins/notes/notes-view.tsx:24-153` |
-| A page hold: one hook, renders null, gated by params | `plugins/chrome/web.tsx:17-41`, `plugins/chrome/plugins-chip.tsx:27-33` |
-| `useHeld`, `useHeldOutcome` (the API, not `HeldStore`); a follow set as a module constant | `src/api/v1/held.ts:46-96`, `plugins/chrome/me-page.tsx:29` |
-| `useThing`, `useWorkspace` over `useThingHold`; a hook of your own copies this shape | `plugins/things/thing-page.ts:211-296` |
-| Whole and paged list hooks | `plugins/things/lists-page.ts:83-117, 175-201` |
-| A one-shot hold with `until` | `plugins/things/view-host.ts:291-310` |
-| A sheet: `open`, render while `isOpen`, `SheetFrame` | `plugins/chrome/corner-button.tsx:35-64`, `plugins/things/sheet-frame.tsx:16-59` |
-| `usePopup` on a menu | `plugins/chrome/account-menu.tsx:32-65`, `plugins/chrome/view-menu.tsx:79-101` |
-| A link: one `useLinkHref()` per list, each entry a plain `href` | `plugins/chrome/page-sheets.tsx:224-264`, `plugins/chrome/workspace-switcher.tsx:91-106` |
-| A view's piece: `useHostedRoute`; a host mapping pieces to history | `plugins/things/hosted-route.ts:12-65`, `plugins/things/page-view.tsx:104-145` |
+| A kind's page entry and view: `follow`, `withTicks`, memoized rows | `plugins/notes/web.tsx`, `plugins/notes/notes-view.tsx` (`NotesScreen`) |
+| A page hold: one hook, renders null, gated by params | `plugins/chrome/web.tsx` (`MeHold`, `PiHold`), `plugins/chrome/plugins-chip.tsx` (`OwnerPluginsHold`) |
+| `useHeld`, `useHeldOutcome` (the API, not `HeldStore`); a follow set as a module constant | `src/api/v1/held.ts` (`useHeld`, `useHeldOutcome`), `plugins/chrome/me-page.tsx` (`LIST`) |
+| `useThing`, `useWorkspace` over `useThingHold`; a hook of your own copies this shape | `plugins/things/thing-page.ts` (`useThing`, `useWorkspace`, `useThingHold`) |
+| Whole and paged list hooks | `plugins/things/lists-page.ts` (`useThings`, `useWhole`; `usePicker`, `usePagedHold`) |
+| A one-shot hold with `until` | `plugins/things/view-host.ts` (`pathOf`) |
+| A sheet: `open`, render while `isOpen`, `SheetFrame` | `plugins/chrome/corner-button.tsx` (`PhoneCorner`), `plugins/chrome/page-sheets.tsx` (`AppsSheet`), `plugins/things/sheet-frame.tsx` (`FramedSheet`) |
+| `usePopup` on a menu | `plugins/chrome/account-menu.tsx` (`AccountPopup`), `plugins/things/rows.tsx` (`PickMenuRow`) |
+| A link: one `useLinkHref()` per list, each entry a plain `href` | `plugins/chrome/app-switcher.tsx`, `plugins/chrome/app-tiles.tsx` |
+| A view's piece: `useHostedRoute`; a host mapping pieces to history | `plugins/things/hosted-route.ts` (`useHostedRoute`), `plugins/things/page-view.tsx` (`Shown`, `step`) |
 | `plugin(...).component`, `componentOf`, `useComponent` | `src/api/v1/web.ts` (`plugin`, `defineComponent`), `plugins/chrome/contract.web.ts` |
-| Ticks decide what is offered | `plugins/things/what-is-here.tsx:37-128` |
-| An action's failure in the plugin's words | `plugins/chrome/sign-out.ts:12-19`, `plugins/chrome/account-menu.tsx:73-98` |
-| The viewport's form; a persisted layout with quota handling | `plugins/layout/pane-layout.tsx:15-24`, `plugins/layout/tree.ts`, `plugins/layout/grid-store.ts` |
+| Ticks decide what is offered | `plugins/things/workspace-settings.tsx` (`Manage`: `withTicks` per row) |
+| An action's failure in the plugin's words | `plugins/chrome/sign-out.ts`, `plugins/chrome/account-menu.tsx` (`AccountItems`) |
+| The viewport's form; a persisted layout with quota handling | `plugins/layout/pane-layout.tsx` (`PaneLayout`), `plugins/layout/tree.ts`, `plugins/layout/grid-store.ts` |
 | An app's frame holding its chrome; a sheet closed on widening | `plugins/coding/app-frame.tsx`, `plugins/coding/rail-data.tsx` (`RailProvider`, `LevelHolder`) |
 | A list sorted once per change, the mark taken once per list | `plugins/coding/rail-model.ts` (`levelModel`, cached by its held level), `plugins/coding/session-rows.tsx` (`SessionMarks`) |
 | A headless model and dumb views: the rules a pure function of plain inputs, a gathering hook, the look as component tokens over the model, named states as fixtures | `plugins/coding/rail-model.ts`, `rail-data.tsx`, `rail-view.tsx`; `plugins/coding/fixtures/`; apps.md "Built so the look can change" |
-| A mark written once the marks are held | `plugins/transcript/session-view.tsx:66-92` |
+| A mark written once the marks are held | `plugins/transcript/session-view.tsx` (`useMarkRead`) |
 | A sheet stacked over a form's sheet, rendered while its own `useSheet` has it open; a token drawing its own sheet and a token a form places (the folder and file pickers, Browse) | `plugins/files/picker.tsx`, `plugins/coding/project-make.tsx` |
 | Elanor's `Dropdown` and `SearchableDropdown` as they are, a check on the chosen item (`ItemIndicator`); the lists popovers at every width; a form's group against a toolbar's parts; skeletons while loading (for a ghost trigger's text, over a field trigger); the focus handed back after a list | `plugins/providers/model-picker.tsx` (`Group`, the loading triggers, `ModelTrigger`, `LevelTrigger`, `PickModel`, `ModelRow`, `PickLevel`), `plugins/providers/contract.web.ts` (`modelOffer`), `plugins/providers/return-focus.ts` |
 | A state that keeps messages from an answer, said above the composer's field: Elanor's `Notice`, a warning without a × (no model to answer) | `plugins/providers/contract.web.ts` (`useModelNotice`), `plugins/transcript/session-composer.tsx`, `plugins/transcript/composer.tsx` (`state`) |

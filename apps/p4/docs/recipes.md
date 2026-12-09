@@ -818,7 +818,7 @@ See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The coding 
 
 ### I want a menu item on the coding rail's rows
 
-A row's menu (right click or ⋯; a long press on a phone) shows the base items by the roles rules, then your
+A row's menu (right click or ⋯; on a phone ⋯ only) shows the base items by the roles rules, then your
 `CodingRailActions` (`/v1/web`) by `order` (50-89 sit between Copy link and Hide): on every row, or where `appliesTo`
 holds; a kind's own items go in its `CodingRailRows` entry's `actions`.
 
