@@ -639,6 +639,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "if (!here && may.hide && row.hidden)",
 		tests: MODEL,
 	},
+	{
+		rule: "a tap in Things · N opens the thing in the session's area, in the view its row picks",
+		file: `${C}/session-things.tsx`,
+		find: 'const view = face === undefined || face.kind === "view";',
+		replace: "const view = face === undefined;",
+		tests: [`${C}/test/open-area.test.ts`],
+		fails: "~thing/",
+	},
 ];
 
 await mutate(MUTATIONS);

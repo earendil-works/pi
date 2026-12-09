@@ -234,6 +234,8 @@ describe("the add sheet's steps", { skip: BROWSER_SKIP }, () => {
 			// A name made empty: Make waits with its line, the name typed again makes it.
 			await browser.click("[data-things-make-name-open]");
 			await browser.wait(`document.querySelector("[data-things-make-name]") !== null`);
+			// Focused by hand: the press comes before the sheet's open puts the focus on its close button, which then
+			// takes it from the field (a person's press comes after it: the field keeps the cursor).
 			await browser.evaluate(`document.querySelector("[data-things-make-name]").focus()`);
 			await browser.evaluate(`document.querySelector("[data-things-make-name]").select()`);
 			await browser.call("Input.insertText", { text: "  " });
