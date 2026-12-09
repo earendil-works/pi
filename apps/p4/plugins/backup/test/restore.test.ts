@@ -6,8 +6,9 @@
 //   uploads look, so a new commit goes up in the same history (no copy);
 // - which backup: a folder with two Pis' backups is refused without a device named, naming both, and with a device it
 //   does not hold; `backupsAt` lists both; a server store with nothing published (a first backup cut off) is none;
-// - what a restore takes: a session by the slot at its history's head, whatever the listing's order; a failing pull
-//   hands out no more sessions and joins the started ones before the restore rejects;
+// - what a restore takes: a session by the slot at its history's head, whatever the listing's order; not a session its
+//   target marked deleted; a failing pull hands out no more sessions and joins the started ones before the restore
+//   rejects;
 // - a data directory that holds anything is refused: a restore writes a new Pi only.
 
 import assert from "node:assert/strict";
@@ -42,6 +43,7 @@ import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { BackupDevice } from "../device.ts";
 import { backupsAt, RestoreRefused, restorePi } from "../restore.ts";
+import { DELETED } from "../targets.ts";
 import { oneOf } from "./backup-world.ts";
 import { storeWithWriter } from "./store-with-writer.ts";
 
@@ -286,6 +288,27 @@ describe("what a restore takes", () => {
 			await put("session", first, "new");
 			const restored = await restorePi(join(dir, "restored"), remote, env, context, "new");
 			assert.deepEqual(restored.sessions, ["session"]);
+		} finally {
+			await writer.close();
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("leaves out a session its target marked deleted (a target that cannot delete it: Radius)", async () => {
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-restore-deleted-")));
+		const writer = await storeWithWriter();
+		try {
+			const folder = join(dir, "backups");
+			await mkdir(folder);
+			const env = new NodeExecutionEnv({ cwd: dir });
+			const remote = new FileSystemSyncRemote(env, folder);
+			await writer.add(1);
+			const put = async (name: string) =>
+				remote.putBatch(name, 0, writer.store.lastSeq, "pi", await archived(writer), context, { archive: true });
+			for (const name of ["server-pi", "kept", "deleted"]) await put(name);
+			await remote.putMeta("deleted", DELETED, context);
+			const restored = await restorePi(join(dir, "restored"), remote, env, context, "pi");
+			assert.deepEqual(restored.sessions, ["kept"]);
 		} finally {
 			await writer.close();
 			await rm(dir, { recursive: true, force: true });

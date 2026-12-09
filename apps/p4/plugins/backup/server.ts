@@ -18,6 +18,7 @@ import { Deletions, serveDeletions } from "./deletions.ts";
 import { BackupDevice, serveDevice } from "./device.ts";
 import { serveFolderTarget } from "./folder.ts";
 import { Onboarding, serveOnboarding } from "./onboarding.ts";
+import { serveRadiusTarget } from "./radius.ts";
 import { ServerBackup, serveServerBackup } from "./server-backup.ts";
 import { BackupStore, serveStore } from "./store.ts";
 import { serveTargets } from "./targets.ts";
@@ -33,6 +34,7 @@ export default defineFacet((host) => {
 	serveDevice(host);
 	serveTargets(host);
 	serveFolderTarget(host);
+	serveRadiusTarget(host);
 	serveStore(host);
 	serveUploads(host);
 	serveCatchUp(host);
