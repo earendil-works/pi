@@ -308,7 +308,7 @@ describe("+ New", { skip: BROWSER_SKIP }, () => {
 				),
 			);
 			await w.probe("add-start", { start: DEFAULTS });
-			await w.shows("[data-things-add-thing] [data-sessions-defaults-done]:not([disabled])");
+			await w.shows("[data-things-add-thing] [data-things-make-go]:not([disabled])");
 			// Another page makes Team's Defaults first: Defaults leaves `makes`, so no override kind is left there.
 			await w.store((store, ctx) =>
 				store.make(
@@ -322,8 +322,8 @@ describe("+ New", { skip: BROWSER_SKIP }, () => {
 					ctx,
 				),
 			);
-			await browser.wait(`document.querySelector("[data-things-add-thing] [data-sessions-defaults-done]") !== null`);
-			await browser.click("[data-things-add-thing] [data-sessions-defaults-done]");
+			await browser.wait(`document.querySelector("[data-things-add-thing] [data-things-make-go]") !== null`);
+			await browser.click("[data-things-add-thing] [data-things-make-go]");
 			await w.shows(`[data-things-make-step="${DEFAULTS}"] [data-things-error]`);
 			assert.deepEqual(browser.errors, []);
 		} finally {

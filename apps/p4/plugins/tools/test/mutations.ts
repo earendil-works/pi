@@ -199,8 +199,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the make step hands on the switches it was given",
 		file: `${T}/switches.tsx`,
-		find: "onReady({ disabled: [...off] })",
-		replace: "onReady({ disabled: [] })",
+		find: 'useMakeState(onState, () => ({ kind: "ready", input: { disabled: [...off] } }), [off]);',
+		replace: 'useMakeState(onState, () => ({ kind: "ready", input: { disabled: [] } }), [off]);',
 		tests: WEB,
 		fails: "made with Pi's bash off and write off",
 	},

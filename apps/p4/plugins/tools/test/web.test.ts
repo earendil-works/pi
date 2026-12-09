@@ -4,7 +4,7 @@
 // read-only (`readOnly`, a level's screen showing a thing from above) even the owner can't switch. The make form
 // (Override here at Team, of Pi's with bash off): it starts from Pi's switches, bash off, the rest on; write switched
 // off too, Make: the thing made has both off, also when the place went quiet while the sheet was open (the form keeps
-// what it read); all on when the source can't be read from the start; made from "+ New"'s list, starting from Pi's
+// what it read); all on when the source can't be read from the start; made from the add sheet's list, starting from Pi's
 // (bash off), write switched off in its form. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -90,7 +90,7 @@ describe("the coding tools' page side", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
-		it(`"+ New" starts coding tools from Pi's (bash off) and makes them with what its form switched off (${look})`, async () => {
+		it(`the add sheet starts coding tools from Pi's (bash off) and makes them with what its form switched off (${look})`, async () => {
 			const w = await pageWorld({ viewport });
 			try {
 				const store = await w.page.server.host.get(CodingToolsStore, {}, context);
@@ -101,7 +101,7 @@ describe("the coding tools' page side", { skip: BROWSER_SKIP }, () => {
 				await switchesShown(w, true, ["bash"]);
 				await w.page.browser.click('[data-tools-switch="write"]');
 				await w.shows('[data-tools-switch="write"][data-unchecked]');
-				await w.page.browser.click("[data-tools-make-next]");
+				await w.page.browser.click("[data-things-make-go]");
 				await w.page.browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
 				const made = await w.page.browser.text("[data-added]");
 				assert.deepEqual(
@@ -127,7 +127,7 @@ describe("the coding tools' page side", { skip: BROWSER_SKIP }, () => {
 				await switchesShown(w, true, ["bash"]);
 				await w.page.browser.click('[data-tools-switch="write"]');
 				await w.shows('[data-tools-switch="write"][data-unchecked]');
-				await w.page.browser.click("[data-tools-make-next]");
+				await w.page.browser.click("[data-things-make-go]");
 				await w.page.browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
 				const made = await w.page.browser.text("[data-added]");
 				// The switches are written by its making, before the commit that made it.
@@ -159,11 +159,11 @@ describe("the coding tools' page side", { skip: BROWSER_SKIP }, () => {
 				// The page's hold of Pi's coding tools is denied now.
 				await w.page.browser.wait(`document.querySelector('[data-tools-override-source="denied"]') !== null`);
 				assert.equal(
-					await w.page.browser.evaluate(`document.querySelector("[data-tools-make-next]") !== null`),
+					await w.page.browser.evaluate(`document.querySelector("[data-tools-switches]") !== null`),
 					true,
 					"the form kept once its source stopped answering",
 				);
-				await w.page.browser.click("[data-tools-make-next]");
+				await w.page.browser.click("[data-things-make-go]");
 				await w.page.browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
 				const made = await w.page.browser.text("[data-added]");
 				assert.deepEqual(
@@ -190,12 +190,12 @@ describe("the coding tools' page side", { skip: BROWSER_SKIP }, () => {
 				await w.probe("add-override", { kind: CodingToolsKind.name, t: pi });
 				await w.page.browser.wait(`document.querySelector('[data-tools-override-source="denied"]') !== null`);
 				assert.equal(
-					await w.page.browser.evaluate(`document.querySelector("[data-tools-make-next]") !== null`),
+					await w.page.browser.evaluate(`document.querySelector("[data-tools-switches]") !== null`),
 					true,
 					"the form shown though its source is refused",
 				);
 				await switchesShown(w, true);
-				await w.page.browser.click("[data-tools-make-next]");
+				await w.page.browser.click("[data-things-make-go]");
 				await w.page.browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
 				const made = await w.page.browser.text("[data-added]");
 				assert.deepEqual(await stored(w, ids.thing(made, CodingToolsKind)), [], "made all on");

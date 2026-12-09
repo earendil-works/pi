@@ -35,11 +35,11 @@ async function made(
 	params: Readonly<Record<string, string>>,
 ): Promise<{ readonly thing: string; readonly shared: boolean | undefined }> {
 	await w.probe("add-start", { start: DEFAULTS, ...params });
-	await w.shows("[data-things-add-thing] [data-sessions-defaults-done]:not([disabled])");
+	await w.shows("[data-things-add-thing] [data-things-make-go]:not([disabled])");
 	const shown = await w.page.browser.evaluate<boolean>(
 		`document.querySelector("[data-sessions-shared]").hasAttribute("data-checked")`,
 	);
-	await w.page.browser.click("[data-things-add-thing] [data-sessions-defaults-done]");
+	await w.page.browser.click("[data-things-add-thing] [data-things-make-go]");
 	await w.page.browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
 	const thing = await w.page.browser.text("[data-added]");
 	const store = await w.page.server.host.get(DefaultsStore, {}, context);
@@ -82,14 +82,15 @@ describe("the session defaults' make form", { skip: BROWSER_SKIP }, () => {
 				const pi = await piKeeps(w);
 				// Override here at Team: Pi's keep new sessions from people above, so Shared starts off.
 				await w.probe("add-start", { start: DEFAULTS, overrides: pi });
-				await w.shows('[data-sessions-defaults-source="ready"] [data-sessions-defaults-done]:not([disabled])');
+				await w.shows('[data-sessions-defaults-source="ready"]');
+				await w.shows("[data-things-make-go]:not([disabled])");
 				assert.ok(await w.gone("[data-sessions-shared][data-checked]"), "Pi's: not shared");
 				// Team goes quiet: Pi's defaults are hidden there, so the person reads them no more.
 				await w.store((store, ctx) => store.setDefaults({ workspace: w.team, showsThings: false }, ctx));
 				await w.shows('[data-sessions-defaults-source="denied"]');
 				// The form stays as it was read: Shared still off, and Make stores what it shows.
 				assert.ok(await w.gone("[data-sessions-shared][data-checked]"), "kept: not shared");
-				await browser.click("[data-things-add-thing] [data-sessions-defaults-done]");
+				await browser.click("[data-things-add-thing] [data-things-make-go]");
 				await browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
 				const thing = ids.thing(await browser.text("[data-added]"), SessionDefaultsKind);
 				const store = await w.page.server.host.get(DefaultsStore, {}, context);

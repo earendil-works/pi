@@ -153,12 +153,12 @@ describe("an override kind's offer", { skip: BROWSER_SKIP }, () => {
 				// Coding tools here: Defaults is the one override kind left in Team's `makes`.
 				await makeTools(w, w.team, []);
 				await w.probe("add-start", { start: SessionDefaultsKind.name });
-				await w.shows("[data-things-add-thing] [data-sessions-defaults-done]:not([disabled])");
+				await w.shows("[data-things-add-thing] [data-things-make-go]:not([disabled])");
 				await browser.type("[data-things-make-name]", " draft");
 				const draft = await browser.evaluate<string>(`document.querySelector("[data-things-make-name]").value`);
 				// Another page makes Team's Defaults first: no override kind is left in `makes`.
 				await makeDefaults(w, "competing");
-				await browser.click("[data-things-add-thing] [data-sessions-defaults-done]");
+				await browser.click("[data-things-add-thing] [data-things-make-go]");
 				await w.shows(`[data-things-make-step="${SessionDefaultsKind.name}"] [data-things-error]`);
 				assert.equal(await browser.evaluate(`document.querySelector("[data-things-make-name]").value`), draft);
 				assert.deepEqual(browser.errors, []);
@@ -208,7 +208,7 @@ describe("an override kind's offer", { skip: BROWSER_SKIP }, () => {
 				await w.store((store, ctx) => store.setDefaults({ workspace: quiet, showsThings: false }, ctx));
 				await w.recordFrames();
 				await w.probe("add-start", { w: quiet, start: SessionDefaultsKind.name });
-				await w.shows("[data-things-add-thing] [data-sessions-defaults-done]:not([disabled])");
+				await w.shows("[data-things-add-thing] [data-things-make-go]:not([disabled])");
 				await browser.type("[data-things-make-name]", " draft");
 				const draft = await browser.evaluate<string>(`document.querySelector("[data-things-make-name]").value`);
 				// Another page makes the quiet place's Defaults first; the page's read of them is held back.
@@ -219,10 +219,10 @@ describe("an override kind's offer", { skip: BROWSER_SKIP }, () => {
 					(frames) => frames.some((frame) => frame.kind === "hold" && frame.params.includes(made)),
 				);
 				// The new nearest defaults are listed, not read yet: the form and its draft stay.
-				await w.shows("[data-things-add-thing] [data-sessions-defaults-done]");
+				await w.shows("[data-things-add-thing] [data-things-make-go]");
 				assert.equal(await browser.evaluate(`document.querySelector("[data-things-make-name]").value`), draft);
 				await releaseFrames(w.page);
-				await browser.click("[data-things-add-thing] [data-sessions-defaults-done]");
+				await browser.click("[data-things-add-thing] [data-things-make-go]");
 				await w.shows(`[data-things-make-step="${SessionDefaultsKind.name}"] [data-things-error]`);
 				assert.deepEqual(browser.errors, []);
 			} finally {
@@ -269,7 +269,7 @@ describe("+ New's list", { skip: BROWSER_SKIP }, () => {
 			const w = await pageWorld({ viewport });
 			try {
 				await w.probe("add-start", { start: SessionDefaultsKind.name });
-				await w.shows("[data-sessions-defaults-done]");
+				await w.shows("[data-things-make-go]");
 				const name = await w.page.browser.evaluate<string>(
 					`document.querySelector("[data-things-make-name]").value`,
 				);
